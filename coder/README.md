@@ -2995,7 +2995,11 @@ loads no instruction file (CODER.md, CODER.md, AGENTS.md, rules, a subfolder's) 
 memory (`instructionsOn`). With memory off the job writes no MEMORY.md on the machine, tells
 Coder nothing of it (nor the style lines kept in it) and sends no memory back, so the
 Worker's saved copy stays exactly as it was. Gloopy's notes are not affected. Claude Code's
-`autoMemoryDirectory` is not read: Coder's memory is kept by the Worker, per repository.
+`autoMemoryDirectory` is not read. A local chat's memory is on the person's computer, in
+`~/.coder/projects/<project>/memory/`, one for a whole Git repository (its worktrees and sub
+folders share it: `memoryProject`); the switches are read there from the environment the chat
+started with, the project's settings files and `~/.coder/settings.json`, as the Memory page
+reads them (FC13, FC14, 2026-12-22).
 Since 2026-11-13 Restore code puts back only the files Coder's file tools changed, like
 Claude Code's checkpoints ("A file that only Bash commands changed isn't tracked and stays
 as it is"): each job's result names the files its write and edit changed (`edited`), kept

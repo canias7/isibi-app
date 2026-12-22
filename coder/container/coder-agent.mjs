@@ -22,7 +22,7 @@
 // message continues from the same messages.
 import { toolChoiceSets, toolChoiceAskWhy, toolChoiceDenied, keyFolderOf, keyFolderInCommand } from "./coder-toolchoices.mjs";
 import { localFilesIn, ownFileTools, approvedConnectors, rememberConnector, fileAskLine, fileRefused, fileNoOne } from "./coder-connfile.mjs";
-import { isMemoryPath, ownMemoryWrite, memoryOffWrite, MEMORY_OFF_WRITE } from "./memory-files.mjs";
+import { isMemoryPath, isMemoryDir, memoryDirOf, ownMemoryWrite, memoryOffWrite, MEMORY_OFF_WRITE } from "./memory-files.mjs";
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
 export { viewedFile };
@@ -31,7 +31,7 @@ const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar } from "./coder-checks.mjs";
 import { winNetworkOrDevice, plainWinPath, driveMsys, winShown, posixFull, isFullPath, relInside } from "./coder-winpath.mjs";
-import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
+import { SLEEP_BLOCK_S, exitMeaning, sleepBlocked, leadsWithSleep, writeTargets, dangerousRm, realPath, expandGlob, leadsTo, realDrivePath, pathExists, RM_UNCHECKED, RM_UNCHECKED_NO_RM, rmCardReason, ghWriteBlocked, isFolder, findPruneDelete, macKernelPath } from "./coder-bashcheck.mjs";
 import { textReasons } from "./coder-shell.mjs";
 import { accountEmailRefused, emailRefused, refusedNow, REMOTE_TOOLS } from "./coder-privacy.mjs";
 import { createHash, randomUUID } from "node:crypto";
@@ -98,7 +98,7 @@ const checkAction = async (deps, a = {}) => {
   return v;
 };
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -185,6 +185,17 @@ export const TOOLS_SCRIPT = fileURLToPath(new URL("./coder-tools.mjs", import.me
  * (coder-own.mjs). Before, every file tool failed there: "Cannot find module '/Applications/Go'".
  */
 export const TOOLS_CMD = ownScript(TOOLS_SCRIPT);
+/**
+ * A REQUEST TO THE TOOLS SCRIPT, AS deps.exec TAKES IT: on the command line, or in a file when it is long (`payload`; Coder's service
+ * writes it and names it where @REQUEST is). Linux and a Mac take 128 KB in one argument; WINDOWS TAKES 32,767 CHARACTERS FOR THE
+ * WHOLE COMMAND LINE, so there it goes in a file much sooner (FC26, 2026-12-22: a file of about 24,000 to 75,000 characters could not
+ * be written, "Argument list too long"). Every call of the tools script is made with this.
+ */
+export const REQUEST_ARG_MAX = process.platform === "win32" ? 20_000 : 100_000;
+export function toolsCall(req, max = REQUEST_ARG_MAX) {
+  const json = JSON.stringify(req), b64 = Buffer.from(json).toString("base64");
+  return b64.length > max ? { command: TOOLS_CMD + " @REQUEST", payload: json } : { command: TOOLS_CMD + " " + b64 };
+}
 /**
  * THE FOLDER A COMMAND ENDED IN (the owner, 2026-11-08: "lets do it the claude code way"): Coder's machine has a command
  * that may move the folder print it last, behind this mark and the command's own random part, and takes that line out
@@ -1096,12 +1107,13 @@ export const helperKeepsSearch = (name, { chatHas = false, toolNames = null } = 
 const FILE_RULE_TOOLS_HERE = new Set(["read", "grep", "glob", "lsp", "write", "edit", "notebook_edit"]);
 
 /** The file tools that may work outside the working folders once the owner allows it on a card (Claude Code's ask). */
-export const OUTSIDE_TOOLS = new Set(["read", "grep", "glob", "write", "edit", "notebook_edit"]);
+// (lsp too, FC7, 2026-12-22: Claude Code's LSP reads a file as its Read does, so one outside is asked about, not refused.)
+export const OUTSIDE_TOOLS = new Set(["read", "grep", "glob", "lsp", "write", "edit", "notebook_edit"]);
 const OUTSIDE_EDITS = new Set(["write", "edit", "notebook_edit"]);
 /** What Coder is told when the Permissions page's outside-folder row (a read) or special permission (a change) is Never. */
 export const outsideNeverWhy = (isRead, where) => (isRead ? "Reading files outside this chat's folders is set to Never on the Permissions page: " + where + " was not read." : "Changing files outside this chat's folders is set to Never on the Permissions page: " + where + " was not changed.");
 /** The card's line for a path outside the working folders. */
-export const outsideWhy = (tool, path) => "Coder wants to " + (OUTSIDE_EDITS.has(tool) ? "edit" : tool === "read" ? "read" : "search") + " " + path + ", which is outside the working folders.";
+export const outsideWhy = (tool, path) => "Coder wants to " + (OUTSIDE_EDITS.has(tool) ? "edit" : tool === "read" || tool === "lsp" ? "read" : "search") + " " + path + ", which is outside the working folders.";
 /**
  * WHETHER A RULE THE OWNER OR THE REPOSITORY WROTE OPENS A READ OUTSIDE THE WORKING FOLDERS (2026-12-14; Claude Code's
  * permissions docs, "Allow a file tool outside the working directories": "To pre-approve paths outside them too, write the
@@ -1110,7 +1122,7 @@ export const outsideWhy = (tool, path) => "Coder wants to " + (OUTSIDE_EDITS.has
  */
 export function outsideReadAllowed(rules, tool, path, ctx = {}) {
   if (!path || !rules || !Array.isArray(rules.allow) || !rules.allow.length) return false;
-  const name = tool === "grep" ? "Grep" : tool === "glob" ? "Glob" : "Read";
+  const name = tool === "grep" ? "Grep" : tool === "glob" ? "Glob" : tool === "lsp" ? "LSP" : "Read";
   if (wholeRule(rules, "allow", "Read") || (name !== "Read" && wholeRule(rules, "allow", name))) return true;
   const paths = rules.allow.filter((r) => { const x = parseRule(r); return !!x && x.spec !== null; });
   return !!(fileRuleHit(paths, "Read", path, "allow", ctx) || fileRuleHit(paths, "Edit", path, "allow", ctx));
@@ -1129,10 +1141,10 @@ export const outsideTold = (tool, path) => "Coder requested permissions to " + (
 // (Windows' other spellings too, owner 2026-12-19, as Claude Code 2.1.233/2.1.234: the device prefixes \\?\UNC\, \\.\UNC\,
 // \??\UNC\ and //?/UNC/, WebDAV's host@SSL forms, and any device path that is not a drive path; coder-winpath.mjs.)
 export const networkPath = (p) => { const s = String(p ?? "").trim(); return winNetworkOrDevice(s) || /^\/net\/[^/]+/.test(s) || macKernelPath(s, { glob: true }); };
-/** The value of a read, grep or glob call that names a network path (its path, file path, or a glob's pattern), or "". */
-export const networkPathOf = (tool, args) => { if (!args || typeof args !== "object" || !(tool === "read" || tool === "grep" || tool === "glob")) return ""; for (const v of [args.path, args.file_path, tool === "glob" ? args.pattern : undefined]) if (typeof v === "string" && networkPath(v)) return v.trim(); return ""; };
+/** The value of a read, grep, glob or lsp call that names a network path (its path, file path, or a glob's pattern), or "". */
+export const networkPathOf = (tool, args) => { if (!args || typeof args !== "object" || !(tool === "read" || tool === "grep" || tool === "glob" || tool === "lsp")) return ""; for (const v of [args.path, args.file_path, tool === "lsp" ? args.filePath : undefined, tool === "glob" ? args.pattern : undefined]) if (typeof v === "string" && networkPath(v)) return v.trim(); return ""; };
 /** The card's line for a network path (the outside card, its own words). */
-export const networkWhy = (tool, path) => "Coder wants to " + (tool === "read" ? "read" : "search") + " " + path + (macKernelPath(path) ? ", a macOS /.vol, /.nofollow or /.resolve path. It can reach any file under another name, or a network mount." : ", which is a network path. Looking it up can contact the computer it names.");
+export const networkWhy = (tool, path) => "Coder wants to " + (tool === "read" || tool === "lsp" ? "read" : "search") + " " + path + (macKernelPath(path) ? ", a macOS /.vol, /.nofollow or /.resolve path. It can reach any file under another name, or a network mount." : ", which is a network path. Looking it up can contact the computer it names.");
 export const READ_BLOCKED = (path, dirs) => "error: " + path + " is outside " + (Array.isArray(dirs) ? dirs : []).filter((x) => typeof x === "string" && x).join(", ") + "; the CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES setting blocks reads outside the working directories. Ask the owner to add the directory with /add-dir, or to remove that setting.";
 /**
  * The file tools' refusals under the write block (Bash docs pass 6, the owner, 2026-11-10: "yea do all of them"; Claude Code
@@ -1444,12 +1456,9 @@ export async function connectorPictures(images, { save = null, convert = asPictu
 }
 async function appTool(deps, tool, args, { ctx = null, timeoutS = 60 } = {}) {
   // (`ctx`: what a tool gets from Coder's loop besides Grok's input, Grep's and Glob's: coder-search.mjs.)
-  const json = JSON.stringify({ tool, args, ...(ctx ? { ctx } : {}) });
-  const b64 = Buffer.from(json).toString("base64");
-  // A big request (a picture) travels in a file, not on the command line (Linux caps one argument at 128 KB).
-  const big = b64.length > 100_000;
+  // (A big request, a picture, travels in a file: toolsCall.)
   try {
-    const r = await deps.exec({ command: TOOLS_CMD + " " + (big ? "@REQUEST" : b64), timeoutS, tool: true, ...(big ? { payload: json } : {}) });
+    const r = await deps.exec({ ...toolsCall({ tool, args, ...(ctx ? { ctx } : {}) }), timeoutS, tool: true });
     return { code: r && Number.isInteger(r.code) ? r.code : -1, output: String((r && r.output) || "") };
   } catch (e) { return { code: -1, output: "error: " + String((e && e.message) || e).slice(0, 200) }; }
 }
@@ -1478,7 +1487,7 @@ export function coderAttachNote(put, missed, left = 0) {
  */
 async function readOwnFile(deps, path, { max, outside = false, noKeys = false } = {}) {
   let r;
-  try { r = await deps.exec({ command: TOOLS_CMD + " " + Buffer.from(JSON.stringify({ tool: "send_file", args: { path, ...(max ? { max } : {}), ...(noKeys ? { noKeys: true } : {}) }, ...(outside ? { outside: true } : {}) })).toString("base64"), timeoutS: 60, tool: true, here: true }); }
+  try { r = await deps.exec({ ...toolsCall({ tool: "send_file", args: { path, ...(max ? { max } : {}), ...(noKeys ? { noKeys: true } : {}) }, ...(outside ? { outside: true } : {}) }), timeoutS: 60, tool: true, here: true }); }
   catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
   let file = null;
   try { file = r && r.code === 0 ? JSON.parse(r.output) : null; } catch { file = null; }
@@ -3003,9 +3012,9 @@ export async function webFetchRun(deps, { model = "", effort = "", args = {}, ch
   // (CODER'S OWN GUIDE, from the copy on this machine: the chat's network may not allow gofarther.dev. coder-agents.mjs.)
   if (!page) { const docs = coderDocsFor(url); if (docs) page = { content: docs, bytes: Buffer.byteLength(docs), code: 200, codeText: "OK", contentType: "text/plain", binary: false }; }
   if (!page) {
-    const b64 = Buffer.from(JSON.stringify({ tool: "web_fetch", args: { url, deadline_ms: deadlineMs, ...(allowDomains.length ? { allow_domains: allowDomains } : {}), ...(Number.isFinite(settings.silenceMs) ? { silence_ms: settings.silenceMs } : {}) } })).toString("base64");
+    const call = toolsCall({ tool: "web_fetch", args: { url, deadline_ms: deadlineMs, ...(allowDomains.length ? { allow_domains: allowDomains } : {}), ...(Number.isFinite(settings.silenceMs) ? { silence_ms: settings.silenceMs } : {}) } });
     let r;
-    try { r = await deps.exec({ command: TOOLS_CMD + " " + b64, timeoutS: Math.min(TIMER_MAX_S, execS > 0 ? execS : Math.ceil(deadlineMs / 1000) + 30), tool: true, here: true }); }
+    try { r = await deps.exec({ ...call, timeoutS: Math.min(TIMER_MAX_S, execS > 0 ? execS : Math.ceil(deadlineMs / 1000) + 30), tool: true, here: true }); }
     catch (e) { r = { code: -1, output: "error: the tool could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
     const code = r && Number.isInteger(r.code) ? r.code : -1;
     const raw = String((r && r.output) || "");
@@ -3405,7 +3414,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // (Claude Code's titles for each link, Coder's chats only: Gloopy's stays as it was. coder-websearch.mjs withTitles.)
   const searchTitles = offered && !subagent ? null : async (urls) => {
     try {
-      const r = await deps.exec({ command: TOOLS_CMD + " " + Buffer.from(JSON.stringify({ tool: "page_titles", args: { urls } })).toString("base64"), timeoutS: 30, tool: true, here: true });
+      const r = await deps.exec({ ...toolsCall({ tool: "page_titles", args: { urls } }), timeoutS: 30, tool: true, here: true });
       const o = r && r.code === 0 ? JSON.parse(String(r.output || "").trim() || "{}") : {};
       return o && typeof o === "object" && !Array.isArray(o) ? o : {};
     } catch { return {}; }
@@ -3540,7 +3549,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // message"; each message of the owner's is a turn of its own here. 2026-11-28.)
   const turnGrants = [], turnDenies = [];
   // (Up to 400 rules: the page's command rows add many of their own. 2026-12-15.)
-  for (const k of ["allow", "ask", "deny"]) for (const r of Array.isArray(rules0 && rules0[k]) ? rules0[k].slice(0, 400) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(r);
+  for (const k of ["allow", "ask", "deny"]) for (const r of Array.isArray(rules0 && rules0[k]) ? rules0[k].slice(0, 400) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(ruleByCcName(k, r));
   // (Which settings each deny and ask rule came from, the owner's or the repository's, for a `!` file rule: rulesSources.)
   ownRules.sources = rulesSources(rules0); ownRules.toolChoices = rules0 && rules0.toolChoices ? rules0.toolChoices : null;
   // THE TOOLS PAGE'S CHOICES that Coder's rule reader has no name for (Agent, CronCreate, connector tools ...), and its Ask for
@@ -3621,7 +3630,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   function takeRules(all) {
     const nr = rulesFor(all, modeNow());
     if (!nr || typeof nr !== "object") return;
-    for (const k of ["allow", "ask", "deny"]) { ownRules[k] = []; for (const r of Array.isArray(nr[k]) ? nr[k].slice(0, 400) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(r); }
+    for (const k of ["allow", "ask", "deny"]) { ownRules[k] = []; for (const r of Array.isArray(nr[k]) ? nr[k].slice(0, 400) : []) if (typeof r === "string" && r.length <= RULE_MAX + 20 && (parseRule(r) || plainRuleText(r))) ownRules[k].push(ruleByCcName(k, r)); }
     ownRules.sources = rulesSources(nr); ownRules.toolChoices = nr && nr.toolChoices ? nr.toolChoices : null;
     picked = toolChoiceSets(nr);
     for (const r of rulesAdded) if (!ownRules.allow.includes(r)) ownRules.allow.push(r);
@@ -4774,10 +4783,10 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
    * then answers for itself).
    */
   const lspFile = async (a) => {
-    const b64 = Buffer.from(JSON.stringify({ tool: "lsp_file", args: { filePath: a.filePath } })).toString("base64");
-    if (b64.length > 100_000) return "";
+    // (A network path is not looked up before the person's yes, as read's is not: networkPathOf.)
+    if (String(a.filePath).length > 75_000 || networkPath(a.filePath)) return "";
     let r;
-    try { r = await deps.exec({ command: TOOLS_CMD + " " + b64, timeoutS: 60, tool: true, here: true }); } catch { return ""; }
+    try { r = await deps.exec({ ...toolsCall({ tool: "lsp_file", args: { filePath: a.filePath } }), timeoutS: 60, tool: true, here: true }); } catch { return ""; }
     const out = String((r && r.output) || "");
     return r && r.code === 1 && out.startsWith("error: ") ? out.replace(/\s+$/, "") : "";
   };
@@ -7727,8 +7736,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       if (movesFolder(x)) return false;
       const here = typeof deps.here === "function" ? String(deps.here() || "") : "";
       if (commandAsk(cmd, deps, here, { real: (q) => realPath(q), allowed: () => false })) return false;
-      if (readBlock && readBlockWhy(cmd, { cwd: here || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (q) => realPath(q), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [deps.memFile, pathPosix.dirname(deps.memFile)] : [])], exists: (q) => pathExists(q) })) return false;
-      return bashDecision(cmd, { mode: "plan", rules: ownRules, cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }).verdict === "allow";
+      if (readBlock && readBlockWhy(cmd, { cwd: here || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (q) => realPath(q), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [memoryDirOf(deps.memFile) + "/MEMORY.md", memoryDirOf(deps.memFile)] : [])], exists: (q) => pathExists(q) })) return false;
+      return bashDecision(cmd, { mode: "plan", rules: ownRules, cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) }).verdict === "allow";
     };
     const startAhead = (x) => {
       const descIn = [x.args.description, x.args.command_description].find((d) => typeof d === "string" && d.trim());
@@ -7846,9 +7855,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       const p = typeof a.path === "string" ? a.path : name === "notebook_edit" && typeof a.notebook_path === "string" ? a.notebook_path : a.file_path;
       const guard = readWouldAsk(p);
       const req = { tool: "file_check", args: { tool: name, args: name === "write" ? { path: p } : name === "notebook_edit" ? { notebook_path: p, cell_id: a.cell_id, new_source: a.new_source, cell_type: a.cell_type, edit_mode: a.edit_mode } : { path: p, old_string: typeof a.old_string === "string" ? a.old_string : a.old_str, new_string: typeof a.new_string === "string" ? a.new_string : a.new_str, replace_all: a.replace_all }, ...(guard ? { guard: true } : {}) } };
-      const b64 = Buffer.from(JSON.stringify(req)).toString("base64");
       let r;
-      try { r = await deps.exec({ command: TOOLS_CMD + " " + (b64.length > 100_000 ? "@REQUEST" : b64), timeoutS: 60, tool: true, here: true, ...(b64.length > 100_000 ? { payload: JSON.stringify(req) } : {}) }); } catch { return ""; }
+      try { r = await deps.exec({ ...toolsCall(req), timeoutS: 60, tool: true, here: true }); } catch { return ""; }
       const out = String((r && r.output) || "");
       return r && r.code === 1 && out.startsWith("error: ") ? out.replace(/\s+$/, "") : "";
     };
@@ -7863,9 +7871,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // 1 ms: every lsp lookup in a local chat was stopped at once. Capped at the longest wait a timer takes. 2026-12-04.)
     const toolRun = async (c, req, args) => {
       if (needsKeeper(c.name, args, typeof deps.lsp?.servers === "function" ? deps.lsp.servers() : undefined) && deps.lsp && typeof deps.lsp.start === "function") { try { await deps.lsp.start(); } catch { /* the call goes on */ } }
-      const b64 = Buffer.from(JSON.stringify(req)).toString("base64");
       const search = c.name === "grep" || c.name === "glob";
-      return deps.exec({ command: TOOLS_CMD + " " + (b64.length > 100_000 ? "@REQUEST" : b64), timeoutS: c.name === "lsp" ? Math.min(TIMER_MAX_S, Math.max(LSP_EXEC_MIN_S, Math.ceil((maxMs - (now() - started)) / 1000))) : search ? searchExecS() : 60, tool: true, here: true, ...(c.name === "lsp" ? { kind: "lsp" } : {}), ...(b64.length > 100_000 ? { payload: JSON.stringify(req) } : {}) });
+      return deps.exec({ ...toolsCall(req), timeoutS: c.name === "lsp" ? Math.min(TIMER_MAX_S, Math.max(LSP_EXEC_MIN_S, Math.ceil((maxMs - (now() - started)) / 1000))) : search ? searchExecS() : 60, tool: true, here: true, ...(c.name === "lsp" ? { kind: "lsp" } : {}) });
     };
     // (A page fetch, Claude Code's WebFetch its own way: webFetchRun; the tools script's time: the fetch's deadline and a little
     // more; with no deadline, the job's time left.)
@@ -8004,7 +8011,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       if (x.name === "bash") {
         if (!runsAhead(x, true, hooked) || (emailMark && await emailRefused("Bash", x.args, emailMark, { cwd: here || deps.root || "" }))) return;
         const command = x.args.command;
-        const ctxB = { cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), isDir: (q) => isFolder(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" };
+        const ctxB = { cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), isDir: (q) => isFolder(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) };
         if (!checker || mode0 !== "auto" || hookAllow || autoRulesCover(command, ctxB)) { early.start(x.id, "bash\n" + command, () => startAhead(x)); return; }
         const dec = bashDecision(command, { mode: "auto", rules: ownRules, ...ctxB, input: x.args, byCommand: fileEdits !== false });
         if (dec.verdict !== "allow" || dec.byRule || discardsWork(command)) return;
@@ -8609,7 +8616,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // Monitor rule as written: namedForMonitor. Claude Code's own ask for the command, without auto mode, is its cloud's
         // "default", Accept edits with such commands asked about (decideIn("acceptEdits", false)): its card after a mode switch
         // while auto mode checked the command, and what Coder is told at the limit of blocks where no one can answer. Round 6.)
-        const decideIn = async (m, byCmd, rIn = null) => { const r0 = rIn || ownRules, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), isDir: (p) => isFolder(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "", ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
+        const decideIn = async (m, byCmd, rIn = null) => { const r0 = rIn || ownRules, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), isDir: (p) => isFolder(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile), ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
         let dec = github ? { verdict: "allow" } : tooLongToRead ? await (async () => { let d0 = null; try { d0 = await decideIn(modeB, fileEdits !== false); } catch { d0 = null; } return d0 && d0.verdict === "deny" && d0.rule ? d0 : { verdict: "ask", why: "", suggest: null }; })() : await decideIn(modeB, fileEdits !== false);
         if (dec.verdict === "deny") { const sh = c.ps ? "PowerShell" : "Bash"; refuse(dec.rule === sh && pageMadeRule(ownRules, sh) ? toolChoiceDenied(sh) : dec.why); continue; }
         // A COMMAND ROW'S ASK YIELDS TO THE OWNER'S OWN ALLOW RULE (the Permissions page, 2026-12-15): Bash(npm run *) asks for
@@ -8710,7 +8717,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // permissions.blockReadsOutsideWorkingDirectories): a command that reads outside the project, or can't be traced, is
         // asked about in every mode (Claude Code: they "prompt even in auto mode"; no rule approves one).
         if (!ask && readBlock && !c.ps) {
-          const rb = readBlockWhy(command, { cwd: where0 || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (p) => realPath(p), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [deps.memFile, pathPosix.dirname(deps.memFile)] : [])], exists: (p) => pathExists(p) });
+          const rb = readBlockWhy(command, { cwd: where0 || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (p) => realPath(p), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [memoryDirOf(deps.memFile) + "/MEMORY.md", memoryDirOf(deps.memFile)] : [])], exists: (p) => pathExists(p) });
           if (rb) { const w = rb.charAt(0).toLowerCase() + rb.slice(1).replace(/\.$/, ""); ask = { kind: "readblock", paths: [], allow: [allowRunText(command)], why: rb, note: w, github: w }; }
         }
         // PASSWORD AND KEY FOLDERS (Special permissions, the owner 2026-12-15): a command that names one (~/.ssh, ~/.aws …) is
@@ -8751,7 +8758,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           let ow = null;
           const inOwn = (p) => [SCRATCH, ...sbxWritable].some((d) => p === d || p.startsWith(d.replace(/\/+$/, "") + "/"));
           if (c.ps) { const out = psChangePaths(await psParse(command), command, psAbs).find((p) => !psInside(p) && !inOwn(p)); if (out) ow = { why: needsWhy("PowerShell command writing to", out, workdirs), path: out }; }
-          else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" });
+          else ow = outsideWriteOf(command, { rules: ownRules, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) });
           // (Named on the card and in a refusal the Windows way in a Windows chat, D:\a\x, not /d/a/x: winShown, 2026-12-21.)
           const owShown = ow ? winShown(ow.path, workdirs) : "";
           if (ow && specialOf("outsideWrite") === "deny") { refuse(outsideNeverWhy(false, owShown)); continue; }
@@ -8840,7 +8847,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // a read-only one too, as Claude Code's classifier reviews plan mode's commands "instead of prompting you"; the owner,
         // 2026-12-16, "Match Claude Code". The Manual list's Ask still asks: no mode auto-approves an ask rule.)
         const planRetryCheck = modeB === "plan" && planChecks && !!sbx && sbx.outside === "retry" && dec.verdict === "allow" && !readBlock && !retryAllowedByRules(command, ownRules);
-        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && (!dec.byRule || planInstead) && (!!protToChecker || !!hookScriptCmd || planRetryCheck || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !roSkip && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: typeof deps.memFile === "string" && deps.memFile ? pathPosix.dirname(deps.memFile) : "" }))) || planInstead)));
+        let wantsCheck = !c.rerun && !!checker && (!rmWhy || rmToChecker) && !ask && (!dec.byRule || planInstead) && (!!protToChecker || !!hookScriptCmd || planRetryCheck || (!!hostsFor && dec.verdict === "allow") || (!(c.hook && c.hook.decision === "allow" && modeB !== "plan") && ((autoLike && dec.verdict === "allow" && !roSkip && !(github && autoOff === true && (c.ps ? dec.readOnly === true : wholeReadOnly(command))) && !(c.ps ? dec.covered === true : autoRulesCover(command, { cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) }))) || planInstead)));
         // (Auto mode turned off, in a job from GitHub: no checker may approve, and no one can answer a card there; Claude
         // Code's session then starts in "default", where a run that can't ask is denied what needs approval, and a read-only
         // command runs unreviewed, as no review runs outside auto mode.)
@@ -9814,7 +9821,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         const before = args.id ? mine.find((x) => x.id === String(args.id)) || pageRequests.find((x) => x.id === String(args.id)) : null;
         if (args.id && !before) { no("error: no page has that id (page list shows them); leave id out to make a new page"); continue; }
         let r;
-        try { r = await deps.exec({ command: TOOLS_CMD + " " + Buffer.from(JSON.stringify({ tool: "page_file", args: { path: args.path } })).toString("base64"), timeoutS: 30, tool: true, here: true }); }
+        try { r = await deps.exec({ ...toolsCall({ tool: "page_file", args: { path: args.path } }), timeoutS: 30, tool: true, here: true }); }
         catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
         let file = null;
         try { file = r && r.code === 0 ? JSON.parse(String(r.output || "")) : null; } catch { file = null; }
@@ -10120,7 +10127,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // write or an edit there needs no card in any mode, though it sits in ~/.coder; a deny rule still refuses it, below.
         // With memory off, a write into a memory folder is refused, with that reason, and not asked about. memwrite-1216.)
         const memTarget = editsFile && typeof args.path === "string" && !github ? targetFor(c.name, args) : "";
-        const ownMemory = !!memTarget && typeof deps.memFile === "string" && !!deps.memFile && ownMemoryWrite(memTarget, args.path, deps.memFile, (x) => realPath(x));
+        const ownMemory = !!memTarget && typeof deps.memFile === "string" && !!deps.memFile && ownMemoryWrite(memTarget, args.path, deps.memFile, (x) => (driveMsys(deps.root) ? realDrivePath(x) : realPath(x)));
         if (memTarget && !ownMemory && memoryOffWrite(memTarget, deps.memDirOff)) {
           emit({ type: "bash", id: c.id, tool: c.name, verb: spec.verb, command: scrub(visibleChars(memTarget)).slice(0, 300) });
           emit({ type: "result", id: c.id, code: 1, ran: false, output: MEMORY_OFF_WRITE });
@@ -10198,7 +10205,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         const targetOf = () => targetFor(c.name, args);
         // (The chat's plan file stays readable: Claude Code's "Plan files for current session are allowed for reading". 2026-11-14.)
         // (And Coder's own memory file, as Claude Code keeps its own memory files readable under the block. 2026-11-19.)
-        if (readBlock && READ_TOOLS.has(c.name) && !(planPath() && targetOf() === planPath()) && !(typeof deps.memFile === "string" && deps.memFile && (isMemoryPath(targetOf(), deps.memFile) || pathPosix.normalize(String(targetOf() || "")).replace(/\/+$/, "") === pathPosix.dirname(deps.memFile)))) {
+        if (readBlock && READ_TOOLS.has(c.name) && !(planPath() && targetOf() === planPath()) && !(typeof deps.memFile === "string" && deps.memFile && (isMemoryPath(targetOf(), deps.memFile) || isMemoryDir(targetOf(), deps.memFile)))) {
           const full = targetOf();
           // (A folder only the repository's settings add doesn't count, as for the write block: Bash docs pass 9, Claude Code's
           // settings reference lets one through either block only from "your user or managed settings" or /add-dir.)
@@ -10414,7 +10421,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         if ((fileAsk || ruleAsk) && editsFile && !offered && !github) {
           let how = "";
           try {
-            const w = await deps.exec({ command: TOOLS_CMD + " " + Buffer.from(JSON.stringify({ tool: "where", args: { path: String(args.path ?? ""), tool: c.name } })).toString("base64"), timeoutS: 60, tool: true, here: true });
+            const w = await deps.exec({ ...toolsCall({ tool: "where", args: { path: String(args.path ?? ""), tool: c.name } }), timeoutS: 60, tool: true, here: true });
             const t = String((w && w.output) || "").trim();
             how = w && w.code === 0 && (t === "is" || t === "leads") ? t : "";
           } catch { how = ""; }
@@ -10521,7 +10528,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // A NETWORK PATH ASKS FIRST (owner, 2026-12-08; the permissions docs: "the read gets its own permission check": no allow
         // rule, allow hook or Auto's checker skips it; dontAsk refuses; bypass permissions runs it): the outside card, its own line.
         let netOk = false;
-        if (c.name === "read" || c.name === "grep" || c.name === "glob") {
+        if (c.name === "read" || c.name === "grep" || c.name === "glob" || c.name === "lsp") {
           const np =networkPathOf(c.name, args) || (networkPath(targetOf()) ? String(targetOf()) : "");
           if (np) {
             const where = scrub(visibleChars(np)).slice(0, 300);
@@ -11287,7 +11294,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         if (!list.length) { const m = "error: files must name at least one file"; emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
         const facts = async (path, outside) => {
           let r;
-          try { r = await deps.exec({ command: TOOLS_CMD + " " + Buffer.from(JSON.stringify({ tool: "file_facts", args: { path }, ...(outside ? { outside: true } : {}) })).toString("base64"), timeoutS: 60, tool: true, here: true }); }
+          try { r = await deps.exec({ ...toolsCall({ tool: "file_facts", args: { path }, ...(outside ? { outside: true } : {}) }), timeoutS: 60, tool: true, here: true }); }
           catch (e) { r = { code: -1, output: String((e && e.message) || e) }; }
           let f = null;
           try { f = r && r.code === 0 ? JSON.parse(r.output) : null; } catch { f = null; }
@@ -11581,7 +11588,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           auto: modeNow() === "auto", siteRule: (host) => browserSiteDecision(host, ownRules), browserDefault: browserDefault === true, addRule,
           // (The Permissions page's Browser row on Always allow: no site card, 2026-12-17; financial sites, blocked kinds and
           // the owner's Browser(domain:…) deny and ask rules still apply.)
-          allowAll: pickedFor(picked.allow, "navigate"),
+          allowAll: pickedFor(picked.allow, "navigate"), bypass: modeNow() === "bypassPermissions",
           pic: (shot, type = "jpeg") => roundPics.push({ path: "the browser", urls: ["data:image/" + (type === "png" ? "png" : "jpeg") + ";base64," + shot] }) });
         if (browserStop) return stopNoVerdict(i);
         if (o === "stop") return stopNow(reply);

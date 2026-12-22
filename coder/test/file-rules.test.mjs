@@ -671,7 +671,7 @@ test("CD382n (round 5) a command that writes the chat's own plan file, in a plan
   // (Since 2026-12-16 two of them also take the sandbox's writable folders for a command that runs inside it, sandboxmatch-1216.)
   assert.equal((agent.match(/scratch: \[SCRATCH(?:, \.\.\.sbxWritable)?\], planFile: planPath\(\)/g) || []).length, 6);
   assert.match(agent, /commandAsk\(command, deps, where0, \{ real: [^\n]*, planFile: planPath\(\) \}\)/);
-  assert.equal((agent.match(/SCRATCH, \.\.\.\(planPath\(\) \? \[planPath\(\)\] : \[\]\), \.\.\.\(typeof deps\.memFile === "string" && deps\.memFile \? \[deps\.memFile, pathPosix\.dirname\(deps\.memFile\)\] : \[\]\)\]/g) || []).length, 2);
+  assert.equal((agent.match(/SCRATCH, \.\.\.\(planPath\(\) \? \[planPath\(\)\] : \[\]\), \.\.\.\(typeof deps\.memFile === "string" && deps\.memFile \? \[memoryDirOf\(deps\.memFile\) \+ "\/MEMORY\.md", memoryDirOf\(deps\.memFile\)\] : \[\]\)\]/g) || []).length, 2);
   // In Coder's loop, with its plan file in .claude/plans: the command runs with no card; another file there gets the card.
   const { mkdtemp, mkdir } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");

@@ -2,8 +2,8 @@
 // Each `run(t, c)` drives a real local chat with t.turn(steps) and reads the answers, the chat's events and the disk. `live`: also run
 // with real Grok (paid). A check named "FCn …" is one of the findings in docs/tool-by-tool.md, section 17.
 export function scenarios(H) {
-  const { st, is, has, lacks, every, refused, outOf, idIn, alive, gone, sleep, put, read, git, slash, lspPlugin, lsLog, WIN, MAC, DRY, SERVERS, NODE, mark, makeMemory, memoryDir, offered, contexts, fs, path } = H;
-  const { join } = path;
+  const { st, is, has, lacks, every, refused, outOf, idIn, alive, gone, sleep, put, read, git, slash, lspPlugin, lsLog, WIN, MAC, DRY, SERVERS, NODE, mark, makeMemory, memoryDir, projectBase, offered, contexts, fs, path } = H;
+  const { join } = path, { spawn } = H;
   const lsp = (operation, filePath, line, character, more = {}) => ({ operation, filePath, line, character, ...more });
   const FK = { "a.fk": "fn alpha\n  call beta\n  call beta\n@note above\nfn beta\n  call gamma\nclass Shop\n  fn open\nimpl Thing\nfn Thing\nfn zeta\n", "b.fk": "fn gamma\n  call beta\nfn dup\n", "sub/c.fk": "fn dup\n" };
   const fkProject = (c) => {
@@ -403,6 +403,8 @@ export function scenarios(H) {
         t.check("a helper's edit stays (Claude Code: subagent edits not restored)", read(c.p("h.txt")) === "helper\n", "");
         t.check("recorded: a file over 10 MB", true, /FIN/.test(read(c.p("big.txt")).slice(-10)) ? "not put back; skipped: " + r.skipped.includes("big.txt") : "put back");
         t.check("FC10 a file outside the folder that Coder edited is put back (Claude Code tracks every file its tools edit)", read(out) === "out start\n", JSON.stringify(read(out)) + " skipped: " + r.skipped.includes(slash(out)));
+        t.check("every file not put back is named with why", r.skipped.length > 0 && r.skipped.every((f) => r.why && typeof r.why[f] === "string" && r.why[f].length > 5), JSON.stringify(r.why));
+        t.check("a file made since is kept when others could not be put back, and named", fs.existsSync(c.p("made.txt")) && (r.kept || []).includes("made.txt"), JSON.stringify(r.kept));
         const bad = await t.api("POST", "/rewind", { id: 999, code: true }), bad2 = await t.api("POST", "/rewind", { id: "x", code: true });
         t.check("an unknown checkpoint: refused, nothing changed", bad.status === 404 && bad2.status === 404, JSON.stringify([bad.body, bad2.body]));
         await t.newRunner();
@@ -423,6 +425,7 @@ export function scenarios(H) {
         const r = await t.rewind(pts[0].id);
         t.check("a missing snapshot: the file is left and named as skipped", read(c.p("gone.txt")) === "edited\n" && (r.skipped || []).includes("gone.txt"), JSON.stringify(r));
         t.check("FC11 when a restore failed, files made since are kept (Claude Code 2.1.331: \"Kept N files created since then\")", fs.existsSync(c.p("made.txt")), fs.existsSync(c.p("made.txt")) ? "kept" : "made.txt deleted");
+        t.check("the kept file is named, and why the other was not put back", (r.kept || []).join() === "made.txt" && /copy/.test((r.why || {})["gone.txt"] || ""), JSON.stringify([r.kept, r.why]));
       },
     },
     {
@@ -491,21 +494,24 @@ export function scenarios(H) {
       run: async (t, c) => {
         put(c.p("tree.mjs"), "import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs'; const me = process.argv[2] || 'top'; writeFileSync(me + '.pid', String(process.pid)); if (me === 'top') spawn(process.execPath, ['tree.mjs', 'kid'], { stdio: 'ignore' }); if (me === 'kid') { spawn(process.execPath, ['tree.mjs', 'grand'], { stdio: 'ignore' }); spawn(process.execPath, ['tree.mjs', 'apart'], { stdio: 'ignore', detached: true }); } process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);");
         const long = "echo " + "a".repeat(3000) + "; " + STAY("long.pid");
+        // (A program outside the job, started by the test itself: no stop may touch it.)
+        const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: !WIN });
         const t1 = Date.now();
         const r = await t.turn([
           st("bash", { command: NODE + " tree.mjs", run_in_background: true, description: "A tree" }, "", null),
-          st("bash", { command: "nohup " + STAY("nohup.pid") + " >/dev/null 2>&1 & " + (WIN || MAC ? "" : "setsid " + STAY("setsid.pid") + " >/dev/null 2>&1 & timeout 300 " + STAY("timeout.pid") + " & ") + "wait", run_in_background: true, description: "Apart" }, "", null),
+          st("bash", { command: "nohup " + STAY("nohup.pid") + " >/dev/null 2>&1 & " + (MAC ? "" : (WIN ? "" : "setsid " + STAY("setsid.pid") + " >/dev/null 2>&1 & ") + "timeout 300 " + STAY("timeout.pid") + " & ") + "wait", run_in_background: true, description: "Apart" }, "", null),
           st("bash", { command: long, run_in_background: true }, "", null),
           st("bash", { command: "sleep 3; ls *.pid" }, "", null),
-          { par: [st("stop_job", (o) => ({ task_id: idIn(o[0]) }), "a tree whose programs ignore the stop signal", has(process.platform === "linux" ? /Successfully stopped|could not be stopped/ : /Successfully stopped/)), st("stop_job", (o) => ({ task_id: idIn(o[1]) }), "a shell with programs started apart", has(/Successfully stopped/))] },
+          { par: [st("stop_job", (o) => ({ task_id: idIn(o[0]) }), "a tree whose programs ignore the stop signal", has(/Successfully stopped/)), st("stop_job", (o) => ({ task_id: idIn(o[1]) }), "a shell with programs started apart", has(/Successfully stopped/))] },
           st("stop_job", (o) => ({ task_id: idIn(o[2]) }), "a command over 1,000 characters: only its start and end are shown (Claude Code 2.1.321)", every(has(/Successfully stopped/), (x) => [outOf(x).length < 1800, outOf(x).length + " characters"])),
         ]);
-        for (const n of ["top", "kid", "grand", "apart", "nohup", ...(WIN || MAC ? [] : ["setsid", "timeout"]), "long"]) { const p = pidFrom(c.p(n + ".pid")); t.check((MAC && n === "apart" ? "FC27 " : "") + "the program \"" + n + "\" has ended (Claude Code 2.1.257)", p > 0 && await gone(p), "process " + p); }
+        for (const n of ["top", "kid", "grand", "apart", "nohup", ...(MAC ? [] : WIN ? ["timeout"] : ["setsid", "timeout"]), "long"]) { const p = pidFrom(c.p(n + ".pid")); t.check((MAC && n === "apart" ? "FC27 " : "") + "the program \"" + n + "\" has ended (Claude Code 2.1.257)", p > 0 && await gone(p), "process " + p); }
         t.check("recorded: time", true, Math.round((Date.now() - t1) / 100) / 10 + " s; " + r.calls.length + " calls");
         const m = await t.turn([
           st("bash", { command: STAY("moved.pid"), timeout: 2000 }, "a command past its timeout moves to the background", (x) => [!!idIn(x), outOf(x).slice(0, 200)]),
           st("stop_job", (o) => ({ task_id: idIn(o[0]) }), "and can be stopped", has(/Successfully stopped/)),
         ]);
+        t.check("a program outside the jobs still runs after every stop", alive(other.pid), "process " + other.pid);
         t.check("it has ended", await gone(pidFrom(c.p("moved.pid"))), "process " + pidFrom(c.p("moved.pid")) + " " + m.calls.length);
         if (WIN) {
           await t.turn([
@@ -515,6 +521,17 @@ export function scenarios(H) {
           ]);
           t.check("the PowerShell command's program has ended", pidFrom(c.p("ps.pid")) > 0 && await gone(pidFrom(c.p("ps.pid"))), "process " + pidFrom(c.p("ps.pid")));
         }
+        // (FC23 and FC27 for the other ways a command is stopped: the Stop button, and the chat's own Stop while a command runs.)
+        const APART = NODE + " tree.mjs kid";
+        await t.turn([st("bash", { command: APART, run_in_background: true, description: "Apart too" }, "", null), st("bash", { command: "sleep 3; echo ok" }, "", null)]);
+        const kids = ["kid", "grand", "apart"].map((n) => pidFrom(c.p(n + ".pid"))), job = (await t.background()).find((x) => /Apart too/.test(JSON.stringify(x)));
+        await t.api("POST", "/bgstop", { id: job && job.id });
+        for (const [i, n] of ["kid", "grand", "apart"].entries()) t.check("the Background window's Stop ends \"" + n + "\" too", kids[i] > 0 && await gone(kids[i], 8000), "process " + kids[i]);
+        await t.turn([st("bash", { command: APART, timeout: 60000 }, "", null)], { stopAfter: 3500 });
+        const fgKids = ["kid", "grand", "apart"].map((n) => pidFrom(c.p(n + ".pid")));
+        for (const [i, n] of ["kid", "grand", "apart"].entries()) t.check("the chat's Stop ends a running command's \"" + n + "\" too", fgKids[i] > 0 && fgKids[i] !== kids[i] && await gone(fgKids[i], 8000), "process " + fgKids[i]);
+        t.check("and the program outside still runs", alive(other.pid), "process " + other.pid);
+        try { other.kill("SIGKILL"); } catch { /* gone */ }
       },
     },
     {
@@ -744,6 +761,12 @@ export function scenarios(H) {
         put(join(c.home, ".coder", "settings.json"), "{\"autoMemoryEnabled\": false}");
         await t.newRunner();
         await t.turn([st("write", { file_path: f("off5.md"), content: "x\n" }, "FC13 autoMemoryEnabled: false in the person's own settings file: refused (Claude Code saves its switch there)", has(/auto memory is off/))], { fresh: true });
+        t.check("…and the Memory page says so", (makeMemory({ home: c.home, isTrusted: () => true, env: {} }).list(c.proj).forced || {}).on === false, "");
+        t.check("with it off, the index isn't loaded either", !contexts().slice(-1)[0].includes("SEEN-MARK") && contexts().slice(-1)[0].includes("AUTO MEMORY IS OFF"), "");
+        put(join(c.home, ".coder", "settings.json"), "{\"env\": {\"CLAUDE_CODE_DISABLE_AUTO_MEMORY\": \"1\"}}");
+        await t.newRunner();
+        await t.turn([st("write", { file_path: f("off6.md"), content: "x\n" }, "the variable in the `env` of the person's own settings file: refused", has(/auto memory is off/))], { fresh: true });
+        t.check("none of them was written", ["off2.md", "off3.md", "off4.md", "off5.md", "off6.md"].every((n) => !fs.existsSync(f(n))), fs.readdirSync(d).join(","));
       },
     },
     {
@@ -753,6 +776,14 @@ export function scenarios(H) {
         const w = memoryDir(c.home, join(c.top, "wt")), s = memoryDir(c.home, c.p("pkg"));
         t.check("a worktree shares its repository's memory", w === memDir(c), w);
         t.check("FC14 a sub folder of the repository shares it too (Claude Code: \"all worktrees and subdirectories within the same repo\")", s === memDir(c), s + " vs " + memDir(c));
+        // (A sub folder's memories from before, under its own name: brought over at the first look, none lost.)
+        const old = join(projectBase(c.home, fs.realpathSync(c.p("pkg"))).base, "memory");
+        put(join(memDir(c), "MEMORY.md"), "- [Root](root.md) — root\n"); put(join(memDir(c), "same.md"), "the project's\n");
+        put(join(old, "MEMORY.md"), "- [Pkg](pkg.md) — of pkg\n- [Same](same.md) — pkg's own\n"); put(join(old, "pkg.md"), "pkg memory\n"); put(join(old, "same.md"), "pkg's own text\n");
+        const page = makeMemory({ home: c.home, isTrusted: () => true, env: {} }), up = page.list(c.p("pkg"));
+        t.check("a sub folder's memories saved under its own name before are all in the repository's now, a taken name kept beside", up.files["pkg.md"] === "pkg memory\n" && up.files["same.md"] === "the project's\n" && up.files["same-2.md"] === "pkg's own text\n", Object.keys(up.files).join(","));
+        t.check("their lines are in the index, beside the project's", /\(root\.md\)/.test(up.files["MEMORY.md"]) && /\(pkg\.md\)/.test(up.files["MEMORY.md"]) && /\(same-2\.md\)/.test(up.files["MEMORY.md"]), up.files["MEMORY.md"]);
+        t.check("brought over once: looked at again, nothing is doubled", JSON.stringify(page.list(c.p("pkg")).files) === JSON.stringify(up.files) && read(join(old, "pkg.md")) === "pkg memory\n", "");
         put(c.p(".coder", "settings.json"), JSON.stringify({ autoMemoryDirectory: slash(join(c.home, "my-mem")) }));
         put(join(c.home, "my-mem", "MEMORY.md"), "- [C](c.md) — CUSTOM-DIR\n");
         await t.newRunner();
@@ -778,8 +809,8 @@ export function scenarios(H) {
         for (let i = 0; i < 110; i++) put(join(d, "n" + String(i).padStart(3, "0") + ".md"), "n\n");
         const l = m.list(c.proj), keys = Object.keys(l.files);
         t.check("the page lists the index first, then the memories; other files left out", l.ok && keys[0] === "MEMORY.md" && keys.includes("a.md") && !keys.includes("note.txt"), keys.slice(0, 3).join(","));
-        t.check("FC16 every memory is listed (Claude Code's docs give no number)", keys.length >= 113, keys.length + " of 113 shown");
-        t.check("FC16 a memory over 200,000 characters is shown or said to be too long", keys.includes("big.md") || !!l.skipped, "left out with no word");
+        t.check("FC16 every memory is listed (Claude Code's docs give no number)", keys.length + (l.skipped || []).length >= 113, keys.length + " of 113 shown, " + (l.skipped || []).length + " named as not shown");
+        t.check("FC16 a memory over 200,000 characters is shown or said to be too long", keys.includes("big.md") || (l.skipped || []).some((x) => x.name === "big.md" && /too long/.test(x.why)), JSON.stringify(l.skipped || "left out with no word").slice(0, 200));
         t.check("an untrusted folder: refused", m.list(c.top).ok === false, JSON.stringify(m.list(c.top)));
         const w = (o) => m.write({ where: "auto", folder: c.proj, ...o });
         t.check("a change saved", w({ name: "a.md", text: "gamma\n", base: "alpha\r\nbeta\r\n" }).ok && read(join(d, "a.md")) === "gamma\n", "");

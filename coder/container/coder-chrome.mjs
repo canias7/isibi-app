@@ -502,7 +502,7 @@ function siteState(url, { st, ctx, lane = 0, onPage = false }) {
   if ((cat === "adult" || cat === "piracy") && !named) return { host, ok: false, blocked: cat };
   if (rule.verdict === "allow" && (!financial || named)) return { host, ok: true };
   if (rule.verdict !== "ask") {
-    if (!financial && ctx.allowAll === true) return { host, ok: true };
+    if (!financial && (ctx.allowAll === true || ctx.bypass === true)) return { host, ok: true };
     if (st.sites.get(host) === "chat") return { host, ok: true };
     if (ctx.auto && !financial && !ctx.browserDefault) return { host, ok: true, auto: true };
     if (!financial && typeof ctx.askOwner !== "function") return { host, ok: true };
@@ -636,7 +636,7 @@ async function openedTabs(r, { hub, st, ctx }) {
     const site = siteOfUrl(url), o = !url || /^about:blank$/i.test(url) ? { ok: true } : siteOpen(url, { st, ctx, lane });
     // (And each site it was on while it was read: a pop-up may still be moving on. BR1.)
     if (o.ok) { const held = await landed(seen, lane, { hub, st, ctx }); if (held) { o.ok = false; o.why = held.replace(/^Did: [^\n]*\n/, "").replace(/\.$/, ""); } }
-    out += "\n\nThe page opened a new tab, tab " + id + (site ? " (" + site + ")" : "") + ". Give tabId to say which tab you mean: the new one may be the selected one now." + (o.ok ? "\n" + await guardPage(String(seen.text || ""), { hub, lane, ctx, st }) : " What it shows is not given: " + o.why + ".");
+    out += "\n\nThe page opened a new tab, tab " + id + (site ? " (" + site + ")" : "") + ". Give tabId to say which tab you mean: the new one may be the selected one now." + (o.ok ? "\n" + await guardPage(String(seen.text || ""), { hub, lane, ctx, st }) : " What it shows is not given: " + o.why + ".") + await takeDownloads(seen, lane, { hub, st, ctx });
   }
   return out;
 }

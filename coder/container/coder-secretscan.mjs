@@ -3,9 +3,8 @@
  * does"): Claude Code 2.1.325's own check before its Write and Edit write a memory file (its Lyt, in their validateInput): the
  * text written (Write's content, Edit's new_string) is scanned with its high-confidence secret rules and its private-key
  * check, as it is and without the invisible characters that could split one, and a hit refuses the call in its words.
- * Claude Code checks its memory folder (its personal memory, synced to the account, and its team memory); Coder's memory
- * file for a repository is kept for the owner's account by Coder's service, so it is checked as Claude Code's personal
- * memory is ("Memory is synced to your account").
+ * Claude Code checks its memory folder; Coder checks its own. (Its words end otherwise since 2026-12-22, O-FC3: they said
+ * "Memory is synced to your account", and Coder's memory has been only on the person's computer since 2026-12-03.)
  *
  * RULES: Claude Code 2.1.325's own (its secret scanner's rules marked "high", read from its raw program, each as its test
  * builds it: its regular expression and, for some, the quick test before it), in its order; LABELS: its words for each
@@ -106,5 +105,5 @@ export function secretsIn(text) {
   }
   return [...new Set(found)];
 }
-/** Its words, for a file synced to the owner's account (its personal memory's), with the labels found. */
-export const memorySecretsRefused = (labels) => "Content contains potential secrets (" + labels.join(", ") + ") and cannot be written to memory. Memory is synced to your account. Remove the sensitive content and try again.";
+/** Its words for a memory file, with the labels found and where Coder keeps memory. */
+export const memorySecretsRefused = (labels) => "Content contains potential secrets (" + labels.join(", ") + ") and cannot be written to memory. Memory is kept as plain text on this computer, and later chats read it. Remove the sensitive content and try again.";

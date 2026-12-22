@@ -2809,7 +2809,7 @@ Tested on 2026-12-22 at full limits and parameters. **That pass only tested**; w
 "Owner's calls".
 
 **Fixed on 2026-12-22:** GH1 to GH16, GH20 to GH23 and GH25, each marked "Fixed" under Findings with what it does now. The tables below
-are how the tools were when tested. Checked with the free suite github-dry on a real Mac (run MACRUN) and Windows (run WINRUN); the
+are how the tools were when tested. Checked with the free suite github-dry on a real Mac (run 50955193300) and Windows (run 50955196571): 496 of 496 on each; the
 parts and the cards on the page: `coder/test/github-fixes-1222.test.mjs`.
 
 ### Which tools are Coder's own, and who gets them
@@ -3119,8 +3119,9 @@ xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no
   chat's project. A new worktree goes in that folder's own `.coder/worktrees`, and the chat stays out of both that copy and the shared
   one. Deleting such a chat removes the worktrees inside its copy too, so the delete window now names their unsaved work.
 - **GH18 fixed:** a worktree outside `.coder/worktrees` is left like any other, at a later message too. The cause went further than
-  found: after "Switched to worktree" the commands were still run in the main checkout; they now run in the worktree. A folder deleted by hand is
-  left cleanly; its branch goes only when it has no commit of its own. With no git, exit is a no-op.
+  found: after "Switched to worktree" the commands were still run in the main checkout; they now run in the worktree. On Windows its
+  instructions and settings are now followed there too, as on a Mac. A folder deleted by hand is left
+  cleanly; its branch goes only when it has no commit of its own. With no git, exit is a no-op.
 - **GH19 fixed:** `~/.coder/settings.json`'s `worktree` settings count, the project's over them, for helpers' worktrees too.
 - **GH24 fixed:** a hook's worktree is recorded with the checkout it came from: isolated, still entered at the next message, and
   removed with `discard_changes` by the WorktreeRemove hook, or as `git worktree remove --force` would (a folder git doesn't know stays).
@@ -3131,7 +3132,9 @@ xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no
   branch (`worktree-feat/one`) is found, counted and removed; a removal git refuses leaves everything in place; a helper's worktree is kept when git
   can't say what is in it (it counted as empty, and was removed).
 - **Tests:** `worktree-fixes-1222.test.mjs`, `desktop/test/chat-worktree-1211.test.mjs` (CW5b), and new scenarios wt-outside-stay,
-  wt-lose-nothing, wt-workspace-more and hooks-wt-git in the scripted run. @@RUNS@@
+  wt-lose-nothing, wt-workspace-more and hooks-wt-git in the scripted run. All of github-dry
+  passes on a real Mac (run 50954056462) and Windows (run 50954053452): 496 of 496 on each. The first Mac run (50951365461) showed the
+  Mac's bash 3.2 could not read the check made when a chat comes back to its worktree; fixed. No run with real Grok since the fixes.
 - **Not changed:** the leftover `worktree-<name>` branch (O5, on hold).
 
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
@@ -3371,7 +3374,11 @@ Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-card-stopped
 
 ## 20. The built-in browser: tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, file_upload, upload_image, update_plan, gif_creator, preview_start, request_access, browser_batch (Claude Code: the desktop app's Browser pane tools and Claude in Chrome's)
 
-Tool group 13 of the test program, 2026-12-22: every parameter, limit, error and mode. **Testing only: nothing was fixed.**
+Tool group 13 of the test program, 2026-12-22: every parameter, limit, error and mode.
+**Fixed on 2026-12-22 (how the browser behaves):** BR3 to BR11, BR18, BR20, BR21, BR22, BR24 to BR27 and BR30 to BR33, each marked
+"Fixed" under Findings with what it does now. The tables below show what the first test found. Checked again with the scripted test:
+Mac run 50955453523 (583 of 635) and Windows run 50955457231 (578 of 635), Linux 582 of 634; none of the failures is one of these.
+Pictures: `docs/screens/browser-1222-download-card.png`, `browser-1222-not-opened.png`.
 `computer` here is the browser's own click, type, key, scroll and screenshot tool. Control of the person's own desktop is on
 hold and was not touched. Findings are BR1 to BR34.
 
@@ -3506,46 +3513,75 @@ folder's own install for Electron and is skipped without it, so the deploy butto
 **Serious: it doesn't work**
 - **BR3 Enter does nothing but tell the page a key went down.** No new line, no form sent, no focused button pressed. Real Grok
   said so itself and clicked Send instead. Cause: `press` in `browser-pane.js` sends the key's down and up but no character.
+  **Fixed:** keys go as a keyboard sends them, with the text each types: Enter makes a new line, sends a form and presses a focused button.
 - **BR5 A page that failed to load is reported as opened:** a dead server, a refused connection, or a page that asked to stay (the
   old page is then shown under "Opened"). Cause: `loadURL(...).catch(() => {})`.
+  **Fixed:** a page that did not load is an error with the reason ("nothing is answering at that address (ERR_CONNECTION_REFUSED)"); a page
+  that asks to stay is kept and Coder told; back and forward with nowhere to go say so; no answer in 25 seconds is said.
 - **BR7 An alert, a confirm or a frozen page takes the tab for good.** Each step waits a minute and says only "the Browser pane
   did not answer", and Coder has no way to close the tab. Other tabs still work.
+  **Fixed:** a dialog that opens during Coder's step is closed at once and its words told: an alert with OK, a question with Cancel (never a
+  yes in the person's name). One the person brought up stays for them, and Coder is told it waits. A frozen page is named as such
+  within 10 seconds, and opening another page in that tab ends it. (A tool for closing a tab is the owner's call, O-BR4.)
 - **BR10 Shadow DOM and frames are invisible** to read_page, find and get_page_text.
+  **Fixed:** all three go through open shadow DOM and frames, nested ones too; a frame's refs read `f1e2`, and clicks, typing, keys and
+  form_input work in them. A frame of another site is shown only when the site rules let Coder use that site without a card; else a
+  line names it. Left: a file field inside a frame can't take an upload (said), and closed shadow DOM can't be seen by any script.
 - **BR32 A dev server that listens only on `::1` is called "did not start" and stopped** (Mac and Windows; this Linux machine has
   no such address). Cause: `portBusy` in `desk.js` looks at 127.0.0.1 only.
+  **Fixed:** both of localhost's addresses are looked at.
 
 **Medium**
 - **BR4** Space types nothing in a box, and shift+letter types a small letter. The same cause as BR3.
+  **Fixed:** with BR3: Space, capitals and signs type what a US keyboard types.
 - **BR6** `localhost:3000` with no scheme isn't opened, while the old page is reported as opened; `127.0.0.1:3000` goes to https.
+  **Fixed:** both open on http://, as do `[::1]` and names under localhost.
 - **BR8** A pop-up replaces the page, and `window.open` returns nothing, so sign-in pop-ups can't finish.
+  **Fixed:** a new window is a tab of its own, the page stays and keeps hold of it, and one that closes itself takes its tab with it. Coder is
+  told the tab, and gets what it shows only when its site is open to it already.
 - **BR9** A download is asked about only when the link's words say "download". The app has no download handler of its own, and
   Coder isn't told a file was offered.
+  **Fixed:** a file offered during Coder's steps is held; the high-risk card asks in every mode, whatever the link says; Yes saves it in the
+  person's Downloads folder and Coder gets its path; No, or a site a rule denies, drops it. The person's own downloads still ask where.
 - **BR11** On a long page `find` and the interactive filter search only the first 20,000 characters.
+  **Fixed:** they search the whole page; what comes back is cut at 20,000 characters, said.
 - **BR16** In Auto, a plan naming a financial site is approved by itself, and the site then opens with no card.
 - **BR17** Uploads run in Plan.
 - **BR18** A script's error is replaced by "Script failed to execute"; a page element comes back as `{}`.
+  **Fixed:** the error's own words, and an element's markup (password and card values blanked).
 - **BR20** A click with a word in its coordinate stops the mouse and keyboard in that page until it is opened again; a point off
   the page is reported as clicked.
+  **Fixed:** both are refused, with the page's size, and nothing is sent to the page.
 - **BR23** Network and console: tokens in addresses shown in full; `urlPattern` is a regex; the time taken is never given; the last
   site's messages and requests stay.
 - **BR26** A crashed dev server takes 30 seconds to report; `preview_start` with a url replaces the open page; the address of a
   server the person already runs is refused when launch.json gives its port `autoPort: false`.
+  **Fixed:** a crash is told at once with the server's error line; a url gets a tab of its own; the person's own server is just opened. Also:
+  a launch.json entry that only names an outside address now goes through the site rules (it skipped them).
 - **BR30** On a Mac, cmd+a does nothing in the page. The likely cause is that sent keys don't reach the Edit menu's commands.
+  **Fixed:** the Edit menu's step goes with the keys: cmd+a, c, x, v, z, and the Mac's word and line keys.
 - **BR34** In Manual, an upload shows no card.
 
 **Small**
 - **BR19** Wrong inputs are ignored or cut: unknown parameters, `filter`, `depth`, `scope`, `action`, `limit` outside 1 to 500,
   `tabId` 1.5, a number as `url`, no scroll direction, no `value` (the field is cleared), 11 files, 25 sites.
 - **BR21** A key or modifier that doesn't exist is reported as pressed; "win" is ignored; `repeat` is cut at 20.
+  **Fixed:** a key or modifier that doesn't exist is refused, nothing pressed; "win" and "windows" work; `repeat` goes to 100.
 - **BR22** `scroll_amount` past about one screen has no more effect on Linux and Mac.
+  **Fixed:** scrolled a notch at a time.
 - **BR24** read_page doesn't show a menu's chosen option or a disabled field; form_input changes read-only fields; typing with
   nothing focused is reported as typed.
+  **Fixed:** the chosen option, `[disabled]` and `[readonly]` show; a read-only field is refused; typing with nothing to take it is an error.
 - **BR25** The warning about hidden orders never looks for hidden text in the app (`hidden` always answers none).
+  **Fixed:** hidden text (invisible, tiny, off the page, in its background's colour) is looked at for orders, as in the cloud browser.
 - **BR27** A site rule with a port is ignored.
+  **Fixed:** `Browser(domain:host:80)` covers that port, in allow, ask and deny.
 - **BR29** One recording shows three cards in Manual, and starting one in Plan shows two.
 - **BR31** Screenshots don't show in the chat on Mac or Windows: the small picture is made with a program (`convert`) those
   computers don't have.
+  **Fixed:** the app makes the small picture itself, for zooms and long recordings too.
 - **BR33** The blocked-site note says "the Tools page" (now Permissions), and a refused site's row reads "Opened … Failed".
+  **Fixed:** it names the Permissions page, and the row reads "Didn't open …".
 
 BR28 became the owner's call O-BR3.
 

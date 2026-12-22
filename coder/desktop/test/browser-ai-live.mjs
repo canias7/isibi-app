@@ -745,6 +745,7 @@ const SCEN = [
       nav(LOCAL + "/busy", "a page", opened, undefined, 1), comp("left_click", { ref: "e2", tabId: 1 }, "a click that freezes it: said", err(/the page in this tab is not answering/)),
       nav(LOCAL + "/page2", "and the tab is free again", has(/Second page/), undefined, 1),
       ["javascript_tool", { text: "alert('from a script');7", tabId: 1 }, "a script's own alert: told, with its value", has(/showed an alert: "from a script"/, /7$/)],
+      { do: () => person("crash") }, comp("wait", { duration: 1, tabId: 1 }, "a tab whose page crashed: opened again at the next step, said", has(/had stopped working, so it was opened again/, /Second page/)),
     ],
   },
   {

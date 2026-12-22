@@ -14,7 +14,7 @@
 // is on), the person's user-level files are read from their real home (~/.claude/settings.json, CLAUDE.md, rules, skills,
 // agents), and a chat's memory, plans and background output are kept in a lasting folder for the project
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
-import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync, rmSync } from "node:fs";
+import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync, rmSync, constants } from "node:fs";
 import { saveWorkflowScript } from "./coder-agents.mjs";
 import { gifRecorder } from "./coder-gif.mjs";
 import { enterNewScript, markOf, freshBase, worktreeSettingsFrom, shq, WORKTREE_DIR, worktreeDirLinkText, worktreeDirOutsideText } from "./coder-worktree.mjs";
@@ -44,6 +44,7 @@ import { planStore } from "./coder-plan-file.mjs";
 import { spawn as nodeSpawn } from "node:child_process";
 import { withOwnerSkills } from "./coder-plugins.mjs";
 import { isPrivateChat, PRIVATE_DIR_PREFIX } from "./coder-private.mjs";
+import { relInside } from "./coder-winpath.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
 export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, liveFetch: null });
@@ -319,7 +320,7 @@ export function userTurnSettings(settings) {
   const j = settings && typeof settings === "object" ? settings : {}, out = {};
   // (And, 2026-12-05, what sets the commands' switches from the person's own file: its `env` block and the three command
   // keys, read again with every message. server.mjs personOwn picks the names it knows and their order.)
-  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions", "bashOutputMaxChars", "defaultShell", "respondToBashCommands", "fileCheckpointingEnabled", "skillListingMaxDescChars", "skillOverrides", "disableBundledSkills", "disableSkillShellExecution", "skillListingBudgetFraction"]) if (k in j) out[k] = j[k];
+  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions", "bashOutputMaxChars", "defaultShell", "respondToBashCommands", "fileCheckpointingEnabled", "autoMemoryEnabled", "autoCompactEnabled", "autoCompactWindow", "skillListingMaxDescChars", "skillOverrides", "disableBundledSkills", "disableSkillShellExecution", "skillListingBudgetFraction"]) if (k in j) out[k] = j[k];
   // (Its worktree settings too, for enter_worktree and helpers' worktrees: baseRef, symlinkDirectories, sparsePaths. GH19, 2026-12-22.)
   if (j.worktree && typeof j.worktree === "object" && !Array.isArray(j.worktree)) out.worktree = j.worktree;
   // (2026-12-08: the three permission switches Claude Code reads from this file too, server.mjs homeSwitches; only a true counts.)
@@ -430,6 +431,23 @@ export function mainCheckout(folder) {
     return realpathSync(dirname(common));
   } catch { return folder; }
 }
+/**
+ * WHOSE MEMORY A FOLDER HAS (2026-12-22, FC14; the reference app's memory docs: "The <project> path is derived from the git
+ * repository, so all worktrees and subdirectories within the same repo share one auto memory directory. Outside a git repo, the
+ * project root is used instead"): the repository the folder is in, a worktree's main checkout; else the folder itself. A chat
+ * opened in a sub folder of a repository had a memory of its own. Only the memory: that chat's plans, checkpoints and output
+ * stay under its own folder's name. The same as desktop/memory.js memoryProject.
+ */
+export function memoryProject(folder) {
+  for (let at = folder; ; ) {
+    const dot = join(at, ".git");
+    let st = null; try { st = lstatSync(dot); } catch { st = null; }
+    if (st && (st.isFile() || existsSync(join(dot, "HEAD")))) return mainCheckout(at);
+    const up = dirname(at);
+    if (up === at) return folder;
+    at = up;
+  }
+}
 const MEM_NAME = /^[A-Za-z0-9_][\w.-]{0,99}\.md$/;
 const PROJECT_MARK = "project.json";
 /**
@@ -449,35 +467,72 @@ export function projectBase(home, real, { claim = false } = {}) {
   if (existsSync(own)) return { base: own };
   if (claim) {
     let shared = [];
-    try { shared = readdirSync(join(first, "memory")).filter((n) => MEM_NAME.test(n)).slice(0, 100); } catch { shared = []; }
+    try { shared = readdirSync(join(first, "memory")).filter((n) => MEM_NAME.test(n)); } catch { shared = []; }
     try { mkdirSync(first, { recursive: true, mode: 0o700 }); writeFileSync(join(first, PROJECT_MARK), JSON.stringify({ folder: real, ...(shared.length ? { shared } : {}) })); } catch { /* claimed at the next use */ }
   }
   return { base: first };
 }
 /**
  * MEMORIES KEPT SOMEWHERE ELSE BEFORE (2026-12-04), brought into the project's memory folder so none is lost: a topic file
- * that is not here yet is copied; an index (MEMORY.md) is copied, or its lines are added under the one here. Once (`once`:
- * a note left in the old folder), never through a link, and the old files stay where they were.
+ * that is not here yet is copied; one whose name is taken by another text is copied under a new name (`user_role-2.md`; it was
+ * left behind without a word before 2026-12-22), its line in the index with it; an index (MEMORY.md) is copied, or its lines
+ * are added under the one here. Every one, whatever its size. `once`: a note left in the old folder, after which only what an
+ * older app saved there since is brought over. Never through a link, and the old files stay where they were. A file that can't
+ * be copied is tried again the next time. The same as desktop/memory.js adoptMemories.
  */
-export function adoptMemories(fromDir, toDir, { once = true, only = null } = {}) {
+export function pendingMemories(fromDir, toDir, { once = true, only = null } = {}) {
+  if (resolve(fromDir) === resolve(toDir)) return [];
+  let since = 0;
+  if (once) try { since = statSync(join(fromDir, ".moved")).mtimeMs; } catch { since = 0; }
   let names = [];
-  try { names = readdirSync(fromDir).filter((n) => MEM_NAME.test(n) && (!only || only.includes(n))).slice(0, 100); } catch { return 0; }
-  if (!names.length || resolve(fromDir) === resolve(toDir) || (once && existsSync(join(fromDir, ".moved")))) return 0;
-  let n = 0;
-  try {
-    mkdirSync(toDir, { recursive: true, mode: 0o700 });
-    for (const name of names) {
-      const src = join(fromDir, name), dst = join(toDir, name);
-      const st = lstatSync(src);
-      if (!st.isFile() || st.size > 200_000) continue;
-      if (!existsSync(dst)) { copyFileSync(src, dst); n++; }
-      else if (name === "MEMORY.md") {
-        const have = readFileSync(dst, "utf8"), more = readFileSync(src, "utf8").split(/\r?\n/).filter((l) => l.trim() && !have.includes(l.trim()));
-        if (more.length) { writeFileSync(dst, have.replace(/\n*$/, "\n") + more.join("\n") + "\n"); n++; }
+  try { if (!lstatSync(fromDir).isDirectory()) return []; names = readdirSync(fromDir); } catch { return []; }
+  return names.filter((n) => { if (!MEM_NAME.test(n) || (only && !only.includes(n))) return false; try { const st = lstatSync(join(fromDir, n)); return st.isFile() && st.size > 0 && st.mtimeMs > since; } catch { return false; } }).sort();
+}
+export function adoptMemories(fromDir, toDir, { once = true, only = null } = {}) {
+  const names = pendingMemories(fromDir, toDir, { once, only }), renamed = new Map();
+  if (!names.length) return 0;
+  let n = 0, all = true;
+  try { mkdirSync(toDir, { recursive: true, mode: 0o700 }); } catch { return 0; }
+  for (const name of names) {
+    if (name === "MEMORY.md") continue;
+    try {
+      const src = join(fromDir, name), buf = readFileSync(src);
+      for (let i = 1; ; i++) {
+        const to = i === 1 ? name : name.slice(0, -3).slice(0, 90) + "-" + i + ".md", dst = join(toDir, to);
+        let st = null; try { st = lstatSync(dst); } catch { st = null; }
+        if (st && !(st.isFile() && st.size === buf.length && readFileSync(dst).equals(buf))) continue;
+        if (!st) { copyFileSync(src, dst, constants.COPYFILE_EXCL); n++; }
+        if (i > 1) renamed.set(name, to);
+        break;
       }
+    } catch { all = false; }
+  }
+  if (names.includes("MEMORY.md")) try {
+    const dst = join(toDir, "MEMORY.md");
+    let text = readFileSync(join(fromDir, "MEMORY.md"), "utf8"), have = "";
+    for (const [was, now] of renamed) text = text.split("](" + was + ")").join("](" + now + ")");
+    let st = null; try { st = lstatSync(dst); } catch { st = null; }
+    if (st && !st.isFile()) throw new Error("not a plain file");
+    if (st) have = readFileSync(dst, "utf8");
+    if (!have.trim()) { writeFileSync(dst, text); n++; }
+    else if (!have.includes(text.trim())) {
+      const here = new Set(have.split(/\r?\n/).map((l) => l.trim()));
+      const more = text.split(/\r?\n/).filter((l) => !((l.includes("](") || /^\s*#/.test(l)) && here.has(l.trim()))).join("\n").trim();
+      if (more) { writeFileSync(dst, have.replace(/\n*$/, "\n") + more + "\n"); n++; }
     }
-    if (once) writeFileSync(join(fromDir, ".moved"), toDir + "\n");
-  } catch { /* what was copied stays */ }
+  } catch { all = false; }
+  if (once && all) try { writeFileSync(join(fromDir, ".moved"), toDir + "\n"); } catch { /* looked at again the next time: nothing is copied twice */ }
+  return n;
+}
+/** Where a folder's own memories were kept before its repository's (FC14), or its main checkout's, were used: [{ dir, only }]. */
+export function oldMemoryPlaces(home, folder) {
+  const b = projectBase(home, folder), dir = join(b.base, "memory");
+  return b.from && !existsSync(dir) ? [{ dir: join(b.from, "memory"), only: b.names, own: dir }] : [{ dir, only: null }];
+}
+/** One of those places brought over, once: a shared one is marked in the folder's own (`own`), not in the other folder's. */
+export function adoptOld(o, toDir) {
+  const n = adoptMemories(o.dir, toDir, { only: o.only, once: !o.only });
+  if (o.own) try { mkdirSync(o.own, { recursive: true, mode: 0o700 }); writeFileSync(join(o.own, ".moved"), toDir + "\n"); } catch { /* the next time */ }
   return n;
 }
 /** A private chat's temporary folder, `<tmp>/coder-private-<chat>`; '' for any other chat. */
@@ -488,16 +543,20 @@ export function dropPrivateDir(dir) {
   try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* gone at the app's next start */ }
   return !existsSync(dir);
 }
-/** The project's lasting folder and its parts, made. `folder`: where the session works (a worktree's is its main checkout's). */
+/**
+ * The project's lasting folder and its parts, made. `folder`: where the session works (a worktree's is its main checkout's).
+ * `memDir`: its memory, the repository's when the folder is in one (memoryProject).
+ */
 export function localDataRoots(home, folder) {
-  const project = mainCheckout(folder);
-  const b = projectBase(home, project, { claim: true });
-  const base = b.base;
-  const roots = { memRoot: base, gitRoot: join(base, "git"), bgRoot: join(base, "background") };
-  // (Its own folder's first use: what the shared one held. A worktree's own old memory folder: brought to the project's.)
-  if (b.from && !existsSync(join(base, "memory"))) adoptMemories(join(b.from, "memory"), join(base, "memory"), { once: false, only: b.names });
-  for (const d of Object.values(roots)) mkdirSync(d, { recursive: true, mode: 0o700 });
-  if (project !== folder) adoptMemories(join(home, ".coder", "projects", projectKey(folder), "memory"), join(base, "memory"));
+  const project = mainCheckout(folder), owner = memoryProject(folder);
+  const old = owner !== folder ? oldMemoryPlaces(home, folder) : [];
+  const base = projectBase(home, project, { claim: true }).base;
+  const m = projectBase(home, owner, { claim: true }), memDir = join(m.base, "memory");
+  const roots = { memRoot: base, gitRoot: join(base, "git"), bgRoot: join(base, "background"), memDir };
+  // (Its own folder's first use: what the shared one held. A worktree's or a sub folder's own old memory: brought to the project's.)
+  if (m.from && !existsSync(memDir)) adoptMemories(join(m.from, "memory"), memDir, { once: false, only: m.names });
+  for (const d of [base, roots.gitRoot, roots.bgRoot]) mkdirSync(d, { recursive: true, mode: 0o700 });
+  for (const o of old) adoptOld(o, memDir);
   return roots;
 }
 /**
@@ -806,14 +865,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // The runner's own environment, for its calls to Coder's server: never a key either.
   const runEnv = { ...env, PATH: sh.path, CODER_LOCAL: "1" };
   delete runEnv.CODER_CONTROL_KEY; delete runEnv.XAI_API_KEY;
-  const roots = memRoot && gitRoot && bgRoot ? { memRoot, gitRoot, bgRoot } : localDataRoots(realHome, real);
+  const roots = memRoot && gitRoot && bgRoot ? { memRoot, gitRoot, bgRoot, memDir: join(memRoot, "memory") } : localDataRoots(realHome, real);
   // A PRIVATE CHAT (2026-12-19, coder-private.mjs): what a turn needs while the chat is open (its plans, to-dos, long output,
   // attached pictures, helpers' notes, undo snapshots) goes in a temporary folder of its own, `<tmp>/coder-private-<chat>`,
   // never in the project's lasting folder; it is deleted when the runner closes (and by the desktop app when it stops the
   // chat or starts). No transcript is written at all (server.mjs). The project's MCP choices and /memory stay the project's.
   const priv = isPrivateChat(chat);
   const privDir = priv ? privateDirFor(tmp, chat) : "";
-  const work = priv ? { memRoot: privDir, gitRoot: join(privDir, "git"), bgRoot: join(privDir, "background") } : roots;
+  const work = priv ? { memRoot: privDir, gitRoot: join(privDir, "git"), bgRoot: join(privDir, "background"), memDir: join(privDir, "memory") } : roots;
   if (priv) for (const d of Object.values(work)) mkdirSync(d, { recursive: true, mode: 0o700 });
   // (`shellUnset`: nothing gave a $SHELL, so the /bin/bash the commands' environment gets is Coder's stand-in, not the
   // person's choice: the shell is then looked for, zsh first. server.mjs's pickLocalShell, 2026-12-05.)
@@ -915,7 +974,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   try { sweepOldCheckpoints({ root: roots.memRoot, days: cleanupDaysFrom({ home: realHome, folder: real }), skip: chat ? [String(chat)] : [] }); } catch { /* best effort */ }
   const cpOf = (chat) => {
     if (!CHAT_ID.test(String(chat || ""))) return null;
-    if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: work.memRoot, folder: real, chat })); } catch { return null; } }
+    if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: work.memRoot, folder: real, chat, platform, own: (full) => leftByUndo(full, { memDir: work.memDir, bases: [work.memRoot, roots.memRoot] }) })); } catch { return null; } }
     return cps.get(chat);
   };
   // (THE GITHUB CONNECTION MADE IN THE APP, for this folder's push, pull and fetch, 2026-12-10: a short-lived token for the
@@ -971,7 +1030,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         return { status: 200, body: r.error ? { ok: false, why: r.error } : { ok: true, name: r.name, path: r.path, personal: true } };
       }
       if (p === "/plan") return planCall({ memRoot: work.memRoot, env: cmdEnv, platform }, body);
-      if (p === "/memory") return memoryCall({ home: realHome, folder: real, memRoot: roots.memRoot }, method, body);
+      if (p === "/memory") return memoryCall({ home: realHome, folder: real, memDir: roots.memDir }, method, body);
       // (YOUR PLUGINS, CONNECTORS OR SKILLS CHANGED on Coder's pages, 2026-12-14: the page says so, and the account's part is
       // loaded again now, in the background; the next turn uses it. Asked as /state?reload=1, which every installed desktop
       // app passes on.)
@@ -1078,7 +1137,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         delete b.allowBypass; delete b.account;
         // (A PRIVATE CHAT'S MEMORY, 2026-12-19: auto memory off, so nothing is read from or written to the project's memory by
         // itself; the person can still ask Coder in words to write something down.)
-        if (priv) b.prefs = { ...(b.prefs || {}), autoMemoryOff: true };
+        // (`memoryOffHere`: off whatever a setting or the computer's variables say: they may force memory on over the switch. 2026-12-22.)
+        delete b.memoryOffHere;
+        if (priv) { b.prefs = { ...(b.prefs || {}), autoMemoryOff: true }; b.memoryOffHere = true; }
         // (READ ONLY, 2026-12-19: nothing of the plugins, the account's hooks or the folder's settings that would run goes with
         // the turn, and the folder's settings are not trusted. The agent keeps only the read tools: coder-readonly.mjs.)
         if (ro) Object.assign(b, { pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: [], connectorSkills: [], connectorNotes: [], connectorsFailed: [], connectorsWaiting: [], connectorsLeftOut: [], connectorsWithResources: [], allowBypass: false, rules: { ...(b.rules && typeof b.rules === "object" ? b.rules : {}), trust: false }, shell: "" });
@@ -1129,6 +1190,17 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
 }
 
 /**
+ * WHAT AN UNDO LEAVES ALONE THOUGH CODER'S FILE TOOLS CHANGED IT (2026-12-22): its memory, which every chat in the project
+ * shares (an old copy put back would lose what another chat added since), and Git's own folder: each named with why. True for
+ * Coder's own working files (its plan), which are not the person's and are not followed. "" for any other file.
+ */
+export function leftByUndo(full, { memDir = "", bases = [] } = {}) {
+  if (memDir && relInside(memDir, full)) return "it is one of Coder's memories, which every chat in this project shares; change it on the Memory page";
+  if (bases.some((b) => b && relInside(b, full))) return true;
+  if (/(^|[\\/])\.git([\\/]|$)/i.test(full)) return "it is in Git's own folder; undo it with git";
+  return "";
+}
+/**
  * REWIND IN A LOCAL CHAT (2026-12-02; the reference app's checkpointing docs). GET /checkpoints?project=<chat>: the list
  * (local-checkpoints.mjs list()). POST /rewind { project, id, code, chat }: `code` puts the tracked files back as they were before
  * checkpoint `id` (nothing is committed); `chat` forgets it and the later ones (the page puts the conversation back).
@@ -1141,7 +1213,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
  * through a link). Auto memory is the project's lasting folder's memory/ (MEMORY.md and its topic files).
  */
 export const MEMORY_FILE_MAX = 200_000;
-export function memoryFiles({ home, folder, memRoot }) {
+export function memoryFiles({ home, folder, memRoot = "", memDir = join(memRoot, "memory") }) {
   const list = [
     { key: "user", scope: "User", label: "~/.coder/CODER.md", path: home ? join(home, ".coder", "CODER.md") : "" },
     // (CODER.md, Coder's own name for the project's instructions, 2026-12-04: it is loaded first, and /memory did not list it,
@@ -1149,11 +1221,11 @@ export function memoryFiles({ home, folder, memRoot }) {
     { key: "coder", scope: "Project", label: "CODER.md", path: join(folder, "CODER.md") },
     { key: "coder-dot", scope: "Project", label: ".coder/CODER.md", path: join(folder, ".coder", "CODER.md") },
     { key: "local", scope: "Local", label: "CODER.local.md", path: join(folder, "CODER.local.md") },
-    { key: "auto:MEMORY.md", scope: "Auto memory", label: "MEMORY.md", path: join(memRoot, "memory", "MEMORY.md") },
+    { key: "auto:MEMORY.md", scope: "Auto memory", label: "MEMORY.md", path: join(memDir, "MEMORY.md") },
   ].filter((x) => x.path);
   let topics = [];
-  try { topics = readdirSync(join(memRoot, "memory")).filter((n) => n !== "MEMORY.md" && /^[A-Za-z0-9_][\w.-]{0,99}\.md$/.test(n)).sort().slice(0, 100); } catch { topics = []; }
-  for (const n of topics) list.push({ key: "auto:" + n, scope: "Auto memory", label: n, path: join(memRoot, "memory", n) });
+  try { topics = readdirSync(memDir).filter((n) => n !== "MEMORY.md" && MEM_NAME.test(n)).sort(); } catch { topics = []; }
+  for (const n of topics) list.push({ key: "auto:" + n, scope: "Auto memory", label: n, path: join(memDir, n) });
   return list;
 }
 /**
@@ -1183,16 +1255,19 @@ export async function planCall({ memRoot, env = process.env, platform = process.
   } catch (e) { return { status: 200, body: { ok: false, file, why: "the editor could not be started: " + String((e && e.message) || e).slice(0, 200) } }; }
   return { status: 200, body: { ok: true, file, opened: true, with: ed ? cmd : "" } };
 }
-export function memoryCall({ home, folder, memRoot }, method, body) {
-  const files = memoryFiles({ home, folder, memRoot });
+// (`tooLong`, 2026-12-22, FC16: a file too long to show here says so; it was given as an empty one, and saving that would have
+// emptied it.)
+export function memoryCall({ home, folder, memRoot = "", memDir = join(memRoot, "memory") }, method, body) {
+  const files = memoryFiles({ home, folder, memDir });
   const plain = (f) => { try { const st = lstatSync(f); return st.isFile() && !st.isSymbolicLink() ? st : null; } catch { return null; } };
   if (method !== "POST") {
-    return { status: 200, body: { ok: true, files: files.map((x) => { const st = plain(x.path); let text = ""; if (st && st.size <= MEMORY_FILE_MAX) { try { text = readFileSync(x.path, "utf8"); } catch { text = ""; } } return { key: x.key, scope: x.scope, label: x.label, path: x.path, exists: !!st, text }; }) } };
+    return { status: 200, body: { ok: true, files: files.map((x) => { const st = plain(x.path); let text = "", tooLong = !!st && st.size > MEMORY_FILE_MAX * 4; if (st && !tooLong) { try { text = readFileSync(x.path, "utf8"); if (text.length > MEMORY_FILE_MAX) { text = ""; tooLong = true; } } catch { text = ""; } } return { key: x.key, scope: x.scope, label: x.label, path: x.path, exists: !!st, text, ...(tooLong ? { tooLong: true } : {}) }; }) } };
   }
   const f = files.find((x) => x.key === String((body && body.key) || ""));
   const text = body && typeof body.text === "string" ? body.text : null;
   if (!f || text === null) return { status: 400, body: { ok: false, why: "bad file" } };
   if (text.length > MEMORY_FILE_MAX) return { status: 413, body: { ok: false, why: "That file is too long." } };
+  { const st = plain(f.path); if (st && st.size > MEMORY_FILE_MAX) { let long = true; try { long = st.size > MEMORY_FILE_MAX * 4 || readFileSync(f.path, "utf8").length > MEMORY_FILE_MAX; } catch { long = true; } if (long) return { status: 409, body: { ok: false, why: "That file is too long to change here. Open it in your editor: " + f.path } }; } }
   try { lstatSync(f.path); if (!plain(f.path)) return { status: 409, body: { ok: false, why: "That file is a link or not a plain file, so it was left as it is." } }; } catch { /* new */ }
   try { mkdirSync(dirname(f.path), { recursive: true }); writeFileSync(f.path, text); } catch (e) { return { status: 500, body: { ok: false, why: String((e && e.message) || e).slice(0, 200) } }; }
   return { status: 200, body: { ok: true } };
