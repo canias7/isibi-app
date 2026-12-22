@@ -105,9 +105,10 @@ const bridge = () => `(() => {
 })();`;
 const LOCALP = { id: "local-shop1", name: "shop", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: SHOP, mode: "default", turn: 2, at: Date.now(), status: "idle" };
 
-async function site(browser, { desk = true } = {}) {
+async function site(browser, { desk = true, voice = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: "block", colorScheme: "light" });
   if (desk) await ctx.addInitScript(bridge());
+  if (voice) await ctx.addInitScript(() => { window.__voice = []; window.gofartherDesktop.voice = { event: async (o) => { window.__voice.push(JSON.parse(JSON.stringify(o))); return true; }, onCmd: () => () => {}, reply: async () => true, settings: async () => ({}), save: async () => ({}), show: async () => true }; });
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method();
@@ -271,4 +272,28 @@ test("MS5 browser, no desktop app: the bar is there, disabled, and says to open 
     assert.equal(await p.$(".cd-mem-bar"), null);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+
+test("MS6 browser: the voice goes by the same switches: told when the page opens and at each change, so an off folder's memory is not read to it (FC31)", skip, async () => {
+  const browser = await chromium.launch(), T = require("../desktop/voice-tools.js"), dir = tmp("voice"), sw = T.makeMemorySwitch(path.join(dir, "voice-memory.json"));
+  try {
+    const { p, errors } = await site(browser, { voice: true });
+    const memo = { list: () => ({ ok: true, files: MEM }) };
+    const hears = async (f) => { const all = await p.evaluate(() => window.__voice.filter((x) => x.kind === "memory")); assert.ok(all.length, "the app was told"); for (const x of all) assert.equal(sw.set(x), true); return /Tests/.test(T.memoryText(memo, f, sw.on(f))); };
+    assert.equal(await hears(SHOP), true, "told when the page opens");
+    await openMemory(p);
+    await p.click("#cdMemAuto");
+    assert.equal(await hears(SHOP), false, "off on the Memory page: off in voice");
+    assert.equal(await hears(BLOG), true);
+    await openAll(p); await p.click("#cdAmAll"); if (await p.$eval("#cdAmAll", (x) => x.checked)) await p.click("#cdAmAll");
+    for (const f of [SHOP, BLOG, "/Users/ana/never-seen"]) assert.equal(await hears(f), false, f + ": All folders off");
+    await p.click("#cdAmAll");
+    for (const f of [SHOP, BLOG]) assert.equal(await hears(f), true, f);
+    await p.click(".cd-am-done"); await closeMemory(p);
+    // The chat's own /memory row too.
+    await send(p, "/memory"); await p.waitForSelector(".cd-pick-col button"); await p.click(".cd-pick-col button:nth-child(1)");
+    await p.waitForFunction(() => document.body.textContent.includes("Auto memory is now off"));
+    assert.equal(await hears(SHOP), false);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); rmSync(dir, { recursive: true, force: true }); }
 });

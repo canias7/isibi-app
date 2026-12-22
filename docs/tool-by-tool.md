@@ -2813,6 +2813,21 @@ Tests: `undo-memory-1222.test.mjs` and the scenarios above.
 - **FC12, FC20** The index is measured, and cut, as it loads; a cut at 25 KB is said too.
 - **FC16** Every memory is listed; one too long to show says so. `/memory` in a chat gave a long file as an empty one: it now says so and won't save over it.
 - **O-FC3** The refusal now ends "Memory is kept as plain text on this computer, and later chats read it."
+
+**Two more found and fixed after that (2026-12-22), FC30 and FC31.**
+
+- **FC30 On Windows a link inside the folder that leads out of it was not seen by the shell's checks** (high). In Auto a command wrote through it with
+  no card, in every spelling (`jn/w.txt`, `/d/…`, `D:\…`, `D:/…`), PowerShell too; in Manual `cat` read through it unasked; and a Read deny rule on
+  the outside folder didn't hold, for `cat` or for `read`. `write` did ask. Cause: the checks spell a path `/d/…`, and `realPath` looked that up as a
+  folder called d, so no link was ever there; `D:\…` it took for no path at all. Now junctions and links are followed on Windows in every
+  spelling, a link to a link too; one to another computer counts as outside and is never looked up. The same lookups for "is it there", "is it a
+  folder", wildcards and the read and write blocks had the same fault and are fixed with it. The file tools also open `/d/…` as `D:\…` now, as Claude
+  Code does; they said "no such file". Before, on Windows: run 50963963250, 16 of 37. After: Windows 50964581685, 37 of 37; Mac 50964594694, 18 of 18.
+  Repro: `links`; tests: `links-win-1222.test.mjs`.
+- **FC31 The voice read a folder's memory while that folder's own switch was off** (high, privacy). Cause: the switch is kept in Coder's page, which the
+  voice never asked. The page now tells the desktop app its switches when it opens and at each change; the voice gets a folder's memory only when
+  the switch is known to be on, and a change during a talk counts at once. Until Coder's page has opened once after the update, the voice is given
+  no memory. Tests: `memswitch-1216.test.mjs` (MS6, in the browser), `desktop/test/voicemem-1222.test.mjs`.
 - **Different from Claude Code, on purpose:** files made since are kept when anything at all could not be put back, a link too (there, only when a
   restore failed); and its memories aren't put back by an undo.
 

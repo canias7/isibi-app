@@ -10246,6 +10246,7 @@
   // (Kept on this computer, as the local chats themselves are: the device's own storage, read and written only here.)
   function devGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
   function devSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* this device can't keep it */ } }
+  function devAll(pre) { try { return Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith(pre) && k.length > pre.length).map((k) => [k.slice(pre.length), localStorage.getItem(k)])); } catch (e) { return null; } }
   const localModeList = () => LOCAL_MODE_LIST;
   // (A new key since Auto came back on 2026-12-07: a folder's Auto kept from before 2026-12-04 does not come back by itself.)
   // (And again when Manual came back, the owner 2026-12-15: a folder's 'default' kept before then meant Auto, so it is not read
@@ -13213,12 +13214,12 @@
   // so a folder's memory is not read to the voice while its switch is off: desktop/voice-tools.js makeMemorySwitch. FC31.)
   function tellMemSwitches() {
     if (!DESKTOP_VOICE || GLOOPY) return;
-    const folders = {}, pre = 'gf_localautomem:';
-    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(pre) && k.length > pre.length) folders[k.slice(pre.length)] = localStorage.getItem(k); } } catch (e) { return; }
+    const folders = devAll('gf_localautomem:');
+    if (!folders) return;
     try { Promise.resolve(DESKTOP_VOICE.event({ kind: 'memory', all: devGet(AUTOMEM_DEFAULT_KEY) === 'off' ? 'off' : 'on', folders })).catch(() => {}); } catch (e) { /* an older app */ }
   }
   // (All folders at once: each listed folder, and the choice new folders follow.)
-  const setAllAutoMem = (folders, on) => { for (const f of folders) devSet(autoMemKey(f), on ? 'on' : 'off'); devSet(AUTOMEM_DEFAULT_KEY, on ? '' : 'off'); tellMemSwitches(); };
+  const setAllAutoMem = (folders, on) => { for (const f of folders) setLocalAutoMem(f, on); devSet(AUTOMEM_DEFAULT_KEY, on ? '' : 'off'); tellMemSwitches(); };
   // /plan (bare, in Plan) and /plan open IN A LOCAL CHAT (2026-12-08): the chat's plan file, read or opened on this computer.
   async function localPlanCmd(open) {
     const p = S.project;
