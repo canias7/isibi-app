@@ -1,0 +1,1 @@
+[1222/000929.996588:FATAL:electron/shell/app/electron_main_delegate.cc:227] Running as root without --no-sandbox is not supported. See https://crbug.com/638180.

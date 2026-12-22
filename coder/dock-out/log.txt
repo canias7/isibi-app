@@ -1,0 +1,5 @@
+macOS: , Electron 
+full-screen fixture pid 19220 (never said FULL: the full-screen round can't be trusted)
+screencapture failed: spawn screencapture ENOENT
+──── fullscreen / old: {"part":"old","round":"fullscreen","pid":23807,"type":"","lsappinfo":"","child":null,"windowsOnScreen":[],"fixtureOnScreen":false,"shot":"screencapture failed: spawn screencapture ENOENT","timedOut":true,"windowListError":"spawn osascript ENOENT"}
+──── fullscreen / skip-only: {"part":"skip-only","round":"fullscreen","pid":29011,"type":"","lsappinfo":"","child":null,"windowsOnScreen":[],"fixtureOnScreen":false,"shot":"screencapture failed: spawn screencapture ENOENT","timedOut":true,"windowListError":"spawn osascript ENOENT"}
