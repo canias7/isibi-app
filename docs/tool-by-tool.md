@@ -4311,8 +4311,9 @@ every list, true and false, the smallest and the largest, and each wrong input (
 in the code, 335 parameters, 1,478 such things.
 
 - **Before:** 757 of 1,478 had a call: 526 of the 718 values and limits, 231 of the 760 wrong inputs.
-- **Now:** 1,390. The 88 left are the tools a local chat doesn't have (remote_trigger, request_secret, undo_last_job, reply_review; their values are called in
-  unit tests) and those of the connectors' own suite.
+- **Now:** 1,420. The 58 left are the tools a local chat doesn't have (remote_trigger, request_secret, undo_last_job, reply_review; their values are called in
+  unit tests) and the first and last tab number of resize_window, which a local chat's browser leaves out. (Files' and connectors' own tools got their
+  calls from sections 1 to 3 and 22, the same day.)
 
 **The parameters only unit tests knew:**
 
@@ -4380,7 +4381,7 @@ definition and not in `coder/test/tool-coverage.json`, the list made from the re
 | `grep` | 21, 26, of 26 | 2, 18, of 18 | output_mode=files_with_matches; -n=true; -i=false; -o=false; multiline=false |
 | `javascript_tool` | 5, 6, of 6 | 2, 8, of 8 | tabId (maximum) |
 | `list_agents` | 2, 2, of 2 | 0, 3, of 3 | none |
-| `list_mcp_resources` | 0, 0, of 1 | 0, 0, of 2 | server |
+| `list_mcp_resources` | 0, 1, of 1 | 0, 2, of 2 | server |
 | `list_plugins` | 1, 2, of 2 | 4, 4, of 4 | keywords (most) |
 | `list_scheduled_tasks` | 1, 1, of 1 | 0, 1, of 1 | none |
 | `list_skills` | 1, 2, of 2 | 4, 4, of 4 | keywords (most) |
@@ -4403,13 +4404,13 @@ definition and not in `coder/test/tool-coverage.json`, the list made from the re
 | `read` | 3, 7, of 7 | 2, 7, of 7 | pages; allow_large; allow_large=true; allow_large=false |
 | `read_chat` | 1, 1, of 1 | 3, 3, of 3 | none |
 | `read_console_messages` | 8, 13, of 13 | 2, 10, of 10 | onlyErrors=false; clear=false; tabId; tabId (minimum); tabId (maximum) |
-| `read_mcp_resource` | 0, 0, of 2 | 0, 0, of 5 | server; uri |
-| `read_mcp_resource_dir` | 0, 0, of 2 | 0, 0, of 5 | server; uri |
+| `read_mcp_resource` | 0, 2, of 2 | 0, 5, of 5 | server; uri |
+| `read_mcp_resource_dir` | 0, 2, of 2 | 0, 5, of 5 | server; uri |
 | `read_network_requests` | 5, 10, of 10 | 0, 9, of 9 | clear=false; limit (maximum); tabId; tabId (minimum); tabId (maximum) |
 | `read_page` | 7, 10, of 10 | 4, 10, of 10 | depth (maximum); tabId (minimum); tabId (maximum) |
-| `refresh_mcp_tools` | 0, 0, of 1 | 0, 0, of 2 | server |
+| `refresh_mcp_tools` | 0, 1, of 1 | 0, 2, of 2 | server |
 | `remote_trigger` | 2, 2, of 23 | 0, 0, of 11 | action=get; action=create; action=update; action=delete; action=run; action=create_webhook_trigger; action=list_runs; action=get_run_log; trigger_id; session_id; cursor; body; enabled; enabled=true; enabled=false; recurring; recurring=true; recurring=false; include_completed; include_completed=true; include_completed=false |
-| `rename_chat` | 0, 0, of 1 | 0, 0, of 3 | title |
+| `rename_chat` | 0, 1, of 1 | 0, 3, of 3 | title |
 | `rename_peer_chat` | 2, 2, of 2 | 1, 5, of 5 | none |
 | `repl` | 0, 2, of 2 | 0, 4, of 4 | code; description |
 | `reply_review` | 2, 2, of 2 | 0, 0, of 5 | none |
@@ -4445,7 +4446,7 @@ definition and not in `coder/test/tool-coverage.json`, the list made from the re
 | `update_plan` | 4, 6, of 6 | 4, 11, of 11 | domains (most); approach (most) |
 | `update_scheduled_task` | 6, 12, of 12 | 0, 10, of 10 | description; fireAt; folder; worktree; worktree=true; worktree=false |
 | `upload_image` | 6, 9, of 9 | 0, 12, of 12 | tabId; tabId (minimum); tabId (maximum) |
-| `wait_for_mcp_servers` | 0, 0, of 2 | 0, 0, of 4 | servers; timeout_seconds |
+| `wait_for_mcp_servers` | 0, 2, of 2 | 0, 4, of 4 | servers; timeout_seconds |
 | `web_fetch` | 3, 4, of 4 | 6, 7, of 7 | offset (minimum) |
 | `web_search` | 6, 7, of 7 | 6, 11, of 11 | mode=extended |
 | `workflow` | 5, 7, of 7 | 0, 7, of 7 | title; description |

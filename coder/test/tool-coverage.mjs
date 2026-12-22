@@ -18,7 +18,7 @@ import { toolDefs, facetsOf, facetsShown } from "./tool-facets.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The free suites that run without a window: [file, the prefix of its settings]. */
-const SUITES = [["params-live", "PARAMS"], ["tasks-ai-live", "TASKSAI"], ["askyou-ai-live", "ASKAI"], ["chats-ai-live", "CHATSAI"], ["files-ai-live", "FILESAI"], ["code-ai-live", "CODEAI"], ["github-ai-live", "GITHUBAI"], ["helpers-ai-live", "HELPERSAI"], ["pages-ai-live", "PAGESAI"], ["plan-ai-live", "PLANAI"], ["plugins-ai-live", "PLUGINSAI"], ["sched-ai-live", "SCHEDAI"], ["web-ai-live", "WEBAI"]];
+const SUITES = [["params-live", "PARAMS"], ["tasks-ai-live", "TASKSAI"], ["askyou-ai-live", "ASKAI"], ["chats-ai-live", "CHATSAI"], ["files-ai-live", "FILESAI"], ["code-ai-live", "CODEAI"], ["github-ai-live", "GITHUBAI"], ["helpers-ai-live", "HELPERSAI"], ["pages-ai-live", "PAGESAI"], ["plan-ai-live", "PLANAI"], ["plugins-ai-live", "PLUGINSAI"], ["sched-ai-live", "SCHEDAI"], ["web-ai-live", "WEBAI"], ["connectors-dry-live", "CONNDRY"], ["modes-live", "MODES"], ["feedback-ai-live", "FEEDBACKAI"]];
 
 let dirs = process.argv.slice(2).filter((x) => !x.startsWith("--"));
 if (process.argv.includes("--run")) {

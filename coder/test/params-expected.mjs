@@ -149,6 +149,4 @@ export const NO_TEST_CALL = {
   remote_trigger: ["*"], request_secret: ["*"], undo_last_job: ["*"], reply_review: ["*"],
   // (Left out of a local chat's browser tools: its range is the other tools' own.)
   resize_window: ["tabId (minimum)", "tabId (maximum)"],
-  // (The connectors' suite, which the coverage list doesn't record.)
-  list_mcp_resources: ["*"], read_mcp_resource: ["*"], read_mcp_resource_dir: ["*"], refresh_mcp_tools: ["*"], wait_for_mcp_servers: ["*"], rename_chat: ["*"],
 };

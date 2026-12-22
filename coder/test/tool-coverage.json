@@ -674,6 +674,11 @@
   "limit": "helpers-ai-live",
   "limit (wrong type)": "params-live"
  },
+ "list_mcp_resources": {
+  "(unknown key)": "connectors-dry-live",
+  "server": "connectors-dry-live",
+  "server (wrong type)": "connectors-dry-live"
+ },
  "list_plugins": {
   "(unknown key)": "params-live",
   "keywords": "params-live",
@@ -1029,6 +1034,24 @@
   "tabId (under minimum)": "params-live",
   "tabId (wrong type)": "params-live"
  },
+ "read_mcp_resource": {
+  "(unknown key)": "connectors-dry-live",
+  "server": "connectors-dry-live",
+  "server (missing)": "connectors-dry-live",
+  "server (wrong type)": "connectors-dry-live",
+  "uri": "connectors-dry-live",
+  "uri (missing)": "connectors-dry-live",
+  "uri (wrong type)": "connectors-dry-live"
+ },
+ "read_mcp_resource_dir": {
+  "(unknown key)": "connectors-dry-live",
+  "server": "connectors-dry-live",
+  "server (missing)": "connectors-dry-live",
+  "server (wrong type)": "connectors-dry-live",
+  "uri": "connectors-dry-live",
+  "uri (missing)": "connectors-dry-live",
+  "uri (wrong type)": "connectors-dry-live"
+ },
  "read_network_requests": {
   "(unknown key)": "params-live",
   "clear": "browser-ai-live",
@@ -1072,9 +1095,20 @@
   "tabId (under minimum)": "params-live",
   "tabId (wrong type)": "params-live"
  },
+ "refresh_mcp_tools": {
+  "(unknown key)": "connectors-dry-live",
+  "server": "connectors-dry-live",
+  "server (wrong type)": "connectors-dry-live"
+ },
  "remote_trigger": {
   "action": "params-live",
   "action=list": "params-live"
+ },
+ "rename_chat": {
+  "(unknown key)": "connectors-dry-live",
+  "title": "connectors-dry-live",
+  "title (missing)": "connectors-dry-live",
+  "title (wrong type)": "connectors-dry-live"
  },
  "rename_peer_chat": {
   "(unknown key)": "params-live",
@@ -1508,6 +1542,14 @@
   "tabId (over maximum)": "params-live",
   "tabId (under minimum)": "params-live",
   "tabId (wrong type)": "params-live"
+ },
+ "wait_for_mcp_servers": {
+  "(unknown key)": "connectors-dry-live",
+  "servers": "connectors-dry-live",
+  "servers (wrong type)": "connectors-dry-live",
+  "servers[] (wrong type)": "connectors-dry-live",
+  "timeout_seconds": "connectors-dry-live",
+  "timeout_seconds (wrong type)": "connectors-dry-live"
  },
  "web_fetch": {
   "(unknown key)": "params-live",
