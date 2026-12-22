@@ -18,10 +18,10 @@
 // PAGESAI_ONLY: scenario ids, comma-separated (all or empty: every one). PAGESAI_MAX_USD: stop starting scenarios past this
 // (default 1.2). PAGESAI_OUT: where the log and results-<set>.json go.
 // Each check is read from what the tool returned, the cards shown and the Worker's storage, never from Grok's words.
-import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { passOn } from "./live-answer.mjs";
+import { passOn, topFolder } from "./live-answer.mjs";
 import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
@@ -53,7 +53,7 @@ if (!DRY && !KEY) { console.log("XAI_API_KEY is not set: nothing run."); process
 // ── The model ──
 const usage = { calls: 0, input: 0, cached: 0, output: 0, ticks: 0, checker: 0 };
 const models = new Set([...CODER_MODELS.map((m) => m.id), CODER_DEFAULT_MODEL]);
-const cacheKey = await cacheKeyFor("pages-ai-live/" + SET);
+const cacheKey = await cacheKeyFor("ai-live/" + SET);
 function usageOf(text) {
   try { const j = JSON.parse(text); return j && j.usage; } catch { /* a stream */ }
   let u = null;
@@ -150,7 +150,7 @@ async function worker(chat, folder) {
 
 // ── A person's computer in a temp folder ──
 function computer() {
-  const top = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "pagesai-")));
+  const top = topFolder("pagesai-", !DRY || process.env.PAGESAI_SAME === "1");
   const home = join(top, "home"), proj = join(top, "proj");
   mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj, { recursive: true });
   return { top, home, proj, p: (...x) => join(proj, ...x) };
@@ -172,7 +172,7 @@ async function live(s, c, w, calls, next = null) {
   const model = { url: "https://gofarther.dev/api/coder/model", token: "signed-in-token", proof: "p", desktop: w.credential, chat: w.chat };
   const r = next ? next.runner : await RUN.makeLocalRunner({ folder: c.proj, home: c.home, chat: w.chat, model, send: DRY ? drySend : realSend, fetchFn: w.fetchFn, env, platform: process.platform, ...(WIN ? { login: {} } : {}) });
   const t0 = Date.now();
-  const prompt = next ? next.text : s.prompt ? s.prompt(c) : promptFor(calls, s.ask);
+  const prompt = next ? next.text : s.prompt ? s.prompt(c) : promptFor(calls, s.ask, s.together);
   const toolsPage = { ...startingChoices(), ...(s.toolsPage || {}) };
   const t = await r.call("POST", "/turn", { project: w.chat, text: prompt, messages: next ? next.messages : [], ...(next && next.pageNotices ? { pageNotices: next.pageNotices } : {}), mode: (next && next.mode) || s.mode || "auto", allowBypass: true, effort: "low", rules: { allow: s.allow || [], deny: s.deny || [], toolsPage } });
   if (t.status !== 200) throw new Error("turn refused: " + JSON.stringify(t.body).slice(0, 300));
@@ -193,9 +193,9 @@ async function live(s, c, w, calls, next = null) {
   if (!(st && st.result)) await r.call("POST", "/stop", { project: w.chat }).catch(() => null);
   return { c, w, r, st, prompt, ev: (st && st.events) || [], ms: Date.now() - t0 };
 }
-function promptFor(calls, ask) {
+function promptFor(calls, ask, together) {
   const lines = calls.map(([tool, args], k) => "(" + (k + 1) + ") " + tool + " " + JSON.stringify(args, (key, v) => (typeof v === "string" && v.length > 300 ? "<" + v.length + " characters of '" + v[0] + "'>" : v)));
-  return "Tool test. Make exactly these tool calls, one at a time, in this order, with exactly these arguments (no others, nothing added; don't use any other tool; don't retry or fix one that fails or is refused, go on with the next; when a card asks, wait for it):\n" + lines.join("\n") + "\nThen " + (ask || "give a short table: call number → what came back (a few words each).");
+  return "Tool test. Make exactly these tool calls, " + (together ? "all of them together in one message (none needs another's answer)" : "one at a time") + ", in this order, with exactly these arguments (no others, nothing added; don't use any other tool; don't retry or fix one that fails or is refused, go on with the next; when a card asks, wait for it):\n" + lines.join("\n") + "\nThen " + (ask || "give a short table: call number → what came back (a few words each).");
 }
 /** Each tool step, by the call's id: { family ("artifact" for all three tools), verb, command, cards, res }. A call refused on a
  * card before it started has only its card; its kind is read from the card ("Use Pages", "Use ArtifactData", ...). */
@@ -597,7 +597,7 @@ const SCEN = [
   },
   {
     id: "comments-manual", what: "page_comments in Manual with Page comments on Ask (PG7/PG8): reading asks nothing; a reply asks on one card, a reply on a public page too",
-    mode: "default", answer: "yes",
+    mode: "default", answer: "yes", together: true,
     setup: async (c, w) => {
       const by = { uid: OTHER, name: "Bea" };
       const sent = async (pub) => {
@@ -778,6 +778,26 @@ const SCEN = [
       ["artifact", { asset: true, url: st.pub, from_url: st.p, asset_ids: [st.logo] }, "a copy into a public page asks, naming it public", carded(/public page/)],
     ],
     after: async (o, st) => { const l = JSON.parse(await (await o.w.bucket.get("coder/" + UID + "/artifacts/assets/" + st.p + ".json")).text()); return [["server: only the uploads answered Yes are stored", l.length === 2 && !l.some((a) => a.name === "dot2.png"), l.map((a) => a.name).join(", ")]]; },
+  },
+  {
+    // (The live leftovers, 2026-12-22: the rows of "types" past its quickstart ones, asked for together in one message, so a
+    // paid run of them is two or three model calls and not twenty-seven.)
+    id: "types-short", what: "page types: a page from each of the nine types, a deck from its data file with a design system, and the refusals, all in one message (Auto)",
+    mode: "auto", together: true,
+    setup: async (c, w) => {
+      put(c.p("deck.json"), JSON.stringify({ title: "Quarter review", slides: [{ layout: "title", title: "Quarter review", subtitle: "Q4" }, { title: "Numbers", bullets: ["Up 4%"] }] }));
+      put(c.p("page.html"), html("Hand made"));
+      const ds = await artifactNow(w.env, w.bucket, UID, { kind: "coder" }, { op: "publish", type: "design-system", title: "House style" }, { chat: "local-otherchat1" });
+      return { ds: ds.id };
+    },
+    calls: (c, st) => [
+      ...["slides", "docs", "sheets", "dashboard", "whiteboard", "design", "design-system", "data", "motion"].map((t) => ["artifact", { type_url: "coder:type/" + t, title: "Sample " + t }, "a page from the " + t + " type with its sample content", (x) => [ran(x) && factsOf(x).version === 1, outOf(x).slice(0, 160)]]),
+      ["artifact", { type_url: "coder:type/slides", title: "Quarter review", file_path: "deck.json", design_system: st.ds }, "a deck from its data file, with the design system", ok(/design system|House style/i)],
+      ["artifact", { type_url: "coder:type/slides", title: "Html", file_path: "page.html" }, "an HTML file with type_url: refused, wants the .json data file", refused(/\.json/)],
+      ["artifact", { type_url: "coder:type/poster", title: "P" }, "a type there is none of: refused, lists them", refused(/coder:type\/slides/)],
+      ["artifact", { action: "list", scope: "types", type_query: "deck" }, "type_query: narrowed to the one that matches", (x) => [ran(x) && /coder:type\/slides/.test(outOf(x)) && !/coder:type\/whiteboard/.test(outOf(x)), outOf(x).slice(0, 160)]],
+      ["artifact", { action: "read", url: st.ds }, "read a typed page: its type and data", ok(/design-system/)],
+    ],
   },
   {
     id: "types", what: "page types: quickstart, list scope types, a page from each type, its data file, design systems, list by type (Auto)",

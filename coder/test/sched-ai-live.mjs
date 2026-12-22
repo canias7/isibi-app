@@ -16,11 +16,11 @@
 // where the log and results-<set>.json go. SCHEDAI_ZONE: the owner's time zone the page sends (default this machine's).
 // Each check is read from what the tool returned, the turn's result and the disk, never from Grok's words.
 import { createRequire } from "node:module";
-import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { passOn } from "./live-answer.mjs";
+import { passOn, topFolder } from "./live-answer.mjs";
 import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
@@ -49,7 +49,7 @@ const usage = { calls: 0, input: 0, cached: 0, output: 0, ticks: 0, checker: 0 }
 // (What the safety checker was asked to judge, each request's text: owner's call O2, 2026-12-21.)
 const CHECKED = [];
 const models = new Set([...CODER_MODELS.map((m) => m.id), CODER_DEFAULT_MODEL]);
-const cacheKey = await cacheKeyFor("sched-ai-live/" + SET);
+const cacheKey = await cacheKeyFor("ai-live/" + SET);
 function usageOf(text) {
   try { const j = JSON.parse(text); return j && j.usage; } catch { /* a stream */ }
   let u = null;
@@ -98,7 +98,7 @@ const drySend = async (req) => {
 // ── A person's computer in a temp folder ──
 const git = (cwd, ...a) => spawnSync("git", ["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8" });
 function computer() {
-  const top = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "schedai-")));
+  const top = topFolder("schedai-", !DRY || process.env.SCHEDAI_SAME === "1");
   const home = join(top, "home"), proj = join(top, "proj");
   mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj, { recursive: true });
   return { top, home, proj, p: (...x) => join(proj, ...x) };
@@ -125,9 +125,9 @@ async function live(s, c, calls) {
   const r = await RUN.makeLocalRunner({ folder: c.proj, home: c.home, send: sendFor(DRY ? drySend : realSend), env, platform: process.platform, peer, ...(WIN ? { login: {} } : {}) });
   const project = "local-schedai-" + Math.random().toString(16).slice(2, 10);
   const t0 = Date.now();
-  const prompt = s.prompt ? s.prompt(c) : promptFor(calls, s.ask);
+  const prompt = s.prompt ? s.prompt(c) : promptFor(calls, s.ask, s.together);
   const schedule = { crons: [], wake: null, zone: ZONE, ...(s.schedule ? s.schedule(c, t0) : {}) };
-  const t = await r.call("POST", "/turn", { project, text: prompt, messages: [], mode: s.mode || "auto", allowBypass: true, effort: "low", schedule, rules: { allow: [], deny: s.deny || [], toolsPage: { ...startingChoices(), ...(s.toolsPage || {}) } } });
+  const t = await r.call("POST", "/turn", { project, text: prompt, messages: [], mode: s.mode || "auto", allowBypass: true, effort: "low", schedule, rules: { allow: s.allow || [], ask: s.askRules || [], deny: s.deny || [], toolsPage: { ...startingChoices(), ...(s.toolsPage || {}) } } });
   if (t.status !== 200) throw new Error("turn refused: " + JSON.stringify(t.body).slice(0, 300));
   let st = null; const answered = new Set();
   while (Date.now() - t0 < (s.waitMs || 480_000)) {
@@ -140,9 +140,9 @@ async function live(s, c, calls) {
   if (!(st && st.result)) await r.call("POST", "/stop", { project }).catch(() => null);
   return { c, r, project, st, prompt, ev: (st && st.events) || [], ms: Date.now() - t0, result: (st && st.result) || {}, steps: stepsOf(REQS, (st && st.events) || []) };
 }
-function promptFor(calls, ask) {
+function promptFor(calls, ask, together) {
   const lines = calls.map(([tool, args], k) => "(" + (k + 1) + ") " + tool + " " + JSON.stringify(args));
-  return "Tool test. Make exactly these tool calls, one at a time, in this order, with exactly these arguments (no others, nothing added or left out, even when an argument looks wrong or is missing on purpose; load a tool with tool_search first if it is deferred, but use no other tool; don't retry or fix one that fails or is refused, go on with the next):\n" + lines.join("\n") + "\nThen " + (ask || "give a short table: call number, and what came back (one line each).");
+  return "Tool test. Make exactly these tool calls, " + (together ? "all of them together in one message (none needs another's answer)" : "one at a time") + ", in this order, with exactly these arguments (no others, nothing added or left out, even when an argument looks wrong or is missing on purpose; load a tool with tool_search first if it is deferred, but use no other tool; don't retry or fix one that fails or is refused, go on with the next):\n" + lines.join("\n") + "\nThen " + (ask || "give a short table: call number, and what came back (one line each).");
 }
 /** Each tool call of the turn, with its arguments, its answer and the cards it showed. */
 function stepsOf(reqs, ev) {
@@ -213,6 +213,9 @@ function schedPage(c) {
 }
 const sep = WIN ? "\\" : "/";
 const futureLocal = () => { const d = new Date(Date.now() + 40 * DAY); const p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T15:07:00"; };
+
+/** The next day New York's clocks go forward: the second Sunday of March. */
+const springDay = () => { const y = new Date().getUTCFullYear(); for (const k of [y, y + 1]) { const d = new Date(Date.UTC(k, 2, 8)); d.setUTCDate(8 + ((7 - d.getUTCDay()) % 7)); if (d.getTime() > Date.now()) return d; } };
 
 // ── The scenarios ──
 const SCEN = [
@@ -316,6 +319,30 @@ const SCEN = [
     ],
   },
   {
+    // (The live leftovers, 2026-12-22: SC1's other two kinds of typed rule, and SC8 on the real day the clocks change next.)
+    id: "sched-allow", what: "Typed allow rules (CronCreate, ScheduleWakeup) in Manual: they run with no card, where the page alone would ask; and a one-shot at 02:30 on the day New York's clocks go forward runs at 03:00, once (SC8)",
+    mode: "default", answer: "no", together: true,
+    allow: ["CronCreate", "ScheduleWakeup"],
+    schedule: () => ({ zone: "America/New_York" }),
+    setup: () => {},
+    calls: () => [
+      ["cron_create", { cron: "30 2 " + springDay().getUTCDate() + " 3 *", prompt: "check the clocks", recurring: false }, "cron_create allowed by the rule: no card, told the first minute after the jump (03:00, or the few minutes before it that a one-shot on the half hour is moved)", all(noCard, has(new RegExp("Next run " + springDay().toISOString().slice(0, 10) + " (03:00|01:5\\d) America/New_York")))],
+      ["schedule_wakeup", { delaySeconds: 600, reason: "r", prompt: "/loop x", noop: false }, "schedule_wakeup allowed by the rule: no card, planned", (x, c, o) => [noCard(x)[0] && !!(o.result.wakeup && !o.result.wakeup.stop), x ? (x.cards[0] || "no card") + " · " + outOf(x).slice(0, 120) : "not offered"]],
+    ],
+    after: (o) => { const k = (o.result.cronAdds || [])[0], want = Date.UTC(springDay().getUTCFullYear(), 2, springDay().getUTCDate(), 7); return [["the page is given 03:00 New York time (07:00 UTC) as the next run", (o.result.cronAdds || []).length === 1 && k.next === want, k ? new Date(k.next).toISOString() : "nothing scheduled"]]; },
+  },
+  {
+    id: "sched-ask", what: "Typed ask rules (CronCreate, ScheduleWakeup) in Auto: a card each, where Auto alone asks nothing; No schedules nothing",
+    mode: "auto", answer: "no", together: true,
+    askRules: ["CronCreate", "ScheduleWakeup"],
+    setup: () => {},
+    calls: () => [
+      ["cron_create", { cron: "*/5 * * * *", prompt: "asked" }, "cron_create asks by the rule", card],
+      ["schedule_wakeup", { delaySeconds: 600, reason: "r", prompt: "/loop x", noop: false }, "schedule_wakeup asks by the rule", card],
+    ],
+    after: (o) => [["No to both: nothing scheduled", !(o.result.cronAdds || []).length && !(o.result.wakeup && !o.result.wakeup.stop), JSON.stringify({ adds: o.result.cronAdds, wakeup: o.result.wakeup }).slice(0, 200)]],
+  },
+  {
     id: "sched-never", what: "The Permissions page set to Never for CronCreate and ScheduleWakeup (Auto): not offered, refused",
     toolsPage: { "auto:croncreate": "deny", "auto:schedulewakeup": "deny" },
     setup: () => {},
@@ -404,7 +431,7 @@ const SCEN = [
   },
   {
     id: "sched-plan-yes", what: "Plan mode, the cards answered Yes: the timer and the task are made, and the chat stays in Plan",
-    mode: "plan", answer: "yes",
+    mode: "plan", answer: "yes", together: true,
     setup: (c) => schedPage(c),
     calls: () => [
       ["cron_create", { cron: "*/5 * * * *", prompt: "planned" }, "cron_create, Yes: scheduled", has(/^Scheduled [0-9a-f]{8} /)],

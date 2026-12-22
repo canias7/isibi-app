@@ -16,10 +16,10 @@
 // the log and results-<set>.json go. Each check is read from what the tool returned, the cards, the mode events and the disk,
 // never from Grok's words.
 // PLANAI_EVENTS=1, PLANAI_REQS=1, PLANAI_TOOLS=1: also log each scenario's events, plan mode's notes as sent, and the plan tools offered.
-import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, basename, sep as SEP } from "node:path";
-import { passOn } from "./live-answer.mjs";
+import { passOn, topFolder } from "./live-answer.mjs";
 import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
@@ -46,7 +46,7 @@ if (!DRY && !KEY) { console.log("XAI_API_KEY is not set: nothing run."); process
 // ── The model ──
 const usage = { calls: 0, input: 0, cached: 0, output: 0, ticks: 0, checker: 0 };
 const models = new Set([...CODER_MODELS.map((m) => m.id), CODER_DEFAULT_MODEL]);
-const cacheKey = await cacheKeyFor("plan-ai-live/" + SET);
+const cacheKey = await cacheKeyFor("ai-live/" + SET);
 const isChecker = (text) => /safety checker of Coder's auto mode/.test(text);
 /** Every request the model got in this scenario (its messages as text and its tool names), for the checks on plan mode's notes. */
 let reqs = [];
@@ -125,7 +125,7 @@ const drySend = async (req) => {
 
 // ── A person's computer in a temp folder ──
 function computer() {
-  const top = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "planai-")));
+  const top = topFolder("planai-", !DRY || process.env.PLANAI_SAME === "1");
   const home = join(top, "home"), proj = join(top, "proj");
   mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj, { recursive: true });
   return { top, home, proj, p: (...x) => join(proj, ...x) };
