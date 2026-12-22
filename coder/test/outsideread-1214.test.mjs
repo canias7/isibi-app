@@ -166,19 +166,22 @@ test("OR6 on: a read through a link in the folder that lands outside asks as the
   assert.equal(ruled.cards.length, 0); assert.match(ruled.told("r1"), /far away/);
 });
 
-test("OR7 a helper: the chat's choice goes with it, and its read outside never reaches the model without a card", async () => {
+test("OR7 a helper: the chat's choice goes with it: its read outside asks on the same card, No refuses it, and with the row on Always allow it runs as the chat's does", async () => {
   // (The switch is handed to every helper the chat starts.)
   assert.match(readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8"), /hookList, denyInstead, (?:skipAsks, skipList: skippedAsks, )?outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent/);
-  // (A helper runs on its own tool list, and its file tools refuse a path outside the folders outright, as before this
-  // change, with the switch on or off: stricter than the card. Unchanged here; said in the owner's notes.)
+  // (Since 2026-12-22, Claude Code's way: a helper's steps ask as the chat's do. A helper's file tools had refused every path
+  // outside the folders with no card, the switch on or off, because the check took a helper for one of Gloopy's runs.)
   const c = await computer();
   const main = [say("", [call("agent", { description: "look", prompt: "look", subagent_type: "general-purpose", run_in_background: false }, "a1")]), say("Done.")];
   const sub = () => [say("", [call("read", { file_path: join(c.out, "b.txt") }, "s1")]), say("", [call("subagent_handback", { message: "read it" }, "h1")])];
-  for (const outsideReadsAsk of [true, false]) {
-    const t = await loop(c.proj, main, { home: c.home, sub: sub(), opts: { outsideReadsAsk } });
-    assert.ok(!JSON.stringify(t.events).includes("far away"), String(outsideReadsAsk));
-    assert.ok(t.events.some((e) => e.type === "result" && /that path is outside the project/.test(String(e.output || ""))), String(outsideReadsAsk));
-  }
+  const no = await loop(c.proj, main, { home: c.home, sub: sub(), opts: { outsideReadsAsk: true }, ask: async () => ({ choice: "no" }) });
+  assert.deepEqual(no.cards.map((x) => x.tool), ["read"], "asked, once");
+  assert.ok(!JSON.stringify(no.events).includes("far away"), "No: never read");
+  const yes = await loop(c.proj, main, { home: c.home, sub: sub(), opts: { outsideReadsAsk: true }, ask: async () => ({ choice: "yes" }) });
+  assert.equal(yes.cards.length, 1);
+  assert.ok(JSON.stringify(yes.events).includes("far away"), "Yes: read");
+  const off = await loop(c.proj, main, { home: c.home, sub: sub(), rules: pageRules({ "folder:outsideRead": "allow" }), ask: async () => { throw new Error("no card expected"); } });
+  assert.ok(JSON.stringify(off.events).includes("far away"), "Always allow: read, as the chat's own is");
 });
 
 // ── OFF ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
