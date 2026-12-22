@@ -369,7 +369,7 @@ test("AX5 browser: a scheduled run's turn is sent in the mode saved with its tas
   assert.match(await p.textContent("#cdPlanSw"), /Accept edits/, "the pill names the mode the turn goes in");
   assert.match(await p.getAttribute("#cdPlanSw", "data-tip"), /scheduled task started this chat/);
   await shot(p, "scheduled-chat-mode");
-  // A later message in the same chat keeps the task's mode; the Plan switch still works, and switching back returns to it.
+  // A later message in the same chat keeps the task's mode; the Plan switch still works.
   await send(p, "and the lint too");
   await p.waitForFunction(() => window.__t.turns.length === 2);
   assert.equal(await T(p, () => window.__t.turns[1].mode), "acceptEdits");
@@ -382,12 +382,14 @@ test("AX5 browser: a scheduled run's turn is sent in the mode saved with its tas
   assert.equal(await T(p, () => window.__t.turns[2].mode), "plan");
   await p.waitForFunction(() => !document.querySelector("#cdStop"));
   await settled(saved.length + 1);
-  // (Plan stays on for its chat after the turn, livefix-page-1204; switched off, it is the task's mode again.)
+  // (Plan stays on for its chat after the turn, livefix-page-1204. The menu's other row is Manual, and picking Manual ends the
+  // task's own mode for this chat: it is Manual, on the pill and in what is sent. Review round 2, RV13, 2026-12-22; before, it
+  // went on in the task's mode.)
   await plan(true); await plan(false);
-  assert.match(await p.textContent("#cdPlanSw span"), /Accept edits/, "Plan off is the task's mode again");
+  assert.equal(await p.textContent("#cdPlanSw span"), "Manual", "Manual picked is Manual, not the task's mode");
   await send(p, "go on");
   await p.waitForFunction(() => window.__t.turns.length === 4);
-  assert.equal(await T(p, () => window.__t.turns[3].mode), "acceptEdits");
+  assert.equal(await T(p, () => window.__t.turns[3].mode), "default");
   await p.waitForFunction(() => !document.querySelector("#cdStop"));
   // Each mode of the task form.
   assert.equal((await sentMode("auto", "r2")).mode, "auto");

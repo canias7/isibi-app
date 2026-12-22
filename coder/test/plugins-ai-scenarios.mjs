@@ -453,7 +453,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
     ],
     more: (o) => [["the Skills page lists it too, and says why the other folder's skills are not there", async () => { const b = (await o.r.call("GET", "/state?skills=1")).body; return [b.skills.some((x) => x.name === "from-listed") && !b.skills.some((x) => x.name === "from-stranger") && (b.issues || []).some((x) => /stranger .*not trusted that folder yet/.test(x)), JSON.stringify(b.issues || [])]; }]] }));
   for (const [id, why] of [["nogit", "the project is no git repository"], ["past", "git once tracked the local file"]]) list.push(S({ id: "skill-listed-" + id, what: "a folder listed in settings.local.json, but " + why + ": file access only", ...LISTED(id), turns: [{ trust: true, calls: [["skill", { skill: "from-listed" }, "not loaded", /Unknown skill/]] }],
-    more: (o) => [["the Skills page says why", async () => { const b = (await o.r.call("GET", "/state?skills=1")).body; return [(b.issues || []).some((x) => /The skills in .*listed.*settings\.local\.json\) are not loaded: .*git/.test(x)), JSON.stringify(b.issues || [])]; }]] }));
+    more: (o) => [["the Skills page says why", async () => { const b = (await o.r.call("GET", "/state?skills=1")).body; return [(b.issues || []).some((x) => /The skills and helper types in .*listed.*settings\.local\.json\) are not loaded: .*git/.test(x)), JSON.stringify(b.issues || [])]; }]] }));
   list.push(S({
     id: "skill-live-change", what: "a skill written while the chat is open",
     setup: (c) => { c.skill("old-one", D("Old"), "OLD-TEXT"); },

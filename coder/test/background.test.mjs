@@ -5,13 +5,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { readFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// (A process that has ended but whose parent has not collected it yet (state Z) still has a number, and runs nothing: with its own
+// parent stopped too, that is left to the machine's first process, which took up to 0.3 s here. 2026-12-22.)
+const ended = (pid) => { try { return /^\d+ \(.*\) Z /s.test(readFileSync("/proc/" + pid + "/stat", "utf8")); } catch { return false; } };
+const alive = (pid) => { try { process.kill(pid, 0); return !ended(pid); } catch { return false; } };
 
 test("CD199 the agent asks Coder's service whether a background job runs, and has the service stop it (never a kill inside the sandbox); without the service (a test machine), the commands of before", async () => {
   const { runCoder } = await import("../container/coder-agent.mjs");

@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the whole test set, run once on one version
+
+Every free test ran on the same version: Coder's own, the desktop app's, the phone app's, and every free suite on real Macs and Windows.
+
+- **A deploy would have been stopped.** Four checks still expected how Coder worked before today's changes, one in each of the deploy's four
+  parts. Coder was right in all four; the checks now follow it. One of them: in a chat a scheduled task started, picking Manual is Manual.
+- **The desktop app's and the phone app's tests all passed.** To publish the next desktop version, its "What's new" notes must be written first.
+- **Seen once on a slow Mac:** a very quick click on Stop, while Coder counts down before a risky screen step, counted as you taking the
+  mouse. The step was still not done, but screen control paused instead of stopping. Not fixed: screen control is on hold.
+
+Details: section 21 of `docs/tool-by-tool.md`.
+
 ## 2026-12-22: the check for secret keys misses far fewer in test files
 
 Before a commit or a push, Coder looks for secret keys and asks you when it finds one. In test files and `.env.example` it

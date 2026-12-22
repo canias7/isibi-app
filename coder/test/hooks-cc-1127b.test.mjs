@@ -136,7 +136,9 @@ test("HKB4 agent frontmatter hooks: read from its file, run only inside it, Stop
   // Wired: the subagent's run gets them, its parent's SubagentStop gets the Stop ones, and trust comes from the repository's switch.
   const ag = read("container/coder-agents.mjs"), cd = read("container/coder-agent.mjs"), sv = read("container/server.mjs");
   assert.match(ag, /k\.agentHooks\(entry\.def\)/);
-  assert.match(cd, /agentHooks: \(def\) => agentHooksOf\(def, \{ trusted: repoTrusted === true \}\)/);
+  // (Or from the person's own folder, or one they trusted by itself: `ownTrust`, never read from the agent's file. 2026-12-22.)
+  assert.match(cd, /agentHooks: \(def\) => agentHooksOf\(def, \{ trusted: repoTrusted === true \|\| \(!!def && def\.ownTrust === true\) \}\)/);
+  assert.equal("ownTrust" in parseAgentFile(md.replace("name: checker\n", "name: checker\nownTrust: true\n"), ".coder/agents/checker.md").def, false);
   assert.match(ag, /fm\.own\.length \? \{ hooks: fm\.own \}/);
   assert.match(cd, /hooks: Array\.isArray\(fmOwn\) && fmOwn\.length \? \[\.\.\.hookList, \.\.\.fmOwn\] : hookList/);
   assert.match(sv, /repoTrusted: !!\(body\.rules && body\.rules\.trust === true\)/);
