@@ -21,7 +21,10 @@ import { checkAskUserInput } from "./coder-askuser.mjs";
 import { checkToolSearchInput } from "./coder-toolsearch.mjs";
 // (And notify and send_user_file, Claude Code's PushNotification and SendUserFile: their schemas, 2026-12-21; below.)
 import { z, opt, zodIssues, fromJsonSchema, failedText } from "./coder-zod.mjs";
-import { inputErrorText } from "./coder-zodtext.mjs";
+import { inputErrorText, unknownKeysIssue } from "./coder-zodtext.mjs";
+// (And the GitHub tools and report_findings, 2026-12-22; below.)
+import { pullRefOf, GH_REVIEW_MAX, GH_REVIEW_CHARS } from "./coder-prref.mjs";
+import { REPORT_FINDINGS_PARAMS } from "./coder-worktree.mjs";
 // (Not request_secret: in Claude Code it is its MCP server's tool, whose input Claude Code takes as any object and its server
 // checks when called, after the PreToolUse hooks. Coder's loop checks it then.)
 
@@ -131,6 +134,76 @@ export function checkSendUserFileInput(args) {
 }
 
 /**
+ * THE GITHUB TOOLS' INPUT (GH13, 2026-12-22): as the other built-in tools', a parameter they don't have, a missing one or one of the
+ * wrong type is refused before any hook, card or run (`auto_fix` with `on: "false"` turned auto-fix ON; `review` with an unknown kind
+ * ran the code review). And what each would refuse anyway is refused here too, before its card (GH1, GH14, GH20): a pull request
+ * that can't be read, an empty title, a base that is no branch name, another repository, a finding with no line.
+ * Kept in step with the definitions in coder-agent.mjs by github-fixes-1222.test.mjs. `ctx.local`: a local chat (pull_request's own words).
+ */
+const STR = { type: "string" };
+const FINDING_ON_LINE = { type: "object", properties: { path: STR, line: { type: "integer" }, body: STR }, required: ["path", "line", "body"], additionalProperties: false };
+export const GH_TOOL_PARAMS = Object.freeze({
+  push_branch: [{ message: STR }, []],
+  pull: [{ branch: STR }, []],
+  pull_request: [{ title: STR, body: STR, draft: { type: "boolean" }, repo: STR, base: STR, branch: STR }, ["title", "body"]],
+  pr_read: [{ pr: STR, repo: STR }, []],
+  pr_update: [{ op: { type: "string", enum: ["ready", "draft", "resolve", "reply", "comment"] }, pr: STR, repo: STR, comment_id: { type: "integer" }, body: STR }, ["op"]],
+  pr_comments: [{ pr: STR, repo: STR, summary: STR, comments: { type: "array", items: FINDING_ON_LINE } }, ["summary", "comments"]],
+  review: [{ kind: { type: "string", enum: ["code", "security"] }, pr: STR }, ["kind"]],
+  auto_fix: [{ pr: STR, on: { type: "boolean" } }, ["pr"]],
+  reply_review: [{ comment_id: { type: "integer" }, body: STR }, ["comment_id", "body"]],
+});
+/** pull_request's inputs in a local chat (its definition there: coder-agent.mjs localTool). */
+export const GH_LOCAL_PR_PARAMS = Object.freeze({ title: STR, body: STR, base: STR });
+const branchLike = (v) => /^[A-Za-z0-9._\/-]{1,200}$/.test(v.trim());
+const ghCheck = (name) => (args, ctx = {}) => {
+  const a = args && typeof args === "object" && !Array.isArray(args) ? { ...args } : {};
+  const no = (t) => ({ error: "error: " + t });
+  // (A job started from GitHub has none of these: its own refusal says so.)
+  if (ctx && ctx.github && ["pull", "pr_read", "pr_update", "pr_comments", "auto_fix"].includes(name)) return { args };
+  let [properties, required] = GH_TOOL_PARAMS[name];
+  // (A pull request's number as a number, 7 for "7": the same thing, so it is taken.)
+  if (typeof a.pr === "number") a.pr = String(a.pr);
+  if (name === "pull_request" && ctx && ctx.local) {
+    if (typeof a.repo === "string" && a.repo.trim()) return no("a local chat opens pull requests only in its own folder's repository");
+    // (Always a draft here; one asked for as a draft is what it makes.)
+    if (a.draft === true) delete a.draft;
+    else if (a.draft === false) return no("pull_request opens a draft here, always; leave `draft` out, and once it is open pr_update with op \"ready\" marks it ready. Nothing was pushed or opened");
+    properties = GH_LOCAL_PR_PARAMS;
+  }
+  const issues = zodIssues(fromJsonSchema({ type: "object", properties, required, additionalProperties: false }), a);
+  if (issues.length) return no("InputValidationError: " + failedText(name, issues));
+  if ("pr" in a) { const ref = pullRefOf(a.pr); if (ref.error) return { error: ref.error }; }
+  if (name === "pull_request") {
+    if (!a.title.trim()) return no("the pull request needs a title");
+    for (const k of ["base", "branch"]) if (a[k] && !branchLike(a[k])) return no(JSON.stringify(a[k].slice(0, 100)) + " is not a branch name; " + k + " must be a branch name");
+  }
+  if (name === "pull" && a.branch && a.branch.trim() && (!branchLike(a.branch) || a.branch.trim().startsWith("-"))) return no("branch must be a branch name");
+  if (name === "auto_fix" && !a.pr.trim()) return no("give the pull request's address or number");
+  if (name === "pr_update") {
+    if ((a.op === "comment" || a.op === "reply") && !(a.body || "").trim()) return no("give the comment's body");
+    if ((a.op === "reply" || a.op === "resolve") && !(a.comment_id > 0)) return no("give comment_id, the [number] pr_read shows before a review comment");
+  }
+  if (name === "pr_comments") {
+    if (!a.comments.length) return no("give at least one comment with a path, a line and a body");
+    if (a.comments.length > GH_REVIEW_MAX) return no("at most " + GH_REVIEW_MAX + " comments in one review (" + a.comments.length + " given); nothing was posted. Post the most important first, the rest in another call");
+    const path = (x) => x.path.replace(/^\/+/, "").trim();
+    const bad = a.comments.map((x, i) => [i + 1, !path(x) || path(x).split("/").includes("..") ? "its path is not one in the repository" : !(x.line > 0) ? "its line must be a whole number from 1" : !x.body.trim() ? "its body is empty" : ""]).filter((x) => x[1]);
+    if (bad.length) return no("nothing was posted: " + bad.slice(0, 20).map(([i, why]) => "comment " + i + ": " + why).join("; "));
+    if (a.comments.reduce((n, x) => n + x.body.length, a.summary.length) > GH_REVIEW_CHARS) return no("the review is longer than " + GH_REVIEW_CHARS + " characters in all; nothing was posted. Shorten it, or post it in two calls");
+  }
+  return { args: a };
+};
+/** report_findings' unknown parameters, and unknown fields of a finding: refused, as Claude Code's strict schema refuses them (GH13). The rest is its own check, coder-worktree.mjs. */
+export function checkFindingsKeys(args) {
+  const issues = [], a = args && typeof args === "object" && !Array.isArray(args) ? args : {};
+  const extra = (o, known, path) => { const k = Object.keys(o).filter((x) => !Object.hasOwn(known, x)); if (k.length) issues.push(unknownKeysIssue(k, path)); };
+  extra(a, REPORT_FINDINGS_PARAMS.properties, []);
+  if (Array.isArray(a.findings)) a.findings.forEach((f, i) => { if (f && typeof f === "object" && !Array.isArray(f)) extra(f, REPORT_FINDINGS_PARAMS.properties.findings.items.properties, ["findings", i]); });
+  return issues.length ? { error: inputErrorText("ReportFindings", issues) } : { args };
+}
+
+/**
  * THE TOOLS THAT TAKE NOTHING (2026-12-22, FO13): share_onboarding_guide and show_onboarding_role_picker refuse any parameter, in
  * the same words as every strict tool, before any hook or card. Until then one was ignored.
  */
@@ -140,7 +213,7 @@ const noArgsCheck = (name) => (args) => {
   return issues.length ? { error: "error: InputValidationError: " + failedText(name, issues) } : { args: a };
 };
 
-export const INPUT_CHECKS = { ...SKILL_TOOL_CHECKS, share_onboarding_guide: noArgsCheck("share_onboarding_guide"), show_onboarding_role_picker: noArgsCheck("show_onboarding_role_picker"), read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput };
+export const INPUT_CHECKS = { ...SKILL_TOOL_CHECKS, ...Object.fromEntries(Object.keys(GH_TOOL_PARAMS).map((n) => [n, ghCheck(n)])), report_findings: checkFindingsKeys, share_onboarding_guide: noArgsCheck("share_onboarding_guide"), show_onboarding_role_picker: noArgsCheck("show_onboarding_role_picker"), read_chat: chatToolCheck("read_chat"), stop_chat: chatToolCheck("stop_chat"), rename_peer_chat: chatToolCheck("rename_peer_chat"), open_in_split_view: chatToolCheck("open_in_split_view"), notify: checkNotifyInput, send_user_file: checkSendUserFileInput, stop_job: checkStopJobInput, grep: checkGrepInput, glob: checkGlobInput, lsp: checkLsp, web_fetch: checkWebFetchInput, web_search: checkWebSearchInput, ask_user: checkAskUserInput, tool_search: checkToolSearchInput };
 
 /** A tool's input check, when it has one (these tools). */
 export const inputCheckFor = (name) => (Object.prototype.hasOwnProperty.call(INPUT_CHECKS, name) && typeof INPUT_CHECKS[name] === "function" ? INPUT_CHECKS[name] : null);

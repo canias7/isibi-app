@@ -114,6 +114,8 @@ for (const [w, h] of SIZES) {
     const cb = CW.defaultBounds({ x: 0, y: 0, width: w, height: h });
     await p.evaluate((r) => { const V = window.VoiceOverlay; V.S.coder = { state: "open", glow: "", logo: null, rect: r }; V.drawCoder(); }, cb);
     await p.waitForTimeout(450); // (the stage's fade in)
+    // (On a busy machine it is still sliding into place then: up to 10 s more for it to land; the check below is the same. 2026-12-22.)
+    await p.waitForFunction((y) => Math.round(document.querySelector("#cp .pill").getBoundingClientRect().top) === y, h - CW.CONTROLS_TOP, { timeout: 10000 }).catch(() => {});
     const boxes = await p.evaluate(() => {
       const r = (e) => { const q = e.getBoundingClientRect(); return { x: q.left, y: q.top, width: q.width, height: q.height }; };
       const out = { talking: r(document.querySelector("#cp .pill")) };

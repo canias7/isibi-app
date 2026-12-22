@@ -9,6 +9,63 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: worktrees fixed, on Windows and in GitHub chats
+
+- **What a worktree is:** a second copy of a project's files, on a branch of its own, so Coder can work without touching yours.
+- **Windows:** a chat in a worktree could still change and commit in the main folder. It is now refused there, as on a Mac.
+- **A chat started on a GitHub repository** can now make a worktree; before, it always said it was already in one.
+- **A worktree somewhere else on the computer:** Coder said it had moved there, but its commands still ran in the main folder. They now
+  run in the worktree, at the next message too, and Coder can leave it again.
+- **Nothing is deleted without asking:** Coder now also counts saved work (commits) it used to miss, on every system. When git can't say
+  what is in a helper's worktree, it is kept. On Windows, when a program is still open in the worktree, nothing is touched and Coder
+  says so.
+- **Deleting a GitHub chat** now also names unsaved work in worktrees made inside its copy, as they go with it.
+- **Your own settings file** (`~/.coder/settings.json`) now counts for worktrees; worktrees made by your own hooks can be removed and work on Windows.
+- **Tested** with a scripted model, free, on this machine, a real Mac and a real Windows machine. Not tried yet with real Grok or in the
+  installed app. Details: `docs/tool-by-tool.md`, section 18.
+
+## 2026-12-22: the GitHub tools fixed (the worktree ones are a separate job)
+
+- **The right pull request, always.** `#10` is understood now. Anything that isn't a pull request is refused; Coder never picks
+  another one instead.
+- **Your own merge is safe.** If you are in the middle of a merge, Coder's pull leaves it alone and says so. It also never pushes
+  files that are still in conflict.
+- **The card shows the exact words.** Before a comment, a review or a pull request goes out in your name, the card says which pull
+  request and shows every word. (Pictures: `docs/screens/github-1222-card-*.png`.)
+- **One card, not two,** and none for turning auto-fix off or for just reading. Pushes say where they go.
+- **Keys:** the check for keys before a push was skipped when Push branch was on Ask. It always runs now.
+- **Your typed rules count for the tools too:** a rule against `git push` stops Push branch and pull requests, and one against
+  `git pull` stops Pull. With git push on Never, a pull request can't push either.
+- **Nothing left out in silence:** the newest comments show, big reviews are read whole, auto-fix sees past 100 comments, and it goes
+  back to what it skipped after three tries once you write in the chat.
+- **Honest reasons:** "rate limit, wait 30 minutes", "connect GitHub again" or a repository's own rule, not "no such repository".
+- **Private chats:** opening a pull request is refused before anything is pushed. Pushing and pulling still work there: the guide
+  only rules out pages and pull requests, and the test had read the wrong part of the guide.
+- **Still yours to decide:** the six questions in `docs/tool-by-tool.md`, section 18. Nothing about them changed.
+
+## 2026-12-22: the plugin and skill problems fixed, all but your three calls
+
+- **Windows:** Coder now knows a skill's folder, so it can open the files beside it, and skills in a subfolder load.
+- **Many skills:** adding or changing one while Coder works no longer loses the ones after the first 100.
+- **Your saved skills are safe:** saving a suggested skill with the name of one of yours now asks first, "Replace it" or "Keep mine".
+- **Rules:** a skill can have two names (its folder's and the one in its file). A rule that blocks one name now blocks the skill
+  under both, also when a helper would load it.
+- **Where skills come from:** a chat opened in a subfolder gets the skills at the repository's top, and those of folders you add to
+  the chat. A skill you add to your home folder while Coder works is found at once.
+- **Your home settings file** counts for skills too: turning a skill off, hiding the built-in ones, stopping skills' commands.
+- **The suggestion cards:** each plugin says what it holds ("2 skills"); after you open the chat again, what you added, saved or
+  closed stays that way.
+- **Coder is told more:** when a suggestion had too many items, a name twice or a text too long, it is told, so it no longer says it showed
+  you something it didn't. Wrong inputs are refused with the reason.
+- **Checked:** 409 automatic checks on this machine, a real Mac and a real Windows machine, and the cards in a real browser. No paid
+  run, and nothing is live yet.
+- **The Windows turn that never ended in the last test:** I couldn't prove why. It fits an AI request that was never answered (Coder
+  waits up to 10 minutes, the test gave it 5). The test now writes down what it was waiting for.
+- **Found on the way:** on Windows, a folder you added to a chat was ignored without a word, for its files too. Fixed.
+- **Still yours to choose:** the three questions in the entry below.
+- Pictures: `docs/screens/plugins-1222-replace.png`, `docs/screens/plugins-1222-card-plugins.png`,
+  `docs/screens/plugins-1222-reopened.png`.
+
 ## 2026-12-22: lsp, undo, stop_job and memory tested at every parameter and limit (nothing changed yet)
 
 - **What was tested:** looking up code (lsp), undo, stopping a background program (stop_job) and memory, on Linux and on real Mac and

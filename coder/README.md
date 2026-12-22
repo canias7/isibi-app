@@ -183,6 +183,13 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    guide has its keys hidden (`container/coder-hidekeys.mjs`; run `node make-hidekeys.mjs` from
    `coder/` after changing the key shapes, it writes the page's copy `public/coder-hidekeys.js`)
    (tests: `feedback-fixes-1222`, `feedback-limits-1222`, `feedback-page-1222`).
+   Skills since 2026-12-22 (`coder-skills.mjs`): a chat has the skills of its folder, of the
+   folders above it up to the repository's top, and of the folders added to it (a taken name is
+   `folder:skill`), all watched while a turn runs; the person's `~/.coder/settings.json` may hold the
+   skill settings too (`skillOverrides`, `disableBundledSkills`, `disableSkillShellExecution`,
+   `skillListingBudgetFraction`), under the project's; a deny or ask rule on either of a skill's two
+   names holds; a saved skill is replaced only with `replace: true` (409 otherwise), and what was
+   answered on a chat's suggestion cards is kept in `coder/<uid>/<chat>/suggest-cards.json`.
    Agents and workflows, Claude Code's way (2026-11-23, `coder-agents.mjs`): an agent
    started from the main chat runs in the background unless run_in_background is false
    (a subagent's own agents wait), with outputFile in `/tmp/coder-agents/`; subagents
@@ -2872,6 +2879,13 @@ misfire would lock the chat; an old chat's `convoEnded` mark is ignored). `repor
 (file, line, summary, failure scenario, category, severity) as a list card.
 Since 2026-12-09 (`test/findings-1209.test.mjs`) the card is Claude Code's desktop "Code review" card: `severity` (important, nit, pre_existing) is in the schema, rows show `short_summary` (full summary on expand), the verdict and a file link that opens the local changes view, the level shown is the one `/code-review` ran at (`reviewLevel` from the turn, never the model's), and Walk through in changes, Fix this one and Apply fixes ask Coder to fix and re-report with `outcome`. `/code-review --max-findings <n|all|default>` is capped at 32 and remembered by the page.
 
+WORKTREE FIXES (2026-12-22, `test/worktree-fixes-1222.test.mjs`): the scripts' FACTS give `__main`, the folder whose
+`.coder/worktrees` holds the chat's worktrees, and `__repo`, the repository's main checkout; they differ in a chat opened in a linked
+worktree (a GitHub chat's own copy), which is isolated from both. Paths are compared with `samePlace`/`placeIn`, any Windows spelling.
+The worktree a chat entered is kept with its main checkouts in `worktree-chats.json` (`worktreeBindStore`), so one outside
+`.coder/worktrees` or made by a WorktreeCreate hook is entered again at the next message (`boundHereScript`) and is a working folder of
+that chat only. On Windows a removal first asks `winFolderInUse` (server.mjs).
+
 RETEST FIXES (2026-11-24; `test/retest-1124.test.mjs`): auto-fix also watches its pull request itself every minute (`pollAutofix` in `src/coder-mentions.mjs`, from `scheduled` in `worker.js`; one record per chat, `coder/autofix-watch/<uid>__<chat>.json`, made by `watchAutofix` when auto-fix is turned on and dropped when it is off), because the GitHub App's review news never arrived (the retest's inline comment by the owner on PR #38 passes every later step in a test, so the "Pull request review comment" event was not delivered; it is not one of the events known to be ticked): the owner's new review comments, reviews and the newest commit's failed checks since it was turned on start a fix as the webhook would, each once (`seen`, shared with the webhook), within the 3 tries in a row; what Coder posts as the owner (its review and line comments, replies, comments) carries an unseen `<!-- gofarther-coder -->` mark (`OWN_MARK`) and is never taken for the owner's review. `worktreeNow` hands a new worktree to the AI's user with `giveTree(..., { inside })` (it was refused as "not a project folder", so the first `enter_worktree` failed). A SendFeedback card's state (review, dismissed, sent) is saved with its chat (`coder/<uid>/<chat>/feedback-cards.json`, `POST /feedback/<id>/state`, read back as `fbCards`). The Connectors search box has its icon (`CX_ICON.search`).
 
 CLAUDE CODE PARITY, PASS Z5 (2026-11-23; `container/coder-goal.mjs`, `test/z5-*.test.mjs`): `/goal <condition>` (up to 4,000 characters; alone, its status; `clear`/stop/off/reset/none/cancel, and `/clear`, clear it) sets the chat's goal (`POST /projects/:id/goal`, `meta.goal`) and sends the condition as the message; at the end of each turn with no background work running, Grok at Low effort judges it from the conversation (met, not yet met with a reason Coder keeps working on, or impossible), and 3 not-met checks in a row without a tool call stop the loop with the goal kept. (The question card's auto-continue, Claude Code's askUserQuestionTimeout, was taken out on 2026-12-21: Claude Code's desktop app doesn't apply it, so a card stays open until answered.) ExitPlanMode's result has `hasTaskTool`. `enter_worktree` with `path` also enters a worktree of a repository nested inside this one; `exit_worktree` "remove" refuses while a background command started in the worktree, or a background agent, may still run (unless `discard_changes`) and does not ask in Auto mode or under an `ExitWorktree` allow rule. `remote_trigger`'s `create_webhook_trigger` takes `{ source: "github", repo, events: ["pull_request.opened", "push", …] }`: Coder's GitHub App webhook (`src/coder-mentions.mjs` → `githubTriggerEvent`, index `coder/trigger-gh/<repo>.json`) starts one run per matching event, at most one a minute a task, within the 24 a day.
@@ -3960,11 +3974,26 @@ decides: **Ask** (the default, in the Manual and the Auto list; its Auto list of
 any Always allow command (Auto; Manual and Plan with "Check every Always allow command" on); **Never** refuses. The
 machine reads the row's value from `toolChoices.gitPush` (`coder-agent.mjs` `pushRowOf`); only a plain push counts
 (`local-git.mjs` `plainGitPush`): a force push keeps its own risky row, and `gh pr create` and `pull_request` keep their
-card. `push_branch` follows the Bash row (its Never refuses it whatever push_branch's own row says; its Always allow skips
+card (but `pull_request` pushes, so Never refuses it too, since 2026-12-22). `push_branch` follows the Bash row (its Never refuses it whatever push_branch's own row says; its Always allow skips
 push_branch's own Ask card). The secret scan still runs first. The card names the remote's host as written in the
 repository's settings (`pushHostOf`, `hostOfUrl`): "Pushing to gitlab.com asks first.", or "Pushing asks first." when
 unknown. An old Bash row on Always allow, moved over to the command rows, no longer turns git push on. Tests:
 `test/push-row-1221.test.mjs`, BV7 in `test/bash-live-1221.test.mjs`.
+
+**What each tool refuses, says and shows (2026-12-22, `docs/tool-by-tool.md` section 18, GH1 to GH25).**
+- *Input* (`coder-inputs.mjs` `GH_TOOL_PARAMS`, before any hook or card): a parameter the tool doesn't have, a missing or mistyped one, a
+  `pr` that can't be read (`coder-prref.mjs` `pullRefOf`: 7, `#7`, `owner/name#7`, its address; never the chat's own instead).
+- *Rules* (`ghCommands`): a typed Bash or PowerShell rule on the command a tool stands for holds for it: `git push` (push_branch and
+  pull_request, the git push row's Never too), `gh pr create`, `git pull`, `gh pr view/diff/comment/ready/review`.
+- *Cards*: push_branch and pull_request show one, `pushGate`'s, after the look for keys, in Bypass too. A card for a comment, a review
+  or a pull request carries `post`, the words as they will be sent (`ghWords`, `ghPost`; `ghPostHTML` on the page), and names the pull
+  request (the chat's own asked of the server, action `pr_own`). Turning auto-fix off, and pr_read in Plan, ask nothing.
+- *Lists*: `src/coder-github.mjs` `ghPages` reads every page (comments, files, checks, threads); what is left out or cut is said.
+- *Troubles*: `ghTrouble` names a rate limit, a refused sign-in, single sign-on, GitHub's own error or no connection; git's side is
+  `local-git.mjs` `pushFailed`, `fetchFailed`, `commitFailed`.
+- *Your own work*: `underWay` (a merge, rebase, cherry-pick or revert not finished): pull won't start; a push won't take files in conflict.
+- *A private chat* pushes and pulls, and has no pull requests (`localGh.private`), refused before anything is pushed.
+Tests: `test/github-fixes-1222.test.mjs`, `test/github-limits-1222.test.mjs`.
 
 **Pushing with the GitHub connection made in the app (2026-12-10).** Push and Pull on the Changes card, Create PR,
 `push_branch`, and the card's "GitHub has newer changes" fetch use the person's GitHub connection in Coder, as the old

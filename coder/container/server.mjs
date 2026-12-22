@@ -103,7 +103,7 @@ import { BUILTIN_RULES, parseRulesFile, checkEdit, editedText, slowRuleNote } fr
 export { globMatch, globAny, expandBraces };
 import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secrets.mjs";
 import { secretsIn } from "./coder-secretscan.mjs";
-import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, runIn as gitRunIn } from "./local-git.mjs";
+import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, chatBranchFor, runIn as gitRunIn } from "./local-git.mjs";
 import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
 import { isPrivateChat } from "./coder-private.mjs";
 import { chatRows, TITLE_MAX, titleChars, NAME_UNITS } from "./coder-chatmsg.mjs";
@@ -3078,7 +3078,8 @@ export function localGhDeps(dir, chat, env, server = null, { kind = "", connecte
   // (push_branch's push with the GitHub connection made in the app, 2026-12-10: local-git.mjs gitAuth.)
   const auth = typeof server === "function" ? (r, write) => server({ action: "git_token", repo: r, write: write === true }) : null;
   return {
-    localGh: { repo },
+    // (A private chat's: no pull requests in it, coder-agent.mjs. GH3, 2026-12-22.)
+    localGh: { repo, branch: chatBranchFor(chat), ...(isPrivateChat(chat) ? { private: true } : {}) },
     beforeChange: () => (moved = moved || ensureChatBranch(run, chat).then((r) => { if (!r.ok) moved = null; return r; })),
     pushNow: (message) => localPushNow(run, { chat, message, auth }),
     pullNow: (branch) => localPullNow(run, { branch, auth }),

@@ -5551,6 +5551,7 @@
   const brUrl = (e) => { const c = String(e.command || '').trim(); return /^(Open|Opened)$/.test(String(e.verb || '')) || e.chrome === 'navigate' ? (/^https?:\/\/\S+$|^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(c) ? c : '') : ''; };
   function brWords(e) {
     const c = String(e.command || '').trim(), v = String(e.verb || ''), name = e.chrome || (BR_NAMES[c] || c === 'computer' ? c : '');
+    if (e.chrome === 'navigate' && /^(?:back|forward)$/.test(c)) return 'Went ' + c;
     if (e.chrome === 'navigate' || v === 'Open' || v === 'Opened') return c && c !== 'navigate' ? 'Opened ' + c : 'Opened a page';
     // (A CLICK ON A NAMED THING says what was clicked, as the owner's approved flow video shows, 2026-12-12: "Clicked “Dark
     // mode”", not "Used the browser".)
@@ -5588,7 +5589,8 @@
     return (/^(Run|Set|Put|Get|Begin|Stop|Ping|Zip|Unzip)$/.test(w) ? w + w.slice(-1) : /[^e]e$/.test(w) ? w.slice(0, -1) : w) + 'ing' + m[2];
   }
   function stepFoldLabel(e, r) {
-    if (e.tool === 'browser') return brWords(e);
+    // (A page that was refused or did not load was not opened: "Didn’t open …", beside its Failed. 2026-12-22.)
+    if (e.tool === 'browser') { const w = brWords(e); return r && (Number(r.code) || r.ran === false) && /^Opened /.test(w) ? 'Didn\u2019t open ' + w.slice(7) : w; }
     const cmd = String(e.command || '').replace(/^“[^”]*” · /, '');
     const first = cmd.split('\n')[0];
     if (r && typeof r.label === 'string' && r.label) return r.label;
@@ -10577,6 +10579,9 @@
     // (THE REASON ONCE, 2026-12-05: the card said it twice, here and in the runner's own sentence (`why`), with loose dots
     // between the lines. Now two plain lines, one under the other (`stack`), and the runner's stock sentence is not repeated.)
     if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && Number(e.port) !== 443 && Number(e.port) !== 80 ? ':' + Number(e.port) : ''; return { icon: PL_ICON.globe, verb: 'Allow this site?', obj: String(e.host || '') + port, stack: true, detail: [e.asker ? 'Asked by the helper: ' + String(e.asker).replace(/\s+/g, ' ').slice(0, 120) : '', e.what ? 'A sandboxed command wants to reach it: ' + String(e.what).replace(/\s+/g, ' ').slice(0, 160) : 'A sandboxed command wants to reach it.', 'It is not on your allowed sites. Allow is for this chat.', /not on your allowed sites/i.test(why) ? '' : why].filter(Boolean) }; }
+    // (CODER'S OWN PUSH AND PULL REQUEST, 2026-12-22: where it goes, and for a pull request its title and description, whole.)
+    const ghKind = e.kind === 'push' ? (/^mcp__github__(push_branch|pull_request)$/.exec(String(e.hookTool || '')) || [])[1] : '';
+    if (ghKind) return { icon: PL_ICON.gh, gh: true, verb: ghKind === 'pull_request' ? 'Open a pull request' : 'Push to GitHub', obj: ghKind === 'pull_request' ? '' : String(e.what || '').replace(/^git push origin /, ''), mono: true, detail: [why].filter(Boolean), list: ghPostHTML(e) };
     if (e.tool === 'bash' || e.tool === 'powershell') {
       const hosts = Array.isArray(e.hosts) && e.hosts.length ? 'Also opens ' + e.hosts.join(', ') : '';
       // (A COMMAND THAT WOULD RUN OUTSIDE THE SANDBOX: a retry after it failed inside, or one the settings list to run outside.)
@@ -10656,7 +10661,9 @@
     // (THE WORKFLOW ASK'S THREE LINES, owner-approved 2026-12-11, mockup 42b, as the file and helper asks: "Workflow" and its
     // name with "Show script" on the right; "Let Coder run this workflow?"; then Yes and No.)
     if (e.tool === 'workflow' && typeof e.script === 'string' && e.script) return { icon: PL_ICON.tool, verb: 'Workflow', obj: k > 0 ? w.slice(k + 2) : w, file: true, wf: true, ask: 'Let Coder run this workflow?', count: '', detail: [], more: 'script' };
-    return { icon: gh ? PL_ICON.gh : PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), gh };
+    // (A GitHub card that says itself what it does, "Comment on pull request #7", with the words to be posted under it: GH25, 2026-12-22.)
+    if (/^(pr_update|pr_comments|auto_fix|pr_read|review)$/.test(e.tool || '') && w) return { icon: PL_ICON.gh, verb: w, obj: '', detail: [why].filter(Boolean), gh: true, list: ghPostHTML(e) };
+    return { icon: gh ? PL_ICON.gh : PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), gh, list: ghPostHTML(e) };
   }
   /** Whether a file step was not run only because you said No on its card (not a hook, a rule or a refusal). */
   function deniedByYou(e, r) {
@@ -10664,6 +10671,14 @@
     if (!e || !e.id || !r || r.ran !== false || r.denied === true || r.hookDenied === true || !/^Not run: you said no/i.test(String(r.output || ''))) return false;
     const card = S.events.find((x) => x.type === 'permission' && x.id === e.id && (x.tool === 'write' || x.tool === 'edit' || x.tool === 'notebook_edit'));
     return !!card && S.events.some((x) => x.type === 'permanswer' && x.pid === card.pid && x.choice === 'no' && x.hook !== true);
+  }
+  /** What a GitHub card would post in the person's name: every word, each part under where it goes (a long one scrolls). */
+  function ghPostHTML(e) {
+    const parts = Array.isArray(e.post) ? e.post.filter((x) => x && typeof x.text === 'string') : [];
+    if (!parts.length) return '';
+    return '<div class="cd-post" tabindex="0" role="group" aria-label="What will be posted on GitHub in your name"><p class="cd-post-h">Will be posted on GitHub in your name:</p>' +
+      parts.map((x) => '<div class="cd-post-p"><small>' + esc(x.at || '') + '</small><div class="cd-post-t">' + seeAll(x.text) + '</div></div>').join('') +
+      (/^mcp__github__pull_request$/.test(String(e.hookTool || '')) || e.tool === 'pull_request' ? '<p class="cd-post-h">Your credit line follows it, unless you turned it off.</p>' : '') + '</div>';
   }
   /** The worktree card's list: the uncommitted files and the commits removing would lose. */
   function wtLostHTML(e) {

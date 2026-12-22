@@ -381,6 +381,16 @@ In the desktop app, Coder can open websites in the Browser pane, read them and a
 
 - This comes on top of the questions you already get: the card for a site you haven't allowed yet, and the card before a high-risk step (a download, a password, a deletion).
 
+### Pop-ups, files, alerts and frames
+
+- A link that opens a new window, and a sign-in pop-up, get a tab of their own. The page that opened it stays, and a pop-up that closes itself takes its tab with it.
+
+- When a page offers Coder a file, you are asked first, in every mode. Allow once saves it in your Downloads folder; otherwise it is dropped. A file you download yourself in the pane asks you where to save it.
+
+- An alert that opens while Coder works is closed and Coder is told what it said. A page's question is answered Cancel: Coder never says yes for you. If you want OK, do that step yourself in the pane. One you bring up yourself waits for you.
+
+- A part of a page that comes from another site (a frame) is shown to Coder only if that site is allowed. No card comes up for it: Coder can ask you for the site.
+
 ## Tool search
 
 Coder doesn't get every tool's full instructions at the start of a chat. Some tools wait: Coder sees only their names, and loads the ones it needs with its tool_search tool. Every request stays smaller, however many connectors you add.

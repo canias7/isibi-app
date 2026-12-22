@@ -17,7 +17,7 @@
 //   coder/gh-auto-repos/<owner__repo>.json { uids: [...] } which accounts want news of a repository (one read per webhook)
 import { readAutofix, readMention, seenKeyOf, AUTOFIX_MAX, UNTRUSTED, MENTION, installationToken, profileKey } from "./coder-mentions.mjs";
 import { readReviewEvent, CHECK_NAME } from "./coder-review.mjs";
-import { isOwnText, gh, userToken, repoAccess, updatePullRequest, OWN_MARK, REPO } from "./coder-github.mjs";
+import { isOwnText, gh, ghPages, ghTrouble, prFiles, postReview, userToken, repoAccess, updatePullRequest, OWN_MARK, REPO } from "./coder-github.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 
 export const QUEUE_MAX = 30;
@@ -222,6 +222,15 @@ export async function setChatAutofix(bucket, uid, chat, { repo, branch, pr, on }
   return s.chats[chat];
 }
 
+/** How many checks and comments a watched pull request remembers as seen. */
+const SEEN_MAX = 2000;
+/** The news as one text of at most 15,000 characters, so what Coder is asked to do after it is never cut off; what didn't fit is said. */
+function newsText(fresh) {
+  const out = []; let size = 0;
+  for (const n of fresh) { if (out.length && size + n.text.length > 15_000) break; out.push(n.text); size += n.text.length + 2; }
+  const left = fresh.length - out.length;
+  return out.join("\n\n") + (left ? "\n\n(" + left + " more on the pull request, left out here: read them with pr_read, and its failed checks with gh.)" : "");
+}
 /** How often the desktop app looks at a watched pull request (Claude Code's auto-fix reacts within minutes, too). */
 export const POLL_MS = 2 * 60_000;
 const FAILED = new Set(["failure", "timed_out", "cancelled", "action_required"]);
@@ -255,29 +264,36 @@ export async function pollChat(env, bucket, uid, chat, { fetchFn = fetch, now = 
   const login = String((conn && conn.login) || "");
   const sha = String((pr.data.head && pr.data.head.sha) || "");
   const found = [];
-  const cr = sha ? await gh(t.token, "/repos/" + c.repo + "/commits/" + sha + "/check-runs?per_page=100", { fetchFn }).catch(() => null) : null;
-  for (const r of (cr && cr.ok && cr.data && Array.isArray(cr.data.check_runs) ? cr.data.check_runs : [])) {
+  // (EVERY PAGE, GH15, 2026-12-22: GitHub gives 100 at a time, comments oldest first, so the 101st was never seen.)
+  const none = { ok: true, data: [] };
+  const [cr, rc, rv] = await Promise.all([
+    sha ? ghPages(t.token, "/repos/" + c.repo + "/commits/" + sha + "/check-runs", { fetchFn, pick: (d) => d && d.check_runs }) : none,
+    ghPages(t.token, base + "/comments", { fetchFn }), ghPages(t.token, base + "/reviews", { fetchFn }),
+  ]);
+  for (const r of cr.data) {
     if (r && r.status === "completed" && FAILED.has(r.conclusion) && r.name !== CHECK_NAME) found.push({ key: "check:" + r.id, text: "Check \"" + String(r.name || "").slice(0, 200) + "\" " + r.conclusion + " on " + sha.slice(0, 12) + ": " + String((r.output && (r.output.title || r.output.summary)) || "").slice(0, 1500) + " " + String(r.html_url || "") });
   }
-  const rc = await gh(t.token, base + "/comments?per_page=100", { fetchFn }).catch(() => null);
-  const rv = await gh(t.token, base + "/reviews?per_page=100", { fetchFn }).catch(() => null);
   const mine = (x) => x && x.user && login && same(x.user.login, login) && !isOwnText(x.body);
   const notes = [];
-  for (const x of (rc && rc.ok && Array.isArray(rc.data) ? rc.data : [])) if (mine(x) && String(x.body || "").trim()) notes.push({ key: "rc:" + x.id, text: "Review comment [" + x.id + "] on " + String(x.path || "") + ":" + (x.line || x.original_line || "") + ": " + String(x.body).slice(0, 3000) });
-  for (const x of (rv && rv.ok && Array.isArray(rv.data) ? rv.data : [])) if (mine(x) && String(x.body || "").trim()) notes.push({ key: "rv:" + x.id, text: "Review (" + String(x.state || "").toLowerCase() + "): " + String(x.body).slice(0, 3000) });
+  for (const x of rc.data) if (mine(x) && String(x.body || "").trim()) notes.push({ key: "rc:" + x.id, text: "Review comment [" + x.id + "] on " + String(x.path || "") + ":" + (x.line || x.original_line || "") + ": " + String(x.body).slice(0, 3000) });
+  for (const x of rv.data) if (mine(x) && String(x.body || "").trim()) notes.push({ key: "rv:" + x.id, text: "Review (" + String(x.state || "").toLowerCase() + "): " + String(x.body).slice(0, 3000) });
   const seen = Array.isArray(c.seen) ? c.seen : [];
   if (c.base === false) {
+    // (A first look GitHub didn't answer in full is no first look: an old comment it missed would start a fix later.)
+    if (!rc.ok || !rv.ok) return {};
     // (The first look: the comments already there were written before watching began.)
-    c.seen = [...seen, ...notes.map((n) => n.key)].slice(-300); c.base = true; await saveState(bucket, uid, s);
+    c.seen = [...seen, ...notes.map((n) => n.key)].slice(-SEEN_MAX); c.base = true; await saveState(bucket, uid, s);
     notes.length = 0;
   }
   const fresh = [...found, ...notes].filter((n) => !(c.seen || []).includes(n.key));
   if (!fresh.length) { if (c.base !== true) { c.base = true; await saveState(bucket, uid, s); } return {}; }
-  c.seen = [...(c.seen || []), ...fresh.map((n) => n.key)].slice(-300);
-  if ((Number(c.tries) || 0) >= AUTOFIX_MAX) { c.capped = now; await saveState(bucket, uid, s); return { capped: true }; }
+  // (STOPPED AT THREE IN A ROW: what came meanwhile is not marked as seen, so it is taken up once the person writes in the chat.
+  // It was marked, and never looked at again. GH15, 2026-12-22.)
+  if ((Number(c.tries) || 0) >= AUTOFIX_MAX) { if (!c.capped) { c.capped = now; await saveState(bucket, uid, s); } return { capped: true }; }
+  c.seen = [...(c.seen || []), ...fresh.map((n) => n.key)].slice(-SEEN_MAX);
   c.tries = (Number(c.tries) || 0) + 1;
   await saveState(bucket, uid, s);
-  return { text: fixText({ number: c.pr, branch: c.branch, text: fresh.map((n) => n.text).join("\n\n") }).slice(0, 18000) };
+  return { text: fixText({ number: c.pr, branch: c.branch, text: newsText(fresh) }).slice(0, 18000) };
 }
 
 /** Adds commands to an account's queue (the oldest dropped past QUEUE_MAX). */
@@ -331,10 +347,12 @@ async function ghAutoRouteIn(request, env, bucket, uid, parts, { fetchFn = fetch
     const t = await userToken(env, bucket, uid, { fetchFn });
     if (!t) return json({ error: "Connect GitHub in Connectors first." }, 400);
     const pr = await gh(t.token, "/repos/" + repo + "/pulls/" + n, { fetchFn }).catch(() => null);
-    if (!pr || !pr.ok) return json({ error: "GitHub shows no pull request #" + n + " in " + repo }, 404);
-    const f = await gh(t.token, "/repos/" + repo + "/pulls/" + n + "/files?per_page=100", { fetchFn }).catch(() => null);
+    if (!pr || !pr.ok) return json({ error: ghTrouble(pr) || "GitHub shows no pull request #" + n + " in " + repo }, 404);
+    // (Every page, and never a failed list read as no changes: GH5, 2026-12-22.)
+    const f = await prFiles(t.token, repo, n, fetchFn);
+    if (!f.ok) return json({ error: "GitHub did not give pull request #" + n + "'s files: " + f.why }, 502);
     let size = 0;
-    const files = (f && f.ok && Array.isArray(f.data) ? f.data : []).map((x) => { const patch = size > 300_000 ? "" : String(x.patch || ""); size += patch.length; return { path: x.filename, status: x.status, patch }; });
+    const files = f.data.map((x) => { const patch = size > 300_000 ? "" : String(x.patch || ""); size += patch.length; return { path: x.filename, status: x.status, patch }; });
     return json({ ok: true, title: String(pr.data.title || ""), body: String(pr.data.body || "").slice(0, 4000), head: pr.data.head && pr.data.head.ref, base: pr.data.base && pr.data.base.ref, sha: pr.data.head && pr.data.head.sha, files });
   }
   if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -376,8 +394,8 @@ async function ghAutoRouteIn(request, env, bucket, uid, parts, { fetchFn = fetch
       // (As the cloud's: the person must be able to push to it, and Coder's app must be installed there.)
       const t = await userToken(env, bucket, uid, { fetchFn });
       if (!t) return json({ error: "Connect GitHub in Connectors first." }, 400);
-      const acc = await repoAccess(t.token, repo, { fetchFn }).catch(() => ({ ok: false }));
-      if (!acc.ok) return json({ error: "GitHub shows you no repository " + repo + ". Is Coder's GitHub App installed on it?" }, 400);
+      const acc = await repoAccess(t.token, repo, { fetchFn, say: true });
+      if (!acc.ok) return json({ error: acc.why || "GitHub shows you no repository " + repo + ". Is Coder's GitHub App installed on it?" }, 400);
       if (acc.readOnly) return json({ error: "You can't push to " + repo + ", so Code review can't be turned on for it." }, 400);
       s.review[repo] = { ...(s.review[repo] || {}), on: true };
     } else delete s.review[repo];
@@ -390,8 +408,8 @@ async function ghAutoRouteIn(request, env, bucket, uid, parts, { fetchFn = fetch
     if (b.on === true) {
       const t = await userToken(env, bucket, uid, { fetchFn });
       if (!t) return json({ error: "Connect GitHub in Connectors first." }, 400);
-      const acc = await repoAccess(t.token, repo, { fetchFn }).catch(() => ({ ok: false }));
-      if (!acc.ok) return json({ error: "GitHub shows you no repository " + repo + ". Is Coder's GitHub App installed on it?" }, 400);
+      const acc = await repoAccess(t.token, repo, { fetchFn, say: true });
+      if (!acc.ok) return json({ error: acc.why || "GitHub shows you no repository " + repo + ". Is Coder's GitHub App installed on it?" }, 400);
       if (acc.readOnly) return json({ error: "You can't push to " + repo + ", so Auto-fix can't be turned on for it." }, 400);
       s.autofix[repo] = { on: true };
     } else for (const k of Object.keys(s.autofix)) if (same(k, repo)) delete s.autofix[k];
@@ -442,7 +460,7 @@ async function ghAutoRouteIn(request, env, bucket, uid, parts, { fetchFn = fetch
     const failed = b.failed === true;
     let posted = null;
     // NEVER APPROVES OR BLOCKS: a COMMENT review, and the check ends "neutral" (as the cloud's did).
-    if (!failed) posted = comments.length ? await postReviewAs(t, repo, n, summary, comments, fetchFn) : await gh(t, "/repos/" + repo + "/issues/" + n + "/comments", { method: "POST", body: { body: (summary || "Coder Review found no issues.") + OWN_MARK }, fetchFn }).catch(() => null);
+    if (!failed) posted = comments.length ? await postReview(t, repo, n, { summary, comments }, fetchFn).catch(() => null) : await gh(t, "/repos/" + repo + "/issues/" + n + "/comments", { method: "POST", body: { body: (summary || "Coder Review found no issues.") + OWN_MARK }, fetchFn }).catch(() => null);
     const out = { title: failed ? "Code review didn't finish" : comments.length ? comments.length + " finding" + (comments.length === 1 ? "" : "s") : "No issues found", summary: failed ? summary || "The review on the owner's computer did not finish." : summary || "Coder Review found no issues." };
     const check = { status: "completed", conclusion: "neutral", output: out };
     if (b.checkId) await gh(t, "/repos/" + repo + "/check-runs/" + Number(b.checkId), { method: "PATCH", body: check, fetchFn }).catch(() => null);
@@ -450,12 +468,4 @@ async function ghAutoRouteIn(request, env, bucket, uid, parts, { fetchFn = fetch
     return json({ ok: true, posted: !!(posted && posted.ok) });
   }
   return json({ error: "not found" }, 404);
-}
-async function postReviewAs(token, repo, n, summary, comments, fetchFn) {
-  const path = "/repos/" + repo + "/pulls/" + n + "/reviews";
-  const head = (summary || "Review by Coder.") + "\n\nReviewed by Coder." + OWN_MARK;
-  const r = await gh(token, path, { method: "POST", body: { event: "COMMENT", body: head, comments: comments.map((c) => ({ path: c.path, line: c.line, side: "RIGHT", body: c.body + OWN_MARK })) }, fetchFn }).catch(() => null);
-  if (r && r.ok) return r;
-  const listed = comments.map((c) => "- `" + c.path + ":" + c.line + "`: " + c.body).join("\n");
-  return gh(token, path, { method: "POST", body: { event: "COMMENT", body: (summary || "Review by Coder.") + "\n\n" + listed + "\n\nReviewed by Coder." + OWN_MARK }, fetchFn }).catch(() => null);
 }

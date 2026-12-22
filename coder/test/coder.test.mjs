@@ -1950,14 +1950,14 @@ test("CD71 (owner 2026-11-06) review and undo are tools Coder calls itself: revi
   let n = 0; const seen = [];
   const turns = [say("", [call("review", { kind: "security" })]), say("Nothing serious.", [])];
   await runCoder({ send: async (q) => { seen.push(q); return turns[n++]; }, exec: async ({ command }) => { runs.push(command); return { code: 0, output: "diff --git a/x.js b/x.js\n+eval(input)" }; }, emit: (e) => events.push(e) }, { text: "do a security review", base: "main" });
-  assert.match(runs[0], /git --no-pager diff 'origin\/main\.\.\.HEAD'/);
+  assert.match(runs[0], /for __r in origin\/main main /); assert.match(runs[0], /git --no-pager diff "\$__b\.\.\.HEAD"/);
   const toolMsg = seen[1].messages.find((m) => m.role === "tool");
   assert.match(toolMsg.content, /^SECURITY REVIEW CHECKLIST[\s\S]*Do NOT change any files[\s\S]*eval\(input\)/);
   assert.ok(events.some((e) => e.verb === "Security review"));
   // a bad base name is never put in the command
   const runs2 = []; let k = 0; const t2 = [say("", [call("review", { kind: "code" })]), say("ok", [])];
   await runCoder({ send: async () => t2[k++], exec: async ({ command }) => { runs2.push(command); return { code: 0, output: "" }; } }, { text: "review", base: "x'; rm -rf / #" });
-  assert.match(runs2[0], /'origin\/main\.\.\.HEAD'/);
+  assert.match(runs2[0], /for __r in origin\/main main /); assert.doesNotMatch(runs2[0], /rm -rf/);
   // UNDO
   const ev3 = []; let j = 0; const t3 = [say("", [call("undo_last_job", {}), call("bash", { command: "echo never" })])];
   const r3 = await runCoder({ send: async () => t3[j++], exec: async () => ({ code: 0, output: "ran" }), emit: (e) => ev3.push(e) }, { text: "undo that" });
