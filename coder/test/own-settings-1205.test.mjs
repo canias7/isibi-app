@@ -26,7 +26,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, chmodSync, existsS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makeLocalRunner } from "../container/coder-local.mjs";
-import { personOwn, switchProblems, localTmpdirFor, bashTimeouts, coderMarks, pidMarks, REPO_OWN_ENV, OWN_NOT_PERSON } from "../container/server.mjs";
+import { personOwn, switchProblems, localTmpdirFor, bashTimeouts, coderMarks, pidMarks, REPO_OWN_ENV } from "../container/server.mjs";
 import { localTool } from "../container/coder-agent.mjs";
 import { psDescription } from "../container/coder-ps.mjs";
 import { TOOL_ROWS } from "../container/coder-toolchoices.mjs";
@@ -116,9 +116,9 @@ test("OS3 both names work in the person's own places: the reference app's and Co
   assert.equal(p.launch.CODER_SHELL_PREFIX, "/a", "Coder's own name first where both are set in one place");
   assert.equal(p.names.CODER_SHELL_PREFIX, "CODER_SHELL_PREFIX");
   assert.equal(p.user.CODER_SHELL_PREFIX, "/c"); assert.equal(p.userNames.CODER_SHELL_PREFIX, "CLAUDE_CODE_SHELL_PREFIX");
-  // (Every command switch of the project's table has its two names here; the memory and instruction switches not yet.)
+  // (Every command switch of the project's table has its two names here, the memory and instruction ones too since 2026-12-22, FC13.)
   const every = personOwn({ env: Object.fromEntries(Object.keys(REPO_OWN_ENV).map((k) => [k, "1"])) });
-  for (const [cc, c] of Object.entries(REPO_OWN_ENV)) assert.equal(every.launch[c], OWN_NOT_PERSON.includes(c) ? undefined : "1", cc);
+  for (const [cc, c] of Object.entries(REPO_OWN_ENV)) assert.equal(every.launch[c], "1", cc);
   assert.equal(personOwn({ env: { BASH_DEFAULT_TIMEOUT_MS: "" } }).launch.BASH_DEFAULT_TIMEOUT_MS, undefined, "an empty value is not set");
 });
 

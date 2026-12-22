@@ -63,8 +63,10 @@ test("LC2 links and hard-linked files are skipped, as the reference app's; bad p
     const r = cp.restore(id);
     assert.deepEqual(r.skipped.sort(), ["h.txt", "l.txt"]);
     assert.equal(readFileSync(join(d, "h.txt"), "utf8"), "h2\n", "kept as it is");
-    for (const bad of ["/etc/passwd", "../x", "a/../../x", ".git/config", "", "a\\b", "C:/x"]) assert.equal(trackPathOk(bad), false, bad);
-    assert.equal(cp.beforeEdit("../out.txt"), false);
+    // (Since 2026-12-22 a file outside the folder is followed by its full path, FC10: undo-memory-1222.test.mjs.)
+    for (const bad of ["../x", "a/../../x", "a//b", "", "a\0b", "/a/../b"]) assert.equal(trackPathOk(bad), false, bad);
+    for (const good of ["/etc/hosts", "C:/x/y", "a/b c"]) assert.equal(trackPathOk(good), true, good);
+    assert.equal(cp.beforeEdit(""), false);
     assert.equal(CHECKPOINTS_MAX, 100, "the 100 most recent");
   } finally { rmSync(root, { recursive: true, force: true }); rmSync(d, { recursive: true, force: true }); }
 });

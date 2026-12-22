@@ -74,7 +74,7 @@ test("MEM3 the auto memory toggle is the account's autoMemoryEnabled (on by defa
   assert.equal(withUser({}), false);
   assert.equal(withUser({ CODER_AUTO_MEMORY_ENABLED: "true" }), true, "the repository's own setting wins");
   assert.equal(withUser({ CODER_DISABLE_AUTO_MEMORY: "0" }), true, "the variable forces it on");
-  assert.match(server, /memoryOn\(body\.prefs && body\.prefs\.autoMemoryOff === true \? \{ CODER_AUTO_MEMORY_ENABLED: "false", \.\.\.insVars \} : insVars\)/);
+  assert.match(server, /const memVars = withRepoOwn\(insVars, \{ \.\.\.insMine\.user, \.\.\.\(body\.prefs && body\.prefs\.autoMemoryOff === true \? \{ CODER_AUTO_MEMORY_ENABLED: "false" \} : \{\}\) \}\);/);
 });
 
 test("MEM4 /memory's files: MEMORY.md and topic files read with the chats' keys; nothing saved through the route", async () => {

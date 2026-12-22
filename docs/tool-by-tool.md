@@ -3134,7 +3134,8 @@ xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no
 - **Tests:** `worktree-fixes-1222.test.mjs`, `desktop/test/chat-worktree-1211.test.mjs` (CW5b), and new scenarios wt-outside-stay,
   wt-lose-nothing, wt-workspace-more and hooks-wt-git in the scripted run. All of github-dry
   passes on a real Mac (run 50954056462) and Windows (run 50954053452): 496 of 496 on each. The first Mac run (50951365461) showed the
-  Mac's bash 3.2 could not read the check made when a chat comes back to its worktree; fixed. No run with real Grok since the fixes.
+  Mac's bash 3.2 could not read the check made when a chat comes back to its worktree; fixed. The
+  worktree scenarios again after the last change: 90 of 90 on the Mac (50957946489) and Windows (50957943787). No run with real Grok since.
 - **Not changed:** the leftover `worktree-<name>` branch (O5, on hold).
 
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
@@ -3377,7 +3378,7 @@ Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-card-stopped
 Tool group 13 of the test program, 2026-12-22: every parameter, limit, error and mode.
 **Fixed on 2026-12-22 (how the browser behaves):** BR3 to BR11, BR18, BR20, BR21, BR22, BR24 to BR27 and BR30 to BR33, each marked
 "Fixed" under Findings with what it does now. The tables below show what the first test found. Checked again with the scripted test:
-Mac run 50955453523 (583 of 635) and Windows run 50955457231 (578 of 635), Linux 582 of 634; none of the failures is one of these.
+Mac run 50957347480 (584 of 636) and Windows run 50957350496 (579 of 636); Linux the same as the Mac; none of the failures is one of these.
 Pictures: `docs/screens/browser-1222-download-card.png`, `browser-1222-not-opened.png`.
 `computer` here is the browser's own click, type, key, scroll and screenshot tool. Control of the person's own desktop is on
 hold and was not touched. Findings are BR1 to BR34.
