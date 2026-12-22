@@ -6,7 +6,7 @@ on the old code. Tests: `coder/desktop/test/desk-app-1222.test.mjs` (DA; the app
 (PLACES; a real mouse and keyboard and pictures of the whole screen). On real Windows: the Windows test button's suite `places`
 (scenarios `all`, `places`, `app`, or one test's name); on a real Mac: the same suite of the Mac button.
 
-Runs: Windows, PLACES all 59 checks (run 51142899190) and DA 19 of 19 (run 51140480363). Mac (run 51140628408), PLACES all passed and DA 16
+Runs: Windows, PLACES all 59 checks (run 51142899190) and DA 19 of 19 (run 51140480363); with quitting (DA13 to DA16), DA 26 of 26 (run 51160060124). Mac (run 51140628408), PLACES all passed and DA 16
 of 17: the one was the test's own mistake (a Mac picks the word you right-click, so Copy shows beside Copy link), put right after and not run
 on a Mac again; the shortcuts with real keys (DA3) are pressed on Windows and Linux only. Linux: all of DA, but Ctrl+Q after a reload in the
 look of today, where the test desktop loses the keys; on Windows it works.
@@ -52,6 +52,27 @@ look of today, where the test desktop loses the keys; on Windows it works.
 | Right-click where the page has its own menu | Only the page's | Works | DA12 |
 | The tray: Open Go Farther, Open Coder, Quit | Each does it | Works | DA2 |
 
+## Quitting while Coder works
+
+"Coder is still working. Quit anyway?", with Keep working (the default, also Escape) and Quit. Before, every row quit at once and ended the
+work. Also tested in `coder/desktop/test/quit-ask-1222.test.mjs` (QA) and, with a real chat's runner, `coder/test/quit-working-1222.test.mjs` (QW).
+
+| What | Expected | Result | Test |
+|---|---|---|---|
+| The menu's Quit, Ctrl+Q, Alt+F4, the window's ✕ where it quits, the tray's Quit, the system's (the Dock) | Asked, before anything is stopped | New | DA13, DA16 |
+| Today's look: the voice view's ✕, and Coder's own ✕ and Close Coder, which stop Coder's work | Asked too | New | DA13 |
+| Restart to update; "Quit and stop the helper" | Asked before the installer starts, or the helper is removed | New | QA4; by the code |
+| Two chats or more | "2 chats are still working. Quit anyway?" | New | DA13, QA1 |
+| Quit pressed again while it is open | The same question, never a second one | New | DA13, QA2 |
+| Keep working | Nothing was stopped; the window stays as it was | New | DA13, DA16 |
+| What counts | A turn, a background command, a helper, a workflow, a scheduled task that is running | New | QW1, QW2 |
+| What doesn't | A chat that is idle or only waits for an answer or approval; closing that only hides the window | No question | DA14, QW1, QW2 |
+| The window hidden or minimized | The question on its own, or over the voice view, where it is seen | New | DA13, DA16 |
+| The work ends while it is open | It goes and the app quits | New | DA15, DA16, QA3 |
+| A chat, or the page, answers nobody | A second at most, then what the app last knew of the chat; Quit quits | New | DA15, QW2 |
+| The computer shuts down, restarts or logs out, or the system ends the app, also with the question open | Not held up | Works; on a Mac the app could stop a shutdown even before this, by saying goodbye to Remote Control first (by the code) | DA15, DA16 |
+| Delete data on this computer, after DELETE was typed; signing out | Not asked | As before | by the code |
+
 ## Links and downloads
 
 | What | Expected | Result | Test |
@@ -76,4 +97,7 @@ look of today, where the test desktop loses the keys; on Windows it works.
 - Real sleep: the system's sleep and lock signals were made by the test, as a test machine can't be put to sleep.
 - The installed app (its own icon and name in the taskbar): these runs use Electron itself, so the taskbar says "Electron".
 - Two real screens with different scaling. A second screen was tried with a made-up one on Linux only.
-- Quitting asks nothing while a chat works; the chats' processes are ended (existing tests of `local.js`).
+- Quitting on a Mac (DA13 to DA15): not run on a Mac. There the question always hangs on a window, so one that was put away comes up for
+  it; the Dock's Quit, Cmd+Q and a real shutdown are by the code.
+- A real shutdown or log-out. On Windows its question was put to every window of the app; on Linux the system's signals were made by the test.
+- The restart to update in the installed app: the updater with a made-up download (QA4).

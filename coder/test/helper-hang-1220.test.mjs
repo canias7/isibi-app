@@ -149,7 +149,7 @@ test("HH6 the runner holds the turn while a helper's card waits; a helper that e
   t.askingAll.delete("p1");
   await p;
   assert.equal(over, true);
-  assert.match(SERVER, /\.finally\(\(\) => asksSettled\(t\)\.then\(\(\) => \{ t\.over = true; \}\)\)/);
+  assert.match(SERVER, /\.finally\(\(\) => \{ t\.settling = true; return asksSettled\(t\)\.then\(\(\) => \{ t\.over = true; \}\); \}\)/);
   // (The wake: a helper's news counts as untold at the turn's end, and the page's look starts the turn that tells Coder.)
   assert.match(SERVER, /untold: untoldOf\(project\)\.length \+ helperNewsOf\(project\)\.length/);
   assert.match(PAGE, /if \(Number\(lb\.body\.untold\) > 0 && !lb\.body\.running\) \{ S\.bgUntold = Number\(lb\.body\.untold\) \|\| 0; return localWake\(id\); \}/);
