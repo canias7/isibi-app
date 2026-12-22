@@ -45,14 +45,37 @@ export async function packBody(text) {
   const body = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
   return { body, headers: { [BODY_HEADER]: "gzip" } };
 }
+/**
+ * A BIG PAGE OR ASSET SENT AS ITS OWN BYTES (PG14, 2026-12-22): the call's fields as JSON and the page's or file's bytes after
+ * them, in one gzipped body: 4 bytes (the JSON's length, big-endian), the JSON, the bytes. BODY_HEADER says "frame", SIZE_HEADER
+ * the whole length unpacked. Inside JSON, the server's Worker held a 31 MiB asset at over 800 MB (as base64) and a 31.5 MiB page
+ * at 170 MB; a deployed one has 128. → { body, headers } or null (a small call, or another kind: packBody).
+ */
+export const SIZE_HEADER = "x-coder-size";
+export async function frameBody(body) {
+  if (!body || body.action !== "artifact") return null;
+  const enc = new TextEncoder();
+  let bytes = null, rest = null;
+  if (body.op === "asset_upload" && typeof body.data === "string" && body.data.length >= PACK_MIN) {
+    const { data, ...r } = body; rest = { ...r, frame: "bytes" };
+    bytes = Buffer.from(data, "base64"); // (Only the runner sends: Node's own.)
+  } else if (typeof body.html === "string" && body.html.length >= PACK_MIN) { const { html, ...r } = body; rest = { ...r, frame: "html" }; bytes = enc.encode(html); }
+  if (!bytes) return null;
+  const head = enc.encode(JSON.stringify(rest)), n = new Uint8Array(4);
+  new DataView(n.buffer).setUint32(0, head.length);
+  const packed = new Uint8Array(await new Response(new Blob([n, head, bytes]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  return { body: packed, headers: { [BODY_HEADER]: "frame", [SIZE_HEADER]: String(4 + head.length + bytes.length) } };
+}
+/** How long an answer is waited for: 30 seconds, and for a big upload the time a slow connection (1 Mbit/s) needs. PG15, 2026-12-22. */
+export const callMs = (sent) => 30_000 + Math.min(570_000, Math.ceil((sent && sent.byteLength ? sent.byteLength : 0) / 125));
 /** The runner's way to Coder's server (its pass or the person's sign-in, in `via.headers`): the answer, or { error }. */
 export function envCaller(via, fetchFn = fetch) {
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/environment");
   return async (body) => {
     let r;
     // (Big uploads sent compressed, 2026-12-07; Claude Code changelog: "large page uploads are now sent compressed".)
-    const sent = await packBody(JSON.stringify(body));
-    try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json", ...sent.headers }, body: sent.body, signal: AbortSignal.timeout(30_000) }); }
+    const sent = (await frameBody(body)) || (await packBody(JSON.stringify(body)));
+    try { r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json", ...sent.headers }, body: sent.body, signal: AbortSignal.timeout(callMs(sent.body)) }); }
     catch { return { error: "error: Coder's server could not be reached" }; }
     const j = await r.json().catch(() => null);
     if (!j || typeof j !== "object") return { error: "error: Coder's server did not answer (" + r.status + ")" };

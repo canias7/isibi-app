@@ -46,7 +46,7 @@ test("SL1: the scheduling tools at every parameter and limit, through the real r
       if (!c.pass && !KNOWN.has(key)) failing.push(key + " — " + c.detail.slice(0, 200));
       if (c.pass && KNOWN.has(key)) fixedNow.push(key);
     }
-    assert.ok(n >= 85, "only " + n + " checks ran");
+    assert.ok(n >= 100, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
     assert.deepEqual(fixedNow, [], "a finding now passes: take it off KNOWN and the docs' list");
   } finally { rmSync(out, { recursive: true, force: true }); }

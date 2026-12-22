@@ -35,7 +35,7 @@ test("PG1221: artifact, page_comments and page_data at every parameter and limit
       if (!c.pass && !KNOWN.has(key)) failing.push(key + " — " + c.detail.slice(0, 200));
       if (c.pass && KNOWN.has(key)) fixedNow.push(key);
     }
-    assert.ok(n >= 200, "only " + n + " checks ran");
+    assert.ok(n >= 300, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
     assert.deepEqual(fixedNow, [], "a finding now passes: take it off KNOWN and the docs' list");
   } finally { rmSync(out, { recursive: true, force: true }); }

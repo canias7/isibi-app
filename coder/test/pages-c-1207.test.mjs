@@ -148,8 +148,12 @@ test("PC9 (9) big uploads go gzipped and the server unpacks them; small ones go 
   assert.equal(await bodyText(new Request("https://x/", { method: "POST", headers: p.headers, body: p.body })), big);
   assert.equal(await bodyText(new Request("https://x/", { method: "POST", body: "{\"a\":1}" })), "{\"a\":1}");
   let sent = null;
-  await envCaller({ url: "https://x/api/coder/model", headers: {} }, async (_u, o) => { sent = o; return { json: async () => ({ ok: true, text: "ok" }) }; })({ action: "artifact", html: "y".repeat(PACK_MIN) });
+  await envCaller({ url: "https://x/api/coder/model", headers: {} }, async (_u, o) => { sent = o; return { json: async () => ({ ok: true, text: "ok" }) }; })({ action: "guide_share", text: "y".repeat(PACK_MIN) });
   assert.equal(sent.headers["x-coder-body"], "gzip");
+  // (A page goes as its own bytes in the gzip since 2026-12-22, PG14: gap-pages-sched-1222 GA5.)
+  await envCaller({ url: "https://x/api/coder/model", headers: {} }, async (_u, o) => { sent = o; return { json: async () => ({ ok: true, text: "ok" }) }; })({ action: "artifact", html: "y".repeat(PACK_MIN) });
+  assert.equal(sent.headers["x-coder-body"], "frame");
+  assert.ok(gunzipSync(Buffer.from(sent.body)).toString().endsWith("y".repeat(PACK_MIN)));
 });
 
 test("PC10 (24) uploads up to 32 MiB, for Coder and for people", () => {

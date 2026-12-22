@@ -45,7 +45,9 @@ const isText = (t) => /^text\/|json|xml|svg|javascript/.test(String(t));
 export const isHtml = (p) => /\.html?$/i.test(String(p || ""));
 
 async function sha(bytes) { return [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
-const fromB64 = (s) => Uint8Array.from(atob(String(s || "")), (c) => c.charCodeAt(0));
+// (Into a block of its own size, PG14 2026-12-22: Uint8Array.from over a long text built a list of every character first, many
+// times the file's size.)
+function fromB64(s) { const t = atob(String(s || "")), b = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) b[i] = t.charCodeAt(i); return b; }
 function toB64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); }
 async function bytesOf(o) { if (!o) return null; if (typeof o.arrayBuffer === "function") return new Uint8Array(await o.arrayBuffer()); return enc.encode(await o.text()); }
 async function getJson(bucket, key, fallback) { const o = await bucket.get(key); if (!o) return fallback; try { return JSON.parse(await o.text()); } catch { return fallback; } }
@@ -83,7 +85,7 @@ export function preflightProblem(text) {
  * THE NEXT VERSION'S MANIFEST, from the page's HTML and the publish's `files` (path -> { data, type } | null | { artifact,
  * path, ver }): files left out are kept, null removes one. Checked against the limits. → { manifest, puts } | { error }.
  */
-export async function nextManifest(bucket, uid, found, newId, html, files, findOther) {
+export async function nextManifest(bucket, uid, found, newId, html, files, findOther, htmlBytes = null) {
   const prev = found ? await currentManifest(bucket, uid, found) : { files: {} };
   const out = { ...(prev.files || {}) };
   const puts = [];
@@ -92,7 +94,7 @@ export async function nextManifest(bucket, uid, found, newId, html, files, findO
     out[path] = { h, size: bytes.length, type };
     puts.push([blobKey(uid, newId, h), bytes]);
   };
-  const page = enc.encode(html);
+  const page = htmlBytes || enc.encode(html);
   await add("index.html", page, TYPES.html);
   const entries = files && typeof files === "object" && !Array.isArray(files) ? Object.entries(files) : [];
   if (entries.length > FILES_LIMITS.perPublish) return { error: "error: one publish sends at most " + FILES_LIMITS.perPublish + " files (this one has " + entries.length + "); send the rest in another publish to the same url. Nothing was published." };
