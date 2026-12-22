@@ -4352,7 +4352,10 @@ definition and not in `coder/test/tool-coverage.json`, the list made from the re
 
 **Runs, all free and scripted:**
 
-@@RUNS@@
+- **Linux:** the sweep 2,651 of 2,651; askyou 109, chats 122, connectors 185, files 464, helpers 156, modes 720, pages 356, plan 160, sched 123, tasks 155 and web 95, every check;
+  github 524 checks with one expectation of the test put right; browser 858 of 860, code 491 of 492, feedback 201 of 213 and plugins 425 of 431: only the known
+  findings.
+- **Windows and Mac:** follow.
 
 | Tool | Values and limits: before, now, of | Wrong inputs: before, now, of | Values no suite gave before |
 |---|---|---|---|

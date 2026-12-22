@@ -18,7 +18,6 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Smaller fixes: the browser's search with nothing to look for, a page published without its title, and an empty "skills" card.
 - A new check fails if anyone adds a tool setting without a test for it.
 - No paid run. The full table: section 23 of `docs/tool-by-tool.md`.
-@@NOTERUNS@@
 
 ## 2026-12-22: settings, accounts, Changes, the terminal and updates, tested to their limits
 
