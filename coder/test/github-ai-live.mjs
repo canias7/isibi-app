@@ -36,7 +36,9 @@ const DRY = process.env.GITHUBAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = (WIN ? "windows" : process.platform === "darwin" ? "mac" : "linux") + (DRY ? "-dry" : "");
 const ONLY = String(process.env.GITHUBAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
-const MAX_USD = Number(process.env.GITHUBAI_MAX_USD || 1.2);
+// (A lower cap for one run: "usd:0.3" among the scenario names.)
+const LOWER = ONLY.map((x) => /^usd:(\d*\.?\d+)$/.exec(x)).filter(Boolean).map((m) => Number(m[1]))[0];
+const MAX_USD = Math.min(Number(process.env.GITHUBAI_MAX_USD || 1.2), LOWER || Infinity);
 const OUT = process.env.GITHUBAI_OUT || join(tmpdir(), "github-ai");
 const QUIET = process.env.GITHUBAI_QUIET === "1";
 mkdirSync(OUT, { recursive: true });
