@@ -15,6 +15,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   of your own could switch off the last "Never" rows. Rules you type also stay: at 200, the oldest was thrown away, even a Never. Now 1,000, and it says when it's full.
 - **"Reading files outside this chat's folders" and "Password and key folders" now count for commands too**, not only for Coder's own reading.
 - A blocked command can't hide inside another one any more (`eval`, `cmd /c` and others). Rules for files now count in PowerShell.
+- On Windows, PowerShell could delete the chat's own folder in Auto without asking. It now follows "Deleting important folders".
 - **One press answers one card.** A double-click, or Enter held down, could say Yes to the next card before you read it.
 - A long command on a card is no longer underlined, and on a phone the No button stays on the screen.
   Pictures: `docs/screens/permissions-1222-card-phone-before.png` and `permissions-1222-card-phone-after.png`.
