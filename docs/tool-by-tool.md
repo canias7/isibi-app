@@ -2794,7 +2794,7 @@ from the answers, the chat's events, the disk and whether programs are still run
 **Fix runs** (suite code-dry, no AI call; lsp, stop_job and long files): Windows 50959983041 (398 of 399), Mac 50959986213 (396 of 397); the only failing check on each is FC15, held (O-FC2). Windows' everyday suite: 50958420750, all passed.
 Tests: `code-fixes-1222.test.mjs` and the scenarios above.
 
-**What was left, done the same day** (scenarios `stop-left`, `stop-reused`; the runs: RUNS_LEFT):
+**What was left, done the same day** (scenarios `stop-left`, `stop-reused`; the runs, whole suite: Windows 50966457848, 463 of 465, failing FC32 below and FC15; Mac 50966475768, 436 of 437, failing FC15; Windows' everyday suite 50966495061, all passed):
 
 - **lsp, FC2's other half:** one result outside the repository made git give up on the whole question (code 128), so the ignored files inside stayed
   in. Those outside are left out of the question; if git still gives up (a submodule), the halves are asked.
