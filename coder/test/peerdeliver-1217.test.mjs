@@ -144,7 +144,7 @@ test("B. without a wake function (a Coder machine) nothing is noted; a chat alre
 test("A. the page gives the runner the chat's title and saved conversation when it starts it or opens the chat, never starting one for it", () => {
   assert.match(page, /if \(!\(st && st\.again\)\) peerMetaGive\(p, S\.project && S\.project\.id === p\.id \? S\.localMsgs : null\);/);
   assert.match(page, /if \(localHere\(S\.project\)\) peerMetaGive\(S\.project, S\.localMsgs\);/);
-  assert.match(page, /ltCall\(p\.id, 'POST', '\/state\?peermeta=1', \{ chatTitle: String\(p\.title \|\| ''\)\.slice\(0, 120\)/);
+  assert.match(page, /ltCall\(p\.id, 'POST', '\/state\?peermeta=1', \{ chatTitle: String\(p\.title \|\| ''\)\.slice\(0, 240\)/);
   // The messages it sends: the owner's and Coder's words only, each cut, the last 40.
   const m = /const peerMetaMsgs = (\(msgs\) => [^\n]+);\n/.exec(page);
   assert.ok(m);

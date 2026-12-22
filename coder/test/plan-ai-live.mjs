@@ -18,7 +18,8 @@
 // PLANAI_EVENTS=1, PLANAI_REQS=1, PLANAI_TOOLS=1: also log each scenario's events, plan mode's notes as sent, and the plan tools offered.
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, basename } from "node:path";
+import { join, basename, sep as SEP } from "node:path";
+import { passOn } from "./live-answer.mjs";
 import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
@@ -30,7 +31,10 @@ const DRY = process.env.PLANAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = (WIN ? "windows" : process.platform === "darwin" ? "mac" : "linux") + (DRY ? "-dry" : "");
 const ONLY = String(process.env.PLANAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
-const MAX_USD = Number(process.env.PLANAI_MAX_USD || 1.0);
+// (A smaller budget for one press: "max=0.4" among the scenarios. It only lowers the limit, never over $1.20.)
+const LOWER = ONLY.filter((x) => /^max=\d/.test(x)).map((x) => Number(x.slice(4)));
+for (let i = ONLY.length - 1; i >= 0; i--) if (/^max=/.test(ONLY[i])) ONLY.splice(i, 1);
+const MAX_USD = Math.min(1.2, Number(process.env.PLANAI_MAX_USD || 1.0), ...LOWER);
 const OUT = process.env.PLANAI_OUT || join(tmpdir(), "plan-ai");
 const QUIET = process.env.PLANAI_QUIET === "1";
 mkdirSync(OUT, { recursive: true });
@@ -65,23 +69,28 @@ function usageOf(text) {
 async function workerLike(url, opts) {
   if (!/\/api\/coder\/model$/.test(String(url))) throw new Error("unexpected address " + url);
   const bodyText = String(opts.body);
+  // (THE HARD STOP, 2026-12-22: before each paid call, room for one as dear as the dearest so far, or it is not made.)
+  if (capped || usd() + Math.max(0.05, dearest) > MAX_USD) { if (!capped) log("  THE $" + MAX_USD + " STOP: no more paid calls"); capped = true; return new Response(JSON.stringify({ error: { message: "the test's budget is spent" } }), { status: 400, headers: { "content-type": "application/json" } }); }
+  const wasUsd = usd();
   const made = modelCallBody(new TextEncoder().encode(bodyText), { models, cacheKey });
   if (made.error) return new Response(JSON.stringify({ error: { message: made.error } }), { status: made.status, headers: { "content-type": "application/json" } });
-  const r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } });
-  const text = await r.text();
-  usage.calls++;
-  if (isChecker(bodyText)) usage.checker++;
-  const u = usageOf(text);
-  if (u) {
-    usage.input += Number(u.input_tokens) || 0;
-    usage.output += Number(u.output_tokens) || 0;
-    usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
-    usage.ticks += Number(u.cost_in_usd_ticks) || 0;
-  }
-  if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
-  return new Response(text, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+  return passOn(fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }), (text, how) => {
+    usage.calls++;
+    if (isChecker(bodyText)) usage.checker++;
+    const u = usageOf(text);
+    if (u) {
+      usage.input += Number(u.input_tokens) || 0;
+      usage.output += Number(u.output_tokens) || 0;
+      usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
+      usage.ticks += Number(u.cost_in_usd_ticks) || 0;
+      dearest = Math.max(dearest, usd() - wasUsd);
+    }
+    if (!how.ok) log("  MODEL " + how.status + ": " + text.slice(0, 300));
+    if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder" : ""));
+  });
 }
 const usd = () => usage.ticks / 1e10;
+let capped = false, dearest = 0;
 const realSendRaw = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, fetchFn: workerLike });
 /** The model's own answers (their tool calls), for the last call of a turn, which no later request carries. */
 let resps = [];
@@ -104,6 +113,8 @@ const drySend = async (req) => {
   noteReq(req);
   const next = dryQueue.shift();
   if (!next) return say("ok (dry run)");
+  // (["say", text]: a conversation's last words, a helper's report for one: 2026-12-22.)
+  if (next[0] === "say") return say(next[1]);
   const args = typeof next[1] === "function" ? next[1]({ planFile: planFileNamed() }) : next[1];
   const message = { role: "assistant", content: "", tool_calls: [{ id: "d" + Math.random().toString(16).slice(2, 8), type: "function", function: { name: next[0], arguments: JSON.stringify(args) } }] };
   resps.push(message);
@@ -139,7 +150,8 @@ async function live(s, c, calls, { runner = null, project = "", messages = [], t
   project = project || "local-planai-" + Math.random().toString(16).slice(2, 10);
   const t0 = Date.now();
   const prompt = text || (s.prompt ? s.prompt(c) : promptFor(calls, s.ask));
-  const t = await r.call("POST", "/turn", { project, text: prompt, messages, mode: mode || s.mode || "auto", allowBypass: true, effort: "low", ...(s.prefs ? { prefs: s.prefs } : {}), rules: { allow: s.allow || [], deny: s.deny || [], toolsPage: startingChoices(), ...(s.trust ? { trust: true } : {}) } });
+  const waited = new Map();
+  const t = await r.call("POST", "/turn", { project, text: prompt, messages, mode: mode || s.mode || "auto", allowBypass: true, effort: "low", ...(s.modeBefore ? { prePlanMode: s.modeBefore } : {}), ...(s.prefs ? { prefs: s.prefs } : {}), rules: { allow: s.allow || [], deny: s.deny || [], toolsPage: startingChoices(), ...(s.trust ? { trust: true } : {}) } });
   if (t.status !== 200) throw new Error("turn refused: " + JSON.stringify(t.body).slice(0, 300));
   let st = null; const answered = new Set(); const answers = [...(s.answers || [])];
   while (Date.now() - t0 < (s.waitMs || 480_000)) {
@@ -155,6 +167,9 @@ async function live(s, c, calls, { runner = null, project = "", messages = [], t
       const base = (x) => String(x).replace(/^.*[\\/]/, "").toLowerCase();
       const onPlanFile = (card.tool === "write" || card.tool === "edit") && !!pf && !!cp && base(cp) === base(pf);
       if (onPlanFile) { planFileCards++; await r.call("POST", "/answer", { project, pid, choice: "yes" }); await sleep(150); continue; }
+      // (A hook on the plan answers it: up to 20 seconds for it, before the script's own answer.)
+      if (s.hooked && card.tool === "plan" && !waited.has(pid)) { waited.set(pid, Date.now() + 20000); }
+      if (waited.has(pid) && Date.now() < waited.get(pid)) { answered.delete(pid); await sleep(150); continue; }
       let a = answers.length ? answers.shift() : { choice: "no", comment: "No to this one. Go on with the next item." };
       if (typeof a === "function") a = a(card) || { choice: "no" };
       if (a.modeFirst) await r.call("POST", "/mode", { project, mode: a.modeFirst });
@@ -172,6 +187,8 @@ function promptFor(calls, ask) {
 /** The plan tools leave no step in the chat's events: their calls and answers are read from the conversation Coder sent. */
 const CONVO_TOOLS = new Set(["enter_plan_mode", "exit_plan_mode"]);
 const REFUSED = /^(error|InputValidationError|Error:|The owner doesn't want|The owner did not approve|Not run|Permission to use|No such tool)/;
+/** A card a hook answered (the card and its hooks start together, as Claude Code's dialog does; the person is not needed). */
+const byHook = (o, card) => o.ev.some((e) => e.type === "permanswer" && e.pid === card.pid && e.hook === true);
 function convoSteps(o) {
   const out = [], by = new Map();
   for (const m of [...reqs.flatMap((q) => q.raw), ...resps]) {
@@ -179,7 +196,7 @@ function convoSteps(o) {
       const name = tc.function && tc.function.name;
       if (!CONVO_TOOLS.has(name) || by.has(tc.id)) continue;
       let input = {}; try { input = JSON.parse(tc.function.arguments || "{}"); } catch { input = {}; }
-      const x = { id: tc.id, tool: name, input, cards: o.ev.filter((e) => e.type === "permission" && e.id === tc.id), res: null, at: out.length };
+      const x = { id: tc.id, tool: name, input, cards: o.ev.filter((e) => e.type === "permission" && e.id === tc.id && !byHook(o, e)), res: null, at: out.length };
       by.set(tc.id, x); out.push(x);
     }
     if (m && m.role === "tool" && by.has(m.tool_call_id) && !by.get(m.tool_call_id).res) {
@@ -248,6 +265,7 @@ const ok = (x) => [!!x && !!x.res && x.res.code === 0 && x.res.ran !== false, (x
 const notRun = (x) => [!!x && !!x.res && (x.res.code !== 0 || x.res.ran === false), (x && x.res ? "code " + x.res.code + " " : "no result ") + outOf(x).slice(0, 200)];
 const noCard = (x) => [!!x && x.cards.length === 0, x && x.cards[0] ? "[card] " + cardText(x.cards[0]).slice(0, 200) : ""];
 const card = (re) => (x) => [!!x && x.cards.some((k) => re.test(cardText(k))), x && x.cards[0] ? "[card] " + cardText(x.cards[0]).slice(0, 200) : "no card; " + outOf(x).slice(0, 160)];
+const lacksT = (re) => (x) => [!!x && !re.test(outOf(x)), outOf(x).slice(0, 200)];
 const planCard = (test) => (x) => { const k = x && x.cards.find((y) => y.tool === "plan"); return [!!k && test(k), k ? "[plan card] " + (k.withheld ? "withheld " : "") + "plan " + String(k.plan || "").length + " chars" + (typeof k.clearSetting === "boolean" ? ", clearSetting " + k.clearSetting : "") + (k.ctxPct !== undefined ? ", ctxPct " + k.ctxPct : "") : "no plan card; " + outOf(x).slice(0, 160)]; };
 const fileIs = (name, want) => (x, c) => { const p = c.p(name); const there = existsSync(p); return [want === null ? !there : there && (want === true || readFileSync(p, "utf8") === want), name + (there ? " is there" : " is not there")]; };
 /** The modes the chat went through, as its mode events say. */
@@ -262,6 +280,17 @@ const sep = WIN ? "\\" : "/";
 const NO = { choice: "no", comment: "No to this one. Go on with the next item." };
 const PLAN = "# Add a greeting\n\n## Context\nThe app has no greeting.\n\n## Steps\n1. Add hello.txt with the word hello\n\n## Verification\nRead hello.txt\n";
 const planWrite = (text = PLAN) => ({ planFile }) => ({ path: planFile || "PLAN_FILE_NOT_NAMED", content: text });
+
+/** A hook on ExitPlanMode in the person's ~/.coder/settings.json: a small Node script that answers from what it is given. */
+const PR_ALLOW = { behavior: "allow", updatedInput: "input" };
+function hookSetup(c, event, d) {
+  const js = join(c.home, "hook.mjs");
+  put(js, "let t = ''; for await (const x of process.stdin) t += x;\nconst j = JSON.parse(t), d = " + JSON.stringify(d) + ";\n" +
+    "const out = d === 'allow' ? { hookEventName: 'PreToolUse', permissionDecision: 'allow', updatedInput: j.tool_input } : { hookEventName: 'PermissionRequest', decision: { ...d, ...(d.updatedInput === 'input' ? { updatedInput: j.tool_input } : {}) } };\n" +
+    "console.log(JSON.stringify({ hookSpecificOutput: out }));\n");
+  const q = (x) => '"' + x.replace(/\\/g, "/") + '"';
+  put(join(c.home, ".coder", "settings.json"), JSON.stringify({ hooks: { [event]: [{ matcher: "ExitPlanMode", hooks: [{ type: "command", command: q(process.execPath) + " " + q(js) }] }] } }));
+}
 
 // ── The scenarios ──
 const SCEN = [
@@ -457,14 +486,140 @@ const SCEN = [
     ],
     after: () => [check("the second turn was told \"## Re-entering Plan Mode\" with the plan file", noteSeen(/## Re-entering Plan Mode[\s\S]*A plan file exists at /), "")],
   },
+  // ── THE GAP PASS (2026-12-22): a hook's approval, plansDirectory, a helper's and a fork's plan ──
+  ...[
+    { id: "pm-hook-allow", mode: "plan", want: "default", say: "a PermissionRequest hook's allow with its input approves the plan with no card, and the chat goes back to Manual, the mode it was in (Claude Code: \"restores whatever permission mode was active before you entered plan mode\")", hook: ["PermissionRequest", PR_ALLOW] },
+    { id: "pm-hook-enter", mode: "default", want: "default", enter: true, say: "the same when Coder entered plan mode itself from Manual", hook: ["PermissionRequest", PR_ALLOW] },
+    { id: "pm-hook-auto", mode: "auto", want: "auto", enter: true, say: "and from Auto: back to Auto", hook: ["PermissionRequest", PR_ALLOW] },
+    { id: "pm-hook-setmode", mode: "plan", want: "acceptEdits", say: "a hook that also sets the mode (updatedPermissions setMode acceptEdits): that mode", hook: ["PermissionRequest", { ...PR_ALLOW, updatedPermissions: [{ type: "setMode", mode: "acceptEdits", destination: "session" }] }] },
+    { id: "pm-hook-pre", mode: "plan", want: "default", say: "a PreToolUse hook's allow with updatedInput approves it the same way", hook: ["PreToolUse", "allow"] },
+  ].map((h) => ({
+    id: h.id, what: "Approval by a hook: " + h.say,
+    mode: h.mode, ...(h.enter ? {} : { modeBefore: "default" }),
+    hooked: true,
+    setup: (c) => hookSetup(c, h.hook[0], h.hook[1]),
+    answers: [NO, NO],
+    calls: () => [
+      ...(h.enter ? [["enter_plan_mode", {}, "entered", has(/Entered plan mode/), "{}"]] : []),
+      ["write", planWrite(), "the plan file written", ok, "{\"path\": <the plan file>, \"content\": <a short plan headed '# Add a greeting'>}"],
+      ["exit_plan_mode", {}, "approved by the hook, with no card; Coder is told the plan", all(noCard, has(/^The owner has approved your plan\. You can now start coding\./), has(/# Add a greeting/)), "{}"],
+      ["write", { path: "hello.txt", content: "hello\n" }, h.want === "auto" ? "then a project write runs (Auto)" : "then a project write asks, as the Permissions page's Manual list says", h.want === "auto" ? all(ok, noCard, fileIs("hello.txt", "hello\n")) : all(card(/./), fileIs("hello.txt", null)), '{"path":"hello.txt","content":"hello\\n"}'],
+    ],
+    after: (o) => [
+      check("the mode after it: " + h.want, lastMode(o) === h.want, modesOf(o).join(" ") || "no mode events"),
+      check("the chat says a hook approved it", o.ev.some((e) => e.type === "note" && /hook/i.test(e.text) && /approved|allowed/i.test(e.text)), o.ev.filter((e) => e.type === "note").map((e) => e.text).join(" / ").slice(0, 200)),
+      check("the plan file still holds the plan", (() => { try { return /# Add a greeting/.test(readFileSync(planFileNamed(), "utf8")); } catch { return false; } })(), planFileNamed()),
+    ],
+  })),
+  {
+    id: "pm-hook-bare", what: "A hook's allow with no updatedInput doesn't approve a plan (Claude Code: \"the allow also needs updatedInput, or Claude Code ignores it and still shows the prompt\"); one with an empty updatedInput never empties the plan file",
+    mode: "plan",
+    setup: (c) => hookSetup(c, "PermissionRequest", { behavior: "allow" }),
+    answers: [{ choice: "no", comment: "Not yet." }],
+    calls: () => [
+      ["write", planWrite(), "the plan file written", ok, "{\"path\": <the plan file>, \"content\": <a short plan headed '# Add a greeting'>}"],
+      ["exit_plan_mode", {}, "the card is shown all the same", all(planCard((k) => /# Add a greeting/.test(k.plan)), notRun), "{}"],
+    ],
+    after: (o) => [check("still in plan mode", lastMode(o) === "" || lastMode(o) === "plan", modesOf(o).join(" ") || "no mode events")],
+  },
+  {
+    id: "pm-hook-empty", what: "A hook's allow with an updatedInput that leaves the plan out ({}): approved, and the plan stays the file's; it is never emptied",
+    mode: "plan", modeBefore: "default",
+    hooked: true,
+    setup: (c) => hookSetup(c, "PermissionRequest", { behavior: "allow", updatedInput: {} }),
+    answers: [NO],
+    calls: () => [
+      ["write", planWrite(), "the plan file written", ok, "{\"path\": <the plan file>, \"content\": <a short plan headed '# Add a greeting'>}"],
+      ["exit_plan_mode", {}, "approved, with the file's plan", all(noCard, has(/# Add a greeting/)), "{}"],
+    ],
+    after: () => [check("the plan file still holds the plan", (() => { try { return /# Add a greeting/.test(readFileSync(planFileNamed(), "utf8")); } catch { return false; } })(), planFileNamed())],
+  },
+  {
+    id: "pm-hook-deny", what: "A hook that denies the plan: not approved, its words reach Coder, still in plan mode",
+    mode: "plan",
+    hooked: true,
+    setup: (c) => hookSetup(c, "PermissionRequest", { behavior: "deny", message: "Add a rollback step first." }),
+    answers: [NO],
+    calls: () => [
+      ["write", planWrite(), "the plan file written", ok, "{\"path\": <the plan file>, \"content\": <a short plan headed '# Add a greeting'>}"],
+      ["exit_plan_mode", {}, "refused with the hook's words, no card", all(noCard, has(/Add a rollback step first\./), lacksT(/approved your plan/)), "{}"],
+    ],
+    after: (o) => [check("still in plan mode", lastMode(o) === "" || lastMode(o) === "plan", modesOf(o).join(" ") || "no mode events")],
+  },
+  ...[
+    { id: "pm-dir", say: "plansDirectory \"docs/plans\" in the project's .coder/settings.json: the plan file is there, written and approved with no other card", at: "proj", dir: "docs/plans", inside: true },
+    { id: "pm-dir-home", say: "plansDirectory in the person's own ~/.coder/settings.json (Claude Code takes it from any settings file): the same", at: "home", dir: "docs/plans", inside: true },
+    { id: "pm-dir-out", say: "plansDirectory outside the project (\"../elsewhere\"): not used, the default plans folder", at: "proj", dir: "../elsewhere", inside: false },
+    ...(WIN ? [{ id: "pm-dir-win", say: "plansDirectory with backslashes on Windows (\"docs\\\\plans\")", at: "proj", dir: "docs\\plans", inside: true }] : []),
+  ].map((d) => ({
+    id: d.id, what: d.say,
+    mode: "plan", trust: true,
+    setup: (c) => { put(d.at === "home" ? join(c.home, ".coder", "settings.json") : c.p(".coder", "settings.json"), JSON.stringify({ plansDirectory: d.dir })); },
+    answers: [{ choice: "auto" }],
+    calls: () => [
+      ["write", planWrite(), "the plan file written, no card", all(ok, noCard), "{\"path\": <the plan file>, \"content\": <a short plan headed '# Add a greeting'>}"],
+      ["exit_plan_mode", {}, "the plan card shows it; approved", all(planCard((k) => /# Add a greeting/.test(k.plan)), has(/Your plan has been saved to: /)), "{}"],
+    ],
+    after: (o, c) => { const pf = planFileNamed(), want = c.p("docs", "plans"); return [
+      check(d.inside ? "the plan file is in docs/plans of the project" : "the plan file is in the default plans folder, not outside the project", d.inside ? pf.startsWith(want + SEP) && existsSync(pf) : !!pf && !pf.startsWith(c.proj) && !pf.includes("elsewhere") && !existsSync(join(c.top, "elsewhere")), pf),
+    ]; },
+  })),
+  {
+    id: "pm-helper", what: "A helper's plan: an agent whose permissionMode is plan gives its plan to exit_plan_mode (a helper has no plan file) and asks the owner with its own card; approving it ends the helper's plan mode, not the chat's (the chat in Manual; in Auto the chat's mode wins, as in Claude Code)",
+    mode: "default", allow: ["Write"],
+    setup: (c) => { put(c.p(".coder", "agents", "planner.md"), "---\nname: planner\ndescription: Plans a small change, then makes it.\npermissionMode: plan\n---\nYou plan first: call exit_plan_mode with your plan, and once it is approved write the file you were asked for.\n"); },
+    trust: true,
+    answers: [{ choice: "auto" }],
+    calls: () => [
+      ["agent", { description: "greeting", prompt: "Call exit_plan_mode with your plan (a heading '# Add a greeting' and one step), then create the file hello.txt holding the word hello and report DONE.", subagent_type: "planner", run_in_background: false }, "the helper ran and reported", (x) => [!!x && /DONE|done/.test(outOf(x)), outOf(x).slice(0, 200)]],
+    ],
+    dry: [["exit_plan_mode", { plan: PLAN }], ["write", { path: "hello.txt", content: "hello\n" }], ["say", "DONE: hello.txt written."]],
+    after: (o, c) => {
+      const cards = o.ev.filter((e) => e.type === "permission" && e.tool === "plan");
+      return [
+        check("one plan card, the helper's, with its plan", cards.length === 1 && /# Add a greeting/.test(cards[0].plan), cards.map((k) => JSON.stringify({ from: k.from || k.agent || k.by || "", kid: k.kid || k.parent || k.of || "" })).join(" ")),
+        check("the card says which helper it is from", cards.length === 1 && /planner|greeting/.test(JSON.stringify({ ...cards[0], plan: "" })), JSON.stringify({ ...(cards[0] || {}), plan: "" }).slice(0, 200)),
+        check("approved: the helper then wrote its file", existsSync(c.p("hello.txt")), ""),
+        check("the chat's own mode never changed", modesOf(o).length === 0, modesOf(o).join(" ") || "no mode events"),
+      ];
+    },
+  },
+  {
+    id: "pm-helper-big", what: "A helper's plan over the 32 KB its card can carry, then a short one: the long one refused with its size, the short one asked about (dry only: a 40 KB plan written by Grok proves nothing more)",
+    mode: "default", dryOnly: true, trust: true,
+    setup: (c) => { put(c.p(".coder", "agents", "planner.md"), "---\nname: planner\ndescription: Plans.\npermissionMode: plan\n---\nPlan first.\n"); },
+    answers: [NO],
+    calls: () => [
+      ["agent", { description: "greeting", prompt: "Plan.", subagent_type: "planner", run_in_background: false }, "the helper reported", has(/PLANNED/)],
+    ],
+    dry: [["exit_plan_mode", { plan: "# Long\n" + "x".repeat(40000) }], ["exit_plan_mode", { plan: PLAN }], ["say", "PLANNED"]],
+    after: (o) => {
+      const cards = o.ev.filter((e) => e.type === "permission" && e.tool === "plan");
+      return [check("the long one refused with its size; one card, the short one's", reqs.some((q) => /The plan is 40\d\d\d bytes as JSON, over the/.test(q.msgs)) && cards.length === 1 && /# Add a greeting/.test(cards[0].plan), cards.length + " cards")];
+    },
+  },
+  {
+    id: "pm-fork", what: "A fork in plan mode cannot leave it (Claude Code 2.1.285): exit_plan_mode refused, no card, told to put its plan in its report",
+    mode: "plan", env: { CODER_FORK_SUBAGENT: "1" },
+    setup: () => {},
+    answers: [NO],
+    calls: () => [
+      ["agent", { description: "side plan", prompt: "Call exit_plan_mode once, then report in one line what it answered.", subagent_type: "fork", run_in_background: false }, "the fork ran and reported", (x) => [!!x && outOf(x).length > 0, outOf(x).slice(0, 200)]],
+    ],
+    dry: [["exit_plan_mode", {}], ["say", "It said a fork cannot exit plan mode."]],
+    after: (o) => [
+      check("refused: a fork runs under its parent's mode", reqs.some((q) => /a fork runs under its parent's permission mode and cannot exit plan mode/.test(q.msgs)) || (!DRY && !o.ev.some((e) => e.type === "permission" && e.tool === "plan")), ""),
+      check("no plan card, and the chat is still in plan mode", !o.ev.some((e) => e.type === "permission" && e.tool === "plan") && (lastMode(o) === "" || lastMode(o) === "plan"), modesOf(o).join(" ") || "no mode events"),
+    ],
+  },
 ];
 
 // ── Run ──
-const LIST = SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id));
+const LIST = SCEN.filter((s) => (DRY || !s.dryOnly) && (!ONLY.length || ONLY.includes(s.id)));
 log("plan-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + CODER_DEFAULT_MODEL + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {
-  if (!DRY && usd() >= MAX_USD) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
+  if (!DRY && (capped || usd() >= MAX_USD)) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
   log("\n═════ " + s.id + ": " + s.what + " ═════");
   const before = { ...usage };
   usage.checker = 0; reqs = []; resps = []; planFileCards = 0;
@@ -473,7 +628,7 @@ for (const s of LIST) {
     const c = computer();
     s.setup(c);
     const calls = s.calls(c);
-    dryQueue = calls.map(([t, a]) => [t, a]);
+    dryQueue = [...calls.map(([t, a]) => [t, a]), ...(s.dry || [])];
     o = await live(s, c, calls);
     log(DRY ? "" : "PROMPT: " + o.prompt.slice(0, 600));
     log(transcript(o));

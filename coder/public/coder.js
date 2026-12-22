@@ -10264,7 +10264,11 @@
   // and opened again, when its turn runs off screen (a /loop round) and after the app restarts.
   const CHAT_MODE_KEY = 'coder.chatMode.';
   const chatPlanKept = (p) => !!(p && p.id && p.where === 'local' && devGet(CHAT_MODE_KEY + p.id) === 'plan');
-  const keepChatPlan = (id, on) => { if (id) devSet(CHAT_MODE_KEY + id, on ? 'plan' : ''); };
+  // (`before`: the mode the chat had, kept too, for a plan a hook approves: it goes back to that mode. PM3, 2026-12-22.)
+  const CHAT_BEFORE_KEY = 'coder.chatBefore.';
+  const keepChatPlan = (id, on, before) => { if (!id) return; if (on && devGet(CHAT_MODE_KEY + id) !== 'plan') devSet(CHAT_BEFORE_KEY + id, before === 'auto' || before === 'default' ? before : ''); devSet(CHAT_MODE_KEY + id, on ? 'plan' : ''); };
+  /** The mode a local chat in Plan had before it: what it was switched from, else what it would work in with Plan off. */
+  const beforePlanOf = (p) => { const k = devGet(CHAT_BEFORE_KEY + p.id); return schedModeOf(p) || taskChatMode(p) || (k === 'default' || (k === 'auto' && !S.autoOff) ? k : closedLocalMode(p)); };
   /** What a local chat works in with Plan off: Manual, or the mode a scheduled task started it in. */
   const planOffName = () => { const sm = schedModeOf(S.project); return (sm && sm !== 'plan' && (LSC_MODES.find((x) => x[0] === sm) || [])[1]) || (localChatMode() === 'auto' ? 'Auto' : 'Manual'); };
   function localChatMode() {
@@ -10296,6 +10300,9 @@
   const SCHED_MODE_KEY = 'coder.schedMode.';
   /** A scheduled task's chat: 'auto' when its task runs in Auto, else 'default' (its saved mode, if any, goes by schedModeOf); '' for any other chat. */
   const taskChatMode = (p) => (p && p.id && p.where === 'local' && (schedTaskOf(p.id) || schedModeOf(p)) ? (schedModeOf(p) === 'auto' ? 'auto' : 'default') : '');
+  /** The person picked Manual in a scheduled task's chat: the task's own mode ends for it. Before, "Manual" and "Yes, and use Manual"
+   *  went on in the task's Auto, with no card (2026-12-22). → the mode that was kept, to put back if the pick could not be sent. */
+  const taskModeEnd = (id) => { const was = devGet(SCHED_MODE_KEY + id) || ''; if (was) devSet(SCHED_MODE_KEY + id, ''); return was; };
   function schedModeOf(p) {
     const m = p && p.id && p.where === 'local' ? devGet(SCHED_MODE_KEY + p.id) : '';
     if (!m || m === 'default' || m === 'plan' || !LSC_MODES.some((x) => x[0] === m)) return '';
@@ -10375,17 +10382,18 @@
   async function setChatMode(m) {
     S.modeMenu = false;
     if (!S.project || !(GLOOPY || isLocalChat() ? modeList().some((x) => x.id === m) : m === 'plan' || m === 'default') || m === chatMode()) return draw();
-    const was = { mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: S.project.localModeSet };
+    const was = { mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: S.project.localModeSet }, wasIn = chatMode();
     S.project = { ...S.project, mode: m, modeAt: Date.now(), ...(isLocalChat() ? { localModeSet: true } : {}) }; // shown at once
     // (A local chat's mode is remembered for its folder, except Plan, which is for this chat only.)
     if (isLocalChat() && m !== 'plan') devSet(folderModeKey(), m);
-    if (isLocalChat()) keepChatPlan(S.project.id, m === 'plan');
+    if (isLocalChat()) keepChatPlan(S.project.id, m === 'plan', wasIn);
+    const taskMode = isLocalChat() && m === 'default' ? taskModeEnd(S.project.id) : '';
     // (Kept over the chat's looks until the server has it: a look answered meanwhile carried the old mode, and the menu
     // jumped back. The frontend audit of 2026-11-24.)
     const want = S.modeWant = { id: S.project.id, mode: m, modeAt: S.project.modeAt };
     draw();
     // (A LOCAL CHAT: the mode is the page's and goes with each turn; a running turn's runner is told at once.)
-    if (S.project.where === 'local') { S.modeWant = null; if (S.running) { const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: chatMode() }) }); if (!r || r.status !== 200) { S.project = { ...S.project, ...was }; S.error = (r && r.data && r.data.error) || 'The mode could not be changed.'; } } return draw(); }
+    if (S.project.where === 'local') { S.modeWant = null; if (S.running) { const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: chatMode() }) }); if (!r || r.status !== 200) { if (taskMode) devSet(SCHED_MODE_KEY + S.project.id, taskMode); S.project = { ...S.project, ...was }; S.error = (r && r.data && r.data.error) || 'The mode could not be changed.'; } } return draw(); }
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: m }) });
     if (S.modeWant === want) S.modeWant = null;
     if (!S.project || S.project.id !== want.id) return;
@@ -11264,9 +11272,9 @@
     // written unasked. So the runner is given the chat's mode first, then the approval: Coder's step finds Plan already
     // left and keeps that mode. If the approval could not be sent, Plan is put back.
     const planOff = isPlan && (choice === 'auto' || choice === 'acceptEdits') && isLocalChat() && !(card && card.late);
-    const planBack = planOff ? { id: S.project.id, mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: S.project.localModeSet, kept: chatPlanKept(S.project), folderMode: folderMode() } : null;
+    const planBack = planOff ? { id: S.project.id, mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: S.project.localModeSet, kept: chatPlanKept(S.project), folderMode: folderMode(), task: choice === 'acceptEdits' ? taskModeEnd(S.project.id) : '' } : null;
     if (planOff) {
-      // ("Yes, and use Auto", 2026-12-08: the chat's switch goes to Auto; the other Yes to Manual, or a scheduled task's mode.)
+      // ("Yes, and use Auto", 2026-12-08: the chat's switch goes to Auto; the other Yes to Manual, in a scheduled task's chat too.)
       const want = choice === 'auto' && !S.autoOff ? 'auto' : schedModeOf(S.project) || 'default';
       keepChatPlan(S.project.id, false);
       // (Remembered for the folder, as the switch's own choice is: setChatMode.)
@@ -11281,7 +11289,7 @@
     const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/answer', { method: 'POST', body: JSON.stringify({ pid, choice, comment, ...(plan !== null ? { plan } : {}), ...(clear ? { clear: true } : {}), ...(schedMode ? { schedMode } : {}) }) });
     if (r.status !== 200 && S.planClear && S.planClear.pid === pid) S.planClear = null;
     if (planBack && (r.status !== 200 || (r.data && r.data.ok === false)) && S.project && S.project.id === planBack.id) {
-      keepChatPlan(planBack.id, planBack.kept);
+      keepChatPlan(planBack.id, planBack.kept); if (planBack.task) devSet(SCHED_MODE_KEY + planBack.id, planBack.task);
       devSet(folderModeKey(), planBack.folderMode || '');
       S.project = { ...S.project, mode: planBack.mode, modeAt: planBack.modeAt, localModeSet: planBack.localModeSet };
       await call('/projects/' + encodeURIComponent(planBack.id) + '/mode', { method: 'POST', body: JSON.stringify({ mode: 'plan' }) }).catch(() => null);
@@ -12856,7 +12864,7 @@
   const peerMetaMsgs = (msgs) => (Array.isArray(msgs) ? msgs : []).filter((m) => m && (m.role === 'user' || m.role === 'assistant') && !m.appNote && !m.agentNote).map((m) => ({ role: m.role, content: (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((x) => (x && typeof x.text === 'string' ? x.text : '')).filter(Boolean).join('\n') : '').slice(0, 2000) })).filter((m) => m.content.trim()).slice(-40);
   function peerMetaGive(p, msgs) {
     if (!DESKTOP_LOCAL || GLOOPY || !p || !p.id || p.where !== 'local') return;
-    ltCall(p.id, 'POST', '/state?peermeta=1', { chatTitle: String(p.title || '').slice(0, 120), ...(Array.isArray(msgs) ? { messages: peerMetaMsgs(msgs) } : {}) }).catch(() => null);
+    ltCall(p.id, 'POST', '/state?peermeta=1', { chatTitle: String(p.title || '').slice(0, 240), ...(Array.isArray(msgs) ? { messages: peerMetaMsgs(msgs) } : {}) }).catch(() => null);
   }
   // (An error from the desktop app's bridge, without Electron's "Error invoking remote method 'local:start': Error: " in front.)
   const ipcWhy = (er) => String((er && er.message) || er).replace(/^Error invoking remote method '[^']*': (?:Error: )?/, '');
@@ -13873,7 +13881,7 @@
       await mcpApproveOnce(p).catch(() => null);
       if (me.stop) return localSendStopped(me);
       // (The level the review runs at, for its findings card: the one typed after /code-review, else the chat's effort.)
-      const body = ltBody(p, st, { ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.voice === true ? { voice: true } : {}) });
+      const body = ltBody(p, st, { ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.voice === true ? { voice: true } : {}), ...noticesFor(st, turn || bang || cmp !== null ? '/' : text) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body, p.id);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
@@ -13895,6 +13903,7 @@
       }
       if (!r || r.status !== 200) throw new Error((r && r.body && r.body.error) || 'Coder could not start on this computer.');
       if (S.localCleared === p.id) S.localCleared = '';
+      pagesTurnStarted(p.id, st, body, fromBox || !!(opts && opts.typed));
       here();
       ltStart(p, shown || text, { head: settled, sum: sum0, msgs: convo0, loop: opts && opts.loop });
       if (cloneEvs.length && LT.get(p.id)) LT.get(p.id).cloneEvs = cloneEvs;
@@ -14151,7 +14160,7 @@
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
     // (A scheduled task's run: the approvals saved for its task too, its "Always allowed" list. 2026-12-15.)
     const taskAllow = lscAllowedOf(schedTaskOf(p.id));
-    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 120), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
+    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), prePlanMode: beforePlanOf(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 240), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -14180,7 +14189,15 @@
   //    reference app's "Yes, manually approve edits"), or in the mode a scheduled task started the chat in. Coder's own
   //    step leaves Plan for Accept edits; the runner is told the chat's mode at once, so what runs is what the switch shows.
   function ltModeSeen(run, e) {
-    if (e.mode === 'plan') return keepChatPlan(run.id, true);
+    if (e.mode === 'plan') return keepChatPlan(run.id, true, ltOn(run.id) && S.project.localModeSet ? S.project.mode : '');
+    // (A HOOK THAT SET THE MODE AS IT APPROVED THE PLAN: this turn goes on in the hook's mode, and Plan is off for the chat.
+    // Before, the switch stayed on Plan and the next message planned again. PM5, 2026-12-22.)
+    if (e.by === 'hook' && chatPlanKept(run.p)) {
+      keepChatPlan(run.id, false);
+      const to = e.mode === 'auto' && !S.autoOff ? 'auto' : 'default';
+      if (ltOn(run.id)) S.project = { ...S.project, mode: to, modeAt: Date.now(), localModeSet: true };
+      return;
+    }
     if (e.by !== 'plan') return;
     keepChatPlan(run.id, false);
     // ("YES, AND USE AUTO" STAYS AUTO, live test 2026-12-09: Coder's step leaves Plan for Auto when the plan was approved with
@@ -14437,6 +14454,15 @@
   const MENTION_RES_RE = /@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\/[^\s]+/gi;
   function mentionQuery(text) { return (String(text || '').match(MENTION_RES_RE) || []).slice(0, 5).join(' '); }
   function withMentions(text, mq, got) { return String(text) + String(got).slice(mq.length); }
+  // NOTICES ON THE PAGES A CHAT WATCHES (2026-12-22, PG12: a new version published from another chat, or a new comment, was kept
+  // for the chat's next message and a local chat never got it). They come with the chat's setup, go with the turn before its
+  // words (the runner adds them: container/coder-local.mjs) and are taken off once the turn started. Not with a message that
+  // starts with "/" or "!", or a /compact: they wait for the next one. PG13: the owner's own message also ends "Pause all".
+  const noticesFor = (st, text) => (st && st.pageNotices && typeof st.pageNotices.text === 'string' && !/^\s*[/!]/.test(String(text || '')) ? { pageNotices: st.pageNotices.text } : {});
+  function pagesTurnStarted(id, st, body, own) {
+    const upto = body.pageNotices ? Number(st.pageNotices.upto) || 0 : 0, resume = own === true && st.repliesPaused === true;
+    if (upto || resume) call('/pages', { method: 'POST', body: JSON.stringify({ turnStarted: id, ...(upto ? { noticesUpto: upto } : {}), ...(resume ? { own: true } : {}) }) }).catch(() => null);
+  }
   async function ltBgTurn(id, o) {
     // (Split view: a chat the other pane shows or follows gets its turn there. splitBgPeer.)
     { const peer = splitBgPeer(id); if (peer) return peer.bgTurn(id, o || {}); }
@@ -14450,6 +14476,8 @@
     try {
       const g = await call('/projects/' + encodeURIComponent(id));
       const p = g.status === 200 && g.data ? g.data.project : null;
+      // (A chat removed elsewhere: its timed prompts go with it. They were tried again every minute for good. SC9, 2026-12-22.)
+      if (g.status === 404) { ltDrop(id); (S.chatGone = S.chatGone || new Set()).add(id); }
       if (!p || p.where !== 'local' || !localHere(p) || ltOn(id) || LT.has(id)) return false;
       const a = await authPair();
       // (A scheduled task with its Worktree switch on: the run's chat starts in its own worktree. 2026-12-15.)
@@ -14460,10 +14488,11 @@
       const st = setup.data;
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
       const bang = !o.wake && o.typed === true ? localBang(o.text) || '' : '';
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) return false;
+      pagesTurnStarted(id, st, body, o.typed === true);
       const run = ltStart(p, o.shown || o.text || '', { msgs, loop: o.loop });
       // (Opened just as it started: shown there.)
       if (ltOn(id)) { S.localTurnFrom = S.events.length; S.running = true; S.turnStartAt = Date.now(); stopBgWatch(); draw(true); }
@@ -14918,7 +14947,7 @@
     const last = [...evs].reverse().find((x) => x && ['error', 'text', 'done', 'result', 'stopped', 'user'].includes(x.type));
     const status = cards.length ? 'waiting' : running ? 'working' : last && last.type === 'error' ? 'failed' : 'idle';
     const p = (S.projects || []).find((x) => x.id === id) || (open ? S.project : {}) || {};
-    return { chat: id, title: String(cleanTitle(p.title) || p.name || 'Untitled chat').slice(0, 120), now: vmNow(evs, running, cards, helpers), status, open, folder: p.folder || '', ...(helpers.length ? { helpers } : {}), card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].agent ? { agent: cards[0].agent } : {}), ...(cards[0].desc ? { desc: cards[0].desc } : {}), ...(cards[0].cmd ? { cmd: cards[0].cmd } : {}), ...(cards[0].change ? { change: cards[0].change } : {}), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
+    return { chat: id, title: String(cleanTitle(p.title) || p.name || 'Untitled chat').slice(0, 240), now: vmNow(evs, running, cards, helpers), status, open, folder: p.folder || '', ...(helpers.length ? { helpers } : {}), card: cards[0] ? { pid: cards[0].pid, kind: cards[0].kind, tool: cards[0].tool || '', what: String(cards[0].what || '').slice(0, 300), ...(cards[0].agent ? { agent: cards[0].agent } : {}), ...(cards[0].desc ? { desc: cards[0].desc } : {}), ...(cards[0].cmd ? { cmd: cards[0].cmd } : {}), ...(cards[0].change ? { change: cards[0].change } : {}), ...(cards[0].kind === 'plan' && cards[0].plan ? { plan: String(cards[0].plan).slice(0, 4000) } : {}) } : null, why: status === 'failed' && last ? String(last.text || last.error || '').slice(0, 200) : '' };
   }
   // (Never a private chat, 2026-12-19: the voice keeps chat titles and picks on this computer.)
   const vmChats = () => (S.projects || []).filter((x) => x && x.where === 'local' && !x.archived && !isPrivateId(x.id));
@@ -15131,14 +15160,15 @@
     let plannedOff = null;
     if (c.kind === 'plan' && (choice === 'auto' || choice === 'acceptEdits')) {
       const p = vmChats().find((x) => x.id === id) || { id };
+      const task = choice === 'acceptEdits' ? taskModeEnd(id) : '';
       const want = choice === 'auto' && !S.autoOff ? 'auto' : schedModeOf(p) || 'default';
-      plannedOff = { kept: chatPlanKept(p) };
+      plannedOff = { kept: chatPlanKept(p), task };
       keepChatPlan(id, false);
       if (p.folder) devSet(folderModeKey(p), want === 'auto' ? 'auto' : 'default');
       if (want !== choice) await ltCall(id, 'POST', '/mode', { mode: want }).catch(() => null);
     }
     const r = await ltCall(id, 'POST', '/answer', { pid: c.pid, choice, ...(comment ? { comment } : {}) }).catch(() => null);
-    if (plannedOff && !(r && r.status === 200)) keepChatPlan(id, plannedOff.kept);
+    if (plannedOff && !(r && r.status === 200)) { keepChatPlan(id, plannedOff.kept); if (plannedOff.task) devSet(SCHED_MODE_KEY + id, plannedOff.task); }
     return r && r.status === 200 ? { ok: true, answered: c.kind, ...(plannedOff ? { mode: choice === 'auto' ? 'Auto' : 'Manual' } : {}) } : { error: 'The answer could not be sent.' };
   }
   async function vmDo(c) {
@@ -15803,7 +15833,7 @@
         if (r && r.status === 200 && r.data && Array.isArray(r.data.comments)) S.pcPending = S.pcPending.concat(r.data.comments.filter((c) => c && !S.pcPending.some((x) => x.chat === c.chat && x.mid === c.mid)));
         const left = [];
         if (S.pcPending.length && !(S.local && S.local.info)) await loadLocal();
-        for (const c of S.pcPending) { if (pageCommentTurn(c)) continue; if (!(await ltBgTurn(c.chat, { text: c.text }))) left.push(c); }
+        for (const c of S.pcPending) { if (pageCommentTurn(c)) continue; if (!(await ltBgTurn(c.chat, { text: c.text })) && !(S.chatGone && S.chatGone.has(c.chat))) left.push(c); }
         S.pcPending = left;
       }
     } catch (er) { /* tried again next time */ }
@@ -18741,7 +18771,7 @@
     // (A question from a turn taken up again after a reload, long answered or given up: left alone.)
     if (Number(e.at) > 0 && Date.now() - Number(e.at) > 30000) return;
     const why = splitAskWhy();
-    const value = e.op === 'list' ? { ok: !why, why, self: { id: run.id, title: String(ltName(run)).slice(0, 120) }, chats: why ? [] : splitAskChats(run.id) }
+    const value = e.op === 'list' ? { ok: !why, why, self: { id: run.id, title: String(ltName(run)).slice(0, 240) }, chats: why ? [] : splitAskChats(run.id) }
       : e.op === 'open' ? (why ? { ok: false, why } : splitAskOpen(run.id, String(e.chat || ''))) : null;
     if (!value) return;
     ltCall(run.id, 'POST', '/answer', { pid: sid, choice: 'splitview', value }).catch(() => null);

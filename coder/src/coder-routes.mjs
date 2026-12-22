@@ -38,7 +38,7 @@ import { reviewMdScope } from "../container/coder-reviewmd.mjs";
 import { profileRoute } from "./coder-profile.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
 import { voiceSessionRoute, voiceTtsRoute, voiceSampleRoute } from "./coder-voice-live.mjs";
-import { resumeAllOnMessage } from "./coder-page-pause.mjs";
+import { resumeAllOnMessage, readPause } from "./coder-page-pause.mjs";
 import { hookFactsFor } from "./coder-hookfacts.mjs";
 import { parseGoalCmd, goalAfter } from "../container/coder-goal.mjs";
 import { loopTurn, localLoop } from "../container/coder-loop.mjs";
@@ -319,7 +319,7 @@ import { inviteRoute } from "./coder-artifact-invite.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
-import { rememberPerson, takeNotices } from "./coder-artifact-share.mjs";
+import { rememberPerson, takeNotices, peekNotices } from "./coder-artifact-share.mjs";
 import { idleHoursOf, WATCH_IDLE_HOURS, deliverToChat, takeInbox, sweepIdle, watchesOf, chatRepliesStopped } from "./coder-page-watch.mjs";
 import { servePublicArtifact, serveArtifactDb } from "./gloopy-pages.mjs";
 import { scanCard } from "./gloopy-cardscan.mjs";
@@ -2512,7 +2512,12 @@ export async function handleCoder(request, env, ctx, deps) {
       const mp = machinePrefs(saved), prefs = {};
       for (const kk of LOCAL_ACCOUNT_PREFS) if (mp[kk] !== undefined) prefs[kk] = mp[kk];
       const account = { hooks: machineHooks(saved), prefs };
-      return json({ ok: true, toolsPage: await toolsPageFor(bucket, uid, false), ...((await feedbackOff(bucket, uid)) ? { feedbackOff: true } : {}), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}), ...(turn.secScan ? { secScan: true } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
+      // (WHAT WAITS FOR THIS CHAT FROM ITS PAGES, 2026-12-22, PG12 and PG13: the notices on the pages it watches, for the turn
+      // to carry, and whether every page's replies are paused, which the owner's next message ends. The page says when the
+      // turn started: POST /pages { turnStarted }. A private chat has no record here, so none.)
+      const notices = isPrivateChat(id) ? null : await peekNotices(bucket, uid, id).catch(() => null);
+      const pausedAll = !isPrivateChat(id) && (await readPause(bucket, uid).catch(() => ({ all: 0 }))).all > 0;
+      return json({ ok: true, ...(notices ? { pageNotices: notices } : {}), ...(pausedAll ? { repliesPaused: true } : {}), toolsPage: await toolsPageFor(bucket, uid, false), ...((await feedbackOff(bucket, uid)) ? { feedbackOff: true } : {}), rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}), ...(turn.secScan ? { secScan: true } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
     }
     // (A GET of its connectors is answered, 2026-12-16: the Suggested connectors card's list and its query's matches; a local
     // turn's connectors are the account's, as this chat's record has them. Refused, the card waited for good.)

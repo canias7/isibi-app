@@ -17,8 +17,8 @@ async function getJson(bucket, key) { const o = await bucket.get(key); if (!o) r
 const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
 
 /** The page's hash (sha-256 hex), to tell an unchanged resend. */
-export async function contentHash(html) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(html || "")));
+export async function contentHash(html, bytes = null) {
+  const d = await crypto.subtle.digest("SHA-256", bytes || new TextEncoder().encode(String(html || "")));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 

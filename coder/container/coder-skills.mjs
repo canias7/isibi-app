@@ -676,6 +676,8 @@ export function mentionedSkillsNote(text, skills) {
 
 /** Claude Code: a re-invoked skill whose rendered content is the same as the copy in context gets "a short note". */
 export const alreadyLoaded = (name) => "The skill " + name + " is already loaded: its instructions, exactly as they would load now, are earlier in this conversation. Follow them from there.";
+/** A forked skill called again by the helper that is running it (2026-12-22, PS31). */
+export const alreadyRunning = (name) => "You are the subagent running the skill " + name + " now, and its instructions are the task you were given. Loading it again does nothing: carry the task out yourself.";
 /** Whether `convo` already holds this skill's text exactly as just rendered (from the skill tool, a /name, or re-attached). */
 export function skillInContext(convo, name, text) {
   const n = String(name), t = String(text);

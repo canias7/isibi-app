@@ -321,7 +321,7 @@ export function userTurnSettings(settings) {
   const j = settings && typeof settings === "object" ? settings : {}, out = {};
   // (And, 2026-12-05, what sets the commands' switches from the person's own file: its `env` block and the three command
   // keys, read again with every message. server.mjs personOwn picks the names it knows and their order.)
-  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions", "bashOutputMaxChars", "defaultShell", "respondToBashCommands", "fileCheckpointingEnabled", "autoMemoryEnabled", "autoCompactEnabled", "autoCompactWindow", "skillListingMaxDescChars", "skillOverrides", "disableBundledSkills", "disableSkillShellExecution", "skillListingBudgetFraction"]) if (k in j) out[k] = j[k];
+  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions", "bashOutputMaxChars", "defaultShell", "respondToBashCommands", "fileCheckpointingEnabled", "autoMemoryEnabled", "autoCompactEnabled", "autoCompactWindow", "skillListingMaxDescChars", "skillOverrides", "disableBundledSkills", "disableSkillShellExecution", "skillListingBudgetFraction", "plansDirectory"]) if (k in j) out[k] = j[k];
   // (Its worktree settings too, for enter_worktree and helpers' worktrees: baseRef, symlinkDirectories, sparsePaths. GH19, 2026-12-22.)
   if (j.worktree && typeof j.worktree === "object" && !Array.isArray(j.worktree)) out.worktree = j.worktree;
   // (2026-12-08: the three permission switches Claude Code reads from this file too, server.mjs homeSwitches; only a true counts.)
@@ -981,7 +981,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   try { sweepOldCheckpoints({ root: roots.memRoot, days: cleanupDaysFrom({ home: realHome, folder: real }), skip: chat ? [String(chat)] : [] }); } catch { /* best effort */ }
   const cpOf = (chat) => {
     if (!CHAT_ID.test(String(chat || ""))) return null;
-    if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: work.memRoot, folder: real, chat, platform, own: (full) => leftByUndo(full, { memDir: work.memDir, bases: [work.memRoot, roots.memRoot] }) })); } catch { return null; } }
+    if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: work.memRoot, folder: real, chat, platform, own: (full) => leftByUndo(full, { memDir: [work.memDir, roots.memDir], bases: [work.memRoot, roots.memRoot] }) })); } catch { return null; } }
     return cps.get(chat);
   };
   // (THE GITHUB CONNECTION MADE IN THE APP, for this folder's push, pull and fetch, 2026-12-10: a short-lived token for the
@@ -1182,6 +1182,16 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
           if (ex && ex.error) return { status: 400, body: { ok: false, error: ex.error } };
           if (ex && typeof ex.text === "string" && ex.text !== b.text) { if (!(typeof b.shown === "string" && b.shown)) b.shown = typeof body.shown === "string" && body.shown ? body.shown : String(body.text || ""); b.text = ex.text; }
         }
+        // (NOTICES ON THE PAGES THIS CHAT WATCHES, 2026-12-22, PG12: before the message, as data, once its own words were read
+        // above; a skill's or a command's message keeps its "/" first, so the page sends none with those.)
+        delete b.pageNotices; delete b.ownWords;
+        if (typeof body.pageNotices === "string" && body.pageNotices.startsWith("[Notices on pages") && typeof b.text === "string" && b.text.trim() && !b.text.trim().startsWith("/")) {
+          // (`ownWords`: the message without them. A comment is another person's words: its "@.env" or "@chat" is no mention of the
+          // owner's, and until 2026-12-22 it had that file read into the message.)
+          b.ownWords = typeof b.shown === "string" && b.shown ? b.shown : String(body.text || "");
+          b.shown = body.pageNotices.slice(0, 20_000) + "\n\n" + (typeof b.shown === "string" && b.shown ? b.shown : String(body.text || ""));
+          b.text = body.pageNotices.slice(0, 20_000) + "\n\n" + b.text;
+        }
         // (The chat's wake from now on: its news is handed to the page through the desktop app, localWakeFetch.)
         // (A PROMPT THAT STARTS A TURN MAKES A CHECKPOINT, the reference app's "Every prompt you send that starts a turn creates
         // a new checkpoint": not a /compact, a summary or a wake. `cpUsers`: where its message is in the page's chat.)
@@ -1208,7 +1218,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
  * Coder's own working files (its plan), which are not the person's and are not followed. "" for any other file.
  */
 export function leftByUndo(full, { memDir = "", bases = [] } = {}) {
-  if (memDir && relInside(memDir, full)) return "it is one of Coder's memories, which every chat in this project shares; change it on the Memory page";
+  // (A private chat's own, and the project's: a folder inside a repository keeps its memory with the repository's, outside `bases`.)
+  if ([].concat(memDir).some((d) => d && relInside(d, full))) return "it is one of Coder's memories, which every chat in this project shares; change it on the Memory page";
   if (bases.some((b) => b && relInside(b, full))) return true;
   if (/(^|[\\/])\.git([\\/]|$)/i.test(full)) return "it is in Git's own folder; undo it with git";
   return "";
