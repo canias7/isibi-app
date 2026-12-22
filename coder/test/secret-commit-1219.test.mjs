@@ -5,6 +5,9 @@
 //   SC1  which commands are a commit or a push, and what is scanned for each
 //   SC2  the diff's added lines, with their files and line numbers; masking shows 4 characters and ••••
 //   SC3  false alarms left out: made-up values, test and example files that say so, .env.example placeholders
+//   SC3b a placeholder word counts only as a part of its own: twenty thousand random-looking keys of each kind are all found in test
+//        and .env.example files, and so are ones whose letters happen to hold "test", "fake" or the shape of words
+//   SC3c real placeholders, as people write them, still give no card
 //   SC4  real git: a staged key is found; a clean commit has nothing; a push covers every unpushed commit, not pushed ones
 //   SC5  the runner: a commit with a key asks (masked card); "Remove it" keeps it from running and tells Coder; a clean
 //        commit runs with no card; "It's fine, continue" lets that one run; Auto and bypass still ask; a scheduled run refuses
@@ -14,7 +17,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, execSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync, realpathSync, readFileSync, existsSync, mkdirSync } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -27,9 +30,12 @@ const GENV = { ...process.env, GIT_AUTHOR_NAME: "Ana", GIT_AUTHOR_EMAIL: "ana@x.
 const git = (cwd, ...a) => execFileSync("git", a, { cwd, env: GENV, stdio: ["ignore", "pipe", "pipe"] }).toString().trim();
 const sh = (cwd) => async (cmd) => { try { return execSync(cmd, { cwd, env: GENV, shell: "/bin/bash", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).toString(); } catch (e) { return String((e && e.stdout) || ""); } };
 
-// A made-up key of the GitHub token's shape: random each run, never a real one, and never written in this file.
+// A made-up key of the GitHub token's shape: random-looking letters worked out from a fixed seed, so every run has the same ones;
+// never a real one, and never written in this file.
 const B62 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-const randomKey = (n) => { let s = ""; for (const b of randomBytes(n)) s += B62[b % 62]; return s; };
+let drawn = 0;
+const lettersOf = (n, from = B62) => { let s = ""; while (s.length < n) for (const b of createHash("sha256").update("coder secret scan " + drawn++).digest()) if (s.length < n && b < 256 - (256 % from.length)) s += from[b % from.length]; return s; };
+const randomKey = (n) => lettersOf(n);
 const fakeGhKey = () => "gh" + "p_" + randomKey(36);
 const fakeAwsKey = () => "AK" + "IA" + randomKey(16).toUpperCase().replace(/[^A-Z2-7]/g, "Q");
 
@@ -102,6 +108,36 @@ test("SC3 false alarms left out: made-up values, test and example files that say
   assert.equal(at("test/pay.test.js", "const T = '" + fakeGhKey() + "';").length, 1);
   assert.equal(at(".env.example", "GITHUB_TOKEN=" + fakeGhKey()).length, 1);
   assert.equal(at("src/aws.js", "id = '" + fakeAwsKey() + "'").length, 1);
+});
+
+const softHits = (file, value) => S.scanAdded([{ file, line: 1, text: "TOKEN='" + value + "'", commit: "" }]).length;
+test("SC3b a placeholder word counts only as a part of its own, not as letters inside random text", () => {
+  const HEX = "0123456789abcdef", U = B62 + "_-";
+  const kinds = {
+    github: () => "gh" + "p_" + lettersOf(36), stripe: () => "sk_" + "live_" + lettersOf(24), npm: () => "np" + "m_" + lettersOf(36), hugging: () => "h" + "f_" + lettersOf(34, B62.slice(0, 52)),
+    google: () => "AI" + "za" + lettersOf(35, U), supabase: () => "sb_" + "secret_" + lettersOf(31, U), openai: () => "s" + "k-" + lettersOf(48), databricks: () => "da" + "pi" + lettersOf(32, HEX),
+  };
+  // (The same keys each run. Before 2026-12-22 about 600 GitHub ones and every Supabase one of these were missed.)
+  const missed = {};
+  for (const [kind, make] of Object.entries(kinds)) { missed[kind] = 0; for (let k = 0; k < 20000; k++) if (!softHits(k % 2 ? "test/pay.test.js" : ".env.example", make())) missed[kind]++; }
+  for (const [kind, n] of Object.entries(missed)) assert.ok(n <= 1, kind + ": " + n + " of 20000 missed");
+  // (Keys whose random letters hold a placeholder word, or three stretches that look like words.)
+  for (const inside of ["qT7testR", "Zk2ufakeq9", "bTeStq", "Hxxxxq7", "8dummyq", "XabYcdZef", "tokenq4R", "wsampR", "Rkeyq", "pvaluew"]) {
+    const key = "gh" + "p_" + ("9Kq2" + inside + "7Rw3Zb8Lp5Vt1Nc6Hd4Jg0Sf2Qm9").slice(0, 36).padEnd(36, "4");
+    for (const file of ["test/pay.test.js", ".env.example", "src/a.js"]) assert.equal(softHits(file, key), 1, file + " " + inside);
+  }
+});
+
+test("SC3c real placeholders, as people write them, still give no card", () => {
+  const G = "gh" + "p_", K = "sk_" + "live_", T = "sk_" + "test_";
+  // (Anywhere: the value itself says it is made up.)
+  for (const v of [G + "x".repeat(36), G + "your_token_here_xxxxxxxxxxxxxxxxxxxxxxx", G + "FAKEfake".repeat(5).slice(0, 36), K + "FAKEkey12345", K + "placeholder00000000", K + "changeme123456", T + "dummyvalue1234", T + "myFakeToken1", "AK" + "IA" + "FAKE".repeat(4), "sb_" + "secret_your_secret_key_goes_here", "glp" + "at-your-token-goes-here1", "s" + "k-ant-api03-" + "your-key-here-".repeat(7).slice(0, 93) + "AA"]) {
+    for (const file of ["src/a.js", ".env.example", "test/a.test.js"]) assert.equal(softHits(file, v), 0, file + " " + v);
+  }
+  // (In test and example files: a value spelled in words.)
+  for (const v of [G + "YourGitHubPersonalAccessTokenGoesHere00", G + "thisIsNotARealTokenJustForTheTests000000".slice(0, 36), G + "replaceThisWithYourOwnTokenBeforeRunning".slice(0, 36), K + "51HmY0aKeyForTheWeather", T + "SHAREDKEY123", T + "SECRETVALUE123", T + "replace_me_please", "sb_" + "secret_test_key_for_local_dev"]) {
+    for (const file of [".env.example", "test/a.test.js"]) assert.equal(softHits(file, v), 0, file + " " + v);
+  }
 });
 
 test("SC4 real git: a staged key is found; a clean commit has nothing; a push covers every unpushed commit", async () => {

@@ -108,16 +108,52 @@ export const maskSecret = (v) => String(v || "").slice(0, 4) + "\u2022\u2022\u20
 /** An example, sample, template, test or fixture file (where made-up keys are expected). */
 export const exampleFile = (p) => /(^|[\/.])(example|examples|sample|samples|template|templates|dist)([\/.]|$)/i.test(String(p)) || /(^|\/)\.env\.(example|sample|template|dist|defaults?)$/i.test(String(p));
 export const testFile = (p) => /(^|\/)(test|tests|__tests__|spec|specs|fixtures?|testdata|__fixtures__|__mocks__|mocks?)(\/)/i.test(String(p)) || /[._-](test|spec)\.[a-z0-9]+$/i.test(String(p));
-const FAKE_WORDS = /example|sample|dummy|fake|placeholder|redacted|changeme|change_me|not[-_]?real|xxxx|your[-_]?(api[-_]?)?(key|token|secret)/i;
+// A PLACEHOLDER WORD COUNTS ONLY WHERE IT IS ONE (2026-12-22: about one real-looking key in forty was missed in test and
+// .env.example files, for random letters that had the shape of words, "Xab" "Ycd" "Zef"; and every Supabase secret key was, for
+// the "secret" of its own prefix). The key's fixed start is left out of it. A word of six letters or more counts anywhere (random text
+// does not spell one: under one key in ten million); a shorter one ("fake", "token") only as a part of its own: between other
+// characters than letters, or where the capitals change (sk_live_FAKEkey, myFakeToken).
+const FAKE_LONG = /example|sample|placeholder|redacted|changeme|change_me|not[-_]?real|x{6}|your[-_]?(api[-_]?)?(key|token|secret)/i;
+const FAKE_SHORT = new Set(["fake", "dummy", "xxxx", "xxxxx"]);
+const KEY_START = /^(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA|SK(?=[0-9a-f])|AIza|GOCSPX-|dapi|[A-Za-z]{2,10}[_-](?:(?:secret|pat|ant|proj|svcacct|test|live|prod|v1)[_-])*(?:(?:api|admin|oat|ort)\d\d-)?)/;
+/** Everyday words a made-up value is spelled with, in test and example files. */
+const COMMON = new Set(("fake dummy xxxx xxxxx test tests mock stub demo sample example key keys token value secret shared pass word password api app user name data code text line file page site shop store host "
+  + "the and for not but you your our his her this that these those with from into over under about after before when then than here there where only just real never none more less some any all one two three four five six seven "
+  + "old new big small long short good bad first last next same other new red blue green black white leak leaked leaks shown show hidden hide print printed keep kept says said stay stays "
+  + "weather cart pay payments client server private public local remote access admin owner person made make must should would will can does did has have was were are is it in on of to my no so be by an at or up out off").split(" "));
+/** The words a stretch of letters is made of ("SECRETVALUE" → secret, value), or null when it is not wholly words. */
+function wordsOf(piece) {
+  const p = piece.toLowerCase(), at = [[]];
+  for (let k = 0; k < p.length; k++) if (at[k]) for (let n = 1; n <= 8 && k + n <= p.length; n++) if (!at[k + n] && COMMON.has(p.slice(k, k + n))) at[k + n] = [...at[k], p.slice(k, k + n)];
+  return at[p.length] || null;
+}
+/** The parts of a value: its stretches of letters, cut where the capitals change, with where each is and its words. */
+const partsOf = (body) => [...body.matchAll(/[A-Z]?[a-z]+|[A-Z]+/g)].map((m) => ({ text: m[0], from: m.index, to: m.index + m[0].length, words: m[0].length > 2 ? wordsOf(m[0]) : null }));
 const LINE_FAKE = /\b(fake|dummy|example|sample|placeholder|mock(ed)?|made[- ]up|not[-_ ]?(a[-_ ])?real|test[-_ ]?(key|token|secret|value))\b/i;
 /** In a test or example file, a value spelled in words ("sk_live_51HmY0aKeyForTheWeather") is a made-up one. */
-const WORDY_CASED = /(?:[A-Z][a-z]{2,}){3,}|(?:[a-z]{3,}[_-]){2,}[a-z]{3,}/;
-const WORDY_WORDS = /secret|token|value|shared|passw|apikey/i;
-const wordy = (v) => WORDY_CASED.test(v) || WORDY_WORDS.test(v);
+// (Words that say so; two everyday words side by side; or nearly all of it words by their look, each with a vowel, which a random
+// key of a real one's length does not do. Never just three stretches of letters somewhere in it.)
+const WORDY_LONG = /secret|shared|passwo|passwd|apikey/i;
+const LOOKS_LIKE_WORDS = /(?:[A-Z][a-z]{2,}){3,}|(?<![A-Za-z0-9])(?:[a-z]{3,}[_-]){2,}[a-z]{3,}(?![A-Za-z0-9])/g;
+export function wordy(value) {
+  const body = String(value || "").replace(KEY_START, "");
+  if (WORDY_LONG.test(body)) return true;
+  const parts = partsOf(body);
+  for (let k = 0; k < parts.length; k++) {
+    const w = parts[k].words, next = parts[k + 1];
+    if (!w) continue;
+    if (w.some((x) => x === "token" || x === "value") || (w.length > 1 && w.some((x) => x.length > 2) && parts[k].text.length > 5)) return true;
+    if (next && next.words && /^[_-]?$/.test(body.slice(parts[k].to, next.from))) return true;
+  }
+  let words = 0;
+  for (const m of body.matchAll(LOOKS_LIKE_WORDS)) if ((m[0].match(/[A-Z]?[a-z]+/g) || []).every((x) => /[aeiouy]/.test(x))) words += m[0].length;
+  return words > 0 && words >= body.length * (body.length < 16 ? 0.6 : 0.9);
+}
 /** Whether a value is plainly made up: a word that says so, a run of one character, a counting run, very few different characters. */
 export function looksFake(value) {
   const v = String(value || "");
-  if (FAKE_WORDS.test(v)) return true;
+  const own = v.replace(KEY_START, "");
+  if (FAKE_LONG.test(own) || partsOf(own).some((p) => p.words && p.words.some((w) => FAKE_SHORT.has(w)))) return true;
   if (/(.)\1{7,}/.test(v)) return true;
   if (/0123456|1234567|2345678|abcdefg|ABCDEFG|bcdefgh/.test(v)) return true;
   const body = v.replace(/^[A-Za-z]{2,8}[_-]/, "");

@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the check for secret keys misses far fewer in test files
+
+Before a commit or a push, Coder looks for secret keys and asks you when it finds one. In test files and `.env.example` it
+skips made-up keys, and it was fooled about once in 37 by real-looking ones whose random letters happened to look like words.
+It also never found a Supabase secret key there. Now a word like "fake" or "test" counts only where it stands as a word of its
+own: 160,000 random keys of eight kinds were tried and at most one of a kind slips by. Made-up keys still don't ask.
+
 ## 2026-12-22: pages, schedules and plans, a second look
 
 What the first round had left untested, tried in the real desktop app on Linux, Mac and Windows and with real Grok.

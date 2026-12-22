@@ -4063,7 +4063,10 @@ scan that holds the command and asks.
 - **False alarms left out.** Values that are plainly made up (EXAMPLE and similar words, `xxxx`, a run of one character,
   `1234567`/`abcdefg`, fewer than 8 different characters); a private key shorter than 120 base64 characters; and in
   example, sample, template, `.env.example`, test and fixture files a line that says it is fake or a value spelled in
-  words (`...KeyForTheWeather`, `SECRETVALUE123`). A real-looking key in a test or example file is still found. Measured
+  words (`...KeyForTheWeather`, `SECRETVALUE123`). A real-looking key in a test or example file is still found. A
+  placeholder word counts only as a part of its own, never as letters inside random text, and never the key's own fixed
+  start (since 2026-12-22: before, 2.8% of random GitHub keys and every Supabase secret key were missed in such files;
+  now under 0.01% of each of sixteen kinds, 200,000 tried of each). Measured
   on this repository's history: 0 of the last 200 commits and 0 of all 867 commits in the checkout flagged (before the
   test-file word check: 3 commits, 7 places, all made-up keys in `coder/test/`).
 

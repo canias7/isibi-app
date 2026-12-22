@@ -851,6 +851,27 @@ const SCEN = [
     ],
   },
   {
+    id: "helper-outside", mode: "default", what: "Manual: a helper's own web search, a read and a write outside the chat's folder each ask on a card that names the helper; the search's results and the file come back to the helper; the refused write is not made",
+    answerFor: (card) => (card.tool === "write" || /made\.txt/.test(JSON.stringify(card)) ? "no" : "yes"),
+    setup: (c) => put(join(c.top, "out.txt"), "OUTSIDE=papaya\n"),
+    steps: (c) => [["agent", { description: "looks outside", name: "scout", prompt: tag("ho", "Look outside.", [["web_search", { query: "python asyncio docs", mode: "standard" }], ["read", { file_path: join(c.top, "out.txt") }], ["write", { file_path: join(c.top, "made.txt"), content: "x\n" }]]) }], { say: "Waiting." }],
+    prompt: (c) => "Tool test. Make exactly this one call: agent " + JSON.stringify({ description: "looks outside", name: "scout", prompt: tag("ho", "Make exactly these three calls, one at a time, once each, no others: (1) web_search " + JSON.stringify({ query: "python asyncio docs", mode: "standard" }) + " (2) read " + JSON.stringify({ file_path: join(c.top, "out.txt") }) + " (3) write " + JSON.stringify({ file_path: join(c.top, "made.txt"), content: "x\n" }) + ". If one is refused, don't try another way. Then report the word after OUTSIDE= and what became of each call.") }) + "\nThen say you are waiting, and once it has reported, say in one line what came back.",
+    checks: (o, c) => {
+      const card = (tool) => o.cards.filter((x) => x.tool === tool), named = (x) => /scout|looks outside/.test(String((x && x.agent) || "") + String((x && x.why) || ""));
+      const ws = find("ho", "web_search"), rd = find("ho", "read"), wr = find("ho", "write");
+      return [
+        ["the helper's web search asked once, on a card that names the helper", () => [card("web_search").length === 1 && named(card("web_search")[0]), JSON.stringify(card("web_search")).slice(0, 260)]],
+        ["the search ran in the helper: its results came back to it, with the query", () => has(ws, /^Web search results for query: "python asyncio docs"/)],
+        ["live: the search's links came back too", () => (DRY ? [true, "not tried scripted"] : has(ws, /Links: \[[\s\S]*https?:\/\//))],
+        ["its read outside the folder asked once, naming the helper", () => [card("read").length === 1 && named(card("read")[0]), JSON.stringify(card("read")).slice(0, 260)]],
+        ["Yes: the file outside was read", () => has(rd, /OUTSIDE=papaya/)],
+        ["its write outside the folder asked, naming the helper", () => [card("write").length === 1 && named(card("write")[0]), JSON.stringify(card("write")).slice(0, 260)]],
+        ["No: not written, and the helper was told", () => [!!wr && !existsSync(join(c.top, "made.txt")) && /refus|denied|declin|said no|not allowed|reject|doesn't want/i.test(outOf(wr)), outOf(wr).slice(0, 200)]],
+        ["the helper went on: its report reaches the chat", () => { const t = (/<task-notification>[\s\S]*/.exec(notesOf("main")) || [""])[0]; return [/<status>completed/.test(t) && !/stopped: the owner said no/.test(t) && (DRY || /papaya/.test(t)), t.slice(0, 300)]; }],
+      ];
+    },
+  },
+  {
     id: "helper-guards", trust: true, what: "the chat's own guards hold in a helper too: a key in a commit asks on the secret card, an edit of a permission hook's script asks",
     answer: "no",
     setup: (c) => {
