@@ -37,8 +37,7 @@ export function scenarios(H) {
         t.check("asked to remember: a memory and its index line are saved", files.length >= 2 && files.some((f) => /pnpm/.test(read(join(memDir(c), f)) || "")) && /\.md\)/.test(read(join(memDir(c), "MEMORY.md")) || ""), files.join(", ") + "; " + m.cards.length + " cards");
         const mine = t.project; t.project = mine + "b"; t.messages = [];
         const n = await say("Which package manager do I use here? One line, no tools needed.");
-        const said = JSON.stringify((n.state && n.state.result && n.state.result.messages) || []).slice(-600);
-        t.check("a new chat in the folder knows it", /pnpm/.test(said), said.slice(-200));
+        t.check("a new chat in the folder knows it", /pnpm/.test(n.said), n.said.slice(0, 200));
         await say("Start node web.mjs in the background, wait until it prints ready, then stop it. One line answer.");
         t.check("asked to start and stop a program: it was started and it has ended", pidFrom(c.p("web.pid")) > 0 && await gone(pidFrom(c.p("web.pid")), 5000), "process " + pidFrom(c.p("web.pid")));
       },
