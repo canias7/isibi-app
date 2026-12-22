@@ -270,9 +270,3 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-appwait-msg { text-align: center; color: #57534e; max-width: 320px; }
 .gf-appwait-msg b { display: block; color: #1f1e1c; font-size: 17px; margin-bottom: 6px; }
 .gf-appwait-msg p { margin: 0; font-size: 14px; line-height: 1.45; }
-
-/* THE KEYBOARD AND SCREEN READERS (2026-12-22, coder-keys.js): words only a screen reader hears, and the first Tab's button. */
-.gf-sr { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.gf-skip { position: fixed; z-index: 1000; top: 8px; left: 8px; padding: 9px 14px; border: 0; border-radius: 10px; background: #1f1e1c; color: #fff; font: 500 14px/1.2 Inter, system-ui, sans-serif; cursor: pointer; }
-.gf-skip:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-.gf-skip:focus-visible { outline: 2px solid #1f1e1c; outline-offset: 2px; }

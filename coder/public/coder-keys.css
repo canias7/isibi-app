@@ -1,0 +1,60 @@
+/* THE KEYBOARD, SCREEN READERS, HIGH CONTRAST AND LESS MOTION (2026-12-22; coder-keys.js, docs/features/keyboard-access.md).
+   One sheet for both looks, loaded last. Nothing here shows to someone who uses the mouse with the system's own settings. */
+
+/* Words only a screen reader hears; and the first Tab's button, seen only while it has the keyboard. */
+.gf-sr { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gf-skip { position: fixed; z-index: 1000; top: 8px; left: 8px; padding: 9px 14px; border: 0; border-radius: 10px; background: #1f1e1c; color: #fff; font: 500 14px/1.2 Inter, system-ui, sans-serif; cursor: pointer; }
+.gf-skip:not(:focus) { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* Where the keyboard is: one blue line around it, on every button, row and link (many had only a slightly darker ground). */
+:is(#gfApp, body) :is(button, a, summary, [role="button"], [role^="menuitem"], [role="option"], [role="tab"], [tabindex="0"], input[type="checkbox"], input[type="radio"], input[type="range"]):focus-visible { outline: 2px solid #2783f2 !important; outline-offset: 1px; }
+:is(#gfApp, body) .cx-switch input:focus-visible + span { outline: 2px solid #2783f2; outline-offset: 2px; }
+/* (In a list that scrolls or a box that cuts its edges off, the line is drawn inside.) */
+:is(#gfApp, body) :is([role="menu"] *, [role="listbox"] *, .gf-item, .cd-bgw *, .cd-sp-body *, .cx-click, .sk-row, .cd-sf-file, .cd-sf-sum, .cd-group-head, .cd-cmd-row, #cdLog):focus-visible { outline-offset: -2px; }
+
+/* HIGH CONTRAST (Windows' contrast themes): the system's colours replace the page's grounds, so what is on, chosen or has the
+   keyboard is told with a line or the system's own "chosen" colour. */
+@media (forced-colors: active) {
+  #gfApp :is(.cd-perm-opt, .cd-ask-go, .cd-ask-skip, .cd-secret-save, .cd-secret-no, .cd-card-yes, .cd-card-no, .cd-btn-2, .cpx-btn, .cd-send, .cd-sure-b, button[type="submit"]) { outline: 1px solid ButtonText; outline-offset: -1px; }
+  :is(#gfApp, body) :focus-visible:not([tabindex="-1"]) { outline: 2px solid Highlight !important; outline-offset: 1px; }
+  :is(#gfApp, body) :is(button, [role="button"]) { border-color: ButtonText; }
+  :is(#gfApp, body) input[type="checkbox"].cd-switch, #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"], :is(#gfApp, body) .cx-switch span { forced-color-adjust: none; background: Canvas !important; box-shadow: inset 0 0 0 1px CanvasText; }
+  :is(#gfApp, body) input[type="checkbox"].cd-switch::after, #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]::after, :is(#gfApp, body) .cx-switch span::after { background: CanvasText !important; box-shadow: none; }
+  :is(#gfApp, body) input[type="checkbox"].cd-switch:checked, #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked, :is(#gfApp, body) .cx-switch input:checked + span { background: Highlight !important; }
+  :is(#gfApp, body) input[type="checkbox"].cd-switch:checked::after, #gfApp .cd-set-gcard .cd-notify-sw input[type="checkbox"]:checked::after, :is(#gfApp, body) .cx-switch input:checked + span::after { background: HighlightText !important; }
+  #gfApp .cd-ask-row > input[type="checkbox"], :is(#gfApp, body) .cd-rcv-opt > input[type="checkbox"], #gfApp .cd-el-pick > input[type="checkbox"] { -webkit-appearance: auto; appearance: auto; }
+  :is(#gfApp, body) :is([aria-current="page"], [aria-current="true"], [aria-selected="true"], [aria-checked="true"], [aria-pressed="true"], .gf-item.on, .gf-tab.on, .cd-set-item.on, .cd-mem-item.on, .cd-bgw-kind.on, .cd-share-opt.on, .is-on):not(input) { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
+  :is(#gfApp, body) :is([aria-current="page"], [aria-current="true"], [aria-selected="true"], [aria-checked="true"], [aria-pressed="true"], .gf-item.on, .gf-tab.on, .cd-set-item.on, .cd-mem-item.on, .cd-bgw-kind.on, .cd-share-opt.on, .is-on) * { color: inherit !important; }
+  :is(#gfApp, body) :is([role="menu"], [role="listbox"], [role="dialog"], .cd-sure-box, .cd-tipbox) { border: 1px solid CanvasText; }
+  :is(#gfApp, body) :disabled { color: GrayText !important; }
+}
+
+/* LESS MOTION (the system's setting): nothing slides, spins or pulses; a thing that was on its way is simply there. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+}
+
+/* RIGHT TO LEFT (Arabic, Hebrew): each paragraph, line and cell goes the way its own words go, so a sentence with a file's name
+   in it reads in order. Words left to right look as they did. */
+#gfApp :is(.cd-bubble, .cd-bubble p, .cd-ai :is(p, li, h1, h2, h3, h4, h5, h6, td, th, blockquote), .cd-ask-qt, .cd-composewrap textarea, .cd-nl-form textarea), .gf-item-t { unicode-bidi: plaintext; }
+#gfApp .cd-ai :is(p, li, h1, h2, h3, h4, h5, h6, blockquote) { text-align: start; }
+
+/* A VERY SHORT WINDOW (400 percent, or a phone with its keyboard open on its side): the bar and the message box took all of it and
+   cut each other off. The chat keeps a part of its own and the whole scrolls. */
+@media (max-height: 380px) {
+  #gfApp .cd:has(> .cd-composewrap) { overflow-y: auto; }
+  #gfApp .cd:has(> .cd-composewrap) > .cd-log { flex: 1 0 150px; }
+  #gfApp .cd:has(> .cd-composewrap) > :not(.cd-log) { flex-shrink: 0; }
+}
+
+/* Whose words these are, for a screen reader alone (the empty words before the slash are what is drawn: nothing). */
+@supports (content: "" / "x") {
+  #gfApp .cd-user:not(.cd-queued) .cd-bubble::before { content: "" / "You said: "; }
+  #gfApp .cd-ai::before { content: "" / "Coder said: "; }
+}
+
+/* A FINGER needs more room than a line of small words: the small buttons take a press a little around them too (nothing drawn). */
+@media (pointer: coarse) {
+  #gfApp :is(.cd-bglink, #cdDirChip, #cdModelEff, #cdPlanSw, #cdCtxChip, .cd-pl-tog, .cd-card-no, .cd-card-yes, .cd-finding-top, #cdSetNameEd, #cdSetPhoto) { position: relative; }
+  #gfApp :is(.cd-bglink, #cdDirChip, #cdModelEff, #cdPlanSw, #cdCtxChip, .cd-pl-tog, .cd-card-no, .cd-card-yes, .cd-finding-top, #cdSetNameEd, #cdSetPhoto)::after { content: ""; position: absolute; inset: -6px -3px; }
+}

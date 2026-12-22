@@ -963,7 +963,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-pl .cd-perm-opt.cd-pl-btn.is-yes kbd { background: rgba(255,255,255,.16); border: 0; color: #fff; }
 .cd-pl .cd-perm-opt.cd-pl-btn.is-no { background: transparent; color: #6b6a66; font-weight: 500; padding-left: 8px; padding-right: 8px; }
 .cd-pl .cd-perm-opt.cd-pl-btn.is-no:hover:not(:disabled), .cd-pl .cd-perm-opt.cd-pl-btn.is-no:focus-visible { background: #f5f3ee; color: #1f1e1d; }
-.cd-pl .cd-perm-opt.cd-pl-btn kbd { border: 0; background: #ebe8e1; color: #706c65; padding: 1px 5px; min-width: 0; }
+.cd-pl .cd-perm-opt.cd-pl-btn kbd { border: 0; background: #ebe8e1; color: #67635c; padding: 1px 5px; min-width: 0; }
 .cd-pl .cd-perm-opt.cd-pl-btn.is-sent { box-shadow: 0 0 0 2px #1f1e1d; }
 .cd-pl .cd-perm-opt.cd-pl-btn:disabled:not(.is-sent) { opacity: .45; }
 .cd-pl .cd-ask-wait.cd-pl-wait { display: block; background: none; border-left: 0; padding: 0; margin: 8px 0 0; font-size: 12px; font-weight: 500; color: #706c65; }

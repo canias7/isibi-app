@@ -49,11 +49,11 @@
   const top = () => open.length ? open[open.length - 1].e : null;
 
   let key = false, last = null, from = null, pressAt = 0, pressed = '', letter = false, timer = 0, shuts = null;
-  D.addEventListener('pointerdown', (e) => { key = false; pressAt = Date.now(); pressed = ''; from = mark(e.target.closest ? e.target.closest('button, a, [role="button"], [tabindex]') : null); }, true);
+  D.addEventListener('pointerdown', (e) => { key = false; toBox = false; pressAt = Date.now(); pressed = ''; from = mark(e.target.closest ? e.target.closest('button, a, [role="button"], [tabindex]') : null); }, true);
   D.addEventListener('focusin', (e) => { last = mark(e.target); }, true);
   window.addEventListener('keydown', (e) => {
     if (/^(Shift|Control|Alt|Meta|AltGraph|CapsLock)$/.test(e.key)) return;
-    key = true; pressAt = Date.now(); pressed = e.key; from = mark(D.activeElement);
+    key = true; toBox = false; pressAt = Date.now(); pressed = e.key; from = mark(D.activeElement);
     letter = (e.key.length === 1 || e.key === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey;
     { const t = top(); shuts = t && seen(t) && !t.matches('.cd-page, #cdSidePane, #cdBrowser, #cdTerm') ? e : null; }
     if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) tab(e);
@@ -172,16 +172,19 @@
   /** An answer's words without its markup: code is named, not read out. */
   const plain = (t) => String(t || '').replace(/```[\s\S]*?(```|$)/g, ' (code) ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*\|?[-:| ]+\|[-:| ]*$/gm, ' ').replace(/[*_`#>|]+/g, ' ').replace(/\s+/g, ' ').trim();
   const CARDS = '.cd-perm.is-live, .cd-ask.is-live, .cd-secret-key[data-secret-pid], .cd-elicit[data-elicit-pid]';
+  let toBox = false; // (a chat was opened with the keyboard: its message box is next, once it is drawn)
   let C = { id: null, n: 0, on: false, said: '', cards: new Set() };
   /** From coder.js, after each redraw of the chat. */
   function chat(S, root) {
     const id = S.phase === 'chat' && S.project ? S.project.id : null, ev = S.events || [];
     const cards = id ? [...root.querySelectorAll(CARDS)].map((e) => [e.dataset.perm || e.dataset.ask || e.dataset.secretPid || e.dataset.elicitPid || '', e]) : [];
     const first = id !== C.id || ev.length < C.n;
+    if (first && id && key && (pressed === 'Enter' || pressed === ' ') && D.activeElement && D.activeElement.closest && D.activeElement.closest('.gf-item')) toBox = true;
+    if (toBox && id) { const e = D.getElementById('cdIn'); if (usable(e)) { toBox = false; put(e); } }
     if (first) C = { id, n: ev.length, on: !!S.running, said: '', cards: new Set() };
     for (const [k, e] of cards) {
       if (C.cards.has(k)) continue; C.cards.add(k);
-      const h = e.querySelector('h1, h2, h3, .cd-perm-head, .cd-pl-h, .cd-ask-q, .cd-secret-t, b') || e;
+      const h = e.querySelector('.cd-ask-qt') || e.querySelector('h1, h2, h3, .cd-perm-head, .cd-pl-h, .cd-secret-t, b') || e;
       say('Coder needs you: ' + (e.getAttribute('aria-label') || h.innerText || h.textContent || '').trim().slice(0, 300), true);
     }
     if (first) return;

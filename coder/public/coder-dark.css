@@ -83,8 +83,6 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .gf-chatctx-arrow { color: #a4a09a }
 .gf-appwait-msg { color: #bbb7b3 }
 .gf-appwait-msg b { color: #edeceb }
-.gf-skip { background: #e1e0de; color: #212121 }
-.gf-skip:focus-visible { outline: 2px solid #e3e2e0 }
 .cd { background: #2b2a27; color: #ebedef }
 .cd-tipbox { background: #252525; color: #e2e1df; border: 1px solid #4f4d48 }
 .cd-head { border-bottom: 1px solid #494642 }
@@ -539,7 +537,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #bbb7b3 }
 .cd-pl .cd-perm-opt.cd-pl-btn.is-yes kbd { background: rgba(37, 37, 37, 0.16); color: #212121 }
 .cd-pl .cd-perm-opt.cd-pl-btn.is-no { color: #a3a29e }
 .cd-pl .cd-perm-opt.cd-pl-btn.is-no:hover:not(:disabled), .cd-pl .cd-perm-opt.cd-pl-btn.is-no:focus-visible { background: #2f2e2c; color: #ecebeb }
-.cd-pl .cd-perm-opt.cd-pl-btn kbd { background: #373532; color: #a4a09a }
+.cd-pl .cd-perm-opt.cd-pl-btn kbd { background: #373532; color: #ada9a3 }
 .cd-pl .cd-perm-opt.cd-pl-btn.is-sent { box-shadow: 0 0 0 2px #e2e1e0 }
 .cd-pl .cd-ask-wait.cd-pl-wait { color: #a4a09a }
 .cd-pl.is-done .cd-pl-t { color: #a3a29e }
