@@ -110,10 +110,10 @@ test("R6 Agent(type) and Agent(param:value) parse (Task too), whitespace around 
   assert.equal(P.agentRuleDenied("Agent(model:opus)"), "Permission to use Agent with model:opus has been denied.");
 });
 
-test("R7 an Agent(model:opus) deny rule refuses that agent call in Claude Code's words; another call still starts", async () => {
+test("R7 an Agent(model:grok-4.7) deny rule refuses that agent call in Claude Code's words; another call still starts", async () => {
   let ran = 0;
-  const t = await job([say("", [call("agent", { subagent_type: "general-purpose", description: "a", prompt: "x", model: "opus", run_in_background: false }, "a1"), call("agent", { subagent_type: "general-purpose", description: "b", prompt: "y", run_in_background: false }, "a2")]), say("done")], { rules: { allow: [], ask: [], deny: ["Agent(model: opus)"] }, sub: () => { ran++; return handback(); } });
-  assert.match(t.told("a1"), /Permission to use Agent with model:opus has been denied\./);
+  const t = await job([say("", [call("agent", { subagent_type: "general-purpose", description: "a", prompt: "x", model: "grok-4.7", run_in_background: false }, "a1"), call("agent", { subagent_type: "general-purpose", description: "b", prompt: "y", run_in_background: false }, "a2")]), say("done")], { rules: { allow: [], ask: [], deny: ["Agent(model: grok-4.7)"] }, sub: () => { ran++; return handback(); } });
+  assert.match(t.told("a1"), /Permission to use Agent with model:grok-4\.7 has been denied\./);
   assert.match(t.told("a2"), /^ok/);
   assert.equal(ran, 1);
 });

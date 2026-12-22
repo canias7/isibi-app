@@ -92,6 +92,14 @@ const NOSEARCH = { ENABLE_TOOL_SEARCH: "false" };
 const LIST = "list_mcp_resources", READ = "read_mcp_resource", DIR = "read_mcp_resource_dir", REFRESH = "refresh_mcp_tools", WAIT = "wait_for_mcp_servers";
 const docs = [{ uri: "docs://a/one.md", name: "One", mimeType: "text/markdown", text: "# One\nline two" }, { uri: "docs://a/sub/two.md", name: "Two" }, { uri: "docs://a/sub/deep/three.md", name: "Three" }, { uri: "docs://pic", name: "Pic", mimeType: "image/png", blob: PNG }, { uri: "docs://report", name: "Report", mimeType: "application/octet-stream", blob: PDF }, { uri: "docs://long", name: "Long", text: ("a line of the long one\n").repeat(5000) }, { uri: "docs://oneline", name: "One line", big: 60_000 }, { uri: "docs://none", name: "Empty", contents: [] }, { uri: "docs://both", name: "Both", contents: [{ uri: "docs://both#1", text: "first" }, { uri: "docs://both#2", mimeType: "application/pdf", blob: PDF }] }, { uri: "ui://card", name: "Card", mimeType: "text/html;profile=mcp-app", text: "<p>card</p>" }];
 const SCEN = [
+  { id: "wrong-inputs", what: "read, folder and wait: the wrong inputs the other scenarios don't give, each refused by name", run: async (open, ok) => {
+    const c = await open({ servers: { Docs: { spec: { tools: ["echo"], resources: docs } } }, env: NOSEARCH }), u = "docs://a/one.md";
+    const wrong = [[READ, { server: "Docs", uri: u, urii: "x" }, "urii"], [READ, { server: 5, uri: u }, "server"], [DIR, { uri: u }, "server"], [DIR, { server: 5, uri: u }, "server"], [DIR, { server: "Docs", uri: 5 }, "uri"]];
+    const t = await c.turn(wrong.map(([n, a]) => [n, a]));
+    wrong.forEach(([n, a, k], i) => ok(n + " " + JSON.stringify(a) + ": refused, naming " + k, /InputValidationError/.test(t.out(i)) && t.out(i).includes("`" + k + "`"), t.out(i).slice(0, 200)));
+    const w = await c.turn([[WAIT, { servers: [5] }]]);
+    ok("wait: a server that is a number is refused, or it is no tool of this chat", /InputValidationError[\s\S]*servers|No such tool|no such tool/.test(w.out(0)), w.out(0).slice(0, 200));
+  } },
   { id: "resources", what: "list, read and folder: every parameter, every kind of resource", run: async (open, ok) => {
     const c = await open({ servers: { Docs: { spec: { tools: ["echo"], resources: docs, templates: [{ uriTemplate: "tpl://{id}", name: "By id" }] } }, plain: { spec: { tools: ["look"] } } }, env: NOSEARCH });
     const t = await c.turn([[LIST, {}], [LIST, { server: "Docs" }], [LIST, { server: "docs" }], [LIST, { server: "plain" }], [LIST, { server: "Nope" }], [LIST, { server: 5 }], [LIST, { servr: "Docs" }],
