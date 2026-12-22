@@ -382,6 +382,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       ["skill", { skill: "other:same" }, "the added folder's, under that folder's name", loadedText(/SAME-ADDED/)],
       ["skill", { skill: "above" }, "a skill above the repository's top never loads", /Unknown skill/],
       ["write", { file_path: "../../.coder/skills/top-new/SKILL.md", content: "---\ndescription: New at the top\n---\nTOP-NEW" }], ["skill", { skill: "top-new" }, "one written at the repository's top in the turn is found at once", loadedText(/TOP-NEW/)],
+      ["write", { file_path: "../../../other/.coder/skills/add-new/SKILL.md", content: "---\ndescription: New there\n---\nADD-NEW" }], ["skill", { skill: "add-new" }, "and one written in the added folder", loadedText(/ADD-NEW/)],
       ["skill", { skill: "in-sub" }, "the chat's own folder's skill", loadedText(/SUB-TEXT/)],
       ["skill", { skill: "at-top" }, "a skill at the repository's top, the chat in a subfolder", loadedText(/TOP-TEXT/)],
       ["skill", { skill: "added" }, "a skill of a folder added to the chat", loadedText(/ADDED-TEXT/)],

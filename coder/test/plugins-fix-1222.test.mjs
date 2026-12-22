@@ -74,6 +74,13 @@ test("PS8: the folders above, up to the one with .git; none of them outside a re
   assert.deepEqual(list.map((s) => [s.name, s.body]), [["verify", "A"], ["b/cli:verify", "B"]], "the first added keeps the name; a command of a taken name is left out");
 }));
 
+test("PS8 on Windows: a folder added by its Windows path is taken, never a whole drive nor a path with ..", async () => {
+  const { extraDirsOf } = await import("../container/server.mjs");
+  const seen = async (l) => l.map((x) => (x.includes("gone") ? "" : x));
+  const got = await extraDirsOf(["D:\\work\\cli", "D:/work/two", "C:\\", "D:\\a\\..\\b", "D:\\gone", "rel\\x"], "C:\\Users\\ana", { seen });
+  assert.deepEqual([[...got], got.missing], [["D:\\work\\cli", "D:/work/two"], ["D:\\gone"]]);
+});
+
 test("PS10: $N is one digit, and stays after one or two capitals", () => {
   const t = (body, args) => K.skillLoaded({ body, dir: "" }, args).split("\n\n").slice(1).join("\n\n");
   const many = Array.from({ length: 22 }, (_, k) => "w" + k).join(" ");

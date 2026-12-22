@@ -120,7 +120,7 @@ export function withOwnerSkills(repo, owner) {
   const out = Array.isArray(repo) ? repo.slice() : [];
   const seen = new Set(out.flatMap((s) => [skillNameKey(s.name), ...(Array.isArray(s.aliases) ? s.aliases.map(skillNameKey) : [])]));
   for (const s of Array.isArray(owner) ? owner.slice(0, SKILLS_MAX) : []) {
-    if (!s || typeof s.name !== "string" || typeof s.body !== "string" || s.name.length > 200 || !s.name.split(":").every(nameOk)) continue;
+    if (!s || typeof s.name !== "string" || typeof s.body !== "string" || s.name.length > 200 || !(s.plugin ? s.name.split(":").every(nameOk) : /^[a-z0-9][\w:-]{0,128}$/i.test(s.name))) continue;
     // (A SAVED SKILL is Coder's claude.ai synced skill: Claude Code's "You can invoke a synced skill by its short name, /<name>,
     // or by its full name, /anthropic-skills:<name>. When another command uses the short name, /<name> runs the other
     // command, and the synced skill runs only as /anthropic-skills:<name>". 2026-11-29.)
