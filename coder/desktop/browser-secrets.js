@@ -63,7 +63,7 @@ module.exports = function makeSecrets({ cardFields }) {
   const unwatchJs = (key) => `typeof window[${JSON.stringify(key)}] === 'function' ? window[${JSON.stringify(key)}]() : { gone: true }`;
   // THE BOX THE KEYS GO TO: the focused element, through shadow roots and same-site frames.
   const focusJs = (own) => `(() => { ${own ? STATE : isSecret + DEEP} let el = document.activeElement; for (let i = 0; el && i < 20; i++) { if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; } if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') { let d = null; try { d = el.contentDocument; } catch { d = null; } if (d && d.activeElement) { el = d.activeElement; continue; } } break; }
-    if (!el) return { password: false }; const pw = (() => { try { return el.matches(${JSON.stringify(PASSWORD_BOX)}); } catch { return false; } })(); return { password: pw || (${own ? "S.seen.has(el) && !(() => { try { return el.matches(" + JSON.stringify(cardFields) + "); } catch { return false; } })()" : "false"}) }; })()`;
+    if (!el) return { password: false }; const pw = (() => { try { return el.matches(${JSON.stringify(PASSWORD_BOX)}); } catch { return false; } })(); return { away: el.tagName === 'IFRAME' || el.tagName === 'FRAME', password: pw || (${own ? "S.seen.has(el) && !(() => { try { return el.matches(" + JSON.stringify(cardFields) + "); } catch { return false; } })()" : "false"}) }; })()`;
 
   const own = (wc, code) => (typeof wc.executeJavaScriptInIsolatedWorld === "function" ? wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code }]) : wc.executeJavaScript(code));
   const soon = (p, ms, none = null) => new Promise((ok) => { const t = setTimeout(() => ok(none), ms); Promise.resolve(p).then((v) => { clearTimeout(t); ok(v); }, () => { clearTimeout(t); ok(none); }); });
@@ -90,10 +90,10 @@ module.exports = function makeSecrets({ cardFields }) {
 
   /** Whether the keys would go into a password box now. */
   async function passwordFocused(t) {
-    const wc = t.wc;
-    let f = null; try { f = wc.focusedFrame || null; } catch { f = null; }
-    let main = null; try { main = wc.mainFrame; } catch { main = null; }
-    const r = f && main && f !== main && f.origin !== main.origin ? await soon(f.executeJavaScript(focusJs(false)), 1000, { password: true }) : await own(wc, focusJs(true)).catch(() => null);
+    const r = await own(t.wc, focusJs(true)).catch(() => null);
+    // (The focus is in a frame of another site: which one can't be told from here, so each is asked, and one that doesn't answer
+    // counts as a password box.)
+    if (r && r.away) return (await Promise.all(farFrames(t.wc).map((f) => soon(f.executeJavaScript(focusJs(false)), 1000, { password: true })))).some((x) => !!(x && x.password === true));
     return !!(r && r.password === true);
   }
 
