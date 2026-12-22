@@ -1,7 +1,7 @@
 # Schedule, Memory, private chats, keeping chats
 
 Checked on 2026-12-22 against stand-ins only: no paid model call, no real account. "Before" means a test showed it wrong on the old
-code. New tests: `coder/desktop/test/schedule-1222.test.mjs` (SF, SC, SR, SO, SD, SH), `coder/test/schedule-page-1222.test.mjs` (SP),
+code. New tests: `coder/desktop/test/schedule-1222.test.mjs` (SF, SC, SR, SO, SD, SH), `coder/test/schedule-page-1222.test.mjs` (SP), `schedule-once-1222` (OF),
 `memory-limits-1222` (ML), `keep-chats-1222` (KE), `private-chat-1219` (PC9), `screens-fit-1222` (FIT), and the parts `schedule`,
 `crash` and `units` of the real app's test (`coder/desktop/test/gap-app-live.mjs`, button suite `gapapp-dry`: APP).
 
@@ -24,6 +24,11 @@ Already proven elsewhere: the task tools, repeats, daylight saving, catching up 
 | Its environment gone, or the model did not answer | A failed run with the real reason | Fixed. Before: "could not start", or shown as done | SP1 to SP3, SR4 |
 | The app closed, crashed or the page loaded again in a run | The run is failed and says so; the task is free | Fixed. Before: blocked up to six hours, or shown as done | SR5 to SR7, SP6 to SP8, APP |
 | Editing a one-time task | Its date and time are in the form; other settings change without a new time | Fixed. Before: the form turned it into a repeating one | SO1, SP11 |
+| Once in the form (added 2026-12-22) | First in the list for a new task and a repeating one; starts at the next full hour; runs once, then Completed | Works. Before: only by asking in a chat | OF1, OF5 |
+| Once at a time already past, or none | Refused in plain words, also when it passed while the form was open; nothing made | Works | OF2 |
+| A repeating task to Once and back | Its time and day stay in the form; back after it ran, it is on again | Works | OF3 |
+| Once in an hour the clocks skip or repeat, another time zone, a clock set back | The same moment as one made in a chat; never run twice | Works | OF4 |
+| Choosing in the form's lists by keyboard | The list keeps the keyboard | Fixed. Before: each choice dropped it | OF5 |
 | A one-time task past its time turned on | Says its time has passed | Fixed. Before: it ran that moment | SO2, SP12 |
 | 29 February | Found years ahead, its year shown | Fixed. Before: no next run | SD29, SP10 |
 | A date that never comes (30 February) | Refused | Fixed | SD29 |

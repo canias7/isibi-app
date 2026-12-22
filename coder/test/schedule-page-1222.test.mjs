@@ -102,9 +102,7 @@ live("SP11 a one-time task's form is Once with its date and time; unchanged it g
   await p.click("[data-lsc-fgo]"); await p.waitForFunction(() => window.__s.filter((x) => x[0] === "edit").length === 2);
   e = (await said(p, "edit"))[1];
   assert.equal(e.schedule.at, await p.evaluate(() => new Date(2031, 2, 9, 14, 30).getTime()));
-  // (A task on a repeat is not offered Once: a new one-time task is made by asking for it in a chat, as before.)
-  await p.click('[data-lsc-pick="leap"]'); await p.click("[data-lsc-edit]");
-  assert.equal(await p.locator('#cdLscKind option[value="once"]').count(), 0);
+  // (A task on a repeat is offered Once too since the form has it: schedule-once-1222.test.mjs.)
 });
 live("SP12 Active refused by the app says why", {}, async (p) => {
   await open(p, "one-time"); await p.click("[data-lsc-on]");

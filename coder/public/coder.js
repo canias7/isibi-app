@@ -1595,6 +1595,8 @@
   };
   /** A time as a date-and-time box takes it, in this computer's time. */
   const lscLocal = (ms) => { const d = new Date(Number(ms)); return Number.isFinite(d.getTime()) ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''; };
+  // (ONCE in the form, 2026-12-22: first in the list of how often, for a new task and a repeating one too; it starts at the next full hour.)
+  const lscNextHour = () => new Date().setMinutes(0, 0, 0) + 3600000;
   const LSC_HIST = 30;
   // (Include completed, remembered on this computer; whether a folder is a Git repository, asked of the app. 2026-12-15.)
   const LSC_DONE_KEY = 'coder.lscIncludeCompleted';
@@ -1682,8 +1684,8 @@
       // checkbox is available when the task's folder is a Git repository.")
       // (And in the NEW task's form too, the owner 2026-12-15, as the reference app's create form has it: off to start.)
       ('<label class="cd-sc-frow cd-lsc-wt"><span class="cd-sc-flab">Worktree</span><input type="checkbox" class="cd-switch" role="switch" id="cdLscWt"' + (f.worktree && f.git ? ' checked' : '') + (f.git ? '' : ' disabled') + '><span class="cd-sc-hint" id="cdLscWtHint">' + esc(f.git ? 'Each run works in its own isolated Git worktree, not in the folder as it is (with its uncommitted changes).' : 'Available when the task’s folder is a Git repository.') + '</span></label>') +
-      '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', f.once ? [['once', 'Once'], ...LSC_KINDS] : LSC_KINDS, s.kind) +
-        (s.kind === 'once' ? '<input class="cd-sc-pick" type="datetime-local" id="cdLscAt" aria-label="Date and time" value="' + esc(s.atText !== undefined ? s.atText : lscLocal(s.at)) + '">' : '') +
+      '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', [['once', 'Once'], ...LSC_KINDS], s.kind) +
+        (s.kind === 'once' ? '<input class="cd-sc-pick" type="datetime-local" max="9999-12-31T23:59" id="cdLscAt" aria-label="Date and time" value="' + esc(s.atText !== undefined ? s.atText : lscLocal(s.at)) + '">' : '') +
         (s.kind === 'daily' || s.kind === 'weekdays' || s.kind === 'weekly' ? '<input class="cd-sc-pick" type="time" id="cdLscTime" aria-label="Time" value="' + esc(s.time || '09:00') + '">' : '') +
         (s.kind === 'weekly' ? sel1('id="cdLscDay" aria-label="Day"', LSC_DAYS.map((d, i) => [i, d]), s.day === undefined ? 1 : s.day) : '') +
         (s.kind === 'custom' ? '<input class="cd-sc-pick cd-sc-cron" id="cdLscCron" value="' + esc(s.cron || '') + '" placeholder="0 9 * * *" aria-label="Cron expression">' : '') +
@@ -1721,14 +1723,17 @@
         '<div class="cd-sc-split"><div class="cd-sc-left">' + sortBar() + (shown().length ? shown().map(card).join('') : '<p class="cd-list-none">' + (tasks.length ? 'No active tasks. One-time tasks that already ran show with Include completed.' : 'No local tasks yet.') + '</p>') + ctHTML() + '</div>' + (t ? detail(t) : '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No tasks yet. Press “+ New task” to start one.') + '</p></div>') + '</div>' +
         (form ? formHtml() : '');
       if (html === painted && body.firstChild) return;
+      // (The box the keyboard is on keeps it: choosing in a list draws the form again, and the next key went nowhere. 2026-12-22.)
+      const at = document.activeElement, atId = form && at && at.id && body.contains(at) ? at.id : '';
       painted = html; body.innerHTML = html;
+      if (atId) { const el = document.getElementById(atId); if (el && body.contains(el)) el.focus({ preventScroll: true }); }
       const on = (q, ev, f) => body.querySelectorAll(q).forEach((el) => el.addEventListener(ev, f));
       on('[data-lsc-pick]', 'click', (e) => { sel = e.currentTarget.getAttribute('data-lsc-pick'); paint(); });
       on('[data-lsc-chat]', 'click', (e) => { e.preventDefault(); PAGE.close(); openProject(e.currentTarget.getAttribute('data-lsc-chat')); });
       on('[data-lsc-run]', 'click', async () => { const r = await DESKTOP_SCHED.runNow(sel).catch((er) => ({ error: ipcWhy(er) })); err = r && (r.error || r.skipped) ? (r.error || 'Skipped: ' + r.skipped) : ''; await load(); });
       on('[data-lsc-on]', 'click', async () => { const x = chosen(); if (!x) return; const r = await DESKTOP_SCHED.setEnabled({ name: x.name, on: !x.enabled }).catch((er) => ({ error: ipcWhy(er) })); err = r && r.error ? r.error : ''; await load(); });
       on('[data-lsc-more]', 'click', () => { histN = (histOf === sel ? histN : LSC_HIST) + 50; histOf = sel; paint(); });
-      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, once: x.schedule && x.schedule.kind === 'once', worktree: x.worktree === true, git: x.git === true, onAsk: lscOnAskOf(x), err: '', busy: false }; paint(); });
+      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, wasAt: x.schedule && x.schedule.kind === 'once' ? x.schedule.at : null, wasDone: x.completed === true, worktree: x.worktree === true, git: x.git === true, onAsk: lscOnAskOf(x), err: '', busy: false }; paint(); });
       // (Another folder: whether it is a Git repository, for the Worktree switch.)
       on('#cdLscFolder', 'change', async () => { keepForm(); if (!form) return; form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; paint(); });
       on('[data-lsc-revoke]', 'click', async (e) => {
@@ -1766,13 +1771,18 @@
         sel = ''; await load();
       });
       on('[data-lsc-fx]', 'click', () => { form = null; paint(); });
-      on('#cdLscKind', 'change', (e) => { keepForm(); form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '', repo: form.schedule.repo || localGhRepo(S.project) || '', events: form.schedule.events || [SC_EVENTS[0][0]], at: form.schedule.at, ...(form.schedule.atText !== undefined ? { atText: form.schedule.atText } : {}) }; paint(); });
+      on('#cdLscKind', 'change', (e) => { keepForm(); if (e.currentTarget.value === 'once' && !(form.schedule.at > Date.now())) { form.schedule.at = lscNextHour(); delete form.schedule.atText; } form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '', repo: form.schedule.repo || localGhRepo(S.project) || '', events: form.schedule.events || [SC_EVENTS[0][0]], at: form.schedule.at, ...(form.schedule.atText !== undefined ? { atText: form.schedule.atText } : {}) }; paint(); });
       on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; if (f) { form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; } } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
       on('[data-lsc-fgo]', 'click', async () => {
         keepForm();
         if (!form.old && !String(form.name).trim()) { form.err = 'Give the task a name.'; return paint(); }
         if (!String(form.prompt).trim()) { form.err = 'Write the instructions.'; return paint(); }
         if (!form.folder) { form.err = 'Choose a folder.'; return paint(); }
+        // (A one-time task's time as it was may be over: its other settings can still change.)
+        if (form.schedule.kind === 'once' && form.schedule.at !== form.wasAt && !(form.schedule.at > Date.now())) {
+          form.err = form.schedule.at ? 'That time has already passed. Choose a later one.' : 'Choose a date and a time.'; paint();
+          const w = body.querySelector('#cdLscAt'); if (w) w.focus(); return;
+        }
         form.busy = true; form.err = ''; paint();
         // (THE DESCRIPTION IS OPTIONAL, 2026-12-04, the re-test: an empty one gave "Write a description." though nothing said
         // it was needed. The reference app's own dialog has no Description box: it fills it in "from your instructions",
@@ -1781,6 +1791,8 @@
         const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule, worktree: !!(form.worktree && form.git), onAsk: lscOnAskOf(form) };
         const r = await (form.old ? DESKTOP_SCHED.edit({ name: form.old, ...o }) : DESKTOP_SCHED.create(o)).catch((er) => ({ error: ipcWhy(er) }));
         if (!r || r.error) { form.busy = false; form.err = (r && r.error) || 'It could not be saved.'; return paint(); }
+        // (A one-time task that ran is off; given a repeat, it is on again.)
+        if (form.wasDone && form.schedule.kind !== 'once' && !r.task.enabled) await DESKTOP_SCHED.setEnabled({ name: r.task.name, on: true }).catch(() => {});
         devSet(SCHED_EFFORT_KEY + r.task.name, EFFORT_NAME[form.effort] ? form.effort : '');
         sel = r.task.name; form = null; await load();
       });

@@ -2477,7 +2477,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lsc-wt .cd-sc-hint { flex-basis: 100%; margin-top: 0; }
 /* "When it needs my OK" (2026-12-19): the row like Worktree's; a run that skipped steps lists them under its line. */
 #gfApp .cd-lsc-onask { justify-content: flex-start; }
-@media (max-width: 520px) { #gfApp .cd-sc-ifoot { flex-wrap: wrap; justify-content: flex-start; } #gfApp .cd-sc-ifoot .cd-sc-idot { display: none; } #gfApp .cd-sc-frow { flex-wrap: wrap; } #gfApp .cd-sc-frow .cd-sc-pick { min-width: 0; max-width: 100%; } }
+@media (max-width: 520px) { #gfApp .cd-lsc-sched { justify-content: flex-start; } #gfApp .cd-sc-ifoot { flex-wrap: wrap; justify-content: flex-start; } #gfApp .cd-sc-ifoot .cd-sc-idot { display: none; } #gfApp .cd-sc-frow { flex-wrap: wrap; } #gfApp .cd-sc-frow .cd-sc-pick { min-width: 0; max-width: 100%; } }
 @media (max-width: 1300px) { #gfApp .cd-sc-dh { flex-wrap: wrap; } #gfApp .cd-sc-dh > :first-child { flex: 1 0 100%; } } /* (its name on a line of its own) */
 @media (max-width: 520px) { #gfApp .cd-sc-dh .cd-sc-runnow { margin-right: 40px; } } /* (Active and its switch stay together) */
 /* (Why a run did not happen, whole: it was cut after a word or two.) */

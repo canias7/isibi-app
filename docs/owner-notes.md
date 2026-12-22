@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: Once in the New task form
+
+- Schedule's New task form has "Once", first in the list of how often, with a date and a time. It starts at the next full hour. Before, a one-time task could only be made by asking in a chat.
+- A time already past is refused in plain words. After it ran it is Completed, like the ones made in a chat.
+- A repeating task can be changed to Once and back.
+- Fixed: choosing in the form's lists with the keyboard no longer loses your place.
+- Pictures: `docs/screens/schedule-once-1222-before.png`, `-after.png`, `-dark.png` and `-phone.png`. No paid call.
+
 ## 2026-12-22: pictures in the Files pane
 
 - Click a picture in Files and you see it: PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG. It said "Can't show this file" before.
