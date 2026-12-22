@@ -94,7 +94,7 @@ export function envCaller(via, fetchFn = fetch) {
     if (body && body.action === "git_token") return j.none === true ? { none: true } : typeof j.token === "string" && j.token ? { token: j.token } : { error: "error: Coder's server did not answer" };
     // (pull_request's answer, mid-turn: the pull request's number and link. Before 2026-11-16's fix it was dropped here, and
     // Coder was told the server "did not answer", so no pull request opened, then or at the turn's end.)
-    if (body && body.action === "pull_request" && Number.isInteger(j.number) && j.number > 0) return { number: j.number, url: String(j.url || ""), repo: String(j.repo || ""), ...prBranches(j), draft: j.draft === true, existed: j.existed === true };
+    if (body && body.action === "pull_request" && Number.isInteger(j.number) && j.number > 0) return { number: j.number, url: String(j.url || ""), repo: String(j.repo || ""), ...prBranches(j), draft: j.draft === true, existed: j.existed === true, ...(j.noDraft === true ? { noDraft: true } : {}) };
     // (`ok`: the server did it. pr_update and pr_comments show ✓ by it: dropped here before 2026-11-17, so ✕ showed on success.)
     return typeof j.text === "string" ? { text: j.text, ...(j.ok === true ? { ok: true } : {}) } : { error: "error: Coder's server did not answer" };
   };

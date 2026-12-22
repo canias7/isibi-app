@@ -75,12 +75,12 @@ test("GP2 auto-fix's 2-minute timer: the page looks by itself, and sends the fix
   const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
   const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
   // (The desktop app's bridge stood in for: it only writes down the turns it is asked to run.)
-  const bridge = `(() => { window.__turns = []; let ev = [];
+  const bridge = `(() => { window.__turns = []; window.__auto = []; let ev = [];
     window.gofartherDesktop = { local: {
       info: async () => ({ computer: 'vm', computerId: '${CID}', platform: 'linux', signedIn: true }), recent: async () => [{ path: '${FOLDER}', label: '${FOLDER}', name: 'app', trusted: true }],
       choose: async () => null, trust: async () => true, forget: async () => true, inspect: async () => ({ problem: '' }), signin: async () => ({ ok: true, computerId: '${CID}' }), start: async () => ({ ok: true }), stop: async () => ({ ok: true }),
       call: async (q) => { const p = q.path.split('?')[0];
-        if (p === '/turn') { window.__turns.push(q.body.text); ev = [{ type: 'user', text: q.body.text, at: Date.now() }, { type: 'done', text: 'Fixed.', at: Date.now() }]; return { status: 200, body: { ok: true } }; }
+        if (p === '/turn') { window.__turns.push(q.body.text); window.__auto.push(q.body.auto === true); ev = [{ type: 'user', text: q.body.text, at: Date.now() }, { type: 'done', text: 'Fixed.', at: Date.now() }]; return { status: 200, body: { ok: true } }; }
         if (p === '/state') { const since = Number((/since=([0-9]+)/.exec(q.path) || [])[1]) || 0; return { status: 200, body: { running: false, events: ev.slice(since), next: ev.length } }; }
         if (p === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
         return { status: 200, body: { ok: true } }; } } }; })();`;
@@ -120,6 +120,7 @@ test("GP2 auto-fix's 2-minute timer: the page looks by itself, and sends the fix
     await page.waitForFunction(() => window.__turns.length > 0, null, { timeout: 15000, polling: 200 }).catch(() => {});
     assert.equal(polls, 1, "one look, by the timer alone");
     assert.deepEqual(await page.evaluate(() => window.__turns), [FIX], "the fix was sent into the chat as a turn");
+    assert.deepEqual(await page.evaluate(() => window.__auto), [true], "told as a turn nobody typed: a pull request in it opens as a draft");
     await page.clock.runFor(120_000);
     await new Promise((r) => setTimeout(r, 500));
     assert.equal(polls, 2, "it looks again two minutes later");

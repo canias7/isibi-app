@@ -4,8 +4,11 @@
 repository on the same disk in GitHub's place, and a scripted model. On Linux and on real Windows (GitHub's machine). Not run on a Mac.
 
 Tests: `SF` = `coder/desktop/test/start-folders-1222.test.mjs`, `SG` = `coder/test/start-github-1222.test.mjs`, `RW` and `SP` =
-`coder/test/rewind-split-1222.test.mjs`, `AS` = `coder/test/auto-summary-1222.test.mjs`. "Earlier" = a test that was already there.
-On Windows: the Windows button, suite `github-dry`, scenarios `app-folders,app-start,app-rewind,app-summary`.
+`coder/test/rewind-split-1222.test.mjs`, `AS` = `coder/test/auto-summary-1222.test.mjs`, `TF` and
+`DP` = `coder/test/gh-decided-1222.test.mjs`; `pr-…` = scenarios of the github-dry suite. "Earlier" = a test that was already there.
+On Windows: the Windows button, suite `github-dry`, scenarios `app-folders,app-start,app-rewind,app-summary`: 50 of 50 (run 51170613814);
+with `app-decided` and the whole suite, 596 of 596 (run 51196241428).
+For a Mac: the same files with `node --test`; not run there yet.
 
 ## Starting a chat
 
@@ -48,6 +51,12 @@ On Windows: the Windows button, suite `github-dry`, scenarios `app-folders,app-s
 | Submodules | Their folders are there, empty, until `git submodule update --init` | Works, as a git worktree does | SF11 |
 | Big files (Git LFS) in a private repository | Fetched with the app's GitHub sign-in | **Fixed**: the copy was made without it. Not run against a real LFS server | read, no test |
 | The pull request mark, when a branch has an old closed one and an open one | The open one | **Fixed**: a comment on the old one made it win | SG9 |
+| Auto-fix: whose review comments count | Yours and teammates' who can push; nobody else's, and their words are never read | **Changed**: only yours counted | TF1 to TF3, TF5, TF7 |
+| Auto-fix: a teammate's comment | Marked as theirs, about this pull request's code only; the answer names them | **New** | TF2 |
+| Auto-fix: a talkative thread | 6 fixes an hour on a pull request, 20 in all, 3 in a row; the rest waits | **New**: only the 3 in a row | TF4 |
+| A pull request asked for in the chat, or as a draft | A normal one; a draft, and the card says so | **Changed**: always a draft | pr-who, pr-open |
+| A pull request while you are away (schedule, auto-fix, background) | A draft, until you write in that turn | Works | pr-who, GP2 |
+| A plan with no drafts | A normal one, and it says so | **Fixed**: none could be opened | DP1, pr-open-fail |
 | Code review and Auto-fix per repository | A switch each; one that can't be saved goes back | **Fixed**: they were On/Off lists | gh-ui-1211 GU8 |
 
 ## Rewind and /undo
@@ -85,4 +94,4 @@ On Windows: the Windows button, suite `github-dry`, scenarios `app-folders,app-s
 | Three in a row | Each holds the one before | Works | AS3 |
 | Off, blocked by a hook, or filling up again at once | Says so and stops | Works | earlier (autocompact) |
 
-Pictures: `docs/screens/chats-1222-*`.
+Pictures: `docs/screens/chats-1222-*`, `docs/screens/github-decided-1222-*`.

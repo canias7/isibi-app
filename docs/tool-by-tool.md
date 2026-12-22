@@ -2957,7 +2957,8 @@ Most serious first in each group. **All fixed on 2026-12-22 but PS23, which is t
 - **Tests:** `coder/test/connector-fit-1222.test.mjs` (a table of 127 searches and messages, 66 of which show nothing), the scenarios
   `search-connectors-card` and `suggest-modes`, and nine more checks of the page in Chromium. Not tested with real Grok.
 - **Pictures:** `docs/screens/connectors-fit-1222-before.png`, `connectors-fit-1222-after.png`.
-- RUNS_LINE
+- **Free runs (plugins-dry):** 457 of 459 on Linux and on a real Windows machine (run 51175232887); the two that fail are PS23. Not run on a Mac yet:
+  `plugins-dry`, scenarios `search-connectors-card` and `suggest-modes`.
 
 ### Runs
 - **Scripted, free:** 389 checks each on Linux, a real Mac (run 50940018639: 306 pass, as on Linux) and a real Windows machine (run
@@ -3340,7 +3341,7 @@ Tested on 2026-12-22 at full limits and parameters. **That pass only tested**; w
 "Owner's calls".
 
 **Fixed on 2026-12-22:** GH1 to GH16, GH20 to GH23 and GH25, each marked "Fixed" under Findings with what it does now. The tables below
-are how the tools were when tested. Checked with the free suite github-dry on a real Mac (run 50955193300) and Windows (run 50955196571): 496 of 496 on each; the
+(also for O1, O2 and O6, built later that day) are how the tools were when tested. Checked with the free suite github-dry on a real Mac (run 50955193300) and Windows (run 50955196571): 496 of 496 on each; the
 parts and the cards on the page: `coder/test/github-fixes-1222.test.mjs`.
 
 ### Which tools are Coder's own, and who gets them
@@ -3613,18 +3614,31 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
   **Fixed:** it has pull.
 - **GH23** The Connectors page lists "Reply to a review comment", which no local chat has, and says auto-fix hears "someone" leaving a
   review comment, though it hears only the owner.
-  **Fixed:** the wording says "or you leave a review comment". The row stays: O6.
+  **Fixed:** the wording said "or you leave a review comment", and names teammates who can push since O1. The row is off the page: O6.
 
 ### Owner's calls
 
-- **O1 Whose comments auto-fix answers.** Coder: only the owner's own review comments, so others can't spend the owner's Grok. Claude
+**Decided and built on 2026-12-22: O1, O2 and O6.** What Coder does now is after each "Now". The github-dry suite with them: Windows run
+51196241428, 596 of 596; Linux, all of it; not run on a Mac since (scenarios pr-who, pr-open, pr-open-fail, autofix-watch, app-decided).
+
+- **O1 Whose comments auto-fix answers.** Before, Coder: only the owner's own review comments, so others can't spend the owner's Grok. Claude
   Code's desktop app: comments from people **other than** you who can push to the repository. Comments on the
   conversation (not on a line) start nothing in Coder.
+  **Now:** the owner's, and those of anyone who can push: Coder asks GitHub (`collaborators/<login>/permission`, write or higher) when it
+  first sees a comment. Anyone else's, a bot's or app's, an approval's, and one whose writer GitHub doesn't tell about start nothing,
+  are noted as seen and never reach the model (in a turn auto-fix started, pr_read leaves them out too). A teammate's comment is
+  marked as their words, about this pull request's code only; it can't close its own marks; the safety checker never reads it as the
+  owner's; the chat's mode decides the rest; the answer names whose comment it was. At most 6 fixes an hour on a pull request, 20 an
+  hour in all, 3 in a row; what waits is taken up later. Comments from before the change are left alone. Tests: `gh-decided-1222.test.mjs` TF1 to TF7.
 - **O2 Pull requests are always drafts,** so a repository whose plan has no drafts can't have one opened by Coder at all.
-- **O3 A fork as the workspace:** the pull request opens inside the fork; the original repository is never offered.
+  **Now:** normal when asked for in the chat, a draft when one is asked for (the card says so). A draft in a turn that started by
+  itself (a schedule, a loop, auto-fix, `@coder`, a page's comment, background news), whatever `draft` says, until the person writes in
+  that turn. No drafts on the plan: a normal one, and it is said. The runner's `/git/pr` makes both kinds; the page has shown no Create
+  PR button for local chats since 2026-12-11. Tests: DP1, DP2, GP2, and the github-dry scenarios pr-who, pr-open, pr-open-fail.
+- **O3 A fork as the workspace:** the pull request opens inside the fork; the original repository is never offered. **Decided:** stays.
 - **O4 Auto with "Create or update pull request" on Always allow:** comments go out in the owner's name with no card and no safety check.
-- **O5 A leftover `worktree-<name>` branch:** Claude Code overwrites it; Coder refuses, which is safer.
-- **O6 reply_review:** keep it for the paused cloud, or take its row off the page.
+- **O5 A leftover `worktree-<name>` branch:** Claude Code overwrites it; Coder refuses, which is safer. **Decided:** stays.
+- **O6 reply_review:** keep it for the paused cloud, or take its row off the page. **Now:** its row is off the page; its code and a saved choice stay (TC8).
 
 ### Not tested, and what it would take
 
@@ -3673,7 +3687,7 @@ xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no
   **On a Mac it was real** (GH29; desktop build run 51045753242: that test doesn't run in the github-dry suite): git there keeps the letters a folder was
   opened with, so an inner worktree made through another spelling was not counted, and removing the copy could take its work along. **Fixed:** the folders
   are compared, not their paths (`innerName` in `desktop/folders.js`; L6 on a Mac, L6b everywhere).
-- **Not changed:** the leftover `worktree-<name>` branch (O5, on hold).
+- **Not changed:** the leftover `worktree-<name>` branch (O5, decided: refused, as it is).
 
 ### The gap pass, 2026-12-22
 

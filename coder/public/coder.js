@@ -1873,7 +1873,7 @@
         // (The task's model and effort for this run only; the person's own pick under the box is not touched.)
         const model = run.model && MODELS.some((m) => m.id === run.model) ? run.model : '';
         const effort = lscEffortOf(run);
-        const o = { text: run.prompt, command: true, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}), ...(lscOnAskOf(run) === 'skip' ? { skipAsks: true } : {}) };
+        const o = { text: run.prompt, command: true, nobody: true, ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(run.worktree === true ? { worktree: true } : {}), ...(lscOnAskOf(run) === 'skip' ? { skipAsks: true } : {}) };
         // (Why it could not start, when that is known: `o.why`, ltBgTurn. 2026-12-22.)
         if (!(await ltBgTurn(chat, o))) throw new Error(o.why || 'The run could not be started on this computer.');
         drawSide();
@@ -13574,7 +13574,7 @@
     const got = localQueueTake(id);
     if (!got.text) return;
     const it = got.items[0];
-    if (!it.cmd) return localSend(got.text, { auto: true, typed: true });
+    if (!it.cmd) return localSend(got.text, { auto: true, typed: true, nobody: got.items.every((q) => q.nobody === true) });
     // (One that starts no turn, /clear: what waits behind it goes next.)
     return Promise.resolve(localSlash(it.text, { queued: true })).then(() => { if (/^\/(clear|reset|new)(?:\s|$)/i.test(it.text)) return localQueueGo(id); });
   }
@@ -13608,7 +13608,7 @@
     if (ltOn(id)) { if (S.running) return; return localQueueSend(id); }
     const got = localQueueTake(id);
     if (!got.text) return;
-    const ok = await (got.items[0].cmd ? localCmdBg(id, got.items[0].text) : ltBgTurn(id, { text: got.text, typed: true, ...(btwShownOf(got.text) ? { shown: btwShownOf(got.text) } : {}) })).catch(() => false);
+    const ok = await (got.items[0].cmd ? localCmdBg(id, got.items[0].text) : ltBgTurn(id, { text: got.text, typed: true, nobody: got.items.every((q) => q.nobody === true), ...(btwShownOf(got.text) ? { shown: btwShownOf(got.text) } : {}) })).catch(() => false);
     if (ok) return;
     S.localQ = [...got.items, ...(S.localQ || [])];
     // (Opened meanwhile: it goes out there.)
@@ -14089,10 +14089,10 @@
         if (nx === null) x.crons = x.crons.filter((k) => k !== c); else { c.next = nx; c.fire = lcFire(c); }
         undo = () => { if (!x.crons.some((k) => k.id === was.id)) x.crons.push({ ...was, fire: Date.now() + 60000 }); };
       }
-      if (ltOn(id)) { localSend(text, { auto: true, shown: shown.slice(0, 300) }); continue; }
+      if (ltOn(id)) { localSend(text, { auto: true, nobody: true, shown: shown.slice(0, 300) }); continue; }
       // (Its chat is not on screen: the run goes there all the same. One that could not start is tried again in a minute.)
       x.firing = true;
-      ltBgTurn(id, { text, shown: shown.slice(0, 300), timer: true }).then((ok) => { if (!ok) undo(); }).catch(() => undo()).finally(() => { x.firing = false; });
+      ltBgTurn(id, { text, shown: shown.slice(0, 300), timer: true, nobody: true }).then((ok) => { if (!ok) undo(); }).catch(() => undo()).finally(() => { x.firing = false; });
     }
     for (const [id, x] of [...LCRON.entries()]) if (!x.crons.length && !x.wake && !x.off && !x.firing && !x.lastWake) LCRON.delete(id);
     if (S.project && LCRON.has(S.project.id) && !S.running) drawLoopLine();
@@ -14409,7 +14409,7 @@
       await mcpApproveOnce(p).catch(() => null);
       if (me.stop) return localSendStopped(me);
       // (The level the review runs at, for its findings card: the one typed after /code-review, else the chat's effort.)
-      const body = ltBody(p, st, { ...secFoundIn(S.project && S.project.id === p.id ? S.events : []), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.voice === true ? { voice: true } : {}), ...noticesFor(st, turn || bang || cmp !== null ? '/' : text) });
+      const body = ltBody(p, st, { ...secFoundIn(S.project && S.project.id === p.id ? S.events : []), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), text: bang ? '' : turn ? turn.text : text, ...(bang ? { shell: bang } : {}), ...(shown ? { shown } : {}), messages: part || convo0, cpUsers, ...(cmp !== null ? { compact: { focus: cmp } } : {}), ...(cleared0 ? { cleared: true } : {}), ...(pics.length ? { images: pics.map((x) => ({ type: x.type, data: x.data })) } : {}), ...(att.length ? { localFiles: att.map((f) => ({ name: f.name, size: f.size, data: f.data })) } : {}), ...(opts && opts.voicePick && typeof opts.voicePick === 'object' ? { model: String(opts.voicePick.model || S.pick.model), effort: String(opts.voicePick.effort || S.pick.effort), ...(opts.voicePick.mode ? { mode: String(opts.voicePick.mode) } : {}) } : {}), ...(opts && opts.nobody === true ? { auto: true } : {}), ...(opts && opts.voice === true ? { voice: true } : {}), ...noticesFor(st, turn || bang || cmp !== null ? '/' : text) });
       me.sent = true;
       let r = await localCall('POST', '/turn', body, p.id);
       // (THE FIRST MESSAGE OF A NEW LOCAL CHAT, live test 2026-12-03 e: two red "not running" boxes, as its runner had stopped
@@ -15047,7 +15047,7 @@
       if (turn) o = { ...o, text: turn.text, shown: turn.label };
       const msgs = Array.isArray(g.data.messages) ? g.data.messages : [];
       const bang = !o.wake && !turn && o.typed === true ? localBang(o.text) || '' : '';
-      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(typeof o.compact === 'string' ? { compact: { focus: o.compact } } : {}), text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn || typeof o.compact === 'string' ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
+      const body = ltBody(p, st, o.wake ? { wake: true, text: '', messages: msgs } : { ...secFoundIn(g.data.events), ...(turn && turn.secScan === true ? { secScan: true } : {}), ...(turn && turn.review ? { reviewLevel: turn.level || o.effort || S.pick.effort || '', ...(turn.reviewMd === 'all' || turn.reviewMd === 'root' ? { reviewMd: turn.reviewMd } : {}) } : {}), ...(typeof o.compact === 'string' ? { compact: { focus: o.compact } } : {}), text: bang ? '' : o.text, ...(bang ? { shell: bang } : {}), ...(o.shown ? { shown: o.shown } : bang ? { shown: String(o.text).trim() } : {}), ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}), ...(o.nobody === true ? { auto: true } : {}), ...(o.mode ? { mode: o.mode } : {}), ...(o.voice === true ? { voice: true } : {}), ...(o.skipAsks === true ? { skipAsks: true } : {}), messages: msgs, ...noticesFor(st, bang || turn || typeof o.compact === 'string' ? '/' : o.text), cpUsers: (Array.isArray(g.data.events) ? g.data.events : []).filter((e) => e && e.type === 'user').length });
       if (ltOn(id) || LT.has(id)) return false;
       const r = await ltCall(id, 'POST', '/turn', body);
       if (!r || r.status !== 200) { said.why = (r && r.body && typeof r.body.error === 'string' && r.body.error) || ''; return false; }
@@ -15973,16 +15973,18 @@
     return null;
   }
   /** Sends `text` in an existing local chat on this computer: the open one, or in the background (queued when it is busy). */
-  async function ghaSendIn(id, text) {
+  // (`person`: the words are the person's own, sent on by the split view. Else nobody is there, `nobody`: a pull request opens as a draft.)
+  async function ghaSendIn(id, text, person) {
+    const nobody = person !== true;
     const open = S.project && S.project.id === id && S.project.where === 'local';
     if (open) {
-      if (!S.running) { await localSend(text, { auto: true }); return true; }
+      if (!S.running) { await localSend(text, { auto: true, nobody }); return true; }
       const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      const r = await localCall('POST', '/queue', { qid, text }).catch(() => null);
-      S.localQ = [...(S.localQ || []), { id, qid: r && r.body && r.body.ok ? qid : '', text }]; draw(); return true;
+      const r = await localCall('POST', '/queue', { qid, text, ...(nobody ? { auto: true } : {}) }).catch(() => null);
+      S.localQ = [...(S.localQ || []), { id, qid: r && r.body && r.body.ok ? qid : '', text, ...(nobody ? { nobody: true } : {}) }]; draw(); return true;
     }
-    if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text }).catch(() => null); return true; }
-    return ltBgTurn(id, { text });
+    if (LT.has(id)) { await ltCall(id, 'POST', '/queue', { qid: 'q' + Date.now().toString(36), text, ...(nobody ? { auto: true } : {}) }).catch(() => null); return true; }
+    return ltBgTurn(id, { text, nobody });
   }
   /** A new local chat in the repository's copy on this computer (cloned when needed, on `branch`), its first turn `text`. */
   async function ghaNewChat(repo, branch, text, title) {
@@ -16002,7 +16004,7 @@
     const p = r.data.project;
     S.projects = [{ ...entryOf(p), empty: false, title: p.title || String(title || '').slice(0, 80) }, ...(S.projects || []).filter((x) => x.id !== p.id)];
     drawSide();
-    if (!(await ltBgTurn(p.id, { text }))) throw new Error('The chat could not start on this computer.');
+    if (!(await ltBgTurn(p.id, { text, nobody: true }))) throw new Error('The chat could not start on this computer.');
     drawSide();
     return p.id;
   }
@@ -16073,7 +16075,7 @@
   }
   // AUTO-FIX BY LOOKING (owner, 2026-12-11; src/coder-ghlocal.mjs pollChat): while the desktop app is open, a GitHub workspace
   // chat's watched pull request (its auto_fix tool, or Auto-fix On for its repository in Settings > GitHub) is looked at every
-  // 2 minutes through the GitHub connector; a failed check or a new review comment of the owner's wakes the chat to fix it.
+  // 2 minutes through the GitHub connector; a failed check or a new review comment by the owner, or by someone who can push there, wakes the chat to fix it.
   const GHA_POLL_MS = 2 * 60000;
   async function ghaPollTick() {
     if (GLOOPY || !DESKTOP_LOCAL || GHA.polling) return;
@@ -16092,7 +16094,7 @@
   if (!GLOOPY && DESKTOP_LOCAL) setInterval(() => { if (PANE) return; ghaLoad().then(ghaPollTick).catch(() => {}); }, GHA_POLL_MS);
   // CODE REVIEW AND AUTO-FIX, PER REPOSITORY (owner, 2026-12-11; src/coder-ghlocal.mjs /gh-auto/review and /gh-auto/autofix-repo).
   // Code review: a pull request opened or pushed to is reviewed on this computer while the desktop app is open; findings are
-  // posted as comments, never an approval or a block. Auto-fix: a failing check or your review comments on a pull request are
+  // posted as comments, never an approval or a block. Auto-fix: a failing check, or a review comment by you or a teammate who can push, is
   // fixed in the chat that has its branch, or in a new local chat. Each repository has its own On/Off for both.
   function rvSetHTML() {
     const rv = (GHA.state && GHA.state.review) || {}, af = (GHA.state && GHA.state.autofix) || {};
@@ -16100,7 +16102,7 @@
     const shown = [...new Set([...Object.keys(rv).filter((k) => rv[k] && rv[k].on), ...Object.keys(af).filter((k) => af[k] && af[k].on), ...(GHA.rvExtra || [])])];
     const repos = (S.repos || []).map((r) => r.full_name || r.repo || r.name).filter((n) => n && !shown.some((x) => x.toLowerCase() === n.toLowerCase()));
     const sel = (kind, r, on, label) => '<input type="checkbox" class="cd-switch" role="switch" data-' + kind + '-repo="' + esc(r) + '" aria-label="' + label + ' for ' + esc(r) + '"' + (on ? ' checked=""' : '') + '>'; // (Switches, not On/Off lists, as every other on/off setting. 2026-12-22.)
-    return '<div class="cd-set-row cd-set-rv" id="cdSetRv"><span><b>Code review and Auto-fix, per repository</b><br>Code review: pull requests are reviewed on this computer while the desktop app is open, with findings posted as comments, never an approval or a block. Auto-fix: failing checks and your review comments on a pull request are fixed on this computer.</span></div>' +
+    return '<div class="cd-set-row cd-set-rv" id="cdSetRv"><span><b>Code review and Auto-fix, per repository</b><br>Code review: pull requests are reviewed on this computer while the desktop app is open, with findings posted as comments, never an approval or a block. Auto-fix: failing checks, and review comments by you or by teammates who can push to the repository, are fixed on this computer. Teammates’ comments use your Grok too: at most 6 fixes an hour on a pull request, and 3 in a row until you write in the chat. Comments by anyone else are ignored.</span></div>' +
       (shown.length ? '<div class="cd-set-row cd-set-rvrow cd-set-rvhead"><span></span><span class="cd-set-rvcols"><span>Code review</span><span>Auto-fix</span></span></div>' : '') +
       shown.map((r) => '<div class="cd-set-row cd-set-rvrow" data-gh-repo-row="' + esc(r) + '"><span><code>' + esc(r) + '</code></span><span class="cd-set-rvcols">' + sel('rv', r, isOn(rv, r), 'Code review') + sel('af', r, isOn(af, r), 'Auto-fix') + '</span></div>').join('') +
       '<div class="cd-set-row cd-set-rvrow"><select id="cdSetRvPick" aria-label="Add a repository"><option value="">' + (S.repos == null ? 'Loading your repositories…' : 'Add a repository…') + '</option>' + repos.map((n) => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '</select>' + (S.reposErr ? ' <span class="cd-set-err" role="alert">' + esc(S.reposErr) + '</span> <button type="button" class="cd-btn-2" data-rv-reporetry="">Try again</button>' : '') + '</div>' +
@@ -16418,10 +16420,10 @@
   function pageCommentTurn(c) {
     if (!c || !c.chat || !c.text) return true;
     if (LT.has(c.chat) || LT_ENDING.has(c.chat) || (ltOn(c.chat) && (S.running || S.sending))) {
-      if (!(S.localQ || []).some((q) => q.id === c.chat && q.pc === c.mid)) S.localQ = [...(S.localQ || []), { id: c.chat, qid: '', text: c.text, pc: c.mid }];
+      if (!(S.localQ || []).some((q) => q.id === c.chat && q.pc === c.mid)) S.localQ = [...(S.localQ || []), { id: c.chat, qid: '', text: c.text, pc: c.mid, nobody: true }];
       return true;
     }
-    if (ltOn(c.chat)) { localSend(c.text, { auto: true }); return true; }
+    if (ltOn(c.chat)) { localSend(c.text, { auto: true, nobody: true }); return true; }
     return false;
   }
   async function pageInboxTick() {
@@ -16434,7 +16436,7 @@
         if (r && r.status === 200 && r.data && Array.isArray(r.data.comments)) S.pcPending = S.pcPending.concat(r.data.comments.filter((c) => c && !S.pcPending.some((x) => x.chat === c.chat && x.mid === c.mid)));
         const left = [];
         if (S.pcPending.length && !(S.local && S.local.info)) await loadLocal();
-        for (const c of S.pcPending) { if (pageCommentTurn(c)) continue; if (!(await ltBgTurn(c.chat, { text: c.text })) && !(S.chatGone && S.chatGone.has(c.chat))) left.push(c); }
+        for (const c of S.pcPending) { if (pageCommentTurn(c)) continue; if (!(await ltBgTurn(c.chat, { text: c.text, nobody: true })) && !(S.chatGone && S.chatGone.has(c.chat))) left.push(c); }
         S.pcPending = left;
       }
     } catch (er) { /* tried again next time */ }
@@ -19365,8 +19367,8 @@
     if (S.project && S.project.id === id && S.phase === 'chat') {
       if (o.wake) { await localWake(id); return true; }
       // (A scheduled prompt or a loop's wake-up, shown as in the window's own chat: lcTick.)
-      if (o.timer === true) { if (S.running) return false; await localSend(o.text, { auto: true, shown: o.shown }); return true; }
-      return o.text ? ghaSendIn(id, o.text) : false;
+      if (o.timer === true) { if (S.running) return false; await localSend(o.text, { auto: true, nobody: true, shown: o.shown }); return true; }
+      return o.text ? ghaSendIn(id, o.text, o.nobody !== true) : false;
     }
     return ltBgTurn(id, o);
   }

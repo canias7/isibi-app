@@ -17,7 +17,7 @@ import { signedIn, desktopOk, DESKTOP_HEADER, privateView } from "./coder-local.
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { appJwt } from "./coder-mentions.mjs";
 import { pullRefOf, GH_REVIEW_MAX, GH_TITLE_MAX } from "../container/coder-prref.mjs";
-import { setChatAutofix } from "./coder-ghlocal.mjs";
+import { setChatAutofix, canPush } from "./coder-ghlocal.mjs";
 
 /**
  * A runner's body as text (2026-12-07): a big one comes gzipped, marked x-coder-body: gzip (container/coder-servercall.mjs
@@ -157,7 +157,7 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
     if (PRIVATE_ENV_REFUSED.includes(action) || LOCAL_PR_ACTIONS.includes(action)) return answer({ error: "error: that is not available in a private chat. " + PRIVATE_NOT_KEPT }, 400);
     bucket = privateView(bucket, uid, id);
   }
-  // (A LOCAL GITHUB CHAT'S DRAFT PULL REQUEST, 2026-12-10: opened here with the person's GitHub sign-in; no token leaves.)
+  // (A LOCAL GITHUB CHAT'S PULL REQUEST, a draft when asked, 2026-12-10: opened here with the person's GitHub sign-in; no token leaves.)
   if (action === "pull_request" && typeof body.localRepo === "string") return answer(await localPrOpen(env, bucket, uid, id, meta, body, { fetchFn: (deps && deps.fetchFn) || fetch }));
   // (A LOCAL GITHUB CHAT'S PUSH, PULL AND FETCH, 2026-12-10: a short-lived token for the one repository, for one git command.)
   // (A GITHUB WORKSPACE'S CONNECTOR TOOLS, 2026-12-11: whether GitHub is connected (they are offered only then), and pr_read
@@ -261,7 +261,7 @@ const repoWhy = (acc, repo) => "error: " + (acc.why || "GitHub shows the owner n
 
 /**
  * A LOCAL GITHUB CHAT'S pull_request (2026-12-10, the cloud's tool brought back): the runner pushed the chat's own branch with
- * the person's git; here, with the person's GitHub sign-in (held encrypted, never sent out), a DRAFT pull request is opened
+ * the person's git; here, with the person's GitHub sign-in (held encrypted, never sent out), a pull request is opened (`draft` as asked)
  * from it into the repository's default branch (or the base asked for), or the chat's open one updated. Refused: a repository
  * the person may not push to, a head that is the default branch or a protected branch. The number is saved on the chat
  * (meta.pr), so Recents shows it. Never merges. → prOpenNow's answer, or { error }.
@@ -281,7 +281,7 @@ export async function localPrOpen(env, bucket, uid, id, meta, body, { fetchFn = 
   const b = await gh(t.token, "/repos/" + repo + "/branches/" + encodeURIComponent(head), { fetchFn }).catch(() => null);
   if (b && b.ok && b.data && b.data.protected === true) return { error: "error: " + head + " is a protected branch; Coder never pushes to it or merges into it" };
   const mine = meta.pr && meta.prRepo === repo && meta.prHead === head ? meta.pr : null;
-  const r = await prOpenNow(env, bucket, uid, id, { ...meta, repo, branch: head, base: def, repos: [], readOnly: false, pr: mine }, { ...body, repo: "", branch: "", draft: true }, { fetchFn, token: t.token });
+  const r = await prOpenNow(env, bucket, uid, id, { ...meta, repo, branch: head, base: def, repos: [], readOnly: false, pr: mine }, { ...body, repo: "", branch: "", draft: body.draft === true }, { fetchFn, token: t.token });
   if (r && Number.isInteger(r.number) && r.number > 0) {
     const cur = (await getJson(bucket, metaKey(uid, id), null)) || meta;
     await bucket.put(metaKey(uid, id), JSON.stringify({ ...cur, pr: { number: r.number, url: r.url }, prRepo: repo, prHead: head }), { httpMetadata: { contentType: "application/json" } });
@@ -314,7 +314,12 @@ export async function localPrCall(env, bucket, uid, meta, body, { fetchFn = fetc
   const acc = await repoAccess(t.token, repo, { fetchFn, say: true });
   if (!acc.ok) return { error: repoWhy(acc, repo) };
   try {
-    if (body.action === "pr_read") return await readPullRequestComments(t.token, repo, n, { fetchFn });
+    if (body.action === "pr_read") {
+      // (IN A TURN AUTO-FIX STARTED, only those who can push are read: the owner's decision, 2026-12-22.)
+      const login = body.pushersOnly === true ? String(((await getJson(bucket, "coder/" + uid + "/github.json", null)) || {}).login || "").toLowerCase() : "";
+      const only = body.pushersOnly === true ? async (x) => (!!login && x.toLowerCase() === login) || canPush(t.token, repo, x, fetchFn) : null;
+      return await readPullRequestComments(t.token, repo, n, { fetchFn, only });
+    }
     if (body.action === "pr_diff") return await readPullRequestDiff(t.token, repo, n, fetchFn);
     if (acc.readOnly) return { error: "error: " + noPrNote(repo) };
     if (body.action === "pr_review") return postedReview(await reviewNow(t.token, repo, n, body, fetchFn), n);
@@ -327,7 +332,7 @@ export async function localPrCall(env, bucket, uid, meta, body, { fetchFn = fetc
       if (on && pr.data.state !== "open") return { error: "error: pull request #" + n + " is " + (pr.data.merged ? "merged" : pr.data.state) + ", so there is nothing to watch" };
       if (on && !(head.repo && String(head.repo.full_name || "").toLowerCase() === repo.toLowerCase())) return { error: "error: pull request #" + n + " comes from a fork; Coder can't push fixes to it" };
       await setChatAutofix(bucket, uid, chat, { repo, branch, pr: n, on });
-      return { ok: true, text: on ? "Auto-fix is on for pull request #" + n + " (" + branch + "): while the desktop app is open, Coder looks at its checks and your review comments every 2 minutes and fixes them in this chat (at most 3 fixes in a row without you writing here)." : "Auto-fix is off for pull request #" + n + "." };
+      return { ok: true, text: on ? "Auto-fix is on for pull request #" + n + " (" + branch + "): while the desktop app is open, Coder looks every 2 minutes at its checks and at review comments by you or by teammates who can push to the repository, and fixes them in this chat, with your Grok (at most 6 fixes an hour, and 3 in a row without you writing here). Comments by anyone else are ignored." : "Auto-fix is off for pull request #" + n + "." };
     }
     const op = String(body.op || "");
     if (!["ready", "draft", "resolve", "reply", "comment"].includes(op)) return { error: "error: op is ready, draft, resolve, reply or comment" };
@@ -430,7 +435,7 @@ export async function localGitToken(env, bucket, uid, body, { fetchFn = fetch, a
  * pull_request's answer, mid-turn (2026-11-16): the chat's pull request in `body.repo` (one of its other repositories) or its
  * own, opened now from the chat's branch (draft when asked), or the open one updated by the push the machine just made. Saved
  * on the chat at once (meta.pr, or meta.prs for another repository), so the turn's end neither opens it again nor forgets it.
- * Never in a job started from GitHub, nor for a read-only repository. → { number, url, draft, existed } or { error }.
+ * Never in a job started from GitHub, nor for a read-only repository. → { number, url, draft, existed, noDraft } (`noDraft`: a draft was asked for and the plan has none) or { error }.
  */
 export async function prOpenNow(env, bucket, uid, id, meta, body, { fetchFn = fetch, token = "" } = {}) {
   if (meta.jobFromGithub === true || meta.kind === "gloopy") return { error: "error: pull requests are opened from a chat on gofarther.dev, not in a job started from GitHub" };
@@ -467,6 +472,8 @@ export async function prOpenNow(env, bucket, uid, id, meta, body, { fetchFn = fe
     pr = await openPullRequest(t.token, repo, { head, base, title, body: text, draft: body.draft === true }, fetchFn).catch(() => ({ why: GITHUB_UNREACHED }));
     if (pr && pr.existed) existed = true;
   }
+  const noDraft = !!(pr && pr.noDraft === true);
+  if (noDraft) { pr = { ...pr }; delete pr.noDraft; }
   if (!pr || !pr.number) return { error: "error: GitHub did not open the pull request: " + prFailNote(repo, base, head, pr, "is there a commit on " + head + " that " + base + " lacks?") };
   // AN OPEN PULL REQUEST IS UPDATED FOR REAL (live, 2026-11-25): its title and description are changed on GitHub and GitHub's
   // answer checked, so "updated" is never said for a change GitHub did not make. (A base asked for moves it too.)
@@ -481,5 +488,5 @@ export async function prOpenNow(env, bucket, uid, id, meta, body, { fetchFn = fe
     const next = x ? { ...cur, prs: { ...(cur.prs || {}), [repo]: pr } } : { ...cur, pr, pushed: true };
     await bucket.put(metaKey(uid, id), JSON.stringify(next), { httpMetadata: { contentType: "application/json" } });
   }
-  return { number: pr.number, url: pr.url, repo, base, head, draft: !existed && body.draft === true, existed };
+  return { number: pr.number, url: pr.url, repo, base, head, draft: !existed && !noDraft && body.draft === true, existed, ...(noDraft ? { noDraft: true } : {}) };
 }
