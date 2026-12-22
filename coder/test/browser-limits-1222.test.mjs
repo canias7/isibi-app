@@ -15,84 +15,12 @@ import { join } from "node:path";
 const HERE = join(import.meta.dirname, "..", "desktop", "test");
 // Finding → the checks it fails (scenario | check).
 const KNOWN = {
-  BR1: [
-    "live-rules|navigate: a redirect to a denied site: its content not given",
-    "sites-manual|computer: a click that leads to a site not allowed: its content is held back until the person says",
-    "sites-redirect|navigate: a redirect to the denied site: none of its content given to Coder",
-    "sites-redirect|navigate: a redirect to a site not allowed: its content held back until the person says",
-    "sites-redirect|navigate: a script that moves to a site not allowed: held back too",
-  ],
-  BR2: [
-    "live-rules|browser_batch: and refused inside a batch",
-    "read-never|browser_batch: a refused tool inside a batch is refused too",
-    "deny-coder|browser_batch: navigate inside a batch: refused too",
-    "deny-coder|browser_batch: javascript_tool inside a batch: refused too",
-    "deny-cc|browser_batch: navigate inside a batch: refused too",
-    "deny-cc|browser_batch: javascript_tool inside a batch: refused too",
-    "ask-rule|a card for each, the batch's too",
-    "hooks|browser_batch: inside a batch: stopped too",
-  ],
-  BR12: [
-    "live-look|computer: typing there is refused",
-    "passwords|computer: type where the focus is: refused too",
-    "passwords|computer: and by key",
-    "passwords|javascript_tool: a script reading the password: not given to Coder",
-    "passwords|javascript_tool: a script reading a card number: blanked",
-  ],
-  BR13: [
-    "secrets-shot|a card field inside shadow DOM is covered",
-    "secrets-shot|a card field in a frame of another site is covered",
-  ],
-  BR14: [
-    "upload|file_upload: a link in the folder that leads outside: refused",
-  ],
-  BR16: [
-    "access-more|update_plan: a plan with a blocked site: refused or said",
-    "auto-plan|a card for the financial site, or for the plan that names it",
-  ],
-  BR17: [
-    "plan-upload|file_upload: an upload in Plan: refused",
-  ],
-  BR19: [
-    "console-more|read_console_messages: over 500: refused",
-    "access-more|update_plan: 25 sites (its own limit is 20): refused or all shown, never cut without a word",
-    "access-more|request_access: an unknown scope: refused",
-    "read-state|read_page: an unknown filter: refused",
-    "read-state|read_page: a depth under 1: refused",
-    "read-state|read_page: an unknown parameter: refused as other tools do",
-    "mouse-more|computer: scroll with no direction: refused (Claude Code: required)",
-    "mouse-more|computer: an unknown direction: refused",
-    "form-more|form_input: no value: refused, not cleared",
-    "js-more|javascript_tool: an unknown action: refused",
-    "console-more|read_console_messages: limit 0: refused (its own limit is 1 to 500)",
-    "console-more|read_console_messages: a limit under 0: refused",
-    "upload-more|file_upload: eleven files (its limit is 10): refused, not cut to ten",
-    "inputs|navigate: navigate with an unknown parameter: refused as Coder's other tools do",
-    "inputs|get_page_text: tabId 1.5: refused, not another tab",
-    "inputs|navigate: url as a number: refused",
-    "inputs|tabs_create_mcp: tabs_create_mcp with a url it doesn't take: refused, not ignored",
-  ],
-  BR23: [
-    "console|read_network_requests: urlPattern is words the address holds, a ? too (Claude Code: \"contains this string\")",
-    "console-more|read_network_requests: how long a request took (its own text: \"time taken\")",
-    "console-more|read_network_requests: a token in an address is hidden (Claude Code: \"auth values shown as REDACTED\")",
-    "console-more|read_network_requests: a lone bracket is just words to look for",
-    "console-more|read_console_messages: only the site now open (Claude Code: \"from the current domain only\")",
-    "console-more|read_network_requests: requests cleared at another site (Claude Code)",
-  ],
-  // (The owner's call: a tool for closing a tab.)
+  // (The owner's calls O-BR4 and O-BR3: a close-tab tool, and helpers with the browser.)
   "O-BR4": [
     "tabs-limit|tabs_close_mcp: Coder can close a tab it opened (Claude Code: tabs_close_mcp)",
   ],
   "O-BR3": [
     "helper|a helper can use the browser (Claude Code: a subagent inherits MCP tools; its changelog speaks of parallel subagents in Chrome)",
-  ],
-  BR29: [
-    "gif-cards|one card for the recording, not one for each of start, stop and clear",
-    "plan-gif|one card for it",
-  ],
-  BR34: [
-    "upload-manual|a card for the upload itself, naming the file",
   ],
 };
 const known = new Map(Object.entries(KNOWN).flatMap(([id, list]) => list.map((k) => [k, id])));
@@ -116,7 +44,7 @@ test("BR1222: the built-in browser's tools at every parameter and limit, through
       if (!c.pass && !known.has(key)) failing.push(key + " — " + c.detail.slice(0, 200));
       if (c.pass && known.has(key)) fixedNow.push(known.get(key) + " " + key);
     }
-    assert.ok(n >= 520, "only " + n + " checks ran");
+    assert.ok(n >= 690, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
     assert.deepEqual(fixedNow, [], "a finding now passes: take it off KNOWN and the docs' list");
   } finally { rmSync(out, { recursive: true, force: true }); }
