@@ -1549,7 +1549,7 @@ tools leave no step in the chat's events, so their calls and answers are read fr
   `plan`, while the refusal asked for `plan`; Grok called it empty six times in a row (run 50982134730). Helpers now get the form
   that takes the plan (`coder-agents.mjs` `subagentTools`). A scripted run could not see it: a script passes `plan` anyway.
 
-**Runs:** plan-dry: Mac 50981894065 (160 of 160, before PM8), Windows 50983678252 (164 of 164). Real Grok on Windows: 50980105902 (38
+**Runs:** plan-dry: Mac 50986549579 (160 of 160), Windows 50983678252 (164 of 164). Real Grok on Windows: 50980105902 (38
 of 44: PM1 and PM2 and the hook rows pass; two rows Grok called in another order, one asks for a call to a tool that is no longer
 offered, three were past the run's budget), 50981267360 (PM4 and PM7: every row passes; the helper past the budget), 50983660698
 (PM8, 7 of 7). The app: see section 11. Tests: `plan-ai-live.mjs` (scenarios `pm-hook-…`, `pm-dir…`, `pm-helper…`, `pm-fork`),
@@ -1562,7 +1562,7 @@ budget; all pass scripted on the three systems).
 
 **Review, 2026-12-22:** in a chat a scheduled task started in Auto, "Yes, and use Manual", the voice's "approve in Manual" and the mode
 menu's Manual went on in Auto, with no card for edits. All three are Manual now, for the next turns too; an answer that could not be sent puts
-the task's mode back (`review-1222.test.mjs` RV13). Windows run 50981368582: 163 of 163.
+the task's mode back (`review-1222.test.mjs` RV13). Runs: Windows 50981368582, 163 of 163; Mac 50981371595, 160 of 160.
 
 **Grok used:** 79 model calls, 2.39 million input tokens (1.97 million cached) and 31,200 output:
 **$2.02** by xAI's own counts (Windows $1.02, Mac $0.99); the gap pass **$2.30** more. The scripted runs (Linux, Mac 50900639781, Windows 50901735619;
@@ -2272,7 +2272,7 @@ browser tab's). Not looked at in the browser in this pass.
   JSON is taken as before.
 - **PG15 A big upload was given up after 30 seconds** whatever the connection. It now has the time a slow connection (1 Mbit/s) needs.
 
-**Runs:** pages-dry: Linux 314 of 314, Mac 50981874385 (314 of 314), Windows 50978330647 (313 of 313). The memory: `pages-workerd-live.mjs`, 11
+**Runs:** pages-dry: Linux 314 of 314, Mac 50981874385 and Windows 50986603727 (314 of 314 each). The memory: `pages-workerd-live.mjs`, 11
 of 11 on Linux (not part of `npm test`: it needs the runtime installed). Real Grok on Windows: 50980066897 (48 of 70: PG1, PG3, PG4,
 PG7 and PG8 pass; Grok put seven deliberately wrong values right itself, and fifteen rows were past the budget), 50981289061
 (assets: every row passes; types mostly past the budget), 50981308012 (PG9: with the deny rule the tool isn't offered, so there is no
@@ -2324,7 +2324,7 @@ for its notices with each message and keeps no connection open.
   **Review, 2026-12-22: a page made from a type skipped both; it now does the same (RV4). Runs: Mac 50973191115, Windows 50973275064, 209 of 209 each.**
   **Review, second round: a comment on a watched page was read as the owner's own words, so an "@file" in it had that file read into the
   message, and an "@chat" or "@agent" counted as the owner's mention. The comment is still told; only the owner's words are searched for
-  mentions, and name the chat and its plan (`review-1222.test.mjs` RV14, on the whole runner).**
+  mentions, and name the chat and its plan (`review-1222.test.mjs` RV14, on the whole runner). Runs: Windows 50983988647, Mac 50987272061, 314 of 314 each.**
 - **PG11 A local chat can't reply to a comment on a public page**: the Worker answers "ask the owner first" with a flag,
   but the local runner's server call keeps only the error, so no card is shown and the reply is refused every time. Cause:
   `envCaller` in `coder-servercall.mjs` passes the whole answer only for the actions in `WHOLE_ANSWER`, and
@@ -2771,7 +2771,7 @@ Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and P
   Mac run 50975836376: 415 of 421, the same six.
 - **Review, second round:** the check that `.coder/settings.local.json` is the person's own and not the repository's missed one git tracks in other
   letters (`.Coder/Settings.local.json`, the same file on a Mac and Windows) or behind a linked `.coder`, so a repository could list skill
-  folders as if the person had. Both are found now, in old commits too (RV10).
+  folders as if the person had. Both are found now, in old commits too (RV10). Runs: Windows 50983994923, Mac 50983997572, 425 of 431 each, the same six.
 - **Also found and fixed beside them:** a path put into a skill's commands is written `D:/…` on Windows, as Git Bash reads a `\` as an
   escape; a plugin's language server at a Windows path with a space (`C:\Program Files\…`) was refused.
 - **The page in Chromium:** 30 checks, all pass, none left on its list of known failures.
@@ -3490,7 +3490,7 @@ xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no
   worktree scenarios again after the last change: 90 of 90 on the Mac (50957946489) and Windows (50957943787). No run with real Grok since.
 - **Review, 2026-12-22:** when GH28's check could not give the folder its name back, the chat was told only that it is in use; it is told where
   the folder is now (`review-1222.test.mjs` RV15). Suspected and not real: the delete window missing a worktree inside a chat's copy when Windows
-  spells the path in other letters. It is found (`desktop/test/folders.test.mjs` L6, Windows run 50983153919).
+  spells the path in other letters. It is found (`desktop/test/folders.test.mjs` L6, Windows run 50983985831). Runs: Windows 50984000636, Mac 50984004177, 522 of 522 each.
 - **Not changed:** the leftover `worktree-<name>` branch (O5, on hold).
 
 ### The gap pass, 2026-12-22
