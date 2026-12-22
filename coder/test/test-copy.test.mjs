@@ -59,7 +59,7 @@ test("TC3 (2026-11-10; two copies since 2026-11-13) the deploy button: test and 
   assert.match(FLOW, /COPY: \$\{\{ github\.event\.inputs\.target == 'jessica' && 'jessica' \|\| 'test' \}\}/);
   // NO FLY.IO (2026-12-03): no machines choice, no Fly steps, the deploy always on Cloudflare.
   assert.doesNotMatch(FLOW, /fly/i);
-  assert.match(FLOW, /- name: Deploy Coder\n\s+if: env\.TARGET == 'live'\n[\s\S]*?run: npx --yes wrangler@4\.107\.0 deploy\n/);
+  assert.match(FLOW, /- name: Deploy Coder\n\s+if: env\.TARGET == 'live'\n[\s\S]*?\n\s+npx --yes wrangler@4\.107\.0 deploy\n/);
   assert.match(FLOW, /BUCKET: \$\{\{ github\.event\.inputs\.target == 'test' && 'gofarther-coder-test' \|\| github\.event\.inputs\.target == 'jessica' && 'gofarther-coder-jessica' \|\| 'gofarther-coder' \}\}/);
   assert.match(FLOW, /SITE: \$\{\{ github\.event\.inputs\.target == 'test' && 'https:\/\/test\.gofarther\.dev' \|\| github\.event\.inputs\.target == 'jessica' && 'https:\/\/jessica\.gofarther\.dev' \|\| 'https:\/\/coder\.gofarther\.dev' \}\}/);
   // The copy's own settings are made for the copy picked.

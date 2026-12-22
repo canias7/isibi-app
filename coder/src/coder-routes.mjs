@@ -2222,7 +2222,7 @@ export async function handleCoder(request, env, ctx, deps) {
   }
 
   // (Plugins and the owner's saved skills, and a shared onboarding guide: coder-plugins.mjs, 2026-11-23.)
-  { const p = await handlePluginRoutes(request, bucket, uid, parts, { env }); if (p) return p; }
+  { const p = await handlePluginRoutes(request, bucket, uid, parts, { env, ctx }); if (p) return p; }
   if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") { const g = await sharedGuide(bucket, parts[1], uid); if (g) return json(g); if (isGuideId(parts[1])) return json({ error: GUIDE_GONE }, 404); }
   // (A shared guide taken down by the person who shared it: "Stop sharing" on its card and on its page. 2026-12-22, FO18.)
   if (parts[0] === "shared" && isGuideId(parts[1]) && parts.length === 2 && request.method === "DELETE") { const r = await removeGuide(bucket, uid, parts[1]); return json(r, r.ok ? 200 : r.status || 404); }

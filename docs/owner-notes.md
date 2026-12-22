@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: an email when someone sends feedback (off until you set it up)
+
+- When someone sends a feedback report, Coder can now email you about it: the title, area, details, app version, system, model, account,
+  time and receipt. It says whether a conversation was added, but never includes it.
+- The report is always saved first. If the email fails, the person still sees "sent", and the saved report is marked as not emailed.
+- At most 3 emails a day about one account and 10 a day in all, then one "more reports are waiting" email. All reports are still saved.
+- It is free, and it goes through Cloudflare, which Coder already uses.
+- **Waiting on you:** the setup in Cloudflare and two GitHub secrets, `FEEDBACK_EMAIL_TO` and `FEEDBACK_EMAIL_FROM`. The steps are in
+  `coder/README.md`, "An email for each feedback report". Until then everything works as before, and the test copies never send.
+
 ## 2026-12-22: git rules can't be got around with git's own options
 
 - If git push is on Never or Ask, `git -C folder push`, `git -c … push`, `git --no-pager push` and `git.exe push` now follow it too. Before, they counted

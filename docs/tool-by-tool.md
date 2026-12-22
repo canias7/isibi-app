@@ -3906,6 +3906,14 @@ The checks still failing there are drafted feedback's (FO2, FO3, FO4, FO8, FO10,
 Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-card-stopped.png`, `onboarding-1222-shared-mine.png`,
 `onboarding-1222-shared.png`, `onboarding-1222-roles.png`, `feedback-1222-report-sent.png`, `permissions-1222-sharing.png`.
 
+### An email for each report, 2026-12-22
+
+A sent report was only kept, and nobody was told. Coder's makers can now get a plain-text email about each one, never with the
+conversation, through Cloudflare's own binding, once it is set up (`coder/README.md`, "An email for each feedback report").
+The report is kept first and its record says whether the email went. 3 a day for one account and 10 in all, then one "more reports are
+waiting". Tests: `feedback-mail-1222.test.mjs` (a stand-in; no real email). The same code was also run once in Cloudflare's local
+runtime, with its own stand-in for sending. Not tested: a real email, which needs the setup.
+
 ### The gap pass, 2026-12-22
 
 - **Real Grok on a Mac, run 50979363290: 5 of 5 checks, $0.089.** The onboarding guide shared on one card, its page, Stop sharing, and

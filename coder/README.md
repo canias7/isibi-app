@@ -4640,6 +4640,8 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `CODER_TEST_TOKEN_SEED` | optional (2026-12-18): the test copies' token key is made from it instead of the client secret |
 | `CODER_TEST_XAI_API_KEY` | optional (2026-12-18): the test copies' Grok key instead of the live one |
 | `AGENT_SIGNING_KEY` | optional (2026-12-19): signs the agent's code for installed apps; without it the code goes out unsigned, with a warning (see "Signed agent updates") |
+| `FEEDBACK_EMAIL_TO` | optional (2026-12-22), live only: where the email about each feedback report goes (see "An email for each feedback report") |
+| `FEEDBACK_EMAIL_FROM` | optional (2026-12-22), live only: the address that email is sent from, on a domain set up in Cloudflare's Email Sending |
 
 The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
 (a tag named main does not pass), and the Worker and its keys are sent with the
@@ -4663,6 +4665,45 @@ summary) so it gets fixed. More than 10 failed files is a real break: nothing
 is run again. A test file that runs for more than 6 minutes is stopped and
 counts as failed (it used to hold the whole run). The tests' screenshots go to a temp folder; only
 `UPDATE_SCREENS=1` writes them into `docs/screens` (`test/shots.mjs`).
+
+## An email for each feedback report (2026-12-22)
+
+A report sent from `/feedback`, `/bug` or `/share` is kept as `coder-feedback/<receipt>.json` in the bucket. When it is set up,
+Coder's makers also get a plain-text email about it (`src/coder-feedback-mail.mjs`), through Cloudflare's own `send_email`
+binding. No other company is used.
+
+- **What it says**: title, area, details, app version, system, model, account id, time, receipt, and whether a conversation was
+  added; never the conversation itself. Keys stay hidden, and nothing typed in a report can reach the email's headers.
+- **The report comes first.** It is kept, the person is told "sent", and only then is the email tried, for up to 15 seconds. The
+  record has `emailed: true` once it went; otherwise `emailed: false`, with `emailWhy` when it was tried or was over the limit.
+  An email that failed is not tried again.
+- **Limits**, by the UTC day: 3 emails about one account's reports and 10 in all, then one "more reports are waiting" email. Every
+  report is still kept. A refused email doesn't count. The numbers are at the top of the file.
+- **Off until it is set up.** The deploy adds the binding `FEEDBACK_EMAIL` only when both secrets `FEEDBACK_EMAIL_TO` and
+  `FEEDBACK_EMAIL_FROM` are there and each is one plain address (`feedback-mail-config.mjs` writes `wrangler.live.json`). If
+  Cloudflare refuses that deploy, the ordinary one runs. The test copies never send.
+
+**Setting it up**, once, in Cloudflare and GitHub:
+
+1. Cloudflare → Compute → Email Service → Email Routing → Destination Addresses: add the address that should get the emails, then
+   click the link in the email Cloudflare sends it. This changes no domain.
+2. Cloudflare → DNS → Records of the domain: look at its `MX` and `TXT` records first (what they mean is below).
+3. Compute → Email Service → Email Sending → Onboard Domain: pick a **subdomain used for nothing else** (for example
+   `alerts.<domain>`), not the domain itself, and check the records it lists before Done.
+4. GitHub → the repository → Settings → Secrets and variables → Actions → New repository secret: `FEEDBACK_EMAIL_TO` (the address of
+   step 1) and `FEEDBACK_EMAIL_FROM` (any name at the subdomain of step 3, for example `coder@alerts.<domain>`; no mailbox is needed).
+5. Deploy live, then send one report with `/feedback`.
+
+**What it does to a domain's mail** (Cloudflare's docs, read 2026-12-22): Email Sending adds records under `cf-bounce.<the domain
+picked>` and `cf-bounce._domainkey.<the domain picked>` only, so the domain's `MX` and SPF records, which decide where its mail goes, are
+not touched. It also adds a DMARC record, `v=DMARC1; p=reject;`, at `_dmarc.<the domain picked>` **when there is none**. On the main
+domain that could make other services' mail (the sign-in codes, for one) be refused; on a subdomain used for nothing else it can't.
+Email **Routing** is a different thing: turning it on for a domain replaces its `MX` records. It isn't needed here; only its
+Destination Addresses page is.
+
+**Cost**: none. Cloudflare sends to a verified destination address for free on every plan, outside the monthly and daily limits.
+
+Tests: `test/feedback-mail-1222.test.mjs`, with a stand-in for the binding; no real email is sent.
 
 ## Signed agent updates (2026-12-19)
 

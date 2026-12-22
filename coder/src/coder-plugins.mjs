@@ -26,6 +26,7 @@ import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
 import { updateJson, getJson as readStored, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
+import { mailReport } from "./coder-feedback-mail.mjs";
 import { satisfies } from "../container/plugin-rules.mjs";
 
 export const SAVED_SKILLS_MAX = 50;
@@ -798,7 +799,7 @@ export async function submitReport(bucket, uid, d, opts = {}, now = Date.now()) 
     if (transcript && !transcript.length) { transcript = null; empty = true; }
   }
   // (The chat the draft came from, its "working folder", is never sent.)
-  const rec = { receipt, uid, title, ...(area ? { area } : {}), details, env: { version: clip(opts.version, 120) || (await reportVersion(null, opts.ua)), os: cleanText(opts.ua, 200), model: cleanText(opts.model, 80) }, ...(transcript ? { transcript, scope: FEEDBACK_SCOPES.includes(opts.scope) ? opts.scope : "chat" } : {}), at: now };
+  const rec = { receipt, uid, title, ...(area ? { area } : {}), details, env: { version: clip(opts.version, 120) || (await reportVersion(null, opts.ua)), os: cleanText(opts.ua, 200), model: cleanText(opts.model, 80) }, ...(transcript ? { transcript, scope: FEEDBACK_SCOPES.includes(opts.scope) ? opts.scope : "chat" } : {}), at: now, emailed: false };
   if (transcript && new TextEncoder().encode(JSON.stringify(rec)).length > max) { delete rec.transcript; delete rec.scope; dropped = true; transcript = null; }
   if (dropped) rec.transcriptDropped = true;
   await putJson(bucket, "coder-feedback/" + receipt + ".json", rec);
@@ -954,7 +955,7 @@ export async function handlePluginRoutes(request, bucket, uid, parts, opts = {})
   try { return await pluginRoutes(request, bucket, uid, parts, opts); }
   catch (e) { if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
 }
-async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env = null } = {}) {
+async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env = null, ctx = null } = {}) {
   if (parts[0] !== "plugins" && parts[0] !== "owner-skills" && parts[0] !== "feedback" && parts[0] !== "suggest-cards") return null;
   if (!bucket) return json({ error: "storage is not available" }, 503);
   // (This Worker's own marketplace is served from here, never fetched from its own hostname. 2026-12-09.)
@@ -962,6 +963,8 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
   const m = request.method;
   // (Claude Code's /feedback queue: GET lists the drafts, newest first; DELETE /feedback/<id> discards one.)
   if (parts[0] === "feedback") {
+    // (The makers' email about a sent report, after the answer: coder-feedback-mail.mjs. The report is kept already.)
+    const tell = (r) => { if (!r.ok) return; const p = mailReport(env, bucket, r.receipt); if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p); };
     const from = async () => { const ua = request.headers.get("user-agent") || ""; return { ua, version: await reportVersion(env, ua) }; };
     if (parts.length === 1 && m === "GET") return json({ ok: true, drafts: (await readFeedback(bucket, uid)).reverse(), off: await feedbackOff(bucket, uid) });
     // (Turning Claude-drafted feedback off, or back on: Claude Code asks after a dismissal.)
@@ -973,6 +976,7 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
       const scope = FEEDBACK_SCOPES.includes(b.scope) ? b.scope : "chat";
       const chats = b.transcript === true && pid ? await chatsForScope(bucket, uid, pid, scope) : null;
       const r = await submitReport(bucket, uid, b, { transcript: b.transcript === true, chats, scope, model: b.model, ...(await from()) });
+      tell(r);
       return json(r, r.ok ? 200 : r.status || 400);
     }
     if (parts.length === 2 && m === "DELETE") { const r = await removeFeedback(bucket, uid, decodeURIComponent(parts[1])); return json(r, r.ok ? 200 : 404); }
