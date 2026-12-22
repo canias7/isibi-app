@@ -14,6 +14,7 @@
 // Coder registered as a client on the fly (RFC 7591).
 import { seal, unseal } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
+import { readJson, updateJson } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
 import { CLIENT_CAPS, rootsResult, rootPaths, checkElicitRequest } from "../container/coder-elicit.mjs";
@@ -92,11 +93,31 @@ async function getJson(bucket, key, fallback) {
 }
 const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
 
-export async function readConnectors(bucket, uid) {
-  const v = await getJson(bucket, listKey(uid), []);
-  return Array.isArray(v) ? v.filter((c) => c && typeof c.id === "string" && typeof c.url === "string") : [];
-}
+const goodList = (v) => (Array.isArray(v) ? v.filter((c) => c && typeof c.id === "string" && typeof c.url === "string") : []);
+/**
+ * A person's connectors. A list that could not be read throws (2026-12-22): it was taken for "no connectors", so the page
+ * showed none, and adding one at that moment wrote a list with only the new one, every other connector and its sign-in gone.
+ */
+export const readConnectors = async (bucket, uid) => goodList((await readJson(bucket, listKey(uid), [])).value);
 export const writeConnectors = (bucket, uid, list) => putJson(bucket, listKey(uid), list.slice(0, CONNECTORS_MAX));
+/**
+ * THE LIST CHANGED AS IT IS AT THE MOMENT OF WRITING (2026-12-22): `fn(list)` changes the list it is given, or gives a new one;
+ * `false` leaves it alone. Before, each change wrote back the list it had read a moment (or a server's slow answer) earlier:
+ * two added at once left one, and checking a connector again put back the sign-in a refresh had just replaced.
+ */
+export async function changeConnectors(bucket, uid, fn) {
+  const r = await updateJson(bucket, listKey(uid), (v) => { const list = goodList(v), x = fn(list); return x === false ? undefined : (Array.isArray(x) ? x : list).slice(0, CONNECTORS_MAX); }, { fallback: [], tries: 10 });
+  return goodList(r.value);
+}
+/** One connector changed on the list as it is now; the connector, or null when it is no longer there (or `fn` gave false). */
+export async function changeConnector(bucket, uid, id, fn) {
+  let out = null;
+  await changeConnectors(bucket, uid, (list) => { out = list.find((x) => x.id === id) || null; if (!out || fn(out) === false) { out = null; return false; } return undefined; });
+  return out;
+}
+/** What reading a connector's server again finds, put on its record as it is now (its switches and permissions are left alone). */
+const FOUND = ["tools", "toolsAt", "changes", "instructions", "prompts", "resources", "hasResources", "skills", "era", "netErrors", "status", "error"];
+const putFound = (to, from, more = []) => { for (const k of [...FOUND, ...more]) if (from[k] === undefined) delete to[k]; else to[k] = from[k]; };
 
 // ── TOOL PERMISSIONS, LIKE CLAUDE'S (owner, 2026-11-11, a screenshot of Claude's connector page: "Like this look"): each tool
 // is Allow, Needs approval or Block; read-only tools start on Allow, the others on Needs approval. Block: never offered.
@@ -106,18 +127,15 @@ export const permOf = (c, t) => { const p = c && c.perms && c.perms[t.name]; ret
 /** Set one tool's permission, or a whole group's ("read" or "write"). Gives the connector, or null. */
 export async function setPerms(bucket, uid, id, { tool = "", group = "", perm }) {
   if (!PERMS.includes(perm)) return null;
-  const list = await readConnectors(bucket, uid);
-  const c = list.find((x) => x.id === id);
-  if (!c) return null;
+  return changeConnector(bucket, uid, id, (c) => {
   const perms = { ...(c.perms || {}) };
   // (A TOOL ITS MAKER MARKED ALWAYS-ASK, anthropic/requiresUserInteraction, like placing a trade: never Always allow, the
   // owner 2026-12-15 (Permissions page, Connectors: greyed out). Asked for that one alone, nothing changes; in a group, it
   // is left as it is.)
-  if (tool && perm === "allow" && (c.tools || []).some((t) => t.name === tool && t.always)) return null;
+  if (tool && perm === "allow" && (c.tools || []).some((t) => t.name === tool && t.always)) return false;
   for (const t of c.tools || []) if (t.name === tool || group === "all" || (group === "read" && t.readOnly) || (group === "write" && !t.readOnly)) { if (perm === "allow" && t.always) continue; perms[t.name] = perm; }
   c.perms = perms;
-  await writeConnectors(bucket, uid, list);
-  return c;
+  });
 }
 
 /**
@@ -203,13 +221,10 @@ export async function readConnectorSettings(bucket, uid) { const v = await getJs
 export async function writeConnectorSettings(bucket, uid, v) { await putJson(bucket, settingsKeyOf(uid), { allOff: v.allOff === true }); }
 /** Switch a whole connector off or on (Claude's "disabled"), or mark its tool changes seen. */
 export async function setConnectorState(bucket, uid, id, { disabled, seen }) {
-  const list = await readConnectors(bucket, uid);
-  const c = list.find((x) => x.id === id);
-  if (!c) return null;
-  if (typeof disabled === "boolean") c.disabled = disabled;
-  if (seen === true) delete c.changes;
-  await writeConnectors(bucket, uid, list);
-  return c;
+  return changeConnector(bucket, uid, id, (c) => {
+    if (typeof disabled === "boolean") c.disabled = disabled;
+    if (seen === true) delete c.changes;
+  });
 }
 
 /** What the page is shown of a connector: never its sign-in. */
@@ -1120,8 +1135,10 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   try { c.tools = await listTools(c.url, String(j.access_token), { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era); } catch (e) { c.status = "error"; c.error = String(e.message || e).slice(0, 200); }
   // (Each sign-in's outcome for the chat's Notification hooks, Claude Code's auth_success, or auth_storage_failure when the
   // credentials could not be saved: noteAuth, read with the next message. 2026-11-27.)
-  try { await writeConnectors(bucket, p.uid, list); }
+  let saved = null;
+  try { saved = await changeConnector(bucket, p.uid, c.id, (x) => { putFound(x, c, ["auth", "box"]); }); }
   catch (e) { await noteAuth(bucket, p.uid, { type: "auth_storage_failure", connector: c.name, at: now }).catch(() => {}); throw e; }
+  if (!saved) throw new Error("that connector was removed");
   await noteAuth(bucket, p.uid, { type: "auth_success", connector: c.name, at: now }).catch(() => {});
   return { uid: p.uid, id: c.id };
 }
@@ -1154,9 +1171,9 @@ async function tokenOfOnce(env, bucket, uid, c, { fetchFn = fetch, now = Date.no
   if (!o.refresh) return force ? "" : o.access;
   const j = await tokenCall(o.endpoint, { grant_type: "refresh_token", refresh_token: o.refresh, resource: o.resource }, o.client, fetchFn);
   const next = { ...o, ...tokenRecord(j, now, o) };
-  const list = await readConnectors(bucket, uid);
-  const mine = list.find((x) => x.id === c.id);
-  if (mine) { mine.box = await seal(env, { oauth: next }); await writeConnectors(bucket, uid, list); }
+  const box = await seal(env, { oauth: next });
+  await changeConnector(bucket, uid, c.id, (x) => { x.box = box; });
+  c.box = box;
   return next.access;
 }
 
@@ -1176,12 +1193,12 @@ function keepCount(c, n) { if (n > 0) c.netErrors = n; else delete c.netErrors; 
 function newConnection(c, era) { keepVerdict(c, era); keepCount(c, 0); }
 /** The verdict and the count saved with the connector, on the list as it is now (read again, so nothing written meanwhile is lost). */
 async function saveConnection(bucket, uid, id, era, count) {
-  const list = await readConnectors(bucket, uid);
-  const mine = list.find((x) => x.id === id);
-  if (!mine || (verdictOf(mine) === (VERDICTS.includes(era) ? era : "") && netErrorsOf(mine) === count)) return;
-  keepVerdict(mine, era);
-  keepCount(mine, count);
-  await writeConnectors(bucket, uid, list);
+  await changeConnector(bucket, uid, id, (mine) => {
+    if (verdictOf(mine) === (VERDICTS.includes(era) ? era : "") && netErrorsOf(mine) === count) return false;
+    keepVerdict(mine, era);
+    keepCount(mine, count);
+    return undefined;
+  });
 }
 /** Whether a connector declares resources (one saved before 2026-12-09 has no flag: it does when it listed some). */
 export const declaresResources = (c) => !!c && (c.hasResources === true || (c.hasResources === undefined && Array.isArray(c.resources) && c.resources.length > 0));
@@ -1191,18 +1208,12 @@ export const declaresResources = (c) => !!c && (c.hasResources === true || (c.ha
  * local turn (a web request cannot keep a session open to hear one between calls).
  */
 async function markListChanged(bucket, uid, id) {
-  const list = await readConnectors(bucket, uid);
-  const mine = list.find((x) => x.id === id);
-  if (!mine || mine.listChanged === true) return;
-  mine.listChanged = true;
-  await writeConnectors(bucket, uid, list);
+  await changeConnector(bucket, uid, id, (mine) => { if (mine.listChanged === true) return false; mine.listChanged = true; return undefined; });
 }
 export async function refreshChanged(env, bucket, uid, { fetchFn = fetch, now = Date.now() } = {}) {
-  const list = await readConnectors(bucket, uid);
-  const marked = list.filter((c) => c.listChanged === true);
-  if (!marked.length) return 0;
-  for (const c of marked) delete c.listChanged;
-  await writeConnectors(bucket, uid, list);
+  if (!(await readConnectors(bucket, uid)).some((c) => c.listChanged === true)) return 0;
+  let marked = [];
+  await changeConnectors(bucket, uid, (list) => { marked = list.filter((c) => c.listChanged === true); if (!marked.length) return false; for (const c of marked) delete c.listChanged; return undefined; });
   for (const c of marked) await refreshTools(env, bucket, uid, { fetchFn, now, only: c.id, force: true }).catch(() => {});
   return marked.length;
 }
@@ -1275,6 +1286,16 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     c.ownClient = await seal(env, { id: cid, secret: String(clientSecret || "").trim() });
   }
   const k = String(key || "").trim();
+  // (Saved onto the list as it is then: a new one added, one checked again given what was found, unless it was removed meanwhile.)
+  const save = () => changeConnectors(bucket, uid, (now2) => {
+    const mine = now2.find((x) => x.id === c.id);
+    if (mine) { putFound(mine, c, ["scopes", "ownClient", ...(k ? ["auth", "box"] : [])]); return undefined; }
+    if (id) return false;
+    if (now2.length >= CONNECTORS_MAX) throw new Error("at most " + CONNECTORS_MAX + " connectors");
+    if (now2.some((x) => sameServer(x.url, c.url))) throw new Error("that MCP server is already on your list");
+    now2.push(c);
+    return undefined;
+  });
   if (k) { c.auth = "key"; c.box = await seal(env, { key: k.slice(0, 4000) }); }
   let token = "";
   try { token = await tokenOf(env, bucket, uid, c, { fetchFn, now }); } catch { token = ""; }
@@ -1292,7 +1313,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
       c.tools = await listTools(c.url, fresh, { fetchFn }); c.toolsAt = now; c.instructions = (c.tools && c.tools.instructions) || ""; c.prompts = (c.tools && c.tools.prompts) || []; c.resources = (c.tools && c.tools.resources) || []; c.hasResources = !!(c.tools && c.tools.hasResources); c.skills = (c.tools && c.tools.skills) || []; newConnection(c, c.tools && c.tools.era);
     }
     c.status = "ok"; c.error = "";
-    await writeConnectors(bucket, uid, list);
+    await save();
     if (wantsSignIn && !token && !k && !later) {
       let signIn = "";
       try { signIn = await startSignIn(env, bucket, { uid, connector: c, wwwAuth: "", nonce, fetchFn, now }); } catch { signIn = ""; }
@@ -1303,7 +1324,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     // (A connector that signs in with a key, Render's, never opens a sign-in: a new key is asked for instead.)
     if (e instanceof NeedsSignIn && !k && c.auth !== "key") {
       c.status = "auth"; c.error = "";
-      await writeConnectors(bucket, uid, list);
+      await save();
       // "SIGN IN WHEN NEEDED" (Claude's custom connector choice): kept on the list, signed in from its page or when a chat
       // needs it.
       if (later) return { connector: c };
@@ -1313,7 +1334,7 @@ export async function addConnector(env, bucket, uid, { name, url, key = "", id =
     if (!id) throw e instanceof NeedsSignIn ? new Error("the MCP server refused that key") : e;
     c.status = e instanceof NeedsSignIn ? "auth" : "error";
     c.error = e instanceof NeedsSignIn ? (e.scope ? scopeWhy(c, e.needed) : c.auth === "key" ? "the key was refused: remove it and connect again with a new key" : "the key was refused") : errText(e.message || e);
-    await writeConnectors(bucket, uid, list);
+    await save();
     return { connector: c };
   }
 }
@@ -1340,19 +1361,15 @@ export async function refreshTools(env, bucket, uid, { fetchFn = fetch, now = Da
   }
   if (changed) {
     // The latest of each (a refreshed login saved meanwhile is kept).
-    const fresh = await readConnectors(bucket, uid);
-    for (const c of fresh) { const mine = list.find((x) => x.id === c.id); if (mine) { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.hasResources = !!mine.hasResources; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } }
-    await writeConnectors(bucket, uid, fresh);
+    await changeConnectors(bucket, uid, (fresh) => { for (const c of fresh) { const mine = list.find((x) => x.id === c.id); if (mine) { c.tools = mine.tools; c.toolsAt = mine.toolsAt; c.status = mine.status; c.error = mine.error || ""; c.instructions = mine.instructions || ""; c.prompts = mine.prompts || []; c.resources = mine.resources || []; c.hasResources = !!mine.hasResources; c.skills = mine.skills || []; if (mine.changes) c.changes = mine.changes; if (reread.has(c.id)) newConnection(c, mine.era); } } });
   }
   return changed;
 }
 
 export async function removeConnector(bucket, uid, id) {
-  const list = await readConnectors(bucket, uid);
-  const next = list.filter((x) => x.id !== id);
-  if (next.length === list.length) return false;
-  await writeConnectors(bucket, uid, next);
-  return true;
+  let gone = false;
+  await changeConnectors(bucket, uid, (list) => { const next = list.filter((x) => x.id !== id); gone = next.length !== list.length; return gone ? next : false; });
+  return gone;
 }
 
 /**
@@ -1414,7 +1431,7 @@ export async function callTool(env, bucket, uid, connectorId, tool, args, { fetc
       try { return await send(true); } catch { /* below */ }
     }
     if (e instanceof NeedsSignIn) {
-      c.status = "auth"; await writeConnectors(bucket, uid, list);
+      await changeConnector(bucket, uid, c.id, (x) => { x.status = "auth"; });
       return { text: "error: the " + c.name + " connector " + (e.scope ? (c.scopes && e.needed && !e.needed.split(/\s+/).every((x) => c.scopes.split(" ").includes(x)) ? scopeWhy(c, e.needed) : "needs more permissions for that: the owner reconnects it (Connectors, " + c.name + ", Reconnect) to give them") : "needs the owner to sign in again (Settings, Connectors)"), isError: true };
     }
     if (e && e.sessionExpired) return { text: "error: " + sessionExpiredWords(c.name), isError: true };
@@ -1470,7 +1487,7 @@ export async function hookCall(env, bucket, uid, id, turn, meta, h, { fetchFn = 
     try { return await once(false); }
     catch (e) { if (e instanceof NeedsSignIn && c.auth === "oauth") return await once(true); throw e; }
   } catch (e) {
-    if (e instanceof NeedsSignIn) { c.status = "auth"; await writeConnectors(bucket, uid, list); return { ok: false, body: "", error: "the " + c.name + " connector needs the owner to sign in again (Settings, Connectors)" }; }
+    if (e instanceof NeedsSignIn) { await changeConnector(bucket, uid, c.id, (x) => { x.status = "auth"; }); return { ok: false, body: "", error: "the " + c.name + " connector needs the owner to sign in again (Settings, Connectors)" }; }
     const msg = String((e && e.message) || e);
     if (/answer is too large/.test(msg)) return { ok: false, body: "", withheld: true, error: hookTooLarge(server, tool) };
     if (e && e.transient && /went on for over|said nothing for/.test(msg)) return { ok: false, body: "", aborted: true };

@@ -598,9 +598,12 @@ jobs:
         if: ${{ !cancelled() && inputs.scenarios != 'places' }}
         env:
           DESK_APP_LIVE: "1"
+          PLACES_OUT: ${{ runner.temp }}/places
+          PLACES_PRINT: "1"
           ONLY: ${{ inputs.scenarios }}
         # (scenarios: all, places, app, or one test's name, as "DA7"; that one then runs six times.)
         run: |
+          New-Item -ItemType Directory -Force $env:PLACES_OUT | Out-Null
           $p = if ($env:ONLY -match '^DA\d+$') { $env:DESK_APP_TIMES = '6'; "^$($env:ONLY) " } else { '.' }
           node --test --test-concurrency=1 --test-reporter=spec "--test-name-pattern=$p" test/desk-app-1222.test.mjs
       - name: Keep the pictures and the log
@@ -722,6 +725,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # (The scenarios app-*, 2026-12-22: the page's own, in a real browser.)
+      - name: A browser for the page's scenarios
+        if: ${{ inputs.suite == 'github-dry' && (inputs.scenarios == 'all' || contains(inputs.scenarios, 'app-')) }}
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install chromium
       - name: The tools at their limits (scripted model, no AI call)
         if: ${{ inputs.suite == 'github-dry' }}
         env:
@@ -955,6 +964,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           PERMS_OUT: ${{ runner.temp }}/modes
+          PERMS_ONLY: ${{ inputs.scenarios }}
         run: node test/perms-live.mjs
       - name: Keep the log
         if: ${{ !cancelled() }}

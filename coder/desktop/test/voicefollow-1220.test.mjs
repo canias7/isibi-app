@@ -208,7 +208,7 @@ test("VF-tag3 the screen helper lets go when it waits for the person or ends, st
 test("VF-tag4 the line closing and the app quitting let go; the voice's steps let go unless the screen helper runs", () => {
   assert.match(MAIN, /ipcMain\.on\("voice:lineClosed", \(e\) => \{ if \(fromVoice\(e\)\) voiceLetGo\(\); \}\);/);
   assert.match(MAIN, /function voiceLetGo\(\) \{ if \(compCtl && !screenRunning\(\)\) \{ try \{ compCtl\.letGo\("voice"\);/);
-  assert.match(MAIN, /app\.on\("before-quit", \(\) => \{\n  if \(screenAgentCtl\) screenAgentCtl\.stop\(\);\n[^\n]*\n  try \{ if \(compCtl\) \{ compCtl\.letGo\("voice"\);[^\n]*compOverlay\.hide\(\);/);
+  assert.match(MAIN, /onQuitting\(\(\) => \{\n  if \(screenAgentCtl\) screenAgentCtl\.stop\(\);\n[^\n]*\n  try \{ if \(compCtl\) \{ compCtl\.letGo\("voice"\);[^\n]*compOverlay\.hide\(\);/);
   assert.match(src("voice-preload.js"), /lineClosed: \(\) => ipcRenderer\.send\("voice:lineClosed"\),/);
   const ov = src("voice-overlay.js");
   assert.match(ov, /function lineClosed\(\) \{ try \{ if \(app && typeof app\.lineClosed === "function"\) app\.lineClosed\(\);/);

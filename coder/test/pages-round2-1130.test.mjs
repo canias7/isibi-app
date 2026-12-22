@@ -237,6 +237,7 @@ async function site(browser, opts) {
         "GET /api/coder/pages": { ok: true, pages: [{ id: "pweekly00001", title: "Weekly numbers", version: 3, at: Date.now() - 86400e3, updated: Date.now() - 3600e3, link: LINK, comments: 2 }], types: [] },
       };
       if (m === "POST" && u.pathname === "/api/coder/pages" && body.versions) return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, title: "Weekly numbers", version: 2, versions: [{ version: 2, at: new Date().toISOString(), label: "Added visits", files: true }, { version: 1, at: new Date(Date.now() - 7200e3).toISOString(), label: "First draft", files: true }] }) });
+      if (m === "POST" && u.pathname === "/api/coder/pages" && body.view) return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, version: body.version, url: "/logos/none.html" }) });
       if (m === "POST" && u.pathname === "/api/coder/pages" && body.source) return route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, version: body.version, html: body.version === 1 ? V1 : V2 }) });
       return route.fulfill({ contentType: "application/json", body: JSON.stringify(API[m + " " + u.pathname] || {}) });
     }
@@ -307,7 +308,7 @@ test("R2-B2 in Chromium: /pages shows each row's comments; Versions has labels, 
     assert.deepEqual(await page.$$eval(".cd-list-vlabel", (l) => l.map((x) => x.textContent)), ["Added visits", "First draft"]);
     await page.click('[data-pg-view="1"]');
     await page.waitForSelector(".cd-list-vframe");
-    assert.equal(await page.getAttribute(".cd-list-vframe", "sandbox"), "");
+    assert.equal(await page.getAttribute(".cd-list-vframe", "sandbox"), "allow-scripts"); // 2026-12-22: the version itself, scripts and all, never same-origin
     await page.click("[data-pg-cmp]");
     await page.waitForSelector(".cd-list-diff");
     assert.deepEqual(await page.$$eval(".cd-list-diff .is-del, .cd-list-diff .is-add", (l) => l.map((x) => x.textContent)), ["- <p>Two</p></body></html>", "+ <p>Three</p></body></html>"]);

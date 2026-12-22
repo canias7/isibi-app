@@ -18,6 +18,7 @@ const { makeLocal, sweepPrivate } = require("./local");
 const { makeAgentOta } = require("./agent-ota");
 const { makeEnvs } = require("./envs");
 const { makeUpdater, menuWords } = require("./updater");
+const { makeQuitAsk } = require("./quit-ask");
 const { makeDesk } = require("./desk");
 const { makeDeskFiles } = require("./desk-files.js");
 const { makeSentFiles } = require("./sent-files");
@@ -222,7 +223,7 @@ function createWindow(at) {
     if (quitting) return;
     e.preventDefault();
     if (ONE) { oneClosed(); return; }
-    coderClose();
+    coderCloseAsk();
   });
   // (A window's views don't end with it: the page and the bar are closed too, so the page is really gone.)
   w.on("closed", () => { if (win === w) win = null; for (const v of [page, bar]) { try { if (!v.webContents.isDestroyed()) v.webContents.close(); } catch { /* gone */ } } });
@@ -262,14 +263,60 @@ function pageTrouble(w) {
   });
   wc.on("responsive", () => { if (asked) asked.abort(); });
   wc.on("unresponsive", async () => {
-    if (asked || quitting || w.isDestroyed()) return;
-    const mine = asked = new AbortController();
+    if (asked || quitting || w.isDestroyed() || quitAsk().isOpen()) return;
+    const mine = asked = pageAsk = new AbortController();
     const r = await msgBox({ type: "warning", message: "Coder isn't answering.", detail: "You can wait, or load its window again. Your chats keep working either way.", buttons: ["Wait", "Load again"], defaultId: 0, cancelId: 0, signal: mine.signal }).catch(() => null);
     asked = null;
     if (!r || r.response !== 1 || mine.signal.aborted || w.isDestroyed()) return;
     byUs = true; wc.forcefullyCrashRenderer();
   });
 }
+// QUITTING WHILE CODER WORKS (2026-12-22; quit-ask.js): the person is asked first, before anything is stopped, whatever way they quit.
+// Every way to quit ends in "before-quit" but those that do something before it (the update's restart, "Quit and stop the helper",
+// Coder's own ✕ in today's look), which ask themselves.
+/** `quitOk`: they said Quit, or nobody is to be asked (the system ends the app, the data is being deleted). `quitHeld`: this
+ *  "before-quit" was stopped for the question, so nothing is cleaned up for it (onQuitting). */
+let quitOk = false, quitHeld = false, shutAt = 0, pageAsk = null, quitAsker = null;
+/** The computer is shutting down, restarting or logging out: nothing here may hold that up. (For five minutes: another app can stop it.) */
+const shutting = () => !!shutAt && Date.now() - shutAt < 5 * 60_000;
+const quitAsk = () => quitAsker || (quitAsker = makeQuitAsk({
+  may: () => !!(localRun && localRun.running().length) || schedStarting() > 0,
+  working: async () => (localRun ? (await localRun.working()).length : 0) + schedStarting(),
+  show: quitShow, front: () => { if (quitOn && !quitOn.isDestroyed()) quitOn.focus(); },
+}));
+/** Scheduled runs whose chat isn't there yet (once it is, it counts as any chat). Not one the page never started. */
+const schedStarting = () => (sched ? sched.runningNow().filter((r) => Date.now() - r.at < 2 * 60_000 && !(r.chat && localRun && localRun.running().includes(r.chat))).length : 0);
+/** The question over Coder's window, over the voice view while only that shows, or on its own. A Mac can take a question away only
+ *  when a window holds it, so there a window that was put away comes up for it, and goes back if the person keeps working. */
+let quitOn = null;
+async function quitShow(o) {
+  if (pageAsk) pageAsk.abort(); // (one question at a time: "Coder isn't answering")
+  const up = (w) => !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized();
+  let back = null;
+  if (process.platform === "darwin") {
+    const w = win;
+    if (!up(w) && !up(voiceWin) && w && !w.isDestroyed()) { const min = w.isMinimized(); back = () => { if (!w.isDestroyed()) { if (min) w.minimize(); else w.hide(); } }; if (min) w.restore(); w.show(); }
+    app.focus({ steal: true });
+  }
+  quitOn = up(win) ? win : up(voiceWin) ? voiceWin : null;
+  try {
+    const r = await (quitOn ? dialog.showMessageBox(quitOn, o) : dialog.showMessageBox(o));
+    if (back && r.response === 0 && !o.signal.aborted) back();
+    return r;
+  } finally { quitOn = null; }
+}
+function quitNow() { quitOk = true; quitting = true; app.quit(); }
+app.on("before-quit", (e) => {
+  quitHeld = false;
+  if (quitOk || shutting() || !quitAsk().may()) return;
+  e.preventDefault(); quitHeld = true; quitting = false;
+  quitAsk().ask().then((go) => { if (go) quitNow(); });
+});
+/** What quitting stops or saves: not while the question is open. */
+const onQuitting = (fn) => app.on("before-quit", (e) => { if (!quitHeld) fn(e); });
+// (Ended by the system, or from a terminal: at once. A second time ends it without a word, as before.)
+// (Once the app is ready: its own handling of these, which would ask, is set up just before that.)
+app.whenReady().then(() => { if (process.platform !== "win32") for (const s of ["SIGTERM", "SIGINT", "SIGHUP"]) process.once(s, () => { quitNow(); quitAsk().end(); }); });
 /** Coder's window moved or resized: the voice view leaves its shading off it. */
 let coderMoveTimer = null;
 function coderMoved() {
@@ -303,6 +350,11 @@ function coderEye(hide) {
   if (d.action === "minimize") coderMinimize();
   else if (d.action === "open") coderOpen();
   coderByEye = d.byEye && coderState === "min";
+}
+/** ✕ in today's look: Coder stops, so the person is asked while it works. */
+function coderCloseAsk() {
+  if (!quitAsk().may()) { coderClose(); return; }
+  quitAsk().ask().then((go) => { if (go && !quitting) coderClose(); });
 }
 /** ✕ : Coder stops. Its window is gone, the chats' runners and Coder's terminals and servers stop (as quitting does); the voice
  *  view and the app stay, with the logo (red glow) where the window was. */
@@ -417,10 +469,10 @@ function oneGo(to) {
  *  it goes to the tray or menu bar; otherwise Windows quits, and a Mac keeps the app in the Dock, its chats still working. */
 function oneClosed() {
   const w = win; if (!w || w.isDestroyed()) return;
-  coderVoiceStop(); // (no microphone left on with nothing showing: Coder's voice, or a dictation)
-  oneQuiet();
   const keep = hideOnClose({ keepRunning: rc().settings().keepRunning, connected: rc().connectedCount(), quitting });
   if (!keep && process.platform !== "darwin") { quitting = true; app.quit(); return; }
+  coderVoiceStop(); // (no microphone left on with nothing showing: Coder's voice, or a dictation)
+  oneQuiet();
   if (keep) runHidden = true;
   if (w.isFullScreen()) { w.once("leave-full-screen", () => { if (!w.isDestroyed()) w.hide(); }); w.setFullScreen(false); } else w.hide();
   trayUpdate();
@@ -442,7 +494,7 @@ const screenPermsMissing = () => process.platform === "darwin" && compSet().get(
 const fromBar = (e) => !!win && !win.isDestroyed() && !!win.coderBar && e.sender === win.coderBar.webContents;
 ipcMain.on("coderbar:min", (e) => { if (fromBar(e)) coderMinimize(); });
 ipcMain.on("coderbar:max", (e) => { if (!fromBar(e)) return; if (win.isMaximized()) win.unmaximize(); else win.maximize(); });
-ipcMain.on("coderbar:close", (e) => { if (fromBar(e)) coderClose(); });
+ipcMain.on("coderbar:close", (e) => { if (fromBar(e)) coderCloseAsk(); });
 ipcMain.on("coderbar:tabbed", (e) => { e.returnValue = fromBar(e) && Date.now() - (win.lastTab || 0) < 1000; });
 ipcMain.on("coderbar:away", (e) => { if (fromBar(e) && coderState === "open") { try { win.webContents.focus(); } catch { /* gone */ } } });
 
@@ -465,13 +517,13 @@ function buildMenu() {
     ...(mac ? [{ label: app.name, submenu: [{ role: "about" }, checkItem, { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, ...quitItems()] }] : []),
     // (CMD+W CLOSES THE CHAT, not the window, 2026-12-15: the reference desktop app's "Cmd W Close session". The page takes the
     // key; closing the window moves to Cmd+Shift+W, Ctrl+Shift+W on Windows, as a browser's Close Window.)
-    { label: "File", submenu: [{ label: "New chat", accelerator: "CmdOrCtrl+N", click: () => newChat() }, { type: "separator" }, ...(mac ? [ONE ? { label: "Close Window", accelerator: "Cmd+Shift+W", click: () => { if (win && win.isVisible()) win.close(); } } : { label: "Close Coder", accelerator: "Cmd+Shift+W", click: () => coderClose() }] : quitItems())] },
+    { label: "File", submenu: [{ label: "New chat", accelerator: "CmdOrCtrl+N", click: () => newChat() }, { type: "separator" }, ...(mac ? [ONE ? { label: "Close Window", accelerator: "Cmd+Shift+W", click: () => { if (win && win.isVisible()) win.close(); } } : { label: "Close Coder", accelerator: "Cmd+Shift+W", click: () => coderCloseAsk() }] : quitItems())] },
     // Copy, paste and the rest only work on a Mac when the menu has them.
     { role: "editMenu" },
     // (Coder's page is a view in its window since 2026-12-19, so these act on it by name.)
     { label: "View", submenu: [{ label: "Reload", accelerator: "CmdOrCtrl+R", click: () => win && win.webContents.reload() }, { type: "separator" }, { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => coderZoomStep("reset", true) }, { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => coderZoomStep("in", true) }, { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => coderZoomStep("out", true) }, { type: "separator" }, { label: "Toggle Full Screen", accelerator: mac ? "Ctrl+Cmd+F" : "F11", click: () => { if (win && win.isVisible()) win.setFullScreen(!win.isFullScreen()); } }] },
     { label: "History", submenu: [{ label: "Back", accelerator: mac ? "Cmd+[" : "Alt+Left", click: () => win && win.webContents.navigationHistory.canGoBack() && win.webContents.navigationHistory.goBack() }, { label: "Forward", accelerator: mac ? "Cmd+]" : "Alt+Right", click: () => win && win.webContents.navigationHistory.canGoForward() && win.webContents.navigationHistory.goForward() }] },
-    mac ? { role: "windowMenu" } : ONE ? { label: "Window", submenu: [{ label: "Minimize", click: () => { if (win && win.isVisible()) win.minimize(); } }, { label: "Close Window", accelerator: "Ctrl+Shift+W", click: () => { if (win && win.isVisible()) win.close(); } }] } : { label: "Window", submenu: [{ label: "Minimize Coder", click: () => coderMinimize() }, { label: "Close Coder", accelerator: "Ctrl+Shift+W", click: () => coderClose() }] },
+    mac ? { role: "windowMenu" } : ONE ? { label: "Window", submenu: [{ label: "Minimize", click: () => { if (win && win.isVisible()) win.minimize(); } }, { label: "Close Window", accelerator: "Ctrl+Shift+W", click: () => { if (win && win.isVisible()) win.close(); } }] } : { label: "Window", submenu: [{ label: "Minimize Coder", click: () => coderMinimize() }, { label: "Close Coder", accelerator: "Ctrl+Shift+W", click: () => coderCloseAsk() }] },
     { role: "help", submenu: [{ label: "Go Farther on the web", click: () => shell.openExternal(HOME) }, ...(mac ? [] : [checkItem])] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
@@ -579,7 +631,7 @@ function quitItems(label = "") {
   const quit = { label: "Quit", accelerator: "CmdOrCtrl+Q", click: () => { quitting = true; app.quit(); } };
   if (label) quit.label = label; // ("Quit Go Farther" in the tray, 2026-12-19)
   if (!launcher().isOn()) return [quit];
-  return [quit, { label: "Quit and stop the helper", click: () => { launcher().removeLocal(); rc().setSettings({ launcherRevoke: true }); quitting = true; app.quit(); } }];
+  return [quit, { label: "Quit and stop the helper", click: () => { quitAsk().ask().then((go) => { if (!go) return; launcher().removeLocal(); rc().setSettings({ launcherRevoke: true }); quitNow(); }); } }];
 }
 function menusUpdate() { buildMenu(); trayUpdate(); }
 ipcMain.handle("remote:list", allowed(() => rc().list()));
@@ -599,11 +651,13 @@ ipcMain.handle("remote:setSettings", allowed((o) => { const r = rc().setSettings
 ipcMain.handle("remote:sync", allowed((o) => rc().sync(o || {})));
 // QUITTING: the Worker is told "closed" at once (remote.js bye), so the phone shows "App closed" and can open it again.
 let byeSent = false;
-app.on("before-quit", (e) => {
+onQuitting((e) => {
   quitting = true;
   // (On Windows the chats' runners are given the time to end what they started, 2.5 seconds at most: local.js killTree, stopAll.)
   const runs = process.platform === "win32" && !byeSent && localRun && localRun.running().length ? localRun.stopAll() : null;
   if (byeSent || (!remoteCtl && !runs)) return;
+  // (A Mac that shuts down asks each app to quit, and one that says "not yet" stops the shutdown: told on the way out. 2026-12-22.)
+  if (shutting()) { byeSent = true; remoteCtl && remoteCtl.bye().catch(() => null); return; }
   byeSent = true;
   e.preventDefault();
   Promise.all([remoteCtl ? remoteCtl.bye().catch(() => null) : null, runs]).catch(() => null).finally(() => app.quit());
@@ -796,7 +850,7 @@ ipcMain.handle("desk:paneClear", allowed(() => pane().clearData()));
 ipcMain.handle("desk:panePick", allowed((o) => { const f = String((o && o.folder) || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); const chat = String((o && o.chat) || ""); return o && o.cancel === true ? pane().pickCancel({ folder: f, chat }) : pane().pick({ folder: f, chat }); }));
 // A NOTIFICATION CLICKED: the window comes to the front (the page opens the chat).
 ipcMain.handle("desk:focus", allowed(() => { coderOpen(); return true; }));
-app.on("before-quit", () => { if (localRun) localRun.stopAll(); if (sched) sched.stop(); if (awakeCtl) awakeCtl.stop(); if (deskTools) deskTools.stopAll(); if (paneTools) paneTools.closeAll(); });
+onQuitting(() => { if (localRun) localRun.stopAll(); if (sched) sched.stop(); if (awakeCtl) awakeCtl.stop(); if (deskTools) deskTools.stopAll(); if (paneTools) paneTools.closeAll(); });
 // LOCAL SCHEDULED TASKS (2026-12-02; scheduled.js): checked every minute while the app is open, from when the page is ready
 // to start runs; again when the computer wakes (missed runs). A due run goes to gofarther.dev's own page, which starts it as
 // a new local chat.
@@ -840,7 +894,7 @@ const sendStatus = (s) => { toVoice("voice:update", s); if (ONE && pageReady()) 
 function upd() {
   if (updater || !app.isPackaged) return updater;
   const { autoUpdater } = require("electron-updater");
-  return (updater = makeUpdater({ autoUpdater, platform: process.platform, signed: require("./package.json").gofartherSigned === true, openExternal: (u) => shell.openExternal(u), onChange: sendStatus, onQuit: () => { quitting = true; }, onStay: () => { quitting = false; }, log: (m) => console.log(m) }));
+  return (updater = makeUpdater({ autoUpdater, platform: process.platform, signed: require("./package.json").gofartherSigned === true, openExternal: (u) => shell.openExternal(u), onChange: sendStatus, onQuit: () => { quitting = true; }, onStay: () => { quitting = false; quitOk = false; }, mayRestart: () => quitAsk().ask().then((go) => { quitOk = quitOk || go; return go; }), log: (m) => console.log(m) }));
 }
 async function checkFromMenu() {
   const u = upd();
@@ -872,6 +926,7 @@ app.whenReady().then(() => {
   awake();
   // (The computer woke: each task's missed runs are looked for, scheduled.js.)
   powerMonitor.on("resume", () => { if (sched) sched.woke(); });
+  powerMonitor.on("shutdown", () => { shutAt = Date.now(); quitAsk().end(); if (process.platform !== "darwin") quitNow(); });
   for (const ev of ["suspend", "lock-screen"]) powerMonitor.on(ev, () => oneAsleep());
   // (The Dock or taskbar: the voice view, as it was; Coder stays as the person left it.)
   // (2026-12-21: the Dock icon is kept (float.js keepDock), and a minimized Coder comes back too.)
@@ -939,7 +994,7 @@ function pageReady() { return !!win && !win.isDestroyed() && isAppRoute(win.webC
 // (CODER'S WINDOW FOLLOWS THE VOICE'S CHAT, owner-approved 2026-12-20; coder-window.js makeChatFollow: the page goes to the chat
 //  the voice starts or talks in; a minimized Coder stays minimized; while Coder is off, it opens on that chat next time.)
 const voiceFollow = CW.makeChatFollow({ live: pageReady, show: (chat) => voicePage.ask("show", { chat }) });
-const trustedFolders = () => { try { return fold().recent().filter((x) => x.trusted).map((x) => x.path); } catch { return []; } };
+const trustedFolders = () => { try { return fold().trusted(); } catch { return []; } };
 const lastFolder = () => trustedFolders()[0] || "";
 /** The person's chats, newest first, as the page lists them (the picker's Recent, the keyterms, the alert's ⌘ number). */
 async function voiceRecent() {
@@ -1184,7 +1239,7 @@ function coderVoiceStart() {
 async function coderVoiceTarget(o = {}) { const r = await voiceSetTarget(voiceOpenChat, { fromPage: true, ...o }); return r && r.error ? voiceSetTarget("", { fromPage: true, ...o }) : r; }
 const coderVoiceStop = () => { if (ONE && voicePlace() === "coder") voiceEnd(); };
 // (QUITTING: the talk's short summary is kept at once; there is no wait for the bubble to close.)
-app.on("before-quit", () => { if (!voiceOpen) return; voiceOpen = false; try { const since = voiceOpenedAt; voicePast().add(VB.pastSummary(voiceTx().get().filter((x) => !(x.at < since)))); } catch { /* not kept */ } });
+onQuitting(() => { if (!voiceOpen) return; voiceOpen = false; try { const since = voiceOpenedAt; voicePast().add(VB.pastSummary(voiceTx().get().filter((x) => !(x.at < since)))); } catch { /* not kept */ } });
 const fromVoice = (e) => !!voiceWin && !voiceWin.isDestroyed() && e.sender === voiceWin.webContents;
 const voiceOnly = (f) => (e, arg) => { if (!fromVoice(e)) throw new Error("not allowed"); return f(arg || {}); };
 const toVoice = (ch, v) => { if (voiceWin && !voiceWin.isDestroyed()) voiceWin.webContents.send(ch, v); };
@@ -1241,6 +1296,7 @@ ipcMain.handle("account:delete", accountOnly((o) => account().deleteAccount(Stri
 const wipeAsk = (o) => {
   if (!W.confirmed(o)) return { ok: false, error: "Type DELETE to confirm." };
   try { W.markPending(app.getPath("userData")); } catch { return { ok: false, error: "It couldn't be started. Try again." }; }
+  quitOk = true; // (they typed DELETE: not asked again)
   setTimeout(() => { quitting = true; app.relaunch(); app.quit(); }, 300);
   return { ok: true };
 };
@@ -1333,7 +1389,7 @@ ipcMain.handle("voice:history", voiceOnly(() => voiceTx().get()));
 // (`p`: whose talk it is, in the new layout; the place may have changed since.)
 ipcMain.handle("voice:saveHistory", (e, h, p) => { if (!fromVoice(e)) throw new Error("not allowed"); if (ownSwapping) return false; const at = ONE && (p === "coder" || p === "screen") ? p : voicePlace(); const r = voiceTx(at).save(h); if (voiceHeld && voiceHeld.place === at) { const { since } = voiceHeld; voiceHeld = null; try { voicePast(at).add(VB.pastSummary(voiceTx(at).get().filter((x) => !(x.at < since)))); } catch { /* not kept */ } } return r; });
 ipcMain.on("voice:interactive", (e, yes) => { if (fromVoice(e)) voiceWin.setIgnoreMouseEvents(!yes, { forward: true }); });
-// (THE VOICE VIEW'S ✕, owner 2026-12-19: quits Go Farther at once, the voice and Coder, with no question. The usual clean-up runs
+// (THE VOICE VIEW'S ✕, owner 2026-12-19: quits Go Farther, the voice and Coder: asked first only while Coder works (2026-12-22, quit-ask.js). The usual clean-up runs
 //  in before-quit; `quitting` first, so nothing hides itself instead of closing.)
 // (In the new layout the ✕ goes back to Coder; signed out there is nowhere to go, so it quits as before.)
 ipcMain.on("voice:go", (e, to) => { if (fromVoice(e) && ONE) oneGo(String(to || "")); });
@@ -1470,7 +1526,7 @@ const screenAgent = () => screenAgentCtl || (screenAgentCtl = SA.makeScreenAgent
 ipcMain.handle("voice:screenHelper", voiceOnly(() => SA.screenSettingsView(screenSet().get())));
 ipcMain.handle("voice:setScreenHelper", voiceOnly((o) => { const r = screenSet().set({ ...(o.model !== undefined ? { model: String(o.model) } : {}), ...(o.effort !== undefined ? { effort: String(o.effort) } : {}) }); voiceScreenChanged(); return { ...SA.screenSettingsView(r), ...(r.error ? { error: r.error } : {}) }; }));
 // (Quitting stops its task: a model call under way is cut off.)
-app.on("before-quit", () => {
+onQuitting(() => {
   if (screenAgentCtl) screenAgentCtl.stop();
   // (Quitting: the computer is let go and the tag and the edge go at once. 2026-12-20.)
   try { if (compCtl) { compCtl.letGo("voice"); const h = compCtl.holder(); if (h) compCtl.letGo(h.who); } compOverlay.hide(); } catch { /* gone */ }

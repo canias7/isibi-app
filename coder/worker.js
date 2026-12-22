@@ -25,6 +25,7 @@ import { installationToken } from "./src/coder-mentions.mjs";
 import { runReviewJobs } from "./src/coder-review.mjs";
 import { handleWake, WAKE_PATH } from "./src/coder-watch.mjs";
 import { controlKeySync } from "./src/coder-control.mjs";
+import { StoreError, STORE_TROUBLE } from "./src/coder-store.mjs";
 import { handleRemote, REMOTE_PREFIX } from "./src/coder-remote.mjs";
 
 /** The key that locked Coder's cloud machine's control panel (src/coder-control.mjs); kept for the code that still imports it. */
@@ -78,6 +79,23 @@ export default {
     await everyMinute(env, ctx, { cloudPaused: true });
   },
   async fetch(request, env, ctx) {
+    // NOTHING LEAVES THIS WORKER AS CLOUDFLARE'S OWN ERROR PAGE (2026-12-22): an address with a broken "%", storage that fails
+    // part way or a fault of ours is answered as every other refusal is, in words the page and the app can show and act on.
+    try { return await answer(request, env, ctx); }
+    catch (e) { return wentWrong(e, request, env); }
+  },
+};
+
+/** The answer for an error no route caught: 400 for a broken address, 503 "try again" for storage, 500 for anything else. */
+export function wentWrong(e, request, env) {
+  const headers = { "content-type": "application/json", "cache-control": "no-store", ...(PAGE_RUNTIME_PATH.test(new URL(request.url).pathname) ? { "access-control-allow-origin": "*" } : corsHeaders(request, env)) };
+  if (e instanceof URIError) return new Response(JSON.stringify({ error: "That address is not one of Coder's." }), { status: 400, headers });
+  const store = e instanceof StoreError || /^R2|\bR2\b|internal error|storage/i.test(String((e && e.message) || ""));
+  console.log("coder: " + new URL(request.url).pathname.slice(0, 120) + " failed: " + String((e && e.stack) || e).slice(0, 600));
+  return new Response(JSON.stringify(store ? { error: STORE_TROUBLE, retry: true } : { error: "Something went wrong on Coder's server. Try again in a minute." }), { status: store ? 503 : 500, headers });
+}
+
+async function answer(request, env, ctx) {
     const url = new URL(request.url);
     // (A PAGE'S OWN CALLS, live test 2026-12-02: a page at /page/<link> runs in an origin-null sandbox and calls its database at
     // /api/coder/artifact-db/...; that route answers its own preflight and CORS (src/gloopy-pages.mjs dbAnswer). The rest of the
@@ -176,5 +194,4 @@ export default {
     const out = new Response(res.body, res);
     for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
     return out;
-  },
-};
+}

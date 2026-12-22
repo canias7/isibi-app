@@ -13,6 +13,7 @@
 // THE READ-ONLY SET is Claude Code 2.1.319's own (its lists, read from it on 2026-11-09): commands that run with any
 // arguments, commands with a list of safe options each (git log, grep, sed …), and a few exact ones; an unquoted glob is
 // allowed only for the commands whose every option only reads.
+import { gitForms, gitSettingsIn } from "./coder-gitforms.mjs";
 import { psRuleMatches, psExactRule, psAllParts } from "./coder-ps.mjs";
 import { winPathKind, deviceDriveMsys, driveMsys, winCriticalMsys, winShown, posixFull, relInside, gitBashPath } from "./coder-winpath.mjs";
 import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psWriteTargets, psRuleFiles, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
@@ -1850,6 +1851,26 @@ function denyTexts(cmd) {
   }
   return [...out];
 }
+/**
+ * A PART'S GIT COMMANDS SAID THE PLAIN WAY, for deny and ask rules (coder-gitforms.mjs): the texts `git push …` for `git -C . push`,
+ * `git.exe --no-pager push`, `GIT_DIR=x git p` where p is an alias of push, and what `rebase -x` or a `!` alias runs. 2026-12-22.
+ */
+function gitTexts(cmds, { cwd = "/", home = "", fold = false, lookup = null } = {}) {
+  const lists = cmds.map((c) => (c.words || []).map((x) => String(x.text ?? "")));
+  if (!lists.some((l) => l.some((t) => /git/i.test(t)))) return () => [];
+  const settings = gitSettingsIn(lists), split = (t) => { const r = parseShell(String(t), { fold }); return r.ok && r.commands[0] ? r.commands[0].words : String(t).trim().split(/\s+/).map((x) => ({ text: x, raw: x })); };
+  const of = (c, depth) => {
+    const out = [];
+    const shell = (text, d) => { if (d > 6) return; for (const x of readCommand(text, { cwd, home, vars: true, fold }).cmds) out.push(...denyTexts(x), ...of(x, d)); };
+    for (const wide of [false, true]) for (const st of unwrapSteps(c.words || [], { wide })) {
+      if (!st || !st[0] || !/git/i.test(String(st[0].text))) continue;
+      const at = c.dir === undefined || c.dir === false ? cwd : c.dir;
+      for (const f of gitForms(st, { settings, split, shell, lookup: lookup ? (n, w) => lookup(n, w, at) : null }, depth)) out.push(...textsOf(f));
+    }
+    return out;
+  };
+  return (c) => [...new Set(of(c, 0))];
+}
 /** `git -C DIR … sub …` as `git sub …` (each -C taken away, its folder a plain word), or null when it has none or another. */
 function gitWithoutDirs(w) {
   if (!w || !w[0] || w[0].text !== "git" || w[0].quoted || w[0].expand || w[0].subst) return null;
@@ -1870,7 +1891,8 @@ function allowTexts(cmd, { gitDirs = true } = {}) {
     out.push(...textsOf(w));
     // (git's -C DIR before its subcommand, Claude Code 2.1.0: "Fixed bash command prefix extraction to correctly identify
     // subcommands after global options (e.g., `git -C /path log` now correctly matches `Bash(git log:*)` rules)". For allow
-    // rules only: its docs say a deny or ask rule `Bash(git push *)` doesn't stop `git -C . push`. Only -C with a plain
+    // rules only here; Coder's deny and ask rules look past every option of git's own, which Claude Code's docs say its don't:
+    // gitTexts, the owner's word of 2026-12-22. Only -C with a plain
     // folder; the folder is still checked as any path the command reads. 2026-12-19.)
     const g = gitDirs ? gitWithoutDirs(w) : null;
     if (g) out.push(...textsOf(g));
@@ -2313,7 +2335,7 @@ export function bashLnkPath(read, { cwd = "/", home = "", platform = process.pla
   }
   return "";
 }
-export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf, platform = process.platform, expand = null, isDir = null } = {}) {
+export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", workdirs = [], isProtected = () => "", real = null, input = null, home = "", ownDirs = [], byCommand = true, scratch = [], settings = BASH_SETTINGS, planFile = "", memoryDir = "", repoOf = machineRepoOf, platform = process.platform, expand = null, isDir = null, gitAlias = null } = {}) {
   // (Bash on Always allow with Plan off: its commands run, those that change files inside the working folders too, with no
   // card; the hard checks still ask: protected paths, writes outside the working folders, dangerous removals. 2026-11-28.)
   const manual = normMode(mode) === "default";
@@ -2343,7 +2365,10 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // be checked before it runs"; tried in its command-line version, 2026-11-11. In Auto, where that would go to the checker,
   // Coder still holds such a name to the owner's rules.)
   const ruleCmds = (cmds) => (normMode(mode) === "auto" ? cmds : cmds.filter((c) => !c.quotedHead));
-  const commandHit = (list) => { const on = list.filter((x) => !settingSpec(x.spec, settings)); for (const c of ruleCmds([...read.cmds, ...shadow.cmds])) for (const t of [...denyTexts(c), partText(c)]) { const r = on.find((x) => bashSpecMatches(x.spec, t) || (fold && typeof x.spec === "string" && bashSpecMatches(lowName(x.spec), lowName(t)))); if (r) return r; } return null; };
+  // (git's own options, its other names and its aliases looked past: gitTexts. Its settings are read only for a word git doesn't know.)
+  const aliasSeen = new Map(), lookup = typeof gitAlias === "function" ? (n, w, at) => { const k = JSON.stringify([n, w.dirs, w.gitDir, w.files, at]); if (!aliasSeen.has(k)) aliasSeen.set(k, gitAlias(n, w, at) || []); return aliasSeen.get(k); } : null;
+  const gitOf = gitTexts([...read.cmds, ...shadow.cmds], { cwd, home, fold, lookup });
+  const commandHit = (list) => { const on = list.filter((x) => !settingSpec(x.spec, settings)); if (!on.length) return null; for (const c of ruleCmds([...read.cmds, ...shadow.cmds])) for (const t of [...denyTexts(c), partText(c), ...gitOf(c)]) { const r = on.find((x) => bashSpecMatches(x.spec, t) || (fold && typeof x.spec === "string" && bashSpecMatches(lowName(x.spec), lowName(t)))); if (r) return r; } return null; };
   // THE WHOLE COMMAND AS ONE TEXT, for a rule with no wildcard (Claude Code's exact candidates, its `pXt`; Bash docs pass 9:
   // `Bash(git status && npm test)` as a deny rule never refused its own text, nor approved it as an allow rule).
   const whole = String(command ?? "").trim().replace(/[ \t]+/g, " ");
@@ -3840,7 +3865,7 @@ export function browserSiteDecision(host, rules = {}) {
  * readOnly, covered }: `readOnly`, nothing for the checker to judge; `covered`, the owner's allow rules cover it all.
  * `pathAbs(p)` is a path as the machine resolves it (null when it cannot be told); `inside(p)`, inside the working folders.
  */
-export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly = () => false, parsed = null, pathAbs = () => null, inside = () => false, cwd = "", home = "", byCommand = true, input = null, dirs = [], pathNamed = pathAbs, real = null, expand = null } = {}) {
+export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly = () => false, parsed = null, pathAbs = () => null, inside = () => false, cwd = "", home = "", byCommand = true, input = null, dirs = [], pathNamed = pathAbs, real = null, expand = null, gitAlias = null } = {}) {
   if (normMode(mode) === "default" && pageAllows(rules, "PowerShell")) { mode = "acceptEdits"; byCommand = true; }
   rules = onlyOwnPageRules(rules, "PowerShell");
   const cmd = String(command ?? "").trim();
@@ -3856,14 +3881,17 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
   const texts = [cmd, ...all.flatMap((c) => [c.text, [c.name, ...c.args].join(" ")])];
   // (A command PowerShell could not read: its pieces, split where a command could start, as Claude Code does.)
   const pieces = p.valid ? [] : cmd.replace(/<#[\s\S]*?#>/g, " ").replace(/`[\r\n]+\s*/g, "").split(/[;|\n\r{}()&]+/).map((x) => x.trim()).filter(Boolean);
-  const d = settingHit(rulesFor(rules.deny, "PowerShell", true)) || hit(rulesFor(rules.deny, "PowerShell", true), [...texts, ...pieces]);
+  // (A program's part as deny and ask rules mean it, 2026-12-22: git past its own options, names and aliases, as in Bash; and the
+  // commands another shell is given, `cmd /c git push`, `bash -c "git push"`.)
+  const said = psProgramTexts(all, pieces, cmd, { cwd, home, gitAlias });
+  const d = settingHit(rulesFor(rules.deny, "PowerShell", true)) || hit(rulesFor(rules.deny, "PowerShell", true), [...texts, ...pieces, ...said]);
   if (d) return { verdict: "deny", rule: d.text, why: "Permission to use PowerShell with command " + cmd + " has been denied.", suggest: null };
   const byFile = psFileRules(cmd, p, all, { rules, cwd, home, dirs, pathNamed, real, expand, mode: m });
   if (byFile && byFile.verdict === "deny") return byFile;
   const gone = psRemovals(p, pieces, { pathAbs, cwd, home });
   if (gone.deny) return { verdict: "deny", why: gone.deny, suggest: null, removal: true };
   { const same = psRedefines(p); if (same) return { verdict: "deny", why: psRedefinesWhy(same), suggest: null, redefines: true }; }
-  const a = settingHit(rulesFor(rules.ask, "PowerShell", true)) || hit(rulesFor(rules.ask, "PowerShell", true), [...texts, ...pieces]);
+  const a = settingHit(rulesFor(rules.ask, "PowerShell", true)) || hit(rulesFor(rules.ask, "PowerShell", true), [...texts, ...pieces, ...said]);
   if (a) return { verdict: "ask", rule: a.text, why: ruleAskWhy(a.text, m), told: askedWhy("PowerShell"), suggest: null, byRule: true };
   if (byFile) return byFile;
   // (The "don't ask again" rule each question offers is Claude Code's: the command itself for its safety checks, provider
@@ -3901,10 +3929,13 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
     // (Where a writing cmdlet puts things counts too, however it is named: Copy-Item's and Move-Item's -Destination, Out-File's
     // and Tee-Object's -FilePath, Invoke-WebRequest's -OutFile, Rename-Item's new name. The owner, 2026-12-14: with PowerShell on
     // Always allow, `Copy-Item a.txt -Destination C:\outside\x` ran with no card.)
-    const outside = [...psPathArgs(c), ...psWriteTargets(c)].find((x) => !inside(x));
+    // (A path outside that it only reads, with an allow rule for reading there, is no reason to ask, as in a Bash command: the row
+    // "Reading files outside this chat's folders" on Always allow. 2026-12-22.)
+    const only = PS_ONLY_READS.has(psCmdlet(c.name)), open = (x) => { if (!only || !pathNamed) return false; const at = pathNamed(String(x).replace(/^['"]|['"]$/g, "")); return !!at && !/[*?[$`]/.test(String(x)) && !!fileRuleHit(rules.allow, "Read", at, "allow", { root: dirs[0] || cwd || "/", cwd: cwd || dirs[0] || "/", home, roots: dirs.slice(1), sources: rules.sources || null, real: typeof real === "function" ? (q) => { try { return real(q) || ""; } catch { return ""; } } : null }); };
+    const outside = [...psPathArgs(c), ...psWriteTargets(c)].find((x) => !inside(x) && !open(x));
     let byRule = !psDynamicArgs(c) && (c.nameType !== "application" ? !!hit(allow, [c.text, [c.name, ...c.args].join(" ")]) : psProgramRule(c, allow));
     if (byRule && outside !== undefined) { byRule = false; outsideWhy ||= (psCmdlet(c.name) || String(c.name)) + " targeting '" + winShown(pathAbs(String(outside).replace(/^['"]|['"]$/g, "")) || outside, dirs) + "' was blocked. For security, Coder may only access files in the allowed working directories for this session" + (dirs && dirs.length ? ": " + dirsText(dirs) : "") + "."; }
-    const reads = psCommandReadOnly(c, { nativeReadOnly }) && psPathArgs(c).every((x) => inside(x) && !psQuoted(x));
+    const reads = psCommandReadOnly(c, { nativeReadOnly }) && psPathArgs(c).every((x) => (inside(x) || open(x)) && !psQuoted(x));
     if (!byRule) covered = false;
     if (!reads) readOnly = false;
     if (!byRule && !reads) { needs = true; need.push(c.text); }
@@ -3918,6 +3949,25 @@ export function psDecision(command, { mode = "auto", rules = {}, nativeReadOnly 
   if (m === "acceptEdits" && byCommand !== false && psEditsOnly(p, all, { nativeReadOnly, inside })) return { verdict: "allow", why: "", suggest: null, readOnly: false, covered: false };
   return auto ? { verdict: "allow", why: "", suggest: null, readOnly: false, covered: false } : asks(outsideWhy || (all.some((c) => psPathArgs(c).some(psQuoted)) ? PS_QUOTED_WHY : ""), [...new Set(need.flatMap(psExactRule))]);
 }
+/** What a PowerShell command's programs run, for deny and ask rules: gitTexts of its git parts, and the parts of a shell's own command. */
+const PS_SHELLS = new Set(["cmd", "bash", "sh", "zsh", "dash", "wsl", "powershell", "pwsh"]);
+function psProgramTexts(all, pieces, cmd, { cwd, home, gitAlias }) {
+  const bare = (t) => String(t ?? "").replace(/^(['"])([\s\S]*)\1$/, "$2");
+  const cmds = [], inner = [];
+  for (const [name, args, text] of [...all.map((c) => [c.name, c.args || [], c.text]), ...pieces.map((t) => { const w = t.replace(/^[&.]\s+/, "").match(/"[^"]*"|'[^']*'|[^\s"']+/g) || []; return [w[0], w.slice(1), t]; })]) {
+    if (!name) continue;
+    const prog = progName(bare(name)).toLowerCase();
+    if (/^git(-|$)/.test(prog)) cmds.push({ words: [name, ...args].map((x) => ({ text: bare(x), raw: String(x), expand: /\$/.test(x) && !/^'/.test(x) })) });
+    else if (PS_SHELLS.has(prog)) inner.push(...readCommand(String(text || "").replace(/^\s*[&.]\s+/, "").replace(/\\/g, "/"), { cwd: posixFull(cwd) || cwd || "/", home: posixFull(home) || home, vars: true, fold: true }).cmds);
+  }
+  if (!cmds.length && !inner.length) return [];
+  const sets = [...String(cmd).matchAll(/\$env:(GIT_[A-Z_0-9]+)\s*=\s*(?:'([^']*)'|"([^"]*)"|(\S+))/gi)].map((m) => m[1].toUpperCase() + "=" + (m[2] ?? m[3] ?? m[4] ?? ""));
+  const env = { words: sets.map((t) => ({ text: t, raw: t })) };
+  const of = gitTexts([...cmds, ...inner, env], { cwd: cwd || "/", home, fold: true, lookup: typeof gitAlias === "function" ? gitAlias : null });
+  return [...cmds.flatMap(of), ...inner.flatMap((c) => [...denyTexts(c), ...of(c)])];
+}
+/** Cmdlets that read or list what they are given and change nothing. */
+const PS_ONLY_READS = new Set(["get-content", "get-childitem", "get-item", "select-string", "get-filehash", "test-path", "resolve-path", "import-csv", "import-clixml", "format-hex", "get-itemproperty", "get-acl"]);
 /**
  * THE PERSON'S READ AND EDIT RULES ON THE FILES A POWERSHELL COMMAND NAMES (2026-12-22), as bashDecision holds a Bash command's
  * to them: `Get-Content .env` ran in every mode past a deny rule Read(.env) that `cat .env` met. A deny rule refuses it, an ask

@@ -6,6 +6,7 @@
 // Coder's Worker, signed with Coder's own key (VAPID, RFC 8292), each message encrypted for its device
 // (RFC 8291); the page's service worker (public/sw.js) shows it, and a tap opens the chat.
 
+import { updateJson } from "./coder-store.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 
 /** Where a device's subscription may point: the browsers' own push services only (never any other address). */
@@ -85,12 +86,21 @@ export async function readPush(env, bucket, uid) {
   const o = await bucket.get(pushKey(uid));
   let rec = null;
   try { rec = o ? JSON.parse(await o.text()) : null; } catch { rec = null; }
+  return openPush(env, rec);
+}
+async function openPush(env, rec) {
   let subs = [];
   if (rec && rec.box) { try { const s = await unseal(env, rec.box); subs = Array.isArray(s) ? s : []; } catch { subs = []; } }
   return { decides: !(rec && rec.decides === false), actions: !(rec && rec.actions === false), subs };
 }
-export async function writePush(env, bucket, uid, { decides, actions, subs }) {
-  await bucket.put(pushKey(uid), JSON.stringify({ decides: decides !== false, actions: actions !== false, box: await seal(env, subs.slice(-MAX_DEVICES)) }), { httpMetadata: { contentType: "application/json" } });
+/**
+ * Changes them as they are at the moment of writing (2026-12-22: two devices turned on at once, or a switch while a device was
+ * added, each wrote over what the other had saved). `fn(cfg)` gives the new ones, which are returned.
+ */
+export async function changePush(env, bucket, uid, fn) {
+  let next = null;
+  await updateJson(bucket, pushKey(uid), async (rec) => { next = { ...fn(await openPush(env, rec)) }; next.subs = next.subs.slice(-MAX_DEVICES); return { decides: next.decides !== false, actions: next.actions !== false, box: await seal(env, next.subs) }; }, { tries: 10 });
+  return next;
 }
 /** A device's subscription, checked: a browser push service's https address and its two keys. */
 export function cleanSub(s) {
@@ -132,7 +142,7 @@ export async function notifyOwner(env, uid, { kind, title, body, chat = "" }, { 
     if (r && (r.status === 404 || r.status === 410)) gone.push(s.endpoint);
     else if (r && r.ok) sent++;
   }
-  if (gone.length) await writePush(env, bucket, uid, { ...cfg, subs: cfg.subs.filter((s) => !gone.includes(s.endpoint)) });
+  if (gone.length) await changePush(env, bucket, uid, (now2) => ({ ...now2, subs: now2.subs.filter((s) => !gone.includes(s.endpoint)) }));
   return { sent, gone: gone.length };
 }
 

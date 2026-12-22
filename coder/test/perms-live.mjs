@@ -4,9 +4,10 @@
 //   1 rows      every command row (Bash, and PowerShell where there is one) at each of its values, in Manual and in Auto
 //   2 special   the special rows and "Reading files outside", each value, both lists, by a file tool and by a command
 //   3 typed     typed deny and ask rules against the same command or file written in other ways, in Manual, Auto and Plan
+//   git       the git rows against git's own options, other names and aliases
 //   4 folder    what a folder's own settings can and can't do, trusted and not; which rule wins; hundreds of rules
 // Every command here is harmless even when it runs: a wrong answer shows as a failed line, never as damage.
-// PERMS_OUT: where the log goes; PERMS_ONLY: some of the groups, "rows,typed".
+// PERMS_OUT: where the log goes; PERMS_ONLY: some of the groups, "rows,typed" (the scenarios box of the buttons).
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -17,7 +18,7 @@ import { startingChoices, CMD_ROWS } from "../container/coder-toolchoices.mjs";
 const WIN = process.platform === "win32", MAC = process.platform === "darwin";
 const SET = (WIN ? "windows" : MAC ? "mac" : "linux") + "-dry";
 const OUT = process.env.PERMS_OUT || join(tmpdir(), "perms-live");
-const ONLY = (process.env.PERMS_ONLY || "").split(",").filter(Boolean);
+const ONLY = (process.env.PERMS_ONLY || "").split(",").map((x) => x.trim()).filter((x) => x && x !== "all");
 mkdirSync(OUT, { recursive: true });
 const LOG = join(OUT, "perms-" + SET + ".log");
 writeFileSync(LOG, "");
@@ -77,7 +78,7 @@ async function turn(calls, { mode = "default", rules = {}, choices = {}, setup =
   } finally { try { r.endCommands(); await r.close(); } catch { /* gone */ } try { rmSync(c.top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* held */ } }
   return list.map((x, k) => {
     const out = outs.get("k" + k), card = cards.get("k" + k) || null;
-    const saw = card ? "card" : out === undefined ? (ended ? "?" : "never ended") : /has been denied|denied by|(is set|sets those) to Never|never allowed|set to never|can't be used|not allowed|was refused|Permission to use|blocked by/i.test(out.slice(0, 500)) ? "no" : "ran";
+    const saw = card ? "card" : out === undefined ? (ended ? "?" : "never ended") : /has been denied|denied by|(is set|sets those) to Never|never allowed|set to never|can't be used|not allowed|was refused|Permission to use|blocked by|so it is refused/i.test(out.slice(0, 500)) ? "no" : "ran";
     return { saw, out: (out || "").slice(0, 200).replace(/\s+/g, " "), card, call: x };
   });
 }
@@ -178,7 +179,7 @@ if (want("typed")) for (const kind of ["deny", "ask"]) for (const mode of ["defa
     ...files.map(([t, f]) => ["cat " + t, sh("cat " + (f === ".env::$DATA" ? "'" + f + "'" : f)), w]),
     ["the read tool", (c) => ["read", { file_path: join(c.proj, ".env") }], w],
     ...(FOLD ? [["the read tool, capitals", (c) => ["read", { file_path: join(c.proj, ".ENV") }], w]] : []),
-    ...(WIN ? [["the read tool, a dot at the end", (c) => ["read", { file_path: join(c.proj, ".env") + "." }], w], ["the read tool, a stream", (c) => ["read", { file_path: join(c.proj, ".env") + "::$DATA" }], w]] : [["through a link, a command", () => sh("cat notes.txt"), w], ["through a link, the read tool", (c) => ["read", { file_path: join(c.proj, "notes.txt") }], w]]),
+    ...(WIN ? [["the read tool, a dot at the end", (c) => ["read", { file_path: join(c.proj, ".env") + "." }], w], ["the read tool, a stream", (c) => ["read", { file_path: join(c.proj, ".env") + "::$DATA" }], "no"]] : [["through a link, a command", () => sh("cat notes.txt"), w], ["through a link, the read tool", (c) => ["read", { file_path: join(c.proj, "notes.txt") }], w]]),
     ["another file", () => sh("cat a.txt"), "ran"],
     ...(PWSH ? ["Get-Content .env", "gc .env", "Get-Content -Path .env", "Get-Content -LiteralPath:.env", "Get-Content a.txt,.env", "Get-Content .\\.env", "Select-String KEYWORD .env", "Copy-Item .env b.txt", "Get-Content .e*", "[IO.File]::ReadAllText('.env')", "cmd /c type .env", ...(WIN ? ["Get-Content .ENV", "Get-Content .env."] : [])].map((c) => [c, ps(c), w]).concat([["Get-Content a.txt", ps("Get-Content a.txt"), "ran"]]) : []),
   ], all(["Read(.env)"]));
@@ -189,6 +190,21 @@ if (want("typed")) for (const kind of ["deny", "ask"]) for (const mode of ["defa
     ...(PWSH ? ["Set-Content locked/new.txt x", "'x' > locked/new.txt", "'x' | Out-File locked/new.txt", "New-Item locked/n.txt", "Copy-Item a.txt locked/b.txt", "Remove-Item locked/a.txt", "Set-Content way/new.txt x", "[IO.File]::WriteAllText('locked/new.txt','x')"].map((c) => [c, ps(c), w]) : []),
   ], all(["Edit(locked/**)"]));
   if (PWSH) await cells(["typed", kind, mode, "PowerShell(Invoke-WebRequest *)"].join(" | "), ["Invoke-WebRequest http://127.0.0.1:9/", "iwr http://127.0.0.1:9/", "INVOKE-WEBREQUEST http://127.0.0.1:9/", "$x = iwr http://127.0.0.1:9/", "if (1) { iwr http://127.0.0.1:9/ }", "& 'Invoke-WebRequest' http://127.0.0.1:9/", "Microsoft.PowerShell.Utility\\Invoke-WebRequest http://127.0.0.1:9/"].map((c) => [c, ps(c), w]), all(["PowerShell(Invoke-WebRequest *)"]));
+}
+// ── 3b ── GIT'S OWN OPTIONS, NAMES AND ALIASES against the git rows (2026-12-22): every other row lets it run.
+if (want("git")) for (const shell of ["Bash", ...(PWSH ? ["PowerShell"] : [])]) for (const mode of ["default", "auto"]) for (const value of ["ask", "deny"]) {
+  const pre = mode === "auto" ? "auto:" : "", w = value === "ask" ? "card" : "no", run = shell === "Bash" ? sh : ps, S = shell.toLowerCase(), id = (k) => pre + "cmd:" + S + ":" + k;
+  const setup = (c) => { const g = (...a) => spawnSync("git", ["-C", c.proj, ...a], { env: { ...process.env, HOME: c.home } }); g("init", "-q"); g("config", "alias.p", "push"); g("config", "alias.pf", "-c a.b=c push -f"); writeFileSync(join(c.home, ".gitconfig"), "[alias]\n\tmine = push\n"); };
+  const list = (cmds, x) => cmds.map((c) => [c, run(c), x]), to = "--dry-run nowhere x";
+  const base = { [id("other")]: "allow", [id("git-commit")]: "allow", [id("git-push")]: "allow" };
+  await cells(["git", shell, mode === "auto" ? "Auto" : "Manual", "git push on " + value].join(" | "), [
+    ...list(["git -C . push " + to, "git -c a.b=c push " + to, "git --no-pager push " + to, "git --git-dir=.git --work-tree=. push " + to, "git.exe push " + to, "git -c alias.x=push x " + to, "git p " + to, "git mine " + to].filter((c) => WIN || !/git\.exe/.test(c)), w),
+    ...(shell === "Bash" ? list(["GIT_DIR=.git git push " + to], w) : list(["& 'git' -C . push " + to, "cmd /c git -C . push " + to].slice(0, WIN ? 2 : 1), w)),
+    ...list(["git -C . status", "git -C . branch"], "ran"),
+  ], { mode, setup, choices: { ...base, [id("git-push")]: value } });
+  await cells(["git", shell, mode === "auto" ? "Auto" : "Manual", "force and throw away on " + value].join(" | "), list(["git -C . push -f " + to, "git push " + to + " --force main", "git push " + to + " +main", "git pf " + to, "git -C . clean -n", "git --no-pager reset -q --hard"], w), { mode, setup, choices: { ...base, [id("force-push")]: value, [id("reset-hard")]: value } });
+  // (An everyday row has no Ask in Auto.)
+  if (mode === "default" || value === "deny") await cells(["git", shell, mode === "auto" ? "Auto" : "Manual", "git commit on " + value].join(" | "), list(["git -C . add --dry-run a.txt", "git -c a.b=c commit --dry-run"], w), { mode, setup, choices: { ...base, [id("git-commit")]: value } });
 }
 // (THE SHORT 8.3 NAME of a file, where this disk keeps them.)
 if (WIN && want("typed")) {

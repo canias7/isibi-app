@@ -98,7 +98,7 @@ const checkAction = async (deps, a = {}) => {
   return v;
 };
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, blockedWhy, inputBlockedWhy, commandReadPaths, psReadPaths, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psRemovals, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, blockedWhy, inputBlockedWhy, commandReadPaths, psReadPaths, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -136,7 +136,7 @@ import { ARTIFACT_COMMENTS, ARTIFACT_COMMENTS_CC, ARTIFACT_COMMENTS_TOOL, artifa
 RESOURCE_CC_TOOL[ARTIFACT_COMMENTS] = ARTIFACT_COMMENTS_CC;
 // (Claude Code's ArtifactData, round 2 2026-11-30: coder-artifact-data.mjs.)
 import { ARTIFACT_DATA, ARTIFACT_DATA_CC, ARTIFACT_DATA_TOOL, artifactDataCall } from "./coder-artifact-data.mjs";
-import { aiPushWhy, aiMergeWhy, aiPushRefusedWhy, plainGitPush, pushHostOf, pushWhy } from "./local-git.mjs";
+import { aiPushWhy, aiMergeWhy, aiPushRefusedWhy, plainGitPush, pushHostOf, pushWhy, gitAliasAt } from "./local-git.mjs";
 import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { checkSchedule, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
@@ -4349,8 +4349,8 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       let d = null;
       try {
         d = psSkill
-          ? psDecision(cmd, { mode: skMode(), rules: ownRules, parsed: await psParse(cmd), cwd: root0, home: deps.home || "", dirs: [root0], pathAbs: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); return t ? pathPosix.resolve(root0, t) : null; }, inside: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); const a = t ? pathPosix.resolve(root0, t) : ""; return !!a && (a === root0 || a.startsWith(root0.replace(/\/$/, "") + "/")); } })
-          : bashDecision(cmd, { mode: skMode(), rules: ownRules, cwd: root0, workdirs: [root0], home: deps.home || "", expand: (p) => expandGlob(p) });
+          ? psDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, parsed: await psParse(cmd), cwd: root0, home: deps.home || "", dirs: [root0], pathAbs: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); return t ? pathPosix.resolve(root0, t) : null; }, inside: (x) => { const t = String(x ?? "").replace(/^['"]|['"]$/g, "").replace(/\\/g, "/"); const a = t ? pathPosix.resolve(root0, t) : ""; return !!a && (a === root0 || a.startsWith(root0.replace(/\/$/, "") + "/")); } })
+          : bashDecision(cmd, { mode: skMode(), rules: ownRules, gitAlias, cwd: root0, workdirs: [root0], home: deps.home || "", expand: (p) => expandGlob(p) });
       } catch { d = null; }
       return d && d.verdict;
     };
@@ -5140,6 +5140,8 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // default, and where the page sends none), "allow" or "deny". Always allow lets a local chat's plain push go with no push card
   // (the safety checker still looks where it looks at any Always allow command); Ask keeps the card; Never is refused by the
   // row's deny rule. push_branch follows the Bash row too.
+  // (An alias in the folder's or the person's own git settings, for the deny and ask rules on git: coder-gitforms.mjs. 2026-12-22.)
+  const gitAlias = onLocal ? (name, w, at) => gitAliasAt(name, w, { cwd: at || deps.root || "", home: deps.home || "" }) : null;
   const pushRowOf = (shell = "Bash") => { const g = ownRules.toolChoices && ownRules.toolChoices.gitPush; const v = g && g[shell]; return v === "allow" || v === "deny" ? v : "ask"; };
   // READING FILES OUTSIDE THIS CHAT'S FOLDERS (the Permissions page's Folders section, the owner 2026-12-15): a row in each
   // list, Manual Always allow / Ask / Never (Ask to start), Auto Always allow / Never (Always allow to start). It took the
@@ -7875,7 +7877,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       const here = typeof deps.here === "function" ? String(deps.here() || "") : "";
       if (commandAsk(cmd, deps, here, { real: (q) => realPath(q), allowed: () => false })) return false;
       if (readBlock && readBlockWhy(cmd, { cwd: here || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (q) => realPath(q), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [memoryDirOf(deps.memFile) + "/MEMORY.md", memoryDirOf(deps.memFile)] : [])], exists: (q) => pathExists(q) })) return false;
-      return bashDecision(cmd, { mode: "plan", rules: ownRules, cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) }).verdict === "allow";
+      return bashDecision(cmd, { mode: "plan", rules: ownRules, gitAlias, cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) }).verdict === "allow";
     };
     const startAhead = (x) => {
       const descIn = [x.args.description, x.args.command_description].find((d) => typeof d === "string" && d.trim());
@@ -8174,7 +8176,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       if (x.name === "bash") {
         if (!runsAhead(x, true, hooked) || (emailMark && await emailRefused("Bash", x.args, emailMark, { cwd: here || deps.root || "" }))) return;
         const command = x.args.command;
-        const ctxB = { cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), isDir: (q) => isFolder(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) };
+        const ctxB = { gitAlias, cwd: here || deps.root || "/", workdirs, isProtected: isProt, real: (q) => realPath(q), expand: (q) => expandGlob(q), isDir: (q) => isFolder(q), home: deps.home || "", ownDirs: ownDirsOf(deps), scratch: [SCRATCH], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile) };
         if (!checker || mode0 !== "auto" || hookAllow || autoRulesCover(command, ctxB)) { early.start(x.id, "bash\n" + command, () => startAhead(x)); return; }
         const dec = bashDecision(command, { mode: "auto", rules: ownRules, ...ctxB, input: x.args, byCommand: fileEdits !== false });
         if (dec.verdict !== "allow" || dec.byRule || discardsWork(command)) return;
@@ -8752,6 +8754,9 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // "Commands longer than 10,000 characters always prompt because they exceed what the analysis parses".)
         const tooLongToRead = String(command).length > MAX_COMMAND_CHARS;
         try { rmWhy = c.ps || tooLongToRead ? "" : dangerousRm(command, { cwd: where0 || deps.root || "/", home: deps.home || undefined, workdirs, off: rmChecksOff || {} }); } catch { rmWhy = RM_UNCHECKED; }
+        // (A PowerShell removal of the working folder or one above it follows the row "Deleting important folders" too: it asked in
+        // Manual whatever the row said, and ran in Auto. A system folder is refused below in every mode. 2026-12-22.)
+        if (c.ps && !tooLongToRead && !github) { const pp = await psParse(command); if (pp && pp.valid) { const P0 = psPaths({ base: where0 || deps.root || "/", home: deps.home || "", workdirs }); rmWhy = psRemovals(pp, [], { pathAbs: (x) => P0.full(x), cwd: where0 || deps.root || "/", home: deps.home || "" }).ask || ""; } }
         // (One that Claude Code's checks of the whole text catch, `echo <1-3>`: the owner is asked with their reason, as those
         // run before Claude Code reads the command; tried in its command-line version, 2026-11-11, the owner: "yes copy all of
         // them". Where no one is asked, Auto, it is still refused as one that can't be checked.)
@@ -8763,7 +8768,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // person in Auto too, instead of refusing.)
         const rmSp = rmWhy ? specialOf("rm") : "";
         if (rmWhy && rmSp === "deny") { refuse(rmDenied(rmWhy)); continue; }
-        const rmAskRule = !!rmWhy && rmAuto && canAsk() && !github && (rmSp === "ask" || !!bashDecision(command, { mode: "auto", rules: { allow: [], deny: [], ask: (ownRules && ownRules.ask) || [] }, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), home: deps.home || "" }).byRule);
+        const rmAskRule = !!rmWhy && rmAuto && canAsk() && !github && (rmSp === "ask" || !c.ps && !!bashDecision(command, { mode: "auto", rules: { allow: [], deny: [], ask: (ownRules && ownRules.ask) || [] }, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), home: deps.home || "" }).byRule);
         const rmToChecker = !!rmWhy && rmAuto && !rmAskRule && !!checker && !!(rmChecksOff && rmChecksOff.timeout);
         // IN AUTO, REFUSED AT ONCE, AS CLAUDE CODE DOES AWAY FROM A TERMINAL (batch 7 of "Go Claude Code way", 2026-11-22,
         // item M-c-55): its docs, "auto | Asks you to approve it in the terminal, with a time limit. Elsewhere, denies it", and
@@ -8795,7 +8800,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // (THE ROW "Reading files outside this chat's folders" ON ALWAYS ALLOW opens a command's reads there too, as it does the
         // read tools': what a Read rule on every path does. Password and key folders keep their own row. 2026-12-22.)
         const readsOpen = !github && outsideReadOf() === "allow" ? { allow: ["Read(//**)"] } : null;
-        const decideIn = async (m, byCmd, rIn = null) => { const r00 = rIn || ownRules, r0 = readsOpen && m !== "auto" ? { ...r00, allow: [...r00.allow, ...readsOpen.allow] } : r00, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs, pathNamed: psNamed, real: (p) => realPath(p), expand: (p) => expandGlob(p) }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), isDir: (p) => isFolder(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile), ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}) }); return c.monitor ? namedForMonitor(d, r) : d; };
+        const decideIn = async (m, byCmd, rIn = null) => { const r00 = rIn || ownRules, r0 = readsOpen && m !== "auto" ? { ...r00, allow: [...r00.allow, ...readsOpen.allow] } : r00, r = c.monitor ? monitorRules(r0, m) : r0; const d = c.ps ? psDecision(command, { mode: m, rules: m === "auto" ? autoPsRules(r) : r, nativeReadOnly: nativeRO, parsed: await psParse(command), pathAbs: psAbs, inside: psInside, cwd: where0 || deps.root || "/", home: deps.home || "", byCommand: byCmd, input: c.args, dirs: workdirs, pathNamed: psNamed, real: (p) => realPath(p), expand: (p) => expandGlob(p), gitAlias }) : bashDecision(command, { mode: m, rules: r, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), isDir: (p) => isFolder(p), input: c.monitor ? c.monitorArgs : c.args, home: deps.home || "", ownDirs: ownDirsOf(deps), byCommand: byCmd, scratch: [SCRATCH, ...sbxWritable], planFile: planPath(), memoryDir: memoryDirOf(deps.memFile), ...(c.monitor ? { settings: MONITOR_SETTINGS } : {}), gitAlias }); return c.monitor ? namedForMonitor(d, r) : d; };
         let dec = github ? { verdict: "allow" } : tooLongToRead ? await (async () => { let d0 = null; try { d0 = await decideIn(modeB, fileEdits !== false); } catch { d0 = null; } return d0 && d0.verdict === "deny" && d0.rule ? d0 : { verdict: "ask", why: "", suggest: null }; })() : await decideIn(modeB, fileEdits !== false);
         if (dec.verdict === "deny") { const sh = c.ps ? "PowerShell" : "Bash"; refuse(dec.rule === sh && pageMadeRule(ownRules, sh) ? toolChoiceDenied(sh) : dec.why); continue; }
         // A COMMAND ROW'S ASK YIELDS TO THE OWNER'S OWN ALLOW RULE (the Permissions page, 2026-12-15): Bash(npm run *) asks for

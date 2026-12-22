@@ -160,3 +160,5 @@
 #gfApp .cpx-card .cpx-replace { padding-left: 44px; }
 #gfApp .cpx-replace-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
 @media (max-width: 520px) { #gfApp .cpx-card .cpx-replace { padding-left: 0; } }
+/* (On a phone a marketplace's name and address keep the whole width and its switch and buttons go under them: Remove stuck out of its box. 2026-12-22.) */
+@media (max-width: 520px) { .cpx-modal .cpx-mk-h { flex-wrap: wrap; } .cpx-modal .cpx-mk-h > b { flex-basis: 100%; } .cpx-modal .cpx-mk-h > span { flex-basis: 100%; } .cpx-modal .cpx-prow > .cpx-on { margin-left: 40px; } }

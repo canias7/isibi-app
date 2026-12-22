@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import * as RUN from "../container/coder-local.mjs";
 import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS } from "../container/coder-toolchoices.mjs";
 import { isAppPath } from "../src/coder-page.mjs";
@@ -29,20 +30,21 @@ export const lastUser = (req) => {
   return mine.length ? mine[mine.length - 1] : "";
 };
 
-const PUB = new URL("../public/", import.meta.url).pathname;
+const PUB = fileURLToPath(new URL("../public/", import.meta.url));
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const authJs = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
 export const CID = "11111111-2222-4333-8444-555555555555";
 
 /** A computer of the person's: a home and two project folders, one a git repository. */
 export function computer() {
-  const top = realpathSync(mkdtempSync(join(tmpdir(), "chat1222-")));
+  // (`native`: on Windows the temp folder can come under its short name, and the app knows folders by their full one.)
+  const top = realpathSync.native(mkdtempSync(join(tmpdir(), "chat1222-")));
   const home = join(top, "home"), proj = join(top, "shop"), blog = join(top, "blog");
   mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj); mkdirSync(blog);
   writeFileSync(join(proj, "cart.js"), "export const total = (a, b) => a - b;\n");
   writeFileSync(join(blog, "post.md"), "# Hello\n");
   spawnSync("git", ["init", "-q", "-b", "trunk"], { cwd: proj });
-  return { top, home, proj, blog, env: { PATH: process.env.PATH, HOME: home, SHELL: "/bin/bash", USER: "ana", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, done: () => rmSync(top, { recursive: true, force: true }) };
+  return { top, home, proj, blog, env: { ...(process.platform === "win32" ? { ...process.env, USERPROFILE: home } : { PATH: process.env.PATH, SHELL: "/bin/bash" }), HOME: home, USER: "ana", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, done: () => rmSync(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }) };
 }
 
 /** The desktop app and a real runner for each chat. `answer(req, n, chat)`: the model's nth answer in that chat. */
@@ -58,7 +60,7 @@ export async function desk(c, answer) {
       seen.push({ chat, req });
       return answer(req, ++n, chat);
     };
-    return RUN.makeLocalRunner({ folder, chat, send, memRoot: roots[0], gitRoot: roots[1], bgRoot: roots[2], home: c.home, login: {}, env: c.env, platform: "linux" });
+    return RUN.makeLocalRunner({ folder, chat, send, memRoot: roots[0], gitRoot: roots[1], bgRoot: roots[2], home: c.home, login: {}, env: c.env, platform: process.platform === "win32" ? "win32" : "linux" });
   };
   const runner = async (o) => {
     log.push([o.op, o.op === "call" ? o.method + " " + String(o.path).split("?")[0] : "", o.chat]);
@@ -103,10 +105,12 @@ const bridge = (c, one = false) => `(() => {
 })();`;
 
 /** Coder's server as the page sees it, and the page. `state.fail(method, path)` -> a status to answer instead (or 0 for no network). */
-export async function site(browser, c, D, { W = 1280, H = 820, dark = false, chats: more = [], mode = "auto", hash = "/", one = false, SHOP = "local-shop1", BLOG = "local-blog1" } = {}) {
+export async function site(browser, c, D, { W = 1280, H = 820, dark = false, chats: more = [], mode = "auto", hash = "/", one = false, SHOP = "local-shop1", BLOG = "local-blog1", onCtx = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, colorScheme: dark ? "dark" : "light", serviceWorkers: "block", acceptDownloads: true, userAgent: "Mozilla/5.0 GoFartherDesktop/1.0 Chrome" });
   if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch { /* none */ } });
   await ctx.addInitScript(bridge(c, one));
+  // (`onCtx`: a test's own additions to the stand-in for the desktop app, before the page opens.)
+  if (onCtx) await onCtx(ctx, c, D);
   const errors = [], asked = [], saved = [], consoleErrors = [];
   const chatOf = (id, m = {}) => ({ id, name: "shop", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: c.proj, mode, localModeSet: true, turn: 1, at: Date.now(), status: "idle", ...m });
   const chats = new Map([
@@ -164,7 +168,7 @@ export async function site(browser, c, D, { W = 1280, H = 820, dark = false, cha
       };
       return j(API[m + " " + u.pathname] || {});
     }
-    const file = path.join(PUB, u.pathname === "/" || isAppPath(u.pathname) ? "index.html" : u.pathname);
+    const file = path.join(PUB, u.pathname === "/" || u.pathname === "/pane" || isAppPath(u.pathname) ? "index.html" : u.pathname);
     if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
     return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
@@ -196,5 +200,13 @@ let testN = 0;
 export async function withChat(answer, f, opts = {}) {
   const k = ++testN, SHOP = "local-shop" + k, BLOG = "local-blog" + k;
   const c = computer(), D = await desk(c, answer), browser = await chromium.launch();
-  try { const s = await site(browser, c, D, { SHOP, BLOG, ...opts }); await f({ c, D, browser, SHOP, BLOG, ...s }); } finally { await browser.close(); await D.end(); c.done(); }
+  let s = null, failed = true;
+  try { s = await site(browser, c, D, { SHOP, BLOG, ...opts }); await f({ c, D, browser, SHOP, BLOG, ...s }); failed = false; }
+  catch (e) {
+    // (What the page and the tools last said, with the failure: a run on another machine can't be looked at.)
+    const last = D.seen.length ? (D.seen[D.seen.length - 1].req.messages || []).filter((m) => m.role === "tool").slice(-3).map((m) => String(typeof m.content === "string" ? m.content : JSON.stringify(m.content)).slice(0, 300)) : [];
+    const page = s ? await s.p.evaluate(() => (document.querySelector("#cdLog") || document.body).innerText.slice(-500) + " | " + [...document.querySelectorAll("#gfApp .cd-errbar, #gfApp .cd-error, #gfApp .cd-errline, #gfApp .cd-err")].map((x) => x.textContent.trim()).join(" | ")).catch(() => "") : "";
+    console.log("LAST: " + JSON.stringify({ turns: D.turns.length, asked: D.seen.length, tools: last, page }));
+    throw e;
+  } finally { await browser.close(); await D.end(); try { c.done(); } catch (e) { if (!failed && process.platform !== "win32") throw e; } } // (Windows can hold a temp folder a little longer)
 }

@@ -4301,6 +4301,10 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   when quitting; the logo glows soft red). A click on the logo opens Coder where the logo is; the logo can be dragged first.
   While Coder is off, the voice's tools that need it answer "Coder is off. Ask the person if they want it opened.", and
   `open_coder` opens it after the person's yes. The tray or menu bar icon has Open Go Farther, Open Coder and Quit Go Farther.
+- **Quitting while Coder works asks first** (2026-12-22, `desktop/quit-ask.js`; both looks): "Coder is still working. Quit anyway?".
+  main.js holds "before-quit" for it (`quitHeld`: what quitting cleans up goes through `onQuitting`), and asks before the update's
+  installer and Coder's own ✕. `local.js working()` asks each runner (`/bgstate` `working`, server.mjs `workingOf`), a second at
+  most, else its last answers count. A shutdown, a signal and Delete data on this computer never ask.
 - **One sign-in for the whole app** (stage 2, 2026-12-19: "the sign in will be through the voice, not through Coder";
   `desktop/account.js`, `voice-signin.js`, `voice-card.js`). Signed out, the voice view shows a dark card (Google, GitHub, or
   an email and its 6-digit code) and nothing listens or connects; Coder's window isn't made. The main process does every step

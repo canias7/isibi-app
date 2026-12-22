@@ -19,16 +19,22 @@
     function esc(e) { if (e.key === 'Escape') close(); }
     document.addEventListener('keydown', esc);
     wrap.addEventListener('click', function (e) { if (e.target === wrap) close(); });
-    var data = null, error = '';
+    var data = null, error = '', typed = '', typedRole = 'viewer';
     function paint() {
       box.innerHTML = '';
       var head = el('div', 'gfs-head'); head.appendChild(el('b', 'gfs-title', 'Share “' + ((data && data.title) || 'page') + '”'));
       var x = el('button', 'gfs-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.onclick = close; head.appendChild(x);
       box.appendChild(head);
-      if (!data) { box.appendChild(el('p', 'gfs-none', error || 'Loading…')); return; }
+      if (!data) {
+        box.appendChild(el('p', error ? 'gfs-err' : 'gfs-none', error || 'Loading…'));
+        if (error) { var ag = el('button', 'gfs-btn', 'Try again'); ag.type = 'button'; ag.id = 'gfsAgain'; ag.onclick = function () { error = ''; paint(); reload(); }; box.appendChild(ag); }
+        return;
+      }
       var form = el('form', 'gfs-invite');
       var who = el('input', 'gfs-who'); who.type = 'text'; who.placeholder = 'Email or username'; who.setAttribute('aria-label', 'Email or username'); who.autocomplete = 'off';
-      var role = roleSelect('viewer');
+      var role = roleSelect(typedRole);
+      // (An address that was refused stays to be put right.)
+      who.value = typed; who.oninput = function () { typed = who.value; }; role.onchange = function () { typedRole = role.value; };
       var go = el('button', 'gfs-btn gfs-go', 'Invite'); go.type = 'submit';
       form.appendChild(who); form.appendChild(role); form.appendChild(go);
       form.onsubmit = function (e) { e.preventDefault(); if (who.value.trim()) change({ who: who.value.trim(), role: role.value }); };
@@ -110,14 +116,15 @@
       foot.appendChild(copy); foot.appendChild(fin); box.appendChild(foot);
       if (opts.focus !== false) setTimeout(function () { if (who.isConnected) who.focus(); }, 0);
     }
-    function load(r) {
-      if (r && r.status === 200 && r.data && r.data.ok) { data = r.data; error = ''; if (opts.onChange) opts.onChange(data); }
+    function load(r, sent) {
+      if (r && r.status === 200 && r.data && r.data.ok) { data = r.data; error = ''; if (sent && sent.who && sent.who === typed.trim()) { typed = ''; typedRole = 'viewer'; } if (opts.onChange) opts.onChange(data); }
       else error = (r && r.data && r.data.error) || 'That did not work. Try again.';
       paint();
     }
-    function change(body) { api('page-share/' + link, { method: 'POST', body: JSON.stringify(body) }).then(load, function () { error = 'Coder could not be reached.'; paint(); }); }
+    function change(body) { api('page-share/' + link, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { load(r, body); }, lost); }
+    function lost() { error = 'Coder could not be reached. Check your connection.'; paint(); }
     paint();
-    function reload() { if (wrap.isConnected) api('page-share/' + link).then(load, function () {}); }
+    function reload() { if (wrap.isConnected) api('page-share/' + link).then(function (r) { load(r); }, lost); }
     reload();
     // (Live test 6, 2026-12-01: after a Restore the open box reads the page again, so its version picker shows the new one.)
     current = { link: link, reload: reload };

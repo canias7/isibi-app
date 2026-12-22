@@ -10,7 +10,8 @@
  *   with the file as its body; GET page-cap/<link>/asset/<id> gives an added file back.
  * Every call is checked here against what the page declares (src/coder-artifact-caps.mjs) and the caller's role.
  */
-import { findLink, setGloopyPublic, rawList, putList, pageLinkUrl, inviteLinkUrl, artifactNow, LINK_ID, sharedVersionOf } from "./coder-artifacts.mjs";
+import { findLink, setGloopyPublic, rawList, changePage, pageLinkUrl, inviteLinkUrl, artifactNow, LINK_ID, sharedVersionOf } from "./coder-artifacts.mjs";
+import { updateJson } from "./coder-store.mjs";
 import { readFile, servedWithFiles } from "./coder-artifact-files.mjs";
 import { roleOf, roleAtLeast, readShare, setPerson, nameOf, watchPage, watchedBy, readInvites, makeInvite, revokeInvite } from "./coder-artifact-share.mjs";
 import { readThreads, commentChange, sendToCoder, takeAuto, coderBy, threadsText, THREAD_ID } from "./coder-artifact-comments.mjs";
@@ -91,42 +92,37 @@ async function shareRoute(request, env, bucket, a, link) {
   const answer = async () => ({ ok: true, title: a.f.page.title, link: pageLinkUrl(env, link), public: a.f.page.public === true, ...(a.f.ns !== "gloopy" && a.caps.mcp ? { connectors: true, liveShare: liveSharing(a.f.page) } : {}), ...(await versionFacts()), people: (await readShare(bucket, a.f.uid, a.f.page.id)).map((p) => ({ name: p.name, email: p.email, role: p.role })), invites: (await readInvites(bucket, a.f.uid, a.f.page.id)).map((v) => ({ token: v.token, role: v.role, at: v.at, url: inviteLinkUrl(env, v.token) })) });
   if (request.method === "GET") return json(await answer());
   if (request.method !== "POST") return err("method", "method", 405);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (typeof body.public === "boolean" && a.f.ns === "gloopy") {
     if (!(await setGloopyPublic(bucket, a.f.uid, a.f.page.id, body.public))) return err("not_found", NOPE, 404);
     a.f.page.public = body.public;
     return json(await answer());
   }
   if (body.shareVersion !== undefined && a.f.ns !== "gloopy") {
-    const all = await rawList(bucket, a.f.uid);
-    const p = all.find((x) => x.id === a.f.page.id);
+    let p = (await rawList(bucket, a.f.uid)).find((x) => x.id === a.f.page.id);
+    if (!p) return err("not_found", NOPE, 404);
     const n = Number(body.shareVersion), newest = Number(p.version) || 1;
-    if (body.shareVersion === null || body.shareVersion === "latest" || n === newest) delete p.shareVersion;
+    if (body.shareVersion === null || body.shareVersion === "latest" || n === newest) p = await changePage(bucket, a.f.uid, p.id, (x) => { delete x.shareVersion; });
     else {
       if (!Number.isInteger(n) || n < 1 || n > newest) return err("share", "That page has no version " + String(body.shareVersion).slice(0, 12) + ".");
       if (await servedWithFiles(bucket, a.f.uid, p)) return err("share", "This page has files beside it, so it always shares its newest version.");
       if ((await readFile(bucket, a.f.uid, p, "index.html", n)).error) return err("share", "Version " + n + " was published before Coder kept each version, so it cannot be shared.");
-      p.shareVersion = n;
+      p = await changePage(bucket, a.f.uid, p.id, (x) => { x.shareVersion = n; });
     }
-    await putList(bucket, a.f.uid, all);
+    if (!p) return err("not_found", NOPE, 404);
     a.f.page = p;
     return json(await answer());
   }
   // (Live sharing, 2026-12-01: the owner's switch for a page with connectors; see mcpOp.)
   if (typeof body.liveShare === "boolean" && a.f.ns !== "gloopy") {
     if (!a.caps.mcp) return err("share", "This page calls no connectors, so there is nothing to share live.");
-    const all = await rawList(bucket, a.f.uid);
-    const p = all.find((x) => x.id === a.f.page.id);
-    if (body.liveShare) p.liveShare = true; else delete p.liveShare;
-    await putList(bucket, a.f.uid, all);
+    const p = await changePage(bucket, a.f.uid, a.f.page.id, (x) => { if (body.liveShare) x.liveShare = true; else delete x.liveShare; });
+    if (!p) return err("not_found", NOPE, 404);
     a.f.page = p;
     return json(await answer());
   }
   if (typeof body.public === "boolean") {
-    const all = await rawList(bucket, a.f.uid);
-    const p = all.find((x) => x.id === a.f.page.id);
-    if (body.public) p.public = true; else delete p.public;
-    await putList(bucket, a.f.uid, all);
+    if (!(await changePage(bucket, a.f.uid, a.f.page.id, (x) => { if (body.public) x.public = true; else delete x.public; }))) return err("not_found", NOPE, 404);
     a.f.page.public = body.public;
     return json({ ...(await answer()), ...(body.public ? { publicLink: await publicAddress(env, a.f.uid, a.f.page.id) } : {}) });
   }
@@ -151,10 +147,13 @@ async function commentsRoute(request, env, bucket, a, link, deps, now) {
   const show = (threads) => json({ ok: true, role: a.role, threads });
   if (request.method === "GET") return show(await readThreads(bucket, a.f.uid, a.f.page.id));
   if (request.method !== "POST") return err("method", "method", 405);
-  let body = {}; try { body = await request.json(); } catch { body = {}; }
+  let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
   if (!roleAtLeast(a.role, "commenter")) return err("not_commenter", "This page is shared with you to view only.", 403);
   const by = { uid: a.user.id, name: nameOf(a.user.email) };
   if (body.op === "send") {
+    // (Only the owner and editors, 2026-12-22; artifacts.md: "Only people who can edit the artifact can send a comment to Claude."
+    // A commenter's press started a turn in the owner's chat, on the owner's computer.)
+    if (!roleAtLeast(a.role, "editor")) return err("not_editor", "Only the page's owner and its editors can send a comment to Coder.", 403);
     if (!THREAD_ID.test(String(body.thread || ""))) return err("thread", "That comment is not there any more.");
     const r = await sendToCoder(bucket, a.f.uid, a.f.page, pageLinkUrl(env, link), body.thread, by.name, (chatRef, msg) => deps.coderAs(a.f.uid, chatRef, msg), now);
     if (r.error) return err("send", r.error, r.status || 400);
@@ -174,7 +173,7 @@ async function capRoute(request, env, bucket, a, link, url, deps, now) {
   const q = url.searchParams;
   let body = {};
   const raw = q.get("cap") === "assets" && q.get("op") === "upload";
-  if (!raw) { try { body = await request.json(); } catch { body = {}; } }
+  if (!raw) { try { body = (await request.json()) || {}; } catch { body = {}; } }
   const cap = raw ? "assets" : String(body.cap || ""), op = raw ? "upload" : String(body.op || ""), args = body.args && typeof body.args === "object" ? body.args : {};
   if (!a.caps[cap]) return err("not_granted", "This page does not use " + cap.slice(0, 20) + ".", 403);
   if (cap === "db") return dbViewerOp(bucket, a, op, args);
@@ -187,26 +186,32 @@ async function capRoute(request, env, bucket, a, link, url, deps, now) {
 }
 
 const KEY = /^[\w.:-]{1,100}$/;
+// (Two viewers at once, 2026-12-22: each change is made on the store as it is now and saved only if nobody saved meanwhile.)
 async function stateOp(bucket, a, op, args, now) {
   const k = base(a, "state", a.f.page.id + ".json");
-  const all = await getJson(bucket, k, {});
-  if (op === "list") return json({ ok: true, value: Object.entries(all).map(([key, v]) => ({ key, value: v.value, version: v.version })) });
-  if (!KEY.test(String(args.key || ""))) return err("bad_key", "A key is 1 to 100 letters, digits, _, ., : or -.");
-  const cur = all[args.key];
-  if (op === "get") return json({ ok: true, value: cur ? { value: cur.value, version: cur.version } : { value: null, version: 0 } });
-  if (op !== "set" && op !== "delete") return err("bad_op", "state: get, set, delete or list");
-  if (!a.user) return err("not_granted", "Sign in to change this page's shared data.", 403);
+  if (op === "list" || op === "get" || !a.user) return stateStep(await getJson(bucket, k, {}), a, op, args, now).res;
+  let r = null;
+  await updateJson(bucket, k, (v) => { r = stateStep(v && typeof v === "object" ? v : {}, a, op, args, now); return r.all; }, { fallback: {}, tries: 12 });
+  return r.res;
+}
+/** One step on the store's value: -> { res, all? } (all: the value to save). */
+function stateStep(all, a, op, args, now) {
+  const no = (...x) => ({ res: err(...x) }), json200 = (value) => ({ res: json({ ok: true, value }) });
+  if (op === "list") return json200(Object.entries(all).map(([key, v]) => ({ key, value: v.value, version: v.version })));
+  if (!KEY.test(String(args.key || "")) || args.key === "__proto__") return no("bad_key", "A key is 1 to 100 letters, digits, _, ., : or -.");
+  const cur = Object.prototype.hasOwnProperty.call(all, args.key) ? all[args.key] : undefined;
+  if (op === "get") return json200(cur ? { value: cur.value, version: cur.version } : { value: null, version: 0 });
+  if (op !== "set" && op !== "delete") return no("bad_op", "state: get, set, delete or list");
+  if (!a.user) return no("not_granted", "Sign in to change this page's shared data.", 403);
   const have = cur ? cur.version : 0;
-  if (args.version !== undefined && args.version !== null && Number(args.version) !== have) return json({ ok: false, code: "conflict", error: "Someone changed it first: merge with the live value and set it again.", value: { value: cur ? cur.value : null, version: have } }, 409);
-  if (op === "delete") { delete all[args.key]; await putJson(bucket, k, all); return json({ ok: true, value: { version: 0 } }); }
+  if (args.version !== undefined && args.version !== null && Number(args.version) !== have) return { res: json({ ok: false, code: "conflict", error: "Someone changed it first: merge with the live value and set it again.", value: { value: cur ? cur.value : null, version: have } }, 409) };
+  if (op === "delete") { delete all[args.key]; return { ...json200({ version: 0 }), all }; }
   const text = JSON.stringify(args.value === undefined ? null : args.value);
-  if (enc.encode(text).length > STATE_VALUE_MAX) return err("too_big", "A value is at most 16 KB.", 413);
-  if (!cur && Object.keys(all).length >= STATE_KEYS_MAX) return err("too_big", "A page keeps at most " + STATE_KEYS_MAX + " keys.", 413);
+  if (enc.encode(text).length > STATE_VALUE_MAX) return no("too_big", "A value is at most 16 KB.", 413);
+  if (!cur && Object.keys(all).length >= STATE_KEYS_MAX) return no("too_big", "A page keeps at most " + STATE_KEYS_MAX + " keys.", 413);
   all[args.key] = { value: JSON.parse(text), version: have + 1, by: a.user.id, at: now };
-  const out = JSON.stringify(all);
-  if (enc.encode(out).length > STATE_BYTES_MAX) return err("too_big", "A page's shared data is at most 256 KB.", 413);
-  await bucket.put(k, out, { httpMetadata: { contentType: "application/json" } });
-  return json({ ok: true, value: { version: have + 1 } });
+  if (enc.encode(JSON.stringify(all)).length > STATE_BYTES_MAX) return no("too_big", "A page's shared data is at most 256 KB.", 413);
+  return { ...json200({ version: have + 1 }), all };
 }
 
 async function selfOp(env, bucket, a, link, op, args, now, deps = null) {
@@ -257,7 +262,9 @@ async function sampleOp(env, bucket, a, args, deps, now) {
 
 async function assetsOp(request, bucket, a, op, args, now) {
   const idx = base(a, "assets", a.f.page.id + ".json");
-  const list = await getJson(bucket, idx, []);
+  // (The index is shared with Coder's own uploads, coder-artifact-files.mjs: only the files people added are the page's here.)
+  const mine = (l) => (Array.isArray(l) ? l : []).filter((x) => x && /^f[a-z0-9]{10}$/.test(String(x.id)));
+  const list = mine(await getJson(bucket, idx, []));
   if (op === "list") return json({ ok: true, value: { assets: list.map(({ by, ...x }) => x), usage: { count: list.length, bytes: list.reduce((n, x) => n + x.size, 0) } } });
   if (op === "get") { const x = list.find((y) => y.id === args.id); return x ? json({ ok: true, value: { ...x, url: "asset/" + x.id } }) : err("not_found", "That file is not there any more.", 404); }
   const may = a.user && (roleAtLeast(a.role, "editor") || (a.caps.assets.upload === "interact" && roleAtLeast(a.role, "commenter")));
@@ -272,7 +279,9 @@ async function assetsOp(request, bucket, a, op, args, now) {
     const id = "f" + [...crypto.getRandomValues(new Uint8Array(10))].map((b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
     await bucket.put(base(a, "assets", a.f.page.id, id), bytes, { httpMetadata: { contentType: type } });
     const one = { id, name: String(args.name || "file").replace(/[\p{Cc}\p{Cf}/\\]/gu, "").slice(0, 120) || "file", contentType: type, size: bytes.length, at: now, by: a.user.id };
-    await putJson(bucket, idx, [...list, one]);
+    let full = false;
+    await updateJson(bucket, idx, (l) => { const now_ = mine(l); full = now_.length >= ASSETS_MAX || now_.reduce((n, x) => n + x.size, 0) + bytes.length > ASSETS_BYTES_MAX; return full ? undefined : [...(Array.isArray(l) ? l : []), one]; }, { fallback: [], tries: 12 });
+    if (full) { if (typeof bucket.delete === "function") await bucket.delete(base(a, "assets", a.f.page.id, id)); return err("too_big", "This page holds at most " + ASSETS_MAX + " files and 100 MiB.", 413); }
     const { by, ...shown } = one;
     return json({ ok: true, value: { ...shown, sizeBytes: one.size, url: "asset/" + id } });
   }
@@ -281,7 +290,7 @@ async function assetsOp(request, bucket, a, op, args, now) {
     if (!x) return err("not_found", "That file is not there any more.", 404);
     if (!a.user || !(roleAtLeast(a.role, "editor") || x.by === a.user.id)) return err("not_granted", "Only editors and the file's uploader can delete it.", 403);
     if (typeof bucket.delete === "function") await bucket.delete(base(a, "assets", a.f.page.id, x.id));
-    await putJson(bucket, idx, list.filter((y) => y.id !== x.id));
+    await updateJson(bucket, idx, (l) => (Array.isArray(l) ? l : []).filter((y) => y && y.id !== x.id), { fallback: [], tries: 12 });
     return json({ ok: true, value: { deleted: true } });
   }
   return err("bad_op", "assets: upload, list, get or delete");
@@ -329,7 +338,7 @@ async function mcpOp(env, bucket, a, op, args, deps, now) {
   const k = s.server + "/" + t.name;
   if (op === "approve") {
     if (asOwner && a.role !== "owner") return err("not_owner", "Only the page's owner can allow its connector tools.", 403);
-    approved[asOwner ? k : viewerKey] = now; await putJson(bucket, okKey, approved);
+    await updateJson(bucket, okKey, (v) => ({ ...(v || {}), [asOwner ? k : viewerKey]: now }), { fallback: {}, tries: 12 });
     return json({ ok: true, value: { allowed: true } });
   }
   if (op !== "call") return err("bad_op", "mcp: list, call or approve");

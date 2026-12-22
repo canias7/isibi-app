@@ -23,6 +23,93 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - For you to choose: a colour-blind theme, and the same darker backing for the other round buttons in Screen control.
 - Not tried with a real screen reader yet, and not run on a Mac. The full list: `docs/features/keyboard-access.md`. No paid call.
 
+## 2026-12-22: git rules can't be got around with git's own options
+
+- If git push is on Never or Ask, `git -C folder push`, `git -c … push`, `git --no-pager push` and `git.exe push` now follow it too. Before, they counted
+  as "Any other command". The same for commit and add, force push, and throw away changes, in Manual and Auto, and for rules you type.
+- A git shortcut (alias) that means push follows it as well, when Coder can see it. So does a force push written in any order.
+- Always allow didn't get wider: allowing `git status` still doesn't allow git options that can start another program.
+- No default changed. The list: `docs/features/permissions.md`. No paid call. Not run on a Mac yet.
+
+## 2026-12-22: "Installed" on the Plugins page
+
+- **Plugins now has a third choice, Installed**, next to Skills and Connectors, with how many you have.
+- Each plugin has its switch, Update, Remove and its settings. Discover and Marketplaces are there too.
+- It is the panel that `/plugin` and the cards in a chat opened, now part of the page. They all lead to the same place.
+- Update shows only when there is a newer version. If a marketplace doesn't list versions, Coder can't know, so the button stays.
+- With no plugins yet, there is one line and a Browse plugins button.
+- Fixed on the way: `/plugin` alone opened Skills; the keyboard lost its place after every press; on a phone a marketplace's Remove button stuck out of its box.
+- The guide has a new part, Plugins. Tested in both looks, light and dark, at computer and phone width. No paid call.
+- Pictures: `docs/screens/plugins-installed-1222-before-*` and `-after-*`.
+
+## 2026-12-22: heavy use, the server, the Browser and the Files pane
+
+- **Typing `localhost:3000` in the Browser's address box works.** It was refused.
+- A page that doesn't open or crashes now says why. It was a blank white page marked "Live".
+- "Clear browsing data" now always clears. With no tab open it did nothing and said it had.
+- If Coder or the app is killed in the middle of a turn, Coder remembers your message and the steps it had done.
+- Changes made at the same moment are all kept. Before, six skills, connectors or workflows saved together kept only one.
+- If our storage fails during a save, you're told to try again, and nothing you had is lost.
+- The Files pane shows text files made by Windows PowerShell, tells the truth about very big files, and notices a file another program changed.
+- A very long chat (over 4,000 steps) now says its first steps are gone.
+- Held up well: 20 chats working at once, 600 chats in the list, a bad network, a full disk.
+- For you to decide (in `docs/features/heavy-server-browser.md`): whether to close chats idle for long, as each one used keeps about 50 MB until the app is closed.
+- Tried in the real desktop app with a pretend AI. No paid call.
+
+## 2026-12-22: starting chats, GitHub projects, rewind and split view at their limits
+
+- **Two serious ones, fixed:**
+  - If a new chat could not be made (no internet), its first message went to the chat you had open before, in another folder. Now it stays in the box, with the reason.
+  - After 50 newer chats, an older folder was forgotten, and its chats said "Only a trusted folder can be used". Folders you trust now stay trusted.
+- Private: if a private chat fails to start, the Private switch stays on. Before, it could turn itself off, and the next try was saved.
+- Starting: Enter twice makes one chat. A folder that holds your home folder can't be trusted (your home folder already couldn't).
+- GitHub projects:
+  - A list that can't be loaded says why, with Try again. It used to say "No repositories yet."
+  - Branches with #, @, + or accents show now. With hundreds of branches it says how many there are.
+  - Starting from an old copy (GitHub away, or access taken away) says so in the chat.
+  - Two chats started together in one repository both work. A download cut off half way is done again.
+  - Code review and Auto-fix are switches now.
+- Rewind: a long message comes back whole. Switching chats in the middle no longer mixes them up. If it can't be saved, nothing changes and it says why.
+- Split view: what you typed in a pane is kept when it closes.
+- Automatic summaries: tested in the middle of work, failing, and three in a row. Nothing to fix.
+- The full list is in `docs/features/chats-github-rewind.md`. Pictures: `docs/screens/chats-1222-*`.
+
+## 2026-12-22: quitting while Coder works asks first
+
+- **If Coder is still working when you quit, the app asks: "Coder is still working. Quit anyway?"** Keep working is the default; Quit stops the work. With several chats at work it says how many.
+- It asks for every way out: the menu, Ctrl or Cmd+Q, the ✕, the tray, the Dock, and restarting to update. In today's look also for Coder's own ✕, because that stops its work too.
+- It counts turns, background commands, helpers, workflows and scheduled tasks. A chat that only waits for your answer doesn't count, and with nothing working the app quits at once, as before.
+- If the work ends while the question is open, the question goes and the app quits.
+- It never holds up shutting down the computer.
+- Pictures, on Windows: `docs/screens/quit-ask-1222-after.png` (the new layout) and `quit-ask-1222-after-today.png`. Tried in the real app on Windows and Linux with made-up chats. Not run on a Mac yet. No paid call.
+
+## 2026-12-22: permissions, the approval cards and trusting a folder, tested to their limits
+
+- **Every rule counts now, however many there are.** Coder looked at the first 400 only, and the Permissions page alone makes about 400. So a few rules
+  of your own could switch off the last "Never" rows. Rules you type also stay: at 200, the oldest was thrown away, even a Never. Now 1,000, and it says when it's full.
+- **"Reading files outside this chat's folders" and "Password and key folders" now count for commands too**, not only for Coder's own reading.
+- A blocked command can't hide inside another one any more (`eval`, `cmd /c` and others). Rules for files now count in PowerShell.
+- On Windows, PowerShell could delete the chat's own folder in Auto without asking. It now follows "Deleting important folders".
+- **One press answers one card.** A double-click, or Enter held down, could say Yes to the next card before you read it.
+- A long command on a card is no longer underlined, and on a phone the No button stays on the screen.
+  Pictures: `docs/screens/permissions-1222-card-phone-before.png` and `permissions-1222-card-phone-after.png`.
+- The whole disk, or the folder all users are in, could be trusted. Now only a folder inside your home folder or on another disk can. Esc closes the trust question.
+- No default was changed. Three choices for you are at the end of `docs/features/permissions.md`, with the full list. No paid call. Not run on a Mac yet.
+
+## 2026-12-22: Pages, tested the way people use them
+
+- The Pages screen, open pages, sharing, comments and versions were tried with made-up accounts, up to 1,200 pages. A page's code still can't reach the app or your sign-in. What didn't work is fixed:
+- **Delete really deletes.** Old versions, files and pictures of a deleted page stayed on our server, and the pictures still opened from their links.
+- **A page you make private stays private.** If Coder was publishing it at that moment, it went back to public.
+- **Two people at once both count.** Comments, invites and votes saved at the same moment removed each other.
+- **An open page updates by itself** when there is a new version, and closes for someone you removed. Before, only after a reload.
+- **Only you and editors can press Send to Coder** on a comment. Before, anyone who could comment could start Coder in your chat.
+- What you are writing in a comment no longer disappears. A comment over 4,000 characters is refused, not cut.
+- If our server has a problem, the page says so with a Try again button. It used to say the page is private or does not exist.
+- Versions: View shows pages drawn by code (they were blank), and Compare finds changes far down a long page.
+- A long list of pages is fast now, and the share box fits on a phone. Pictures: `docs/screens/pages-1222-before.png` and `pages-1222-after.png`.
+- Not tried on a real phone or on the live site. No paid call.
+
 ## 2026-12-22: skills, plugins and marketplaces, tested to their limits
 
 - **A plugin on your account now works fully in chats on your computer.** Before, its skills couldn't find their own scripts, long ones were cut, their
