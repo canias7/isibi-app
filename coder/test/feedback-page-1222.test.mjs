@@ -20,7 +20,7 @@ const KNOWN = new Set([
   "card: a draft that is gone: the message does not say it is still saved", // FO7
   "reload: a dismissed card stays dismissed", // FO4
   "reload: a card sent from the drafts list stays sent", // FO4
-  "role: the card names the plugin a role installs", // FO16
+  "role: the card names the plugin a role installs", // FO15
 ]);
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
