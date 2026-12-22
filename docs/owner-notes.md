@@ -22,6 +22,21 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Versions: View shows pages drawn by code (they were blank), and Compare finds changes far down a long page.
 - A long list of pages is fast now, and the share box fits on a phone. Pictures: `docs/screens/pages-1222-before.png` and `pages-1222-after.png`.
 - Not tried on a real phone or on the live site. No paid call.
+## 2026-12-22: the desktop app at its limits, and the new layout on real Windows
+
+- The new layout (still off for now) ran on a real Windows computer (GitHub's), light and dark, at 100 and 150 percent: dragging, snapping, maximizing, the taskbar and closing work, and the three icons stay put.
+- Fixed in the new layout:
+  - On Windows, signing out closed the whole app. Now the sign-in card shows, and signing in opens Coder.
+  - **When the computer sleeps or is locked, Screen control and any voice stop.** Before, the microphone stayed on.
+  - If the voice view crashes, it goes away and Coder comes back. Before, a dead window stayed over the screen.
+  - A dictation stops when the window is closed, and before Screen control's voice starts. No more ring on the first icon.
+- Fixed in the app, in both looks:
+  - **New chat in the menu (Ctrl or Cmd+N) really opens a new chat.** It used to load the whole page again and end the terminals.
+  - **If Coder's page crashes, it comes back by itself.** If it hangs, the app asks: Wait, or Load again.
+  - If our server has a problem, a page says so, with Try again. Before, a raw error with no way out.
+  - Started hidden at login, the window stays hidden. On small screens it fits.
+- New: right-click gives Cut, Copy, Paste, spelling fixes, Copy link and Copy image. Before, nothing opened.
+- The full list is in `docs/features/desktop-app.md`. Pictures: `docs/screens/desk-app-1222-*`.
 
 ## 2026-12-22: passwords in a chat's environment no longer show
 
@@ -80,8 +95,8 @@ Tests: `edit-rules-1222.test.mjs`, and `edit-rules` in the scripted runs. Detail
 - Coder has its own voice, from the round button in the message box: a wave, what it is doing, options (voice, speed, volume), mute and ✕.
   It works in the chat you have open, and also from New chat. The two voices can't do each other's jobs.
 - It is off until you say so; today's app looks and works as before. Tried in the real app on a test computer with a made-up
-  voice, and the window and icons on a real Mac (GitHub's): the red, yellow and green buttons are clear of the icons. Not yet on a real
-  Windows computer. How to turn it on: "The new layout" in `coder/README.md`.
+  voice, and the window and icons on a real Mac (GitHub's): the red, yellow and green buttons are clear of the icons. On a real Windows
+  computer too since then (the entry above). How to turn it on: "The new layout" in `coder/README.md`.
 - Pictures: `docs/screens/one-view-1222-*.png`.
 
 ## 2026-12-22: Activity, saved environments and the Background window, tested at every limit

@@ -1,0 +1,183 @@
+// THE DESKTOP APP AT ITS LIMITS, IN A REAL ELECTRON (2026-12-22; desk-app-1222.test and, on real Windows and Macs, desk-app-live).
+// Loaded by one-view-electron.js: the app's own main.js, whole, with a made-up account and nothing on the network. Each case
+// writes what it saw on `o`; the tests judge it. What would leave the app (links, message boxes) is noted, never done.
+"use strict";
+const { BrowserWindow } = require("electron");
+const path = require("path"), fs = require("fs");
+
+/** Electron with its tray, links and message boxes noted. Before main.js reads it. */
+function standIns() {
+  const E = require("electron"), seen = { out: [], boxes: [], answer: () => 0, tray: null, popped: [] };
+  E.shell.openExternal = async (u) => { seen.out.push(String(u)); };
+  E.dialog.showMessageBox = async (...a) => { const o = a[a.length - 1]; seen.boxes.push(o); const r = seen.answer(o); return { response: r instanceof Promise ? await r : r }; };
+  seen.popup = E.Menu.prototype.popup;
+  const menuOf = E.Tray.prototype.setContextMenu; E.Tray.prototype.setContextMenu = function (m) { seen.tray = { menu: m }; return menuOf.call(this, m); };
+  E.Menu.prototype.popup = function (o) { seen.popped.push({ items: this.items.map((i) => ({ label: i.label || i.role, enabled: i.enabled, type: i.type })), menu: this, at: o && [o.x, o.y] }); };
+  return seen;
+}
+
+const CASES = {
+  /** The menu: every item, and the ones that act, clicked. */
+  async menu(o, h) {
+    const { page, js, until, wait, click, win } = h, { Menu } = require("electron");
+    const p = await ready(h);
+    const items = (m, at = []) => m.items.flatMap((i) => (i.submenu ? items(i.submenu, [...at, i.label]) : [{ at, i }]));
+    const find = (l) => items(Menu.getApplicationMenu()).find((x) => x.i.label === l || x.i.role === l).i, pick = async (l) => { find(l).click(undefined, undefined, undefined); await wait(500); };
+    o.items = items(Menu.getApplicationMenu()).filter((x) => x.i.type !== "separator").map((x) => [x.at[0], x.i.label, x.i.accelerator || ""]);
+    // New chat, with something running in the page: the page is not loaded again.
+    await click(p, ".gf-item[data-chat=c1]"); await until(() => js(p, "!!document.querySelector('#cdForm')"), "the chat"); await js(p, "window.__same = 1");
+    await pick("New chat"); await pick("New chat"); await until(() => js(p, "!!document.querySelector('#cdNlForm')"), "the new chat"); o.same = await js(p, "window.__same === 1");
+    await js(p, "window.CoderPage.setHash('settings'); window.dispatchEvent(new CustomEvent('gf:route', { detail: 'settings' }))"); await until(() => js(p, "document.body.classList.contains('cd-set-open')"), "Settings"); await pick("New chat"); await wait(500);
+    o.fromSettings = await js(p, "[document.body.classList.contains('cd-set-open'), !!document.querySelector('#cdNlForm')]");
+    // Reload, then zoom to both ends and back (as the keys do, in the page).
+    await pick("Reload"); await until(async () => (await js(p, "window.__same")) === undefined && (await js(p, "!!document.querySelector('.gf-item[data-chat=c1]')")), "the page again"); o.reloaded = true;
+    const key = async (k, n = 1) => { for (let i = 0; i < n; i++) { p.sendInputEvent({ type: "keyDown", keyCode: k, modifiers: [process.platform === "darwin" ? "meta" : "control"] }); await wait(20); } await wait(200); return p.getZoomFactor(); };
+    o.zoom = [p.getZoomFactor(), await key("=", 25), await key("-", 40), await key("0")].map((x) => Math.round(x * 100) / 100);
+    const w = win();
+    await pick("Toggle Full Screen"); await wait(900); o.full = w.isFullScreen(); await pick("Toggle Full Screen"); await wait(900); o.unfull = !w.isFullScreen();
+    // The window put away: the menu brings back only what is asked for.
+    if (process.env.GOFARTHER_ONE_VIEW === "1") { await click(p, "#gfPlaces [data-place=screen]"); await until(() => !w.isVisible(), "the window hidden"); } else { await pick("Minimize Coder").catch(() => js(p, "0")); if (w.isVisible()) w.hide(); }
+    await wait(400); await pick("Toggle Full Screen"); await wait(900); o.awayFull = [w.isVisible(), w.isFullScreen()]; if (w.isFullScreen()) { w.setFullScreen(false); await wait(500); }
+    await pick("New chat"); await wait(700); o.awayNew = [w.isVisible(), !!(await js(p, "!!document.querySelector('#cdNlForm')")), !!(h.over() && h.over().isVisible())];
+    // The tray.
+    o.tray = h.seen.tray.menu.items.filter((i) => i.type !== "separator").map((i) => i.label);
+    w.minimize(); await wait(500); h.seen.tray.menu.items.find((i) => i.label === "Open Coder").click(); await wait(700); o.trayOpen = [w.isVisible(), w.isMinimized()];
+  },
+
+  /** The shortcuts, pressed on a real keyboard's way in: the system's keys, to the window in front. */
+  async keys(o, h) {
+    const { js, until, wait, win, sh, click } = h, p = await ready(h), w = win(), W = process.platform === "win32" ? require("./win-desk.js") : null;
+    const X = { "ctrl++": "ctrl+equal", "ctrl+-": "ctrl+minus", f11: "F11", "alt+f4": "alt+F4" };
+    const press = async (k) => { const r = W ? await W.keys(k) : await sh("xdotool", ["key", X[k] || k]); if (r.err) o.said = r.err; await wait(900); };
+    w.focus(); p.focus(); await wait(500); await click(p, ".gf-item[data-chat=c1]"); await until(() => js(p, "!!document.querySelector('#cdIn')"), "the chat"); await click(p, "#cdIn");
+    await press("ctrl+n"); o.newChat = await js(p, "!!document.querySelector('#cdNlForm')");
+    const z = p.getZoomFactor(); await press("ctrl++"); const up = p.getZoomFactor(); await press("ctrl+0"); const zero = p.getZoomFactor(); await press("ctrl+-"); o.zoom = [up > z, zero === z, z === 0.5 || p.getZoomFactor() < z]; await press("ctrl+0");
+    await press("f11"); o.full = w.isFullScreen(); await press("f11"); o.unfull = !w.isFullScreen();
+    await js(p, "window.__same = 1"); await press("ctrl+r"); o.reloaded = !!(await until(async () => (await js(p, "window.__same")) === undefined, "the reload"));
+    await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the page again"); w.focus(); p.focus(); await wait(1200); o.front = w.isFocused();
+    h.app.once("before-quit", () => { o.quit = true; h.done(o); }); o.quit = false; await press("ctrl+q"); await wait(2500);
+  },
+
+  /** Opened again while it is open: a real second process, with the window away, and with a link. */
+  async second(o, h) {
+    const { wait, win, app, over } = h, one = process.env.GOFARTHER_ONE_VIEW === "1"; const p = await ready(h), w = win(), ud = app.getPath("userData");
+    const again = (...more) => new Promise((ok) => { const t = Date.now(), c = require("child_process").spawn(process.execPath, [...process.argv.slice(1).filter((a) => !a.startsWith("gofarther:")), ...more], { env: { ...process.env, DESK_APP_CASE: "nothing" }, stdio: ["ignore", "pipe", "ignore"] }); let out = ""; c.stdout.on("data", (d) => { out += d; }); const k = setTimeout(() => c.kill(), 20000); c.on("exit", (code) => { clearTimeout(k); ok({ code, ms: Date.now() - t, out: out.slice(0, 200) }); }); });
+    const files = () => fs.readdirSync(ud).filter((f) => /\.json$/.test(f)).map((f) => [f, fs.statSync(path.join(ud, f)).mtimeMs]).join();
+    await wait(1500); const before = files();
+    w.minimize(); await wait(500); o.first = await again(); await wait(500); o.up = [w.isVisible(), w.isMinimized()]; o.untouched = files() === before;
+    w.hide(); await wait(300); await again(); await wait(500); o.shown = one ? w.isVisible() : over().isVisible();
+    const at = []; p.on("did-start-navigation", (e) => at.push(e.url)); await again("gofarther://signin?id=" + "b".repeat(43)); await wait(500); o.link = at.filter((u) => /#gf_oauth=b{43}$/.test(u)).length; o.windows = require("electron").BaseWindow.getAllWindows().length;
+    const three = await Promise.all([again(), again(), again()]); o.three = three.map((x) => x.code);
+  },
+  async nothing() { await new Promise((r) => setTimeout(r, 15000)); }, // (a second start that was let in)
+
+  /** Links: what opens in the person's browser, and what opens nowhere. */
+  async links(o, h) {
+    const { js, wait, seen } = h, p = await ready(h);
+    const open = async (u) => { const n = seen.out.length; await js(p, "window.open(" + JSON.stringify(u) + ", '_blank'); 0"); await wait(120); return seen.out.slice(n); };
+    o.out = {}; for (const u of ["https://example.com/a?b=c#d", "http://localhost:3000/", "mailto:ana@example.com", "https://gofarther.dev/api/coder/artifact-page/x", "https://gofarther.dev/page/abcdefghijklmnopqrstuv", "https://ünïcode.example/päth", "javascript:alert(1)", "file:///etc/passwd", "ms-settings:privacy", "smb://host/share", "gofarther://signin?id=x", "data:text/html,hi", "about:blank", "https://user:pw@example.com/"]) o.out[u] = await open(u);
+    { const n = seen.out.length; await js(p, "for (let i = 0; i < 3; i++) { const a = document.createElement('a'); a.href = 'https://example.com/' + i; if (i) a.target = '_blank'; document.body.append(a); a.click(); } 0"); await wait(500); o.clicked = seen.out.slice(n); }
+    o.stayed = /^https:\/\/gofarther\.dev\/$/.test(p.getURL()); o.windows = require("electron").BaseWindow.getAllWindows().length;
+    { const n = seen.out.length; const long = "https://example.com/?q=" + "a".repeat(100000); await js(p, "window.open(" + JSON.stringify(long) + "); 0"); await wait(200); o.long = seen.out.length - n; }
+    // A link back into the app: only the exact sign-in one is read.
+    const bad = ["gofarther://", "gofarther://evil", "gofarther://signin", "gofarther://signin?id=short", "gofarther://signin?id=" + "a".repeat(44), "gofarther://open?url=https://example.com", "GOFARTHER://signin?id=" + "a".repeat(43)];
+    o.badLinks = []; for (const l of bad) { h.app.emit("second-instance", {}, ["app", l]); await wait(100); o.badLinks.push(p.getURL()); }
+    await js(p, "0"); const at = []; p.on("did-start-navigation", (e) => at.push(e.url)); h.app.emit("second-instance", {}, ["app", "gofarther://signin?id=" + "a".repeat(43)]); await wait(600); o.goodLink = at;
+    // A download: the system's own save box is the app's default; here the file is kept without it.
+    const got = []; p.session.on("will-download", (_e, it) => { const f = path.join(h.app.getPath("userData"), "dl-" + got.length); got.push([it.getFilename(), f, it]); it.setSavePath(f); });
+    await wait(900); for (const n of ["report.csv", "na/me:with*odd?.txt", "日本語 😀.md", "x".repeat(300) + ".txt"]) await js(p, "(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['hello'])); a.download = " + JSON.stringify(n) + "; document.body.append(a); a.click(); })()"), await wait(300);
+    await wait(500); o.downloads = got.map(([n, f, it]) => [n.length > 60 ? n.length : n, it.getState(), fs.existsSync(f) && fs.readFileSync(f, "utf8")]);
+  },
+
+  /** The page: no internet, a failing server, a crash, crashing again and again, not answering. */
+  async page(o, h) {
+    const { js, until, wait, server, seen, win } = h, any = () => win() && win().webContents, url = () => any().getURL(), text = () => js(any(), "document.body.innerText");
+    if (server.mode) {
+      await until(() => /offline\.html/.test(url()) && win().isVisible(), "the page that says it", 15000); o.said = await text(); o.dark = await js(any(), "getComputedStyle(document.body).backgroundColor");
+      await js(any(), "document.getElementById('again').click()"); await wait(1500); o.still = [/offline\.html/.test(url()), await text()];
+      server.mode = ""; await js(any(), "document.getElementById('again').click()"); await until(() => js(any(), "!!document.querySelector('.gf-item[data-chat=c1]')"), "the page once it answers"); o.back = true;
+    }
+    const p = await ready(h);
+    p.forcefullyCrashRenderer(); await wait(300); await until(async () => !p.isCrashed() && (await js(p, "!!document.querySelector('.gf-item[data-chat=c1]')")), "the page after a crash", 12000); o.crashed = "came back";
+    // Not answering: a question, once; Wait leaves it, Reload loads it again.
+    seen.boxes.length = 0; let say; seen.answer = () => new Promise((r) => { say = r; }); p.emit("unresponsive"); p.emit("unresponsive"); await wait(100); o.hung = seen.boxes.map((b) => [b.message, b.buttons.join()]);
+    say(0); await wait(300); await js(p, "window.__same = 1"); p.executeJavaScript("for (;;) {}").catch(() => {}); p.emit("unresponsive"); await wait(200); say(1); await wait(500);
+    await until(async () => !p.isCrashed() && (await js(p, "!!document.querySelector('.gf-item[data-chat=c1]') && !window.__same")), "the page after Reload", 15000); o.reloaded = true; seen.answer = () => 0;
+    for (let i = 0; i < 4 && !/offline\.html/.test(url()); i++) { p.forcefullyCrashRenderer(); await wait(1500); }
+    o.often = /offline\.html/.test(url()) ? await text() : url();
+    if (/offline\.html/.test(url())) { await js(any(), "document.getElementById('again').click()"); await until(() => js(any(), "!!document.querySelector('.gf-item[data-chat=c1]')"), "the page from there"); o.again = true; }
+  },
+
+  /** The voice view crashes: nothing is left over the screen, and what it was doing stops. */
+  async voicecrash(o, h) {
+    const { js, until, wait, click, win, over } = h, one = process.env.GOFARTHER_ONE_VIEW === "1", p = await ready(h);
+    const on = () => until(() => over() && over().isVisible() && js(over().webContents, "document.body.classList.contains('on')"), "the voice view").catch(async (e) => { const v = over(); throw new Error(e.message + " " + JSON.stringify([o, !!v, v && v.isVisible(), v && v.webContents.isCrashed(), v && v.webContents.isLoading(), BrowserWindow.getAllWindows().map((x) => [x.webContents.getURL().slice(-12), x.isVisible()]), v && await js(v.webContents, "document.body.className").catch(String), await js(p, "document.documentElement.dataset.place + ' ' + document.activeElement.outerHTML.slice(0, 80)")])); });
+    if (one) {
+      await click(p, ".gf-item[data-chat=c1]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the button"); await wait(2500);
+      await click(p, "#cdVoiceMode"); await until(() => js(p, "!!document.querySelector('.is-cvoice')"), "Coder's voice");
+      await until(() => js(over().webContents, "window.__lines.now().mics === 1"), "the microphone"); over().webContents.forcefullyCrashRenderer(); await wait(1500); o.coderVoice = await js(p, "!!document.querySelector('.is-cvoice')");
+      await click(p, "#gfPlaces [data-place=screen]");
+    }
+    await on(); const v = over(); v.webContents.forcefullyCrashRenderer(); await wait(3000);
+    o.crashed = v.isDestroyed() ? "gone" : v.webContents.isCrashed(); o.after = { window: win().isVisible(), voice: !!(over() && over().isVisible()) };
+    if (one) await click(p, "#gfPlaces [data-place=screen]");
+    await on(); o.again = true;
+  },
+
+  /** The computer sleeps, or is locked, in the new layout: Screen control and a voice are off when it wakes. */
+  async sleep(o, h) {
+    const { js, until, wait, click, win, over } = h, { powerMonitor } = require("electron"), p = await ready(h), mics = () => js(over().webContents, "window.__lines.now().mics");
+    for (const [ev, back] of [["suspend", "resume"], ["lock-screen", "unlock-screen"]]) {
+      await click(p, "#gfPlaces [data-place=screen]"); await until(async () => over() && over().isVisible() && (await mics()) === 1, "Screen control's microphone");
+      powerMonitor.emit(ev); await wait(600); const s = o[ev] = { mics: await mics(), voice: over().isVisible(), window: win().isVisible(), place: await js(p, "document.documentElement.dataset.place") };
+      powerMonitor.emit(back); await wait(400); s.woke = [await mics(), over().isVisible()]; if (s.voice) { await click(over().webContents, "#places [data-place=coder]"); await wait(600); }
+    }
+    await click(p, ".gf-item[data-chat=c1]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the button"); await wait(2500); await click(p, "#cdVoiceMode"); await until(async () => (await mics()) === 1, "Coder's voice");
+    powerMonitor.emit("suspend"); await wait(600); o.coderVoice = [await mics(), await js(p, "!!document.querySelector('.is-cvoice')")];
+  },
+
+  /** Another account signs in, in the new layout: Coder opens, and Screen control doesn't (its name read at once, or slowly). */
+  async account(o, h) {
+    const { until, wait, win, over, acct, js } = h; await ready(h); o.after = [];
+    for (const [next, slow] of [["u2", 0], ["u3", 700]]) {
+      acct.in = false; acct.changed("out"); await until(() => over() && over().isVisible() && js(over().webContents, "document.body.classList.contains('signin')"), "the card"); await wait(500);
+      Object.assign(acct, { next, slow }); js(over().webContents, "window.voiceApp.account.verify('123456'); 0").catch(() => {}); await wait(3500);
+      o.after.push({ window: !!(win() && win().isVisible()), voice: !!(over() && over().isVisible()), mics: over() ? await js(over().webContents, "window.__lines ? window.__lines.now().mics : 0") : 0 });
+    }
+  },
+
+  /** What the window's place and size are when it opens (the files are written before the start). */
+  async state(o, h) {
+    const { until, wait, win, over } = h; await until(win, "the window"); await until(() => /gofarther/.test(win().webContents.getURL()), "the page"); await wait(2500);
+    const w = win(), st = () => ({ shown: w.isVisible(), max: w.isMaximized(), b: w.getBounds() });
+    o.start = st(); o.voice = !!(over() && over().isVisible()); o.area = require("electron").screen.getPrimaryDisplay().workArea;
+    h.seen.tray.menu.items.find((i) => i.label === "Open Coder").click(); await wait(1200); o.opened = st();
+  },
+
+  /** Right-click menus. */
+  async context(o, h) {
+    const { js, wait, click, until, seen, win } = h, p = await ready(h), { clipboard } = require("electron");
+    await click(p, ".gf-item[data-chat=c1]"); await until(() => js(p, "!!document.querySelector('#cdIn')"), "the box");
+    const right = async (s) => { const n = seen.popped.length, r = await h.rect(p, s), z = p.getZoomFactor(), at = { x: Math.round((r[0] + Math.min(20, r[2] / 2)) * z), y: Math.round((r[1] + r[3] / 2) * z) }; p.sendInputEvent({ type: "mouseDown", button: "right", clickCount: 1, ...at }); p.sendInputEvent({ type: "mouseUp", button: "right", clickCount: 1, ...at }); await wait(400); return seen.popped.slice(n).map((x) => x.items.filter((i) => i.type !== "separator").map((i) => (i.enabled ? "" : "-") + i.label)); };
+    o.emptyBox = await right("#cdIn"); await js(p, "document.querySelector('#cdIn').focus(); document.querySelector('#cdIn').value = 'hello there'; document.querySelector('#cdIn').select(); 0");
+    o.box = await right("#cdIn");
+    await js(p, "(() => { const d = document.createElement('p'); d.id = 'zz'; d.style.cssText = 'position:fixed;left:400px;top:120px;z-index:9999;background:#fff'; d.innerHTML = '<span id=zt>plain words</span> <a id=za href=\"https://example.com/x\">a link</a>'; document.body.append(d); })(); 0");
+    o.link = await right("#za"); { const m = seen.popped[seen.popped.length - 1]; const i = m && m.menu.items.find((x) => /copy link/i.test(x.label)); if (i) { i.click(); await wait(100); o.copied = await clipboard.readText(); } }
+    await js(p, "getSelection().removeAllRanges(); 0"); o.nothing = await right(".gf-colbrand, .gf-places"); await js(p, "getSelection().selectAllChildren(document.getElementById('zt')); 0"); o.words = await right("#zt");
+    await js(p, "document.getElementById('zz').addEventListener('contextmenu', (e) => e.preventDefault()); 0"); o.own = await right("#zt"); // (the page's own menu: ours stays away)
+    // (DESK_APP_SHOTS=<folder>, on Linux: the menu itself, open on a misspelled word, and the page the app shows instead of Coder.)
+    if (process.env.DESK_APP_SHOTS) {
+      const pic = async (n) => { const r = await h.sh("scrot", ["-o", path.join(process.env.DESK_APP_SHOTS, "desk-" + n + ".png")]); if (r.err) o.picSaid = r.err; }, w = win(); w.setBounds({ x: 0, y: 0, width: 1280, height: 800 });
+      await js(p, "document.getElementById('zz').remove(); document.querySelector('#cdIn').value = 'Make the buton green'; 0"); await wait(700);
+      const r = await h.rect(p, "#cdIn"), { contextItems } = require("../../context-menu.js"), f = { canCut: true, canCopy: true, canPaste: true, canSelectAll: true };
+      seen.popup.call(require("electron").Menu.buildFromTemplate(contextItems({ isEditable: true, editFlags: f, misspelledWord: "buton", dictionarySuggestions: ["button", "butane", "baton"] })), { window: w, x: r[0] + 60, y: r[1] - 170 }); await wait(1200); await pic("menu"); await h.sh("xdotool", ["key", "Escape"]);
+      for (const why of ["server", "crash"]) { await p.loadFile(path.join(__dirname, "..", "..", "offline.html"), { query: { why } }); await wait(700); await pic(why); }
+    }
+  },
+};
+/** The page and the window, up. */
+async function ready({ page, js, until, win, server }) {
+  if (!server.mode) await until(page, "the page");
+  const p = await until(page, "the page"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window"); await new Promise((r) => setTimeout(r, 400)); return p;
+}
+module.exports = { standIns, run: (name, o, h) => CASES[name](o, h) };
