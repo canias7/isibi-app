@@ -503,7 +503,7 @@ Files Coder reads at the start of a chat, so you don't have to repeat yourself. 
 
 - @docs/style.md in an instruction file brings in that file, and what it imports, up to four deep. The path is from the file it is written in; @~/notes.md is from your home folder.
 
-- A project's file can bring in one from outside its folder only while Trust this folder's settings is on (Settings, Permissions). Until then the chat says which one was left out. Your own files in ~/.coder can import from anywhere.
+- A project's file can bring in one from outside its folder only while Trust this folder's settings is on (Permissions). Until then the chat says which one was left out. Your own files in ~/.coder can import from anywhere.
 
 - An instruction file over 4 MB, or one that is not text, is not loaded, and the chat says so. A long one makes Coder follow it less well, so the chat warns you.
 

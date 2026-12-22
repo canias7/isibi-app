@@ -5193,7 +5193,7 @@ async function linkedEntries(base, rel, plain) {
   });
 }
 /** What the chat says of rule files that link out of the project (M-f-30). */
-export const linkedOutNote = (names) => "Not loaded: " + (names.length === 1 ? "this instruction file links" : "these instruction files link") + " to a place outside the project: " + names.slice(0, 5).join(", ") + (names.length > 5 ? " and " + (names.length - 5) + " more" : "") + ". To let such a link load, turn on “Trust this folder’s settings” in Settings, Permissions.";
+export const linkedOutNote = (names) => "Not loaded: " + (names.length === 1 ? "this instruction file links" : "these instruction files link") + " to a place outside the project: " + names.slice(0, 5).join(", ") + (names.length > 5 ? " and " + (names.length - 5) + " more" : "") + ". To let such a link load, turn on “Trust this folder’s settings” in Permissions.";
 /**
  * A FOLDER OF THE PROJECT HELD OPEN, ONE PART OF ITS PATH AT A TIME (for what is read while the AI's commands may run, audit
  * M-f-12): each part opened inside the one before through /proc/self/fd/N, never following a link (O_NOFOLLOW) and only a
@@ -5686,7 +5686,7 @@ export async function aboveInstructions(dir, { home = "", excludes = [], mode = 
 }
 /** What the chat says of files that are no text, and of imports outside the folder that wait for the owner's trust. */
 export const notTextInstructionNote = (names) => "Not loaded: " + names.slice(0, 5).join(", ") + (names.length > 5 ? " and " + (names.length - 5) + " more" : "") + " " + (names.length === 1 ? "is not a text file." : "are not text files.");
-export const outsideImportNote = (names) => "Not imported: this folder’s instructions name " + (names.length === 1 ? "a file" : "files") + " outside it: " + names.slice(0, 5).join(", ") + (names.length > 5 ? " and " + (names.length - 5) + " more" : "") + ". To let them load, turn on “Trust this folder’s settings” in Settings, Permissions.";
+export const outsideImportNote = (names) => "Not imported: this folder’s instructions name " + (names.length === 1 ? "a file" : "files") + " outside it: " + names.slice(0, 5).join(", ") + (names.length > 5 ? " and " + (names.length - 5) + " more" : "") + ". To let them load, turn on “Trust this folder’s settings” in Permissions.";
 /**
  * A SUBFOLDER'S OWN INSTRUCTIONS, LOOKED UP WHEN A FILE IN IT IS TOUCHED (audit M-f-12, "Go Claude Code way", 2026-11-22;
  * Claude Code's memory.md: "Claude also discovers `CLAUDE.md` and `CLAUDE.local.md` files in subdirectories under your current

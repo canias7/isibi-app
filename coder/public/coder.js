@@ -2677,7 +2677,7 @@
       if (o.startsWith('prule:')) return at(L.projectRules, o.slice(6));
       return null;
     };
-    const linkWhy = (o, lk) => lk.out ? 'This links to a place outside this folder, so chats load it only while \u201cTrust this folder\u2019s settings\u201d is on in Settings, Permissions. Change it where it is.' : (o.startsWith('rule:') || o.startsWith('prule:') ? 'This rule' : 'This file') + ' is a link to another place on this computer; change it there.';
+    const linkWhy = (o, lk) => lk.out ? 'This links to a place outside this folder, so chats load it only while \u201cTrust this folder\u2019s settings\u201d is on in Permissions. Change it where it is.' : (o.startsWith('rule:') || o.startsWith('prule:') ? 'This rule' : 'This file') + ' is a link to another place on this computer; change it there.';
     const fileOf = (o) => ({ ...fileOf0(o), link: linkOf(o) });
     const fileOf0 = (o) => {
       const at = (set, n) => (n in set ? set[n] : null);

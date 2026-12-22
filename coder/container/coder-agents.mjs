@@ -1571,7 +1571,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
   // as SubagentStop; a project agent's only once the owner trusts the repository's settings. 2026-11-27, coder-fmhooks.mjs.)
   // (k.agentHooks: coder-fmhooks.mjs agentHooksOf with the repository's trust, from coder-agent.mjs; this module stays light for the tools script.)
   const fm = typeof k.agentHooks === "function" ? k.agentHooks(entry.def) || { own: [], stop: [], held: false } : { own: [], stop: [], held: false };
-  if (fm.held && typeof k.note === "function") { try { k.note("The hooks in agent " + entry.def.name + "'s file did not run: turn on \u201cTrust this folder\u2019s settings\u201d in Settings, Permissions first."); } catch { /* said once */ } }
+  if (fm.held && typeof k.note === "function") { try { k.note("The hooks in agent " + entry.def.name + "'s file did not run: turn on \u201cTrust this folder\u2019s settings\u201d in Permissions first."); } catch { /* said once */ } }
   const tag = entry.id + (entry.sends ? "-m" + entry.sends : "") + "-";
   // (ITS PRELOADED SKILLS AND ITS MEMORY, Claude Code's `skills` and `memory` fields, read when it starts. 2026-11-28.)
   if (entry.startup === undefined) entry.startup = await startupOf(entry, k);
@@ -2070,7 +2070,7 @@ export async function startAgent(c, k) {
   // and its helpers' hooks and servers, it counts only once they trust the folder's settings; the person's own always does.)
   const asked = agentModeOf(k.mode, def, { autoOff: k.autoOff === true }), held = asked !== String(k.mode || "auto") && ["acceptEdits", "auto"].includes(asked) && typeof k.defTrusted === "function" && !k.defTrusted(def);
   const mode = held ? String(k.mode || "auto") : asked;
-  if (held && typeof k.note === "function") { try { k.note("The helper " + def.name + " asks for the permission mode " + asked + ", which was not used: turn on \u201cTrust this folder\u2019s settings\u201d in Settings, Permissions first."); } catch { /* it runs in the chat's mode */ } }
+  if (held && typeof k.note === "function") { try { k.note("The helper " + def.name + " asks for the permission mode " + asked + ", which was not used: turn on \u201cTrust this folder\u2019s settings\u201d in Permissions first."); } catch { /* it runs in the chat's mode */ } }
   // (AGENT MEMORY: Claude Code turns on Read, Write and Edit for a memory scope, in plan mode too, where plan mode's own write
   // handling decides whether a write runs; a tool in disallowedTools stays removed. 2026-11-28.)
   if (def && def.memory && k.memoryOn !== false) for (const n of memoryToolsFor(mode)) if (!toolNames.includes(n) && !(def.disallowedTools || []).map(toolEntry).includes(n)) toolNames = [...toolNames, n];

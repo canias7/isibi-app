@@ -2583,8 +2583,12 @@ following a link at its end and checked again through `/proc/self/fd`
 (`linkedOpen`, `linkedText`, `linkedEntries`), still only a plain file with one
 name, its real path under the same claudeMdExcludes and Read deny rules, a file read
 once under either name, a folder reached again (a loop) passed by. A link that leads
-out of the project is Claude Code's outside import, which needs an approval Coder
-doesn't have: not loaded, and the chat says so (`linkedOutNote`). The repository's
+out of the project, like an `@` import from outside it, loads only while "Trust this
+folder's settings" is on (2026-12-22); else the chat says so (`linkedOutNote`,
+`outsideImportNote`). A local chat also reads the same files in the folders above the
+project (`aboveInstructions`), a rule with no `paths` loads whole, and all of them are
+read again after a summary (`insAgain`). The bytes are read by `container/coder-ownfiles.mjs`
+(UTF-8 or UTF-16; a file that is not text is named in the chat, never sent). The repository's
 other files Coder's machine reads itself (its settings, its security rules) are
 still never read through a link.
 
@@ -2944,7 +2948,9 @@ Second pass (2026-11-23): Claude Code's full descriptions and every AgentInput f
 ends at the latest), a message's agent calls side by side within the caps, `model`
 (Coder's models only) and `effort`, `isolation: "worktree"` (made in a subshell with
 `coder-worktree.mjs`'s script, removed when unchanged), custom agents from
-`.coder/agents/*.md`, `Task` as an alias, AgentOutput's fields (usage, toolStats,
+`.coder/agents/*.md` (since 2026-12-22 read at each use by `coder-ownfiles.mjs`, named to the
+model by `ownHelpersNote`, listed for `/agents` and the @ list by `/state?helpers=1`,
+`agentsView`; `docs/features/instructions-helpers.md`), `Task` as an alias, AgentOutput's fields (usage, toolStats,
 resolvedModel, worktreePath/Branch), SubagentStart/SubagentStop hooks, `agent()`'s
 model/effort/phase in workflows and `send_message`'s summary. No teams, remote agents
 or other sessions. Tests: `test/coder-agents-cc.test.mjs`.

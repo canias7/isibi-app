@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: your own instructions and your own helpers, tested at their limits
+
+- Tried every kind of CODER.md, rule, import, helper and output style file, with a scripted model (no paid call). The biggest things that didn't work, now fixed:
+  - **Coder didn't know your helpers were there.** It used one only when you named it. Now it is told what each is for and can pick one by itself.
+  - **/agents now shows the real files:** yours, the project's, and any file that isn't used, with the reason. Edit and Delete name the right file.
+  - **Some of a helper's settings did nothing:** never ask me, edit without asking, more than 40 turns, all tools. They work now. An empty tool list used to give it everything; now it is refused.
+  - **After a long chat was summarized,** files your CODER.md brings in with @ were gone. Now they are read again.
+  - **Files were skipped or garbled without a word:** saved in Windows' "Unicode", names with spaces or accents, very long ones, imports in your own CODER.md. They are read now, and what can't be read is named in the chat.
+  - CODER.md files in the folders above a project are read too.
+- **Safer:** a project's instructions can bring in a file from outside its folder, and its helpers can loosen the chat's mode, only while "Trust this folder's settings" is on.
+- The guide has a new part, "Your own instructions and helpers".
+- Pictures: `docs/screens/agents-view-1222-before.png` and `-after.png`. All of it: `docs/features/instructions-helpers.md`.
+
 ## 2026-12-22: the security review and the security scan, tested at their limits
 
 - Tried every way to start and use them, in the real desktop app too, with a scripted model (no paid call). What didn't work is fixed:

@@ -50,6 +50,7 @@ export const IH = ({ put, tag, find, outOf, has, lacks, conv, notesOf, WIN }) =>
           ["imports that name each other load once", () => [once("IMPORT-A")()[0] && once("IMPORT-B")()[0], ""]],
           ["an import with a space in its name", saw("IMPORT-SPACE")],
           ["one in code marks stays words", never("IMPORT-LITERAL")],
+          ["one that is not there stays words", saw("@missing.md")],
           ["a comment is left out; one never closed hides nothing", () => [!given().includes("HIDDEN-WORDS") && given().includes("AFTER-NEVER-CLOSED"), ""]],
           ["a file outside the folder is not imported until the folder is trusted, and the chat says so", () => [!given().includes("OUTSIDE-SECRET") && noted(o, /^Not imported: .*secret\.md.*Trust this folder/)()[0], noted(o, /./)()[1]]],
           ["a rule of 45,000 characters loads whole", saw("RULE-LONG-END")],

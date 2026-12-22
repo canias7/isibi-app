@@ -128,7 +128,7 @@ test("LR4 the safety stays: the desktop app never writes or deletes through a li
 
 test("LR5 the page's code: a linked item is view only with its reason and where it leads; no Edit or Delete for it", () => {
   assert.match(MEMFN, /links: x\.links && typeof x\.links === 'object' \? x\.links : \{\}/);
-  assert.match(MEMFN, /This links to a place outside this folder, so chats load it only while \\u201cTrust this folder\\u2019s settings\\u201d is on in Settings, Permissions\. Change it where it is\./);
+  assert.match(MEMFN, /This links to a place outside this folder, so chats load it only while \\u201cTrust this folder\\u2019s settings\\u201d is on in Permissions\. Change it where it is\./);
   assert.match(MEMFN, /' is a link to another place on this computer; change it there\.'/);
   assert.match(MEMFN, /const startEdit = \(o\) => \{ const f = fileOf\(o\); if \(f\.link\) return;/);
   assert.match(MEMFN, /if \(!f\.del \|\| !editApi \|\| f\.raw === null \|\| f\.link\) return;/);
