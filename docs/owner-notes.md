@@ -13,6 +13,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - **Typing `localhost:3000` in the Browser's address box works.** It was refused.
 - A page that doesn't open or crashes now says why. It was a blank white page marked "Live".
+- On Windows, a dev server whose command has spaces in it now starts.
 - "Clear browsing data" now always clears. With no tab open it did nothing and said it had.
 - If Coder or the app is killed in the middle of a turn, Coder remembers your message and the steps it had done.
 - Changes made at the same moment are all kept. Before, six skills, connectors or workflows saved together kept only one.
