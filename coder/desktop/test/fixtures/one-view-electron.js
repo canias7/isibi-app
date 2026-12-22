@@ -3,6 +3,8 @@
 // (every request that is not the page is refused). Prints one JSON line of what it saw.
 "use strict";
 const path = require("path"), fs = require("fs");
+// (desk-app-cases.js: the rest of the desktop app at its limits; what leaves the app, links, boxes, the tray, is noted, not done.)
+const CASE = process.env.DESK_APP_CASE || "", seen = CASE ? require("./desk-app-cases.js").standIns() : null;
 const { app, protocol, session, BrowserWindow, BaseWindow, webContents, screen } = require("electron");
 const D = path.join(__dirname, "..", ".."), PUB = path.join(D, "..", "public");
 const SHOTS = process.env.ONE_VIEW_SHOTS || "";
@@ -15,21 +17,26 @@ process.on("unhandledRejection", () => { /* a refused request */ });
 // No network from this process either.
 global.fetch = async () => new Response("{}", { status: 503, headers: { "content-type": "application/json" } });
 const USER = { id: "u1", email: "sam@example.com", name: "Sam" };
+const acct = { in: process.env.DESK_APP_OUT !== "1" }; // (signed in, or not)
 const account = new Proxy({
-  signedIn: () => true, view: () => ({ signedIn: true, email: USER.email, name: USER.name }), oauthWaiting: () => false,
-  pageSession: () => ({ access_token: "t", expires_at: 4e9, user: USER, proof: "p" }), accessToken: async () => "t", loadName: async () => null,
+  signedIn: () => acct.in, view: () => ({ signedIn: acct.in, email: USER.email, name: USER.name }), oauthWaiting: () => false,
+  pageSession: () => ({ access_token: "t", expires_at: 4e9, user: USER, proof: "p" }), accessToken: async () => "t", loadName: async () => { if (acct.slow) await wait(acct.slow); return null; },
+  verify: async () => { acct.in = true; USER.id = acct.next || USER.id; acct.changed("in"); return { ok: true }; },
   // (A made-up voice token: the line itself is the stand-in FAKE_LINE below. No real voice call.)
   call: async (p) => (String(p).endsWith("/voice/session") ? { token: "made-up", url: "wss://api.x.ai/v1/realtime?model=none", model: "none" } : { ok: false }),
 }, { get: (o, k) => (k in o ? o[k] : k === "then" ? undefined : async () => ({ ok: false })) });
 const real = require(path.join(D, "account.js"));
-require.cache[require.resolve(path.join(D, "account.js"))].exports = { ...real, makeAccount: () => account };
+require.cache[require.resolve(path.join(D, "account.js"))].exports = { ...real, makeAccount: (o) => { acct.changed = o.onChange; return account; } };
 
 const AUTH = "window.Auth = { inApp: true, ready: Promise.resolve(), isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'sam@example.com', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {} };";
 const T = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const chats = [{ id: "c1", title: "Fix login page", repo: "sam/my-shop", at: Date.now(), status: "idle" }, { id: "c2", title: "Update the packages", repo: "sam/my-shop", at: Date.now() - 6e4, status: "idle" }];
 const LOCAL = ["Booking app", "Weekly report"].map((title, i) => ({ id: "local-" + "ab"[i], title, repo: "", where: "local", kind: "folder", folder: "/tmp/one-" + "ab"[i], computer: "Studio", computerId: "0123456789abcdef0123456789abcdef", at: Date.now() - 1e6 * (i + 1), status: "idle" }));
 chats.push(...LOCAL);
+const server = { mode: process.env.DESK_APP_SERVER || "" }; // ("off": no internet; "500": it fails)
 const answer = (req) => {
+  if (server.mode === "off") return Response.error();
+  if (server.mode === "500") return new Response("<h1>Internal error</h1>", { status: 500, headers: { "content-type": "text/html" } });
   const u = new URL(req.url), json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
   if (u.hostname !== "gofarther.dev") return json({}, 503);
   if (u.pathname === "/auth.js") return new Response(AUTH, { headers: { "content-type": "text/javascript" } });
@@ -49,7 +56,7 @@ require(path.join(D, "main.js"));
 
 const page = () => webContents.getAllWebContents().find((w) => w.getURL().startsWith("https://gofarther.dev"));
 const over = () => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().endsWith("voice.html"));
-const js = (wc, s) => wc.executeJavaScript(s);
+const js = (wc, s) => Promise.race([wc.executeJavaScript(s), new Promise((_, no) => setTimeout(() => no(new Error("no answer")), 15000))]); // (a page that crashed never answers)
 const until = async (f, what, ms = 25000) => { const t = Date.now(); for (;;) { let v = null; try { v = await f(); } catch { /* not yet */ } if (v) return v; if (Date.now() - t > ms) throw new Error("waited for " + what); await wait(100); } };
 const click = async (wc, s) => { const r = await js(wc, "(() => { const b = document.querySelector(" + JSON.stringify(s) + ").getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()"); const z = wc.getZoomFactor(), at = { x: Math.round(r.x * z), y: Math.round(r.y * z) }; wc.sendInputEvent({ type: "mouseMove", ...at }); wc.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...at }); wc.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...at }); await wait(300); };
 const shot = async (n, wc) => { if (SHOTS) { await wait(500); fs.writeFileSync(path.join(SHOTS, n + ".png"), (await wc.capturePage()).toPNG()); } };
@@ -66,7 +73,7 @@ const FAKE_LINE = `(() => {
   G.talk = () => { G.tone.gain.value = 0.5; setTimeout(() => { G.tone.gain.value = 0; }, 900); };
   G.now = () => { const w = G.all[G.all.length - 1] || { sent: [], readyState: 0 }; const u = w.sent.filter((m) => m.type === "session.update" && m.session.instructions), first = u.find((m) => m.session.tools); return { lines: G.all.length, open: G.all.filter((x) => x.readyState === 1).length, mics: G.mics, tools: first ? first.session.tools.map((t) => t.name || t.type) : [], instructions: u.length ? u[u.length - 1].session.instructions : "", asked: w.sent.filter((m) => m.type === "response.create" || m.type === "force_message").length, out: w.sent.filter((m) => m.type === "conversation.item.create" && m.item && m.item.type === "function_call_output").map((m) => m.item.output) }; };
 })()`;
-if (process.env.ONE_VIEW_VOICE) app.on("browser-window-created", (_e, w) => w.webContents.on("dom-ready", () => { if (w.webContents.getURL().endsWith("voice.html")) js(w.webContents, FAKE_LINE).catch(() => {}); }));
+if (process.env.ONE_VIEW_VOICE || CASE) app.on("browser-window-created", (_e, w) => w.webContents.on("dom-ready", () => { if (w.webContents.getURL().endsWith("voice.html")) js(w.webContents, FAKE_LINE).catch(() => {}); }));
 /** Coder's voice and Screen control's, one after the other, with the stand-in line. */
 async function voices(o) {
   const p = await until(page, "the page"); if (process.env.ONE_VIEW_THEME) await until(() => js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'), true"), "the theme"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
@@ -104,8 +111,9 @@ async function voices(o) {
 const { execFile } = require("child_process");
 const sh = (c, a) => new Promise((ok) => execFile(c, a, { timeout: 20000 }, (e, out, err) => ok({ ok: !e, out: String(out || "").trim(), err: String(err || (e && e.message) || "").trim() })));
 const jxa = (s) => sh("osascript", ["-l", "JavaScript", "-e", s]);
-const MAC = process.platform === "darwin";
+const MAC = process.platform === "darwin", WIN = process.platform === "win32" ? require("./win-desk.js") : null;
 async function drag(x1, y1, x2, y2) {
+  if (WIN) return WIN.drag(screen.dipToScreenPoint({ x: x1, y: y1 }), screen.dipToScreenPoint({ x: x2, y: y2 }));
   if (MAC) return jxa('ObjC.import("CoreGraphics"); function ev(t, x, y) { $.CGEventPost(0, $.CGEventCreateMouseEvent(null, t, $.CGPointMake(x, y), 0)); delay(0.05); } ev(5, ' + x1 + ", " + y1 + "); ev(1, " + x1 + ", " + y1 + "); for (var i = 1; i <= 12; i++) ev(6, " + x1 + " + (" + (x2 - x1) + ") * i / 12, " + y1 + " + (" + (y2 - y1) + ") * i / 12); ev(6, " + x2 + ", " + y2 + "); delay(0.4); ev(2, " + x2 + ", " + y2 + '); "done"');
   await sh("xdotool", ["mousemove", x1, y1, "mousedown", "1"].map(String)); for (let i = 1; i <= 12; i++) { await sh("xdotool", ["mousemove", Math.round(x1 + (x2 - x1) * i / 12), Math.round(y1 + (y2 - y1) * i / 12)].map(String)); await wait(30); }
   return sh("xdotool", ["mouseup", "1"]);
@@ -117,7 +125,7 @@ async function moves(o) {
     const two = [mk(1, 0), mk(2, half)]; screen.getAllDisplays = () => two; screen.getPrimaryDisplay = () => two[0]; screen.getDisplayMatching = (r) => (r.x + r.width / 2 >= half ? two[1] : two[0]);
   }
   const p = await until(page, "the page"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
-  const w = win(), pic = async (n) => { if (SHOTS && MAC) await wait(3000); if (SHOTS && MAC) await sh("screencapture", ["-x", path.join(SHOTS, n + ".png")]); };
+  const w = win(), pic = async (n) => { if (SHOTS && MAC) await wait(3000); if (SHOTS && MAC) await sh("screencapture", ["-x", path.join(SHOTS, n + ".png")]); if (SHOTS && WIN) { await wait(700); const r = await WIN.picture(path.join(SHOTS, n + ".png")); if (!r.ok) o.picSaid = r.err; } };
   const here = async () => { const c = w.getContentBounds(), z = p.getZoomFactor(), r = await rect(p, "#gfPlaces [data-place=assistant]"); return [c.x + r[0] * z, c.y + r[1] * z].map(Math.round); };
   o.states = [];
   const round = async (name) => {
@@ -129,20 +137,31 @@ async function moves(o) {
   };
   if (process.env.ONE_VIEW_THEME) await js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'); 0");
   const area = screen.getPrimaryDisplay().workArea; o.area = area;
-  w.setBounds({ x: area.x + 40, y: area.y + 30, width: Math.min(1100, area.width - 80), height: Math.min(700, area.height - 60) }); await round("normal"); if (process.env.ONE_VIEW_MOVES === "quick") return;
+  w.setBounds({ x: area.x + 40, y: area.y + 30, width: Math.min(1100, area.width - 80), height: Math.min(700, area.height - 60) }); o.scale = screen.getPrimaryDisplay().scaleFactor; await wait(500); o.ring = await js(p, "document.querySelectorAll('#gfPlaces :focus-visible').length"); await round("normal"); if (process.env.ONE_VIEW_MOVES === "quick") return;
   // By its title bar, with the mouse.
   { const b = w.getBounds(), c = w.getContentBounds(), y = c.y - 12; o.title = c.y - b.y; w.focus(); const r = await drag(c.x + 500, y, c.x + 580, y + 40); await wait(900); const n = w.getContentBounds(); o.dragged = [n.x - c.x, n.y - c.y]; o.dragSaid = r.err;
     if (MAC) { const t = await jxa('var p = Application("System Events").processes.whose({ unixId: ' + process.pid + ' })[0]; var w = p.windows.whose({ name: "Go Farther" })[0]; JSON.stringify(w.buttons().map(function (b) { return [b.subrole(), b.position(), b.size()]; }))'); try { o.buttons = JSON.parse(t.out); } catch { o.buttonsSaid = t.err || t.out; } o.icons = await here(); } }
   await round("dragged");
+  // ON WINDOWS: snapped to a half with the Windows key, and maximized by a double click on its title bar; its button in the taskbar.
+  if (WIN) {
+    const front = async () => { w.focus(); const c = w.getContentBounds(); await WIN.click(screen.dipToScreenPoint({ x: c.x + 420, y: c.y - 12 })); await wait(600); };
+    o.taskbar = await WIN.taskbar();
+    await front(); o.keySaid = (await WIN.keys("win+left")).err; await wait(1200); await WIN.keys("esc"); await wait(500); o.snapped = w.getBounds(); await round("snapped");
+    w.setBounds({ x: area.x + 60, y: area.y + 40, width: 1000, height: 640 }); await wait(500); await front(); await wait(900); const c = w.getContentBounds(); { w.focus(); await WIN.click(screen.dipToScreenPoint({ x: c.x + 420, y: c.y - 12 }), true); } await wait(1200); o.maximized = w.isMaximized(); o.dbl = [c, w.getBounds(), w.isFocused()]; if (!o.maximized) w.maximize(); await wait(500); await round("maximized"); o.stillMax = w.isMaximized(); w.unmaximize(); await wait(500);
+    w.minimize(); await wait(700); o.minimized = w.isMinimized(); app.emit("second-instance", {}, ["app"]); await wait(900); o.backUp = w.isVisible() && !w.isMinimized();
+  }
   w.setBounds({ x: area.x + 120, y: area.y + 60, width: 640, height: 520 }); await round("small");
   if (process.env.ONE_VIEW_TWO) { const d = screen.getAllDisplays()[1].bounds; w.setBounds({ x: d.x + 90, y: d.y + 50, width: 1000, height: 700 }); await round("second screen"); [screen.getAllDisplays, screen.getPrimaryDisplay, screen.getDisplayMatching] = kept; } // (one again: filling the screen fills the real one)
   w.setBounds({ x: area.x + 60, y: area.y + 40, width: Math.min(1100, area.width - 80), height: Math.min(700, area.height - 60) }); await wait(500); w.setFullScreen(true); await until(() => w.isFullScreen(), "full screen"); await wait(MAC ? 2500 : 500); await round("full screen");
+  // (And closed by its own ✕, or Alt+F4: Windows quits the app.)
+  if (WIN) { w.setFullScreen(false); await wait(1200); w.focus(); app.once("before-quit", () => { o.closed = true; done(o); }); o.closed = false; await WIN.keys("alt+f4"); await wait(4000); }
 }
 
 (async () => {
   try {
     await app.whenReady();
     const o = {};
+    if (CASE) { await require("./desk-app-cases.js").run(CASE, o, { app, page, over, js, until, click, wait, done, rect, sh, server, acct, seen, win: () => BaseWindow.getAllWindows().find((x) => !x.isDestroyed() && !(x instanceof BrowserWindow)) }); return done(o); }
     if (process.env.ONE_VIEW_MOVES) { o.all = 1; await moves(o); return done(o); }
     if (process.env.ONE_VIEW_VOICE) { await voices(o); return done(o); }
     if (process.env.GOFARTHER_ONE_VIEW !== "1") {

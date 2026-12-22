@@ -152,7 +152,7 @@ withPw("CB-2 Coder's bar in a browser: opened, nothing focused; a mouse click on
 
 test("CB-3 Coder's window: the page has the keyboard when it opens, not the bar; the default size is 420x400, the least 384x240 (384 since the zoom, zoom-1220)", () => {
   const main = readFileSync(join(here, "..", "main.js"), "utf8");
-  assert.match(main, /if \(coderState === "open" && !runHidden\) \{ w\.show\(\); try \{ page\.webContents\.focus\(\); \} catch \{ \/\* gone \*\/ \} coderMoved\(\); \}/);
+  assert.match(main, /if \(coderState === "open" && !runHidden\) \{ w\.show\(\); winMax\(w\); try \{ page\.webContents\.focus\(\); \} catch \{ \/\* gone \*\/ \} coderMoved\(\); \}/);
   assert.deepEqual([CW.DEFAULT_W, CW.DEFAULT_H, CW.MIN_W, CW.MIN_H, CW.BAR_H], [420, 400, 384, 240, 32]);
   // Bottom right, still above the voice view's controls, on a 1280x800 screen and a short 1366x728 one.
   for (const a of [{ x: 0, y: 0, width: 1280, height: 800 }, { x: 0, y: 0, width: 1366, height: 728 }]) {
