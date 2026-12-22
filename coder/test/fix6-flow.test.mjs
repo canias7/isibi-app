@@ -608,9 +608,9 @@ test("FV5 the tools script, for real: a pipe in the project refused by write and
     tool("read", { path: ".coder/settings.local.json" });
     assert.equal(chk("edit", { path: ".coder/settings.local.json", old_string: "not", new_string: "still not" }), "ok", "invalid before: not checked, as Claude Code");
     // A secret written to Coder's memory file (Claude Code's words for its memory, synced to the account).
-    assert.equal(tool("write", { path: memFile, content: "Style: short answers\ntoken ghp_" + "a".repeat(36) + "\n" }), "error: Content contains potential secrets (GitHub PAT) and cannot be written to memory. Memory is synced to your account. Remove the sensitive content and try again.");
+    assert.equal(tool("write", { path: memFile, content: "Style: short answers\ntoken ghp_" + "a".repeat(36) + "\n" }), "error: Content contains potential secrets (GitHub PAT) and cannot be written to memory. Memory is kept as plain text on this computer, and later chats read it. Remove the sensitive content and try again.");
     assert.match(tool("write", { path: memFile, content: "Style: short answers\n" }), /^File created successfully at: /);
-    assert.equal(tool("edit", { path: memFile, old_string: "short answers", new_string: "AKIAABCDEFGHIJKLMNOP" }), "error: Content contains potential secrets (AWS Access Token) and cannot be written to memory. Memory is synced to your account. Remove the sensitive content and try again.");
+    assert.equal(tool("edit", { path: memFile, old_string: "short answers", new_string: "AKIAABCDEFGHIJKLMNOP" }), "error: Content contains potential secrets (AWS Access Token) and cannot be written to memory. Memory is kept as plain text on this computer, and later chats read it. Remove the sensitive content and try again.");
     assert.match(tool("write", { path: "notes.txt", content: "ghp_" + "a".repeat(36) }), /^File created successfully at: /, "not the memory file: not checked");
     // A device or a process's file: read refuses it in Claude Code's words.
     assert.equal(tool("read", { path: "/dev/zero" }), "error: Cannot read '/dev/zero': this path names a device or process file that this tool does not read.");
@@ -632,7 +632,7 @@ test("FV6 Claude Code 2.1.325's device and process files (its Read's list), its 
   const memFile = "/srv/coder-mem/shop/MEMORY.md";
   const t = await job([say("", [call("read", { path: "/dev/zero" }, "r1"), call("write", { path: memFile, content: "key ghp_" + "a".repeat(36) }, "w1")]), say("Done.")], { hooks, deps: { memFile } });
   assert.equal(t.told("r1"), "error: Cannot read '/dev/zero': this path names a device or process file that this tool does not read.");
-  assert.equal(t.told("w1"), "error: Content contains potential secrets (GitHub PAT) and cannot be written to memory. Memory is synced to your account. Remove the sensitive content and try again.");
+  assert.equal(t.told("w1"), "error: Content contains potential secrets (GitHub PAT) and cannot be written to memory. Memory is kept as plain text on this computer, and later chats read it. Remove the sensitive content and try again.");
   assert.equal(t.hookIns.length, 0);
   assert.equal(t.checks.length, 0);
   // An edit of a file a Read ask rule covers: the machine's check is told to apply the read-first rule (its answer refuses it,

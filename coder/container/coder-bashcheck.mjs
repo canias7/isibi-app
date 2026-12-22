@@ -223,6 +223,20 @@ export function realPath(p, { lstat = lstatSync, readlink = readlinkSync, max = 
   return cur || "/";
 }
 /**
+ * WHERE A WINDOWS PATH REALLY IS (2026-12-22, FC24): `/c/x/y`, every link and junction on the way followed, given back in that
+ * spelling; what is not there yet as it is named; "" for a link that leads nowhere. (realPath reads `/c/x` as a folder called c.)
+ */
+export function realDrivePath(p, { real = realpathSync.native, lstat = lstatSync } = {}) {
+  const rest = [];
+  for (let at = msysToWin(String(p || "")); ; ) {
+    try { return driveMsys(pathWin.join(real(at), ...rest)); } catch { /* not there, or a link to nowhere */ }
+    try { if (lstat(at).isSymbolicLink()) return ""; } catch { /* not there */ }
+    const up = pathWin.dirname(at);
+    if (!at || up === at) return "";
+    rest.unshift(pathWin.basename(at)); at = up;
+  }
+}
+/**
  * WHERE A PATH LEADS, as the chat's folders name it: `realPath`, given back under a working folder's own name when that
  * folder is itself reached through a link (so its files don't look as if they led out of it). "" as realPath.
  */

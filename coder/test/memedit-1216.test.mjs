@@ -287,6 +287,24 @@ test("MEP5 browser: an auto memory note is edited as its whole file and deleted;
   } finally { await browser.close(); rmSync(dk.d, { recursive: true, force: true }); }
 });
 
+test("MEP5b browser: every memory is listed, and one too long to show says so, with no Edit (FC16, 2026-12-22)", skip, async () => {
+  const dk = disk(), browser = await chromium.launch();
+  try {
+    writeFileSync(path.join(dk.mem, "long_notes.md"), "x".repeat(200_001));
+    for (let i = 0; i < 110; i++) writeFileSync(path.join(dk.mem, "n" + String(i).padStart(3, "0") + ".md"), "---\nname: Note " + i + "\n---\nn\n");
+    const { p, errors } = await site(browser, dk);
+    await p.click(".cd-memory [data-tab=auto]");
+    await p.waitForSelector("[data-mem='mem:long_notes.md']");
+    assert.equal(await p.$$eval("[data-mem^='mem:']", (x) => x.length), 113);
+    assert.match(await p.textContent("[data-mem='mem:long_notes.md']"), /Long notes.*too long to show here/);
+    await p.click("[data-mem='mem:long_notes.md']");
+    assert.match(await pane(p), /It is too long to show here \(over 200,000 characters\)\. Open the file on this computer to see it\./);
+    assert.deepEqual(await p.$$eval(".cd-mem-acts button", (xs) => xs.map((x) => x.textContent)), ["Delete"]);
+    if (process.env.UNDO_SHOTS) await p.screenshot({ path: path.join(process.env.UNDO_SHOTS, "code-1222-memory-long.png") });
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); rmSync(dk.d, { recursive: true, force: true }); }
+});
+
 test("MEP6 browser: no desktop app, or one built before the writer: nothing can be changed, and the page says why", skip, async () => {
   const browser = await chromium.launch();
   try {
