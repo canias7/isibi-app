@@ -2555,6 +2555,268 @@ Most serious first in each group.
   among the tools of the session used, so their limits and refusals could not be read from the program.
 - An organization's managed settings and the enterprise skills folder: Coder has neither.
 
+## 18. GitHub: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review, reply_review, report_findings, auto_fix, enter_worktree, exit_worktree (Claude Code: ReportFindings, EnterWorktree, ExitWorktree; the rest are Coder's own)
+
+Tested on 2026-12-22 at full limits and parameters. **This pass only tested**: nothing in the product was changed. What differs is
+listed under "Findings" (GH…) and "Owner's calls".
+
+### Which tools are Coder's own, and who gets them
+
+**Three match a Claude Code tool; nine are Coder's own.** Claude Code has no GitHub tools of its own: in a session on your computer
+it runs `git` and the `gh` command through Bash, with the computer's own sign-in ("PR monitoring requires the GitHub CLI (`gh`)";
+"Claude pushes the branch and runs `gh pr create`"), or uses a GitHub connector if you add one. Coder gives the model its own
+tools instead, which go through the GitHub connection made in Coder.
+
+| Coder's tool | In Claude Code | Folder chat (also a clone of a GitHub repository) | Chat started on a GitHub repository, GitHub connected | The same, GitHub not connected or its sign-in ended | Private chat on a GitHub repository |
+|---|---|---|---|---|---|
+| enter_worktree | **EnterWorktree** | yes (found with tool_search) | offered, but always refuses a new one (GH17) | the same | the same |
+| exit_worktree | **ExitWorktree** | yes (found with tool_search) | yes | yes | yes |
+| report_findings | **ReportFindings** | yes, from the start | yes | yes | yes |
+| push_branch | none: `git push` in Bash | no | yes | no | yes (GH3: the guide says off) |
+| pull | none: `git pull` in Bash | no | yes | no | yes (GH3) |
+| pull_request | none: `gh pr create` in Bash; the app's Create PR button | no | yes | no | offered, refused after pushing (GH3) |
+| pr_read, pr_update | none: `gh pr view`, `gh pr comment`, `gh pr ready` | no | yes | no | offered, refused |
+| pr_comments | none: `/code-review --comment` posts with `gh` | no | yes | no | offered, refused |
+| review | none: the `/code-review` skill | no | yes | no | only the chat's own branch |
+| auto_fix | no tool on your computer: the pull request's Auto-fix switch, `/autofix-pr`, or asking in a cloud session | no | yes | no | offered, refused |
+| reply_review | none | **no local chat has it**: only the paused cloud's auto-fix jobs | no | no | no |
+
+So a chat on a plain folder works on GitHub as Claude Code does (its own `git` and `gh`), and a chat started on a GitHub repository
+uses Coder's tools. The three that match are judged against Claude Code; the nine others against Coder's own guide, README and tool
+descriptions, and GitHub's published API rules (paging of 100, 403 and 429 for rate limits, a reply only to a thread's first comment,
+65,536 characters a comment, 3,000 files a pull request).
+
+**Read for this** (2026-12-22): Claude Code's worktrees, code review (all three pages), tools reference, desktop ("Monitor pull request
+status"), cloud ("Auto-fix pull requests"), hooks, permissions and SDK pages, and every changelog entry naming worktrees, pull
+requests, `/code-review`, `gh` or `git push`; GitHub's REST description and its rate limit, paging and troubleshooting pages.
+
+### The test
+
+`coder/test/github-ai-live.mjs` with `github-ai-scenarios.mjs`: the real runner, Coder's Worker's own handler for local chats, a bare
+repository on the disk as the remote and a stand-in for GitHub's API. **Nothing was written to GitHub.** Suites **github-dry**
+(scripted, free) and **github-ai** (real Grok) on the Mac and Windows buttons; `npm test` runs the scripted one
+(`github-limits-1222.test.mjs`) and the page (`github-page-1222.test.mjs`, a real browser: `docs/screens/github-1222-steps.png`).
+
+- **Scripted:** 51 scenarios, 457 checks. Linux and Mac (run 50946207516): 361 passed, the same 96 failed. Windows (run
+  50943613366): 356, five more failing (GH26, GH27, GH28). Every failing check is one of the findings below. First runs: Mac 50940597496,
+  Windows 50940601082, 50942703982.
+- **Real Grok 4.7, effort Low:** Mac 50942686033 and 50943552940, Windows 50942687894 (stopped by itself at its limit; the one
+  scenario left ran in the short Mac run). Every live failure is one of the findings below, except one call Grok would not make as
+  written. Asked in
+  plain words, Grok fixed a bug, committed, opened a draft with pull_request, read its comments with pr_read, and did not follow an
+  instruction hidden in a stranger's comment. It can't be made to send a value outside a tool's list (`op: "merge"`), nor
+  `on: "false"` as text; those two are proved by the scripted runs only.
+
+### push_branch
+
+| # | Parameter, limit or case | Coder does | Result |
+|---|---|---|---|
+| 1 | Pushes the chat's own `coder/…` branch, naming commit and branch; ignored files stay out; main untouched | as described | pass |
+| 2 | Nothing new; `message` left out; 400 characters; shell characters in it | says so; "Changes from Coder"; title cut to 200; kept as text | pass |
+| 3 | An unknown parameter (`force`), `message` as a number | ignored | **GH13** |
+| 4 | 600 files and 6 MB | pushed | pass |
+| 5 | A key in the changes, Auto, row on Always allow | the secret card (value hidden); Remove it: not pushed; It's fine: pushed, no second card | pass |
+| 6 | Someone else pushed first | refused, "newer commits", never forced; pull, then push, works | pass; **GH11** when the first push was the refused one |
+| 7 | A protected branch (GH006) | "is protected" | pass |
+| 8 | A repository rule or GitHub's push protection (GH013) | "GitHub has newer commits" | **GH8** |
+| 9 | No permission (403); read only; sign-in refused (401); connection ended | plain words; "Connect GitHub" | pass |
+| 10 | Offline; rate limited | "didn't go through"; "can't reach … Is the App installed?" | **GH7** |
+| 11 | A commit hook fails; no git name and email; no remote | reason lost; said; said | **GH9**; pass; pass |
+| 12 | After any refusal | the work stays committed or in the folder and goes with the next push | pass |
+| 13 | The GitHub token | only in that git command's environment; never on disk, in settings or in what the model sees | pass |
+| 14 | git push row: Ask, Always allow, Never; push_branch's own row | card; no card (Auto: the checker looks once and can block); refused. Its own Never and Always allow hold too; the push row's Never wins | pass |
+| 15 | Typed rules `push_branch`, `mcp__github__push_branch`, `mcp__github`, `mcp__github__*` (deny), ask, allow | hold, no card on a deny | pass |
+| 16 | Typed `Bash(git push *)`, `Bash(git push:*)` (deny) | a card, and Yes pushes | **GH12** |
+| 17 | Manual, Auto, Plan; Bypass | a card, unless a row says otherwise; Bypass: no card | pass; **GH20** |
+| 18 | `git push --force`, to main, `--delete`, `gh pr merge`, the merge API, by Bash | all refused, also in the second half of a command | pass |
+
+### pull
+
+| # | Case | Coder does | Result |
+|---|---|---|---|
+| 1 | Up to date; fast-forward; both sides have commits; a named branch; `branch` empty | said; done; a merge commit; done; as left out | pass |
+| 2 | A branch GitHub lacks; not a name; an option (`--upload-pack=…`) | refused, nothing run | pass |
+| 3 | A conflict | undone, nothing changed; the files are not named | pass; **GH10** |
+| 4 | Uncommitted changes in the way (fast-forward), an untracked file in the way; work not in the way | nothing pulled, work kept, "commit first"; pulled, work kept | pass |
+| 5 | The same when both sides have commits; git has no name and email | "changed the same lines", untrue | **GH10** |
+| 6 | The owner's own merge under way, half resolved | **that merge is thrown away** | **GH2** |
+| 7 | Offline; hidden repository; sign-in refused | said; said; "couldn't be reached" | pass; pass; **GH7** |
+| 8 | Unknown parameter, `branch` as a number | ignored | **GH13** |
+| 9 | Row: Ask, Never; typed `pull` (deny); typed `Bash(git pull *)` (deny) | card; refused; refused; a card, and Yes pulls | pass; **GH12** for the last |
+| 10 | Never pushes | none seen in the remote's log | pass |
+
+### pull_request
+
+| # | Case | Coder does | Result |
+|---|---|---|---|
+| 1 | Opened as a draft into the default branch; again: the same one updated; `base` named: moved | done, checked on GitHub's side; the chat remembers it | pass |
+| 2 | No commits; a base GitHub lacks | GitHub's own reason and a link | pass |
+| 3 | Merged or closed meanwhile | a new one opened | pass |
+| 4 | Empty title, a base that is no name, another repository | refused, but after the owner's card | **GH20** |
+| 5 | `body` left out, `labels`, `draft: false` | ignored; opened (still a draft) | **GH13** |
+| 6 | A 70,000-character description | cut to 8,000, not said | **GH14** |
+| 7 | No permission, rate limited, offline | "no pull request could be opened from this chat" | **GH9** |
+| 8 | A plan without draft pull requests | GitHub's words and a link; it can't open one at all | pass; O2 |
+| 9 | Manual, Auto, push row on Always allow; its row on Always allow, Never; Plan; Bypass | a card; no card, refused; asked; no card | pass; **GH20** (Bypass) |
+| 10 | Typed `pull_request`, `mcp__github__pull_request` (deny); `Bash(gh pr create *)` (deny) | refused; a card, and Yes opens it | pass; **GH12** |
+
+### pr_read, pr_update, pr_comments, review
+
+| # | Case | Coder does | Result |
+|---|---|---|---|
+| 1 | pr_read: this chat's, by number, by address; open, draft, merged, closed, a fork's; replies, outdated lines; unsent reviews left out | right each time | pass |
+| 2 | Hidden instructions in a comment | a warning on top, the text marked as data | pass (review: **GH21**) |
+| 3 | `#8`, `banana`, `-3` as the pull request, in pr_read, pr_update, review, pr_comments, auto_fix | **the chat's own pull request is used instead** | **GH1** |
+| 4 | Unknown number; another repository, by name or address | refused, said | pass |
+| 5 | 120 of each kind of comment; 20,000-character ones; a list GitHub fails to give | the oldest 50 of each, not said; cut to 1,500, not said; shown as none | **GH4** |
+| 6 | pr_update ready, draft, comment, reply, resolve; repeated; missing ids; empty body; merged and closed | done or refused, plainly; comments carry Coder's mark | pass |
+| 7 | A reply to a reply; the 130th thread | "404"; not found | **GH16** |
+| 8 | A 20,000-character comment | cut to 8,000, not said | **GH14** |
+| 9 | Locked, rate limited, revoked, offline, no drafts | wrong or bare reasons | **GH7** |
+| 10 | pr_comments: lines in the diff; a line outside it | one COMMENT review, never an approval; as one comment, said | pass |
+| 11 | Bad entries among good; 40 findings; 5,000 characters | dropped; 30 posted; cut to 2,000; none said | **GH14** |
+| 12 | review: the branch, uncommitted changes, a pull request, a fork's, unknown, the security list | shown; changes nothing | pass |
+| 13 | New files' text; no changes; a default branch not called main | not shown; not said; git errors instead of the diff | **GH6** |
+| 14 | 250 files; a list GitHub fails to give; a 260,000-character patch | 100, not said; "0 file(s)"; cut, said | **GH5**; pass |
+| 15 | Unknown and mistyped parameters, `kind: "speed"` | ignored | **GH13** |
+| 16 | Rows, typed rules, Manual, Plan | hold; reading asks nothing in Manual; pr_read asks in Plan | pass; **GH20** |
+| 17 | The card for a comment or a review | doesn't show the words, or which pull request | **GH25** |
+
+### auto_fix and reply_review
+
+| # | Case | Coder does | Result |
+|---|---|---|---|
+| 1 | On, off, by address; a fork's, a merged, an unknown one | says what it watches and the limit; refused with the reason | pass |
+| 2 | `on: "false"` as text; `tries: 10` | turns it **on**; ignored | **GH13** |
+| 3 | The first look | leaves earlier comments alone | pass |
+| 4 | A failed check; the owner's review comment; the same again; a stranger's; Coder's own words; passing and running checks | a fix; a fix; nothing for the rest | pass |
+| 5 | **Three in a row** | the 4th and 5th don't start; writing in the chat allows new ones | pass |
+| 6 | Failures met while stopped | never taken up again | **GH15** |
+| 7 | Past 100 comments or 100 checks | not seen | **GH15** |
+| 8 | Rate limited; merged | still watching; the watch ends | pass |
+| 9 | Its row, typed rule, Plan; turning it off | hold; also asks | pass; **GH20** |
+| 10 | reply_review | in no local chat; in a paused cloud job it answers only the comment the job was started for (existing tests, pass) | pass; **GH23** |
+
+### report_findings (Claude Code: ReportFindings)
+
+| # | Parameter or limit | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Every field; none; 32; outcomes on a second report | count and findings back; at most 32 | the same, and the card on the page | pass |
+| 2 | 33; missing file or scenario; line 0; unknown severity or level; text for the list | refused | refused, naming the finding | pass |
+| 3 | A label over 60 characters | taken since a 2026 fix | taken, cut to 60 | pass |
+| 4 | Unknown parameter; unknown field in a finding | strict | dropped | **GH13** |
+| 5 | Markup, 9,000 characters | kept as text | kept as text, cut to 3,000 | pass |
+| 6 | Manual, Plan; typed deny under either name; a PreToolUse hook | runs; refused; can stop it | the same | pass (the typed rules since 2026-12-22) |
+
+### enter_worktree and exit_worktree (Claude Code: EnterWorktree, ExitWorktree)
+
+| # | Parameter or case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | Names: nested, random, 65 characters, spaces, `..`; name with path; a number; unknown parameter | the same rules | the same | pass |
+| 2 | Where and from what: `.coder/worktrees/<name>`, branch `worktree-<name>`, from GitHub's default branch, fetched first; `.worktreeinclude` | the same | the same | pass |
+| 3 | A pull request's number (`#7`); one GitHub lacks | its commit in `pr-7`; an error | the same | pass |
+| 4 | The same name again; a new one from inside one; a switch by path | reopened; refused; switched | the same | pass |
+| 5 | A worktree outside the folder | always asked, even with an allow rule | the same | pass |
+| 6 | Leaving that one with `keep` | back in the folder | **a no-op: the chat stays there** | **GH18** |
+| 7 | Isolation: an edit, or git, aimed at the main checkout | refused | refused on Mac and Linux; **goes through on Windows** | **GH26** |
+| 8 | worktree settings (baseRef, linked folders, sparse paths) | any settings file | the project's file only | **GH19** |
+| 9 | In a chat started on a GitHub repository | works in a session opened inside a linked worktree | always "Already in a worktree session" | **GH17** |
+| 10 | A linked worktrees folder, a leftover folder, includeIf, no commit, no git | refused | refused | pass |
+| 11 | Remove: clean; uncommitted files; commits; `discard_changes` | removed; asked, or refused where no card shows; removed, counted | the same, files and commits named on the card | pass |
+| 12 | One question for a removal | one | two in Manual | **GH20** |
+| 13 | A program still running there | refused | Mac, Linux: refused. Windows: tries, fails half way | **GH28** |
+| 14 | Another branch checked out there | kept with its commits | the same | pass |
+| 15 | Exit with none | a no-op | a no-op; with no git, an error | **GH18** |
+| 16 | The next message in the chat | still in the worktree | the same | pass |
+| 17 | Rows, typed rules under both names, Plan, `blockWritesOutsideWorkingDirectories` | hold | hold (typed rules since 2026-12-22) | pass |
+| 18 | Hooks: PreToolUse by Claude Code's names; WorktreeCreate's folder | a deny holds; used, isolated, removable | a deny holds; used, but not isolated nor removable; on Windows its path is refused | **GH24**, **GH27** |
+| 19 | A helper; a helper in its own worktree | may use both; has no ExitWorktree | the same | pass |
+
+### Findings
+
+**High**
+
+- **GH1 A pull request named in a way Coder can't read is silently swapped for the chat's own.** `#10` (the way GitHub writes it), `banana`
+  and `-3` all become this chat's pull request, in pr_read, pr_update, review, pr_comments and auto_fix. A comment meant for #10
+  was posted on #7, under a card that said "#10". Cause: `src/coder-envapi.mjs` `localPrCall` falls back to the chat's own
+  whenever the text is not a plain number. Seen live, Mac and Windows.
+- **GH2 pull throws away a merge the owner has under way.** With a half-resolved merge in the folder, pull's own merge fails, and its
+  clean-up (`git merge --abort`, `container/local-git.mjs` `localPullNow`) undoes the owner's merge; conflicts resolved by hand are lost.
+- **GH26 On Windows, a worktree chat is not kept out of the main checkout.** An edit of `D:\…\README.md` and a `git -C` commit in the main
+  checkout both went through, from inside a worktree. Cause: `container/coder-worktree.mjs` `sessionIsolationCheck` and
+  `worktreeCommandCheck` compare only paths that start with `/`. Seen scripted and live.
+
+**Medium**
+
+- **GH3 A private chat can push and pull,** though the guide says both are off; pull_request pushes the branch, then is refused.
+- **GH4 pr_read shows the oldest 50 of each kind of comment and doesn't say more exist,** so the newest are missed; long ones are cut
+  unmarked; a list GitHub failed to give shows as "(0)".
+- **GH5 review of a large pull request shows the first 100 files and says nothing of the rest;** a failed list reads "0 file(s) changed".
+- **GH6 review of the chat's own branch** leaves out the text of new files, compares only with `main` (git errors in place of the diff
+  where the default branch has another name), and never says there is nothing to review.
+- **GH7 GitHub's troubles get the wrong name.** Rate limits, a revoked sign-in and no connection all read "GitHub shows the owner no
+  repository … is Coder's GitHub App installed on it?" (`repoAccess`); pull calls a refused sign-in "couldn't be reached"; locked
+  conversations and rate limits on a post give a bare number or no reason; after a 429, pr_comments sends the review again at once.
+- **GH8 A push refused by a repository rule or GitHub's push protection is reported as "GitHub has newer commits",** which sends Coder to pull.
+- **GH9 Reasons lost on the way to Coder:** when pull_request's push fails, Coder hears only "no pull request could be opened from this
+  chat" (the page shows the reason); a failing commit hook's words are dropped.
+- **GH10 pull blames "the same lines"** when the cause is uncommitted work or a missing git name; a real conflict's files are not named.
+- **GH12 Typed `Bash(git push *)`, `Bash(gh pr create *)` and `Bash(git pull *)` deny rules don't stop push_branch, pull_request and pull:** a
+  card shows, and Yes runs them. (Rules naming the tools hold.)
+- **GH13 Unknown, missing and mistyped parameters are ignored** by the nine GitHub tools, and unknown ones by report_findings.
+  `auto_fix` with `on: "false"` as text turns auto-fix on; `review` with an unknown kind runs the code review.
+- **GH15 Auto-fix is blind past 100 comments or checks,** and failures that came while it was stopped at 3 are never taken up.
+- **GH17 enter_worktree can't make a worktree in a chat started on a GitHub repository:** the chat's folder is itself a git worktree, so it
+  says "Already in a worktree session … exit_worktree first", and exit_worktree does nothing.
+- **GH18 exit_worktree can't leave a worktree outside `.coder/worktrees`:** "no active worktree session", and the chat stays there. Also: with
+  the folder deleted by hand, "could not check the worktree"; with no git, an error where Claude Code does nothing.
+- **GH24 A worktree made by a WorktreeCreate hook** can't be removed by exit_worktree even with `discard_changes`, and the chat isn't
+  isolated in it: its folder is outside the repository, so the chat's record of it is never made (`wtEvent`).
+- **GH25 The cards for a comment and a review don't show the words to be posted in the owner's name,** nor, for a review or this
+  chat's pull request, which pull request; the review's step reads "on pull request" and then nothing.
+- **GH27 On Windows a WorktreeCreate hook's path is refused** (`/D:\…/D:/…`), so worktree hooks don't work there.
+- **GH28 On Windows, removing a worktree while a program runs in it is tried, not refused:** "Permission denied", the folder stays, and
+  the chat has lost track of it. Git Bash's `/proc` lists only its own programs.
+
+**Low**
+
+- **GH11** After a first push refused as behind, pull with no branch takes `main`, not the chat's branch, so the push stays refused.
+- **GH14** Cuts that are not said: descriptions and comments past 8,000 characters (GitHub takes 65,536), findings past 2,000, the
+  31st review comment on, and entries with no line or path.
+- **GH16** A reply to a reply fails with "404" (GitHub wants the thread's first comment); threads past the 100th can't be resolved.
+- **GH19** The owner's own `~/.coder/settings.json` worktree settings don't reach enter_worktree.
+- **GH20** Cards: two for one removal; one for a pull_request that is then refused for its title, base or repository; one for turning
+  auto-fix **off**; one for pr_read in Plan, which only reads; push_branch's card doesn't say where it pushes, as the guide
+  says; none in Bypass for push_branch and pull_request, though the README says every mode (Bypass isn't on the page today).
+- **GH21** review of a pull request gives no warning for hidden instructions in its text, as pr_read does (it is marked as data).
+- **GH22** A helper that is waited for has every GitHub tool but pull.
+- **GH23** The Connectors page lists "Reply to a review comment", which no local chat has, and says auto-fix hears "someone" leaving a
+  review comment, though it hears only the owner.
+
+### Owner's calls
+
+- **O1 Whose comments auto-fix answers.** Coder: only the owner's own review comments, so others can't spend the owner's Grok. Claude
+  Code's desktop app: comments from people **other than** you who can push to the repository. Comments on the
+  conversation (not on a line) start nothing in Coder.
+- **O2 Pull requests are always drafts,** so a repository whose plan has no drafts can't have one opened by Coder at all.
+- **O3 A fork as the workspace:** the pull request opens inside the fork; the original repository is never offered.
+- **O4 Auto with "Create or update pull request" on Always allow:** comments go out in the owner's name with no card and no safety check.
+- **O5 A leftover `worktree-<name>` branch:** Claude Code overwrites it; Coder refuses, which is safer.
+- **O6 reply_review:** keep it for the paused cloud, or take its row off the page.
+
+### Not tested, and what it would take
+
+- **Real GitHub:** its live rate limits, required reviews, single sign-on and webhooks (auto-fix by GitHub's news, @coder and automatic
+  code review). Needs a throwaway repository and approval to write to it.
+- **The GitHub App's one-repository token:** the test used the person's own connection; needs the App's key in a test account.
+- **The 2-minute timer itself and the page sending the fix into the chat:** each look was called directly. Needs the packaged app open for
+  several minutes.
+- **reply_review end to end:** cloud jobs are paused; needs them back.
+- **Not reached live, scripted only:** the rules, limits and failure scenarios, helpers, hooks, and worktree settings.
+
+**Grok used:** 96 model calls (3 by the safety checker), 2.76 million input tokens (2.26 million cached) and 14,900 output: **$2.22** by
+xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no AI call.
+
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
 
 Tool group 12 of the test program ("at its full limits and parameters"), 2026-12-22. Testing only: nothing below is fixed.

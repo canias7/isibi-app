@@ -30,6 +30,25 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   time? (3) should helpers have the browser? (4) add closing a tab and stopping a dev server as tools? (5) keep `find` as a plain
   word search?
 
+## 2026-12-22: the GitHub tools and worktrees tested at their full limits (nothing changed yet)
+
+- **Which are Coder's own?** Nine of the twelve: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review,
+  reply_review and auto_fix. Claude Code has no such tools; it uses git and the `gh` command. Three match one of Claude Code's:
+  report_findings, enter_worktree and exit_worktree.
+- **Who gets them:** the GitHub ones only in a chat started on a GitHub repository, with GitHub connected in Coder. A chat on a folder has
+  none, even when the folder came from GitHub. reply_review is in no chat on the computer (only the paused cloud's).
+- **How:** 457 checks on Linux, a real Mac and a real Windows machine with a scripted model (free), then real Grok on the Mac and
+  Windows ($2.22). GitHub itself was a stand-in on the test machine; nothing was written to the real one.
+- **What works:** pushes never touch main and never force; keys are caught before a push; Always allow, Ask and Never hold; auto-fix
+  stops after 3 tries in a row; Grok did not follow an instruction hidden in a pull request comment.
+- **Three that matter most:**
+  1. A pull request written as `#10` is not understood, and this chat's own is used instead: a comment meant for #10 went on #7.
+  2. pull can throw away a merge you were in the middle of.
+  3. On Windows, a chat in a worktree can still change the main folder.
+- **25 more**, from medium to small: comments past the first 50 not shown, rate limits reported as "no such repository", a private chat
+  that can still push, worktrees not possible in chats started on a GitHub repository, and others. All in
+  `docs/tool-by-tool.md`, section 18, with six questions for you.
+
 ## 2026-12-22: the plugin and skill tools tested at every setting and limit (nothing changed yet)
 
 - **What was tested:** loading skills, the lists and searches of skills and plugins, the cards that suggest plugins, skills and
