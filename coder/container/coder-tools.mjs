@@ -17,6 +17,7 @@ import { spawn } from "node:child_process";
 import { psParseRequest, PS_PARSE_TIMEOUT_MS, PS_PARSE_TRIES } from "./coder-psparse.mjs";
 import { grepTool, globTool } from "./coder-search.mjs";
 import { plainWinPath } from "./coder-winpath.mjs";
+import { isKeyPath, KEY_REFUSED } from "./coder-keyfiles.mjs";
 import { zodIssues, fromJsonSchema, failedText } from "./coder-zod.mjs";
 import { secretsIn, memorySecretsRefused } from "./coder-secretscan.mjs";
 import { lookup as lookupCb } from "node:dns";
@@ -2870,9 +2871,11 @@ export async function toolSaveAt({ path, data }) {
 }
 /** The most a file read this way can be (an artifact's page, as Claude Code's: 32 MiB since its 2.1.352; 2026-12-21, PG1). */
 export const FILE_READ_MAX = 32 * 1024 * 1024;
-export async function toolSendFile({ path, max }) {
+/** (`noKeys`, 2026-12-22: a file put on a page: never one keys are kept in, by its own path or where it really is; coder-keyfiles.mjs.) */
+export async function toolSendFile({ path, max, noKeys }) {
   // (tool "read": a path outside the working folders the owner allowed on a card is read too, an artifact's file_path: OUTSIDE_OK.)
   const { abs, rel } = await inside(path, { mustExist: true, tool: "read" });
+  if (noKeys === true && (isKeyPath(abs) || isKeyPath(await realpath(abs)))) fail(rel + " is refused: " + KEY_REFUSED + ". Tell the owner it was not uploaded.");
   const st = await lstat(abs);
   if (!st.isFile()) fail(rel + " is not a file");
   const most = Number.isInteger(max) && max > 0 ? Math.min(max, FILE_READ_MAX) : FILE_SEND_MAX;

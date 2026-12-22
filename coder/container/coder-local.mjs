@@ -622,7 +622,9 @@ export function localWakeFetch(tell) {
 // (GIF RECORDING, 2026-12-17: the pane takes the pictures (its "gifShot", the page as a PNG in the pixels of its screenshots)
 // and the recording is kept here, with the cloud browser's caps and its GIF maker: coder-gif.mjs gifRecorder.)
 export function makePaneHub(ask, { gifTick } = {}) {
-  const gif = gifRecorder((lane) => ask("cc", { op: "gifShot" }, lane).then((r) => (r && r.png) || null), gifTick === undefined ? {} : { tick: gifTick });
+  // (No frame of a page this chat may not use: coder-chrome.mjs says which, for the ones taken between steps too. 2026-12-22, BR1.)
+  let holds = null;
+  const gif = gifRecorder((lane) => ask("cc", { op: "gifShot" }, lane).then((r) => (r && r.png && !(holds && holds(r.urls, lane)) ? r.png : null)), gifTick === undefined ? {} : { tick: gifTick });
   return {
     act: (a, lane = 0) => ask("act", a || {}, lane),
     cc: async (op, a = {}, lane = 0) => {
@@ -634,6 +636,7 @@ export function makePaneHub(ask, { gifTick } = {}) {
     evaluate: (code, lane = 0) => ask("evaluate", { code: String(code || "") }, lane),
     running: () => ask("running", {}, 0),
     stage: (x) => ask("stage", x || {}, 0),
+    holdFrames: (f) => { holds = typeof f === "function" ? f : null; },
     // THE PANE'S TABS (2026-12-17): this chat's tabs ({ tabs: [{ id, url, title }], sel, max }) and a new one, selected. An
     // older desktop app has neither: it answers "not a browser step", and coder-chrome.mjs then works with one tab.
     tabs: () => ask("tabs", {}, 0),

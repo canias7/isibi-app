@@ -104,6 +104,7 @@
       "desk-files.js",
       "sent-files.js",
       "browser-pane.js",
+      "browser-secrets.js",
       "term.html",
       "term.js",
       "vendor/**",

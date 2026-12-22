@@ -332,7 +332,9 @@ export function keyFolderOf(full, home) {
   const f = String(full || "").replace(/\\/g, "/");
   if (!h || !f) return "";
   const hh = h.replace(/\\/g, "/");
-  for (const k of KEY_FOLDERS) { const at = hh + "/" + k; if (f === at || f.startsWith(at + "/")) return "~/" + k; }
+  // (Any letter case, 2026-12-22: Windows and the Mac open C:\Users\Me\.SSH as .ssh, so its spelling must not change the answer.)
+  const low = f.toLowerCase(), hl = hh.toLowerCase();
+  for (const k of KEY_FOLDERS) { const at = hl + "/" + k; if (low === at || low.startsWith(at + "/")) return "~/" + k; }
   return "";
 }
 /** The keys folders a command names (by ~, $HOME or the home folder's own path): the first one, or "". */
