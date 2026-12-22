@@ -10,15 +10,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { suitesOf, jobsOf, keyOnlyInPaidSteps, skipsToolSuites } from "./fixtures/test-buttons.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const root = (p) => readFileSync(join(ROOT, p), "utf8");
-const jobOf = (y) => y.slice(y.indexOf("\n  bashai:"));
+// (Its own job only: other suites' jobs come after it since 2026-12-21.)
+const jobOf = (y) => jobsOf(y).get("bashai") || "";
 
 test("BASHAI-1 the Mac button: the suite, its own job on one Mac, the key on its one step only", () => {
   const y = root(".github/workflows/test-mac.yml");
-  assert.match(y, /options: \[basic, limits, both, rules, screen-ai, bash-ai, icons, dock\]/);
-  assert.match(y, /scenarios:\n {8}description: "bash-ai only/);
+  assert.ok(suitesOf(y).includes("bash-ai"));
+  keyOnlyInPaidSteps(y);
+  assert.match(y, /scenarios:\n {8}description: "[^\n]*bash-ai/);
   const job = jobOf(y);
   assert.match(job, /if: \$\{\{ inputs\.suite == 'bash-ai' \}\}/);
   assert.match(job, /runs-on: macos-latest/);
@@ -31,12 +34,14 @@ test("BASHAI-1 the Mac button: the suite, its own job on one Mac, the key on its
   assert.match(step, /XAI_API_KEY: \$\{\{ secrets\.XAI_API_KEY \}\}/);
   assert.doesNotMatch(step, /echo|printenv/);
   // (Computer control never runs in a bash-ai press; its jobs are as they were otherwise.)
-  assert.match(y, /computer:\n {4}name: "Computer control on a real Mac screen[^\n]*\n {4}if: \$\{\{ inputs\.suite != 'bash-ai' \}\}/);
+  assert.match(jobsOf(y).get("computer"), /name: "Computer control on a real Mac screen/);
+  skipsToolSuites(y, "computer", ["screen-ai"]);
 });
 
 test("BASHAI-2 the Windows button: the suite, Git Bash and no Git Bash, the key on its one step only", () => {
   const y = root(".github/workflows/test-windows.yml");
-  assert.match(y, /options: \[basic, limits, both, rules, screen-ai, bash-ai\]/);
+  assert.ok(suitesOf(y).includes("bash-ai"));
+  keyOnlyInPaidSteps(y);
   const job = jobOf(y);
   assert.match(job, /if: \$\{\{ inputs\.suite == 'bash-ai' \}\}/);
   assert.match(job, /setup: \[gitbash, nogitbash\]/);
@@ -46,8 +51,9 @@ test("BASHAI-2 the Windows button: the suite, Git Bash and no Git Bash, the key 
   const step = job.slice(job.indexOf("- name: The tool at its limits (real Grok calls)"), job.indexOf("- name: Keep the log"));
   assert.doesNotMatch(step, /echo|printenv|Write-Output/);
   // (The shells' job, the unit tests and computer control skip a bash-ai press.)
-  assert.equal((y.match(/inputs\.suite != 'screen-ai' && inputs\.suite != 'bash-ai'/g) || []).length, 2);
-  assert.match(y, /name: "Computer control on a real Windows screen"\n {4}if: \$\{\{ inputs\.suite != 'bash-ai' \}\}/);
+  for (const job of ["shells", "desktop"]) skipsToolSuites(y, job);
+  assert.match(jobsOf(y).get("computer"), /name: "Computer control on a real Windows screen"/);
+  skipsToolSuites(y, "computer", ["screen-ai"]);
 });
 
 test("BASHAI-3 the driver: the app's own runner, the Worker's call shaping, the key kept out, a spending cap, nothing risky for real", () => {
