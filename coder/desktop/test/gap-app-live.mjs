@@ -4,7 +4,7 @@
 // is quit and opened again. Stand-ins only for what is outside: the sign-in service, and in a dry run the model.
 //   GAPAPP_DRY=1   no AI call: a scripted model (free; the test buttons' suite "app-dry")
 //   otherwise      real Grok 4.7 for the chats' own messages (PAID, suite "app-ai"); each run stops at GAPAPP_MAX_USD.
-// GAPAPP_ONLY: parts, comma-separated ("max=0.4" lowers the budget): timers, task, private, plan, pages, reopen. GAPAPP_OUT: the log, results and pictures.
+// GAPAPP_ONLY: parts, comma-separated ("max=0.4" lowers the budget): timers, task, private, plan, pages, told, reopen. GAPAPP_OUT: the log, results and pictures.
 // Nothing else is reachable: every address but gofarther.dev (this file's own server) is refused by the proxy the app is given.
 // Its certificate is made here for this run, trusted only by the app this file starts, and thrown away with the temp folder.
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, readdirSync, statSync, existsSync, rmSync, realpathSync } from "node:fs";
@@ -340,6 +340,50 @@ try {
     check("the page is on the server's storage", pub, [...store.keys()].filter((k) => /artifact/.test(k)).slice(0, 6).join(" "));
     const list = await p.run("const a = window.Auth, t = await a.accessToken(); const r = await fetch('/api/coder/pages', { headers: { authorization: 'Bearer ' + t, 'x-coder-proof': a.proof() } }); return JSON.stringify(await r.json());");
     check("the Pages list has it", /Gap page/.test(list), list.slice(0, 200));
+  });
+
+  // NOTIFICATIONS AND KEEP COMPUTER AWAKE (2026-12-22): the system's own notification for a chat covered by Settings, what clicking
+  // it does with the window put away, the finish of a chat not on screen, and the system's own list of what keeps it awake.
+  await part("told", "notifications and Keep computer awake in the real app", async () => {
+    const wrap = "if (!window.__told) { window.__told = []; const N = window.Notification; window.Notification = class extends N { constructor(t, o) { super(t, o); const x = { t, b: o && o.body, tag: o && o.tag, how: 'made', n: this }; window.__told.push(x); this.addEventListener('show', () => { x.how = 'shown'; }); this.addEventListener('error', () => { x.how = 'error'; }); } }; }";
+    const told = () => p.run("return (window.__told || []).map((x) => ({ t: x.t, b: x.b, tag: x.tag, how: x.how }));");
+    // (Linux here has no notification service: made there, shown on a Mac and on Windows.)
+    const SHOWN = MAC || WIN ? "shown" : "made";
+    await p.run(wrap);
+    check("the app may show notifications without asking", (await p.run("return Notification.permission;")) === "granted");
+    // (Chats here run in Auto: the folder's own rule has one command ask.)
+    const rules = join(proj, ".coder", "settings.json"), had = existsSync(rules) ? readFileSync(rules, "utf8") : "{}";
+    mkdirSync(join(proj, ".coder"), { recursive: true }); writeFileSync(rules, JSON.stringify({ ...JSON.parse(had), permissions: { ask: ["Bash(mkdir *)"] } }));
+    const id = await newChat(p, task("SETUP-TOLD", [["bash", { command: "sleep 7", description: "Wait" }], ["bash", { command: "mkdir told", description: "Make a folder" }], ["bash", { command: "sleep 6", description: "Wait more" }]]));
+    const card = async () => { await until(() => p.run("return !!document.querySelector('[data-perm-choice=\"yes\"]:not(:disabled)');"), 60000); await p.click('[data-perm-choice="yes"]:not(:disabled)'); };
+    const before = (await told()).length;
+    await sleep(1500); await p.click("#gfGear");
+    const covered = await until(async () => (await told()).slice(before).find((x) => /needs your approval/.test(x.t) && (x.how !== "made" || SHOWN === "made")), 60000);
+    check("Settings over the chat: its approval is told by the system", covered && covered.how === SHOWN && covered.tag === id && /mkdir told/.test(covered.b), JSON.stringify(covered || (await told())));
+    // (Put away with its own – button; the voice view knows which way Coder's window is.)
+    const voice = await tabOf((x) => /voice\.html/.test(x.url)), way = () => voice.run("return (window.__cv || {}).state || '';"); await voice.run("voiceApp.onCoder((v) => { window.__cv = v; });");
+    const bar = await tabOf((x) => /coder-bar\.html/.test(x.url)); await bar.run("document.querySelector('[data-act=min]').click();");
+    const away = await until(async () => (await way()) === "min" || null, 8000);
+    await p.run("window.__told.filter((x) => /needs your approval/.test(x.t)).pop().n.onclick();");
+    const back = await until(() => p.run("return !document.querySelector('.cd-set-page') && !!document.querySelector('[data-perm-choice=\"yes\"]');"), 20000);
+    check("clicking it brings the put-away window back and shows the chat with its card", away && back && (await until(async () => (await way()) === "open" || null, 8000)), "put away: " + !!away + ", now " + (await way())); await p.shot("told-clicked");
+    const n2 = (await told()).length; await card(); await p.click("#cdSideNew"); await sleep(800); await bar.run("document.querySelector('[data-act=min]').click();");
+    const fin = await until(async () => (await told()).slice(n2).find((x) => /^Coder finished · /.test(x.t) && (x.how !== "made" || SHOWN === "made")), 60000);
+    check("the window put away: the finish is told, once", fin && fin.how === SHOWN && (await sleep(2500), (await told()).slice(n2).length === 1), JSON.stringify((await told()).slice(n2)));
+    writeFileSync(rules, had);
+    // Keep computer awake: what the system itself lists.
+    const lists = () => { const r = MAC ? spawnSync("pmset", ["-g", "assertions"], { encoding: "utf8" }) : WIN ? spawnSync("powercfg", ["/requests"], { encoding: "utf8" }) : null; return r ? String(r.stdout || r.stderr || "") : ""; };
+    const mine = () => { const t = lists(); return MAC ? t.split("\n").filter((l) => /electron/i.test(l) && /NoIdleSleep|PreventUserIdleSystemSleep/i.test(l)).length > 0 : WIN ? /electron\.exe/i.test((/SYSTEM:([\s\S]*?)(?:AWAYMODE:|$)/.exec(t) || ["", ""])[1]) : null; };
+    const sys = async (want, what) => { if (!MAC && !WIN) return; const ok = await until(() => mine() === want || null, 8000); check(what, ok, ok ? "" : lists().slice(0, 600)); };
+    const at = () => p.run("return window.gofartherDesktop.awake.get();");
+    check("Keep computer awake starts off", (await at()).on === false); await sys(false, "the system lists no hold of the app's");
+    await p.click("#gfGear"); await p.click('.cd-set-item[data-set="settings"]'); await p.click("#cdSetAwake");
+    check("turned on: the hold is taken, no error under it", await until(async () => { const v = await at(); return v.on && v.holding; }, 8000) && !(await p.run("return !!document.querySelector('.cd-set-err');")), JSON.stringify(await at()));
+    await sys(true, "the system lists it as kept awake by the app"); await p.shot("told-awake");
+    const exe = app; await quitApp(p); check("the app quit", exe.ended); await sys(false, "quitting lets the computer sleep again");
+    p = (await openApp()).p; const again = await at();
+    check("opened again: still on, and held from the start", again.on && again.holding, JSON.stringify(again)); await sys(true, "and the system lists it again");
+    await p.run("await window.gofartherDesktop.awake.set(false);"); check("turned off: let go", (await at()).holding === false); await sys(false, "and the system no longer lists it");
   });
 
   await part("reopen", "the app is quit and opened again: the jobs come back, a missed run is not made up, a wake-up and a private chat are gone", async () => {
