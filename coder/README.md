@@ -3955,11 +3955,26 @@ decides: **Ask** (the default, in the Manual and the Auto list; its Auto list of
 any Always allow command (Auto; Manual and Plan with "Check every Always allow command" on); **Never** refuses. The
 machine reads the row's value from `toolChoices.gitPush` (`coder-agent.mjs` `pushRowOf`); only a plain push counts
 (`local-git.mjs` `plainGitPush`): a force push keeps its own risky row, and `gh pr create` and `pull_request` keep their
-card. `push_branch` follows the Bash row (its Never refuses it whatever push_branch's own row says; its Always allow skips
+card (but `pull_request` pushes, so Never refuses it too, since 2026-12-22). `push_branch` follows the Bash row (its Never refuses it whatever push_branch's own row says; its Always allow skips
 push_branch's own Ask card). The secret scan still runs first. The card names the remote's host as written in the
 repository's settings (`pushHostOf`, `hostOfUrl`): "Pushing to gitlab.com asks first.", or "Pushing asks first." when
 unknown. An old Bash row on Always allow, moved over to the command rows, no longer turns git push on. Tests:
 `test/push-row-1221.test.mjs`, BV7 in `test/bash-live-1221.test.mjs`.
+
+**What each tool refuses, says and shows (2026-12-22, `docs/tool-by-tool.md` section 18, GH1 to GH25).**
+- *Input* (`coder-inputs.mjs` `GH_TOOL_PARAMS`, before any hook or card): a parameter the tool doesn't have, a missing or mistyped one, a
+  `pr` that can't be read (`coder-prref.mjs` `pullRefOf`: 7, `#7`, `owner/name#7`, its address; never the chat's own instead).
+- *Rules* (`ghCommands`): a typed Bash or PowerShell rule on the command a tool stands for holds for it: `git push` (push_branch and
+  pull_request, the git push row's Never too), `gh pr create`, `git pull`, `gh pr view/diff/comment/ready/review`.
+- *Cards*: push_branch and pull_request show one, `pushGate`'s, after the look for keys, in Bypass too. A card for a comment, a review
+  or a pull request carries `post`, the words as they will be sent (`ghWords`, `ghPost`; `ghPostHTML` on the page), and names the pull
+  request (the chat's own asked of the server, action `pr_own`). Turning auto-fix off, and pr_read in Plan, ask nothing.
+- *Lists*: `src/coder-github.mjs` `ghPages` reads every page (comments, files, checks, threads); what is left out or cut is said.
+- *Troubles*: `ghTrouble` names a rate limit, a refused sign-in, single sign-on, GitHub's own error or no connection; git's side is
+  `local-git.mjs` `pushFailed`, `fetchFailed`, `commitFailed`.
+- *Your own work*: `underWay` (a merge, rebase, cherry-pick or revert not finished): pull won't start; a push won't take files in conflict.
+- *A private chat* pushes and pulls, and has no pull requests (`localGh.private`), refused before anything is pushed.
+Tests: `test/github-fixes-1222.test.mjs`, `test/github-limits-1222.test.mjs`.
 
 **Pushing with the GitHub connection made in the app (2026-12-10).** Push and Pull on the Changes card, Create PR,
 `push_branch`, and the card's "GitHub has newer changes" fetch use the person's GitHub connection in Coder, as the old

@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the GitHub tools fixed (the worktree ones are a separate job)
+
+- **The right pull request, always.** `#10` is understood now. Anything that isn't a pull request is refused; Coder never picks
+  another one instead.
+- **Your own merge is safe.** If you are in the middle of a merge, Coder's pull leaves it alone and says so. It also never pushes
+  files that are still in conflict.
+- **The card shows the exact words.** Before a comment, a review or a pull request goes out in your name, the card says which pull
+  request and shows every word. (Pictures: `docs/screens/github-1222-card-*.png`.)
+- **One card, not two,** and none for turning auto-fix off or for just reading. Pushes say where they go.
+- **Keys:** the check for keys before a push was skipped when Push branch was on Ask. It always runs now.
+- **Your typed rules count for the tools too:** a rule against `git push` stops Push branch and pull requests, and one against
+  `git pull` stops Pull. With git push on Never, a pull request can't push either.
+- **Nothing left out in silence:** the newest comments show, big reviews are read whole, auto-fix sees past 100 comments, and it goes
+  back to what it skipped after three tries once you write in the chat.
+- **Honest reasons:** "rate limit, wait 30 minutes", "connect GitHub again" or a repository's own rule, not "no such repository".
+- **Private chats:** opening a pull request is refused before anything is pushed. Pushing and pulling still work there: the guide
+  only rules out pages and pull requests, and the test had read the wrong part of the guide.
+- **Still yours to decide:** the six questions in `docs/tool-by-tool.md`, section 18. Nothing about them changed.
+
 ## 2026-12-22: the GitHub tools and worktrees tested at their full limits (nothing changed yet)
 
 - **Which are Coder's own?** Nine of the twelve: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review,
