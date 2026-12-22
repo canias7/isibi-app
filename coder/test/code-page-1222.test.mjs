@@ -59,8 +59,9 @@ const bridge = () => `(() => { window.__calls = [];
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCALP = { id: "local-hk1", name: "calc", repo: "", title: "Calc", base: "", branch: "", where: "local", computer: "vm", computerId: CID, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 
-async function site(browser, W = 1280, H = 800) {
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: 2 });
+async function site(browser, W = 1280, H = 800, dark = false) {
+  const ctx = await browser.newContext({ colorScheme: dark ? "dark" : "light", viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: 2 });
+  if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
   await ctx.addInitScript(bridge());
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -117,6 +118,26 @@ test("CP1 the steps of lsp, stop_job and memory, and the problems row that opens
     assert.match(await p.locator(".cd-log").innerText(), /not assignable to type 'number'/);
     await shot(p, "code-1222-problems.png");
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("CP3 the problems row floats like the other rows, in light and in dark (O-FC4, 2026-12-22): no border, no background, lined up with Coder's words", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const dark of [false, true]) {
+      const { p, errors } = await site(browser, 1280, 800, dark);
+      await sendText(p, "Fix the types and stop the server.");
+      await p.locator(".cd-ai", { hasText: DONE }).waitFor({ timeout: 15000 });
+      await p.locator(".cd-probs-row").first().click();
+      const seen = await p.evaluate(() => {
+        const of = (q) => { const e = document.querySelector(q), c = getComputedStyle(e); return { border: c.borderTopWidth, background: c.backgroundColor, image: c.backgroundImage, shadow: c.boxShadow, x: Math.round(e.getBoundingClientRect().left) }; };
+        return { box: of(".cd-probs"), row: of(".cd-probs-row"), list: of(".cd-probs-list"), words: of(".cd-sf-sum").x, page: getComputedStyle(document.body).backgroundColor };
+      });
+      assert.equal(Number(/\d+/.exec(seen.page)[0]) < 100, dark, "the page is " + (dark ? "dark" : "light") + ": " + seen.page);
+      for (const k of ["box", "row", "list"]) assert.deepEqual(seen[k], { border: "0px", background: "rgba(0, 0, 0, 0)", image: "none", shadow: "none", x: seen.words }, k + (dark ? " (dark)" : " (light)"));
+      await shot(p, "code-1222-problems-float-" + (dark ? "dark" : "light") + ".png");
+      assert.deepEqual(errors, []);
+    }
   } finally { await browser.close(); }
 });
 

@@ -111,6 +111,7 @@ export function toolPath(p) {
 }
 /** This call may use a path outside the working folders: the owner allowed it on a card (Coder's loop's `outside`). */
 let OUTSIDE_OK = false;
+const OUTSIDE_FOR = new Set(["read", "search", "lsp", "write", "edit", "notebook_edit"]);
 export const allowOutside = (v) => { OUTSIDE_OK = v === true; };
 async function inside(p, { mustExist = false, tool = "", output = false } = {}) {
   if (typeof p !== "string" || !p.trim()) fail("give a path");
@@ -167,7 +168,7 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
   // A PATH OUTSIDE THE WORKING FOLDERS THE OWNER ALLOWED ON A CARD (Claude Code asks before Read, Grep, Glob, Write or Edit
   // work outside its working directories, then does it; the spreadsheet's rows 139, 256 and 408, 2026-11-24): this one call
   // may use it, as the machine's unprivileged user. Coder's loop sets `outside` on the request only after the owner's yes.
-  if (OUTSIDE_OK && ["read", "search", "write", "edit", "notebook_edit"].includes(tool) && !roots.some(holds) && !workDirs().some(holds)) {
+  if (OUTSIDE_OK && OUTSIDE_FOR.has(tool) && !roots.some(holds) && !workDirs().some(holds)) {
     if (mustExist) { try { await lstat(abs); } catch { fail(missingFile(abs)); } }
     return { abs, rel: abs };
   }
@@ -249,7 +250,7 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
         }
         if (!within) {
           if (["write", "edit", "notebook_edit"].includes(tool) && (await lstat(abs).then((s) => s.isSymbolicLink(), () => false))) fail("Refusing to write " + (abs === ROOT || abs.startsWith(ROOT + sep) ? shown : abs) + ": it is a symbolic link. Write to the link's target path instead: " + showPath(real) + ".");
-          if (!(OUTSIDE_OK && ["read", "search", "write", "edit", "notebook_edit"].includes(tool))) fail("that path leads outside the project");
+          if (!(OUTSIDE_OK && OUTSIDE_FOR.has(tool))) fail("that path leads outside the project");
         }
         break;
       }
@@ -2131,13 +2132,13 @@ export async function toolWebFetch(args, request = null) {
 /**
  * CLAUDE CODE'S LSP TOOL (coder-lsp.mjs runLsp; the owner, 2026-11-14: "start fixing and filling in gaps on those tools"): its
  * answer for Grok and its result object for the hooks (`facts`). The file stays inside the project, never in .git
- * (`inside`). `ctx.callMs`: the most it waits for the chat's keeper; none given, as long as its run lasts (Coder's loop gives
+ * (`inside`), but for one outside the person allowed on a card (FC7, 2026-12-22). `ctx.callMs`: the most it waits for the chat's keeper; none given, as long as its run lasts (Coder's loop gives
  * a lookup the job's time left).
  */
 export async function toolLsp(args, ctx = {}) {
   const { runLsp } = await import("./coder-lsp.mjs");
   const callMs = Number(ctx && ctx.callMs);
-  return runLsp(args, { root: ROOT, base: BASE, inside: (p) => inside(p), scratch: SCRATCH, callMs: Number.isFinite(callMs) && callMs > 0 ? callMs : 0 });
+  return runLsp(args, { root: ROOT, base: BASE, inside: (p) => inside(p, { tool: "lsp" }), scratch: SCRATCH, callMs: Number.isFinite(callMs) && callMs > 0 ? callMs : 0 });
 }
 /**
  * THE LSP TOOL'S FILE CHECKS, BEFORE ANY HOOK (coder-lsp.mjs fileProblem; Claude Code's validateInput: "File does not exist:

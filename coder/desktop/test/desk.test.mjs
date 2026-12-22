@@ -169,7 +169,9 @@ test("DK8 wiring: main.js handles each desk: call for the app's own page only, p
   assert.match(main, /if \(deskTools\) deskTools\.stopAll\(\); if \(paneTools\) paneTools\.closeAll\(\);/);
   assert.match(main, /onBrowser: \(o\) => pane\(\)\.forAgent\(o\)/, "Coder's browser steps go to the Browser pane");
   const pane = readFileSync(new URL("../browser-pane.js", import.meta.url), "utf8");
-  assert.match(pane, /new View\(\{ webPreferences: \{ contextIsolation: true, sandbox: true, nodeIntegration: false, partition, backgroundThrottling: false \} \}\)/, "the pane: no bridge, its own cookies");
+  assert.match(pane, /const PREFS = \{ contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false \};/, "the pane: no bridge");
+  assert.match(pane, /new View\(adopt \|\| \{ webPreferences: \{ \.\.\.PREFS, partition \} \}\)/, "its own cookies");
+  assert.match(pane, /\{ webContents: o\.webContents, webPreferences: \{ \.\.\.PREFS \} \}/, "a pop-up the same (its cookies are its opener's)");
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   for (const f of ["desk.js", "browser-pane.js", "term.html", "term.js", "term-preload.js"]) assert.ok(pkg.build.files.includes(f), f);
   for (const d of ["node-pty", "@xterm/xterm", "@xterm/addon-fit"]) assert.match(pkg.dependencies[d], /^\d+\.\d+\.\d+$/, d + " pinned, packaged with the app");
@@ -227,7 +229,7 @@ test("DK11 the Browser pane answers Coder's browser steps: a launch.json address
   const w = { contentView: { addChildView: (v) => added.push(v) } }; // (one window, as the app's)
   const pane = makePane({ View, win: () => w, desk, send: (ch, m) => told.push([ch, m]), wait: async () => {} });
   const r = await pane.forAgent({ folder: "/w", op: "act", args: { action: "open", url: "http://localhost:3000/" } });
-  assert.deepEqual(started, [{ folder: "/w", name: "web", open: false }]);
+  assert.deepEqual(started, [{ folder: "/w", name: "web", open: false, attach: true }]);
   assert.deepEqual(loads, ["http://localhost:3001/"], "its port was taken, so the address follows the server");
   assert.match(r.text, /^Did: Started web on port 3001 \(its port was in use\) and opened http:\/\/localhost:3001\/\nPage: My app\nAddress: http:\/\/localhost:3001\/\n\n- heading "Welcome"/);
   assert.equal(r.shot, Buffer.from("jpg").toString("base64"));

@@ -3,7 +3,7 @@
 // with real Grok (paid). A check named "FCn …" is one of the findings in docs/tool-by-tool.md, section 17.
 export function scenarios(H) {
   const { st, is, has, lacks, every, refused, outOf, idIn, alive, gone, sleep, put, read, git, slash, lspPlugin, lsLog, WIN, MAC, DRY, SERVERS, NODE, mark, makeMemory, memoryDir, projectBase, offered, contexts, fs, path } = H;
-  const { join } = path;
+  const { join } = path, { spawn } = H;
   const lsp = (operation, filePath, line, character, more = {}) => ({ operation, filePath, line, character, ...more });
   const FK = { "a.fk": "fn alpha\n  call beta\n  call beta\n@note above\nfn beta\n  call gamma\nclass Shop\n  fn open\nimpl Thing\nfn Thing\nfn zeta\n", "b.fk": "fn gamma\n  call beta\nfn dup\n", "sub/c.fk": "fn dup\n" };
   const fkProject = (c) => {
@@ -494,21 +494,24 @@ export function scenarios(H) {
       run: async (t, c) => {
         put(c.p("tree.mjs"), "import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs'; const me = process.argv[2] || 'top'; writeFileSync(me + '.pid', String(process.pid)); if (me === 'top') spawn(process.execPath, ['tree.mjs', 'kid'], { stdio: 'ignore' }); if (me === 'kid') { spawn(process.execPath, ['tree.mjs', 'grand'], { stdio: 'ignore' }); spawn(process.execPath, ['tree.mjs', 'apart'], { stdio: 'ignore', detached: true }); } process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);");
         const long = "echo " + "a".repeat(3000) + "; " + STAY("long.pid");
+        // (A program outside the job, started by the test itself: no stop may touch it.)
+        const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: !WIN });
         const t1 = Date.now();
         const r = await t.turn([
           st("bash", { command: NODE + " tree.mjs", run_in_background: true, description: "A tree" }, "", null),
-          st("bash", { command: "nohup " + STAY("nohup.pid") + " >/dev/null 2>&1 & " + (WIN || MAC ? "" : "setsid " + STAY("setsid.pid") + " >/dev/null 2>&1 & timeout 300 " + STAY("timeout.pid") + " & ") + "wait", run_in_background: true, description: "Apart" }, "", null),
+          st("bash", { command: "nohup " + STAY("nohup.pid") + " >/dev/null 2>&1 & " + (MAC ? "" : (WIN ? "" : "setsid " + STAY("setsid.pid") + " >/dev/null 2>&1 & ") + "timeout 300 " + STAY("timeout.pid") + " & ") + "wait", run_in_background: true, description: "Apart" }, "", null),
           st("bash", { command: long, run_in_background: true }, "", null),
           st("bash", { command: "sleep 3; ls *.pid" }, "", null),
-          { par: [st("stop_job", (o) => ({ task_id: idIn(o[0]) }), "a tree whose programs ignore the stop signal", has(process.platform === "linux" ? /Successfully stopped|could not be stopped/ : /Successfully stopped/)), st("stop_job", (o) => ({ task_id: idIn(o[1]) }), "a shell with programs started apart", has(/Successfully stopped/))] },
+          { par: [st("stop_job", (o) => ({ task_id: idIn(o[0]) }), "a tree whose programs ignore the stop signal", has(/Successfully stopped/)), st("stop_job", (o) => ({ task_id: idIn(o[1]) }), "a shell with programs started apart", has(/Successfully stopped/))] },
           st("stop_job", (o) => ({ task_id: idIn(o[2]) }), "a command over 1,000 characters: only its start and end are shown (Claude Code 2.1.321)", every(has(/Successfully stopped/), (x) => [outOf(x).length < 1800, outOf(x).length + " characters"])),
         ]);
-        for (const n of ["top", "kid", "grand", "apart", "nohup", ...(WIN || MAC ? [] : ["setsid", "timeout"]), "long"]) { const p = pidFrom(c.p(n + ".pid")); t.check((MAC && n === "apart" ? "FC27 " : "") + "the program \"" + n + "\" has ended (Claude Code 2.1.257)", p > 0 && await gone(p), "process " + p); }
+        for (const n of ["top", "kid", "grand", "apart", "nohup", ...(MAC ? [] : WIN ? ["timeout"] : ["setsid", "timeout"]), "long"]) { const p = pidFrom(c.p(n + ".pid")); t.check((MAC && n === "apart" ? "FC27 " : "") + "the program \"" + n + "\" has ended (Claude Code 2.1.257)", p > 0 && await gone(p), "process " + p); }
         t.check("recorded: time", true, Math.round((Date.now() - t1) / 100) / 10 + " s; " + r.calls.length + " calls");
         const m = await t.turn([
           st("bash", { command: STAY("moved.pid"), timeout: 2000 }, "a command past its timeout moves to the background", (x) => [!!idIn(x), outOf(x).slice(0, 200)]),
           st("stop_job", (o) => ({ task_id: idIn(o[0]) }), "and can be stopped", has(/Successfully stopped/)),
         ]);
+        t.check("a program outside the jobs still runs after every stop", alive(other.pid), "process " + other.pid);
         t.check("it has ended", await gone(pidFrom(c.p("moved.pid"))), "process " + pidFrom(c.p("moved.pid")) + " " + m.calls.length);
         if (WIN) {
           await t.turn([
@@ -518,6 +521,17 @@ export function scenarios(H) {
           ]);
           t.check("the PowerShell command's program has ended", pidFrom(c.p("ps.pid")) > 0 && await gone(pidFrom(c.p("ps.pid"))), "process " + pidFrom(c.p("ps.pid")));
         }
+        // (FC23 and FC27 for the other ways a command is stopped: the Stop button, and the chat's own Stop while a command runs.)
+        const APART = NODE + " tree.mjs kid";
+        await t.turn([st("bash", { command: APART, run_in_background: true, description: "Apart too" }, "", null), st("bash", { command: "sleep 3; echo ok" }, "", null)]);
+        const kids = ["kid", "grand", "apart"].map((n) => pidFrom(c.p(n + ".pid"))), job = (await t.background()).find((x) => /Apart too/.test(JSON.stringify(x)));
+        await t.api("POST", "/bgstop", { id: job && job.id });
+        for (const [i, n] of ["kid", "grand", "apart"].entries()) t.check("the Background window's Stop ends \"" + n + "\" too", kids[i] > 0 && await gone(kids[i], 8000), "process " + kids[i]);
+        await t.turn([st("bash", { command: APART, timeout: 60000 }, "", null)], { stopAfter: 3500 });
+        const fgKids = ["kid", "grand", "apart"].map((n) => pidFrom(c.p(n + ".pid")));
+        for (const [i, n] of ["kid", "grand", "apart"].entries()) t.check("the chat's Stop ends a running command's \"" + n + "\" too", fgKids[i] > 0 && fgKids[i] !== kids[i] && await gone(fgKids[i], 8000), "process " + fgKids[i]);
+        t.check("and the program outside still runs", alive(other.pid), "process " + other.pid);
+        try { other.kill("SIGKILL"); } catch { /* gone */ }
       },
     },
     {

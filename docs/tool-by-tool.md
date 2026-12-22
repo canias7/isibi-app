@@ -2469,55 +2469,83 @@ Pictures: `docs/screens/plugins-1222-card-plugins.png`, `plugins-1222-trust.png`
 
 ### Findings
 
-Most serious first in each group.
+Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and PS26, which are the owner's calls** (runs under
+"The fixes" below); each item keeps its text as it was found. The tables above show how it was before the fixes.
 
 **High**
 - **PSW1 (Windows).** Every skill is told "This skill has no folder of its own", so its other files (references, scripts) are out of
   Coder's sight, and `@file` lines are not put in. Cause: the folder is taken as one only when its path starts with `/`
   (`coder-skills.mjs` `head` and `withSkillImports`).
+  **Fixed:** a Windows folder counts as a folder (`isFullPath`), so the skill is told where it is and `@file` lines are put in. The same was wrong, and is fixed, for the files named on the Skills page and for a worktree reading its main checkout's skills.
 - **PS5.** In a chat with more than 100 skills, adding or changing one skill file, or /reload-skills, cuts the list to the first
   100: the others are "Unknown skill" until the next message. Cause: `.slice(0, 100 + …)` in three places in `coder-agent.mjs`, where a turn's start keeps 1,000 (a
   touched nested folder cuts it at 150).
+  **Fixed:** one rule for all four places (`keptSkills`): every skill, up to 1,000. A nested folder's skills also stay after a reload in the same turn.
 
 **Medium**
 - **PSW2 (Windows).** A nested folder's skills never load. Cause: `rootRel` in `coder-agent.mjs` looks for `/` after the project's
   folder, so a Windows path is never taken as inside it.
+  **Fixed:** a path is matched to the project in any Windows spelling and any case (`relInside`).
 - **PS1.** The Suggested plugins card says "no skills or connectors" under every plugin, whatever it holds. Cause: the event carries
   the contents as words, the card counts lists it doesn't have (`coder-plugins.js` `shownContents`).
+  **Fixed:** the card reads the words: "2 skills", "1 skill · 2 connectors", "from the … marketplace".
 - **PS2.** Saving a proposed skill whose name is already one of the person's saved skills replaces the old one with no warning; the
   old text is gone.
+  **Fixed:** Coder's server refuses to replace a saved skill unless asked to, and the card asks first: "Replace it" or "Keep mine". An older page gets the refusal and shows it.
 - **PS4.** A deny rule on one of a skill's two names (its folder's, its frontmatter's) doesn't stop it when it is called by either.
+  **Fixed:** a deny or ask rule on either name (or a pattern, or an account skill's full name) holds for the skill, whichever name it is called or typed by, and when a helper's `skills:` would preload it. An allow rule still counts for the listed name only.
 - **PS6.** `skillOverrides`, `disableBundledSkills`, `disableSkillShellExecution` and `skillListingBudgetFraction` are read from the
   project's settings file only, not from `~/.coder/settings.json`. A person who turned skills' commands off at home still has them run.
+  **Fixed:** read from both files; the project's value wins for one skill's setting and the budget, and a switch that turns something off holds in either file.
 - **PS7.** `CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET` and `CODER_DISABLE_BUNDLED_SKILLS` do nothing in a local chat: they are missing from
   the list of variables a chat reads.
+  **Fixed:** both work, from the computer's environment and any settings file's `env`, also under Claude Code's names.
 - **PS8.** A chat opened in a subfolder doesn't get the skills at the repository's top, nor those of a folder added to the chat.
+  **Fixed:** both load. The nearest folder wins a shared name; an added folder's skill of a taken name is `folder:skill`, as Claude Code's. (Folders a settings file lists under `permissions.additionalDirectories` give file access only.)
 - **PS9.** A plugin's skill file is read by a simpler reader: a description over several lines shows as `>-`, a missing one stays
   empty, a name that already has the plugin's prefix is dropped, and a skill folder with a space in its name doesn't load.
+  **Fixed:** read by the same reader as every skill, for this computer's plugins and the account's.
 - **PS13.** The fourth plugin, the fifth skill, an unknown skill's name and instructions past 20,000 characters are dropped with no
   word to Coder, so it can tell the person something was suggested that wasn't.
+  **Fixed:** what is left out is named; a name given twice counts once; too long instructions are refused with their size, nothing shown; a cut description is said.
 - **PS16.** search_skills lists user-only skills and ones turned off under "Skills you can load now".
+  **Fixed:** only skills Coder can load.
 
 **Low**
 - **PS3.** Typed deny and ask rules: `SuggestConnectors`, Claude Code's name for suggest_connectors, isn't known (`suggest_connectors` is).
   In this pass's first runs typed rules did nothing for any of the eight tools, nor for `skill` and `tool_search` under Coder's own names; the
   fix for every tool ("typed rules now work for every tool") was merged while this pass ran, and the scripted run after it passes for the rest.
+  **Fixed:** known.
 - **PS10.** `ID$1` and, with 21 arguments or more, `$20` are replaced; Claude Code leaves them.
+  **Fixed:** both stay as written.
 - **PS11.** skill's input isn't checked: a missing name gives "Unknown skill: ", `args` as an object becomes `[object Object]`.
+  **Fixed:** refused in Claude Code's words.
 - **PS12.** Unknown parameters are ignored (all but skill, where Claude Code ignores them too), and suggest_plugin_install,
   suggest_connectors and propose_skills take mistyped inputs or a missing description.
+  **Fixed:** refused in Claude Code's words, tool_search's too.
 - **PS14.** Two proposed skills of one name are allowed, and saving one marks both Saved.
+  **Fixed:** two of one name are refused, and the card marks the one saved, not its name.
 - **PS15.** After the chat is opened again, an added or saved skill shows Add or Save again, and a card closed with Not now is back.
+  **Fixed:** answers are kept with the chat; a skill shows Added while it is saved, and Add again once it was removed.
 - **PS18.** Search hints of a connector on this computer are not used.
+  **Fixed:** used.
 - **PS19.** suggest_plugin_install can't suggest a plugin past the first 200 of the catalog.
+  **Fixed:** asked for by name, wherever it stands.
 - **PS20.** The list doesn't show a skill's folder name when its name differs.
+  **Fixed:** shown as `name (folder)`.
 - **PS21.** Some YAML that doesn't parse is taken anyway (`name: [x` becomes the name `[x`), and the person isn't told.
+  **Fixed:** a quote, `[` or `{` that never closes leaves no field set, and the person is told.
 - **PS22.** `skillOverrides` can't name a skill with an accent or another alphabet's letters.
-- **PS23.** A SKILL.md over 256 KB doesn't load (no limit in Claude Code's docs); frontmatter over 64 KB does (it shouldn't).
+  **Fixed:** any alphabet.
+- **PS23.** A SKILL.md over 256 KB doesn't load (no limit in Claude Code's docs); frontmatter over 64 KB does (it shouldn't). (Not changed: O3.)
 - **PS24.** With Coder's server unreachable, search_skills doesn't say that the skills to add could not be checked.
+  **Fixed:** says so.
 - **PS25.** Coder's bundled skills are tagged "repository" in list_skills and search_skills.
+  **Fixed:** tagged "bundled".
 - **PS27.** A home skill written while Coder works is found only from the next message.
+  **Fixed:** found at once, as are those of the folders above and the added ones.
 - **PS28.** A plugin skill's loaded text starts with its raw frontmatter.
+  **Fixed:** starts after it.
 
 ### Owner's calls
 - **O1 (PS26).** In Manual and Plan, suggest_plugin_install and propose_skills ask permission before showing their card, so
@@ -2527,6 +2555,27 @@ Most serious first in each group.
   connectors. It was asked for in November; suggest_connectors has done that job since. Recommended: only when the search names
   connectors.
 - **O3 (PS23).** Keep the 256 KB limit on a skill file, or lift it.
+
+### The fixes (2026-12-22)
+- **Tests:** `coder/test/plugins-fix-1222.test.mjs` (Windows paths in every spelling, rules on both names, YAML, settings, saving
+  over a skill, the cards' record), and `plugins-limits-1222.test.mjs`, whose list of known failures holds only the owner's calls now.
+  The scripted run grew from 392 to 409 checks. One of its own faults was fixed too: every scenario used one chat, so a skill's hook from one
+  scenario refused another's command, and PS27's check had never written its file; each has its own chat now.
+- **Free runs (plugins-dry):** a real Windows machine (run 50950934319) and a real Mac (run 50950929468): 403 of 409 pass on each, as on Linux; the six
+  that fail are PS17 (1), PS23 (2) and PS26 (3). An earlier pair (50950047156 on Windows, 50950042074 on the Mac) showed that on Windows a folder added to
+  a chat was passed over without a word, for its files too (`extraDirsOf` in `server.mjs` took only paths starting with `/`); that is fixed
+  as well.
+- **Also found and fixed beside them:** a path put into a skill's commands is written `D:/…` on Windows, as Git Bash reads a `\` as an
+  escape; a plugin's language server at a Windows path with a space (`C:\Program Files\…`) was refused.
+- **The page in Chromium:** 30 checks, all pass, none left on its list of known failures.
+- **The Windows turn that did not end** (run 50941697829): the cause can't be proved, as that run kept no record of the turn. What is known:
+  the same eleven calls, scripted, end normally on Windows, Mac and Linux; a question or a card waiting for an answer also ends in
+  the test. The one thing found that gives the same picture is a request to the AI that is never answered: Coder waits
+  up to 10 minutes for one (Claude Code's own limit) and then tries again, and the test gave the turn 5 minutes. The run's bill fits: it
+  counts only answered requests, and several had been. Nothing found points at Windows or at the tool. The test now writes down what a turn that doesn't end was waiting for.
+- **Pictures:** `docs/screens/plugins-1222-card-plugins.png`, `plugins-1222-replace.png`, `plugins-1222-reopened.png`,
+  `plugins-1222-card-plugins-phone.png`.
+- **Not tested:** the changed cards on gofarther.dev itself (nothing is deployed), and these fixes with real Grok (no paid run).
 
 ### Runs
 - **Scripted, free:** 389 checks each on Linux, a real Mac (run 50940018639: 306 pass, as on Linux) and a real Windows machine (run
@@ -2544,7 +2593,7 @@ Most serious first in each group.
   - Told to call list_skills and search_skills in one reply without loading them first, Grok called list_agents and search_plugins
     in their place. Loaded first, it called the right ones.
   - The Windows turn that didn't end (suggest_plugin_install with eleven calls) kept no record of its calls; a shorter list of
-    the same calls ended normally on the Mac. The cause isn't known.
+    the same calls ended normally on the Mac. The cause isn't known (see "The fixes").
   - Reached with real Grok: every tool of the group. Scripted only: `+word` and keyword searches beyond the ones Grok made itself, commands in a skill's text,
     most Skill rules, forked skills past their first call.
 
@@ -2756,8 +2805,12 @@ Pictures: `docs/screens/code-1222-problems.png`, `code-1222-rewind.png`, `code-1
 
 ## 18. GitHub: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review, reply_review, report_findings, auto_fix, enter_worktree, exit_worktree (Claude Code: ReportFindings, EnterWorktree, ExitWorktree; the rest are Coder's own)
 
-Tested on 2026-12-22 at full limits and parameters. **This pass only tested**: nothing in the product was changed. What differs is
-listed under "Findings" (GH…) and "Owner's calls".
+Tested on 2026-12-22 at full limits and parameters. **That pass only tested**; what differs is listed under "Findings" (GH…) and
+"Owner's calls".
+
+**Fixed on 2026-12-22:** GH1 to GH16, GH20 to GH23 and GH25, each marked "Fixed" under Findings with what it does now. The tables below
+are how the tools were when tested. Checked with the free suite github-dry on a real Mac (run MACRUN) and Windows (run WINRUN); the
+parts and the cards on the page: `coder/test/github-fixes-1222.test.mjs`.
 
 ### Which tools are Coder's own, and who gets them
 
@@ -2768,12 +2821,12 @@ tools instead, which go through the GitHub connection made in Coder.
 
 | Coder's tool | In Claude Code | Folder chat (also a clone of a GitHub repository) | Chat started on a GitHub repository, GitHub connected | The same, GitHub not connected or its sign-in ended | Private chat on a GitHub repository |
 |---|---|---|---|---|---|
-| enter_worktree | **EnterWorktree** | yes (found with tool_search) | offered, but always refuses a new one (GH17) | the same | the same |
+| enter_worktree | **EnterWorktree** | yes (found with tool_search) | yes (it always refused a new one: GH17, fixed) | the same | the same |
 | exit_worktree | **ExitWorktree** | yes (found with tool_search) | yes | yes | yes |
 | report_findings | **ReportFindings** | yes, from the start | yes | yes | yes |
-| push_branch | none: `git push` in Bash | no | yes | no | yes (GH3: the guide says off) |
+| push_branch | none: `git push` in Bash | no | yes | no | yes (GH3) |
 | pull | none: `git pull` in Bash | no | yes | no | yes (GH3) |
-| pull_request | none: `gh pr create` in Bash; the app's Create PR button | no | yes | no | offered, refused after pushing (GH3) |
+| pull_request | none: `gh pr create` in Bash; the app's Create PR button | no | yes | no | offered, refused (GH3: after pushing; now before) |
 | pr_read, pr_update | none: `gh pr view`, `gh pr comment`, `gh pr ready` | no | yes | no | offered, refused |
 | pr_comments | none: `/code-review --comment` posts with `gh` | no | yes | no | offered, refused |
 | review | none: the `/code-review` skill | no | yes | no | only the chat's own branch |
@@ -2916,19 +2969,19 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
 | 3 | A pull request's number (`#7`); one GitHub lacks | its commit in `pr-7`; an error | the same | pass |
 | 4 | The same name again; a new one from inside one; a switch by path | reopened; refused; switched | the same | pass |
 | 5 | A worktree outside the folder | always asked, even with an allow rule | the same | pass |
-| 6 | Leaving that one with `keep` | back in the folder | **a no-op: the chat stays there** | **GH18** |
-| 7 | Isolation: an edit, or git, aimed at the main checkout | refused | refused on Mac and Linux; **goes through on Windows** | **GH26** |
-| 8 | worktree settings (baseRef, linked folders, sparse paths) | any settings file | the project's file only | **GH19** |
-| 9 | In a chat started on a GitHub repository | works in a session opened inside a linked worktree | always "Already in a worktree session" | **GH17** |
+| 6 | Leaving that one with `keep` | back in the folder | a no-op: the chat stays there; **since the fix** back in the folder | pass (GH18 fixed) |
+| 7 | Isolation: an edit, or git, aimed at the main checkout | refused | refused on Mac and Linux; went through on Windows, **since the fix** refused there too | pass (GH26 fixed) |
+| 8 | worktree settings (baseRef, linked folders, sparse paths) | any settings file | the project's file only; **since the fix** the owner's own file too | pass (GH19 fixed) |
+| 9 | In a chat started on a GitHub repository | works in a session opened inside a linked worktree | always "Already in a worktree session"; **since the fix** made, inside the chat's own copy | pass (GH17 fixed) |
 | 10 | A linked worktrees folder, a leftover folder, includeIf, no commit, no git | refused | refused | pass |
 | 11 | Remove: clean; uncommitted files; commits; `discard_changes` | removed; asked, or refused where no card shows; removed, counted | the same, files and commits named on the card | pass |
 | 12 | One question for a removal | one | two in Manual | **GH20** |
-| 13 | A program still running there | refused | Mac, Linux: refused. Windows: tries, fails half way | **GH28** |
+| 13 | A program still running there | refused | Mac, Linux: refused. Windows: tried, failed half way; **since the fix** refused | pass (GH28 fixed) |
 | 14 | Another branch checked out there | kept with its commits | the same | pass |
-| 15 | Exit with none | a no-op | a no-op; with no git, an error | **GH18** |
+| 15 | Exit with none | a no-op | a no-op; with no git an error, **since the fix** a no-op | pass (GH18 fixed) |
 | 16 | The next message in the chat | still in the worktree | the same | pass |
 | 17 | Rows, typed rules under both names, Plan, `blockWritesOutsideWorkingDirectories` | hold | hold (typed rules since 2026-12-22) | pass |
-| 18 | Hooks: PreToolUse by Claude Code's names; WorktreeCreate's folder | a deny holds; used, isolated, removable | a deny holds; used, but not isolated nor removable; on Windows its path is refused | **GH24**, **GH27** |
+| 18 | Hooks: PreToolUse by Claude Code's names; WorktreeCreate's folder | a deny holds; used, isolated, removable | a deny holds; used, but not isolated nor removable, and on Windows its path refused; **since the fix** isolated, removable, and taken on Windows | pass (GH24, GH27 fixed) |
 | 19 | A helper; a helper in its own worktree | may use both; has no ExitWorktree | the same | pass |
 
 ### Findings
@@ -2939,58 +2992,97 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
   and `-3` all become this chat's pull request, in pr_read, pr_update, review, pr_comments and auto_fix. A comment meant for #10
   was posted on #7, under a card that said "#10". Cause: `src/coder-envapi.mjs` `localPrCall` falls back to the chat's own
   whenever the text is not a plain number. Seen live, Mac and Windows.
+  **Fixed:** `7`, `#7`, `owner/name#7` and the address on github.com are read; anything else is refused before a card, with
+  nothing read or posted (`container/coder-prref.mjs` `pullRefOf`, one reading for the runner and the server, the paused cloud's
+  too).
 - **GH2 pull throws away a merge the owner has under way.** With a half-resolved merge in the folder, pull's own merge fails, and its
   clean-up (`git merge --abort`, `container/local-git.mjs` `localPullNow`) undoes the owner's merge; conflicts resolved by hand are lost.
-- **GH26 On Windows, a worktree chat is not kept out of the main checkout.** An edit of `D:\…\README.md` and a `git -C` commit in the main
+  **Fixed:** with a merge, rebase, cherry-pick or revert under way, pull does nothing and says so, and only a merge pull itself
+  started is ever undone. The same mistake elsewhere: push_branch, pull_request and the page's Push committed files still in
+  conflict; they refuse now, naming them.
+- **GH26 (fixed) On Windows, a worktree chat is not kept out of the main checkout.** An edit of `D:\…\README.md` and a `git -C` commit in the main
   checkout both went through, from inside a worktree. Cause: `container/coder-worktree.mjs` `sessionIsolationCheck` and
   `worktreeCommandCheck` compare only paths that start with `/`. Seen scripted and live.
 
 **Medium**
 
 - **GH3 A private chat can push and pull,** though the guide says both are off; pull_request pushes the branch, then is refused.
+  **Fixed:** pull_request (and Create PR on the page) is refused before anything is pushed, and the other pull request tools
+  before any card. **Corrected:** push and pull stay. The sentence this finding rested on, "Pushing, pulling and opening a pull
+  request are off too", is the guide's for a **read only folder**; a private chat's list names only pages and pull requests,
+  "since both are kept with the chat".
 - **GH4 pr_read shows the oldest 50 of each kind of comment and doesn't say more exist,** so the newest are missed; long ones are cut
   unmarked; a list GitHub failed to give shows as "(0)".
+  **Fixed:** the newest 50 of each, with how many older ones are left out; a cut comment says how much was cut; too long in all,
+  the oldest go first; a list GitHub fails to give is said.
 - **GH5 review of a large pull request shows the first 100 files and says nothing of the rest;** a failed list reads "0 file(s) changed".
+  **Fixed:** every page of files (GitHub's 3,000 at most); diffs left out or cut are named; a failed list is an error. The
+  computer's automatic code review reads every page too.
 - **GH6 review of the chat's own branch** leaves out the text of new files, compares only with `main` (git errors in place of the diff
   where the default branch has another name), and never says there is nothing to review.
+  **Fixed:** compares with GitHub's default branch whatever its name, shows staged work and the text of new files, and says when
+  there is nothing.
 - **GH7 GitHub's troubles get the wrong name.** Rate limits, a revoked sign-in and no connection all read "GitHub shows the owner no
   repository … is Coder's GitHub App installed on it?" (`repoAccess`); pull calls a refused sign-in "couldn't be reached"; locked
   conversations and rate limits on a post give a bare number or no reason; after a 429, pr_comments sends the review again at once.
+  **Fixed:** a rate limit (with how long to wait), a refused sign-in, single sign-on, no connection and GitHub's own errors each
+  say so, everywhere the tools ask GitHub; a refused post gives GitHub's reason; a review is sent a second time only when GitHub
+  refused its lines.
 - **GH8 A push refused by a repository rule or GitHub's push protection is reported as "GitHub has newer commits",** which sends Coder to pull.
+  **Fixed:** GitHub's own words are passed on, with "Pulling won't help"; the page's Push too.
 - **GH9 Reasons lost on the way to Coder:** when pull_request's push fails, Coder hears only "no pull request could be opened from this
   chat" (the page shows the reason); a failing commit hook's words are dropped.
+  **Fixed:** both reach Coder.
 - **GH10 pull blames "the same lines"** when the cause is uncommitted work or a missing git name; a real conflict's files are not named.
+  **Fixed:** uncommitted work, a missing git name and a conflict each say so, and a conflict's files are named.
 - **GH12 Typed `Bash(git push *)`, `Bash(gh pr create *)` and `Bash(git pull *)` deny rules don't stop push_branch, pull_request and pull:** a
   card shows, and Yes runs them. (Rules naming the tools hold.)
+  **Fixed:** a typed rule on the command holds for the tool that does the same: `git push` for push_branch and pull_request (which
+  pushes), `gh pr create`, `git pull`, and `gh pr view`, `diff`, `comment`, `ready` and `review` for the others; deny refuses, ask
+  asks; PowerShell rules too. The git push row on Never now stops pull_request as well (the guide: "Never stops every push").
 - **GH13 Unknown, missing and mistyped parameters are ignored** by the nine GitHub tools, and unknown ones by report_findings.
   `auto_fix` with `on: "false"` as text turns auto-fix on; `review` with an unknown kind runs the code review.
+  **Fixed:** refused before any card, in the same words as the other tools.
 - **GH15 Auto-fix is blind past 100 comments or checks,** and failures that came while it was stopped at 3 are never taken up.
-- **GH17 enter_worktree can't make a worktree in a chat started on a GitHub repository:** the chat's folder is itself a git worktree, so it
+  **Fixed:** every page is read; what came while stopped is taken up once the person writes in the chat.
+- **GH17 (fixed) enter_worktree can't make a worktree in a chat started on a GitHub repository:** the chat's folder is itself a git worktree, so it
   says "Already in a worktree session … exit_worktree first", and exit_worktree does nothing.
-- **GH18 exit_worktree can't leave a worktree outside `.coder/worktrees`:** "no active worktree session", and the chat stays there. Also: with
+- **GH18 (fixed) exit_worktree can't leave a worktree outside `.coder/worktrees`:** "no active worktree session", and the chat stays there. Also: with
   the folder deleted by hand, "could not check the worktree"; with no git, an error where Claude Code does nothing.
-- **GH24 A worktree made by a WorktreeCreate hook** can't be removed by exit_worktree even with `discard_changes`, and the chat isn't
+- **GH24 (fixed) A worktree made by a WorktreeCreate hook** can't be removed by exit_worktree even with `discard_changes`, and the chat isn't
   isolated in it: its folder is outside the repository, so the chat's record of it is never made (`wtEvent`).
 - **GH25 The cards for a comment and a review don't show the words to be posted in the owner's name,** nor, for a review or this
   chat's pull request, which pull request; the review's step reads "on pull request" and then nothing.
-- **GH27 On Windows a WorktreeCreate hook's path is refused** (`/D:\…/D:/…`), so worktree hooks don't work there.
-- **GH28 On Windows, removing a worktree while a program runs in it is tried, not refused:** "Permission denied", the folder stays, and
+  **Fixed:** the card names the pull request (this chat's own is looked up first) and shows every word that will be posted, a pull
+  request's title and description too: `docs/screens/github-1222-card-review.png`, `-comment`, `-pull-request`, `-push` (and
+  `-dark`).
+- **GH27 (fixed) On Windows a WorktreeCreate hook's path is refused** (`/D:\…/D:/…`), so worktree hooks don't work there.
+- **GH28 (fixed) On Windows, removing a worktree while a program runs in it is tried, not refused:** "Permission denied", the folder stays, and
   the chat has lost track of it. Git Bash's `/proc` lists only its own programs.
 
 **Low**
 
 - **GH11** After a first push refused as behind, pull with no branch takes `main`, not the chat's branch, so the push stays refused.
+  **Fixed:** the chat's own branch on GitHub is taken when it is there; the page's Pull too.
 - **GH14** Cuts that are not said: descriptions and comments past 8,000 characters (GitHub takes 65,536), findings past 2,000, the
   31st review comment on, and entries with no line or path.
+  **Fixed:** up to GitHub's own limits (a title 256, a text 65,536 characters), and any cut is said; up to 100 findings a review;
+  one with no line or path stops the whole review, each named, nothing posted.
 - **GH16** A reply to a reply fails with "404" (GitHub wants the thread's first comment); threads past the 100th can't be resolved.
-- **GH19** The owner's own `~/.coder/settings.json` worktree settings don't reach enter_worktree.
+  **Fixed:** an answer goes to the thread's first comment; every page of threads is looked through.
+- **GH19 (fixed)** The owner's own `~/.coder/settings.json` worktree settings don't reach enter_worktree.
 - **GH20** Cards: two for one removal; one for a pull_request that is then refused for its title, base or repository; one for turning
   auto-fix **off**; one for pr_read in Plan, which only reads; push_branch's card doesn't say where it pushes, as the guide
   says; none in Bypass for push_branch and pull_request, though the README says every mode (Bypass isn't on the page today).
+  **Fixed:** each is one card or none, as listed; push_branch's says "Push to GitHub coder/…" and where it goes; both show in
+  Bypass. Found on the way: with the row on Ask, its default, the look for keys before a push was skipped; it always runs now.
 - **GH21** review of a pull request gives no warning for hidden instructions in its text, as pr_read does (it is marked as data).
+  **Fixed:** the same warning, on the diff of the chat's own branch too.
 - **GH22** A helper that is waited for has every GitHub tool but pull.
+  **Fixed:** it has pull.
 - **GH23** The Connectors page lists "Reply to a review comment", which no local chat has, and says auto-fix hears "someone" leaving a
   review comment, though it hears only the owner.
+  **Fixed:** the wording says "or you leave a review comment". The row stays: O6.
 
 ### Owner's calls
 
@@ -3015,6 +3107,32 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
 
 **Grok used:** 96 model calls (3 by the safety checker), 2.76 million input tokens (2.26 million cached) and 14,900 output: **$2.22** by
 xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no AI call.
+
+### Worktrees fixed, 2026-12-22 (GH17, GH18, GH19, GH24, GH26, GH27, GH28)
+
+- **GH26 fixed (Windows):** the isolation checks read every spelling of a path as one place (`D:\a`, `D:/a`, `/d/a`, any case of letters,
+  device prefixes, short names), with the reader the file rules use (`coder-winpath.mjs`); a refusal names the folder as Windows does. The
+  same check had other holes on every system, closed too: a short path (`../../../README.md`), `~` in the person's own home, another name
+  of the same folder (a link), and a `cd` inside brackets. A command that ended outside the project put the next one in the main
+  checkout; it now goes on in the worktree.
+- **GH17 fixed:** a chat's own folder that is itself a linked worktree (a GitHub chat's copy, or one opened by hand) counts as the
+  chat's project. A new worktree goes in that folder's own `.coder/worktrees`, and the chat stays out of both that copy and the shared
+  one. Deleting such a chat removes the worktrees inside its copy too, so the delete window now names their unsaved work.
+- **GH18 fixed:** a worktree outside `.coder/worktrees` is left like any other, at a later message too. The cause went further than
+  found: after "Switched to worktree" the commands were still run in the main checkout; they now run in the worktree. A folder deleted by hand is
+  left cleanly; its branch goes only when it has no commit of its own. With no git, exit is a no-op.
+- **GH19 fixed:** `~/.coder/settings.json`'s `worktree` settings count, the project's over them, for helpers' worktrees too.
+- **GH24 fixed:** a hook's worktree is recorded with the checkout it came from: isolated, still entered at the next message, and
+  removed with `discard_changes` by the WorktreeRemove hook, or as `git worktree remove --force` would (a folder git doesn't know stays).
+- **GH27 fixed (Windows):** a hook's path is taken in each spelling; a network path is refused; WorktreeRemove hooks get `D:\…`.
+- **GH28 fixed (Windows):** before anything is touched the folder is renamed and renamed back, which Windows refuses while any program
+  has it or a file in it open: then nothing is removed, even with `discard_changes`, and the chat stays in the worktree.
+- **Nothing is lost unasked:** commits on the worktree's own branch count when another branch is checked out there; a nested name's
+  branch (`worktree-feat/one`) is found, counted and removed; a removal git refuses leaves everything in place; a helper's worktree is kept when git
+  can't say what is in it (it counted as empty, and was removed).
+- **Tests:** `worktree-fixes-1222.test.mjs`, `desktop/test/chat-worktree-1211.test.mjs` (CW5b), and new scenarios wt-outside-stay,
+  wt-lose-nothing, wt-workspace-more and hooks-wt-git in the scripted run. @@RUNS@@
+- **Not changed:** the leftover `worktree-<name>` branch (O5, on hold).
 
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
 

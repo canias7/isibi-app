@@ -68,9 +68,10 @@ import { startProxy, okHost, firewall, blockedNote } from "./coder-proxy.mjs";
 import { makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRIV } from "./coder-room.mjs";
 import { sandboxBase, makeLower, makeUpper, layerDir, startSandbox, sandboxArgs, sandboxWhy, SBX_BASE, SBX_RANGE } from "./coder-sandbox.mjs";
 import { pauseAI, endOthers, resumeAI, aiProcesses, markOf, TASK_MARK } from "./coder-freeze.mjs";
+import { macTable, macMarked, winStop, winEndMarkedNow } from "./coder-stop.mjs";
 import { globMatch, globAny, expandBraces } from "./coder-globs.mjs";
 import { searchSettingsFrom, setRipgrep, ripgrepChoice } from "./coder-search.mjs";
-import { keeperCommand, serversFor, LSP_SERVERS } from "./coder-lsp.mjs";
+import { keeperCommand, keeperDirect, keeperReady, serversFor, LSP_SERVERS } from "./coder-lsp.mjs";
 // (The chat's task list, Claude Code's TaskCreate, TaskGet, TaskList and TaskUpdate: the owner, 2026-11-14.)
 import { taskStore, todoStore, taskFileFor, taskToolsAvailable } from "./coder-tasks.mjs";
 // (A question card's answer, as the machine takes it: Claude Code's AskUserQuestion; the owner, 2026-11-14.)
@@ -102,7 +103,7 @@ import { BUILTIN_RULES, parseRulesFile, checkEdit, editedText, slowRuleNote } fr
 export { globMatch, globAny, expandBraces };
 import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secrets.mjs";
 import { secretsIn } from "./coder-secretscan.mjs";
-import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, runIn as gitRunIn } from "./local-git.mjs";
+import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, chatBranchFor, runIn as gitRunIn } from "./local-git.mjs";
 import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
 import { isPrivateChat } from "./coder-private.mjs";
 import { chatRows, TITLE_MAX, titleChars, NAME_UNITS } from "./coder-chatmsg.mjs";
@@ -280,6 +281,17 @@ export function killGroup(pid, signal = "SIGKILL", { platform = process.platform
   kill(-pid, signal);
   return true;
 }
+/**
+ * THE SAME, WITH WHAT LEFT ITS GROUP (FC27, 2026-12-22): on a Mac the process list says what the command started in a group of its own
+ * (`detached`, setsid), which its mark cannot always (coder-stop.mjs), so it is looked up before the group is ended. On Linux the
+ * mark has it, on Windows the tree.
+ */
+export function killWhole(pid, signal = "SIGKILL") {
+  const tree = process.platform === "darwin" && Number(pid) > 1 ? treeOf(Number(pid)) : null;
+  try { return killGroup(pid, signal); } finally { if (tree) signalTree(leftGroup(tree, pid), signal); }
+}
+/** Git Bash's path on this Windows computer, once a chat found it (coder-stop.mjs asks it for its own processes). */
+let WIN_BASH = "";
 /** Claude Code's words when a command's output file was swapped for a link or its folder moved. */
 export const OUTPUT_SWAP_REFUSED = "task output swap refused";
 /** Whether an output file or its folder is no longer the one made (a link now, or another file or folder in its place). */
@@ -2316,10 +2328,21 @@ export const newMark = () => randomUUID().replace(/-/g, "").slice(0, 16);
  * under setsid or timeout, stop too"): every process of the AI's (the admin sandbox's too) carrying the command's mark, in
  * its process group or not. Answers how many were signalled. `deps` (look, markOf, kill) for the tests.
  */
+/**
+ * WHAT CARRIES A MARK NOW: pid → { pgrp }. (A local chat's commands run as the person: there is no RUN_UID, and until 2026-12-22
+ * nothing was ever found there, so a program that had left the command's tree outlived a stop on Linux too. FC27.)
+ */
+export function markedNow(mark) {
+  if (process.platform === "darwin") return macMarked(mark);
+  const uid = Number.isInteger(RUN_UID) ? RUN_UID : typeof process.getuid === "function" ? process.getuid() : undefined;
+  return new Map([...aiProcesses({ uid, box: [SBX_BASE, SBX_BASE + SBX_RANGE] })].filter(([pid, st]) => !"ZX".includes(st.state) && markOf(pid) === mark));
+}
 export function endMarked(mark, signal = "SIGKILL", deps = {}) {
   if (typeof mark !== "string" || !/^[0-9a-f]{16}$/.test(mark)) return 0;
-  const look = deps.look || (() => aiProcesses({ uid: RUN_UID, box: [SBX_BASE, SBX_BASE + SBX_RANGE] }));
-  const read = deps.markOf || ((pid) => markOf(pid));
+  // (On Windows what carries it is found by Git Bash and ended on its own time: coder-stop.mjs. FC23, 2026-12-22.)
+  if (WIN && !deps.look) { winStop({ mark, bash: WIN_BASH }).catch(() => {}); return 0; }
+  const look = deps.look || (() => markedNow(mark));
+  const read = deps.markOf || (deps.look ? (pid) => markOf(pid) : () => mark);
   const kill = deps.kill || ((pid, sig) => { try { process.kill(pid, sig); return true; } catch { return false; } });
   // (`skipGroup`: the command's own process group, which was just signalled as a whole; its processes are not signalled a
   // second time, as some take a second SIGTERM as "stop now": Bash docs pass 9.)
@@ -2335,11 +2358,22 @@ export function stopJob(j, why, { hard = false } = {}) {
   // mark is kept, so the sweep before Coder's next save leaves those processes too.)
   const keep = PREFS.endDetached === false;
   if (keep && typeof j.mark === "string" && j.mark) { KEPT_MARKS.add(j.mark); while (KEPT_MARKS.size > 50) KEPT_MARKS.delete(KEPT_MARKS.values().next().value); }
+  // (WINDOWS: its whole tree, and it has ended only when nothing of it is left: coder-stop.mjs. FC23, 2026-12-22.)
+  if (WIN) {
+    winStop({ pid: j.pid, mark: keep ? "" : j.mark, since: j.at, bash: WIN_BASH }).then((gone) => { if (gone && !j.end) jobEnded(j.pid, BG_EXITS.has(j.pid) ? BG_EXITS.get(j.pid) : null); sweepIfIdle(); }, () => {});
+    return;
+  }
+  // (What it started in a group of its own, seen before its parents end: FC27.)
+  // (Only those its mark does not reach, which endMarked signals: none is asked twice.)
+  let away = null;
+  if (!keep) { const m = typeof j.mark === "string" && j.mark ? markedNow(j.mark) : new Map(), a = leftGroup(treeOf(j.pid), j.pid); away = { ...a, groups: [], pids: a.pids.filter((p) => !m.has(p)) }; }
+  if (away) signalTree(away, hard ? "SIGKILL" : "SIGTERM");
   try { killGroup(j.pid, hard ? "SIGKILL" : "SIGTERM"); } catch { /* gone */ }
   if (!keep) endMarked(j.mark, hard ? "SIGKILL" : "SIGTERM", { skipGroup: j.pid });
   setTimeout(() => {
     try { killGroup(j.pid, "SIGKILL"); } catch { /* gone */ }
     if (!keep) endMarked(j.mark, "SIGKILL");
+    if (away) signalTree(stillOf(away), "SIGKILL");
     setTimeout(() => { if (!j.end && !groupAlive(j.pid)) jobEnded(j.pid, BG_EXITS.has(j.pid) ? BG_EXITS.get(j.pid) : null); sweepIfIdle(); }, 500).unref?.();
   }, hard ? 0 : 1500).unref?.();
 }
@@ -2646,9 +2680,10 @@ export function endAllCommands(signal = "SIGKILL") {
   for (const j of JOBS.values()) if (!j.end && Number.isInteger(j.pid) && j.pid > 1) groups.add(j.pid);
   for (const k of LSP_KEEPERS.values()) if (k && Number.isInteger(k.pid) && k.pid > 1) groups.add(k.pid);
   let n = 0;
-  for (const pid of groups) { if (!(pid > 1)) continue; try { killGroup(pid, signal); n++; } catch { /* already gone */ } }
+  if (WIN) winEndMarkedNow([...JOBS.values()].filter((j) => !j.end).map((j) => j.mark), WIN_BASH);
+  for (const pid of groups) { if (!(pid > 1)) continue; try { killWhole(pid, signal); n++; } catch { /* already gone */ } }
   // (And what one started in a session of its own, by its mark, where this system can look: endMarked.)
-  for (const j of JOBS.values()) if (!j.end && typeof j.mark === "string" && j.mark) { try { endMarked(j.mark, signal); } catch { /* none */ } }
+  if (!WIN) for (const j of JOBS.values()) if (!j.end && typeof j.mark === "string" && j.mark) { try { endMarked(j.mark, signal); } catch { /* none */ } }
   if (signal === "SIGKILL") SPAWNED.clear();
   return n;
 }
@@ -2822,7 +2857,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
       lastBytes = b.length >= MOVED_KEEP ? Buffer.from(b.subarray(b.length - MOVED_KEEP)) : Buffer.concat([lastBytes, b]).subarray(-MOVED_KEEP);
       if (feedProgress) feedProgress(str);
       // THE 5 GB STOP (SIZE_KILLED), first: for every command, with an output file or not (the setup script has none).
-      if (bytes > outputKill && !killedForSize) { killedForSize = true; try { killGroup(p.pid, "SIGKILL"); } catch { /* gone */ } }
+      if (bytes > outputKill && !killedForSize) { killedForSize = true; try { killWhole(p.pid, "SIGKILL"); } catch { /* gone */ } }
       if (follow) tail = (tail + str).slice(-8192);
       if (!spillDir) { if (out.length < outMax) out += str; else cut = true; return; }
       if (out.length < keep) out += str;
@@ -2918,7 +2953,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
         // something still holds its output open 2 seconds after the group's end, it is answered anyway: Claude Code's
         // "Command timed out".)
         const tmark = extraEnv && typeof extraEnv[TASK_MARK] === "string" ? extraEnv[TASK_MARK] : "";
-        try { killGroup(p.pid, stopAtTimeout ? "SIGTERM" : "SIGKILL"); } catch { /* already gone */ }
+        try { killWhole(p.pid, stopAtTimeout ? "SIGTERM" : "SIGKILL"); } catch { /* already gone */ }
         if (tmark) endMarked(tmark, stopAtTimeout ? "SIGTERM" : "SIGKILL", { skipGroup: p.pid });
         setTimeout(() => {
           try { killGroup(p.pid, "SIGKILL"); } catch { /* gone */ }
@@ -3042,7 +3077,8 @@ export function localGhDeps(dir, chat, env, server = null, { kind = "", connecte
   // (push_branch's push with the GitHub connection made in the app, 2026-12-10: local-git.mjs gitAuth.)
   const auth = typeof server === "function" ? (r, write) => server({ action: "git_token", repo: r, write: write === true }) : null;
   return {
-    localGh: { repo },
+    // (A private chat's: no pull requests in it, coder-agent.mjs. GH3, 2026-12-22.)
+    localGh: { repo, branch: chatBranchFor(chat), ...(isPrivateChat(chat) ? { private: true } : {}) },
     beforeChange: () => (moved = moved || ensureChatBranch(run, chat).then((r) => { if (!r.ok) moved = null; return r; })),
     pushNow: (message) => localPushNow(run, { chat, message, auth }),
     pullNow: (branch) => localPullNow(run, { branch, auth }),
@@ -6573,7 +6609,7 @@ export function safeVars(vars) {
  * A JOB'S WHOLE TREE (Claude Code's TaskStop: SIGTERM, then SIGKILL after 1.5 s, to the whole process group): the job's pid,
  * every process below it (from /proc's parent links) and their process groups, so one that left the job's group (setsid, a
  * shell with job control) is stopped too. Live 2026-11-27: a loop that ignores TERM was still alive 3 s after "stopped".
- * `{ pids, groups }`.
+ * `{ pids, groups, starts }` (`starts`: when each began, so a number given to another process since is known for one: stillOf).
  */
 export function treeOf(pid, { list = procTable } = {}) {
   const rows = list();
@@ -6583,15 +6619,26 @@ export function treeOf(pid, { list = procTable } = {}) {
   const todo = [pid];
   while (todo.length) { const p = todo.pop(); for (const r of kids.get(p) || []) if (!pids.has(r.pid)) { pids.add(r.pid); if (r.pgrp > 1) groups.add(r.pgrp); todo.push(r.pid); } }
   for (const r of rows) if (groups.has(r.pgrp)) pids.add(r.pid);
-  return { pids: [...pids], groups: [...groups] };
+  return { pids: [...pids], groups: [...groups], starts: new Map(rows.filter((r) => pids.has(r.pid)).map((r) => [r.pid, r.start])) };
 }
-/** This machine's processes: { pid, ppid, pgrp }, from /proc/<pid>/stat. */
+/** Of a tree seen earlier, what still runs: the same processes (by when each began), and their groups. */
+export function stillOf(tree, { list = procTable } = {}) {
+  const rows = list().filter((r) => tree.pids.includes(r.pid) && (!tree.starts || tree.starts.get(r.pid) === r.start));
+  return { pids: rows.map((r) => r.pid), groups: [...new Set(rows.map((r) => r.pgrp))].filter((g) => tree.groups.includes(g)), starts: tree.starts };
+}
+/** Of a tree, what is not in the command's own process group (`pid`'s), which is signalled as one. */
+export function leftGroup(tree, pid, { list = procTable } = {}) {
+  const inIt = new Set(list().filter((r) => r.pgrp === pid).map((r) => r.pid));
+  return { pids: tree.pids.filter((p) => p !== pid && !inIt.has(p)), groups: tree.groups.filter((g) => g !== pid), starts: tree.starts };
+}
+/** This machine's processes: { pid, ppid, pgrp, start }, from /proc/<pid>/stat; on a Mac, which has no /proc, from ps. */
 export function procTable() {
+  if (process.platform === "darwin") return macTable();
   const out = [];
   let names = [];
   try { names = readdirSync("/proc").filter((x) => /^\d+$/.test(x)); } catch { return out; }
   for (const n of names) {
-    try { const st = readFileSync("/proc/" + n + "/stat", "utf8"); const rest = st.slice(st.lastIndexOf(")") + 2).split(" "); if (rest[0] === "Z") continue; out.push({ pid: Number(n), ppid: Number(rest[1]), pgrp: Number(rest[2]) }); } catch { /* gone */ }
+    try { const st = readFileSync("/proc/" + n + "/stat", "utf8"); const rest = st.slice(st.lastIndexOf(")") + 2).split(" "); if (rest[0] === "Z") continue; out.push({ pid: Number(n), ppid: Number(rest[1]), pgrp: Number(rest[2]), start: rest[19] }); } catch { /* gone */ }
   }
   return out;
 }
@@ -6602,8 +6649,8 @@ export function signalTree(tree, sig, kill = process.kill.bind(process)) {
 }
 /** Whether any process of the tree is still alive (a zombie is not). */
 export function treeAlive(tree, { list = procTable } = {}) {
-  const live = new Set(list().map((r) => r.pid));
-  return tree.pids.some((p) => live.has(p));
+  const live = new Map(list().map((r) => [r.pid, r.start]));
+  return tree.pids.some((p) => live.has(p) && (!tree.starts || !tree.starts.has(p) || tree.starts.get(p) === live.get(p)));
 }
 function groupAlive(pid) {
   // (Windows has no groups: the command's own process is looked at.)
@@ -6633,7 +6680,7 @@ export function keeperAlive(project) {
  * mark are killed. `leaderOf()`: the command's pid once started. → { end() } to stop looking (the command returned).
  */
 export const CUT_POLL_MS = 500;
-export function cutWatch(cut, leaderOf, mark, { every = CUT_POLL_MS, kill = (pid) => killGroup(pid, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
+export function cutWatch(cut, leaderOf, mark, { every = CUT_POLL_MS, kill = (pid) => killWhole(pid, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
   if (typeof cut !== "function") return null;
   let busy = false, done = false, fired = false;
   const timer = setInterval(async () => {
@@ -6663,7 +6710,7 @@ export function cutWatch(cut, leaderOf, mark, { every = CUT_POLL_MS, kill = (pid
  * ended at once, with everything in its process group (its whole tree on Windows: killGroup) and what it started under its
  * mark. → true when it was ended here.
  */
-export function fgStarted(t, pid, { mark = "", kill = (p) => killGroup(p, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
+export function fgStarted(t, pid, { mark = "", kill = (p) => killWhole(p, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
   if (!t || !(Number(pid) > 1)) return false;
   if (t.fg) t.fg.add(pid);
   if (!t.stop) return false;
@@ -6673,7 +6720,7 @@ export function fgStarted(t, pid, { mark = "", kill = (p) => killGroup(p, "SIGKI
 }
 /** THE TURN'S OWN COMMANDS still running (not its background ones), each with everything it started: ended (the owner's Stop). */
 function endForeground(t) {
-  for (const pid of t.fg || []) { try { killGroup(pid, "SIGKILL"); } catch { /* already gone */ } }
+  for (const pid of t.fg || []) { try { killWhole(pid, "SIGKILL"); } catch { /* already gone */ } }
   // (2026-11-19: and what they started under setsid, by their marks.)
   for (const m of t.fgMarks || []) endMarked(m, "SIGKILL");
   if (t.fg) t.fg.clear();
@@ -7407,7 +7454,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (WINDOWS, 2026-12-05: Git Bash by the full path it was found at; none, and a bash command is not started, with the
     // reason: neither shell on this computer, or only PowerShell.)
     if (plan && LOCAL.platform === "win32") {
-      if (WIN && shells.bash) t.shell = String(shells.bash);
+      if (WIN && shells.bash) { t.shell = String(shells.bash); WIN_BASH = t.shell; }
       if (plan.error) t.shellError = plan.error;
       else if (plan.noBash) t.shellError = "Git Bash was not found on this computer, so there is no bash here and the command was not started. " + (plan.tools.powershell ? "Run it with the powershell tool instead (in PowerShell's own syntax)." : "Install Git for Windows, or take CODER_USE_POWERSHELL_TOOL=0 away to use PowerShell.");
     }
@@ -8251,8 +8298,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             if (keeperAlive(project)) return Promise.resolve(true);
             if (t.lspStarting) return t.lspStarting;
             const cg = typeof t.memCgNow === "function" && t.memKinds instanceof Set && t.memKinds.has("lsp") ? t.memCgNow() : "";
-            t.lspStarting = execIn(dir, keeperCommand(dir), 1, { bgDir, kill: false, home, room: t.room, box: t.box, prefix: "", ...(cg ? { memCg: cg } : {}), extraEnv: { ...(extraEnv || {}), ...(cg ? { CODER_LSP_MEMCG: cg } : {}) } })
-              .then((r) => { if (r && r.background && r.pid) { LSP_KEEPERS.set(project, { pid: r.pid, box: !!r.inBox }); return true; } return false; }, () => false)
+            t.lspStarting = execIn(dir, keeperCommand(dir), 1, { bgDir, kill: false, home, room: t.room, box: t.box, prefix: "", ...(cg ? { memCg: cg } : {}), extraEnv: { ...(extraEnv || {}), ...(cg ? { CODER_LSP_MEMCG: cg } : {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}) }, ...(LOCAL && WIN ? { direct: keeperDirect(dir) } : {}) })
+              .then(async (r) => {
+                if (!r || !r.background || !r.pid) return false;
+                LSP_KEEPERS.set(project, { pid: r.pid, box: !!r.inBox });
+                // (On the person's computer, until it answers: a call that finds none starts a server of its own. FC5, 2026-12-22.)
+                if (LOCAL && home) await keeperReady(dir, { home, alive: () => keeperAlive(project) }).catch(() => false);
+                return true;
+              }, () => false)
               .finally(() => { t.lspStarting = null; });
             return t.lspStarting;
           },
@@ -8440,7 +8493,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // env-vars docs. Not inside the sandbox, which has one already; nothing changes where unshare can't do it without
           // root: coder-pidns.mjs.)
           if (!boxed && LOCAL && !WIN && t.sbxScrub && !tool && !hook && !ps && !direct && !own) { const nb = pidNsBox({ scrub: true, shell: t.shell || "bash" }); if (nb) boxed = nb; }
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
           // WHAT THE SANDBOX DID TO IT, IN ITS RESULT (sandboxing.md: "When the sandbox blocks a network connection, Claude Code
           // names the denied host in the command's result, so Claude sees what was blocked"; settings-reference.md,
           // sandbox.ignoreViolations: "so those denials don't show up as violations or in what Claude sees"): the sites
@@ -8620,16 +8673,26 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             const j = JOBS.get(pid);
             if (!j || j.project !== project) return false;
             if (!j.stopping) j.stopping = "coder";
+            // (WINDOWS HAS NEITHER SIGNALS NOR GROUPS: its tree found and ended its own way, and "stopped" only when nothing of it
+            // is left: coder-stop.mjs. FC23, 2026-12-22: until then only the shell was ended, and Coder was told it had stopped.)
+            if (WIN) {
+              const ended = await winStop({ pid, mark: j.mark, since: j.at, bash: WIN_BASH }).catch(() => false);
+              if (ended) { jobEnded(pid, BG_EXITS.has(pid) ? BG_EXITS.get(pid) : null); j.told = true; }
+              return ended;
+            }
             const tree = treeOf(pid);
             signalTree(tree, "SIGTERM");
             endMarked(j.mark, "SIGTERM", { skipGroup: pid });
             for (let i = 0; i < 15 && (groupAlive(pid) || treeAlive(tree)); i++) await new Promise((ok) => setTimeout(ok, 100));
             // (SIGKILL 1.5 s after SIGTERM, to the tree as it is now: what it started meanwhile too.)
-            const tree2 = treeOf(pid); for (const g of tree.groups) if (!tree2.groups.includes(g)) tree2.groups.push(g); for (const p of tree.pids) if (!tree2.pids.includes(p)) tree2.pids.push(p);
+            // (Of those seen before, only the ones that still run: a number may be another program's by now.)
+            const tree2 = treeOf(pid), was = stillOf(tree); for (const g of was.groups) if (!tree2.groups.includes(g)) tree2.groups.push(g); for (const p of was.pids) if (!tree2.pids.includes(p)) { tree2.pids.push(p); tree2.starts.set(p, was.starts.get(p)); }
             signalTree(tree2, "SIGKILL");
             endMarked(j.mark, "SIGKILL");
-            for (let i = 0; i < 10 && (groupAlive(pid) || treeAlive(tree2)); i++) await new Promise((ok) => setTimeout(ok, 100));
-            const gone = !groupAlive(pid) && !treeAlive(tree2);
+            // (A group of ended processes nobody has collected yet still takes a signal: the process list says whether any of it runs.)
+            const runs = () => { const rows = procTable(); return (rows.length ? rows.some((r) => r.pgrp === pid) : groupAlive(pid)) || treeAlive(tree2) || (typeof j.mark === "string" && !!j.mark && markedNow(j.mark).size > 0); };
+            for (let i = 0; i < 10 && runs(); i++) await new Promise((ok) => setTimeout(ok, 100));
+            const gone = !runs();
             if (gone) { jobEnded(pid, BG_EXITS.has(pid) ? BG_EXITS.get(pid) : null); j.told = true; }
             return gone;
           },

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The findings still open, by number: a failing check whose name starts with one of these is known. */
-const OPEN = new Set(["FC1", "FC2", "FC3", "FC4", "FC7", "FC15", "FC17", "FC18", "FC19", "FC22", "FC27"]);
+const OPEN = new Set(["FC15"]);
 const run = (ids) => {
   const out = mkdtempSync(join(tmpdir(), "code-dry-"));
   try {

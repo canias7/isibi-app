@@ -56,7 +56,7 @@ test("BG2 files made ready for an upload: only this app's folder, a clean name, 
   await assert.rejects(pane.forAgent({ folder: "/a", op: "stage", args: { name: "", data: "aGk=" } }), /give the file's name/);
   const src = readFileSync(new URL("../browser-pane.js", import.meta.url), "utf8");
   for (const op of ["formInput", "drag", "zoom", "upload", "drop", "gifShot", "gifPoint"]) assert.match(src, new RegExp('op === "' + op + '"'), op);
-  assert.match(src, /if \(act === "upload"\) return upload\(/);
+  assert.match(src, /if \(kind === "upload"\) return upload\(/);
   assert.doesNotMatch(src, /async stage\(\) \{ throw new Error\(NOT_HERE\); \}/);
 });
 

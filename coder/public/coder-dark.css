@@ -131,9 +131,9 @@ body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 .cd-fchg-bin { color: #8a919d }
 .cd-fchg-note { color: #8a919d }
 .cd-fchg-note code { color: #bfc4cb }
-.cd-probs-row { border: 1px solid #5e5b55; background: #2b2a28; color: #e3af8f }
+.cd-probs-row { color: #8c877f }
 .cd-probs-row span { color: #a5e8e3 }
-.cd-probs-list { border: 1px solid #5e5b55; background: #292826; color: #e7b09e }
+.cd-probs-list { color: #abb1ba }
 .cd-result-pics img { border: 1px solid #4a4743; background: #252525 }
 .cd-cmd .cd-out { border: 1px solid #4a4743; background: #252525; color: #abb1ba }
 .cd-group-head { color: #8c877f }
@@ -521,6 +521,10 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #bbb7b3 }
 .cd-pl-d i { color: #888377 }
 .cd-pl-tog { color: #ecebeb; text-decoration-color: #57554f }
 .cd-pl-tog:hover, .cd-pl-tog:focus-visible { text-decoration-color: #e2e1e0 }
+.cd-post-h { color: #85837f }
+.cd-post-p { border-left: 2px solid #4e4c47 }
+.cd-post-p small { color: #85837f }
+.cd-post-t { color: #ecebeb }
 .cd-pl .cd-perm-opt.cd-pl-btn { background: #33322f; color: #ecebeb }
 .cd-pl .cd-perm-opt.cd-pl-btn:hover:not(:disabled), .cd-pl .cd-perm-opt.cd-pl-btn:focus-visible { background: #3a3935 }
 .cd-pl .cd-perm-opt.cd-pl-btn.is-yes { background: #e1e0df; color: #212121 }

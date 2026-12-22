@@ -98,13 +98,16 @@ function rewritePort(args, port) {
   return a;
 }
 
-/** Whether something answers on the port (a connection, never a listen). */
-function portBusy(port, host = "127.0.0.1", ms = 400) {
-  return new Promise((ok) => {
-    const s = net.connect({ port, host });
+/** Whether something answers on the port (a connection, never a listen), at either of localhost's addresses: 127.0.0.1 and ::1
+ *  (2026-12-22, BR32: many dev servers on a Mac or Windows listen on ::1 only, and were called "did not start" and stopped). */
+function portBusy(port, host = ["127.0.0.1", "::1"], ms = 400, connect = net.connect) {
+  const one = (h) => new Promise((ok) => {
+    const s = connect({ port, host: h });
     const done = (v) => { s.destroy(); ok(v); };
     s.setTimeout(ms, () => done(false)); s.once("connect", () => done(true)); s.once("error", () => done(false));
   });
+  const all = [].concat(host).map(one);
+  return new Promise((ok) => { let left = all.length; for (const p of all) p.then((v) => { if (v) ok(true); else if (!--left) ok(false); }); });
 }
 
 /** node-pty, its spawn-helper made runnable first (fix-pty.js; in the packed app it is in app.asar.unpacked). */
@@ -112,6 +115,11 @@ let ptyFixed = false;
 function loadPty() {
   if (!ptyFixed) { ptyFixed = true; try { require("./fix-pty").fixPty(path.dirname(require.resolve("node-pty/package.json")).replace("app.asar" + path.sep, "app.asar.unpacked" + path.sep)); } catch { /* best effort */ } }
   return require("node-pty");
+}
+/** What a server said last, for the reason it did not start: its error line, else its last line. */
+function lastWords(log) {
+  const lines = String(log || "").replace(/\u001b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  return (lines.findLast((l) => /\b(?:error|cannot|not found|failed|EADDRINUSE)\b/i.test(l) && !/^at /.test(l)) || lines[lines.length - 1] || "").slice(0, 300);
 }
 function makeDesk({ folders, platform = process.platform, env = process.env, spawn = nodeSpawn, exists = fs.existsSync, read = fs.readFileSync, openPath = async () => "", openWindow = () => null, confirmSite = async () => false, send = () => {}, busy = portBusy, home = env.HOME || env.USERPROFILE || "", pty = loadPty }) {
   const P = platform === "win32" ? path.win32 : path.posix;
@@ -206,7 +214,8 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     const l = readLaunch(folder, read);
     return { ...l, configurations: l.configurations.map((c) => { const s = servers.get(key(folder, c.name)); return { name: c.name, port: s ? s.port : c.port, url: s ? s.url : c.url || "http://localhost:" + c.port, running: !!s, attach: !c.runtimeExecutable && !c.program }; }) };
   }
-  async function waitFor(port, ms = 30000) { const end = Date.now() + ms; while (Date.now() < end) { if (await busy(port)) return true; await new Promise((r) => setTimeout(r, 300)); } return false; }
+  /** Until something answers on the port; not longer than its command lives (`gone()`: it ended, 2026-12-22, BR26). */
+  async function waitFor(port, ms = 30000, gone = () => false) { const end = Date.now() + ms; while (Date.now() < end) { const over = gone(); if (await busy(port)) return true; if (over) return false; await new Promise((r) => setTimeout(r, 300)); } return false; }
 
   /**
    * PORT CONFLICTS, as the docs say: autoPort true takes the next free port; false fails; unset takes the next free port too,
@@ -227,7 +236,9 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     return new RegExp("(^|[^0-9])" + c.port + "([^0-9]|$)").test(text) ? "hard-coded" : "";
   }
 
-  async function previewStart({ folder, name, open = true }) {
+  // (attach: Coder opened the server's own address. When something already answers there that this app did not start, the person
+  // runs it themselves: it is opened, and none is started beside it.)
+  async function previewStart({ folder, name, open = true, attach = false }) {
     folder = trusted(folder); name = String(name || "");
     const c = readLaunch(folder, read).configurations.find((x) => x.name === name);
     if (!c) throw new Error("No configuration named " + JSON.stringify(name) + " in .coder/launch.json.");
@@ -240,6 +251,7 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     if (path.relative(folder, cwd) && !isInside(folder, cwd)) throw new Error(name + ": cwd must be inside the folder.");
     let port = c.port;
     if (await busy(port)) {
+      if (attach) return { ok: true, url: c.url || "http://localhost:" + port, port, already: true };
       if (c.autoPort === false) throw new Error("Port " + port + " is in use, and " + name + " needs that exact port (autoPort is false). Free the port and start it again.");
       const why = stuckPort(c, cwd);
       if (why) throw new Error("Port " + port + " is in use, and " + name + "'s script " + (why === "hard-coded" ? "has that port hard-coded" : "could not be read") + ", so it stays stopped. Free the port, remove the hard-coded value, or change port to match the script. (\"autoPort\": true works only for a script that reads PORT.)");
@@ -252,14 +264,20 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     // (npm, yarn and the rest are .cmd scripts on Windows: run through the shell there.)
     const child = spawn(cmd, args, { cwd, env: { ...env, ...c.env, PORT: String(port) }, detached: !win, windowsHide: true, shell: win, stdio: ["ignore", "pipe", "pipe"] });
     const url = c.url ? c.url.replace(":" + c.port, ":" + port) : "http://localhost:" + port;
-    const s = { child, port, url, log: "" };
+    const s = { child, port, url, log: "", ended: null, endedAt: 0 };
     servers.set(k, s);
     const log = (d) => { s.log = (s.log + d).slice(-8000); };
     child.stdout && child.stdout.on("data", log); child.stderr && child.stderr.on("data", log);
-    child.on("exit", () => { if (servers.get(k) === s) servers.delete(k); send("desk:preview", { folder, name, running: false }); });
-    child.on("error", (e) => { s.log += String(e.message || e); if (servers.get(k) === s) servers.delete(k); });
+    child.on("exit", (code, signal) => { s.ended = signal || code || 0; s.endedAt = Date.now(); if (servers.get(k) === s) servers.delete(k); send("desk:preview", { folder, name, running: false }); });
+    child.on("error", (e) => { s.log += String(e.message || e); s.ended = "error"; s.endedAt = Date.now(); if (servers.get(k) === s) servers.delete(k); });
     send("desk:preview", { folder, name, running: true, port, url });
-    if (!(await waitFor(port))) { const why = s.log.trim().split(/\r?\n/).pop() || ""; if (servers.get(k) === s) { servers.delete(k); kill(child); } throw new Error(name + " did not start on port " + port + (why ? ": " + why.slice(0, 200) : ".")); }
+    // (A command that ends well may have left its server running by itself: it gets a few seconds more.)
+    const gone = () => s.ended !== null && (s.ended !== 0 || Date.now() - s.endedAt > 5000);
+    if (!(await waitFor(port, 30000, gone))) {
+      await new Promise((r) => setTimeout(r, 50)); // (its last words may come after its end)
+      const why = lastWords(s.log);
+      if (s.ended !== null) { if (servers.get(k) === s) servers.delete(k); throw new Error(name + " stopped before it answered on port " + port + (s.ended === "error" || s.ended === 0 ? "" : typeof s.ended === "number" ? " (exit code " + s.ended + ")" : " (" + s.ended + ")") + (why ? ": " + why : ".")); }
+      if (servers.get(k) === s) { servers.delete(k); kill(child); } throw new Error(name + " did not start on port " + port + (why ? ": " + why : ".")); }
     return open ? { ...(await show(url, folder)), port } : { ok: true, url, port, moved: port !== c.port };
   }
   /** The configuration a localhost address belongs to (its port, or its url's origin), for a navigate that starts it. */
