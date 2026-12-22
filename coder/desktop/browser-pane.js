@@ -491,13 +491,15 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     try { guardSession(wc.session); } catch { /* a test's view */ }
     try { watchDownloads(wc.session); } catch { /* a test's view */ }
     try { wc.on("did-fail-load", (_e, code, desc, url, main) => { if (main !== false && code !== -3) t.failed = { code: desc || String(code), url: String(url || "") }; }); } catch { /* a test's view */ }
+    // (Its process ended: it crashed, or another tab's stuck page that shared it was ended. Coder's next step opens it again.)
+    try { wc.on("render-process-gone", () => { t.gone = true; t.dialog = null; }); } catch { /* a test's view */ }
     try { wc.on("will-prevent-unload", () => { t.kept = true; }); } catch { /* a test's view */ }
     // (The person's own mouse and keys in the page, apart from Coder's: a dialog or a file that follows is then theirs.)
     try { wc.on("before-mouse-event", (_e, m) => { if (!t.busy && m && m.type === "mouseDown") t.hand = "person"; }); wc.on("before-input-event", (_e, k) => { if (!t.busy && k && k.type === "keyDown") t.hand = "person"; }); } catch { /* a test's view */ }
     watchDialogs(t);
     wc.on("console-message", (...a) => { const e = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] }; const lv = typeof e.level === "number" ? ["log", "info", "warning", "error"][e.level] || "log" : String(e.level || "log"); t.console.push({ type: lv === "warning" ? "warn" : lv, text: String(e.message || "").slice(0, 2000), url: String(e.sourceId || "").slice(0, 300), line: Number(e.lineNumber) || 0 }); if (t.console.length > 500) t.console.shift(); });
     const live = () => s.tabs.get(id) === t;
-    wc.on("did-navigate", () => { if (!live()) return; t.frameNos.clear(); place(); tell(s); });
+    wc.on("did-navigate", () => { t.gone = false; if (!live()) return; t.frameNos.clear(); place(); tell(s); });
     // (A page that changes its address itself, as a search's results do, keeps the address bar right too.)
     wc.on("did-navigate-in-page", (_e, _url, main) => { if (main !== false && live()) tell(s); });
     wc.on("page-title-updated", () => { if (live()) tell(s); });
@@ -670,7 +672,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     }
     t.busy++; t.hand = "coder"; t.failed = null;
     watch(t);
-    try { return await within(step(), ms, NO_ANSWER).then(async (r) => { if (r !== NO_ANSWER) return r; throw new Error((await alive(t, LEAVE_MS)) ? "that step did not finish in " + Math.round(ms / 1000) + " seconds. The page still answers: look at it before you repeat the step." : FROZEN); }); } finally { t.busy--; }
+    const run1 = async () => { if (t.gone && !leaving && t.wc.getURL()) { await goTo(t, t.wc.getURL()); note(t, "The page had stopped working, so it was opened again: what was typed in it is gone."); } return step(); };
+    try { return await within(run1(), ms, NO_ANSWER).then(async (r) => { if (r !== NO_ANSWER) return r; throw new Error((await alive(t, LEAVE_MS)) ? "that step did not finish in " + Math.round(ms / 1000) + " seconds. The page still answers: look at it before you repeat the step." : FROZEN); }); } finally { t.busy--; }
   }
   /** A page that no longer answers can't be left the ordinary way: its process is ended, and the tab is free again. */
   async function unstick(t) {

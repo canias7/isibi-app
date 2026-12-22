@@ -40,7 +40,7 @@ import { envCaller } from "./coder-servercall.mjs";
 import { TIMER_MAX_S, ownDirect, shArg } from "./coder-own.mjs";
 import { shellPlan, switchOf, bashDenyOf, psDirectArgs, PS_ARG_MAX, psFileRun, msysToWin } from "./coder-winshell.mjs";
 import { psScript as psScriptOf } from "./coder-ps.mjs";
-import { prFetchRefs, prFetchFailedText, prAmbiguousText, prWorktreeName, ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD, baseUnresolvedText, PARTIAL_CLONE_TEXT, isPartialCloneFailure, worktreeRootOf, worktreeGoneText } from "./coder-worktree.mjs";
+import { prFetchRefs, prFetchFailedText, prAmbiguousText, prWorktreeName, ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD, baseUnresolvedText, PARTIAL_CLONE_TEXT, isPartialCloneFailure, worktreeRootOf, worktreeGoneText, placeIn } from "./coder-worktree.mjs";
 import { memoryLoaded, memorySafe, promptSafe } from "./coder-tools.mjs";
 import { IDLE_PROMPT_MS } from "./coder-fmhooks.mjs";
 import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, hookDirect, setHooksNoGitBash, splitHookOut, asyncHookTexts, sessionEndBudget, sessionEndHookLimit, httpUrlAllowed, runMcpToolHook, stopCapOf } from "./coder-hooks.mjs";
@@ -1980,7 +1980,7 @@ export const checkpointsOn = (raw) => !(varOn(raw && raw.CODER_DISABLE_FILE_CHEC
  * person's settings file when the runner started); `settings`: their ~/.claude/settings.json as it is now (the turn's
  * userSettings). An empty value counts as not set ("Claude Code treats the empty value as unset").
  * → { launch: { CODER_NAME: value }, user: { … }, names: { CODER_NAME: the name typed at launch }, userNames: { … } }.
- * NOT from here yet: the instruction files and memory switches (OWN_NOT_PERSON), which a turn reads on another path.
+ * (The instruction files' and the memory's switches too since 2026-12-22, FC13: they had been left out here.)
  */
 /**
  * THE PERSON'S OWN BLOCK AND DENY SWITCHES, IN A LOCAL CHAT (owner, 2026-12-08: match Claude Code). From their ~/.coder/settings.json
@@ -1993,14 +1993,13 @@ export function homeSwitches(settings) {
   const p = settings && typeof settings === "object" && settings.permissions && typeof settings.permissions === "object" && !Array.isArray(settings.permissions) ? settings.permissions : {};
   return { blockReads: p.blockReadsOutsideWorkingDirectories === true, blockWrites: p.blockWritesOutsideWorkingDirectories === true, denyInstead: p.denyInsteadOfPrompting === true };
 }
-export const OWN_NOT_PERSON = Object.freeze(["CODER_DISABLE_CODER_MDS", "CODER_DISABLE_AUTO_MEMORY", "CODER_AUTO_MEMORY_ENABLED"]);
 /** Switches only the person's own places may set (Claude Code's CLAUDE_CODE_TMPDIR: "Set it in your shell, user settings, or managed settings. Ignored in project and local settings"). */
 export const PERSON_ONLY_ENV = { CLAUDE_CODE_TMPDIR: "CODER_TMPDIR" };
 export function personOwn({ env = null, launch = null, settings = null } = {}) {
   const out = { launch: {}, user: {}, names: {}, userNames: {} };
   const pairs = new Map();
-  for (const [cc, c] of [...Object.entries(REPO_OWN_ENV), ...Object.entries(OWNER_CC_NAMES), ...Object.entries(PERSON_ONLY_ENV)]) if (!OWN_NOT_PERSON.includes(c)) pairs.set(c, [...new Set([c, ...(pairs.get(c) || []), cc])]);
-  for (const c of Object.values(REPO_OWN_KEYS)) if (!OWN_NOT_PERSON.includes(c) && !pairs.has(c)) pairs.set(c, [c]);
+  for (const [cc, c] of [...Object.entries(REPO_OWN_ENV), ...Object.entries(OWNER_CC_NAMES), ...Object.entries(PERSON_ONLY_ENV)]) pairs.set(c, [...new Set([c, ...(pairs.get(c) || []), cc])]);
+  for (const c of Object.values(REPO_OWN_KEYS)) if (!pairs.has(c)) pairs.set(c, [c]);
   const val = (v) => (["string", "number", "boolean"].includes(typeof v) && String(v).trim() !== "" ? String(v).slice(0, 4000) : null);
   const e = env && typeof env === "object" ? env : {}, atLaunch = launch instanceof Set ? (k) => launch.has(k) : () => true;
   const j = settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {};
@@ -2011,7 +2010,7 @@ export function personOwn({ env = null, launch = null, settings = null } = {}) {
     for (const n of names) { const v = Object.hasOwn(se, n) ? val(se[n]) : Object.hasOwn(e, n) && !atLaunch(n) ? val(e[n]) : null; if (v !== null) { out.user[c] = v; out.userNames[c] = n; break; } }
   }
   // (A key, where no variable of the file's `env` set the same thing: the variable beats the key, as in repoSettings.)
-  for (const [k, c] of Object.entries(REPO_OWN_KEYS)) if (!OWN_NOT_PERSON.includes(c) && !Object.hasOwn(out.user, c) && val(j[k]) !== null) { out.user[c] = val(j[k]).slice(0, 100); out.userNames[c] = k; }
+  for (const [k, c] of Object.entries(REPO_OWN_KEYS)) if (!Object.hasOwn(out.user, c) && val(j[k]) !== null) { out.user[c] = val(j[k]).slice(0, 100); out.userNames[c] = k; }
   return out;
 }
 /**
@@ -5013,6 +5012,8 @@ export function skippedImportsNote(skipped) {
   return "Not imported: " + skipped.slice(0, 5).map((s) => "@" + String(s.token).slice(0, 120) + " in " + s.from + " (" + s.why + ")").join("; ") + (skipped.length > 5 ? "; and " + (skipped.length - 5) + " more" : "") + ".";
 }
 export const MEMORY_MAX = 25000;
+/** How much of a local chat's MEMORY.md is read before its front matter and comments are left out and the 25KB counted (memoryLoaded; FC12, 2026-12-22): a long comment took the room of the entries after it. */
+export const MEMORY_RAW_MAX = 1_000_000;
 /** Each instruction file that loads later (a path rule, a subfolder's own file), at most: Claude Code's limit for such a
  * file (its memory docs: "40,000 characters" for a 200K context), and like it, a longer one gets a note to read the rest. */
 export const NOTE_ONE_MAX = 40_000;
@@ -5644,15 +5645,16 @@ export const saidDir = (p) => String(p).replace(/[\u0000-\u001f\u007f]/g, "?").s
  */
 export async function configDirFor(dir, cwd, { gitRoot = GIT_ROOT } = {}) {
   if (typeof cwd !== "string" || !isAbsolute(cwd) || cwd.includes("\0")) return dir;
-  const recs = [join(gitDirFor(dir, gitRoot), "worktrees") + "/", join(dir, ".git", "worktrees") + "/"];
+  // (Compared in any spelling, placeIn: with a "/" put on the end, a Windows path never matched. 2026-12-22.)
+  const recs = [join(gitDirFor(dir, gitRoot), "worktrees"), join(dir, ".git", "worktrees")];
   let at = await realpath(cwd).catch(() => "");
   for (let i = 0; at && i < 64; i++) {
     const g = await readFile(join(at, ".git"), "utf8").catch(() => null);
     if (g !== null) {
       const m = /^gitdir:\s*(.+)$/m.exec(g);
-      const rec = m ? resolve(at, m[1].trim()) + "/" : "";
-      if (!rec || !recs.some((r) => rec.startsWith(r))) return dir;
-      if (at === dir || at.startsWith(join(dir, ".coder", "worktrees") + "/")) return dir;
+      const rec = m ? resolve(at, m[1].trim()) : "";
+      if (!rec || !recs.some((r) => placeIn(rec, r) && !placeIn(r, rec))) return dir;
+      if (at === dir || placeIn(at, join(dir, ".coder", "worktrees"))) return dir;
       const st = await lstat(at).catch(() => null);
       return st && st.isDirectory() && !st.isSymbolicLink() ? at : dir;
     }
@@ -6862,7 +6864,7 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localCheckpoints = null, localEnv = null, localLaunch = null, localInfo = null, localMcp = null, localServer = null, previewHub = null, onTurnEnd = null } = {}) {
+export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", memDir: localMemDir = "", localCheckpoints = null, localEnv = null, localLaunch = null, localInfo = null, localMcp = null, localServer = null, previewHub = null, onTurnEnd = null } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
@@ -7161,11 +7163,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // THE INSTRUCTION FILES AND MEMORY SWITCHES (batch 6, MISS-69; Claude Code's CLAUDE_CODE_DISABLE_CLAUDE_MDS,
     // CLAUDE_CODE_DISABLE_AUTO_MEMORY and autoMemoryEnabled): from the owner's variables, then the repository's settings.
     // Coder's chat only: Gloopy keeps its own notes.
-    const insVars = withRepoOwn(ownerCoderVars(body.setup && body.setup.vars && typeof body.setup.vars === "object" ? body.setup.vars : {}), rsIns.own);
-    const mdsOn = gloopy || instructionsOn(insVars);
+    // (A LOCAL CHAT, THE PERSON'S OWN PLACES TOO, 2026-12-22, FC13: the environment the chat started with over them all but a
+    // saved environment's, and their ~/.coder/settings.json under the project's files, as every other switch: personOwn. Neither
+    // was read here, so memory went on being read and written while the Memory page, which reads them, said it was off.)
+    const insMine = LOCAL && LOCAL_ENV && !gloopy ? personOwn({ env: LOCAL_ENV, launch: LOCAL_LAUNCH, settings: body.userSettings }) : { launch: {}, user: {} };
+    const insVars = withRepoOwn({ ...insMine.launch, ...ownerCoderVars(body.setup && body.setup.vars && typeof body.setup.vars === "object" ? body.setup.vars : {}) }, rsIns.own);
+    // (The person's switch for the folder is over the same key in their own file, which is for every folder.)
+    const memVars = withRepoOwn(insVars, { ...insMine.user, ...(body.prefs && body.prefs.autoMemoryOff === true ? { CODER_AUTO_MEMORY_ENABLED: "false" } : {}) });
+    const mdsOn = gloopy || instructionsOn(memVars);
     // (/memory's toggle, the account's autoMemoryEnabled (Settings): a user setting, so the repository's settings and the
     // variables still decide over it, as Claude Code's project settings and CLAUDE_CODE_DISABLE_AUTO_MEMORY do. 2026-12-01.)
-    const memOn = gloopy || memoryOn(body.prefs && body.prefs.autoMemoryOff === true ? { CODER_AUTO_MEMORY_ENABLED: "false", ...insVars } : insVars);
+    const memOn = gloopy || (body.memoryOffHere !== true && memoryOn(memVars));
     // (Which of CLAUDE.md and AGENTS.md load: the account's Project instructions setting, instructionMode. 2026-12-01.)
     const insMode = instructionMode(body.prefs && body.prefs.instructionFiles);
     const ins = mdsOn ? await repoInstructions(cfgDir, { excludes: mdExcludes, withhold: insWithhold, mode: gloopy ? undefined : insMode }) : { notes: [], later: [], withheld: [], found: false };
@@ -7223,7 +7231,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // 2026-11-21. Gloopy's, and a chat with no repository, stay in the chat's own folder.)
     // (A LOCAL CHAT'S: one for the folder, shared by every chat in it, as Claude Code's ~/.claude/projects/<project>/memory: the
     // runner's memRoot is already that folder's own lasting place, so its memory is memRoot/memory. 2026-12-03.)
-    const memDir = LOCAL ? join(memRoot, "memory") : join(memRoot, (!gloopy && memoryFolderName(body.repo)) || project);
+    const memDir = LOCAL ? localMemDir || join(memRoot, "memory") : join(memRoot, (!gloopy && memoryFolderName(body.repo)) || project);
     const memFile = join(memDir, "MEMORY.md");
     // ("Saved N memories" / "Recalled N memories" in the chat: memoryNotices, Coder's chat with its memory on.)
     const memNotices = !gloopy && memOn ? memoryNotices(memFile) : null;
@@ -7254,7 +7262,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (memOn && !gloopy && !LOCAL && body.memoryFiles && typeof body.memoryFiles === "object") await writeMemoryFiles(memDir, body.memoryFiles, Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
       // (WHAT THE JOB STARTS WITH, read back as written: at its end only what the job itself changed goes back, so an edit the
       // owner saves on /memory while it runs is kept, the newer one winning. mergeMemoryFiles in the Worker. 2026-12-01.)
-      if (memOn && !gloopy) memStart = { index: await readMemory(memFile), files: await readMemoryFiles(memDir) };
+      if (memOn && !gloopy) memStart = { index: await readMemory(memFile), files: await readMemoryFiles(memDir), ...(LOCAL ? { load: await readMemory(memFile, RUN_UID, MEMORY_RAW_MAX) } : {}) };
       // The background logs of before go, but not those of its background commands Coder may still read.
       await tidyBg(bgDir, project, { make: true });
       // The folder is root's own new folder inside root's /srv/coder-memory: the AI cannot swap it.
@@ -7864,7 +7872,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     };
     // (A local chat's memory as it is on its disk, not the page's copy: memStart.)
     // (No computer control in a chat since 2026-12-19, the owner: the screen is the voice's only, desktop/computer-tools.js.)
-    const context = contextFor(notes, LOCAL ? (memOn && memStart && typeof memStart.index === "string" ? memStart.index : "") : typeof body.memory === "string" ? body.memory : "", later);
+    const context = contextFor(notes, LOCAL ? (memOn && memStart && typeof memStart.load === "string" ? memStart.load : "") : typeof body.memory === "string" ? body.memory : "", later);
     // Gloopy's own context instead (given to runCoder below): its notes about the owner, today's date, its work folder,
     // its machine and its network.
     // Its browser only where the machine has one (Chrome and Playwright are in the full image).
@@ -8708,7 +8716,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // ONLY WHAT ROOT MAY SAFELY READ WHILE CODER'S COMMANDS MAY STILL RUN (the second review, 2026-11-08: a command in
         // the background could swap a folder on the way to a rule file for a link): the memory file and the repository's
         // top-level CODER.md or AGENTS.md (topNotes); the rest stays as it was read before any command ran.
-        freshContext: async () => contextFor(await topNotes(dir, notes), (await readMemory(memFile)) ?? "", later),
+        freshContext: async () => contextFor(await topNotes(dir, notes), (await readMemory(memFile, RUN_UID, LOCAL ? MEMORY_RAW_MAX : MEMORY_MAX)) ?? "", later),
         // THE OWNER'S MESSAGES SENT WHILE CODER WORKS (Coder's Worker hands them here, /queue): each taken once, in order.
         queued: () => { const out = t.queue.filter((q) => !q.read); for (const q of out) q.read = true; return out.map((q) => (q.peer ? { qid: q.qid, text: q.text, peer: q.peer } : { qid: q.qid, text: q.text })); },
         // (MESSAGES FROM THE OWNER'S OTHER CHATS that waited while it was idle: read when the turn begins. coder-chatmsg.mjs.)

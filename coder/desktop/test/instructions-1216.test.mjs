@@ -31,7 +31,9 @@ test("IN1 the personal files and a trusted folder's own; an untrusted folder giv
   assert.equal(x.personal, "Plain English.");
   assert.deepEqual(x.rules, { "tone.md": "Short." });
   assert.deepEqual(x.project, { ".coder/CODER.md": "Shop rules." });
-  assert.deepEqual(x.projectRules, { "api/errors.md": "JSON errors." }, "a file over the limit is left out");
+  assert.deepEqual(x.projectRules, { "api/errors.md": "JSON errors.", "big.md": "" }, "a file over the limit is listed without its text");
+  assert.deepEqual(x.skipped.map((y) => [y.where, y.name]), [["prule", "big.md"]], "and said to be too long (2026-12-22; it was left out with no word)");
+  assert.match(x.skipped[0].why, /too long to show here/);
   const y = m.instructions(blog);
   assert.equal(y.project, undefined);
   assert.match(y.why, /not one you trusted/);

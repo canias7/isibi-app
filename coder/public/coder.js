@@ -2535,11 +2535,14 @@
     const runnerFiles = async () => { try { await localRunner(p); const x = await localCall('GET', '/memory'); return x && x.body && x.body.ok ? x.body.files || [] : null; } catch (er) { return null; } };
     // (Auto memory forced on or off by a folder's .coder settings or the computer's variables: the desktop app's memoryForced.)
     const forcedBy = {};
+    // (FILES TOO LONG TO SHOW, OR LINKS, 2026-12-22: listed with why, where they were left out without a word. By item id.)
+    let skipMem = {}, skipIns = {};
+    const skipOf = (id) => skipMem[id] || skipIns[id] || '';
     const readFolder = async (f) => {
-      if (memApi) { const x = await memApi.memory({ folder: f }).catch(() => null); if (x && x.ok) forcedBy['\n' + f] = x.forced && typeof x.forced.on === 'boolean' ? x.forced : null; return x && x.ok ? { files: x.files || {} } : { files: {}, why: (x && x.why) || 'The desktop app did not answer.' }; }
+      if (memApi) { const x = await memApi.memory({ folder: f }).catch(() => null); if (x && x.ok) forcedBy['\n' + f] = x.forced && typeof x.forced.on === 'boolean' ? x.forced : null; if (!(x && x.ok)) return { files: {}, why: (x && x.why) || 'The desktop app did not answer.' }; const got = { ...(x.files || {}) }, skips = {}; for (const y of Array.isArray(x.skipped) ? x.skipped : []) { got[y.name] = ''; skips['mem:' + y.name] = String(y.why || ''); } return { files: got, skips }; }
       if (chatRunner(f)) {
         const list = await runnerFiles();
-        if (list) { const out = {}; for (const y of list) if (/^auto:/.test(y.key) && y.exists) out[y.label] = y.text || ''; return { files: out }; }
+        if (list) { const out = {}; const skips = {}; for (const y of list) if (/^auto:/.test(y.key) && y.exists) { out[y.label] = y.text || ''; if (y.tooLong) skips['mem:' + y.label] = 'It is too long to show here. Open the file on this computer to see it.'; } return { files: out, skips }; }
         return { files: {}, why: 'The memory files could not be read on this computer.' };
       }
       return { files: {}, why: 'Open a chat in this folder to see its memories.' };
@@ -2547,7 +2550,7 @@
     // (The instruction files: { personal: text | null, rules, project: { label: text }, projectRules, links, home, why }.
     // `links` (2026-12-16): the files reached through a link, as chats follow them; desktop/memory.js instructions.)
     const readIns = async (f) => {
-      if (insApi) { const x = await insApi.instructions({ folder: f || '' }).catch(() => null); if (x && x.ok) return { personal: typeof x.personal === 'string' ? x.personal : null, rules: x.rules || {}, project: x.project || {}, projectRules: x.projectRules || {}, links: x.links && typeof x.links === 'object' ? x.links : {}, home: x.home || '', why: x.why || '' }; return { personal: null, rules: {}, project: {}, projectRules: {}, links: {}, why: (x && x.why) || 'The desktop app did not answer.' }; }
+      if (insApi) { const x = await insApi.instructions({ folder: f || '' }).catch(() => null); if (x && x.ok) return { skips: Object.fromEntries((Array.isArray(x.skipped) ? x.skipped : []).map((y) => [y.where === 'personal' ? 'personal' : ({ rule: 'rule:', prule: 'prule:', project: 'proj:' }[y.where] || '') + y.name, String(y.why || '')])), personal: typeof x.personal === 'string' ? x.personal : null, rules: x.rules || {}, project: x.project || {}, projectRules: x.projectRules || {}, links: x.links && typeof x.links === 'object' ? x.links : {}, home: x.home || '', why: x.why || '' }; return { personal: null, rules: {}, project: {}, projectRules: {}, links: {}, why: (x && x.why) || 'The desktop app did not answer.' }; }
       if (f && chatRunner(f)) {
         const list = await runnerFiles();
         if (list) { const out = { personal: null, rules: {}, project: {}, projectRules: {}, links: {}, why: '' }; for (const y of list) { if (!y.exists) continue; if (y.key === 'user') out.personal = y.text || ''; else if (['coder', 'coder-dot', 'local'].includes(y.key)) out.project[y.label] = y.text || ''; } return out; }
@@ -2556,8 +2559,8 @@
     };
     let files = {}, ins = { personal: null, rules: {}, project: {}, projectRules: {}, links: {}, why: '' };
     if (DESKTOP_LOCAL) {
-      ins = await readIns(folder);
-      if (folder) { const x = await readFolder(folder); files = x.files; folderWhy = x.why || ''; }
+      ins = await readIns(folder); skipIns = ins.skips || {};
+      if (folder) { const x = await readFolder(folder); files = x.files; skipMem = x.skips || {}; folderWhy = x.why || ''; }
     }
     const counts = {};
     // (`edit`: the open item's text being changed, { id, text, base, name, warn, changed }; `saved`: the item just saved; `err`.)
@@ -2580,13 +2583,13 @@
       if (!(await leave())) { st.menu = false; paint(); return; }
       folder = f; st.menu = false; st.open = st.tab === 'ins' ? 'personal' : null;
       const [x, y] = await Promise.all([readFolder(f), readIns(f)]);
-      files = x.files; folderWhy = x.why || ''; ins = y;
+      files = x.files; skipMem = x.skips || {}; folderWhy = x.why || ''; ins = y; skipIns = y.skips || {};
       counts['\n' + f] = Object.keys(files).length; paint();
     };
     // ── the left column ──
     const first = (t) => String(t || '').split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean) || '';
     const hit = (...xs) => !st.q || xs.join(' ').toLowerCase().includes(st.q.toLowerCase());
-    const item = (id, title, sub, tag) => '<button type="button" class="cd-mem-item' + (st.open === id ? ' on' : '') + '" data-mem="' + esc(id) + '"><span class="cd-mem-it"><b>' + esc(title) + '</b><i>' + esc(tag) + '</i></span><span class="cd-mem-is">' + esc(sub) + '</span></button>';
+    const item = (id, title, sub, tag) => '<button type="button" class="cd-mem-item' + (st.open === id ? ' on' : '') + '" data-mem="' + esc(id) + '"><span class="cd-mem-it"><b>' + esc(title) + '</b><i>' + esc(tag) + '</i></span><span class="cd-mem-is">' + esc(skipOf(id) || sub) + '</span></button>';
     const ruleItems = (set, pre) => Object.keys(set).sort().filter((n) => hit(n, set[n])).map((n) => { const f = memRuleFields(set[n]); return item(pre + n, memTitle(n.split('/').pop()), first(f.text), f.paths.length ? f.paths.join(', ') : 'Always'); }).join('');
     const listHtml = () => {
       if (!DESKTOP_LOCAL) return '<p class="cd-mem-none">' + (st.tab === 'ins' ? 'Your instructions and rules are files on your computer. Open the desktop app to see them.' : 'What Coder remembers about a project is kept on your computer, in its folder’s memory. Open the desktop app to see it.') + '</p>';
@@ -2663,7 +2666,7 @@
     const leave = async () => { if (!edited() || await askSure('Discard your changes?', 'What you changed here is not saved.', 'Discard')) { st.edit = null; return true; } return false; };
     const reload = async () => {
       const [x, y] = await Promise.all([folder ? readFolder(folder) : Promise.resolve({ files: {} }), readIns(folder)]);
-      files = x.files; ins = y; if (folder) { folderWhy = x.why || ''; counts['\n' + folder] = Object.keys(files).length; }
+      files = x.files; skipMem = x.skips || {}; ins = y; skipIns = y.skips || {}; if (folder) { folderWhy = x.why || ''; counts['\n' + folder] = Object.keys(files).length; }
     };
     const startEdit = (o) => { const f = fileOf(o); if (f.link) return; st.err = ''; st.saved = ''; st.edit = { id: o, text: f.raw || '', base: f.raw, name: '', warn: '', changed: false }; st.open = o; paint(); const t = $('cdMemName') || $('cdMemEdit'); if (t) t.focus(); };
     const save = async (force) => {
@@ -2690,6 +2693,7 @@
     };
     const newRule = (where) => !editApi ? '' : '<button type="button" class="cd-mem-new" data-new="' + where + '">+ New rule</button>';
     const acts = (f) => {
+      if (skipOf(st.open)) return '<div class="cd-mem-acts">' + (editApi && f.del && !f.link ? '<button type="button" class="cd-mem-btn cd-mem-del" id="cdMemDel">Delete</button>' : '') + '</div>';
       if (f.link) return '<div class="cd-mem-acts"><span class="cd-mem-bar-why" id="cdMemLinkWhy">' + esc(linkWhy(st.open, f.link)) + '</span><button type="button" class="cd-mem-btn" disabled>Edit</button></div>';
       if (!editApi) return '<div class="cd-mem-acts"><span class="cd-mem-bar-why">Update the desktop app to change this.</span><button type="button" class="cd-mem-btn" disabled>Edit</button></div>';
       return '<div class="cd-mem-acts">' + (st.saved === st.open ? '<span class="cd-mem-saved" role="status">Saved</span>' : '') +
@@ -2712,7 +2716,7 @@
       return '<div class="cd-mem-head"><h2>' + esc(v.title) + '</h2>' + acts(f) + '</div><div class="cd-mem-info">' + v.info + (f.link && f.link.to ? ' · Links to <code>' + esc(f.link.to) + '</code>' : '') + '</div>' +
         (st.err ? '<div class="cd-mem-warn" role="alert"><span>' + esc(st.err) + '</span></div>' : '') +
         (v.desc ? '<p class="cd-mem-desc">' + esc(v.desc) + '</p>' : '') +
-        '<div class="cd-mem-read" id="cdMemText">' + (v.text.trim() ? esc(v.text) : '<span class="cd-mem-none">' + (f.raw === null ? 'Not written yet.' : 'Empty.') + '</span>') + '</div>';
+        '<div class="cd-mem-read" id="cdMemText">' + (skipOf(o) ? '<span class="cd-mem-none">' + esc(skipOf(o)) + '</span>' : v.text.trim() ? esc(v.text) : '<span class="cd-mem-none">' + (f.raw === null ? 'Not written yet.' : 'Empty.') + '</span>') + '</div>';
     };
     // ── AUTO MEMORY ON OR OFF (owner, 2026-12-16, mockup "I"): a bar along the bottom of the notes side, on the Auto memory tab,
     // with the picked folder's switch and "All folders…", a window with every folder's. The same setting as a local chat's
@@ -10636,7 +10640,7 @@
     // (The secret card: "Possible secret in this commit", how many places, a short question, then each place: the file and
     // line, the kind of secret and the value masked, its first 4 characters then ••••. The value itself never reaches the page.)
     if (e.tool === 'secret_scan') { const n = (Array.isArray(e.hits) ? e.hits.length : 0) + (Number(e.more) > 0 ? Number(e.more) : 0); return { icon: SECRET_IC, verb: 'Possible secret in this ' + String(e.action || 'commit'), obj: '', file: true, count: n + (n === 1 ? ' place' : ' places'), ask: 'It would leave this computer. Remove it first?', detail: [], list: secretHitsHTML(e) }; }
-    if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: ['Asks even on an allowed site'] };
+    if (e.tool === 'browser_risk') return { icon: PL_ICON.globe, verb: 'High-risk step in Coder\u2019s browser:', obj: e.what || '', detail: [(e.risk === 'download' && /^Download /.test(e.what || '') ? 'Saved in your Downloads folder \u00b7 ' : '') + 'Asks even on an allowed site'] };
     if (e.tool === 'browser_plan') return { icon: PL_ICON.globe, verb: 'Coder’s browser plan', obj: (Array.isArray(e.sites) ? e.sites : []).join(', '), detail: (Array.isArray(e.steps) ? e.steps : []).map((s, k) => (k + 1) + '. ' + s) };
     if (/^(read|grep|glob|lsp)$/.test(e.tool || '')) return { icon: PL_ICON.file, verb: (PERM_TITLE[e.tool] || 'Read'), obj: e.path || '', mono: true, detail: [why].filter(Boolean) };
     const gh = plIsGitHub(e);
@@ -13698,6 +13702,19 @@
     const c = rows.find((x) => x.key === pick);
     if (c) return localRewind(c, rows[0] && rows[0].key === c.key);
   }
+  /**
+   * WHAT AN UNDO DID (2026-12-22, FC10 and FC11): how many files went back; each one that didn't, by name and why; and the files
+   * made since that were kept because one didn't (container/local-checkpoints.mjs restore). An older agent sends no reasons.
+   */
+  const restoredText = (b) => {
+    const list = (x) => (Array.isArray(x) ? x.map(String) : []), n = (k) => k + (k === 1 ? ' file' : ' files');
+    const done = list(b.restored), sk = list(b.skipped), kept = list(b.kept), why = b.why && typeof b.why === 'object' ? b.why : {};
+    if (!sk.length) return 'Restored the code: ' + n(done.length) + ' put back as ' + (done.length === 1 ? 'it was' : 'they were') + '.';
+    const names = (l, f) => l.slice(0, 10).map(f).join('; ') + (l.length > 10 ? '; and ' + (l.length - 10) + ' more' : '');
+    return (done.length ? 'Restored the code: ' + n(done.length) + ' put back as ' + (done.length === 1 ? 'it was' : 'they were') + ', but skipped ' + n(sk.length) + ': ' : 'No files were put back. Skipped ' + n(sk.length) + ': ') +
+      names(sk, (f) => f + ' (' + (why[f] || 'a link, a hard-linked file, or one too big to keep') + ')') + '.' +
+      (kept.length ? ' Because of that, the ' + n(kept.length) + ' made since then ' + (kept.length === 1 ? 'was' : 'were') + ' kept: ' + names(kept, (f) => f) + '. Delete what you don’t want.' : '');
+  };
   async function localRewind(c, first) {
     const p = S.project;
     const chatOk = Number.isInteger(c.msg);
@@ -13731,9 +13748,7 @@
       const s = await call('/projects/' + encodeURIComponent(p.id) + '/local-save', { method: 'POST', body: JSON.stringify({ replace: true, events: localEvsKept(S.events.filter((e) => e && !e.local)), messages: localMsgsKept(S.localMsgs), context: null }) }).catch(() => null);
       if (s && s.status === 200 && s.data && s.data.project && S.project && S.project.id === p.id) { S.project = s.data.project; syncEntry(); }
     }
-    const sk = Array.isArray(r.body.skipped) ? r.body.skipped : [];
-    if (code && sk.length) note('Restored the code, but skipped ' + sk.length + (sk.length === 1 ? ' file' : ' files') + ' (a link, a hard-linked file, or one too big to keep): ' + sk.slice(0, 10).join(', '));
-    else if (code) note('Restored the code: ' + (r.body.restored || []).length + ' ' + ((r.body.restored || []).length === 1 ? 'file' : 'files') + ' put back as they were.');
+    if (code) note(restoredText(r.body));
     draw(true);
   }
   async function localSend(text, opts) {

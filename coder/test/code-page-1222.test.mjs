@@ -49,7 +49,7 @@ const bridge = () => `(() => { window.__calls = [];
       if (path === '/turn') { last = q.body; stage = 0; ans = {}; ev = []; push({ type: 'user', text: q.body.text }); return { status: 200, body: { ok: true } }; }
       if (path === '/answer') { ans[q.body.pid] = { choice: q.body.choice, comment: q.body.comment }; return { status: 200, body: { ok: true } }; }
       if (path === '/checkpoints') return { status: 200, body: { ok: true, checkpoints: [{ id: 1, at: 1, text: 'Fix the types', msg: 0, users: 0, changed: 2, code: true }, { id: 2, at: 2, text: 'Now only look', msg: 2, users: 1, changed: 0, code: false }] } };
-      if (path === '/rewind') return { status: 200, body: { ok: true, restored: ['src/bad.ts'], skipped: ['link.txt'] } };
+      if (path === '/rewind') return { status: 200, body: { ok: true, restored: ['src/bad.ts'], skipped: ['link.txt', '/Users/ana/notes/plan.md'], why: { 'link.txt': 'it is a link', '/Users/ana/notes/plan.md': 'it could not be written: no permission, or another program has it open' }, kept: ['src/new.ts'] } };
       if (path === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
       if (path === '/git/changes') return { status: 200, body: { ok: true, repo: false } };
       if (path === '/state') { const since = Number((/since=([0-9]+)/.exec(q.path) || [])[1]) || 0;
@@ -163,7 +163,7 @@ test("CP2 /undo opens the rewind picker: each message with its file count; Resto
     assert.deepEqual([call.id, call.code, call.chat], [1, true, false]);
     await p.waitForTimeout(400);
     await shot(p, "code-1222-restored.png");
-    assert.match(await p.locator("body").innerText(), /skipped 1 file|1 file[^\n]*skipped|skipped/i);
+    assert.match(await p.locator("body").innerText(), /Restored the code: 1 file put back as it was, but skipped 2 files: link\.txt \(it is a link\); \/Users\/ana\/notes\/plan\.md \(it could not be written[^)]*\)\. Because of that, the 1 file made since then was kept: src\/new\.ts\./);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

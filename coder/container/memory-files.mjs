@@ -4,9 +4,25 @@
 // files of each repository between chats (coder-routes.mjs) and the machine writes them into the memory folder before a
 // job and reads them back after it (server.mjs). Shared by both, so both hold to the same names and sizes.
 // (No node:path: the Worker imports this file too.)
+// (coder-winpath.mjs has none either.)
+import { driveMsys } from "./coder-winpath.mjs";
 const normAbs = (p) => { const out = []; for (const x of p.split("/")) { if (!x || x === ".") continue; if (x === "..") out.pop(); else out.push(x); } return "/" + out.join("/"); };
 const dirOf = (p) => p.slice(0, p.lastIndexOf("/")) || "/";
 const baseOf = (p) => p.slice(p.lastIndexOf("/") + 1);
+
+/**
+ * A FULL PATH IN ONE SPELLING, for the checks below; "" for any other (2026-12-22, FC24): `/x/y`, a Windows drive path (`C:\x`,
+ * `C:/x`) as `/c/x`, a network one (`\\\\server\x`) as `//server/x`. They took only a path that starts with "/", so on
+ * Windows no path was ever a memory's: each memory asked on a card, got no `modified` time and no "Saved" line, and one was
+ * written while memory was off.
+ */
+const fullPath = (p) => (typeof p !== "string" ? "" : p.startsWith("/") ? normAbs(p) : driveMsys(p) || (/^\\\\[^\\?.]/.test(p) ? "/" + normAbs(p.replace(/\\/g, "/")) : ""));
+/** Two paths as the computer of the memory folder `memFile` compares them: any case the same on Windows. */
+const foldFor = (memFile) => (String(memFile).startsWith("/") ? (x) => x : (x) => x.toLowerCase());
+/** The memory folder of the index `memFile`, in that spelling (as the shell's checks read a path); "" when there is none. */
+export const memoryDirOf = (memFile) => { const f = fullPath(memFile); return f ? dirOf(f) : ""; };
+/** Is `p` that memory folder itself? */
+export const isMemoryDir = (p, memFile) => { const f = fullPath(p), d = memoryDirOf(memFile), as = foldFor(memFile); return !!f && !!d && as(f) === as(d); };
 
 /** At most this many topic files, each at most this many characters, and all of them together at most this many. */
 export const MEMORY_FILES_MAX = 50, MEMORY_FILE_MAX = 40_000, MEMORY_FILES_TOTAL = 500_000;
@@ -63,9 +79,10 @@ export function sameMemoryFiles(a, b) {
 }
 /** Is `p` (in full) one of Coder's memory files: the index `memFile` itself, or a topic file in its folder? */
 export function isMemoryPath(p, memFile) {
-  if (typeof p !== "string" || !p.startsWith("/") || typeof memFile !== "string" || !memFile.startsWith("/")) return false;
-  const full = normAbs(p), mem = normAbs(memFile);
-  return full === mem || (dirOf(full) === dirOf(mem) && memoryTopicName(baseOf(full)));
+  const f0 = fullPath(p), m0 = fullPath(memFile);
+  if (!f0 || !m0) return false;
+  const as = foldFor(memFile), full = as(f0), mem = as(m0);
+  return full === mem || (dirOf(full) === dirOf(mem) && memoryTopicName(baseOf(f0)));
 }
 /**
  * A WRITE OR EDIT OF THE CHAT'S OWN AUTO MEMORY, WITH NO CARD (memwrite-1216; Claude Code's permissions docs: file edits need
@@ -79,8 +96,8 @@ export function ownMemoryWrite(full, given, memFile, real = null) {
   if (!isMemoryPath(full, memFile)) return false;
   if (/(^|[\\/])\.\.([\\/]|$)/.test(String(given ?? ""))) return false;
   if (typeof real === "function") {
-    const f = normAbs(full), a = real(f), d = real(dirOf(normAbs(memFile)));
-    if (!a || !d || a !== (d === "/" ? "" : d) + "/" + baseOf(f)) return false;
+    const f = fullPath(full), a = real(f), d = real(memoryDirOf(memFile)), as = foldFor(memFile);
+    if (!a || !d || as(a) !== as((d === "/" ? "" : d) + "/" + baseOf(f))) return false;
   }
   return true;
 }
@@ -90,8 +107,8 @@ export function ownMemoryWrite(full, given, memFile, real = null) {
  * a path in it, or in any other folder's memory folder beside it (<projects>/<folder>/memory/…).
  */
 export function memoryOffWrite(full, memDirOff) {
-  if (typeof full !== "string" || !full.startsWith("/") || typeof memDirOff !== "string" || !memDirOff.startsWith("/")) return false;
-  const f = normAbs(full), m = normAbs(memDirOff), projects = dirOf(dirOf(m));
+  const as = foldFor(memDirOff), f = as(fullPath(full)), m = as(fullPath(memDirOff)), projects = dirOf(dirOf(m));
+  if (!f || !m) return false;
   if (f === m || f.startsWith(m + "/")) return true;
   if (projects === "/" || !f.startsWith(projects + "/")) return false;
   const rest = f.slice(projects.length + 1).split("/");
@@ -135,7 +152,8 @@ export function memoryNotices(memFile) {
     if (!e || typeof memFile !== "string" || !memFile) return [];
     if (e.type === "bash" && ["write", "edit", "read"].includes(e.tool)) {
       const p = pathOf(e);
-      if (isMemoryPath(p, memFile) && normAbs(p) !== normAbs(memFile)) { steps.set(e.id, { kind: e.tool === "read" ? "recalled" : "saved", path: normAbs(p) }); return []; }
+      const as = foldFor(memFile), f = as(fullPath(p));
+      if (isMemoryPath(p, memFile) && f !== as(fullPath(memFile))) { steps.set(e.id, { kind: e.tool === "read" ? "recalled" : "saved", path: f }); return []; }
     }
     if (e.type === "result" && steps.has(e.id)) {
       const s = steps.get(e.id); steps.delete(e.id);

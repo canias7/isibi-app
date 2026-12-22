@@ -2,7 +2,7 @@
 // Each `run(t, c)` drives a real local chat with t.turn(steps) and reads the answers, the chat's events and the disk. `live`: also run
 // with real Grok (paid). A check named "FCn …" is one of the findings in docs/tool-by-tool.md, section 17.
 export function scenarios(H) {
-  const { st, is, has, lacks, every, refused, outOf, idIn, alive, gone, sleep, put, read, git, slash, lspPlugin, lsLog, WIN, MAC, DRY, SERVERS, NODE, mark, makeMemory, memoryDir, offered, contexts, fs, path } = H;
+  const { st, is, has, lacks, every, refused, outOf, idIn, alive, gone, sleep, put, read, git, slash, lspPlugin, lsLog, WIN, MAC, DRY, SERVERS, NODE, mark, makeMemory, memoryDir, projectBase, offered, contexts, fs, path } = H;
   const { join } = path, { spawn } = H;
   const lsp = (operation, filePath, line, character, more = {}) => ({ operation, filePath, line, character, ...more });
   const FK = { "a.fk": "fn alpha\n  call beta\n  call beta\n@note above\nfn beta\n  call gamma\nclass Shop\n  fn open\nimpl Thing\nfn Thing\nfn zeta\n", "b.fk": "fn gamma\n  call beta\nfn dup\n", "sub/c.fk": "fn dup\n" };
@@ -403,6 +403,8 @@ export function scenarios(H) {
         t.check("a helper's edit stays (Claude Code: subagent edits not restored)", read(c.p("h.txt")) === "helper\n", "");
         t.check("recorded: a file over 10 MB", true, /FIN/.test(read(c.p("big.txt")).slice(-10)) ? "not put back; skipped: " + r.skipped.includes("big.txt") : "put back");
         t.check("FC10 a file outside the folder that Coder edited is put back (Claude Code tracks every file its tools edit)", read(out) === "out start\n", JSON.stringify(read(out)) + " skipped: " + r.skipped.includes(slash(out)));
+        t.check("every file not put back is named with why", r.skipped.length > 0 && r.skipped.every((f) => r.why && typeof r.why[f] === "string" && r.why[f].length > 5), JSON.stringify(r.why));
+        t.check("a file made since is kept when others could not be put back, and named", fs.existsSync(c.p("made.txt")) && (r.kept || []).includes("made.txt"), JSON.stringify(r.kept));
         const bad = await t.api("POST", "/rewind", { id: 999, code: true }), bad2 = await t.api("POST", "/rewind", { id: "x", code: true });
         t.check("an unknown checkpoint: refused, nothing changed", bad.status === 404 && bad2.status === 404, JSON.stringify([bad.body, bad2.body]));
         await t.newRunner();
@@ -423,6 +425,7 @@ export function scenarios(H) {
         const r = await t.rewind(pts[0].id);
         t.check("a missing snapshot: the file is left and named as skipped", read(c.p("gone.txt")) === "edited\n" && (r.skipped || []).includes("gone.txt"), JSON.stringify(r));
         t.check("FC11 when a restore failed, files made since are kept (Claude Code 2.1.331: \"Kept N files created since then\")", fs.existsSync(c.p("made.txt")), fs.existsSync(c.p("made.txt")) ? "kept" : "made.txt deleted");
+        t.check("the kept file is named, and why the other was not put back", (r.kept || []).join() === "made.txt" && /copy/.test((r.why || {})["gone.txt"] || ""), JSON.stringify([r.kept, r.why]));
       },
     },
     {
@@ -758,6 +761,12 @@ export function scenarios(H) {
         put(join(c.home, ".coder", "settings.json"), "{\"autoMemoryEnabled\": false}");
         await t.newRunner();
         await t.turn([st("write", { file_path: f("off5.md"), content: "x\n" }, "FC13 autoMemoryEnabled: false in the person's own settings file: refused (Claude Code saves its switch there)", has(/auto memory is off/))], { fresh: true });
+        t.check("…and the Memory page says so", (makeMemory({ home: c.home, isTrusted: () => true, env: {} }).list(c.proj).forced || {}).on === false, "");
+        t.check("with it off, the index isn't loaded either", !contexts().slice(-1)[0].includes("SEEN-MARK") && contexts().slice(-1)[0].includes("AUTO MEMORY IS OFF"), "");
+        put(join(c.home, ".coder", "settings.json"), "{\"env\": {\"CLAUDE_CODE_DISABLE_AUTO_MEMORY\": \"1\"}}");
+        await t.newRunner();
+        await t.turn([st("write", { file_path: f("off6.md"), content: "x\n" }, "the variable in the `env` of the person's own settings file: refused", has(/auto memory is off/))], { fresh: true });
+        t.check("none of them was written", ["off2.md", "off3.md", "off4.md", "off5.md", "off6.md"].every((n) => !fs.existsSync(f(n))), fs.readdirSync(d).join(","));
       },
     },
     {
@@ -767,6 +776,14 @@ export function scenarios(H) {
         const w = memoryDir(c.home, join(c.top, "wt")), s = memoryDir(c.home, c.p("pkg"));
         t.check("a worktree shares its repository's memory", w === memDir(c), w);
         t.check("FC14 a sub folder of the repository shares it too (Claude Code: \"all worktrees and subdirectories within the same repo\")", s === memDir(c), s + " vs " + memDir(c));
+        // (A sub folder's memories from before, under its own name: brought over at the first look, none lost.)
+        const old = join(projectBase(c.home, fs.realpathSync(c.p("pkg"))).base, "memory");
+        put(join(memDir(c), "MEMORY.md"), "- [Root](root.md) — root\n"); put(join(memDir(c), "same.md"), "the project's\n");
+        put(join(old, "MEMORY.md"), "- [Pkg](pkg.md) — of pkg\n- [Same](same.md) — pkg's own\n"); put(join(old, "pkg.md"), "pkg memory\n"); put(join(old, "same.md"), "pkg's own text\n");
+        const page = makeMemory({ home: c.home, isTrusted: () => true, env: {} }), up = page.list(c.p("pkg"));
+        t.check("a sub folder's memories saved under its own name before are all in the repository's now, a taken name kept beside", up.files["pkg.md"] === "pkg memory\n" && up.files["same.md"] === "the project's\n" && up.files["same-2.md"] === "pkg's own text\n", Object.keys(up.files).join(","));
+        t.check("their lines are in the index, beside the project's", /\(root\.md\)/.test(up.files["MEMORY.md"]) && /\(pkg\.md\)/.test(up.files["MEMORY.md"]) && /\(same-2\.md\)/.test(up.files["MEMORY.md"]), up.files["MEMORY.md"]);
+        t.check("brought over once: looked at again, nothing is doubled", JSON.stringify(page.list(c.p("pkg")).files) === JSON.stringify(up.files) && read(join(old, "pkg.md")) === "pkg memory\n", "");
         put(c.p(".coder", "settings.json"), JSON.stringify({ autoMemoryDirectory: slash(join(c.home, "my-mem")) }));
         put(join(c.home, "my-mem", "MEMORY.md"), "- [C](c.md) — CUSTOM-DIR\n");
         await t.newRunner();
@@ -802,8 +819,8 @@ export function scenarios(H) {
         for (let i = 0; i < 110; i++) put(join(d, "n" + String(i).padStart(3, "0") + ".md"), "n\n");
         const l = m.list(c.proj), keys = Object.keys(l.files);
         t.check("the page lists the index first, then the memories; other files left out", l.ok && keys[0] === "MEMORY.md" && keys.includes("a.md") && !keys.includes("note.txt"), keys.slice(0, 3).join(","));
-        t.check("FC16 every memory is listed (Claude Code's docs give no number)", keys.length >= 113, keys.length + " of 113 shown");
-        t.check("FC16 a memory over 200,000 characters is shown or said to be too long", keys.includes("big.md") || !!l.skipped, "left out with no word");
+        t.check("FC16 every memory is listed (Claude Code's docs give no number)", keys.length + (l.skipped || []).length >= 113, keys.length + " of 113 shown, " + (l.skipped || []).length + " named as not shown");
+        t.check("FC16 a memory over 200,000 characters is shown or said to be too long", keys.includes("big.md") || (l.skipped || []).some((x) => x.name === "big.md" && /too long/.test(x.why)), JSON.stringify(l.skipped || "left out with no word").slice(0, 200));
         t.check("an untrusted folder: refused", m.list(c.top).ok === false, JSON.stringify(m.list(c.top)));
         const w = (o) => m.write({ where: "auto", folder: c.proj, ...o });
         t.check("a change saved", w({ name: "a.md", text: "gamma\n", base: "alpha\r\nbeta\r\n" }).ok && read(join(d, "a.md")) === "gamma\n", "");
