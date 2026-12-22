@@ -142,6 +142,7 @@ export function apiErrorText(e, clean = (x) => x) {
   const status = e && Number.isInteger(e.status) ? e.status : (/^AI call failed: (\d{3})/.exec(msg) || [])[1] ? Number(/^AI call failed: (\d{3})/.exec(msg)[1]) : 0;
   const text = msg.replace(/^AI call failed: \d{3} ?/, "").slice(0, 200);
   if (e && (e.name === "TimeoutError")) return "Request timed out";
+  if (e && (e.noResponse || e.streamIdle)) return msg;
   if (status === 529 || (status >= 500 && /overloaded/i.test(text))) return "API Error: Repeated 529 Overloaded errors. The API is at capacity \u2014 this is usually temporary. Try again in a moment.";
   if (status >= 500) return "API Error: " + status + (text ? " " + text : "") + ". This is a server-side issue, usually temporary \u2014 try again in a moment.";
   if (status === 429) return "API Error: Request rejected (429) \u00b7 this may be a temporary capacity issue.";
@@ -172,6 +173,24 @@ export function streamIdleMsOf(env) {
   return Math.min(Math.max(Math.round(n), STREAM_IDLE_MIN_MS), STREAM_IDLE_MAX_MS);
 }
 
+// A CHAT'S OWN REQUEST THAT GOES QUIET (2026-12-22). Until now it waited up to ten minutes for an answer that never came, then
+// tried again, up to ten times, with nothing said in the chat: the one thing found that fits a live turn that never ended.
+// Claude Code's timers (network-config, "Streaming idle watchdogs"; errors, "No response from API"):
+//   - the first-byte deadline: no response headers within 180 seconds, and one more for every 32 KB sent, ends the first try;
+//     the second waits a second less than the request's own limit; then the turn ends, saying how long each waited
+//     (CODER_STREAM_FIRST_BYTE_TIMEOUT_MS, 10 seconds to 30 minutes).
+//   - the idle watchdog: 300 seconds with nothing arriving ends the answer (CODER_STREAM_IDLE_TIMEOUT_MS). Tried again once, as a
+//     connection that failed: an answer that only thinks for that long would else be paid for eleven times.
+export const FIRST_BYTE_MS = 180_000, CHAT_IDLE_MS = 300_000;
+export function firstByteMsOf(env, bytes = 0) {
+  const n = Number(env && env.CODER_STREAM_FIRST_BYTE_TIMEOUT_MS);
+  const base = Number.isFinite(n) && n >= 1 ? Math.min(Math.max(Math.round(n), 10_000), STREAM_IDLE_MAX_MS) : FIRST_BYTE_MS;
+  return Math.min(base + Math.floor(bytes / 32_768) * 1000, CODER_CALL_MS - 1000);
+}
+const chatIdleMsOf = (env) => (env && Number(env.CODER_STREAM_IDLE_TIMEOUT_MS) > 0 ? streamIdleMsOf(env) : CHAT_IDLE_MS);
+const waited = (ms) => (ms >= 60_000 ? Math.round(ms / 60_000) + "m" : Math.round(ms / 1000) + "s");
+export const noResponseText = (first, second) => "API Error: No response from API (waited " + waited(first) + (second ? ", then " + waited(second) + " on the retry" : "") + "). Your message is still in the chat: send \"try again\". If it repeats, check your connection.";
+
 export async function readStream(r, onDelta, idleMs = 0) {
   const tell = (x) => { try { onDelta(x); } catch { /* the answer goes on */ } };
   tell("");
@@ -196,7 +215,9 @@ export async function readStream(r, onDelta, idleMs = 0) {
   const next = () => {
     if (!(idleMs > 0)) return reader.read();
     let t = null;
-    const idle = new Promise((_, no) => { t = setTimeout(() => { try { reader.cancel(); } catch { /* given up */ } no(Object.assign(new Error(STREAM_IDLE_ERROR), { streamIdle: true })); }, idleMs); });
+    const idle = new Promise((_, no) => { t = setTimeout(() => { no(Object.assign(new Error(STREAM_IDLE_ERROR), { streamIdle: true })); Promise.resolve(reader.cancel()).catch(() => {}); }, idleMs); });
+    // (Refused first, then cancelled: the other way round the cancel ended the read as an answer cut off, and the workflow
+    // agents' watchdog, which had this too, was taken for a dropped connection and retried ten times. 2026-12-22.)
     return Promise.race([reader.read(), idle]).finally(() => clearTimeout(t));
   };
   for (;;) {
@@ -223,7 +244,7 @@ export async function readStream(r, onDelta, idleMs = 0) {
  * new request follows.
  * `via` `{ url, headers }`: through Coder's Worker with the job's pass (no key here).
  */
-export function coderSend(env, { fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), via = null, rand = Math.random } = {}) {
+export function coderSend(env, { firstByteMs = null, chatIdleMs = null, fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)), via = null, rand = Math.random } = {}) {
   const key = env && typeof env.XAI_API_KEY === "string" ? env.XAI_API_KEY : "";
   const maxRetries = maxRetriesOf(env);
   return async (req) => {
@@ -241,7 +262,8 @@ export function coderSend(env, { fetchFn = fetch, wait = (ms) => new Promise((r)
     // tool call a turn, parallel_tool_calls, and its sources asked for, include. 2026-11-14.)
     const make = () => JSON.stringify({ model: req.model || coderModel(env), instructions, input, ...(() => { const t = toResponsesTools(req.tools, { webSearch: req.webSearch || false }); return t.length ? { tools: t, tool_choice: req.tool_choice || "auto" } : {}; })(), ...(Number.isInteger(req.maxTurns) && req.maxTurns > 0 ? { max_turns: req.maxTurns } : {}), ...(req.parallelToolCalls === false ? { parallel_tool_calls: false } : {}), ...(Array.isArray(req.include) && req.include.length ? { include: req.include.filter((x) => typeof x === "string") } : {}), store: false, ...(withEffort ? { reasoning: { effort: req.effort } } : {}), ...(streamed ? { stream: true } : {}) });
     let body = make();
-    let attempt = 0, effortAsked = false;
+    let attempt = 0, effortAsked = false, unanswered = 0, silent = 0, firstWait = 0;
+    const quietMs = idleMs || (streamed ? chatIdleMs || chatIdleMsOf(env) : 0);
     // (Stopped by the job, `req.signal`: the owner's Stop while Grok answers, round 6. No retry after it, and no request.)
     const stopIfAborted = () => { if (req.signal && req.signal.aborted) throw Object.assign(new Error("the request was stopped"), { name: "AbortError" }); };
     const again = async (ms, error) => {
@@ -253,16 +275,26 @@ export function coderSend(env, { fetchFn = fetch, wait = (ms) => new Promise((r)
     for (;;) {
       stopIfAborted();
       let r;
+      // (The first-byte deadline, on a streamed request: see FIRST_BYTE_MS.)
+      const deadline = !streamed ? 0 : unanswered ? CODER_CALL_MS - 1000 : firstByteMs || firstByteMsOf(env, body.length);
+      const early = deadline ? new AbortController() : null;
+      const alarm = early ? setTimeout(() => early.abort(), deadline) : null;
       try {
         r = await fetchFn(via ? via.url : CODER_ENDPOINT, {
           method: "POST", body,
           headers: via ? { ...via.headers, "content-type": "application/json" } : { authorization: "Bearer " + key, "content-type": "application/json" },
-          signal: req.signal ? AbortSignal.any([AbortSignal.timeout(CODER_CALL_MS), req.signal]) : AbortSignal.timeout(CODER_CALL_MS),
+          signal: AbortSignal.any([AbortSignal.timeout(CODER_CALL_MS), ...(req.signal ? [req.signal] : []), ...(early ? [early.signal] : [])]),
         });
+        clearTimeout(alarm);
       } catch (e) {
+        clearTimeout(alarm);
         // A connection that failed, or a call that ran past its own time limit before any answer came, is tried again (Claude
         // Code retries its request timeouts); the owner's Stop is not.
         stopIfAborted();
+        if (early && early.signal.aborted) {
+          if (!unanswered++) { firstWait = deadline; if (attempt < maxRetries) { await again(retryWaitMs(attempt + 1, null, rand), "No response from API"); continue; } }
+          throw Object.assign(new Error(noResponseText(firstWait, unanswered > 1 ? deadline : 0)), { noResponse: true });
+        }
         const timedOut = e && (e.name === "TimeoutError" || e.name === "AbortError");
         if (attempt < maxRetries) { await again(retryWaitMs(attempt + 1, null, rand), timedOut ? "Request timed out" : "Connection error: " + String((e && e.message) || e).slice(0, 200)); continue; }
         throw e;
@@ -290,10 +322,11 @@ export function coderSend(env, { fetchFn = fetch, wait = (ms) => new Promise((r)
       // connection dropped after Grok had begun to answer. Tried again like a connection that failed (Claude Code retries its
       // connection errors); the owner's Stop or the call's own time limit still end it.
       let j;
-      try { j = streamed && /event-stream/i.test(String((r.headers && typeof r.headers.get === "function" && r.headers.get("content-type")) || "")) ? await readStream(r, onDelta, idleMs) : await r.json(); }
+      try { j = streamed && /event-stream/i.test(String((r.headers && typeof r.headers.get === "function" && r.headers.get("content-type")) || "")) ? await readStream(r, onDelta, quietMs) : await r.json(); }
       catch (e) {
         stopIfAborted();
         // (The stream went silent: not tried again here; the workflow restarts the agent's attempt.)
+        if (e && e.streamIdle && !idleMs && !silent++ && attempt < maxRetries) { await again(retryWaitMs(attempt + 1, null, rand), "The answer stopped arriving"); continue; }
         if (e && e.streamIdle) throw e;
         const stopped = e && (e.name === "TimeoutError" || e.name === "AbortError");
         if (stopped && attempt < maxRetries) { await again(retryWaitMs(attempt + 1, null, rand), "Request timed out"); continue; }

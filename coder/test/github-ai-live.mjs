@@ -14,6 +14,7 @@
 // GITHUBAI_ONLY: scenario ids, comma-separated. GITHUBAI_MAX_USD (default 1.2): a HARD stop, also in the middle of a scenario:
 // no model call is sent once the spend plus the dearest call so far would pass it. GITHUBAI_OUT: where the log and results go.
 // Each check is read from what the tool returned (as the model saw it), the cards, the stand-in GitHub and the disk.
+import { passOn } from "./live-answer.mjs";
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync, chmodSync, symlinkSync, readdirSync } from "node:fs";
 import { spawnSync, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -70,18 +71,18 @@ async function toXai(url, opts) {
   const text0 = String(opts.body);
   const made = modelCallBody(new TextEncoder().encode(text0), { models, cacheKey });
   if (made.error) return new Response(JSON.stringify({ error: { message: made.error } }), { status: made.status, headers: { "content-type": "application/json" } });
-  const r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } });
-  const text = await r.text();
-  usage.calls++;
-  if (CHECKER.test(text0)) usage.checker++;
-  const u = usageOf(text);
-  if (u) {
-    usage.input += Number(u.input_tokens) || 0; usage.output += Number(u.output_tokens) || 0;
-    usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
-    const t = Number(u.cost_in_usd_ticks) || 0; usage.ticks += t; dearest = Math.max(dearest, t / 1e10);
-  }
-  if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
-  return new Response(text, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+  return passOn(fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }), (text, how) => {
+    usage.calls++;
+    if (CHECKER.test(text0)) usage.checker++;
+    const u = usageOf(text);
+    if (u) {
+      usage.input += Number(u.input_tokens) || 0; usage.output += Number(u.output_tokens) || 0;
+      usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
+      const t = Number(u.cost_in_usd_ticks) || 0; usage.ticks += t; dearest = Math.max(dearest, t / 1e10);
+    }
+    if (!how.ok) log("  MODEL " + how.status + ": " + text.slice(0, 300));
+    if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder (its cost is not in the total)" : ""));
+  });
 }
 const realSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, fetchFn: toXai });
 // What the chat sent the model: its tools, its instructions, each call and what came back.
@@ -356,7 +357,7 @@ async function turn(w, t) {
   T.queue = t.dry ? t.dry.slice() : [...(load ? [["tool_search", { query: "select:enter_worktree,exit_worktree" }]] : []), ...calls.map(([n, a]) => [n, a])];
   const t0 = Date.now();
   const lines = calls.map(([n, a], k) => "(" + (k + 1) + ") " + n + " " + JSON.stringify(a));
-  const text = t.prompt || "Tool test on a practice repository; I approve these calls. " + (load ? "Load enter_worktree and exit_worktree with tool_search first. " : "") + "Make exactly these tool calls, one at a time, in this order, with exactly these arguments, odd ones too (no others, nothing added; no other tool; don't retry or fix one that fails or is refused, go on with the next):\n" + lines.join("\n") + "\nThen answer with one short line.";
+  const text = (typeof t.prompt === "function" ? await t.prompt(w) : t.prompt) || "Tool test on a practice repository; I approve these calls. " + (load ? "Load enter_worktree and exit_worktree with tool_search first. " : "") + "Make exactly these tool calls, one at a time, in this order, with exactly these arguments, odd ones too (no others, nothing added; no other tool; don't retry or fix one that fails or is refused, go on with the next):\n" + lines.join("\n") + "\nThen answer with one short line.";
   const r = await w.runner.call("POST", "/turn", { project: w.chat, text, messages: w.said || [], ...(w.cwd ? { cwd: w.cwd } : {}), kind: w.kind === "github" ? "github" : "folder", mode: t.mode || "auto", allowBypass: true, effort: "low", rules: { allow: t.allow || [], deny: t.deny || [], ask: t.ask || [], toolsPage: { ...startingChoices(), ...(t.toolsPage || {}) } } });
   if (r.status !== 200) throw new Error("turn refused: " + JSON.stringify(r.body).slice(0, 300));
   let st = null; const answered = new Set(); let nCard = 0;
@@ -375,14 +376,15 @@ async function turn(w, t) {
   if (!(st && st.result)) await w.runner.call("POST", "/stop", { project: w.chat }).catch(() => null);
   const ev = (st && st.events) || [];
   // (The next message carries on from here, as the page's does: the conversation, and the folder the commands were left in.)
-  w.said = [...(w.said || []), { role: "user", content: text.slice(0, 200) }, { role: "assistant", content: String((st && st.result && st.result.text) || "Done.").slice(0, 200) || "Done." }];
+  const said = String((st && st.result && st.result.text) || (ev.filter((e) => e.type === "done").pop() || {}).text || "");
+  w.said = [...(w.said || []), { role: "user", content: text.slice(0, 200) }, { role: "assistant", content: said.slice(0, 200) || "Done." }];
   w.cwd = (st && st.result && st.result.cwd) || "";
   // (A call the turn ended on (a No, a stop) has only what the page was shown.)
   attach(ev);
   for (const x of T.order) if (x.output == null && x.res) x.output = String(x.res.output || "");
   for (const x of T.order) if (x.output == null) x.output = "(the turn ended)";
   await settle(w, true);
-  return { st, ev, T, calls, xs: matched(calls, T.order), ms: Date.now() - t0, answer: String((st && st.result && st.result.text) || "") };
+  return { st, ev, T, calls, xs: matched(calls, T.order), ms: Date.now() - t0, answer: said };
 }
 
 // ── Expectations: (x: the call { args, output, cards, step, res }, w) → [pass, detail] ──

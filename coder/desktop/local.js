@@ -281,6 +281,9 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     const open = () => runners.get(String(chat || "")) === r && r.child.connected !== false;
     if (!open()) return ended();
     if (token) { try { r.child.send({ type: "token", model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } }); } catch { return ended(); } }
+    // (THE FOLDERS TRUSTED ON THIS COMPUTER, 2026-12-22, from the app's own list, never the page's: a folder the project's
+    // .coder/settings.local.json lists gives its skills only when it is one of them. coder/container/coder-listed-dirs.mjs.)
+    if (/^\/(turn$|state\?.*\bskills=1)/.test(String(p)) && typeof folders.recent === "function") { try { r.child.send({ type: "trustedDirs", dirs: folders.recent().filter((x) => x.trusted).map((x) => x.path) }); } catch { return ended(); } }
     const id = ++r.n;
     return new Promise((ok) => {
       const t = setTimeout(() => { r.waiting.delete(id); ok({ status: 504, body: { error: "no answer" } }); }, CALL_MS);

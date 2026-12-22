@@ -11601,7 +11601,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
           // (A file on a page asks in Manual, Accept edits and Plan's place: not when the person's own rule or Always allow lets it, or a hook's allow. BR34.)
           uploadFree: (n) => pickedFor(picked.allow, n) || !!wholeRule(ownRules, "allow", ccTool(n)) || !!plainToolRule(ownRules, "allow", ccTool(n)) || (n === c.name && !!c.hook && c.hook.decision === "allow"), id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, answerOutcome, review: browserReview,
           readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }),
-          auto: modeNow() === "auto", siteRule: (host) => browserSiteDecision(host, ownRules), browserDefault: browserDefault === true, addRule,
+          auto: modeNow() === "auto", siteRule: (host) => browserSiteDecision(host, ownRules), addRule,
           // (The Permissions page's Browser row on Always allow: no site card, 2026-12-17; financial sites, blocked kinds and
           // the owner's Browser(domain:…) deny and ask rules still apply.)
           allowAll: pickedFor(picked.allow, "navigate"), bypass: modeNow() === "bypassPermissions",

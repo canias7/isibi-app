@@ -86,6 +86,7 @@ import { withOwnerSkills } from "./coder-plugins.mjs";
 // (Skills over MCP: the chat's connectors' skills, after its own. 2026-11-29.)
 import { withMcpSkills } from "./coder-mcpskills.mjs";
 import { withPageSkills } from "./coder-page-skills.mjs";
+import { listedSkillDirs } from "./coder-listed-dirs.mjs";
 import { withUserSkillSettings, skillOverridesFrom, budgetFractionFrom, descCharsFrom, DESC_CHARS_DEFAULT, charBudgetOf, applySkillSettings, usageStore } from "./coder-skill-settings.mjs";
 import { withRunSkills } from "./coder-run-skills.mjs";
 import { withMoreSkills } from "./coder-more-skills.mjs";
@@ -7671,9 +7672,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const repoAdded = await extraDirsOf(repoSet.dirs.map((x) => (x.startsWith("/") || x.startsWith("~") ? x : resolve(dir, x))), home || DEV_HOME, { seen: t.seen });
     addDirs.push(...[...new Set([...ownAdded, ...repoAdded])].filter((d) => !workRoots.includes(d)));
     repoOnlyDirs.push(...repoAdded.filter((d) => !ownAdded.includes(d)));
-    // (The folders the person added to this chat, /add-dir or a saved environment's: their skills load too. PS8, 2026-12-22. Not
-    // the ones a settings file lists under permissions.additionalDirectories: "grant file access, not configuration".)
+    // (The folders the person added to this chat, /add-dir or a saved environment's: their skills load too. PS8, 2026-12-22.
+    // One a settings file lists under permissions.additionalDirectories gives file access only, but for a trusted folder in
+    // the person's own .coder/settings.local.json: listedSkillDirs, coder-listed-dirs.mjs.)
     const skillAdded = LOCAL && Array.isArray(body.skillDirs) && body.skillDirs.length ? [...await extraDirsOf(chatKindNow ? splitDirs(chatKindNow, body.skillDirs).ok : body.skillDirs, home || DEV_HOME, { seen: t.seen })].filter((d) => d !== dir && ownAdded.includes(d)) : [];
+    if (LOCAL) skillAdded.push(...(await listedSkillDirs({ root: cfgDir, files: repoSettingsFiles(cfgDir), projectTrusted: !!(body.rules && body.rules.trust === true), trusted: localInfo && localInfo.trustedDirs, roots: [dir, ...ownAdded], realDirs: (l) => extraDirsOf(l, home || DEV_HOME, { seen: t.seen }), env: LOCAL_ENV || process.env })).dirs);
     workRoots.push(...addDirs);
     // (The worktrees WorktreeCreate hooks made for this chat, kept in its home's record (coder-hookevents.mjs HOOK_WT_FILE):
     // working folders too, so the chat's shell may stay in one across messages until exit_worktree, as in a git-made one.

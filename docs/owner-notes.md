@@ -26,6 +26,20 @@ A second look at helpers, web, asking you, the task list, other chats and file s
 - Checked by trying 15 tools in Manual, Auto and Plan, under every Permissions choice and written rule, from the chat and from a helper: 720
   cases, with a scripted model, free.
 
+## 2026-12-22: a review of this week's fixes: seven more faults found and fixed
+
+- **Passwords in the built-in browser:** a script that failed with the page's own text in its error could give Coder a password or card
+  number typed there. Errors are now blanked the same way as answers.
+- **Pages on "Ask":** two things still went through without asking: copying files into a page, and a new version of a slides or design
+  page. Both ask now. A change to a slides or design page that anyone can open asks too (in Auto, the safety checker looks at each one).
+- **Files a website offers:** some were dropped without a word. Coder now always asks about them. On Windows, a file that was saved could
+  be told as failed; not any more.
+- **Web search in chosen sites:** a site written like `https://*.example.com` or `bücher.de` lost all its links.
+- **Skills:** a skill whose description runs over several lines lost all its settings, even "don't use this by yourself", and the
+  marketplace did not show what it asks for. It is read properly now.
+- The browser's password and saved-file fixes are in the app itself, so they need an app update; the rest comes with the next deploy.
+- Free scripted tests only; not yet tried by hand on gofarther.dev.
+
 ## 2026-12-22: Windows safety checks that didn't see Windows paths
 
 A search for one mistake: checks that only knew paths written the Mac way. On Windows they let these through; all are fixed, and work as on a Mac.

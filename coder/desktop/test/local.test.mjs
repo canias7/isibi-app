@@ -71,6 +71,22 @@ test("LD3 spawn and kill: the runner starts in the folder over IPC (no port), an
   } finally { try { local.stop({ chat: "loc-aaa3" }); } catch {} }   // a failed check must not leave the runner holding the test run open
 });
 
+test("LD3b before a message and the Skills page the runner is told which folders are trusted here, from the app's own list, whatever the page says (2026-12-22)", async () => {
+  const { home, folder, folders, local } = setup(), other = join(home, "other"), seen = join(home, "seen");
+  mkdirSync(other); mkdirSync(seen);
+  for (const f of [folder, other, seen]) folders.add(f);
+  folders.trust(folder); folders.trust(other);
+  await local.signin({ token: "t", proof: "p" });
+  await local.start({ chat: "loc-aaa4", folder });
+  try {
+    const ask = async (method, path) => (await local.call({ chat: "loc-aaa4", method, path, ...(method === "POST" ? { body: { trustedDirs: [seen] } } : {}) })).body.trusted;
+    assert.equal(await ask("GET", "/state?since=0"), null, "an ordinary look says nothing");
+    assert.deepEqual((await ask("GET", "/state?skills=1")).sort(), [folder, other].sort(), "the one only chosen is not in it");
+    folders.trust(seen);
+    assert.ok((await ask("POST", "/turn")).includes(seen), "a folder trusted since counts from the next message");
+  } finally { try { local.stop({ chat: "loc-aaa4" }); } catch {} }
+});
+
 test("LD4 killTree: the process group on Mac and Linux, taskkill /T on Windows", () => {
   const calls = [];
   killTree({ pid: 4242 }, "win32", (cmd, args) => calls.push([cmd, ...args]));

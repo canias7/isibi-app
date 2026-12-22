@@ -105,11 +105,9 @@ test("R2-3 sites: blocked categories refused with a note (an allow rule naming t
   const later = fakeHub();
   x = await run(later, "navigate", { url: "https://docs.example/c" }, { ctx: { siteRule: (h) => browserSiteDecision(h, { allow: ["Browser(domain:docs.example)"] }) } });
   assert.equal(x.cards.length, 0);
-  // "Use the browser by default": Auto mode asks for a new site too (Claude Code's chrome docs).
-  x = await run(fakeHub(), "navigate", { url: "https://new.example/" }, { ctx: { auto: true, browserDefault: true }, answers: [{ choice: "yes" }] });
-  assert.equal(x.cards.length, 1);
+  // Auto goes to a new site without asking, "Use the browser by default" on or off (Claude Code's changelog, 2026-12-22).
   x = await run(fakeHub(), "navigate", { url: "https://new.example/" }, { ctx: { auto: true } });
-  assert.equal(x.cards.length, 0, "without it, Auto goes as before");
+  assert.equal(x.cards.length, 0);
 });
 
 test("R2-4 high-risk steps on an allowed site: refused or asked (Allow once, Deny), even in Auto", async () => {
@@ -179,7 +177,7 @@ test("R2-6 Use the browser by default: a setting kept per owner, sent to the mac
   assert.equal(isDeferred("navigate", new Set(["navigate"])), false, "upfront when on");
   const agent = read("container/coder-agent.mjs");
   assert.match(agent, /if \(browserDefault === true && !github && !subagent\) for \(const n of CHROME_TOOL_NAMES\) tsUpfront\.add\(n\);/);
-  assert.match(agent, /browserDefault: browserDefault === true, addRule,/);
+  assert.doesNotMatch(read("container/coder-chrome.mjs"), /ctx\.browserDefault/, "it changes no card");
   assert.match(read("container/server.mjs"), /browserDefault: !gloopy && PREFS\.browserDefault === true/);
   assert.match(read("container/server.mjs"), /\["accept", "decline", "forever"\]\.includes\(choice\)/);
   const js = read("public/coder.js");
