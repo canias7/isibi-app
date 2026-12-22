@@ -3062,6 +3062,33 @@ export function commandFiles(read, { cwd = "/", home = "" } = {}) {
   for (const x of read.writes || []) if (x.path && !x.expand) out.push({ tool: "Edit", path: x.path, name: x.via === "tee" ? "tee" : "", how: x.via === "tee" ? "tee" : "out", glob: !!x.glob, ...(x.glob ? { pat: x.path } : {}) });
   return out;
 }
+/**
+ * THE FILES A COMMAND READS, SEARCHES OR LISTS, as full paths (2026-12-22): what its reading programs name (READ_PATHS: cat,
+ * grep, ls, find, head …), what cp and mv take, and input redirections, after any `cd` in the command. For the Permissions
+ * page's rows on where Coder may read (outside the chat's folders; the password and key folders), which named a file only by
+ * the read tools, or by its text. `[{ path, name, glob, dir }]`; one worked out only when it runs is left out.
+ */
+const NOT_READING = new Set(["cd", "pushd", "popd", "chdir", "mkdir", "touch", "rm", "rmdir", "mv", "cp", "tee", "ln", "chmod", "chown"]);
+export function commandReadPaths(command, { cwd = "/", home = "" } = {}) {
+  const read = readCommand(command, { cwd, home, vars: true });
+  if (!read.ok) return [];
+  const out = [];
+  for (const c of read.cmds || []) {
+    const w = unwrapped(c.words) || [], name = w[0] ? basename(w[0].text) : "";
+    if (!NOT_READING.has(name)) for (const a of pathArgs(c, { cwd, home })) { if (a.full) out.push({ path: a.full, name, glob: !!a.glob, ...(a.glob ? { pat: a.pat || a.p } : {}) }); }
+    else if (name === "cp" || name === "mv") { const fc = c.dir === false ? null : fileCommandTargets(c, c.dir === undefined ? cwd : c.dir); for (const p of (fc && fc.sources) || []) if (p) out.push({ path: p.replace(/\/\*$/, ""), name, glob: /\/\*$/.test(p) }); }
+  }
+  for (const x of read.reads || []) if (x.path && !x.expand) out.push({ path: x.path, name: "", glob: !!x.glob });
+  return out.filter((x) => !NOT_FILES.has(x.path) && !/^\/dev\/(zero|u?random|fd(\/|$)|stdin)/.test(x.path));
+}
+/** A PowerShell command's (psRuleFiles; `full(word)`: a word's full path). A program that is not PowerShell's own, `git`, `findstr`: as Bash's. */
+export function psReadPaths(parsed, command, { full, cwd = "/", home = "" } = {}) {
+  if (!parsed) return [];
+  const got = psRuleFiles({ ...parsed, text: command }), out = [];
+  for (const f of got.files) { const p = f.tool === "Read" ? full(f.word) : ""; if (p) out.push({ path: p, name: "", glob: /[*?[]/.test(f.word) }); }
+  for (const c of got.native) out.push(...commandReadPaths(String(c.text || "").replace(/^\s*[&.]\s+/, "").replace(/\\/g, "/"), { cwd: posixFull(cwd) || cwd, home: posixFull(home) || home }));
+  return out;
+}
 /** The paths to try a rule on for one file: itself, and for a wildcard the folder before it, and anything in that folder. */
 function fileProbes(f) {
   if (!f.glob) return [{ p: f.path, dir: false }];

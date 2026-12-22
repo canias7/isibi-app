@@ -389,4 +389,4 @@ function folderGrants(p, { paths = path } = {}) {
   return out;
 }
 
-module.exports = { makeFolders, repoName, branchName, OFFLINE, MAX, folderProblem, folderGrants, githubAuthEnv, CONNECT_GITHUB, GIT_MISSING, cloneError, runGit };
+module.exports = { holdsHome, makeFolders, repoName, branchName, OFFLINE, MAX, folderProblem, folderGrants, githubAuthEnv, CONNECT_GITHUB, GIT_MISSING, cloneError, runGit };

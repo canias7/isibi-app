@@ -12076,6 +12076,7 @@
     const b = esc0 ? pick('no') : e.ctrlKey || e.metaKey ? pick('always') : pick('yes');
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
+    if (e.repeat) return; // (a key still held from before the card: "One answer a card" in bind)
     b.click();
   }
   /**
@@ -18820,7 +18821,9 @@
     on('[data-mdd="cdPlanSw"]', 'click', (e) => { e.stopPropagation(); S.mddOpen = ''; const m = e.currentTarget.dataset.sw; if (m === chatMode()) return draw(); setChatMode(m); });
     on('#cdSbxChip', 'click', () => sandboxCmd(''));
     on('[data-rules-open]', 'click', () => showRules());
-    on('[data-perm-choice]', 'click', (e) => permPick(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice));
+    // (ONE ANSWER A CARD, 2026-12-22: the second click of a double-click, or a key still held down, had answered the card that
+    // came next in the same place before it could be read.)
+    on('[data-perm-choice]', 'click', (e) => { if (e.detail < 2) permPick(e.currentTarget.dataset.permPid, e.currentTarget.dataset.permChoice); });
     on('[data-sched-mode]', 'click', (e) => { e.stopPropagation(); const pid = e.currentTarget.dataset.schedModePid; if (S.permSent && S.permSent[pid]) return; S.schedModePick = { ...(S.schedModePick || {}), [pid]: e.currentTarget.dataset.schedMode }; draw(); });
     // (The hint on an Interrupted row: the answer goes in the normal message box.)
     on('[data-intr-focus]', 'click', () => { const box = S.root && S.root.querySelector('#cdIn'); if (box) box.focus(); });
@@ -18859,6 +18862,7 @@
       if (e.target.matches && e.target.matches('input, textarea')) return;
       // (A card left focused when a page opened over the chat, by Ctrl+, or a click: its keys wait until the chat is back.)
       if (pageOverChat()) return;
+      if (e.repeat && (e.key === 'Enter' || e.key === 'Escape' || /^[1-9]$/.test(e.key)) && !(e.target.matches && e.target.matches('textarea, input'))) { e.preventDefault(); e.stopPropagation(); return; }
       const opts = e.currentTarget.querySelectorAll('[data-perm-choice]');
       const k = Number(e.key);
       if (k >= 1 && k <= opts.length && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); opts[k - 1].click(); return; }

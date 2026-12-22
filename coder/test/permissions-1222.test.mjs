@@ -5,6 +5,9 @@
 //  PM1222d  an important folder's removal written in those ways is still caught
 //  PM1222e  PowerShell held to the typed Read and Edit rules on files
 //  PM1222f  the Windows names of one file (a dot at the end, a stream, a short 8.3 name), other letters and accents
+//  PM1222h  every rule counts, however long the lists: the page's own rows are not pushed off the end
+//  PM1222i  a list that is full says so, and never drops a "Never" rule; a folder's file with too many rules opens nothing
+//  PM1222j  "Reading files outside this chat's folders" and the password folders decide for commands too
 //  PM1222g  what must not change: plain commands ask, run and are allowed as before
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -120,4 +123,78 @@ test("PM1222g ordinary commands are as before", () => {
   assert.equal(manual("Rscript a.R", ["Bash(Rscript *)"]).verdict, "allow");
   // (An allow rule on the inner command approves nothing more: eval still asks.)
   assert.equal(manual("eval 'npm test'", ["Bash(npm test *)"]).verdict, "ask");
+});
+
+const A = await import("../container/coder-agent.mjs");
+const S = await import("../container/server.mjs");
+const R = await import("../src/coder-routes.mjs");
+const say = (content) => ({ message: { role: "assistant", content }, usage: { in: 1, out: 1 } });
+/** One command through the agent itself, in a chat with these rules: "ran", "card" or what it was told. */
+async function through(command, rules, mode = "auto") {
+  const ran = [], cards = []; let told = "", n = 0;
+  await A.runCoder({
+    send: async (req) => { if (/safety checker of Coder's auto mode/.test(JSON.stringify(req.messages))) return say('{"decision":"allow"}'); for (const m of req.messages) if (m.role === "tool" && m.tool_call_id === "k1") told = String(m.content); return n++ ? say("done") : { message: { role: "assistant", content: "", tool_calls: [{ id: "k1", type: "function", function: { name: "bash", arguments: JSON.stringify({ command, description: "t" }) } }] }, usage: { in: 1, out: 1 } }; },
+    exec: async (x) => { ran.push(String(x.command)); return { code: 0, output: "" }; }, emit: () => {}, sleep: async () => {}, here: () => "/work/p", root: "/work/p", home: "/home/dev", chatId: "pm-1222", where: (p) => (p.startsWith("/") ? p : "/work/p/" + p),
+    ask: async (c) => { cards.push(c); return { choice: "no" }; }, toolSearch: "false", nestedSkills: false,
+  }, { text: "go", mode, rules, planChecks: true, local: { computer: "t", platform: "linux" } });
+  return cards.length ? "card" : ran.some((x) => x.includes(command)) ? "ran" : told;
+}
+const page = (own = {}, more = {}) => applyToolChoices({ allow: [], ask: [], deny: [], ...own }, { ...startingChoices(), ...more });
+const lots = (n, k = "tool") => Array.from({ length: n }, (_, i) => "Bash(" + k + i + " *)");
+
+test("PM1222h the page's last rows hold however many rules are typed, or a folder's file brings", async () => {
+  // (The rows' own rules come after the typed ones; the last of them, Installing packages, went first.)
+  for (const n of [0, 20, 200, 1000]) {
+    const r = page({ deny: lots(n) });
+    assert.match(await through("brew install jq", r), /denied/, n + " typed deny rules, Auto");
+    assert.equal(await through("brew install jq", page({ ask: lots(n) }, { "cmd:bash:other": "allow" }), "default"), "card", n + " typed ask rules, Manual");
+  }
+  const repo = { allow: [], ask: [], deny: lots(400, "repo") };
+  assert.match(await through("brew install jq", S.withRepoRules({ allow: [], ask: [], deny: [], toolsPage: startingChoices() }, repo)), /denied/);
+  assert.match(await through("tool999 x", page({ deny: lots(1000) })), /denied/);
+});
+
+test("PM1222i a full list refuses the new rule in words; nothing kept is dropped; a folder's file past the limit allows nothing", async () => {
+  const kept = new Map(), bucket = { get: async (k) => (kept.has(k) ? { json: async () => JSON.parse(kept.get(k)), text: async () => kept.get(k) } : null), put: async (k, v) => { kept.set(k, String(v)); } };
+  const M = R.RULES_MAX;
+  assert.equal(M, 1000);
+  for (let i = 0; i < M; i += 100) await R.changeRules(bucket, "u1", "me/app", "deny", lots(M).slice(i, i + 100));
+  await R.changeRules(bucket, "u1", "me/app", "deny", ["Bash(one-more *)"]);
+  let now = await R.rulesOf(bucket, "u1", "me/app");
+  assert.equal(now.deny.length, M); assert.ok(now.deny.includes("Bash(tool0 *)")); assert.ok(!now.deny.includes("Bash(one-more *)"));
+  // ("Always allow" on a card still takes the place of the oldest allow rule.)
+  for (let i = 0; i < M; i += 100) await R.changeRules(bucket, "u1", "me/app", "allow", lots(M, "ok").slice(i, i + 100));
+  await R.changeRules(bucket, "u1", "me/app", "allow", ["Bash(new *)"], { add: true });
+  now = await R.rulesOf(bucket, "u1", "me/app");
+  assert.equal(now.allow.length, M); assert.equal(now.allow.at(-1), "Bash(new *)"); assert.equal(now.deny.length, M);
+  assert.equal(R.rulesFull("deny"), "This folder has 1,000 Never rules already: remove one first.");
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs"), { join } = await import("node:path"), { tmpdir } = await import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "pm1222-"));
+  try {
+    mkdirSync(join(dir, ".coder"));
+    const put = (n) => writeFileSync(join(dir, ".coder", "settings.json"), JSON.stringify({ permissions: { deny: lots(n), allow: ["Bash(ok *)"] } }));
+    put(900); let s = S.repoSettings(dir, { trust: true });
+    assert.equal(s.deny.length, 900); assert.deepEqual(s.allow, ["Bash(ok *)"]); assert.ok(!s.tooMany);
+    put(1001); s = S.repoSettings(dir, { trust: true });
+    assert.equal(s.deny.length, 1000); assert.deepEqual(s.allow, []); assert.equal(s.tooMany, true);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("PM1222j the rows on reading outside and on password folders decide for a command as they do for the read tools", async () => {
+  const outs = ["cat ../notes.txt", "cat /etc/hostname", "ls ..", "grep x /home/dev/a.txt", "head -3 ~/a.txt", "wc -l < ../a.txt", "cd .. && cat a.txt", "cp ../a.txt b.txt", "bash -c 'cat ../a.txt'", "eval 'cat ../a.txt'"];
+  for (const c of outs) {
+    for (const [mode, pre] of [["auto", "auto:"], ["default", ""]]) {
+      assert.match(await through(c, page({}, { [pre + "folder:outsideRead"]: "deny", "cmd:bash:other": "allow", "cmd:bash:files": "allow", "cmd:bash:pipe-run": "ask", "auto:cmd:bash:pipe-run": "ask" }), mode), /set to Never on the Permissions page/, mode + " never " + c);
+      assert.equal(await through(c, page({}, { [pre + "folder:outsideRead"]: "ask", "cmd:bash:other": "allow", "cmd:bash:files": "allow" }), mode), "card", mode + " ask " + c);
+    }
+  }
+  assert.equal(await through("cat ../notes.txt", page({}, { "folder:outsideRead": "allow" }), "default"), "ran");
+  assert.equal(await through("cat ../notes.txt", page({}, {}), "auto"), "ran");
+  // (A Read rule the person wrote for the place opens it on Ask; on Never the row holds.)
+  assert.equal(await through("cat /data/a.txt", page({ allow: ["Read(//data/**)"] }, { "auto:folder:outsideRead": "ask" }), "auto"), "ran");
+  for (const c of ["cat a.txt", "ls", "cat < a.txt", "git status > /dev/null", "npm test"]) assert.equal(await through(c, page({}, { "auto:folder:outsideRead": "deny" }), "auto"), "ran", c);
+  for (const c of ["cd ~ && cat .ssh/id_rsa", "cat ../../home/dev/.ssh/id_rsa", "grep -r x /home/dev/.aws", "cat < ../../home/dev/.ssh/id_rsa"]) {
+    assert.match(await through(c, page({}, {}), "auto"), /password and key folders/, c);
+    assert.equal(await through(c, page({}, { "folder:outsideRead": "allow", "cmd:bash:other": "allow" }), "default"), "card", c);
+  }
 });

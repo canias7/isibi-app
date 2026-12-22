@@ -84,12 +84,14 @@ export async function desk(c, answer) {
   return { runner, seen, turns, log, alive, hold, runners, end: async () => { for (const r of runners.values()) await Promise.resolve(r).then((x) => x.close()).catch(() => {}); } };
 }
 
-const bridge = (c) => `(() => {
+// (`one`: the desktop app's new layout, off by default, one-view.js.)
+const bridge = (c, one = false) => `(() => {
   window.__copied = [];
   try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { if (window.__noClip) throw new Error('no'); window.__copied.push(t); }, readText: async () => '' } }); } catch (e) {}
   window.Notification = class { constructor() {} close() {} static requestPermission() { return Promise.resolve('granted'); } };
   window.Notification.permission = 'granted';
   window.gofartherDesktop = {
+    ${one ? "one: { voice: async () => ({ on: false }), onVoice: () => {}, place: async () => ({ place: 'coder' }), go: async (to) => ({ place: to }), onPlace: () => {}, onQuiet: () => {}, squares: async () => {}, setLook: async () => {} }," : ''}
     local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin', signedIn: true }),
       recent: async () => [{ path: ${JSON.stringify(c.proj)}, label: '~/shop', name: 'shop', trusted: true }, { path: ${JSON.stringify(c.blog)}, label: '~/blog', name: 'blog', trusted: true }],
       choose: async () => null, trust: async () => true, forget: async () => true,
@@ -101,10 +103,10 @@ const bridge = (c) => `(() => {
 })();`;
 
 /** Coder's server as the page sees it, and the page. `state.fail(method, path)` -> a status to answer instead (or 0 for no network). */
-export async function site(browser, c, D, { W = 1280, H = 820, dark = false, chats: more = [], mode = "auto", hash = "/", SHOP = "local-shop1", BLOG = "local-blog1" } = {}) {
+export async function site(browser, c, D, { W = 1280, H = 820, dark = false, chats: more = [], mode = "auto", hash = "/", one = false, SHOP = "local-shop1", BLOG = "local-blog1" } = {}) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, colorScheme: dark ? "dark" : "light", serviceWorkers: "block", acceptDownloads: true, userAgent: "Mozilla/5.0 GoFartherDesktop/1.0 Chrome" });
   if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch { /* none */ } });
-  await ctx.addInitScript(bridge(c));
+  await ctx.addInitScript(bridge(c, one));
   const errors = [], asked = [], saved = [], consoleErrors = [];
   const chatOf = (id, m = {}) => ({ id, name: "shop", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: c.proj, mode, localModeSet: true, turn: 1, at: Date.now(), status: "idle", ...m });
   const chats = new Map([
