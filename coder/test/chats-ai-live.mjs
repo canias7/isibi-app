@@ -26,6 +26,7 @@ import { CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/
 import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { chatRef } from "../container/coder-chatmsg.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
+import { passOn } from "./live-answer.mjs";
 import { paidStop, scenariosOf } from "./paid-stop.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -96,15 +97,20 @@ const srv = http.createServer((req, res) => {
       if (made.error) return send(made.status, { error: { message: made.error } });
       const no = STOP.before();
       if (no) return send(no.status, await no.text());
-      let r, text;
-      try { r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }); text = await r.text(); } catch (e) { STOP.after(null); throw e; }
-      usage.calls++;
-      if (CHECKER.test(raw)) { usage.checker++; W.checker.set(chat, (W.checker.get(chat) || 0) + 1); }
-      const u = usageOf(text);
-      usage.ticks += STOP.after(u || { cost_in_usd_ticks: r.ok ? STOP.dearest * 1e10 : 1 }); // (an answer with no usage: counted at the dearest)
-      if (u) { usage.input += Number(u.input_tokens) || 0; usage.output += Number(u.output_tokens) || 0; usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0; }
-      if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
-      return send(r.status, text, r.headers.get("content-type") || "application/json");
+      const r = await passOn(fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }), (text, how) => {
+        usage.calls++;
+        if (CHECKER.test(raw)) { usage.checker++; W.checker.set(chat, (W.checker.get(chat) || 0) + 1); }
+        const u = usageOf(text);
+        usage.ticks += STOP.after(u || (how.cut ? null : { cost_in_usd_ticks: how.ok ? STOP.dearest * 1e10 : 1 })); // (an answer with no usage: counted at the dearest)
+        if (u) { usage.input += Number(u.input_tokens) || 0; usage.output += Number(u.output_tokens) || 0; usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0; }
+        if (!how.ok) log("  MODEL " + how.status + ": " + text.slice(0, 300));
+        if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder" : ""));
+      }).catch((e) => { STOP.after(null); throw e; });
+      res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/json" });
+      const rd = r.body.getReader();
+      res.on("close", () => { if (!res.writableEnded) rd.cancel().catch(() => {}); });
+      for (;;) { const { value, done } = await rd.read(); if (done) break; res.write(value); }
+      return res.end();
     } catch (e) { return send(500, { error: { message: String((e && e.message) || e).slice(0, 300) } }); }
   });
 });

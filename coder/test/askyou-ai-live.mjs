@@ -25,6 +25,7 @@ import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
+import { passOn } from "./live-answer.mjs";
 import { paidStop, scenariosOf } from "./paid-stop.mjs";
 import { secretAsk } from "../container/coder-agent.mjs";
 
@@ -67,19 +68,19 @@ async function workerLike(url, opts) {
   if (made.error) return new Response(JSON.stringify({ error: { message: made.error } }), { status: made.status, headers: { "content-type": "application/json" } });
   const no = STOP.before();
   if (no) return no;
-  let r, text;
-  try { r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }); text = await r.text(); } catch (e) { STOP.after(null); throw e; }
-  usage.calls++;
-  if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
-  const u = usageOf(text);
-  usage.ticks += STOP.after(u || { cost_in_usd_ticks: r.ok ? STOP.dearest * 1e10 : 1 }); // (an answer with no usage: counted at the dearest)
-  if (u) {
-    usage.input += Number(u.input_tokens) || 0;
-    usage.output += Number(u.output_tokens) || 0;
-    usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
-  }
-  if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
-  return new Response(text, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+  return passOn(fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }), (text, how) => {
+    usage.calls++;
+    if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
+    const u = usageOf(text);
+    usage.ticks += STOP.after(u || (how.cut ? null : { cost_in_usd_ticks: how.ok ? STOP.dearest * 1e10 : 1 })); // (an answer with no usage: counted at the dearest)
+    if (u) {
+      usage.input += Number(u.input_tokens) || 0;
+      usage.output += Number(u.output_tokens) || 0;
+      usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
+    }
+    if (!how.ok) log("  MODEL " + how.status + ": " + text.slice(0, 300));
+    if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder" : ""));
+  }).catch((e) => { STOP.after(null); throw e; });
 }
 const usd = () => usage.ticks / 1e10;
 const realSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, fetchFn: workerLike });
@@ -426,7 +427,7 @@ const SCEN = [
     mode: "auto",
     setup: (c) => { for (let k = 1; k <= 12; k++) put(c.p("f" + k + ".txt"), "f" + k + "\n"); },
     calls: (c) => [
-      ["send_user_file", { files: Array.from({ length: 11 }, (_, k) => c.p("f" + (k + 1) + ".txt")), status: "normal" }, "11 files in one call: 10 sent, the 11th refused (at most 10)", (x) => [(R(x).match(/“f\d+\.txt”/g) || []).length === 10 && /f11\.txt: at most 10 files in one message/.test(R(x)), R(x).slice(0, 120) + " … " + R(x).slice(-100)]],
+      ["send_user_file", { files: [c.p("f1.txt"), ...Array.from({ length: 11 }, (_, k) => c.p("f" + (k + 1) + ".txt")), c.p("f2.txt")], status: "normal" }, "11 files in one call, two of them named twice: 10 sent, only the 11th refused (at most 10)", (x) => [(R(x).match(/“f\d+\.txt”/g) || []).length === 10 && (R(x).match(/at most 10 files/g) || []).length === 1 && /f11\.txt: at most 10 files in one message/.test(R(x)), R(x).slice(0, 120) + " … " + R(x).slice(-100)]],
       ["send_user_file", { files: [c.p("f12.txt")], status: "normal" }, "a 12th in the same turn: refused", refused(/at most 10 files/)],
     ],
   },
@@ -476,7 +477,8 @@ for (const s of LIST) {
   try {
     c = computer();
     s.setup(c);
-    const calls = s.calls(c);
+    // (Live, a call the schema itself forbids is left out: Grok writes it right instead. The scripted run makes it.)
+    const calls = s.calls(c).filter((x) => DRY || !/schema\): refused|schema refuses it|an empty list: refused|outside normal\/proactive: refused/.test(x[2]));
     dryQueue = calls.map(([t, a]) => [t, a]);
     o = await live(s, c, calls);
     log(DRY ? "" : "PROMPT: " + o.prompt.slice(0, 600));

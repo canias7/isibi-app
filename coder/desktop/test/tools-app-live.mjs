@@ -8,6 +8,7 @@
 // TOOLSAPP_ONLY: parts, comma-separated ("usd=0.6" lowers the stop): ask, send, notify, tasks, helpers, web, notebook, chats.
 // TOOLSAPP_OUT: the log, results and pictures. Nothing else is reachable: every address but gofarther.dev (this file's own server)
 // is refused by the proxy the app is given.
+import { createRequire } from "node:module";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, readdirSync, statSync, existsSync, rmSync, realpathSync } from "node:fs";
 import { createServer as httpServer } from "node:http";
 import { createServer as tlsServer } from "node:https";
@@ -18,6 +19,7 @@ import { join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import WORKER from "../../worker.js";
 import { CODER_ENDPOINT } from "../../container/coder-model.mjs";
+import { passOn } from "../../test/live-answer.mjs";
 import { paidStop } from "../../test/paid-stop.mjs";
 
 const KEY = String(process.env.XAI_API_KEY || ""); delete process.env.XAI_API_KEY;
@@ -119,12 +121,12 @@ globalThis.fetch = async (url, o = {}) => {
     if (chat) asked.push({ at: Date.now(), users, outs: items.filter((x) => x && x.type === "function_call_output").map((x) => (typeof x.output === "string" ? x.output : JSON.stringify(x.output))) });
     if (DRY) return J({ id: "r", status: "completed", output: dryAnswer(req), usage: { input_tokens: 10, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } });
     const stop = STOP.before(); if (stop) return stop;
-    let r, t = "", used = null;
-    try {
-      r = await realFetch(CODER_ENDPOINT, { ...o, headers: { ...o.headers, authorization: "Bearer " + KEY } }); t = await r.text(); usage.calls++;
+    return passOn(realFetch(CODER_ENDPOINT, { ...o, headers: { ...o.headers, authorization: "Bearer " + KEY } }), (t, how) => {
+      let used = null; usage.calls++;
       try { used = JSON.parse(t).usage; } catch { for (const l of t.split("\n")) if (l.startsWith("data:") && l.includes('"usage"')) { try { const j = JSON.parse(l.slice(5)); used = (j.response && j.response.usage) || used; } catch { /* a piece */ } } }
-    } finally { usage.ticks += STOP.after(used); }
-    return new Response(t, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+      usage.ticks += STOP.after(used);
+      if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder" : ""));
+    }).catch((e) => { STOP.after(null); throw e; });
   }
   throw new TypeError("not reachable from this test: " + u.slice(0, 80));
 };
@@ -158,7 +160,8 @@ const PROXY = "http://127.0.0.1:" + proxy.address().port;
 
 // ── The app ──
 const DESKTOP = fileURLToPath(new URL("../", import.meta.url));
-const EXE = process.env.TOOLSAPP_ELECTRON || (WIN ? join(DESKTOP, "node_modules/electron/dist/electron.exe") : MAC ? join(DESKTOP, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron") : join(DESKTOP, "node_modules/electron/dist/electron"));
+// (Asked of the package itself: it fetches the app the first time it is asked.)
+const EXE = process.env.TOOLSAPP_ELECTRON || createRequire(import.meta.url)("electron");
 let app = null, appLog = "";
 class Tab {
   constructor(ws) { this.ws = ws; this.n = 0; this.w = new Map(); ws.onmessage = (m) => { const j = JSON.parse(m.data); if (j.id && this.w.has(j.id)) { const [ok, no] = this.w.get(j.id); this.w.delete(j.id); if (j.error) no(new Error(j.error.message)); else ok(j.result); } }; ws.onclose = () => { for (const [, no] of this.w.values()) no(new Error("the page is gone")); this.w.clear(); }; }

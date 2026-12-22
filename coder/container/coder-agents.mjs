@@ -2765,7 +2765,9 @@ export function customAgentsFrom(files) {
   const defs = [], skipped = [];
   for (const f of Array.isArray(files) ? files : []) {
     const p = parseAgentFile(f && f.text, f && f.file);
-    if (p.def) { if (!defs.some((d) => d.name === p.def.name)) defs.push(p.def); }
+    // (`ownTrust`: from the person's own folder or one they trusted by itself: its hooks and servers don't wait for the project's
+    // trust. Claude Code: "Hooks from user-level subagents … run without this step"; an added folder has its own trust entry.)
+    if (p.def) { if (!defs.some((d) => d.name === p.def.name)) defs.push(f.user || f.added ? { ...p.def, ownTrust: true } : p.def); }
     else if (p.skip && p.skip !== "no frontmatter" && p.skip !== "no name") skipped.push((f && f.file) + ": " + p.skip);
   }
   return { defs: defs.slice(0, 50), skipped };
@@ -2794,8 +2796,15 @@ export function duplicateAgentWords(dups) {
   return (Array.isArray(dups) ? dups : []).map((d) => "Two helper types are named “" + d.name + "” in " + d.dir + "/: " + d.files.join(", ") + ". Coder uses " + d.used + " and ignores the other" + (d.files.length > 2 ? "s" : "") + ". Rename or remove all but one.").join("\n");
 }
 /** The shell script that prints each .claude/agents/*.md file, each after a mark line (read as `dev` in the chat's sandbox). */
-export const AGENT_FILES_MARK = "@@CODER-AGENT-FILE ";
-export function agentFilesScript() {
+export const AGENT_FILES_MARK = "@@CODER-AGENT-FILE ", AGENT_FILES_USER = "@@CODER-AGENT-USER ", AGENT_FILES_ADDED = "@@CODER-AGENT-ADDED ";
+/**
+ * `added`: THE FOLDERS THE PERSON ADDED TO THE CHAT, and the trusted ones their own .coder/settings.local.json lists (2026-12-22;
+ * Claude Code's permissions page: subagents in an added directory's .claude/agents/ load, "alongside your project subagents"): the
+ * same folders whose skills load (server.mjs skillAdded). After the project's, so the project's wins a shared name, and before
+ * the person's own.
+ */
+export function agentFilesScript({ added = [] } = {}) {
+  const more = (Array.isArray(added) ? added : []).filter((d) => typeof d === "string" && d && !/[\r\n\0]/.test(d)).slice(0, 50).map((d) => d.replace(/^([A-Za-z]:)?.*$/, (x, w) => (w ? x.replace(/\\/g, "/") : x)));
   // (Claude Code "scans .claude/agents/ … recursively, so you can organize definitions into subfolders"; identity comes only
   // from the name field. Sorted, so the first of two files with one name is the one kept. 2026-11-28.)
   // (NEAREST FOLDER WINS, Claude Code's "Project subagents are discovered by walking up from the current working directory, so
@@ -2810,19 +2819,24 @@ export function agentFilesScript() {
     // (A LOCAL CHAT, on the person's own computer: their user subagents, ~/.claude/agents/, after the project's, as Claude Code
     // ranks them ("Project subagents ... take precedence" over user ones), so a project agent of the same name wins. CODER_LOCAL
     // is set only in a local chat's commands. 2026-12-03.)
+    + "__added=''\n" + (more.length ? "for __a in " + more.map(shq).join(" ") + "; do __a=$(cd -- \"$__a\" 2>/dev/null && pwd -P) || continue; [ -d \"$__a/" + AGENTS_DIR + "\" ] || continue; case \"\n$__dirs\" in *\"\n$__a\n\"*) continue;; esac; __dirs=\"$__dirs$__a\n\"; __added=\"$__added$__a\n\"; done\n" : "")
     + "if [ \"${CODER_LOCAL:-}\" = 1 ] && [ -n \"${HOME:-}\" ] && [ -d \"$HOME/" + AGENTS_DIR + "\" ]; then __dirs=\"$__dirs$HOME\n\"; fi\n"
     + "printf '%s' \"$__dirs\" | while IFS= read -r __r; do [ -n \"$__r\" ] || continue; ( cd -- \"$__r\" && find " + AGENTS_DIR + " -type f -name '*.md' 2>/dev/null | LC_ALL=C sort | while IFS= read -r f; do printf '%s/%s\\n' \"$__r\" \"$f\"; done ); done"
-    + " | head -n 100 | while IFS= read -r f; do __s=${f#\"$__top\"/}; printf '%s%s\\n' '" + AGENT_FILES_MARK + "' \"$__s\"; head -c 40000 -- \"$f\"; printf '\\n'; done 2>/dev/null; true";
+    + " | head -n 100 | while IFS= read -r f; do __s=${f#\"$__top\"/}; __m='" + AGENT_FILES_MARK + "'; __w=${f%%/" + AGENTS_DIR + "/*}\n"
+    // (Whose each file is: the person's own, or an added folder's. A line of a file's own text can't pass for a mark.)
+    + "case \"\n$__added\" in *\"\n$__w\n\"*) __m='" + AGENT_FILES_ADDED + "';; *) if [ \"${CODER_LOCAL:-}\" = 1 ] && [ \"$__w\" = \"${HOME:-}\" ]; then __m='" + AGENT_FILES_USER + "'; fi;; esac\n"
+    + "printf '%s%s\\n' \"$__m\" \"$__s\"; head -c 40000 -- \"$f\" | LC_ALL=C sed 's/^@@CODER-AGENT-/ &/'; printf '\\n'; done 2>/dev/null; true";
 }
 /** That script's output, as [{ file, text }]. */
 export function agentFilesOf(output) {
   const out = [];
   let cur = null;
   for (const line of String(output || "").split("\n")) {
-    if (line.startsWith(AGENT_FILES_MARK)) { cur = { file: line.slice(AGENT_FILES_MARK.length).trim(), lines: [] }; out.push(cur); }
+    const mark = [AGENT_FILES_MARK, AGENT_FILES_USER, AGENT_FILES_ADDED].find((m) => line.startsWith(m));
+    if (mark) { cur = { file: line.slice(mark.length).trim(), lines: [], ...(mark === AGENT_FILES_USER ? { user: true } : mark === AGENT_FILES_ADDED ? { added: true } : {}) }; out.push(cur); }
     else if (cur) cur.lines.push(line);
   }
-  return out.slice(0, 100).map((x) => ({ file: x.file, text: x.lines.join("\n") }));
+  return out.slice(0, 100).map((x) => ({ file: x.file, text: x.lines.join("\n"), ...(x.user ? { user: true } : {}), ...(x.added ? { added: true } : {}) }));
 }
 /** A subagent's worktree: the script that makes one without moving the chat's shell, and the one that cleans it up when unchanged. */
 export function agentWorktreeScript(name, { cfg = null, defaultBranch = "", inside = null } = {}) { return "(\n" + enterNewScript(name, { fresh: freshBase(cfg), cfg, defaultBranch, inside }) + "\n)"; }

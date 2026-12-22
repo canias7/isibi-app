@@ -3277,6 +3277,8 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // (The skill files as this turn found them, for the live change check before each answer: local chats only. 2026-12-09.)
   // (Every folder the skills come from: the chat's, those above it, the added ones and the person's own. PS27, 2026-12-22.)
   let skillSigSeen = null;
+  // (The added folders whose agents load too: agentFilesScript's `added`. 2026-12-22.)
+  const agentDirs = () => { try { const r = typeof deps.agentDirs === "function" ? deps.agentDirs() : []; return Array.isArray(r) ? r : []; } catch { return []; } };
   const skillRoots = () => { try { const r = typeof deps.skillRoots === "function" ? deps.skillRoots() : null; return Array.isArray(r) && r.length ? r : [deps.root]; } catch { return [deps.root]; } };
   // (The skills read again in the middle of a turn: what a touched file brought stays, its nested folders' skills read again too.)
   const freshSkills = (again) => {
@@ -3327,7 +3329,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   let mainDef = null, mainMissing = "";
   if (mainAgent && !subagent && !github) {
     let defs = [];
-    try { defs = typeof deps.customAgents === "function" ? await deps.customAgents() : typeof deps.exec === "function" ? customAgentsFrom(agentFilesOf(((await deps.exec({ command: agentFilesScript(), timeoutS: 20, tool: true })) || {}).output)).defs : []; } catch { defs = []; }
+    try { defs = typeof deps.customAgents === "function" ? await deps.customAgents() : typeof deps.exec === "function" ? customAgentsFrom(agentFilesOf(((await deps.exec({ command: agentFilesScript({ added: agentDirs() }), timeoutS: 20, tool: true })) || {}).output)).defs : []; } catch { defs = []; }
     mainDef = mainAgentOf(mainAgent, [...(Array.isArray(defs) ? defs : []), ...(Array.isArray(pluginAgents) ? pluginAgents : [])]);
     if (!mainDef) mainMissing = String(mainAgent).slice(0, 100);
     else {
@@ -6039,7 +6041,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     // (Only where the machine asks for it, deps.agentDescCheck, or the agent files come without a command: deps.customAgents.)
     const startup = !(Array.isArray(messages) && messages.length) && (deps.agentDescCheck === true || typeof deps.customAgents === "function");
     let defs = [];
-    if (said.length || startup) try { defs = typeof deps.customAgents === "function" ? await deps.customAgents() : typeof deps.exec === "function" ? customAgentsFrom(agentFilesOf((await deps.exec({ command: agentFilesScript(), timeoutS: 20, tool: true }) || {}).output)).defs : []; } catch { defs = []; }
+    if (said.length || startup) try { defs = typeof deps.customAgents === "function" ? await deps.customAgents() : typeof deps.exec === "function" ? customAgentsFrom(agentFilesOf((await deps.exec({ command: agentFilesScript({ added: agentDirs() }), timeoutS: 20, tool: true }) || {}).output)).defs : []; } catch { defs = []; }
     defs = [...(Array.isArray(defs) ? defs : []), ...(Array.isArray(pluginAgents) ? pluginAgents : [])].filter((d) => d && d.name);
     const types = builtinAgentTypesOf(deps.spawnEnv || {});
     { const w = startup ? agentDescWarning(defs) : ""; if (w) emit({ type: "note", text: w, warn: true }); }
@@ -6052,7 +6054,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   // files, said on the page as a normal message (not a yellow warning: the owner, 2026-12-07) and given to Coder for its report, which proposes renaming or removing all but one.
   if (!github && !subagent && typeof text === "string" && /^Run a setup checkup of this repository's instruction files/.test(text) && typeof deps.exec === "function") {
     let dups = [];
-    try { dups = duplicateAgentNames(agentFilesOf((await deps.exec({ command: agentFilesScript(), timeoutS: 20, tool: true }) || {}).output)); } catch { dups = []; }
+    try { dups = duplicateAgentNames(agentFilesOf((await deps.exec({ command: agentFilesScript({ added: agentDirs() }), timeoutS: 20, tool: true }) || {}).output)); } catch { dups = []; }
     const w = duplicateAgentWords(dups);
     if (w) {
       emit({ type: "note", text: w });
@@ -6622,7 +6624,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         const o = answerOutcome(a);
         return o === "go" ? { ok: true } : { ok: false, why: o === "said" ? saidReply(a) : REJECTED };
       }, mode: modeNow(), autoOff: autoOff === true, skills: skillList, skillDenied: (sk) => !!(skillRule(ownRules, "deny", sk, parseRule) || mcpSkillRule(ownRules, "deny", sk, parseRule)), skillText: (sk) => skillLoaded(sk, "", skillVars(sk)), root: deps.root || "", home: deps.home || "",
-      customAgents: () => (customAgentsP = customAgentsP || (typeof deps.customAgents === "function" ? Promise.resolve(deps.customAgents()) : shRun(agentFilesScript(), 20).then((r) => customAgentsFrom(agentFilesOf(r && r.output)).defs)).catch(() => [])),
+      customAgents: () => (customAgentsP = customAgentsP || (typeof deps.customAgents === "function" ? Promise.resolve(deps.customAgents()) : shRun(agentFilesScript({ added: agentDirs() }), 20).then((r) => customAgentsFrom(agentFilesOf(r && r.output)).defs)).catch(() => [])),
       // (A helper's own worktree's git snapshot, for its context: coder-agents.mjs withOwnGit, 2026-12-01 parity.)
       gitSnapshotOf: async (path) => { const r = await shRun("(\n" + worktreeGitSnapshotScript(path) + "\n)", 20); return r && r.code === 0 ? String(r.output || "").replace(/^[\s\S]*?(?=GIT STATUS \()/, "") : ""; },
       worktree: {
@@ -6636,7 +6638,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       },
       // (SubagentStart: matched on the agent's type; its additionalContext goes to the agent. SubagentStop: a block or
       // additionalContext keeps the agent going with that as its next instruction.)
-      agentHooks: (def) => agentHooksOf(def, { trusted: repoTrusted === true }),
+      agentHooks: (def) => agentHooksOf(def, { trusted: repoTrusted === true || (!!def && def.ownTrust === true) }),
       note: (t) => emit({ type: "note", text: scrub(String(t)).slice(0, 400), warn: true }),
       hookStart: async (id, type) => { const o = hookList.length ? await runHooks("SubagentStart", type, { agent_id: id, agent_type: type }) : null; return o ? o.context : []; },
       hookStop: async ({ agentId, type, active, last, messages: subMsgs, hooks: fmStop }) => {
@@ -6653,7 +6655,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       startSub: async ({ type, prompt, messages: past, label, emit: subEmit, model: m, effort: ef, toolNames, system: sys, maxRounds: mr, cwd, agentId, stopReq, hooks: fmOwn, mode: subMode, depth: subDepth, contextOf, def: agentDef, compactWindow, background: subBg, fork, streamIdleMs, onStreamIdle, skillFork, inbox, movers, started: startedIn, folder: subFolder, selfRef: subSelf, workflow: subWf, forked: subForked }) => {
         // (ITS OWN mcpServers, Claude Code's: inline servers "connected when the subagent starts, subject to the trust rule",
         // "disconnected when the last agent using them finishes"; a plugin agent's ignored; coder-agentmcp.mjs. 2026-11-28.)
-        const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}), ...(typeof deps.agentMcpConnect === "function" ? { connectFn: deps.agentMcpConnect } : {}) }).catch(() => null) : null;
+        const inl = agentDef && !agentDef.plugin && Array.isArray(agentDef.mcpServers) && agentDef.mcpServers.length ? await connectAgentServers(agentDef.mcpServers, { trusted: repoTrusted === true || agentDef.ownTrust === true, connected: connectorTools(connectors).flatMap((t) => [t.server, t.connector, t.label && t.label.split(":")[0]]).filter(Boolean), ...(typeof deps.fetch === "function" ? { fetchFn: deps.fetch } : {}), ...(typeof deps.spawnStdio === "function" ? { spawnFn: deps.spawnStdio } : {}), ...(typeof deps.agentMcpConnect === "function" ? { connectFn: deps.agentMcpConnect } : {}) }).catch(() => null) : null;
         for (const n of inl ? inl.notes : []) emit({ type: "note", text: scrub(String(n)).slice(0, 400), warn: true });
         // (A SUBAGENT IN PLAN MODE OF ITS OWN, a custom agent's permissionMode plan, and one in the chat's Plan: its mode is its
         // own, so its exit_plan_mode, once the owner approves, ends its plan mode, not the chat's. 2026-11-29.)
@@ -11325,7 +11327,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // folder through its special permission. The page shows a picture in the chat and any other file as a line with Open
         // and Show in Finder, through the desktop app, which opens only the paths this chat sent (deps.sentFiles tells it).
         const args = c.args || {};
-        const list = (Array.isArray(args.files) ? args.files.filter((x) => typeof x === "string" && x.trim()) : typeof args.files === "string" && args.files.trim() ? [args.files] : []).map((x) => x.trim());
+        const list = (Array.isArray(args.files) ? args.files.filter((x) => typeof x === "string" && x.trim()) : typeof args.files === "string" && args.files.trim() ? [args.files] : []).map((x) => x.trim()).filter((x, k, l) => l.indexOf(x) === k); // (The same file named twice is one file, for the limit below too. 2026-12-22.)
         const caption = scrub(String(args.caption || "")).replace(/\s+/g, " ").trim().slice(0, 1000);
         const display = args.display === "render" || args.display === "attach" ? args.display : "";
         emit({ type: "bash", id: c.id, tool: "send_file", verb: "Send", command: plain(list.join(", ")).slice(0, 200) });

@@ -62,4 +62,4 @@ export async function listedSkillDirs({ root, files, projectTrusted = false, tru
   return out;
 }
 /** What did not load, for the Skills page's list of problems. */
-export const listedLeftText = (x) => "The skills in " + x.dir + " (listed in .coder/settings.local.json) are not loaded: " + x.why + ".";
+export const listedLeftText = (x) => "The skills and helper types in " + x.dir + " (listed in .coder/settings.local.json) are not loaded: " + x.why + ".";

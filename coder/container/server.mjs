@@ -8268,6 +8268,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // read again when a SessionStart hook says reloadSkills. 2026-11-27, coder-fmhooks.mjs.)
         skillHooks: { get: () => SKILL_HOOKS.get(project) || [], set: (v) => { SKILL_HOOKS.set(project, Array.isArray(v) ? v.slice(0, 2048) : []); } },
         skillRoots: () => chatSkillRoots(dir, skillAdded),
+        agentDirs: () => skillAdded,
         reloadSkills: () => (gloopy || body.github === true ? [] : withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(chatSkills(dir, skillAdded), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, (t && t.repoSet) || {}), local: !!LOCAL }), (t && t.repoSet) || {}, rawVars)),
         // (How often each skill was used, for /skill-doctor: a file on Coder's machine. 2026-12-03.)
         skillUsage: usageStore(join(memRoot, "skill-usage.json")),
