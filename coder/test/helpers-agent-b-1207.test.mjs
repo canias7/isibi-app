@@ -74,7 +74,7 @@ test("AB3 the machine: /bgmove takes a helper by its step's id, else the command
   assert.ok(SERVER.includes('agentMove: (id, fn) => { const m = (t.agentMovers = t.agentMovers instanceof Map ? t.agentMovers : new Map()); m.set(String(id), fn);'));
   assert.ok(SERVER.includes('const moved = !!(t && t.running && (want ? typeof agentFn === "function" && agentFn() : (typeof t.movable === "function" && t.movable()) || (typeof agentFn === "function" && agentFn())));'));
   assert.ok(PAGE.includes("JSON.stringify({ move: true, ...(b.dataset.bgAgent ? { agent: b.dataset.bgAgent } : {}) })"));
-  assert.ok(PAGE.includes("localCall('POST', '/bgmove', { project: p.id, ...(typeof b.agent === 'string' ? { agent: b.agent } : {}) })"));
+  assert.ok(PAGE.includes("localCall('POST', '/bgmove', { project: p.id, ...(typeof b.agent === 'string' ? { agent: b.agent } : {}) }, p.id)"));
   assert.ok(PAGE.includes("state === 'run' && e.tool === 'agent' && e.movable === true && S.running ? '<button type=\"button\" class=\"cd-bgmove\" data-bg-move=\"1\" data-bg-agent=\""));
 });
 

@@ -57,6 +57,7 @@
       <a class="dc-sub" href="#bash-settings">Settings and hooks</a>
       <a class="dc-sub" href="#bash-activity">Activity: what Coder did</a>
       <a class="dc-sub" href="#bash-where">Where commands run</a>
+      <a class="dc-sub" href="#saved-environments">Saved environments</a>
       <a href="#connectors">Connectors</a>
       <a class="dc-sub" href="#conn-add">Adding one</a>
       <a class="dc-sub" href="#conn-perms">What each tool may do</a>
@@ -229,6 +230,8 @@
           <li>The text has to match the file exactly, spaces and indentation included, and be in it once. If it's in the file more than once, edit says how many times, and Coder adds more of the text around it, or changes every place at once.</li>
           <li>Line endings don't get in the way: text with ordinary line endings finds the same text in a file with Windows ones.</li>
           <li>Straight quotes find curly ones (&ldquo; &rdquo; &lsquo; &rsquo;), and the new text gets curly quotes too.</li>
+          <li>When an edit takes out all the text on a line, the line goes too, so no blank line is left behind.</li>
+          <li>Spaces at the ends of lines are left out of the new text, except in Markdown files (<code>.md</code>, <code>.mdx</code>), where they make a line break. Write does the same. Spaces already in the file stay.</li>
           <li>With no old text, edit makes a new file, and the folders it goes in. On a file that already has text in it, it says the file already exists.</li>
         </ul>
 
@@ -252,7 +255,7 @@
 
         <h3 id="edit-kept">What stays as it was</h3>
         <ul>
-          <li>The file's line endings (in a file with mixed ones, every line gets the kind most of its lines have), a UTF-16 file's format, and a byte-order mark.</li>
+          <li>The file's line endings (in a file with mixed ones, every line keeps its own), a UTF-16 file's format, and a byte-order mark.</li>
           <li>A script stays runnable, and a read-only file stays read-only.</li>
         </ul>
 
@@ -300,7 +303,7 @@
           <li>Above the message box, a blue link says how many things run in the background of this chat, for example <b>2 running tasks</b> (or <b>0 running tasks</b>). Click it, or type <code>/tasks</code>, to open the <b>Background</b> window.</li>
           <li>On the left are the kinds, each with a count: <b>Helpers</b> (forks of this chat are here too, marked Fork), <b>Workflows</b> (with the agents inside each), <b>Commands</b>, <b>Monitors</b> and <b>Connectors</b>. Pick one to see its items on the right. Only this chat's work is shown.</li>
           <li><b>Show: Running</b> at the top right picks <b>Running</b>, <b>Finished</b> or <b>All</b>; the counts follow it, and this browser remembers your choice. Helpers that finished earlier in this chat are under Finished.</li>
-          <li>Each item has its kind and time, a round Stop button while it runs, and, where there is one, <b>View transcript</b>, <b>View output</b> or <b>Message</b>. Esc closes the window. On a phone it opens from the bottom, with the kinds as buttons above the items.</li>
+          <li>Each item has its kind and time, a round Stop button while it runs, and, where there is one, <b>View transcript</b>, <b>View output</b> or <b>Message</b>. An output shows its last 40 lines and where the whole of it is; values of your environment's secret variables show as <code>[hidden]</code>. The window keeps itself up to date while it is open. The last 50 finished commands are listed. Closing the app stops everything that runs here. Esc closes the window. On a phone it opens from the bottom, with the kinds as buttons above the items.</li>
         </ul>
 
         <h3 id="bash-own">Your own commands with !</h3>
@@ -360,8 +363,8 @@
         <ul>
           <li><b>Settings</b>, <b>Activity</b> lists what Coder did in your chats on this computer, newest first: each command, file edit, read of a file outside the chat's folder, web fetch or search, connector call, hook run and mode change, with when, which chat, the result and who decided.</li>
           <li>The result is a coloured word: <b>Allowed</b>, <b>Asked</b> (with your answer, yes or no) or <b>Blocked</b>. Who decided: <b>You</b> (your answer on a card, or a mode you picked), <b>Your rules</b> (your permission rules, your settings or the chat's mode, with nothing to ask), the <b>Auto checker</b>, <b>A hook</b>, or a <b>Safety rule</b> built into Coder.</li>
-          <li>Pick <b>All</b>, <b>Blocked</b> or <b>Asked</b>, or search. Click a line to open its chat.</li>
-          <li>It is kept only on your computer, in <code>~/.coder/activity.jsonl</code>, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than how long you keep chats (30 days unless you set it) are removed, and the file stays under about 10 MB.</li>
+          <li>Pick <b>All</b>, <b>Blocked</b> or <b>Asked</b>, or search. Click a line to open its chat. <b>All</b> shows the newest 2,000 lines; <b>Blocked</b> and <b>Asked</b> go further back. The page shows what was there when you opened it: open it again for newer lines.</li>
+          <li>It is kept only on your computer, in <code>~/.coder/activity.jsonl</code>, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than 30 days (or <code>cleanupPeriodDays</code> in your settings file, if you set it) are removed, and the file stays under about 10 MB.</li>
         </ul>
 
         <h3 id="bash-where">Where commands run</h3>
@@ -371,6 +374,15 @@
           <li>Coder sees what its tools give back as it is. Text that looks like a key is hidden only in what the chat shows you. To keep a real secret file from Coder, add a rule such as <code>Read(./.env)</code>: it stops both Coder's file tools and commands like <code>cat .env</code>.</li>
           <li>On Windows, Coder uses PowerShell by itself (PowerShell 7 when it is installed, else the Windows PowerShell every PC has). With Git for Windows installed it has bash too. <code>CODER_USE_POWERSHELL_TOOL=0</code> turns PowerShell off. If Git is installed somewhere unusual, set <code>CODER_GIT_BASH_PATH</code> to its <code>bin\bash.exe</code>.</li>
           <li>On a Mac or Linux computer, PowerShell can be turned on with <code>CODER_USE_POWERSHELL_TOOL=1</code> when PowerShell 7 (<code>pwsh</code>) is installed.</li>
+        </ul>
+
+        <h3 id="saved-environments">Saved environments</h3>
+        <ul>
+          <li>A saved environment is a name for where a chat works: its folders, its network access and its variables. On the new chat screen in the desktop app, click <b>This computer</b> under the message box, then <b>+ New environment</b>. Pick one there before you send the first message. <b>Ctrl</b>+<b>Alt</b>+<b>1</b> to <b>9</b> picks one and <b>0</b> makes a new one (<b>Cmd</b>+<b>Option</b> on a Mac).</li>
+          <li>It needs a name and at least one folder you trust, up to 20; the first is the chat's own folder. You can have 50 environments.</li>
+          <li><b>Variables</b>: one <code>KEY=value</code> per line, up to 500 lines; lines starting with <code>#</code> are notes. If a line is wrong, the form says which one. Variables already set on your computer keep their own value, and so do <code>PATH</code>, <code>HOME</code> and names starting with <code>CODER_</code>. They are kept only on your computer, encrypted when it has a keychain.</li>
+          <li><b>Network access</b>: <b>Full</b>, <b>Limited</b> to the sites you list, or <b>None</b>. On Windows this limits Coder's web tools, not its commands.</li>
+          <li>To change or delete one, point at it in the list and click its gear. New folders and network access apply to new chats: chats already started keep theirs. New values of the variables reach those chats the next time they start, for example after you reopen the app. If you delete an environment its variables are deleted too, and its chats go on without them.</li>
         </ul>
       </section>
 

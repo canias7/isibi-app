@@ -624,7 +624,7 @@ test("CD397 the PowerShell tool (Claude Code's, opt-in on Linux: CODER_USE_POWER
   // How it runs.
   const cmd = PS.psCommand("Set-Location src; Get-ChildItem");
   // (Started as Claude Code starts it, with `-Command`, in a subshell of its own: side-fixes.test.mjs, CD569.)
-  assert.match(cmd, /^export CODER_PS_CWD="\$\(mktemp 2>\/dev\/null \|\| echo \/tmp\/coder-ps-cwd-\$\$\)"; \(case .*exec pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command '[\s\S]*' <\/dev\/null\); __coderPs=\$\?; /);
+  assert.match(cmd, /^export CODER_PS_CWD="\$\(mktemp "\$\{TMPDIR:-\/tmp\}\/coder-ps-cwd\.XXXXXX" 2>\/dev\/null \|\| echo \/tmp\/coder-ps-cwd-\$\$\)"; \(case .*exec pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command '[\s\S]*' <\/dev\/null\); __coderPs=\$\?; /);
   assert.match(cmd, /if \[ -n "\$__coderTo" \] && \[ -d "\$__coderTo" \]; then cd "\$__coderTo"; fi; \(exit \$__coderPs\)$/);
   const script = /-Command '((?:[^']|'\\'')*)'/.exec(cmd)[1].replace(/'\\''/g, "'");
   assert.equal(script, PS.psScript("Set-Location src; Get-ChildItem"));

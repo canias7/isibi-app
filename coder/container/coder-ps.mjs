@@ -221,7 +221,7 @@ export const PS_TOOL_ENV = "[ -n \"${PYTHONIOENCODING+x}\" ] || export PYTHONIOE
  * shell moves to where it ended.
  */
 export function psCommand(command, { bypass = true, exe = "" } = {}) {
-  return "export CODER_PS_CWD=\"$(mktemp 2>/dev/null || echo /tmp/coder-ps-cwd-$$)\"; (" + PS_TERM + PS_TOOL_ENV + "exec " + pwshRun(psScript(command), { bypass, exe }) +
+  return "export CODER_PS_CWD=\"$(mktemp \"${TMPDIR:-/tmp}/coder-ps-cwd.XXXXXX\" 2>/dev/null || echo /tmp/coder-ps-cwd-$$)\"; (" + PS_TERM + PS_TOOL_ENV + "exec " + pwshRun(psScript(command), { bypass, exe }) +
     " </dev/null); __coderPs=$?; __coderTo=\"$(cat \"$CODER_PS_CWD\" 2>/dev/null)\"; rm -f \"$CODER_PS_CWD\"; unset CODER_PS_CWD; " +
     "if [ -n \"$__coderTo\" ] && [ -d \"$__coderTo\" ]; then cd \"$__coderTo\"; fi; (exit $__coderPs)";
 }

@@ -74,7 +74,7 @@ const until = async (f, why, ms = 15_000) => { const t = Date.now(); let v; whil
 /** The view's groups: { "Yours (~/.coder/agents/)": ["mine"], … }. */
 const groups = (p) => p.evaluate(() => { const o = {}; let k = ""; for (const x of document.querySelectorAll(".cd-agv > *")) { if (x.className === "cd-agv-g") o[k = x.textContent] = []; else if (x.classList.contains("cd-agv-row")) o[k].push(x.querySelector("b").textContent); } return o; });
 const HELPERS = (x) => {
-  put(join(x.home, ".coder", "agents", "mine.md"), utf16(helper("mine", "description: Checks my writing\ncolor: purple\nmodel: opus-99")));
+  put(join(x.home, ".coder", "agents", "mine.md"), utf16(helper("mine", "description: Checks my writing\ncolor: purple\nmodel: some-model")));
   put(join(x.home, ".coder", "agents", "both.md"), helper("both", "description: The one at home"));
   put(join(x.folder, ".coder", "agents", "both.md"), helper("both", "description: The project's\ntools: Read, Grep"));
   put(join(x.folder, ".coder", "agents", "Explore.md"), helper("Explore", "description: My own Explore"));
@@ -95,7 +95,7 @@ test("IHP1 /agents shows the files as they are: whose each is, what is not used 
         assert.ok(!g["Built-in"].includes("Explore") && g["Built-in"].includes("Plan"));
         assert.equal(g["Not used"].length, 3, JSON.stringify(g));
         const all = await text(p, ".cd-agv");
-        assert.match(all, /opus-99 \(not a model Coder has, so the chat's\)/);
+        assert.match(all, /some-model \(not a model Coder has, so the chat's\)/);
         assert.match(all, /It does not start with ---/); assert.match(all, /It has no description\./); assert.match(all, /Another helper is named both too, and \.coder\/agents\/both\.md is the one used\./);
         assert.ok(!all.includes("An old one"), "one deleted since the last message is gone");
         assert.ok(await p.evaluate(() => { const v = document.querySelector(".cd-agv"), r = v.getBoundingClientRect(); return v.scrollWidth <= v.clientWidth + 1 && r.left >= 0 && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }), "nothing runs off the side");

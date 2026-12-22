@@ -1029,7 +1029,7 @@ export function fileInputProblem(name, args, when = "before", { memFile = proces
     const old_string = typeof a.old_string === "string" ? a.old_string : a.old_str, new_string = typeof a.new_string === "string" ? a.new_string : a.new_str;
     if (typeof old_string !== "string") return "give old_string: the exact text to replace";
     if (typeof new_string !== "string") return "give new_string";
-    return pathProblem("edit", path) || memoryProblem(path, new_string, memFile) || (old_string === new_string ? EDIT_SAME : "");
+    return pathProblem("edit", path) || memoryProblem(path, new_string, memFile) || (old_string === (old_string === "" ? new_string : newTextFor(path, new_string)) ? EDIT_SAME : "");
   }
   return pathProblem("read", path) || pagesProblem(a.pages);
 }
@@ -1626,6 +1626,21 @@ async function brokenLinkOnTheWay(abs) {
  * `file_path` and was ignored"; two different values, refused: "Write failed due to the following issue: An unexpected
  * parameter `file_text` was provided". Coder's own names are `path` and `content`.
  */
+/**
+ * SPACES AND TABS AT LINE ENDS ARE LEFT OUT OF NEW TEXT, except in Markdown, where two of them are a line break (2026-12-22;
+ * Claude Code 2.1.355, tried side by side): write's content, and edit's new_string where it takes the place of old text, its last
+ * line too. Markdown is .md and .mdx, in capitals too; .markdown, .rmd and .qmd are not. Not the text of an edit with an empty
+ * old_string. Line breaks stay as given, and what the file already has is never touched.
+ */
+export function newTextFor(path, text) {
+  if (/\.mdx?$/i.test(toolPath(path))) return text;
+  return text.split("\n").map((l) => {
+    const cr = l.endsWith("\r") ? 1 : 0, whole = l.length - cr;
+    let k = whole;
+    while (k > 0 && l[k - 1] !== "\r" && l[k - 1] !== "\ufeff" && /\s/.test(l[k - 1])) k--;
+    return k === whole ? l : l.slice(0, k) + (cr ? "\r" : "");
+  }).join("\n");
+}
 const WRITE_OTHER_NAMES = { file_path: "path", file_text: "content", file_content: "content" };
 function writeInputs(args) {
   const a = args && typeof args === "object" ? args : {};
@@ -1637,6 +1652,7 @@ function writeInputs(args) {
     else fail("write failed due to the following issue: An unexpected parameter `" + other + "` was provided");
   }
   for (const k of Object.keys(a)) if (!["path", "content", "show_change", "check", "facts"].includes(k) && !(k in WRITE_OTHER_NAMES)) said.push("`" + k.slice(0, 40) + "` was ignored.");
+  if (typeof got.path === "string" && typeof got.content === "string") got.content = newTextFor(got.path, got.content);
   return { ...got, note: said.length ? "\n\nNote: write's parameters are named `path` and `content`. " + said.slice(0, 10).join(" ") : "" };
 }
 /** On Windows, a device's name or one ending in a dot or a space, for a file about to be made; one already there (nul.txt is a plain file on Windows 11) may be changed. */
@@ -1823,15 +1839,16 @@ function editBody(buf) {
  * AN EDIT IN A FILE WITH BOTH LINE ENDINGS (2026-12-22; Claude Code 2.1.355, tried side by side): every line not touched keeps its
  * own, a changed line keeps the one it had, and a line put in takes that of the line before it (or of the line it was put in).
  * Before, every line of the file was rewritten in the ending most of them had, so a one-word edit changed the whole file.
- * `at`: where the old text (`len` long) is in `body`, whose line breaks are plain. → the file's new text, its endings in place.
+ * `at`: where the old text is in `body`, whose line breaks are plain; `lens`: how long it is, once for all or one for each. → the file's new text, its endings in place.
  */
-export function mixedEdit(text, body, at, len, newN) {
+export function mixedEdit(text, body, at, lens, newN) {
   const ends = text.match(/\r\n|\n/g) || [], usual = eolOf(text);
   let k = 0;
   const same = (x) => x.replace(/\n/g, () => ends[k++] ?? usual);
   const out = [];
   let from = 0;
-  for (const p of at) {
+  for (const [i, p] of at.entries()) {
+    const len = Array.isArray(lens) ? lens[i] : lens;
     out.push(same(body.slice(from, p)));
     const old = body.slice(p, p + len).split("\n"), now = newN.split("\n"), o = old.length - 1, n = now.length - 1;
     let head = 0, tail = 0;
@@ -1870,6 +1887,66 @@ function editMatch(body, old_string, new_string) {
   ESCAPED.lastIndex = 0;
   if (curled) { const seenText = body.slice(at[0], at[0] + len); newN = curlify(newN, /[“”]/.test(seenText), /[‘’]/.test(seenText)); }
   return { at, oldN, newN, len };
+}
+/**
+ * A LINE AN EDIT EMPTIES GOES WITH ITS LINE BREAK (2026-12-22; Claude Code 2.1.355, tried side by side): with an empty new text,
+ * the break after old text that was all its line had is taken out too, so no blank line is left. Only then: Claude Code also takes
+ * the break after old text at the end of a line that keeps other text, which joins the next line to it, and with replace_all it
+ * then leaves the places not at a line's end; here a line that keeps text keeps its break, and every place is replaced.
+ * → how much of the body each place in `at` takes.
+ */
+function takenLengths(body, at, len, newN) {
+  return at.map((p, i) => {
+    const end = p + len;
+    if (newN !== "" || body[end] !== "\n" || body[end - 1] === "\n") return len;
+    // (Places side by side on a line empty it together: "xx" with replace_all of "x".)
+    let first = i;
+    while (first > 0 && at[first - 1] + len === at[first]) first--;
+    return at[first] === 0 || body[at[first] - 1] === "\n" ? len + 1 : len;
+  });
+}
+/**
+ * THE LINES AROUND AN EDIT OF A FILE THIS CHAT NEVER READ (2026-12-22; Claude Code 2.1.355's words and layout, tried side by side):
+ * the file's first 3 lines and 3 either side of each place, numbered as read numbers them; "[your edit]" for lines all of the new
+ * text, "..." for others left out; a line past 200 characters cut; at most 30 lines. `body`: the text as saved, plain line breaks;
+ * `places`: { s, e, was, whole } for each: where the new text is in it, the old text, and whether whole lines went.
+ * → the note, or "" when there is nothing more to show.
+ */
+export function unseenLines(body, places, newN) {
+  const lines = body.split("\n"), starts = [];
+  let at = 0;
+  for (const l of lines) { starts.push(at); at += l.length + 1; }
+  if (lines.length && lines[lines.length - 1] === "") { lines.pop(); starts.pop(); }
+  const lineOf = (x) => { let lo = 0, hi = starts.length; while (lo < hi) { const m = (lo + hi) >> 1; if (starts[m] <= x) lo = m + 1; else hi = m; } return Math.max(0, lo - 1); };
+  const show = new Set([0, 1, 2]), own = new Set();
+  const around = (from, to) => { for (let k = from; k <= to; k++) show.add(k); };
+  for (const { s, e, was, whole } of places) {
+    if (s >= body.length && s === e) { around(lines.length - 3, lines.length - 1); continue; }
+    let a = lineOf(s), b = e > s && body[e - 1] === "\n" ? lineOf(e - 1) : lineOf(e);
+    if (e === s && whole) { around(a - 3, a + 2); continue; }
+    // (Lines the old and the new text both begin or end with did not change.)
+    const o = was.split("\n"), n = newN.split("\n");
+    let head = 0, tail = 0;
+    const most = Math.min(o.length, n.length) - 1;
+    while (head < most && o[head] === n[head]) head++;
+    while (tail < most - head && o[o.length - 1 - tail] === n[n.length - 1 - tail]) tail++;
+    if (tail && n[n.length - 1] === "") tail--;
+    a += head; b = Math.max(a, b - tail);
+    for (let k = a; k <= b; k++) if (starts[k] >= s && starts[k] + lines[k].length <= e) own.add(k); else show.add(k);
+    around(a - 3, a - 1); around(b + 1, b + 3);
+  }
+  const rows = [...show].filter((k) => k >= 0 && k < lines.length && !own.has(k)).sort((x, y) => x - y);
+  if (!rows.length) return "";
+  const out = [];
+  let last = -1, shown = 0;
+  for (const k of rows) {
+    if (shown === 30) { out.push("..."); break; }
+    if (k > last + 1) { let mine = false; for (let j = last + 1; j < k && !mine; j++) mine = own.has(j); out.push(mine ? "[your edit]" : "..."); }
+    const l = lines[k];
+    out.push((k + 1) + "\t" + (l.length > 200 ? l.slice(0, 200) + "… [+" + (l.length - 200) + " chars]" : l));
+    last = k; shown++;
+  }
+  return "\n\nYou may not have seen this part of the file. Its first lines and the lines around your edit:\n" + out.join("\n");
 }
 /**
  * NEVER READ, WRITTEN OR EDITED IN THIS CHAT (`seen` null, where the chat follows files): edit refuses it (Claude Code's
@@ -1915,7 +1992,7 @@ async function editFirst(a, { guard = false } = {}) {
   // 6's follow-up.)
   if (guard && (!seen || seen.partial)) fail(EDIT_NOT_READ);
   const changed = changedSince(seen, st, buf);
-  const { at, newN, len } = editMatch(body, old_string, new_string);
+  const { at, newN, len } = editMatch(body, old_string, newTextFor(abs, new_string));
   const applies = at.length === 1 || (all && at.length > 0);
   if (changed && !applies) fail(WRITE_CHANGED + ".");
   if (notText) fail(textRefusal(rel, notText));
@@ -1929,18 +2006,28 @@ async function editFirst(a, { guard = false } = {}) {
   // before the edit. Round 6's follow-up: settingsProblem.)
   if (settingsFile(abs)) {
     let after = body;
-    for (const k of [...at].reverse().slice(0, all ? at.length : 1)) after = after.slice(0, k) + newN + after.slice(k + len);
+    const lens = takenLengths(body, at, len, newN);
+    for (let i = at.length - 1; i >= 0; i--) after = after.slice(0, at[i]) + newN + after.slice(at[i] + lens[i]);
     // (All of it, its schema too, not its first 600 characters: errorLine's `whole`.)
     if (!settingsProblem(body) && settingsProblem(after)) throw Object.assign(new ToolError(SETTINGS_INVALID(settingsProblem(after))), { whole: true });
   }
   return { buf };
+}
+/** The places of an edit once a memory file's `modified` line was put in or changed above them. */
+function moved(plain, out, places) {
+  if (plain === out) return places;
+  let same = 0;
+  const most = Math.min(plain.length, out.length);
+  while (same < most && plain[plain.length - 1 - same] === out[out.length - 1 - same]) same++;
+  const by = out.length - plain.length;
+  return places.map((x) => x.s >= plain.length - same ? { ...x, s: x.s + by, e: x.e + by } : x);
 }
 export async function toolEdit(args) {
   const a = args && typeof args === "object" ? args : {};
   const path = typeof a.path === "string" ? a.path : a.file_path;
   // Claude Code's Edit takes `old_str` and `new_str` for its inputs, without a word (tried, 2026-11-09).
   const old_string = typeof a.old_string === "string" ? a.old_string : a.old_str;
-  const new_string = typeof a.new_string === "string" ? a.new_string : a.new_str;
+  const given = typeof a.new_string === "string" ? a.new_string : a.new_str;
   // `replace_all` as the text "true" or "false" is read as yes or no (Claude Code: "Fixed intermittent 'expected boolean,
   // received string' validation errors on Edit"); Coder took any text, "false" too, for yes and replaced them all.
   const all = a.replace_all === true || (typeof a.replace_all === "string" && a.replace_all.trim().toLowerCase() === "true");
@@ -1952,7 +2039,9 @@ export async function toolEdit(args) {
   // Named in full outside the project's own folder, as write's answers (Claude Code 2.1.304).
   const rel = abs === ROOT || abs.startsWith(ROOT + sep) ? inRel : abs;
   if (typeof old_string !== "string") fail("give old_string: the exact text to replace");
-  if (typeof new_string !== "string") fail("give new_string");
+  if (typeof given !== "string") fail("give new_string");
+  // (Spaces at line ends left out, except in Markdown and with no old text: newTextFor.)
+  const new_string = old_string === "" ? given : newTextFor(abs, given);
   if (old_string === new_string) fail(EDIT_SAME);
   let st = null;
   try { st = await lstat(abs); } catch { st = null; }
@@ -2005,13 +2094,19 @@ export async function toolEdit(args) {
     // (Never read, written or edited in this chat: refused in Claude Code's words, wherever the file is. See editFirst.)
     if (neverRead(seen, abs)) fail(EDIT_NOT_READ);
   }
-  const parts = [];
-  let from = 0;
-  for (const p of all ? at : [at[0]]) { parts.push(body.slice(from, p), newN); from = p + len; }
+  const parts = [], places = [];
+  let from = 0, gone = 0;
+  const lens = takenLengths(body, at, len, newN);
+  for (const [i, p] of at.entries()) {
+    parts.push(body.slice(from, p), newN); from = p + lens[i];
+    const was = body.slice(p, from), s = p - gone;
+    places.push({ s, e: s + newN.length, was, whole: was.endsWith("\n") && (p === 0 || body[p - 1] === "\n") });
+    gone += lens[i] - newN.length;
+  }
   parts.push(body.slice(from));
   const crlf = (text.match(/\r\n/g) || []).length, mixed = crlf > 0 && crlf < (text.match(/\n/g) || []).length && !isMemoryPath(abs, process.env.CODER_MEMORY_FILE);
-  const outBody = isMemoryPath(abs, process.env.CODER_MEMORY_FILE) ? stampModified(parts.join("")) : parts.join("");
-  const outText = (bom ? "\ufeff" : "") + (mixed ? mixedEdit(text, body, all ? at : [at[0]], len, newN) : eol === "\r\n" ? outBody.replace(/\n/g, "\r\n") : outBody);
+  const plain = parts.join(""), outBody = isMemoryPath(abs, process.env.CODER_MEMORY_FILE) ? stampModified(plain) : plain;
+  const outText = (bom ? "\ufeff" : "") + (mixed ? mixedEdit(text, body, at, lens, newN) : eol === "\r\n" ? outBody.replace(/\n/g, "\r\n") : outBody);
   let bytes;
   if (u === "le") bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(outText, "utf16le")]);
   else bytes = Buffer.from(outText, "utf8");
@@ -2020,7 +2115,7 @@ export async function toolEdit(args) {
   // CLAUDE CODE'S WORDS: "(file state is current …)" only for a file Coder had whole and as it is; its note when the file
   // had other changes.
   const known = !!seen && !changed && !seen.partial && !seen.part && !seen.start;
-  const said = "The file " + rel + (all ? " has been updated. All occurrences were successfully replaced." : " has been updated successfully.") + (changed ? EDIT_OTHER_CHANGES : known ? WRITE_FRESH : "");
+  const said = "The file " + rel + (all ? " has been updated. All occurrences were successfully replaced." : " has been updated successfully.") + (changed ? EDIT_OTHER_CHANGES : known ? WRITE_FRESH : "") + (seen === null && old_string !== "" ? unseenLines(outBody, moved(plain, outBody, places), newN) : "");
   return editAnswer({ rel, abs, said, before: text, after: outText.replace(/^\ufeff/, ""), show_change, check, bytes, facts: a.facts === true ? { oldString: old_string, newString: new_string, replaceAll: all } : null });
 }
 /**

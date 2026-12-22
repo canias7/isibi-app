@@ -342,6 +342,28 @@ export function rweScenarios({ put, link, has, lacks, all, failed, ran, outOf, r
       ["edit", { file_path: c.p("word.md"), old_str: "x  ", new_str: "y  " }, "file_path, old_str and new_str are taken (then: not read)", all(notRun, has(UNREAD))],
     ],
   });
+  // (Claude Code 2.1.355's three rules, tried side by side; each case piece by piece: edit-rules-1222.test.mjs.)
+  add({
+    id: "edit-rules", what: "edit and write: a line emptied goes with its line break, spaces at line ends left out of new text outside Markdown, a file's own left alone",
+    setup: (c) => {
+      put(c.p("empty.txt"), "one\nfive\nsix\n"); put(c.p("crlf.txt"), "x\r\ny\r\nz\r\n"); put(c.p("mixed.txt"), "x\r\ny\nz\r\nw\n"); put(c.p("part.txt"), "a = 1  # note\nb = 2\n"); put(c.p("all.txt"), "k gone k\nk\nk\nend\n");
+      put(c.p("sp.txt"), "own  \nq\nown\t\n"); put(c.p("sp.md"), "own  \nq\n"); put(c.p("spcr.txt"), "q\r\nw\r\n"); put(c.p("same.txt"), "w\n"); put(c.p("over.txt"), "old\n");
+    },
+    calls: () => [
+      rd("empty.txt"), ed("empty.txt", "five", "", "a line emptied: gone with its line break", all(ok, bytes("empty.txt", "one\nsix\n"))),
+      rd("crlf.txt"), ed("crlf.txt", "y", "", "with Windows endings: both characters", all(ok, bytes("crlf.txt", "x\r\nz\r\n"))),
+      rd("mixed.txt"), ed("mixed.txt", "y", "", "with both kinds: the others keep theirs", all(ok, bytes("mixed.txt", "x\r\nz\r\nw\n"))),
+      rd("part.txt"), ed("part.txt", "  # note", "", "the end of a line that keeps text: its line break stays", all(ok, bytes("part.txt", "a = 1\nb = 2\n"))),
+      rd("all.txt"), ed("all.txt", "k", "", "replace_all: every place, and the lines it empties", all(ok, bytes("all.txt", " gone \nend\n")), { replace_all: true }),
+      rd("sp.txt"), ed("sp.txt", "q", "Q  \nR\t", "spaces and tabs at the new text's line ends: left out; the file's own stay", all(ok, bytes("sp.txt", "own  \nQ\nR\nown\t\n"))),
+      rd("sp.md"), ed("sp.md", "q", "Q  \nR  ", "Markdown: kept", all(ok, bytes("sp.md", "own  \nQ  \nR  \n"))),
+      rd("spcr.txt"), ed("spcr.txt", "q", "Q  \nR ", "with Windows endings", all(ok, bytes("spcr.txt", "Q\r\nR\r\nw\r\n"))),
+      rd("same.txt"), ed("same.txt", "w", "w  ", "nothing but spaces added: refused, untouched", all(notRun, has(/No changes to make: old_string and new_string are exactly the same\./), bytes("same.txt", "w\n"))),
+      ed("made.txt", "", "a  \nb\n", "a new file by edit: as given", all(ok, bytes("made.txt", "a  \nb\n"))),
+      wr("new.py", "a  \nb\t\n", "write: left out", all(ok, bytes("new.py", "a\nb\n"))), wr("new.md", "a  \nb\n", "write, Markdown: kept", all(ok, bytes("new.md", "a  \nb\n"))),
+      rd("over.txt"), wr("over.txt", "a  \r\nb \r\n", "write over a file: left out, its line endings as given", all(ok, bytes("over.txt", "a\r\nb\r\n"))),
+    ],
+  });
   add({
     id: "edit-bytes", what: "edit: CRLF, LF and mixed line endings kept line by line, byte-order marks, UTF-16LE, no final newline, very big files, read-only, executable",
     setup: (c) => {

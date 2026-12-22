@@ -40,7 +40,7 @@ test("TC2 a local chat handles each one on the page before anything goes to the 
   assert.ok(PAGE.includes("const m = /^\\/(config|settings|skills|hooks|help)(?:\\s|$)/i.exec("));
   assert.ok(PAGE.includes("if (!GLOOPY && pageCmd(text)) return;"));
   // The new-chat screen: the / list above the box, and its commands.
-  assert.ok(PAGE.includes("slashHTML() +\n      '<form class=\"cd-compose cd-nl-form'"));
+  assert.match(PAGE, /slashHTML\(\) \+\n      (?:\(cvOn\(\) \? window\.gfOne\.voice\.line\(\) : ''\) \+ )?'<form class="cd-compose cd-nl-form'/);
   assert.ok(PAGE.includes("if (S.phase === 'pick' && DESKTOP_LOCAL && !GLOOPY) { S.draft = ''; return nlSend(c); }"));
 });
 

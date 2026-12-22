@@ -19,7 +19,7 @@ test("LF1: after handing work on, the voice waits for the report and checks read
 
 test("LF2: a rename of the chat being talked in reaches the pill at once", () => {
   const main = read("main.js"), pre = read("voice-preload.js"), ov = read("voice-overlay.js");
-  assert.match(main, /voiceTarget\.title !== before && voiceOpen\) toVoice\("voice:retitle", \{ chat: voiceTarget\.chat, title: voiceTarget\.title, chats:/);
+  assert.match(main, /voiceTarget\.title !== before && voiceWithChats\(\)\) toVoice\("voice:retitle", \{ chat: voiceTarget\.chat, title: voiceTarget\.title, chats:/);
   assert.match(pre, /onRetitle: on\("voice:retitle"\)/);
   assert.match(ov, /app\.onRetitle\(\(r\) => \{[^\n]*S\.target = \{ \.\.\.S\.target, title: String\(r\.title \|\| S\.target\.title\) \}[^\n]*drawPicker\(\); \}\)/);
 });
@@ -100,7 +100,7 @@ test("LF10: a chat Coder renames (asked by the voice) shows its new name on the 
   assert.doesNotMatch(main, /op === "rename"/, "the voice renames nothing itself");
   // The page's chat event carries the title (sent again when only the title changed); main moves the pill (LF2).
   assert.match(read("../public/coder.js"), /const h = st\.status \+ '\|' \+ \(st\.card \? st\.card\.pid : ''\) \+ '\|' \+ st\.title;/);
-  assert.match(main, /voiceTarget\.title !== before && voiceOpen\) toVoice\("voice:retitle"/);
+  assert.match(main, /voiceTarget\.title !== before && voiceWithChats\(\)\) toVoice\("voice:retitle"/);
 });
 
 test("LF11: a leaked markup block (<system_warning> …) is cut: its sound stops at once and it is never shown", () => {

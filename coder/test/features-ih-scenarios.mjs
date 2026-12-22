@@ -133,7 +133,7 @@ export const IH = ({ put, tag, find, outOf, has, lacks, conv, notesOf, WIN }) =>
       setup: (c) => {
         const here = (n, fm, body = "BODY-" + n) => put(c.p(".coder", "agents", n + ".md"), helper(n, "description: d\n" + fm, body));
         here("t-none", "tools: []"); here("t-star", "tools: \"*\""); here("t-bad", "tools: Nope, AlsoNope"); here("t-gone", "tools: Read, Grep\ndisallowedTools: Read, Grep"); here("t-some", "tools:\n  - Read\n  - Nope\n  - Bash(git *)");
-        here("t-less", "disallowedTools: Write, Edit, Bash(rm *)"); here("odd", "model: opus-99\neffort: huge\npermissionMode: yolo\nmaxTurns: -4\nmemory: cloud\nisolation: vm\nbackground: maybe\ncolor: beige\nwhat: ever");
+        here("t-less", "disallowedTools: Write, Edit, Bash(rm *)"); here("odd", "model: some-model\neffort: huge\npermissionMode: yolo\nmaxTurns: -4\nmemory: cloud\nisolation: vm\nbackground: maybe\ncolor: beige\nwhat: ever");
         here("turns", "maxTurns: 2"); here("noask", "permissionMode: dontAsk"); here("bypass", "permissionMode: bypassPermissions"); here("edits", "permissionMode: auto"); put(join(c.home, ".coder", "agents", "myedits.md"), helper("myedits", "description: d\npermissionMode: auto", "BODY-myedits")); here("nomd", "omitClaudeMd: true\ninitialPrompt: x");
         put(c.p("CODER.md"), "PROJECT-WORDS\n"); put(c.p("a.txt"), "A\n");
       },

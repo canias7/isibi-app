@@ -33,7 +33,7 @@ function mainEye() {
   assert.ok(a > 0 && b > a, "coderEye is in main.js");
   const calls = [];
   const env = { state: "open" };
-  const f = new Function("CW", "env", "calls", `let coderState = env.state;
+  const f = new Function("CW", "env", "calls", `const ONE = false; let coderState = env.state;
     function coderMinimize() { calls.push("minimize"); if (coderState === "open") coderState = "min"; }
     function coderOpen() { calls.push("open"); coderState = "open"; coderByEye = false; }
     ${src.slice(a, b)}

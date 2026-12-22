@@ -461,7 +461,7 @@ person's own allow, ask and deny rules, by folder, by another spelling and throu
 | Curly quotes in the file, straight ones in `old_string` | matched; the new text's straight quotes written curly, in the file's style (“hi there”, ‘later’) |
 | `café` in `old_string` for a real "café" | matched; `CAFÉ` written as "CAFÉ"; a `é` written out in the file left as it was |
 | CRLF file, plain line breaks in `old_string` | matched; the new lines written with CRLF. Mixed endings (CRLF, LF, CRLF): all CRLF after |
-| Two trailing spaces | kept, outside the edit and in the new text, in `.md` and `.txt` |
+| Two trailing spaces | kept outside the edit; in the new text kept in `.md` only (2026-12-22; see the end of this section) |
 | A tab in the file, spaces in `old_string`; a line-number prefix from read ("2\tBETA") | not found |
 | An old encoding (Latin-1) | refused, nothing written: "File is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, or it is binary. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding), or ask the user whether to convert it to UTF-8 first. To replace the whole file with new UTF-8 text anyway, delete it first, then Write it." |
 | UTF-16 LE with its mark; UTF-8 with its mark | edited; the encoding and the mark kept |
@@ -608,8 +608,18 @@ The same test, computers and comparison as read's (section 1); permissions, hook
 | Coder's own settings file left broken by an edit | refused, on Windows too | **fixed** on Windows (its paths were not recognised) |
 | A notebook | refused, `notebook_edit` named | pass |
 
-**Differences kept, for a decision:** Claude Code takes a line's newline away with it when `new_string` empties the line, drops spaces at line ends
-in `new_string` outside Markdown files, and shows the lines around the change after an edit of a file it had not read. Coder does exactly what the call says.
+**Three rules taken over (2026-12-22), each case tried side by side with Claude Code 2.1.355** (`edit-rules` in the scenarios, `edit-rules-1222.test.mjs`):
+
+| Rule | What it does | Where |
+|---|---|---|
+| A line an edit empties | goes with its line break (both characters in a Windows file; in a mixed file the other lines keep theirs) | an empty `new_string` (or one of only spaces, outside Markdown), one line or several, `replace_all` too, every kind of file. Not when `old_string` ends with the line break itself |
+| Spaces and tabs at line ends | left out of the new text, its last line too, even in the middle of a line (`const ` for `q` in `qrest` gives `constrest`) | `edit`'s `new_string` and `write`'s `content`, except in `.md` and `.mdx` (capitals too; `.markdown`, `.rmd` and `.qmd` are not Markdown here). Not the text of an edit with an empty `old_string`. Spaces already in the file stay. If nothing but such spaces would be added, "No changes to make" |
+| The lines around an edit of a file never read | the file's first 3 lines and 3 either side of each place, numbered, `[your edit]` for the new lines, lines cut at 200 characters, 30 lines at most | only where Coder allows such an edit: a chat's memory files. Not after a read, even of a part. Every other file is still refused until it is read |
+
+**Kept apart, on purpose:** when the old text is the end of a line that keeps other text (a comment after code), Claude Code takes that line break too
+and joins the next line on (`five` without `ive`, then `six`, became `fsix`); with `replace_all` it then takes only the places at a line's end and still says all
+were replaced. Coder keeps the break of a line that keeps text, and replaces every place. **Not confirmed:** spaces before a lone CR (kept).
+Runs (`files-dry`): Linux 487 of 487, Mac 493 of 493 (run 51112633978), Windows 501 of 501 (run 51112659292).
 
 ---
 
@@ -4225,7 +4235,8 @@ ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpToo
 WebSocket servers (`coder/test/connectors-standin.mjs`, `connectors-dry-live.mjs`; the suite `connectors-dry`). No AI call, no account, no
 real service. `connectors-1222.test.mjs` runs it in `npm test` and adds the transports' own limits and the account side.
 
-**Results:** every check passes on Linux; Mac and Windows: see below once run.
+**Results**, all on commit `a8915a99c`: 179 of 179 checks on Linux, on Windows (run 51088565062) and on a Mac (run 51092051104; the first try, 51088560109, never got a Mac).
+On the code before the fixes, 91 of 150 passed on Linux, and two scenarios hung.
 
 **Compared with** Claude Code's docs, fetched the same day: the MCP page (its parts on using servers, resources, tool search, output limits,
 timeouts, reconnecting and tool annotations; not its parts on setup, sign-in and organization policy), the environment variables, tools

@@ -113,7 +113,8 @@ test("WP5 only the word DELETE, exactly", () => {
 //  The voice side: wipe-voice-1220.test.mjs.)
 test("WP6 main.js: the IPC is the voice window's only, checks DELETE, leaves the note and restarts; the start deletes before anything else", () => {
   const m = src("main.js");
-  assert.match(m, /ipcMain\.handle\("voice:wipe", voiceOnly\(\(o\) => \{\n\s+if \(!W\.confirmed\(o\)\) return \{ ok: false/);
+  assert.match(m, /ipcMain\.handle\("voice:wipe", voiceOnly\(wipeAsk\)\);/);
+  assert.match(m, /const wipeAsk = \(o\) => \{\n\s+if \(!W\.confirmed\(o\)\) return \{ ok: false/);
   assert.doesNotMatch(m, /"wipe:run"/, "no longer asked from Coder's page");
   assert.match(m, /W\.markPending\(app\.getPath\("userData"\)\)/);
   assert.match(m, /setTimeout\(\(\) => \{ quitting = true; app\.relaunch\(\); app\.quit\(\); \}, 300\)/);

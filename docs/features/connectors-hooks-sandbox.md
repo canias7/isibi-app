@@ -67,12 +67,13 @@ test that was already there. The connector tools themselves are tested elsewhere
 | Off to start; on, off, on again in a chat | From the next command; saved in the folder's local file | Works | fx-box |
 | Write in the folder and temp; not at home; `allowWrite`, `denyWrite`, `denyRead`, `~/.ssh`, the folder's own settings | As set | Works | fx-box |
 | What a command starts; round the proxy | Inside too | Works | fx-box |
+| Allowed sites, on a Mac | Reached | **Fixed**: no sandboxed command reached any site, and each showed lines about `mktemp` | fx-box-net, CHS |
 | Strict, and a retry outside | Refused / runs | Works | fx-box |
 | Hooks | Run outside it | Works | fx-box |
 | Can't start here | Said once, then runs without; with `failIfUnavailable`, never runs | Works | fx-box-need |
 | Windows | "The sandbox is not available on Windows. Commands run without it." | Works | fx-box |
 | A new repository inside the folder (`allowNewRepositories`, Mac's new profile) | Allowed when set | **Added** | CHS |
-| /sandbox's own test | 18 lines | Works | fx-box-self |
+| /sandbox's own test | 18 lines | Linux: works. A Mac: lines 14 and 17 **fixed**; line 12 fails, see below | fx-box-self |
 | Every other setting, the page's panel, masks | | Works | earlier (sandbox-config, -engine, -flows, -page, -polish) |
 
 ## Plugins
@@ -85,6 +86,8 @@ test that was already there. The connector tools themselves are tested elsewhere
 
 ## Different from Claude Code, and open
 
+- The new Mac profile (not in use yet; /sandbox's own test tries it) keeps the Mac's own `curl` from the system's certificate service, so
+  `https://example.com` fails there (line 12), while git over https works. `enableWeakerNetworkIsolation` is the setting meant for that. To settle before that profile is used.
 - With the sandbox on, an http hook reaches its address without that site being on the sandbox's list; Claude Code's docs ask for it to be added.
 - A PermissionRequest hook may change the chat's mode in Coder; the docs say the desktop app ignores that.
 - `sandbox.filesystem.ask` (a card for a path after the answer), `ripgrep`, `bwrapPath`, `socatPath` and your own proxy ports are not built.
