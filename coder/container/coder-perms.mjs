@@ -14,7 +14,7 @@
 // arguments, commands with a list of safe options each (git log, grep, sed …), and a few exact ones; an unquoted glob is
 // allowed only for the commands whose every option only reads.
 import { psRuleMatches, psExactRule, psAllParts } from "./coder-ps.mjs";
-import { winPathKind, deviceDriveMsys, driveMsys, winCriticalMsys, winShown, posixFull } from "./coder-winpath.mjs";
+import { winPathKind, deviceDriveMsys, driveMsys, winCriticalMsys, winShown, posixFull, relInside } from "./coder-winpath.mjs";
 import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psWriteTargets, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
 import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers } from "./coder-shell.mjs";
 import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, anchorOf, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
@@ -2487,7 +2487,7 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
     if (!p || typeof real !== "function") return p;
     let to = "";
     try { to = real(p) || ""; } catch { to = ""; }
-    for (let k = 0; to && k < workdirs.length; k++) { const rw = realWork[k]; if (rw && rw !== workdirs[k] && (to === rw || to.startsWith(rw + "/"))) return workdirs[k] + to.slice(rw.length); }
+    for (let k = 0; to && k < workdirs.length; k++) { const rw = realWork[k]; const rel = rw && rw !== workdirs[k] ? relInside(rw, to) : null; if (rel !== null) { const w = (driveMsys(workdirs[k]) || workdirs[k]).replace(/(.)\/+$/, "$1"); return rel ? w + "/" + rel : w; } }
     return to;
   };
   const shown = (p) => { const w = workdirs.find((x) => x && (p === x || p.startsWith(x.replace(/\/+$/, "") + "/"))); return w ? (p === w ? "." : p.slice(w.replace(/\/+$/, "").length + 1)) : p; };

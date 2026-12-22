@@ -16,7 +16,7 @@ import { tmpdir, homedir } from "node:os";
 import { spawn } from "node:child_process";
 import { psParseRequest, PS_PARSE_TIMEOUT_MS, PS_PARSE_TRIES } from "./coder-psparse.mjs";
 import { grepTool, globTool } from "./coder-search.mjs";
-import { plainWinPath } from "./coder-winpath.mjs";
+import { plainWinPath, gitBashPath } from "./coder-winpath.mjs";
 import { isKeyPath, KEY_REFUSED } from "./coder-keyfiles.mjs";
 import { zodIssues, fromJsonSchema, failedText } from "./coder-zod.mjs";
 import { secretsIn, memorySecretsRefused } from "./coder-secretscan.mjs";
@@ -103,7 +103,7 @@ export const nulPathName = (tool) => CC_PATH_NAME[tool] || (tool ? tool + " path
  */
 export function toolPath(p) {
   // (A device-prefixed drive path, \\?\C:\x, as the plain drive path: coder-winpath.mjs, 2026-12-19.)
-  const n = plainWinPath(String(p ?? "").trim());
+  const n = gitBashPath(plainWinPath(String(p ?? "").trim()));
   if (!n) return BASE;
   const home = process.env.HOME || homedir();
   if (n === "~") return home;

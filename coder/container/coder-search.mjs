@@ -19,7 +19,7 @@ import { stat, lstat, realpath, open, readlink, access } from "node:fs/promises"
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve, join, dirname, basename, sep } from "node:path";
 import { fileRuleHit, anchorOf, plainPath } from "./coder-filerules.mjs";
-import { plainWinPath } from "./coder-winpath.mjs";
+import { plainWinPath, gitBashPath } from "./coder-winpath.mjs";
 import { zodIssues, fromJsonSchema, failedText } from "./coder-zod.mjs";
 
 // ── WHAT GROK IS TOLD ────────────────────────────────────────────────────────
@@ -312,7 +312,7 @@ export async function runRipgrep(args, target, { cwd, timeoutMs = SEARCH_TIMEOUT
 /** A path as Claude Code takes one (its `_t`): trimmed, `~` and `~/` from the home folder, a short one from where the commands are. */
 export function fullPath(p, base) {
   // (A device-prefixed drive path, \\?\C:\x, as the plain drive path: coder-winpath.mjs, 2026-12-19.)
-  const n = plainWinPath(String(p).trim());
+  const n = gitBashPath(plainWinPath(String(p).trim()));
   if (!n) return base;
   const home = process.env.HOME || homedir();
   if (n === "~") return resolve(home);
