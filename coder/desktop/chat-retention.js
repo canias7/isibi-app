@@ -9,7 +9,8 @@
 //
 // (ANOTHER ACCOUNT'S CHATS ARE NEVER SWEPT, 2026-12-22: once a second account has signed in on this computer, a chat that isn't
 // on the list may be the other account's, so only a chat this account was once seen to have goes; account-data.js keeps each
-// account's own record.)
+// account's own record. A record from the released version (no `ever`) can't say whether a second account used this computer, so
+// a chat it doesn't name is left too, `old`; 2026-12-22, docs/features/updating.md.)
 //
 // The page gives this the account's setting (`keep`, `asked`) and the account's chats as the list said (`known`, every id the
 // server still has), the chats the server just deleted (`deleted`) and this device's pins. A chat's files go:
@@ -91,6 +92,7 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
     const ids = (a) => (Array.isArray(a) ? a.map(String).filter((x) => CHAT_ID.test(x)) : []);
     const s = { keep, asked, pinned: ids(o.pinned).slice(0, 500), at: now() };
     // (The account's list is kept only when it came: a call without it sweeps nothing by age.)
+    if (old.old === true || (Array.isArray(old.known) && !Array.isArray(old.ever))) s.old = true;
     if (Array.isArray(o.known)) s.known = ids(o.known).slice(0, 20000);
     else if (Array.isArray(old.known)) s.known = old.known;
     // (Every chat this account ever had here: `ever`.)
@@ -107,7 +109,7 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
     const s = read(), forgot = [];
     if (!KEEP.includes(s.keep) || s.keep === "forever" || s.asked !== true || !Array.isArray(s.known)) return { forgot };
     const cutoff = now() - s.keep * DAY_MS, known = new Set(s.known), pins = new Set(Array.isArray(s.pinned) ? s.pinned : []), open = busy();
-    const ever = new Set(Array.isArray(s.ever) ? s.ever : s.known), many = shared();
+    const ever = new Set(Array.isArray(s.ever) ? s.ever : s.known), many = shared() || s.old === true || !Array.isArray(s.ever);
     const all = new Map();
     for (const dir of projectDirs()) for (const id of chatsIn(dir, fsx)) { const t = Math.max(...entriesOf(dir, id).map(lastOf), 0); all.set(id, Math.max(all.get(id) || 0, t)); }
     for (const [id, last] of all) {
