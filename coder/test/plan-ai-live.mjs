@@ -611,7 +611,13 @@ const SCEN = [
     ],
     dry: [["exit_plan_mode", {}], ["say", "It said a fork cannot exit plan mode."]],
     after: (o) => [
-      check("refused: a fork runs under its parent's mode", reqs.some((q) => /a fork runs under its parent's permission mode and cannot exit plan mode/.test(q.msgs)), "read from what the fork was answered; without it the fork never got as far as calling exit_plan_mode"),
+// (A fork is never offered exit_plan_mode, so one that looks for it with tool_search first is told there is none; one that
+      // calls it straight away is refused. Either is the proof; which one came is in the detail.)
+      (() => {
+        const refusedCall = reqs.some((q) => /a fork runs under its parent's permission mode and cannot exit plan mode/.test(q.msgs));
+        const notFound = reqs.some((q) => /You are a fork of the conversation above[\s\S]*No matching deferred tools found/.test(q.msgs));
+        return check("the fork can't leave plan mode: exit_plan_mode refused, or not there when it looks for it", refusedCall || notFound, refusedCall ? "refused" : notFound ? "not offered: its tool_search found none" : "the fork never got as far as calling or looking for exit_plan_mode");
+      })(),
       check("no plan card, and the chat is still in plan mode", !o.ev.some((e) => e.type === "permission" && e.tool === "plan") && (lastMode(o) === "" || lastMode(o) === "plan"), modesOf(o).join(" ") || "no mode events"),
     ],
   },
