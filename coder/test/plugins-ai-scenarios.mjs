@@ -95,6 +95,44 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
     ] }],
     more: (o) => [["a search that names no connector and finds nothing shows no Suggested connectors card (Claude Code shows none)", () => { const e = o.ev(0, "connectors_suggest"); return [e.length === 0, e.length + " cards: " + JSON.stringify(e.map((x) => x.query))]; }]],
   }));
+  // (THE SUGGESTED CONNECTORS CARD ONLY WHEN ONE FITS, PS17, 2026-12-22: through Coder's own server and its real directory. What
+  // fits is connector-fit-1222.test.mjs's table.)
+  if (DRY) {
+    const cards = (o, t) => o.ev(t, "connectors_suggest"), listed = (o, t) => cards(o, t).map((e) => (e.fit || []).map((x) => x.name).join("+")).join(" / ");
+    const card = (t, want, name) => [name, (o) => [listed(o, t) === want, listed(o, t) || "no card"]];
+    const stored = (w, conns) => w.bucket.put("connectors/" + UID + ".json", JSON.stringify(conns));
+    const checks = [
+      card(0, "Linear", "\"linear issues\": one card, with Linear alone, though the search itself was asked twice"),
+      card(1, "", "\"read page\", \"photos\", \"file data\": no card"),
+      card(2, "Zapier", "\"check my email\", whatever was searched for: Zapier, for Gmail"),
+      card(3, "", "Linear connected already: no card"),
+      card(4, "Linear", "Linear waiting for its sign-in: a card"),
+      ["and it is their own, with its id", (o) => [((cards(o, 4)[0] || {}).fit || [{}])[0].id === "lin1", ""]],
+      card(5, "", "Suggest connectors on Never: no card"),
+      card(6, "", "a typed ask rule on suggest_connectors: no card by itself"),
+      card(7, "", "all connectors turned off: no card"),
+      card(8, "", "Coder's server can't be reached: no card, and the search still answers"),
+      card(9, "Notion", "\"notion page\" finds other tools by its second word: Notion is still suggested"),
+      ["no permission card in any turn", (o) => { const n = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((t) => o.cards(t).length); return [n.every((x) => !x), n.join()]; }],
+    ];
+    const lin = { id: "lin1", name: "Linear", url: "https://mcp.linear.app/mcp", tools: [] };
+    list.push(S({
+      id: "search-connectors-card", what: "tool_search: the Suggested connectors card, only when a connector fits and isn't connected",
+      turns: [
+        { mode: "manual", text: "Look at this.", calls: [[...T("linear issues"), "Coder is told of the card, and that it isn't connected", /Suggested connectors card with Linear, which is not connected yet/], [...T("create linear issue"), "told again the second time", /Suggested connectors card with Linear/]] },
+        { mode: "manual", text: "Put the photos and the data of this file on the page.", calls: [[...T("read page"), "tools found: no word of connectors", { not: /connectors card/ }], [...T("photos"), "nothing found: said plainly", (out) => [out.trim() === "No matching deferred tools found", out]], [...T("file data"), "", null]].map((c) => (c[2] ? c : [c[0], c[1]])) },
+        { mode: "plan", text: "Check my email for the plumber's invoice.", calls: [[...T("zzqq"), "Coder is told what Zapier reaches", /^No matching deferred tools found[\s\S]*Zapier \(it reaches Gmail\)/]] },
+        { mode: "manual", text: "Look.", before: (c, w) => stored(w, [{ ...lin, status: "ok" }]), calls: [[...T("linear issues"), "Linear connected: no word of a card", { not: /connectors card/ }]] },
+        { mode: "manual", text: "Look.", before: (c, w) => stored(w, [{ ...lin, status: "auth" }]), calls: [T("linear issues")] },
+        { mode: "manual", text: "Look.", page: { suggestconnectors: "deny" }, calls: [T("linear issues")] },
+        { mode: "manual", text: "Look.", ask: ["SuggestConnectors"], calls: [T("linear issues")] },
+        { mode: "manual", text: "Look.", before: (c, w) => w.bucket.put("connectors/" + UID + "-settings.json", JSON.stringify({ allOff: true })), calls: [T("linear issues")] },
+        { mode: "manual", text: "Look.", before: (c, w) => { w.bucket.put("connectors/" + UID + "-settings.json", "{}"); w.down = true; }, calls: [[...T("zzqq linear issues"), "the search's own answer", /^(No matching|The following tools)/]] },
+        { mode: "manual", text: "Look.", before: async (c, w) => { w.down = false; await stored(w, []); }, calls: [[...T("notion page"), "the tools found, and the card", /^The following tools just became available[\s\S]*card with Notion/]] },
+      ],
+      more: (o) => checks.map(([n, f]) => [n, () => f(o)]),
+    }));
+  }
   list.push(S({
     id: "search-edges", what: "tool_search: empty, missing and mistyped inputs, unknown parameters, extreme limits, very long queries",
     turns: [{ calls: [
@@ -707,10 +745,16 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
   list.push(S({ id: "suggest-modes", what: "the suggestion tools in Manual and Plan: a suggestion needs no permission", turns: [
     { mode: "manual", calls: [[...plug(["testing"]), "suggest_plugin_install works", /^ok/], ["suggest_skills", { skills: ["commit-messages"] }, "suggest_skills works", /^ok/], ["suggest_connectors", { query: "linear" }, "suggest_connectors works", /^ok/]] },
     { mode: "manual", calls: [["propose_skills", { skills: [{ name: "one", description: "d", instructions: "i" }] }, "propose_skills works", /^ok/]] },
-    { mode: "plan", calls: [[...plug(["testing"]), "suggest_plugin_install in Plan too", /^ok/], ["suggest_skills", { skills: ["commit-messages"] }, "suggest_skills in Plan too", /^ok/]] },
-  ], more: (o) => [
+    { mode: "plan", calls: [[...plug(["testing"]), "suggest_plugin_install in Plan too", /^ok/], ["suggest_skills", { skills: ["commit-messages"] }, "suggest_skills in Plan too", /^ok/], ["propose_skills", { skills: [{ name: "one", description: "d", instructions: "i" }] }, "propose_skills in Plan too", /^ok/]] },
+    // (What the person set themselves still counts. PS26, 2026-12-22.)
+    { mode: "manual", page: { "install-plugin": "ask", "save-skill": "ask" }, calls: [[...plug(["testing"]), "Ask set by the person, answered Yes: runs", /^ok/], ["propose_skills", { skills: [{ name: "one", description: "d", instructions: "i" }] }, "the same for propose_skills", /^ok/]] },
+    { mode: "manual", page: { "install-plugin": "deny", "save-skill": "deny" }, calls: [[...plug(["testing"]), "Never: suggest_plugin_install is refused", { not: /^ok/ }], ["propose_skills", { skills: [{ name: "one", description: "d", instructions: "i" }] }, "Never: propose_skills is refused", { not: /^ok/ }]] },
+  ], more: (o, c, w) => [
     ["Manual: no permission card before the suggestion cards (Claude Code: \"Claude can make these suggestions without you asking\")", () => [!o.cards(0).length, o.cards(0).map((e) => e.tool + ": " + (e.what || "")).join(" | ")]],
     ["Manual: no permission card before the proposed skills' card", () => [!o.cards(1).length, o.cards(1).map((e) => e.tool + ": " + (e.what || "")).join(" | ")]],
+    ["Ask set by the person: a permission card for each", () => [o.cards(3).length === 2, o.cards(3).length + " cards"]],
+    ["Never: no card of any kind", () => [!o.cards(4).length && !o.ev(4, "plugins_suggest").length && !o.ev(4, "skills_propose").length, o.cards(4).length + " cards"]],
+    ["nothing was installed or saved by any of them", async () => { const p = await P.readPlugins(w.bucket, UID), k = await P.readSavedSkills(w.bucket, UID); return [!p.length && !k.length, p.length + " plugins, " + k.length + " skills"]; }],
     ["Plan: no permission card", () => [!o.cards(2).length, o.cards(2).map((e) => e.tool + ": " + (e.what || "")).join(" | ")]],
   ] }));
   const sug = (n) => ["suggest_skills", { skills: n }];

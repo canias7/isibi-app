@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: suggestion cards: asked once, and connectors only when they fit
+
+- **When Coder suggests a plugin or proposes a skill, you answer once.** In Manual and Plan a permission card came first. Nothing is added or saved until you
+  press the card's own button. If you set these to Ask or Never yourself, that still holds.
+- **"Suggested connectors" shows only when one fits.** It came up after any search that found nothing, even about photos. Now your
+  message or the search has to name the service, or plainly need it ("my email", "my calendar"), and it must not be connected yet. Three at most.
+- Gmail, Google Calendar and Slack have no connector of their own in our list, so for those it offers Zapier, with "Works with Gmail" under it.
+- When Coder shows the card because you asked about connectors, the connected ones are left out too. One you turned off in that chat stays, with Use.
+- Tried on a table of 127 real-sounding searches and requests, 66 of which must show nothing. No paid call. Not run on a Mac yet.
+- Pictures: `docs/screens/connectors-fit-1222-before.png` and `-after.png`.
+
 ## 2026-12-22: git rules can't be got around with git's own options
 
 - If git push is on Never or Ask, `git -C folder push`, `git -c … push`, `git --no-pager push` and `git.exe push` now follow it too. Before, they counted

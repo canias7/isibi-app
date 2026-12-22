@@ -11336,26 +11336,39 @@
       draw();
     });
   }
+  // (THE ONES THAT FIT, PS17, 2026-12-22: a card a tool search showed has its own list (`fit`), the connectors that fit the search
+  // and weren't connected. The card Coder shows on purpose leaves out what is connected already, but keeps a row that was
+  // connected from it: it turns to On.)
+  const sgKey = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   const sgState = (c) => c.status === 'auth' ? 'connect' : c.status === 'error' ? 'reconnect' : (c.on === false || c.status === 'disabled') ? 'use' : 'on';
   function suggestHTML(e) {
-    const q = String((e && e.query) || '');
-    sgLoad(false, q);
-    const sg = q && S.sgConn && S.sgConn.q ? S.sgConn.q[q] : { generic: true };
-    const all = S.sgConn && S.sgConn.list;
-    // (Only the connectors that match the query, best first, then the catalog's others that match: Connect adds one.)
-    const list = all && sg && !sg.generic ? (sg.owned || []).map((id) => all.find((c) => c.id === id)).filter(Boolean) : all;
-    const extra = sg && !sg.generic ? (sg.catalog || []) : [];
+    const q = String((e && e.query) || ''), fit = e && Array.isArray(e.fit) ? e.fit : null;
+    sgLoad(false, fit ? '' : q);
+    const s = S.sgConn, all = s && Array.isArray(s.list) ? s.list : null, sg = !fit && q ? (s && s.q ? s.q[q] : null) || null : { generic: true };
+    const seen = s ? (s.shown = s.shown || {}) : {}, same = (k, c) => (k.id ? k.id === c.id : sgKey(k.name) === sgKey(c.name));
+    let rows = [], none = '', wait = '';
+    if (fit) rows = fit.map((k) => ({ k, c: (all || []).find((c) => same(k, c)) }));
+    else if (!all && s && s.err && (sg || !q)) wait = '<div class="cd-sg-wait cd-sg-fail" role="status">' + esc(s.err) + '</div>';
+    else if (!all || !sg) wait = '<div class="cd-sg-wait">Loading your connectors…</div>';
+    else {
+      // (Only the connectors that match the query, best first, then the catalog's others that match: Connect adds one.)
+      const mine = sg.generic ? all : (sg.owned || []).map((id) => all.find((c) => c.id === id)).filter(Boolean);
+      for (const c of mine) if (sgState(c) !== 'on') seen[c.id] = true;
+      const shown = mine.filter((c) => seen[c.id] || seen['+' + sgKey(c.name)]), on = mine.filter((c) => !shown.includes(c)).map((c) => c.name);
+      const have = new Set((e && Array.isArray(e.have) ? e.have : []).map(sgKey));
+      rows = [...shown.map((c) => ({ c })), ...(sg.generic ? [] : sg.catalog || []).filter((k) => !have.has(sgKey(k.name))).map((k) => ({ k }))];
+      none = on.length ? (sg.generic ? 'Your connectors are all connected.' : esc(on.slice(0, 5).join(', ')) + (on.length === 1 ? ' is' : ' are') + ' already connected.') : sg.generic ? '' : 'No connector matches “' + esc(q) + '”.';
+    }
     const btn = { connect: 'Connect', use: 'Use', reconnect: 'Reconnect' };
-    const extraRows = extra.map((k) => '<div class="cd-sg-row" data-sg-state="connect">' + cxBadge(k.name, k.logo) + '<div class="cd-sg-name"><b>' + esc(k.name) + '</b></div><button type="button" class="cd-sg-btn" data-sg-act="add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(k.name) + '">Connect</button></div>').join('');
-    const err = S.sgConn && !Array.isArray(all) ? S.sgConn.err || '' : '';
-    const rows = err && sg !== null ? '<div class="cd-sg-wait cd-sg-fail" role="status">' + esc(err) + '</div>' : list === null || list === undefined || sg === null ? '<div class="cd-sg-wait">Loading your connectors…</div>' : (!list.length && !extra.length ? '<div class="cd-sg-wait">No connector matches “' + esc(q) + '”.</div>' : '') + list.map((c) => {
-      const st = sgState(c);
-      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(c.name, c.logo) + '<div class="cd-sg-name"><b>' + esc(c.name) + '</b>' +
-        (st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(c.name) + ' right now. It may need to be reconnected.</span>' : '') + '</div>' +
-        (st === 'on' ? '<span class="cd-sg-on">On</span>' : '<button type="button" class="cd-sg-btn" data-sg-act="' + st + '" data-sg-id="' + esc(c.id) + '">' + btn[st] + '</button>') + '</div>';
-    }).join('') + (list === null || list === undefined || sg === null ? '' : extraRows);
-    return '<div class="cd-sg"><div class="cd-sg-head"><b>Suggested connectors</b></div>' + rows +
-      (S.sgConn && S.sgConn.note ? '<div class="cd-sg-note" role="status">' + esc(S.sgConn.note) + '</div>' : '') +
+    const row = ({ k, c }) => {
+      const st = c ? sgState(c) : 'connect', name = c ? c.name : k.name;
+      const small = st === 'reconnect' ? '<span class="cd-sg-err">Can’t reach ' + esc(name) + ' right now. It may need to be reconnected.</span>' : k && Array.isArray(k.for) && k.for.length ? '<span class="cd-sg-for">Works with ' + esc(k.for.join(', ')) + '</span>' : '';
+      const id = c ? c.id : k.id, press = id ? st + '" data-sg-id="' + esc(id) : 'add" data-sg-url="' + esc(k.url) + '" data-sg-name="' + esc(name);
+      return '<div class="cd-sg-row" data-sg-state="' + st + '">' + cxBadge(name, c ? c.logo : k.logo) + '<div class="cd-sg-name"><b>' + esc(name) + '</b>' + small + '</div>' +
+        (st === 'on' ? '<span class="cd-sg-on">On</span>' : '<button type="button" class="cd-sg-btn" data-sg-act="' + press + '">' + btn[st] + '</button>') + '</div>';
+    };
+    return '<div class="cd-sg"><div class="cd-sg-head"><b>Suggested connectors</b></div>' + (wait || (!rows.length && none ? '<div class="cd-sg-wait">' + none + '</div>' : '') + rows.map(row).join('')) +
+      (s && s.note ? '<div class="cd-sg-note" role="status">' + esc(s.note) + '</div>' : '') +
       '<button type="button" class="cd-sg-more" data-sg-act="browse">Browse more connectors <span aria-hidden="true">↗</span></button></div>';
   }
   async function sgPress(act, id) {
@@ -11369,6 +11382,7 @@
       if (x.data && x.data.signIn) { say2('Opening its sign-in…'); window.location.href = x.data.signIn; return; }
       if (S.sgConn) S.sgConn.q = {};
       S.sgConn.note = id.name + ' is connected.';
+      (S.sgConn.shown = S.sgConn.shown || {})['+' + sgKey(id.name)] = true;
       return sgLoad(true);
     }
     const pid = S.project && S.project.id, list = (S.sgConn && S.sgConn.list) || [], c = list.find((y) => y.id === id);
