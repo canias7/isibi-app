@@ -23,6 +23,19 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - The browser's password and saved-file fixes are in the app itself, so they need an app update; the rest comes with the next deploy.
 - Free scripted tests only; not yet tried by hand on gofarther.dev.
 
+## 2026-12-22: Windows safety checks that didn't see Windows paths
+
+A search for one mistake: checks that only knew paths written the Mac way. On Windows they let these through; all are fixed, and work as on a Mac.
+
+- **Your safety hooks' scripts** could be changed without asking. Now Coder asks, however the file is named. (On a Mac, writing the name in other
+  letters got past it too; fixed.)
+- **Your hooks** were told a wrong file path, so a hook meant to block a folder didn't. Now they get the right one.
+- **Your home folder:** a command writing to `~/something` didn't ask in Auto. Now it does.
+- **Password and key folders** could be read by writing the full path, even set to Never. Now refused.
+- **Deleting your home folder** with PowerShell is refused, as it already was in the other shell.
+- **A folder's own instructions** (its CODER.md) now come along on Windows, and hooks that watch a file now run.
+- Tried on real Windows and Mac machines before and after (free scripted tests); not yet by hand in the installed app. It comes with the next deploy.
+
 ## 2026-12-22: two privacy and safety gaps closed: links on Windows, and memory in voice
 
 - **Links on Windows:** a folder can hold a link (a shortcut the system follows) to a place outside it. On Windows, Coder's commands didn't notice, so
