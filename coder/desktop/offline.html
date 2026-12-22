@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-zzGkEHagv27WBmgxMFGuF1RZqbqUiBAu9MlKm/nqwjU='; connect-src https://gofarther.dev" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-3d4zMNn/z4SfqhGmPmngZ+J7QDPZx0p+mSWT9OpwAaA='; connect-src https://gofarther.dev" />
   <title>Go Farther</title>
   <style>
     html, body { height: 100%; margin: 0; }
@@ -12,14 +12,17 @@
     h1 { font-size: 18px; margin: 0 0 6px; }
     p { color: #6b6a66; margin: 0 0 18px; }
     a { display: inline-block; background: #0d1b2a; color: #fff; text-decoration: none; border-radius: 999px; padding: 9px 18px; font-weight: 600; }
+    html.dark body { background: #2b2a27; color: #ececea; }
+    .dark p { color: #a09c93; }
+    .dark a { background: #ececea; color: #1f1e1c; }
     .still { margin: 14px 0 0; font-size: 13px; }
   </style>
 </head>
 <body>
   <div class="box">
     <div class="logo" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"/><path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#faf9f7" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/><path d="M53 31H61.5L47.5 69H39Z" fill="#faf9f7"/><path d="M63 61.5H81V69H63Z" fill="#faf9f7"/></svg></div>
-    <h1>Can't reach Go Farther</h1>
-    <p>Check your internet connection, then try again.</p>
+    <h1 id="head">Can't reach Go Farther</h1>
+    <p id="text">Check your internet connection, then try again.</p>
     <a href="https://gofarther.dev/" id="again">Try again</a>
     <p class="still" id="still" hidden>Still can't reach it. Go Farther opens by itself when your internet is back.</p>
   </div>
@@ -29,6 +32,11 @@
 (() => {
   const HOME = "https://gofarther.dev/";
   const again = document.getElementById("again"), still = document.getElementById("still");
+  // (WHY, from the app, 2026-12-22: Go Farther answered with an error, or its page stopped again and again; and the dark look.)
+  const q = new URLSearchParams(location.search || ""), why = q.get("why");
+  if (q.get("dark") === "1") document.documentElement.className = "dark";
+  const say = { server: ["Go Farther has a problem", "Your internet works, but Go Farther isn't answering as it should. Try again in a moment."], crash: ["Coder's window stopped working", "It stopped a few times in a row. Your chats are kept."] }[why];
+  if (say) { document.getElementById("head").textContent = say[0]; document.getElementById("text").textContent = say[1]; }
   let trying = false;
   async function tryAgain(e) {
     if (e) e.preventDefault();

@@ -16,6 +16,10 @@ test("WS3: a saved place on no screen is dropped; a size bigger than the screen 
   const b = windowBounds({ x: 5000, y: 40, width: 3000, height: 2000 }, A);
   assert.equal(b.x, undefined); assert.equal(b.width, 1440); assert.equal(b.height, 875);
 });
+test("WS5: a screen smaller than the usual least size (large scaling): the window fits it", () => {
+  assert.deepEqual(windowBounds({}, [{ x: 0, y: 0, width: 910, height: 552 }]), { width: 910, height: 552, minWidth: 910, minHeight: 552 });
+  assert.deepEqual(windowBounds({ x: 0, y: 0, width: 1280, height: 800 }, [{ x: 0, y: 0, width: 960, height: 552 }]), { x: 0, y: 0, width: 960, height: 552, minWidth: 960, minHeight: 552 });
+});
 test("WS4: nothing saved: the default; the least width keeps the sidebar", () => {
   assert.equal(windowBounds({}, A).width, 1280);
   assert.ok(MIN_W >= 900);
