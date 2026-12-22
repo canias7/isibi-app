@@ -4013,11 +4013,14 @@
     // (A LOCAL CHAT, 2026-12-03: it has no branch or pull request; its folder is the person's own and stays as it is.)
     const isLocal = x && x.where === 'local';
     // (A CHAT IN A WORKTREE, 2026-12-05: the window says its copy stays on disk, where and on which branch. Nothing is deleted.)
-    const wt = isLocal ? await chatWorktree(x) : null;
+    // (A GITHUB CHAT NOW IN A WORKTREE OF ITS OWN COPY, 2026-12-22: the copy is what is removed, so it is asked for first; the
+    // worktrees inside it go with it, and worktreeState names what they hold.)
+    const kept = isLocal && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.chatWorktree === 'function' ? await Promise.resolve().then(() => DESKTOP_LOCAL.chatWorktree(x.id)).catch(() => null) : null;
+    const wt = kept && kept.path && /^coder\//.test(kept.branch || '') ? { path: String(kept.path), branch: String(kept.branch) } : isLocal ? await chatWorktree(x) : null;
     // (A GITHUB CHAT'S OWN COPY, 2026-12-11: removed with the chat; the window names what would be lost, only when there is any.)
     const ghOwn = !!(isLocal && wt && /^coder\//.test(wt.branch || '') && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.removeWorktree === 'function');
     const st = ghOwn && typeof DESKTOP_LOCAL.worktreeState === 'function' ? await Promise.resolve().then(() => DESKTOP_LOCAL.worktreeState(x.id)).catch(() => null) : null;
-    const lose = st ? (st.files && st.files.length ? ' Changes not committed will be lost: ' + st.files.slice(0, 5).join(', ') + (st.files.length > 5 ? ', …' : '') + '.' : '') + (st.unpushed ? ' ' + st.unpushed + ' commit' + (st.unpushed === 1 ? '' : 's') + ' not on GitHub stay on the branch ' + wt.branch + ' in the copy on this computer.' : '') : '';
+    const lose = st ? (st.files && st.files.length ? ' Changes not committed will be lost: ' + st.files.slice(0, 5).join(', ') + (st.files.length > 5 ? ', …' : '') + '.' : '') + (st.unpushed ? ' ' + st.unpushed + ' commit' + (st.unpushed === 1 ? '' : 's') + ' not on GitHub stay on ' + (st.inside ? 'their branches' : 'the branch ' + wt.branch) + ' in the copy on this computer.' : '') : '';
     const wtText = ghOwn ? ' Its copy of the repository on this computer is removed too.' + lose : wt ? ' This chat worked in a worktree: its copy at ' + wt.path + (wt.branch ? ' on branch ' + wt.branch : '') + ' stays on disk.' : '';
     // (DELETE FROM THE ROW'S MENU, owner 2026-12-11: "Delete this chat? This can't be undone.", Cancel or Delete; what stays on disk
     // or on GitHub follows.)
@@ -10574,6 +10577,9 @@
     // (THE REASON ONCE, 2026-12-05: the card said it twice, here and in the runner's own sentence (`why`), with loose dots
     // between the lines. Now two plain lines, one under the other (`stack`), and the runner's stock sentence is not repeated.)
     if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && Number(e.port) !== 443 && Number(e.port) !== 80 ? ':' + Number(e.port) : ''; return { icon: PL_ICON.globe, verb: 'Allow this site?', obj: String(e.host || '') + port, stack: true, detail: [e.asker ? 'Asked by the helper: ' + String(e.asker).replace(/\s+/g, ' ').slice(0, 120) : '', e.what ? 'A sandboxed command wants to reach it: ' + String(e.what).replace(/\s+/g, ' ').slice(0, 160) : 'A sandboxed command wants to reach it.', 'It is not on your allowed sites. Allow is for this chat.', /not on your allowed sites/i.test(why) ? '' : why].filter(Boolean) }; }
+    // (CODER'S OWN PUSH AND PULL REQUEST, 2026-12-22: where it goes, and for a pull request its title and description, whole.)
+    const ghKind = e.kind === 'push' ? (/^mcp__github__(push_branch|pull_request)$/.exec(String(e.hookTool || '')) || [])[1] : '';
+    if (ghKind) return { icon: PL_ICON.gh, gh: true, verb: ghKind === 'pull_request' ? 'Open a pull request' : 'Push to GitHub', obj: ghKind === 'pull_request' ? '' : String(e.what || '').replace(/^git push origin /, ''), mono: true, detail: [why].filter(Boolean), list: ghPostHTML(e) };
     if (e.tool === 'bash' || e.tool === 'powershell') {
       const hosts = Array.isArray(e.hosts) && e.hosts.length ? 'Also opens ' + e.hosts.join(', ') : '';
       // (A COMMAND THAT WOULD RUN OUTSIDE THE SANDBOX: a retry after it failed inside, or one the settings list to run outside.)
@@ -10653,6 +10659,8 @@
     // (THE WORKFLOW ASK'S THREE LINES, owner-approved 2026-12-11, mockup 42b, as the file and helper asks: "Workflow" and its
     // name with "Show script" on the right; "Let Coder run this workflow?"; then Yes and No.)
     if (e.tool === 'workflow' && typeof e.script === 'string' && e.script) return { icon: PL_ICON.tool, verb: 'Workflow', obj: k > 0 ? w.slice(k + 2) : w, file: true, wf: true, ask: 'Let Coder run this workflow?', count: '', detail: [], more: 'script' };
+    // (A GitHub card that says itself what it does, "Comment on pull request #7", with the words to be posted under it: GH25, 2026-12-22.)
+    if (/^(pr_update|pr_comments|auto_fix|pr_read|review|pull_request)$/.test(e.tool || '') && w) return { icon: PL_ICON.gh, verb: w, obj: '', detail: [why].filter(Boolean), gh: true, list: ghPostHTML(e) };
     return { icon: gh ? PL_ICON.gh : PL_ICON.tool, verb: title, obj: k > 0 ? w.slice(k + 2) : w, detail: [why].filter(Boolean), gh };
   }
   /** Whether a file step was not run only because you said No on its card (not a hook, a rule or a refusal). */
@@ -10661,6 +10669,14 @@
     if (!e || !e.id || !r || r.ran !== false || r.denied === true || r.hookDenied === true || !/^Not run: you said no/i.test(String(r.output || ''))) return false;
     const card = S.events.find((x) => x.type === 'permission' && x.id === e.id && (x.tool === 'write' || x.tool === 'edit' || x.tool === 'notebook_edit'));
     return !!card && S.events.some((x) => x.type === 'permanswer' && x.pid === card.pid && x.choice === 'no' && x.hook !== true);
+  }
+  /** What a GitHub card would post in the person's name: every word, each part under where it goes (a long one scrolls). */
+  function ghPostHTML(e) {
+    const parts = Array.isArray(e.post) ? e.post.filter((x) => x && typeof x.text === 'string') : [];
+    if (!parts.length) return '';
+    return '<div class="cd-post" tabindex="0" role="group" aria-label="What will be posted on GitHub in your name"><p class="cd-post-h">Will be posted on GitHub in your name:</p>' +
+      parts.map((x) => '<div class="cd-post-p"><small>' + esc(x.at || '') + '</small><div class="cd-post-t">' + seeAll(x.text) + '</div></div>').join('') +
+      (/^mcp__github__pull_request$/.test(String(e.hookTool || '')) || e.tool === 'pull_request' ? '<p class="cd-post-h">Your credit line follows it, unless you turned it off.</p>' : '') + '</div>';
   }
   /** The worktree card's list: the uncommitted files and the commits removing would lose. */
   function wtLostHTML(e) {

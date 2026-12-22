@@ -320,6 +320,8 @@ export function userTurnSettings(settings) {
   // (And, 2026-12-05, what sets the commands' switches from the person's own file: its `env` block and the three command
   // keys, read again with every message. server.mjs personOwn picks the names it knows and their order.)
   for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions", "bashOutputMaxChars", "defaultShell", "respondToBashCommands", "fileCheckpointingEnabled", "skillListingMaxDescChars", "skillOverrides", "disableBundledSkills", "disableSkillShellExecution", "skillListingBudgetFraction"]) if (k in j) out[k] = j[k];
+  // (Its worktree settings too, for enter_worktree and helpers' worktrees: baseRef, symlinkDirectories, sparsePaths. GH19, 2026-12-22.)
+  if (j.worktree && typeof j.worktree === "object" && !Array.isArray(j.worktree)) out.worktree = j.worktree;
   // (2026-12-08: the three permission switches Claude Code reads from this file too, server.mjs homeSwitches; only a true counts.)
   const p = j.permissions && typeof j.permissions === "object" && !Array.isArray(j.permissions) ? j.permissions : {};
   const sw0 = Object.fromEntries(["blockReadsOutsideWorkingDirectories", "blockWritesOutsideWorkingDirectories", "denyInsteadOfPrompting"].filter((k) => p[k] === true).map((k) => [k, true]));
@@ -918,10 +920,12 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const gitTokenFn = via ? (repo, write) => envCaller(via, fetchFn)({ action: "git_token", repo, write: write === true }) : null;
   async function createPr(body) {
     if (!via) return { ok: false, error: "Sign in again in the desktop app, then try again." };
-    const title = String((body && body.title) || "").trim().slice(0, 200) || "Changes from Coder";
+    // (A private chat has no pull requests: refused before its branch is pushed. GH3, 2026-12-22.)
+    if (priv) return { ok: false, error: "A private chat can't open a pull request, since it is kept with the chat. Push the branch instead, or use an ordinary chat." };
+    const title = String((body && body.title) || "").trim().slice(0, 256) || "Changes from Coder";
     const pushed = await localPushNow(gitRunIn(real, cmdEnv), { chat, message: title, auth: gitTokenFn }).catch(() => ({ ok: false, why: "error: the push didn't go through" }));
     if (!pushed.ok) return { ok: false, error: String(pushed.why || "The push didn't go through.").replace(/^error: /, ""), branch: pushed.branch || "" };
-    const r = await envCaller(via, fetchFn)({ action: "pull_request", localRepo: pushed.repo, head: pushed.branch, title, body: String((body && body.body) || "").slice(0, 8000), draft: true }).catch(() => ({ error: "error: Coder's server could not be reached" }));
+    const r = await envCaller(via, fetchFn)({ action: "pull_request", localRepo: pushed.repo, head: pushed.branch, title, body: String((body && body.body) || "").slice(0, 65_000), draft: true }).catch(() => ({ error: "error: Coder's server could not be reached" }));
     if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
     return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true };
   }

@@ -161,7 +161,7 @@ test("XW-5b the agent passes worktree_exit at a message's start; the plans folde
   assert.match(agent, /reason: resumed === true \? "session_start" : exitedWorktreeSince\(convo\) \? "worktree_exit" : ""/);
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(server, /const cfgDir = await configDirFor\(dir, typeof body\.cwd === "string" \? body\.cwd : ""\);/);
-  assert.match(server, /wtBinds: worktreeBindStore\(join\(memRoot, "worktree-chats\.json"\)\)/);
+  assert.match(server, /wtBinds = gloopy \? null : worktreeBindStore\(join\(memRoot, "worktree-chats\.json"\)\)/);
 });
 
 test("XW-6 commits at risk are those not on the original branch, pushed or not", async () => {
