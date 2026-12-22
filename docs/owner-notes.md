@@ -9,6 +9,17 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: "Installed" on the Plugins page
+
+- **Plugins now has a third choice, Installed**, next to Skills and Connectors, with how many you have.
+- Each plugin has its switch, Update, Remove and its settings. Discover and Marketplaces are there too.
+- It is the panel that `/plugin` and the cards in a chat opened, now part of the page. They all lead to the same place.
+- Update shows only when there is a newer version. If a marketplace doesn't list versions, Coder can't know, so the button stays.
+- With no plugins yet, there is one line and a Browse plugins button.
+- Fixed on the way: `/plugin` alone opened Skills; the keyboard lost its place after every press; on a phone a marketplace's Remove button stuck out of its box.
+- The guide has a new part, Plugins. Tested in both looks, light and dark, at computer and phone width. No paid call.
+- Pictures: `docs/screens/plugins-installed-1222-before-*` and `-after-*`.
+
 ## 2026-12-22: skills, plugins and marketplaces, tested to their limits
 
 - **A plugin on your account now works fully in chats on your computer.** Before, its skills couldn't find their own scripts, long ones were cut, their

@@ -387,6 +387,44 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - Coder loads a connector's tools only when it needs them: see Tool search.
 
+## Plugins
+
+A plugin bundles skills, connectors and more, and is installed or removed as one. It is saved to your account and works in all your chats. Its skills are named plugin:skill.
+
+### Installing one
+
+- In the sidebar, Plugins, then Installed, next to Skills and Connectors. Typing /plugin in a chat opens the same place.
+
+- Discover (or + Add) lists Coder's own plugins and those of the marketplaces you added, each with what it will install. Search, then press Install.
+
+- A plugin from a marketplace shows its details and a warning first: plugins can run code on your computer, with access to your files and shell. Install only the ones you trust. If it needs other plugins, they are installed with it.
+
+- From a chat: /plugin install name@marketplace opens that plugin's details, and /plugin install owner/repo adds that marketplace.
+
+- When Coder suggests a plugin in a chat, Add installs it and Manage opens it under Installed.
+
+### Managing the ones you have
+
+- The switch turns a plugin off and on. Off, nothing of it is used, and what it saved stays. Plugins that are off are under Disabled at the bottom of the list.
+
+- Update shows when the marketplace lists a newer version. If a marketplace doesn't list versions, Update is always there and tells you when you already have the latest.
+
+- Settings shows for a plugin that has some, such as a key or a project name. A key is never shown again after you save it.
+
+- Remove uninstalls it. For a plugin from a marketplace Coder asks whether to keep or delete what the plugin saved.
+
+- The star keeps a plugin at the top. In the desktop app, This computer sets whether chats on this computer use it.
+
+- Errors appears when something is wrong with a plugin or a marketplace, with what to do about it.
+
+### Marketplaces
+
+- A marketplace is a list of plugins that someone publishes. Under Marketplaces, type a GitHub repository (owner/repo) or the address of a marketplace.json, then press Add marketplace. Coder asks whether you trust it first.
+
+- Update reads its list again and updates the plugins you have from it. Auto-update does that by itself.
+
+- Remove also uninstalls the plugins that came from it, with their data and settings. Coder lists them and asks first.
+
 ## Browser
 
 In the desktop app, Coder can open websites in the Browser pane, read them and act on them: click, type and fill in forms.
