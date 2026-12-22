@@ -113,7 +113,7 @@ test("PS4 the runner merges them into each turn and asks the Worker for them wit
   assert.match(RUNNER, /pluginHooks: \[\.\.\.plugins\.pluginHooks, \.\.\.synced\.pluginHooks\]/);
   assert.match(RUNNER, /pluginAgents: \[\.\.\.plugins\.pluginAgents, \.\.\.synced\.pluginAgents\]/);
   assert.match(RUNNER, /plugins: \(\) => \[\.\.\.plugins\.plugins, \.\.\.synced\.plugins\]/);
-  assert.match(RUNNER, /ensurePluginFiles\(pre\.unpack, zipFetcher\(via, fetchFn\), \{ home: syncedHome\(realHome\)/);
+  assert.match(RUNNER, /ensurePluginFiles\(pre\.unpack\.filter\(\(f\) => !wait\(f\)\), zipFetcher\(via, fetchFn\), \{ home: syncedHome\(realHome\)/);
   assert.match(RUNNER, /syncedOff: "all"/);
   const seen = [];
   const f = async (url, o) => { seen.push([url, JSON.parse(o.body), o.headers["x-coder-desktop"]]); return new Response(JSON.stringify({ ok: true, ...PARTS }), { status: 200 }); };

@@ -8310,13 +8310,13 @@
   function skillsPage() {
     const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
     const ok = (x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name);
-    const list = (ev ? ev.list : BUILTIN_SKILLS.map((x) => ({ ...x, source: 'builtin' }))).filter(ok).slice(0, 200);
+    const list = (ev ? ev.list : BUILTIN_SKILLS.map((x) => ({ ...x, source: 'builtin' }))).filter(ok).slice(0, 1000);
     const f = S.project && S.project.folder ? String(S.project.folder).split(/[\\/]/).filter(Boolean).pop() || '' : '';
     // (`refresh`, 2026-12-06: a local chat's runner, when it is running, names its skills again as they are now, each with where
     // it comes from, its path and text: a chat saved before the list said so left the page with nothing to show. It never
     // starts a runner (the app answers "not running") and makes no model call. null: nothing to ask, or the runner is not running.)
     const p = S.project;
-    const refresh = p && localHere(p) ? async () => { const got = await refreshChatSkills(); return got ? got.filter(ok).slice(0, 200) : null; } : null;
+    const refresh = p && localHere(p) ? async () => { const got = await refreshChatSkills(); return got ? got.filter(ok).slice(0, 1000) : null; } : null;
     // (`changed`: the Skills page added, removed or closed: the chat's / list is asked for again. 2026-12-06.)
     const issues = () => (S.skillIssues && p && S.skillIssues.chat === p.id ? S.skillIssues.list : []);
     return { skills: list, folder: f, builtin: [...BUILTIN_SKILLS.map((x) => x.name), 'page-design', 'page-diagramming', 'page-capabilities'], noChat: !S.project, refresh, issues, changed: () => { refreshChatSkills(); } };
@@ -8332,7 +8332,7 @@
     if (skillsAsking && skillsAsking.id === p.id) return skillsAsking.go;
     const go = DESKTOP_LOCAL.call({ chat: p.id, method: 'GET', path: '/state?skills=1', body: null }).catch(() => null).then((r) => {
       if (skillsAsking && skillsAsking.go === go) skillsAsking = null;
-      const list = r && r.status === 200 && r.body && Array.isArray(r.body.skills) ? r.body.skills.filter((x) => x && typeof x.name === 'string').slice(0, 200) : null;
+      const list = r && r.status === 200 && r.body && Array.isArray(r.body.skills) ? r.body.skills.filter((x) => x && typeof x.name === 'string').slice(0, 1000) : null;
       if (!list || !S.project || S.project.id !== p.id) return list;
       // (What did not load, or loaded with a warning, as the reference's startup notices and /status list say it. 2026-12-09.)
       S.skillIssues = { chat: p.id, list: Array.isArray(r.body.issues) ? r.body.issues.filter((x) => typeof x === 'string').slice(0, 50) : [] };

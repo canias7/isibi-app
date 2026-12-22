@@ -1068,7 +1068,8 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
  * THE ACCOUNT'S SKILLS FOR A LOCAL CHAT (2026-12-06): the person's saved ("Yours") skills and their account plugins' skills,
  * from the Worker (/api/coder/mcp { skills: true }, the desktop app's credential), as the cloud route sent them with each turn.
  * No model call. `get()` gives the list, or the last one it got when the Worker can't be reached (never throws); [] before any.
- * An account plugin skill's folder was on Coder's old cloud machines, not this computer, so its folder fields are left out.
+ * An account plugin skill's folder there was on Coder's old cloud machines, so its folder fields are left out; once the plugin
+ * is unpacked on this computer its skills are read from there (local-plugins.mjs withUnpackedSkills).
  */
 export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000 } = {}) {
   if (!via || !via.url) return null;
