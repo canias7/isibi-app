@@ -563,7 +563,7 @@ Files Coder reads at the start of a chat, so you don't have to repeat yourself. 
 
 ### Instruction files
 
-- ~/.coder/CODER.md is for every chat. In a project, CODER.md or .coder/CODER.md is for everyone who works on it, and CODER.local.md is for you alone. The Memory page's Instructions tab shows and changes them; /init writes a project's first one with you.
+- ~/.coder/CODER.md is for every chat. In a project, CODER.md or .coder/CODER.md is for everyone who works on it, and CODER.local.md is for you alone. The Memory page's Instructions tab shows and changes them; /init writes a project's first one with you. If you leave the Memory page before saving, your changes are there when you come back.
 
 - Rules are more of the same, one .md file per topic, in ~/.coder/rules/ or the project's .coder/rules/, in sub folders too. A rule with paths: at its top is given to Coder only when it works on a file that matches.
 
@@ -693,9 +693,9 @@ Chats are deleted by themselves once they have had no activity for a while. You 
 
 - The check runs each time Coder opens or your chat list is loaded again, and in the desktop app as it starts.
 
-- Never deleted: a chat that is working, or waiting for your answer or approval; a pinned chat (pinned on any of your devices); your settings, memory, rules, connectors, plugins, schedules and pages; and the files in a chat's folder, which are yours.
+- Never deleted: a chat that is working, or waiting for your answer or approval; a pinned chat (pinned on any of your devices); the chat you have open; a chat with a timed prompt still to come; your settings, memory, rules, connectors, plugins, schedules and pages; and the files in a chat's folder, which are yours.
 
-- Forever never deletes a chat. You can change the setting at any time; a shorter time applies from the next check.
+- Forever never deletes a chat. You can change the setting at any time; a shorter time asks you first, says how many chats on this computer it would delete, and applies at once.
 
 ### The first time
 
@@ -731,6 +731,18 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - Include completed: a one-time task that already ran leaves the list. Click the sort icon above the list and tick Include completed to see it again.
 
+### History, and a run that couldn't go
+
+- A task's page lists its runs, newest first: 30 at a time, Show more for the older ones, at most 200. ✓ is a run that finished, ✗ one that failed, – one that was skipped and ? one that needed your answer, each with why.
+
+- A run whose folder was deleted, moved or is no longer trusted, or whose instructions file is gone, doesn't start and makes no chat. History says so, and the app shows one notification. Press Edit to put it right.
+
+- A run that broke off (an error, no connection, out of time) or was cut off because the app closed is a failed one, not a finished one.
+
+- A task on 29 February waits for the next leap year; one on the 31st skips the shorter months. A date that never comes, like 30 February, is refused.
+
+- To run a one-time task again, press Edit and give it a new date and time.
+
 ### From your chats
 
 - Under the page's own tasks, From your chats lists what your chats set up while they worked, for every chat at once, grouped by chat: timed prompts (cron_create), a /loop and its next wake-up, a /goal, and the pages a chat watches for comments. Click a chat's name to open it.
@@ -739,7 +751,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 - The round Stop asks "Stop this?" in the row. Yes cancels the timed prompt, ends the loop's wake-up, ends the goal, or pauses Coder's replies on that page. A page whose replies are paused shows "replies paused" with no Stop; resume it from the page's menu on the Pages page.
 
-- A chat's timers are kept by the open desktop app and end when it closes. The chat still shows its own: the loop line over the message box and the goal.
+- A chat's timers run only while the desktop app is open, and come back when it opens again. The chat still shows its own: the loop line over the message box and the goal.
 
 ### Keeping the computer awake
 

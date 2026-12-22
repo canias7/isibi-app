@@ -622,7 +622,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #bbb7b3 }
 .cd-mem-name { border: 1px solid #53514c; background: #252525; color: #ecebeb }
 .cd-mem-edit { border: 1px solid #5d5954; background: #252525; color: #ecebeb }
 .cd-mem-warn { border: 1px solid #5e5b55; background: #2f2e2b; color: #ebd5ae }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
 .cd-mem-side { border-bottom: 1px solid #484641 }
 }
 .cd-card-until { color: #e7d7a1 }

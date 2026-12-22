@@ -166,6 +166,22 @@ function memoryPlace(home, folder, opts) {
 const memoryDir = (home, folder, opts) => memoryPlace(home, folder, opts).dir;
 const plain = (f) => { try { const st = fs.lstatSync(f); return st.isFile() && !st.isSymbolicLink() ? st : null; } catch { return null; } };
 
+/**
+ * WRITTEN WHOLE OR NOT AT ALL (2026-12-22): the text goes to a file beside it, which then takes its place, so a full disk or the
+ * power going out leaves the old text, not an empty file. Where that can't be done (the file is held open, or the folder takes
+ * no new file) it is written in place, as before, but never when the disk is full.
+ */
+function writeWhole(file, text) {
+  const tmp = path.join(path.dirname(file), "." + path.basename(file).slice(0, 60) + ".coder-" + crypto.randomBytes(4).toString("hex") + ".tmp");
+  let mode = null; try { mode = fs.statSync(file).mode & 0o777; } catch { mode = null; }
+  try { fs.writeFileSync(tmp, text, { flag: "wx" }); if (mode !== null) fs.chmodSync(tmp, mode); fs.renameSync(tmp, file); }
+  catch (e) {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* none */ }
+    if (e && /^(ENOSPC|EDQUOT|EIO)$/.test(e.code)) throw new Error(e.code === "EIO" ? "The disk could not be written, so nothing was saved." : "The disk is full, so nothing was saved.");
+    fs.writeFileSync(file, text);
+  }
+}
+const ODD_NAME = "Its name has a space or another character that a memory file's can't have, so it isn't one of Coder's memories. Rename it with letters, digits, - and _.";
 const TOO_LONG = "It is too long to show here (over " + FILE_MAX.toLocaleString("en-US") + " characters). Open the file on this computer to see it.";
 /** A file's text to show, { why } when it can't be shown, or null when it is not there. (FILE_MAX counts characters, as a save does; a character is 4 bytes at most.) */
 function shownText(f) {
@@ -234,6 +250,8 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
         const got = shownText(path.join(dir, n));
         if (typeof got === "string") files[n] = got; else if (got) skipped.push({ name: n, why: got.why });
       }
+      // (A file put there by hand under a name that isn't one: said, not left out without a word. 2026-12-22.)
+      if (!only) try { for (const n of fs.readdirSync(dir).filter((x) => /^[^.].*\.md$/i.test(x) && !NAME.test(x)).sort().slice(0, 100)) if (plain(path.join(dir, n))) skipped.push({ name: n, why: ODD_NAME }); } catch { /* no folder yet */ }
       const forced = memoryForced(folder, env, home);
       return { ok: true, folder, dir, files, ...(skipped.length ? { skipped } : {}), ...(forced ? { forced } : {}) };
     },
@@ -311,7 +329,7 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
       if (text.length > FILE_MAX) return { ok: false, why: "That file is too long." };
       const dir = memoryDir(home, folder, { claim: true }), f = path.join(dir, name);
       try { fs.lstatSync(f); if (!plain(f)) return { ok: false, why: "That file is a link or not a plain file, so it was left as it is." }; } catch { /* new */ }
-      try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(f, text); } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 200) }; }
+      try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); writeWhole(f, text); } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 200) }; }
       return { ok: true };
     },
     /**
@@ -341,11 +359,11 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
         fs.mkdirSync(d, { recursive: true, mode: 0o700 });
         for (const s of t.segs.slice(0, -1)) { d = path.join(d, s); try { fs.mkdirSync(d, { mode: 0o700 }); } catch (e) { if (!e || e.code !== "EEXIST") throw e; } if (!plainDir(d)) return { ok: false, why: "A folder on the way is a link, so nothing was saved." }; }
         // (A file with Windows line endings keeps them: the page's box gives plain ones, so every line of it changed. 2026-12-22.)
-        fs.writeFileSync(t.file, now && /\r\n/.test(now) && !/[^\r]\n/.test(now) ? text.replace(/\r?\n/g, "\r\n") : text);
+        writeWhole(t.file, now && /\r\n/.test(now) && !/[^\r]\n/.test(now) ? text.replace(/\r?\n/g, "\r\n") : text);
       } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 200) }; }
       return { ok: true };
     },
-    /** DELETE A RULE OR AN AUTO MEMORY NOTE (memory.md: "plain markdown you can edit or delete at any time"): where rule, prule or auto. */
+    /** DELETE A RULE OR AN AUTO MEMORY NOTE (memory.md: "plain markdown you can edit or delete at any time"): where rule, prule or auto. `base`: the text the page showed; a file that is not that any more is kept, { changed: true } (2026-12-22). */
     remove(o) {
       if (!o || !["rule", "prule", "auto"].includes(o.where)) return { ok: false, why: "Only a rule or a memory can be deleted here." };
       const t = target(o);
@@ -353,6 +371,7 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
       const now = readNow(t.file);
       if (now === false) return { ok: false, why: "That file is a link or not a plain file, so it was left as it is." };
       if (now === null) return { ok: true, gone: true };
+      if (typeof o.base === "string" && o.base !== now) return { ok: false, changed: true, why: "This file changed on this computer since you opened it, so it was not deleted. This is how it is now." };
       try { fs.unlinkSync(t.file); } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 200) }; }
       return { ok: true };
     },
