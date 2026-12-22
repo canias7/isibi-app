@@ -515,8 +515,9 @@ export function hookToolInput(name, args, at = null, { asSent = false } = {}) {
   if ((name === "read" || name === "write" || name === "edit") && typeof a.path === "string" && a.file_path === undefined) a.file_path = a.path;
   // (The owner's read size, Coder's own input to its read: never Grok's, so never a hook's. Batch 8.)
   if (name === "read") delete a.read_chars;
-  // (TaskStop's own input name, task_id, beside Coder's `job`. 2026-11-23.)
-  if (name === "stop_job" && typeof a.job === "string" && a.task_id === undefined) a.task_id = a.job;
+  // (TaskStop's own input name, task_id. 2026-11-23.)
+  // (And only that one, as TaskStop's input has it: Coder's `job` was given beside it until 2026-12-22, FC18.)
+  if (name === "stop_job") { if (typeof a.job === "string" && a.task_id === undefined) a.task_id = a.job; delete a.job; }
   // (NotebookEdit's own input names: notebook_path, never Coder's `path`. Batch 5.)
   if (name === "notebook_edit") { if (typeof a.notebook_path !== "string" && typeof a.path === "string") a.notebook_path = a.path; delete a.path; delete a.file_path; if (at && typeof a.notebook_path === "string") a.notebook_path = hookPath(a.notebook_path, at); }
   if (at && FULL_PATH_TOOLS.has(name)) for (const k of ["path", "file_path"]) if (typeof a[k] === "string") a[k] = hookPath(a[k], at);

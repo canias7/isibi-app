@@ -7,7 +7,7 @@
 // `node coder-tools.mjs <base64 JSON>` through the same exec). So a tool can do
 // nothing a bash command could not; they are just tidier and safer to use.
 // File tools stay inside the project folder.
-import { isMemoryPath, stampModified } from "./memory-files.mjs";
+import { isMemoryPath, stampModified, utf8Cut, utf8Size } from "./memory-files.mjs";
 import { readFile, writeFile, mkdir, realpath, stat, lstat, unlink, open as openFile, mkdtemp, rm, readdir, rename, chmod, chown } from "node:fs/promises";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { isUtf8 } from "node:buffer";
@@ -111,6 +111,7 @@ export function toolPath(p) {
 }
 /** This call may use a path outside the working folders: the owner allowed it on a card (Coder's loop's `outside`). */
 let OUTSIDE_OK = false;
+const OUTSIDE_FOR = new Set(["read", "search", "lsp", "write", "edit", "notebook_edit"]);
 export const allowOutside = (v) => { OUTSIDE_OK = v === true; };
 async function inside(p, { mustExist = false, tool = "", output = false } = {}) {
   if (typeof p !== "string" || !p.trim()) fail("give a path");
@@ -167,7 +168,7 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
   // A PATH OUTSIDE THE WORKING FOLDERS THE OWNER ALLOWED ON A CARD (Claude Code asks before Read, Grep, Glob, Write or Edit
   // work outside its working directories, then does it; the spreadsheet's rows 139, 256 and 408, 2026-11-24): this one call
   // may use it, as the machine's unprivileged user. Coder's loop sets `outside` on the request only after the owner's yes.
-  if (OUTSIDE_OK && ["read", "search", "write", "edit", "notebook_edit"].includes(tool) && !roots.some(holds) && !workDirs().some(holds)) {
+  if (OUTSIDE_OK && OUTSIDE_FOR.has(tool) && !roots.some(holds) && !workDirs().some(holds)) {
     if (mustExist) { try { await lstat(abs); } catch { fail(missingFile(abs)); } }
     return { abs, rel: abs };
   }
@@ -249,7 +250,7 @@ async function inside(p, { mustExist = false, tool = "", output = false } = {}) 
         }
         if (!within) {
           if (["write", "edit", "notebook_edit"].includes(tool) && (await lstat(abs).then((s) => s.isSymbolicLink(), () => false))) fail("Refusing to write " + (abs === ROOT || abs.startsWith(ROOT + sep) ? shown : abs) + ": it is a symbolic link. Write to the link's target path instead: " + showPath(real) + ".");
-          if (!(OUTSIDE_OK && ["read", "search", "write", "edit", "notebook_edit"].includes(tool))) fail("that path leads outside the project");
+          if (!(OUTSIDE_OK && OUTSIDE_FOR.has(tool))) fail("that path leads outside the project");
         }
         break;
       }
@@ -1367,11 +1368,20 @@ export const MEMORY_READ_MAX = 25_000, MEMORY_LINES_MAX = 200;
  * out, with a line saying how many and from where (Claude Code 2.1's changelog: "Improved the MEMORY.md truncation warning to
  * say how many lines were cut and where the cut starts").
  */
+// (The line break that ends the last line is no line of its own: an index of exactly 200 lines was said to be over, and the
+// count of lines left out was one too many. And the 25KB is of what loads, its cut said too. FC20 and FC12, 2026-12-22.)
 export function memoryLoaded(text) {
-  const all = memoryLoadedAll(text), lines = all.split("\n");
-  if (lines.length <= MEMORY_LINES_MAX) return all;
-  const cut = lines.length - MEMORY_LINES_MAX;
-  return lines.slice(0, MEMORY_LINES_MAX).join("\n") + "\n[MEMORY.md is over its " + MEMORY_LINES_MAX + "-line load limit: " + cut + " more line" + (cut === 1 ? "" : "s") + ", from line " + (MEMORY_LINES_MAX + 1) + " of what loads, were not loaded. Shorten the index: one line per entry, details in topic files.]";
+  const all = memoryLoadedAll(text), lines = textLines(all);
+  let kept = lines.length > MEMORY_LINES_MAX ? lines.slice(0, MEMORY_LINES_MAX) : null, over = MEMORY_LINES_MAX + "-line";
+  if (utf8Size(kept ? kept.join("\n") : all) > MEMORY_READ_MAX) {
+    const part = utf8Cut((kept || lines).join("\n"), MEMORY_READ_MAX), at = part.lastIndexOf("\n");
+    kept = at > 0 ? part.slice(0, at).split("\n") : [part];
+    over = MEMORY_READ_MAX.toLocaleString("en-US") + "-byte";
+  }
+  if (!kept) return all;
+  const cut = lines.length - kept.length;
+  if (!cut) return kept.join("\n") + "\n[MEMORY.md is over its " + over + " load limit: the end of its line " + lines.length + " was not loaded. Shorten the index: one line per entry, details in topic files.]";
+  return kept.join("\n") + "\n[MEMORY.md is over its " + over + " load limit: " + cut + " more line" + (cut === 1 ? "" : "s") + ", from line " + (kept.length + 1) + " of what loads, were not loaded. Shorten the index: one line per entry, details in topic files.]";
 }
 function memoryLoadedAll(text) {
   const src = String(text).replace(/^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").split("\n"), out = [];
@@ -1430,7 +1440,9 @@ export function memorySafe(text) {
     .replace(HEADINGS_RE, "\\$&");
 }
 export function memoryNote(buf) {
-  const size = buf.length, lines = textLines(buf.toString("utf8")).length;
+  // (Measured as it loads: front matter and block comments "are stripped before the index is loaded, so they're excluded from
+  // the measurement"; the whole file was measured. FC12, 2026-12-22.)
+  const loads = memoryLoadedAll(buf.toString("utf8")), size = utf8Size(loads), lines = textLines(loads).length;
   const keep = "keep one line per entry, and merge or drop stale entries.";
   if (size > MEMORY_READ_MAX) return "Error: this write left the memory file at " + size.toLocaleString("en-US") + " bytes, over its " + MEMORY_READ_MAX.toLocaleString("en-US") + "-byte read limit. The write succeeded, but everything past the limit is silently dropped each time the memory is loaded — entries at the end are already invisible in later chats. Rewrite it to under " + Math.floor(MEMORY_READ_MAX * 0.7).toLocaleString("en-US") + " bytes now: " + keep;
   if (lines > MEMORY_LINES_MAX) return "Error: this write left the memory file at " + lines + " lines, over its " + MEMORY_LINES_MAX + "-line read limit. The write succeeded, but everything past the limit is silently dropped each time the memory is loaded — entries at the end are already invisible in later chats. Rewrite it to under " + Math.floor(MEMORY_LINES_MAX * 0.7) + " lines now: " + keep;
@@ -1508,8 +1520,12 @@ async function writeFirst(args, { guard = false } = {}) {
   // both: "File has not been read yet. Read it first before writing to it."). What counts as read is what counts for edit:
   // the chat's record of the file (a read, a command that showed it, an @-mentioned file, a write or an edit of Coder's
   // own), inside the folder or outside it. A big file too (edit lets one past READ_WHOLE_MAX through; replacing it whole
-  // would lose all of it, so write does not). Coder's memory files are not followed, so they are not held to it, as in edit.
-  if (seen === null && !(process.env.CODER_MEMORY_FILE && isMemoryPath(abs, process.env.CODER_MEMORY_FILE))) fail(EDIT_NOT_READ);
+  // would lose all of it, so write does not).
+  // (A MEMORY FILE TOO, 2026-12-22, FC9; the reference app's 2.1.347: "Fixed Claude overwriting saved memories that it hadn't read,
+  // or lines that another session had added to MEMORY.md": every chat in the project shares them, so one is replaced only as this
+  // chat last read or wrote it. An empty one, a new project's index, has nothing to lose. An edit needs no read there, as
+  // before: it changes only the text it names.)
+  if (seen === null && !(st.size === 0 && process.env.CODER_MEMORY_FILE && isMemoryPath(abs, process.env.CODER_MEMORY_FILE))) fail(EDIT_NOT_READ);
   if (seen && seen.stale) fail(WRITE_CHANGED + ".");
   // Changed since Coder last read or wrote it, and not shown to it since: only its time changing is no change.
   if (seen && (st.mtimeMs !== seen.mtime || st.size !== seen.size) && (st.size !== seen.size || st.size > READ_WHOLE_MAX || fingerprint(await readFile(abs)) !== seen.hash)) fail(WRITE_CHANGED + ".");
@@ -2116,13 +2132,13 @@ export async function toolWebFetch(args, request = null) {
 /**
  * CLAUDE CODE'S LSP TOOL (coder-lsp.mjs runLsp; the owner, 2026-11-14: "start fixing and filling in gaps on those tools"): its
  * answer for Grok and its result object for the hooks (`facts`). The file stays inside the project, never in .git
- * (`inside`). `ctx.callMs`: the most it waits for the chat's keeper; none given, as long as its run lasts (Coder's loop gives
+ * (`inside`), but for one outside the person allowed on a card (FC7, 2026-12-22). `ctx.callMs`: the most it waits for the chat's keeper; none given, as long as its run lasts (Coder's loop gives
  * a lookup the job's time left).
  */
 export async function toolLsp(args, ctx = {}) {
   const { runLsp } = await import("./coder-lsp.mjs");
   const callMs = Number(ctx && ctx.callMs);
-  return runLsp(args, { root: ROOT, base: BASE, inside: (p) => inside(p), scratch: SCRATCH, callMs: Number.isFinite(callMs) && callMs > 0 ? callMs : 0 });
+  return runLsp(args, { root: ROOT, base: BASE, inside: (p) => inside(p, { tool: "lsp" }), scratch: SCRATCH, callMs: Number.isFinite(callMs) && callMs > 0 ? callMs : 0 });
 }
 /**
  * THE LSP TOOL'S FILE CHECKS, BEFORE ANY HOOK (coder-lsp.mjs fileProblem; Claude Code's validateInput: "File does not exist:
@@ -2229,12 +2245,12 @@ const marksFile = (dir, abs) => join(dir, "lines-" + fingerprint(Buffer.from(abs
  * another file" (changedNow, 2026-12-14).
  */
 const realOf = async (abs) => { try { const r = await realpath(abs); return r !== abs ? { real: r } : {}; } catch { return {}; } };
-/** Notes a text file as Coder now knows it, after a read, a write or an edit (not the memory file). */
+/** Notes a text file as Coder now knows it, after a read, a write or an edit. (A memory file too since 2026-12-22, FC9, for write's check; no note tells of its changes: changedNow.) */
 async function remember(...a) { return seenLocked(() => rememberNow(...a)); }
 async function rememberNow(abs, buf, { whole = true, cmd = false } = {}) {
   const dir = seenDir();
-  const mem = process.env.CODER_MEMORY_FILE;
-  if (!dir || (mem && isMemoryPath(abs, mem))) return;
+  const isMem = isMemoryPath(abs, process.env.CODER_MEMORY_FILE);
+  if (!dir) return;
   try {
     const st = await stat(abs);
     const all = await seenList(dir);
@@ -2244,9 +2260,9 @@ async function rememberNow(abs, buf, { whole = true, cmd = false } = {}) {
     const real = st.isFile() ? await realOf(abs) : {};
     if (st.isFile() && buf.length <= READ_WHOLE_MAX) { // a bigger one is not followed
       // `cmd`: shown by a command (its output may have been cut), not read whole by the read tool.
-      list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: fingerprint(buf), ...real, ...(keepStart ? { start: true } : {}), ...(cmd ? { cmd: true } : {}) });
-      await writeFile(marksFile(dir, abs), marksOf(buf));
-    } else if (st.isFile()) list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: "", ...real, ...(keepStart ? { start: true } : {}) }); // a bigger one: its time and size only (audit L-machine-10)
+      list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: fingerprint(buf), ...real, ...(keepStart ? { start: true } : {}), ...(cmd ? { cmd: true } : {}), ...(isMem ? { mem: true } : {}) });
+      if (!isMem) await writeFile(marksFile(dir, abs), marksOf(buf));
+    } else if (st.isFile()) list.push({ abs, mtime: st.mtimeMs, size: st.size, hash: "", ...real, ...(keepStart ? { start: true } : {}), ...(isMem ? { mem: true } : {}) }); // a bigger one: its time and size only (audit L-machine-10)
     while (list.length > SEEN_FILES) { const old = list.shift(); await unlink(marksFile(dir, old.abs)).catch(() => {}); }
     await seenSave(dir, list);
   } catch { /* never costs the tool */ }
@@ -2381,6 +2397,8 @@ async function changedNow({ reset = false, shown = null } = {}) {
     // already read in full") and goes by the file itself (its seedReadState: "If the file on disk changed after that
     // time, Claude Code skips the mark"). So whether the file is there is asked of the disk alone; `inside` only says
     // whether the path is still one the plain check takes.
+    // (A memory: another chat's or the person's change to one is no command's; write finds it by itself. FC9, 2026-12-22.)
+    if (x.mem === true || isMemoryPath(x.abs, process.env.CODER_MEMORY_FILE)) { keep.push(x); continue; }
     let st = null, plain = true;
     try { await inside(x.abs, { mustExist: true }); } catch { plain = false; }
     try { st = await stat(x.abs); } catch { st = null; }

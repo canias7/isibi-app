@@ -322,7 +322,7 @@ export function gifRecorder(shot, { tick = GIF_TICK_MS, now = () => Date.now() }
       await idle(lane);
       const o = x.options && typeof x.options === "object" ? x.options : {};
       const r = buildGif(g.frames, { showClickIndicators: o.showClickIndicators, showDragPaths: o.showDragPaths, showActionLabels: o.showActionLabels, showProgressBar: o.showProgressBar, quality: o.quality });
-      return { data: r.gif.toString("base64"), bytes: r.gif.length, frames: r.frames, width: r.width, height: r.height, dropped: g.dropped + r.dropped, recording: g.on };
+      return { still: g.frames[0].png.toString("base64"), data: r.gif.toString("base64"), bytes: r.gif.length, frames: r.frames, width: r.width, height: r.height, dropped: g.dropped + r.dropped, recording: g.on };
     }
     if (name === "gifEndAll") { for (const l of [...lanes.keys()]) end(l, true); return { ok: true }; }
     return null;

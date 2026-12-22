@@ -37,6 +37,13 @@ test("V2 finished steps read in the past, running ones in -ing", () => {
   const brWords = new Function(br + grab("  function brWords(e)", "  const BR_ING") + "; return brWords;")();
   assert.equal(brWords({ tool: "browser", chrome: "left_click", verb: "Click", command: "Dark mode" }), "Clicked “Dark mode”");
   assert.notEqual(brWords({ tool: "browser", chrome: "left_click", command: "Dark mode" }), "Used the browser");
+  // A page that was refused or did not load was not "Opened" (2026-12-22, BR33); back and forward are said as such.
+  const label = new Function(br + grab("  function brWords(e)", "  const BR_ING") + grab("  function stepFoldLabel(", "    const cmd = String(e.command") + "}; return stepFoldLabel;")();
+  const nav = { tool: "browser", chrome: "navigate", verb: "Open", command: "https://a.test/" };
+  assert.equal(label(nav, { code: 0 }), "Opened https://a.test/");
+  assert.equal(label(nav, { code: 1 }), "Didn\u2019t open https://a.test/");
+  assert.equal(label(nav, { code: -1, ran: false }), "Didn\u2019t open https://a.test/");
+  assert.equal(label({ ...nav, command: "back" }, { code: 0 }), "Went back");
 });
 
 test("V3 the command ask is the browser ask's three lines with Yes and No-and-tell", () => {

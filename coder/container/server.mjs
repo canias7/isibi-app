@@ -40,7 +40,7 @@ import { envCaller } from "./coder-servercall.mjs";
 import { TIMER_MAX_S, ownDirect, shArg } from "./coder-own.mjs";
 import { shellPlan, switchOf, bashDenyOf, psDirectArgs, PS_ARG_MAX, psFileRun, msysToWin } from "./coder-winshell.mjs";
 import { psScript as psScriptOf } from "./coder-ps.mjs";
-import { prFetchRefs, prFetchFailedText, prAmbiguousText, prWorktreeName, ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD, baseUnresolvedText, PARTIAL_CLONE_TEXT, isPartialCloneFailure, worktreeRootOf, worktreeGoneText } from "./coder-worktree.mjs";
+import { prFetchRefs, prFetchFailedText, prAmbiguousText, prWorktreeName, ownWorktreePath, worktreeSettingsFrom, freshBase, freshRefs, sweepStaleWorktrees, parseLockReason, repoConfigGuard, REFUSE_HEAD, baseUnresolvedText, PARTIAL_CLONE_TEXT, isPartialCloneFailure, worktreeRootOf, worktreeGoneText, placeIn } from "./coder-worktree.mjs";
 import { memoryLoaded, memorySafe, promptSafe } from "./coder-tools.mjs";
 import { IDLE_PROMPT_MS } from "./coder-fmhooks.mjs";
 import { hooksFrom, hooksFor, hookInput, transcriptLines, hookShell, hookDirect, setHooksNoGitBash, splitHookOut, asyncHookTexts, sessionEndBudget, sessionEndHookLimit, httpUrlAllowed, runMcpToolHook, stopCapOf } from "./coder-hooks.mjs";
@@ -68,9 +68,10 @@ import { startProxy, okHost, firewall, blockedNote } from "./coder-proxy.mjs";
 import { makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRIV } from "./coder-room.mjs";
 import { sandboxBase, makeLower, makeUpper, layerDir, startSandbox, sandboxArgs, sandboxWhy, SBX_BASE, SBX_RANGE } from "./coder-sandbox.mjs";
 import { pauseAI, endOthers, resumeAI, aiProcesses, markOf, TASK_MARK } from "./coder-freeze.mjs";
+import { macTable, macMarked, winStop, winEndMarkedNow } from "./coder-stop.mjs";
 import { globMatch, globAny, expandBraces } from "./coder-globs.mjs";
 import { searchSettingsFrom, setRipgrep, ripgrepChoice } from "./coder-search.mjs";
-import { keeperCommand, serversFor, LSP_SERVERS } from "./coder-lsp.mjs";
+import { keeperCommand, keeperDirect, keeperReady, serversFor, LSP_SERVERS } from "./coder-lsp.mjs";
 // (The chat's task list, Claude Code's TaskCreate, TaskGet, TaskList and TaskUpdate: the owner, 2026-11-14.)
 import { taskStore, todoStore, taskFileFor, taskToolsAvailable } from "./coder-tasks.mjs";
 // (A question card's answer, as the machine takes it: Claude Code's AskUserQuestion; the owner, 2026-11-14.)
@@ -280,6 +281,17 @@ export function killGroup(pid, signal = "SIGKILL", { platform = process.platform
   kill(-pid, signal);
   return true;
 }
+/**
+ * THE SAME, WITH WHAT LEFT ITS GROUP (FC27, 2026-12-22): on a Mac the process list says what the command started in a group of its own
+ * (`detached`, setsid), which its mark cannot always (coder-stop.mjs), so it is looked up before the group is ended. On Linux the
+ * mark has it, on Windows the tree.
+ */
+export function killWhole(pid, signal = "SIGKILL") {
+  const tree = process.platform === "darwin" && Number(pid) > 1 ? treeOf(Number(pid)) : null;
+  try { return killGroup(pid, signal); } finally { if (tree) signalTree(leftGroup(tree, pid), signal); }
+}
+/** Git Bash's path on this Windows computer, once a chat found it (coder-stop.mjs asks it for its own processes). */
+let WIN_BASH = "";
 /** Claude Code's words when a command's output file was swapped for a link or its folder moved. */
 export const OUTPUT_SWAP_REFUSED = "task output swap refused";
 /** Whether an output file or its folder is no longer the one made (a link now, or another file or folder in its place). */
@@ -1968,7 +1980,7 @@ export const checkpointsOn = (raw) => !(varOn(raw && raw.CODER_DISABLE_FILE_CHEC
  * person's settings file when the runner started); `settings`: their ~/.claude/settings.json as it is now (the turn's
  * userSettings). An empty value counts as not set ("Claude Code treats the empty value as unset").
  * → { launch: { CODER_NAME: value }, user: { … }, names: { CODER_NAME: the name typed at launch }, userNames: { … } }.
- * NOT from here yet: the instruction files and memory switches (OWN_NOT_PERSON), which a turn reads on another path.
+ * (The instruction files' and the memory's switches too since 2026-12-22, FC13: they had been left out here.)
  */
 /**
  * THE PERSON'S OWN BLOCK AND DENY SWITCHES, IN A LOCAL CHAT (owner, 2026-12-08: match Claude Code). From their ~/.coder/settings.json
@@ -1981,14 +1993,13 @@ export function homeSwitches(settings) {
   const p = settings && typeof settings === "object" && settings.permissions && typeof settings.permissions === "object" && !Array.isArray(settings.permissions) ? settings.permissions : {};
   return { blockReads: p.blockReadsOutsideWorkingDirectories === true, blockWrites: p.blockWritesOutsideWorkingDirectories === true, denyInstead: p.denyInsteadOfPrompting === true };
 }
-export const OWN_NOT_PERSON = Object.freeze(["CODER_DISABLE_CODER_MDS", "CODER_DISABLE_AUTO_MEMORY", "CODER_AUTO_MEMORY_ENABLED"]);
 /** Switches only the person's own places may set (Claude Code's CLAUDE_CODE_TMPDIR: "Set it in your shell, user settings, or managed settings. Ignored in project and local settings"). */
 export const PERSON_ONLY_ENV = { CLAUDE_CODE_TMPDIR: "CODER_TMPDIR" };
 export function personOwn({ env = null, launch = null, settings = null } = {}) {
   const out = { launch: {}, user: {}, names: {}, userNames: {} };
   const pairs = new Map();
-  for (const [cc, c] of [...Object.entries(REPO_OWN_ENV), ...Object.entries(OWNER_CC_NAMES), ...Object.entries(PERSON_ONLY_ENV)]) if (!OWN_NOT_PERSON.includes(c)) pairs.set(c, [...new Set([c, ...(pairs.get(c) || []), cc])]);
-  for (const c of Object.values(REPO_OWN_KEYS)) if (!OWN_NOT_PERSON.includes(c) && !pairs.has(c)) pairs.set(c, [c]);
+  for (const [cc, c] of [...Object.entries(REPO_OWN_ENV), ...Object.entries(OWNER_CC_NAMES), ...Object.entries(PERSON_ONLY_ENV)]) pairs.set(c, [...new Set([c, ...(pairs.get(c) || []), cc])]);
+  for (const c of Object.values(REPO_OWN_KEYS)) if (!pairs.has(c)) pairs.set(c, [c]);
   const val = (v) => (["string", "number", "boolean"].includes(typeof v) && String(v).trim() !== "" ? String(v).slice(0, 4000) : null);
   const e = env && typeof env === "object" ? env : {}, atLaunch = launch instanceof Set ? (k) => launch.has(k) : () => true;
   const j = settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {};
@@ -1999,7 +2010,7 @@ export function personOwn({ env = null, launch = null, settings = null } = {}) {
     for (const n of names) { const v = Object.hasOwn(se, n) ? val(se[n]) : Object.hasOwn(e, n) && !atLaunch(n) ? val(e[n]) : null; if (v !== null) { out.user[c] = v; out.userNames[c] = n; break; } }
   }
   // (A key, where no variable of the file's `env` set the same thing: the variable beats the key, as in repoSettings.)
-  for (const [k, c] of Object.entries(REPO_OWN_KEYS)) if (!OWN_NOT_PERSON.includes(c) && !Object.hasOwn(out.user, c) && val(j[k]) !== null) { out.user[c] = val(j[k]).slice(0, 100); out.userNames[c] = k; }
+  for (const [k, c] of Object.entries(REPO_OWN_KEYS)) if (!Object.hasOwn(out.user, c) && val(j[k]) !== null) { out.user[c] = val(j[k]).slice(0, 100); out.userNames[c] = k; }
   return out;
 }
 /**
@@ -2317,10 +2328,21 @@ export const newMark = () => randomUUID().replace(/-/g, "").slice(0, 16);
  * under setsid or timeout, stop too"): every process of the AI's (the admin sandbox's too) carrying the command's mark, in
  * its process group or not. Answers how many were signalled. `deps` (look, markOf, kill) for the tests.
  */
+/**
+ * WHAT CARRIES A MARK NOW: pid → { pgrp }. (A local chat's commands run as the person: there is no RUN_UID, and until 2026-12-22
+ * nothing was ever found there, so a program that had left the command's tree outlived a stop on Linux too. FC27.)
+ */
+export function markedNow(mark) {
+  if (process.platform === "darwin") return macMarked(mark);
+  const uid = Number.isInteger(RUN_UID) ? RUN_UID : typeof process.getuid === "function" ? process.getuid() : undefined;
+  return new Map([...aiProcesses({ uid, box: [SBX_BASE, SBX_BASE + SBX_RANGE] })].filter(([pid, st]) => !"ZX".includes(st.state) && markOf(pid) === mark));
+}
 export function endMarked(mark, signal = "SIGKILL", deps = {}) {
   if (typeof mark !== "string" || !/^[0-9a-f]{16}$/.test(mark)) return 0;
-  const look = deps.look || (() => aiProcesses({ uid: RUN_UID, box: [SBX_BASE, SBX_BASE + SBX_RANGE] }));
-  const read = deps.markOf || ((pid) => markOf(pid));
+  // (On Windows what carries it is found by Git Bash and ended on its own time: coder-stop.mjs. FC23, 2026-12-22.)
+  if (WIN && !deps.look) { winStop({ mark, bash: WIN_BASH }).catch(() => {}); return 0; }
+  const look = deps.look || (() => markedNow(mark));
+  const read = deps.markOf || (deps.look ? (pid) => markOf(pid) : () => mark);
   const kill = deps.kill || ((pid, sig) => { try { process.kill(pid, sig); return true; } catch { return false; } });
   // (`skipGroup`: the command's own process group, which was just signalled as a whole; its processes are not signalled a
   // second time, as some take a second SIGTERM as "stop now": Bash docs pass 9.)
@@ -2336,11 +2358,22 @@ export function stopJob(j, why, { hard = false } = {}) {
   // mark is kept, so the sweep before Coder's next save leaves those processes too.)
   const keep = PREFS.endDetached === false;
   if (keep && typeof j.mark === "string" && j.mark) { KEPT_MARKS.add(j.mark); while (KEPT_MARKS.size > 50) KEPT_MARKS.delete(KEPT_MARKS.values().next().value); }
+  // (WINDOWS: its whole tree, and it has ended only when nothing of it is left: coder-stop.mjs. FC23, 2026-12-22.)
+  if (WIN) {
+    winStop({ pid: j.pid, mark: keep ? "" : j.mark, since: j.at, bash: WIN_BASH }).then((gone) => { if (gone && !j.end) jobEnded(j.pid, BG_EXITS.has(j.pid) ? BG_EXITS.get(j.pid) : null); sweepIfIdle(); }, () => {});
+    return;
+  }
+  // (What it started in a group of its own, seen before its parents end: FC27.)
+  // (Only those its mark does not reach, which endMarked signals: none is asked twice.)
+  let away = null;
+  if (!keep) { const m = typeof j.mark === "string" && j.mark ? markedNow(j.mark) : new Map(), a = leftGroup(treeOf(j.pid), j.pid); away = { ...a, groups: [], pids: a.pids.filter((p) => !m.has(p)) }; }
+  if (away) signalTree(away, hard ? "SIGKILL" : "SIGTERM");
   try { killGroup(j.pid, hard ? "SIGKILL" : "SIGTERM"); } catch { /* gone */ }
   if (!keep) endMarked(j.mark, hard ? "SIGKILL" : "SIGTERM", { skipGroup: j.pid });
   setTimeout(() => {
     try { killGroup(j.pid, "SIGKILL"); } catch { /* gone */ }
     if (!keep) endMarked(j.mark, "SIGKILL");
+    if (away) signalTree(stillOf(away), "SIGKILL");
     setTimeout(() => { if (!j.end && !groupAlive(j.pid)) jobEnded(j.pid, BG_EXITS.has(j.pid) ? BG_EXITS.get(j.pid) : null); sweepIfIdle(); }, 500).unref?.();
   }, hard ? 0 : 1500).unref?.();
 }
@@ -2647,9 +2680,10 @@ export function endAllCommands(signal = "SIGKILL") {
   for (const j of JOBS.values()) if (!j.end && Number.isInteger(j.pid) && j.pid > 1) groups.add(j.pid);
   for (const k of LSP_KEEPERS.values()) if (k && Number.isInteger(k.pid) && k.pid > 1) groups.add(k.pid);
   let n = 0;
-  for (const pid of groups) { if (!(pid > 1)) continue; try { killGroup(pid, signal); n++; } catch { /* already gone */ } }
+  if (WIN) winEndMarkedNow([...JOBS.values()].filter((j) => !j.end).map((j) => j.mark), WIN_BASH);
+  for (const pid of groups) { if (!(pid > 1)) continue; try { killWhole(pid, signal); n++; } catch { /* already gone */ } }
   // (And what one started in a session of its own, by its mark, where this system can look: endMarked.)
-  for (const j of JOBS.values()) if (!j.end && typeof j.mark === "string" && j.mark) { try { endMarked(j.mark, signal); } catch { /* none */ } }
+  if (!WIN) for (const j of JOBS.values()) if (!j.end && typeof j.mark === "string" && j.mark) { try { endMarked(j.mark, signal); } catch { /* none */ } }
   if (signal === "SIGKILL") SPAWNED.clear();
   return n;
 }
@@ -2823,7 +2857,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
       lastBytes = b.length >= MOVED_KEEP ? Buffer.from(b.subarray(b.length - MOVED_KEEP)) : Buffer.concat([lastBytes, b]).subarray(-MOVED_KEEP);
       if (feedProgress) feedProgress(str);
       // THE 5 GB STOP (SIZE_KILLED), first: for every command, with an output file or not (the setup script has none).
-      if (bytes > outputKill && !killedForSize) { killedForSize = true; try { killGroup(p.pid, "SIGKILL"); } catch { /* gone */ } }
+      if (bytes > outputKill && !killedForSize) { killedForSize = true; try { killWhole(p.pid, "SIGKILL"); } catch { /* gone */ } }
       if (follow) tail = (tail + str).slice(-8192);
       if (!spillDir) { if (out.length < outMax) out += str; else cut = true; return; }
       if (out.length < keep) out += str;
@@ -2919,7 +2953,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
         // something still holds its output open 2 seconds after the group's end, it is answered anyway: Claude Code's
         // "Command timed out".)
         const tmark = extraEnv && typeof extraEnv[TASK_MARK] === "string" ? extraEnv[TASK_MARK] : "";
-        try { killGroup(p.pid, stopAtTimeout ? "SIGTERM" : "SIGKILL"); } catch { /* already gone */ }
+        try { killWhole(p.pid, stopAtTimeout ? "SIGTERM" : "SIGKILL"); } catch { /* already gone */ }
         if (tmark) endMarked(tmark, stopAtTimeout ? "SIGTERM" : "SIGKILL", { skipGroup: p.pid });
         setTimeout(() => {
           try { killGroup(p.pid, "SIGKILL"); } catch { /* gone */ }
@@ -4978,6 +5012,8 @@ export function skippedImportsNote(skipped) {
   return "Not imported: " + skipped.slice(0, 5).map((s) => "@" + String(s.token).slice(0, 120) + " in " + s.from + " (" + s.why + ")").join("; ") + (skipped.length > 5 ? "; and " + (skipped.length - 5) + " more" : "") + ".";
 }
 export const MEMORY_MAX = 25000;
+/** How much of a local chat's MEMORY.md is read before its front matter and comments are left out and the 25KB counted (memoryLoaded; FC12, 2026-12-22): a long comment took the room of the entries after it. */
+export const MEMORY_RAW_MAX = 1_000_000;
 /** Each instruction file that loads later (a path rule, a subfolder's own file), at most: Claude Code's limit for such a
  * file (its memory docs: "40,000 characters" for a 200K context), and like it, a longer one gets a note to read the rest. */
 export const NOTE_ONE_MAX = 40_000;
@@ -5609,15 +5645,16 @@ export const saidDir = (p) => String(p).replace(/[\u0000-\u001f\u007f]/g, "?").s
  */
 export async function configDirFor(dir, cwd, { gitRoot = GIT_ROOT } = {}) {
   if (typeof cwd !== "string" || !isAbsolute(cwd) || cwd.includes("\0")) return dir;
-  const recs = [join(gitDirFor(dir, gitRoot), "worktrees") + "/", join(dir, ".git", "worktrees") + "/"];
+  // (Compared in any spelling, placeIn: with a "/" put on the end, a Windows path never matched. 2026-12-22.)
+  const recs = [join(gitDirFor(dir, gitRoot), "worktrees"), join(dir, ".git", "worktrees")];
   let at = await realpath(cwd).catch(() => "");
   for (let i = 0; at && i < 64; i++) {
     const g = await readFile(join(at, ".git"), "utf8").catch(() => null);
     if (g !== null) {
       const m = /^gitdir:\s*(.+)$/m.exec(g);
-      const rec = m ? resolve(at, m[1].trim()) + "/" : "";
-      if (!rec || !recs.some((r) => rec.startsWith(r))) return dir;
-      if (at === dir || at.startsWith(join(dir, ".coder", "worktrees") + "/")) return dir;
+      const rec = m ? resolve(at, m[1].trim()) : "";
+      if (!rec || !recs.some((r) => placeIn(rec, r) && !placeIn(r, rec))) return dir;
+      if (at === dir || placeIn(at, join(dir, ".coder", "worktrees"))) return dir;
       const st = await lstat(at).catch(() => null);
       return st && st.isDirectory() && !st.isSymbolicLink() ? at : dir;
     }
@@ -6573,7 +6610,7 @@ export function safeVars(vars) {
  * A JOB'S WHOLE TREE (Claude Code's TaskStop: SIGTERM, then SIGKILL after 1.5 s, to the whole process group): the job's pid,
  * every process below it (from /proc's parent links) and their process groups, so one that left the job's group (setsid, a
  * shell with job control) is stopped too. Live 2026-11-27: a loop that ignores TERM was still alive 3 s after "stopped".
- * `{ pids, groups }`.
+ * `{ pids, groups, starts }` (`starts`: when each began, so a number given to another process since is known for one: stillOf).
  */
 export function treeOf(pid, { list = procTable } = {}) {
   const rows = list();
@@ -6583,15 +6620,26 @@ export function treeOf(pid, { list = procTable } = {}) {
   const todo = [pid];
   while (todo.length) { const p = todo.pop(); for (const r of kids.get(p) || []) if (!pids.has(r.pid)) { pids.add(r.pid); if (r.pgrp > 1) groups.add(r.pgrp); todo.push(r.pid); } }
   for (const r of rows) if (groups.has(r.pgrp)) pids.add(r.pid);
-  return { pids: [...pids], groups: [...groups] };
+  return { pids: [...pids], groups: [...groups], starts: new Map(rows.filter((r) => pids.has(r.pid)).map((r) => [r.pid, r.start])) };
 }
-/** This machine's processes: { pid, ppid, pgrp }, from /proc/<pid>/stat. */
+/** Of a tree seen earlier, what still runs: the same processes (by when each began), and their groups. */
+export function stillOf(tree, { list = procTable } = {}) {
+  const rows = list().filter((r) => tree.pids.includes(r.pid) && (!tree.starts || tree.starts.get(r.pid) === r.start));
+  return { pids: rows.map((r) => r.pid), groups: [...new Set(rows.map((r) => r.pgrp))].filter((g) => tree.groups.includes(g)), starts: tree.starts };
+}
+/** Of a tree, what is not in the command's own process group (`pid`'s), which is signalled as one. */
+export function leftGroup(tree, pid, { list = procTable } = {}) {
+  const inIt = new Set(list().filter((r) => r.pgrp === pid).map((r) => r.pid));
+  return { pids: tree.pids.filter((p) => p !== pid && !inIt.has(p)), groups: tree.groups.filter((g) => g !== pid), starts: tree.starts };
+}
+/** This machine's processes: { pid, ppid, pgrp, start }, from /proc/<pid>/stat; on a Mac, which has no /proc, from ps. */
 export function procTable() {
+  if (process.platform === "darwin") return macTable();
   const out = [];
   let names = [];
   try { names = readdirSync("/proc").filter((x) => /^\d+$/.test(x)); } catch { return out; }
   for (const n of names) {
-    try { const st = readFileSync("/proc/" + n + "/stat", "utf8"); const rest = st.slice(st.lastIndexOf(")") + 2).split(" "); if (rest[0] === "Z") continue; out.push({ pid: Number(n), ppid: Number(rest[1]), pgrp: Number(rest[2]) }); } catch { /* gone */ }
+    try { const st = readFileSync("/proc/" + n + "/stat", "utf8"); const rest = st.slice(st.lastIndexOf(")") + 2).split(" "); if (rest[0] === "Z") continue; out.push({ pid: Number(n), ppid: Number(rest[1]), pgrp: Number(rest[2]), start: rest[19] }); } catch { /* gone */ }
   }
   return out;
 }
@@ -6602,8 +6650,8 @@ export function signalTree(tree, sig, kill = process.kill.bind(process)) {
 }
 /** Whether any process of the tree is still alive (a zombie is not). */
 export function treeAlive(tree, { list = procTable } = {}) {
-  const live = new Set(list().map((r) => r.pid));
-  return tree.pids.some((p) => live.has(p));
+  const live = new Map(list().map((r) => [r.pid, r.start]));
+  return tree.pids.some((p) => live.has(p) && (!tree.starts || !tree.starts.has(p) || tree.starts.get(p) === live.get(p)));
 }
 function groupAlive(pid) {
   // (Windows has no groups: the command's own process is looked at.)
@@ -6633,7 +6681,7 @@ export function keeperAlive(project) {
  * mark are killed. `leaderOf()`: the command's pid once started. → { end() } to stop looking (the command returned).
  */
 export const CUT_POLL_MS = 500;
-export function cutWatch(cut, leaderOf, mark, { every = CUT_POLL_MS, kill = (pid) => killGroup(pid, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
+export function cutWatch(cut, leaderOf, mark, { every = CUT_POLL_MS, kill = (pid) => killWhole(pid, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
   if (typeof cut !== "function") return null;
   let busy = false, done = false, fired = false;
   const timer = setInterval(async () => {
@@ -6663,7 +6711,7 @@ export function cutWatch(cut, leaderOf, mark, { every = CUT_POLL_MS, kill = (pid
  * ended at once, with everything in its process group (its whole tree on Windows: killGroup) and what it started under its
  * mark. → true when it was ended here.
  */
-export function fgStarted(t, pid, { mark = "", kill = (p) => killGroup(p, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
+export function fgStarted(t, pid, { mark = "", kill = (p) => killWhole(p, "SIGKILL"), endMark = (m) => endMarked(m, "SIGKILL") } = {}) {
   if (!t || !(Number(pid) > 1)) return false;
   if (t.fg) t.fg.add(pid);
   if (!t.stop) return false;
@@ -6673,7 +6721,7 @@ export function fgStarted(t, pid, { mark = "", kill = (p) => killGroup(p, "SIGKI
 }
 /** THE TURN'S OWN COMMANDS still running (not its background ones), each with everything it started: ended (the owner's Stop). */
 function endForeground(t) {
-  for (const pid of t.fg || []) { try { killGroup(pid, "SIGKILL"); } catch { /* already gone */ } }
+  for (const pid of t.fg || []) { try { killWhole(pid, "SIGKILL"); } catch { /* already gone */ } }
   // (2026-11-19: and what they started under setsid, by their marks.)
   for (const m of t.fgMarks || []) endMarked(m, "SIGKILL");
   if (t.fg) t.fg.clear();
@@ -6816,7 +6864,7 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", localCheckpoints = null, localEnv = null, localLaunch = null, localInfo = null, localMcp = null, localServer = null, previewHub = null, onTurnEnd = null } = {}) {
+export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", memDir: localMemDir = "", localCheckpoints = null, localEnv = null, localLaunch = null, localInfo = null, localMcp = null, localServer = null, previewHub = null, onTurnEnd = null } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   const LOCAL_DIR = typeof localDir === "string" && localDir && isAbsolute(localDir) ? localDir : "";
@@ -7115,11 +7163,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // THE INSTRUCTION FILES AND MEMORY SWITCHES (batch 6, MISS-69; Claude Code's CLAUDE_CODE_DISABLE_CLAUDE_MDS,
     // CLAUDE_CODE_DISABLE_AUTO_MEMORY and autoMemoryEnabled): from the owner's variables, then the repository's settings.
     // Coder's chat only: Gloopy keeps its own notes.
-    const insVars = withRepoOwn(ownerCoderVars(body.setup && body.setup.vars && typeof body.setup.vars === "object" ? body.setup.vars : {}), rsIns.own);
-    const mdsOn = gloopy || instructionsOn(insVars);
+    // (A LOCAL CHAT, THE PERSON'S OWN PLACES TOO, 2026-12-22, FC13: the environment the chat started with over them all but a
+    // saved environment's, and their ~/.coder/settings.json under the project's files, as every other switch: personOwn. Neither
+    // was read here, so memory went on being read and written while the Memory page, which reads them, said it was off.)
+    const insMine = LOCAL && LOCAL_ENV && !gloopy ? personOwn({ env: LOCAL_ENV, launch: LOCAL_LAUNCH, settings: body.userSettings }) : { launch: {}, user: {} };
+    const insVars = withRepoOwn({ ...insMine.launch, ...ownerCoderVars(body.setup && body.setup.vars && typeof body.setup.vars === "object" ? body.setup.vars : {}) }, rsIns.own);
+    // (The person's switch for the folder is over the same key in their own file, which is for every folder.)
+    const memVars = withRepoOwn(insVars, { ...insMine.user, ...(body.prefs && body.prefs.autoMemoryOff === true ? { CODER_AUTO_MEMORY_ENABLED: "false" } : {}) });
+    const mdsOn = gloopy || instructionsOn(memVars);
     // (/memory's toggle, the account's autoMemoryEnabled (Settings): a user setting, so the repository's settings and the
     // variables still decide over it, as Claude Code's project settings and CLAUDE_CODE_DISABLE_AUTO_MEMORY do. 2026-12-01.)
-    const memOn = gloopy || memoryOn(body.prefs && body.prefs.autoMemoryOff === true ? { CODER_AUTO_MEMORY_ENABLED: "false", ...insVars } : insVars);
+    const memOn = gloopy || (body.memoryOffHere !== true && memoryOn(memVars));
     // (Which of CLAUDE.md and AGENTS.md load: the account's Project instructions setting, instructionMode. 2026-12-01.)
     const insMode = instructionMode(body.prefs && body.prefs.instructionFiles);
     const ins = mdsOn ? await repoInstructions(cfgDir, { excludes: mdExcludes, withhold: insWithhold, mode: gloopy ? undefined : insMode }) : { notes: [], later: [], withheld: [], found: false };
@@ -7177,7 +7231,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // 2026-11-21. Gloopy's, and a chat with no repository, stay in the chat's own folder.)
     // (A LOCAL CHAT'S: one for the folder, shared by every chat in it, as Claude Code's ~/.claude/projects/<project>/memory: the
     // runner's memRoot is already that folder's own lasting place, so its memory is memRoot/memory. 2026-12-03.)
-    const memDir = LOCAL ? join(memRoot, "memory") : join(memRoot, (!gloopy && memoryFolderName(body.repo)) || project);
+    const memDir = LOCAL ? localMemDir || join(memRoot, "memory") : join(memRoot, (!gloopy && memoryFolderName(body.repo)) || project);
     const memFile = join(memDir, "MEMORY.md");
     // ("Saved N memories" / "Recalled N memories" in the chat: memoryNotices, Coder's chat with its memory on.)
     const memNotices = !gloopy && memOn ? memoryNotices(memFile) : null;
@@ -7208,7 +7262,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (memOn && !gloopy && !LOCAL && body.memoryFiles && typeof body.memoryFiles === "object") await writeMemoryFiles(memDir, body.memoryFiles, Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
       // (WHAT THE JOB STARTS WITH, read back as written: at its end only what the job itself changed goes back, so an edit the
       // owner saves on /memory while it runs is kept, the newer one winning. mergeMemoryFiles in the Worker. 2026-12-01.)
-      if (memOn && !gloopy) memStart = { index: await readMemory(memFile), files: await readMemoryFiles(memDir) };
+      if (memOn && !gloopy) memStart = { index: await readMemory(memFile), files: await readMemoryFiles(memDir), ...(LOCAL ? { load: await readMemory(memFile, RUN_UID, MEMORY_RAW_MAX) } : {}) };
       // The background logs of before go, but not those of its background commands Coder may still read.
       await tidyBg(bgDir, project, { make: true });
       // The folder is root's own new folder inside root's /srv/coder-memory: the AI cannot swap it.
@@ -7401,7 +7455,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (WINDOWS, 2026-12-05: Git Bash by the full path it was found at; none, and a bash command is not started, with the
     // reason: neither shell on this computer, or only PowerShell.)
     if (plan && LOCAL.platform === "win32") {
-      if (WIN && shells.bash) t.shell = String(shells.bash);
+      if (WIN && shells.bash) { t.shell = String(shells.bash); WIN_BASH = t.shell; }
       if (plan.error) t.shellError = plan.error;
       else if (plan.noBash) t.shellError = "Git Bash was not found on this computer, so there is no bash here and the command was not started. " + (plan.tools.powershell ? "Run it with the powershell tool instead (in PowerShell's own syntax)." : "Install Git for Windows, or take CODER_USE_POWERSHELL_TOOL=0 away to use PowerShell.");
     }
@@ -7818,7 +7872,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     };
     // (A local chat's memory as it is on its disk, not the page's copy: memStart.)
     // (No computer control in a chat since 2026-12-19, the owner: the screen is the voice's only, desktop/computer-tools.js.)
-    const context = contextFor(notes, LOCAL ? (memOn && memStart && typeof memStart.index === "string" ? memStart.index : "") : typeof body.memory === "string" ? body.memory : "", later);
+    const context = contextFor(notes, LOCAL ? (memOn && memStart && typeof memStart.load === "string" ? memStart.load : "") : typeof body.memory === "string" ? body.memory : "", later);
     // Gloopy's own context instead (given to runCoder below): its notes about the owner, today's date, its work folder,
     // its machine and its network.
     // Its browser only where the machine has one (Chrome and Playwright are in the full image).
@@ -8245,8 +8299,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             if (keeperAlive(project)) return Promise.resolve(true);
             if (t.lspStarting) return t.lspStarting;
             const cg = typeof t.memCgNow === "function" && t.memKinds instanceof Set && t.memKinds.has("lsp") ? t.memCgNow() : "";
-            t.lspStarting = execIn(dir, keeperCommand(dir), 1, { bgDir, kill: false, home, room: t.room, box: t.box, prefix: "", ...(cg ? { memCg: cg } : {}), extraEnv: { ...(extraEnv || {}), ...(cg ? { CODER_LSP_MEMCG: cg } : {}) } })
-              .then((r) => { if (r && r.background && r.pid) { LSP_KEEPERS.set(project, { pid: r.pid, box: !!r.inBox }); return true; } return false; }, () => false)
+            t.lspStarting = execIn(dir, keeperCommand(dir), 1, { bgDir, kill: false, home, room: t.room, box: t.box, prefix: "", ...(cg ? { memCg: cg } : {}), extraEnv: { ...(extraEnv || {}), ...(cg ? { CODER_LSP_MEMCG: cg } : {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}) }, ...(LOCAL && WIN ? { direct: keeperDirect(dir) } : {}) })
+              .then(async (r) => {
+                if (!r || !r.background || !r.pid) return false;
+                LSP_KEEPERS.set(project, { pid: r.pid, box: !!r.inBox });
+                // (On the person's computer, until it answers: a call that finds none starts a server of its own. FC5, 2026-12-22.)
+                if (LOCAL && home) await keeperReady(dir, { home, alive: () => keeperAlive(project) }).catch(() => false);
+                return true;
+              }, () => false)
               .finally(() => { t.lspStarting = null; });
             return t.lspStarting;
           },
@@ -8434,7 +8494,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // env-vars docs. Not inside the sandbox, which has one already; nothing changes where unshare can't do it without
           // root: coder-pidns.mjs.)
           if (!boxed && LOCAL && !WIN && t.sbxScrub && !tool && !hook && !ps && !direct && !own) { const nb = pidNsBox({ scrub: true, shell: t.shell || "bash" }); if (nb) boxed = nb; }
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(LOCAL && WIN && home ? { CODER_LSP_HOME: home } : {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
           // WHAT THE SANDBOX DID TO IT, IN ITS RESULT (sandboxing.md: "When the sandbox blocks a network connection, Claude Code
           // names the denied host in the command's result, so Claude sees what was blocked"; settings-reference.md,
           // sandbox.ignoreViolations: "so those denials don't show up as violations or in what Claude sees"): the sites
@@ -8614,16 +8674,26 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             const j = JOBS.get(pid);
             if (!j || j.project !== project) return false;
             if (!j.stopping) j.stopping = "coder";
+            // (WINDOWS HAS NEITHER SIGNALS NOR GROUPS: its tree found and ended its own way, and "stopped" only when nothing of it
+            // is left: coder-stop.mjs. FC23, 2026-12-22: until then only the shell was ended, and Coder was told it had stopped.)
+            if (WIN) {
+              const ended = await winStop({ pid, mark: j.mark, since: j.at, bash: WIN_BASH }).catch(() => false);
+              if (ended) { jobEnded(pid, BG_EXITS.has(pid) ? BG_EXITS.get(pid) : null); j.told = true; }
+              return ended;
+            }
             const tree = treeOf(pid);
             signalTree(tree, "SIGTERM");
             endMarked(j.mark, "SIGTERM", { skipGroup: pid });
             for (let i = 0; i < 15 && (groupAlive(pid) || treeAlive(tree)); i++) await new Promise((ok) => setTimeout(ok, 100));
             // (SIGKILL 1.5 s after SIGTERM, to the tree as it is now: what it started meanwhile too.)
-            const tree2 = treeOf(pid); for (const g of tree.groups) if (!tree2.groups.includes(g)) tree2.groups.push(g); for (const p of tree.pids) if (!tree2.pids.includes(p)) tree2.pids.push(p);
+            // (Of those seen before, only the ones that still run: a number may be another program's by now.)
+            const tree2 = treeOf(pid), was = stillOf(tree); for (const g of was.groups) if (!tree2.groups.includes(g)) tree2.groups.push(g); for (const p of was.pids) if (!tree2.pids.includes(p)) { tree2.pids.push(p); tree2.starts.set(p, was.starts.get(p)); }
             signalTree(tree2, "SIGKILL");
             endMarked(j.mark, "SIGKILL");
-            for (let i = 0; i < 10 && (groupAlive(pid) || treeAlive(tree2)); i++) await new Promise((ok) => setTimeout(ok, 100));
-            const gone = !groupAlive(pid) && !treeAlive(tree2);
+            // (A group of ended processes nobody has collected yet still takes a signal: the process list says whether any of it runs.)
+            const runs = () => { const rows = procTable(); return (rows.length ? rows.some((r) => r.pgrp === pid) : groupAlive(pid)) || treeAlive(tree2) || (typeof j.mark === "string" && !!j.mark && markedNow(j.mark).size > 0); };
+            for (let i = 0; i < 10 && runs(); i++) await new Promise((ok) => setTimeout(ok, 100));
+            const gone = !runs();
             if (gone) { jobEnded(pid, BG_EXITS.has(pid) ? BG_EXITS.get(pid) : null); j.told = true; }
             return gone;
           },
@@ -8646,7 +8716,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // ONLY WHAT ROOT MAY SAFELY READ WHILE CODER'S COMMANDS MAY STILL RUN (the second review, 2026-11-08: a command in
         // the background could swap a folder on the way to a rule file for a link): the memory file and the repository's
         // top-level CODER.md or AGENTS.md (topNotes); the rest stays as it was read before any command ran.
-        freshContext: async () => contextFor(await topNotes(dir, notes), (await readMemory(memFile)) ?? "", later),
+        freshContext: async () => contextFor(await topNotes(dir, notes), (await readMemory(memFile, RUN_UID, LOCAL ? MEMORY_RAW_MAX : MEMORY_MAX)) ?? "", later),
         // THE OWNER'S MESSAGES SENT WHILE CODER WORKS (Coder's Worker hands them here, /queue): each taken once, in order.
         queued: () => { const out = t.queue.filter((q) => !q.read); for (const q of out) q.read = true; return out.map((q) => (q.peer ? { qid: q.qid, text: q.text, peer: q.peer } : { qid: q.qid, text: q.text })); },
         // (MESSAGES FROM THE OWNER'S OTHER CHATS that waited while it was idle: read when the turn begins. coder-chatmsg.mjs.)

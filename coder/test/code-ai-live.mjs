@@ -17,14 +17,14 @@ import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, re
 import { tmpdir } from "node:os";
 import { join, delimiter, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
 
-const { makeMemory, memoryDir } = createRequire(import.meta.url)("../desktop/memory.js");
+const { makeMemory, memoryDir, projectBase } = createRequire(import.meta.url)("../desktop/memory.js");
 const KEY = String(process.env.XAI_API_KEY || "");
 delete process.env.XAI_API_KEY;
 const DRY = process.env.CODEAI_DRY === "1";
@@ -243,7 +243,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { 
 const gone = async (pid, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (!alive(pid)) return true; await sleep(100); } return false; };
 const NODE = '"' + slash(process.execPath) + '"';
 
-const SCEN = (await import("./fixtures/code-ai/scenarios.mjs")).scenarios({ st, is, has, lacks, every, refused, outOf, idIn, alive, gone, sleep, put, read, git, slash, lspPlugin, lsLog, computer, WIN, MAC, DRY, SERVERS, NODE, mark, makeMemory, memoryDir, log, calls: () => [...CALLS.values()], offered: () => OFFERED, notes: () => NOTES, contexts: () => CONTEXTS, fs: { existsSync, symlinkSync, linkSync, chmodSync, statSync, readdirSync, unlinkSync, rmSync, mkdirSync, realpathSync, writeFileSync, readFileSync }, path: { join, delimiter, dirname, basename } });
+const SCEN = (await import("./fixtures/code-ai/scenarios.mjs")).scenarios({ spawn, st, is, has, lacks, every, refused, outOf, idIn, alive, gone, sleep, put, read, git, slash, lspPlugin, lsLog, computer, WIN, MAC, DRY, SERVERS, NODE, mark, makeMemory, memoryDir, projectBase, log, calls: () => [...CALLS.values()], offered: () => OFFERED, notes: () => NOTES, contexts: () => CONTEXTS, fs: { existsSync, symlinkSync, linkSync, chmodSync, statSync, readdirSync, unlinkSync, rmSync, mkdirSync, realpathSync, writeFileSync, readFileSync }, path: { join, delimiter, dirname, basename } });
 
 // ── Run ──
 const LIST = SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && (DRY ? !s.liveOnly : s.live)).sort((a, b) => (DRY || !ONLY.length ? 0 : ONLY.indexOf(a.id) - ONLY.indexOf(b.id)));

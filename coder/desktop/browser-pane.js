@@ -129,16 +129,30 @@ function maskPicture(img, boxes, frame, ni) {
 }
 const nativeImg = () => { try { const e = require("electron"); return e && typeof e === "object" ? e.nativeImage : null; } catch { return null; } };
 
+// SHADOW DOM (2026-12-22, BR10): a component's own part of the page is not in document.querySelector, children or innerText, so
+// every look goes through these: an element's rendered children (its shadow tree's, a slot's own), and a search through all trees.
+const DEEP_JS = `
+  const nodesOf = (el) => { if (el.shadowRoot) return [...el.shadowRoot.childNodes]; if (el.tagName === 'SLOT') { const a = el.assignedNodes(); if (a.length) return a; } return [...el.childNodes]; };
+  const kidsOf = (el) => nodesOf(el).filter((x) => x.nodeType === 1);
+  const findDeep = (root, sel) => { const h = root.querySelector(sel); if (h) return h; for (const x of root.querySelectorAll('*')) if (x.shadowRoot) { const y = findDeep(x.shadowRoot, sel); if (y) return y; } return null; };
+  const allDeep = (root, sel, out = []) => { for (const x of root.querySelectorAll('*')) { if (x.matches(sel)) out.push(x); if (x.shadowRoot) allDeep(x.shadowRoot, sel, out); } return out; };
+  const frameNo = (el) => { try { for (let i = 0; i < window.length; i++) if (window[i] === el.contentWindow) return i; } catch { /* gone */ } return -1; };`;
 // THE PAGE AS AN OUTLINE, with refs (e5) the steps take, as the cloud browser's (Playwright's "ai" outline: `- button "Go"
 // [ref=e5]`). Runs in the page; whatever is in a password field is never put in it, and a card field's value shows as
 // •••••• (card numbers in the page's text are blanked after: redactCardText).
-const OUTLINE_JS = `(() => {
-  const MAX = 20000; let n = 0; const out = [];
+// `prefix`: a frame's refs begin with its own number ("f1e5"). `frames`: each frame is a line the pane then fills in (FRAME_MARK
+// and its number among the page's frames). `max`: the most characters.
+const OUTLINE_MAX = 20000, OUTLINE_FULL = 2000000, FRAME_OUTLINE_MAX = 6000, FRAME_MARK = "\u0001";
+const outlineJs = ({ prefix = "", frames = false, max = OUTLINE_MAX } = {}) => `(() => {
+  const MAX = ${Number(max)}; let n = 0, size = 0; const out = [];
+  const put = (l) => { out.push(l); size += l.length + 1; };
+  ${DEEP_JS}
   const secret = ${SECRET_JS}, secretName = ${SECRET_NAME_JS}, cardSpans = ${cardSpans.toString()};
   // (A card number split over several elements, "4111" "1111" …: one line of the element's words, blanked after.)
   const split = (el) => { if (!el.firstElementChild) return false; const t = el.textContent || ''; return t.length >= 13 && t.length <= 400 && cardSpans(t).length > 0 && ![...el.childNodes].some((x) => cardSpans(x.textContent || '').length); };
-  const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
-  const nm = (el) => (el.getAttribute('aria-label') || (el.labels && el.labels[0] ? el.labels[0].innerText : '') || el.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('placeholder') || el.innerText || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
+  const vis = (el) => { const s = getComputedStyle(el); if (s.display === 'contents') return true; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const words = (el) => nodesOf(el).map((x) => (x.nodeType === 3 ? x.textContent : x.nodeType === 1 && !['SCRIPT', 'STYLE'].includes(x.tagName) ? words(x) : '')).join(' ');
+  const nm = (el) => (el.getAttribute('aria-label') || (el.labels && el.labels[0] ? el.labels[0].innerText : '') || el.getAttribute('alt') || el.getAttribute('title') || el.getAttribute('placeholder') || el.innerText || (el.tagName === 'INPUT' ? '' : words(el).trim()) || el.value || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
   const role = (el) => {
     const r = el.getAttribute('role'); if (r) return r;
     const t = el.tagName.toLowerCase(), ty = (el.getAttribute('type') || '').toLowerCase();
@@ -155,26 +169,32 @@ const OUTLINE_JS = `(() => {
     if (t === 'img') return 'img';
     return '';
   };
-  const ref = (el) => { if (!el.dataset.cdref) el.dataset.cdref = 'e' + (++window.__cdRefN || (window.__cdRefN = 1)); return el.dataset.cdref; };
+  const ref = (el) => { if (!el.dataset.cdref) el.dataset.cdref = '${prefix}e' + (++window.__cdRefN || (window.__cdRefN = 1)); return el.dataset.cdref; };
   const walk = (el, depth) => {
-    if (out.join('\\n').length > MAX) return;
-    for (const c of el.children) {
+    for (const c of kidsOf(el)) {
+      if (size > MAX) return;
       if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(c.tagName) || !vis(c)) continue;
-      const r = role(c), pad = '  '.repeat(depth);
+      const pad = '  '.repeat(depth);
+      if (${frames ? "true" : "false"} && (c.tagName === 'IFRAME' || c.tagName === 'FRAME')) { put(pad + '- iframe "' + String(c.getAttribute('title') || c.getAttribute('aria-label') || c.getAttribute('name') || '').replace(/\\s+/g, ' ').replace(/"/g, "'").trim().slice(0, 120) + '" ' + '\u0001' + frameNo(c) + '\u0001'); continue; }
+      const r = role(c);
       if (r) {
         n++;
         const pw = c.tagName === 'INPUT' && (c.getAttribute('type') || '').toLowerCase() === 'password', sec = secret(c);
         let line = pad + '- ' + r + ' "' + (pw ? (c.getAttribute('aria-label') || c.getAttribute('placeholder') || 'password') : sec ? secretName(c) : nm(c)).replace(/"/g, "'") + '"';
-        if (r === 'heading') line += ' [level=' + c.tagName[1] + ']';
-        if (r === 'checkbox' || r === 'radio') line += c.checked ? ' [checked]' : '';
+        if (r === 'heading') line += ' [level=' + (/^H[1-6]$/.test(c.tagName) ? c.tagName[1] : c.getAttribute('aria-level') || '2') + ']';
+        if (r === 'checkbox' || r === 'radio' || r === 'switch') line += c.checked || (c.checked === undefined && c.getAttribute('aria-checked') === 'true') ? ' [checked]' : '';
+        if (c.matches(':disabled') || c.getAttribute('aria-disabled') === 'true') line += ' [disabled]';
+        if (c.readOnly === true && (r === 'textbox' || r === 'searchbox')) line += ' [readonly]';
         line += ' [ref=' + ref(c) + ']';
         if (r === 'textbox' || r === 'searchbox') { const v = pw ? '' : String(c.value || ''); if (v) line += ': ' + (sec ? ${JSON.stringify(BLANKED)} : v.slice(0, 200)); }
+        // (A menu's chosen option, or a list's several, apart from the options it holds.)
+        if (c.tagName === 'SELECT') { const v = [...c.selectedOptions].map((o) => (o.label || o.text || o.value).replace(/\\s+/g, ' ').trim()).filter(Boolean).join(', '); if (v) line += ': ' + (sec ? ${JSON.stringify(BLANKED)} : v.slice(0, 200)); }
         if (r === 'link') line += '\\n' + pad + '  - /url: ' + c.getAttribute('href');
-        out.push(line);
+        put(line);
         if (r === 'heading' || r === 'button' || r === 'link' || r === 'img') continue;
-      } else if (split(c)) { out.push(pad + '- text: ' + c.textContent.replace(/\\s+/g, ' ').trim().slice(0, 300)); continue; } else {
-        const own = [...c.childNodes].filter((x) => x.nodeType === 3).map((x) => x.textContent).join(' ').replace(/\\s+/g, ' ').trim();
-        if (own) out.push(pad + '- text: ' + own.slice(0, 300));
+      } else if (split(c)) { put(pad + '- text: ' + c.textContent.replace(/\\s+/g, ' ').trim().slice(0, 300)); continue; } else {
+        const own = nodesOf(c).filter((x) => x.nodeType === 3).map((x) => x.textContent).join(' ').replace(/\\s+/g, ' ').trim();
+        if (own) put(pad + '- text: ' + own.slice(0, 300));
       }
       walk(c, r ? depth + 1 : depth);
     }
@@ -183,9 +203,51 @@ const OUTLINE_JS = `(() => {
   const t = out.join('\\n');
   return t.length > MAX ? t.slice(0, MAX) + '\\n[the outline goes on]' : t || '(the page shows nothing)';
 })()`;
+const OUTLINE_JS = outlineJs();
+// THE PAGE'S WORDS (get_page_text): its article or main part, else all of it, with what is inside components' shadow trees; and
+// which of its frames are in that part.
+const TEXT_JS = `(() => {
+  ${DEEP_JS}
+  const m = document.querySelector('main, article') || document.body;
+  if (!m) return { text: '', frames: [] };
+  const inner = []; const go = (root) => { for (const x of root.querySelectorAll('*')) if (x.shadowRoot) { const t = [...x.shadowRoot.children].filter((c) => !/^(STYLE|SCRIPT|TEMPLATE)$/.test(c.tagName)).map((c) => c.innerText || '').join('\\n').trim(); if (t) inner.push(t); go(x.shadowRoot); } };
+  go(m);
+  return { text: [m.innerText, ...inner].filter(Boolean).join('\\n\\n'), frames: allDeep(m, 'iframe, frame').filter((f) => { const r = f.getBoundingClientRect(); return r.width > 1 && r.height > 1; }).map(frameNo) };
+})()`;
+// TEXT THE PAGE HIDES FROM A PERSON (2026-12-22, BR25; as the cloud browser's "hidden", gloopy-browser.mjs): invisible, zero-size, off
+// the page or in its background's colour. coder-chrome.mjs guardPage warns when it reads like orders to an assistant.
+const HIDDEN_JS = `(() => {
+  ${DEEP_JS}
+  const out = []; let size = 0;
+  const rgb = (c) => { const m = /rgba?\\(([^)]+)\\)/.exec(c || ''); if (!m) return null; const v = m[1].split(/[,\\s\\/]+/).map((x) => parseFloat(x)); return v.length > 3 && v[3] === 0 ? null : v.slice(0, 3); };
+  const up = (e) => e.parentElement || (e.getRootNode() instanceof ShadowRoot ? e.getRootNode().host : null);
+  const bgOf = (n) => { for (let e = n; e; e = up(e)) { const s = getComputedStyle(e); if (s.backgroundImage && s.backgroundImage !== 'none') return null; const c = rgb(s.backgroundColor); if (c) return c; } return [255, 255, 255]; };
+  const seen = (n) => { for (let e = n; e; e = up(e)) if (parseFloat(getComputedStyle(e).opacity) === 0) return false; return true; };
+  for (const n of allDeep(document, 'body *')) {
+    if (size > 60000) break;
+    if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'PATH', 'OPTION'].includes(n.tagName.toUpperCase())) continue;
+    const own = [...n.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join(' ').replace(/\\s+/g, ' ').trim();
+    if (own.length < 12) continue;
+    const st = getComputedStyle(n), r = n.getBoundingClientRect(), fg = rgb(st.color), bg = bgOf(n);
+    const same = fg && bg && Math.abs(fg[0] - bg[0]) + Math.abs(fg[1] - bg[1]) + Math.abs(fg[2] - bg[2]) < 30;
+    if (st.display === 'none' || st.visibility === 'hidden' || (st.color && !fg) || !seen(n) || parseFloat(st.fontSize) < 2 || (st.display !== 'contents' && (r.width < 2 || r.height < 2)) || r.right + scrollX < 0 || r.bottom + scrollY < 0 || n.closest('[aria-hidden=true], [hidden]') || same || /inset\\((?:50|100)%/.test(st.clipPath)) { const t = own.slice(0, 2000); out.push(t); size += t.length; }
+  }
+  return out;
+})()`;
+// WHERE A FRAME IS IN ITS PAGE: the frame's own number among its page's (both sides can tell it, whatever sites they are on), and
+// the box its page draws it in.
+const FRAME_NO_JS = "(() => { try { for (let i = 0; i < parent.length; i++) if (parent[i] === window) return i; } catch { /* gone */ } return -1; })()";
+const FRAME_BOX_JS = (no) => `(() => { ${DEEP_JS} const f = allDeep(document, 'iframe, frame').find((x) => frameNo(x) === ${Number(no)}); if (!f) return null; const r = f.getBoundingClientRect(), s = getComputedStyle(f); return { x: r.left + f.clientLeft + (parseFloat(s.paddingLeft) || 0), y: r.top + f.clientTop + (parseFloat(s.paddingTop) || 0) }; })()`;
+// WHAT IS AT A POINT, or has the focus: through shadow trees; a frame is answered as { frame: its number, x, y inside it }.
+const IN_FRAME_JS = "if (/^I?FRAME$/.test(el.tagName)) { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return { frame: frameNo(el), x: x - r.left - el.clientLeft - (parseFloat(s.paddingLeft) || 0), y: y - r.top - el.clientTop - (parseFloat(s.paddingTop) || 0) }; }";
+const atJs = (px, py, body) => `(() => { ${DEEP_JS} const x = ${Number(px)}, y = ${Number(py)}; let el = document.elementFromPoint(x, y); while (el && el.shadowRoot) { const n = el.shadowRoot.elementFromPoint(x, y); if (!n || n === el) break; el = n; } if (!el) return null; ${IN_FRAME_JS} ${body} })()`;
+const focusJs = (body) => `(() => { ${DEEP_JS} const x = 0, y = 0; let el = document.activeElement; while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement; if (!el) return null; ${IN_FRAME_JS} ${body} })()`;
+/** Whether what has the focus takes typed text. */
+const TAKES_TEXT_JS = "return { text: document.designMode === 'on' || el.isContentEditable || !!el.editContext || (!el.matches(':disabled') && el.readOnly !== true && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(?:button|submit|reset|checkbox|radio|file|image|range|color|hidden)$/i.test(el.type)))), readonly: el.readOnly === true || el.matches(':disabled') };";
 
-const elJs = (ref, body) => `(() => { const el = document.querySelector('[data-cdref="${String(ref).replace(/[^a-z0-9]/gi, "")}"]'); if (!el) return { missing: true }; ${body} })()`;
-const POINT_JS = (ref) => elJs(ref, "el.scrollIntoView({ block: 'center', inline: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };");
+const elJs = (ref, body) => `(() => { ${DEEP_JS} const el = findDeep(document, '[data-cdref="${String(ref).replace(/[^a-z0-9]/gi, "")}"]'); if (!el) return { missing: true }; ${body} })()`;
+const RECT_JS = "const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), name: (" + SECRET_JS + "(el) ? " + SECRET_NAME_JS + "(el) : (el.getAttribute('aria-label') || el.innerText || el.value || '')).replace(/\\s+/g, ' ').trim().slice(0, 60) };";
+const TO_VIEW_JS = "el.scrollIntoView({ block: 'center', inline: 'center' }); ";
 // (A password or card field's name is never its value: its label, placeholder or kind of card field.)
 const INFO_JS = "const t = el.tagName.toLowerCase(); return { tag: t, type: (el.getAttribute('type') || '').toLowerCase(), role: el.getAttribute('role') || '', name: (" + SECRET_JS + "(el) ? " + SECRET_NAME_JS + "(el) : (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('placeholder') || '')).replace(/\\s+/g, ' ').trim().slice(0, 200), href: el.getAttribute('href') || '', form: el.form ? (el.form.getAttribute('action') || '') : '' };";
 // SELECT AN ELEMENT (2026-12-15; the reference desktop app's Cmd+Shift+S "Select an element in the Browser"): the element under
@@ -217,7 +279,8 @@ const FORM_JS = (ref, value) => elJs(ref, `const v = ${JSON.stringify(value === 
   const t = el.tagName.toLowerCase(), ty = String(el.getAttribute('type') || '').toLowerCase(), role = String(el.getAttribute('role') || '').toLowerCase();
   const fire = (n) => { for (const k of ['input', 'change']) n.dispatchEvent(new Event(k, { bubbles: true })); };
   const bool = (x) => typeof x === 'boolean' ? x : typeof x === 'number' ? x !== 0 : /^(true|on|yes|1|checked|ticked)$/i.test(String(x).trim()) ? true : /^(false|off|no|0|unchecked|unticked)$/i.test(String(x).trim()) ? false : null;
-  if (el.disabled) return { error: 'that field is disabled' };
+  if (el.matches(':disabled')) return { error: 'that field is disabled' };
+  if (el.readOnly === true && /^(?:input|textarea)$/.test(t) || el.getAttribute('aria-readonly') === 'true') return { error: 'that field is read-only: the page does not let it be changed' };
   if (t === 'input' && ty === 'password') return { error: 'that is a password field: you never type passwords. Ask the owner to type it in the Browser pane.' };
   if (t === 'input' && ty === 'file') return { error: 'that is a file field: use file_upload (or upload_image) for it' };
   if (t === 'input' && (ty === 'checkbox' || ty === 'radio')) {
@@ -256,12 +319,52 @@ const FORM_JS = (ref, value) => elJs(ref, `const v = ${JSON.stringify(value === 
   }
   if (el.isContentEditable) { el.focus(); el.textContent = String(v); el.dispatchEvent(new InputEvent('input', { bubbles: true })); return { did: 'Set ${String(ref).replace(/[^a-z0-9]/gi, "")} to ' + JSON.stringify(String(v).slice(0, 60)) }; }
   return { error: 'that element is not a form field (' + t + '): click it, or type into it' };`);
-// GIF FRAMES' CLICK POINTS: an element's middle (scrolled to it) and its name.
-const GIFPOINT_JS = (ref) => elJs(ref, "el.scrollIntoView({ block: 'center', inline: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), name: (" + SECRET_JS + "(el) ? " + SECRET_NAME_JS + "(el) : (el.getAttribute('aria-label') || el.innerText || el.value || '')).replace(/\\s+/g, ' ').trim().slice(0, 60) };");
 // (Files made ready for an upload: kept in the app's temporary folder for a day at most, as the cloud browser's.)
 const STAGED_RE = /^u[0-9a-f]{12}$/, STAGED_MS = 24 * 3600 * 1000, STAGE_MAX = 10 * 1024 * 1024;
 const ZOOM_MAX = 4;
-const KEYS = { Enter: "Enter", Escape: "Escape", Tab: "Tab", Backspace: "Backspace", Delete: "Delete", Space: "Space", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", PageUp: "PageUp", PageDown: "PageDown", Home: "Home", End: "End" };
+// KEYS, AS A KEYBOARD SENDS THEM (2026-12-22, BR3, BR4, BR30): each with its code and the text it types, so Enter makes a new
+// line, sends a form and presses a button, Space types a space and shift+d a capital. [code, Windows key code, text] by key name.
+const NAMED_KEYS = { Enter: ["Enter", 13, "\r"], Escape: ["Escape", 27], Tab: ["Tab", 9], Backspace: ["Backspace", 8], Delete: ["Delete", 46], Insert: ["Insert", 45], Space: ["Space", 32, " "], ArrowUp: ["ArrowUp", 38], ArrowDown: ["ArrowDown", 40], ArrowLeft: ["ArrowLeft", 37], ArrowRight: ["ArrowRight", 39], PageUp: ["PageUp", 33], PageDown: ["PageDown", 34], Home: ["Home", 36], End: ["End", 35] };
+for (let i = 1; i <= 12; i++) NAMED_KEYS["F" + i] = ["F" + i, 111 + i];
+const MOD_KEYS = { Alt: ["AltLeft", 18, 1], Control: ["ControlLeft", 17, 2], Meta: ["MetaLeft", 91, 4], Shift: ["ShiftLeft", 16, 8] };
+// (A US keyboard's keys that aren't letters: [code, Windows key code, the sign with shift].)
+const SIGN_KEYS = { "`": ["Backquote", 192, "~"], "-": ["Minus", 189, "_"], "=": ["Equal", 187, "+"], "[": ["BracketLeft", 219, "{"], "]": ["BracketRight", 221, "}"], "\\": ["Backslash", 220, "|"], ";": ["Semicolon", 186, ":"], "'": ["Quote", 222, "\""], ",": ["Comma", 188, "<"], ".": ["Period", 190, ">"], "/": ["Slash", 191, "?"] };
+")!@#$%^&*(".split("").forEach((up, i) => { SIGN_KEYS[String(i)] = ["Digit" + i, 48 + i, up]; });
+/** "Control+Shift+a" → { mods: ["Control", "Shift"], key: "a" } (a last "+" is the plus key). */
+function comboOf(combo) {
+  const s = String(combo), plus = s === "+" || s.endsWith("++");
+  const parts = (plus ? s.slice(0, -1) : s).split("+").filter(Boolean);
+  const key = plus ? "+" : parts.pop() || "";
+  return { mods: parts.filter((m) => MOD_KEYS[m]), key };
+}
+/** A key as the page's events tell it → { key, code, vk, text }; null for one no keyboard has. */
+function keyOfName(key, shift = false) {
+  const n = NAMED_KEYS[key];
+  if (n) return { key: key === "Space" ? " " : key, code: n[0], vk: n[1], text: n[2] || "" };
+  if ([...key].length !== 1) return null;
+  if (/^[a-z]$/i.test(key)) { const c = shift ? key.toUpperCase() : key; return { key: c, code: "Key" + key.toUpperCase(), vk: key.toUpperCase().charCodeAt(0), text: c }; }
+  const base = SIGN_KEYS[key] ? key : Object.keys(SIGN_KEYS).find((k) => SIGN_KEYS[k][2] === key);
+  if (!base) return { key, code: "", vk: 0, text: key };
+  const c = shift ? SIGN_KEYS[base][2] : key;
+  return { key: c, code: SIGN_KEYS[base][0], vk: SIGN_KEYS[base][1], text: c };
+}
+// A MAC'S EDITING KEYS ARE THE SYSTEM'S, NOT THE PAGE'S: a sent key never goes through the app's Edit menu or the system's key
+// bindings, so cmd+a and the rest did nothing. The editing step each stands for is sent with it (Input.dispatchKeyEvent commands).
+const MAC_COMMANDS = { "Meta+a": "selectAll", "Meta+c": "copy", "Meta+x": "cut", "Meta+v": "paste", "Meta+z": "undo", "Shift+Meta+z": "redo", "Meta+Backspace": "deleteToBeginningOfLine", "Alt+Backspace": "deleteWordBackward", "Alt+Delete": "deleteWordForward", "Control+a": "moveToBeginningOfParagraph", "Control+e": "moveToEndOfParagraph" };
+for (const [k, to] of [["ArrowLeft", ["moveLeft", "moveWordLeft", "moveToLeftEndOfLine"]], ["ArrowRight", ["moveRight", "moveWordRight", "moveToRightEndOfLine"]], ["ArrowUp", ["moveUp", "moveToBeginningOfParagraph", "moveToBeginningOfDocument"]], ["ArrowDown", ["moveDown", "moveToEndOfParagraph", "moveToEndOfDocument"]]]) {
+  ["", "Alt+", "Meta+"].forEach((m, i) => { MAC_COMMANDS[m + k] = to[i]; MAC_COMMANDS["Shift+" + m + k] = to[i] + "AndModifySelection"; });
+}
+const macCommand = (mods, key) => MAC_COMMANDS[["Shift", "Control", "Alt", "Meta"].filter((m) => mods.includes(m)).map((m) => m + "+").join("") + (key.length === 1 ? key.toLowerCase() : key)] || "";
+
+// (A page that failed to load, in plain words; the browser's own code goes with it.)
+const LOAD_WORDS = { ERR_CONNECTION_REFUSED: "nothing is answering at that address", ERR_NAME_NOT_RESOLVED: "there is no site with that name", ERR_INTERNET_DISCONNECTED: "this computer is not on the internet", ERR_CONNECTION_TIMED_OUT: "the site did not answer in time", ERR_TIMED_OUT: "the site did not answer in time", ERR_CONNECTION_RESET: "the site closed the connection", ERR_CONNECTION_CLOSED: "the site closed the connection", ERR_EMPTY_RESPONSE: "the site answered with nothing", ERR_SSL_PROTOCOL_ERROR: "the site does not answer https properly (a local server is often http://)", ERR_UNSAFE_PORT: "browsers do not open that port", ERR_TOO_MANY_REDIRECTS: "it redirects without end" };
+const loadWords = (code) => { const c = String(code || "").replace(/^net::/, ""); return (LOAD_WORDS[c] || (/^ERR_CERT_/.test(c) ? "the site's certificate is not valid" : "the page could not be loaded")) + (c ? " (" + c + ")" : ""); };
+// The longest a page may take to open, a page to answer at all, and one step to finish.
+const LOAD_MS = 25000, ALIVE_MS = 10000, LEAVE_MS = 3000, STEP_MS = 45000, FRAME_MS = 2000;
+const DOWNLOAD_HOLD_MS = 10 * 60000, DOWNLOAD_WAIT_MS = 30000, DOWNLOADS_MAX = 10;
+const FROZEN = "the page in this tab is not answering: a script in it is busy or never ends. Wait and try again, use another tab, or navigate this tab to a page (that ends the stuck one).";
+const within = (p, ms, over) => { let t; return Promise.race([Promise.resolve(p), new Promise((ok, no) => { t = setTimeout(() => { if (over instanceof Error) no(over); else ok(over); }, ms); })]).finally(() => clearTimeout(t)); };
+const oneLine = (x, n) => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
 const NOT_HERE = "that is not available in the Browser pane: use the other browser tools";
 
 // PARKED, NOT HIDDEN (2026-12-16, from a live test: Coder used the browser five times, its screenshot came back blank and the
@@ -286,6 +389,8 @@ function sideSize(content) {
 // tab its own web view (its own page, history and address), only the selected one shown, the others loaded and parked.
 // Tab ids are 1 to TABS_MAX, the lowest free one, as Coder's tabId takes them. A chat has at most TABS_MAX tabs.
 const TABS_MAX = 10;
+// (backgroundThrottling off: a parked page's timers run as a shown one's, so a page Coder works in keeps up.)
+const PREFS = { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
 const tabsFull = () => "the Browser pane already has " + TABS_MAX + " tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), or ask the owner to close one";
 const noTab = (id) => "there is no tab " + id + " in the Browser pane (tabs_context_mcp lists them)";
 
@@ -320,7 +425,7 @@ function guardSession(ses) {
   return true;
 }
 
-function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads") }) {
+function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads"), downloadsDir = () => path.join(os.homedir(), "Downloads"), isMac = process.platform === "darwin" }) {
   // Each chat's tabs (by its chat id; a caller that names no chat, by its folder): key → { key, folder, chat, tabs: Map(id →
   // { id, view, wc, console, network, win }), sel }.
   const sets = new Map();
@@ -344,28 +449,57 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   const snap = (s) => { const t = selTab(s); return { folder: s.folder, ...(s.chat ? { chat: s.chat } : {}), url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", tabs: tabList(s), sel: t ? t.id : 0 }; };
   const tell = (s, extra = {}) => send("desk:browser", { ...snap(s), ...extra });
   /** A new tab in this chat's pane (the lowest free id), selected unless `select` is false. */
-  function newTab(s, { select = true } = {}) {
+  function newTab(s, { select = true, adopt = null } = {}) {
     if (s.tabs.size >= TABS_MAX) throw new Error(tabsFull());
     let id = 1;
     while (s.tabs.has(id)) id++;
-    // (backgroundThrottling off: a parked page's timers run as a shown one's, so a page Coder works in keeps up.)
-    const view = new View({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, partition, backgroundThrottling: false } });
+    // (adopt: a pop-up's own page, made by the page that opened it, which keeps its window: see POP-UPS.)
+    const view = new View(adopt || { webPreferences: { ...PREFS, partition } });
     const wc = view.webContents;
-    const t = { id, view, wc, console: [], network: [] };
+    // (hand: who used the page last, "coder" or "person"; busy: Coder's steps running in it; news: what to tell Coder of with
+    //  its next result; dialog: the page's open alert or question; held: files offered during Coder's steps, waiting for a Yes.)
+    const t = { id, view, wc, set: s, console: [], network: [], hand: "", busy: 0, news: [], opened: [], dialog: null, held: [], failed: null, kept: false, frameNos: new Map(), frameHosts: new Map() };
     s.tabs.set(id, t);
     if (select || !s.sel) s.sel = id;
-    // (A page's own new window opens in this tab, as before.)
     // (A web page that sends the tab to a file: or custom-scheme address itself is stopped too. A local file the person opened in
     //  the pane themselves (Open in, a file's preview) may still link to its neighbours.)
     const mayGo = (url) => !nonWebScheme(url) || (/^file:/i.test(String(url)) && /^file:/i.test(String((() => { try { return wc.getURL(); } catch { return ""; } })())));
-    wc.setWindowOpenHandler(({ url }) => { if (mayGo(url)) wc.loadURL(url); return { action: "deny" }; });
+    // POP-UPS (2026-12-22, BR8): a link to a new window, or window.open, opens a tab of its own beside the page, which stays and
+    // keeps hold of its window, so a sign-in pop-up can finish and close itself. Before, it replaced the page and window.open gave
+    // nothing. The new tab is selected when the page that opened it was, as a browser does. Coder is told its tab, and its page
+    // only as far as the site rules let it (coder-chrome.mjs openedTabs).
+    wc.setWindowOpenHandler(({ url, referrer, postBody }) => {
+      if (!mayGo(url) || !live()) return { action: "deny" };
+      if (s.tabs.size >= TABS_MAX) { note(t, "The page tried to open a new window, but there are already " + TABS_MAX + " tabs."); return { action: "deny" }; }
+      return { action: "allow", overrideBrowserWindowOptions: { webPreferences: { ...PREFS } }, createWindow: (o) => {
+        // (With no window kept by the opener, rel=noopener, there is no page yet: it is made and opened here.)
+        const own = o && o.webContents ? { webContents: o.webContents, webPreferences: { ...PREFS } } : null;
+        const n = newTab(s, { select: s.sel === id, adopt: own });
+        n.from = id; n.hand = t.hand; n.popup = true;
+        if (t.hand === "coder") t.opened.push(n.id);
+        if (!own) n.wc.loadURL(url, { ...(referrer && referrer.url ? { httpReferrer: referrer } : {}), ...(postBody ? { postData: postBody.data, extraHeaders: "content-type: " + postBody.contentType + (postBody.boundary ? "; boundary=" + postBody.boundary : "") } : {}) }).catch(() => {});
+        place();
+        tell(s);
+        return n.wc;
+      } };
+    });
+    // (A window a page closes itself, as a finished sign-in does: its tab goes, and the page that opened it is shown again.)
+    try { wc.on("destroyed", () => { if (live()) { closeTab(s, id); place(); tell(s); } }); } catch { /* a test's view */ }
     try { wc.on("will-navigate", (e, url) => { if (!mayGo(url)) { try { e.preventDefault(); } catch { /* gone */ } } }); wc.on("will-redirect", (e, url) => { if (!mayGo(url)) { try { e.preventDefault(); } catch { /* gone */ } } }); } catch { /* a test's view */ }
     // (A frame inside the page going to a custom scheme is stopped too; and the session refuses "openExternal": see guardSession.)
     try { wc.on("will-frame-navigate", (e) => { const url = e && (e.url || (e.frame && e.frame.url)); if (url && !e.isMainFrame && nonWebScheme(url) && !/^(?:file|about|data|blob)$/i.test(nonWebScheme(url))) { try { e.preventDefault(); } catch { /* gone */ } } }); } catch { /* a test's view */ }
     try { guardSession(wc.session); } catch { /* a test's view */ }
+    try { watchDownloads(wc.session); } catch { /* a test's view */ }
+    try { wc.on("did-fail-load", (_e, code, desc, url, main) => { if (main !== false && code !== -3) t.failed = { code: desc || String(code), url: String(url || "") }; }); } catch { /* a test's view */ }
+    // (Its process ended: it crashed, or another tab's stuck page that shared it was ended. Coder's next step opens it again.)
+    try { wc.on("render-process-gone", () => { t.gone = true; t.dialog = null; }); } catch { /* a test's view */ }
+    try { wc.on("will-prevent-unload", () => { t.kept = true; }); } catch { /* a test's view */ }
+    // (The person's own mouse and keys in the page, apart from Coder's: a dialog or a file that follows is then theirs.)
+    try { wc.on("before-mouse-event", (_e, m) => { if (!t.busy && m && m.type === "mouseDown") t.hand = "person"; }); wc.on("before-input-event", (_e, k) => { if (!t.busy && k && k.type === "keyDown") t.hand = "person"; }); } catch { /* a test's view */ }
+    watchDialogs(t);
     wc.on("console-message", (...a) => { const e = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] }; const lv = typeof e.level === "number" ? ["log", "info", "warning", "error"][e.level] || "log" : String(e.level || "log"); t.console.push({ type: lv === "warning" ? "warn" : lv, text: String(e.message || "").slice(0, 2000), url: String(e.sourceId || "").slice(0, 300), line: Number(e.lineNumber) || 0 }); if (t.console.length > 500) t.console.shift(); });
     const live = () => s.tabs.get(id) === t;
-    wc.on("did-navigate", () => { if (!live()) return; place(); tell(s); });
+    wc.on("did-navigate", () => { t.gone = false; if (!live()) return; t.frameNos.clear(); place(); tell(s); });
     // (A page that changes its address itself, as a search's results do, keeps the address bar right too.)
     wc.on("did-navigate-in-page", (_e, _url, main) => { if (main !== false && live()) tell(s); });
     wc.on("page-title-updated", () => { if (live()) tell(s); });
@@ -406,7 +540,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     if (!t) return;
     const order = [...s.tabs.keys()], k = order.indexOf(id);
     s.tabs.delete(id);
-    if (s.sel === id) s.sel = order[k + 1] || order[k - 1] || 0;
+    for (const h of t.held.slice()) dropHeld(t, h);
+    if (s.sel === id) s.sel = (t.from && s.tabs.has(t.from) ? t.from : 0) || order[k + 1] || order[k - 1] || 0;
     try { if (t.win && t.win.contentView && typeof t.win.contentView.removeChildView === "function") t.win.contentView.removeChildView(t.view); } catch { /* window gone */ }
     try { t.wc.close(); } catch { /* gone */ }
   }
@@ -442,6 +577,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   async function load(folder, url, chat = "") {
     const s = setForFolder(folder, chat);
     const t = tabOf(s);
+    await unstick(t);
+    t.hand = "person";
     await t.wc.loadURL(url).catch(() => {});
     place();
     tell(s, { open: true });
@@ -487,15 +624,268 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
 
   // FOR CODER: one folder's pane, answering what coder-chrome.mjs asks of a browser.
   async function settle(wc) { const end = Date.now() + 10000; while (wc.isLoading() && Date.now() < end) await wait(100); }
-  async function look(v, did) {
+  /** JavaScript in the tab's page, or in one of its frames (framesOf). (Asked of the frame itself: webContents.executeJavaScript
+   *  waits for ever for a page that never finishes loading.) */
+  function run(t, code, rec = null) {
+    if (rec) return within(rec.frame.executeJavaScript(code), FRAME_MS, new Error("that frame is not answering"));
+    let f = null; try { f = t.wc.mainFrame; } catch { f = null; }
+    return f && typeof f.executeJavaScript === "function" ? f.executeJavaScript(code) : t.wc.executeJavaScript(code);
+  }
+  const NO_ANSWER = Symbol("no answer");
+  const alive = async (t, ms) => { if (!t.wc.getURL()) return true; return (await within(run(t, "1").catch(() => 1), ms, NO_ANSWER)) !== NO_ANSWER; };
+  const note = (t, text) => { if (t.news.length < 20) t.news.push(text); };
+
+  // A PAGE'S ALERTS AND QUESTIONS (2026-12-22, BR7): while an alert or a confirm is up, nothing in the page answers, so the tab was
+  // lost to Coder. The page's debugger tells of each (Page.javascriptDialogOpening). One that opens during Coder's own steps is
+  // closed at once, an alert with OK and a question with Cancel (never a yes given in the person's name), and Coder is told its
+  // words. One that opens while the person uses the page stays for them; Coder is told it is open.
+  function watchDialogs(t) {
+    const d = t.wc.debugger;
+    if (!d || typeof d.on !== "function") return;
+    d.on("message", (_e, method, p) => {
+      if (method === "Page.javascriptDialogClosed") { t.dialog = null; return; }
+      if (method !== "Page.javascriptDialogOpening" || !p || p.type === "beforeunload") return;
+      t.dialog = { type: String(p.type || "alert"), message: oneLine(p.message, 500), hand: t.hand };
+      if (t.busy) closeDialog(t);
+    });
+    d.on("detach", () => { t.watched = false; });
+    watch(t);
+  }
+  /** (Asked again whenever the debugger was let go; not waited for: a stuck page answers late.) */
+  function watch(t) { if (t.watched || !t.wc.debugger) return; t.watched = true; cdp(t.wc, "Page.enable").catch(() => { t.watched = false; }); }
+  function closeDialog(t) {
+    const d = t.dialog;
+    if (!d) return;
+    t.dialog = null;
+    const ok = d.type === "alert";
+    note(t, ok ? "The page showed an alert: " + JSON.stringify(d.message) + ". It was closed." : "The page asked a question (" + d.type + "): " + JSON.stringify(d.message) + ". It was answered Cancel: Coder never says yes to a page's question. If the owner wants OK, ask them to do that step in the Browser pane.");
+    cdp(t.wc, "Page.handleJavaScriptDialog", { accept: ok }).catch(() => {});
+    // (Electron's own box for it, if it is already up, goes too: otherwise it stays over the app's window.)
+    setTimeout(() => { try { t.wc.emit("-cancel-dialogs"); } catch { /* gone */ } }, 0);
+  }
+  /** One of Coder's steps in a tab: a dialog that is up is dealt with first, and a page that never answers is said plainly.
+   *  `leaving`: the step opens another page, so what is up is closed whoever it was for. */
+  async function drive(t, step, { leaving = false, ms = STEP_MS } = {}) {
+    if (t.dialog) {
+      if (t.dialog.type !== "alert" && t.dialog.hand === "person" && !leaving) throw new Error("the page in this tab is asking the owner a question (" + t.dialog.type + ": " + JSON.stringify(t.dialog.message) + ") and waits for their answer in the Browser pane. Wait for it, or use another tab.");
+      closeDialog(t);
+    }
+    t.busy++; t.hand = "coder"; t.failed = null;
+    watch(t);
+    const run1 = async () => { if (t.gone && !leaving && t.wc.getURL()) { await goTo(t, t.wc.getURL()); note(t, "The page had stopped working, so it was opened again: what was typed in it is gone."); } return step(); };
+    try { return await within(run1(), ms, NO_ANSWER).then(async (r) => { if (r !== NO_ANSWER) return r; throw new Error((await alive(t, LEAVE_MS)) ? "that step did not finish in " + Math.round(ms / 1000) + " seconds. The page still answers: look at it before you repeat the step." : FROZEN); }); } finally { t.busy--; }
+  }
+  /** A page that no longer answers can't be left the ordinary way: its process is ended, and the tab is free again. */
+  async function unstick(t) {
+    if (t.dialog) closeDialog(t);
+    if (await alive(t, LEAVE_MS)) return;
+    try { t.wc.forcefullyCrashRenderer(); } catch { /* gone */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  /** Opens an address for Coder and says what came of it (2026-12-22, BR5): a page that did not load is an error, never "Opened". */
+  async function goTo(t, url, ms = LOAD_MS) {
+    await unstick(t);
+    t.kept = false; t.failed = null;
+    const was = t.wc.getURL(), held = t.held.length;
+    const r = await within(t.wc.loadURL(url).then(() => null, (e) => e || new Error("failed")), ms, NO_ANSWER);
+    place();
+    tell(t.set);
+    if (!r) return "";
+    if (r === NO_ANSWER) {
+      let waiting = false; try { waiting = typeof t.wc.isLoadingMainFrame === "function" && t.wc.isLoadingMainFrame(); } catch { waiting = false; }
+      if (waiting) throw new Error(url + " has not answered in " + Math.round(ms / 1000) + " seconds. The tab is still trying: wait and read_page, or go elsewhere.");
+      note(t, "The page is still loading parts of itself.");
+      return "";
+    }
+    const code = String(r.code || r.message || "");
+    // (A file to download ends the opening too, and is offered a moment after.)
+    if (/ERR_(?:ABORTED|FAILED)/.test(code) && !t.kept) for (let i = 0; i < 10 && t.held.length === held; i++) await new Promise((ok) => setTimeout(ok, 50));
+    if (t.held.length > held) return "download";
+    if (!/ERR_ABORTED/.test(code) && r.errno !== -3) { t.failed = null; throw new Error("the page did not load: " + loadWords(r.code) + ". Address: " + url); }
+    if (t.kept) throw new Error(url + " was not opened: the page in this tab asked to stay open (it may hold unsaved work), so it was kept. Open the address in another tab, or ask the owner to leave the page.");
+    await settle(t.wc);
+    if (t.wc.getURL() === was && was !== url) throw new Error(url + " was not opened: the site gave no page for it, so the tab is still on the page before.");
+    return "";
+  }
+  async function goHistory(t, way) {
+    const h = t.wc.navigationHistory, fwd = way === "forward";
+    if (!(fwd ? h.canGoForward() : h.canGoBack())) throw new Error("there is no page to go " + way + " to: this is the " + (fwd ? "last" : "first") + " page in this tab");
+    await unstick(t);
+    t.kept = false;
+    if (fwd) h.goForward(); else h.goBack();
+    await wait(300);
+    if (t.kept) throw new Error("the page asked to stay open (it may hold unsaved work), so the tab did not go " + way);
+    return look(t, fwd ? "Went forward" : "Went back");
+  }
+
+  // THE PAGE'S FRAMES (2026-12-22, BR10): each frame is asked in its own page, whatever site it is on. What a frame of the page's own
+  // site holds goes in with the page; what another site's frame holds is given apart, with its site, for the agent to put in or
+  // leave out by the site rules (coder-chrome.mjs withFrames): an older agent only learns that the frame is there.
+  const hostOf = (u) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.host.toLowerCase() : ""; } catch { return ""; } };
+  async function framesOf(t) {
+    let main = null; try { main = t.wc.mainFrame; } catch { main = null; }
+    if (!main || !Array.isArray(main.frames)) return [];
+    const out = [], pageHost = hostOf(t.wc.getURL());
+    const go = async (frame, parent, host, depth) => {
+      let kids = []; try { kids = frame.frames; } catch { kids = []; }
+      for (const f of kids) {
+        if (out.length >= 30 || depth > 4) return;
+        try {
+          const id = f.frameTreeNodeId;
+          if (!t.frameNos.has(id)) t.frameNos.set(id, t.frameNos.size + 1);
+          const rec = { frame: f, parent, n: t.frameNos.get(id), url: String(f.url || ""), host: hostOf(f.url) || host, no: -1 };
+          rec.no = await run(t, FRAME_NO_JS, rec).catch(() => -1);
+          // (Read only after it answered: a frame that moved meanwhile is on the site it is on now.)
+          rec.url = String(f.url || ""); rec.host = hostOf(f.url) || host; rec.own = rec.host === pageHost;
+          out.push(rec);
+          await go(f, rec, rec.host, depth + 1);
+        } catch { /* the frame went away */ }
+      }
+    };
+    await go(main, null, pageHost, 0);
+    return out;
+  }
+  const childAt = (recs, parent, no) => recs.find((r) => r.parent === parent && r.no === no && no >= 0) || null;
+  /** The frame a ref belongs to ("f1e5": frame 1), or null for the page itself. A frame that has moved to another site since Coder
+   *  saw the ref is not it any more. */
+  async function frameOfRef(t, ref) {
+    const m = /^f(\d+)e\d+$/.exec(String(ref));
+    if (!m) return null;
+    const rec = (await framesOf(t)).find((r) => r.n === Number(m[1]));
+    if (!rec || t.frameHosts.get(rec.n) !== rec.host) throw new Error("there is no element " + ref + " on the page now: read_page again");
+    return rec;
+  }
+  const inRef = async (t, ref, body) => run(t, elJs(ref, body), await frameOfRef(t, ref));
+  /** Where a point inside a frame is on the page. */
+  async function outOfFrame(t, rec, p) {
+    let { x, y } = p;
+    for (let r = rec; r; r = r.parent) {
+      const box = r.no >= 0 ? await run(t, FRAME_BOX_JS(r.no), r.parent).catch(() => null) : null;
+      if (!box) throw new Error("where that frame is on the page could not be told: click by coordinate");
+      x += box.x; y += box.y;
+    }
+    return { ...p, x: Math.round(x), y: Math.round(y) };
+  }
+  /** What is at a point of the page (js: atJs), or has the focus (js: focusJs), wherever it is: → { rec, value }. */
+  async function reach(t, js) {
+    let rec = null, recs = null, value = await run(t, js(0, 0, true));
+    for (let i = 0; i < 5 && value && typeof value === "object" && Number.isInteger(value.frame); i++) {
+      if (!recs) recs = await framesOf(t);
+      const next = childAt(recs, rec, value.frame);
+      if (!next) return { rec, value: null, unknown: true };
+      rec = next;
+      value = await run(t, js(value.x, value.y, false), rec).catch(() => null);
+    }
+    return { rec, value };
+  }
+
+  async function look(v, did, { full = false, thumb = false } = {}) {
     await settle(v.wc);
-    const outline = redactCardText(await v.wc.executeJavaScript(OUTLINE_JS).catch((e) => "(the page could not be read: " + String(e.message || e) + ")"));
-    let shot = "";
+    if (!(await alive(v, ALIVE_MS))) throw new Error(FROZEN);
+    const max = full ? OUTLINE_FULL : OUTLINE_MAX;
+    const read = () => run(v, outlineJs({ frames: true, max }));
+    let outline = String(await read().catch(async () => { await wait(300); await settle(v.wc); return read(); }).catch((e) => "(the page could not be read: " + String((e && e.message) || e) + ")"));
+    const frames = [];
+    if (outline.includes(FRAME_MARK)) {
+      const recs = await framesOf(v).catch(() => []);
+      v.frameHosts = new Map(recs.map((r) => [r.n, r.host]));
+      const fill = async (text, parent, depth) => {
+        const parts = [];
+        for (const line of text.split("\n")) {
+          const m = /^(\s*)(- iframe ".*") \u0001(-?\d+)\u0001$/.exec(line);
+          if (!m) { parts.push(line.replaceAll(FRAME_MARK, "")); continue; }
+          const rec = childAt(recs, parent, Number(m[3]));
+          if (!rec) { parts.push(m[1] + m[2]); continue; }
+          const inner = depth < 5 ? await run(v, outlineJs({ prefix: "f" + rec.n, frames: true, max: full ? max : FRAME_OUTLINE_MAX }), rec).catch(() => "") : "";
+          const said = await fill(String(inner || "(the frame did not answer)"), rec, depth + 1);
+          if (rec.own) { parts.push(m[1] + m[2] + ":", ...said.split("\n").map((l) => m[1] + "  " + l)); continue; }
+          parts.push(m[1] + m[2] + " [frame f" + rec.n + " of " + (rec.host || "another site") + "]");
+          frames.push({ id: "f" + rec.n, host: rec.host, url: rec.url, text: redactCardText(said) });
+        }
+        return parts.join("\n");
+      };
+      outline = await fill(outline, null, 0);
+    }
+    outline = redactCardText(outline);
+    let shot = "", small = "";
     // (Password and card fields covered with grey boxes: a picture that can't be covered is not sent.)
-    try { const c = await secretCapture(v); const img = masked(cssPicture(v, c.img), c); shot = img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toJPEG(70).toString("base64") : ""; } catch { shot = ""; }
+    if (!full) try { const c = await secretCapture(v); const img = masked(cssPicture(v, c.img), c); const got = img && !(typeof img.isEmpty === "function" && img.isEmpty()); shot = got ? img.toJPEG(70).toString("base64") : ""; if (got && thumb) small = thumbOf(img); } catch { shot = ""; }
     // (No picture, said plainly, never a blank one: for example while the app's window is minimized. The outline still holds the page.)
-    const none = shot ? "" : "\n\n(No screenshot this time: the Browser pane could not take a picture of the page, for example while the app's window is minimized. The outline above is current.)";
-    return { text: "Did: " + did + "\nPage: " + (v.wc.getTitle() || "(no title)") + "\nAddress: " + v.wc.getURL() + "\n\n" + outline + none, shot };
+    const none = shot || full ? "" : "\n\n(No screenshot this time: the Browser pane could not take a picture of the page, for example while the app's window is minimized. The outline above is current.)";
+    const x = extras(v);
+    return { text: "Did: " + did + "\nPage: " + (v.wc.getTitle() || "(no title)") + "\nAddress: " + v.wc.getURL() + (x.news ? "\n" + x.news.join("\n") : "") + "\n\n" + outline + none, shot, ...(small ? { thumb: small } : {}), ...(frames.length ? { frames } : {}), ...x };
+  }
+  /** What else came of Coder's steps in a tab, told once: { news: [words], opened: [tab ids], downloads: [{ id, file, url, size }] }. */
+  function extras(t) {
+    if (t.failed) { note(t, "The page it led to did not load: " + loadWords(t.failed.code) + "."); t.failed = null; }
+    const opened = t.opened.splice(0).filter((id) => t.set.tabs.has(id)), news = t.news.splice(0);
+    const downloads = t.held.filter((h) => !h.told).map((h) => { h.told = true; return { id: h.id, file: h.file, url: h.url, size: h.size }; });
+    return { ...(news.length ? { news } : {}), ...(opened.length ? { opened } : {}), ...(downloads.length ? { downloads } : {}) };
+  }
+  /** A small picture for the chat's step (2026-12-22, BR31: made here, as the program the agent made it with is on few computers). */
+  function thumbOf(img) {
+    try {
+      const flat = plainPicture(img), z = flat.getSize(), k = Math.min(1, 480 / z.width, 480 / z.height);
+      const out = k < 1 ? flat.resize({ width: Math.max(1, Math.round(z.width * k)), height: Math.max(1, Math.round(z.height * k)), quality: "good" }) : flat;
+      for (const q of [60, 40, 20]) { const b = out.toJPEG(q); if (b.length && b.length <= 44000) return b.toString("base64"); }
+    } catch { /* none */ }
+    return "";
+  }
+
+  // FILES A PAGE OFFERS (2026-12-22, BR9). Downloading a file always asks the person, and the app had no say of its own: the
+  // system's Save window opened, and Coder never heard of it. A file offered during Coder's steps is now held: Coder's side puts up
+  // the card (coder-chrome.mjs takeDownloads), Yes saves it in the person's Downloads folder, anything else drops it. A file the
+  // person downloads themselves in the pane still asks them where to save it, as before.
+  const listening = new WeakSet();
+  function watchDownloads(ses) {
+    if (!ses || typeof ses.on !== "function" || listening.has(ses)) return;
+    listening.add(ses);
+    ses.on("will-download", (e, item, wc) => {
+      const t = wc ? ownerOf(wc.id) : null;
+      if (!t || t.hand !== "coder") return;
+      // (A new window opened only for the file: told in the tab that opened it.)
+      const to = t.popup && !t.wc.getURL() && t.from && t.set.tabs.get(t.from) ? t.set.tabs.get(t.from) : t;
+      if (to.held.length >= DOWNLOADS_MAX) { try { e.preventDefault(); } catch { /* gone */ } note(to, "The page offered more files than are kept waiting: the rest were dropped."); return; }
+      const id = "d" + crypto.randomBytes(6).toString("hex");
+      const file = path.basename(String(item.getFilename() || "").replace(/\\/g, "/")).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>:"|?*]/g, "").replace(/[. ]+$/, "").trim().slice(-150) || "download";
+      const dir = path.join(upDir, id);
+      try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); item.setSavePath(path.join(dir, "file")); item.pause(); } catch { try { e.preventDefault(); } catch { /* gone */ } return; }
+      const h = { id, item, dir, file, url: String(item.getURL() || "").slice(0, 2000), size: Number(item.getTotalBytes()) || 0, told: false, state: "" };
+      h.done = new Promise((ok) => item.once("done", (_x, st) => { h.state = st; ok(st); }));
+      h.timer = setTimeout(() => dropHeld(to, h), DOWNLOAD_HOLD_MS);
+      if (h.timer.unref) h.timer.unref();
+      to.held.push(h);
+      if (to !== t) setTimeout(() => { if (t.set.tabs.get(t.id) === t && !t.wc.getURL()) { to.opened = to.opened.filter((x) => x !== t.id); closeTab(t.set, t.id); place(); tell(t.set); } }, 0);
+    });
+  }
+  function dropHeld(t, h) {
+    clearTimeout(h.timer);
+    t.held = t.held.filter((x) => x !== h);
+    try { if (!h.state) h.item.cancel(); } catch { /* gone */ }
+    try { fs.rmSync(h.dir, { recursive: true, force: true }); } catch { /* gone */ }
+  }
+  /** The person said yes: the file is fetched and put in their Downloads folder, under a name that is free there. */
+  async function keepHeld(t, id) {
+    const h = t.held.find((x) => x.id === id);
+    if (!h) throw new Error("that file is no longer on offer: do the step again");
+    clearTimeout(h.timer);
+    t.held = t.held.filter((x) => x !== h);
+    const save = async () => {
+      if (h.state !== "completed") { try { fs.rmSync(h.dir, { recursive: true, force: true }); } catch { /* gone */ } throw new Error("the file " + JSON.stringify(h.file) + " did not finish downloading (" + (h.state || "stopped") + ")"); }
+      const dir = String(downloadsDir()), ext = path.extname(h.file), base = h.file.slice(0, h.file.length - ext.length);
+      fs.mkdirSync(dir, { recursive: true });
+      for (let i = 0; i < 1000; i++) {
+        const to = path.join(dir, i ? base + " (" + i + ")" + ext : h.file);
+        try { fs.copyFileSync(path.join(h.dir, "file"), to, fs.constants.COPYFILE_EXCL); } catch (e) { if (e.code === "EEXIST") continue; throw e; }
+        fs.rmSync(h.dir, { recursive: true, force: true });
+        return { path: to, size: fs.statSync(to).size };
+      }
+      throw new Error("there is no free name for it in " + dir);
+    };
+    try { if (!h.state) h.item.resume(); } catch { /* done */ }
+    const st = await within(h.done, DOWNLOAD_WAIT_MS, NO_ANSWER);
+    if (st === NO_ANSWER) { h.done.then(save).then((r) => note(t, "The file " + JSON.stringify(h.file) + " finished downloading: " + r.path + "."), (e) => note(t, String(e.message || e))); return { going: true, dir: String(downloadsDir()) }; }
+    return save();
   }
   // SCREENSHOTS IN THE PAGE'S OWN PIXELS (2026-12-17): on a high-density screen capturePage gives two pixels (or more) for
   // each of the page's, so a point Coder read off a screenshot would land elsewhere; the picture is made the pane's size, the
@@ -548,7 +938,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     return d.sendCommand(method, params);
   }
   async function objectOf(wc, ref) {
-    const r = await cdp(wc, "Runtime.evaluate", { expression: "document.querySelector('[data-cdref=\"" + String(ref).replace(/[^a-z0-9]/gi, "") + "\"]')" });
+    if (/^f\d+e/.test(String(ref))) throw new Error("that field is inside a frame, where the Browser pane can't put a file: ask the owner to pick the file there");
+    const r = await cdp(wc, "Runtime.evaluate", { expression: "(() => { " + DEEP_JS + " return findDeep(document, '[data-cdref=\"" + String(ref).replace(/[^a-z0-9]/gi, "") + "\"]'); })()" });
     if (!r || !r.result || !r.result.objectId) throw new Error("there is no element " + ref + " on the page now: read_page again");
     return r.result.objectId;
   }
@@ -600,7 +991,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   }
   /** Files into a file field (by ref): DOM.setFileInputFiles, which fires the field's input and change events. */
   async function upload(v, ref, ids) {
-    const info = await v.wc.executeJavaScript(elJs(ref, INFO_JS));
+    const info = await inRef(v, ref, INFO_JS);
     if (!info || info.missing) throw new Error("there is no element " + ref + " on the page now: read_page again");
     if (!(info.tag === "input" && info.type === "file")) throw new Error(ref + " is not a file field (it is a " + info.tag + "): give the ref of an <input type=file>, or drop the file on an element with upload_image");
     const files = ids.map((id) => stagedFile(id));
@@ -618,20 +1009,107 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     await wait(150);
     return look(v, "Dropped " + f.name + " on " + (a.ref ? a.ref : "[" + p.x + ", " + p.y + "]"));
   }
-  async function point(v, ref) { const p = await v.wc.executeJavaScript(POINT_JS(ref)); if (!p || p.missing) throw new Error("there is no element " + ref + " on the page now: read_page again"); return p; }
-  const mouse = async (wc, x, y, button = "left", clicks = 1, modifiers = []) => {
-    wc.sendInputEvent({ type: "mouseMove", x, y, modifiers });
-    for (let i = 1; i <= clicks; i++) { wc.sendInputEvent({ type: "mouseDown", x, y, button, clickCount: i, modifiers }); wc.sendInputEvent({ type: "mouseUp", x, y, button, clickCount: i, modifiers }); }
+  async function point(v, ref) {
+    const rec = await frameOfRef(v, ref), gone = () => new Error("there is no element " + ref + " on the page now: read_page again");
+    const p = await run(v, elJs(ref, TO_VIEW_JS + RECT_JS), rec);
+    if (!p || p.missing) throw gone();
+    if (!rec) return p;
+    // (A frame of another site is scrolled into view by its own page and by the one around it, a moment later.)
+    await wait(150);
+    const q = await run(v, elJs(ref, RECT_JS), rec);
+    if (!q || q.missing) throw gone();
+    return outOfFrame(v, rec, q);
+  }
+  /** The page's size as Coder's coordinates count it; null when it can't be told (a test's view). */
+  function viewSize(v) { let b = null; try { b = v.view.getBounds(); } catch { b = null; } return b && b.width > 0 && b.height > 0 ? b : null; }
+  /** A point Coder gave, as numbers inside the page (2026-12-22, BR20: a word in one stopped the page's mouse and keyboard, and one off
+   *  the page was "Clicked"). */
+  function spot(v, c, n = "coordinate") {
+    if (!Array.isArray(c) || c.length !== 2 || !c.every((x) => (typeof x === "number" || (typeof x === "string" && x.trim())) && Number.isFinite(Number(x)))) throw new Error("give " + n + ": [x, y], two numbers in the screenshot's pixels");
+    const p = { x: Math.round(Number(c[0])), y: Math.round(Number(c[1])) }, b = viewSize(v);
+    if (p.x < 0 || p.y < 0 || (b && (p.x >= b.width || p.y >= b.height))) throw new Error("[" + p.x + ", " + p.y + "] is outside the page" + (b ? ", which is " + b.width + " by " + b.height + " here" : "") + ": scroll to it, or use a ref");
+    return p;
+  }
+  // THE MOUSE AND KEYS GO THROUGH THE PAGE'S DEBUGGER (2026-12-22), which gives them to whichever frame is there and carries what a real
+  // keyboard does; sendInputEvent, the way before, reaches the page's own frame only. It stays for a page with no debugger.
+  const canCdp = (wc) => { try { return !!(wc.debugger && typeof wc.debugger.sendCommand === "function"); } catch { return false; } };
+  // (An event the page is slow to take is not waited for: what follows says whether the page answers.)
+  const sent = (p) => within(p, 5000, null);
+  const bits = (mods) => mods.reduce((n, m) => n | (MOD_KEYS[m] ? MOD_KEYS[m][2] : 0), 0);
+  const MOD_NAMES = { ctrl: "Control", control: "Control", shift: "Shift", alt: "Alt", option: "Alt", cmd: "Meta", command: "Meta", meta: "Meta", super: "Meta", win: "Meta", windows: "Meta" };
+  const modsOf = (text) => String(text || "").split("+").map((m) => m.trim()).filter(Boolean).map((m) => { const k = MOD_NAMES[m.toLowerCase()]; if (!k) throw new Error("there is no modifier " + JSON.stringify(m.slice(0, 40)) + ": use ctrl, shift, alt, cmd or win"); return k; });
+  const mouse = async (wc, x, y, button = "left", clicks = 1, mods = []) => {
+    if (canCdp(wc)) {
+      const m = (type, n, buttons) => sent(cdp(wc, "Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : button, buttons, clickCount: n, modifiers: bits(mods) }));
+      await m("mouseMoved", 0, 0);
+      for (let i = 1; i <= clicks; i++) { await m("mousePressed", i, button === "right" ? 2 : 1); await m("mouseReleased", i, 0); }
+    } else {
+      const modifiers = mods.map((k) => k.toLowerCase());
+      wc.sendInputEvent({ type: "mouseMove", x, y, modifiers });
+      for (let i = 1; i <= clicks; i++) { wc.sendInputEvent({ type: "mouseDown", x, y, button, clickCount: i, modifiers }); wc.sendInputEvent({ type: "mouseUp", x, y, button, clickCount: i, modifiers }); }
+    }
     await wait(150);
   };
-  const press = (wc, combo) => {
-    const parts = String(combo).split("+"), k = parts.pop();
-    const modifiers = parts.map((m) => ({ Control: "control", Shift: "shift", Alt: "alt", Meta: "meta" })[m]).filter(Boolean);
-    const code = KEYS[k] || k;
-    wc.sendInputEvent({ type: "keyDown", keyCode: code, modifiers });
-    if (k.length === 1 && !modifiers.some((m) => m !== "shift")) wc.sendInputEvent({ type: "char", keyCode: k, modifiers });
-    wc.sendInputEvent({ type: "keyUp", keyCode: code, modifiers });
+  const moveTo = async (wc, x, y) => { if (canCdp(wc)) await sent(cdp(wc, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 })); else wc.sendInputEvent({ type: "mouseMove", x, y }); await wait(150); };
+  const press = async (wc, combo) => {
+    const { mods, key } = comboOf(combo), k = keyOfName(key, mods.includes("Shift"));
+    if (!k) throw new Error("there is no key " + JSON.stringify(String(key).slice(0, 40)));
+    // (With ctrl, alt or cmd held a key is a shortcut: it types nothing.)
+    const text = mods.some((m) => m !== "Shift") ? "" : k.text;
+    if (!canCdp(wc)) {
+      const modifiers = mods.map((m) => m.toLowerCase()), old = { ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right" }[key] || key;
+      wc.sendInputEvent({ type: "keyDown", keyCode: old, modifiers });
+      if (text) wc.sendInputEvent({ type: "char", keyCode: text, modifiers });
+      wc.sendInputEvent({ type: "keyUp", keyCode: old, modifiers });
+      return;
+    }
+    const ev = (type, o) => sent(cdp(wc, "Input.dispatchKeyEvent", { type, ...o }));
+    let held = 0;
+    for (const m of mods) { held |= MOD_KEYS[m][2]; await ev("rawKeyDown", { key: m, code: MOD_KEYS[m][0], windowsVirtualKeyCode: MOD_KEYS[m][1], modifiers: held, location: 1 }); }
+    const base = { key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, modifiers: held }, cmd = isMac ? macCommand(mods, key) : "";
+    await ev(text ? "keyDown" : "rawKeyDown", { ...base, ...(text ? { text, unmodifiedText: text } : {}), ...(cmd ? { commands: [cmd] } : {}) });
+    await ev("keyUp", base);
+    for (const m of mods.slice().reverse()) { held &= ~MOD_KEYS[m][2]; await ev("keyUp", { key: m, code: MOD_KEYS[m][0], windowsVirtualKeyCode: MOD_KEYS[m][1], modifiers: held, location: 1 }); }
   };
+  /** Text typed where the focus is, as a keyboard or a paste would: in the frame that has it. */
+  const insert = async (wc, text) => { if (canCdp(wc)) await sent(cdp(wc, "Input.insertText", { text })); else await wc.insertText(text); };
+  // SCROLLED A NOTCH AT A TIME (2026-12-22, BR22), as a wheel turns: one big turn moves a page a screen at most on some systems.
+  async function wheel(wc, x, y, dx, dy, notches) {
+    for (let i = 0; i < notches; i++) { wc.sendInputEvent({ type: "mouseWheel", x, y, deltaX: dx * 100, deltaY: dy * 100, wheelTicksX: dx, wheelTicksY: dy, canScroll: true }); await wait(notches > 5 ? 25 : 15); }
+    await wait(200);
+  }
+  // A SCRIPT OF CODER'S IN THE PAGE (2026-12-22, BR18): its value as text, a page element as its markup, and what it throws in its own
+  // words (executeJavaScript said only "Script failed to execute", and gave {} for an element).
+  // (A password or card field's value is not in the markup it gives.)
+  const VALUE_FN = `function () { const v = this;
+    const SECRET = ${JSON.stringify(MASK_FIELDS)};
+    const html = (el) => { const c = el.cloneNode(true); for (const f of [c, ...c.querySelectorAll('*')]) if (f.matches(SECRET) && f.hasAttribute('value')) f.setAttribute('value', ${JSON.stringify(BLANKED)}); return c.outerHTML; };
+    const node = (x) => x instanceof Element ? html(x) : x instanceof Document ? html(x.documentElement) : x.nodeName + ' ' + JSON.stringify(x.textContent);
+    if (v instanceof Node) return node(v);
+    if (v instanceof NodeList || v instanceof HTMLCollection || (Array.isArray(v) && v.length && v.every((x) => x instanceof Node))) return v.length + ' element' + (v.length === 1 ? '' : 's') + ':\\n' + [...v].slice(0, 200).map(node).join('\\n');
+    if (typeof v === 'function') return String(v);
+    if (v instanceof Error) return String(v);
+    if (v === window) return 'the window, at ' + location.href;
+    const j = JSON.stringify(v); return j === undefined ? String(v) : j; }`;
+  const thrown = (d) => { const x = d.exception || {}; const m = String(x.description || (x.value !== undefined ? (typeof x.value === "string" ? x.value : JSON.stringify(x.value)) : "") || d.text || "the script failed"); return new Error("the script threw: " + m.split(/\n\s+at /)[0].slice(0, 2000)); };
+  async function evaluate(t, code) {
+    if (!canCdp(t.wc)) { const r = await run(t, code); return typeof r === "string" ? r : JSON.stringify(r) ?? String(r); }
+    let r = await cdp(t.wc, "Runtime.evaluate", { expression: code, replMode: true, objectGroup: "coder" });
+    try {
+      if (r.exceptionDetails) throw thrown(r.exceptionDetails);
+      if (r.result && r.result.subtype === "promise") { r = await cdp(t.wc, "Runtime.awaitPromise", { promiseObjectId: r.result.objectId }); if (r.exceptionDetails) throw thrown(r.exceptionDetails); }
+      const o = r.result || {};
+      if (o.objectId && o.type !== "symbol") {
+        const s = await cdp(t.wc, "Runtime.callFunctionOn", { objectId: o.objectId, functionDeclaration: VALUE_FN, returnByValue: true });
+        if (s.exceptionDetails) throw thrown(s.exceptionDetails);
+        const text = String(s.result && s.result.value);
+        return o.subtype === "node" ? redactCardText(text) : text;
+      }
+      if (o.type === "undefined") return "undefined";
+      if (o.unserializableValue) return String(o.unserializableValue);
+      return typeof o.value === "string" ? o.value : o.value === undefined ? String(o.description || o.type) : JSON.stringify(o.value);
+    } finally { cdp(t.wc, "Runtime.releaseObjectGroup", { objectGroup: "coder" }).catch(() => {}); }
+  }
   // (An element's name, as the page told it: a card number in it blanked.)
   const clean = (r) => (r && typeof r === "object" && typeof r.name === "string" ? { ...r, name: redactCardText(r.name) } : r);
   // (Coder's tabId is lane + 1. Lane 0 with no tab 1, as an older runner asks: the selected tab, or the first one opened.)
@@ -639,61 +1117,172 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const s = setOf(chat, folder);
     const tabFor = (lane) => { const id = (Number(lane) || 0) + 1; return id === 1 && !s.tabs.has(1) ? tabOf(s, 0) : tabOf(s, id); };
     const showMe = () => tell(s, { open: true });
+    const act = async (v, a) => {
+      const wc = v.wc, kind = String((a && a.action) || "");
+      if (kind === "look") { if (!wc.getURL()) await wc.loadURL("about:blank").catch(() => {}); return look(v, "Looked at the page", { full: a.full === true }); }
+      if (kind === "open") {
+        let url = String(a.url || "").trim();
+        { const sch = nonWebScheme(url); if (sch) throw new Error(nonWebTold(sch)); }
+        // (No scheme: https://, or http:// for this computer's own servers, as coder-chrome.mjs navTarget.)
+        if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && !/^about:blank$/i.test(url)) url = (/^(?:localhost|(?:[a-z0-9-]+\.)+localhost|127\.|\[::1\])/i.test(url) ? "http://" : "https://") + url;
+        let did = "Opened " + url;
+        // A LOCALHOST ADDRESS OF .claude/launch.json: its server is started first when it isn't running.
+        const c = desk.configFor(folder, url);
+        // (One already running is not started again, and is "Opened": the live test of 2026-12-17 read "Started testsite
+        // (.coder/launch.json) and opened …" at every page of a server that was running all along. One the person runs
+        // themselves at that address is just opened too: `attach`, 2026-12-22, BR26.)
+        if (c) {
+          const r = await desk.previewStart({ folder, name: c.name, open: false, attach: true });
+          const u = new URL(url), asked = u.port || (u.protocol === "https:" ? "443" : "80");
+          const moved = Number(r.port) > 0 && String(r.port) !== asked;
+          if (moved) { u.port = String(r.port); url = u.href; }
+          did = r.already ? "Opened " + url + (moved ? " (" + c.name + " is running on port " + r.port + ")" : "") : moved ? "Started " + c.name + " on port " + r.port + " (its port was in use) and opened " + url : "Started " + c.name + " (.coder/launch.json) and opened " + url;
+        }
+        if ((await goTo(v, url)) === "download") did = "Did not open " + url + " as a page: it is a file to download";
+        return look(v, did);
+      }
+      if (kind === "back") return goHistory(v, "back");
+      if (kind === "screenshot") return look(v, "Took a screenshot", { thumb: true });
+      const ref = String(a.ref || "");
+      if (kind === "click") { const p = await point(v, ref); spot(v, [p.x, p.y]); await mouse(wc, p.x, p.y); return look(v, "Clicked " + ref); }
+      if (kind === "hover") { const p = await point(v, ref); await moveTo(wc, p.x, p.y); return look(v, "Hovered over " + ref); }
+      if (kind === "type") {
+        const at = /^f\d+e/.test(ref) ? await point(v, ref) : null;
+        const can = await inRef(v, ref, "if (el.type === 'password') return { password: true }; if (el.matches(':disabled')) return { no: 'disabled' }; if (el.readOnly === true || el.getAttribute('aria-readonly') === 'true') return { no: 'read-only' }; return { ok: true };");
+        if (!can || can.missing) throw new Error("there is no element " + ref + " on the page now: read_page again");
+        if (can.password) throw new Error("that is a password field: you never type passwords. Ask the owner to type it in the Browser pane.");
+        if (can.no) throw new Error("that field is " + can.no + ": the page does not let it be changed");
+        // (A field in a frame is clicked first: a frame of another site can't take the focus by itself.)
+        if (at) await mouse(wc, at.x, at.y);
+        await inRef(v, ref, "el.focus(); if ('value' in el) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); } return { ok: true };");
+        await insert(wc, String(a.text || ""));
+        if (a.submit) await press(wc, "Enter");
+        return look(v, "Typed into " + ref);
+      }
+      // (`quiet`: one of several presses in a row, the page looked at after the last one only.)
+      if (kind === "press") { await press(wc, String(a.key || "")); if (a.quiet === true) return { text: "" }; await wait(150); return look(v, "Pressed " + a.key); }
+      if (kind === "select") {
+        const r = await inRef(v, ref, "const want = " + JSON.stringify(String(a.option || "")) + "; const o = [...(el.options || [])].find((x) => x.label === want || x.value === want); if (!o) return { none: true }; el.value = o.value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return { ok: true };");
+        if (!r || r.missing || r.none) throw new Error("there is no option " + JSON.stringify(String(a.option || "")) + " in " + ref);
+        return look(v, "Chose " + a.option + " in " + ref);
+      }
+      if (kind === "scroll") { await run(v, "window.scrollBy(0, " + (a.direction === "up" ? -600 : 600) + ")"); return look(v, "Scrolled"); }
+      if (kind === "upload") return upload(v, ref, Array.isArray(a.stagedAll) && a.stagedAll.length ? a.stagedAll.map(String) : [String(a.staged || "")]);
+      throw new Error(NOT_HERE);
+    };
+    // (What an element is, for the high-risk check: by its ref, at a point, or what has the focus; in a frame too, `site` its site.)
+    const elInfo = async (v, a) => {
+      if (a.ref) { const r = await inRef(v, a.ref, INFO_JS); return r && !r.missing ? clean(r) : null; }
+      const c = Array.isArray(a.coordinate) ? spot(v, a.coordinate) : null;
+      const r = await reach(v, (x, y, first) => (c ? atJs(first ? c.x : x, first ? c.y : y, INFO_JS) : focusJs(INFO_JS)));
+      return r.value ? { ...clean(r.value), ...(r.rec ? { site: r.rec.host } : {}) } : null;
+    };
+    const cc = async (v, op, a) => {
+      const wc = v.wc;
+      if (op === "text") {
+        await settle(wc);
+        if (!(await alive(v, ALIVE_MS))) throw new Error(FROZEN);
+        const m = await run(v, TEXT_JS), frames = [];
+        let text = String((m && m.text) || "");
+        if (m && Array.isArray(m.frames) && m.frames.length) {
+          const recs = await framesOf(v);
+          const add = async (parent, nos) => {
+            for (const no of nos) {
+              const rec = childAt(recs, parent, no);
+              if (!rec) continue;
+              const x = await run(v, TEXT_JS, rec).catch(() => null);
+              const t = String((x && x.text) || "").trim();
+              if (t && rec.own) text += "\n\n" + t;
+              else if (t) frames.push({ id: "f" + rec.n, host: rec.host, url: rec.url, text: redactCardText(t) });
+              if (x && Array.isArray(x.frames)) await add(rec, x.frames);
+            }
+          };
+          await add(null, m.frames);
+        }
+        return { text: redactCardText(text), title: wc.getTitle(), url: wc.getURL(), ...(frames.length ? { frames } : {}), ...extras(v) };
+      }
+      if (op === "forward") return goHistory(v, "forward");
+      if (op === "hidden") {
+        const own = await run(v, HIDDEN_JS).catch(() => []), out = Array.isArray(own) ? own.map(String) : [];
+        for (const rec of await framesOf(v).catch(() => [])) if (rec.own) { const h = await run(v, HIDDEN_JS, rec).catch(() => []); if (Array.isArray(h)) out.push(...h.map(String)); }
+        return { hidden: out.map(redactCardText) };
+      }
+      if (op === "elInfo") return elInfo(v, a);
+      if (op === "mouse") {
+        const mods = modsOf(a.modifiers), p = a.ref ? await point(v, a.ref) : spot(v, a.coordinate);
+        spot(v, [p.x, p.y]);
+        await mouse(wc, p.x, p.y, a.button === "right" ? "right" : "left", Number(a.clicks) || 1, mods);
+        return look(v, "Clicked at " + p.x + ", " + p.y);
+      }
+      if (op === "move") { const p = spot(v, a.coordinate); await moveTo(wc, p.x, p.y); return look(v, "Moved the mouse"); }
+      if (op === "typeHere") {
+        // (2026-12-22, BR24: text typed with nothing to take it was "Typed".)
+        const at = await reach(v, () => focusJs(TAKES_TEXT_JS)).catch(() => null);
+        if (at && !at.unknown && !(at.value && at.value.text)) throw new Error(at.value && at.value.readonly ? "the field that has the focus can't be changed (it is read-only or disabled)" : "nothing that takes text has the focus, so nothing was typed: click the field first, or give its ref");
+        await insert(wc, String(a.text || ""));
+        return look(v, "Typed");
+      }
+      if (op === "scroll") {
+        const n = Math.max(1, Math.min(100, Math.round(Number(a.amount)) || 3)), d = String(a.direction || "down");
+        const at = Array.isArray(a.coordinate) ? spot(v, a.coordinate) : { x: 200, y: 200 };
+        await wheel(wc, at.x, at.y, d === "left" ? 1 : d === "right" ? -1 : 0, d === "up" ? 1 : d === "down" ? -1 : 0, n);
+        return look(v, "Scrolled " + d);
+      }
+      if (op === "scrollTo") { await point(v, a.ref); return look(v, "Scrolled to " + a.ref); }
+      if (op === "formInput") {
+        await settle(wc);
+        const r = await run(v, FORM_JS(String(a.ref || ""), a.value), await frameOfRef(v, a.ref));
+        if (!r || r.missing) throw new Error("there is no element " + a.ref + " on the page now: read_page again");
+        if (r.error) throw new Error(r.error);
+        await wait(100);
+        return look(v, r.did);
+      }
+      if (op === "drag") {
+        const from = spot(v, a.start_coordinate, "start_coordinate"), to = spot(v, a.coordinate);
+        await settle(wc);
+        await drag(wc, from, to);
+        return look(v, "Dragged from [" + from.x + ", " + from.y + "] to [" + to.x + ", " + to.y + "]");
+      }
+      // zoom (Claude in Chrome's): a region of the page, [x0, y0, x1, y1] in the screenshot's pixels, as a close, sharper
+      // picture: taken at the screen's full density and made larger, up to ZOOM_MAX times, to about the pane's size.
+      if (op === "zoom") {
+        const r = a.region;
+        if (!Array.isArray(r) || r.length !== 4 || !r.every((n) => Number.isFinite(Number(n)))) throw new Error("give region: [x0, y0, x1, y1] in the screenshot's pixels");
+        const [x0, y0, x1, y1] = r.map((n) => Math.round(Number(n)));
+        let vb = null; try { vb = v.view.getBounds(); } catch { vb = null; }
+        const W = vb && vb.width > 0 ? vb.width : 1280, H = vb && vb.height > 0 ? vb.height : 800;
+        const cx = Math.max(0, Math.min(x0, x1)), cy = Math.max(0, Math.min(y0, y1)), cw = Math.min(W, Math.max(x0, x1)) - cx, ch = Math.min(H, Math.max(y0, y1)) - cy;
+        if (cw < 1 || ch < 1) throw new Error("that region is empty or outside the page");
+        await settle(wc);
+        const cap = await secretCapture(v, { x: cx, y: cy, width: cw, height: ch });
+        let img = cap.img;
+        if (!img || (typeof img.isEmpty === "function" && img.isEmpty())) throw new Error("the Browser pane could not take a picture of the page (for example while the app's window is minimized)");
+        const k = Math.max(1, Math.min(ZOOM_MAX, W / cw, H / ch)), z = img.getSize();
+        const tw = Math.round(cw * k), th = Math.round(ch * k);
+        if (z.width < tw) { try { const big = plainPicture(img).resize({ width: tw, height: th, quality: "best" }); if (big && !big.isEmpty()) img = big; } catch { /* the region at its own size */ } }
+        try { img = masked(img, cap); } catch { throw new Error("the Browser pane could not cover the page's password and card fields in that picture, so it was not taken"); }
+        const small = thumbOf(img);
+        return { picture: { type: "png", data: img.toPNG().toString("base64") }, region: [cx, cy, cx + cw, cy + ch], ...(small ? { thumb: small } : {}) };
+      }
+      if (op === "upload") return upload(v, String(a.ref || ""), Array.isArray(a.stagedAll) && a.stagedAll.length ? a.stagedAll.map(String) : [String(a.staged || "")]);
+      if (op === "drop") return dropFile(v, a);
+      // GIF RECORDING (the recording is kept by the agent: coder-local.mjs makePaneHub): a frame, and a click's point.
+      if (op === "gifShot") { const c = await secretCapture(v); let img = null; try { img = masked(cssPicture(v, c.img), c); } catch { img = null; } return { png: img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toPNG().toString("base64") : "" }; }
+      if (op === "gifPoint") { const p = await point(v, String(a.ref || "")).catch(() => null); return p ? clean(p) : {}; }
+      throw new Error(NOT_HERE);
+    };
     return {
       running: async () => [...s.tabs.values()].some((t) => !!t.wc.getURL()),
       tabs: async () => ({ tabs: tabList(s), sel: selTab(s) ? s.sel : 0, max: TABS_MAX }),
       newTab: async () => { const t = newTab(s); place(); showMe(); return { tabId: t.id, tabs: tabList(s), sel: s.sel, max: TABS_MAX }; },
       async act(a, lane = 0) {
-        const v = tabFor(lane), wc = v.wc, act = String((a && a.action) || "");
+        const v = tabFor(lane), kind = String((a && a.action) || "");
         showMe();
-        if (act === "look") { if (!wc.getURL()) await wc.loadURL("about:blank").catch(() => {}); return look(v, "Looked at the page"); }
-        if (act === "open") {
-          let url = String(a.url || "");
-          { const sch = nonWebScheme(url); if (sch) throw new Error(nonWebTold(sch)); }
-          if (!/^[a-z]+:/i.test(url)) url = "https://" + url;
-          let did = "Opened " + url;
-          // A LOCALHOST ADDRESS OF .claude/launch.json: its server is started first when it isn't running.
-          const c = desk.configFor(folder, url);
-          // (One already running is not started again, and is "Opened": the live test of 2026-12-17 read "Started testsite
-          // (.coder/launch.json) and opened …" at every page of a server that was running all along.)
-          if (c) {
-            const r = await desk.previewStart({ folder, name: c.name, open: false });
-            const u = new URL(url), asked = u.port || (u.protocol === "https:" ? "443" : "80");
-            const moved = Number(r.port) > 0 && String(r.port) !== asked;
-            if (moved) { u.port = String(r.port); url = u.href; }
-            did = r.already ? "Opened " + url + (moved ? " (" + c.name + " is running on port " + r.port + ")" : "") : moved ? "Started " + c.name + " on port " + r.port + " (its port was in use) and opened " + url : "Started " + c.name + " (.coder/launch.json) and opened " + url;
-          }
-          await wc.loadURL(url).catch(() => {});
-          place();
-          tell(s);
-          return look(v, did);
-        }
-        if (act === "back") { if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); await wait(300); return look(v, "Went back"); }
-        if (act === "screenshot") return look(v, "Took a screenshot");
-        const ref = String(a.ref || "");
-        if (act === "click") { const p = await point(v, ref); await mouse(wc, p.x, p.y); return look(v, "Clicked " + ref); }
-        if (act === "hover") { const p = await point(v, ref); wc.sendInputEvent({ type: "mouseMove", x: p.x, y: p.y }); await wait(150); return look(v, "Hovered over " + ref); }
-        if (act === "type") {
-          const r = await wc.executeJavaScript(elJs(ref, "if (el.type === 'password') return { password: true }; el.focus(); if ('value' in el) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); } return { ok: true };"));
-          if (!r || r.missing) throw new Error("there is no element " + ref + " on the page now: read_page again");
-          if (r.password) throw new Error("that is a password field: you never type passwords. Ask the owner to type it in the Browser pane.");
-          await wc.insertText(String(a.text || ""));
-          if (a.submit) press(wc, "Enter");
-          return look(v, "Typed into " + ref);
-        }
-        if (act === "press") { press(wc, String(a.key || "")); await wait(150); return look(v, "Pressed " + a.key); }
-        if (act === "select") {
-          const r = await wc.executeJavaScript(elJs(ref, "const want = " + JSON.stringify(String(a.option || "")) + "; const o = [...(el.options || [])].find((x) => x.label === want || x.value === want); if (!o) return { none: true }; el.value = o.value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return { ok: true };"));
-          if (!r || r.missing || r.none) throw new Error("there is no option " + JSON.stringify(String(a.option || "")) + " in " + ref);
-          return look(v, "Chose " + a.option + " in " + ref);
-        }
-        if (act === "scroll") { await wc.executeJavaScript("window.scrollBy(0, " + (a.direction === "up" ? -600 : 600) + ")"); return look(v, "Scrolled"); }
-        if (act === "upload") return upload(v, ref, Array.isArray(a.stagedAll) && a.stagedAll.length ? a.stagedAll.map(String) : [String(a.staged || "")]);
-        throw new Error(NOT_HERE);
+        // (Opening a page may first start its server, 30 seconds at most: it has nearly the whole minute the agent waits.)
+        return drive(v, () => act(v, a || {}), { leaving: kind === "open" || kind === "back", ...(kind === "open" ? { ms: 57000 } : {}) });
       },
       async cc(op, a = {}, lane = 0) {
-        const v = tabFor(lane), wc = v.wc;
-        if (op === "text") { await settle(wc); const t = await wc.executeJavaScript("(() => { const m = document.querySelector('main, article') || document.body; return m ? m.innerText : ''; })()"); return { text: redactCardText(String(t || "")), title: wc.getTitle(), url: wc.getURL() }; }
+        const v = tabFor(lane);
         if (op === "console") {
           let items = v.console.slice();
           if (a.onlyErrors) items = items.filter((m) => m.type === "error");
@@ -709,9 +1298,16 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           if (a.clear) v.network.length = 0;
           return { items, total };
         }
-        if (op === "forward") { if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward(); await wait(300); return look(v, "Went forward"); }
+        if (op === "closeAll") return { ok: true };
+        if (op === "resize") throw new Error("the Browser pane's size follows the window and the pane: ask the owner to resize it");
+        // A FILE THE PAGE OFFERED: saved after the owner's Yes, or dropped (coder-chrome.mjs takeDownloads).
+        if (op === "download") return keepHeld(v, String(a.id || ""));
+        if (op === "downloadNo") { const h = v.held.find((x) => x.id === String(a.id || "")); if (h) dropHeld(v, h); return { ok: true }; }
+        // (A small picture for the chat of one the agent holds: a long recording's first frame.)
+        if (op === "thumb") { const ni = nativeImg(); const img = ni && typeof a.data === "string" ? ni.createFromBuffer(Buffer.from(a.data, "base64")) : null; return { thumb: img && !img.isEmpty() ? thumbOf(img) : "" }; }
         // preview_start (2026-12-09): the dev server of .coder/launch.json (by name, else the only or first one) started,
-        // waited for and opened here; one already running is just opened.
+        // waited for and opened here; one already running is just opened. `external`: the configuration only names a page outside this
+        // computer, which the agent opens as any address, by the site rules (2026-12-22).
         if (op === "previewStart") {
           const list = desk.previewList({ folder });
           if (list.errors && list.errors.length) throw new Error(list.errors[0]);
@@ -721,84 +1317,25 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           const c = want ? cs.find((x) => x.name === want) : cs[0];
           if (!c) throw new Error("no configuration named " + JSON.stringify(want) + " in .coder/launch.json (there are: " + cs.map((x) => x.name).join(", ") + ")");
           const r = await desk.previewStart({ folder, name: c.name, open: false });
+          let away = false; try { const h = new URL(r.url).hostname.toLowerCase(); away = !(h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "[::1]"); } catch { away = true; }
+          if (away) return { name: c.name, url: r.url, external: true };
           showMe();
-          await wc.loadURL(r.url).catch(() => {});
-          place();
-          const seen = await look(v, (c.running ? "Opened " : "Started and opened ") + r.url);
-          return { name: c.name, url: r.url, port: r.port, moved: !!r.moved, already: !!c.running, text: seen.text, shot: seen.shot };
+          return drive(v, async () => {
+            await goTo(v, r.url);
+            const seen = await look(v, (c.running ? "Opened " : "Started and opened ") + r.url);
+            return { ...seen, name: c.name, url: r.url, port: r.port, moved: !!r.moved, already: !!c.running };
+          }, { leaving: true });
         }
-        if (op === "hidden") return { hidden: [] };
-        if (op === "closeAll") return { ok: true };
-        if (op === "elInfo") {
-          if (a.ref) { const r = await wc.executeJavaScript(elJs(a.ref, INFO_JS)); return r && !r.missing ? clean(r) : null; }
-          if (Array.isArray(a.coordinate)) return clean(await wc.executeJavaScript("(() => { const el = document.elementFromPoint(" + Number(a.coordinate[0]) + ", " + Number(a.coordinate[1]) + "); if (!el) return null; " + INFO_JS + " })()"));
-          return clean(await wc.executeJavaScript("(() => { const el = document.activeElement; if (!el) return null; " + INFO_JS + " })()"));
-        }
-        if (op === "mouse") {
-          const p = a.ref ? await point(v, a.ref) : { x: Number(a.coordinate[0]), y: Number(a.coordinate[1]) };
-          const mods = String(a.modifiers || "").split("+").map((m) => m.trim().toLowerCase()).filter(Boolean).map((m) => (m === "ctrl" ? "control" : m === "cmd" ? "meta" : m));
-          await mouse(wc, p.x, p.y, a.button === "right" ? "right" : "left", Number(a.clicks) || 1, mods);
-          return look(v, "Clicked at " + p.x + ", " + p.y);
-        }
-        if (op === "move") { wc.sendInputEvent({ type: "mouseMove", x: Number(a.coordinate[0]), y: Number(a.coordinate[1]) }); await wait(150); return look(v, "Moved the mouse"); }
-        if (op === "typeHere") { await wc.insertText(String(a.text || "")); return look(v, "Typed"); }
-        if (op === "scroll") {
-          const n = (Number(a.amount) || 3) * 100, d = String(a.direction || "down");
-          const [x, y] = Array.isArray(a.coordinate) ? a.coordinate.map(Number) : [200, 200];
-          wc.sendInputEvent({ type: "mouseWheel", x, y, deltaX: d === "left" ? n : d === "right" ? -n : 0, deltaY: d === "up" ? n : d === "down" ? -n : 0 });
-          await wait(200);
-          return look(v, "Scrolled " + d);
-        }
-        if (op === "scrollTo") { await point(v, a.ref); return look(v, "Scrolled to " + a.ref); }
-        if (op === "resize") throw new Error("the Browser pane's size follows the window and the pane: ask the owner to resize it");
-        if (op === "formInput") {
-          await settle(wc);
-          const r = await wc.executeJavaScript(FORM_JS(String(a.ref || ""), a.value));
-          if (!r || r.missing) throw new Error("there is no element " + a.ref + " on the page now: read_page again");
-          if (r.error) throw new Error(r.error);
-          await wait(100);
-          return look(v, r.did);
-        }
-        if (op === "drag") {
-          const at = (c, n) => { if (!Array.isArray(c) || c.length !== 2 || !c.every((x) => Number.isFinite(Number(x)))) throw new Error("give " + n + ": [x, y] in the screenshot's pixels"); return { x: Math.round(Number(c[0])), y: Math.round(Number(c[1])) }; };
-          const from = at(a.start_coordinate, "start_coordinate"), to = at(a.coordinate, "coordinate");
-          await settle(wc);
-          await drag(wc, from, to);
-          return look(v, "Dragged from [" + from.x + ", " + from.y + "] to [" + to.x + ", " + to.y + "]");
-        }
-        // zoom (Claude in Chrome's): a region of the page, [x0, y0, x1, y1] in the screenshot's pixels, as a close, sharper
-        // picture: taken at the screen's full density and made larger, up to ZOOM_MAX times, to about the pane's size.
-        if (op === "zoom") {
-          const r = a.region;
-          if (!Array.isArray(r) || r.length !== 4 || !r.every((n) => Number.isFinite(Number(n)))) throw new Error("give region: [x0, y0, x1, y1] in the screenshot's pixels");
-          const [x0, y0, x1, y1] = r.map((n) => Math.round(Number(n)));
-          let vb = null; try { vb = v.view.getBounds(); } catch { vb = null; }
-          const W = vb && vb.width > 0 ? vb.width : 1280, H = vb && vb.height > 0 ? vb.height : 800;
-          const cx = Math.max(0, Math.min(x0, x1)), cy = Math.max(0, Math.min(y0, y1)), cw = Math.min(W, Math.max(x0, x1)) - cx, ch = Math.min(H, Math.max(y0, y1)) - cy;
-          if (cw < 1 || ch < 1) throw new Error("that region is empty or outside the page");
-          await settle(wc);
-          const cap = await secretCapture(v, { x: cx, y: cy, width: cw, height: ch });
-          let img = cap.img;
-          if (!img || (typeof img.isEmpty === "function" && img.isEmpty())) throw new Error("the Browser pane could not take a picture of the page (for example while the app's window is minimized)");
-          const k = Math.max(1, Math.min(ZOOM_MAX, W / cw, H / ch)), s = img.getSize();
-          const tw = Math.round(cw * k), th = Math.round(ch * k);
-          if (s.width < tw) { try { const big = plainPicture(img).resize({ width: tw, height: th, quality: "best" }); if (big && !big.isEmpty()) img = big; } catch { /* the region at its own size */ } }
-          try { img = masked(img, cap); } catch { throw new Error("the Browser pane could not cover the page's password and card fields in that picture, so it was not taken"); }
-          return { picture: { type: "png", data: img.toPNG().toString("base64") }, region: [cx, cy, cx + cw, cy + ch] };
-        }
-        if (op === "upload") return upload(v, String(a.ref || ""), Array.isArray(a.stagedAll) && a.stagedAll.length ? a.stagedAll.map(String) : [String(a.staged || "")]);
-        if (op === "drop") return dropFile(v, a);
-        // GIF RECORDING (the recording is kept by the agent: coder-local.mjs makePaneHub): a frame, and a click's point.
-        if (op === "gifShot") { const c = await secretCapture(v); let img = null; try { img = masked(cssPicture(v, c.img), c); } catch { img = null; } return { png: img && !(typeof img.isEmpty === "function" && img.isEmpty()) ? img.toPNG().toString("base64") : "" }; }
-        if (op === "gifPoint") { const p = await wc.executeJavaScript(GIFPOINT_JS(String(a.ref || ""))).catch(() => null); return p && !p.missing ? clean(p) : {}; }
-        throw new Error(NOT_HERE);
+        // (The looks that go with another step are not steps of their own: a page that is stuck is told by the step.)
+        if (op === "hidden" || op === "elInfo" || op === "gifShot" || op === "gifPoint") return v.dialog ? (op === "hidden" ? { hidden: [] } : op === "elInfo" ? null : {}) : within(cc(v, op, a), ALIVE_MS, new Error(FROZEN));
+        return drive(v, () => cc(v, op, a), { leaving: op === "forward" });
       },
       async describe(ref, lane = 0) {
         const v = tabFor(lane);
-        const element = ref ? await v.wc.executeJavaScript(elJs(ref, INFO_JS)).catch(() => null) : null;
+        const element = ref && !v.dialog ? await within(inRef(v, ref, INFO_JS), ALIVE_MS, null).catch(() => null) : null;
         return { url: v.wc.getURL(), title: v.wc.getTitle(), ...(element && !element.missing ? { element: clean(element) } : {}) };
       },
-      async evaluate(code, lane = 0) { const r = await tabFor(lane).wc.executeJavaScript(String(code)); return { result: typeof r === "string" ? r : JSON.stringify(r) ?? String(r) }; },
+      async evaluate(code, lane = 0) { const v = tabFor(lane); return drive(v, async () => { const result = await evaluate(v, String(code)); await wait(50); return { result, ...extras(v) }; }); },
       async stage(x) { return stage(x || {}); },
     };
   }
@@ -819,4 +1356,4 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   return { setBounds, load, nav, tab, pick, pickCancel, clearData, hub, forAgent, closeAll, place, shown: () => shown };
 }
 
-module.exports = { nonWebScheme, guardSession, PANE_ALLOWED, makePane, parkBounds, sideSize, TABS_MAX, OUTLINE_JS, PICK_JS, NOT_HERE, CARD_FIELDS, MASK_FIELDS, MASK_JS, BLANKED, cardSpans, redactCardText, paintBoxes, pictureBoxes, maskPicture };
+module.exports = { comboOf, keyOfName, macCommand, loadWords, HIDDEN_JS, TEXT_JS, nonWebScheme, guardSession, PANE_ALLOWED, makePane, parkBounds, sideSize, TABS_MAX, OUTLINE_JS, PICK_JS, NOT_HERE, CARD_FIELDS, MASK_FIELDS, MASK_JS, BLANKED, cardSpans, redactCardText, paintBoxes, pictureBoxes, maskPicture };

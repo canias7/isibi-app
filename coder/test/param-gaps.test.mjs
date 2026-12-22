@@ -25,7 +25,7 @@ test("PG1 stop_job takes TaskStop's task_id and its deprecated shell_id (and Cod
 });
 
 test("PG2 hooks see TaskStop's task_id; a hook's task_id is the job that stops", () => {
-  assert.deepEqual(H.hookToolInput("stop_job", { job: "job1" }), { job: "job1", task_id: "job1" });
+  assert.deepEqual(H.hookToolInput("stop_job", { job: "job1" }), { task_id: "job1" });
   assert.deepEqual(H.toolInputFromHook("stop_job", { job: "job1", task_id: "job9" }), { job: "job9" });
   assert.deepEqual(H.toolInputFromHook("stop_job", { shell_id: "job4" }), { job: "job4" });
 });
