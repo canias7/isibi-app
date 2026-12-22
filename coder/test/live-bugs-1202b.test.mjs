@@ -22,7 +22,21 @@ test("LB12b-2 'unseen' refuses that one call with its own words and lets the hel
   assert.match(agent, /if \(a && a\.choice === "unseen"\) \{ emit\(\{ type: "permanswer", pid, choice: "none" \}\); return \{ choice: "no", comment: UNSEEN_DENIED, unseen: true \}; \}/);
   assert.match(A.UNSEEN_DENIED, /could not be asked/);
   // A No with words is "said": the call is refused, the run goes on (not noEnd's "stopped: the owner said no").
-  assert.match(agent, /a\.choice === "no" \? \(a\.comment \? "said" : "no"\)/);
+  // (The function itself, run. Since 2026-12-22 a background helper's No without words is "said" too, and only a background
+  // helper's: in the chat, or a helper the chat waits for, it still ends the turn.)
+  const src = /\n  const answerOutcome = (\(a\) => \(.*\));\n/.exec(agent);
+  assert.ok(src, "answerOutcome is one line");
+  assert.match(agent, /\n  const helperNo = !!subagent && typeof subagent === "object" && subagent\.background === true;\n/);
+  const outcome = (a, helperNo) => new Function("now", "started", "maxMs", "helperNo", "return " + src[1])(() => 1000, 0, 5000, helperNo)(a);
+  for (const helperNo of [false, true]) {
+    assert.equal(outcome({ choice: "no", comment: A.UNSEEN_DENIED, unseen: true }, helperNo), "said", "unseen: that call only");
+    assert.equal(outcome({ choice: "no", comment: "use the other file" }, helperNo), "said", "a No with words");
+    assert.equal(outcome({ choice: "stop" }, helperNo), "stop");
+    assert.equal(outcome({ choice: "none" }, helperNo), "no");
+    assert.equal(outcome({ choice: "yes" }, helperNo), "go");
+  }
+  assert.equal(outcome({ choice: "no" }, false), "no", "a No without words in the chat ends the turn");
+  assert.equal(outcome({ choice: "no" }, true), "said", "a background helper goes on");
   // (And a.bySetting since 2026-12-15: a card answered No by a Permissions row set to Never while it waited, inlinecard-1215.)
   assert.match(agent, /const saidReply = \(a\) => \(a && \(a\.denied \|\| a\.hookDenied \|\| a\.unseen \|\| a\.bySetting\) \? a\.comment/);
   assert.match(agent, /a && a\.unseen \? "Not run: the chat's turn had ended, so you could not be asked\."/);
