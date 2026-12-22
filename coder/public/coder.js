@@ -506,6 +506,7 @@
       const lf = /^\/projects\/([^/?]+)\/files$/.exec(String(path || ''));
       if (lf && (!init || !init.method || init.method === 'GET') && S.project && S.project.where === 'local' && S.project.id === decodeURIComponent(lf[1])) {
         if (!localHere(S.project) || !DESKTOP_LOCAL) return { status: 409, data: { error: livesOnText(S.project), local: true } };
+        loadHelpers(); // (The @ list's helper types, read with its files.)
         const ask = () => localCall('GET', '/state?files=1&project=' + encodeURIComponent(S.project.id)).catch(() => null);
         let r = await ask();
         if (r && r.body && r.body.notRunning) { try { await localRunner(S.project); r = await ask(); } catch (er) { r = null; } }
@@ -2536,9 +2537,12 @@
     for (let i = 0; i < lines.length; i++) {
       const kv = /^paths\s*:\s*(.*)$/.exec(lines[i]);
       if (!kv) continue;
-      const rest = kv[1].trim();
+      // (A list over several lines, and one with an empty line or a # note in it, as the chats read it: server.mjs ruleParts. 2026-12-22.)
+      const bare = (x) => x.replace(/(^|\s)#.*$/, '').trim();
+      let rest = bare(kv[1]);
+      if (rest[0] === '[') for (let j = i + 1; j < lines.length && !/\]$/.test(rest); j++) rest += ' ' + bare(lines[j]);
       if (rest) rest.replace(/^\[|\]$/g, '').split(/,(?![^{]*\})/).forEach(add);
-      else for (let j = i + 1; j < lines.length && /^\s*-\s+/.test(lines[j]); j++) add(lines[j].replace(/^\s*-\s+/, ''));
+      else for (let j = i + 1; j < lines.length && (/^\s*-\s+/.test(lines[j]) || !bare(lines[j])); j++) add(bare(lines[j]).replace(/^-\s+/, ''));
     }
     return { paths, text: t.slice(m[0].length).replace(/^\r?\n/, '') };
   };
@@ -2675,7 +2679,7 @@
       if (o.startsWith('prule:')) return at(L.projectRules, o.slice(6));
       return null;
     };
-    const linkWhy = (o, lk) => lk.out ? 'This links to a place outside this folder, so chats don\u2019t load it. Change it where it is.' : (o.startsWith('rule:') || o.startsWith('prule:') ? 'This rule' : 'This file') + ' is a link to another place on this computer; change it there.';
+    const linkWhy = (o, lk) => lk.out ? 'This links to a place outside this folder, so chats load it only while \u201cTrust this folder\u2019s settings\u201d is on in Permissions. Change it where it is.' : (o.startsWith('rule:') || o.startsWith('prule:') ? 'This rule' : 'This file') + ' is a link to another place on this computer; change it there.';
     const fileOf = (o) => ({ ...fileOf0(o), link: linkOf(o) });
     const fileOf0 = (o) => {
       const at = (set, n) => (n in set ? set[n] : null);
@@ -2691,7 +2695,7 @@
     // ("frontend/style"), up to 4 deep, as chats read both rules folders' sub folders (container/coder-local.mjs
     // userInstructions, 2026-12-16). No hidden names or ".." (each part starts with a letter, digit or _); the desktop app
     // checks again and never writes through a link: desktop/memory.js target.)
-    const ruleName = (t) => { const n = String(t || '').trim().replace(/\s+/g, '-').replace(/\.md$/i, '') + '.md'; return /^(?:[A-Za-z0-9_][\w.-]{0,99}\/){0,4}[A-Za-z0-9_][\w.-]{0,99}\.md$/.test(n) ? n : ''; };
+    const ruleName = (t) => { const n = String(t || '').trim().replace(/\s+/g, '-').replace(/\.md$/i, '') + '.md'; return n.split('/').length <= 11 && n.split('/').every((x) => /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_.-]{0,99}$/u.test(x)) ? n : ''; }; // (Any language's letters, as the chats read them.)
     const edited = () => !!st.edit && (st.edit.text !== (st.edit.base || '') || !!st.edit.name);
     // (Leaving an item with unsaved changes asks first.)
     const leave = async () => { if (!edited() || await askSure('Discard your changes?', 'What you changed here is not saved.', 'Discard')) { st.edit = null; return true; } return false; };
@@ -4341,7 +4345,7 @@
     // /status (2026-12-01): model, account, repository, session kind, and the instruction files with their size warnings, as
     // a line in the chat; typed by the owner only. No AI call.
     // /agents (2026-12-02): the helper types view over the chat; no AI call.
-    if (!GLOOPY && /^\/agents$/i.test(text)) { boxEmpty(); S.agentsView = true; draw(); return; }
+    if (!GLOOPY && /^\/agents$/i.test(text)) { boxEmpty(); agentsViewShow(); return; }
     // /tasks (and its other name /bashes), 2026-12-03 (the commands docs: "View and manage background work in the current
     // session, including subagents that have finished. Also available as /bashes"; it runs at once, even while Coder works):
     // the background tasks' panel. No AI call.
@@ -8140,38 +8144,57 @@
   // reminder to ask the assistant or edit .claude/agents/ directly"): a read-only view of the helper types this chat can start (built-in,
   // the repository's agent files, the plugins'), with each one's description, tools, model and color, and buttons that ask
   // Coder to create, edit or delete one of the repository's agent files. No AI call to open it.
+  // (THE FILES AS THEY ARE NOW, 2026-12-22: read by the chat's runner when the view or the @ list opens (container/coder-local.mjs
+  // helpers=1), so a helper made, changed or deleted since the chat's last message shows as it is, before a first message too,
+  // each under whose it is, and one that can't be used says why. A runner older than this leaves the event's list.)
+  async function loadHelpers() {
+    const p = S.project;
+    if (GLOOPY || !p || p.where !== 'local' || !DESKTOP_LOCAL || !localHere(p)) return;
+    const ask = () => localCall('GET', '/state?helpers=1&project=' + encodeURIComponent(p.id), null, p.id).catch(() => null);
+    let r = await ask();
+    if (r && r.body && r.body.notRunning) { try { await localRunner(p); r = await ask(); } catch (er) { r = null; } }
+    if (!r || r.status !== 200 || !r.body || !Array.isArray(r.body.list) || !S.project || S.project.id !== p.id) return;
+    S.helperRows = { id: p.id, list: r.body.list, skipped: Array.isArray(r.body.skipped) ? r.body.skipped : [] };
+    if (S.agentsView) draw();
+  }
+  const helperRowsNow = () => (S.helperRows && S.project && S.helperRows.id === S.project.id ? S.helperRows : null);
+  function agentsViewShow() { S.agentsView = true; draw(); loadHelpers(); }
   function agentsViewList() {
-    const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'agents' && Array.isArray(e.list));
+    const live = helperRowsNow(), ev = live || [...(S.events || [])].reverse().find((e) => e && e.type === 'agents' && Array.isArray(e.list));
     const out = [], seen = new Set();
     const add = (a, from) => { if (!a || !a.name || seen.has(a.name)) return; seen.add(a.name); out.push({ ...a, from: a.from || from }); };
     BUILTIN_AGENTS.forEach((a) => add(a, 'builtin'));
     // (A repository file named like a built-in type replaces it: the event's row wins.)
     for (const a of ev ? ev.list : []) { if (a && a.from && a.from !== 'builtin' && seen.has(a.name)) { const k = out.findIndex((x) => x.name === a.name); if (k >= 0) out[k] = { ...a }; } else add(a, a && String(a.name).includes(':') ? 'plugin' : 'builtin'); }
-    for (const f of S.files && Array.isArray(S.files.list) ? S.files.list : []) { const m = /^\.coder\/agents\/(?:[^/]+\/)*([\w.-]+)\.md$/.exec(f); if (m && !seen.has(m[1])) add({ name: m[1], description: '', file: f, from: 'repo' }, 'repo'); }
+    if (!live) for (const f of S.files && Array.isArray(S.files.list) ? S.files.list : []) { const m = /^\.coder\/agents\/(?:[^/]+\/)*([\w.-]+)\.md$/.exec(f); if (m && !seen.has(m[1])) add({ name: m[1], description: '', file: f, from: 'repo' }, 'repo'); }
     return out;
   }
   function agentsViewHTML() {
     if (GLOOPY || !S.agentsView) return '';
     const list = agentsViewList();
-    const groups = [['builtin', 'Built-in'], ['repo', 'This project (.coder/agents/)'], ['plugin', 'Plugins']];
+    const groups = [['builtin', 'Built-in'], ['user', 'Yours (~/.coder/agents/)'], ['repo', 'This project (.coder/agents/)'], ['added', 'Added folders'], ['plugin', 'Plugins']];
+    const mine = (a) => ['repo', 'user', 'added'].includes(a.from), bad = (helperRowsNow() || {}).skipped || [];
     const row = (a) => '<div class="cd-agv-row" data-agv-row="' + esc(a.name) + '">' + (AGENT_COLOR_RE.test(String(a.color || '')) ? '<span class="cd-agent-dot is-' + a.color + '" aria-hidden="true"></span>' : '<span class="cd-agv-nodot"></span>') +
       '<div class="cd-agv-main"><b>' + esc(a.name) + '</b>' + (a.description ? '<span>' + esc(a.description) + '</span>' : '') +
-      '<em>Tools: ' + esc(Array.isArray(a.tools) ? a.tools.join(', ') : a.tools || 'inherits the chat\'s') + ' · Model: ' + esc(a.model || 'the chat\'s') + (a.file ? ' · ' + esc(a.file) : '') + '</em></div>' +
-      (a.from === 'repo' ? '<button type="button" class="cd-agv-b" data-agv-edit="' + esc(a.name) + '">Edit</button><button type="button" class="cd-agv-b" data-agv-del="' + esc(a.name) + '">Delete</button>' : '') + '</div>';
+      '<em>Tools: ' + esc(Array.isArray(a.tools) ? a.tools.join(', ') : a.tools || 'inherits the chat\'s') + ' · Model: ' + esc(a.model && a.model !== 'inherit' ? a.model + (a.modelUnknown ? ' (not a model Coder has, so the chat\'s)' : '') : 'the chat\'s') + (a.file ? ' · ' + esc(a.file) : '') + '</em></div>' +
+      (mine(a) ? '<button type="button" class="cd-agv-b" data-agv-edit="' + esc(a.name) + '">Edit</button><button type="button" class="cd-agv-b" data-agv-del="' + esc(a.name) + '">Delete</button>' : '') + '</div>';
     return '<div class="cd-btw cd-agv" role="dialog" aria-label="Helpers"><div class="cd-btw-h"><b>/agents</b><span>Helper types this chat can start</span><button type="button" class="cd-btw-x" data-agv-close="1" aria-label="Close">×</button></div>' +
       groups.map(([k, t]) => { const g = list.filter((a) => a.from === k); return g.length ? '<p class="cd-agv-g">' + esc(t) + '</p>' + g.map(row).join('') : ''; }).join('') +
-      '<p class="cd-agv-tip">To add or change a helper type, ask Coder, or edit the files in .coder/agents/ yourself.</p><button type="button" class="cd-btw-copy cd-agv-new" data-agv-new="1">Create a helper type</button></div>';
+      (bad.length ? '<p class="cd-agv-g">Not used</p>' + bad.map((x) => '<div class="cd-agv-row"><span class="cd-agv-nodot"></span><div class="cd-agv-main"><b>' + esc(x.file) + '</b><span>' + esc(String(x.why || '').charAt(0).toUpperCase() + String(x.why || '').slice(1)) + '.</span></div></div>').join('') : '') +
+      '<p class="cd-agv-tip">To add or change a helper type, ask Coder, or edit the files yourself: in .coder/agents/ for this project, in ~/.coder/agents/ for all your projects.</p><button type="button" class="cd-btw-copy cd-agv-new" data-agv-new="1">Create a helper type</button></div>';
   }
-  const AGENTS_NEW_PROMPT = 'Create a new helper type (a subagent) for this project: ask me what it should do, then write it as a .md file in .coder/agents/ with name, description, tools, model and color in its frontmatter and its instructions as the body.';
-  const agentsEditPrompt = (n) => 'Edit the helper type "' + n + '" in .coder/agents/: show me its current file, ask me what to change, then update it.';
-  const agentsDeletePrompt = (n) => 'Delete the helper type "' + n + '": remove its file from .coder/agents/.';
+  const AGENTS_NEW_PROMPT = 'Create a new helper type (a subagent): ask me what it should do, and whether it is for this project or for all my projects, then write it as a .md file in .coder/agents/ (this project) or ~/.coder/agents/ (all my projects) with name, description, tools, model and color in its frontmatter and its instructions as the body.';
+  const helperFileOf = (n) => { const a = agentsViewList().find((x) => x.name === n); return (a && a.file) || ''; };
+  const agentsEditPrompt = (n) => 'Edit the helper type "' + n + '" in ' + (helperFileOf(n) || '.coder/agents/') + ': show me its current file, ask me what to change, then update it.';
+  const agentsDeletePrompt = (n) => 'Delete the helper type "' + n + '": remove its file' + (helperFileOf(n) ? ', ' + helperFileOf(n) + '.' : ' from .coder/agents/.');
   function agentsAsk(prompt) { S.agentsView = false; S.draft = prompt; draw(); const i = S.root && S.root.querySelector('#cdIn'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   function agentMentions(q) {
     if (GLOOPY) return [];
     q = String(q || '').toLowerCase();
     if (q.startsWith('agent-')) return [];
     // (The built-in types, as coder-agents.mjs AGENT_TYPES; the machine's "agents" event adds the plugins' and replaces these.)
-    const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'agents' && Array.isArray(e.list)) || { list: BUILTIN_AGENTS };
+    const live = helperRowsNow();
+    const ev = live ? { list: agentsViewList() } : [...(S.events || [])].reverse().find((e) => e && e.type === 'agents' && Array.isArray(e.list)) || { list: BUILTIN_AGENTS };
     const out = [], seen = new Set();
     for (const h of Object.values(helperLines(S.events))) {
       if (!h || !h.name || seen.has(h.name) || helperState(h) !== 'running') continue;
@@ -8179,7 +8202,7 @@
     }
     for (const a of ev ? ev.list : []) if (a && a.name && !seen.has(a.name)) { seen.add(a.name); out.push({ agent: String(a.name), desc: String(a.description || '') }); }
     // (The repository's own agents: its .claude/agents/*.md files in the @ list's file list, by file name.)
-    for (const f of S.files && Array.isArray(S.files.list) ? S.files.list : []) { const m = /^\.coder\/agents\/(?:[^/]+\/)*([\w.-]+)\.md$/.exec(f); if (m && !seen.has(m[1])) { seen.add(m[1]); out.push({ agent: m[1], desc: '' }); } }
+    if (!live) for (const f of S.files && Array.isArray(S.files.list) ? S.files.list : []) { const m = /^\.coder\/agents\/(?:[^/]+\/)*([\w.-]+)\.md$/.exec(f); if (m && !seen.has(m[1])) { seen.add(m[1]); out.push({ agent: m[1], desc: '' }); } }
     return out.filter((a) => a.agent.toLowerCase().includes(q)).slice(0, 5);
   }
   /**
@@ -8604,7 +8627,7 @@
     if (ev) ev.cronView = r.data; else S.events.push({ type: 'note', text: 'Scheduled tasks', cronView: r.data, at: Date.now(), local: true });
     draw(!ev);
   }
-  const helperSource = (a) => (a.from === 'plugin' ? 'Plugin' : /^(\/|~|[A-Za-z]:[\\/])/.test(String(a.file || '')) ? 'Personal' : 'Project');
+  const helperSource = (a) => (a.from === 'plugin' ? 'Plugin' : a.from === 'user' ? 'Personal' : a.from === 'added' ? 'Project' : /^(\/|~|[A-Za-z]:[\\/])/.test(String(a.file || '')) ? 'Personal' : 'Project');
   function contextAgents() { return agentsViewList().filter((a) => a.from !== 'builtin').slice(0, 50).map((a) => ({ name: String(a.name), source: helperSource(a) })); }
   // /usage: THE LOOPS' RUNS AND TOKENS (2026-12-09, owner approved; the reference app's /usage has a loops breakdown). Kept by
   // this page while the app is open (LOOP_USE, filled by loopUse from each turn's result), as the loops themselves are.
@@ -11791,7 +11814,7 @@
           dirs.map((d) => '<div class="cd-tl-row"><div class="cd-tl-t"><b>' + esc(d) + '</b><small>Coder can read and change files here, as if it were part of this project</small></div>' + delHTML('dirs', d, d) + '</div>').join('') +
           '<div class="cd-tl-row"><form class="cd-rules-dirform"><input type="text" placeholder="A full path, or ~/ for ' + (isLocal ? 'your home folder' : 'Coder’s home') + '" aria-label="Folder" maxlength="300" autocomplete="off" spellcheck="false"><button type="submit">Add folder</button></form></div></div>' +
         // TRUSTING THE FOLDER'S OWN SETTINGS (the reference app's workspace trust): its allow rules and working folders.
-        '<div class="cd-tl-sec">This ' + (isLocal ? 'folder' : 'repository') + '’s own settings</div><div class="cd-tl-card"><div class="cd-tl-row cd-rules-trust"><div class="cd-tl-t"><b>Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings</b><small>Also use the Allow rules and working folders in its own <code>.coder/settings.json</code>. Its Ask and Block rules always apply.</small></div>' +
+        '<div class="cd-tl-sec">This ' + (isLocal ? 'folder' : 'repository') + '’s own settings</div><div class="cd-tl-card"><div class="cd-tl-row cd-rules-trust"><div class="cd-tl-t"><b>Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings</b><small>Also use the Allow rules and working folders in its own <code>.coder/settings.json</code>' + (isLocal ? ', and the files outside this folder its instructions import' : '') + '. Its Ask and Block rules always apply.</small></div>' +
           '<label class="cx-switch cd-tl-sw"><input type="checkbox" role="switch" data-rules-trust aria-label="Trust this ' + (isLocal ? 'folder' : 'repository') + '’s settings"' + (rules.trust ? ' checked' : '') + '><span></span></label></div></div>';
       if (keep !== null) box.scrollTop = keep;
       const trustBox = box.querySelector('[data-rules-trust]');
@@ -13223,7 +13246,7 @@
       if (/^\/(permissions|allowed-tools)$/i.test(t)) { boxEmpty(); showSetTools(); return; }
       if (/^\/rename(?:\s|$)/i.test(t)) { boxEmpty(); renameCmd(t.replace(/^\/rename\s*/i, '')); return; }
       if (/^\/export(?:\s|$)/i.test(t)) { boxEmpty(); exportCmd(t.replace(/^\/export\s*/i, '')); return; }
-      if (/^\/agents$/i.test(t)) { boxEmpty(); S.agentsView = true; draw(); return; }
+      if (/^\/agents$/i.test(t)) { boxEmpty(); agentsViewShow(); return; }
       if (/^\/(model|effort)(?:\s|$)/i.test(t)) { boxEmpty(); const r = pickCmd(t, MODELS, S.pick); if (r.pick) { S.pick = r.pick; S.pickTouched = true; savePick(); } note(r.text); return; }
     }
     // (The reference's words for a built-in command this kind of chat doesn't have: "/theme isn't available in this environment."

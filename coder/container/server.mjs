@@ -91,13 +91,15 @@ import { withUserSkillSettings, skillOverridesFrom, budgetFractionFrom, descChar
 import { withRunSkills } from "./coder-run-skills.mjs";
 import { withMoreSkills } from "./coder-more-skills.mjs";
 import { cleanTurnStyle } from "./coder-output-styles.mjs";
+import { frontmatterOf } from "./coder-yaml.mjs";
+import { plainTextOf, readOwnText, readAgentFiles, namedPath } from "./coder-ownfiles.mjs";
 import { isDebugCommand, startDebugLog, turnDebugLog } from "./coder-debuglog.mjs";
 import { turnActivity, activityDays } from "./coder-activity.mjs";
 import { withWorkflowSkills } from "./coder-workflow-skills.mjs";
 import { localWorktreeSweep } from "./coder-worktree-local.mjs";
 import { worktreeBindStore } from "./coder-worktree.mjs";
 import { checkinMsOf } from "./coder-agents.mjs";
-import { AGENT_ID, pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
+import { customAgentsFrom, ownHelpersNote, AGENT_ID, pluginAgentsFrom, OUTPUT_DIR as AGENT_OUTPUT_DIR, earlierOf, earlierView, savedWorkflowNames, pluginWorkflowNames, saveWorkflowScript, personalWorkflowFrom, cleanWfRuns, RUNS_DIR as WF_RUNS_DIR, setAgentDirs } from "./coder-agents.mjs";
 import { applyPluginSwitches, repoEnabledPlugins, ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { pluginPathOk } from "./coder-pluginpath.mjs";
 import { monitorsToStart, monitorCommand, pluginMonitorsAllowed } from "./coder-pluginmonitors.mjs";
@@ -3189,15 +3191,6 @@ export function chatSkills(dir, added = []) {
 }
 /** Every folder a chat's skills are read from, the person's own among them, for the live change check (PS27). */
 export const chatSkillRoots = (dir, added = []) => [...new Set([...skillRootsOf(dir), ...added, ...(LOCAL_HOME ? [LOCAL_HOME] : [])])];
-/** An @~/ import's text in a local chat: the file in the person's home (null in the cloud, or when it is not a plain file). */
-export function homeImportText(token, max = 4 * 1024 * 1024) {
-  if (!LOCAL_HOME) return null;
-  const t = String(token || "").replace(/[),;:!?\]]+$/, "").replace(/\.$/, "");
-  if (!t.startsWith("~/") || t.includes("\0")) return null;
-  const f = resolve(LOCAL_HOME, t.slice(2));
-  if (f !== LOCAL_HOME && !f.startsWith(LOCAL_HOME + sep)) return null;
-  try { const st = statSync(f); if (!st.isFile() || st.size > max) return null; return { file: f, text: readFileSync(f, "utf8") }; } catch { return null; }
-}
 /** Marks `dir` (a real path) as a local chat's trusted folder in this process (createApp's `localDir`). */
 // A LOCAL CHAT'S OPTIONAL SANDBOX (2026-12-02, coder-local-sandbox.mjs; Claude Code's sandboxing.md): set by the runner on the
 // person's computer; each of the AI's own shell commands (not hooks, not Coder's own helpers) is asked about it first.
@@ -4966,10 +4959,10 @@ export function personalNote(text) {
 export const PERSONAL_NAME = "Personal instructions";
 /**
  * A PERSONAL RULE'S KEY (2026-12-16): its path under ~/.coder/rules, the file's own name or with up to 9 sub folders before it
- * ("frontend/style.md"; Claude Code reads its rules folders recursively). Each part starts with a letter, digit or _, so no
- * hidden names and no `..`; ends in .md.
+ * ("frontend/style.md"; Claude Code reads its rules folders recursively). No part starts with a dot, so no
+ * hidden names and no `..`; ends in .md. (Any other letters, 2026-12-22: "my rule.md" and "règles.md" never loaded.)
  */
-export const personalRuleKey = (n) => { if (typeof n !== "string" || !/\.md$/i.test(n)) return false; const s = n.split("/"); return s.length <= 10 && s.every((x) => /^[A-Za-z0-9_][\w.-]{0,99}$/.test(x)); };
+export const personalRuleKey = (n) => { if (typeof n !== "string" || !/\.md$/i.test(n)) return false; const s = n.split("/"); return s.length <= 10 && s.every((x) => /^[^.\\\u0000-\u001f\u007f][^\\\u0000-\u001f\u007f]{0,250}$/.test(x)); };
 /** A personal rule's name as Coder and the chat see it. */
 export const personalRuleName = (n) => "Personal rule " + n;
 /**
@@ -4994,19 +4987,38 @@ export async function personalInstructions(dir, text, rules, { excludes = [], wi
   // (A local chat's, 2026-12-16: read from ~/.coder/CODER.md and ~/.coder/rules/ on the person's computer, not the account,
   // so each note says where it is: personalWhere.)
   const at = local ? { local: true } : {};
-  const HOME = "/~home", PFILE = HOME + "/.coder/CODER.md", RDIR = HOME + "/.coder/rules";
+  // (A local chat's are where they really are, so an import in them is found from the naming file's own folder: `@notes.md` in
+  // ~/.coder/CODER.md is ~/.coder/notes.md. It was looked for in the project only; and a full path outside the project, or an
+  // import inside an imported file, loaded nothing. Claude Code: "Relative paths resolve relative to the file containing the
+  // import", and these files' imports need no approval. 2026-12-22.)
+  const slash = (x) => String(x).replace(/\\/g, "/"), real = local && home;
+  const HOME = real ? slash(home).replace(/\/+$/, "") : "/~home", PFILE = HOME + "/.coder/CODER.md", RDIR = HOME + "/.coder/rules";
   const raw = typeof text === "string" ? text : "";
   const set = rules && typeof rules === "object" && !Array.isArray(rules) ? rules : {};
   // (A rule in a sub folder of ~/.coder/rules is keyed by its path there, "frontend/style.md": personalRuleKey. 2026-12-16.)
   const names = Object.keys(set).filter((n) => personalRuleKey(n) && typeof set[n] === "string").sort();
   const loader = dir ? instructionLoader(dir, { excludes, withhold }) : null;
-  const seen = new Set(), skipped = [];
+  const seen = new Set(), skipped = [], held = [];
   const said = (from, token, why) => { if (!skipped.some((s) => s.from === from && s.token === token)) skipped.push({ from, token, why }); };
-  const label = (v) => (v === PFILE ? PERSONAL_NAME : personalRuleName(v.slice(RDIR.length + 1)));
+  const label = (v) => (v === PFILE ? PERSONAL_NAME : v.startsWith(RDIR + "/") ? personalRuleName(v.slice(RDIR.length + 1)) : v);
   // Where one import leads: { personal } | { rule } | { repo } | { why } | null (nothing to load, said nowhere).
   const place = (from, token) => {
     let t = String(token || "").replace(/[),;:!?\]]+$/, "").replace(/\.$/, "");
     if (!t || t.includes("\0")) return null;
+    if (real) {
+      const p = slash(namedPath(from, gitBashPath(t), home));
+      const under = (top) => relInside(top, p);
+      if (under(PFILE) === "") return { personal: true };
+      { const k = under(RDIR); if (k && names.includes(k)) return { rule: k }; }
+      const inDir = dir ? relInside(dir, p) : null;
+      if (inDir) return { repo: inDir };
+      let file = false; try { file = statSync(p).isFile(); } catch { file = false; }
+      if (!file) { const rel = dir && !t.startsWith("~/") && !isFullPath(t) ? importTarget(dir, "", t) : ""; return rel ? { repo: rel } : null; }
+      const why = typeof withhold === "function" ? withhold(p) : "";
+      if (why) { if (!held.some((w) => w.path === p)) held.push({ path: p, why }); return null; }
+      const got = readOwnText(p, CLAUDE_MD_MAX_BYTES);
+      return got.why ? { why: got.why === "big" ? "it is over 4 MiB" : got.why === "binary" ? "it is not a text file" : "it could not be read" } : { homeFile: { file: p, text: got.text } };
+    }
     let v;
     if (t.startsWith("~/")) v = join(HOME, t.slice(2));
     else if (isFullPath(t)) {
@@ -5015,8 +5027,6 @@ export async function personalInstructions(dir, text, rules, { excludes = [], wi
     v = v.replace(/\/\.coder\//, "/.coder/").replace(/\/\.coder\/CODER\.md$/, "/.coder/CODER.md");
     if (v === PFILE) return { personal: true };
     if (v.startsWith(RDIR + "/") && names.includes(v.slice(RDIR.length + 1))) return { rule: v.slice(RDIR.length + 1) };
-    // (In a local chat, any other file in the person's real home: homeImportText. 2026-12-03.)
-    if (t.startsWith("~/") && home) { const got = homeImportText(t); return got ? { homeFile: got } : null; }
     if (t.startsWith("~/")) return { why: "it is in a home folder, which Coder's machine doesn't have: ask Coder to add it as a personal rule, or put it in the repository" };
     const rel = dir ? importTarget(dir, "", t) : "";
     return rel ? { repo: rel } : { why: dir ? "it is outside the repository" : "this chat has no repository" };
@@ -5040,7 +5050,7 @@ export async function personalInstructions(dir, text, rules, { excludes = [], wi
           if (got) out.push(...got.text.split("\n"));
           continue;
         }
-        const v = p.homeFile ? "~" + p.homeFile.file : p.personal ? PFILE : RDIR + "/" + p.rule;
+        const v = p.homeFile ? p.homeFile.file : p.personal ? PFILE : RDIR + "/" + p.rule;
         if (seen.has(v)) continue;
         seen.add(v);
         const src = p.homeFile ? p.homeFile.text : p.personal ? raw : ruleParts(set[p.rule]).body;
@@ -5066,12 +5076,12 @@ export async function personalInstructions(dir, text, rules, { excludes = [], wi
     const { globs, body } = ruleParts(set[n]);
     let t = await expand(v, withoutComments(body).text, 0);
     if (!t.trim()) continue;
-    const cut = t.length > NOTE_ONE_MAX;
+    const cut = globs.length > 0 && t.length > NOTE_ONE_MAX; // (One with no paths loads whole, as the personal file does.)
     if (cut) t = t.slice(0, NOTE_ONE_MAX) + "\n[" + personalRuleName(n) + " is cut here, past " + NOTE_ONE_MAX.toLocaleString("en-US") + " characters]";
     if (globs.length) later.push({ name: personalRuleName(n), globs, text: t, personal: true, ...(local ? { local: true, file: n } : {}) });
     else notes.push({ name: personalRuleName(n), personal: true, text: t, ...(local ? { local: true, file: n } : {}) });
   }
-  return { notes, later, skipped, tooBig, ...(loader && loader.withheld.length ? { withheld: loader.withheld } : {}) };
+  return { notes, later, skipped, tooBig, ...((loader && loader.withheld.length) || held.length ? { withheld: [...(loader ? loader.withheld : []), ...held] } : {}), ...(loader && loader.notText.length ? { notText: loader.notText } : {}) };
 }
 /** The chat's line for imports in the personal files that can't be reached from the cloud. */
 export function skippedImportsNote(skipped) {
@@ -5106,8 +5116,6 @@ export const RULES_CUT_NOTE = "Some of this repository's rule files were not loa
 export const CODER_FILES = ["CODER.md", ".coder/CODER.md"];
 export const CLAUDE_FILES = ["CODER.local.md"]; // (Claude Code's CLAUDE.md files are no longer read: owner, 2026-12-08.)
 export const AGENTS_FILES = ["AGENTS.md", ".coder/AGENTS.md"];
-/** A folder's rules: its .coder/rules, else Claude Code's .claude/rules. */
-const RULE_DIRS = [".coder/rules"];
 
 /**
  * ONE OF THE REPO'S FILES, READ BY ROOT AS THE AI'S PLAIN FILE (the audit, 2026-11-05/06): never
@@ -5127,8 +5135,9 @@ async function plainText(base, rel, max) {
     const st = await fh.stat();
     if (!st.isFile() || st.nlink !== 1) return null;
     const buf = Buffer.alloc(Math.min(st.size, max * 4));
-    await fh.read(buf, 0, buf.length, 0);
-    return buf.toString("utf8").slice(0, max);
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+    const t = plainTextOf(buf.subarray(0, bytesRead));
+    return t === null ? null : t.slice(0, max);
   } catch { return null; } finally { if (fh) await fh.close().catch(() => {}); }
 }
 /** A real folder's entries (never through a link), as `[{ name, dir, file }]`. */
@@ -5159,6 +5168,16 @@ function linkedOpen(base, rel, folder = false) {
   try {
     const top = realpathSync(base);
     const real = realpathSync(join(base, rel));
+    // (A Mac or Windows has no /proc to ask what was opened: the place is looked at again after the opening instead. A link
+    // among the instruction files led nowhere there before. A folder has no `fd` there: Windows opens none. 2026-12-22.)
+    if (!HOLDS) {
+      const inside = relInside(top, real);
+      if (inside === null) return { fd: -1, out: true };
+      if (statSync(real).isDirectory()) return { fd: -1, dir: real, real: inside };
+      fd = openSync(real, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+      if (folder || relInside(top, realpathSync(real)) !== inside) { closeSync(fd); return { fd: -1 }; }
+      return { fd, real: inside };
+    }
     if (!insideOf(real, top)) return { fd: -1, out: true };
     fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK | (folder ? constants.O_DIRECTORY : 0));
     const now = readlinkSync("/proc/self/fd/" + fd);
@@ -5175,12 +5194,14 @@ export function linkedText(base, rel, max) {
     if (!st.isFile() || st.nlink !== 1) return null;
     const buf = Buffer.alloc(Math.min(st.size, max * 4));
     const n = buf.length ? readSync(fd, buf, 0, buf.length, 0) : 0;
-    return { text: buf.subarray(0, n).toString("utf8").slice(0, max), real };
+    const t = plainTextOf(buf.subarray(0, n));
+    return t === null ? null : { text: t.slice(0, max), real };
   } catch { return null; } finally { try { closeSync(fd); } catch { /* closed */ } }
 }
 /** Where a link (`rel`, inside `base`) leads: "dir", "file", "out" (out of the project), or "" (nowhere, a loop). */
 function linkKind(base, rel) {
-  const { fd, out } = linkedOpen(base, rel);
+  const { fd, out, dir } = linkedOpen(base, rel);
+  if (dir) return "dir";
   if (fd < 0) return out ? "out" : "";
   try { const st = fstatSync(fd); return st.isDirectory() ? "dir" : st.isFile() ? "file" : ""; } catch { return ""; } finally { try { closeSync(fd); } catch { /* closed */ } }
 }
@@ -5192,7 +5213,8 @@ function linkKind(base, rel) {
 async function linkedEntries(base, rel, plain) {
   let list = await plain(rel);
   if (!list.length && rel) {
-    const { fd } = linkedOpen(base, rel, true);
+    const { fd, dir } = linkedOpen(base, rel, true);
+    if (dir) { try { list = readdirSync(dir, { withFileTypes: true }).map((e) => ({ name: e.name, dir: e.isDirectory(), file: e.isFile(), sym: e.isSymbolicLink() })); } catch { list = []; } }
     if (fd >= 0) { try { list = readdirSync("/proc/self/fd/" + fd, { withFileTypes: true }).map((e) => ({ name: e.name, dir: e.isDirectory(), file: e.isFile(), sym: e.isSymbolicLink() })); } catch { list = []; } finally { try { closeSync(fd); } catch { /* closed */ } } }
   } else if (list.some((e) => !e.dir && !e.file)) {
     try { const syms = new Set(readdirSync(rel ? join(base, rel) : base, { withFileTypes: true }).filter((e) => e.isSymbolicLink()).map((e) => e.name)); list = list.map((e) => (syms.has(e.name) ? { ...e, sym: true } : e)); } catch { /* as listed */ }
@@ -5204,16 +5226,18 @@ async function linkedEntries(base, rel, plain) {
   });
 }
 /** What the chat says of rule files that link out of the project (M-f-30). */
-export const linkedOutNote = (names) => "Not loaded: " + (names.length === 1 ? "this rule file links" : "these rule files link") + " to a place outside the project: " + names.slice(0, 5).join(", ") + (names.length > 5 ? " and " + (names.length - 5) + " more" : "") + ". Such a link is an outside import, which would load only once you approve it, and Coder has no such approval.";
+export const linkedOutNote = (names) => "Not loaded: " + (names.length === 1 ? "this instruction file links" : "these instruction files link") + " to a place outside the project: " + names.slice(0, 5).join(", ") + (names.length > 5 ? " and " + (names.length - 5) + " more" : "") + ". To let such a link load, turn on “Trust this folder’s settings” in Permissions.";
 /**
  * A FOLDER OF THE PROJECT HELD OPEN, ONE PART OF ITS PATH AT A TIME (for what is read while the AI's commands may run, audit
  * M-f-12): each part opened inside the one before through /proc/self/fd/N, never following a link (O_NOFOLLOW) and only a
  * real folder (O_DIRECTORY), so a part swapped for a link in between leads nowhere. The open folder's number, or -1.
  * The caller closes it.
  */
-const HOLDS = existsSync("/proc/self/fd");
+let HOLDS = existsSync("/proc/self/fd");
+/** (Tests: read as on a computer with no /proc, a Mac or Windows.) */
+export function setHolds(on) { HOLDS = on; }
 function heldDir(base, rel) {
-  if (!existsSync("/proc/self/fd")) return -1;
+  if (!HOLDS) return -1;
   let fd = -1;
   try {
     fd = openSync(base, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
@@ -5243,7 +5267,8 @@ export async function heldText(base, rel, max) {
     if (!st.isFile() || st.nlink !== 1) return null;
     const buf = Buffer.alloc(Math.min(st.size, max * 4));
     const n = buf.length ? readSync(f, buf, 0, buf.length, 0) : 0;
-    return buf.subarray(0, n).toString("utf8").slice(0, max);
+    const t = plainTextOf(buf.subarray(0, n));
+    return t === null ? null : t.slice(0, max);
   } catch { return null; } finally { if (f >= 0) { try { closeSync(f); } catch { /* closed */ } } try { closeSync(d); } catch { /* closed */ } }
 }
 /** entriesOf, through folders held open (heldDir). */
@@ -5277,20 +5302,30 @@ export function splitPaths(v) {
   return out;
 }
 export function ruleParts(text) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(String(text));
-  if (!m) return { globs: [], body: String(text) };
+  const src = String(text).replace(/^\uFEFF/, "");
+  const m = /^---[ \t]*\r?\n([\s\S]*?)\r?\n?---[ \t]*(?:\r?\n|$)/.exec(src);
+  if (!m) return { globs: [], body: src };
   const globs = [];
   const add = (x) => { const v = String(x).trim().replace(/^["']|["']$/g, "").trim(); if (v && v.length <= 300) globs.push(v); };
-  const lines = m[1].split(/\r?\n/);
-  for (let i = 0; i < lines.length; i++) {
-    const kv = /^paths\s*:\s*(.*)$/.exec(lines[i]);
-    if (!kv) continue;
-    const rest = kv[1].trim();
-    if (rest.startsWith("[")) splitPaths(rest.replace(/^\[|\]$/g, "")).forEach(add);
-    else if (rest) splitPaths(rest).forEach(add);
-    else for (let j = i + 1; j < lines.length && /^\s*-\s+/.test(lines[j]); j++) add(lines[j].replace(/^\s*-\s+/, ""));
+  const fm = frontmatterOf(src);
+  const row = /^paths[ \t]*:[ \t]*\[(.*)\][ \t]*(?:#.*)?$/m.exec(m[1]); // (A list on one line: the commas inside {braces} are the pattern's.)
+  // (Read as YAML, 2026-12-22: a list written over several lines, with an empty line or a note in it, counted as no paths at all or
+  // as one pattern that matches nothing, and the patterns after the 20th were dropped. A front matter that isn't YAML, often
+  // an unquoted pattern that starts with *, is read line by line as before; a list left open there is no list, so the
+  // rule always loads, as Claude Code's does.)
+  if (fm) { if (row) splitPaths(row[1]).forEach(add); else if (Array.isArray(fm.paths)) fm.paths.forEach((x) => { if (x !== null && typeof x !== "object") add(x); }); else if (fm.paths !== null && fm.paths !== undefined && typeof fm.paths !== "object") splitPaths(fm.paths).forEach(add); }
+  else {
+    const lines = m[1].split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const kv = /^paths\s*:\s*(.*)$/.exec(lines[i]);
+      if (!kv) continue;
+      const rest = kv[1].trim();
+      if (rest.startsWith("[")) { if (rest.endsWith("]")) splitPaths(rest.slice(1, -1)).forEach(add); }
+      else if (rest) splitPaths(rest).forEach(add);
+      else for (let j = i + 1; j < lines.length && /^\s*-\s+/.test(lines[j]); j++) add(lines[j].replace(/^\s*-\s+/, ""));
+    }
   }
-  return { globs: globs.slice(0, 20), body: String(text).slice(m[0].length) };
+  return { globs: globs.slice(0, 1000), body: src.slice(m[0].length) };
 }
 
 /**
@@ -5314,15 +5349,25 @@ export function ruleParts(text) {
  */
 export function withoutComments(text) {
   const src = String(text).split("\n"), out = [], lines = [];
-  let fence = "", open = false;
+  let fence = "", last = -1;
+  for (let i = src.length - 1; i >= 0 && last < 0; i--) if (src[i].includes("-->")) last = i;
   for (let i = 0; i < src.length; i++) {
     const l = src[i];
-    if (open) { if (l.includes("-->")) open = false; continue; }
     const f = /^ {0,3}(`{3,}|~{3,})/.exec(l);
     if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length && /^ {0,3}(`{3,}|~{3,})\s*$/.test(l)) fence = ""; out.push(l); lines.push(i + 1); continue; }
     if (f) { fence = f[1]; out.push(l); lines.push(i + 1); continue; }
     const c = /^ {0,3}<!--/.exec(l);
-    if (c) { if (!l.slice(c[0].length).includes("-->")) open = true; continue; }
+    // (One that never ends is a slip, not a comment: it stays, and so does what follows; words after a comment's end on its line
+    // stay too. Both were lost without a word, as Claude Code's are not. 2026-12-22.)
+    if (c) {
+      let j = i, rest = l.slice(c[0].length);
+      while (j <= last && !rest.includes("-->")) rest = src[++j] || "";
+      if (j <= last) {
+        rest = rest.slice(rest.indexOf("-->") + 3).replace(/<!--[\s\S]*?-->/g, "");
+        if (rest.trim()) { out.push(rest); lines.push(j + 1); }
+        i = j; continue;
+      }
+    }
     out.push(l); lines.push(i + 1);
   }
   return { text: out.join("\n"), lines };
@@ -5363,8 +5408,13 @@ export async function topNotes(dir, notes) {
 export function mdExcluded(excludes, dir, rel) {
   if (!Array.isArray(excludes) || !excludes.length) return false;
   const top = String(dir).replace(/\/+$/, "") + "/";
+  // (The whole path too, 2026-12-22: `/work/**/CODER.md` or `**/shop/CODER.md` names a file in a folder above, or by its folder.)
+  const plain = (p) => (driveMsys(p) || String(p).replace(/\\/g, "/")).replace(/^\/+/, "");
+  const full = plain(isFullPath(rel) ? rel : join(String(dir), rel));
   return excludes.some((p) => {
     if (typeof p !== "string" || !p) return false;
+    if ((isFullPath(p) || p.startsWith("**/")) && globAny([plain(p)], full)) return true;
+    if (isFullPath(rel)) return false;
     if (p.startsWith(top)) return globAny([p.slice(top.length)], rel);
     { const r = driveMsys(dir) ? relInside(dir, p) : null; if (r) return globAny([r], rel); }
     if (isFullPath(p)) return false; // (an absolute path outside the project)
@@ -5400,20 +5450,46 @@ export const IMPORT_HOPS = 4;
  * AI's commands run, heldText while they may), claudeMdExcludes (`excludes`), the Read deny rules (`withhold`), the comments
  * left out and the @ imports put in, up to four hops; each file once (`seen`). Answers { load, withheld }.
  */
-function instructionLoader(dir, { excludes = [], withhold = null, read = plainText } = {}) {
+function instructionLoader(dir, { excludes = [], withhold = null, read = plainText, outside = null } = {}) {
   // (A file not read as a plain file may be a link inside the project, read through it (M-f-30): its real path must pass the
   // same claudeMdExcludes and Read deny rules, and a file read once, under either name, is not read again.)
   const readAny = async (rel, max) => {
     const raw = await read(dir, rel, max);
     if (raw !== null) return { raw, real: rel };
     const l = linkedText(dir, rel, max);
+    // (A link that leads out of the folder is an outside import too: Claude Code "treats a symlink whose target is outside your
+    // working directory like an external import".)
+    if (!l && outside && linkKind(dir, rel) === "out") {
+      if (!outside.ok) { if (!outLinks.includes(rel)) outLinks.push(rel); return null; }
+      const got = readOwnText(join(dir, rel), max);
+      if (got.text !== undefined) return { raw: got.text, real: rel };
+    }
+    if (!l && !notText.includes(rel) && readOwnText(join(dir, rel), max * 4).why === "binary") notText.push(rel);
     return l ? { raw: l.text, real: l.real } : null;
   };
+  const notText = [], blocked = [], outLinks = [];
   const withheld = [];
   // (A file the job's Read deny rules cover is not given to Grok, and the chat is told, as Claude Code's "Instruction file not
   // loaded (a Read deny rule covers it)". M-r2-18. `withhold(rel)`: why it is held back, or "".)
   const held = (rel) => { const why = typeof withhold === "function" ? withhold(rel) : ""; if (why && !withheld.some((w) => w.path === rel)) withheld.push({ path: rel, why }); return !!why; };
   const seen = new Set();
+  // Where an import leads outside the folder (a full path), or "" (inside it, or no file there). `from` may be such a file itself.
+  const outsidePlace = (from, tok) => {
+    const t = tok.replace(/[),;:!?\]]+$/, "").replace(/\.$/, "");
+    if (!t || t.includes("\0")) return "";
+    const p = namedPath(isFullPath(from) ? from : join(dir, from), gitBashPath(t), outside.home);
+    if (!p || relInside(dir, p) !== null) return "";
+    try { return statSync(p).isFile() ? p : ""; } catch { return ""; }
+  };
+  const outsideText = async (p, hops) => {
+    if (hops > IMPORT_HOPS || seen.has("~" + p) || mdExcluded(excludes, dir, p)) return null;
+    if (!outside.ok) { if (!blocked.includes(p)) blocked.push(p); return null; }
+    if (held(p)) return null;
+    seen.add("~" + p);
+    const got = readOwnText(p, CLAUDE_MD_MAX_BYTES);
+    if (got.why) { const l = got.why === "binary" ? notText : got.why === "big" ? tooBig : null; if (l && !l.includes(p)) l.push(p); return null; }
+    return (await expand(p, withoutComments(got.text), hops)).text;
+  };
   // (A file's @ imports, put in after the line that names them, up to four hops; each file once. M-f-01.)
   const expand = async (rel, loaded, hops) => {
     if (!loaded || hops >= IMPORT_HOPS || !loaded.text.includes("@")) return loaded;
@@ -5426,22 +5502,15 @@ function instructionLoader(dir, { excludes = [], withhold = null, read = plainTe
       if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = ""; continue; }
       if (f) { fence = f[1]; continue; }
       for (const tok of importTokens(l)) {
-        // (AN @~/ IMPORT IN A LOCAL CHAT: the file in the person's own home, Claude Code's memory docs' "@~/.claude/my-project-
-        // instructions.md"; its own @~/ imports followed too, each file once, up to the same four hops. 2026-12-03.)
-        if (tok.startsWith("~/")) {
-          const homeText = async (token, h) => {
-            const got = h < IMPORT_HOPS ? homeImportText(token) : null;
-            if (!got || seen.has("~" + got.file)) return null;
-            seen.add("~" + got.file);
-            const body0 = withoutComments(got.text).text, out2 = [];
-            for (const l2 of body0.split("\n")) { out2.push(l2); for (const t2 of importTokens(l2)) if (t2.startsWith("~/")) { const sub = await homeText(t2, h + 1); if (sub !== null) out2.push(...sub.split("\n")); } }
-            return out2.join("\n");
-          };
-          const sub = await homeText(tok, hops + 1);
-          if (sub !== null) for (const x of sub.split("\n")) { out.push(x); lines.push(at); }
-          continue;
-        }
-        const target = importTarget(dir, rel, tok);
+        // (AN IMPORT OF A FILE OUTSIDE THE FOLDER, @~/notes.md, @../shared.md or a full path, in a local chat (Claude Code's
+        // "external import": it "shows an approval dialog listing the files", and until then they stay out). The approval here is
+        // the folder's own switch, Trust this folder's settings: a project someone else wrote named any file of the person's
+        // home before, and it went to the model without a question. `outside`: { ok, home }. 2026-12-03, 2026-12-22.)
+        const out1 = outside ? outsidePlace(rel, tok) : "";
+        if (out1) { const sub = await outsideText(out1, hops + 1); if (sub !== null) for (const x of sub.split("\n")) { out.push(x); lines.push(at); } continue; }
+        if (tok.startsWith("~/")) continue;
+        const from = isFullPath(rel) ? relInside(dir, namedPath(rel, gitBashPath(tok.replace(/[),;:!?\]]+$/, "").replace(/\.$/, "")), outside && outside.home)) || "" : null;
+        const target = from === null ? importTarget(dir, rel, tok) : from;
         if (!target || seen.has(target) || mdExcluded(excludes, dir, target)) continue;
         if (held(target)) continue;
         const got = await readAny(target, (NOTES_MAX + 1) * 4);
@@ -5466,7 +5535,7 @@ function instructionLoader(dir, { excludes = [], withhold = null, read = plainTe
     seen.add(rel); seen.add(got.real);
     return expand(rel, withoutComments(got.raw), hops);
   };
-  return { load, withheld, tooBig };
+  return { load, withheld, tooBig, notText, blocked, outLinks };
 }
 /**
  * A RULES FOLDER'S .md FILES, at any depth, in name order (Claude Code: "All `.md` files are discovered recursively"; audit
@@ -5494,11 +5563,8 @@ async function ruleFiles(list, top, realOf = null) {
 }
 /** Where a folder of the project really is (its links followed), or null. */
 const realFolder = (dir) => (rel) => { try { return realpathSync(rel ? join(dir, rel) : dir); } catch { return null; } };
-/** The rules folder a folder (`rel`, "" for the top) uses: its .coder/rules when it has one, else Claude Code's .claude/rules. */
-async function rulesDirOf(list, rel) {
-  const at = (r) => (rel ? rel + "/" : "") + r;
-  return (await list(at(RULE_DIRS[0]))).length ? at(RULE_DIRS[0]) : at(RULE_DIRS[1]);
-}
+/** The rules folder of a folder (`rel`, "" for the top). */
+const rulesDirOf = (rel) => (rel ? rel + "/" : "") + ".coder/rules";
 /**
  * THE "PROJECT INSTRUCTIONS" SETTING (2026-12-01; Claude Code's memory docs, "Choose which instruction files load": "set
  * **Project instructions** to one of these values"; a user setting, "ignores it in project and local settings files"), so here
@@ -5514,11 +5580,17 @@ export const instructionMode = (v) => (INSTRUCTION_FILE_MODES.includes(v) ? v : 
 export const agentsLoad = (mode, mine) => (mode === "claude-md-and-agents-md" ? true : mode === "claude-md" ? false : !mine);
 /** The chat's line when the project's top has no CLAUDE.md and its AGENTS.md loaded (memory.md's own words). */
 export const agentsLoadedNote = (names) => "no CODER.md found; AGENTS.md loaded: " + names.join(", ");
-export async function repoInstructions(dir, { excludes = [], extra = false, withhold = null, mode = INSTRUCTION_FILE_MODES[0] } = {}) {
+/**
+ * `extra`: only the folder's own top files (one added to the chat, or one above the chat's folder: aboveInstructions, `above`, whose rules
+ * with paths load too, and its AGENTS.md when `agents`). `foundAbove`: a folder above has a CODER.md, so no AGENTS.md is read
+ * in its place. `outside`: { ok, home }, the imports of files outside the folder (instructionLoader).
+ */
+export async function repoInstructions(dir, { excludes = [], extra = false, above = false, agents: agentsToo = false, foundAbove = false, withhold = null, mode = INSTRUCTION_FILE_MODES[0], outside = null, skip = null } = {}) {
   mode = instructionMode(mode);
   const notes = [], later = [];
   let left = NOTES_MAX;
-  const { load, withheld, tooBig } = instructionLoader(dir, { excludes, withhold });
+  const { load: load0, withheld, tooBig, notText, blocked, outLinks } = instructionLoader(dir, { excludes, withhold, outside });
+  const load = async (rel, ...a) => (skip && skip(rel) ? null : load0(rel, ...a));
   // (Each start file's whole length, for the long-file warning: largeInstructionNotes.)
   const sizes = {};
   const now = (name, loaded) => {
@@ -5542,19 +5614,25 @@ export async function repoInstructions(dir, { excludes = [], extra = false, with
   // (Which of them: the Project instructions setting, agentsLoad; one already loaded through an import or a link is not read
   // twice, as `load` reads each file once.)
   const agentsTop = [];
-  if (agentsLoad(mode, found) && !extra) for (const f of AGENTS_FILES) if (now(f, await load(f, topMax, whole))) agentsTop.push(f);
+  if (extra ? agentsToo : agentsLoad(mode, found || foundAbove)) for (const f of AGENTS_FILES) if (now(f, await load(f, topMax, whole))) agentsTop.push(f);
   // .coder/rules/ (else .claude/rules/), every .md file in it and its folders, at any depth.
   const list = (rel) => linkedEntries(dir, rel, (r) => entriesOf(r ? join(dir, r) : dir));
-  const top = await ruleFiles(list, await rulesDirOf(list, ""), realFolder(dir));
+  const top = await ruleFiles(list, rulesDirOf(""), realFolder(dir));
   let rulesCut = top.cut;
-  const linkedOut = top.out.slice();
-  for (const r of top.files) {
-    const loaded = await load(r, NOTE_ONE_MAX + 1);
+  // (The rules that link out of the folder load once it is trusted, those with no paths only, as Claude Code's do; else they are named.)
+  const linkedOut = [];
+  for (const r of [...top.files, ...top.out.filter((x) => !(skip && skip(x)))]) {
+    const isOut = !top.files.includes(r);
+    if (isOut && !(outside && outside.ok)) { linkedOut.push(r); continue; }
+    // (A rule with no paths loads whole, as CODER.md does: Claude Code's "same priority as .claude/CLAUDE.md"; its 40,000 characters
+    // are for the files that load on demand. It was cut there too. 2026-12-22.)
+    const loaded = await load(r, topMax, whole);
     if (loaded === null) continue;
-    const cut = loaded.text.length > NOTE_ONE_MAX, text = loaded.text.slice(0, NOTE_ONE_MAX);
-    const { globs, body } = ruleParts(text);
-    if (globs.length) { if (!extra) later.push({ name: r, globs, text: body, ...(cut ? { cut: true, from: lineAfter(loaded, text) } : {}) }); }
-    else now(r, { text: body + (cut ? "\n[" + r + " goes on past " + NOTE_ONE_MAX.toLocaleString("en-US") + " characters: read the rest of it with the read tool, from line " + lineAfter(loaded, text) + "]" : ""), lines: [] });
+    const { globs, body } = ruleParts(loaded.text);
+    if (!globs.length) { now(r, { text: body, lines: loaded.lines.slice(loaded.text.slice(0, loaded.text.length - body.length).split("\n").length - 1) }); continue; }
+    if ((extra && !above) || isOut) continue;
+    const cut = loaded.text.length > NOTE_ONE_MAX, text = cut ? loaded.text.slice(0, NOTE_ONE_MAX) : loaded.text;
+    later.push({ name: r, globs, text: cut ? ruleParts(text).body : body, ...(cut ? { cut: true, from: lineAfter(loaded, text) } : {}) });
   }
   // A subfolder's own instructions, as far as the start's short search reaches (read now, before any of the AI's commands
   // run; the rest is looked up when a file there is touched: folderNotes).
@@ -5577,13 +5655,13 @@ export async function repoInstructions(dir, { excludes = [], extra = false, with
         const inClaude = list0.some((e) => e.dir && e.name === ".coder") ? await list(rel + "/.coder") : [];
         const mine = [...CODER_FILES, ...CLAUDE_FILES].filter((f) => (f.includes("/") ? inClaude.some((e) => e.file && e.name === basename(f)) : has(f)));
         for (const f of mine) await one(rel, f);
-        if ((mode === "claude-md-or-agents-md" ? !mine.length && !found : agentsLoad(mode, true)) && has("AGENTS.md")) await one(rel, "AGENTS.md", true);
+        if ((mode === "claude-md-or-agents-md" ? !mine.length && !found && !foundAbove : agentsLoad(mode, true)) && has("AGENTS.md")) await one(rel, "AGENTS.md", true);
       }
       // A SUBFOLDER'S OWN .coder/rules (audit M-f-11; Claude Code's memory.md: "Rules files in a subdirectory's
       // `.claude/rules/`" load on demand, like its CLAUDE.md), else its .claude/rules: each .md file loads once a file under
       // the subfolder is touched; one with `paths:` only for matching files, its globs read from that subfolder.
       if (list0.some((e) => e.dir && (e.name === ".coder"))) {
-        const sub = await ruleFiles(list, await rulesDirOf(list, rel), realFolder(dir));
+        const sub = await ruleFiles(list, rulesDirOf(rel), realFolder(dir));
         if (sub.cut) rulesCut = true;
         linkedOut.push(...sub.out);
         for (const r of sub.files) {
@@ -5603,8 +5681,45 @@ export async function repoInstructions(dir, { excludes = [], extra = false, with
   };
   // (An added folder: only its own top files, as memory.md lists them.)
   if (!extra) await walk("", 0);
-  return { notes, later, ...(agentsTop.length && !found ? { agentsLoaded: agentsTop } : {}), ...(Object.keys(sizes).length ? { sizes } : {}), ...(tooBig.length ? { tooBig } : {}), ...(withheld.length ? { withheld } : {}), ...(found ? { found: true } : {}), ...(rulesCut ? { rulesCut: true } : {}), ...(linkedOut.length ? { linkedOut } : {}) };
+  linkedOut.push(...outLinks.filter((x) => !linkedOut.includes(x)));
+  return { notes, later, ...(notText.length ? { notText } : {}), ...(blocked.length ? { blocked } : {}), ...(agentsTop.length && !found && !foundAbove ? { agentsLoaded: agentsTop } : {}), ...(Object.keys(sizes).length ? { sizes } : {}), ...(tooBig.length ? { tooBig } : {}), ...(withheld.length ? { withheld } : {}), ...(found ? { found: true } : {}), ...(rulesCut ? { rulesCut: true } : {}), ...(linkedOut.length ? { linkedOut } : {}) };
 }
+/**
+ * THE INSTRUCTION FILES IN THE FOLDERS ABOVE A LOCAL CHAT'S (2026-12-22; Claude Code's memory docs: "loads `CLAUDE.md` and
+ * `CLAUDE.local.md` from your current working directory and the directories above it", the highest first, "skips the filesystem
+ * root"): each folder's CODER.md files and rules, and its AGENTS.md when `agents`. A chat opened in one package of a big
+ * repository read none of the repository's own before. Not the person's own files in ~/.coder, which load by themselves; and in a
+ * worktree inside its repository, not the checked-in files of the main checkout, which the worktree has its own copy of, only
+ * its CODER.local.md. → { notes, later, found, ... } as repoInstructions, each named by its full path.
+ */
+export function foldersAbove(dir) {
+  const out = [];
+  for (let d = dirname(dir); d !== dirname(d); d = dirname(d)) out.unshift(d);
+  return out;
+}
+export async function aboveInstructions(dir, { home = "", excludes = [], mode = INSTRUCTION_FILE_MODES[0], agents = false, withholdIn = null, outside = null } = {}) {
+  const all = { notes: [], later: [], sizes: {}, withheld: [], tooBig: [], notText: [], blocked: [], linkedOut: [], agentsLoaded: [], found: false };
+  const wt = /^(.*?)[\\/]\.coder[\\/]worktrees[\\/]/.exec(dir), main = wt && existsSync(join(wt[1], ".git")) ? wt[1] : "";
+  const same = (a, b) => !!a && !!b && relInside(a, b) === "";
+  for (const d of foldersAbove(dir)) {
+    if (basename(d) === ".coder" || basename(dirname(d)) === ".coder") continue;
+    const inMain = main && relInside(main, d) !== null, isHome = same(home, d);
+    const skip = (rel) => (inMain && rel !== "CODER.local.md") || (isHome && rel.startsWith(".coder/"));
+    const ins = await repoInstructions(d, { excludes, extra: true, above: true, agents, mode, withhold: withholdIn ? withholdIn(d) : null, outside: outside ? { ...outside, ok: outside.ok } : null, skip });
+    const at = d.replace(/[\\/]+$/, "").replace(/\\/g, "/") + "/", named = (n) => (isFullPath(n) ? n : at + n);
+    for (const n of ins.notes) all.notes.push({ ...n, name: named(n.name) });
+    for (const x of ins.later) all.later.push({ ...x, name: named(x.name), root: d });
+    for (const [k, v] of Object.entries(ins.sizes || {})) all.sizes[named(k)] = v;
+    for (const k of ["tooBig", "notText", "blocked", "linkedOut"]) all[k].push(...(ins[k] || []).map(named));
+    all.withheld.push(...(ins.withheld || []).map((w) => ({ ...w, path: named(w.path) })));
+    if (ins.found) all.found = true;
+    if (agents) all.agentsLoaded.push(...ins.notes.filter((n) => /(^|\/)AGENTS\.md$/.test(n.name)).map((n) => named(n.name)));
+  }
+  return all;
+}
+/** What the chat says of files that are no text, and of imports outside the folder that wait for the owner's trust. */
+export const notTextInstructionNote = (names) => "Not loaded: " + names.slice(0, 5).join(", ") + (names.length > 5 ? " and " + (names.length - 5) + " more" : "") + " " + (names.length === 1 ? "is not a text file." : "are not text files.");
+export const outsideImportNote = (names) => "Not imported: this folder’s instructions name " + (names.length === 1 ? "a file" : "files") + " outside it: " + names.slice(0, 5).join(", ") + (names.length > 5 ? " and " + (names.length - 5) + " more" : "") + ". To let them load, turn on “Trust this folder’s settings” in Permissions.";
 /**
  * A SUBFOLDER'S OWN INSTRUCTIONS, LOOKED UP WHEN A FILE IN IT IS TOUCHED (audit M-f-12, "Go Claude Code way", 2026-11-22;
  * Claude Code's memory.md: "Claude also discovers `CLAUDE.md` and `CLAUDE.local.md` files in subdirectories under your current
@@ -5618,13 +5733,13 @@ export async function repoInstructions(dir, { excludes = [], extra = false, with
  * once (`shown`; `known`: the names the start's search already has); read through folders held open (heldText), as the
  * AI's commands may run. Answers the entries for laterNotes ("— <name>:" and the text), in that order.
  */
-export async function folderNotes(dir, path, shown, { tool = "read", found = false, excludes = [], withhold = null, known = null, mode = INSTRUCTION_FILE_MODES[0] } = {}) {
+export async function folderNotes(dir, path, shown, { tool = "read", found = false, excludes = [], withhold = null, known = null, mode = INSTRUCTION_FILE_MODES[0], outside = null } = {}) {
   mode = instructionMode(mode);
   const rel = projectRel(dir, path);
   if (!rel || !(shown instanceof Set)) return [];
   const parts = rel.split("/");
   if (parts.length < 2 || [".git", ".coder"].includes(parts[0])) return [];
-  const { load } = instructionLoader(dir, { excludes, withhold, read: heldText });
+  const { load } = instructionLoader(dir, { excludes, withhold, read: heldText, outside });
   const list = (r) => linkedEntries(dir, r, (x) => heldEntries(dir, x));
   const out = [];
   const take = async (name, scope = null) => {
@@ -5649,17 +5764,17 @@ export async function folderNotes(dir, path, shown, { tool = "read", found = fal
     for (const f of mine) await take(folder + "/" + f);
     if ((mode === "claude-md-or-agents-md" ? !mine.length && !found : agentsLoad(mode, true)) && tool === "read" && has("AGENTS.md")) await take(folder + "/AGENTS.md");
     if (here.some((e) => e.dir && (e.name === ".coder"))) {
-      const rules = await ruleFiles(list, await rulesDirOf(list, folder));
+      const rules = await ruleFiles(list, rulesDirOf(folder));
       for (const r of rules.files) await take(r, folder);
     }
   }
   return out;
 }
 /** repoInstructions' `withhold` for a job's rules: "a Read deny rule covers it" for a file a Read deny rule covers (its path in `dir`). */
-export function instructionWithhold(dir, rules) {
+export function instructionWithhold(dir, rules, root = dir) {
   if (!rules || !Array.isArray(rules.deny) || !rules.deny.length) return null;
   return (rel) => {
-    const d = fileToolDecision("read", join(dir, rel), { rules, root: dir });
+    const d = fileToolDecision("read", isFullPath(rel) ? rel : join(dir, rel), { rules, root });
     return d && d.verdict === "deny" ? "a Read deny rule covers it" : "";
   };
 }
@@ -7289,14 +7404,32 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const memOn = gloopy || (body.memoryOffHere !== true && memoryOn(memVars));
     // (Which of CLAUDE.md and AGENTS.md load: the account's Project instructions setting, instructionMode. 2026-12-01.)
     const insMode = instructionMode(body.prefs && body.prefs.instructionFiles);
-    const ins = mdsOn ? await repoInstructions(cfgDir, { excludes: mdExcludes, withhold: insWithhold, mode: gloopy ? undefined : insMode }) : { notes: [], later: [], withheld: [], found: false };
+    // (IN A LOCAL CHAT the folders above it too, highest first, before its own: aboveInstructions. And made again from the disk
+    // after a summary, with every import, rule and .coder/CODER.md: only the top files were read again, without their imports,
+    // so what they imported was gone for the rest of the turn. `readIns`. 2026-12-22.)
+    const outside = LOCAL && !gloopy && body.github !== true ? { ok: !!(body.rules && body.rules.trust === true), home: LOCAL.home } : null;
+    const readIns = async () => {
+      if (!mdsOn) return { notes: [], later: [], withheld: [], found: false };
+      const up = { home: LOCAL ? LOCAL.home : "", excludes: mdExcludes, mode: insMode, withholdIn: (d) => instructionWithhold(d, insRules, cfgDir), outside };
+      let above = outside ? await aboveInstructions(cfgDir, up) : null;
+      const own = await repoInstructions(cfgDir, { excludes: mdExcludes, withhold: insWithhold, mode: gloopy ? undefined : insMode, outside, foundAbove: !!(above && above.found) });
+      if (!above) return own;
+      if (agentsLoad(insMode, own.found || above.found)) above = await aboveInstructions(cfgDir, { ...up, agents: true });
+      const out = { ...own, notes: [...above.notes, ...own.notes], later: [...above.later, ...own.later], sizes: { ...above.sizes, ...own.sizes }, ...(own.found || above.found ? { found: true } : {}) };
+      for (const k of ["tooBig", "notText", "blocked", "linkedOut", "withheld"]) { const l = [...above[k], ...(own[k] || [])]; if (l.length) out[k] = l; }
+      const agentsNow = [...above.agentsLoaded, ...(own.agentsLoaded || [])];
+      if (agentsNow.length && !out.found) out.agentsLoaded = agentsNow; else delete out.agentsLoaded;
+      return out;
+    };
+    const ins = await readIns();
     // (memory.md: "In an interactive session you see a line such as `no CLAUDE.md found; AGENTS.md loaded: …` in the
     // conversation": at the chat's start, as the session's.)
     if (!gloopy && ins.agentsLoaded && (!Array.isArray(body.messages) || body.messages.length <= 1)) t.events.push({ at: Date.now(), type: "note", text: agentsLoadedNote(ins.agentsLoaded) });
     // THE OWNER'S PERSONAL INSTRUCTIONS, before the repository's (personalNote; Coder's chat only, and only with the instruction
     // files on: CLAUDE_CODE_DISABLE_CLAUDE_MDS also stops "user" files).
     // (Then the personal rules, before the repository's, and the personal files' @ imports: personalInstructions. 2026-12-01.)
-    const personal = !gloopy && mdsOn ? await personalInstructions(dir, body.personal, body.personalRules, { excludes: mdExcludes, withhold: insWithhold, home: LOCAL ? LOCAL.home : "", local: !!LOCAL }) : { notes: [], later: [], skipped: [], tooBig: false };
+    const readOwn = async (own = null) => (!gloopy && mdsOn ? personalInstructions(dir, own ? own.personal : body.personal, own ? own.personalRules : body.personalRules, { excludes: mdExcludes, withhold: insWithhold, home: LOCAL ? LOCAL.home : "", local: !!LOCAL }) : { notes: [], later: [], skipped: [], tooBig: false });
+    const personal = await readOwn();
     if (personal.notes.length) ins.notes.unshift(...personal.notes);
     // (THE PERSONAL FILES ON THE MACHINE, for Coder to change from the chat: writePersonalFiles. Coder's chat only, never a job
     // from GitHub; what it started with is kept, so only what the job changed goes back. 2026-12-02.)
@@ -7315,7 +7448,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     if (personal.later.length) ins.later.unshift(...personal.later);
     if (personal.withheld) ins.withheld = [...(ins.withheld || []), ...personal.withheld.filter((w) => !(ins.withheld || []).some((x) => x.path === w.path))];
     if (personal.skipped.length) t.events.push({ at: Date.now(), type: "note", text: skippedImportsNote(personal.skipped) });
-    for (const name of [...(personal.tooBig ? [PERSONAL_NAME] : []), ...(ins.tooBig || [])]) t.events.push({ at: Date.now(), type: "note", text: tooBigNote(name) });
+    for (const name of [...(personal.tooBig ? [PERSONAL_NAME] : []), ...(Array.isArray(body.personalTooBig) ? body.personalTooBig.slice(0, 20).map((n) => (n === PERSONAL_FILE ? PERSONAL_NAME : personalRuleName(n))) : []), ...(ins.tooBig || [])]) t.events.push({ at: Date.now(), type: "note", text: tooBigNote(name) });
+    { const l = [...(Array.isArray(body.personalNotText) ? body.personalNotText.slice(0, 20).map((n) => (n === PERSONAL_FILE ? PERSONAL_NAME : personalRuleName(n))) : []), ...(personal.notText || []), ...(ins.notText || [])]; if (l.length) t.events.push({ at: Date.now(), type: "note", text: notTextInstructionNote(l) }); }
+    if (ins.blocked && (!Array.isArray(body.messages) || body.messages.length <= 1)) t.events.push({ at: Date.now(), type: "note", text: outsideImportNote(ins.blocked) });
     // (A long instruction file: warned at the chat's start, INSTRUCTION_WARN_CHARS.)
     if (!gloopy && (!Array.isArray(body.messages) || body.messages.length <= 1)) for (const text of largeInstructionNotes(ins.notes, ins.sizes)) t.events.push({ at: Date.now(), type: "note", text });
     for (const text of withheldNotes(ins.withheld)) t.events.push({ at: Date.now(), type: "note", text });
@@ -7324,6 +7459,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (Rule files that link out of the project: not loaded, said once, M-f-30.)
     if (ins.linkedOut && ins.linkedOut.length) t.events.push({ at: Date.now(), type: "note", text: linkedOutNote(ins.linkedOut) });
     const notes = ins.notes;
+    const insAgain = async () => {
+      const own = localInfo && typeof localInfo.ownNow === "function" ? localInfo.ownNow() : null;
+      const [a, p] = [await readIns(), await readOwn(own)];
+      later.splice(0, later.length, ...p.later, ...a.later, ...later.filter((x) => x.workdir));
+      return [...p.notes, ...a.notes, ...notes.filter((n) => n.workdir)];
+    };
     // The instruction files that load later (path rules, a subfolder's own file), as read before any command ran.
     const later = ins.later;
     // What loads later (path rules, a subfolder's own file), each once this job.
@@ -7779,9 +7920,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     if (addDirs.length && varOn(rawVars.CODER_ADDITIONAL_DIRECTORIES_CODER_MD)) {
       const shared = (d) => !t.box || [root, home, memRoot].filter(Boolean).some((b) => d === b || d.startsWith(b + "/"));
       const more = await extraInstructions(addDirs.filter(shared), notes);
-      notes.push(...more.notes);
-      later.push(...more.later);
-      for (const d of addDirs.filter((x) => !shared(x))) notes.push({ name: d + "/CODER.md", text: "[The working folder " + d + " is in your commands' own space (their sandbox), so its instructions (CODER.md or AGENTS.md there, and .coder/rules) are not loaded here. Read them with the read tool if it has any.]" });
+      notes.push(...more.notes.map((n) => ({ ...n, workdir: true })));
+      later.push(...more.later.map((x) => ({ ...x, workdir: true })));
+      for (const d of addDirs.filter((x) => !shared(x))) notes.push({ name: d + "/CODER.md", text: "[The working folder " + d + " is in your commands' own space (their sandbox), so its instructions (CODER.md or AGENTS.md there, and .coder/rules) are not loaded here. Read them with the read tool if it has any.]", workdir: true });
     }
     // WHERE THE LAST MESSAGE'S COMMANDS LEFT OFF (see above), in the commands' own view.
     const askedCwd = typeof body.cwd === "string" ? body.cwd.slice(0, 4096) : "";
@@ -7961,6 +8102,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const gitSnap = body.repo && !varOn(rawVars.CODER_DISABLE_GIT_INSTRUCTIONS) ? await gitSnapshot(dir, { gitDir: gitDirFor(dir, gitRoot), root }).catch(() => "") : localSnap;
     const localAttr = userFiles.reduce((a, j) => attributionFrom(j, a), null);
     const credit = LOCAL ? localCredit(typeof body.chatUrl === "string" ? body.chatUrl : "", repoSet.attribution || localAttr ? { ...(localAttr || {}), ...(repoSet.attribution || {}) } : null, pickModel(body.model, body.effort).model) : null;
+    const helperFiles = () => readAgentFiles({ cwd: gitBashPath(t.cwd || dir), home: LOCAL.home, added: skillAdded });
     const contextFor = (notesNow, memoryNow0, laterNow) => {
       // (Memory off for this job: neither its index nor the style lines kept in it. MISS-69.)
       const memoryNow = memOn ? memoryNow0 : "";
@@ -7975,6 +8117,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         piece("e:THE OWNER IS COMING BACK AFTER A BREAK", awayH ? "THE OWNER IS COMING BACK AFTER A BREAK of about " + awayH + " hour" + (awayH === 1 ? "" : "s") + ": start your answer with a one-line recap of where this chat stands.\n\n" : ""),
         ...contextTextPieces(notesNow, memOn ? memFile : null, memoryNow, laterNow, undefined, { memoryOff: !memOn && !gloopy && LOCAL }),
         piece("i:GIT STATUS", gitSnap),
+        piece("s:YOUR OWN HELPER TYPES", LOCAL && !gloopy && body.github !== true ? ownHelpersNote(customAgentsFrom(helperFiles()).defs) : ""),
         piece("s:THIS CHAT'S OTHER REPOSITORIES", extrasNote(extras)),
         piece("s:GIT", gitNote(body)),
         piece("s:READ-ONLY REPOSITORY", readOnlyNote(body)),
@@ -8335,6 +8478,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         skillHooks: { get: () => SKILL_HOOKS.get(project) || [], set: (v) => { SKILL_HOOKS.set(project, Array.isArray(v) ? v.slice(0, 2048) : []); } },
         skillRoots: () => chatSkillRoots(dir, skillAdded),
         agentDirs: () => skillAdded,
+        // (The helpers' files, read here: no limit of a command's output on them, links followed, and on a Windows computer with
+        // no Git Bash too. Read at each use, so one made or changed in this turn can be started in it. 2026-12-22.)
+        ...(LOCAL && !gloopy ? { agentFiles: helperFiles } : {}),
         reloadSkills: () => (gloopy || body.github === true ? [] : withSkillSettings(withWorkflowSkills(withPageSkills(withMcpSkills(withOwnerSkills(chatSkills(dir, skillAdded), body.ownerSkills), body.connectorSkills)), { workflowsOff: workflowsOffFor(rawVars, (t && t.repoSet) || {}), local: !!LOCAL }), (t && t.repoSet) || {}, rawVars)),
         // (How often each skill was used, for /skill-doctor: a file on Coder's machine. 2026-12-03.)
         skillUsage: usageStore(join(memRoot, "skill-usage.json")),
@@ -8848,7 +8994,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // ONLY WHAT ROOT MAY SAFELY READ WHILE CODER'S COMMANDS MAY STILL RUN (the second review, 2026-11-08: a command in
         // the background could swap a folder on the way to a rule file for a link): the memory file and the repository's
         // top-level CODER.md or AGENTS.md (topNotes); the rest stays as it was read before any command ran.
-        freshContext: async () => contextFor(await topNotes(dir, notes), (await readMemory(memFile, RUN_UID, LOCAL ? MEMORY_RAW_MAX : MEMORY_MAX)) ?? "", later),
+        // (On the person's own computer Coder reads as them, nothing more than its commands could: every file again. 2026-12-22.)
+        freshContext: async () => contextFor(LOCAL && !gloopy ? await insAgain() : await topNotes(dir, notes), (await readMemory(memFile, RUN_UID, LOCAL ? MEMORY_RAW_MAX : MEMORY_MAX)) ?? "", later),
         // THE OWNER'S MESSAGES SENT WHILE CODER WORKS (Coder's Worker hands them here, /queue): each taken once, in order.
         queued: () => { const out = t.queue.filter((q) => !q.read); for (const q of out) q.read = true; return out.map((q) => (q.peer ? { qid: q.qid, text: q.text, peer: q.peer } : { qid: q.qid, text: q.text })); },
         // (MESSAGES FROM THE OWNER'S OTHER CHATS that waited while it was idle: read when the turn begins. coder-chatmsg.mjs.)
@@ -8937,7 +9084,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         afterFile: async ({ tool, args }) => {
           const rel = projectRel(dir, args && args.path), text = editedText(tool, args);
           // (A subfolder's own instructions the start's search did not reach, looked up now: folderNotes, audit M-f-12.)
-          const found = gloopy || !mdsOn ? [] : await folderNotes(dir, args && args.path, shownNotes, { tool, found: !!ins.found, excludes: mdExcludes, withhold: insWithhold, known: new Set(later.map((x) => x && x.name)), mode: insMode }).catch(() => []);
+          const found = gloopy || !mdsOn ? [] : await folderNotes(dir, args && args.path, shownNotes, { tool, found: !!ins.found, excludes: mdExcludes, withhold: insWithhold, known: new Set(later.map((x) => x && x.name)), mode: insMode, outside }).catch(() => []);
           return [laterNotes(later, dir, args && args.path, shownNotes, tool, found), rel && text !== null ? checkEdit(rel, text, secRules, shownSec, () => saveShownSec(shownSecFile, shownSec), { onSlow: (name) => t.events.push({ at: Date.now(), type: "note", text: slowRuleNote(name) }) }) : ""].filter(Boolean).join("\n\n");
         },
         // THE ANSWER SHOWN ENDS THE WAIT (the owner, 2026-11-18: "do it claude code way"; a one-line answer kept the chat busy

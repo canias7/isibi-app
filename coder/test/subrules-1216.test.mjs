@@ -92,7 +92,7 @@ test("SR6 the desktop app writes a personal rule in a sub folder, and refuses ..
     assert.equal(readFileSync(path.join(home, ".coder", "rules", "frontend", "style.md"), "utf8"), "Small buttons.");
     assert.deepEqual(m.instructions().rules, { "frontend/style.md": "Small buttons." });
     assert.deepEqual(userInstructions(home).rules, { "frontend/style.md": "Small buttons." }, "what the page wrote, the chat reads");
-    for (const bad of ["../x.md", "a/../x.md", ".hidden/x.md", "a/.x.md", "a/b/c/d/e/f.md"]) assert.equal(m.write({ where: "rule", name: bad, text: "x", base: null }).ok, false, bad);
+    for (const bad of ["../x.md", "a/../x.md", ".hidden/x.md", "a/.x.md", "a/b/c/d/e/f/g/h/i/j/k/l.md"]) assert.equal(m.write({ where: "rule", name: bad, text: "x", base: null }).ok, false, bad);
     assert.equal(existsSync(path.join(home, ".coder", "x.md")), false);
     symlinkSync(other, path.join(home, ".coder", "rules", "linked"));
     const r = m.write({ where: "rule", name: "linked/x.md", text: "x", base: null });

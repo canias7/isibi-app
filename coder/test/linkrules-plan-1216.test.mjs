@@ -92,15 +92,15 @@ test("LR2 a folder's rules: a link inside the folder is listed; one leading out 
   } finally { h.done(); }
 });
 
-test("LR3 the page's limits are the chats': 200 rule files, 10 folders deep", () => {
+test("LR3 the page's limits are the chats': 1,000 rule files, 10 folders deep", () => {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "lr3-")));
   try {
     const R0 = join(top, ".coder", "rules");
-    for (let i = 0; i < 205; i++) put(join(R0, "r" + String(i).padStart(3, "0") + ".md"), "x");
+    for (let i = 0; i < 1005; i++) put(join(R0, "r" + String(i).padStart(4, "0") + ".md"), "x");
     let d = join(R0, "z"); for (let i = 0; i < 12; i++) { put(join(d, "deep" + i + ".md"), "y"); d = join(d, "z"); }
     const page = makeMemory({ home: top, isTrusted: () => false }).instructions("");
     const chat = RUN.userInstructions(top);
-    assert.equal(Object.keys(page.rules).length, 200);
+    assert.equal(Object.keys(page.rules).length, 1000);
     assert.deepEqual(Object.keys(page.rules).sort(), Object.keys(chat.rules).sort());
     rmSync(R0, { recursive: true, force: true });
     d = join(R0, "z"); for (let i = 0; i < 12; i++) { put(join(d, "deep" + i + ".md"), "y"); d = join(d, "z"); }
@@ -128,7 +128,7 @@ test("LR4 the safety stays: the desktop app never writes or deletes through a li
 
 test("LR5 the page's code: a linked item is view only with its reason and where it leads; no Edit or Delete for it", () => {
   assert.match(MEMFN, /links: x\.links && typeof x\.links === 'object' \? x\.links : \{\}/);
-  assert.match(MEMFN, /This links to a place outside this folder, so chats don\\u2019t load it\. Change it where it is\./);
+  assert.match(MEMFN, /This links to a place outside this folder, so chats load it only while \\u201cTrust this folder\\u2019s settings\\u201d is on in Permissions\. Change it where it is\./);
   assert.match(MEMFN, /' is a link to another place on this computer; change it there\.'/);
   assert.match(MEMFN, /const startEdit = \(o\) => \{ const f = fileOf\(o\); if \(f\.link\) return;/);
   assert.match(MEMFN, /if \(!f\.del \|\| !editApi \|\| f\.raw === null \|\| f\.link\) return;/);

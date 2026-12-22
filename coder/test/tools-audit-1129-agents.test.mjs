@@ -38,7 +38,7 @@ test("TA2 a foreground subagent also gets list_agents; an isolated one gets no e
 test("TA3 a custom agent's tools list takes Claude Code's names for the new tools", () => {
   const r = G.resolveAgentTools("x", { name: "x", description: "d", tools: ["Read", "TodoWrite", "TaskStop", "Monitor", "ToolSearch", "SendMessage", "Artifact", "ListSkills", "SearchSkills", "ListPlugins", "SearchPlugins", "EnterWorktree", "ExitWorktree"], disallowedTools: [] });
   assert.deepEqual(r.names.sort(), ["read", "todo_write", "stop_job", "monitor", "tool_search", "send_message", "artifact", "list_skills", "search_skills", "list_plugins", "search_plugins", "enter_worktree", "exit_worktree"].sort());
-  const d = G.resolveAgentTools("y", { name: "y", description: "d", tools: [], disallowedTools: ["TaskStop", "Monitor"] });
+  const d = G.resolveAgentTools("y", { name: "y", description: "d", tools: null, disallowedTools: ["TaskStop", "Monitor"] });
   assert.ok(!d.names.includes("stop_job") && !d.names.includes("monitor") && d.names.includes("todo_write"));
 });
 

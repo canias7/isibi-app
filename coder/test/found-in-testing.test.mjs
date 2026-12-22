@@ -460,14 +460,13 @@ test("CD211 the repository's instructions at the start: up to 1,000,000 characte
   const from = Number(/from line (\d+)/.exec(second)[1]);
   assert.ok(lines(13000, 52).split("\n").slice(0, from - 1).join("\n").length <= kept && lines(13000, 52).split("\n").slice(0, from).join("\n").length > kept, "the line it stopped in");
   assert.equal(by[".coder/rules/style.md"], "[Not loaded here: the repository's instructions already come to 1,000,000 characters. Read .coder/rules/style.md with the read tool.]");
-  // A rule file over 40,000 characters says so too (it was cut without a word).
+  // A rule with no paths loads whole, as a CODER.md does (2026-12-22; it was cut at 40,000 characters).
   const dir2 = await mkdtemp(join(tmpdir(), "coder-start-"));
   await mkdir(join(dir2, ".coder", "rules"), { recursive: true });
   await writeFile(join(dir2, ".coder", "rules", "long.md"), lines(900, 52));
   const ins2 = await repoInstructions(dir2);
   const long = ins2.notes.find((n) => n.name === ".coder/rules/long.md").text;
-  assert.ok(long.startsWith(lines(900, 52).slice(0, NOTE_ONE_MAX - 100)));
-  assert.match(long, /\n\[\.coder\/rules\/long\.md goes on past 40,000 characters: read the rest of it with the read tool, from line \d+\]$/);
+  assert.equal(long.trim(), lines(900, 52).trim());
 });
 
 test("CD212 the file tools refuse a null byte in a path or a pattern as Claude Code's do (\"cannot contain null bytes (\\0). Remove the null byte and try again.\"); a file that is not a PDF says it is not a valid PDF", async () => {
@@ -876,7 +875,7 @@ test("CD222 after a job's summary, Coder's instructions and memory come fresh fr
   assert.deepEqual(ctxNotes(reqs.at(-1)), ["(Note from Coder's app, not the owner:\nAs you answer the owner's questions, you can use the following context:\nCONTEXT FROM DISK: CODER.md now says use tabs)"], "the next step has it fresh");
   // On Coder's machine it is made again from the repository's files and the memory file (server.mjs).
   const src = (await import("node:fs")).readFileSync(HERE("container/server.mjs"), "utf8");
-  assert.match(src, /freshContext: async \(\) => contextFor\(await topNotes\(dir, notes\), \(await readMemory\(memFile, RUN_UID, LOCAL \? MEMORY_RAW_MAX : MEMORY_MAX\)\) \?\? "", later\),/);
+  assert.match(src, /freshContext: async \(\) => contextFor\(LOCAL && !gloopy \? await insAgain\(\) : await topNotes\(dir, notes\), \(await readMemory\(memFile, RUN_UID, LOCAL \? MEMORY_RAW_MAX : MEMORY_MAX\)\) \?\? "", later\),/);
 });
 
 test("CD223 an instruction file loads without its block-level HTML comments, as Claude Code's CODER.md does (\"Block-level HTML comments (<!-- maintainer notes -->) in CODER.md files are stripped before the content is injected into Claude's context … Comments inside code blocks are preserved. When you open a CODER.md file directly with the Read tool, comments remain visible\"); a long file's \"read the rest from line N\" still names the file's own line", async () => {
@@ -1492,7 +1491,7 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   // (And "Computer control", its rules and numbers for people, 2026-12-19: computer-rules-1219.)
   // (And "Private chats", 2026-12-19: private-chat-1219.)
   // (And "/security-scan", "Read only" and "Data on this computer", 2026-12-19.)
-  assert.deepEqual(sections, ["read", "write", "edit", "bash", "connectors", "browser", "tool-search", "other-chats", "styles", "private", "security-scan", "keep-chats", "scheduled", "readonly", "voice", "computer-control", "local-data"]); // (keep-chats: Keep chats for, 2026-12-19) (readonly: read-only commands, on the branch 2026-12-19) (styles: output styles, 2026-12-15)
+  assert.deepEqual(sections, ["read", "write", "edit", "bash", "connectors", "browser", "tool-search", "other-chats", "own", "styles", "private", "security-scan", "keep-chats", "scheduled", "readonly", "voice", "computer-control", "local-data"]); // (keep-chats: Keep chats for, 2026-12-19) (readonly: read-only commands, on the branch 2026-12-19) (styles: output styles, 2026-12-15)
   for (const other of ["Grep", "Glob", "Web fetch", "Testing", "Next"]) assert.ok(!new RegExp("<h[1-3][^>]*>" + other + "\\b").test(page) && !page.includes(">" + other + "</a>") && !page.includes(">" + other + "</span>"), other + " is not on the page yet");
   // Plain HTML and CSS, its links all go somewhere.
   // (One script file of the page's own, the theme before first paint, 2026-12-18; nothing inline, which script-src 'self' would refuse.)
@@ -1504,7 +1503,7 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   assert.match(page, /<a class="dc-open" href="\/">Open Coder<\/a>/);
   const ids = new Set([...page.matchAll(/ id="([a-z-]+)"/g)].map((m) => m[1]));
   const links = [...page.matchAll(/href="#([a-z-]+)"/g)].map((m) => m[1]);
-  assert.equal(links.length, 90); // (+1 for "Saved environments", 2026-12-22; +3 for "Keeping chats" and its two parts, 2026-12-19; +4 for "Private chats" and its three parts, 2026-12-19; +2 for "Browser" and its safety check, 2026-12-19, and +4 the branch had for "/security-scan" and "local data"; +5 for the read-only commands section, 2026-12-19; +1 for "Activity: what Coder did", 2026-12-19; +5 for "Computer control" and its four parts, 2026-12-19; +6 for "Voice mode" and its five parts, 2026-12-17; +1 for "Two chats side by side", 2026-12-15; +6 for "Your other chats" and its five parts, 2026-12-14; +5 for "Scheduled tasks" and its four parts, 2026-12-15; +5 for "Output styles" and its parts, 2026-12-15)
+  assert.equal(links.length, 94); // (+4 for "Your own instructions and helpers" and its three parts, 2026-12-22; +1 for "Saved environments", 2026-12-22; +3 for "Keeping chats" and its two parts, 2026-12-19; +4 for "Private chats" and its three parts, 2026-12-19; +2 for "Browser" and its safety check, 2026-12-19, and +4 the branch had for "/security-scan" and "local data"; +5 for the read-only commands section, 2026-12-19; +1 for "Activity: what Coder did", 2026-12-19; +5 for "Computer control" and its four parts, 2026-12-19; +6 for "Voice mode" and its five parts, 2026-12-17; +1 for "Two chats side by side", 2026-12-15; +6 for "Your other chats" and its five parts, 2026-12-14; +5 for "Scheduled tasks" and its four parts, 2026-12-15; +5 for "Output styles" and its parts, 2026-12-15)
   for (const id of links) assert.ok(ids.has(id), "#" + id + " goes to a part that is there");
   assert.match(css, /@media \(max-width: 760px\)/, "a phone layout");
   // The numbers, from the code itself.
@@ -1537,7 +1536,7 @@ test("CD248 Coder's docs page (the owner, 2026-11-08: \"start making a section f
   const server = readFileSync(HERE("container/server.mjs"), "utf8");
   // (Since "Go Claude Code way", 2026-11-22, audit M-f-06: a folder's CODER.md, else Claude Code's CLAUDE.md files, else its AGENTS.md.)
   assert.match(server, /const mine = \[\.\.\.CODER_FILES, \.\.\.CLAUDE_FILES\]\.filter\(/);
-  assert.match(server, /if \(\(mode === "claude-md-or-agents-md" \? !mine\.length && !found : agentsLoad\(mode, true\)\) && has\("AGENTS\.md"\)\) await one\(rel, "AGENTS\.md", true\);/);
+  assert.match(server, /if \(\(mode === "claude-md-or-agents-md" \? !mine\.length && !found && !foundAbove : agentsLoad\(mode, true\)\) && has\("AGENTS\.md"\)\) await one\(rel, "AGENTS\.md", true\);/);
   assert.ok(page.includes("a folder with its own <code>CODER.md</code> (or <code>AGENTS.md</code>)"));
   // Bash's, from the code too (2026-11-13): its time limits, output limits, background limits, the sleep refusal, a monitor's.
   const CK = await import("../container/coder-checks.mjs");
