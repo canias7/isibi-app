@@ -1043,9 +1043,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     const title = String((body && body.title) || "").trim().slice(0, 256) || "Changes from Coder";
     const pushed = await localPushNow(gitRunIn(real, cmdEnv), { chat, message: title, auth: gitTokenFn }).catch(() => ({ ok: false, why: "error: the push didn't go through" }));
     if (!pushed.ok) return { ok: false, error: String(pushed.why || "The push didn't go through.").replace(/^error: /, ""), branch: pushed.branch || "" };
-    const r = await envCaller(via, fetchFn)({ action: "pull_request", localRepo: pushed.repo, head: pushed.branch, title, body: String((body && body.body) || "").slice(0, 65_000), draft: true }).catch(() => ({ error: "error: Coder's server could not be reached" }));
+    const r = await envCaller(via, fetchFn)({ action: "pull_request", localRepo: pushed.repo, head: pushed.branch, title, body: String((body && body.body) || "").slice(0, 65_000), draft: !!body && body.draft === true }).catch(() => ({ error: "error: Coder's server could not be reached" }));
     if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
-    return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true };
+    return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true, draft: r.draft === true, ...(r.noDraft === true ? { noDraft: true } : {}) };
   }
   const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
   return {
@@ -1077,7 +1077,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
       if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv, auth: gitTokenFn });
       // CREATE PR ON THE CHANGES CARD (owner, 2026-12-10, back as it was): the person's own click, after the page asked
       // first. The work goes onto the chat's own branch and is pushed (local-git.mjs localPushNow, never the default
-      // branch), then Coder's server opens a DRAFT pull request with the person's GitHub sign-in (src/coder-envapi.mjs
+      // branch), then Coder's server opens a pull request (Create draft PR: `draft: true`) with the person's GitHub sign-in (src/coder-envapi.mjs
       // localPrOpen): no token comes to this computer.
       if (p === "/git/pr") return { status: 200, body: await createPr(body) };
       // (REWIND'S CHECKPOINTS, 2026-12-02: the list, and Restore code; the conversation itself is the page's.)

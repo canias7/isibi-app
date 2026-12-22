@@ -37,13 +37,15 @@ export const DEF_WORDS = Object.freeze({ allow: "Always allow", ask: "Ask", deny
  * shown as a built-in connector, GitHub, on the Connectors page, one row per tool. Their choices are kept with the Tools
  * page's (ids "github:<tool>") and applied by the same code below. Defaults are what Coder did before.
  */
+// (`hidden`, "Reply to a review comment", 2026-12-22: only the paused cloud chats have that tool, so its row is not shown; its code and a
+// saved choice stay.)
 export const GITHUB_ROWS = Object.freeze([
   {"id": "github:push_branch", "group": "GitHub", "connector": "github", "tool": "push_branch", "name": "Push branch", "line": "Push to the chat's branch", "tip": "Lets Coder send its work to the chat's own branch on GitHub in the middle of a turn. It never touches your main branch.", "rules": ["push_branch"], "def": "ask"},
-  {"id": "github:pull_request", "group": "GitHub", "connector": "github", "tool": "pull_request", "name": "Create or update pull request", "line": "Open a pull request, mark it ready or draft, reply or comment", "tip": "Lets Coder open a pull request for its branch, or change one: mark it ready or draft, resolve a thread, reply or comment.", "rules": ["pull_request", "pr_update"], "def": "ask"},
+  {"id": "github:pull_request", "group": "GitHub", "connector": "github", "tool": "pull_request", "name": "Create or update pull request", "line": "Open a pull request, mark it ready or draft, reply or comment", "tip": "Lets Coder open a pull request for its branch (a normal one when you ask for it in the chat, a draft when Coder works without you), or change one: mark it ready or draft, resolve a thread, reply or comment.", "rules": ["pull_request", "pr_update"], "def": "ask"},
   {"id": "github:pr_read", "group": "GitHub", "connector": "github", "tool": "pr_read", "name": "Read pull request", "line": "Read a pull request's reviews and comments", "tip": "Lets Coder read the reviews and comments on a pull request. It never changes anything.", "rules": ["pr_read"], "def": "allow"},
   {"id": "github:pr_comments", "group": "GitHub", "connector": "github", "tool": "pr_comments", "name": "Post review comments", "line": "Post review findings on a pull request's lines", "tip": "Lets Coder post its review findings as comments on the lines of its pull request, when you ask for that.", "rules": ["pr_comments"], "def": "ask"},
-  {"id": "github:reply_review", "group": "GitHub", "connector": "github", "tool": "reply_review", "name": "Reply to a review comment", "line": "Answer the review comment an auto-fix job was started for", "tip": "Lets Coder answer, in its thread on GitHub, the review comment that started an auto-fix job.", "rules": ["reply_review"], "def": "ask"},
-  {"id": "github:auto_fix", "group": "GitHub", "connector": "github", "tool": "auto_fix", "name": "Auto-fix a pull request", "line": "Fix a pull request on its own", "tip": "Lets Coder fix its pull request by itself when a check fails or you leave a review comment. At most 3 tries in a row.", "rules": ["auto_fix"], "def": "ask"},
+  {"id": "github:reply_review", "hidden": true, "group": "GitHub", "connector": "github", "tool": "reply_review", "name": "Reply to a review comment", "line": "Answer the review comment an auto-fix job was started for", "tip": "Lets Coder answer, in its thread on GitHub, the review comment that started an auto-fix job.", "rules": ["reply_review"], "def": "ask"},
+  {"id": "github:auto_fix", "group": "GitHub", "connector": "github", "tool": "auto_fix", "name": "Auto-fix a pull request", "line": "Fix a pull request on its own", "tip": "Lets Coder fix its pull request by itself when a check fails, or you or a teammate who can push leaves a review comment. Teammates' comments use your Grok too. At most 6 an hour and 3 in a row.", "rules": ["auto_fix"], "def": "ask"},
   {"id": "github:review", "group": "GitHub", "connector": "github", "tool": "review", "name": "Review a pull request", "line": "Review the branch's changes (code or security)", "tip": "Lets Coder read the changes on its branch to review them for bugs or security problems. It changes nothing.", "rules": ["review"], "def": "allow"},
   {"id": "github:pull", "group": "GitHub", "connector": "github", "tool": "pull", "name": "Pull from GitHub", "line": "Bring GitHub's newer commits into this copy", "tip": "Lets Coder fetch from GitHub and bring a branch's newer commits into the repository's copy on this computer. It never pushes.", "rules": ["pull"], "def": "ask"},
 ].map((r) => Object.freeze({ ...r, defText: DEF_WORDS[r.def], rules: Object.freeze(r.rules) })));
@@ -191,6 +193,7 @@ setRowNames(TOOL_ROWS.flatMap((r) => r.rules.filter((t) => (/^[A-Za-z]\w*_\w*$/.
 export const SHOWN_TOOL_ROWS = Object.freeze(TOOL_ROWS.filter((r) => !r.hidden));
 export const SHOWN_TOOL_GROUPS = Object.freeze(TOOL_CHOICE_GROUPS.filter((g) => SHOWN_TOOL_ROWS.some((r) => r.group === g)));
 /** Every row with a choice: the Tools page's and the GitHub connector's. */
+export const SHOWN_GITHUB_ROWS = Object.freeze(GITHUB_ROWS.filter((r) => !r.hidden));
 export const ALL_ROWS = Object.freeze([...TOOL_ROWS, ...GITHUB_ROWS]);
 const BY_ID = new Map(ALL_ROWS.map((r) => [r.id, r]));
 /** Shell tools whose Ask the machine checks itself, for every command (read-only ones too). */

@@ -9023,7 +9023,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // (On the person's own computer Coder reads as them, nothing more than its commands could: every file again. 2026-12-22.)
         freshContext: async () => contextFor(LOCAL && !gloopy ? await insAgain() : await topNotes(dir, notes), (await readMemory(memFile, RUN_UID, LOCAL ? MEMORY_RAW_MAX : MEMORY_MAX)) ?? "", later),
         // THE OWNER'S MESSAGES SENT WHILE CODER WORKS (Coder's Worker hands them here, /queue): each taken once, in order.
-        queued: () => { const out = t.queue.filter((q) => !q.read); for (const q of out) q.read = true; return out.map((q) => (q.peer ? { qid: q.qid, text: q.text, peer: q.peer } : { qid: q.qid, text: q.text })); },
+        // (A TURN NOBODY TYPED, `auto` from the page, or background news, `wake`: its pull request opens as a draft. 2026-12-22.)
+        autoTurn: body.auto === true || body.wake === true,
+        queued: () => { const out = t.queue.filter((q) => !q.read); for (const q of out) q.read = true; return out.map((q) => (q.peer ? { qid: q.qid, text: q.text, peer: q.peer } : { qid: q.qid, text: q.text, ...(q.auto ? { auto: true } : {}) })); },
         // (MESSAGES FROM THE OWNER'S OTHER CHATS that waited while it was idle: read when the turn begins. coder-chatmsg.mjs.)
         chatNews: () => chatInboxOf(project).take(),
         chats: chatTools(project, t),
@@ -9529,7 +9531,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // (`voice: true`: voice mode's message while Coder works, read as the voice's, like another chat's. 2026-12-17.)
         // (A FULL LIST SAYS SO, 2026-12-22: the 51st message pushed the oldest one out, unread, with no word. The page keeps it and sends it next.)
         if (!t.queue.some((q) => q.qid === qid) && t.queue.filter((q) => !q.read).length >= 50) return send(200, { ok: false, full: true });
-        if (!t.queue.some((q) => q.qid === qid)) { t.queue.push({ qid, text, at: Date.now(), read: false, ...(body.voice === true ? { peer: { fromName: VOICE_NAME, fromRef: "voice", fromChat: "", kind: "voice" } } : {}) }); }
+        if (!t.queue.some((q) => q.qid === qid)) { t.queue.push({ qid, text, at: Date.now(), read: false, ...(body.auto === true ? { auto: true } : {}), ...(body.voice === true ? { peer: { fromName: VOICE_NAME, fromRef: "voice", fromChat: "", kind: "voice" } } : {}) }); }
         // A COMMAND THAT LEADS WITH A LONG sleep MOVES TO THE BACKGROUND WHEN A MESSAGE COMES (Claude Code 2.1.349: "they move to
         // the background at their timeout, or when you send a message"), so Coder reads the message without waiting it out.
         for (const fn of [...(t.movers || [])]) { if (fn && fn.longSleep === true) { try { fn("message"); } catch { /* ended meanwhile */ } } }

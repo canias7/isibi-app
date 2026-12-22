@@ -125,7 +125,7 @@ async function workerSetup({ push = true, protectedHead = false } = {}) {
   return { bucket, calls, ask, cred };
 }
 
-test("GT4 the Worker opens a draft pull request with the desktop credential only; refuses default, protected and read-only; saves the number", async () => {
+test("GT4 the Worker opens a pull request, normal or a draft as asked, with the desktop credential only; refuses default, protected and read-only; saves the number", async () => {
   const w = await workerSetup();
   const pr = { action: "pull_request", title: "Add b", body: "What and why", localRepo: "ana/shop", head: "coder/local-abc1" };
   // (No desktop credential, a wrong one, or a page's Origin: refused, GitHub never asked.)
@@ -133,12 +133,14 @@ test("GT4 the Worker opens a draft pull request with the desktop credential only
   assert.equal((await w.ask(pr, { "x-coder-desktop": "0123456789abcdef0123456789abcdef.AAAAAAAAAAAAAAAAAAAAAAAA" })).status, 403);
   assert.equal((await w.ask(pr, { "x-coder-desktop": w.cred, origin: "https://evil.example" })).status, 403);
   assert.equal(w.calls.length, 0);
-  const ok = await w.ask({ ...pr, draft: false });
+  const ok = await w.ask({ ...pr, draft: true });
   assert.equal(ok.status, 200, ok.text);
   assert.equal(ok.data.number, 42); assert.equal(ok.data.url, "https://github.com/ana/shop/pull/42"); assert.equal(ok.data.draft, true);
   assert.equal(ok.data.base, "main"); assert.equal(ok.data.head, "coder/local-abc1");
   const open = w.calls.find((c) => c.m === "POST" && /\/pulls$/.test(c.u));
-  assert.equal(open.body.draft, true, "always a draft"); assert.equal(open.body.head, "coder/local-abc1"); assert.equal(open.body.base, "main");
+  assert.equal(open.body.draft, true, "a draft as asked");
+  { const n = await workerSetup(), r = await n.ask(pr); assert.equal(r.data.draft, false); assert.equal("draft" in n.calls.find((c) => c.m === "POST" && /\/pulls$/.test(c.u)).body, false, "a normal one when no draft is asked for (2026-12-22)"); }
+  assert.equal(open.body.head, "coder/local-abc1"); assert.equal(open.body.base, "main");
   assert.equal(open.auth, "Bearer ghu_secret_token");
   assert.doesNotMatch(ok.text, /ghu_secret_token/, "no token leaves the Worker");
   const meta = JSON.parse(w.bucket.m.get("coder/" + uid + "/local-abc1/meta.json"));

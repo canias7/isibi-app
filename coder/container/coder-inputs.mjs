@@ -174,7 +174,7 @@ export const GH_TOOL_PARAMS = Object.freeze({
   reply_review: [{ comment_id: { type: "integer" }, body: STR }, ["comment_id", "body"]],
 });
 /** pull_request's inputs in a local chat (its definition there: coder-agent.mjs localTool). */
-export const GH_LOCAL_PR_PARAMS = Object.freeze({ title: STR, body: STR, base: STR });
+export const GH_LOCAL_PR_PARAMS = Object.freeze({ title: STR, body: STR, draft: { type: "boolean" }, base: STR });
 const branchLike = (v) => /^[A-Za-z0-9._\/-]{1,200}$/.test(v.trim());
 const ghCheck = (name) => (args, ctx = {}) => {
   const a = args && typeof args === "object" && !Array.isArray(args) ? { ...args } : {};
@@ -186,9 +186,6 @@ const ghCheck = (name) => (args, ctx = {}) => {
   if (typeof a.pr === "number") a.pr = String(a.pr);
   if (name === "pull_request" && ctx && ctx.local) {
     if (typeof a.repo === "string" && a.repo.trim()) return no("a local chat opens pull requests only in its own folder's repository");
-    // (Always a draft here; one asked for as a draft is what it makes.)
-    if (a.draft === true) delete a.draft;
-    else if (a.draft === false) return no("pull_request opens a draft here, always; leave `draft` out, and once it is open pr_update with op \"ready\" marks it ready. Nothing was pushed or opened");
     properties = GH_LOCAL_PR_PARAMS;
   }
   const issues = zodIssues(fromJsonSchema({ type: "object", properties, required, additionalProperties: false }), a);

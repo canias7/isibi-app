@@ -27,7 +27,7 @@ on:
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, places, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, gapapp-ai, gapapp-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, modes-dry, params-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry, browser-ai, browser-dry, connectors-dry]
+        options: [basic, limits, both, rules, places, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, gapapp-ai, gapapp-dry, updating-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, modes-dry, params-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry, browser-ai, browser-dry, connectors-dry]
       scenarios:
         description: "github-ai, github-dry, bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, modes-dry, params-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, tasks-ai, tasks-dry, plugins-ai, plugins-dry, connectors-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry, feedback-ai and feedback-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
@@ -39,7 +39,7 @@ permissions:
 jobs:
   computer:
     name: "Computer control on a real Mac screen (${{ matrix.os }}, ${{ matrix.tcc }})"
-    if: ${{ inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'connectors-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'params-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
+    if: ${{ inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'updating-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'connectors-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'params-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -601,6 +601,41 @@ jobs:
         with:
           name: gap-app-mac-${{ inputs.suite }}
           path: ${{ runner.temp }}/gap-app
+          if-no-files-found: warn
+
+  # MOVING FROM THE RELEASED DESKTOP APP TO THE NEW ONE ON A MAC (2026-12-22; docs/features/updating.md): the real app of the
+  # released version, from git, makes chats, settings and files; the new page, agent and app open them, in every order a deploy and
+  # a release can come. A scripted model and a stand-in site: no AI call, nothing is built, published or installed.
+  updating:
+    name: "Updating from the released app on a Mac"
+    if: ${{ inputs.suite == 'updating-dry' }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: coder/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: The old app, then the new (scripted model, no AI call)
+        env:
+          UPD_ONLY: ${{ inputs.scenarios }}
+          UPD_OUT: ${{ runner.temp }}/updating-out
+        run: node test/updating-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: updating-mac
+          path: ${{ runner.temp }}/updating-out
           if-no-files-found: warn
 
   # THE SCHEDULING TOOLS AT THEIR FULL PARAMETERS AND LIMITS ON MAC (2026-12-21; the tool-by-tool group "Scheduling":

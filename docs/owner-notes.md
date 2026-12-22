@@ -38,6 +38,18 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Manual, Bypass and rules you typed are as before. If nobody is there to answer, it doesn't open.
 - Pictures: `docs/screens/browser-1222-network-switch-light.png`, `-dark.png`, `browser-1222-network-card.png`. No paid call. Not run on a Mac yet.
 
+## 2026-12-22: auto-fix listens to teammates, and pull requests are normal ones
+
+- **Auto-fix now answers review comments by teammates too**, if GitHub says they can push to the project. Anyone else's comments, and bots', are
+  still ignored, and the AI never sees them. Teammates' comments use your Grok; the switch and the guide say so.
+- A teammate's comment is only a request about that pull request's code. It can't change settings, rules, secrets or other branches. Coder says whose comment it answered.
+- **A limit:** 6 fixes an hour on one pull request, 20 an hour in all, and still 3 in a row until you write in the chat. The rest waits.
+- **A pull request you ask for in a chat is now a normal one.** Say "draft" if you want a draft. When Coder works without you (a schedule, auto-fix, a
+  background job) it opens a draft. If your GitHub plan has no drafts, it opens a normal one and tells you.
+- "Reply to a review comment" is off GitHub's list of permissions: only the paused cloud chats have that tool.
+- The guide has a new part, Working with GitHub. Tested against a stand-in for GitHub; no paid call. Not run on a Mac.
+- Pictures: `docs/screens/github-decided-1222-before.png` and `-after.png`.
+
 ## 2026-12-22: Once in the New task form
 
 - Schedule's New task form has "Once", first in the list of how often, with a date and a time. It starts at the next full hour. Before, a one-time task could only be made by asking in a chat.

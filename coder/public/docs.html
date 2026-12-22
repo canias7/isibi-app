@@ -83,6 +83,9 @@
       <a class="dc-sub" href="#oc-list">Listing them with /list-agents</a>
       <a class="dc-sub" href="#oc-split">Two chats side by side</a>
       <a href="#while-working">Writing while Coder works</a>
+      <a href="#github">Working with GitHub</a>
+      <a class="dc-sub" href="#gh-pr">Pull requests</a>
+      <a class="dc-sub" href="#gh-autofix">Auto-fix</a>
       <a href="#own">Your own instructions and helpers</a>
       <a class="dc-sub" href="#own-files">Instruction files</a>
       <a class="dc-sub" href="#own-imports">Imports, links and long files</a>
@@ -631,6 +634,29 @@
           <li>To take one back, click its <b>✕</b>. To take them all back, press the Up key in the message box. The words go back in the box, so you can change them and send them again.</li>
           <li>To send now, press Ctrl+Enter (⌘+Enter on a Mac). A command that is running moves to the background; otherwise Coder stops what it is writing and reads your message.</li>
           <li>Esc, or the Stop button, stops Coder. What is still queued then goes next.</li>
+        </ul>
+      </section>
+
+      <section id="github">
+        <h2>Working with GitHub</h2>
+        <p class="dc-lead">In a chat started on a GitHub project, Coder can push its branch, open pull requests and look after them.</p>
+
+        <h3 id="gh-pr">Pull requests</h3>
+        <ul>
+          <li>Ask for one in the chat: "Open a pull request." Coder shows you its title and description, pushes the chat's branch when you say yes, and opens it. It never merges one; you do that on GitHub.</li>
+          <li>A pull request you ask for is a normal one, ready for review. For a draft, say so: "Open a draft pull request." The card tells you when it is a draft.</li>
+          <li>When Coder works without you, in a scheduled task, after a background command or in auto-fix, it opens a <b>draft</b>, so nobody is asked to review work you haven't seen. If you write in the chat while it works, it counts you as there.</li>
+          <li>Some GitHub plans have no drafts for private projects. Coder then opens a normal pull request instead, and tells you.</li>
+        </ul>
+
+        <h3 id="gh-autofix">Auto-fix</h3>
+        <ul>
+          <li>Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. Turn it on for a project in Plugins, Connectors, GitHub, or ask in the chat: "Watch this pull request and fix what fails."</li>
+          <li>It answers review comments by you, and by teammates who can push to the project. Coder asks GitHub about that when it first sees each comment. Comments by anyone else, and by bots, are ignored and Coder never reads them. So is a comment whose writer GitHub can't tell it about.</li>
+          <li><b>Teammates' comments use your Grok,</b> just like yours. There is a limit: at most 6 fixes an hour on one pull request and 20 an hour in all. After 3 in a row Coder waits until you write in the chat. What comes in meanwhile is picked up afterwards.</li>
+          <li>A teammate's comment counts only as a request about that pull request's code. It can't change your settings, rules, secrets or other branches, and the chat's mode still decides what Coder asks you about. Coder's answer says whose comment it was.</li>
+          <li>Only review comments count: those on a line, and a review's own text. An approval, or a comment in the pull request's conversation, starts nothing.</li>
+          <li>It works while the desktop app is open, and looks every 2 minutes. Comments that were there before you turned it on are left alone.</li>
         </ul>
       </section>
 
