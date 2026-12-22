@@ -117,6 +117,58 @@ test("SF6 the tabs' list: a tab on a site not allowed shows neither its title no
   assert.match(x.out, /http:\/\/blocked\.test\//);
 });
 
+test("SF6b frames of sites that may not be used: no click, typing, key or file goes into one, and nothing in it is named; an open one is", async () => {
+  const el = (o) => ({ tag: "button", type: "", role: "", name: "Delete account SECRET", href: "", form: "", ...o });
+  const steps = [["computer", { action: "left_click", coordinate: [5, 5] }], ["computer", { action: "right_click", coordinate: [5, 5] }], ["computer", { action: "hover", coordinate: [5, 5] }], ["computer", { action: "left_click_drag", start_coordinate: [1, 1], coordinate: [5, 5] }], ["computer", { action: "type", text: "x" }], ["computer", { action: "key", text: "Enter" }], ["form_input", { ref: "e1", value: "x" }]];
+  for (const [name, args] of steps) for (const [where, why] of [[{ site: "blocked.test" }, /blocks that site/], [{ site: "blocked.test:8080" }, /blocks that site/], [{ sites: ["a.test", "blocked.test"] }, /blocks that site/], [{ site: "xnxx.com" }, /adult content/]]) {
+    const hub = hubAt({ el: el(where), urls: ["http://a.test/"] }), x = await run(hub, name, args, { auto: true });
+    assert.match(x.out, why, JSON.stringify([args, where])); assert.doesNotMatch(x.out, /SECRET/); assert.equal(x.cards.length, 0);
+    assert.ok(!hub.seen.some((s) => /^(?:click|type|press|hover|mouse|move|drag|typeHere|formInput)$/.test(s.op || s.action)), "nothing done: " + JSON.stringify(hub.seen));
+  }
+  // (Manual: a site nobody was asked about yet is not used through a frame either; the way to ask is said.)
+  const m = await run(hubAt({ el: el({ site: "new.test" }), at: "http://localhost/", urls: ["http://localhost/"] }), "computer", { action: "left_click", coordinate: [5, 5] });
+  assert.match(m.out, /new\.test, and that site is not allowed yet \(request_access/);
+  const ok = hubAt({ el: el({ name: "Next", site: "b.test" }), urls: ["http://a.test/"] });
+  assert.doesNotMatch((await run(ok, "computer", { action: "left_click", coordinate: [5, 5] }, { auto: true })).out, /^error/);
+  assert.ok(ok.seen.some((s) => s.op === "mouse"));
+  // Tab may walk into a frame: looked at again before the next key.
+  const tab = hubAt({ urls: ["http://a.test/"] }); let n = 0; const cc = tab.cc;
+  tab.cc = async (op, a) => (op === "elInfo" ? (n++ ? el({ site: "blocked.test" }) : null) : cc(op, a));
+  assert.match((await run(tab, "computer", { action: "key", text: "Tab q" }, { auto: true })).out, /blocks that site/);
+  assert.deepEqual(tab.seen.filter((s) => s.action === "press").map((s) => s.key), ["Tab"]);
+});
+
+test("SF6c an upload into another site's frame names that site and asks, on a local page too; a denied page's file is neither named nor kept; pictures cover blocked frames, or are not given", async () => {
+  const hub = hubAt({ at: "http://localhost/", urls: ["http://localhost/"], el: { tag: "div", name: "", site: "b.test" } });
+  await run(hub, "request_access", { url: "http://b.test/" }, { answers: [{ choice: "always" }] });
+  const shot = await run(hub, "computer", { action: "screenshot" }, {}), id = /ss_\d+/.exec(shot.out)[0];
+  const up = await run(hub, "upload_image", { imageId: id, coordinate: [5, 5] }, {});
+  assert.equal(up.cards.length, 1); assert.equal(up.cards[0].site, "b.test"); assert.match(up.cards[0].what, /to b\.test$/);
+  assert.ok(!hub.seen.some((s) => s.op === "stage"));
+  const d = hubAt({ urls: ["http://a.test/", "http://blocked.test/"] }), act = d.act;
+  d.act = async (a) => ({ ...await act(a), downloads: [{ id: "d1", file: "SECRET.zip", url: "http://cdn.test/f", size: 5 }] });
+  const x = await run(d, "read_page", {}, { auto: true });
+  assert.doesNotMatch(x.out, /SECRET/); assert.match(x.out, /also offered a file\. It was not downloaded/); assert.equal(x.cards.length, 0);
+  assert.ok(d.seen.some((s) => s.op === "downloadNo" && s.id === "d1"));
+  for (const late of [false, true]) {
+    const h = hubAt({ urls: ["http://a.test/"] }), cc = h.cc, a0 = h.act; let given = 0;
+    h.cc = async (op, a) => (op === "frameSites" ? { sites: ["http://blocked.test/", "http://b.test/"] } : { ...await cc(op, a), ...(late ? { pics: ["http://blocked.test/"] } : {}) });
+    h.act = async (a) => ({ ...await a0(a), pics: late ? ["http://b.test/", "http://blocked.test/"] : ["http://b.test/"] });
+    for (const args of [{ action: "screenshot" }, { action: "zoom", region: [0, 0, 9, 9] }]) {
+      const r = await run(h, "computer", args, { auto: true });
+      given += r.events.filter((e) => e.type === "pic").length;
+      if (late) assert.match(r.out, /^error: a frame of a blocked site came into the page/);
+    }
+    assert.equal(given, late ? 0 : 2);
+    assert.deepEqual(h.seen.filter((s) => s.action === "screenshot" || s.op === "zoom").map((s) => s.cover), [["http://blocked.test/"], ["http://blocked.test/"]]);
+  }
+  // A recording's frames the same way.
+  const asked = [], g = makePaneHub(async (_k, a) => { asked.push(a); return a.op === "frameSites" ? { sites: ["http://blocked.test/"] } : { png: "AAAA", urls: [], pics: [] }; }, { gifTick: 0 });
+  g.holdFrames(() => false, (s) => (s || []).filter((u) => /blocked/.test(u)));
+  await g.cc("gifStart", {}, 0).catch(() => {});
+  assert.deepEqual(asked.find((a) => a.op === "gifShot").cover, ["http://blocked.test/"]);
+});
+
 test("SF7 a recording takes no frame of a page that may not be used", async () => {
   const ask = async () => ({ png: "AAAA", urls: ["http://blocked.test/"] });
   const hub = makePaneHub(ask, { gifTick: 0 });

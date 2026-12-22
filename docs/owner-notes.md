@@ -24,6 +24,39 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Tests:** several failed only now and then on a busy machine; the cause was fixed in each. The test runner itself could lose its
   last lines, and one test repaired the file it was checking, which hid a real failure. Both are fixed.
 
+## 2026-12-22: stopping programs, long files and code lookups fixed, mostly on Windows
+
+- **Stop really stops (Windows and Mac):** when Coder stopped a background program on Windows it said "stopped" while the program kept
+  running. Now everything the program started is ended too, and Coder says "stopped" only when it is really gone. Nothing outside it is
+  touched. On a Mac, programs that had split off on their own are ended as well.
+- **Long files on Windows:** files of about 24,000 to 75,000 characters could not be written or edited. They can now.
+- **Code lookups on Windows:** the TypeScript and Python helpers you install are found, one is kept for the whole chat instead of a new one
+  each time, and Coder is told about the mistakes its edits make, with the row in the chat.
+- **Code lookups everywhere:** a helper that hangs while starting no longer holds the chat; several lookups at once all get an answer; a file
+  outside the folder asks you first instead of being refused; line numbers and ignored files are right in the odd cases.
+- **Rules by Coder's own tool names** ("lsp", "read", "edit") now hold when you write them under deny or ask.
+- **"Found 1 new diagnostic issue"** has no box any more: it floats like the other rows, in light and dark.
+- **Tested** with a scripted model, free, on this machine, a real Mac and a real Windows machine. Not tried yet with real Grok or in the
+  installed app. Pictures: `docs/screens/code-1222-problems-float-light.png`, `code-1222-problems-float-dark.png`. Details:
+  `docs/tool-by-tool.md`, section 17.
+
+## 2026-12-22: undo and memory fixed
+
+- **Memory off means off.** Turning memory off on the computer, or in your own settings file, did nothing in chats although the Memory page
+  said it was off. Chats now obey it, and so does the voice view.
+- **Undo on Windows** now covers files in sub folders. It used to skip them without a word.
+- **Undo also covers files outside the project folder** that you allowed Coder to change.
+- **Undo is careful:** if any file can't be put back, nothing is deleted, and the chat names each one and says why.
+- **Memory on Windows** no longer asks each time, and nothing is written while memory is off.
+- **One memory for each project:** a chat opened in a sub folder of a Git project now shares the project's memory. Memories already saved in
+  the sub folder's old place are brought over; when two have the same name, both are kept.
+- **Two chats no longer write over each other's memories:** Coder must read a memory before it replaces it.
+- **The Memory page** lists every memory (it stopped at 100), and says when one is too long to show.
+- **The message when Coder refuses to save a password or key** now says memory is on this computer; it used to say it was synced to your account.
+- **Tested** with a scripted model, free, on this machine, a real Mac and a real Windows machine. Not tried yet with real Grok or in the
+  installed app. The Memory page's part needs the next desktop build; the rest reaches installed apps with the next deploy.
+  Details: `docs/tool-by-tool.md`, section 17.
+
 ## 2026-12-22: the built-in browser does what it says (typing, failed pages, pop-ups, downloads, frames)
 
 - **Keys work like a real keyboard's:** Enter sends forms, makes new lines and presses buttons; Space and capitals type; on a Mac,
@@ -158,7 +191,6 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   picked in Plan, and the words about feedback on the guide and Privacy pages.
 - Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-shared-mine.png`, `onboarding-1222-roles.png`,
   `feedback-1222-report-sent.png`. Details: `docs/tool-by-tool.md`, section 19, "Fixed on 2026-12-22". Not live yet.
-
 
 ## 2026-12-22: the GitHub tools and worktrees tested at their full limits (nothing changed yet)
 

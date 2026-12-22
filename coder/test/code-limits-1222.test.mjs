@@ -26,7 +26,7 @@ const run = (ids) => {
 const HALF = process.env.CODEAI_HALF || "a";
 const GROUPS = {
   lsp: ["lsp-ops,lsp-more,lsp-input,lsp-servers,lsp-stuck,lsp-kept,lsp-news,lsp-perms,lsp-hooks", 125],
-  undo: ["undo-tool,undo-basic,undo-person,undo-edges,undo-fail,undo-off", 43],
+  undo: ["undo-tool,undo-basic,undo-person,undo-edges,undo-fail,undo-off,links", 61],
   stop: ["stop-cmd,stop-trees,stop-kinds,stop-reach,stop-perms", 70],
   memory: ["mem-basic,mem-limits,mem-paths,mem-bash,mem-off,mem-where,mem-page,file-sizes", 92],
 };

@@ -62,8 +62,8 @@ module.exports = function makeSecrets({ cardFields }) {
     return true; })()`;
   const unwatchJs = (key) => `typeof window[${JSON.stringify(key)}] === 'function' ? window[${JSON.stringify(key)}]() : { gone: true }`;
   // THE BOX THE KEYS GO TO: the focused element, through shadow roots and same-site frames.
-  const focusJs = (own) => `(() => { ${own ? STATE : isSecret + DEEP} let el = document.activeElement; for (let i = 0; el && i < 20; i++) { if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; } if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') { let d = null; try { d = el.contentDocument; } catch { d = null; } if (d && d.activeElement) { el = d.activeElement; continue; } } break; }
-    if (!el) return { password: false }; const pw = (() => { try { return el.matches(${JSON.stringify(PASSWORD_BOX)}); } catch { return false; } })(); return { away: el.tagName === 'IFRAME' || el.tagName === 'FRAME', password: pw || (${own ? "S.seen.has(el) && !(() => { try { return el.matches(" + JSON.stringify(cardFields) + "); } catch { return false; } })()" : "false"}) }; })()`;
+  const focusJs = `(() => { ${STATE} let el = document.activeElement; for (let i = 0; el && i < 20; i++) { if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; } if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') { let d = null; try { d = el.contentDocument; } catch { d = null; } if (d && d.activeElement) { el = d.activeElement; continue; } } break; }
+    if (!el) return { password: false }; const pw = (() => { try { return el.matches(${JSON.stringify(PASSWORD_BOX)}); } catch { return false; } })(); return { away: el.tagName === 'IFRAME' || el.tagName === 'FRAME', password: pw || (S.seen.has(el) && !(() => { try { return el.matches(${JSON.stringify(cardFields)}); } catch { return false; } })()) }; })()`;
 
   // (Asked of the page's frame itself: webContents.executeJavaScript, and the app's own world with it, waits for as long as a page is
   // loading. A page that never finishes is looked at in its own world, where its scripts could see the look; its boxes are still seen.)
@@ -89,15 +89,15 @@ module.exports = function makeSecrets({ cardFields }) {
     if (!url || t.dialog) return;
     remember(t, await soon(own(t.wc, LOOK_JS), 1000));
     const far = farFrames(t.wc);
-    if (far.length) for (const r of await Promise.all(far.map((f) => soon(f.executeJavaScript(`(() => { ${isSecret}${DEEP} return { secretValues: told(deepInputs().filter(matches)) }; })()`), 700)))) remember(t, r);
+    if (far.length) for (const r of await Promise.all(far.map((f) => soon(f.executeJavaScript(LOOK_JS), 700)))) remember(t, r);
   }
 
   /** Whether the keys would go into a password box now. */
   async function passwordFocused(t) {
-    const r = await own(t.wc, focusJs(true)).catch(() => null);
+    const r = await own(t.wc, focusJs).catch(() => null);
     // (The focus is in a frame of another site: which one can't be told from here, so each is asked, and one that doesn't answer
     // counts as a password box.)
-    if (r && r.away) return (await Promise.all(farFrames(t.wc).map((f) => soon(f.executeJavaScript(focusJs(false)), 1000, { password: true })))).some((x) => !!(x && x.password === true));
+    if (r && r.away) return (await Promise.all(farFrames(t.wc).map((f) => soon(f.executeJavaScript(focusJs), 1000, { password: true })))).some((x) => !!(x && x.password === true));
     return !!(r && r.password === true);
   }
 
@@ -167,6 +167,10 @@ module.exports = function makeSecrets({ cardFields }) {
       if (T.length) for (const root of deepRoots()) { const d = root.nodeType === 9 ? root : root.ownerDocument, tw = d.createTreeWalker(root, 4); for (let n = tw.nextNode(); n; n = tw.nextNode()) { const s = n.textContent || ''; if (s.length < 4 || !n.parentElement) continue; for (const x of T) for (let i = s.indexOf(x); i >= 0; i = s.indexOf(x, i + x.length)) { const g = d.createRange(); g.setStart(n, i); g.setEnd(n, i + x.length); for (const r of g.getClientRects()) add(r, off(n.parentElement)); } } for (const el of root.querySelectorAll('input, textarea')) if (T.some((x) => String(el.value || '').includes(x))) add(el.getBoundingClientRect(), off(el)); }
       return { extra: out }; })()`), 1500).then((r) => (r && Array.isArray(r.extra) ? r.extra : []));
   };
-  return { learn, passwordFocused, guarded, redact, clean, extraBoxes, farFrames, soon, remember };
+  /** What to cover in a frame of another site: `code`'s own answer (FRAME_MASK_JS), and each box there that was a password's once
+   *  (a "show password" button made its type text). Its own frames of other sites are asked themselves. */
+  const farMask = (f, code) => f.executeJavaScript(`(() => { const r = ${code}; ${STATE} const off = (el) => { let x = 0, y = 0, w = el.ownerDocument.defaultView; while (w && w !== window) { const e = w.frameElement; if (!e) break; const b = e.getBoundingClientRect(); x += b.left + e.clientLeft; y += b.top + e.clientTop; w = w.parent; } return [x, y]; };
+    for (const el of mine) { const b = el.getBoundingClientRect(), o = off(el); if (b.width > 0 && b.height > 0 && r.mask.boxes.length < 500) r.mask.boxes.push({ x: b.left + o[0], y: b.top + o[1], w: b.width, h: b.height }); } return r; })()`);
+  return { learn, farMask, passwordFocused, guarded, redact, clean, extraBoxes, farFrames, soon, remember };
 };
 module.exports.PASSWORD_BOX = PASSWORD_BOX;
