@@ -1542,6 +1542,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-nl-ppub { background: #2b2a27; border-top: 1px solid #4d4b46 }
 #gfApp .cd-nl-ppub label { color: #777d88 }
 #gfApp .cd-nl-ppub-row input { border: 1px solid #585550; background: #252525 }
+#gfApp .cd-nl-pcard .cd-nl-note.cd-nl-short { color: #918a80 }
 #gfApp .cd-nl-pfoot { border-top: 1px solid #4d4b46; color: #777d88 }
 #gfApp .cd-nl-pfoot a { color: #ebedef }
 #gfApp .cd-nl-ghcard { background: #252525; border: 1px solid #4c4a45 }

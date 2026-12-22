@@ -279,7 +279,7 @@ test("PC7 the page: the switch is a switch, off by default, with its one-line no
   assert.match(PAGE, /<label class="cd-nl-private"><input type="checkbox" class="cd-switch" role="switch" id="cdNlPrivate"' \+ \(S\.nlPrivate \? ' checked' : ''\) \+ '><span><b>Private: don’t save this chat<\/b>/);
   assert.match(PAGE, /const PRIVATE_NOTE = 'Not saved on this computer or on Go Farther’s servers\. Messages still go to the AI to get answers\.';/);
   assert.equal(/nlPrivate: true/.test(PAGE), false, "never on by default");
-  assert.match(PAGE, /if \(S\.project && S\.project\.where === 'local'\) S\.nlPrivate = false;/, "off again after a chat is started");
+  assert.match(PAGE, /if \(opened\(\)\) S\.nlPrivate = false;/, "off again once the chat is started; one that couldn't be made keeps it on (start-github-1222, SG7)");
   assert.match(PAGE, /'<span class="cd-priv-chip" id="cdPrivChip"/);
   assert.match(PAGE, /localHere\(p\) && !isPrivate\(p\) \? '<label class="cd-rc-sw-wrap"/, "no Remote Control switch on it");
   assert.match(PAGE, /if \(want && isPrivateId\(id\)\) \{ note\('Remote Control is not available in a private chat/);
