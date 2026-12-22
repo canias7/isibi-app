@@ -187,7 +187,8 @@ function connector(c, name, tools) {
 }
 
 // ── One scenario: its turns, one after the other in the same chat ──
-const promptFor = (calls, ask) => "Tool test. Make exactly these tool calls, one at a time, in this order, with exactly these arguments (no others, nothing added or fixed; don't retry one that fails or is refused, go on with the next; if a call loads a skill, don't do what the skill says, go on):\n" + calls.map(([t, a], k) => "(" + (k + 1) + ") " + t + " " + JSON.stringify(a)).join("\n") + "\nThen " + (ask || "say done.");
+// (`together`: the live prompt asks for all of a turn's calls in one reply, which costs one round instead of one each.)
+const promptFor = (calls, together) => "Tool test. Make exactly these tool calls, " + (together ? "all of them together in one reply" : "one at a time") + ", in this order, with exactly these arguments (no others, nothing added or fixed; don't retry one that fails or is refused, go on with the next; if a call loads a skill, don't do what the skill says, go on):\n" + calls.map(([t, a], k) => "(" + (k + 1) + ") " + t + " " + JSON.stringify(a)).join("\n") + "\nThen say done.";
 async function run(s, c, w) {
   const model = { url: "https://gofarther.dev/api/coder/model", token: "signed-in-token", proof: "p", desktop: w.credential, chat: w.chat };
   const r = await RUN.makeLocalRunner({ folder: s.folder ? s.folder(c) : c.proj, extra: s.extra ? s.extra(c) : [], home: c.home, chat: w.chat, model, send, fetchFn: w.fetchFn, env: envFor(c, s.env || {}), platform: process.platform, ...(WIN ? { login: {} } : {}) });
@@ -201,7 +202,7 @@ async function run(s, c, w) {
     const calls = t.calls || [];
     mainQ = calls.slice(); subQ = (t.sub || []).slice();
     const rules = { allow: t.allow || [], deny: t.deny || [], ask: t.ask || [], toolsPage: { ...startingChoices(), ...(t.page || {}) }, ...(t.trust ? { trust: true } : {}) };
-    const text = t.text || promptFor(calls);
+    const text = t.text || promptFor(calls, s.together);
     const res = await r.call("POST", "/turn", { project: w.chat, text, messages, mode: t.mode || "auto", allowBypass: true, model: CODER_DEFAULT_MODEL, effort: "low", rules });
     if (res.status !== 200) throw new Error("turn refused: " + JSON.stringify(res.body).slice(0, 300));
     let st = null; const seen = new Set(), at = Date.now();
@@ -215,7 +216,7 @@ async function run(s, c, w) {
     }
     if (!(st && st.result)) { await r.call("POST", "/stop", { project: w.chat }).catch(() => null); throw new Error("turn " + (k + 1) + " did not end"); }
     messages = Array.isArray(st.result.messages) ? st.result.messages : messages;
-    o.turns.push({ ev: st.events || [], status: st.result.status, text: st.result.text || "", messages, sys: textOf((((REC.main.convo || [])[0]) || {}).content) });
+    o.turns.push({ ev: st.events || [], status: st.result.status, text: String(st.result.text || ((st.events || []).filter((e) => e && e.type === "done").pop() || {}).text || ""), messages, sys: textOf((((REC.main.convo || [])[0]) || {}).content) });
   }
   o.ms = Date.now() - t0;
   // (Which recorded call made each expected one: the same tool and arguments, in order; live, else the next of that tool.)
@@ -238,7 +239,8 @@ const { SCENARIOS } = await import("./plugins-ai-scenarios.mjs");
 const SCEN = SCENARIOS({ DRY, WIN, put, installLocal, connector, REC: () => REC, P, UID, symlinkSync, join, sleep });
 
 // ── Run ──
-const LIST = SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && (DRY || s.live));
+// (Asked for by name: in the order asked, so the most important ones come first under the budget.)
+const LIST = SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && (DRY || s.live)).sort((a, b) => ONLY.indexOf(a.id) - ONLY.indexOf(b.id));
 log("plugins-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + (DRY ? "scripted" : CODER_DEFAULT_MODEL) + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {

@@ -23,6 +23,7 @@ const { makeDeskFiles } = require("./desk-files.js");
 const { makeSentFiles } = require("./sent-files");
 const { makePane } = require("./browser-pane");
 const { makeScheduled } = require("./scheduled");
+const { makeSessionCrons } = require("./session-crons");
 const { makeAwake } = require("./awake");
 const { makeMemory } = require("./memory");
 const { bundledRipgrep } = require("./ripgrep");
@@ -496,6 +497,12 @@ ipcMain.handle("local:pluginValidate", plugCall(async (p, o) => (await import(re
 const actMod = () => import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "coder-activity.mjs")).href);
 const actDays = (o, m) => { const n = Number(o && o.days); return Number.isInteger(n) && n >= 1 && n <= 3650 ? n : m.activityDays(os.homedir()); };
 ipcMain.handle("local:activity", allowed(async (o) => { try { const m = await actMod(); return m.readActivity(m.activityPath(os.homedir()), { days: actDays(o, m), limit: 2000 }); } catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 200) }; } }));
+// (A local chat's cron_create jobs, kept across a restart of the app as Claude Code restores them on --resume: the owner's
+// call O1, 2026-12-21; session-crons.js.)
+let sessionCronStore = null;
+const sessionCrons = () => sessionCronStore || (sessionCronStore = makeSessionCrons({ file: path.join(app.getPath("userData"), "session-crons.json") }));
+ipcMain.handle("local:cronsLoad", allowed(() => sessionCrons().load()));
+ipcMain.handle("local:cronsSave", allowed((o) => sessionCrons().save(String((o && o.chat) || ""), o && Array.isArray(o.jobs) ? o.jobs : [])));
 // (And the other chats' tools stop reaching it, or reach it again: local.js archived, OC2 of 2026-12-21.)
 ipcMain.handle("local:archived", allowed((o) => { const chat = String((o && o.chat) || ""), yes = !!(o && o.archived); try { loc().archived(chat, yes); } catch { /* the worktree's part still runs */ } return envList().archived(chat, yes); }));
 // (The worktree a chat is in, if any: the page's remove window says it stays on disk. Read only. 2026-12-05.)

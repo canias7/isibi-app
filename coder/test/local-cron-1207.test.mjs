@@ -31,11 +31,11 @@ test("LC1 a local chat has cron_create, cron_delete, cron_list and schedule_wake
   }
   const cc = localTool(CODER_TOOLS.find((x) => x.function.name === "cron_create")).function;
   assert.match(cc.description, /## Session-scoped/);
-  assert.match(cc.description, /closing the app ends them all, and nothing is caught up/);
+  assert.match(cc.description, /When the app opens again, the jobs come back, except one-shot jobs whose time has passed and recurring jobs past their 30 days/); // (since 2026-12-21, the owner's call O1)
   assert.match(cc.description, /up to 50 scheduled tasks at once/);
   assert.match(cc.description, /Recurring tasks auto-expire after 30 days — they fire one final time, then are deleted/);
   assert.match(cc.description, /Avoid the :00 and :30 minute marks/);
-  assert.match(cc.parameters.properties.durable.description, /only while the desktop app is open/);
+  assert.match(cc.parameters.properties.durable.description, /comes back when the desktop app opens again/);
   assert.match(localTool(CODER_TOOLS.find((x) => x.function.name === "schedule_wakeup")).function.description, /Pending wakeup cancelled/);
   const sys = localSystem("You are Coder.", { platform: "darwin", folder: "/Users/ana/shop", git: true, shell: "/bin/zsh" });
   assert.match(sys, /SCHEDULING: cron_create, cron_list and cron_delete schedule prompts in THIS chat/);
@@ -113,7 +113,7 @@ test("LC4 the page's cron times match the runner's (local time), and its jitter 
   for (const e of exprs) for (const s of starts) assert.equal(P.lcNext(e, s), nextCron(e, s, ZONE), e + " after " + new Date(s).toISOString());
   assert.equal(P.lcNext("61 * * * *", starts[0]), null, "not a cron");
   assert.equal(P.lcNext("L * * * *", starts[0]), null, "extended syntax is not supported");
-  // Jitter: recurring late by up to half the gap (at most 30 minutes); */5 15 s early; one-shot :00/:30 up to 90 s early.
+  // Jitter: recurring late by up to half the gap (at most 30 minutes); */5 15 s early; one-shot :00, :15, :30, :45 up to 5 minutes early.
   for (const [cron, recurring] of [["*/10 * * * *", true], ["0 * * * *", true], ["0 9 * * *", true], ["*/5 * * * *", true], ["0 9 8 12 *", false], ["3 9 8 12 *", false], ["30 9 8 12 *", false]]) {
     const id = "9f3a2b1c", next = nextCron(cron, starts[0], ZONE);
     assert.equal(P.lcJitter({ id, cron, recurring }, next), jitterMs(id, cron, next, recurring, ZONE), cron);
@@ -123,7 +123,7 @@ test("LC4 the page's cron times match the runner's (local time), and its jitter 
   assert.ok(j >= 0 && j <= 30 * 60000);
   assert.equal(P.lcJitter({ id: "ffffffff", cron: "*/5 * * * *", recurring: true }, next), -15000);
   const once = P.lcJitter({ id: "ffffffff", cron: "0 9 8 12 *", recurring: false }, nextCron("0 9 8 12 *", starts[0], ZONE));
-  assert.ok(once <= 0 && once >= -90000);
+  assert.ok(once <= 0 && once >= -5 * 60000); // (up to 5 minutes early since 2026-12-21, SC7)
 });
 
 test("LC5 the page keeps and fires them: between turns, no catch-up, one-shot gone after it runs, 30-day final run, 50 at most, off, /loop off, Esc, /tasks", async () => {

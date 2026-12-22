@@ -104,9 +104,27 @@ export function nextCron(expr, after, tz = "UTC") {
     // Standard cron: with both day fields restricted, either one matching is enough.
     const dayOk = c.domAll && c.dowAll ? true : c.domAll ? c.dow.has(wd) : c.dowAll ? c.dom.has(d) : c.dom.has(d) || c.dow.has(wd);
     if (!dayOk) continue;
-    for (const h of hours) for (const mi of mins) { const t = zoned(y, m, d, h, mi, tz); if (t > after) return t; }
+    for (const h of hours) for (const mi of mins) { const t = cronInstant(y, m, d, h, mi, tz); if (t > after) return t; }
   }
   return null;
+}
+
+/**
+ * A cron time's instant in `tz`. A wall-clock time the clock skips when daylight saving starts (2:30 on 2026-03-08 in New
+ * York) runs once at the first minute after the jump (03:00), as standard cron runs a job whose time was skipped "immediately
+ * after the change"; Claude Code's docs don't say (finding SC8, 2026-12-21). Every time in the gap gives that one minute, so
+ * it runs once. The page (public/coder.js lcNext) and the Schedule page (desktop/scheduled.js nextCron) do the same.
+ */
+export function cronInstant(y, m, d, h, mi, tz) {
+  const t = zoned(y, m, d, h, mi, tz);
+  const p = localParts(t, tz);
+  if (p.h === h && p.mi === mi && p.d === d) return t;
+  const want = Date.UTC(y, m - 1, d, h, mi);
+  const wall = (ms) => { const q = localParts(ms, tz); return Date.UTC(q.y, q.m - 1, q.d, q.h, q.mi); };
+  let lo = Math.floor(t / MIN) * MIN - 4 * HOUR, hi = lo + 8 * HOUR;
+  if (wall(lo) > want || wall(hi) <= want) return t;
+  while (hi - lo > MIN) { const mid = lo + Math.floor((hi - lo) / 2 / MIN) * MIN; if (wall(mid) > want) hi = mid; else lo = mid; }
+  return hi;
 }
 
 /** The shortest gap, in minutes, between its next `n` runs after `from` (Infinity when it runs once or never). */
@@ -121,14 +139,21 @@ export function cronWords(expr, tz = "UTC") {
   const z = !tz || tz === "UTC" ? "UTC" : tz;
   const p = String(expr || "").trim().split(/\s+/);
   if (p.length !== 5) return String(expr || "");
-  const [mi, h, dom, mo, dow] = p;
+  // (NAMED BY WHEN IT RUNS, finding SC2 2026-12-21; Claude Code's fix: "scheduled tasks with a cron step over 59 minutes or 23
+  // hours being listed with an interval they do not run at". A step past the field's end matches only its first value, */90
+  // minutes is :00 of every hour and */30 hours is midnight; a step that doesn't divide the hour or the day evenly, */45 or
+  // */7, is not "every 45 minutes", so it is given as the expression.)
+  const stepOf = (f) => { const s = /^\*\/(\d+)$/.exec(f); return s ? Number(s[1]) : 0; };
+  let [mi, h, dom, mo, dow] = p;
+  if (stepOf(mi) >= 60) mi = "0";
+  if (stepOf(h) >= 24) h = "0";
   const rest = dom === "*" && mo === "*" && dow === "*";
-  if (mi === "*" && h === "*" && rest) return "every minute";
+  if ((mi === "*" || mi === "*/1") && h === "*" && rest) return "every minute";
   let m = /^\*\/(\d+)$/.exec(mi);
-  if (m && h === "*" && rest) return "every " + m[1] + " minutes";
+  if (m && h === "*" && rest && 60 % Number(m[1]) === 0) return "every " + m[1] + " minutes";
   if (/^\d+$/.test(mi) && h === "*" && rest) return "every hour at :" + mi.padStart(2, "0");
   m = /^\*\/(\d+)$/.exec(h);
-  if (/^\d+$/.test(mi) && m && rest) return "every " + m[1] + " hours at :" + mi.padStart(2, "0");
+  if (/^\d+$/.test(mi) && m && rest && 24 % Number(m[1]) === 0) return m[1] === "1" ? "every hour at :" + mi.padStart(2, "0") : "every " + m[1] + " hours at :" + mi.padStart(2, "0");
   if (/^\d+$/.test(mi) && /^\d+$/.test(h) && rest) return "every day at " + h.padStart(2, "0") + ":" + mi.padStart(2, "0") + " " + z;
   if (/^\d+$/.test(mi) && /^\d+$/.test(h) && dom === "*" && mo === "*" && dow === "1-5") return "every weekday at " + h.padStart(2, "0") + ":" + mi.padStart(2, "0") + " " + z;
   if (/^\d+$/.test(mi) && /^\d+$/.test(h) && /^\d+$/.test(dom) && /^\d+$/.test(mo) && dow === "*") return MONTHS[Number(mo) - 1].replace(/^./, (c) => c.toUpperCase()) + " " + Number(dom) + " at " + h.padStart(2, "0") + ":" + mi.padStart(2, "0") + " " + z;
@@ -149,13 +174,14 @@ const base36 = (n) => { const a = new Uint8Array(n); crypto.getRandomValues(a); 
 /**
  * How far a job's run is shifted from its cron time, in ms, fixed per job (from its id) so an evenly spaced job is late by
  * the same amount each time. Recurring: late by up to half the gap to the following run and at most 30 minutes, except
- * "*\/5 * * * *", which starts 15 seconds early (4 min 45 s after the last run). One-shot: on :00 or :30, up to 90 s early;
- * any other minute, not shifted.
+ * "*\/5 * * * *", which starts 15 seconds early (4 min 45 s after the last run). One-shot: on :00, :15, :30 or :45, up to 5
+ * minutes early (Claude Code's docs: "can run up to 5 minutes early"; finding SC7, 2026-12-21); any other minute, not shifted.
  */
+export const ONE_SHOT_EARLY_MS = 5 * MIN;
 export function jitterMs(id, cron, next, recurring, tz = "UTC") {
   const f = (parseInt(String(id || "0").replace(/[^0-9a-f]/gi, "").slice(0, 8) || "0", 16) % 100000) / 100000;
   const text = String(cron || "").trim().split(/\s+/).join(" ");
-  if (!recurring) { const mi = localParts(next, tz).mi; return mi === 0 || mi === 30 ? -Math.floor(f * 90_000) : 0; }
+  if (!recurring) { const mi = localParts(next, tz).mi; return mi % 15 === 0 ? -Math.floor(f * ONE_SHOT_EARLY_MS) : 0; }
   if (text === "*/5 * * * *") return -15_000;
   const after = nextCron(text, next, tz);
   if (after === null) return 0;
@@ -168,8 +194,7 @@ export const fireAt = (c) => c.next + jitterMs(c.id, c.cron, c.next, c.recurring
 /** What cron_create was asked, checked: a kept cron { id, cron, prompt, recurring, durable, tz, at, next, fire, expires? }, or throws. */
 export function checkCron(raw, now = Date.now(), limits = cronLimits(), tz = "UTC") {
   const x = raw && typeof raw === "object" ? raw : {};
-  const prompt = plain(x.prompt, 4000);
-  if (!prompt) throw new Error("prompt: give the prompt to run each time");
+  const prompt = promptOf(x.prompt, "prompt: give the prompt to run each time");
   const c = parseCron(x.cron);
   const recurring = x.recurring !== false;
   const zone = zoneOf(tz);
@@ -177,7 +202,20 @@ export function checkCron(raw, now = Date.now(), limits = cronLimits(), tz = "UT
   if (next === null) throw new Error("cron: “" + c.text + "” never matches in the next year");
   if (recurring && limits.minMinutes > 1 && shortestGap(c, now, 60, zone) < limits.minMinutes) throw new Error("cron: at most once every " + limits.minMinutes + " minutes");
   const job = { id: hex(8), cron: c.text, prompt, recurring, durable: x.durable === true, tz: zone, at: now, next, ...(recurring ? { expires: now + RECURRING_DAYS * DAY } : {}) };
-  return { ...job, fire: fireAt(job) };
+  return { ...job, fire: Math.max(now, fireAt(job)) };
+}
+
+/**
+ * A SCHEDULED PROMPT'S LENGTH (finding SC6, 2026-12-21): at most PROMPT_MAX characters, as before, but one that is longer is
+ * refused in words instead of being cut short without a word (Claude Code names no limit and cuts nothing). Every turn carries
+ * the chat's scheduled prompts, so they stay short.
+ */
+export const PROMPT_MAX = 4000;
+function promptOf(v, missing) {
+  const p = plain(v, Infinity);
+  if (!p) throw new Error(missing);
+  if (p.length > PROMPT_MAX) throw new Error("prompt: " + p.length.toLocaleString("en-US") + " characters, over the " + PROMPT_MAX.toLocaleString("en-US") + " a scheduled prompt can have; nothing was scheduled. Shorten it, or put the details in a file and have the prompt point to it.");
+  return p;
 }
 
 /** A kept cron, checked again (the Worker never takes one on trust): the same shape, or null. */
@@ -194,14 +232,13 @@ export function cleanCron(x) {
 export function checkWakeup(raw, now = Date.now()) {
   const x = raw && typeof raw === "object" ? raw : {};
   if (x.stop === true) return { stop: true };
-  const prompt = plain(x.prompt, 4000), reason = plain(x.reason, 300).replace(/\s+/g, " ");
-  if (!prompt) throw new Error("prompt: give the prompt to run when it wakes (the /loop input, the same each time)");
-  if (!reason) throw new Error("reason: say in one short sentence why this delay");
+  const prompt = promptOf(x.prompt, "prompt: give the prompt to run when it wakes (the /loop input, the same each time)"), reason = plain(x.reason, 300).replace(/\s+/g, " ");
+  // (A LEFT-OUT reason OR noop no longer stops the loop, finding SC5 2026-12-21; Claude Code's fix: "self-paced /loop wakeups
+  // sometimes not being scheduled when Claude left a field out of its request". No reason is shown as none; no noop is false.)
   const d = Number(x.delaySeconds);
   if (x.delaySeconds === undefined || x.delaySeconds === null || !Number.isFinite(d)) throw new Error("delaySeconds: give a number of seconds (60 to 3600)");
-  if (typeof x.noop !== "boolean") throw new Error("noop: required unless stop is true (true when this iteration found nothing new, else false)");
   const s = Math.min(WAKE_MAX_S, Math.max(WAKE_MIN_S, Math.round(d)));
-  return { at: now + s * 1000, seconds: s, prompt, reason, noop: x.noop, wasClamped: s !== d };
+  return { at: now + s * 1000, seconds: s, prompt, reason, noop: x.noop === true, wasClamped: s !== d };
 }
 export const cleanWake = (w) => (w && typeof w === "object" && Number.isFinite(w.at) && plain(w.prompt, 4000) ? { at: Number(w.at), prompt: plain(w.prompt, 4000), reason: plain(w.reason, 300), ...(Number.isFinite(w.started) ? { started: Number(w.started) } : {}), ...(w.keepalive === true ? { keepalive: true } : {}) } : null);
 
@@ -496,7 +533,7 @@ By default (durable: false) the job lives only in this chat's current session: i
 
 ## Runtime behavior
 
-Jobs only fire while the chat is idle (not mid-response): one that comes due while a message is running fires once the chat is free, once, never once per missed time. Each run is a new message in this chat with the prompt. The scheduler adds a small deterministic jitter on top of whatever you pick: recurring tasks fire late by up to half the gap to their next run (at most 30 minutes; "*/5 * * * *" instead starts 15 seconds early); one-shot tasks landing on :00 or :30 fire up to 90 s early. Picking an off-minute is still the bigger lever. The answer's nextFireAt is when it is set to run, jitter included.
+Jobs only fire while the chat is idle (not mid-response): one that comes due while a message is running fires once the chat is free, once, never once per missed time. Each run is a new message in this chat with the prompt. The scheduler adds a small deterministic jitter on top of whatever you pick: recurring tasks fire late by up to half the gap to their next run (at most 30 minutes; "*/5 * * * *" instead starts 15 seconds early); one-shot tasks scheduled on the hour or at 15, 30 or 45 minutes past can run up to 5 minutes early (pick another minute, such as "3 9 * * *", when the timing matters). Picking an off-minute is still the bigger lever. The answer's nextFireAt is when it is set to run, jitter included.
 
 Recurring tasks auto-expire after 30 days — they fire one final time, then are deleted. This bounds how long a forgotten loop can run. Tell the user about the 30-day limit when scheduling recurring jobs.
 
@@ -584,12 +621,14 @@ export const CRON_TOOL_CC = Object.freeze({ cron_create: "CronCreate", cron_dele
 // is the session: it keeps the chat's tasks and sends each run between turns (public/coder.js, LOCAL CRONS); closing the app
 // ends them. The same tools, in those words: no "kept on gofarther.dev", no paid-run caps beyond Claude Code's own 50.
 const LOCAL_CAPS = "A chat can hold up to " + CRON_DEFAULTS.max + " scheduled tasks at once.";
-const LOCAL_DURABILITY = "## Session-scoped\n\nJobs live only while the desktop app is open: closing the app ends them all, and nothing is caught up when it opens again. By default (durable: false) a job also ends when the owner clears the chat (/clear); durable: true keeps it past a /clear (still only while the app is open). Only use durable: true when the user explicitly asks for the task to persist. For work that must run with the app closed or start a NEW chat, point the owner to the Schedule page instead.";
+// (Kept across a restart of the app since 2026-12-21, the owner's call O1, as Claude Code restores them on --resume: the
+// desktop app keeps each chat's jobs on disk, desktop/session-crons.js.)
+const LOCAL_DURABILITY = "## Session-scoped\n\nJobs fire only while the desktop app is open and this chat is idle. When the app opens again, the jobs come back, except one-shot jobs whose time has passed and recurring jobs past their 30 days; a recurring job's next run is the first one due after that, and the runs it missed while the app was closed are not caught up. A self-paced /loop's wake-up (schedule_wakeup) does not come back: the owner reruns the /loop. By default (durable: false) a job also ends when the owner clears the chat (/clear); durable: true keeps it past a /clear too. Only use durable: true when the user explicitly asks for the task to persist. For work that must start a NEW chat on a schedule, point the owner to the Schedule page instead.";
 export const LOCAL_CRON_DESCRIPTIONS = Object.freeze({
   cron_create: CRON_CREATE_DESCRIPTION.replace(/## Durability\n\n[^\n]*/, LOCAL_DURABILITY).replace(capWords(CRON_DEFAULTS) + " (The owner can change these.)", LOCAL_CAPS).replace("Each run is a new message in this chat with the prompt.", "Each run is a new message in this chat with the prompt, sent by the open app between turns."),
   cron_delete: "Cancel a cron job previously scheduled with cron_create. Removes it from this chat's scheduled tasks.",
-  cron_list: "List all cron jobs scheduled via cron_create in this chat (they live while the desktop app is open): id, cron, humanSchedule, prompt, recurring, durable and nextFireAt (epoch ms, jitter included, never earlier than now), and the pending wake-up of a self-paced loop, if any.",
-  schedule_wakeup: SCHEDULE_WAKEUP_DESCRIPTION.replace("\n\n" + capWords(CRON_DEFAULTS), "\n\nThe wake-up lives only while the desktop app is open. The owner can cancel it by pressing Esc on an empty message box, or Ctrl+C while Coder is idle (\"Pending wakeup cancelled\")."),
+  cron_list: "List all cron jobs scheduled via cron_create in this chat (they fire while the desktop app is open, and come back when it opens again): id, cron, humanSchedule, prompt, recurring, durable and nextFireAt (epoch ms, jitter included, never earlier than now), and the pending wake-up of a self-paced loop, if any.",
+  schedule_wakeup: SCHEDULE_WAKEUP_DESCRIPTION.replace("\n\n" + capWords(CRON_DEFAULTS), "\n\nThe wake-up lives only while the desktop app is open (it does not come back when the app opens again; the owner reruns the /loop). The owner can cancel it by pressing Esc on an empty message box, or Ctrl+C while Coder is idle (\"Pending wakeup cancelled\")."),
 });
 /** One scheduling tool as a local chat is given it (coder-agent.mjs localTool). */
 export function localCronTool(t) {
@@ -597,7 +636,7 @@ export function localCronTool(t) {
   if (!d) return t;
   const f = t.function;
   let params = f.parameters;
-  if (f.name === "cron_create" && params && params.properties && params.properties.durable) params = { ...params, properties: { ...params.properties, durable: { ...params.properties.durable, description: "true = keep the job past a /clear of this chat (still only while the desktop app is open). false (default) = it also ends when the chat is cleared." } } };
+  if (f.name === "cron_create" && params && params.properties && params.properties.durable) params = { ...params, properties: { ...params.properties, durable: { ...params.properties.durable, description: "true = keep the job past a /clear of this chat too. false (default) = it ends when the chat is cleared. Either way it comes back when the desktop app opens again (until it ends)." } } };
   return { ...t, function: { ...f, description: d, parameters: params } };
 }
 
@@ -606,8 +645,8 @@ export function localCronTool(t) {
  * (recent runs' logs, for get_run_log), `zone`, from the Worker) and what this turn changed (returned with the result:
  * cronAdds, cronRemovals, wakeup, triggerOps). `cleared`: the first turn after a /clear, which ends the session-only jobs.
  */
-export function cronState({ crons = [], wake = null, triggers = [], limits = null, repo = "", zone = "", logs = null, base = "", cleared = false, chat = "", keepalive = false, wakeRun = false } = {}) {
-  const st = { crons: (Array.isArray(crons) ? crons : []).map(cleanCron).filter(Boolean), wake: cleanWake(wake), triggers: (Array.isArray(triggers) ? triggers : []).map(cleanTrigger).filter(Boolean), limits: limitsOf(limits), repo: String(repo || ""), zone: zoneOf(zone), logs: logs && typeof logs === "object" && !Array.isArray(logs) ? logs : {}, base: String(base || ""), chat: /^[A-Za-z0-9_-]{1,80}$/.test(String(chat || "")) ? String(chat) : "", adds: [], removals: [], wakeup: undefined, triggerOps: [], keepalive: keepalive === true, wakeRun: wakeRun === true };
+export function cronState({ crons = [], wake = null, triggers = [], limits = null, repo = "", zone = "", logs = null, base = "", cleared = false, chat = "", keepalive = false, wakeRun = false, local = false } = {}) {
+  const st = { crons: (Array.isArray(crons) ? crons : []).map(cleanCron).filter(Boolean), wake: cleanWake(wake), triggers: (Array.isArray(triggers) ? triggers : []).map(cleanTrigger).filter(Boolean), limits: limitsOf(limits), repo: String(repo || ""), zone: zoneOf(zone), logs: logs && typeof logs === "object" && !Array.isArray(logs) ? logs : {}, base: String(base || ""), chat: /^[A-Za-z0-9_-]{1,80}$/.test(String(chat || "")) ? String(chat) : "", adds: [], removals: [], wakeup: undefined, triggerOps: [], keepalive: keepalive === true, wakeRun: wakeRun === true, local: local === true };
   if (cleared) { for (const c of st.crons) if (!c.durable) st.removals.push(c.id); if (st.wake) st.wakeup = { stop: true }; }
   return st;
 }
@@ -620,7 +659,8 @@ export function cronState({ crons = [], wake = null, triggers = [], limits = nul
 const capK = (t) => { const s = String(t || ""); return s.length > 1000 ? s.slice(0, 1000) + "… [+" + (s.length - 1000) + " chars]" : s; };
 export function sessionCrons(st, { local = false } = {}) {
   if (!st || typeof st !== "object") return [];
-  // (A local chat's durable task, 2026-12-07, only outlives a /clear: it still ends with the app, so it is session-scoped too.)
+  // (A local chat's durable task, 2026-12-07, outlives a /clear; since 2026-12-21 every job of a local chat comes back when the
+// app opens again, as Claude Code's --resume restores them. It is still this chat's own, so session-scoped too.)
   const out = liveCrons(st).filter((c) => c && (local === true || !c.durable)).map((c) => ({ id: String(c.id), schedule: String(c.cron), recurring: c.recurring === true, prompt: capK(c.prompt) }));
   const w = st.wakeup !== undefined ? (st.wakeup && !st.wakeup.stop ? st.wakeup : null) : st.wake;
   if (w && Number.isFinite(Number(w.at))) { const p = localParts(Number(w.at), st.zone || "UTC"); out.push({ id: "wakeup", schedule: p.mi + " " + p.h + " " + p.d + " " + p.m + " *", recurring: false, prompt: capK(w.prompt) }); }
@@ -663,8 +703,13 @@ export function cronTool(st, name, args, now = Date.now()) {
       if (liveCrons(st).length >= L.max) return "Error: this chat already has " + L.max + " scheduled tasks, the most it may have (each run is a paid model call). Delete one with cron_delete first.";
       const c = checkCron(a, now, L, st.zone);
       st.adds.push(c);
-      const out = { id: c.id, humanSchedule: cronWords(c.cron, c.tz), recurring: c.recurring, durable: c.durable, nextFireAt: c.fire, ...(c.recurring ? { maxAgeMs: RECURRING_DAYS * DAY } : {}) };
-      return "Scheduled " + c.id + " (" + out.humanSchedule + (c.recurring ? "" : ", once") + (c.durable ? ", durable" : ", session-only") + "). Next run " + iso(c.fire, c.tz) + "." + (c.recurring ? " Recurring: auto-expires after " + RECURRING_DAYS + " days (" + iso(c.expires, c.tz) + ")." : " It deletes itself after running.") + " It runs only while this chat is idle, at effort " + L.effort + "; at most " + L.runsPerHour + " scheduled runs an hour here.\n" + JSON.stringify(out);
+      // (otherOneShots, finding SC3 2026-12-21; Claude Code's CronCreateOutput: "when the new job is one-shot: up to 10 other
+      // session-only one-shot jobs that haven't fired", each { id, humanSchedule, prompt }.)
+      const others = c.recurring ? [] : liveCrons(st).filter((k) => k !== c && !k.recurring && !k.durable).slice(0, 10).map((k) => ({ id: k.id, humanSchedule: cronWords(k.cron, k.tz), prompt: k.prompt }));
+      const out = { id: c.id, humanSchedule: cronWords(c.cron, c.tz), recurring: c.recurring, durable: c.durable, nextFireAt: c.fire, ...(c.recurring ? { maxAgeMs: RECURRING_DAYS * DAY } : {}), ...(others.length ? { otherOneShots: others } : {}) };
+      // (A LOCAL CHAT'S ANSWER NAMES NO CLOUD CAPS, finding SC4 2026-12-21: each run is the chat's own next message, at the
+      // chat's own effort, and only the 50 a chat can hold is kept; the effort and hourly count were the paused cloud chats'.)
+      return "Scheduled " + c.id + " (" + out.humanSchedule + (c.recurring ? "" : ", once") + (c.durable ? ", durable" : ", session-only") + "). Next run " + iso(c.fire, c.tz) + "." + (c.recurring ? " Recurring: auto-expires after " + RECURRING_DAYS + " days (" + iso(c.expires, c.tz) + ")." : " It deletes itself after running.") + (st.local ? " It runs only while this chat is idle and the desktop app is open." : " It runs only while this chat is idle, at effort " + L.effort + "; at most " + L.runsPerHour + " scheduled runs an hour here.") + (others.length ? " Other one-shot jobs still to run: " + others.map((k) => k.id + " (" + k.humanSchedule + ")").join(", ") + "." : "") + "\n" + JSON.stringify(out);
     }
     if (name === "cron_delete") {
       const id = String(a.id || "").trim();
@@ -692,7 +737,7 @@ export function cronTool(st, name, args, now = Date.now()) {
       const started = prev && Number.isFinite(prev.started) ? prev.started : now;
       if (now - started >= LOOP_DAYS * DAY) { st.wakeup = { stop: true }; return "This loop started more than " + LOOP_DAYS + " days ago and has expired; no wake-up was scheduled. Start a new /loop to keep going.\n" + JSON.stringify({ scheduledFor: now, clampedDelaySeconds: 0, wasClamped: false, stopped: true, expired: true }); }
       st.wakeup = { ...keep, started };
-      return "Next wake-up in " + seconds + "s, at " + iso(w.at, st.zone) + (wasClamped ? " (clamped to 60-3600 seconds)" : "") + ": " + w.reason + ". It fires only when this chat is idle, at effort " + L.effort + ".\n" + JSON.stringify({ scheduledFor: w.at, clampedDelaySeconds: seconds, wasClamped });
+      return "Next wake-up in " + seconds + "s, at " + iso(w.at, st.zone) + (wasClamped ? " (clamped to 60-3600 seconds)" : "") + (w.reason ? ": " + w.reason : "") + ". It fires only when this chat is idle" + (st.local ? " and the desktop app is open." : ", at effort " + L.effort + ".") + "\n" + JSON.stringify({ scheduledFor: w.at, clampedDelaySeconds: seconds, wasClamped });
     }
     if (name === "remote_trigger") return remoteTrigger(st, a, now);
   } catch (e) { return "Error: " + String((e && e.message) || e).slice(0, 300); }

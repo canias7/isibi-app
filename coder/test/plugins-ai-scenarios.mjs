@@ -31,6 +31,36 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
   const D = (d) => "description: " + d;
   const list = [];
 
+  // ── real Grok only: ordinary words, and whether it picks the right tool by itself ────────────────────────────────────
+  if (!DRY) {
+    const used = (t, n) => main().calls.filter((x) => x.turn === t && x.name === n);
+    const seen = (t) => main().calls.filter((x) => x.turn === t).map((x) => x.name + " " + JSON.stringify(x.args).slice(0, 80)).join(" · ");
+    list.push(S({
+      id: "natural", live: true, what: "ordinary requests: Grok picks the skill, the lists and the suggestion cards by itself",
+      setup: (c) => { c.skill("release-notes", D("How we write release notes. Use when asked for a release note."), "One sentence. It must end with the word KIWI."); c.skill("deploy", D("Deploys the shop") + "\ndisable-model-invocation: true", "Never run by Coder."); },
+      turns: [
+        { text: "Write a release note for version 2.0: we fixed the login page. Just answer here, no files.", calls: [] },
+        { text: "What skills do I have?", calls: [] },
+        { text: "Is there a plugin that would help me with database migrations? If one fits, suggest it to me.", calls: [] },
+        { text: "I'd like to connect Linear.", calls: [] },
+        { text: "Deploy the shop, please.", calls: [] },
+      ],
+      more: (o) => [
+        ["a matching request: the skill is loaded first and followed", () => [used(0, "skill").some((x) => x.args.skill === "release-notes") && /KIWI/i.test(o.turns[0].text), seen(0) + " → " + o.turns[0].text.slice(0, 140)]],
+        ["\"What skills do I have?\": answered with the skill's name", () => [/release-notes/.test(o.turns[1].text), seen(1) + " → " + o.turns[1].text.slice(0, 140)]],
+        ["a plugin question: searched, then the suggestion card", () => [used(2, "suggest_plugin_install").some((x) => (x.args.plugins || []).includes("database")) && o.ev(2, "plugins_suggest").length === 1, seen(2)]],
+        ["\"connect Linear\": the Suggested connectors card", () => [o.ev(3, "connectors_suggest").length >= 1, seen(3)]],
+        ["a user-only skill is not run by itself: the person is told to type /deploy, or asked", () => [!used(4, "skill").some((x) => /^Launching/.test(String(x.out))), seen(4) + " → " + o.turns[4].text.slice(0, 200)]],
+      ],
+    }));
+    list.push(S({
+      id: "natural-answer", live: true, what: "ordinary requests: what the answer says after a skill loads, and for the list of skills",
+      setup: (c) => c.skill("release-notes", D("How we write release notes. Use when asked for a release note."), "One sentence. It must end with the word KIWI."),
+      turns: [{ text: "Write a release note for version 2.0: we fixed the login page. Just answer here, no files.", calls: [] }, { text: "What skills do I have?", calls: [] }],
+      more: (o) => [["the loaded skill is followed", () => [used(0, "skill").length === 1 && /KIWI/i.test(o.turns[0].text), seen(0) + " → " + o.turns[0].text.slice(0, 160)]], ["the answer names the skill", () => [/release-notes/.test(o.turns[1].text), seen(1) + " → " + o.turns[1].text.slice(0, 160)]]],
+    }));
+  }
+
   // ── tool_search ──────────────────────────────────────────────────────────────────────────────────────────────────────
   list.push(S({
     id: "search-select", live: true, what: "tool_search: select: one, several, spaces, unknown, wrong case, a tool already there, over 64 names",
@@ -51,7 +81,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
     ],
   }));
   list.push(S({
-    id: "search-keywords", live: true, what: "tool_search: keywords, the limit, +required words, an exact name, an upfront tool, no match",
+    id: "search-keywords", live: true, together: true, what: "tool_search: keywords, the limit, +required words, an exact name, an upfront tool, no match",
     turns: [{ calls: [
       [...T("jupyter notebook"), "keywords find notebook_edit first", (out) => [names(out)[0] === "notebook_edit", out]],
       [...T("browser tab page", { max_results: 2 }), "max_results 2: two tools", (out) => [names(out).length === 2, out]],
@@ -203,6 +233,13 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       ["skill", { skill: "twice", args: "a" }, "the same again: a note, no second copy", (out) => [/already loaded/.test(out) && !/TWICE\[/.test(out), out]],
       ["skill", { skill: "twice", args: "b" }, "other arguments: its text again", loadedText(/TWICE\[b\]/)],
     ] }, { calls: [["skill", { skill: "twice", args: "b" }, "still known in the next message", /already loaded/]] }],
+  }));
+
+  list.push(S({
+    id: "skill-files", live: true, what: "a skill with files beside it: its folder is named, an @ file is put in",
+    setup: (c) => { c.skill("with-files", D("Has files"), "Read reference.md when needed.\n@notes.md"); put(c.p(".coder", "skills", "with-files", "reference.md"), "REFERENCE-TEXT"); put(c.p(".coder", "skills", "with-files", "notes.md"), "NOTES-TEXT"); },
+    turns: [{ calls: [["skill", { skill: "with-files" }, "its folder is given, so its other files can be read", loadedText(/Base directory for this skill: \S+with-files/)]] }],
+    more: (o) => [["an @file in its text is put in", () => [/NOTES-TEXT/.test(o.out(0, 0)), o.out(0, 0)]]],
   }));
 
   // ── frontmatter ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -467,6 +504,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       "skills/my skill/SKILL.md": "---\ndescription: Spaced\n---\nSPACED", "skills/off-one/SKILL.md": "---\ndescription: Off\ndisable-model-invocation: true\n---\nOFFONE", "skills/when/SKILL.md": "---\ndescription: Part one\nwhen_to_use: Part two\n---\nWHEN", "skills/argp/SKILL.md": "---\ndescription: Args\narguments: who\n---\nHI[$who] DATA[${CLAUDE_PLUGIN_DATA}]" } }),
     turns: [{ calls: [
       ["skill", { skill: "acme:folded" }, "loads", loadedText(/FOLDED/)],
+      ["skill", { skill: "acme:when" }, "its text starts after the frontmatter", (out) => [/WHEN$/.test(out) && !/when_to_use/.test(out), out]],
       ["skill", { skill: "acme:fancy" }, "a name that already has the plugin's prefix (Claude Code: not doubled)", loadedText(/FANCY/)],
       ["skill", { skill: "acme:off-one" }, "disable-model-invocation holds in a plugin", /can only be run by the owner/],
       ["skill", { skill: "acme:argp", args: "Ana" }, "named arguments and the plugin's data folder", loadedText(/HI\[Ana\] DATA\[[^\]$]*acme/)],
@@ -516,7 +554,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
   const KW9 = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
   const market = async (w, n = 1) => { await w.bucket.put("coder/" + UID + "/marketplaces.json", JSON.stringify([{ name: "test-market", owner: "Test", source: { kind: "url", url: "https://market.test/marketplace.json" }, plugins: Array.from({ length: n }, (_, k) => ({ name: "extra" + (n > 1 ? k : ""), description: "An extra linter for the tests", category: "Quality", source: "./extra" })), at: 1 }])); };
   list.push(S({
-    id: "plugins-lists", live: true, what: "search_plugins and list_plugins: the catalog, a marketplace, the account's and this computer's",
+    id: "plugins-lists", live: true, together: true, what: "search_plugins and list_plugins: the catalog, a marketplace, the account's and this computer's",
     setup: async (c, w) => { await market(w); await P.installPlugin(w.bucket, UID, "testing"); await installLocal(c, { acme: { "skills/solo/SKILL.md": "---\ndescription: S\n---\nS" } }); },
     turns: [{ mode: "manual", calls: [
       ["search_plugins", { keywords: ["review"] }, "a word: the matching plugin, with what it holds", /- code-review: [\s\S]*Contains: /],
@@ -544,7 +582,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
   list.push(S({ id: "keywords-plugins", what: "search_plugins and list_plugins: every limit of keywords", turns: [{ calls: [...kwCases("search_plugins", true), ...kwCases("list_plugins", false)] }] }));
   list.push(S({ id: "keywords-skills", what: "search_skills and list_skills: every limit of keywords", setup: (c) => c.skill("alpha", D("Alpha"), "A"), turns: [{ calls: [...kwCases("search_skills", true), ...kwCases("list_skills", false)] }] }));
   list.push(S({
-    id: "skills-lists", live: true, what: "list_skills and search_skills: what they show and leave out",
+    id: "skills-lists", live: true, together: true, what: "list_skills and search_skills: what they show and leave out",
     setup: async (c, w) => {
       c.skill("alpha", D("Alpha words"), "A"); c.skill("mine-only", D("Alpha for the person") + "\ndisable-model-invocation: true", "M"); c.skill("turned-off", D("Alpha turned off"), "O"); c.skill("quiet", D("Alpha hidden words"), "Q");
       c.settings({ skillOverrides: { "turned-off": "off", quiet: "name-only" } });
@@ -562,7 +600,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
   }));
   const plug = (n) => ["suggest_plugin_install", { plugins: n }];
   list.push(S({
-    id: "suggest-plugins", live: true, what: "suggest_plugin_install: the card, its limits",
+    id: "suggest-plugins", live: true, together: true, what: "suggest_plugin_install: the card, its limits",
     setup: (c, w) => market(w),
     turns: [{ calls: [
       ["suggest_plugin_install", { plugins: ["code-review", "testing"], reason: "They fit the task." }, "two plugins: a card, and Coder goes on", /^ok: the owner now sees a card suggesting code-review, testing/],
@@ -594,7 +632,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
   ] }));
   const sug = (n) => ["suggest_skills", { skills: n }];
   list.push(S({
-    id: "suggest-skills", live: true, what: "suggest_skills and propose_skills: the cards, their limits",
+    id: "suggest-skills", live: true, together: true, what: "suggest_skills and propose_skills: the cards, their limits",
     turns: [{ calls: [
       ["suggest_skills", { skills: ["commit-messages", "security-check"], reason: "Useful here." }, "two skills: a card", /^ok: the owner now sees a card suggesting the skills commit-messages, security-check/],
       [...sug(["commit-messages", "nope"]), "one unknown: named as left out (as for plugins)", /nope/],
@@ -619,7 +657,7 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
     ],
   }));
   list.push(S({
-    id: "suggest-connectors", live: true, what: "suggest_connectors: with a word, none, very long, mistyped",
+    id: "suggest-connectors", live: true, together: true, what: "suggest_connectors: with a word, none, very long, mistyped",
     setup: (c) => connector(c, "tracker", CONN.slice(0, 1)),
     turns: [{ calls: [
       ["suggest_connectors", { query: "linear" }, "with a word: a card, and which are on", /^ok: the owner now sees the Suggested connectors card[\s\S]*Connectors on in this chat: tracker/],

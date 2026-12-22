@@ -66,6 +66,7 @@ const KNOWN = new Set([
   "skill-parents|a skill of a folder added to the chat", // PS8
   "skill-plugin-files|a description over several lines is listed whole", // PS9
   "skill-plugin-files|a name that already has the plugin's prefix (Claude Code: not doubled)", // PS9
+  "skill-plugin-files|its text starts after the frontmatter", // PS28
   "skill-plugin-files|a skill folder with a space in its name loads", // PS9
   "skill-plugin-files|no description: the first line of its text", // PS9
   "skill-args|$20 stays a price even with 22 arguments ($N is one digit)", // PS10
