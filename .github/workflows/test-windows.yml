@@ -2,7 +2,7 @@
 # written on Linux, where it could only be tried with stand-ins. This runs it on a real Windows machine.
 #
 # It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
-# It deploys nothing and changes nothing. Only the suites "screen-ai", "bash-ai", "files-ai", "web-ai", "tasks-ai", "askyou-ai", "plan-ai", "pages-ai" and "helpers-ai" make AI calls (paid, real Grok; 2026-12-20,
+# It deploys nothing and changes nothing. Only the suites "screen-ai", "bash-ai", "files-ai", "web-ai", "tasks-ai", "askyou-ai", "plan-ai", "pages-ai", "helpers-ai" and "feedback-ai" make AI calls (paid, real Grok; 2026-12-20,
 # 2026-12-21); every other test makes none (the model in them is a script).
 #
 # Three set-ups, each running real commands through the real local runner
@@ -34,9 +34,9 @@ on:
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, plan-ai, plan-dry, sched-ai, sched-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry]
+        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, plan-ai, plan-dry, sched-ai, sched-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, feedback-ai, feedback-dry]
       scenarios:
-        description: "bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, tasks-ai, tasks-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
+        description: "bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, tasks-ai, tasks-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry, feedback-ai and feedback-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
         default: "all"
 
@@ -46,7 +46,7 @@ permissions:
 jobs:
   shells:
     name: "Commands on Windows (${{ matrix.setup }})"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -100,7 +100,7 @@ jobs:
 
   desktop:
     name: "The desktop app's unit tests on Windows"
-    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
+    if: ${{ inputs.only != 'computer' && inputs.suite != 'screen-ai' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
@@ -130,7 +130,7 @@ jobs:
   # frames and the log are kept as the run's artifact "computer-control-windows".
   computer:
     name: "Computer control on a real Windows screen"
-    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
+    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
@@ -621,6 +621,50 @@ jobs:
         with:
           name: pages-ai-windows-${{ inputs.suite }}
           path: ${{ runner.temp }}/pages-ai
+          if-no-files-found: warn
+
+  # SEND_FEEDBACK, SHARE_ONBOARDING_GUIDE AND SHOW_ONBOARDING_ROLE_PICKER AT THEIR FULL PARAMETERS AND LIMITS ON WINDOWS
+  # (2026-12-22). Coder's real local runner in temp folders, its calls to Coder's server answered by the Worker's own handlers on
+  # storage of their own (nothing reaches the real feedback store): coder/test/feedback-ai-live.mjs. feedback-ai: real Grok 4.7 at
+  # effort Low (PAID; a hard stop at FEEDBACKAI_MAX_USD, midway through a scenario too); feedback-dry: a scripted model, no AI call.
+  # The key goes in as an environment variable of the paid step only; the script takes it out of its environment, nothing prints it.
+  feedbackai:
+    name: "send_feedback, share_onboarding_guide and show_onboarding_role_picker at their limits on Windows (${{ inputs.suite }})"
+    if: ${{ inputs.suite == 'feedback-ai' || inputs.suite == 'feedback-dry' }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The tools at their limits (scripted model, no AI call)
+        if: ${{ inputs.suite == 'feedback-dry' }}
+        env:
+          FEEDBACKAI_DRY: "1"
+          FEEDBACKAI_ONLY: ${{ inputs.scenarios }}
+          FEEDBACKAI_OUT: ${{ runner.temp }}/feedback-ai
+        run: node test/feedback-ai-live.mjs
+      - name: The tools at their limits (real Grok calls)
+        if: ${{ inputs.suite == 'feedback-ai' }}
+        env:
+          FEEDBACKAI_ONLY: ${{ inputs.scenarios }}
+          FEEDBACKAI_MAX_USD: "1.2"
+          FEEDBACKAI_OUT: ${{ runner.temp }}/feedback-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/feedback-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: feedback-ai-windows-${{ inputs.suite }}
+          path: ${{ runner.temp }}/feedback-ai
           if-no-files-found: warn
 
   # AGENT, WORKFLOW, MONITOR, SEND_MESSAGE, LIST_AGENTS AND SUBAGENT_HANDBACK AT THEIR FULL PARAMETERS AND LIMITS ON WINDOWS
