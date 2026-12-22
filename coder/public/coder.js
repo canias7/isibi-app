@@ -1604,6 +1604,8 @@
   };
   /** A time as a date-and-time box takes it, in this computer's time. */
   const lscLocal = (ms) => { const d = new Date(Number(ms)); return Number.isFinite(d.getTime()) ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''; };
+  // (ONCE in the form, 2026-12-22: first in the list of how often, for a new task and a repeating one too; it starts at the next full hour.)
+  const lscNextHour = () => new Date().setMinutes(0, 0, 0) + 3600000;
   const LSC_HIST = 30;
   // (Include completed, remembered on this computer; whether a folder is a Git repository, asked of the app. 2026-12-15.)
   const LSC_DONE_KEY = 'coder.lscIncludeCompleted';
@@ -1691,8 +1693,8 @@
       // checkbox is available when the task's folder is a Git repository.")
       // (And in the NEW task's form too, the owner 2026-12-15, as the reference app's create form has it: off to start.)
       ('<label class="cd-sc-frow cd-lsc-wt"><span class="cd-sc-flab">Worktree</span><input type="checkbox" class="cd-switch" role="switch" id="cdLscWt"' + (f.worktree && f.git ? ' checked' : '') + (f.git ? '' : ' disabled') + '><span class="cd-sc-hint" id="cdLscWtHint">' + esc(f.git ? 'Each run works in its own isolated Git worktree, not in the folder as it is (with its uncommitted changes).' : 'Available when the task’s folder is a Git repository.') + '</span></label>') +
-      '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', f.once ? [['once', 'Once'], ...LSC_KINDS] : LSC_KINDS, s.kind) +
-        (s.kind === 'once' ? '<input class="cd-sc-pick" type="datetime-local" id="cdLscAt" aria-label="Date and time" value="' + esc(s.atText !== undefined ? s.atText : lscLocal(s.at)) + '">' : '') +
+      '<div class="cd-sc-frow"><span class="cd-sc-flab">Schedule</span><span class="cd-lsc-sched">' + sel1('id="cdLscKind" aria-label="How often"', [['once', 'Once'], ...LSC_KINDS], s.kind) +
+        (s.kind === 'once' ? '<input class="cd-sc-pick" type="datetime-local" max="9999-12-31T23:59" id="cdLscAt" aria-label="Date and time" value="' + esc(s.atText !== undefined ? s.atText : lscLocal(s.at)) + '">' : '') +
         (s.kind === 'daily' || s.kind === 'weekdays' || s.kind === 'weekly' ? '<input class="cd-sc-pick" type="time" id="cdLscTime" aria-label="Time" value="' + esc(s.time || '09:00') + '">' : '') +
         (s.kind === 'weekly' ? sel1('id="cdLscDay" aria-label="Day"', LSC_DAYS.map((d, i) => [i, d]), s.day === undefined ? 1 : s.day) : '') +
         (s.kind === 'custom' ? '<input class="cd-sc-pick cd-sc-cron" id="cdLscCron" value="' + esc(s.cron || '') + '" placeholder="0 9 * * *" aria-label="Cron expression">' : '') +
@@ -1730,14 +1732,17 @@
         '<div class="cd-sc-split"><div class="cd-sc-left">' + sortBar() + (shown().length ? shown().map(card).join('') : '<p class="cd-list-none">' + (tasks.length ? 'No active tasks. One-time tasks that already ran show with Include completed.' : 'No local tasks yet.') + '</p>') + ctHTML() + '</div>' + (t ? detail(t) : '<div class="cd-sc-right cd-sc-empty"><p class="cd-list-none">' + (tasks.length ? 'Choose a task.' : 'No tasks yet. Press “+ New task” to start one.') + '</p></div>') + '</div>' +
         (form ? formHtml() : '');
       if (html === painted && body.firstChild) return;
+      // (The box the keyboard is on keeps it: choosing in a list draws the form again, and the next key went nowhere. 2026-12-22.)
+      const at = document.activeElement, atId = form && at && at.id && body.contains(at) ? at.id : '';
       painted = html; body.innerHTML = html;
+      if (atId) { const el = document.getElementById(atId); if (el && body.contains(el)) el.focus({ preventScroll: true }); }
       const on = (q, ev, f) => body.querySelectorAll(q).forEach((el) => el.addEventListener(ev, f));
       on('[data-lsc-pick]', 'click', (e) => { sel = e.currentTarget.getAttribute('data-lsc-pick'); paint(); });
       on('[data-lsc-chat]', 'click', (e) => { e.preventDefault(); PAGE.close(); openProject(e.currentTarget.getAttribute('data-lsc-chat')); });
       on('[data-lsc-run]', 'click', async () => { const r = await DESKTOP_SCHED.runNow(sel).catch((er) => ({ error: ipcWhy(er) })); err = r && (r.error || r.skipped) ? (r.error || 'Skipped: ' + r.skipped) : ''; await load(); });
       on('[data-lsc-on]', 'click', async () => { const x = chosen(); if (!x) return; const r = await DESKTOP_SCHED.setEnabled({ name: x.name, on: !x.enabled }).catch((er) => ({ error: ipcWhy(er) })); err = r && r.error ? r.error : ''; await load(); });
       on('[data-lsc-more]', 'click', () => { histN = (histOf === sel ? histN : LSC_HIST) + 50; histOf = sel; paint(); });
-      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, once: x.schedule && x.schedule.kind === 'once', worktree: x.worktree === true, git: x.git === true, onAsk: lscOnAskOf(x), err: '', busy: false }; paint(); });
+      on('[data-lsc-edit]', 'click', async () => { const x = chosen(); if (!x) return; await loadFolders(); form = { old: x.name, name: x.name, description: x.description, prompt: x.prompt, mode: x.mode, model: x.model, effort: lscEffortOf(x) || MODELS[0].effort || 'low', folder: x.folder, schedule: { ...x.schedule }, wasAt: x.schedule && x.schedule.kind === 'once' ? x.schedule.at : null, wasDone: x.completed === true, worktree: x.worktree === true, git: x.git === true, onAsk: lscOnAskOf(x), err: '', busy: false }; paint(); });
       // (Another folder: whether it is a Git repository, for the Worktree switch.)
       on('#cdLscFolder', 'change', async () => { keepForm(); if (!form) return; form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; paint(); });
       on('[data-lsc-revoke]', 'click', async (e) => {
@@ -1775,13 +1780,18 @@
         sel = ''; await load();
       });
       on('[data-lsc-fx]', 'click', () => { form = null; paint(); });
-      on('#cdLscKind', 'change', (e) => { keepForm(); form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '', repo: form.schedule.repo || localGhRepo(S.project) || '', events: form.schedule.events || [SC_EVENTS[0][0]], at: form.schedule.at, ...(form.schedule.atText !== undefined ? { atText: form.schedule.atText } : {}) }; paint(); });
+      on('#cdLscKind', 'change', (e) => { keepForm(); if (e.currentTarget.value === 'once' && !(form.schedule.at > Date.now())) { form.schedule.at = lscNextHour(); delete form.schedule.atText; } form.schedule = { kind: e.currentTarget.value, time: form.schedule.time || '09:00', day: form.schedule.day === undefined ? 1 : form.schedule.day, cron: form.schedule.cron || '', repo: form.schedule.repo || localGhRepo(S.project) || '', events: form.schedule.events || [SC_EVENTS[0][0]], at: form.schedule.at, ...(form.schedule.atText !== undefined ? { atText: form.schedule.atText } : {}) }; paint(); });
       on('[data-lsc-choose]', 'click', async () => { keepForm(); try { const f = await DESKTOP_LOCAL.choose(); if (f && !f.trusted) { const ok = await askSure('Trust this folder?', f.path + ': ' + TRUST_TEXT, 'Trust folder'); if (!ok || !(await DESKTOP_LOCAL.trust(f.path))) { form.err = 'That folder can’t be trusted. Choose a folder inside your home folder instead.'; return paint(); } } await loadFolders(); if (f) form.folder = f.path; if (f) { form.git = await lscIsGit(form.folder); if (!form.git) form.worktree = false; } } catch (er) { form.err = 'The folder could not be opened.'; } paint(); });
       on('[data-lsc-fgo]', 'click', async () => {
         keepForm();
         if (!form.old && !String(form.name).trim()) { form.err = 'Give the task a name.'; return paint(); }
         if (!String(form.prompt).trim()) { form.err = 'Write the instructions.'; return paint(); }
         if (!form.folder) { form.err = 'Choose a folder.'; return paint(); }
+        // (A one-time task's time as it was may be over: its other settings can still change.)
+        if (form.schedule.kind === 'once' && form.schedule.at !== form.wasAt && !(form.schedule.at > Date.now())) {
+          form.err = form.schedule.at ? 'That time has already passed. Choose a later one.' : 'Choose a date and a time.'; paint();
+          const w = body.querySelector('#cdLscAt'); if (w) w.focus(); return;
+        }
         form.busy = true; form.err = ''; paint();
         // (THE DESCRIPTION IS OPTIONAL, 2026-12-04, the re-test: an empty one gave "Write a description." though nothing said
         // it was needed. The reference app's own dialog has no Description box: it fills it in "from your instructions",
@@ -1790,6 +1800,8 @@
         const o = { name: form.name, description: form.description, prompt: form.prompt, mode: form.mode, model: form.model, effort: form.effort, folder: form.folder, schedule: form.schedule, worktree: !!(form.worktree && form.git), onAsk: lscOnAskOf(form) };
         const r = await (form.old ? DESKTOP_SCHED.edit({ name: form.old, ...o }) : DESKTOP_SCHED.create(o)).catch((er) => ({ error: ipcWhy(er) }));
         if (!r || r.error) { form.busy = false; form.err = (r && r.error) || 'It could not be saved.'; return paint(); }
+        // (A one-time task that ran is off; given a repeat, it is on again.)
+        if (form.wasDone && form.schedule.kind !== 'once' && !r.task.enabled) await DESKTOP_SCHED.setEnabled({ name: r.task.name, on: true }).catch(() => {});
         devSet(SCHED_EFFORT_KEY + r.task.name, EFFORT_NAME[form.effort] ? form.effort : '');
         sel = r.task.name; form = null; await load();
       });
@@ -17402,24 +17414,60 @@
     const p = S.project, F = S.desk.fl; if (!F) return;
     if (F.ed && F.ed.timer) await feSave(); // (an edit waiting for Auto save is saved first)
     F.ed = null;
-    F.file = file; F.view = null; F.menu = false;
+    F.file = file; F.view = null; F.menu = false; F.pic = null; F.asText = false; F.full = false;
     // (The file's folders open, so it shows in the tree.)
     const parts = file.split('/'); for (let i = 1; i < parts.length; i++) F.dirs[parts.slice(0, i).join('/')] = true;
     deskSidePaint();
     let got; try { got = await DESKTOP_DESK.fileRead({ folder: p.folder, file }); } catch (e) { got = { error: deskErr(e) }; }
     // (A slower file picked before this one never lands under this one's name.)
     if (F.file !== file || F.folder !== p.folder) return;
-    F.view = got;
+    F.view = got; picMake(F);
     // (Editable: a text file read whole, not one of the View only settings files; 2026-12-12.)
     if (F.file === file) { const v = F.view; F.ed = v && !v.error && !v.binary && !v.cut && !v.other && !FE_VIEW_ONLY(file) && DESKTOP_DESK.fileWrite ? { file, base: v.text, text: v.text, dirty: false, st: '' } : null; deskSidePaint(); }
   }
   /** The file shown, read again after a turn (Coder may have changed it), unless you are in the middle of an edit. */
   async function deskFileAgain() {
     const p = S.project, F = S.desk.fl, file = F && F.file; if (!file || !F.view || (F.ed && (F.ed.dirty || F.ed.timer))) return;
-    let got; try { got = await DESKTOP_DESK.fileRead({ folder: p.folder, file }); } catch (e) { got = { error: deskErr(e) }; }
-    if (F.file !== file || F.folder !== p.folder || (F.ed && (F.ed.dirty || F.ed.timer)) || (got.text === F.view.text && got.error === F.view.error)) return;
-    F.view = got; if (F.ed && !got.error && !got.binary && !got.cut && !got.other) F.ed = { ...F.ed, base: got.text, text: got.text, st: '', conflict: false }; else F.ed = null;
+    // (A picture is sent again only when it changed: `have`, the stamp of the one shown. 2026-12-22.)
+    const had = (F.view.picture || {}).stamp;
+    let got; try { got = await DESKTOP_DESK.fileRead({ folder: p.folder, file, ...(had ? { have: had } : {}) }); } catch (e) { got = { error: deskErr(e) }; }
+    if (F.file !== file || F.folder !== p.folder || (F.ed && (F.ed.dirty || F.ed.timer)) || got.same || (got.text === F.view.text && got.error === F.view.error && had === (got.picture || {}).stamp)) return;
+    F.view = got; picMake(F); if (F.ed && !got.error && !got.binary && !got.cut && !got.other) F.ed = { ...F.ed, base: got.text, text: got.text, st: '', conflict: false }; else F.ed = null;
     deskSidePaint();
+  }
+  // PICTURES IN FILES (2026-12-22; desktop/desk-files.js gives the bytes, its limits and the plain line when there is nothing to
+  // show). The picture is one node kept across redraws (F.pic), so it isn't read and drawn again each time the pane is. It is an
+  // <img>: an SVG there runs no script and loads nothing from outside.
+  const picSize = (n) => (n < 1024 ? n + ' bytes' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1).replace(/\.0$/, '') + ' MB');
+  const PIC_NAME = { png: 'PNG', jpeg: 'JPEG', gif: 'GIF', webp: 'WebP', avif: 'AVIF', bmp: 'BMP', ico: 'ICO', svg: 'SVG' };
+  function picMake(F) {
+    const x = F.view && F.view.picture; F.pic = null;
+    if (!x || !x.url || !/^data:image\/[a-z+.-]+;base64,/.test(x.url)) return;
+    const b = document.createElement('button'), img = document.createElement('img'), P = F.pic = { el: b, img, px: '', bad: false };
+    b.type = 'button'; b.className = 'cd-fv-pic'; b.dataset.dk = 'pic'; img.alt = ''; img.draggable = false; b.append(img);
+    const nm = F.file.split('/').pop();
+    // (An SVG with only a viewBox has no size of its own to the browser, which gave it none: it is given here.)
+    const svg = (x.is || x.kind) === 'svg', W = () => (svg ? x.w || 300 : img.naturalWidth), H = () => (svg ? x.h || 150 : img.naturalHeight);
+    if (svg) img.style.aspectRatio = W() + ' / ' + H();
+    // (Pressing it only does something when the picture is larger than its place.)
+    P.fit = () => {
+      if (svg) img.style.width = F.full ? W() + 'px' : 'min(' + W() + 'px, calc(max(180px, 100vh - 230px) * ' + W() / H() + '))';
+      const small = !F.full && W() > 0 && img.clientWidth > 0 && W() <= img.clientWidth + 1 && H() <= img.clientHeight + 1;
+      b.disabled = small; b.classList.toggle('is-full', !!F.full);
+      b.setAttribute('aria-label', nm + ', picture' + (P.px ? ', ' + P.px + ' pixels' : '') + (small ? '' : F.full ? '. Fit to the pane' : '. Show full size'));
+      if (small) b.removeAttribute('data-tip'); else b.dataset.tip = F.full ? 'Fit to the pane' : 'Full size';
+    };
+    img.onload = () => { const w = svg ? x.w : W(), h = svg ? x.h : H(); P.px = w && h ? w.toLocaleString('en-US') + ' × ' + h.toLocaleString('en-US') : ''; P.fit(); if (F.pic === P) deskSidePaint(); };
+    img.onerror = () => { P.bad = true; if (F.pic === P) deskSidePaint(); };
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (F.pic === P && b.isConnected) P.fit(); }).observe(b);
+    P.fit(); img.src = x.url;
+  }
+  /** Full size and back; at full size the place that was clicked stays in sight. */
+  function picFull(F, e) {
+    const P = F.pic; if (!P) return;
+    const r = P.img.getBoundingClientRect(), at = e && e.detail && r.width ? [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] : [0.5, 0.5];
+    F.full = !F.full; P.fit();
+    const box = P.el.parentNode; if (F.full && box) { box.scrollLeft = P.img.offsetWidth * at[0] - box.clientWidth / 2; box.scrollTop = P.img.offsetHeight * at[1] - box.clientHeight / 2; }
   }
   /** Changed files' added lines, from Changes' data: path → { add, lines: Set of new line numbers }. */
   function deskChangedMap() {
@@ -17467,17 +17515,19 @@
       const act = gh ? '<a class="cd-fv-act" href="https://github.com/' + esc(p.repo) + '/blob/' + esc(branch.split('/').map(encodeURIComponent).join('/')) + '/' + esc(F.file.split('/').map(encodeURIComponent).join('/')) + '" target="_blank" rel="noopener">View on GitHub ↗</a>'
         : '<span class="cd-desk-wrap"><button type="button" class="cd-fv-act" data-dk="open-menu" aria-haspopup="menu" aria-expanded="' + !!F.menu + '">Open in ▾</button>' +
           (F.menu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu">' + ((S.desk.apps || []).length ? S.desk.apps.map((a) => '<button type="button" role="menuitem" data-dk="open-app" data-dk-v="' + esc(a.id) + '">' + esc(a.label) + '</button>').join('') : '<span class="cd-desk-none">Looking…</span>') + '</span>' : '') + '</span>';
-      const E = F.ed && F.ed.file === F.file ? F.ed : null, auto = feAuto();
+      const X = v && !v.error && v.picture, pic = X && !F.asText; // (a picture; an SVG's text is one press away)
+      const E = !pic && F.ed && F.ed.file === F.file ? F.ed : null, auto = feAuto();
       const edit = E ? '<span class="cd-fe-st" aria-live="polite">' + esc(E.st || '') + '</span>' + (!auto && E.dirty ? '<button type="button" class="cd-fv-act" data-dk="fe-cancel">Cancel</button><button type="button" class="cd-fv-act cd-fe-save" data-dk="fe-save">Save</button>' : '') +
           '<span class="cd-desk-wrap"><button type="button" class="cd-fv-act cd-fe-more" data-dk="fe-menu" aria-haspopup="menu" aria-expanded="' + !!F.feMenu + '" aria-label="More">⋯</button>' +
           (F.feMenu ? '<span class="cd-title-menu cd-desk-menu cd-sp-menu" role="menu"><button type="button" role="menuitemcheckbox" data-dk="fe-auto" aria-checked="' + auto + '"><span>Auto save</span></button></span>' : '') + '</span>'
-        : v && !v.error && !v.binary && (v.other || FE_VIEW_ONLY(F.file)) ? '<span class="cd-fv-tag">View only</span>' : '';
+        : v && !v.error && !v.binary && !pic && (v.other || FE_VIEW_ONLY(F.file)) ? '<span class="cd-fv-tag">View only</span>' : '';
       const warn = E && E.conflict ? '<div class="cd-fe-warn" role="alert"><span>This file changed on disk.</span><button type="button" class="cd-fv-act" data-dk="fe-over">Save over it</button><button type="button" class="cd-fv-act" data-dk="fe-discard">Discard my edits</button></div>' : '';
-      const body = !v ? '<p class="cd-sp-empty">Loading…</p>' : v.error ? '<p class="cd-sp-empty">' + esc(v.error) + '</p>' : v.binary ? '<p class="cd-sp-empty">Can’t show this file.</p>'
+      const body = !v ? '<p class="cd-sp-empty">Loading…</p>' : v.error ? '<p class="cd-sp-empty">' + esc(v.error) + '</p>' : pic ? (X.why || !F.pic || F.pic.bad ? '<p class="cd-sp-empty">' + esc(X.why || 'This picture is damaged, so it can’t be shown.') + '</p>' : '<div class="cd-fv-picbox"></div>') : v.binary ? '<p class="cd-sp-empty">Can’t show this file.</p>'
         : E ? warn + feEditorHTML(E, ch, nm)
         : '<div class="cd-fv-code">' + String(v.text).split('\n').map((l, i) => '<div class="cd-fv-l' + (ch && ch.lines.has(i + 1) ? ' is-add' : '') + '"><i>' + (i + 1) + '</i><span>' + esc(l) + '</span></div>').join('') + '</div>' +
           (v.cut ? '<p class="cd-fv-cut">' + (v.part ? 'Showing the first ' + (v.lines > 5000 ? '5000 lines' : '4 MB') + ' of this file.' : 'Showing the first 5000 of ' + v.lines + ' lines.') + '</p>' : '');
-      view = '<div class="cd-fv"><div class="cd-fv-head">' + ICON.doc + '<b>' + esc(nm) + '</b>' + (v && !v.binary && !v.error && !v.part && !(E && !auto && E.dirty) ? '<span class="cd-sp-grey">' + v.lines + ' line' + (v.lines === 1 ? '' : 's') + '</span>' : '') + edit + act + '</div>' + body + '</div>';
+      view = '<div class="cd-fv"><div class="cd-fv-head">' + ICON.doc + '<b>' + esc(nm) + '</b>' + (v && !v.binary && !v.error && !pic && !v.part && !(E && !auto && E.dirty) ? '<span class="cd-sp-grey">' + v.lines + ' line' + (v.lines === 1 ? '' : 's') + '</span>' : '') + edit + act + '</div>' +
+        (X ? '<div class="cd-fv-info"><span>' + [F.pic && F.pic.px && !F.pic.bad ? F.pic.px + ' pixels' : '', picSize(X.size), X.is ? 'A ' + PIC_NAME[X.is] + ' picture, though its name ends in .' + esc(nm.split('.').pop()) : ''].filter(Boolean).join(' · ') + '</span>' + (X.kind === 'svg' ? '<button type="button" class="cd-fv-act" data-dk="pic-text">' + (F.asText ? 'See picture' : 'See text') + '</button>' : '') + '</div>' : '') + body + '</div>';
     }
     return head + search + '<div class="cd-sp-body"><div class="cd-ft">' + tree + '</div>' + view + '</div>';
   }
@@ -17498,6 +17548,8 @@
       if (a === 'to-file') return deskFiles(true, f);
       if (a === 'dir') { F.dirs[f] = !F.dirs[f]; return deskSidePaint(); }
       if (a === 'file') return deskFileShow(f);
+      if (a === 'pic') return picFull(F, e);
+      if (a === 'pic-text') { F.asText = !F.asText; deskSidePaint(); if (!F.asText) { if (F.ed && F.ed.timer) await feSave(); deskFileAgain(); } return; }
       if (a === 'fe-menu') { F.feMenu = !F.feMenu; return deskSidePaint(); }
       if (a === 'fe-auto') { feSetAuto(!feAuto()); F.feMenu = false; if (feAuto() && F.ed && F.ed.dirty) feSave(); return deskSidePaint(); }
       if (a === 'fe-save') return feSave();
@@ -17523,9 +17575,14 @@
     if (S.root && pane.parentNode !== S.root) S.root.append(pane);
     const ta = pane.querySelector('.cd-fe-ta'), taF = ta && document.activeElement === ta ? [ta.selectionStart, ta.selectionEnd, ta.scrollLeft] : null;
     const q = pane.querySelector('#cdFtQ'), focused = q && document.activeElement === q, sc = pane.querySelector('.cd-sp-body'), top = sc ? sc.scrollTop : 0, same = pane.dataset.mode === mode;
+    // (The button or row the keyboard is on keeps it: every redraw dropped it back to the top of the page. 2026-12-22.)
+    const on = document.activeElement, onDk = on && on.dataset && on.dataset.dk && pane.contains(on) ? [on.dataset.dk, on.dataset.dkF, on.dataset.dkV] : null;
+    const box = pane.querySelector('.cd-fv-picbox'), boxAt = box ? [box.scrollLeft, box.scrollTop] : null;
     pane.dataset.mode = mode; pane.setAttribute('aria-label', mode === 'chg' ? 'Changes' : 'Files');
     pane.innerHTML = mode === 'chg' ? deskChangesHTML() : deskFilesHTML();
     pane.hidden = false;
+    const box2 = pane.querySelector('.cd-fv-picbox'); if (box2 && D.fl.pic) { box2.append(D.fl.pic.el); D.fl.pic.fit(); if (boxAt) { box2.scrollLeft = boxAt[0]; box2.scrollTop = boxAt[1]; } }
+    if (onDk) { const n = [...pane.querySelectorAll('[data-dk="' + onDk[0] + '"]')].find((x) => x.dataset.dkF === onDk[1] && x.dataset.dkV === onDk[2]); if (n) n.focus({ preventScroll: true }); }
     const sc2 = pane.querySelector('.cd-sp-body'); if (sc2 && same) sc2.scrollTop = top;
     if (focused) { const n = pane.querySelector('#cdFtQ'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
     if (taF) { const n = pane.querySelector('.cd-fe-ta'); if (n) { n.focus({ preventScroll: true }); n.setSelectionRange(taF[0], taF[1]); n.scrollLeft = taF[2]; } if (sc2 && same) sc2.scrollTop = top; }
