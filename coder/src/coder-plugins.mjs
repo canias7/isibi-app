@@ -662,60 +662,6 @@ export async function ownerPluginParts(bucket, uid, env = null) {
 }
 
 /**
- * CLAUDE CODE'S SendFeedback QUEUE (tools-reference: "The queue holds 10 drafts across all your sessions, and when Claude
- * queues an eleventh, Claude Code deletes the oldest"; "A draft you leave in the queue expires after 30 days"): the owner's
- * drafts at coder/<uid>/feedback-drafts.json, [{ id, title, area, details, chat, at }]. Nothing is sent anywhere.
- */
-export const FEEDBACK_QUEUE_MAX = 10;
-export const FEEDBACK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const feedbackKey = (uid) => "coder/" + uid + "/feedback-drafts.json";
-export async function readFeedback(bucket, uid, now = Date.now()) {
-  const v = await getJson(bucket, feedbackKey(uid), []);
-  return (Array.isArray(v) ? v : []).filter((d) => d && typeof d.id === "string" && now - (Number(d.at) || 0) < feedbackTtl(d)).slice(-FEEDBACK_QUEUE_MAX);
-}
-/** A draft's time to live: 30 days, or its chat's cleanupPeriodDays when that is shorter (Claude Code's; `keepDays`). */
-export function feedbackTtl(d) {
-  const k = Number(d && d.keepDays);
-  return Number.isInteger(k) && k >= 1 && k < 30 ? k * 24 * 60 * 60 * 1000 : FEEDBACK_TTL_MS;
-}
-const feedbackSettingsKey = (uid) => "coder/" + uid + "/feedback-settings.json";
-export async function feedbackOff(bucket, uid) { const v = await getJson(bucket, feedbackSettingsKey(uid), {}); return !!(v && v.off === true); }
-/** Queues one draft: → { ok, id, queued, inChat, dropped }. */
-export async function queueFeedback(bucket, uid, draft, chat = "", now = Date.now()) {
-  if (await feedbackOff(bucket, uid)) return { error: "error: the owner turned drafted feedback off; nothing was drafted. Don't draft feedback in this chat.", off: true };
-  const title = clip(draft && draft.title, 200).trim(), details = clip(draft && draft.details, 8000).trim(), area = clip(draft && draft.area, 80).trim();
-  if (!title || !details) return { error: "error: give a title and the details" };
-  const list = await readFeedback(bucket, uid, now);
-  const id = "fb" + Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => b.toString(16).padStart(2, "0")).join("");
-  const where = clip(chat, 200);
-  const keepDays = Number(draft && draft.keepDays);
-  list.push({ id, title, details, ...(area ? { area } : {}), chat: where, at: now, ...(Number.isInteger(keepDays) && keepDays >= 1 && keepDays < 30 ? { keepDays } : {}) });
-  const dropped = Math.max(0, list.length - FEEDBACK_QUEUE_MAX);
-  const kept = list.slice(dropped);
-  await putJson(bucket, feedbackKey(uid), kept);
-  return { ok: true, id, queued: kept.length, inChat: kept.filter((d) => d.chat === where).length, dropped };
-}
-/**
- * A DRAFT CARD'S STATE, SAVED WITH ITS CHAT (the retest of 2026-11-24: after a reload a dismissed card showed Review, Send and
- * Dismiss again, as its state lived only in the open page). coder/<uid>/<chat>/feedback-cards.json, { <draft id>: { review,
- * dismissed, sent, receipt, at } }, read back with the chat (GET /projects/<chat>, `fbCards`), as other cards' answers are.
- */
-export const feedbackCardsKey = (uid, pid) => "coder/" + uid + "/" + pid + "/feedback-cards.json";
-export async function readCardStates(bucket, uid, pid) {
-  const v = await getJson(bucket, feedbackCardsKey(uid, pid), {});
-  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
-}
-export async function saveCardState(bucket, uid, pid, draftId, want, now = Date.now()) {
-  if (!/^fb[0-9a-f]{10}$/.test(String(draftId || ""))) return { error: "No draft has that id." };
-  const all = await readCardStates(bucket, uid, pid);
-  const was = all[draftId] && typeof all[draftId] === "object" ? all[draftId] : {};
-  const st = { ...was, ...(want.review !== undefined ? { review: want.review === true } : {}), ...(want.dismissed ? { dismissed: true } : {}), ...(want.discarded ? { discarded: true } : {}), ...(want.sent ? { sent: true, receipt: clip(want.receipt, 80) } : {}), at: now };
-  const keys = Object.keys(all).filter((k) => k !== draftId).sort((a, b) => (Number(all[a] && all[a].at) || 0) - (Number(all[b] && all[b].at) || 0)).slice(-49);
-  const next = {}; for (const k of keys) next[k] = all[k]; next[draftId] = st;
-  await putJson(bucket, feedbackCardsKey(uid, pid), next);
-  return { ok: true, state: st };
-}
-/**
  * WHAT THE PERSON ANSWERED ON A CHAT'S SUGGESTION CARDS (PS15, 2026-12-22: after the chat was opened again, a saved skill showed
  * Save and a card closed with Not now was back): coder/<uid>/<chat>/suggest-cards.json, { <card id>: { closed, added: [names],
  * saved: [which of the proposed skills], at } }, read back with the chat as `suggestCards`; the last 100 cards.
@@ -735,21 +681,14 @@ export async function saveSuggestCard(bucket, uid, pid, card, want, now = Date.n
   await putJson(bucket, suggestCardsKey(uid, pid), Object.fromEntries([...kept, [id, st]]));
   return { ok: true, state: st };
 }
-export async function removeFeedback(bucket, uid, id) {
-  const list = await readFeedback(bucket, uid);
-  const next = list.filter((d) => d.id !== id);
-  if (next.length === list.length) return { error: "No draft has that id." };
-  await putJson(bucket, feedbackKey(uid), next);
-  return { ok: true };
-}
-
 /**
- * SENDING A DRAFT (Claude Code: "Sending submits it like /feedback, deletes the local draft and shows '✓ Sent' (card) or a
- * receipt ID (queue). It carries your title, area and details, environment info (version, OS, model) ... and the conversation
- * only when Send transcript was yes"; "the working folder kept in the draft isn't sent"). Coder's feedback goes to Coder's own
- * inbox, coder-feedback/<receipt>.json, which Coder's makers read (Coder has no Anthropic feedback service).
- * opts: { transcript: boolean, events: the chat's events (read only when transcript is yes), model, version, ua }.
+ * FEEDBACK: A REPORT THE PERSON WRITES (/feedback, /bug, /share; the form in public/coder.js). It goes to Coder's own inbox,
+ * coder-feedback/<receipt>.json, which Coder's makers read, with the version, system and model, and the conversation only when it was
+ * added. CODER DRAFTS NONE ITSELF since 2026-12-22 (the owner). What an earlier version kept for drafts is left in storage, unread, and
+ * goes with the account: coder/<uid>/feedback-drafts.json, feedback-settings.json and <chat>/feedback-cards.json.
  */
+/** What an app from before asks for a draft gets. (Its agent knows "feedback off" as "draft nothing, show no card".) */
+export const NO_DRAFTS = "error: drafted feedback off: Coder no longer drafts feedback, so nothing was drafted. The person can write a report with /feedback.";
 /**
  * THE VERSION A REPORT NAMES (2026-12-22, FO17: it was a fixed date): the app that sent it, from its own user agent
  * ("GoFartherDesktop/0.1.86", desktop/main.js; "GoFartherApp/…", the phone's), else "web"; and the code this Worker was deployed
@@ -766,8 +705,8 @@ export async function reportVersion(env, ua = "") {
   } catch { /* the app's own version is still named */ }
   return app + (code ? ", code " + code : "");
 }
-// FEEDBACK HISTORY (the owner, 2026-12-09): the conversation goes with a report only when the owner adds it on the Review
-// screen or the report form, and then from this chat only (the default), or from this project's chats of the last 24 hours or
+// FEEDBACK HISTORY (the owner, 2026-12-09): the conversation goes with a report only when the owner adds it on
+// the report form, and then from this chat only (the default), or from this project's chats of the last 24 hours or
 // 7 days. Taken from the chats' shown events (events.json), which keep what came before a compaction (compaction shortens
 // only what the model is sent), so the report carries the whole conversation.
 export const FEEDBACK_SCOPES = Object.freeze(["chat", "day", "week"]);
@@ -804,18 +743,6 @@ export async function submitReport(bucket, uid, d, opts = {}, now = Date.now()) 
   if (dropped) rec.transcriptDropped = true;
   await putJson(bucket, "coder-feedback/" + receipt + ".json", rec);
   return { ok: true, receipt, sent: true, transcript: !!transcript, ...(dropped ? { transcriptDropped: true } : {}), ...(empty ? { transcriptEmpty: true } : {}) };
-}
-export async function sendFeedback(bucket, uid, id, opts = {}, now = Date.now()) {
-  const list = await readFeedback(bucket, uid, now);
-  const d = list.find((x) => x.id === id);
-  if (!d) return { error: "No draft has that id.", status: 404 };
-  // (Review lets the owner change the title, area and details before sending.)
-  const e = opts.edit && typeof opts.edit === "object" ? opts.edit : {};
-  const pick = (k) => (typeof e[k] === "string" ? e[k] : d[k]);
-  const r = await submitReport(bucket, uid, { title: pick("title"), area: pick("area"), details: pick("details") }, opts, now);
-  if (!r.ok) return r;
-  await putJson(bucket, feedbackKey(uid), list.filter((x) => x.id !== id));
-  return r;
 }
 /** The chats whose conversation goes with a report: this chat, or this project's chats active in the last 24 hours or 7 days. */
 export async function chatsForScope(bucket, uid, pid, scope, now = Date.now()) {
@@ -941,7 +868,7 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
     const have = new Set((await readSavedSkills(bucket, uid)).map((s) => s.name.toLowerCase()));
     return { ok: true, skills: SKILL_CATALOG.map((s) => ({ name: s.name, description: s.description, saved: have.has(s.name) })) };
   }
-  if (a === "feedback_queue") return queueFeedback(bucket, uid, body, String((meta && meta.branch) || ""));
+  if (a === "feedback_queue") return { error: NO_DRAFTS, off: true };
   if (a === "guide_share") return shareGuide(env, bucket, uid, body, meta);
   return null;
 }
@@ -961,14 +888,13 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
   // (This Worker's own marketplace is served from here, never fetched from its own hostname. 2026-12-09.)
   try { fetchFn = selfMarketplaceFetch(new URL(request.url).origin, fetchFn); } catch { /* no URL: as given */ }
   const m = request.method;
-  // (Claude Code's /feedback queue: GET lists the drafts, newest first; DELETE /feedback/<id> discards one.)
+  // (POST /feedback/write is the one that sends. The rest answer a page still open from before 2026-12-22: no drafts, none made.)
   if (parts[0] === "feedback") {
     // (The makers' email about a sent report, after the answer: coder-feedback-mail.mjs. The report is kept already.)
     const tell = (r) => { if (!r.ok) return; const p = mailReport(env, bucket, r.receipt); if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p); };
     const from = async () => { const ua = request.headers.get("user-agent") || ""; return { ua, version: await reportVersion(env, ua) }; };
-    if (parts.length === 1 && m === "GET") return json({ ok: true, drafts: (await readFeedback(bucket, uid)).reverse(), off: await feedbackOff(bucket, uid) });
-    // (Turning Claude-drafted feedback off, or back on: Claude Code asks after a dismissal.)
-    if (parts.length === 2 && parts[1] === "settings" && m === "POST") { let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; } await putJson(bucket, feedbackSettingsKey(uid), { off: b.off === true }); return json({ ok: true, off: b.off === true }); }
+    if (parts.length === 1 && m === "GET") return json({ ok: true, drafts: [], off: true });
+    if (parts.length === 2 && parts[1] === "settings" && m === "POST") return json({ ok: true, off: true });
     // (A report the owner writes: POST /feedback/write { title, area, details, transcript, scope, project, model }; /feedback <text>, /bug.)
     if (parts.length === 2 && parts[1] === "write" && m === "POST") {
       let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
@@ -979,29 +905,8 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
       tell(r);
       return json(r, r.ok ? 200 : r.status || 400);
     }
-    if (parts.length === 2 && m === "DELETE") { const r = await removeFeedback(bucket, uid, decodeURIComponent(parts[1])); return json(r, r.ok ? 200 : 404); }
-    // (Send: POST /feedback/<id>/send { transcript, project, model }: the chat's events are read here only when transcript is yes.)
-    if (parts.length === 3 && parts[2] === "send" && m === "POST") {
-      let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
-      const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
-      const scope = FEEDBACK_SCOPES.includes(b.scope) ? b.scope : "chat";
-      const chats = b.transcript === true && pid ? await chatsForScope(bucket, uid, pid, scope) : null;
-      const r = await sendFeedback(bucket, uid, decodeURIComponent(parts[1]), { transcript: b.transcript === true, chats, scope, edit: b.edit, model: b.model, ...(await from()) });
-      if (r.ok && pid) await saveCardState(bucket, uid, pid, decodeURIComponent(parts[1]), { sent: true, receipt: r.receipt });
-      return json(r, r.ok ? 200 : r.status || 404);
-    }
-    // (The card's state, saved with the chat: POST /feedback/<id>/state { project, dismissed?, review? }; read back with the chat.)
-    if (parts.length === 3 && parts[2] === "state" && m === "POST") {
-      let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
-      const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
-      if (!pid) return json({ error: "give the chat" }, 400);
-      const want = {};
-      if (b.dismissed === true) want.dismissed = true;
-      if (b.discarded === true) want.discarded = true;
-      if (typeof b.review === "boolean") want.review = b.review;
-      const r = await saveCardState(bucket, uid, pid, decodeURIComponent(parts[1]), want);
-      return json(r, r.ok ? 200 : 400);
-    }
+    if ((parts.length === 2 && m === "DELETE") || (parts.length === 3 && parts[2] === "send" && m === "POST")) return json({ error: "Coder no longer drafts feedback. Write a report with /feedback" }, 410);
+    if (parts.length === 3 && parts[2] === "state" && m === "POST") return json({ ok: true });
     return json({ error: "method" }, 405);
   }
   const body = async () => { try { return (await request.json()) || {}; } catch { return {}; } };

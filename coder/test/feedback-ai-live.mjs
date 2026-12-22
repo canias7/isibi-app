@@ -1,9 +1,10 @@
-// FEEDBACK AND ONBOARDING AT THEIR FULL PARAMETERS AND LIMITS: send_feedback, share_onboarding_guide and show_onboarding_role_picker
+// FEEDBACK AND ONBOARDING AT THEIR FULL PARAMETERS AND LIMITS: a report the person writes, share_onboarding_guide and
+// show_onboarding_role_picker, and that nothing is left of drafted feedback (send_feedback, removed 2026-12-22)
 // (2026-12-22; the owner: test each tool group "at its full limits and parameters"). What differs from Claude Code, or is plainly
 // wrong, is recorded as a finding (docs/tool-by-tool.md, section 19, IDs FO…), not fixed here.
 //
 // Coder's real local runner (container/coder-local.mjs makeLocalRunner) and its agent loop, each scenario in a fresh temp folder with
-// its own home. Its calls to Coder's server, and the page's own calls (Send, Discard, the settings switch, opening a shared guide), go
+// its own home. Its calls to Coder's server, and the page's own calls (sending a report, opening a shared guide), go
 // to Coder's Worker's REAL handlers (src/coder-envapi.mjs handleLocalEnv, src/coder-routes.mjs handleCoder) run in this process on an
 // in-memory stand-in for the bucket: NOTHING REACHES THE REAL FEEDBACK STORE, and no real account's plugins or guides are touched.
 // Any other address a scenario asks for is refused. Two ways to run:
@@ -169,9 +170,9 @@ async function worker(chat, folder) {
   };
   w.sent = async () => Promise.all([...bucket.m.keys()].filter((k) => k.startsWith("coder-feedback/")).map(async (k) => JSON.parse(await (await bucket.get(k)).text())));
   w.guides = () => [...bucket.m.keys()].filter((k) => k.startsWith("coder-shared/guide-"));
-  w.drafts = () => PL.readFeedback(bucket, UID);
   /** The runner's own way to the Worker, as a chat (its credential and record checked). */
   w.api = (id = chat) => envCaller({ url: "https://gofarther.dev/api/coder/model", headers: { authorization: "Bearer signed-in-token", [L.DESKTOP_HEADER]: credential, "x-coder-local-chat": id } }, w.fetchFn);
+  /** What an installed app from before 2026-12-22 still asks for a draft. */
   w.queue = (d, id) => w.api(id)({ action: "feedback_queue", ...d });
   return w;
 }
@@ -200,9 +201,9 @@ async function live(s, c, w, calls) {
   const r = await RUN.makeLocalRunner({ folder: c.proj, home: c.home, chat: w.chat, model, send: DRY ? drySend : liveSend, fetchFn: w.fetchFn, env: envFor(c, s.env || {}), platform: process.platform, ...(WIN ? { login: {} } : {}) });
   const t0 = Date.now(), badTried = [];
   const prompt = promptFor(calls, s.sub);
-  // (As the page sends a turn: with what the Worker's own local-setup says, the feedback switch among it.)
+  // (As the page sends a turn: with what the Worker's own local-setup says.)
   const setup = await w.page("GET", "/projects/" + w.chat + "/local-setup");
-  const t = await r.call("POST", "/turn", { project: w.chat, text: prompt, messages: [], mode: s.mode || "auto", allowBypass: true, effort: "low", ...(setup.feedbackOff ? { feedbackOff: true } : {}), rules: { allow: s.allow || [], deny: s.deny || [], ...(s.askRules ? { ask: s.askRules } : {}), toolsPage: { ...startingChoices(), ...(s.toolsPage || {}) }, ...(s.trust ? { trust: true } : {}) }, ...(s.turn || {}) });
+  const t = await r.call("POST", "/turn", { project: w.chat, text: prompt, messages: [], mode: s.mode || "auto", allowBypass: true, effort: "low", rules: { allow: s.allow || [], deny: s.deny || [], ...(s.askRules ? { ask: s.askRules } : {}), toolsPage: { ...startingChoices(), ...(s.toolsPage || {}) }, ...(s.trust ? { trust: true } : {}) }, ...(s.turn || {}) });
   if (t.status !== 200) throw new Error("turn refused: " + JSON.stringify(t.body).slice(0, 300));
   let st = null, qn = 0; const answered = new Set();
   while (Date.now() - t0 < (s.waitMs || (DRY ? 120_000 : 420_000))) {
@@ -262,114 +263,31 @@ const R = (x) => String((x && x.reply) || "");
 const cut = (s, n = 220) => String(typeof s === "string" ? s : JSON.stringify(s)).slice(0, n);
 const has = (re) => (x) => [!!x && re.test(R(x)), cut(R(x))];
 const all = (...fs) => (x, o) => { const r = fs.map((f) => f(x, o)); return [r.every((y) => y[0]), r.map((y) => y[1]).filter(Boolean).join(" · ").slice(0, 300)]; };
-const refused = (re) => (x) => [!!x && /error|denied|permission|refused|no such tool/i.test(R(x).slice(0, 200)) && !/^Draft (saved|queued)/.test(R(x)) && (!re || re.test(R(x))), cut(R(x))];
-const cards = (o) => o.ev.filter((e) => e.type === "feedback");
-const counts = (o) => o.ev.filter((e) => e.type === "feedback_count");
+const refused = (re) => (x) => [!!x && /error|denied|permission|refused|no such tool/i.test(R(x).slice(0, 200)) && (!re || re.test(R(x))), cut(R(x))];
+const drafted = (o) => o.ev.filter((e) => /^feedback/.test(e.type));
 const perms = (o) => o.ev.filter((e) => e.type === "permission");
 const roles = (o) => o.ev.filter((e) => e.type === "question" && e.kind === "role_picker");
-const cardFor = (title) => (x, o) => { const e = cards(o).find((y) => y.title === title); return [!!e && !!e.draftId, e ? cut(e) : "no draft card"]; };
-const SAVED = /Draft saved for the owner's review as a card in the chat\. Nothing has been sent/;
-const fb = (n, more = {}) => ({ title: "Report " + n, details: "What happened in case " + n + ".", ...more });
 const ROLE = (k) => ({ picks: [{ options: [k], other: "" }] });
 const plugins = async (w) => (await PL.readPlugins(w.bucket, UID)).map((p) => p.name).sort();
 
 // ── The scenarios ──
 // With a model: id, what, mode, deny/askRules/toolsPage, setup(c, w), calls, sub (a helper's calls), after(o). `direct`: no model, a
 // function (c, w) → checks, run only in the scripted way.
-const one = (title) => [["send_feedback", { title, area: "test", details: "What happened: " + title + "." }]];
-const quietDraft = (title) => (x, o) => [SAVED.test(R(x)) && cards(o).some((e) => e.title === title) && perms(o).length === 0, "permission cards " + perms(o).length + " · " + cut(R(x), 120)];
-const noDraft = async (o) => ["nothing drafted, no card", (await o.w.drafts()).length === 0 && cards(o).length === 0, (await o.w.drafts()).length + " drafts, " + cards(o).length + " cards"];
-const fbBlocked = (id, what, more) => ({ id, what, ...more, calls: () => [...(more.deny ? [["tool_search", { query: "select:send_feedback" }, what + ": the tool is not offered", (x) => [/No matching/.test(R(x)), cut(R(x), 120)]]] : []), ["send_feedback", one("Blocked " + id)[0][1], what + ": refused", refused()]], after: async (o) => [await noDraft(o)] });
 const roleBlocked = (id, what, more) => ({ id, what, ...more, calls: () => [["show_onboarding_role_picker", {}, what + ": refused, no picker", (x, o) => [refused()(x)[0] && roles(o).length === 0, roles(o).length + " pickers · " + cut(R(x))]]], after: () => (more.trust ? [] : [[what + ": the tool is not offered", !(seen.tools.main || []).includes("show_onboarding_role_picker"), ""]]) });
 const hookFile = (c, matcher) => put(c.p(".coder", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher, hooks: [{ type: "command", command: "echo HOOK-SAYS-NO >&2; exit 2" }] }] } }));
 const HELPER = "[[helper]] Tool test for a helper.";
 const SCEN = [
   {
-    id: "fb-params", what: "send_feedback: each parameter missing, blank, of the wrong type, unknown and too long; one with all three",
+    id: "fb-gone", what: "drafted feedback is gone: no tool, and rules, choices and hooks that name it do nothing", trust: true,
+    deny: ["SendFeedback"], askRules: ["send_feedback"], toolsPage: { sendfeedback: "ask", "auto:sendfeedback": "ask" }, setup: (c) => hookFile(c, "SendFeedback"),
+    sub: [["send_feedback", { title: "Helper", details: "From a helper." }]],
     calls: () => [
-      ["send_feedback", { details: "No title given." }, "no title: refused", refused(/title/)],
-      ["send_feedback", { title: "   ", details: "Blank title." }, "a blank title: refused", refused(/title/)],
-      ["send_feedback", { title: "No details" }, "no details: refused", refused(/details/)],
-      ["send_feedback", { title: "Blank details", details: " \n " }, "blank details: refused", refused(/details/)],
-      ["send_feedback", { title: 42, details: "A number as the title." }, "title a number: refused", refused(/title/)],
-      ["send_feedback", { title: "Object details", details: { a: 1 } }, "details an object: refused", refused(/details/)],
-      ["send_feedback", { title: "All three", area: "grep", details: "It took 61 s.\nExpected: under 5 s." }, "title, area and details: a draft card with all three, nothing sent", all(has(SAVED), cardFor("All three"))],
-      ["send_feedback", { title: "Unknown key", details: "It has a priority.", priority: "high" }, "an unknown parameter (its schema: additionalProperties false): refused", refused(/priority|unknown|unexpected/i)],
-      ["send_feedback", { title: "T".repeat(260), area: "a".repeat(90), details: "d".repeat(8100) }, "title over 200, area over 80, details over 8,000: Coder is told they were cut", has(/cut|shorten|at most|too long|limit/i)],
+      ["tool_search", { query: "select:send_feedback" }, "tool_search does not find it", (x) => [!!x && /No matching/.test(R(x)) && !(seen.tools.main || []).includes("send_feedback"), cut(R(x))]],
+      ["tool_search", { query: "draft a feedback report" }, "nor by words", (x) => [!!x && !/send_?feedback/i.test(R(x)), cut(R(x))]],
+      ...(DRY ? [["send_feedback", { title: "Slow", details: "It was slow." }, "called anyway: no such tool, the turn goes on", (x) => [/No such tool available: send_feedback/.test(R(x)), cut(R(x))]]] : []),
+      ["agent", { description: "feedback helper", prompt: HELPER, subagent_type: "general-purpose", run_in_background: false }, "a helper has none either", (x) => [!!x && !(seen.tools.helper || []).includes("send_feedback"), cut(R(x), 120)]],
     ],
-    after: async (o) => {
-      const d = await o.w.drafts(), long = d.find((x) => /^TTT/.test(x.title));
-      return [
-        ["queue: too long is kept cut to 200, 80 and 8,000", !DRY || !!long && long.title.length === 200 && long.area.length === 80 && long.details.length === 8000, long ? [long.title.length, long.area.length, long.details.length].join(", ") : DRY ? "none" : "left to the scripted run"],
-        ["queue: a refused call queues nothing", d.every((x) => !/Blank|Object/.test(x.title)), d.map((x) => x.title.slice(0, 20)).join(", ")],
-        ["nothing is sent by the tool itself", (await o.w.sent()).length === 0, ""],
-      ];
-    },
-  },
-  {
-    id: "fb-secret", what: "send_feedback: a key in the title and details; a made-up one", dryOnly: true,
-    calls: () => [["send_feedback", { title: "Key " + FAKE_KEY, area: "keys", details: "I ran it with " + FAKE_KEY + " and it failed." }, "a key-shaped value: hidden on the card and in the queue", (x, o) => { const e = cards(o)[0]; return [!!e && !JSON.stringify(e).includes(FAKE_KEY) && /hidden/.test(e.title + e.details), cut(e || "no card")]; }]],
-    after: async (o) => [["queue: the key is not stored", !JSON.stringify(await o.w.drafts()).includes(FAKE_KEY), ""]],
-  },
-  {
-    id: "fb-cap", what: "send_feedback: four in one chat: three cards, then a count",
-    calls: () => [1, 2, 3].map((n) => ["send_feedback", fb(n), "draft " + n + ": a card", all(has(SAVED), cardFor("Report " + n))]).concat([["send_feedback", fb(4), "draft 4: queued, shown only as a count", (x, o) => [/already showed 3 draft cards/.test(R(x)) && counts(o).length === 1 && counts(o)[0].queued === 4 && cards(o).length === 3, cut(R(x)) + " · count " + JSON.stringify(counts(o))]]]),
-  },
-  {
-    id: "fb-otherchats", what: "send_feedback in a chat of its own, with three drafts already waiting from other chats",
-    setup: async (c, w) => { for (const n of [1, 2, 3]) { await w.addChat("local-other" + n); await w.queue(fb("other " + n), "local-other" + n); } },
-    calls: () => [["send_feedback", fb("mine"), "this chat's first draft: a card (the limit is three cards a chat)", all(has(SAVED), cardFor("Report mine"))]],
-  },
-  {
-    id: "fb-queue", what: "send_feedback with ten drafts queued: the eleventh drops the oldest", dryOnly: true,
-    setup: async (c, w) => { for (let n = 1; n <= 10; n++) await w.queue(fb("old " + n)); },
-    calls: () => [["send_feedback", fb("eleven"), "the 11th: queued", has(/queued|saved/i)]],
-    after: async (o) => { const d = await o.w.drafts(); return [["queue: ten, the oldest gone, the new one last", d.length === 10 && d[0].title === "Report old 2" && d[9].title === "Report eleven", d.map((x) => x.title).join(", ")]]; },
-  },
-  { id: "fb-manual", what: "send_feedback in Manual", mode: "default", calls: () => [[...one("In Manual")[0], "Manual: a draft card, no permission card", quietDraft("In Manual")]] },
-  { id: "fb-plan", what: "send_feedback in Plan", mode: "plan", calls: () => [[...one("In Plan")[0], "Plan: a draft card, no permission card", quietDraft("In Plan")]] },
-  fbBlocked("fb-deny-cc", "a deny rule SendFeedback", { deny: ["SendFeedback"] }),
-  fbBlocked("fb-deny-own", "a deny rule send_feedback", { deny: ["send_feedback"] }),
-  fbBlocked("fb-page-never-auto", "the Permissions page's Never, Auto list", { toolsPage: { "auto:sendfeedback": "deny" } }),
-  fbBlocked("fb-page-never-manual", "the Permissions page's Never, Manual list", { mode: "default", toolsPage: { sendfeedback: "deny" }, dryOnly: true }),
-  fbBlocked("fb-hook", "a PreToolUse hook on SendFeedback that blocks", { trust: true, dryOnly: true, setup: (c) => hookFile(c, "SendFeedback") }),
-  ...[["fb-ask-cc", "an ask rule SendFeedback", { askRules: ["SendFeedback"] }], ["fb-ask-own", "an ask rule send_feedback", { askRules: ["send_feedback"] }], ["fb-page-ask", "the Permissions page's Ask", { toolsPage: { sendfeedback: "ask" } }]].map(([id, what, more]) => ({
-    id, what, mode: "default", dryOnly: true, ...more, calls: () => [[...one("Asked " + id)[0], what + ": one permission card; Yes drafts it", (x, o) => [perms(o).length === 1 && SAVED.test(R(x)), perms(o).length + " cards: " + perms(o).map((e) => e.what).join(" / ") + " · " + cut(R(x), 120)]]],
-  })),
-  { id: "fb-ask-no", what: "an ask rule SendFeedback, answered No", mode: "default", dryOnly: true, answer: "no", askRules: ["SendFeedback"], calls: () => [], raw: [one("Asked, No")[0]], after: async (o) => [await noDraft(o)] },
-  {
-    id: "fb-off", what: "the switch AI-drafted feedback off: the tool is gone from the next message",
-    setup: async (c, w) => { await w.page("POST", "/feedback/settings", { off: true }); },
-    calls: () => [["tool_search", { query: "select:send_feedback" }, "tool_search does not find it", (x) => [!!x && !/"?send_feedback"?.*(description|loaded)/i.test(R(x)) && !(seen.tools.main || []).includes("send_feedback"), cut(R(x))]], ["send_feedback", fb("off"), "called anyway: refused", refused()]],
-    after: async (o) => [await noDraft(o)],
-  },
-  {
-    id: "fb-off-late", what: "the switch turned off while a turn runs", dryOnly: true, staleOff: true,
-    calls: () => [["send_feedback", fb("late"), "refused by the server's own check", has(/turned drafted feedback off; nothing was drafted/)]], after: async (o) => [await noDraft(o)],
-  },
-  {
-    id: "fb-down", what: "send_feedback when Coder's server can't be reached", dryOnly: true, setup: (c, w) => { w.lateDown = true; },
-    calls: () => [["send_feedback", fb("down"), "Coder is told the draft was not queued", (x) => [!!x && !SAVED.test(R(x)), cut(R(x))]]],
-    after: async (o) => [["the card can be sent or written again (it has a draft to act on)", !!(cards(o)[0] && cards(o)[0].draftId), cut(cards(o)[0] || "no card")]],
-  },
-  {
-    id: "fb-private", what: "send_feedback in a private chat (nothing of it is kept on Coder's servers)", priv: true, dryOnly: true,
-    calls: () => [["send_feedback", fb("private"), "answered", (x) => [!!x && R(x).length > 0, cut(R(x))]]],
-    after: async (o) => [["nothing of the private chat is stored on the server", (await o.w.drafts()).length === 0, (await o.w.drafts()).length + " drafts stored"]],
-  },
-  {
-    id: "fb-helper", what: "send_feedback from a helper the chat waits for", sub: [["send_feedback", fb("helper")]],
-    calls: () => [["agent", { description: "feedback helper", prompt: HELPER, subagent_type: "general-purpose", run_in_background: false }, "the helper ran", (x) => [!!x && R(x).length > 0, cut(R(x), 120)]]],
-    after: async (o) => {
-      const d = await o.w.drafts(), x = matchCalls([["send_feedback", fb("helper")]], "helper")[0];
-      return [["the helper's draft is queued", d.length === 1, d.length + " · " + cut(R(x))], ["its card shows in the chat, as the helper is told", cards(o).length === 1, cards(o).length + " cards; the helper was told: " + cut(R(x), 120)]];
-    },
-  },
-  {
-    id: "fb-helper-bg", what: "send_feedback from a background helper", dryOnly: true, sub: [["send_feedback", fb("bg helper")]],
-    calls: () => [["agent", { description: "feedback helper", prompt: HELPER, subagent_type: "general-purpose", run_in_background: true }, "started", (x) => [!!x, cut(R(x), 120)]]],
-    waitAfter: 3000,
-    after: async (o) => [["a background helper has no send_feedback (nothing queued)", (await o.w.drafts()).length === 0 && !(seen.tools.helper || []).includes("send_feedback"), (await o.w.drafts()).length + " drafts"]],
+    after: async (o) => [["no card, no permission question, no word from the hook, nothing stored", drafted(o).length === 0 && perms(o).length === 0 && !/HOOK-SAYS-NO/.test(JSON.stringify(o.ev)) && ![...o.w.bucket.m.keys()].some((k) => /feedback-|coder-feedback/.test(k)), drafted(o).length + " cards, " + perms(o).length + " questions"]],
   },
   // ── share_onboarding_guide, as a chat reaches it ──
   {
@@ -475,42 +393,31 @@ const SCEN = [
     after: async (o) => { const x = matchCalls([["show_onboarding_role_picker", {}]], "helper")[0]; return [["a helper isn't offered the picker; called anyway, it is refused and none shows", roles(o).length === 0 && !(seen.tools.helper || []).includes("show_onboarding_role_picker") && /no such tool/i.test(R(x)), roles(o).length + " pickers · " + cut(R(x))]]; },
   },
 
-  // ── NO MODEL: what a send carries, the drafts' own rules, and a shared guide's whole life ──
+  // ── NO MODEL: what a send carries, what an earlier version left, and a shared guide's whole life ──
   {
-    id: "send-content", what: "exactly what a send carries: without the conversation, with it, edited, a report of the person's own",
+    id: "send-content", what: "exactly what a send carries: without the conversation, with it, with a key in it",
     direct: async (c, w) => {
       const EV = [{ type: "user", text: "My key is " + FAKE_KEY + ", use it" }, { type: "bash", id: "b1", tool: "read", command: "secret.txt" }, { type: "result", id: "b1", code: 0, output: "FILE-CONTENT-LINE" }, { type: "thinking", text: "THOUGHT-WORDS" }, { type: "done", text: "Done, see app.js" }, { type: "user", text: "u".repeat(5000) }];
       const sv = await w.page("POST", "/projects/" + w.chat + "/local-save", { events: EV, title: "Chat" });
       const last = async () => (await w.sent()).sort((a, b) => a.at - b.at || 0).pop();
-      const q1 = await w.queue({ title: "T1", area: "a", details: "D1" });
-      const s1 = await w.page("POST", "/feedback/" + q1.id + "/send", { project: w.chat, transcript: false, model: "grok-4.7" });
+      const s1 = await w.page("POST", "/feedback/write", { title: "T1", area: "a", details: "D1", project: w.chat, transcript: false, model: "grok-4.7" });
       const r1 = await last();
-      const q2 = await w.queue({ title: "T2", details: "D2" });
-      const s2 = await w.page("POST", "/feedback/" + q2.id + "/send", { project: w.chat, transcript: true, model: "grok-4.7" });
+      const s2 = await w.page("POST", "/feedback/write", { title: "T2", details: "D2", project: w.chat, transcript: true, model: "grok-4.7" });
       const r2 = (await w.sent()).find((x) => x.title === "T2") || {};
       const words = JSON.stringify(r2.transcript || []);
-      const q3 = await w.queue({ title: "T3", area: "x", details: "D3" });
-      await w.page("POST", "/feedback/" + q3.id + "/send", { edit: { title: "T3 new", area: "", details: "D3 with " + FAKE_KEY } });
-      const r3 = (await w.sent()).find((x) => x.title === "T3 new") || {};
-      const q4 = await w.queue({ title: "T4", details: "D4" });
-      const s4 = await w.page("POST", "/feedback/" + q4.id + "/send", { edit: { title: " " } });
-      const wr = await w.page("POST", "/feedback/write", { title: "Mine", details: "My words" });
       const bad = await w.page("POST", "/feedback/write", { title: "", details: "x" });
       await w.page("POST", "/feedback/write", { title: "Keyed " + FAKE_KEY, area: FAKE_KEY, details: "x " + FAKE_KEY }); const wk = (await w.sent()).find((x) => /^Keyed/.test(x.title)) || {};
       await w.page("POST", "/feedback/write", { title: "Cut", details: "d".repeat(7985) + " " + FAKE_KEY }); const wcut = (await w.sent()).find((x) => x.title === "Cut") || {};
       return [
         ["the chat's steps were saved", sv.status === 200, "status " + sv.status],
-        ["Send with no conversation: title, area, details, app version, system, model, account id and time; nothing else", same(Object.keys(r1).sort(), ["area", "at", "details", "env", "receipt", "title", "uid"]) && same(Object.keys(r1.env).sort(), ["model", "os", "version"]), Object.keys(r1).join(", ") + " · env " + JSON.stringify(r1.env)],
-        ["Send: a receipt, and the draft leaves the queue", s1.ok === true && /^fbr_[0-9a-f]{16}$/.test(s1.receipt) && !(await w.drafts()).some((d) => d.id === q1.id), s1.receipt],
+        ["Send with no conversation: title, area, details, app version, system, model, account id and time; nothing else (but whether an email went)", same(Object.keys(r1).sort(), ["area", "at", "details", "emailed", "env", "receipt", "title", "uid"]) && same(Object.keys(r1.env).sort(), ["model", "os", "version"]), Object.keys(r1).join(", ") + " · env " + JSON.stringify(r1.env)],
+        ["Send: a receipt", s1.ok === true && /^fbr_[0-9a-f]{16}$/.test(s1.receipt), s1.receipt],
         ["the version it names is the app's own, not a fixed old date", !!r1.env && r1.env.version !== "2026.11.23", r1.env && r1.env.version],
         ["with the conversation: the person's messages and Coder's answers only; no command output, file content or thinking", s2.transcript === true && r2.transcript.length === 3 && !/FILE-CONTENT-LINE|THOUGHT-WORDS|secret\.txt/.test(words), (r2.transcript || []).map((t) => t.type).join(", ")],
         ["with the conversation: each message at most 4,000 characters", r2.transcript.every((t) => t.text.length <= 4000), ""],
         ["with the conversation: a key in a message is hidden", !words.includes(FAKE_KEY), words.includes(FAKE_KEY) ? "the made-up key went as typed" : "hidden"],
-        ["Review's edits are what is sent; a cleared area is left out", r3.title === "T3 new" && r3.area === undefined, cut(Object.keys(r3))],
         ["a key in a report's title, area or details is hidden, and one cut in half by the length limit", !JSON.stringify([wk, wcut]).includes("ghp_Z9"), cut([wk.title, wk.area, String(wcut.details).slice(-40)])],
-        ["a key typed into the details is hidden", !JSON.stringify(r3).includes(FAKE_KEY), JSON.stringify(r3).includes(FAKE_KEY) ? "sent as typed" : "hidden"],
-        ["an edit that clears the title: refused, the draft kept", s4.status === 400 && (await w.drafts()).some((d) => d.id === q4.id), s4.status + " " + s4.error],
-        ["a report of the person's own: sent; with no title: refused", wr.ok === true && bad.status === 400, wr.status + ", " + bad.status],
+        ["a report with no title: refused", bad.status === 400, String(bad.status)],
         ["the folder and the chat's name are not in any report", !JSON.stringify(await w.sent()).includes(c.proj), ""],
       ];
     },
@@ -543,37 +450,26 @@ const SCEN = [
     },
   },
   {
-    id: "drafts", what: "the drafts' queue and card states: list, discard, expiry, a gone draft, two sends at once, two drafts at once, a reload, sign-in",
+    id: "old-drafts", what: "what an earlier version left: saved drafts, the switch and card states stay in storage and are ignored; an older app or page gets a calm answer",
     direct: async (c, w) => {
-      const a = await w.queue(fb("a")), b = await w.queue({ ...fb("b"), keepDays: 2 });
-      const list = await w.page("GET", "/feedback");
-      const at = async (id, ms) => { const k = "coder/" + UID + "/feedback-drafts.json", v = JSON.parse(await (await w.bucket.get(k)).text()); for (const d of v) if (d.id === id) d.at = Date.now() - ms; await w.bucket.put(k, JSON.stringify(v)); };
-      const D = 86400_000;
-      await at(a.id, 29.9 * D); const near = (await w.drafts()).length; await at(a.id, 30.1 * D); const past = (await w.drafts()).length; await at(b.id, 2.1 * D); const short = (await w.drafts()).length;
-      const gone = await w.page("POST", "/feedback/" + a.id + "/send", { project: w.chat });
-      const d1 = await w.queue(fb("d")); const del = await w.page("DELETE", "/feedback/" + d1.id), del2 = await w.page("DELETE", "/feedback/" + d1.id);
-      const e = await w.queue(fb("twice")); const two = await Promise.all([1, 2].map(() => w.page("POST", "/feedback/" + e.id + "/send", { project: w.chat })));
-      const twice = (await w.sent()).filter((x) => x.title === "Report twice").length;
-      const before = (await w.drafts()).length; // (As the real storage: a read takes a moment, so two calls made together read the same list.)
-      const get = w.bucket.get; w.bucket.get = async (k) => { const v = await get(k); if (/feedback-drafts/.test(k)) await sleep(30); return v; };
-      const pair = await Promise.all([w.queue(fb("p1")), w.queue(fb("p2"))]); w.bucket.get = get; const after = (await w.drafts()).length;
-      const f = await w.queue(fb("card")); await w.page("POST", "/feedback/" + f.id + "/state", { project: w.chat, dismissed: true });
-      const g = await w.queue(fb("sent card")); await w.page("POST", "/feedback/" + g.id + "/send", { project: w.chat });
-      const again = await w.page("GET", "/projects/" + w.chat);
-      const no = [await w.page("GET", "/feedback", null, ""), await w.page("GET", "/feedback", null, "cat-token")], bea = await w.page("POST", "/feedback/" + f.id + "/send", {}, "bea-token");
-      const off = await w.page("POST", "/feedback/settings", { off: true }), offQ = await w.queue(fb("off")), offL = await w.page("GET", "/feedback"); await w.page("POST", "/feedback/settings", { off: false }); const onQ = await w.queue(fb("on"));
+      const id = "fb0123456789", K = (n) => "coder/" + UID + "/" + n, put1 = (k, v) => w.bucket.put(k, JSON.stringify(v));
+      await put1(K("feedback-drafts.json"), [{ id, title: "OLD-DRAFT", details: "From before.", chat: "", at: Date.now() }]);
+      await put1(K("feedback-settings.json"), { off: false }); await put1(K(w.chat + "/feedback-cards.json"), { [id]: { dismissed: true, at: 1 } });
+      const EV = [{ type: "user", text: "Grep was slow" }, { type: "feedback", draftId: id, queued: 1, title: "OLD-DRAFT", details: "From before." }, { type: "feedback_count", queued: 4 }, { type: "done", text: "Drafted." }];
+      const sv = await w.page("POST", "/projects/" + w.chat + "/local-save", { events: EV, title: "Chat" });
+      const snap = () => JSON.stringify([...w.bucket.m.entries()].filter(([k]) => /feedback/.test(k)).sort()), was = snap();
+      const q = await w.queue({ title: "New", details: "A draft from an old app." });
+      const setup = await w.page("GET", "/projects/" + w.chat + "/local-setup"), chat = await w.page("GET", "/projects/" + w.chat), list = await w.page("GET", "/feedback");
+      const on = await w.page("POST", "/feedback/settings", { off: false }), send = await w.page("POST", "/feedback/" + id + "/send", { project: w.chat }), del = await w.page("DELETE", "/feedback/" + id), state = await w.page("POST", "/feedback/" + id + "/state", { project: w.chat, dismissed: true });
+      const no = [await w.page("POST", "/feedback/write", { title: "x", details: "y" }, ""), await w.page("POST", "/feedback/write", { title: "x", details: "y" }, "cat-token")];
       return [
-        ["the list: newest first, with the switch", list.drafts.length === 2 && list.drafts[0].title === "Report b" && list.off === false, list.drafts.map((x) => x.title).join(", ")],
-        ["a draft lives 30 days", near === 2 && past === 1, near + " then " + past],
-        ["or the chat's shorter cleanup period (2 days)", short === 0, short + " left"],
-        ["Send on a draft that is gone: refused", gone.status === 404, gone.status + " " + gone.error],
-        ["Discard: gone; again: says so", del.status === 200 && del2.status === 404, del.status + ", " + del2.status],
-        ["two sends of one draft at the same moment: one report", twice === 1, twice + " reports (" + two.map((x) => x.status).join(", ") + ")"],
-        ["two drafts made at the same moment: both queued", after - before === 2, "both answered ok: " + pair.every((x) => x.ok) + "; " + (after - before) + " kept"],
-        ["a card's Dismissed and Sent are read back when the chat is opened again", !!(again.fbCards && again.fbCards[f.id] && again.fbCards[f.id].dismissed && again.fbCards[g.id] && again.fbCards[g.id].sent), "fbCards in the chat's answer: " + JSON.stringify(again.fbCards)],
-        ["signed out, or an account Coder is not open to: refused", no[0].status === 401 && no[1].status === 403, no.map((x) => x.status).join(", ")],
-        ["another person can't send my draft", bea.status === 404, String(bea.status)],
-        ["the switch: off refuses a draft and shows in the list; on takes them again", off.off === true && !!offQ.error && offL.off === true && onQ.ok === true, cut(offQ.error)],
+        ["an older app's agent asking for a draft: nothing drafted, in words it knows as off", /feedback off/.test(q.error) && !q.ok, cut(q.error)],
+        ["and it is told at each turn not to offer the tool", setup.feedbackOff === true, String(setup.feedbackOff)],
+        ["the chat with a draft card opens, its steps as saved", sv.status === 200 && chat.status === 200 && chat.events.length === EV.length && !("fbCards" in chat), chat.status + ", " + (chat.events || []).length + " steps"],
+        ["an older page's list: empty, drafting off", list.status === 200 && same(list.drafts, []) && list.off === true, cut(list)],
+        ["its switch, Send, Discard and Dismiss: a calm answer, nothing sent", on.off === true && send.status === 410 && del.status === 410 && /no longer drafts/.test(send.error) && state.status === 200 && (await w.sent()).length === 0, [on, send, del, state].map((x) => x.status).join(", ")],
+        ["the saved drafts, switch and card states are left as they were", snap() === was, ""],
+        ["a report signed out, or from an account Coder is not open to: refused", no[0].status === 401 && no[1].status === 403, no.map((x) => x.status).join(", ")],
       ];
     },
   },
@@ -635,7 +531,6 @@ for (const s of LIST) {
       seen = { calls: new Map(), replies: new Map(), tools: {} };
       queues = { main: [...calls, ...(s.raw || [])].map(([t, a]) => [t, a]), helper: (s.sub || []).slice() };
       if (w.lateDown) w.down = true;
-      if (s.staleOff) { const page = w.page; w.page = async (m, p, ...r) => { const x = await page(m, p, ...r); if (/local-setup$/.test(p)) await page("POST", "/feedback/settings", { off: true }); return x; }; }
       o = await live(s, c, w, calls);
       if (s.waitAfter) await sleep(s.waitAfter);
       log(transcript(o));

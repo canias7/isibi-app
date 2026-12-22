@@ -159,8 +159,7 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    by Git URL (`src/coder-marketplace.mjs`: marketplace.json 5 MiB/10 s, archive zips 256 MiB/120 s/5
    redirects, 100,000 entries, 512 MiB a file, 1 GiB, 50x ratio; Plugins ▸ Marketplaces tab); artifacts up
    to 32 MiB (16 until 2026-12-21) with the `db` capability (`window.claude.db`, `src/gloopy-pages.mjs`) and `contract` 1.0.0;
-   the feedback draft card's 1 / 2 twice / 0 keys with Send transcript (sent to `coder-feedback/`); the
-   commands /code-review --comment, /security-review, /team-onboarding, /rename and /autofix-pr; /clear
+   the commands /code-review --comment, /security-review, /team-onboarding, /rename and /autofix-pr; /clear
    reopens a chat Coder ended. Tests: `test/cc-z4-parity.test.mjs`.
 
    **Plugins and skills, as in Claude Code** (2026-11-23): a plugin bundles skills,
@@ -176,8 +175,9 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    plugin's hooks join the owner's hooks (`hooksForTurn`), its agents (agents/<name>.md
    text) are subagents named `plugin:agent` (`coder-agents.mjs` `pluginAgentsFrom`),
    `/plugin:skill` runs its skill from the box, the list/search tools take Claude Code's
-   `keywords`, enter_worktree copies `.worktreeinclude` files, send_feedback drafts
-   join a 10-draft, 30-day queue (`coder/<uid>/feedback-drafts.json`) (tests: `cc-tools-parity`).
+   `keywords`, enter_worktree copies `.worktreeinclude` files (tests: `cc-tools-parity`).
+   Since 2026-12-22 Coder drafts no feedback (send_feedback, its cards, list and switch are gone): the person writes a report with
+   `/feedback`, `/bug` or `/share`. An older app asking for a draft is told drafting is off; what was saved for drafts is ignored.
    Since 2026-12-22: share_onboarding_guide is in local chats too, one link for each project
    (`coder/<uid>/guides.json`; `DELETE /shared/<guide id>` is Stop sharing), and every report and
    guide has its keys hidden (`container/coder-hidekeys.mjs`; run `node make-hidekeys.mjs` from
@@ -2885,15 +2885,14 @@ the plugin, skill, guide, feedback and project actions (`WHOLE_ANSWER`); a subag
 told once to hand back (`HANDBACK_NUDGE`), and the handback is a step in the chat; workflow takes scriptPath, then script, then
 name.
 
-WORKTREES, FEEDBACK AND REVIEW FINDINGS (2026-11-23, `container/coder-worktree.mjs`):
-Claude Code's EnterWorktree, ExitWorktree and SendFeedback as `enter_worktree`,
-`exit_worktree` and `send_feedback` (held back until `tool_search` loads them;
+WORKTREES AND REVIEW FINDINGS (2026-11-23, `container/coder-worktree.mjs`):
+Claude Code's EnterWorktree and ExitWorktree as `enter_worktree` and
+`exit_worktree` (held back until `tool_search` loads them;
 none from GitHub), and ReportFindings as `report_findings` (upfront; `/code-review` asks for it).
 Worktrees are made on the chat's machine under the repository's `.coder/worktrees/<name>`, on a
 branch `worktree-<name>`, through the chat's own shell, so its next commands start there; removing one
 with uncommitted files or unpushed commits is refused unless `discard_changes`, and then asks the
-owner on a card. `send_feedback` only shows a draft card (with Copy) kept with the chat: nothing is
-sent. Coder has no EndConversation (removed on purpose, the owner, 2026-12-08: Grok isn't trained for it and a
+owner on a card. Coder has no SendFeedback (removed 2026-12-22, above) and no EndConversation (removed on purpose, the owner, 2026-12-08: Grok isn't trained for it and a
 misfire would lock the chat; an old chat's `convoEnded` mark is ignored). `report_findings` shows the findings
 (file, line, summary, failure scenario, category, severity) as a list card.
 Since 2026-12-09 (`test/findings-1209.test.mjs`) the card is Claude Code's desktop "Code review" card: `severity` (important, nit, pre_existing) is in the schema, rows show `short_summary` (full summary on expand), the verdict and a file link that opens the local changes view, the level shown is the one `/code-review` ran at (`reviewLevel` from the turn, never the model's), and Walk through in changes, Fix this one and Apply fixes ask Coder to fix and re-report with `outcome`. `/code-review --max-findings <n|all|default>` is capped at 32 and remembered by the page.

@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: Coder no longer writes feedback by itself
+
+- Coder used to draft feedback reports on its own and show them as cards. That is gone: the cards, the list of drafts and the
+  "AI-drafted feedback" switch in Settings.
+- `/feedback`, `/bug` and `/share` stay. They open the form you write yourself, and it sends as before. `/feedback` alone opens it empty.
+- Old chats that had a draft card open normally, without the card. Drafts saved before are ignored, not deleted.
+- On the form, Cancel and Send now line up. Pictures: `docs/screens/feedback-1222-form-before.png` and `feedback-1222-form-after.png`.
+- No paid call. Not run on a Mac.
+
 ## 2026-12-22: an email when someone sends feedback (off until you set it up)
 
 - When someone sends a feedback report, Coder can now email you about it: the title, area, details, app version, system, model, account,

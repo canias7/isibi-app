@@ -162,7 +162,6 @@ export const TOOL_ROWS = Object.freeze([
   // card always shows; the row can't be changed.)
   {"id": "plan-mode", "hidden": true, "fixed": "allow", "group": "Other", "name": "Plan mode", "line": "Make a plan before changing things", "tip": "Lets Coder make a plan for you to approve before it changes anything.", "rules": ["EnterPlanMode", "ExitPlanMode"], "def": "allow"},
   {"id": "reportfindings", "group": "Other", "name": "ReportFindings", "line": "Show code review findings", "tip": "Lets Coder show code review findings as a list card.", "rules": ["ReportFindings"], "def": "allow"},
-  {"id": "sendfeedback", "group": "Other", "name": "SendFeedback", "line": "Draft feedback for you", "tip": "Lets Coder draft feedback about Coder for you to review. Nothing is sent unless you press Send.", "rules": ["SendFeedback"], "def": "allow"},
   // (RENAME CHAT NEVER ASKS, the owner 2026-12-20: "for rename, skip the approval". It only changes this chat's name in the
   // sidebar, like the task list's bookkeeping, so its row offers Always allow (the start) or Never, no Ask, in both lists: an
   // old saved Ask reads as Always allow. Never still refuses it, and hooks still apply, as for the task list.)

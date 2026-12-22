@@ -1,7 +1,7 @@
 // EVERY CARD IN THE CHAT FLOATS (owner, 2026-12-16: "ALSO NO WHITE CARDS IN SCREEN FOR EVERYTHING, FLOATING, LIKE WHAT WE
 // JUST DID, NOT ONLY FOR CONNECTORS PLS"). As Suggested connectors before it (sgfloat-1216): the question card, the plan and
 // permission asks above the message box, the files a turn changed, a finished helper's and finished steps' lists, the
-// file and page cards, review findings, feedback drafts, the key card and the protected-file asks, a connector's question,
+// file and page cards, review findings, the key card and the protected-file asks, a connector's question,
 // suggested plugins and skills, schedules, a workflow run, monitor events, notes, errors and goal verdicts: no white or
 // tinted box, no border, no shadow, no rounded box and no lines between their rows. Their content starts where Coder's
 // words do. Kept on purpose: buttons, fields, chips and icon tiles, code, output and diffs, the workflow's phases diagram,
@@ -47,7 +47,7 @@ const CARDS = [
   [CSS, "#gfApp .cd-permin"],
   [CSS, ".cd-filecard"], [CSS, ".cd-pagecard"], [CSS, "#gfApp .cd-qscard"],
   [CSS, "#gfApp .cd-sf-files"], [CSS, "#gfApp .cd-sf-fhead"], [CSS, "#gfApp .cd-sf-box"], [CSS, "#gfApp .cd-sf-row"], [CSS, "#gfApp .cd-hd-box"], [CSS, "#gfApp .cd-hd-row"],
-  [CSS, "#gfApp .cd-findings, #gfApp .cd-fbcard"], [CSS, ".cd-sched"], [CSS, ".cd-sched-row"], [CSS, "#gfApp .cd-sched"], [CSS, "#gfApp .cd-sched li"],
+  [CSS, "#gfApp .cd-findings"], [CSS, ".cd-sched"], [CSS, ".cd-sched-row"], [CSS, "#gfApp .cd-sched"], [CSS, "#gfApp .cd-sched li"],
   [CSS, "#gfApp .cd-wfc"], [CSS, ".cd-monev"], [CSS, ".cd-gh"], [CSS, ".cd-err, .cd-errbar"], [CSS, ".cd-localnote.cd-savecard"], [CSS, ".cd-localnote.cd-savecard.cd-note-warn"],
   [CSS, "#gfApp .cd-goalline"], [CSS, "#gfApp .cd-goalline.is-met"], [CSS, "#gfApp .cd-watchroom"],
   [PLUG, "#gfApp .cpx-card"], [PLUG, "#gfApp .cpx-foot"], [PLUG, "#gfApp .cpx-cardwarn"],
@@ -89,7 +89,7 @@ test("FC2 the waiting ask above the message box: no box, its lines from where Co
 test("FC3 the dark sheet has no box for them either", () => {
   const sels = [".cd-ask", ".cd-ask-q", ".cd-ask-row", ".cd-perm", ".cd-perm.is-live", "#gfApp .cd-permin > .cd-perm",
     ".cd-filecard", ".cd-pagecard", "#gfApp .cd-qscard", "#gfApp .cd-sf-files", "#gfApp .cd-sf-fhead", "#gfApp .cd-sf-box", "#gfApp .cd-hd-box",
-    "#gfApp .cd-findings, #gfApp .cd-fbcard", ".cd-sched", ".cd-sched-row", "#gfApp .cd-sched", "#gfApp .cd-wfc", ".cd-monev", ".cd-gh", ".cd-err, .cd-errbar",
+    "#gfApp .cd-findings", ".cd-sched", ".cd-sched-row", "#gfApp .cd-sched", "#gfApp .cd-wfc", ".cd-monev", ".cd-gh", ".cd-err, .cd-errbar",
     ".cd-localnote.cd-savecard", ".cd-localnote.cd-savecard.cd-note-warn", "#gfApp .cd-goalline", "#gfApp .cd-goalline.is-met", "#gfApp .cd-watchroom", "#gfApp .cpx-card", "#gfApp .cpx-cardwarn"];
   for (const sel of sels) for (const body of rules(DARK, sel)) assert.doesNotMatch(body, BOX, "dark " + sel + " {" + body + "}");
   assert.doesNotMatch(DARK, /#gfApp \.cpx-foot, #gfApp \.cpx-prop \{ border-color/);

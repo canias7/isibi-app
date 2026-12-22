@@ -1,5 +1,5 @@
-// THE PAGE'S SIDE OF FEEDBACK AND ONBOARDING (2026-12-22; docs/tool-by-tool.md, section 19, findings FO…): the draft card's every
-// answer, failed sends, a reload, the drafts list, a shared guide as another person sees it, and the role picker's chips, words and
+// THE PAGE'S SIDE OF FEEDBACK AND ONBOARDING (2026-12-22; docs/tool-by-tool.md, section 19, findings FO…): the report form, failed
+// sends, a chat from before that holds draft cards, a shared guide as another person sees it, and the role picker's chips, words and
 // Skip. The real page in Chromium, its server calls answered by Coder's Worker's REAL handler (src/coder-routes.mjs handleCoder) on an
 // in-memory stand-in for the bucket: nothing reaches the real feedback store. No AI call.
 // Checks that fail today are the findings, listed in KNOWN: a change to any of them, fixed or new, fails this test.
@@ -13,14 +13,7 @@ import * as L from "../src/coder-local.mjs";
 import * as PL from "../src/coder-plugins.mjs";
 import { ROLE_OPTIONS } from "../container/coder-plugins.mjs";
 
-const KNOWN = new Set([
-  "card: the details it would send are on it before Send", // FO5
-  "card: it says what else goes with a report (account, app version, system)", // FO5
-  "card: Review's edits, then Hide, then Send: what the card shows is what is sent", // FO6
-  "card: a draft that is gone: the message does not say it is still saved", // FO7
-  "reload: a dismissed card stays dismissed", // FO4
-  "reload: a card sent from the drafts list stays sent", // FO4
-]);
+const KNOWN = new Set([]);
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 const PUB = new URL("../public/", import.meta.url).pathname, SHOTS = process.env.FO_SHOTS || "";
@@ -51,7 +44,7 @@ async function open(browser, bucket, { who = "ana", path = "/", bridge = "", cha
       // (Only whether GitHub is connected is made up: this test has no GitHub App, and the page waits for it.)
       if (/\/api\/coder\/github(\/repos)?$/.test(u.pathname)) return route.fulfill({ contentType: "application/json", body: '{"connected":true,"login":"ana","repos":[]}' });
       if (/\/feedback\//.test(u.pathname) && q.method() === "POST") o.posts.push([u.pathname.replace("/api/coder", ""), JSON.parse(q.postData() || "{}")]);
-      if (o.fail && /\/send$/.test(u.pathname)) { const f = o.fail; if (f === "offline") return route.abort(); return route.fulfill({ status: f, contentType: "application/json", body: '{"error":"storage is not available"}' }); }
+      if (o.fail && /\/feedback\/write$/.test(u.pathname)) { const f = o.fail; if (f === "offline") return route.abort(); return route.fulfill({ status: f, contentType: "application/json", body: '{"error":"storage is not available"}' }); }
       const r = await ROUTES.handleCoder(new Request(u.href, { method: q.method(), headers: { authorization: "Bearer " + who, "content-type": "application/json", "user-agent": "TestBrowser/1.0" }, ...(["GET", "HEAD"].includes(q.method()) ? {} : { body: q.postData() || "{}" }) }), env, { waitUntil: () => {} }, { authUser, container: () => null, dropMachine: async () => {}, cloudPaused: true, fetchFn: async () => new Response("{}", { status: 404 }) });
       return route.fulfill({ status: r.status, contentType: r.headers.get("content-type") || "application/json", body: Buffer.from(await r.arrayBuffer()) });
     }
@@ -64,12 +57,17 @@ async function open(browser, bucket, { who = "ana", path = "/", bridge = "", cha
   o.slash = async (t) => { await page.fill("#cdIn", t); await page.keyboard.press("Enter"); };
   return o;
 }
-/** A saved local chat with `n` drafts of its own, queued the way a chat queues them. */
+/** A saved local chat; `n`: how many draft cards an earlier version left in it, with their drafts, a dismissed state and the switch off. */
 async function chatWith(n, bucket = memBucket()) {
   const ids = [];
   await bucket.put("coder/" + UID + "/" + CHAT + "/meta.json", JSON.stringify({ ...L.localChatMeta(CHAT, { folder: FOLDER, computer: "vm", computerId: CID }), title: "Calc", turn: 1 }));
   const events = [{ type: "user", text: "Grep was slow", at: Date.now() }];
-  for (let k = 1; k <= n; k++) { const d = { title: "Grep is slow " + k, area: "grep", details: "DETAIL-WORDS " + k + ": 40,000 files took 61 s." }; const q = await PL.queueFeedback(bucket, UID, d, ""); ids.push(q.id); events.push({ type: "feedback", draftId: q.id, queued: k, ...d, at: Date.now() }); }
+  for (let k = 1; k <= n; k++) { const id = "fb000000000" + k, d = { title: "Grep is slow " + k, area: "grep", details: "DETAIL-WORDS " + k }; ids.push(id); events.push({ type: "feedback", draftId: id, queued: k, ...d, at: Date.now() }); }
+  if (n) {
+    events.push({ type: "feedback_count", queued: n, at: Date.now() }, { type: "done", text: "I drafted it.", at: Date.now() });
+    await bucket.put("coder/" + UID + "/feedback-drafts.json", JSON.stringify(ids.map((id) => ({ id, title: "OLD-DRAFT", details: "x", chat: "", at: Date.now() }))));
+    await bucket.put("coder/" + UID + "/feedback-settings.json", '{"off":true}'); await bucket.put("coder/" + UID + "/" + CHAT + "/feedback-cards.json", '{"' + ids[0] + '":{"dismissed":true}}');
+  }
   await bucket.put("coder/" + UID + "/" + CHAT + "/events.json", JSON.stringify(events));
   return { bucket, ids };
 }
@@ -86,56 +84,33 @@ const bridgeFor = (events) => `(() => { let ev = [], n = 0, result = null, last 
         if (path === '/state') { const since = Number((/since=([0-9]+)/.exec(q.path) || [])[1]) || 0; return { status: 200, body: { running: !!last && !result, started: 1, events: ev.slice(since), next: ev.length, ...(result ? { result, answered: true } : {}), ...(pid ? { asking: pid } : {}) } }; }
         return { status: 200, body: { ok: true } }; } } }; })();`;
 
-test("FO1222 the page: the draft card, failed sends, a reload, the drafts list, a shared guide, the role picker (real Worker, in Chromium)", { skip: !chromium && "playwright not installed", timeout: 300_000 }, async () => {
+test("FO1222 the page: the report form, failed sends, old draft cards, a shared guide, the role picker (real Worker, in Chromium)", { skip: !chromium && "playwright not installed", timeout: 300_000 }, async () => {
   const browser = await chromium.launch(), out = [];
   const check = (name, pass, detail = "") => out.push([name, !!pass, String(detail)]);
-  const head = (p) => p.locator(".cd-fbcard-h span").first().innerText();
   try {
-    // ── The card: Review, Send (twice), Dismiss, the switch-off question ──
+    // ── A chat from before, with draft cards in it: it opens, without them ──
     {
-      const { bucket, ids } = await chatWith(1), a = await open(browser, bucket, { bridge: bridgeFor([]) }); await a.openChat(".cd-fbcard-keys");
-      const words = await a.page.locator(".cd-fbcard").innerText();
-      await a.shot("feedback-1222-card", ".cd-fbcard");
-      check("card: title and area, not sent yet, Review, Send, Dismiss", /Not sent yet/.test(words) && /Grep is slow 1/.test(words) && /Review[\s\S]*Send[\s\S]*Dismiss/.test(words), words);
-      check("card: the details it would send are on it before Send", /DETAIL-WORDS/.test(words), words.replace(/\n/g, " · "));
-      check("card: it says what else goes with a report (account, app version, system)", /account|version|system/i.test(words));
-      await a.page.click("[data-fb-send]"); await a.page.waitForTimeout(200);
-      check("card: Send once sends nothing, it asks for a second press", a.sent().length === 0 && /Press again to send/.test(await a.page.locator("[data-fb-send]").innerText()));
-      await a.page.click("[data-fb-send]"); await a.page.waitForFunction(() => /✓ Sent/.test(document.querySelector(".cd-fbcard-h span").textContent));
-      check("card: Send twice sends it, without the conversation, and shows the receipt", a.sent().length === 1 && a.sent()[0].transcript === undefined && (await head(a.page)).includes(a.sent()[0].receipt) && !(await PL.readFeedback(bucket, UID)).some((d) => d.id === ids[0]), await head(a.page));
-      check("no page errors", a.errors.length === 0, a.errors.join("; ")); await a.ctx.close();
+      const { bucket } = await chatWith(2), a = await open(browser, bucket, { bridge: bridgeFor([]) }), was = JSON.stringify([...bucket.m].filter(([k]) => /feedback-/.test(k))); await a.openChat(".cd-ai");
+      const words = await a.page.locator("#gfApp").innerText(); await a.shot("feedback-1222-old-chat", "#gfApp");
+      check("old chat: its messages show, and no draft card, count or list", /Grep was slow/.test(words) && /I drafted it\./.test(words) && !/DETAIL-WORDS|Grep is slow \d|[Dd]raft (saved|queued)|drafts? (waiting|queued)/.test(words) && (await a.page.locator('[class*="cd-fbcard"]').count()) === 0, words.replace(/\n/g, " · "));
+      await a.page.focus("#cdIn"); for (const k of ["1", "2", "2", "0"]) await a.page.keyboard.press(k); await a.page.waitForTimeout(200);
+      check("old chat: 1, 2 and 0 are typed, they act on nothing", (await a.page.inputValue("#cdIn")) === "1220" && a.posts.length === 0, await a.page.inputValue("#cdIn")); await a.page.fill("#cdIn", "");
+      // ── /feedback alone: the empty form, its two buttons on one line ──
+      await a.slash("/feedback"); await a.page.waitForSelector('[data-fb-f="w:title"]'); const form = await a.page.locator(".cd-fbq").innerText();
+      check("/feedback alone: the empty form, no drafts", (await a.page.inputValue('[data-fb-f="w:title"]')) === "" && (await a.page.inputValue('[data-fb-f="w:details"]')) === "" && !/draft/i.test(form), form.replace(/\n/g, " · "));
+      const box = async (q) => { const b = await a.page.locator(q).boundingBox(); return [Math.round(b.y * 10) / 10, Math.round(b.height * 10) / 10].join(" + "); }, two = [await box("[data-fbw-cancel]"), await box("[data-fbw-send]")];
+      check("form: Cancel and Send are level and as tall as each other", two[0] === two[1], two.join(" / "));
+      check("old chat: nothing an earlier version stored was changed", JSON.stringify([...bucket.m].filter(([k]) => /feedback-/.test(k))) === was);
+      check("old chat: no page errors", a.errors.length === 0, a.errors.join("; ")); await a.ctx.close();
     }
+    // ── Failed sends of a report: why, and the form keeps what was written ──
     {
-      const { bucket } = await chatWith(1), a = await open(browser, bucket, { bridge: bridgeFor([]) }); await a.openChat(".cd-fbcard-keys");
-      await a.page.click("[data-fb-review]"); await a.page.waitForSelector(".cd-fbcard-form");
-      check("card: Review shows the title, area and details, the conversation off", /DETAIL-WORDS/.test(await a.page.inputValue('[data-fb-f$=":details"]')) && !(await a.page.isChecked("[data-fb-tr]")));
-      await a.shot("feedback-1222-review", ".cd-fbcard");
-      await a.page.fill('[data-fb-f$=":title"]', "Edited title"); await a.page.click("[data-fb-review]"); await a.page.waitForSelector(".cd-fbcard-t");
-      const shown = await a.page.locator(".cd-fbcard-t").innerText();
-      await a.page.click("[data-fb-send]"); await a.page.click("[data-fb-send]"); await a.page.waitForFunction(() => /✓ Sent/.test(document.querySelector(".cd-fbcard-h span").textContent));
-      check("card: Review's edits, then Hide, then Send: what the card shows is what is sent", shown.startsWith(a.sent()[0].title), "shown \"" + shown + "\", sent \"" + a.sent()[0].title + "\""); await a.ctx.close();
-    }
-    {
-      const { bucket, ids } = await chatWith(1), a = await open(browser, bucket, { bridge: bridgeFor([]) }); await a.openChat(".cd-fbcard-keys");
-      await a.page.fill("#cdIn", "x"); await a.page.keyboard.press("0"); await a.page.waitForTimeout(150);
-      check("keys: 1, 2 and 0 do nothing while the box has text", /Not sent yet/.test(await head(a.page)) && (await a.page.inputValue("#cdIn")) === "x0"); await a.page.fill("#cdIn", "");
-      await a.page.keyboard.press("1"); await a.page.waitForSelector(".cd-fbcard-form"); await a.page.locator(".cd-fbcard-h").click(); await a.page.focus("#cdIn"); await a.page.keyboard.press("1"); await a.page.waitForSelector(".cd-fbcard-form", { state: "detached" }); await a.page.focus("#cdIn"); await a.page.keyboard.press("0"); await a.page.waitForSelector(".cd-fbcard-ask");
-      check("keys: 1 opens and hides Review, 0 dismisses; the draft stays queued; it asks about turning drafts off", /Dismissed · still queued/.test(await head(a.page)) && (await PL.readFeedback(bucket, UID)).length === 1 && /Turn off drafted feedback\?/.test(await a.page.locator(".cd-fbcard-ask").innerText()));
-      await a.page.click("[data-fb-off]"); await a.page.waitForSelector(".cd-fbcard-ask", { state: "detached" });
-      check("Turn off: the switch is off on the server", await PL.feedbackOff(bucket, UID));
-      await a.openChat(".cd-fbcard"); check("reload: a dismissed card stays dismissed", /Dismissed/.test(await head(a.page)), await head(a.page)); await a.shot("feedback-1222-after-reload", ".cd-fbcard");
-      await a.slash("/feedback"); await a.page.waitForSelector(".cd-fbq-list"); await a.shot("feedback-1222-list", ".cd-fbq");
-      check("/feedback: the dismissed draft is listed, and it says drafting is off", (await a.page.locator(".cd-fbq-list li").count()) === 1 && (await a.page.locator(".cd-fbq-off").count()) === 1);
-      await a.page.click("[data-fbq-send]"); await a.page.waitForSelector(".cd-fbq-none"); check("/feedback: Send there sends at one press, without the conversation", a.sent().length === 1 && a.sent()[0].transcript === undefined);
-      await a.openChat(".cd-fbcard"); check("reload: a card sent from the drafts list stays sent", /✓ Sent/.test(await head(a.page)), await head(a.page) + ", with Send on it: " + ((await a.page.locator("[data-fb-send]").count()) === 1)); void ids; await a.ctx.close();
-    }
-    // ── Failed sends ──
-    {
-      const { bucket, ids } = await chatWith(1), a = await open(browser, bucket, { bridge: bridgeFor([]) }); await a.openChat(".cd-fbcard-keys");
-      const press = async () => { await a.page.click("[data-fb-send]"); await a.page.click("[data-fb-send]"); await a.page.waitForTimeout(400); return a.page.locator(".cd-fbcard-err").innerText(); };
-      a.fail = 500; const t1 = await press(); check("failed send, the server refused: says why, the draft kept, Send still there", /was not sent.*storage is not available.*still saved/.test(t1) && (await a.page.locator("[data-fb-send]").count()) === 1 && (await PL.readFeedback(bucket, UID)).length === 1, t1);
-      a.fail = "offline"; const t2 = await press(); check("failed send, no connection: says so", /couldn’t be reached.*still saved/.test(t2), t2);
-      a.fail = null; await PL.removeFeedback(bucket, UID, ids[0]); const t3 = await press(); await a.shot("feedback-1222-gone", ".cd-fbcard"); check("card: a draft that is gone: the message does not say it is still saved", !/still saved/.test(t3), t3); await a.ctx.close();
+      const { bucket } = await chatWith(0), a = await open(browser, bucket, { bridge: bridgeFor([]) }); await a.openChat("#cdIn"); await a.slash("/bug Grep is slow"); await a.page.waitForSelector('[data-fb-f="w:details"]');
+      await a.page.fill('[data-fb-f="w:details"]', "It took a minute.");
+      const press = async () => { await a.page.click("[data-fbw-send]"); await a.page.waitForTimeout(400); return a.page.locator(".cd-fbcard-err").innerText(); }, kept = async () => (await a.page.inputValue('[data-fb-f="w:title"]')) === "Grep is slow" && (await a.page.inputValue('[data-fb-f="w:details"]')) === "It took a minute.";
+      a.fail = 500; const t1 = await press(); check("failed send, the server refused: says why, what was written kept", /was not sent.*storage is not available/.test(t1) && !/draft/i.test(t1) && await kept(), t1);
+      a.fail = "offline"; const t2 = await press(); check("failed send, no connection: says so", /couldn’t be reached/.test(t2) && await kept(), t2);
+      a.fail = null; await a.page.click("[data-fbw-send]"); await a.page.waitForFunction(() => /Your report was sent/.test(document.body.innerText)); check("then Send sends it", a.sent().length === 1 && a.sent()[0].title === "Grep is slow" && a.sent()[0].transcript === undefined); await a.ctx.close();
     }
     // ── A report of the person's own: a key typed into it never leaves the page; a chat with no conversation says so ──
     {
@@ -188,5 +163,5 @@ test("FO1222 the page: the draft card, failed sends, a reload, the drafts list, 
   if (process.env.FO_PRINT) for (const [n, p, d] of out) console.log((p ? "PASS " : "FAIL ") + n + (p ? "" : " — " + d.replace(/\s+/g, " ").slice(0, 300)));
   assert.deepEqual(out.filter(([n, p]) => !p && !KNOWN.has(n)).map(([n, , d]) => n + " — " + d.slice(0, 300)), [], "new failures");
   assert.deepEqual(out.filter(([n, p]) => p && KNOWN.has(n)).map(([n]) => n), [], "a finding now passes: take it off KNOWN and the docs' list");
-  assert.ok(out.length >= 36, "only " + out.length + " checks ran");
+  assert.ok(out.length >= 28, "only " + out.length + " checks ran");
 });

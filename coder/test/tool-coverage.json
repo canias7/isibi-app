@@ -1262,17 +1262,6 @@
   "keywords (wrong type)": "params-live",
   "keywords[] (wrong type)": "params-live"
  },
- "send_feedback": {
-  "(unknown key)": "feedback-ai-live",
-  "area": "feedback-ai-live",
-  "area (wrong type)": "params-live",
-  "details": "feedback-ai-live",
-  "details (missing)": "feedback-ai-live",
-  "details (wrong type)": "feedback-ai-live",
-  "title": "feedback-ai-live",
-  "title (missing)": "feedback-ai-live",
-  "title (wrong type)": "feedback-ai-live"
- },
  "send_message": {
   "(unknown key)": "params-live",
   "message": "chats-ai-live",
