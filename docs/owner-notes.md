@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: a search box on Pages
+
+- **Search pages**, at the top of the Pages screen. It narrows the list as you type, by title and description, over all your pages and the ones shared with
+  you. Capitals and accents don't matter, and the words can be in any order.
+- The ✕ or Escape clears it. The words stay when you open a page and come back.
+- When the list couldn't be read, the screen also said "No pages yet". It doesn't any more.
+- Pictures: `docs/screens/pages-search-1222-before.png`, `-after.png`, `-dark.png` and `-phone.png`. No paid call.
 ## 2026-12-22: Back and Forward in the Browser pane
 
 - Two arrows left of the address box. Grey when there is nowhere to go. Each tab has its own history.
