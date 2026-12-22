@@ -627,7 +627,7 @@ The Schedule page's tasks start a new chat in a folder on this computer, on a sc
 
 ### Keeping the computer awake
 
-- If the computer sleeps through a task's time, that run is skipped (a missed run is caught up once when it wakes). Turn on Keep computer awake in Settings, General, Desktop app, so it doesn't sleep when idle while the app is open. Closing the laptop lid still puts it to sleep.
+- If the computer sleeps through a task's time, that run is skipped (a missed run is caught up once when it wakes). Turn on Keep computer awake in Settings, General, Desktop app, so it doesn't sleep when idle while the app is open. Closing the laptop lid still puts it to sleep, and on battery some Windows laptops still go to sleep after a few minutes.
 
 ### Finished chats
 

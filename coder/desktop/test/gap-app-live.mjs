@@ -372,8 +372,10 @@ try {
     check("the window put away: the finish is told, once", fin && fin.how === SHOWN && (await sleep(2500), (await told()).slice(n2).length === 1), JSON.stringify((await told()).slice(n2)));
     writeFileSync(rules, had);
     // Keep computer awake: what the system itself lists.
+    // (Windows files this hold under EXECUTION, not SYSTEM: its documentation for PowerSetRequest says that one implies the
+    // other on computers with ordinary sleep.)
     const lists = () => { const r = MAC ? spawnSync("pmset", ["-g", "assertions"], { encoding: "utf8" }) : WIN ? spawnSync("powercfg", ["/requests"], { encoding: "utf8" }) : null; return r ? String(r.stdout || r.stderr || "") : ""; };
-    const mine = () => { const t = lists(); return MAC ? t.split("\n").filter((l) => /electron/i.test(l) && /NoIdleSleep|PreventUserIdleSystemSleep/i.test(l)).length > 0 : WIN ? /electron\.exe/i.test((/SYSTEM:([\s\S]*?)(?:AWAYMODE:|$)/.exec(t) || ["", ""])[1]) : null; };
+    const mine = () => { const t = lists(); return MAC ? t.split("\n").filter((l) => /electron/i.test(l) && /NoIdleSleep|PreventUserIdleSystemSleep/i.test(l)).length > 0 : WIN ? /electron\.exe/i.test(["SYSTEM", "EXECUTION"].map((k) => (new RegExp(k + ":([\\s\\S]*?)(?:\\n[A-Z]+:|$)").exec(t) || ["", ""])[1]).join("\n")) : null; };
     const sys = async (want, what) => { if (!MAC && !WIN) return; const ok = await until(() => mine() === want || null, 8000); check(what, ok, ok ? "" : lists().slice(0, 600)); };
     const at = () => p.run("return window.gofartherDesktop.awake.get();");
     check("Keep computer awake starts off", (await at()).on === false); await sys(false, "the system lists no hold of the app's");

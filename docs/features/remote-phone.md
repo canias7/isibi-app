@@ -42,6 +42,7 @@ Tests: `NT` = `coder/test/notify-page-1222.test.mjs`, `PH` = `coder/test/phone-p
 | On a real Mac and Windows: the system's own list of what keeps it awake | Coder's app is on it while on, and gone when off or quit | See "Runs" | told |
 | Turned on twice | One hold | Works | NT8 |
 | The saved file is empty, broken or holds another kind of value | Off | Works | NT8 |
+| A Windows laptop with Modern Standby, on battery | Windows itself ends any such hold 5 minutes after its sleep time (its documentation for PowerSetRequest) | A limit of Windows; the guide now says so | – |
 | The system refuses, or drops, the hold | Said under the switch | **Fixed**: it showed as on | NT7, NT8 |
 | The choice can't be written to the disk | "It was not saved: it lasts until you quit the app." | **Fixed**: nothing was said | NT7, NT8 |
 | It can't be read | Said | **Fixed**: it showed as off, with no word | NT7 |
