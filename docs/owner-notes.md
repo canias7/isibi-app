@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: moving from the released app (0.1.89) to the new one
+
+- **Nothing a person made is lost**, checked with the real 0.1.89 on Windows and Linux: chats, settings, environments with their secrets, connectors, tasks and timers.
+- **Either order is safe.** Best: deploy the page and the agent's code first, then release the app. Going back to 0.1.89 works too.
+- Fixed on the way: another account's old chat files could be cleaned up after the update; a helper such as "Prüfer" lost its memory; one damaged small
+  file hid every chat for good; a half-written list of tasks or folders was written over.
+- **Windows: a chat or scheduled task with the Worktree switch on never started.** It does now.
+- Table: `docs/features/updating.md`. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: a search box on Pages
 
 - **Search pages**, at the top of the Pages screen. It narrows the list as you type, by title and description, over all your pages and the ones shared with
