@@ -121,6 +121,7 @@ export const ELSEWHERE = {
 const SENT = /stand-in|doesn't want to proceed/;
 const PR_NUMBER = [{ at: /^pr: a number/, out: SENT, why: "a pull request's number as a number is the same thing, so it is taken" }, { at: /^pr: a decimal/, out: /is not a pull request/, why: "refused: not a pull request" }];
 export const TAKES = {
+  artifact: [{ at: /^edits: too few$/, out: SENT, why: "an empty list of edits is no edits, as in Claude Code since 2.1.302" }],
   pr_read: PR_NUMBER, pr_update: PR_NUMBER, pr_comments: PR_NUMBER, auto_fix: PR_NUMBER, review: PR_NUMBER,
   // (Claude Code's own TaskCreate repairs a call: docs/tool-by-tool.md, section 12, rows 13 to 21.)
   task_create: [{ at: /^(subject: left out|description: left out|activeForm|metadata|a parameter)/, out: /^Task #\d+ created successfully/, why: "repaired as Claude Code repairs it" }],

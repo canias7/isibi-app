@@ -39,7 +39,7 @@ test("TI1 the check made from a definition: Claude Code's words, a number or yes
   for (const n of ["bash", "monitor", "agent", "send_message", "workflow", "cron_create", "page_data"]) assert.ok(STRICT_TOOLS.has(n), n);
 });
 
-test("TI2 what was passed over is refused: stop_job's other names, notebook_edit's cell_id, artifact's title, force, prompt, type_url and an empty list of edits", () => {
+test("TI2 what was passed over is refused: stop_job's other names, notebook_edit's cell_id, artifact's title, force, prompt, type_url", () => {
   assert.match(checkStopJobInput({ task_id: "a1", shell_id: 7 }).error, /shell_id/);
   assert.match(checkStopJobInput({ task_id: "a1", job: ["x"] }).error, /job/);
   assert.equal(checkStopJobInput({ shell_id: "a1" }).error, undefined);
@@ -50,7 +50,7 @@ test("TI2 what was passed over is refused: stop_job's other names, notebook_edit
   assert.equal(artifactInputProblem(pub), "");
   assert.match(artifactInputProblem({ ...pub, title: 7 }), /title must be a string/);
   assert.match(artifactInputProblem({ ...pub, force: "maybe" }), /force must be true or false/);
-  assert.match(artifactInputProblem({ ...pub, edits: [] }), /edits must have at least one/);
+  assert.equal(artifactInputProblem({ ...pub, edits: [] }), "", "an empty list of edits is no edits");
   assert.match(artifactInputProblem({ ...pub, type_url: 7 }), /type_url must be a string/);
   assert.match(artifactInputProblem({ action: "read", url: "p1a2b3c4d5e", prompt: ["x"] }), /prompt must be a string/);
 });
