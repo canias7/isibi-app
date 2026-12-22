@@ -9,6 +9,7 @@ function standIns() {
   const E = require("electron"), seen = { out: [], boxes: [], answer: () => 0, tray: null, popped: [] };
   E.shell.openExternal = async (u) => { seen.out.push(String(u)); };
   E.dialog.showMessageBox = async (...a) => { const o = a[a.length - 1]; seen.boxes.push(o); const r = seen.answer(o); return { response: r instanceof Promise ? await r : r }; };
+  seen.popup = E.Menu.prototype.popup;
   const menuOf = E.Tray.prototype.setContextMenu; E.Tray.prototype.setContextMenu = function (m) { seen.tray = { menu: m }; return menuOf.call(this, m); };
   E.Menu.prototype.popup = function (o) { seen.popped.push({ items: this.items.map((i) => ({ label: i.label || i.role, enabled: i.enabled, type: i.type })), menu: this, at: o && [o.x, o.y] }); };
   return seen;
@@ -154,7 +155,7 @@ const CASES = {
 
   /** Right-click menus. */
   async context(o, h) {
-    const { js, wait, click, until, seen } = h, p = await ready(h), { clipboard } = require("electron");
+    const { js, wait, click, until, seen, win } = h, p = await ready(h), { clipboard } = require("electron");
     await click(p, ".gf-item[data-chat=c1]"); await until(() => js(p, "!!document.querySelector('#cdIn')"), "the box");
     const right = async (s) => { const n = seen.popped.length, r = await h.rect(p, s), z = p.getZoomFactor(), at = { x: Math.round((r[0] + Math.min(20, r[2] / 2)) * z), y: Math.round((r[1] + r[3] / 2) * z) }; p.sendInputEvent({ type: "mouseDown", button: "right", clickCount: 1, ...at }); p.sendInputEvent({ type: "mouseUp", button: "right", clickCount: 1, ...at }); await wait(400); return seen.popped.slice(n).map((x) => x.items.filter((i) => i.type !== "separator").map((i) => (i.enabled ? "" : "-") + i.label)); };
     o.emptyBox = await right("#cdIn"); await js(p, "document.querySelector('#cdIn').focus(); document.querySelector('#cdIn').value = 'hello there'; document.querySelector('#cdIn').select(); 0");
@@ -163,6 +164,14 @@ const CASES = {
     o.link = await right("#za"); { const m = seen.popped[seen.popped.length - 1]; const i = m && m.menu.items.find((x) => /copy link/i.test(x.label)); if (i) { i.click(); await wait(100); o.copied = await clipboard.readText(); } }
     await js(p, "getSelection().removeAllRanges(); 0"); o.nothing = await right(".gf-colbrand, .gf-places"); await js(p, "getSelection().selectAllChildren(document.getElementById('zt')); 0"); o.words = await right("#zt");
     await js(p, "document.getElementById('zz').addEventListener('contextmenu', (e) => e.preventDefault()); 0"); o.own = await right("#zt"); // (the page's own menu: ours stays away)
+    // (DESK_APP_SHOTS=<folder>, on Linux: the menu itself, open on a misspelled word, and the page the app shows instead of Coder.)
+    if (process.env.DESK_APP_SHOTS) {
+      const pic = async (n) => { const r = await h.sh("scrot", ["-o", path.join(process.env.DESK_APP_SHOTS, "desk-" + n + ".png")]); if (r.err) o.picSaid = r.err; }, w = win(); w.setBounds({ x: 0, y: 0, width: 1280, height: 800 });
+      await js(p, "document.getElementById('zz').remove(); document.querySelector('#cdIn').value = 'Make the buton green'; 0"); await wait(700);
+      const r = await h.rect(p, "#cdIn"), { contextItems } = require("../../context-menu.js"), f = { canCut: true, canCopy: true, canPaste: true, canSelectAll: true };
+      seen.popup.call(require("electron").Menu.buildFromTemplate(contextItems({ isEditable: true, editFlags: f, misspelledWord: "buton", dictionarySuggestions: ["button", "butane", "baton"] })), { window: w, x: r[0] + 60, y: r[1] - 170 }); await wait(1200); await pic("menu"); await h.sh("xdotool", ["key", "Escape"]);
+      for (const why of ["server", "crash"]) { await p.loadFile(path.join(__dirname, "..", "..", "offline.html"), { query: { why } }); await wait(700); await pic(why); }
+    }
   },
 };
 /** The page and the window, up. */

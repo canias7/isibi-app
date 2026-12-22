@@ -588,15 +588,11 @@ jobs:
           node-version: "22"
       - name: Install
         run: npm ci --no-audit --no-fund
-      - name: A larger screen
-        continue-on-error: true
-        run: |
-          try { Set-DisplayResolution -Width 1920 -Height 1200 -Force -ErrorAction Stop } catch { Write-Output "Set-DisplayResolution: $($_.Exception.Message)" }
-          exit 0
       - name: The new layout's places
         if: ${{ inputs.scenarios != 'app' }}
         env:
           PLACES_OUT: ${{ runner.temp }}/places
+          PLACES_PRINT: "1"
         run: node test/one-view-live.mjs
       - name: The desktop app at its limits, in both looks
         if: ${{ !cancelled() && inputs.scenarios != 'places' }}

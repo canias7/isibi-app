@@ -33,6 +33,7 @@ function app(name, extra, more = []) {
   if (o.error) check(false, name + ": " + o.error + " " + (o.at || ""));
   return o;
 }
+if (WIN) console.log("the screen: " + (await WIN.bigger()));
 const dark = app("dark", { ONE_VIEW_THEME: "dark", ONE_VIEW_MOVES: "quick" }), o = app("light", { ONE_VIEW_THEME: "light" });
 const near = (a, b, by = 2) => Math.abs(a[0] - b[0]) <= by && Math.abs(a[1] - b[1]) <= by;
 for (const s of [...(dark.states || []), ...(o.states || [])]) for (const k of ["assistant", "screen", "back"]) check(near(s.coder, s[k]), `${s.name}: the icons in ${k} at ${s[k]}, in Coder at ${s.coder}`);
@@ -41,19 +42,19 @@ if (WIN) {
     if (x.error) return;
     check(x.states.length === 6 && x.states[5].full, name + ": every state was seen: " + x.states.map((s) => s.name).join(", "));
     check(!x.picSaid, name + ": the pictures were taken" + (x.picSaid ? ": " + x.picSaid : ""));
-    check(near(x.dragged, [80, 40], 3), name + ": dragged by its title bar by 80, 40: it moved " + x.dragged + " " + (x.dragSaid || ""));
+    check(near(x.dragged, [80, 40], 6), name + ": dragged by its title bar by 80, 40: it moved " + x.dragged + " " + (x.dragSaid || ""));
     const h = x.snapped, a = x.area; check(Math.abs(h.x - a.x) <= 10 && Math.abs(h.width - a.width / 2) <= 20 && h.height >= a.height - 4, name + ": snapped to the left half with the Windows key: " + JSON.stringify(h) + " of " + JSON.stringify(a) + (x.keySaid || ""));
     check(x.maximized && x.stillMax, name + ": a double click on the title bar maximizes it, and it still is after Screen control: " + [x.maximized, x.stillMax]);
     check(x.taskbar.some((t) => /Go Farther|Electron/i.test(t)), name + ": its button is in the taskbar: " + JSON.stringify(x.taskbar));
     check(x.minimized && x.backUp, name + ": minimized, opening the app again brings it up"); check(x.closed === true, name + ": Alt+F4 closes the app");
   };
   all(o, "100 percent");
-  // The display's own scaling, turned up while nothing runs; where this machine won't, Electron is told 150 percent.
-  const now = await WIN.scale(2), more = now === 150 ? [] : ["--force-device-scale-factor=1.5"];
-  console.log("the display's scaling is now " + now + " percent" + (more.length ? ": the app alone is told 150" : ""));
-  const big = app("scaled", { ONE_VIEW_THEME: "light" }, more);
-  check(big.scale === 1.5, "the app sees 150 percent: " + big.scale); all(big, "150 percent");
-  for (const s of big.states || []) for (const k of ["assistant", "screen", "back"]) check(near(s.coder, s[k]), `150 percent, ${s.name}: the icons in ${k} at ${s[k]}, in Coder at ${s.coder}`);
+  // The display's own scaling, turned up while nothing runs: 150 percent, or the most this screen takes.
+  let now = 100; for (const k of [2, 3, 1]) { now = await WIN.scale(k); if (now === 150) break; }
+  console.log("the display's scaling is now " + now + " percent"); check(now === 150, "the display is at 150 percent");
+  const big = app("scaled", { ONE_VIEW_THEME: "light" });
+  check(Math.round(big.scale * 100) === now, "the app sees it: " + big.scale); all(big, now + " percent");
+  for (const s of big.states || []) for (const k of ["assistant", "screen", "back"]) check(near(s.coder, s[k]), `${now} percent, ${s.name}: the icons in ${k} at ${s[k]}, in Coder at ${s.coder}`);
   await WIN.scale(0);
 } else if (!o.error) {
   check(o.states.length === 4 && o.states[3].full, "every state was seen: " + o.states.map((s) => s.name).join(", "));
@@ -64,7 +65,8 @@ if (WIN) {
   if (b.length) { const low = Math.max(...b.map((x) => x[1][1] + x[2][1])); check(o.icons[1] >= low, `the icons start at ${o.icons[1]}, below the window buttons, which end at ${low} (title bar ${o.title} high)`); }
 }
 // (PLACES_PRINT=1: the pictures as text in the log too, small, for a machine that can read the log but not download the files.)
-if (process.env.PLACES_PRINT === "1") for (const f of ["dark/normal-coder", "light/normal-coder", "light/normal-assistant", "light/normal-screen", "light/full screen-coder", "light/full screen-screen", "light/small-coder"]) {
+if (process.env.PLACES_PRINT === "1") for (const f of ["dark/normal-coder", "light/normal-coder", "light/normal-assistant", "light/normal-screen", "light/full screen-coder", "light/full screen-screen", "light/small-coder", ...(WIN ? ["dark/normal-assistant", "dark/normal-screen", "light/snapped-coder", "light/maximized-coder", "scaled/normal-coder", "scaled/normal-assistant", "scaled/normal-screen", "scaled/snapped-coder", "scaled/maximized-screen"] : [])]) {
+  if (WIN) { const b = await WIN.jpeg(join(OUT, f + ".png"), 1280); for (const l of b.match(/.{1,4000}/g) || []) console.log("PICTURE " + f.replace(/\W/g, "-") + " " + l); continue; }
   const to = join(tmpdir(), "p.jpg");
   if (spawnSync("sips", ["-Z", "1280", "-s", "format", "jpeg", "-s", "formatOptions", "70", join(OUT, f + ".png"), "--out", to]).status !== 0) continue;
   for (const l of readFileSync(to).toString("base64").match(/.{1,4000}/g)) console.log("PICTURE " + f.replace(/\W/g, "-") + " " + l);

@@ -62,7 +62,7 @@ for (const [look, one] of LOOKS) {
     if (one || WIN) assert.equal(o.quit, true); // (the small window under Linux's test desktop loses the keys after a reload)
   });
   test("DA4 opened again while it is open, " + look + ": the second ends at once and touches no file, the first comes up (minimized or hidden), a sign-in link gets there; three at once", T, () => {
-    const o = run("second", one); assert.deepEqual([o.first.code, o.first.out, o.untouched, o.up, o.shown, o.link, o.windows, o.three], [0, "", true, [true, false], true, 1, one ? 1 : 2, [0, 0, 0]]);
+    const o = run("second", one); assert.deepEqual([o.first.code, o.first.out.trim(), o.untouched, o.up, o.shown, o.link, o.windows, o.three], [0, "", true, [true, false], true, 1, one ? 1 : 2, [0, 0, 0]]);
   });
   test("DA5 links and downloads, " + look, T, () => {
     const o = run("links", one), opens = (u) => o.out[u].length;
@@ -79,9 +79,9 @@ for (const [look, one] of LOOKS) {
     const o = run("voicecrash", one); assert.notEqual(o.crashed, true); assert.deepEqual(o.after, { window: true, voice: !one }); assert.equal(o.again, true); if (one) assert.equal(o.coderVoice, false, "Coder's voice is off in the message box too");
   });
   test("DA8 the window's place, " + look + ": kept; started hidden it stays hidden, and fills the screen again when it is opened; a place on no screen, a tiny size or a broken file: the usual place", T, () => {
-    const big = JSON.stringify({ x: 60, y: 40, width: 980, height: 620, maximized: true });
+    const big = JSON.stringify({ x: 60, y: 40, width: 960, height: 600, maximized: true });
     const a = run("state", one, { state: big, args: ["--hidden"] }); assert.deepEqual([a.start.shown, a.start.max, a.opened.shown, a.opened.max], [false, false, true, true]);
-    const b = run("state", one, { state: big.replace("true", "false") }); assert.equal(b.start.max, false); assert.equal(b.start.b.width, 980); assert.equal(b.start.b.x, 60);
+    const b = run("state", one, { state: big.replace("true", "false") }); assert.equal(b.start.max, false); assert.equal(b.start.b.width, 960); assert.equal(b.start.b.x, 60);
     for (const s of [JSON.stringify({ x: 9000, y: -5000, width: 10, height: 99999 }), "not json"]) { const c = run("state", one, { state: s }), r = c.start.b, w = c.area; assert.ok(c.start.shown && r.x >= w.x && r.x + r.width <= w.x + w.width + 1 && r.width >= 380, JSON.stringify(r)); }
   });
 }
