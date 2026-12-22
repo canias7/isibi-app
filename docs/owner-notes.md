@@ -21,6 +21,21 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   repairing a failed check, uploads, downloads, password boxes (Coder never types in them) and a site with a bad certificate. GitHub was a stand-in: nothing real was touched.
 - The tests with the real AI cost $3.88 of the $4.00 set aside. A few were cut short by that limit; they are listed in the test notes with what they would cost.
 
+## 2026-12-22: the review, second round: Manual means Manual, and seven smaller things
+
+- **Manual in a scheduled task's chat:** if the task ran in Auto, picking Manual (in the menu, by voice, or "Yes, and use Manual" on a plan) went
+  on in Auto, so files changed without asking. Now it is Manual.
+- **Comments on pages Coder watches:** if someone wrote "@file" in a comment, Coder read that file as if you had asked. Now only your own
+  words count.
+- **A repository's settings** could pass as your own private ones if the file's name was in other letters. Not any more.
+- **Web search** asked to stay in certain sites, with a list that had no real site in it, searched everywhere. Now it says the list is wrong.
+- **Undo in a private chat** opened in a sub folder also undid the project's memory. Now it leaves it alone.
+- **Long chat names** with emoji were cut in some places. Now they are whole everywhere.
+- **Hooks on Windows** that look for a file type outside the project now match in any letters.
+- **Leaving a worktree on Windows:** in a rare case its folder kept another name and Coder didn't say so. Now it says where it is.
+- One thing we suspected on Windows (work lost when a chat is deleted) was tried on a real Windows machine: it was fine already.
+- Free scripted tests on real Mac and Windows machines; not yet tried by hand on gofarther.dev. It comes with the next deploy.
+
 ## 2026-12-22: helpers follow your rules like the chat does, and messages to them don't get lost
 
 A second look at helpers, web, asking you, the task list, other chats and file search: what the first round had left untested.
@@ -33,10 +48,14 @@ A second look at helpers, web, asking you, the task list, other chats and file s
 - **A helper that wants to change a safety hook's script** in Auto is checked first, as the chat is.
 - **No on a background helper's card** refuses that one step. It used to end the whole helper.
 - **A message to a helper Coder had just stopped** was lost though Coder said it would be read. Now the helper picks it up.
+- **Notifications on New chat, Pages, Schedule and Settings:** with one of these open, a chat working behind it sent no notification, even when
+  it waited for your answer, and Coder was told you were looking at it. Now you get it.
+- **Changing a notebook:** the question now shows the lines taken out too, and a cell to be deleted shows what goes. It showed only the new lines.
+- **A helper that finished after Coder's answer** showed "0s" next to its name. Now it shows how long it took.
 - **Your own agents** (`.coder/agents`): their own hooks now run, and "always in the background" is kept.
 - A helper Coder stopped itself is no longer shown as stopped by you.
 - Checked by trying 15 tools in Manual, Auto and Plan, under every Permissions choice and written rule, from the chat and from a helper: 720
-  cases, with a scripted model, free.
+  cases, with a scripted model, free. And in the real desktop app, its cards read and clicked.
 
 ## 2026-12-22: a review of this week's fixes: seven more faults found and fixed
 

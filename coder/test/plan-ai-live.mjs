@@ -54,7 +54,9 @@ function noteReq(req) {
   try {
     const msgs = (req.messages || []).map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content || ""))).join("\n\u0001\n");
     const tools = (req.tools || []).map((t) => (t.function && t.function.name) || t.name || "").filter(Boolean);
-    reqs.push({ msgs, tools, system: typeof req.system === "string" ? req.system : "", raw: req.messages || [] });
+    // (The plan tool as offered: with a plan file it takes none, without one the plan itself.)
+    const px = (req.tools || []).map((t) => t.function || t).find((t) => t && t.name === "exit_plan_mode");
+    reqs.push({ msgs, tools, planTakes: px ? Object.keys((px.parameters || px.input_schema || {}).properties || {}) : null, system: typeof req.system === "string" ? req.system : "", raw: req.messages || [] });
   } catch { /* not kept */ }
 }
 function usageOf(text) {
@@ -577,6 +579,7 @@ const SCEN = [
     after: (o, c) => {
       const cards = o.ev.filter((e) => e.type === "permission" && e.tool === "plan");
       return [
+        check("the helper's exit_plan_mode is offered with its `plan` argument (PM8)", ((h) => h.length > 0 && h.every((q) => q.planTakes.includes("plan")))(reqs.filter((q) => q.planTakes && !q.tools.includes("ask_user"))), JSON.stringify(reqs.filter((q) => q.planTakes).map((q) => [q.tools.includes("ask_user") ? "chat" : "helper", q.planTakes]))),
         check("one plan card, the helper's, with its plan", cards.length === 1 && /# Add a greeting/.test(cards[0].plan), cards.map((k) => JSON.stringify({ from: k.from || k.agent || k.by || "", kid: k.kid || k.parent || k.of || "" })).join(" ")),
         check("the card says which helper it is from", cards.length === 1 && /planner|greeting/.test(JSON.stringify({ ...cards[0], plan: "" })), JSON.stringify({ ...(cards[0] || {}), plan: "" }).slice(0, 200)),
         check("approved: the helper then wrote its file", existsSync(c.p("hello.txt")), ""),

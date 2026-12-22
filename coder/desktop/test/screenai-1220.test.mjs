@@ -67,7 +67,7 @@ test("SCREENAI-3 the call the driver sends xAI is the one the Worker's local rou
 test("SCREENAI-4 the Windows button has the suite too, the key reaches only its step, and the other suites are as they were", () => {
   const y = root(".github/workflows/test-windows.yml");
   for (const s of ["basic", "limits", "both", "rules", "screen-ai", "bash-ai"]) assert.ok(suitesOf(y).includes(s), s);
-  assert.match(y, /options: \[all, computer\]/);
+  assert.match(y, /options: \[all, computer[,\]]/);
   keyOnlyInPaidSteps(y);
   const step = y.slice(y.indexOf("- name: The voice's screen Model on this Windows machine"), y.indexOf("- name: The page's card and settings"));
   assert.match(step, /if: \$\{\{ !cancelled\(\) && inputs\.suite == 'screen-ai' \}\}/);

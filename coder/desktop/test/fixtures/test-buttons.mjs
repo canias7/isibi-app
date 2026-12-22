@@ -22,7 +22,7 @@ export function keyOnlyInPaidSteps(y) {
       assert.match(step, /\n {10}XAI_API_KEY: \$\{\{ secrets\.XAI_API_KEY \}\}/, job);
       assert.doesNotMatch(step, /echo|printenv|Write-Output/, job + ": nothing on that step prints");
       const own = /\n {8}if: ([^\n]*)/.exec(step), gate = own ? own[1] : (/\n {4}if: ([^\n]*)/.exec(head) || ["", ""])[1];
-      const m = /^\$\{\{ (?:!cancelled\(\) && )?inputs\.suite == '([a-z]+-ai)' \}\}$/.exec(gate);
+      const m = /^\$\{\{ (?:!cancelled\(\) && )?inputs\.suite == '([a-z]+(?:-[a-z]+)*-ai)' \}\}$/.exec(gate);
       assert.ok(m, job + ": the step with the key runs for one paid suite only: " + gate);
       found.push(m[1]);
     }

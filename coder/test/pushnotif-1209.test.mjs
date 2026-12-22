@@ -92,3 +92,15 @@ test("PN4 the page: the verdict's order, and each notify answered to the runner,
   assert.match(PAGE, /ltCall\(run\.id, 'POST', '\/answer', \{ pid: e\.nid, choice: 'notified', localSent: !!shown, \.\.\.\(shown \? \{\} : \{ disabledReason: why \|\| 'no_transport' \}\) \}\)/);
   assert.match(PAGE, /return true;\n    \} catch \(e\) \{ return false; \}/, "showLocal says whether it showed");
 });
+
+test("PN9 a chat covered by another screen is not being looked at: New chat, Pages, Schedule, Settings (2026-12-22: its notifications were kept back there, a waiting card's too)", () => {
+  const at = PAGE.indexOf("const chatOnScreen = "), src = PAGE.slice(at, PAGE.indexOf("\n", PAGE.indexOf("const ltViewing = ", at)));
+  const make = (phase, cur, focus = true, vis = "visible") => new Function("S", "PAGE", "ltOn", "document", src + "; return { ltViewing, chatOnScreen };")({ phase, project: { id: "a", where: "local" } }, { cur }, (id) => id === "a", { visibilityState: vis, hasFocus: () => focus });
+  assert.equal(make("chat", null).ltViewing("a"), true, "the chat itself, in front");
+  assert.equal(make("chat", null).ltViewing("b"), false, "another chat");
+  assert.equal(make("pick", null).ltViewing("a"), false, "New chat is open");
+  assert.equal(make("chat", {}).ltViewing("a"), false, "Pages, Schedule or Settings is open over it");
+  assert.equal(make("chat", null, false).ltViewing("a"), false, "the window is not in front");
+  assert.equal(make("pick", null).chatOnScreen(), "", "the chat list's own look uses the same");
+  assert.match(PAGE, /openId: chatOnScreen\(\), focused: document\.hasFocus\(\)/);
+});

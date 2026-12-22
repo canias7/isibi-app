@@ -251,7 +251,7 @@ test("VF-now1 the status line follows the chat's events, no model call, at most 
 });
 test("VF-now2 read_chat2 gives it first; every chat's state carries it; the voice uses it only when asked", () => {
   assert.match(PAGE, /return \{ now: st\.now, chat: id, title: st\.title, status: st\.status,/);
-  assert.match(PAGE, /title: String\(cleanTitle\(p\.title\) \|\| p\.name \|\| 'Untitled chat'\)\.slice\(0, 120\), now: vmNow\(evs, running, cards, helpers\), status,/);
+  assert.match(PAGE, /title: String\(cleanTitle\(p\.title\) \|\| p\.name \|\| 'Untitled chat'\)\.slice\(0, 240\), now: vmNow\(evs, running, cards, helpers\), status,/);
   const read = JSON.parse(JSON.stringify({ now: "Coder is now: running `npm test` (step 12)", chat: "c1", title: "t", status: "working" }));
   assert.equal(Object.keys(read)[0], "now");
   // (2026-12-20: shortened; said only when the person asks.)
