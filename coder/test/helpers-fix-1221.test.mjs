@@ -1,0 +1,156 @@
+// THE HELPER TOOLS' FINDINGS, FIXED (2026-12-21; docs/tool-by-tool.md section "Helpers", HL2 to HL10 and HLW1). Each against
+// Claude Code's behaviour as that section records it; the whole tools at their limits run in helpers-limits-1221.test.mjs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync, appendFileSync, rmSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+const A = await import("../container/coder-agent.mjs");
+const G = await import("../container/coder-agents.mjs");
+const SV = await import("../container/server.mjs");
+
+const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
+const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
+const told = (out, id) => (out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content;
+const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
+
+test("HL2 the limit on helpers at once: Claude Code's CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS counts, and a settings file's env (the chat's spawnEnv) sets it, not only the app's own environment", () => {
+  assert.equal(G.subagentCaps({ CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "2" }).atOnce, 2);
+  assert.equal(G.subagentCaps({ CODER_MAX_CONCURRENT_SUBAGENTS: "3" }).atOnce, 3);
+  assert.equal(G.subagentCaps({ CODER_MAX_SUBAGENTS_AT_ONCE: "4" }).atOnce, 4, "the older name still works");
+  assert.equal(G.subagentCaps({ CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "5", CODER_MAX_CONCURRENT_SUBAGENTS: "2" }).atOnce, 5, "Claude Code's name first, as for the other CLAUDE_CODE_ settings");
+  assert.equal(G.subagentCaps({}).atOnce, G.SUBAGENTS_AT_ONCE);
+  // (The chat's budget: the machine's environment with the settings files' env over it.)
+  assert.match(read("container/coder-agent.mjs"), /subagentBudget\(subagentCaps\(deps\.subagentEnv \|\| \{ \.\.\.process\.env, \.\.\.\(deps\.spawnEnv && typeof deps\.spawnEnv === "object" \? deps\.spawnEnv : \{\}\) \}\)\)/);
+});
+
+test("HL3 the chat itself is not offered subagent_handback (Claude Code gives SubagentHandback to subagents only); a helper in Auto still is", async () => {
+  const seen = [];
+  const out = await A.runCoder({
+    send: async (req) => { seen.push(req); return seen.length === 1 ? say("", [call("subagent_handback", { message: "x" }, "h1")]) : say("ok"); },
+    exec: async () => ({ code: 0, output: "" }), emit: () => {}, here: () => "/work/p", root: "/work/p",
+  }, { text: "go", mode: "auto" });
+  const names = (seen[0].tools || []).map((t) => (t.function ? t.function.name : t.name));
+  assert.ok(names.includes("agent"), "the agent tool is there");
+  assert.ok(!names.includes("subagent_handback"), names.join(","));
+  assert.match(String(told(out, "h1")), /^error/, "a call that comes anyway is refused");
+  // (A helper's own tools: subagent_handback in Auto, as before.)
+  assert.ok(G.subagentTools([...A.CODER_TOOLS], "general-purpose", null, { mode: "auto" }).some((t) => t.function.name === "subagent_handback"));
+});
+
+test("HL4 resuming a workflow reuses every agent that finished, whatever order they finished in (Claude Code 2.1.353): a hole (failed, stopped, unfinished) runs again, the finished agents after it return their saved results", async () => {
+  const script = "export const meta = { name: 'p', description: 'p' }\nreturn await parallel([() => agent('A'), () => agent('B'), () => agent('C')])";
+  const key = (p) => JSON.stringify([p, null, ""]) + "#0";
+  // (A saved run: A unfinished, B finished, C failed.)
+  const record = { done: new Map([[key("B"), { ok: "RB" }], [key("C"), { error: "bad" }]]), seq: [key("A"), key("B"), key("C")], order: [key("B"), key("C")], replay: [], replayed: 0 };
+  const settled = G.settledInOrder(record);
+  assert.deepEqual(settled.map(([k]) => k), [key("A"), key("B"), key("C")], "the script's own order, holes in their places");
+  assert.deepEqual(settled[0][1], { pending: true });
+  // (The resume's replay: holes kept in place, a trailing hole dropped.)
+  const replay = [];
+  for (const [k, r] of settled) { if (!r || r.error || r.ok === undefined || r.ok === null) { replay.push([k, { hole: true }]); continue; } replay.push([k, { ok: r.ok }]); }
+  while (replay.length && replay[replay.length - 1][1].hole) replay.pop();
+  assert.deepEqual(replay, [[key("A"), { hole: true }], [key("B"), { ok: "RB" }]]);
+  const pass = await G.workflowStepHere({ script, args: null, done: [], replay, children: {} });
+  assert.equal(pass.status, "pending");
+  assert.deepEqual(pass.pending.map((p) => p.prompt).sort(), ["A", "C"], "only the hole and the failed one run again; B returns its saved result");
+  assert.equal(pass.replayed, 1);
+  assert.deepEqual(pass.seq, [key("A"), key("B"), key("C")]);
+  // (A changed agent at a place ends the reuse: it and every agent after it run.)
+  const changed = await G.workflowStepHere({ script: script.replace("agent('A')", "agent('A2')"), args: null, done: [], replay: [[key("A"), { ok: "RA" }], [key("B"), { ok: "RB" }]], children: {} });
+  assert.deepEqual(changed.pending.map((p) => p.prompt).sort(), ["A2", "B", "C"]);
+  // (The run is saved as each agent finishes, one write at a time.)
+  assert.match(read("container/coder-agents.mjs"), /done\.set\(p\.key, v\); saveSoon\(\);/);
+});
+
+test("HL5 and HL7 a monitor's input is checked first: no description is an input error, and a deadline past the 30-minute cap the tool states is refused in its words (40 minutes is no longer cut without a word)", async () => {
+  assert.equal(A.MONITOR_TOO_LONG, "timeout_ms must be \u2264 1800000");
+  assert.equal(A.monitorInputError({ command: "x", description: "d" }), "");
+  assert.equal(A.monitorInputError({ command: "x", description: "d", timeout_ms: 1_800_000 }), "", "30 minutes exactly is fine");
+  assert.equal(A.monitorInputError({ command: "x", description: "d", timeout_ms: 2_400_000 }), A.MONITOR_TOO_LONG);
+  assert.equal(A.monitorInputError({ command: "x" }), A.MONITOR_NO_DESCRIPTION);
+  assert.equal(A.monitorInputError({ command: "x", description: "  " }), A.MONITOR_NO_DESCRIPTION);
+  assert.equal(A.monitorInputError({ ws: { url: "wss://example.com" }, description: "d", timeout_ms: 99_999_999 }), A.MONITOR_TOO_LONG, "a WebSocket's too");
+  const execs = [];
+  let n = 0;
+  const out = await A.runCoder({
+    send: async () => (n++ === 0 ? say("", [call("monitor", { command: "tail -f a.log" }, "m1"), call("monitor", { command: "tail -f a.log", description: "Log", timeout_ms: 2_400_000 }, "m2"), call("monitor", { ws: { url: "wss://example.com/x" }, timeout_ms: 1000 }, "m3")]) : say("ok")),
+    exec: async (x) => { execs.push(x); return { code: 0, output: "" }; }, emit: () => {}, here: () => "/work/p", root: "/work/p",
+  }, { text: "go", mode: "auto" });
+  assert.equal(told(out, "m1"), A.MONITOR_NO_DESCRIPTION);
+  assert.equal(told(out, "m2"), "timeout_ms must be \u2264 1800000");
+  assert.equal(told(out, "m3"), A.MONITOR_NO_DESCRIPTION);
+  assert.equal(execs.filter((x) => x.monitor).length, 0, "none started");
+});
+
+test("HL6 a monitor stopped for flooding is ended at once, so it is news (it wakes the chat, as a deadline does) and never a moment with nothing running and nothing to tell", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hl6-"));
+  const log = join(dir, "bg.log");
+  writeFileSync(log, "x\n");
+  const j = { project: "hl6-chat", id: "job9", pid: 999961, log, command: "yes", desc: "flood", mark: "0123456789abcde9", monitor: true, readAt: 0, part: "", pending: [], dropped: 0, end: null, told: false, stopping: "", at: Date.now(), deadline: Date.now() + 60_000 };
+  SV.JOBS.set(j.pid, j);
+  try {
+    const t0 = 2_000_000;
+    SV.readMonitor(j, { now: t0 });
+    for (let k = 1; k <= 12; k++) { appendFileSync(log, "more " + k + "\n"); SV.readMonitor(j, { now: t0 + k }); }
+    for (let k = 1; k <= 80 && !j.stopping; k++) { appendFileSync(log, "flood " + k + "\n"); SV.readMonitor(j, { now: t0 + 12 + k * 500 }); }
+    assert.equal(j.stopping, "flood");
+    assert.ok(j.end, "ended at once");
+    assert.equal(j.end.why, "flood");
+    j.pending = [];
+    assert.ok(SV.untoldOf("hl6-chat").includes(j), "news for the chat");
+    const news = SV.monitorNews("hl6-chat");
+    assert.equal(news.length, 1);
+    assert.equal(news[0].end.why, "flood");
+    assert.match(news[0].end.note, /^\[Monitor stopped \u2014 too much output/);
+    assert.match(A.monitorSaid({ id: "job9", desc: "flood", lines: [], end: news[0].end }), /Monitor stopped \u2014 too much output/);
+    assert.equal(j.told, true);
+  } finally { SV.JOBS.delete(999961); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("HL7 an agent call with no description is refused as an input error, and no helper runs", async () => {
+  let n = 0;
+  const seen = [];
+  const out = await A.runCoder({
+    send: async (req) => { seen.push(req); return n++ === 0 ? say("", [call("agent", { prompt: "do it", run_in_background: false }, "a1")]) : say("ok"); },
+    exec: async () => ({ code: 0, output: "" }), emit: () => {}, here: () => "/work/p", root: "/work/p",
+  }, { text: "go", mode: "auto" });
+  assert.equal(told(out, "a1"), G.AGENT_NO_DESCRIPTION);
+  assert.equal(seen.length, 2, "no helper's request");
+});
+
+test("HL8 a fork's own steps leave out the chat's tool calls it was given: its row and its counts are its own", () => {
+  const given = [
+    { role: "user", content: "hi" },
+    { role: "assistant", content: "", tool_calls: [call("bash", { command: "ls" }, "c1"), call("read", { file_path: "a" }, "c2")] },
+    { role: "tool", tool_call_id: "c1", content: "x" }, { role: "tool", tool_call_id: "c2", content: "y" },
+    { role: "assistant", content: "", tool_calls: [call("agent", { description: "fork", prompt: "p", subagent_type: "fork" }, "c3")] },
+  ];
+  const ids = G.inheritedCallIds(given);
+  assert.deepEqual([...ids].sort(), ["c1", "c2", "c3"]);
+  const after = [...given, { role: "user", content: "fork directive" }, { role: "assistant", content: "", tool_calls: [call("grep", { pattern: "z" }, "f1")] }, { role: "tool", tool_call_id: "f1", content: "" }, { role: "assistant", content: "done" }];
+  const own = G.ownMessagesOf(after, ids);
+  assert.deepEqual(G.stepsOf(own).map((s) => s.tool), ["grep"]);
+  const st = G.toolStatsOf(own);
+  assert.equal(st.searchCount + st.bashCount + st.readCount + st.otherToolCount, 1);
+  assert.equal(G.ownMessagesOf(after, new Set()), after, "a helper that was given nothing: all its messages");
+  assert.match(read("container/coder-agents.mjs"), /entry\.inheritedCalls = inheritedCallIds\(given\);/);
+});
+
+test("HL9 a worktree that can't be made fails the agent call itself (a tool error), not a helper's report framed as a hand-back", async () => {
+  const entry = { id: "agent-x1" };
+  const bad = await G.agentWorktreeMade(entry, { worktree: { create: async () => ({ error: "not in a git repository" }) } });
+  assert.equal(bad, "error: isolation \"worktree\": not in a git repository");
+  assert.equal(entry.wt, undefined);
+  const ok = { id: "agent-x2" };
+  assert.equal(await G.agentWorktreeMade(ok, { worktree: { create: async (name) => ({ path: "/p/.coder/worktrees/" + name, branch: "worktree-" + name }) } }), "");
+  assert.ok(ok.wt && ok.wt.path.startsWith("/p/.coder/worktrees/agent-x2-") && ok.wtNew === true);
+  assert.equal(await G.agentWorktreeMade({ id: "agent-x3" }, {}), "error: isolation \"worktree\": worktrees can't be made here");
+  // (Made in startAgent and startFork, before the helper is listed or run; the slot given back.)
+  assert.equal((read("container/coder-agents.mjs").match(/if \(entry\.isolation === "worktree"\) \{ const bad = await agentWorktreeMade\(entry, k\); if \(bad\) \{ entry\.slot = null; slot\(\); return \{ error: bad \}; \} \}/g) || []).length, 2);
+  // (A script that gave no answer of its own: what its shell printed, from its beginning.)
+  assert.equal(A.noMarkWhy({ code: 2, output: "sh: line 1: bad\n  thing\n" }), ": sh: line 1: bad thing");
+  assert.equal(A.noMarkWhy({ code: 126, output: "" }), " (its shell ended with exit code 126)");
+  assert.equal(A.noMarkWhy({ code: 0, output: "" }), "");
+});

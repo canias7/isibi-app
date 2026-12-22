@@ -1719,7 +1719,11 @@ export function readMonitor(j, { flood = MONITOR_FLOOD, now = Date.now() } = {})
       j.suppressed = (j.suppressed || 0) + 1;
       j.lastSuppressed = now;
       if (j.floodAt === undefined) j.floodAt = now;
-      if (now - j.floodAt > MONITOR_FLOOD_MS && !j.end && !j.stopping) { j.floodNote = monitorFlooded(j.suppressed, Math.round((now - j.floodAt) / 1000)); stopJob(j, "flood"); }
+      // (HL6, 2026-12-21: ended at once, not when its processes are gone. A stopping job leaves the background list, so in the
+      // second or two before it was found gone, a chat with nothing else running showed nothing running and nothing to tell,
+      // and the page stopped waiting: the stop reached Coder only with the owner's next message. Now it is news at once and
+      // wakes the chat, as a deadline does; stopJob still ends its processes.)
+      if (now - j.floodAt > MONITOR_FLOOD_MS && !j.end && !j.stopping) { j.floodNote = monitorFlooded(j.suppressed, Math.round((now - j.floodAt) / 1000)); stopJob(j, "flood"); if (JOBS.get(j.pid) === j) jobEnded(j.pid, null); else if (!j.end) j.end = { code: null, why: "flood", at: now }; }
     }
   }
   if (j.pending.length > MONITOR_PENDING) j.pending.splice(0, j.pending.length - MONITOR_PENDING);
@@ -2644,6 +2648,26 @@ export function endAllCommands(signal = "SIGKILL") {
   if (signal === "SIGKILL") SPAWNED.clear();
   return n;
 }
+/**
+ * WHETHER `p` IS INSIDE THE FOLDER `dir` (HLW1, 2026-12-21): on Windows with either slash and any case of letters, as a worktree
+ * helper's folder comes from git as D:/a/…/proj/.coder/worktrees/x and the chat's folder is D:\a\…\proj. Its file tools'
+ * short paths had counted from the chat's folder there, so its writes landed in the chat's checkout.
+ */
+export const pathUnder = (p, dir, win = WIN) => {
+  if (typeof p !== "string" || typeof dir !== "string" || !p || !dir) return false;
+  if (!win) return p.startsWith(dir + "/");
+  const n = (x) => x.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  return n(p).startsWith(n(dir) + "/");
+};
+/** On Windows, a command longer than this is run from a file, not given on Git Bash's command line (HLW1). */
+export const WIN_INLINE_MAX = 4000;
+/** A command written to a new file in `dir` (owner-only), and the short command that runs it whole in the same shell. */
+export function commandViaFile(command, dir) {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "cmd-" + randomUUID().replace(/-/g, "").slice(0, 12) + ".sh");
+  writeFileSync(file, String(command), { mode: 0o600, flag: "wx" });
+  return { file, command: "\\builtin . " + shellWord(file.replace(/\\/g, "/")) };
+}
 export function execIn(dir, command, timeoutS = 120, opts = {}) {
   if (PAUSED && !(opts && opts.uid === null)) return PAUSED.done.then(() => execIn(dir, command, timeoutS, opts));
   return execNow(dir, command, timeoutS, opts);
@@ -2697,6 +2721,15 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     if (merge) command = (errFile ? "exec 2> >(exec tee -a -- " + shellWord(errFile) + ")\n" : "exec 2>&1\n") + command;
     // THE OWNER'S COMMAND PREFIX (shellPrefixOf): the whole of it, as one quoted word after the prefix.
     if (typeof shellPrefix === "string" && shellPrefix) command = shellPrefix + " " + shellWord(command);
+    // ON WINDOWS A LONG COMMAND GOES IN A FILE (HLW1, 2026-12-21). Git Bash takes its arguments from the Windows command line
+    // through Cygwin's quoting and globbing, which keeps only about the first 8,000 characters of a long quoted argument, so a
+    // longer `-c` script was cut short ("unexpected EOF while looking for matching `''"): every worktree helper failed there,
+    // and so would any command that long. The script goes in a file in the command's own folder, read whole with `.`, which
+    // runs it as `-c` would; the file goes when the command has answered (one moved to the background: with its folder).
+    let cmdFile = "";
+    if (WIN && !direct && typeof command === "string" && command.length > WIN_INLINE_MAX) {
+      try { const v = commandViaFile(command, bgDir); cmdFile = v.file; command = v.command; } catch { /* on the command line, as before */ }
+    }
     // IN THE JOB'S ADMIN SANDBOX (coder-sandbox.mjs: as `dev`, with sudo for anything, in the room),
     // else in the room: started by this service (root) in the room's network, then made the AI's user (setpriv) before the command runs.
     // IN THE CHAT'S MEMORY CGROUP when it has one (`memCg`, see toolMemoryCgroup): started through CG_WRAP, by root, before
@@ -2801,7 +2834,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     let directErr = "";
     const splitMark = direct && typeof direct.splitMark === "string" ? direct.splitMark : "";
     p.stdout.on("data", (b) => take(b, "out")); p.stderr.on("data", (b) => { if (splitMark) { if (directErr.length < 1_000_000) directErr += b.toString("utf8"); } else take(b, "err"); });
-    const directTidy = () => { for (const x of (direct && Array.isArray(direct.tidy) ? direct.tidy : [])) { try { unlinkSync(x); } catch { /* none */ } } };
+    const directTidy = () => { for (const x of [...(direct && Array.isArray(direct.tidy) ? direct.tidy : []), ...(cmdFile ? [cmdFile] : [])]) { try { unlinkSync(x); } catch { /* none */ } } };
     let answered = false;
     const answer = (r) => { if (progTimer) { clearInterval(progTimer); progTimer = null; } if (!answered) { answered = true; if (!(r && r.background)) directTidy(); done(r); } };
     // Into the background: at its timeout, or when the owner asks (`byUser`: the page's "Run in background", Claude Code's
@@ -8349,7 +8382,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           // env-vars docs. Not inside the sandbox, which has one already; nothing changes where unshare can't do it without
           // root: coder-pidns.mjs.)
           if (!boxed && LOCAL && !WIN && t.sbxScrub && !tool && !hook && !ps && !direct && !own) { const nb = pidNsBox({ scrub: true, shell: t.shell || "bash" }); if (nb) boxed = nb; }
-          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(typeof toolCwd === "string" && toolCwd.startsWith(dir + "/") ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
+          const r = await execIn(dir, command, timeoutS, { bgDir, kill: !!tool, home, room: t.room, box: t.box, onStart, prefix: tool ? "" : ps && t.psPrefix !== undefined ? (psBoxed ? t.psPrefixBare : t.psPrefix) : t.prefix, ...(direct ? { direct } : {}), ...(tool ? { ...(capped ? { memCg: t.memCgNow() } : {}), ...(hook ? { quietMs: hookQuietMs, shellPrefix: noPrefix ? "" : t.shellPrefix || "" } : {}) } : { onMove, onProgress: (lines) => { t.progress = { at: Date.now(), lines: lines.map((l) => scrub(l)) }; }, ...(Number(moveAfterS) > 0 ? { moveAfterS: Number(moveAfterS) } : {}), memCg: typeof t.memCgNow === "function" ? t.memCgNow() : "", shellPrefix: ps || noPrefix ? "" : t.shellPrefix || "", shell: t.shell || "bash", merge: true }), extraEnv: tool ? { ...(extraEnv || {}), ...(t.psExe ? { CODER_PWSH: String(t.psExe.path) } : {}), CODER_MEMORY_FILE: memOn ? memFile : "", ...(planBox && planBox.current() ? { CODER_PLAN_FILE: planBox.current() } : {}), CODER_SEEN_DIR: seenDir, CODER_OUTPUT_DIRS: [bgDir, outDir, AGENT_OUTPUT_DIR].join(delimiter), ...(addDirs.length ? { CODER_WORK_DIRS: addDirs.join(delimiter) } : {}),...(moved ? { CODER_CWD: t.cwd } : {}), ...(pathUnder(toolCwd, dir) ? { CODER_CWD: toolCwd } : {}), ...(hookEnvFile ? { CLAUDE_ENV_FILE: hookEnvFile } : {}) } : { ...(extraEnv || {}), ...(pass ? px.env(pass) : {}), [TASK_MARK]: mark }, ...(tool ? { outMax: TOOL_OUTPUT_MAX } : { spillDir: outDir, spillAt: Math.min(t.outLimits.inlineMax, t.outLimits.readBack), keep: Math.max(t.outLimits.inlineMax, t.outLimits.readBack) + 10_000, stopAtTimeout: !!sleepFirst || (t.noBg && !monitor) }), ...(moved && (!tool || hook) ? { start: t.cwd } : {}), follow: !!(follow && !tool && !keepHome), ...(boxed ? { boxed } : {}), ...(errFile ? { errFile } : {}) }).finally(() => { if (sbxRun && !sbxRun.pid) SBX_RUNNING.delete(sbxRun); });
           // WHAT THE SANDBOX DID TO IT, IN ITS RESULT (sandboxing.md: "When the sandbox blocks a network connection, Claude Code
           // names the denied host in the command's result, so Claude sees what was blocked"; settings-reference.md,
           // sandbox.ignoreViolations: "so those denials don't show up as violations or in what Claude sees"): the sites

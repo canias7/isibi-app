@@ -223,7 +223,7 @@ test("CD480 a command moved to the background at its timeout shows what it print
   assert.match(A.oldSleepBlock("Start-Sleep 30", true), /use monitor with an until-loop \(e\.g\. `until <check>; do sleep 2; done` — monitor runs bash\)/);
 });
 
-test("CD481 monitors in Claude Code's words: \"Monitor started (task …, expires in 5m …)\", and how one ended (\"stream ended\", \"ended without producing output (exit 0)\", \"script failed (exit 4)\", \"stopped\"); a deadline past an hour is refused (\"timeout_ms must be ≤ 3600000\"), one past 30 minutes cut to 30", async () => {
+test("CD481 monitors in Claude Code's words: \"Monitor started (task …, expires in 5m …)\", and how one ended (\"stream ended\", \"ended without producing output (exit 0)\", \"script failed (exit 4)\", \"stopped\"); a deadline past 30 minutes is refused (\"timeout_ms must be ≤ 1800000\", HL5); monitorMs still holds any deadline to 30 minutes", async () => {
   assert.equal(A.monitorStarted("job3", 300_000), "Monitor started (task job3, expires in 5m unless the source ends first; you get one notice at expiry — re-arm if you still need the watch). You will be notified on each event. Keep working — do not poll or sleep. Events may arrive while you are waiting for the owner — an event is not their reply.");
   const end = (e) => A.monitorSaid({ id: "job3", desc: "Log", lines: [], end: e });
   assert.equal(end({ why: "exit", code: 0, events: 4 }), "Monitor \"Log\" (job3) stream ended.");
@@ -238,7 +238,7 @@ test("CD481 monitors in Claude Code's words: \"Monitor started (task …, expire
     exec: async (x) => { execs.push(x); return { code: 0, output: "" }; },
     emit: () => {}, here: () => "/work/p", root: "/work/p",
   }, { text: "go", mode: "auto" });
-  assert.equal(told(out, "m1"), "timeout_ms must be ≤ 3600000");
+  assert.equal(told(out, "m1"), "timeout_ms must be ≤ 1800000", "HL5: the 30-minute cap the tool states");
   assert.equal(execs.filter((x) => x.monitor).length, 0, "not started");
 });
 

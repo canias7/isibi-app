@@ -295,11 +295,11 @@ const doneRun = (text) => ({ status: "done", messages: [{ role: "user", content:
 test("HN1 a finished helper's name goes to a new helper; the name reaches the newest; a send meant for the old one is refused with both ids", async () => {
   const prompts = [];
   const { k, replies } = kOf(async (o) => { prompts.push(o.prompt); return doneRun("report " + prompts.length); });
-  const one = await G.startAgent({ id: "c1", name: "agent", args: { prompt: "first job", name: "scout" } }, k);
+  const one = await G.startAgent({ id: "c1", name: "agent", args: { description: "a task", prompt: "first job", name: "scout" } }, k);
   await one.entry.promise;
   await G.agentToolCall({ id: "s1", name: "send_message", args: { to: "scout", message: "MORE FOR ONE" } }, k);
   assert.match(prompts.at(-1), /MORE FOR ONE/);
-  const two = await G.startAgent({ id: "c2", name: "agent", args: { prompt: "second job", name: "scout" } }, k);
+  const two = await G.startAgent({ id: "c2", name: "agent", args: { description: "a task", prompt: "second job", name: "scout" } }, k);
   assert.ok(two.entry, "the name of a finished helper is free again");
   await two.entry.promise;
   assert.equal(G.newestNamed(k.agents, "scout").id, two.entry.id);
@@ -325,11 +325,11 @@ test("HN2 a running helper's name goes to a new helper too (2026-12-15); the old
   const hold = new Promise((ok) => { free = ok; });
   const prompts = [];
   const { k } = kOf(async (o) => { prompts.push(o.prompt); await hold; return doneRun("late"); });
-  const one = await G.startAgent({ id: "c1", name: "agent", args: { prompt: "long job", name: "scout", run_in_background: true } }, k);
-  const two = await G.startAgent({ id: "c2", name: "agent", args: { prompt: "another", name: "scout", run_in_background: true } }, k);
+  const one = await G.startAgent({ id: "c1", name: "agent", args: { description: "a task", prompt: "long job", name: "scout", run_in_background: true } }, k);
+  const two = await G.startAgent({ id: "c2", name: "agent", args: { description: "a task", prompt: "another", name: "scout", run_in_background: true } }, k);
   assert.ok(two.entry, "the name of a running helper is given again");
   assert.equal(G.newestNamed(k.agents, "scout").id, two.entry.id);
-  const main = await G.startAgent({ id: "c3", name: "agent", args: { prompt: "x", name: "main" } }, k);
+  const main = await G.startAgent({ id: "c3", name: "agent", args: { description: "a task", prompt: "x", name: "main" } }, k);
   assert.match(main.error, /“main” is the name of the chat itself/);
   free();
   await one.entry.promise; await two.entry.promise;
@@ -339,7 +339,7 @@ test("HN3 a new chat message: a kept helper's name given to a new one reaches th
   const prompts = [];
   const { k } = kOf(async (o) => { prompts.push(o.prompt); return doneRun("r"); });
   G.seedEarlier(k.agents, [{ id: "earlier-1", agentId: "a0123456789abcdef", name: "scout", type: "general-purpose", description: "old", status: "completed", messages: [{ role: "user", content: "t" }, { role: "assistant", content: "r" }] }]);
-  const made = await G.startAgent({ id: "c1", name: "agent", args: { prompt: "new scout", name: "scout" } }, k);
+  const made = await G.startAgent({ id: "c1", name: "agent", args: { description: "a task", prompt: "new scout", name: "scout" } }, k);
   await made.entry.promise;
   await G.agentToolCall({ id: "s1", name: "send_message", args: { to: "scout", message: "HELLO NEW" } }, k);
   assert.match(prompts.at(-1), /HELLO NEW/);
