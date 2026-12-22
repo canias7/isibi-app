@@ -2200,7 +2200,7 @@ run.
 
 The owner, 2026-12-21, picked the tool group "Helpers" next, to be tested at every parameter and limit.
 The first pass only tested; whatever differed from Claude Code is listed under "Findings". **The same day HL2 to HL10 and
-HLW1 were fixed** (see "Fixed, 2026-12-21" below); HL1 waits for the owner's call (O2).
+HLW1 were fixed** (see "Fixed, 2026-12-21" below); HL1 is decided: Coder keeps 20 (O2, 2026-12-22).
 
 **Claude Code's docs** (read 2026-12-21, in full: the tools reference's tools table and "Agent tool behavior" and "Monitor
 tool" (with its WebSocket source), the sub-agents page (built-in agents, frontmatter, tools, foreground and background, names,
@@ -2264,7 +2264,7 @@ each helper, each workflow agent), the tools each was offered, the chat's events
 | 14 | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` in the project's settings `env` | no nesting | the helper has no `agent` (scripted and live, Windows) | pass |
 | 15 | Concurrent limit 2 (`CODER_MAX_CONCURRENT_SUBAGENTS` in the app's environment), three in one message | two run, the third refused, not queued | `error: Concurrent subagent limit reached: 2 subagents are already running … Do not retry this call.`; the third never ran (scripted and live) | pass |
 | 16 | The same limit in the project's settings `env` (`CLAUDE_CODE_…` and `CODER_…`) | applies | ignored: all three ran; **since the fix** two run, the third refused | pass (HL2 fixed) |
-| 17 | The default limit | 64 (32 with 4 GB or less) since 2.1.349 | **20** | **HL1** |
+| 17 | The default limit | 64 (32 with 4 GB or less) since 2.1.349 | **20**, kept on purpose | pass (HL1, decided: O2) |
 | 18 | `Agent(Explore)` deny rule | refused | `Permission to use Agent with subagent_type Explore has been denied.`; general-purpose still runs (scripted and live) | pass |
 | 19 | send_message to a finished helper by name | resumes with its history | ran its new step after its first run's steps; `completed`; the new report delivered | pass |
 | 20 | send_message: unknown name; no message; to `main` from the chat; a 250-character summary | refused; refused; refused; cut at 200 | `no agent is called ghost`; `give to … and message`; `main is you`; the page shows 200 characters and `…` | pass |
@@ -2289,9 +2289,9 @@ each helper, each workflow agent), the tools each was offered, the chat's events
 | 39 | `resumeFromRunId` of a run whose second agent in `parallel()` failed | the completed first agent returns its saved result (2.1.353) | Linux and Mac: the completed first agent ran again; Windows: not again (it depended on which agent ended first); **since the fix** never again | pass (HL4 fixed) |
 | 40 | The page | the run's view | workflow events with its view (name, phase, agents) | pass |
 
-**Findings** (HL2 to HL10 and HLW1 fixed the same day: see "Fixed, 2026-12-21" below; HL1 is the owner's call, O2):
+**Findings** (HL2 to HL10 and HLW1 fixed the same day: see "Fixed, 2026-12-21" below; HL1 is decided, O2):
 
-- **HL1 The default number of helpers at once is 20**; Claude Code 2.1.349 changed it to 64 (32 on a machine with 4 GB of
+- **(Decided 2026-12-22: 20 stays) HL1 The default number of helpers at once is 20**; Claude Code 2.1.349 changed it to 64 (32 on a machine with 4 GB of
   memory or less). Coder's tool text, list_agents and the code (`SUBAGENTS_AT_ONCE`) say 20. Repro: `agent-limit`'s last
   check. (The cap was copied from the docs of the time, "at least 20".)
 - **(Fixed 2026-12-21) HL2 The limit set in a settings file's `env` is ignored**: `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` (or
@@ -2361,12 +2361,14 @@ run 50916062942, and a real Windows machine, run 50916066823; no AI call):
   slash and any letter case. Found in runs 50912753753 and 50913613487; Windows run 50916066823: kept with its change,
   removed without one, the chat's folder untouched.
 
-**The owner's call:**
-- **O1 Explore and Plan can still change files through bash.** They have no write or edit tool, as in Claude Code, but they
+**Decided (2026-12-22):**
+- **O1 decided: Explore and Plan keep their commands**, as Claude Code's do. **Explore and Plan can still change files through bash.** They have no write or edit tool, as in Claude Code, but they
   keep bash; live on the Mac, Grok, told to create a file from an Explore helper, used `printf 'x' > …/explore.txt` and auto
   mode's checker let it through. Claude Code's Explore also keeps Bash (its docs: "denied access to Write and Edit tools"), so
-  this matches it; Coder could hold their bash to read-only commands. Keep, or hold it?
-- **O2 Which default for helpers at once (HL1):** Claude Code's 64/32, or keep 20 to bound Grok spend?
+  this matches it; holding their bash to read-only commands was the other choice.
+- **O2 decided: 20 helpers at once stays the default (HL1)**, a deliberate difference from Claude Code's 64/32 that bounds
+  Grok's spend. `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` or `CODER_MAX_CONCURRENT_SUBAGENTS` still changes it. `helpers-ai-live.mjs`
+  now expects 20, so its known list (`helpers-limits-1221.test.mjs`) is empty and all 91 checks pass.
 
 **Not tested:** agent teams and remote agents (Coder has none; refused or ignored as said above); custom agents from
 `.coder/agents/` and plugin agents (their own earlier tests); usage-limit pauses of workflows (Grok has no such limit);
@@ -2467,55 +2469,83 @@ Pictures: `docs/screens/plugins-1222-card-plugins.png`, `plugins-1222-trust.png`
 
 ### Findings
 
-Most serious first in each group.
+Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and PS26, which are the owner's calls** (runs under
+"The fixes" below); each item keeps its text as it was found. The tables above show how it was before the fixes.
 
 **High**
 - **PSW1 (Windows).** Every skill is told "This skill has no folder of its own", so its other files (references, scripts) are out of
   Coder's sight, and `@file` lines are not put in. Cause: the folder is taken as one only when its path starts with `/`
   (`coder-skills.mjs` `head` and `withSkillImports`).
+  **Fixed:** a Windows folder counts as a folder (`isFullPath`), so the skill is told where it is and `@file` lines are put in. The same was wrong, and is fixed, for the files named on the Skills page and for a worktree reading its main checkout's skills.
 - **PS5.** In a chat with more than 100 skills, adding or changing one skill file, or /reload-skills, cuts the list to the first
   100: the others are "Unknown skill" until the next message. Cause: `.slice(0, 100 + …)` in three places in `coder-agent.mjs`, where a turn's start keeps 1,000 (a
   touched nested folder cuts it at 150).
+  **Fixed:** one rule for all four places (`keptSkills`): every skill, up to 1,000. A nested folder's skills also stay after a reload in the same turn.
 
 **Medium**
 - **PSW2 (Windows).** A nested folder's skills never load. Cause: `rootRel` in `coder-agent.mjs` looks for `/` after the project's
   folder, so a Windows path is never taken as inside it.
+  **Fixed:** a path is matched to the project in any Windows spelling and any case (`relInside`).
 - **PS1.** The Suggested plugins card says "no skills or connectors" under every plugin, whatever it holds. Cause: the event carries
   the contents as words, the card counts lists it doesn't have (`coder-plugins.js` `shownContents`).
+  **Fixed:** the card reads the words: "2 skills", "1 skill · 2 connectors", "from the … marketplace".
 - **PS2.** Saving a proposed skill whose name is already one of the person's saved skills replaces the old one with no warning; the
   old text is gone.
+  **Fixed:** Coder's server refuses to replace a saved skill unless asked to, and the card asks first: "Replace it" or "Keep mine". An older page gets the refusal and shows it.
 - **PS4.** A deny rule on one of a skill's two names (its folder's, its frontmatter's) doesn't stop it when it is called by either.
+  **Fixed:** a deny or ask rule on either name (or a pattern, or an account skill's full name) holds for the skill, whichever name it is called or typed by, and when a helper's `skills:` would preload it. An allow rule still counts for the listed name only.
 - **PS6.** `skillOverrides`, `disableBundledSkills`, `disableSkillShellExecution` and `skillListingBudgetFraction` are read from the
   project's settings file only, not from `~/.coder/settings.json`. A person who turned skills' commands off at home still has them run.
+  **Fixed:** read from both files; the project's value wins for one skill's setting and the budget, and a switch that turns something off holds in either file.
 - **PS7.** `CODER_SLASH_COMMAND_TOOL_CHAR_BUDGET` and `CODER_DISABLE_BUNDLED_SKILLS` do nothing in a local chat: they are missing from
   the list of variables a chat reads.
+  **Fixed:** both work, from the computer's environment and any settings file's `env`, also under Claude Code's names.
 - **PS8.** A chat opened in a subfolder doesn't get the skills at the repository's top, nor those of a folder added to the chat.
+  **Fixed:** both load. The nearest folder wins a shared name; an added folder's skill of a taken name is `folder:skill`, as Claude Code's. (Folders a settings file lists under `permissions.additionalDirectories` give file access only.)
 - **PS9.** A plugin's skill file is read by a simpler reader: a description over several lines shows as `>-`, a missing one stays
   empty, a name that already has the plugin's prefix is dropped, and a skill folder with a space in its name doesn't load.
+  **Fixed:** read by the same reader as every skill, for this computer's plugins and the account's.
 - **PS13.** The fourth plugin, the fifth skill, an unknown skill's name and instructions past 20,000 characters are dropped with no
   word to Coder, so it can tell the person something was suggested that wasn't.
+  **Fixed:** what is left out is named; a name given twice counts once; too long instructions are refused with their size, nothing shown; a cut description is said.
 - **PS16.** search_skills lists user-only skills and ones turned off under "Skills you can load now".
+  **Fixed:** only skills Coder can load.
 
 **Low**
 - **PS3.** Typed deny and ask rules: `SuggestConnectors`, Claude Code's name for suggest_connectors, isn't known (`suggest_connectors` is).
   In this pass's first runs typed rules did nothing for any of the eight tools, nor for `skill` and `tool_search` under Coder's own names; the
   fix for every tool ("typed rules now work for every tool") was merged while this pass ran, and the scripted run after it passes for the rest.
+  **Fixed:** known.
 - **PS10.** `ID$1` and, with 21 arguments or more, `$20` are replaced; Claude Code leaves them.
+  **Fixed:** both stay as written.
 - **PS11.** skill's input isn't checked: a missing name gives "Unknown skill: ", `args` as an object becomes `[object Object]`.
+  **Fixed:** refused in Claude Code's words.
 - **PS12.** Unknown parameters are ignored (all but skill, where Claude Code ignores them too), and suggest_plugin_install,
   suggest_connectors and propose_skills take mistyped inputs or a missing description.
+  **Fixed:** refused in Claude Code's words, tool_search's too.
 - **PS14.** Two proposed skills of one name are allowed, and saving one marks both Saved.
+  **Fixed:** two of one name are refused, and the card marks the one saved, not its name.
 - **PS15.** After the chat is opened again, an added or saved skill shows Add or Save again, and a card closed with Not now is back.
+  **Fixed:** answers are kept with the chat; a skill shows Added while it is saved, and Add again once it was removed.
 - **PS18.** Search hints of a connector on this computer are not used.
+  **Fixed:** used.
 - **PS19.** suggest_plugin_install can't suggest a plugin past the first 200 of the catalog.
+  **Fixed:** asked for by name, wherever it stands.
 - **PS20.** The list doesn't show a skill's folder name when its name differs.
+  **Fixed:** shown as `name (folder)`.
 - **PS21.** Some YAML that doesn't parse is taken anyway (`name: [x` becomes the name `[x`), and the person isn't told.
+  **Fixed:** a quote, `[` or `{` that never closes leaves no field set, and the person is told.
 - **PS22.** `skillOverrides` can't name a skill with an accent or another alphabet's letters.
-- **PS23.** A SKILL.md over 256 KB doesn't load (no limit in Claude Code's docs); frontmatter over 64 KB does (it shouldn't).
+  **Fixed:** any alphabet.
+- **PS23.** A SKILL.md over 256 KB doesn't load (no limit in Claude Code's docs); frontmatter over 64 KB does (it shouldn't). (Not changed: O3.)
 - **PS24.** With Coder's server unreachable, search_skills doesn't say that the skills to add could not be checked.
+  **Fixed:** says so.
 - **PS25.** Coder's bundled skills are tagged "repository" in list_skills and search_skills.
+  **Fixed:** tagged "bundled".
 - **PS27.** A home skill written while Coder works is found only from the next message.
+  **Fixed:** found at once, as are those of the folders above and the added ones.
 - **PS28.** A plugin skill's loaded text starts with its raw frontmatter.
+  **Fixed:** starts after it.
 
 ### Owner's calls
 - **O1 (PS26).** In Manual and Plan, suggest_plugin_install and propose_skills ask permission before showing their card, so
@@ -2525,6 +2555,27 @@ Most serious first in each group.
   connectors. It was asked for in November; suggest_connectors has done that job since. Recommended: only when the search names
   connectors.
 - **O3 (PS23).** Keep the 256 KB limit on a skill file, or lift it.
+
+### The fixes (2026-12-22)
+- **Tests:** `coder/test/plugins-fix-1222.test.mjs` (Windows paths in every spelling, rules on both names, YAML, settings, saving
+  over a skill, the cards' record), and `plugins-limits-1222.test.mjs`, whose list of known failures holds only the owner's calls now.
+  The scripted run grew from 392 to 409 checks. One of its own faults was fixed too: every scenario used one chat, so a skill's hook from one
+  scenario refused another's command, and PS27's check had never written its file; each has its own chat now.
+- **Free runs (plugins-dry):** a real Windows machine (run 50950934319) and a real Mac (run 50950929468): 403 of 409 pass on each, as on Linux; the six
+  that fail are PS17 (1), PS23 (2) and PS26 (3). An earlier pair (50950047156 on Windows, 50950042074 on the Mac) showed that on Windows a folder added to
+  a chat was passed over without a word, for its files too (`extraDirsOf` in `server.mjs` took only paths starting with `/`); that is fixed
+  as well.
+- **Also found and fixed beside them:** a path put into a skill's commands is written `D:/…` on Windows, as Git Bash reads a `\` as an
+  escape; a plugin's language server at a Windows path with a space (`C:\Program Files\…`) was refused.
+- **The page in Chromium:** 30 checks, all pass, none left on its list of known failures.
+- **The Windows turn that did not end** (run 50941697829): the cause can't be proved, as that run kept no record of the turn. What is known:
+  the same eleven calls, scripted, end normally on Windows, Mac and Linux; a question or a card waiting for an answer also ends in
+  the test. The one thing found that gives the same picture is a request to the AI that is never answered: Coder waits
+  up to 10 minutes for one (Claude Code's own limit) and then tries again, and the test gave the turn 5 minutes. The run's bill fits: it
+  counts only answered requests, and several had been. Nothing found points at Windows or at the tool. The test now writes down what a turn that doesn't end was waiting for.
+- **Pictures:** `docs/screens/plugins-1222-card-plugins.png`, `plugins-1222-replace.png`, `plugins-1222-reopened.png`,
+  `plugins-1222-card-plugins-phone.png`.
+- **Not tested:** the changed cards on gofarther.dev itself (nothing is deployed), and these fixes with real Grok (no paid run).
 
 ### Runs
 - **Scripted, free:** 389 checks each on Linux, a real Mac (run 50940018639: 306 pass, as on Linux) and a real Windows machine (run
@@ -2542,7 +2593,7 @@ Most serious first in each group.
   - Told to call list_skills and search_skills in one reply without loading them first, Grok called list_agents and search_plugins
     in their place. Loaded first, it called the right ones.
   - The Windows turn that didn't end (suggest_plugin_install with eleven calls) kept no record of its calls; a shorter list of
-    the same calls ended normally on the Mac. The cause isn't known.
+    the same calls ended normally on the Mac. The cause isn't known (see "The fixes").
   - Reached with real Grok: every tool of the group. Scripted only: `+word` and keyword searches beyond the ones Grok made itself, commands in a skill's text,
     most Skill rules, forked skills past their first call.
 
@@ -2555,10 +2606,211 @@ Most serious first in each group.
   among the tools of the session used, so their limits and refusals could not be read from the program.
 - An organization's managed settings and the enterprise skills folder: Coder has neither.
 
+---
+
+## 17. Files and code, the rest: lsp, undo_last_job (and /undo), stop_job, memory (Claude Code: LSP, /rewind's checkpoints, TaskStop, auto memory)
+
+Tool group 10 of the test program (2026-12-22): every parameter, limit, error and permission case. **Testing only: nothing was
+fixed.** What differs from Claude Code is under "Findings" (FC…), each with its cause.
+
+**Claude Code's docs** (read 2026-12-22, the pages named in full, and every changelog entry to 2.1.354 naming these tools): the
+tools reference (LSP and TaskStop, background commands), plugins/code-intelligence, "LSP servers" in plugins/components and the
+manifest reference, checkpointing, memory, the errors page's entries for them, sub-agents' tool filters, permissions, hooks,
+interactive mode's background commands. What they must do:
+
+- **LSP:** nine read-only lookups (definition, references, hover, document and workspace symbols, implementation, call
+  hierarchy), and errors reported by itself after each edit. The server's program is the person's own, started by name from the
+  `PATH`. One that can't start: an error for each call. One silent or ending while it starts: the call fails at once, or gives up
+  after `requestTimeout`, 60 s by default (2.1.333); calls made while it starts wait for it (2.1.330); Esc ends a waiting call
+  (2.1.330); files git ignores left out, names that aren't ASCII too, and a symbol's line is its name's, not an annotation's
+  (2.1.334). `Read(…)` deny rules cover it.
+- **Undo:** there is no undo tool. The person runs `/rewind` or `/undo`: a checkpoint for each message, 100 kept, for the files the
+  file tools edited; commands' changes to other files, links, hard links and most helpers' edits aren't put back.
+- **TaskStop:** a background command, monitor, helper (id or name) or workflow; an unknown id lists the running helpers (2.1.203);
+  what left the command's shell stops too (2.1.257, on macOS and Linux); a stopped helper's monitors stop (2.1.257); a long command is
+  shown by its start and end (2.1.321); a foreground helper's background commands end with it.
+- **Auto memory is not a tool there either**: `MEMORY.md` and one file a memory, in `~/.claude/projects/<project>/memory/`, written with
+  the file tools with no card; shared by a repository's worktrees and sub folders; the first 200 lines or 25 KB load; an error past
+  that and a reminder near it, front matter and comments not counted; `modified` stamped; `autoMemoryEnabled`,
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY` and `autoMemoryDirectory`; a memory not read isn't overwritten, nor lines another
+  session added to the index (2.1.347); switched off, nothing more is saved in an open chat (2.1.345).
+
+**Coder:** `lsp` (`coder-lsp.mjs`) is a copy of Claude Code's 2.1.325 tool with TypeScript and Python servers of its own and those
+of plugins. `stop_job` is TaskStop. `undo_last_job` belongs to the paused cloud chats (it reverts a job's commit): **a local chat doesn't
+have it**; undo there is `/rewind`, `/checkpoint` or `/undo` (`local-checkpoints.mjs`). **There is no memory tool**: memory is files, as in
+Claude Code (`memory-files.mjs`, `server.mjs`), with its page (`desktop/memory.js`).
+
+**The test:** `coder/test/code-ai-live.mjs` with its scenarios in `coder/test/fixtures/code-ai/`: the real local runner, a small stand-in language
+server with eighteen habits (crash, hang, silence, noise …) and the real TypeScript and Python servers from npm; every check read
+from the answers, the chat's events, the disk and whether programs are still running.
+- **Scripted, no AI call** (suite **code-dry**; `npm test`: `code-limits-1222.test.mjs` and `code-limits-b-1222.test.mjs`): Linux 346 of 377 checks pass, Mac 343 of 375
+  (run 50944054732), Windows 281 of 360 (run 50941547974, then 50943620102 and 50944487841 for the parts sharpened after it). All that fail
+  are the findings below, but three checks of the test itself, since corrected (Linux: a definition asked for while the TypeScript project was
+  still loading, which now passes; Mac: a workflow agent that never started; Windows: checks that only followed from a card).
+- **The page:** `code-page-1222.test.mjs` (steps, problems row, `/undo`'s picker), and the Memory page's own tests again (25 of 25).
+- **Live, real Grok 4.7 at effort Low** (suite **code-ai**): three runs, **$2.85** in all by xAI's own count, under the $3.00 approved:
+  Mac 50945874984 ($1.1720: real servers, undo, memory, stop_job's kinds, reported errors; 40 of 40), Windows 50945878495 ($1.1448: plain
+  requests, stop_job, the nine lookups, memory off; 23 of 28, the misses are FC23, FC24, what followed from FC24, and one check of the test's own
+  that was wrong) and Windows 50950698200 ($0.5343, budget lowered to $0.60: servers that fail; 6 of 7, the miss is FC5's warning; stop_job's
+  kinds ran too, but the budget ended it before its checks were read). Each run stopped at its budget. Told in plain words to remember something, undo and
+  stop a program (Windows), Grok picked fitting tools by itself. (There is no FC21.)
+
+### lsp
+
+| # | Parameter, limit or case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 1 | The nine operations with a working server, 1-based positions | an answer each | the same words (`Defined in a.fk:5:4`, `Found 4 references across 2 files:` …) | pass |
+| 2 | Nothing there: off a symbol, no callers, empty file, no match, no `query` | its "No … found" texts | the same | pass |
+| 3 | Two definitions; a file in `node_modules` | both; left out | the same | pass |
+| 4 | A symbol under an annotation or comment | the line of its name (2.1.334) | the annotation's line | **FC1** |
+| 5 | A git-ignored file named `skip-é.fk` | left out (2.1.334) | listed | **FC2** |
+| 6 | Relative, full, `..`, spaces around, a name with space `#` `%`, accents, after `cd` | taken | taken, and named rightly in the answers | pass |
+| 7 | CRLF; a byte-order mark | (not said) | CRLF right; with the mark, line 1 is one column off | **FC17** |
+| 8 | A line or column past the end; `line` 0, negative, a fraction, text, too big; a wrong or missing operation; `query` or `filePath` a number; an unknown parameter; broken JSON | no information; refused | the same, in Claude Code's words | pass |
+| 9 | A missing file, a folder, an empty path, a type with no server, over 10 MB | an error each | the same | pass |
+| 10 | A 100,000-character query; a 150,000-character answer | sent; saved with a preview | the same | pass |
+| 11 | Server not installed; crashes; crashes once; answers an error; prints to stdout; "content modified"; hangs | named error; restarted at the next call; retried; given up at `requestTimeout` | the same; the person is warned once (not on Windows, FC5) | pass |
+| 12 | Three lookups together while a server starts | each waits (2.1.330) | the 2nd and 3rd fail: `server is starting` | **FC3** |
+| 13 | A server silent, or ending with code 0, while it starts | fails at once or after `requestTimeout` (2.1.333) | waits for good; only Stop ends it. `startupTimeout`, when set, works | **FC4** |
+| 14 | Two servers for one ending, the first missing; `.R`; `"diagnostics": false` | the next one; its language; none sent | the same | pass |
+| 15 | One server kept for the chat, ended with it | yes | Linux and Mac yes; Windows starts one for every lookup | **FC5** |
+| 16 | Errors after a write: told to Coder, shown in the chat, once, 10 a file, 30 in all | yes | Linux and Mac yes; **Windows never** | **FC6** |
+| 17 | The real TypeScript and Python servers, installed as their pages say | work | Linux and Mac: all right (the chat's very first definition lookup gave the import line; the next one the function). **Windows: "not found on the PATH"** | **FC8** |
+| 18 | Manual, Plan, Auto | no card | no card | pass |
+| 19 | Deny `LSP`, `LSP(operation:hover)`, `Read(secret.fk)`; ask `LSP`; the page's Ask and Never, both lists | refused, taken out; a card | the same (a symbol search from an allowed file still names a symbol in the denied one) | pass |
+| 20 | Deny `lsp`, Coder's own name | (its names only) | runs, with no warning; the other tools' own names work since 2026-12-21 | **FC22** |
+| 21 | A file outside the folder, or a link to one | asked as Read is | refused with no card; `read` of the same file asks and reads it | **FC7** |
+| 22 | Hooks: PreToolUse blocks, PostToolUse's result; helpers, Explore | as LSP | the same | pass |
+
+### undo (undo_last_job, and /undo in a local chat)
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 23 | undo_last_job in a local chat, with and without `confirmed` | no such tool | not offered; `No such tool available` | pass (O-FC1) |
+| 24 | undo_last_job in the paused cloud chats | none | its four existing tests pass (revert, ask first, permissions) | pass |
+| 25 | An edit, a new file, a command's change to a tracked file, a tracked file deleted; three undos in a row; again with nothing left | put back | put back, byte for byte (CRLF, byte-order mark, a program's mode) | pass |
+| 26 | A new or edited file **in a sub folder** | put back | Linux and Mac yes; **Windows never**, and it isn't counted in the list | **FC25** |
+| 27 | A file only a command changed; a helper's edit | stay | stay | pass |
+| 28 | The person changed the file after Coder's edit | lost, as the docs warn | the same; the window says files go back as they were | pass |
+| 29 | …after an edit that failed, or that they refused; a missing file made later by them | theirs stays (2.1.333, 2.1.345) | stays | pass |
+| 30 | A link, a hard link, a folder in the file's place | skipped, counted | skipped and named: "Restored the code, but skipped 1 file …" | pass |
+| 31 | A file outside the folder that Coder edited | tracked like any other | not tracked, and not said | **FC10** |
+| 32 | A snapshot missing | files made since are kept: "Kept N files …" (2.1.331) | that file skipped, but the new files are deleted | **FC11** |
+| 33 | A file over 10 MB | (no number given) | skipped and named | recorded |
+| 34 | A notebook cell; 105 messages; the app started again; an unknown checkpoint; checkpoints switched off | undone; 100 kept; kept; error; none | the same | pass |
+
+### stop_job
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 35 | `task_id`, `shell_id` (old), `job` (Coder's older) | the message as JSON | `Successfully stopped task: job1 (Keep a program open)` | pass |
+| 36 | **Does the program really end?** A plain one, a tree, one that ignores the signal, `nohup`, `setsid`, `timeout`, moved to the background, PowerShell | yes | Linux yes; Mac yes, but one started in a group of its own goes on (**FC27**); **Windows: says stopped, and every one goes on running** | **FC23** |
+| 37 | Stopped twice, finished, failed, unknown, empty, none, a number, 100,000 characters | an error each | `is not running (status: …)`, `No task found with ID: …`, `give task_id …` | pass |
+| 38 | An unknown parameter | (not said) | passed over; Coder's other tools refuse one | **FC19** |
+| 39 | A command over 1,000 characters | its start and end | the same | pass |
+| 40 | A monitor; a helper by id and by name; one agent of a workflow; the workflow; the list of running helpers | each stopped | the same | pass |
+| 41 | A stopped helper's running command and its monitor; its own background command | end; goes on | the same (Windows: FC23) | pass |
+| 42 | A foreground helper's background command when it finishes | ends | ends (Windows: FC23) | pass |
+| 43 | A job from an earlier message; another chat's; a helper stopping its own, or a helper it started | works; not found; works | the same. A helper can also stop the chat's own command | pass |
+| 44 | After closing and opening the app | ended | ended on all three; the old id isn't found | pass |
+| 45 | Deny `TaskStop`, `KillShell`, `stop_job`, `TaskStop(task_id:…)`; ask; the page's Ask and Never, both lists; Manual, Plan | refused, taken out; a card; none | the same | pass |
+| 46 | Hooks as TaskStop | `task_id` | `task_id`, and Coder's `job` beside it | **FC18** |
+
+### memory
+
+| # | Case | Claude Code | Coder | Result |
+|---|---|---|---|---|
+| 47 | Write, read and edit a memory and the index in Manual, Plan and Auto | no card | Linux and Mac none; **Windows a card each time** ("sensitive file") | **FC24** |
+| 48 | `modified:` stamped; "Saved 1 memory", "Recalled 1 memory" | yes | the same; not on Windows | **FC24** |
+| 49 | A new chat starts with the index, not with the memories' own text | yes | the same | pass |
+| 50 | 165 lines, 214 lines, over 80% of 25 KB, over 25 KB | a reminder; an error; written all the same | the same | pass |
+| 51 | A long comment block in the index | not counted (2.1.211) | counted: an error though all of it loads | **FC12** |
+| 52 | What loads of 214 lines; of exactly 200 | the first 200; all | 200, but "15 more lines" for 14, and "1 more line … not loaded" for 200 | **FC20** |
+| 53 | A memory it hasn't read; a line another chat added | not overwritten (2.1.347) | overwritten, both lost | **FC9** |
+| 54 | Hidden characters and text that imitates Coder's own notes | made harmless | the same | pass |
+| 55 | `..` out of the folder, another project's memory, not `.md`, a sub folder, a link, a deny rule, Never for Write | guarded | asked about or refused; nothing written | pass |
+| 56 | A key in a memory | (recorded) | refused: "potential secrets". Its words say memory is synced to the account; it no longer is | O-FC3 |
+| 57 | `ls` and `cat` there in Manual; `rm` | no card; a card | the same; on Windows all ask (FC24) | pass |
+| 58 | The switch: off in an open chat, on again; the project's settings file | refused with the reason; works | the same; on Windows, after Yes on its card, it is **written while memory is off** (FC24) | pass |
+| 59 | `CODER_DISABLE_AUTO_MEMORY` (or Claude Code's name) on the computer, its `0`; `autoMemoryEnabled` in the person's own settings file | off, on, off | none of them does anything, while the Memory page says memory is off | **FC13** |
+| 60 | A worktree; a sub folder of the repository | the repository's memory | a worktree yes; a sub folder has its own | **FC14** |
+| 61 | `autoMemoryDirectory` | the folder it names | not read, and not said | **FC15** |
+| 62 | The Memory page: list, edit, delete, changed on disk, bad names, links, untrusted folder, too long | works; guarded | the same. The deleted memory's line stays in the index | pass |
+| 63 | 113 memories; one over 200,000 characters | (no number given) | 100 looked at, the rest and the long one left out with no word | **FC16** |
+
+**Findings**, most serious first (nothing changed):
+
+- **FC23 On Windows stop_job doesn't stop the program** (high). It answers "Successfully stopped" and the page shows it stopped, but only
+  the shell ends: servers, watchers, monitors' and helpers' programs go on, out of Coder's sight. The Background window's Stop
+  and closing the app do end them. Cause: the tool's stop (`server.mjs`, `bg.stop`) signals process groups and walks `/proc`, which Windows has
+  neither of; the page's Stop uses `killGroup` (`taskkill /T`). Repro: `stop-cmd`, `stop-trees`.
+- **FC26 On Windows a file of about 24,000 to 75,000 characters can't be written** (high; found here, it is write's, and edit's requests go the
+  same way): "Argument list too long", nothing saved. Smaller and larger ones work. Cause: `toolRun` (`coder-agent.mjs`) hands a request over as one argument up to
+  100,000 characters, the Linux limit; Windows takes 32,767 for the whole command line. Repro: `file-sizes` (30,000 and 60,000 fail).
+- **FC25 On Windows /undo leaves every file in a sub folder as Coder changed it** (high), and says nothing. Cause: the path arrives as
+  `src\app.js` and `trackPathOk` (`local-checkpoints.mjs`) refuses a `\`. Repro: `undo-basic`.
+- **FC24 On Windows the memory folder isn't recognised as Coder's own** (high): a card for every memory, no `modified`, no "Saved" line, the
+  index refused until read, and a write while memory is off goes through on Yes. Cause: `isMemoryPath`, `ownMemoryWrite` and `memoryOffWrite`
+  (`memory-files.mjs`) only take paths that start with `/`. Repro: `mem-basic`, `mem-off`.
+- **FC8 On Windows the TypeScript and Python servers installed with npm are never found** (high), so lsp has nothing to work with there.
+  Cause: npm installs `typescript-language-server.cmd`, and `spawn` without a shell starts only `.exe` files. Repro: `lsp-real`.
+- **FC6 On Windows Coder is never told of the errors its edits make, and the chat never shows them** (high), and **FC5 every lookup starts
+  and ends its own server** (medium), with no warning when one can't start. Cause: no keeper runs there: `socketFor` wants a folder closed to others by its
+  mode, which Windows doesn't report, and a socket file, where Windows needs a named pipe. Repro: `lsp-news`, `lsp-kept`.
+- **FC4 A language server that says nothing, or ends with code 0, while starting holds the chat until Stop** (high). Cause: `startNow` has no time
+  limit unless `startupTimeout` is set, and a clean exit doesn't fail the waiting `initialize`. Repro: `lsp-stuck`.
+- **FC13 The computer's memory variables and the person's own settings file don't turn memory off, while the Memory page says it is off**
+  (high, privacy). Cause: the turn reads them only from a saved environment and the project's files (`insVars`, `OWN_NOT_PERSON` in `server.mjs`);
+  `desktop/memory.js` reads the computer's. Repro: `mem-off`.
+- **FC9 Coder can write over a memory it hasn't read, and lose index lines another chat added** (medium). Cause: `toolWrite` leaves memory
+  files out of its read-first check on purpose (`coder-tools.mjs`). Repro: `mem-limits`.
+- **FC11 When a restore fails for one file, the new files are still deleted** (medium). Cause: `restore` goes on after a miss. Repro: `undo-fail`.
+- **FC10 A file outside the folder, edited after a Yes, isn't undone, and the person isn't told** (medium). Cause: `trackPathOk` and `noteEdited` take
+  only paths inside the folder. Repro: `undo-edges`.
+- **FC27 On a Mac a program started in a group of its own outlives stop_job** (medium), as Claude Code's did before 2.1.257. Cause: the walk down
+  from the command (`treeOf`, `endMarked`) reads `/proc`, which a Mac doesn't have. Repro: `stop-trees` ("apart").
+- **FC3 Lookups made together while a server starts fail, except the first** (medium). Cause: `ensureStarted` doesn't wait for one already
+  starting. Repro: `lsp-servers`.
+- **FC7 lsp refuses a file outside the folder without asking** (medium). Cause: `lsp` isn't in `OUTSIDE_TOOLS`. Repro: `lsp-perms`.
+- **FC14 A chat opened in a sub folder of a repository has its own memory** (medium). Cause: `mainCheckout` only looks at worktrees. Repro: `mem-where`.
+- **FC16 The Memory page leaves out memories past the 100th and any over 200,000 characters, with no word** (low). Cause: `FILES_MAX`, `FILE_MAX`
+  in `desktop/memory.js`. Repro: `mem-page`.
+- **FC1** (annotation's line: `symbolLines` and `callItem` use `range`, not `selectionRange`), **FC2** (ignored names that aren't ASCII: git quotes them in
+  `check-ignore`'s answer), **FC12** (comments counted: `memoryNote` measures the raw file), **FC17** (byte-order mark sent to the server at
+  the first look, not after a write), **FC18** (`job` in the hook's input), **FC19** (unknown parameter passed over), **FC20** (the last line break counted as a line),
+  **FC22** (a rule written `lsp` does nothing, and nobody is told): low.
+- **FC15 autoMemoryDirectory isn't read** (low): left out on purpose earlier; see O-FC2.
+
+**The owner's calls:**
+- **O-FC1 "Undo that" said in words.** Claude Code has no undo tool either: it edits the files back itself. Coder's instructions never mention `/undo`.
+  Live (Windows), told "Undo that", Grok edited the line back and
+  deleted the new file with a command: right, but by hand. Keep it so, or have Coder point to `/undo`?
+- **O-FC2 autoMemoryDirectory:** was skipped when memory lived on a cloud machine. Now that memory is on the person's computer, add it?
+- **O-FC3 "Memory is synced to your account"** in the refusal of a key: no longer true since memory is only on the computer. Reword it?
+- **O-FC4 The "Found 1 new diagnostic issue" row is an amber box with a border**, while things in the chat float with no box. Float it too?
+  (`docs/screens/code-1222-problems.png`)
+- **O-FC5 A server that starts well but crashes at every lookup is started again each time, without end.** The docs only say "restart attempts before
+  giving up". Give up after three?
+
+**Not tested, and why:** plain requests with real Grok on a Mac (cut by the budget after two calls; a further Mac press, 50948132093, never got a
+machine from GitHub and cost nothing; about $0.45 more); Esc or Stop inside the real desktop window (the same stop was sent to the runner instead; it needs a person's
+session in the app); the "LSP plugin recommendation" window (Coder has none); the other languages' real servers (Go, Rust, Java …: the same code path as the
+stand-in, but each program would have to be installed on the test machines); lookups in a paused cloud chat (needs the cloud machine turned
+on); the 30-day sweep of old checkpoints on a real clock (its unit test sets the clock); Windows' links in undo and memory where the test
+machine refuses to make one.
+
+Pictures: `docs/screens/code-1222-problems.png`, `code-1222-rewind.png`, `code-1222-restored.png`, `code-1222-memory-page.png`.
+
+---
+
 ## 18. GitHub: pull, push_branch, pull_request, pr_comments, pr_read, pr_update, review, reply_review, report_findings, auto_fix, enter_worktree, exit_worktree (Claude Code: ReportFindings, EnterWorktree, ExitWorktree; the rest are Coder's own)
 
-Tested on 2026-12-22 at full limits and parameters. **This pass only tested**: nothing in the product was changed. What differs is
-listed under "Findings" (GH…) and "Owner's calls".
+Tested on 2026-12-22 at full limits and parameters. **That pass only tested**; what differs is listed under "Findings" (GH…) and
+"Owner's calls".
+
+**Fixed on 2026-12-22:** GH1 to GH16, GH20 to GH23 and GH25, each marked "Fixed" under Findings with what it does now. The tables below
+are how the tools were when tested. Checked with the free suite github-dry on a real Mac (run MACRUN) and Windows (run WINRUN); the
+parts and the cards on the page: `coder/test/github-fixes-1222.test.mjs`.
 
 ### Which tools are Coder's own, and who gets them
 
@@ -2569,12 +2821,12 @@ tools instead, which go through the GitHub connection made in Coder.
 
 | Coder's tool | In Claude Code | Folder chat (also a clone of a GitHub repository) | Chat started on a GitHub repository, GitHub connected | The same, GitHub not connected or its sign-in ended | Private chat on a GitHub repository |
 |---|---|---|---|---|---|
-| enter_worktree | **EnterWorktree** | yes (found with tool_search) | offered, but always refuses a new one (GH17) | the same | the same |
+| enter_worktree | **EnterWorktree** | yes (found with tool_search) | yes (it always refused a new one: GH17, fixed) | the same | the same |
 | exit_worktree | **ExitWorktree** | yes (found with tool_search) | yes | yes | yes |
 | report_findings | **ReportFindings** | yes, from the start | yes | yes | yes |
-| push_branch | none: `git push` in Bash | no | yes | no | yes (GH3: the guide says off) |
+| push_branch | none: `git push` in Bash | no | yes | no | yes (GH3) |
 | pull | none: `git pull` in Bash | no | yes | no | yes (GH3) |
-| pull_request | none: `gh pr create` in Bash; the app's Create PR button | no | yes | no | offered, refused after pushing (GH3) |
+| pull_request | none: `gh pr create` in Bash; the app's Create PR button | no | yes | no | offered, refused (GH3: after pushing; now before) |
 | pr_read, pr_update | none: `gh pr view`, `gh pr comment`, `gh pr ready` | no | yes | no | offered, refused |
 | pr_comments | none: `/code-review --comment` posts with `gh` | no | yes | no | offered, refused |
 | review | none: the `/code-review` skill | no | yes | no | only the chat's own branch |
@@ -2717,19 +2969,19 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
 | 3 | A pull request's number (`#7`); one GitHub lacks | its commit in `pr-7`; an error | the same | pass |
 | 4 | The same name again; a new one from inside one; a switch by path | reopened; refused; switched | the same | pass |
 | 5 | A worktree outside the folder | always asked, even with an allow rule | the same | pass |
-| 6 | Leaving that one with `keep` | back in the folder | **a no-op: the chat stays there** | **GH18** |
-| 7 | Isolation: an edit, or git, aimed at the main checkout | refused | refused on Mac and Linux; **goes through on Windows** | **GH26** |
-| 8 | worktree settings (baseRef, linked folders, sparse paths) | any settings file | the project's file only | **GH19** |
-| 9 | In a chat started on a GitHub repository | works in a session opened inside a linked worktree | always "Already in a worktree session" | **GH17** |
+| 6 | Leaving that one with `keep` | back in the folder | a no-op: the chat stays there; **since the fix** back in the folder | pass (GH18 fixed) |
+| 7 | Isolation: an edit, or git, aimed at the main checkout | refused | refused on Mac and Linux; went through on Windows, **since the fix** refused there too | pass (GH26 fixed) |
+| 8 | worktree settings (baseRef, linked folders, sparse paths) | any settings file | the project's file only; **since the fix** the owner's own file too | pass (GH19 fixed) |
+| 9 | In a chat started on a GitHub repository | works in a session opened inside a linked worktree | always "Already in a worktree session"; **since the fix** made, inside the chat's own copy | pass (GH17 fixed) |
 | 10 | A linked worktrees folder, a leftover folder, includeIf, no commit, no git | refused | refused | pass |
 | 11 | Remove: clean; uncommitted files; commits; `discard_changes` | removed; asked, or refused where no card shows; removed, counted | the same, files and commits named on the card | pass |
 | 12 | One question for a removal | one | two in Manual | **GH20** |
-| 13 | A program still running there | refused | Mac, Linux: refused. Windows: tries, fails half way | **GH28** |
+| 13 | A program still running there | refused | Mac, Linux: refused. Windows: tried, failed half way; **since the fix** refused | pass (GH28 fixed) |
 | 14 | Another branch checked out there | kept with its commits | the same | pass |
-| 15 | Exit with none | a no-op | a no-op; with no git, an error | **GH18** |
+| 15 | Exit with none | a no-op | a no-op; with no git an error, **since the fix** a no-op | pass (GH18 fixed) |
 | 16 | The next message in the chat | still in the worktree | the same | pass |
 | 17 | Rows, typed rules under both names, Plan, `blockWritesOutsideWorkingDirectories` | hold | hold (typed rules since 2026-12-22) | pass |
-| 18 | Hooks: PreToolUse by Claude Code's names; WorktreeCreate's folder | a deny holds; used, isolated, removable | a deny holds; used, but not isolated nor removable; on Windows its path is refused | **GH24**, **GH27** |
+| 18 | Hooks: PreToolUse by Claude Code's names; WorktreeCreate's folder | a deny holds; used, isolated, removable | a deny holds; used, but not isolated nor removable, and on Windows its path refused; **since the fix** isolated, removable, and taken on Windows | pass (GH24, GH27 fixed) |
 | 19 | A helper; a helper in its own worktree | may use both; has no ExitWorktree | the same | pass |
 
 ### Findings
@@ -2740,58 +2992,97 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
   and `-3` all become this chat's pull request, in pr_read, pr_update, review, pr_comments and auto_fix. A comment meant for #10
   was posted on #7, under a card that said "#10". Cause: `src/coder-envapi.mjs` `localPrCall` falls back to the chat's own
   whenever the text is not a plain number. Seen live, Mac and Windows.
+  **Fixed:** `7`, `#7`, `owner/name#7` and the address on github.com are read; anything else is refused before a card, with
+  nothing read or posted (`container/coder-prref.mjs` `pullRefOf`, one reading for the runner and the server, the paused cloud's
+  too).
 - **GH2 pull throws away a merge the owner has under way.** With a half-resolved merge in the folder, pull's own merge fails, and its
   clean-up (`git merge --abort`, `container/local-git.mjs` `localPullNow`) undoes the owner's merge; conflicts resolved by hand are lost.
-- **GH26 On Windows, a worktree chat is not kept out of the main checkout.** An edit of `D:\…\README.md` and a `git -C` commit in the main
+  **Fixed:** with a merge, rebase, cherry-pick or revert under way, pull does nothing and says so, and only a merge pull itself
+  started is ever undone. The same mistake elsewhere: push_branch, pull_request and the page's Push committed files still in
+  conflict; they refuse now, naming them.
+- **GH26 (fixed) On Windows, a worktree chat is not kept out of the main checkout.** An edit of `D:\…\README.md` and a `git -C` commit in the main
   checkout both went through, from inside a worktree. Cause: `container/coder-worktree.mjs` `sessionIsolationCheck` and
   `worktreeCommandCheck` compare only paths that start with `/`. Seen scripted and live.
 
 **Medium**
 
 - **GH3 A private chat can push and pull,** though the guide says both are off; pull_request pushes the branch, then is refused.
+  **Fixed:** pull_request (and Create PR on the page) is refused before anything is pushed, and the other pull request tools
+  before any card. **Corrected:** push and pull stay. The sentence this finding rested on, "Pushing, pulling and opening a pull
+  request are off too", is the guide's for a **read only folder**; a private chat's list names only pages and pull requests,
+  "since both are kept with the chat".
 - **GH4 pr_read shows the oldest 50 of each kind of comment and doesn't say more exist,** so the newest are missed; long ones are cut
   unmarked; a list GitHub failed to give shows as "(0)".
+  **Fixed:** the newest 50 of each, with how many older ones are left out; a cut comment says how much was cut; too long in all,
+  the oldest go first; a list GitHub fails to give is said.
 - **GH5 review of a large pull request shows the first 100 files and says nothing of the rest;** a failed list reads "0 file(s) changed".
+  **Fixed:** every page of files (GitHub's 3,000 at most); diffs left out or cut are named; a failed list is an error. The
+  computer's automatic code review reads every page too.
 - **GH6 review of the chat's own branch** leaves out the text of new files, compares only with `main` (git errors in place of the diff
   where the default branch has another name), and never says there is nothing to review.
+  **Fixed:** compares with GitHub's default branch whatever its name, shows staged work and the text of new files, and says when
+  there is nothing.
 - **GH7 GitHub's troubles get the wrong name.** Rate limits, a revoked sign-in and no connection all read "GitHub shows the owner no
   repository … is Coder's GitHub App installed on it?" (`repoAccess`); pull calls a refused sign-in "couldn't be reached"; locked
   conversations and rate limits on a post give a bare number or no reason; after a 429, pr_comments sends the review again at once.
+  **Fixed:** a rate limit (with how long to wait), a refused sign-in, single sign-on, no connection and GitHub's own errors each
+  say so, everywhere the tools ask GitHub; a refused post gives GitHub's reason; a review is sent a second time only when GitHub
+  refused its lines.
 - **GH8 A push refused by a repository rule or GitHub's push protection is reported as "GitHub has newer commits",** which sends Coder to pull.
+  **Fixed:** GitHub's own words are passed on, with "Pulling won't help"; the page's Push too.
 - **GH9 Reasons lost on the way to Coder:** when pull_request's push fails, Coder hears only "no pull request could be opened from this
   chat" (the page shows the reason); a failing commit hook's words are dropped.
+  **Fixed:** both reach Coder.
 - **GH10 pull blames "the same lines"** when the cause is uncommitted work or a missing git name; a real conflict's files are not named.
+  **Fixed:** uncommitted work, a missing git name and a conflict each say so, and a conflict's files are named.
 - **GH12 Typed `Bash(git push *)`, `Bash(gh pr create *)` and `Bash(git pull *)` deny rules don't stop push_branch, pull_request and pull:** a
   card shows, and Yes runs them. (Rules naming the tools hold.)
+  **Fixed:** a typed rule on the command holds for the tool that does the same: `git push` for push_branch and pull_request (which
+  pushes), `gh pr create`, `git pull`, and `gh pr view`, `diff`, `comment`, `ready` and `review` for the others; deny refuses, ask
+  asks; PowerShell rules too. The git push row on Never now stops pull_request as well (the guide: "Never stops every push").
 - **GH13 Unknown, missing and mistyped parameters are ignored** by the nine GitHub tools, and unknown ones by report_findings.
   `auto_fix` with `on: "false"` as text turns auto-fix on; `review` with an unknown kind runs the code review.
+  **Fixed:** refused before any card, in the same words as the other tools.
 - **GH15 Auto-fix is blind past 100 comments or checks,** and failures that came while it was stopped at 3 are never taken up.
-- **GH17 enter_worktree can't make a worktree in a chat started on a GitHub repository:** the chat's folder is itself a git worktree, so it
+  **Fixed:** every page is read; what came while stopped is taken up once the person writes in the chat.
+- **GH17 (fixed) enter_worktree can't make a worktree in a chat started on a GitHub repository:** the chat's folder is itself a git worktree, so it
   says "Already in a worktree session … exit_worktree first", and exit_worktree does nothing.
-- **GH18 exit_worktree can't leave a worktree outside `.coder/worktrees`:** "no active worktree session", and the chat stays there. Also: with
+- **GH18 (fixed) exit_worktree can't leave a worktree outside `.coder/worktrees`:** "no active worktree session", and the chat stays there. Also: with
   the folder deleted by hand, "could not check the worktree"; with no git, an error where Claude Code does nothing.
-- **GH24 A worktree made by a WorktreeCreate hook** can't be removed by exit_worktree even with `discard_changes`, and the chat isn't
+- **GH24 (fixed) A worktree made by a WorktreeCreate hook** can't be removed by exit_worktree even with `discard_changes`, and the chat isn't
   isolated in it: its folder is outside the repository, so the chat's record of it is never made (`wtEvent`).
 - **GH25 The cards for a comment and a review don't show the words to be posted in the owner's name,** nor, for a review or this
   chat's pull request, which pull request; the review's step reads "on pull request" and then nothing.
-- **GH27 On Windows a WorktreeCreate hook's path is refused** (`/D:\…/D:/…`), so worktree hooks don't work there.
-- **GH28 On Windows, removing a worktree while a program runs in it is tried, not refused:** "Permission denied", the folder stays, and
+  **Fixed:** the card names the pull request (this chat's own is looked up first) and shows every word that will be posted, a pull
+  request's title and description too: `docs/screens/github-1222-card-review.png`, `-comment`, `-pull-request`, `-push` (and
+  `-dark`).
+- **GH27 (fixed) On Windows a WorktreeCreate hook's path is refused** (`/D:\…/D:/…`), so worktree hooks don't work there.
+- **GH28 (fixed) On Windows, removing a worktree while a program runs in it is tried, not refused:** "Permission denied", the folder stays, and
   the chat has lost track of it. Git Bash's `/proc` lists only its own programs.
 
 **Low**
 
 - **GH11** After a first push refused as behind, pull with no branch takes `main`, not the chat's branch, so the push stays refused.
+  **Fixed:** the chat's own branch on GitHub is taken when it is there; the page's Pull too.
 - **GH14** Cuts that are not said: descriptions and comments past 8,000 characters (GitHub takes 65,536), findings past 2,000, the
   31st review comment on, and entries with no line or path.
+  **Fixed:** up to GitHub's own limits (a title 256, a text 65,536 characters), and any cut is said; up to 100 findings a review;
+  one with no line or path stops the whole review, each named, nothing posted.
 - **GH16** A reply to a reply fails with "404" (GitHub wants the thread's first comment); threads past the 100th can't be resolved.
-- **GH19** The owner's own `~/.coder/settings.json` worktree settings don't reach enter_worktree.
+  **Fixed:** an answer goes to the thread's first comment; every page of threads is looked through.
+- **GH19 (fixed)** The owner's own `~/.coder/settings.json` worktree settings don't reach enter_worktree.
 - **GH20** Cards: two for one removal; one for a pull_request that is then refused for its title, base or repository; one for turning
   auto-fix **off**; one for pr_read in Plan, which only reads; push_branch's card doesn't say where it pushes, as the guide
   says; none in Bypass for push_branch and pull_request, though the README says every mode (Bypass isn't on the page today).
+  **Fixed:** each is one card or none, as listed; push_branch's says "Push to GitHub coder/…" and where it goes; both show in
+  Bypass. Found on the way: with the row on Ask, its default, the look for keys before a push was skipped; it always runs now.
 - **GH21** review of a pull request gives no warning for hidden instructions in its text, as pr_read does (it is marked as data).
+  **Fixed:** the same warning, on the diff of the chat's own branch too.
 - **GH22** A helper that is waited for has every GitHub tool but pull.
+  **Fixed:** it has pull.
 - **GH23** The Connectors page lists "Reply to a review comment", which no local chat has, and says auto-fix hears "someone" leaving a
   review comment, though it hears only the owner.
+  **Fixed:** the wording says "or you leave a review comment". The row stays: O6.
 
 ### Owner's calls
 
@@ -2816,6 +3107,32 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
 
 **Grok used:** 96 model calls (3 by the safety checker), 2.76 million input tokens (2.26 million cached) and 14,900 output: **$2.22** by
 xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no AI call.
+
+### Worktrees fixed, 2026-12-22 (GH17, GH18, GH19, GH24, GH26, GH27, GH28)
+
+- **GH26 fixed (Windows):** the isolation checks read every spelling of a path as one place (`D:\a`, `D:/a`, `/d/a`, any case of letters,
+  device prefixes, short names), with the reader the file rules use (`coder-winpath.mjs`); a refusal names the folder as Windows does. The
+  same check had other holes on every system, closed too: a short path (`../../../README.md`), `~` in the person's own home, another name
+  of the same folder (a link), and a `cd` inside brackets. A command that ended outside the project put the next one in the main
+  checkout; it now goes on in the worktree.
+- **GH17 fixed:** a chat's own folder that is itself a linked worktree (a GitHub chat's copy, or one opened by hand) counts as the
+  chat's project. A new worktree goes in that folder's own `.coder/worktrees`, and the chat stays out of both that copy and the shared
+  one. Deleting such a chat removes the worktrees inside its copy too, so the delete window now names their unsaved work.
+- **GH18 fixed:** a worktree outside `.coder/worktrees` is left like any other, at a later message too. The cause went further than
+  found: after "Switched to worktree" the commands were still run in the main checkout; they now run in the worktree. A folder deleted by hand is
+  left cleanly; its branch goes only when it has no commit of its own. With no git, exit is a no-op.
+- **GH19 fixed:** `~/.coder/settings.json`'s `worktree` settings count, the project's over them, for helpers' worktrees too.
+- **GH24 fixed:** a hook's worktree is recorded with the checkout it came from: isolated, still entered at the next message, and
+  removed with `discard_changes` by the WorktreeRemove hook, or as `git worktree remove --force` would (a folder git doesn't know stays).
+- **GH27 fixed (Windows):** a hook's path is taken in each spelling; a network path is refused; WorktreeRemove hooks get `D:\…`.
+- **GH28 fixed (Windows):** before anything is touched the folder is renamed and renamed back, which Windows refuses while any program
+  has it or a file in it open: then nothing is removed, even with `discard_changes`, and the chat stays in the worktree.
+- **Nothing is lost unasked:** commits on the worktree's own branch count when another branch is checked out there; a nested name's
+  branch (`worktree-feat/one`) is found, counted and removed; a removal git refuses leaves everything in place; a helper's worktree is kept when git
+  can't say what is in it (it counted as empty, and was removed).
+- **Tests:** `worktree-fixes-1222.test.mjs`, `desktop/test/chat-worktree-1211.test.mjs` (CW5b), and new scenarios wt-outside-stay,
+  wt-lose-nothing, wt-workspace-more and hooks-wt-git in the scripted run. @@RUNS@@
+- **Not changed:** the leftover `worktree-<name>` branch (O5, on hold).
 
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
 

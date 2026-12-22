@@ -47,7 +47,7 @@ test("SCH1 GET /chat-timers: each chat's goal, watched pages (paused marked) and
 
 // THE PAGE'S PART, run here with the page's own code (as local-cron-1207's LC5): from LCRON to chatTimerGroups.
 function pageCron(now) {
-  const from = PAGE.indexOf("  const LCRON = new Map();"), to = PAGE.indexOf("  // /resume (previous session) AFTER /clear");
+  const from = PAGE.indexOf("  const LCRON = "), to = PAGE.indexOf("  // /resume (previous session) AFTER /clear");
   assert.ok(from > 0 && to > from);
   const env = { S: { project: null, running: false }, LT: new Map(), LT_ENDING: new Map(), LT_SENDING: new Map(), notes: [] };
   const fn = new Function("env", "T", `

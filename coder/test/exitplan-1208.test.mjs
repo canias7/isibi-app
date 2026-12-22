@@ -228,6 +228,19 @@ async function planChat(browser, { prefs = {}, files = null, after = ["Implement
   const roots = ["mem", "git", "bg"].map((x) => { const d = join(c.top, x); mkdirSync(d); return d; });
   const r = await RUN.makeLocalRunner({ folder: c.proj, send: sendModel, memRoot: roots[0], gitRoot: roots[1], bgRoot: roots[2], home: c.home, login: {}, env: c.env, platform: "linux" });
   const modes = [], turnBodies = [], calls = [];
+  // (EACH TEST'S CHAT IS ITS OWN TO THE RUNNER, 2026-12-22: the page's chat is always local-shop1, and the runner module keeps
+  // every chat's last turn for the whole process, so on a busy machine a test's page took up the turn of the test before it,
+  // its message waited in that turn's line, and the plan card never came. And the clean-up's /stop named no chat, so it was
+  // refused ("bad project") and one late test failed every test after it.)
+  const cid = "local-shop1x" + ++chatNo, own = (x) => JSON.parse(JSON.stringify(x).replaceAll("local-shop1", cid));
+  const end = async () => {
+    for (let i = 0; i < 100; i++) {
+      const g = await r.call("GET", "/state?project=" + cid + "&since=0").catch(() => null);
+      if (!g || !g.body || g.body.running !== true) return;
+      await r.call("POST", "/stop", { project: cid }).catch(() => null);
+      await new Promise((ok) => setTimeout(ok, 100));
+    }
+  };
   const runner = async (o) => {
     if (o.op !== "call") return { ok: true };
     if (o.chat !== "local-shop1") return { status: 200, body: { running: false, events: [], background: [] } };
@@ -235,7 +248,7 @@ async function planChat(browser, { prefs = {}, files = null, after = ["Implement
     calls.push([p0, o.body]);
     if (p0 === "/mode") modes.push(o.body && o.body.mode);
     if (p0 === "/turn") turnBodies.push(o.body);
-    const res = await r.call(o.method, o.path, o.body || undefined);
+    const res = await r.call(o.method, own(o.path), o.body ? own(o.body) : undefined);
     if (p0 === "/plan") calls.push(["/plan:answer", res.body]);
     return { status: res.status, body: res.body };
   };
@@ -251,12 +264,13 @@ async function planChat(browser, { prefs = {}, files = null, after = ["Implement
     await s.p.waitForSelector(".cd-plan.is-live", { timeout: PLAN_WAIT_MS });
   } catch (e) {
     if (s) await s.ctx.close().catch(() => {});
-    try { await r.call("POST", "/stop", {}); } catch { /* ended */ }
+    await end();
     c.done();
     throw e;
   }
-  return { ...s, c, r, seen, modes, turnBodies, calls };
+  return { ...s, c, r, end, seen, modes, turnBodies, calls };
 }
+let chatNo = 0;
 const PLAN_WAIT_MS = Number(process.env.EXITPLAN_WAIT_MS) || 45000;
 const choices = (p) => p.$$eval(".cd-plan.is-live .cd-perm-opt span", (els) => els.map((e) => e.textContent));
 const modeShown = (p) => p.textContent("#cdPlanSw span");
@@ -277,7 +291,7 @@ test("E3 the plan card's keys: the mode key approves into Auto, Esc keeps planni
       // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
       await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
       assert.match(await modeShown(t.p), /Auto/, "the key approved the plan, it did not only cycle the switch");
-    } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }
+    } finally { await t.ctx.close(); await t.end(); t.c.done(); }
   });
   await withBrowser(async (browser) => {
     const t = await planChat(browser, { after: ["What should I change?"] });
@@ -288,7 +302,7 @@ test("E3 the plan card's keys: the mode key approves into Auto, Esc keeps planni
       // (2026-12-12, permmodal-1212: an answered plan leaves no card in the chat.)
       await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
       assert.equal(await planOn(t.p), true);
-    } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }
+    } finally { await t.ctx.close(); await t.end(); t.c.done(); }
   });
 });
 
@@ -312,7 +326,7 @@ test("E1 the plan card's choices (Manual back, 2026-12-15): Yes, and use Auto; Y
       assert.ok(await waitFor(() => t.turnBodies.length === 2));
       assert.equal(t.turnBodies[1].mode, "default", "the next turn follows the Tools page");
       assert.deepEqual(t.errors, []);
-    } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }
+    } finally { await t.ctx.close(); await t.end(); t.c.done(); }
   });
 });
 
@@ -321,7 +335,7 @@ test("E1b with auto mode off in Settings the card has no Auto: Yes, and use Manu
     const t = await planChat(browser, { prefs: { autoOff: true } });
     try {
       assert.deepEqual(await choices(t.p), ["Yes, and use Manual", "No, keep planning"]);
-    } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }
+    } finally { await t.ctx.close(); await t.end(); t.c.done(); }
   });
 });
 
@@ -347,12 +361,12 @@ test("E2 showClearContextOnPlanAccept: off by default; on (Settings, or a .coder
       await t.p.waitForFunction(() => !document.querySelector(".cd-plan"), null, { timeout: 10000 });
       assert.match(await t.p.textContent("body"), /Started a new conversation with empty context/);
       assert.deepEqual(t.errors, []);
-    } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }
+    } finally { await t.ctx.close(); await t.end(); t.c.done(); }
   });
   // (A settings file on the computer turns it on too, over the Settings switch's off.)
   await withBrowser(async (browser) => {
     const t = await planChat(browser, { files: { "home/.coder/settings.json": JSON.stringify({ showClearContextOnPlanAccept: true }) } });
-    try { assert.match((await choices(t.p))[0], /^Yes, clear context/); await t.p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]"); await idle(t.p); } finally { await t.ctx.close(); try { await t.r.call("POST", "/stop", {}); } catch { /* ended */ } t.c.done(); }
+    try { assert.match((await choices(t.p))[0], /^Yes, clear context/); await t.p.click(".cd-plan.is-live [data-perm-choice=acceptEdits]"); await idle(t.p); } finally { await t.ctx.close(); await t.end(); t.c.done(); }
   });
 });
 

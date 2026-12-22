@@ -54,7 +54,7 @@ test("SL1: the scheduling tools at every parameter and limit, through the real r
 
 // ── SL2: the page's timers (public/coder.js LOCAL CRONS), its own code on a fake clock ──
 function pageCron({ now = Date.now(), desk = null } = {}) {
-  const from = PAGE.indexOf("  const LCRON = new Map();"), to = PAGE.indexOf("  // /resume (previous session) AFTER /clear");
+  const from = PAGE.indexOf("  const LCRON = "), to = PAGE.indexOf("  // /resume (previous session) AFTER /clear");
   assert.ok(from > 0 && to > from);
   const clock = { t: now };
   const env = { S: { project: null, running: false }, LT: new Map(), LT_ENDING: new Map(), LT_SENDING: new Map(), sent: [], bg: [], notes: [], bgOk: true, desk };

@@ -14,6 +14,8 @@ const fs = require("fs");
 const path = require("path");
 
 const MAX_CHATS = 500, MAX_JOBS = 50, PROMPT_MAX = 4000;
+// (A private chat, local.js PRIVATE_CHAT, leaves nothing on the disk: its timers are never kept. 2026-12-22.)
+const PRIVATE_CHAT = /^priv-/;
 const CHAT_ID = /^[A-Za-z0-9_-]{1,120}$/, JOB_ID = /^[0-9a-f]{8}$/;
 
 /** One job as kept: the fields the page needs to schedule it again, checked; null when it isn't one. */
@@ -58,6 +60,7 @@ function makeSessionCrons({ file }) {
   function save(chat, jobs) {
     const id = String(chat || "");
     if (!CHAT_ID.test(id)) return { error: "not a chat id" };
+    if (PRIVATE_CHAT.test(id)) return { ok: true, kept: 0 };
     const x = read();
     const list = (Array.isArray(jobs) ? jobs : []).map(cleanJob).filter(Boolean).slice(0, MAX_JOBS);
     if (list.length) x.chats[id] = list; else delete x.chats[id];

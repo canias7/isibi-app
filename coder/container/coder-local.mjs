@@ -39,7 +39,7 @@ import { makeLocalMcp, accountConnectors, accountSkills, localClientDocUrl } fro
 import { localPlugins, readPlugin, accountPluginParts, syncedParts, syncedSkills, syncedHome, toSyncedPaths, pluginSyncFor, writeSyncedLspIndex, localPluginRows, setLocalPluginList } from "./local-plugins.mjs";
 import { ensurePluginFiles, zipFetcher } from "./coder-pluginfiles.mjs";
 import { setLocalPluginHomes } from "./coder-pluginpath.mjs";
-import { readSkills, skillEventList, skillIssues, skillIssueText } from "./coder-skills.mjs";
+import { skillEventList, skillIssues, skillIssueText } from "./coder-skills.mjs";
 import { planStore } from "./coder-plan-file.mjs";
 import { spawn as nodeSpawn } from "node:child_process";
 import { withOwnerSkills } from "./coder-plugins.mjs";
@@ -314,12 +314,14 @@ export function localChatUrl(via, chat) {
   try { const u = new URL(String((via && via.url) || "")); return u.protocol === "https:" && CHAT_ID.test(String(chat || "")) ? u.origin + "/?chat=" + encodeURIComponent(chat) : ""; } catch { return ""; }
 }
 /** The user settings' keys the runner's turn reads itself: the commit credit and the git instructions switch. */
-const USER_SWITCH_NAME = /^(BASH_[A-Z0-9_]+|CLAUDE_[A-Z0-9_]+|CODER_[A-Z0-9_]+|ENABLE_TOOL_SEARCH|DISABLE_COMPACT|DISABLE_AUTO_COMPACT)$/;
+const USER_SWITCH_NAME = /^(BASH_[A-Z0-9_]+|CLAUDE_[A-Z0-9_]+|CODER_[A-Z0-9_]+|ENABLE_TOOL_SEARCH|SLASH_COMMAND_TOOL_CHAR_BUDGET|DISABLE_COMPACT|DISABLE_AUTO_COMPACT)$/;
 export function userTurnSettings(settings) {
   const j = settings && typeof settings === "object" ? settings : {}, out = {};
   // (And, 2026-12-05, what sets the commands' switches from the person's own file: its `env` block and the three command
   // keys, read again with every message. server.mjs personOwn picks the names it knows and their order.)
-  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions", "bashOutputMaxChars", "defaultShell", "respondToBashCommands", "fileCheckpointingEnabled", "skillListingMaxDescChars"]) if (k in j) out[k] = j[k];
+  for (const k of ["attribution", "includeCoAuthoredBy", "includeGitInstructions", "bashOutputMaxChars", "defaultShell", "respondToBashCommands", "fileCheckpointingEnabled", "skillListingMaxDescChars", "skillOverrides", "disableBundledSkills", "disableSkillShellExecution", "skillListingBudgetFraction"]) if (k in j) out[k] = j[k];
+  // (Its worktree settings too, for enter_worktree and helpers' worktrees: baseRef, symlinkDirectories, sparsePaths. GH19, 2026-12-22.)
+  if (j.worktree && typeof j.worktree === "object" && !Array.isArray(j.worktree)) out.worktree = j.worktree;
   // (2026-12-08: the three permission switches Claude Code reads from this file too, server.mjs homeSwitches; only a true counts.)
   const p = j.permissions && typeof j.permissions === "object" && !Array.isArray(j.permissions) ? j.permissions : {};
   const sw0 = Object.fromEntries(["blockReadsOutsideWorkingDirectories", "blockWritesOutsideWorkingDirectories", "denyInsteadOfPrompting"].filter((k) => p[k] === true).map((k) => [k, true]));
@@ -918,10 +920,12 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const gitTokenFn = via ? (repo, write) => envCaller(via, fetchFn)({ action: "git_token", repo, write: write === true }) : null;
   async function createPr(body) {
     if (!via) return { ok: false, error: "Sign in again in the desktop app, then try again." };
-    const title = String((body && body.title) || "").trim().slice(0, 200) || "Changes from Coder";
+    // (A private chat has no pull requests: refused before its branch is pushed. GH3, 2026-12-22.)
+    if (priv) return { ok: false, error: "A private chat can't open a pull request, since it is kept with the chat. Push the branch instead, or use an ordinary chat." };
+    const title = String((body && body.title) || "").trim().slice(0, 256) || "Changes from Coder";
     const pushed = await localPushNow(gitRunIn(real, cmdEnv), { chat, message: title, auth: gitTokenFn }).catch(() => ({ ok: false, why: "error: the push didn't go through" }));
     if (!pushed.ok) return { ok: false, error: String(pushed.why || "The push didn't go through.").replace(/^error: /, ""), branch: pushed.branch || "" };
-    const r = await envCaller(via, fetchFn)({ action: "pull_request", localRepo: pushed.repo, head: pushed.branch, title, body: String((body && body.body) || "").slice(0, 8000), draft: true }).catch(() => ({ error: "error: Coder's server could not be reached" }));
+    const r = await envCaller(via, fetchFn)({ action: "pull_request", localRepo: pushed.repo, head: pushed.branch, title, body: String((body && body.body) || "").slice(0, 65_000), draft: true }).catch(() => ({ error: "error: Coder's server could not be reached" }));
     if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
     return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true };
   }
@@ -1010,7 +1014,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         readPlugins();
         let list = [];
         const own = await ownerSkillsNow();
-        try { list = withOwnerSkills(S.withHomeSkills(readSkills(real)), own); } catch { list = []; }
+        try { list = withOwnerSkills(S.chatSkills(real, extraDirs), own); } catch { list = []; }
         // (What did not load, or loaded with a warning: the reference's /status list of broken skill and command files, its
         // name-refused and duplicate-name notices, and a plugin that could not be loaded. 2026-12-09.)
         let issues = [];
@@ -1067,7 +1071,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         if (process.env.CODER_SCRATCH && SCRATCH !== "/tmp/coder-scratch") { try { mkdirSync(SCRATCH, { recursive: true, mode: 0o700 }); } catch { /* the command's own mkdir says why */ } }
         // (What the person typed on Coder's pages, with this computer's files: withAccount.)
         const acc = withAccount(body.account, { settings: now, mine, prefs: body.prefs });
-        b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), connectorsLeftOut: typeof mcp.leftOut === "function" ? mcp.leftOut() : [], ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: [...new Set([...(typeof mcp.withResources === "function" ? mcp.withResources() : []), ...(Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String) : [])])].slice(0, 20), ownerSkills: ownSkills, failedPlugins: Array.isArray(plugins.failed) ? plugins.failed : [], pluginHooks: [...plugins.pluginHooks, ...synced.pluginHooks], pluginAgents: [...plugins.pluginAgents, ...synced.pluginAgents].slice(0, 30), pluginFiles: [...plugins.pluginFiles, ...synced.pluginFiles], pluginMonitors: [...(plugins.pluginMonitors || []), ...(synced.pluginMonitors || [])].slice(0, 30), secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
+        b = { ...body, ...(typeof body.chatUrl === "string" && body.chatUrl ? {} : { chatUrl: localChatUrl(via, String(body.project || "")) }), userSettings: userTurnSettings(now), personalWorkflows: personalWorkflowsOf(realHome), repo: "", extra: [], noRepo: false, github: false, connectors: [], connectorNotes: mcp.notes(), connectorsFailed: mcp.failed(), connectorsWaiting: mcp.waiting(), connectorsLeftOut: typeof mcp.leftOut === "function" ? mcp.leftOut() : [], ...(Array.isArray(acct.connectorSkills) ? { connectorSkills: acct.connectorSkills } : {}), connectorsWithResources: [...new Set([...(typeof mcp.withResources === "function" ? mcp.withResources() : []), ...(Array.isArray(acct.connectorsWithResources) ? acct.connectorsWithResources.map(String) : [])])].slice(0, 20), ownerSkills: ownSkills, failedPlugins: Array.isArray(plugins.failed) ? plugins.failed : [], pluginHooks: [...plugins.pluginHooks, ...synced.pluginHooks], pluginAgents: [...plugins.pluginAgents, ...synced.pluginAgents].slice(0, 30), pluginFiles: [...plugins.pluginFiles, ...synced.pluginFiles], pluginMonitors: [...(plugins.pluginMonitors || []), ...(synced.pluginMonitors || [])].slice(0, 30), secrets: [], agent: "", rules: withExtraDirs(withUserRules(body.rules, now), extraDirs), skillDirs: [...extraDirs, ...(body.rules && Array.isArray(body.rules.dirs) ? body.rules.dirs : [])].filter((x) => typeof x === "string").slice(0, 50), hooks: acc.hooks, personal: acc.personal, personalRules: acc.personalRules, prefs: acc.prefs, setup: { script: "", vars: {} } };
         delete b.allowBypass; delete b.account;
         // (A PRIVATE CHAT'S MEMORY, 2026-12-19: auto memory off, so nothing is read from or written to the project's memory by
         // itself; the person can still ask Coder in words to write something down.)

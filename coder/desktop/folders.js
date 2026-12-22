@@ -193,17 +193,25 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
     async worktreeState(p) {
       const w = this.worktreeInfo(p);
       if (!w || !isDir(p)) return null;
-      let files = [], unpushed = 0;
-      try { files = String(await git(["status", "--porcelain"], p) || "").split("\n").filter(Boolean).map((l) => l.slice(3).trim()).slice(0, 50); } catch { files = []; }
-      try { unpushed = Number(String(await git(["rev-list", "--count", "HEAD", "--not", "--remotes"], p) || "0").trim()) || 0; } catch { unpushed = 0; }
-      return { files, unpushed };
+      // (WITH THE WORKTREES A CHAT MADE INSIDE IT, 2026-12-22: enter_worktree puts them in this folder's own .coder/worktrees, which
+      // git leaves out of this folder's status, and removing it takes them along: their work is counted and named too.
+      // `unknown`: git could not say, so nothing is removed unasked.)
+      let files = [], unpushed = 0, unknown = false;
+      const inside = [];
+      try { for (const l of String(await git(["worktree", "list", "--porcelain"], p) || "").split(/\r?\n/)) if (l.startsWith("worktree ")) { const d = paths.normalize(l.slice(9)); for (const top of new Set([p, real(p)])) if (d.startsWith(top + paths.sep) && isDir(d)) { inside.push({ d, name: d.slice(top.length + 1).split(paths.sep).join("/") + "/" }); break; } } } catch { unknown = true; }
+      for (const { d, name } of [{ d: p, name: "" }, ...inside]) {
+        try { files.push(...String(await git(["status", "--porcelain"], d) || "").split("\n").filter(Boolean).map((l) => name + l.slice(3).trim())); } catch { unknown = true; }
+        try { unpushed += Number(String(await git(["rev-list", "--count", "HEAD", "--not", "--remotes"], d) || "0").trim()) || 0; } catch { unknown = true; }
+      }
+      files = files.slice(0, 50);
+      return { files, unpushed, ...(inside.length ? { inside: inside.length } : {}), ...(unknown ? { unknown: true } : {}) };
     },
     // A worktree picked and then left (another branch picked, the chat never started): removed when nothing is in it.
     async drop(p) {
       const w = this.worktreeInfo(p);
       if (!w) return false;
       const st = await this.worktreeState(p);
-      if (!st || st.files.length || st.unpushed) return false;
+      if (!st || st.unknown || st.files.length || st.unpushed) return false;
       try { await git(["worktree", "remove", p], w.root); } catch { return false; }
       write(read().filter((x) => x.path !== p));
       return true;
