@@ -855,6 +855,7 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-fbox-all { border-top: 1px solid rgba(0, 0, 0, 0.08) }
 #gfApp .cd-fbox-all:hover { background: rgba(237, 237, 237, 0.03) }
 #gfApp .cd-sg-err { color: #d86c64 }
+#gfApp .cd-sg-for { color: #a9a59f }
 #gfApp .cd-sg-btn { border: 1px solid #56534e; background: #252525; color: #edeceb }
 #gfApp .cd-sg-btn:hover { background: #2f2e2b }
 #gfApp .cd-sg-on { color: #a9a59f }

@@ -9,7 +9,7 @@ already there.
 
 Runs of `perms-live`: Linux 413 of 413; Windows run 51150606765 (all four groups: 760 of 781, every
 one of the 240 row checks passed; the 21 others are fixed below) and run 51158985435 (special, typed and folder again: 541 of 541).
-**Not run on a Mac**: suite `modes-dry` (the scenarios box can name groups: `rows,special,typed,folder`).
+**Not run on a Mac**: suite `modes-dry` (the scenarios box can name groups: `rows,special,typed,git,folder`).
 
 ## The Permissions page
 
@@ -55,7 +55,7 @@ one of the 240 row checks passed; the 21 others are fixed below) and run 5115898
 | The push card, a GitHub chat's "never to main", and the secret scan before a push | See the same ways of writing it | **Fixed** for `git.exe`, a full path, a folder with a space | GO6 |
 | An alias only known while the command runs (`-c alias.x=$(…)`), or made by a script or another program | Can't be seen: "Any other command" decides | A known limit | - |
 
-`GO…` = `coder/test/git-rows-1222.test.mjs`. `perms-live` group `git`: Linux 70 of 70; Windows WINGIT.
+`GO…` = `coder/test/git-rows-1222.test.mjs`. `perms-live` group `git`: Linux 70 of 70; Windows run 51170823783, 152 of 152 (and the 240 row checks again, all passed). Not run on a Mac: suite `modes-dry`, scenarios `git`.
 
 ## Approval cards
 

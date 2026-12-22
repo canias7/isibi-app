@@ -79,7 +79,8 @@ const bridge = () => `(() => { window.__calls = [];
       if (path === '/state') { const since = Number((/since=([0-9]+)/.exec(q.path) || [])[1]) || 0; return { status: 200, body: { running: false, events: ev.slice(since), next: ev.length } }; }
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const chat = (id, title) => ({ id, name: "calc", repo: "", title, base: "", branch: "", where: "local", computer: "vm", computerId: INSTALL, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" });
-const CONNS = [{ id: "c7", name: "Context7", status: "ok", on: true, tools: [] }];
+// (Waiting for its sign-in: what is connected is left out of the card since 2026-12-22, PS17.)
+const CONNS = [{ id: "c7", name: "Context7", status: "auth", on: true, tools: [] }];
 const CARD = (query) => [{ type: "user", text: "find me a docs connector" }, { type: "connectors_suggest", id: "s1", query }, { type: "done", text: "Here are your connectors." }];
 
 // how: "ok" (a list, and the query's matches), or a failure: "404", "500", "drop" (the request never reaches the server).
