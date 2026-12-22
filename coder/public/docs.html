@@ -226,6 +226,8 @@
           <li>The text has to match the file exactly, spaces and indentation included, and be in it once. If it's in the file more than once, edit says how many times, and Coder adds more of the text around it, or changes every place at once.</li>
           <li>Line endings don't get in the way: text with ordinary line endings finds the same text in a file with Windows ones.</li>
           <li>Straight quotes find curly ones (&ldquo; &rdquo; &lsquo; &rsquo;), and the new text gets curly quotes too.</li>
+          <li>When an edit takes out all the text on a line, the line goes too, so no blank line is left behind.</li>
+          <li>Spaces at the ends of lines are left out of the new text, except in Markdown files (<code>.md</code>, <code>.mdx</code>), where they make a line break. Write does the same. Spaces already in the file stay.</li>
           <li>With no old text, edit makes a new file, and the folders it goes in. On a file that already has text in it, it says the file already exists.</li>
         </ul>
 
@@ -249,7 +251,7 @@
 
         <h3 id="edit-kept">What stays as it was</h3>
         <ul>
-          <li>The file's line endings (in a file with mixed ones, every line gets the kind most of its lines have), a UTF-16 file's format, and a byte-order mark.</li>
+          <li>The file's line endings (in a file with mixed ones, every line keeps its own), a UTF-16 file's format, and a byte-order mark.</li>
           <li>A script stays runnable, and a read-only file stays read-only.</li>
         </ul>
 

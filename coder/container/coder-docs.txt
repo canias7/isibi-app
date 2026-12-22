@@ -127,6 +127,10 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 - Straight quotes find curly ones (&ldquo; &rdquo; &lsquo; &rsquo;), and the new text gets curly quotes too.
 
+- When an edit takes out all the text on a line, the line goes too, so no blank line is left behind.
+
+- Spaces at the ends of lines are left out of the new text, except in Markdown files (.md, .mdx), where they make a line break. Write does the same. Spaces already in the file stay.
+
 - With no old text, edit makes a new file, and the folders it goes in. On a file that already has text in it, it says the file already exists.
 
 ### When the file changed
@@ -149,7 +153,7 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 ### What stays as it was
 
-- The file's line endings (in a file with mixed ones, every line gets the kind most of its lines have), a UTF-16 file's format, and a byte-order mark.
+- The file's line endings (in a file with mixed ones, every line keeps its own), a UTF-16 file's format, and a byte-order mark.
 
 - A script stays runnable, and a read-only file stays read-only.
 
