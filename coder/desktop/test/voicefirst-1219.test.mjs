@@ -163,7 +163,7 @@ test("VF1-6 the voice while Coder is off: what needs Coder says so; open_coder o
 
 test("VF1-7 updates are Go Farther's: the page gets no update bridge (its item stays hidden); the voice view gets the status", () => {
   const pre = read("preload.js"), vpre = read("voice-preload.js"), main = read("main.js");
-  assert.equal(pre.split("update: {").length, 2); assert.match(pre, /includes\("--gf-one-view"\)[^]*?update: \{/, "only in the new layout");
+  assert.equal(pre.split("update: {").length, 2); { const b = /\.\.\.\(Array\.isArray\(process\.argv\) && process\.argv\.includes\("--gf-one-view"\) \? \{([^]*?)\n  \} : \{\}\),/.exec(pre); assert.ok(b && b[1].includes("\n    update: {"), "only in the new layout: inside its own block"); }
   assert.match(vpre, /updateInstall: \(\) => ipcRenderer\.invoke\("voice:updateInstall"\)/);
   assert.match(vpre, /onUpdate: on\("voice:update"\)/);
   assert.match(main, /coder: coderView\(\), update: updateStatus\(\), news: whatsNew\(\)\.pending\(\), account: account\(\)\.view\(\) \};/);

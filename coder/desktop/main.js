@@ -5,7 +5,7 @@
 // window, a menu with the usual shortcuts, and links that open in the browser.
 "use strict";
 
-const { app, BaseWindow, BrowserWindow, WebContentsView, View, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, powerSaveBlocker, screen, nativeTheme, globalShortcut, systemPreferences, desktopCapturer } = require("electron");
+const { app, BaseWindow, BrowserWindow, WebContentsView, View, Menu, Tray, nativeImage, shell, session, ipcMain, dialog, Notification, powerMonitor, powerSaveBlocker, screen, nativeTheme, globalShortcut, systemPreferences, desktopCapturer, clipboard } = require("electron");
 const CW = require("./coder-window");
 const os = require("node:os");
 const fs = require("node:fs");
@@ -57,6 +57,7 @@ const W = require("./wipe");
 // control. ONE is the switch, read once in one-view.js; every branch on it below leaves today's app as it is when off.
 const OV = require("./one-view");
 const { windowBounds } = require("./window-state");
+const { contextMenu } = require("./context-menu");
 const ONE = OV.isOn({ env: process.env, file: path.join(app.getPath("userData"), "one-view.json") });
 
 // ONE WINDOW: opening the app again brings it to the front.
@@ -89,12 +90,15 @@ let coderSaved = null;
 /** Coder's place and size, kept for the next time (and the next start). */
 function coderSave() {
   if (!win || win.isDestroyed()) return;
-  try { coderSaved = { ...win.getNormalBounds(), maximized: win.isMaximized(), zoomOffset: coderZoomOffset }; fs.writeFileSync(stateFile(), JSON.stringify(coderSaved)); } catch { /* not saved */ }
+  try { coderSaved = { ...win.getNormalBounds(), maximized: win.isMaximized() || !!win.oneMax, zoomOffset: coderZoomOffset }; fs.writeFileSync(stateFile(), JSON.stringify(coderSaved)); } catch { /* not saved */ }
 }
 
 /** A message box over Coder's window, or on its own while Coder is hidden or off. */
 const msgBox = (o) => (win && !win.isDestroyed() && win.isVisible() ? dialog.showMessageBox(win, o) : dialog.showMessageBox(o));
-function openOutside(url) { if (isSafeOutside(url)) shell.openExternal(url); }
+function openOutside(url) { if (isSafeOutside(url)) Promise.resolve(shell.openExternal(url)).catch(() => { /* the system wouldn't (an address too long for Windows, say) */ }); }
+/** The window filled the screen when it was last put away: again, now that it shows. (Not before: on Windows maximizing a hidden
+ *  window shows it, so an app started hidden at login came up over everything. 2026-12-22.) */
+function winMax(w) { if (w && w.oneMax) { w.oneMax = false; w.maximize(); } }
 
 // CODER ZOOMED OUT IN ITS SMALL WINDOW (owner-approved, 2026-12-20; coder-window.js pageZoom): the page is zoomed by the
 // window's width (0.5 at the default size, 1.0 from 1100 wide and maximized), so the small window shows the same desktop Coder,
@@ -150,8 +154,10 @@ function createWindow(at) {
   coderZoomOffset = CW.zoomOffsetOf(st.zoomOffset);
   const b = ONE ? windowBounds(st, workAreas()) : at || CW.coderBounds(st, workAreas());
   const mac = process.platform === "darwin";
+  const dark = look().saved().theme === "dark"; // (what shows before the page does: no white flash in the dark look, 2026-12-22)
+  if (ONE) nativeTheme.themeSource = dark ? "dark" : "light"; // (the title bar, until the page says: one:squares)
   // (THE NEW LAYOUT: a normal window, its own title bar and buttons, as before the voice view was the app.)
-  const w = ONE ? new BaseWindow({ ...b, title: "Go Farther", backgroundColor: look().saved().theme === "dark" ? "#2b2a27" : "#faf9f7", show: false, autoHideMenuBar: !mac }) : new BaseWindow({ ...b, minWidth: CW.MIN_W, minHeight: CW.MIN_H, title: "Coder", backgroundColor: "#faf9f7", show: false, frame: false, ...(mac ? { titleBarStyle: "hidden" } : {}) });
+  const w = ONE ? new BaseWindow({ ...b, title: "Go Farther", backgroundColor: dark ? "#2b2a27" : "#faf9f7", show: false, autoHideMenuBar: !mac }) : new BaseWindow({ ...b, minWidth: CW.MIN_W, minHeight: CW.MIN_H, title: "Coder", backgroundColor: "#faf9f7", show: false, frame: false, ...(mac ? { titleBarStyle: "hidden" } : {}) });
   if (mac && !ONE) { try { w.setWindowButtonVisibility(false); } catch { /* not here */ } }
   // The bar: the app's own file, only its three buttons (coder-bar-preload.js).
   const bar = ONE ? null : new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, preload: path.join(__dirname, "coder-bar-preload.js") } });
@@ -163,7 +169,7 @@ function createWindow(at) {
   // backgroundThrottling off: a hidden window still watches the chats for Coder's notifications (owner item 8).
   // preload: only the route controls (preload.js), for gofarther.dev's own pages.
   const page = new WebContentsView({ webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, backgroundThrottling: false, preload: path.join(__dirname, "preload.js"), ...(ONE ? { additionalArguments: [OV.PAGE_ARG] } : {}) } });
-  page.setBackgroundColor("#faf9f7");
+  page.setBackgroundColor(dark ? "#2b2a27" : "#faf9f7");
   const box = new View();
   box.addChildView(page);
   if (bar) w.contentView.addChildView(bar);
@@ -175,6 +181,8 @@ function createWindow(at) {
   w.loadFile = (f) => page.webContents.loadFile(f);
   w.paneHost = { contentView: box, getContentSize: () => { const r = box.getBounds(); return [r.width, r.height]; }, isDestroyed: () => w.isDestroyed() };
   win = w;
+  w.oneMax = !!st.maximized && !at;
+  pageTrouble(w); contextMenu(page.webContents, { Menu, window: () => (w.isDestroyed() ? null : w), text: (t) => clipboard.writeText(t) });
   // (The zoom again on each page: Chromium keeps it per site, so a new site, GitHub's sign-in say, starts at its own.)
   page.webContents.on("did-navigate", () => coderZoom(w));
   page.webContents.on("did-navigate", () => termsOfPageGone());
@@ -194,15 +202,14 @@ function createWindow(at) {
   if (ONE) {
     // (Shown once the page is there, or its "no internet" page; never over Screen control or when started hidden.)
     let shown = false;
-    const first = () => { if (shown || w.isDestroyed()) return; shown = true; if (st.maximized) w.maximize(); if (!runHidden && place !== "screen") { w.show(); try { page.webContents.focus(); } catch { /* gone */ } } };
+    const first = () => { if (shown || w.isDestroyed()) return; shown = true; if (!runHidden && place !== "screen") { w.show(); winMax(w); try { page.webContents.focus(); } catch { /* gone */ } } };
     // (The page loaded again: its message box is new, so Coder's voice ends.)
     page.webContents.on("did-navigate", () => coderVoiceStop());
     page.webContents.once("dom-ready", first); page.webContents.once("did-fail-load", first); setTimeout(first, 4000);
   } else bar.webContents.once("did-finish-load", () => {
-    if (st.maximized && !at) w.maximize();
     barState();
     // (The page has the keyboard when the window opens, not the bar: the bar's – showed a focus ring right after sign-in. 2026-12-20.)
-    if (coderState === "open" && !runHidden) { w.show(); try { page.webContents.focus(); } catch { /* gone */ } coderMoved(); }
+    if (coderState === "open" && !runHidden) { w.show(); winMax(w); try { page.webContents.focus(); } catch { /* gone */ } coderMoved(); }
   });
   if (bar) bar.webContents.loadFile(path.join(__dirname, "coder-bar.html"));
   // (No ring on – when the window comes back: the bar lets go of a focus no Tab gave it, coder-bar.js; a Tab in the page just
@@ -229,11 +236,39 @@ function createWindow(at) {
 
   // NO INTERNET: a small page with "Try again" instead of a blank window.
   w.webContents.on("did-fail-load", (_e, code, _desc, url, isMain) => {
-    if (isMain && code !== -3 /* cancelled */ && isInsideApp(url)) w.loadFile(path.join(__dirname, "offline.html"));
+    if (isMain && code !== -3 /* cancelled */ && isInsideApp(url)) sorry(w, "");
   });
   w.loadURL(pendingSignin ? HOME + "#gf_oauth=" + pendingSignin : HOME);
   pendingSignin = "";
   return w;
+}
+/** The app's own small page instead of Coder: "" no internet, "server" Go Farther fails, "crash" its page stops again and again. */
+function sorry(w, why) { if (!w.isDestroyed()) w.webContents.loadFile(path.join(__dirname, "offline.html"), { query: { ...(why ? { why } : {}), ...(look().saved().theme === "dark" ? { dark: "1" } : {}) } }); }
+/** CODER'S PAGE IN TROUBLE (2026-12-22, the app tested at its limits; before, each left a dead window until the app was quit): a
+ *  server that fails, a page that crashes (it loads again; three times in a minute, it says so and waits), and one that doesn't
+ *  answer (the person is asked). The chats run outside the page, so their work goes on. */
+function pageTrouble(w) {
+  const wc = w.webContents;
+  let crashes = [], asked = null, byUs = false;
+  wc.on("did-navigate", (_e, url, code) => { if (code >= 500 && isAppRoute(url)) sorry(w, "server"); });
+  wc.on("render-process-gone", (_e, d) => {
+    if (quitting || w.isDestroyed() || (d && d.reason === "clean-exit")) return;
+    if (asked) asked.abort();
+    coderVoiceStop(); // (its message box is gone; in the new layout)
+    const now = Date.now();
+    crashes = byUs ? crashes : [...crashes.filter((t) => now - t < 60_000), now]; byUs = false;
+    // (After this event, not in it: the page can't be loaded again while its end is being told.)
+    setTimeout(() => { if (quitting || w.isDestroyed()) return; if (crashes.length < 3) w.loadURL(HOME); else { crashes = []; sorry(w, "crash"); } }, 100);
+  });
+  wc.on("responsive", () => { if (asked) asked.abort(); });
+  wc.on("unresponsive", async () => {
+    if (asked || quitting || w.isDestroyed()) return;
+    const mine = asked = new AbortController();
+    const r = await msgBox({ type: "warning", message: "Coder isn't answering.", detail: "You can wait, or load its window again. Your chats keep working either way.", buttons: ["Wait", "Load again"], defaultId: 0, cancelId: 0, signal: mine.signal }).catch(() => null);
+    asked = null;
+    if (!r || r.response !== 1 || mine.signal.aborted || w.isDestroyed()) return;
+    byUs = true; wc.forcefullyCrashRenderer();
+  });
 }
 /** Coder's window moved or resized: the voice view leaves its shading off it. */
 let coderMoveTimer = null;
@@ -314,7 +349,7 @@ function coderOpen(at) {
   else {
     if (b && !win.isMaximized()) win.setBounds(b);
     if (win.isMinimized()) win.restore();
-    win.show(); win.focus();
+    win.show(); winMax(win); win.focus();
     try { win.webContents.focus(); } catch { /* not yet */ }
   }
   toVoice("voice:coder", coderView()); trayUpdate();
@@ -344,7 +379,7 @@ function oneWindow() {
   if (!win || win.isDestroyed()) { runHidden = false; createWindow(); return; }
   runHidden = false;
   if (win.isMinimized()) win.restore();
-  win.show();
+  win.show(); winMax(win);
   // (A Mac can bring a hidden window back at another place: it goes where it was, while that screen is still there.)
   const b = oneSpot && oneSpot.bounds, n = win.getBounds();
   if (b && (b.x !== n.x || b.y !== n.y) && screen.getAllDisplays().some((d) => b.x < d.bounds.x + d.bounds.width && b.x + b.width > d.bounds.x && b.y >= d.bounds.y && b.y < d.bounds.y + d.bounds.height)) win.setBounds(b);
@@ -382,12 +417,21 @@ function oneGo(to) {
  *  it goes to the tray or menu bar; otherwise Windows quits, and a Mac keeps the app in the Dock, its chats still working. */
 function oneClosed() {
   const w = win; if (!w || w.isDestroyed()) return;
-  coderVoiceStop(); // (no microphone left on with nothing showing)
+  coderVoiceStop(); // (no microphone left on with nothing showing: Coder's voice, or a dictation)
+  oneQuiet();
   const keep = hideOnClose({ keepRunning: rc().settings().keepRunning, connected: rc().connectedCount(), quitting });
   if (!keep && process.platform !== "darwin") { quitting = true; app.quit(); return; }
   if (keep) runHidden = true;
   if (w.isFullScreen()) { w.once("leave-full-screen", () => { if (!w.isDestroyed()) w.hide(); }); w.setFullScreen(false); } else w.hide();
   trayUpdate();
+}
+/** A dictation going on in the page ends, its words kept in the box (one-view.js quietDictation). */
+function oneQuiet() { try { if (pageReady()) win.webContents.send("one:quiet"); } catch { /* gone */ } }
+/** The computer goes to sleep or is locked: Screen control is left as by its ✕, and no microphone stays on. */
+function oneAsleep() {
+  if (!ONE || !account().signedIn()) return;
+  oneQuiet();
+  if (place === "screen") oneGo("coder"); else coderVoiceStop();
 }
 /** The voice view's screen: the window's. */
 function oneDisplay() { const d = oneSpot ? screen.getDisplayMatching(oneSpot.content) : win && !win.isDestroyed() ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay(); return d.bounds; }
@@ -402,6 +446,17 @@ ipcMain.on("coderbar:close", (e) => { if (fromBar(e)) coderClose(); });
 ipcMain.on("coderbar:tabbed", (e) => { e.returnValue = fromBar(e) && Date.now() - (win.lastTab || 0) < 1000; });
 ipcMain.on("coderbar:away", (e) => { if (fromBar(e) && coderState === "open") { try { win.webContents.focus(); } catch { /* gone */ } } });
 
+/** The menu's New chat: Coder comes up on the new chat's screen, by its own button. (2026-12-22: it loaded the page again, which
+ *  ended the terminals, lost what was typed and opened the last chat instead.) */
+async function newChat() {
+  if (!account().signedIn()) { voiceShow(); return; }
+  if (ONE || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) coderOpen();
+  const w = win; if (!w || w.isDestroyed()) return;
+  const press = () => w.webContents.executeJavaScript("(() => { const b = document.getElementById('cdSideNew'); if (!b || b.disabled) return false; b.click(); return true; })()").catch(() => false);
+  // (A page still loading: its button isn't there yet.)
+  for (let i = 0; i < 40 && !w.isDestroyed(); i++) { if (pageReady() && !w.webContents.isLoading() && (await press())) return; await new Promise((ok) => setTimeout(ok, 250)); }
+}
+
 function buildMenu() {
   const mac = process.platform === "darwin";
   const checkItem = { label: "Check for Updates…", click: () => checkFromMenu() };
@@ -410,11 +465,11 @@ function buildMenu() {
     ...(mac ? [{ label: app.name, submenu: [{ role: "about" }, checkItem, { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, ...quitItems()] }] : []),
     // (CMD+W CLOSES THE CHAT, not the window, 2026-12-15: the reference desktop app's "Cmd W Close session". The page takes the
     // key; closing the window moves to Cmd+Shift+W, Ctrl+Shift+W on Windows, as a browser's Close Window.)
-    { label: "File", submenu: [{ label: "New chat", accelerator: "CmdOrCtrl+N", click: () => { if (ONE) oneGo("coder"); if (win) win.loadURL(HOME); } }, { type: "separator" }, ...(mac ? [ONE ? { label: "Close Window", accelerator: "Cmd+Shift+W", click: () => { if (win && win.isVisible()) win.close(); } } : { label: "Close Coder", accelerator: "Cmd+Shift+W", click: () => coderClose() }] : quitItems())] },
+    { label: "File", submenu: [{ label: "New chat", accelerator: "CmdOrCtrl+N", click: () => newChat() }, { type: "separator" }, ...(mac ? [ONE ? { label: "Close Window", accelerator: "Cmd+Shift+W", click: () => { if (win && win.isVisible()) win.close(); } } : { label: "Close Coder", accelerator: "Cmd+Shift+W", click: () => coderClose() }] : quitItems())] },
     // Copy, paste and the rest only work on a Mac when the menu has them.
     { role: "editMenu" },
     // (Coder's page is a view in its window since 2026-12-19, so these act on it by name.)
-    { label: "View", submenu: [{ label: "Reload", accelerator: "CmdOrCtrl+R", click: () => win && win.webContents.reload() }, { type: "separator" }, { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => coderZoomStep("reset", true) }, { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => coderZoomStep("in", true) }, { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => coderZoomStep("out", true) }, { type: "separator" }, { label: "Toggle Full Screen", accelerator: mac ? "Ctrl+Cmd+F" : "F11", click: () => win && win.setFullScreen(!win.isFullScreen()) }] },
+    { label: "View", submenu: [{ label: "Reload", accelerator: "CmdOrCtrl+R", click: () => win && win.webContents.reload() }, { type: "separator" }, { label: "Actual Size", accelerator: "CmdOrCtrl+0", click: () => coderZoomStep("reset", true) }, { label: "Zoom In", accelerator: "CmdOrCtrl+Plus", click: () => coderZoomStep("in", true) }, { label: "Zoom Out", accelerator: "CmdOrCtrl+-", click: () => coderZoomStep("out", true) }, { type: "separator" }, { label: "Toggle Full Screen", accelerator: mac ? "Ctrl+Cmd+F" : "F11", click: () => { if (win && win.isVisible()) win.setFullScreen(!win.isFullScreen()); } }] },
     { label: "History", submenu: [{ label: "Back", accelerator: mac ? "Cmd+[" : "Alt+Left", click: () => win && win.webContents.navigationHistory.canGoBack() && win.webContents.navigationHistory.goBack() }, { label: "Forward", accelerator: mac ? "Cmd+]" : "Alt+Right", click: () => win && win.webContents.navigationHistory.canGoForward() && win.webContents.navigationHistory.goForward() }] },
     mac ? { role: "windowMenu" } : ONE ? { label: "Window", submenu: [{ label: "Minimize", click: () => { if (win && win.isVisible()) win.minimize(); } }, { label: "Close Window", accelerator: "Ctrl+Shift+W", click: () => { if (win && win.isVisible()) win.close(); } }] } : { label: "Window", submenu: [{ label: "Minimize Coder", click: () => coderMinimize() }, { label: "Close Coder", accelerator: "Ctrl+Shift+W", click: () => coderClose() }] },
     { role: "help", submenu: [{ label: "Go Farther on the web", click: () => shell.openExternal(HOME) }, ...(mac ? [] : [checkItem])] },
@@ -646,7 +701,7 @@ function ownDataFor() {
   sched = null; voiceTxStore = null; voicePastStore = null; voicePicksStore = null; voiceTermStore = null; sentStore = null; sessionCronStore = null; retainCtl = null;
   voiceHeld = null; voiceSent.clear(); voiceReports = V.makeReports(); voiceChats = []; voicePick = null; voiceOpenChat = ""; voiceAlertNow = ""; voiceNote = "";
   voiceTarget = { chat: "", title: "", folder: "", status: "" };
-  if (voiceWin && !voiceWin.isDestroyed()) { ownSwapping = true; setTimeout(() => { if (!voiceWin || voiceWin.isDestroyed()) { ownSwapping = false; return; } voiceOpen = false; voiceWin.webContents.once("did-finish-load", () => { ownSwapping = false; }); voiceWin.webContents.reload(); voiceShow(); }, 100); }
+  if (voiceWin && !voiceWin.isDestroyed()) { ownSwapping = true; setTimeout(() => { if (!voiceWin || voiceWin.isDestroyed()) { ownSwapping = false; return; } const show = !ONE || !account().signedIn() || place === "screen"; if (!show) voiceEnd(); voiceOpen = false; voiceWin.webContents.once("did-finish-load", () => { ownSwapping = false; }); voiceWin.webContents.reload(); if (show) voiceShow(); }, 100); }
 }
 const retain = () => retainCtl || (retainCtl = require("./chat-retention.js").makeChatRetention({ file: path.join(app.getPath("userData"), "chat-retention.json"), home: os.homedir(), running: () => (localRun ? localRun.running() : []), shared: () => ownData().shared() }));
 ipcMain.handle("local:retention", allowed((o) => retain().apply(o && typeof o === "object" ? o : {})));
@@ -817,6 +872,7 @@ app.whenReady().then(() => {
   awake();
   // (The computer woke: each task's missed runs are looked for, scheduled.js.)
   powerMonitor.on("resume", () => { if (sched) sched.woke(); });
+  for (const ev of ["suspend", "lock-screen"]) powerMonitor.on(ev, () => oneAsleep());
   // (The Dock or taskbar: the voice view, as it was; Coder stays as the person left it.)
   // (2026-12-21: the Dock icon is kept (float.js keepDock), and a minimized Coder comes back too.)
   app.on("activate", () => { keepDock(app); if (ONE) { oneFront(); return; } voiceShow(); if (coderState === "open" && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); if (!win.isVisible()) win.show(); } });
@@ -841,8 +897,9 @@ app.on("open-url", (e, url) => { e.preventDefault(); signinBack(url); });
 const firstLink = process.argv.find((a) => String(a).startsWith("gofarther://"));
 if (firstLink) pendingSignin = signinIdOf(firstLink);
 app.on("second-instance", (_e, argv) => { const link = (argv || []).find((a) => String(a).startsWith("gofarther://")); if (link) signinBack(link); if (ONE) { oneFront(); return; } voiceShow(); if (coderState === "open" && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
-// (The voice view is always up, so this happens only while quitting.)
-app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
+// (Only while quitting. In the new layout signing out takes the one window away before the sign-in card is there, and that quit the
+//  whole app on Windows. 2026-12-22.)
+app.on("window-all-closed", () => { if (quitting && process.platform !== "darwin") app.quit(); });
 // No other window or frame may load anything but the app and GitHub's sign-in.
 app.on("web-contents-created", (_e, wc) => {
   wc.on("will-attach-webview", (e) => e.preventDefault());
@@ -1066,6 +1123,9 @@ function voiceWindow() {
   // (The voice view is the app: only quitting closes it, 2026-12-19.)
   voiceWin.on("close", (e) => { if (!quitting) e.preventDefault(); });
   voiceWin.on("closed", () => { voiceWin = null; voiceOpen = false; });
+  // IT CRASHED (2026-12-22): a dead window over the whole screen took every click, or showed nothing, until the app was quit. What it
+  // was doing stops, as when it is left; then it is made again. In the new layout the person is back in Coder.
+  wc.on("render-process-gone", (_e, d) => { if (quitting || (d && d.reason === "clean-exit") || !voiceWin || voiceWin.isDestroyed() || voiceWin.webContents !== wc) return; setTimeout(voiceCrashed, 100); });
   return voiceWin;
 }
 function voiceShow() {
@@ -1091,6 +1151,16 @@ function voiceEnd() {
   if (screenAgentCtl) screenAgentCtl.stop();
   try { if (compCtl) { compCtl.letGo("voice"); const h = compCtl.holder(); if (h) compCtl.letGo(h.who); } } catch { /* let go */ }
   if (voiceWin && !voiceWin.isDestroyed()) { voiceWin.setIgnoreMouseEvents(true, { forward: true }); voiceWin.hide(); }
+}
+let voiceCrashes = [];
+function voiceCrashed() {
+  if (quitting || !voiceWin || voiceWin.isDestroyed()) return;
+  const was = voiceOpen, now = Date.now(); voiceCrashes = [...voiceCrashes.filter((t) => now - t < 60_000), now];
+  voiceEnd(); voiceHeld = null; ownSwapping = false;
+  voiceWin.destroy(); // ("closed" lets go of it; voiceShow makes a new one)
+  if (ONE && account().signedIn()) { if (place === "screen") oneGo("coder"); return; }
+  // (Again and again: a little later each time, never a loop that eats the computer.)
+  if (was) setTimeout(() => { if (!quitting && !voiceOpen) voiceShow(); }, voiceCrashes.length < 3 ? 0 : 20_000);
 }
 // ── CODER'S VOICE (the new layout; the message box's Voice mode button) ── the same engine (voice.html, voice-overlay.js), its window
 // never shown: what it hears and says, its wave and its state go to the page, which draws them in the message box. It talks in the

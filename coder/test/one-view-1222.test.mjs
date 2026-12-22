@@ -232,7 +232,11 @@ test("O11 one user of the microphone at a time: the voice stops a dictation firs
   assert.equal(await p.evaluate(() => window.__real.active()), false, "holding Space doesn't dictate");
   // The app ended it (another place, say).
   await p.evaluate(() => { window.__one.live({ on: false }); window.__again(); }); await p.waitForSelector("#cdVoiceMode");
-  await p.click(sq("screen")); await p.waitForTimeout(300); assert.equal((await p.evaluate(() => window.__log)).pop(), "dictation off");
+  // The window closed, or the computer asleep: the app says so (2026-12-22).
+  await p.evaluate(() => window.__one.quiet()); await p.waitForTimeout(300); assert.equal((await p.evaluate(() => window.__log)).pop(), "dictation off"); assert.equal(await p.evaluate(() => window.gfDictation.active()), false);
+  // Screen control's voice is asked for only once the dictation is off.
+  await p.evaluate(() => { window.__again(); window.__log = []; const go = window.gofartherDesktop.one.go; window.gofartherDesktop.one.go = async (to) => { window.__log.push("go " + to); return go(to); }; });
+  await p.click(sq("screen")); await p.waitForTimeout(400); assert.deepEqual(await p.evaluate(() => window.__log), ["dictation off", "go screen"]);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
