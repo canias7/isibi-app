@@ -71,7 +71,7 @@ Tests: `AEB` = `coder/test/features-aeb-1222.test.mjs`, `ACP` / `EVP` / `BGP` = 
 
 ## Runs of the real app
 
-Suite `tools-app-dry`, parts `background`, `activity`, `envs`. Linux: 27 of 27 checks.
+Suite `tools-app-dry`, parts `background`, `activity`, `envs`. Linux: 27 of 27 checks. Windows: 28 of 28 (run 51105843552; one check became two), Mac: 28 of 28 (run 51114294271).
 
 ## Not tested
 
