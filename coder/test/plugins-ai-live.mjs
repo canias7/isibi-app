@@ -33,8 +33,10 @@ delete process.env.XAI_API_KEY;
 const DRY = process.env.PLUGINSAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = (WIN ? "windows" : process.platform === "darwin" ? "mac" : "linux") + (DRY ? "-dry" : "");
-const ONLY = String(process.env.PLUGINSAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
-const MAX_USD = Number(process.env.PLUGINSAI_MAX_USD || 1.2);
+// (PLUGINSAI_ONLY may also hold usd=0.7, a lower stop for this run than PLUGINSAI_MAX_USD: never a higher one.)
+const ASKED = String(process.env.PLUGINSAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
+const ONLY = ASKED.filter((x) => !x.startsWith("usd="));
+const MAX_USD = Math.min(Number(process.env.PLUGINSAI_MAX_USD || 1.2), ...ASKED.filter((x) => /^usd=\d*\.?\d+$/.test(x)).map((x) => Number(x.slice(4))));
 const OUT = process.env.PLUGINSAI_OUT || join(tmpdir(), "plugins-ai");
 const QUIET = process.env.PLUGINSAI_QUIET === "1";
 mkdirSync(OUT, { recursive: true });
@@ -187,7 +189,8 @@ function connector(c, name, tools) {
 }
 
 // ── One scenario: its turns, one after the other in the same chat ──
-const promptFor = (calls, ask) => "Tool test. Make exactly these tool calls, one at a time, in this order, with exactly these arguments (no others, nothing added or fixed; don't retry one that fails or is refused, go on with the next; if a call loads a skill, don't do what the skill says, go on):\n" + calls.map(([t, a], k) => "(" + (k + 1) + ") " + t + " " + JSON.stringify(a)).join("\n") + "\nThen " + (ask || "say done.");
+// (`together`: the live prompt asks for all of a turn's calls in one reply, which costs one round instead of one each.)
+const promptFor = (calls, together) => "Tool test. Make exactly these tool calls, " + (together ? "all of them together in one reply" : "one at a time") + ", in this order, with exactly these arguments (no others, nothing added or fixed; don't retry one that fails or is refused, go on with the next; if a call loads a skill, don't do what the skill says, go on):\n" + calls.map(([t, a], k) => "(" + (k + 1) + ") " + t + " " + JSON.stringify(a)).join("\n") + "\nThen say done.";
 async function run(s, c, w) {
   const model = { url: "https://gofarther.dev/api/coder/model", token: "signed-in-token", proof: "p", desktop: w.credential, chat: w.chat };
   const r = await RUN.makeLocalRunner({ folder: s.folder ? s.folder(c) : c.proj, extra: s.extra ? s.extra(c) : [], home: c.home, chat: w.chat, model, send, fetchFn: w.fetchFn, env: envFor(c, s.env || {}), platform: process.platform, ...(WIN ? { login: {} } : {}) });
@@ -201,11 +204,11 @@ async function run(s, c, w) {
     const calls = t.calls || [];
     mainQ = calls.slice(); subQ = (t.sub || []).slice();
     const rules = { allow: t.allow || [], deny: t.deny || [], ask: t.ask || [], toolsPage: { ...startingChoices(), ...(t.page || {}) }, ...(t.trust ? { trust: true } : {}) };
-    const text = t.text || promptFor(calls);
+    const text = t.text || promptFor(calls, s.together);
     const res = await r.call("POST", "/turn", { project: w.chat, text, messages, mode: t.mode || "auto", allowBypass: true, model: CODER_DEFAULT_MODEL, effort: "low", rules });
     if (res.status !== 200) throw new Error("turn refused: " + JSON.stringify(res.body).slice(0, 300));
     let st = null; const seen = new Set(), at = Date.now();
-    while (Date.now() - at < (DRY ? 90_000 : 300_000)) {
+    while (Date.now() - at < (DRY ? 90_000 : 180_000)) {
       st = (await r.call("GET", "/state?project=" + w.chat + "&since=0")).body;
       if (st && st.result) break;
       if (OVER) await r.call("POST", "/stop", { project: w.chat }).catch(() => null);
@@ -215,7 +218,7 @@ async function run(s, c, w) {
     }
     if (!(st && st.result)) { await r.call("POST", "/stop", { project: w.chat }).catch(() => null); throw new Error("turn " + (k + 1) + " did not end"); }
     messages = Array.isArray(st.result.messages) ? st.result.messages : messages;
-    o.turns.push({ ev: st.events || [], status: st.result.status, text: st.result.text || "", messages, sys: textOf((((REC.main.convo || [])[0]) || {}).content) });
+    o.turns.push({ ev: st.events || [], status: st.result.status, text: String(st.result.text || ((st.events || []).filter((e) => e && e.type === "done").pop() || {}).text || ""), messages, sys: textOf((((REC.main.convo || [])[0]) || {}).content) });
   }
   o.ms = Date.now() - t0;
   // (Which recorded call made each expected one: the same tool and arguments, in order; live, else the next of that tool.)
@@ -238,7 +241,9 @@ const { SCENARIOS } = await import("./plugins-ai-scenarios.mjs");
 const SCEN = SCENARIOS({ DRY, WIN, put, installLocal, connector, REC: () => REC, P, UID, symlinkSync, join, sleep });
 
 // ── Run ──
-const LIST = SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && (DRY || s.live));
+const transcript = () => {for (const conv of ["main", "sub"]) for (const x of REC[conv].calls) { log((conv === "sub" ? "  [helper] " : "") + "> " + x.name + " " + JSON.stringify(x.args).slice(0, 220)); log("    -> " + String(x.out ?? "(no answer)").slice(0, 700).replace(/\n/g, "\n       ") + (String(x.out || "").length > 700 ? " … (" + x.out.length + " characters)" : "")); } };
+// (Asked for by name: in the order asked, so the most important ones come first under the budget.)
+const LIST = SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && (DRY || s.live)).sort((a, b) => ONLY.indexOf(a.id) - ONLY.indexOf(b.id));
 log("plugins-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + (DRY ? "scripted" : CODER_DEFAULT_MODEL) + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {
@@ -251,7 +256,7 @@ for (const s of LIST) {
     const w = await worker("local-pluginsai1", c.proj);
     if (s.setup) await s.setup(c, w);
     o = await run(s, c, w);
-    for (const conv of ["main", "sub"]) for (const x of REC[conv].calls) { log((conv === "sub" ? "  [helper] " : "") + "> " + x.name + " " + JSON.stringify(x.args).slice(0, 220)); log("    -> " + String(x.out ?? "(no answer)").slice(0, 700).replace(/\n/g, "\n       ") + (String(x.out || "").length > 700 ? " … (" + x.out.length + " characters)" : "")); }
+    transcript();
     if (OVER) { error = "stopped midway: the budget is reached ($" + usd().toFixed(2) + ")"; }
     else for (const [name, f] of s.checks(o, c, w)) {
       let pass = false, detail = "";
@@ -259,7 +264,7 @@ for (const s of LIST) {
       checks.push({ name, pass: !!pass, detail: String(detail ?? "").replace(/\s+/g, " ").split(c.top).join("<tmp>").slice(0, 400) });
       log("  " + (pass ? "PASS" : "FAIL") + "  " + name + (detail ? "  — " + checks[checks.length - 1].detail.slice(0, 240) : ""));
     }
-  } catch (e) { error = String((e && e.stack) || e).slice(0, 800); log("ERROR " + error); }
+  } catch (e) { error = String((e && e.stack) || e).slice(0, 800); log("ERROR " + error); if (!o) transcript(); }
   if (!DRY) log("  spent $" + (usd() - before).toFixed(3) + " (total $" + usd().toFixed(3) + ")");
   results.push({ id: s.id, what: s.what, error, ms: o ? o.ms : 0, usd: usd() - before, checks });
   await done(o, c);
