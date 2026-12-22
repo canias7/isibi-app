@@ -19,6 +19,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Fixed on the way: `/plugin` alone opened Skills; the keyboard lost its place after every press; on a phone a marketplace's Remove button stuck out of its box.
 - The guide has a new part, Plugins. Tested in both looks, light and dark, at computer and phone width. No paid call.
 - Pictures: `docs/screens/plugins-installed-1222-before-*` and `-after-*`.
+
 ## 2026-12-22: quitting while Coder works asks first
 
 - **If Coder is still working when you quit, the app asks: "Coder is still working. Quit anyway?"** Keep working is the default; Quit stops the work. With several chats at work it says how many.
