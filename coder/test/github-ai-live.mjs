@@ -97,7 +97,7 @@ function note(req) {
 }
 /** The cards and steps the page was given, put onto their calls. */
 function attach(ev) {
-  for (const e of ev) if (e.id && T.calls.has(e.id)) { const x = T.calls.get(e.id); if (e.type === "permission" && !x.card.some((c) => c.pid === e.pid)) { x.cards.push(String(e.what || e.title || "") + " | " + String(e.why || "")); x.card.push(e); } if (e.type === "bash") x.step = e; if (e.type === "result") x.res = e; }
+  for (const e of ev) if (e.id && T.calls.has(e.id)) { const x = T.calls.get(e.id); if (e.type === "permission" && !x.card.some((c) => c.pid === e.pid)) { x.cards.push(String(e.what || e.title || "") + " | " + String(e.why || "") + (Array.isArray(e.post) ? " | " + e.post.map((p) => p.at + ": " + p.text).join(" | ") : "")); x.card.push(e); } if (e.type === "bash") x.step = e; if (e.type === "result") x.res = e; }
 }
 /** Each planned call is judged as soon as it is answered, before the next one changes anything. */
 async function settle(w, last = false) {
@@ -184,8 +184,10 @@ function github(bare) {
       if (/resolveReviewThread/.test(q)) { for (const x of g.prs.values()) for (const t of x.threads.values()) if (t.id === v.id) { t.resolved = true; return J(200, { data: { resolveReviewThread: { thread: { isResolved: true } } } }); } return J(200, { errors: [{ message: "Could not resolve to a node" }] }); }
       if (/reviewThreads/.test(q)) {
         const pr = g.prs.get(v.n); if (!pr) return J(200, { data: { repository: { pullRequest: null } } });
-        const nodes = [...pr.threads.entries()].slice(0, 100).map(([top, t]) => ({ id: t.id, isResolved: t.resolved, comments: { nodes: pr.lines.filter((c) => (c.in_reply_to_id || c.id) === top).slice(0, 100).map((c) => ({ databaseId: c.id })) } }));
-        return J(200, { data: { repository: { pullRequest: { reviewThreads: { nodes } } } } });
+        // (GitHub's paging: 100 at a time, the next page after the cursor.)
+        const at = Number(v.after) || 0, all = [...pr.threads.entries()], pageInfo = { hasNextPage: at + 100 < all.length, endCursor: String(at + 100) };
+        const nodes = all.slice(at, at + 100).map(([top, t]) => ({ id: t.id, isResolved: t.resolved, comments: { nodes: pr.lines.filter((c) => (c.in_reply_to_id || c.id) === top).slice(0, 100).map((c) => ({ databaseId: c.id })) } }));
+        return J(200, { data: { repository: { pullRequest: { reviewThreads: { pageInfo, nodes } } } } });
       }
       return J(200, { errors: [{ message: "unknown query" }] });
     }

@@ -183,6 +183,13 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
    guide has its keys hidden (`container/coder-hidekeys.mjs`; run `node make-hidekeys.mjs` from
    `coder/` after changing the key shapes, it writes the page's copy `public/coder-hidekeys.js`)
    (tests: `feedback-fixes-1222`, `feedback-limits-1222`, `feedback-page-1222`).
+   Skills since 2026-12-22 (`coder-skills.mjs`): a chat has the skills of its folder, of the
+   folders above it up to the repository's top, and of the folders added to it (a taken name is
+   `folder:skill`), all watched while a turn runs; the person's `~/.coder/settings.json` may hold the
+   skill settings too (`skillOverrides`, `disableBundledSkills`, `disableSkillShellExecution`,
+   `skillListingBudgetFraction`), under the project's; a deny or ask rule on either of a skill's two
+   names holds; a saved skill is replaced only with `replace: true` (409 otherwise), and what was
+   answered on a chat's suggestion cards is kept in `coder/<uid>/<chat>/suggest-cards.json`.
    Agents and workflows, Claude Code's way (2026-11-23, `coder-agents.mjs`): an agent
    started from the main chat runs in the background unless run_in_background is false
    (a subagent's own agents wait), with outputFile in `/tmp/coder-agents/`; subagents
@@ -3967,11 +3974,26 @@ decides: **Ask** (the default, in the Manual and the Auto list; its Auto list of
 any Always allow command (Auto; Manual and Plan with "Check every Always allow command" on); **Never** refuses. The
 machine reads the row's value from `toolChoices.gitPush` (`coder-agent.mjs` `pushRowOf`); only a plain push counts
 (`local-git.mjs` `plainGitPush`): a force push keeps its own risky row, and `gh pr create` and `pull_request` keep their
-card. `push_branch` follows the Bash row (its Never refuses it whatever push_branch's own row says; its Always allow skips
+card (but `pull_request` pushes, so Never refuses it too, since 2026-12-22). `push_branch` follows the Bash row (its Never refuses it whatever push_branch's own row says; its Always allow skips
 push_branch's own Ask card). The secret scan still runs first. The card names the remote's host as written in the
 repository's settings (`pushHostOf`, `hostOfUrl`): "Pushing to gitlab.com asks first.", or "Pushing asks first." when
 unknown. An old Bash row on Always allow, moved over to the command rows, no longer turns git push on. Tests:
 `test/push-row-1221.test.mjs`, BV7 in `test/bash-live-1221.test.mjs`.
+
+**What each tool refuses, says and shows (2026-12-22, `docs/tool-by-tool.md` section 18, GH1 to GH25).**
+- *Input* (`coder-inputs.mjs` `GH_TOOL_PARAMS`, before any hook or card): a parameter the tool doesn't have, a missing or mistyped one, a
+  `pr` that can't be read (`coder-prref.mjs` `pullRefOf`: 7, `#7`, `owner/name#7`, its address; never the chat's own instead).
+- *Rules* (`ghCommands`): a typed Bash or PowerShell rule on the command a tool stands for holds for it: `git push` (push_branch and
+  pull_request, the git push row's Never too), `gh pr create`, `git pull`, `gh pr view/diff/comment/ready/review`.
+- *Cards*: push_branch and pull_request show one, `pushGate`'s, after the look for keys, in Bypass too. A card for a comment, a review
+  or a pull request carries `post`, the words as they will be sent (`ghWords`, `ghPost`; `ghPostHTML` on the page), and names the pull
+  request (the chat's own asked of the server, action `pr_own`). Turning auto-fix off, and pr_read in Plan, ask nothing.
+- *Lists*: `src/coder-github.mjs` `ghPages` reads every page (comments, files, checks, threads); what is left out or cut is said.
+- *Troubles*: `ghTrouble` names a rate limit, a refused sign-in, single sign-on, GitHub's own error or no connection; git's side is
+  `local-git.mjs` `pushFailed`, `fetchFailed`, `commitFailed`.
+- *Your own work*: `underWay` (a merge, rebase, cherry-pick or revert not finished): pull won't start; a push won't take files in conflict.
+- *A private chat* pushes and pulls, and has no pull requests (`localGh.private`), refused before anything is pushed.
+Tests: `test/github-fixes-1222.test.mjs`, `test/github-limits-1222.test.mjs`.
 
 **Pushing with the GitHub connection made in the app (2026-12-10).** Push and Pull on the Changes card, Create PR,
 `push_branch`, and the card's "GitHub has newer changes" fetch use the person's GitHub connection in Coder, as the old

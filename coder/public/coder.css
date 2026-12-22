@@ -932,6 +932,12 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-pl-tog { border: 0; background: none; padding: 0; margin-left: 4px; font: 500 12.5px Inter, system-ui, sans-serif; color: #1f1e1d; text-decoration: underline; text-decoration-color: #d9d6cf; text-underline-offset: 3px; cursor: pointer; }
 .cd-pl-tog:hover, .cd-pl-tog:focus-visible { text-decoration-color: #1f1e1d; outline: none; }
 .cd-pl-more { margin-top: 8px; }
+/* What a GitHub card would post (GH25, 2026-12-22): plain words under where they go, no box; a long one scrolls. */
+.cd-post { margin-top: 8px; max-height: 300px; overflow: auto; }
+.cd-post-h { font-size: 12.5px; line-height: 1.5; color: #8a8884; margin: 0 0 4px; }
+.cd-post-p { border-left: 2px solid #e5e2db; padding: 0 0 0 10px; margin: 0 0 8px; }
+.cd-post-p small { display: block; font-size: 12px; color: #8a8884; }
+.cd-post-t { font-size: 13.5px; line-height: 1.5; color: #1f1e1d; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cd-pl-more > .cd-perm-desc:first-child:not(.cd-perm-hosts) { display: none; }
 .cd-pl-more .cd-perm-pre { margin-bottom: 4px; }
 .cd-perm-opts.cd-pl-opts { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }

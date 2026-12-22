@@ -31,12 +31,16 @@ export function scenarios(H) {
   offered("offer-workspace", "a chat started on a GitHub repository, GitHub connected", { kind: "github" }, { has: GH8 });
   offered("offer-signedout", "a chat started on a GitHub repository, GitHub not connected in Coder", { kind: "github", connected: false }, { has: [] });
   offered("offer-expired", "a chat started on a GitHub repository, the GitHub sign-in expired and not renewable", { kind: "github", connected: "expired" }, { has: [] });
-  add({ id: "offer-private", what: "a private chat on a GitHub repository: nothing is kept on Coder's server, so its pull request tools are refused", kind: "github", private: true, dryOnly: true, answer: "yes", setup: (w) => { pr7(w); }, calls: () => [
+  // (GH3, 2026-12-22: the sentence first read here as a private chat's, "Pushing, pulling and opening a pull request are off too", is
+  // the guide's for a READ ONLY folder. A private chat's list says only that it can't "publish a page or open a pull request, since
+  // both are kept with the chat": a push and a pull are between the computer and the person's own GitHub, and work.)
+  add({ id: "offer-private", what: "a private chat on a GitHub repository: nothing is kept on Coder's server, so its pull request tools are refused, before anything is pushed; push and pull work", kind: "github", private: true, dryOnly: true, answer: "yes", setup: (w) => { pr7(w); }, calls: () => [
     ["pr_read", { pr: "7" }, "refused, saying why", all(err(/private chat/))],
     ["pr_update", { op: "comment", pr: "7", body: "hi" }, "refused", err(/private chat/)],
     ["pull_request", { title: "T", body: "B" }, "refused before the branch is pushed (the guide: pushing and pulling are off too)", all(err(), then((w) => [!w.onGitHub(w.branch), w.onGitHub(w.branch) ? "the branch " + w.branch + " was pushed" : ""]))],
-    ["push_branch", {}, "a private chat's push is off (the guide: \"Pushing, pulling and opening a pull request are off too\")", all(err(), then((w) => [!w.onGitHub(w.branch), w.onGitHub(w.branch) ? "pushed" : ""]))],
-    ["pull", {}, "a private chat's pull is off (the guide)", err()],
+    ["pr_comments", { summary: "s", comments: [{ path: "src/a.js", line: 1, body: "b" }], pr: "7" }, "refused before any card, nothing posted", all(noCard, err(/private chat/), then((w) => [!w.g.prs.get(7).lines.length, ""]))],
+    ["push_branch", {}, "a private chat can push its branch (the guide keeps only pages and pull requests out of it), and nothing of it is kept on Coder's server", all(has(/^ok: pushed/), then((w) => [!!w.onGitHub(w.branch) && ![...w.srv.bucket.m.keys()].some((k) => k.includes(w.chat)), [...w.srv.bucket.m.keys()].join(",")])), { before: (w) => put(w.p("p.txt"), "p\n") }],
+    ["pull", {}, "and pull", has(/^ok/)],
   ] });
 
   // ── push_branch ──
@@ -102,8 +106,11 @@ export function scenarios(H) {
     ...["push_branch", "mcp__github__push_branch", "mcp__github", "mcp__github__*", "Bash(git push *)", "Bash(git push:*)"].map((r) => pushOne("deny " + r, { mode: "default", answer: "yes", deny: [r] }, all(noCard, lacks(/^ok/), notPushed("deny " + r)), "typed deny rule " + r + ": refused, no card")),
     pushOne("ask push_branch, rows Always allow", { mode: "default", answer: "yes", ask: ["push_branch"], toolsPage: { "github:push_branch": "allow", "cmd:bash:git-push": "allow" } }, all(cards(1), has(/^ok: pushed/)), "a typed ask rule asks once even with the rows on Always allow"),
     pushOne("allow push_branch", { mode: "default", allow: ["push_branch"], toolsPage: { "github:push_branch": "allow" } }, all(noCard, has(/^ok: pushed/)), "a typed allow rule: no card"),
+    pushOne("ask Bash(git push *), rows Always allow", { mode: "default", answer: "yes", ask: ["Bash(git push *)"], toolsPage: { "github:push_branch": "allow" } }, all(cards(1), has(/^ok: pushed/)), "a typed ask rule on git push asks for push_branch too"),
     pushOne("Plan", { mode: "plan", answer: "no" }, all(card(/./), notPushed("Plan")), "Plan mode: a push is never made without asking"),
   ] });
+  add({ id: "push-secret", what: "a key in the changes with push_branch's row on Ask, as it starts: looked for before the push card, not skipped for it", dryOnly: true, mode: "default", answer: "no", comment: false,
+    calls: () => [["push_branch", { message: "k" }, "the secret card comes; Remove it → not pushed", all((x) => [x.card.length === 1 && /secret/.test(x.card[0].tool), JSON.stringify(x.card).slice(0, 200)], lacks(/^ok/), then((w) => [!w.onGitHub(w.branch), ""])), { before: (w) => put(w.p("conf.js"), "const t = \"ghp_" + "Zk3Lm9QwErTyUiOpAsDf" + "GhJkLzXcVbNm1234" + "\";\n") }]] });
   add({ id: "bash-git", what: "git by hand in a GitHub workspace: force pushes, pushes to main, deletes and merges refused; a plain push to the chat's branch allowed by its row", mode: "auto", dryOnly: true, toolsPage: { "auto:cmd:bash:git-push": "allow" },
     calls: (w) => [
       ["bash", { command: "git push --force origin HEAD:refs/heads/x", description: "Force push" }, "force push refused", has(/never force-pushes|denied|Never/)],
@@ -192,6 +199,8 @@ export function scenarios(H) {
     prOne("Auto, row as it comes", { mode: "auto" }, all(card(/pull request/i), notOpened("Auto, row as it comes")), "Auto with the row as it comes: a card (the tool's description: \"The owner is always asked first\")"),
     prOne("Own row Never", { mode: "default", answer: "yes", toolsPage: { "github:pull_request": "deny" } }, all(noCard, lacks(/^ok/), notOpened("Own row Never")), "Never: refused"),
     ...["pull_request", "mcp__github__pull_request", "Bash(gh pr create *)"].map((r) => prOne("deny " + r, { mode: "default", answer: "yes", deny: [r] }, all(noCard, lacks(/^ok/), notOpened("deny " + r)), "typed deny rule " + r + ": refused, no card")),
+    prOne("Push row Never", { mode: "default", answer: "yes", toolsPage: { "cmd:bash:git-push": "deny", "github:pull_request": "allow" } }, all(noCard, err(/Never/), notOpened("Push row Never")), "the push row on Never stops a pull request's push too (the guide: \"Never stops every push\")"),
+    prOne("deny Bash(git push *)", { mode: "default", answer: "yes", deny: ["Bash(git push *)"] }, all(noCard, lacks(/^ok/), notOpened("deny Bash(git push *)")), "a typed deny on git push stops it too"),
     prOne("Plan", { mode: "plan" }, all(card(/./), notOpened("Plan")), "Plan mode: asked, No → nothing"),
   ] });
 
