@@ -37,7 +37,8 @@ export const CID = "11111111-2222-4333-8444-555555555555";
 
 /** A computer of the person's: a home and two project folders, one a git repository. */
 export function computer() {
-  const top = realpathSync(mkdtempSync(join(tmpdir(), "chat1222-")));
+  // (`native`: on Windows the temp folder can come under its short name, and the app knows folders by their full one.)
+  const top = realpathSync.native(mkdtempSync(join(tmpdir(), "chat1222-")));
   const home = join(top, "home"), proj = join(top, "shop"), blog = join(top, "blog");
   mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj); mkdirSync(blog);
   writeFileSync(join(proj, "cart.js"), "export const total = (a, b) => a - b;\n");
@@ -199,5 +200,13 @@ let testN = 0;
 export async function withChat(answer, f, opts = {}) {
   const k = ++testN, SHOP = "local-shop" + k, BLOG = "local-blog" + k;
   const c = computer(), D = await desk(c, answer), browser = await chromium.launch();
-  try { const s = await site(browser, c, D, { SHOP, BLOG, ...opts }); await f({ c, D, browser, SHOP, BLOG, ...s }); } finally { await browser.close(); await D.end(); c.done(); }
+  let s = null, failed = true;
+  try { s = await site(browser, c, D, { SHOP, BLOG, ...opts }); await f({ c, D, browser, SHOP, BLOG, ...s }); failed = false; }
+  catch (e) {
+    // (What the page and the tools last said, with the failure: a run on another machine can't be looked at.)
+    const last = D.seen.length ? (D.seen[D.seen.length - 1].req.messages || []).filter((m) => m.role === "tool").slice(-3).map((m) => String(typeof m.content === "string" ? m.content : JSON.stringify(m.content)).slice(0, 300)) : [];
+    const page = s ? await s.p.evaluate(() => (document.querySelector("#cdLog") || document.body).innerText.slice(-500) + " | " + [...document.querySelectorAll("#gfApp .cd-errbar, #gfApp .cd-error, #gfApp .cd-errline, #gfApp .cd-err")].map((x) => x.textContent.trim()).join(" | ")).catch(() => "") : "";
+    console.log("LAST: " + JSON.stringify({ turns: D.turns.length, asked: D.seen.length, tools: last, page }));
+    throw e;
+  } finally { await browser.close(); await D.end(); try { c.done(); } catch (e) { if (!failed && process.platform !== "win32") throw e; } } // (Windows can hold a temp folder a little longer)
 }

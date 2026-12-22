@@ -7759,7 +7759,7 @@
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]; if (n) n.focus(); }
     });
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
-    on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.hub(skillsPage(), 'plugins') : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
+    on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.hub(skillsPage(), 'skills') : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
     on(sd.recents, '#cdSideListRetry', 'click', () => { projectsRetry(); });
     for (const box of [sd.recents, pinBox].filter(Boolean)) {
@@ -12024,7 +12024,9 @@
       const shell = row.shell === 'PowerShell' ? 'PowerShell' : 'Bash';
       if (card.tool !== shell.toLowerCase()) return false;
       const text = Array.isArray(card.lines) ? card.lines.filter((l) => typeof l === 'string').join('\n') : String(card.command || '');
-      const parts = text.split(/\n|&&|\|\||;|\|/).map((x) => x.trim()).filter(Boolean);
+      // (git's own options before its command, and git by a path or as git.exe, looked past as the rules do. 2026-12-22.)
+      const plain = (x) => x.replace(/^(?:"[^"]*[\\/])?(?:\S*[\\/])?git(?:\.exe)?"?((?:\s+(?:(?:-C|-c|--git-dir|--work-tree|--namespace|--config-env)\s+(?:"[^"]*"|'[^']*'|[^\s"'])+|(?!(?:-C|-c|--git-dir|--work-tree|--namespace|--config-env)\s)--?[\w-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'])+)?))*)(?=\s)/, 'git');
+      const parts = text.split(/\n|&&|\|\||;|\|/).map((x) => plain(x.trim())).filter(Boolean);
       const hits = (r, part) => (Array.isArray(r.rules) ? r.rules : []).some((x) => permRuleFits(x, part, shell));
       if (row.other) return parts.some((part) => !(cmds || []).some((r) => r && r.shell === row.shell && !r.other && !r.fixed && hits(r, part)));
       return parts.some((part) => hits(row, part));
@@ -19150,10 +19152,10 @@
       profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule, activity: () => showActivity(),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
-      plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'plugins'); },
+      plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'installed'); },
       pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },
     };
-    // (THE PLUGINS PAGE, owner 2026-12-12: /plugins its Plugins tab, /plugins/skills Skills, /plugins/connectors Connectors. The
+    // (THE PLUGINS PAGE, owner 2026-12-12: /plugins its Installed tab, /plugins/skills Skills, /plugins/connectors Connectors. The
     // pages taken off the menu still open Skills: the owner, 2026-11-29.)
     if (!GLOOPY && ['commands', 'helpers', 'hooks'].includes(h)) h = 'skills';
     if (!R[h]) return false;

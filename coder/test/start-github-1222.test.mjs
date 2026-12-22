@@ -17,14 +17,14 @@ const git = (cwd, ...a) => execFileSync("git", a, { cwd, env: G, stdio: ["ignore
 
 /** A repository in GitHub's place: main and the branches asked for. */
 function origin(names = [], many = 0) {
-  const top = realpathSync(mkdtempSync(join(tmpdir(), "sg-"))), bare = join(top, "bare.git"), seed = join(top, "seed"), empty = join(top, "empty.git");
+  const top = realpathSync.native(mkdtempSync(join(tmpdir(), "sg-"))), bare = join(top, "bare.git"), seed = join(top, "seed"), empty = join(top, "empty.git");
   for (const d of [bare, seed, empty]) mkdirSync(d);
   git(bare, "init", "-q", "--bare", "-b", "main"); git(empty, "init", "-q", "--bare", "-b", "main"); git(seed, "init", "-q", "-b", "main");
   writeFileSync(join(seed, "a.txt"), "main\n"); git(seed, "add", "-A"); git(seed, "commit", "-qm", "one"); git(seed, "push", "-q", bare, "main");
   for (const b of names) { git(seed, "switch", "-q", "-c", b, "main"); writeFileSync(join(seed, "a.txt"), b + "\n"); git(seed, "commit", "-qam", b); git(seed, "push", "-q", bare, b); }
   const sha = git(bare, "rev-parse", "main");
   for (let i = 0; i < many; i++) writeFileSync(join(bare, "refs", "heads", "b" + String(i).padStart(4, "0")), sha + "\n");
-  return { top, bare, empty, done: () => rmSync(top, { recursive: true, force: true }) };
+  return { top, bare, empty, done: () => rmSync(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }) };
 }
 /** The page with the real folder list, GitHub connected and its repositories. `st`: what the test changes as it goes. */
 async function withGithub(o, f, { answer = () => say("Done."), ...opts } = {}) {

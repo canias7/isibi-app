@@ -239,7 +239,7 @@ test("PP6 page: Installed grouped, Discover with Will install and links, Errors,
       assert.doesNotMatch(errs, /deploy-api/);
       assert.match(errs, /lint@acme[\s\S]*Its hooks were not run: lint@other has the same name[\s\S]*Turn lint@other off/);
       assert.match(errs, /acme[\s\S]*could not be refreshed[\s\S]*Check its address/);
-      assert.equal(await page.textContent('[data-pp-tab="errors"] i'), "2");
+      assert.equal(await page.textContent('[data-pp-tab="errors"]'), "Errors 2");
       if (!dark) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "plugins-page-1209-errors-" + tag + ".png") });
       // MARKETPLACES: Update updates its plugins and says which it left.
       await page.click('[data-pp-tab="markets"]');
