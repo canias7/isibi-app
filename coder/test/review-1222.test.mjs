@@ -68,12 +68,26 @@ test("RV4 a page made from a type asks as any page does: every publish with Page
   let p = pages(); await p.call(DATA, true); await p.call(DATA, true);
   assert.equal(p.cards.length, 2, "Pages on Ask: each publish");
   p = pages(); await p.call(DATA); await p.call(DATA);
-  assert.equal(p.cards.length, 1, "else the first only, as before");
+  assert.equal(p.cards.length, 0, "else a private one asks nothing, as a page from an HTML file (PG16)");
   p = pages({ allow: true }); await p.call(DATA); assert.equal(p.cards.length, 0, "an allow rule: a private one asks nothing");
   p = pages({ allow: true, pub: true }); await p.call(DATA); await p.call(DATA);
   assert.equal(p.cards.length, 1, "a public one asks once, an allow rule or not"); assert.match(p.cards[0].what, /public link/);
   p = pages({ mode: "auto", pub: true, review: true }); await p.call(DATA); await p.call(DATA);
   assert.equal(p.reviews.length, 2, "Auto: the checker sees each change"); assert.equal(p.cards.length, 0);
+});
+test("RV4b a new page made from a type asks where a page from an HTML file does, and nowhere else (PG16)", async () => {
+  const NEW = { action: "publish", type_url: "coder:type/slides", title: "Deck" };
+  for (const mode of ["default", "acceptEdits", "auto"]) {
+    const p = pages({ mode, review: true }); await p.call(NEW);
+    assert.equal(p.cards.length + p.reviews.length, 0, mode + ": a private one asks nothing"); assert.ok(p.ops.includes("publish"));
+  }
+  let p = pages({ mode: "plan", allow: true }); await p.call(NEW); await p.call(DATA);
+  assert.equal(p.cards.length, 1, "Plan: the first publish of the page, an allow rule or not");
+  p = pages(); await p.call(NEW, true); assert.equal(p.cards.length, 1, "Pages on Ask");
+  p = pages({ allow: true }); await p.call({ ...NEW, public: true });
+  assert.equal(p.cards.length, 1, "a public link, an allow rule or not"); assert.match(p.cards[0].what, /public link/);
+  p = pages({ mode: "auto", review: true }); await p.call({ ...NEW, public: true });
+  assert.deepEqual([p.cards.length, p.reviews.length], [0, 1], "Auto: the checker judges the public link");
 });
 test("RV5 a skill's field over several lines is read, so its other fields count; one never closed still fails the block", () => {
   const of = (lines) => { const issues = [], s = skillFrom("---\nname: a\n" + lines + "\ndisable-model-invocation: true\n---\nbody", "a", "/x", { issues }); return { s, broken: issues.length > 0 }; };

@@ -2300,8 +2300,8 @@ come with the owner's next message, and Grok reads the page and answers from it 
 judges the public link and the next change, PG10), `comments-manual` (one card for a reply, on a private and on a public page, PG11) and
 `types-short` (a page from each of the nine types, a deck from its data file with a design system, the refusals).
 
-- **PG16, found by that run, not fixed yet: a new private page made from a type asks on a card in Manual and in Auto,** where a page from an HTML
-  file does not (nor in Claude Code, outside plan mode). The answer works; it is one question too many.
+- **PG16, found by that run: a new private page made from a type asked on a card in Manual and in Auto,** where a page from an HTML
+  file does not (nor in Claude Code, outside plan mode). **Fixed** (`review-1222.test.mjs` RV4b): it asks where any page does.
 
 **Still not covered:** a deployed Worker under real load (nothing was deployed; the runtime is the same, its memory was sampled, not capped). There is no "connection lost" notice to test: a chat asks
 for its notices with each message and keeps no connection open.
