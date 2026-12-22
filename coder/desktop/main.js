@@ -446,10 +446,12 @@ ipcMain.handle("remote:sync", allowed((o) => rc().sync(o || {})));
 let byeSent = false;
 app.on("before-quit", (e) => {
   quitting = true;
-  if (byeSent || !remoteCtl) return;
+  // (On Windows the chats' runners are given the time to end what they started, 2.5 seconds at most: local.js killTree, stopAll.)
+  const runs = process.platform === "win32" && !byeSent && localRun && localRun.running().length ? localRun.stopAll() : null;
+  if (byeSent || (!remoteCtl && !runs)) return;
   byeSent = true;
   e.preventDefault();
-  remoteCtl.bye().catch(() => null).finally(() => app.quit());
+  Promise.all([remoteCtl ? remoteCtl.bye().catch(() => null) : null, runs]).catch(() => null).finally(() => app.quit());
 });
 
 app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
@@ -521,7 +523,7 @@ ipcMain.handle("local:removeWorktree", allowed((chat) => envList().removeFor(Str
 ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o && o.token) || ""), proof: String((o && o.proof) || "") })));
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
-ipcMain.handle("local:stop", allowed((o) => loc().stop(o || {})));
+ipcMain.handle("local:stop", allowed((o) => loc().stopAndWait(o || {})));
 // (PRIVATE CHATS, 2026-12-19: the page keeps them in memory only, so a page that loads again has none; it asks for every
 // private chat's runner to be ended and its temporary folders deleted. local.js dropAllPrivate.)
 ipcMain.handle("local:dropPrivate", allowed(() => loc().dropAllPrivate()));

@@ -6,9 +6,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
+import { EventEmitter } from "node:events";
 import { join } from "node:path";
 import { programToStart, npmShim, findWinProgram } from "../container/coder-winprog.mjs";
-import { macTable, macMarked, readMsys, winStop, MSYS_LIST, WIN_STOP_SCRIPT } from "../container/coder-stop.mjs";
+import { macTable, macMarked, readMsys, winStop, winEndLine, MSYS_LIST, WIN_STOP_SCRIPT } from "../container/coder-stop.mjs";
 import * as L from "../container/coder-lsp.mjs";
 import * as A from "../container/coder-agent.mjs";
 import { hookToolInput, toolInputFromHook } from "../container/coder-hooks.mjs";
@@ -94,6 +96,25 @@ test("FC2 a git-ignored file whose name isn't ASCII, or has a space at its end, 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("FC2 a result outside the repository doesn't keep the ignored ones in: those inside are still asked about, one git can't answer (a submodule's) costs only itself, and with no repository nothing is asked", { skip: win }, async () => {
+  const top = mkdtempSync(join(tmpdir(), "fc2b-")), dir = join(top, "repo"), out = join(top, "elsewhere");
+  try {
+    mkdirSync(dir); mkdirSync(out); mkdirSync(join(dir, "sub"));
+    spawnSync("git", ["init", "-q"], { cwd: dir }); writeFileSync(join(dir, ".gitignore"), "skip-*\n");
+    const at = (f) => ({ uri: "file://" + f, range: { start: { line: 0, character: 0 } } });
+    writeFileSync(join(out, "lib.fk"), ""); writeFileSync(join(out, "skip-lib.fk"), "");
+    const all = [join(dir, "a.fk"), join(out, "lib.fk"), join(dir, "skip-b.fk"), join(out, "skip-lib.fk"), "/usr/include/gone.h", join(dir, "sub", "skip-c.fk")].map(at);
+    assert.deepEqual(await L.withoutIgnored(all, dir), [all[0], all[1], all[3], all[4]]);
+    assert.deepEqual(await L.withoutIgnored(all, join(dir, "sub")), [all[0], all[1], all[3], all[4]], "from a sub folder");
+    // git stops at the first path it can't answer for (code 128): the halves are asked, so only that one is left as it is.
+    let asked = 0;
+    const git = async (paths) => { asked++; if (paths.some((p) => p.includes("/mod/"))) return { code: 128, stdout: "" }; const v = paths.filter((p) => p.includes("skip-")); return { code: v.length ? 0 : 1, stdout: v.map((x) => x + "\0").join("") }; };
+    const many = [...Array.from({ length: 48 }, (_, i) => join(dir, (i % 2 ? "skip-" : "ok-") + i)), join(dir, "mod", "skip-x")].map(at);
+    assert.deepEqual(await L.withoutIgnored(many, dir, git), many.filter((k) => !/\/skip-\d/.test(k.uri)));
+    assert.ok(asked <= 13, asked + " questions");
+    asked = 0; assert.equal((await L.withoutIgnored([at(join(out, "skip-lib.fk"))], dir, git)).length, 1); assert.equal(asked, 0, "nothing inside: git isn't asked");
+  } finally { rmSync(top, { recursive: true, force: true }); }
+});
 test("FC26 a tools request goes in a file once it is long: sooner on Windows, whose whole command line is 32,767 characters; every tool's call is made that way", () => {
   assert.equal(A.REQUEST_ARG_MAX, win ? 20_000 : 100_000);
   const small = A.toolsCall({ tool: "read", args: { path: "a" } }, 20_000), big = A.toolsCall({ tool: "write", args: { content: "x".repeat(30_000) } }, 20_000);
@@ -175,4 +196,32 @@ test("FC7 lsp asks about a file outside the folder as read does, in read's words
   assert.equal(A.networkPathOf("lsp", { filePath: "//srv/share/a.ts" }), "//srv/share/a.ts");
   assert.equal(A.outsideReadAllowed({ allow: ["LSP"] }, "lsp", "/x/a.ts"), true);
   assert.equal(A.outsideReadAllowed({ allow: ["Grep"] }, "lsp", "/x/a.ts"), false);
+});
+test("FC23 what has a session of its own is told from what a shell left with &; a stop is told when the shell began and ended, and never uses its number after that", async () => {
+  // 101 is a setsid'd program (its session's first process runs), 102 what it started, 103 one left with & (the shell, 90, has ended).
+  const list = "101 1 4001 101\n102 101 4002 101\n103 1 4003 90\nM\n/proc/101/environ\n/proc/102/environ\n/proc/103/environ\n";
+  assert.deepEqual(readMsys(list).seeds, [4001, 4002, 4003]);
+  assert.deepEqual(readMsys(list, { spare: true }).seeds, [4003]);
+  const asked = [], calls = async (o) => { asked.length = 0; return winStop({ pid: 4000, mark: "0123456789abcdef", bash: "bash.exe", isAlive: (p) => p === 4000, run: async (f, a, x = {}) => { asked.push([f.split(/[\\/]/).pop(), a, x.input]); return { code: 1, out: "" }; }, ...o }); };
+  assert.equal(await calls({ since: 5000, by: 5100, until: 9000 }), true, "the number runs, but it is another program's");
+  assert.ok(!asked.some(([f]) => f === "taskkill"), "never ended by its number once the shell has");
+  const told = JSON.parse(asked[1][2]); assert.deepEqual([told.since, told.by, told.until], [4000, 6100, 9000]);
+  assert.equal(await calls({ since: 5000, by: 5100 }), false, "the shell runs: ended by its number, and it didn't end");
+  assert.ok(asked.some(([f]) => f === "taskkill"));
+  const line = winEndLine(["0123456789abcdef", "bad"], "deadbeef");
+  assert.ok(line.includes("GOFARTHER_CODER_TASK=0123456789abcdef") && !line.includes("bad ") && /TASK=deadbeef\[0-9a-f\]\{8\}\$/.test(line) && /sid/.test(line));
+  assert.equal(winEndLine([], ""), ""); assert.ok(winEndLine(Array.from({ length: 300 }, () => "0123456789abcdef"), "deadbeef").length < 7000, "whole on Git Bash's command line");
+  if (!win) assert.equal(spawnSync("bash", ["-n", "-c", line]).status, 0);
+});
+test("FC23 on Windows the app asks its runner to end by closing its channel, ends its tree only if it is still there, and can wait for it", async () => {
+  const { killTree } = createRequire(import.meta.url)("../desktop/local.js");
+  const make = () => Object.assign(new EventEmitter(), { pid: 4242, connected: true, exitCode: null, signalCode: null, closed: 0, disconnect() { this.closed++; this.connected = false; } });
+  const ran = [], run = (f, a) => ran.push([f, ...a]);
+  const good = make(); killTree(good, "win32", run, 60); assert.equal(good.closed, 1); assert.deepEqual(ran, [], "asked first");
+  good.exitCode = 0; await wait(120); assert.deepEqual(ran, [], "it ended: its number is not used again");
+  const stuck = make(); killTree(stuck, "win32", run, 60); await wait(120); assert.deepEqual(ran, [["taskkill", "/pid", "4242", "/T", "/F"]]);
+  ran.length = 0; const cut = make(); cut.connected = false; killTree(cut, "win32", run, 60); assert.equal(ran.length, 1, "no channel: at once");
+  const main = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8");
+  assert.match(main, /process\.platform === "win32" && !byeSent && localRun && localRun\.running\(\)\.length \? localRun\.stopAll\(\)/);
+  assert.match(main, /local:stop", allowed\(\(o\) => loc\(\)\.stopAndWait/);
 });

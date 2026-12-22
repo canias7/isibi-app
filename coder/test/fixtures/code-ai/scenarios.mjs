@@ -1,6 +1,11 @@
 // THE SCENARIOS OF test/code-ai-live.mjs (2026-12-22): lsp, undo (undo_last_job and /rewind's checkpoints), stop_job and memory.
 // Each `run(t, c)` drives a real local chat with t.turn(steps) and reads the answers, the chat's events and the disk. `live`: also run
 // with real Grok (paid). A check named "FCn …" is one of the findings in docs/tool-by-tool.md, section 17.
+import { fork } from "node:child_process";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { winStop } from "../../../container/coder-stop.mjs";
+const { killTree } = createRequire(import.meta.url)("../../../desktop/local.js");
 export function scenarios(H) {
   const { st, is, has, lacks, every, refused, outOf, idIn, alive, gone, sleep, put, read, git, slash, lspPlugin, lsLog, WIN, MAC, DRY, SERVERS, NODE, mark, makeMemory, memoryDir, projectBase, offered, contexts, fs, path } = H;
   const { join } = path, { spawn } = H;
@@ -532,6 +537,77 @@ export function scenarios(H) {
         for (const [i, n] of ["kid", "grand", "apart"].entries()) t.check("the chat's Stop ends a running command's \"" + n + "\" too", fgKids[i] > 0 && fgKids[i] !== kids[i] && await gone(fgKids[i], 8000), "process " + fgKids[i]);
         t.check("and the program outside still runs", alive(other.pid), "process " + other.pid);
         try { other.kill("SIGKILL"); } catch { /* gone */ }
+      },
+    },
+    {
+      id: "stop-left", what: "what a command leaves running: a server left with & after the shell ended is still the job, listed and stoppable; one started with setsid, in a doubled subshell, or by a program that ended, stops with its job; the app ending its runner ends them, and never a program outside",
+      run: async (t, c) => {
+        const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: !WIN });
+        const pid = (n) => pidFrom(c.p(n + ".pid")), listed = async (re) => (await t.background()).some((x) => re.test(JSON.stringify(x)));
+        const nap = st("bash", { command: "sleep 3; echo ok" }, "", null);
+        // (The shell stays a moment, so the command is in the background before it ends.)
+        const a = await t.turn([st("bash", { command: STAY("left.pid") + " & sleep 2.5; echo shell-done", run_in_background: true, description: "Left one" }, "", null), nap, nap]);
+        t.check("a program left with & after the shell ended is still running", alive(pid("left")), "process " + pid("left"));
+        t.check("and its job is still listed as running", await listed(/Left one/), JSON.stringify(await t.background()).slice(0, 200));
+        await t.turn([st("stop_job", { task_id: idIn(a.calls[0]) }, "and stop_job stops it", has(/Successfully stopped/))]);
+        t.check("the program left with & has ended", pid("left") > 0 && await gone(pid("left")), "process " + pid("left"));
+        const b = await t.turn([st("bash", { command: STAY("quiet.pid") + " >/dev/null 2>&1 & sleep 2.5; echo shell-done", run_in_background: true, description: "Quiet one" }, "", null), nap, nap]);
+        t.check("one left with its output sent elsewhere: the job has finished, the program runs on, as on a Mac", !(await listed(/Quiet one/)) && alive(pid("quiet")), "process " + pid("quiet") + ", listed " + await listed(/Quiet one/));
+        void b;
+        // Every way of leaving the shell, in a job that still runs.
+        const HAS = "command -v setsid || echo none", SESSION = "perl -e 'use POSIX; exit 0 if fork; POSIX::setsid(); exec @ARGV' ";
+        put(c.p("orphan.mjs"), "import { spawn } from 'node:child_process'; import { writeFileSync, existsSync } from 'node:fs'; if (process.argv[2]) { writeFileSync('orphan.pid', String(process.pid)); setInterval(() => {}, 1000); } else if (process.argv[3] !== undefined || process.env.MID) { spawn(process.execPath, ['orphan.mjs', 'x'], { stdio: 'ignore', detached: true }).unref(); } else { const p = spawn(process.execPath, ['orphan.mjs'], { stdio: 'ignore', env: { ...process.env, MID: '1' } }); p.on('exit', () => setInterval(() => {}, 1000)); }");
+        const ways = [["double", "( " + STAY("double.pid") + " >/dev/null 2>&1 & )"], ["session", SESSION + STAY("session.pid") + " >/dev/null 2>&1 </dev/null"], ["orphan", NODE + " orphan.mjs >/dev/null 2>&1 &"], ["nohup2", "( nohup " + STAY("nohup2.pid") + " >/dev/null 2>&1 & )"]];
+        const w = await t.turn([st("bash", { command: HAS }, "", null), st("bash", { command: "command -v setsid >/dev/null && setsid " + STAY("setsid2.pid") + " >/dev/null 2>&1 & " + ways.map((x) => x[1]).join("\n") + "\nsleep 100", run_in_background: true, description: "Ways" }, "", null), nap, nap]);
+        const setsid = !/none/.test(outOf(w.calls[0]));
+        t.check("recorded: this machine's setsid", true, outOf(w.calls[0]).trim());
+        const all = [...ways.map((x) => x[0]), ...(setsid ? ["setsid2"] : [])];
+        t.check("each of them started", all.every((n) => alive(pid(n))), all.map((n) => n + " " + pid(n)).join(", "));
+        await t.turn([st("stop_job", { task_id: idIn(w.calls[1]) }, "a job whose programs left the shell in every way", has(/Successfully stopped/))]);
+        for (const n of all) t.check((WIN && n === "orphan" ? "FC32 " : "") + "stop_job ends \"" + n + "\"", pid(n) > 0 && await gone(pid(n)), "process " + pid(n));
+        t.check("a program outside still runs", alive(other.pid), "process " + other.pid);
+        // THE APP ENDS THE RUNNER, as Stop, Quit and a restart do (desktop/local.js killTree), with a real runner in a process of its own.
+        const child = fork(fileURLToPath(new URL("../bash-local-runner.mjs", import.meta.url)), [], { cwd: c.proj, detached: !WIN, stdio: ["ignore", "pipe", "pipe", "ipc"], env: { ...process.env, CODER_LOCAL_RUNNER: "" } });
+        let said = ""; child.stdout.on("data", (d) => { said += d; }); child.stderr.on("data", (d) => { said += d; });
+        const next = (type) => new Promise((ok) => { const on = (m) => { if (m && m.type === type) { child.off("message", on); ok(m); } }; child.on("message", on); child.once("exit", () => ok(null)); });
+        const call = (args) => ({ message: { role: "assistant", content: "", tool_calls: [{ id: "r" + Math.random().toString(36).slice(2), type: "function", function: { name: "bash", arguments: JSON.stringify(args) } }] }, usage: { in: 1, out: 1 } });
+        const ready = next("ready");
+        child.send({ type: "init", folder: c.proj, home: c.home, steps: [call({ command: "( nohup " + STAY("q1.pid") + " >/dev/null 2>&1 & )\n" + SESSION + STAY("q2.pid") + " >/dev/null 2>&1 </dev/null\n" + STAY("q3.pid") + " & sleep 100", run_in_background: true }), call({ command: STAY("q4.pid") + " >/dev/null 2>&1 & echo ok" }), call({ command: "sleep 3" }), { message: { role: "assistant", content: "ok" }, usage: { in: 1, out: 1 } }] });
+        await ready;
+        const done = next("done"); child.send({ type: "turn", body: { project: "local-quit", text: "go" } }); await done;
+        const kinds = { q1: "a doubled nohup", q2: "a session of its own", q3: "one left with &", q4: "one a finished command left with &" };
+        t.check("before the app ends the runner, all of them run", Object.keys(kinds).every((n) => alive(pid(n))), Object.keys(kinds).map((n) => n + " " + pid(n)).join(", ") + " " + said.slice(-300));
+        const t0 = Date.now(); killTree(child);
+        t.check("the runner has ended", await gone(child.pid, 6000), (Date.now() - t0) + " ms");
+        for (const [n, what] of Object.entries(kinds)) t.check("the app ending its runner ends " + what, pid(n) > 0 && await gone(pid(n), 6000), "process " + pid(n));
+        t.check("and a program outside still runs then", alive(other.pid), "process " + other.pid);
+        await t.end();
+        t.check("closing the chat ends what a finished job left with &", pid("quiet") > 0 && await gone(pid("quiet"), 6000), "process " + pid("quiet"));
+        t.check("and the program outside runs on after everything", alive(other.pid), "process " + other.pid);
+        try { other.kill("SIGKILL"); } catch { /* gone */ }
+      },
+    },
+    {
+      id: "stop-reused", what: "Windows gives a process's number to a new one soon after it ended: a stop never ends the program that has the number now, nor what that one started",
+      skip: () => (WIN ? "" : "Windows only: elsewhere a group's number stays taken while anything in it runs"),
+      run: async (t, c) => {
+        const up = (code = "setInterval(() => {}, 1000)") => spawn(process.execPath, ["-e", code], { stdio: ["ignore", "pipe", "ignore"] });
+        const first = (p) => new Promise((ok) => p.stdout.once("data", (d) => ok(Number(String(d).trim()))));
+        const parent = "const p = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true }); p.unref(); console.log(p.pid);";
+        // The number belongs to a program that started long after the job's shell did, as when it was given on.
+        const now = up(parent + " setInterval(() => {}, 1000)"), kid = await first(now), t0 = Date.now();
+        t.check("the job's number is another program's now: nothing of the job is left", await winStop({ pid: now.pid, since: t0 - 120_000, by: t0 - 119_000, until: t0 - 60_000 }), "");
+        t.check("that program runs on", alive(now.pid), "process " + now.pid);
+        t.check("and so does what it started", alive(kid), "process " + kid);
+        t.check("the same when nobody saw the shell end", await winStop({ pid: now.pid, since: t0 - 120_000, by: t0 - 119_000 }) && alive(now.pid) && alive(kid), "processes " + now.pid + ", " + kid);
+        // Its owner has ended too: what it started has the number as its parent's.
+        const from = Date.now(), gone1 = up(parent), by = Date.now(), left = await first(gone1);
+        await gone(gone1.pid); await sleep(300);
+        t.check("a program started by the number's later owner runs on", await winStop({ pid: gone1.pid, since: from - 120_000, by: from - 119_000, until: from - 60_000 }) && alive(left), "process " + left);
+        t.check("for comparison: with the job's real times the same program is the job's, and ends", await winStop({ pid: gone1.pid, since: from, by, until: Date.now() }) && await gone(left), "process " + left);
+        t.check("and the right number and time end a running one with what it started", await winStop({ pid: now.pid, since: t0 - 5000, by: t0 }) && await gone(now.pid) && await gone(kid), "processes " + now.pid + ", " + kid);
+        // (Not tried: a number really given on. On a real machine 5,560 programs started in 30 seconds were never given the wanted one, so
+        // it can't be made to happen on demand; the times above say to the stop exactly what it would see then.)
       },
     },
     {

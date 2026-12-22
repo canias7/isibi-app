@@ -19,6 +19,37 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Also:** on Windows, Coder's file tools now open paths written the Git Bash way (`/d/project/file`).
 - Free scripted tests only; not yet tried by hand in the installed app.
 
+## 2026-12-22: stopping programs on Windows, the rest of it
+
+- **A server a command leaves running** (started with `&`) now stays in the Background list on Windows until it ends, and can be stopped, as
+  on a Mac. It used to be shown as finished while it still ran.
+- **Closing a chat or quitting the app on Windows** now also ends the programs that had split off from their command. This part is in
+  the app itself, so it comes with the next app update; the rest comes with the next deploy.
+- **A stop never ends another program,** also when Windows has given it the old program's number.
+- **Code lookups** leave out ignored files even when one of the results is outside the project.
+- **Still open, Windows only:** a program started by another program that has already closed can outlive a stop, although Coder says "stopped".
+  Closing this gap would need a method that antivirus programs often block.
+- **Tested** with a scripted model, free, on this machine, a real Mac and a real Windows machine. Not tried yet with real Grok or in the
+  installed app. Details: `docs/tool-by-tool.md`, section 17.
+
+## 2026-12-22: the built-in browser is safer (passwords, key files, sites you block)
+
+- **Key files stay on your computer.** On Windows, `.env` files and SSH keys could be uploaded to a page. They are refused now, however the
+  name is written, and also through a link or shortcut in the project that leads somewhere else. Files for pages Coder makes follow the
+  same rule.
+- **A site you block shows Coder nothing,** also when a link, a pop-up or another page leads there. In a page you do allow, Coder can't
+  click or type in a frame from a blocked site, and that frame is covered in its screenshots.
+- **Your rules count for every step.** Several browser steps sent at once used to skip your Never, deny and ask settings and your hooks.
+- **Passwords:** Coder never types in a password box and can't read one with a script. What is in it is taken out of all it reads, and
+  password and card fields are covered in pictures wherever they are on the page.
+- **Uploads ask first** in Manual: the card names the files and the site. In Plan mode nothing is uploaded. Pages on your own computer
+  don't ask, and Auto doesn't either.
+- **Banks and other money sites** always ask, also when Coder puts them in a plan in Auto.
+- **Fewer cards for a recording:** one, not three. Wrong inputs are refused in words. Sign-in codes in web addresses are hidden from Coder.
+- Checked with a free scripted test on a real Mac and a real Windows machine; not tried yet with real Grok or in the installed app. Part
+  is in the app itself, so all of it reaches you with the next app update. Picture: `docs/screens/browser-1222-upload-card.png`.
+  Details: `docs/tool-by-tool.md`, section 20.
+
 ## 2026-12-22: all the tool fixes checked together before a release
 
 - **Why:** nine groups of tools (files, web, questions, plans, scheduling, tasks, other chats, pages, helpers) were tested and fixed
