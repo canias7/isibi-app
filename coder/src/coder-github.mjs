@@ -322,10 +322,11 @@ export async function repoAccess(token, repo, { fetchFn = fetch, say = false } =
   return { ok: true, data: r.data, readOnly: !(r.data.permissions && r.data.permissions.push === true) };
 }
 
-/** A branch name GitHub would take ("main", "feature/x"), or "" (2026-11-25: pull_request's base and branch inputs). */
+/** A branch name GitHub would take ("main", "feature/x"), or "" (2026-11-25: pull_request's base and branch inputs). Git's own rules
+ * since 2026-12-22 (the same as desktop/folders.js branchName): one with #, @, + or an accent was "not a branch name". */
 export function branchNameOk(name) {
   const b = typeof name === "string" ? name.trim() : "";
-  return b && b.length <= 200 && /^[A-Za-z0-9._\/-]+$/.test(b) && !/(^[-/.])|(\.\.)|(\/\/)|([/.]$)|(\.lock$)|@\{/.test(b) ? b : "";
+  return b && b !== "@" && b.length <= 244 && !/[\u0000-\u0020\u007f~^:?*[\\]|\.\.|@\{|\/\/|^[-/]|[./]$/.test(b) && !b.split("/").some((x) => x.startsWith(".") || x.endsWith(".lock")) ? b : "";
 }
 /**
  * THE REPOSITORY'S DEFAULT BRANCH (live, 2026-11-25: a pull request "into main" was opened into another coder/* branch, the
@@ -336,18 +337,20 @@ export async function defaultBranchOf(token, repo, fallback = "", fetchFn = fetc
   const b = r && r.ok && r.data && typeof r.data.default_branch === "string" ? r.data.default_branch : "";
   return b || fallback;
 }
+/** A branch name in a GitHub address: its "/" kept, the rest escaped ("fix#12" ended the address at the #). */
+const refPath = (b) => String(b).split("/").map(encodeURIComponent).join("/");
 /**
  * A NAMED BRANCH ON GITHUB AT THE CHAT BRANCH'S COMMIT (2026-11-25: "a new branch and a pull request into main"): made when it
  * is missing, moved forward when it exists (never forced). → { ok: true } or { ok: false, why }.
  */
 export async function branchAt(token, repo, from, to, fetchFn = fetch) {
   if (from === to) return { ok: true };
-  const src = await gh(token, "/repos/" + repo + "/git/ref/heads/" + from, { fetchFn }).catch(() => null);
+  const src = await gh(token, "/repos/" + repo + "/git/ref/heads/" + refPath(from), { fetchFn }).catch(() => null);
   const sha = src && src.ok && src.data && src.data.object ? src.data.object.sha : "";
   if (!sha) return { ok: false, why: "the chat's branch " + from + " is not on GitHub" };
   const made = await gh(token, "/repos/" + repo + "/git/refs", { method: "POST", body: { ref: "refs/heads/" + to, sha }, fetchFn }).catch(() => null);
   if (made && made.ok) return { ok: true };
-  const moved = await gh(token, "/repos/" + repo + "/git/refs/heads/" + to, { method: "PATCH", body: { sha, force: false }, fetchFn }).catch(() => null);
+  const moved = await gh(token, "/repos/" + repo + "/git/refs/heads/" + refPath(to), { method: "PATCH", body: { sha, force: false }, fetchFn }).catch(() => null);
   if (moved && moved.ok) return { ok: true };
   return { ok: false, why: "GitHub would not put " + to + " at the chat's commit: " + (prRefusal((moved && moved.data) || (made && made.data)) || "no answer") };
 }

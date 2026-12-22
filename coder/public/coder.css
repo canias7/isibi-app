@@ -3155,7 +3155,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .gf-nav.is-off, .gf-nav.is-off, #gfApp .cd-nl-item.is-off { opacity: .5; }
 #gfApp .cd-set-rvcols { display: flex; gap: 8px; align-items: center; }
 #gfApp .cd-set-rvcols > span { width: 84px; font-size: 12px; color: #6b7280; }
-#gfApp .cd-set-rvcols select { width: 84px; }
+#gfApp .cd-set-rvcols > input.cd-switch { margin: 6px 48px 6px 0; }
 /* MESSAGES FROM THE OWNER'S OTHER CHATS (2026-12-11; the owner-approved look of 2026-12-14, coder.js chatMsgHTML): on the
    right like your own message, a light purple bubble, the sending chat's name above it in grey, the time under it, and Coder's
    own round </_ logo (30px, 24px on a phone) where your picture sits, level with the bubble's top. */

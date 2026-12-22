@@ -882,7 +882,7 @@ function pageReady() { return !!win && !win.isDestroyed() && isAppRoute(win.webC
 // (CODER'S WINDOW FOLLOWS THE VOICE'S CHAT, owner-approved 2026-12-20; coder-window.js makeChatFollow: the page goes to the chat
 //  the voice starts or talks in; a minimized Coder stays minimized; while Coder is off, it opens on that chat next time.)
 const voiceFollow = CW.makeChatFollow({ live: pageReady, show: (chat) => voicePage.ask("show", { chat }) });
-const trustedFolders = () => { try { return fold().recent().filter((x) => x.trusted).map((x) => x.path); } catch { return []; } };
+const trustedFolders = () => { try { return fold().trusted(); } catch { return []; } };
 const lastFolder = () => trustedFolders()[0] || "";
 /** The person's chats, newest first, as the page lists them (the picker's Recent, the keyterms, the alert's ⌘ number). */
 async function voiceRecent() {

@@ -101,10 +101,12 @@ const bridge = (c) => `(() => {
 })();`;
 
 /** Coder's server as the page sees it, and the page. `state.fail(method, path)` -> a status to answer instead (or 0 for no network). */
-export async function site(browser, c, D, { W = 1280, H = 820, dark = false, chats: more = [], mode = "auto", hash = "/", SHOP = "local-shop1", BLOG = "local-blog1" } = {}) {
+export async function site(browser, c, D, { W = 1280, H = 820, dark = false, chats: more = [], mode = "auto", hash = "/", SHOP = "local-shop1", BLOG = "local-blog1", onCtx = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, colorScheme: dark ? "dark" : "light", serviceWorkers: "block", acceptDownloads: true, userAgent: "Mozilla/5.0 GoFartherDesktop/1.0 Chrome" });
   if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch { /* none */ } });
   await ctx.addInitScript(bridge(c));
+  // (`onCtx`: a test's own additions to the stand-in for the desktop app, before the page opens.)
+  if (onCtx) await onCtx(ctx, c, D);
   const errors = [], asked = [], saved = [], consoleErrors = [];
   const chatOf = (id, m = {}) => ({ id, name: "shop", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: c.proj, mode, localModeSet: true, turn: 1, at: Date.now(), status: "idle", ...m });
   const chats = new Map([
@@ -162,7 +164,7 @@ export async function site(browser, c, D, { W = 1280, H = 820, dark = false, cha
       };
       return j(API[m + " " + u.pathname] || {});
     }
-    const file = path.join(PUB, u.pathname === "/" || isAppPath(u.pathname) ? "index.html" : u.pathname);
+    const file = path.join(PUB, u.pathname === "/" || u.pathname === "/pane" || isAppPath(u.pathname) ? "index.html" : u.pathname);
     if (!file.startsWith(PUB) || !existsSync(file) || statSync(file).isDirectory()) return route.fulfill({ status: 404, body: "" });
     return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
