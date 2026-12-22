@@ -37,3 +37,5 @@ export function paidStop({ max, only = [], note = () => {} } = {}) {
 }
 /** The scenarios asked for, without "all" and "usd=…". */
 export const scenariosOf = (only) => only.filter((x) => !/^usd=/.test(x));
+/** The scenarios in the order they were asked for (the riskiest first), so what the stop cuts is what was named last. */
+export const asAsked = (list, only) => (only.length ? [...list].sort((a, b) => only.indexOf(a.id) - only.indexOf(b.id)) : list);

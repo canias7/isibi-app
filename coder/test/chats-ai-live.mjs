@@ -27,7 +27,7 @@ import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { chatRef } from "../container/coder-chatmsg.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
 import { passOn } from "./live-answer.mjs";
-import { paidStop, scenariosOf } from "./paid-stop.mjs";
+import { paidStop, scenariosOf, asAsked } from "./paid-stop.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -546,7 +546,7 @@ function transcript(chat) {
   }
   return lines.join("\n");
 }
-const LIST = SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id));
+const LIST = asAsked(SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id)), ONLY);
 log("chats-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + CODER_DEFAULT_MODEL + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {
