@@ -37,7 +37,7 @@ test("VF1-1 Coder's window: small at the bottom right by default; a saved place 
   const two = [SCREEN[0], { x: 1280, y: 0, width: 1920, height: 1080 }];
   assert.deepEqual(CW.coderBounds({ x: 1400, y: 100, width: 600, height: 400 }, two), { x: 1400, y: 100, width: 600, height: 400 });
   const main = read("main.js");
-  assert.match(main, /const stateFile = \(\) => path\.join\(app\.getPath\("userData"\), "coder-window\.json"\);/, "its place and size are kept");
+  assert.match(main, /const stateFile = \(\) => path\.join\(app\.getPath\("userData"\), ONE \? "window\.json" : "coder-window\.json"\);/, "its place and size are kept");
   assert.match(main, /new BaseWindow\(\{ \.\.\.b, minWidth: CW\.MIN_W, minHeight: CW\.MIN_H, title: "Coder", backgroundColor: "#faf9f7", show: false, frame: false/);
   assert.match(main, /setWindowButtonVisibility\(false\)/, "no traffic lights on a Mac");
 });
@@ -92,20 +92,21 @@ test("VF1-4 the voice view's ✕ quits at once; nothing hides itself instead; Co
   assert.match(html, /<button type="button" class="pill icon quit" id="quit" data-hit data-quit aria-label="Quit Go Farther">/);
   assert.match(ov, /if \(el\.closest\("\[data-quit\]"\)\) \{ if \(app && app\.quit\) app\.quit\(\); return; \}/, "no question");
   assert.match(pre, /quit: \(\) => ipcRenderer\.send\("voice:quit"\)/);
-  assert.match(main, /ipcMain\.on\("voice:quit", \(e\) => \{ if \(fromVoice\(e\)\) \{ quitting = true; app\.quit\(\); \} \}\);/);
+  assert.match(main, /ipcMain\.on\("voice:quit", \(e\) => \{ if \(fromVoice\(e\) && ONE && account\(\)\.signedIn\(\)\) \{ oneGo\("coder"\); return; \} if \(fromVoice\(e\)\) \{ quitting = true; app\.quit\(\); \} \}\);/);
   // Coder's window, closing while quitting: it just closes. Otherwise ✕ is coderClose.
-  assert.match(main, /w\.on\("close", \(e\) => \{\n    coderSave\(\);\n    if \(quitting\) return;\n    e\.preventDefault\(\);\n    coderClose\(\);/);
+  assert.match(main, /w\.on\("close", \(e\) => \{\n    coderSave\(\);\n    if \(quitting\) return;\n    e\.preventDefault\(\);\n    if \(ONE\) \{ oneClosed\(\); return; \}\n    coderClose\(\);/);
   // The voice view can't be closed but by quitting.
   assert.match(main, /voiceWin\.on\("close", \(e\) => \{ if \(!quitting\) e\.preventDefault\(\); \}\);/);
-  assert.doesNotMatch(main, /hideOnClose\(|voiceKeeps/, "keep-running rules no longer hide a window instead of quitting");
+  const one = main.slice(main.indexOf("function oneClosed("), main.indexOf("\n}\n", main.indexOf("function oneClosed("))); // (the new layout's own, off here)
+  assert.doesNotMatch(main.replace(one, ""), /hideOnClose\(|voiceKeeps/, "keep-running rules no longer hide a window instead of quitting");
   assert.match(main, /app\.on\("before-quit", \(e\) => \{\n  quitting = true;/, "the existing clean-up still runs");
   const close = main.slice(main.indexOf("function coderClose() {"), main.indexOf("function coderOpen("));
   for (const s of ["localRun.stopAll()", "deskTools.stopAll()", "paneTools.closeAll()", "w.destroy()"]) assert.ok(close.includes(s), s);
   assert.match(main, /for \(const v of \[page, bar\]\) \{ try \{ if \(!v\.webContents\.isDestroyed\(\)\) v\.webContents\.close\(\); \}/, "the page is really gone");
   // The voice view at start and on activation; the tray.
-  assert.match(main, /createWindow\(\);\n  voiceShow\(\);\n  trayUpdate\(\);/);
+  assert.match(main, /createWindow\(\);\n[^\n]*\n  if \(!ONE \|\| !account\(\)\.signedIn\(\)\) voiceShow\(\);\n  trayUpdate\(\);/);
   // (2026-12-21: the Dock icon kept first, float.js keepDock.)
-  assert.match(main, /app\.on\("activate", \(\) => \{ keepDock\(app\); voiceShow\(\);/);
+  assert.match(main, /app\.on\("activate", \(\) => \{ keepDock\(app\); if \(ONE\) \{ oneFront\(\); return; \} voiceShow\(\);/);
   assert.match(main, /\{ label: "Open Go Farther", click: \(\) => voiceShow\(\) \}, \{ label: "Open Coder", click: \(\) => showWin\(\) \}, \{ type: "separator" \}, \.\.\.quitItems\("Quit Go Farther"\)/);
   // The updater's restart still marks quitting first (0.1.76).
   assert.match(main, /onQuit: \(\) => \{ quitting = true; \}/);
@@ -162,7 +163,7 @@ test("VF1-6 the voice while Coder is off: what needs Coder says so; open_coder o
 
 test("VF1-7 updates are Go Farther's: the page gets no update bridge (its item stays hidden); the voice view gets the status", () => {
   const pre = read("preload.js"), vpre = read("voice-preload.js"), main = read("main.js");
-  assert.doesNotMatch(pre, /update: \{/);
+  assert.equal(pre.split("update: {").length, 2); assert.match(pre, /includes\("--gf-one-view"\)[^]*?update: \{/, "only in the new layout");
   assert.match(vpre, /updateInstall: \(\) => ipcRenderer\.invoke\("voice:updateInstall"\)/);
   assert.match(vpre, /onUpdate: on\("voice:update"\)/);
   assert.match(main, /coder: coderView\(\), update: updateStatus\(\), news: whatsNew\(\)\.pending\(\), account: account\(\)\.view\(\) \};/);

@@ -24,7 +24,8 @@ test("SC2 the overlay: every instructions it sends carries the line while on; a 
   const o = src("voice-overlay.js");
   assert.match(o, /W\.send\(withScreen\(L\.sessionUpdate\(/, "the connection's first instructions");
   assert.match(o, /W\.send\(withScreen\(p\.update\)\)/, "a switch to another chat keeps it");
-  assert.match(o, /el\.closest\("\[data-screen\]"\)\) \{\n\s+S\.screen = !S\.screen;[^\n]*\n\s+if \(W\.ready && S\.instr\) W\.send\(\{ type: "session\.update", session: \{ instructions: L\.screenInstructions\(S\.instr, S\.screen\) \} \}\);/);
+  assert.match(o, /el\.closest\("\[data-screen\]"\)\) \{\n\s+S\.screen = !S\.screen;[^\n]*\n\s+if \(W\.ready && S\.instr\) W\.send\(\{ type: "session\.update", session: \{ instructions: withLine\(S\.instr\) \} \}\);/);
+  assert.match(o, /const withLine = \(t\) => \(S\.place \? String\(t \|\| ""\) : L\.screenInstructions\(t, S\.screen\)\);/, "with the new layout off (no place), the line as before");
   assert.match(o, /S\.transcript = false; S\.screen = false;/, "off each time the bubble opens");
 });
 

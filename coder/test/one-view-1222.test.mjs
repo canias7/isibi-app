@@ -140,7 +140,7 @@ test("O9 Coder's voice in the message box: +, wave, word, options, mute, ✕; th
     const { p, ctx, errors } = await site({ width, height: 800, open }), tag = width + " " + open, form = open === "new" ? "#cdNlForm" : "#cdForm", input = open === "new" ? "#cdNlIn" : "#cdIn";
     const before = await box(p, form);
     await p.click("#cdVoiceMode"); await p.waitForSelector(".is-cvoice");
-    assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] === "voice"), [["voice", "start", null]], tag);
+    assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] === "voice"), [["voice", "start", undefined]], tag);
     const stop = open === "c1" ? ["Stop"] : [];
     assert.deepEqual(await row(p), ["Attach files", "Voice options", "Mute", ...stop, "End voice mode"], tag);
     assert.equal(await p.$("#cdMic"), null, tag + ": no dictation while it is on");
@@ -156,7 +156,7 @@ test("O9 Coder's voice in the message box: +, wave, word, options, mute, ✕; th
     assert.deepEqual(await covered(p, form), [], tag);
     await p.click("#gfCvMute"); assert.equal(await p.getAttribute("#gfCvMute", "aria-label"), "Unmute");
     await p.click("#gfCvEnd"); await p.waitForSelector("#cdVoiceMode"); assert.equal(await p.inputValue(input), "typed too");
-    assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] === "voice").slice(1), [["voice", "mute", true], ["voice", "stop", null]], tag);
+    assert.deepEqual((await p.evaluate(() => window.__one.calls)).filter((c) => c[0] === "voice").slice(1), [["voice", "mute", true], ["voice", "stop", undefined]], tag);
     assert.deepEqual(errors, [], tag);
     await ctx.close();
   }

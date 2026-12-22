@@ -60,22 +60,23 @@ const rect = (wc, s) => js(wc, "(() => { const b = document.querySelector(" + JS
 const FAKE_LINE = `(() => {
   if (window.__lines) return; const G = window.__lines = { all: [], mics: 0 };
   window.WebSocket = class { constructor(url) { this.url = url; this.sent = []; this.readyState = 0; G.all.push(this); setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 10); } send(s) { const m = JSON.parse(s); if (m.type !== "input_audio_buffer.append") this.sent.push(m); } close() { this.readyState = 3; } };
-  const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-  navigator.mediaDevices.getUserMedia = async (o) => { const s = await real(o); G.mics++; s.getTracks().forEach((t) => { const stop = t.stop.bind(t); t.stop = () => { G.mics--; stop(); }; }); return s; };
+  // (The microphone: a tone the test turns on and off.)
+  navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), d = c.createMediaStreamDestination(); G.tone = c.createGain(); G.tone.gain.value = 0; o.connect(G.tone); G.tone.connect(d); o.start(); G.mics++; d.stream.getTracks().forEach((t) => { const stop = t.stop.bind(t); t.stop = () => { G.mics--; stop(); }; }); return d.stream; };
   G.say = (m) => { const w = G.all[G.all.length - 1]; w.onmessage && w.onmessage({ data: JSON.stringify(m) }); };
-  G.talk = () => { let n = 0; const t = setInterval(() => { window.VoiceOverlay.hear(new Float32Array(2400).map((_, i) => Math.sin(i / 8) * 0.4)); if (++n > 12) clearInterval(t); }, 40); };
+  G.talk = () => { G.tone.gain.value = 0.5; setTimeout(() => { G.tone.gain.value = 0; }, 900); };
   G.now = () => { const w = G.all[G.all.length - 1] || { sent: [], readyState: 0 }; const u = w.sent.filter((m) => m.type === "session.update" && m.session.instructions), first = u.find((m) => m.session.tools); return { lines: G.all.length, open: G.all.filter((x) => x.readyState === 1).length, mics: G.mics, tools: first ? first.session.tools.map((t) => t.name || t.type) : [], instructions: u.length ? u[u.length - 1].session.instructions : "", asked: w.sent.filter((m) => m.type === "response.create" || m.type === "force_message").length, out: w.sent.filter((m) => m.type === "conversation.item.create" && m.item && m.item.type === "function_call_output").map((m) => m.item.output) }; };
 })()`;
 if (process.env.ONE_VIEW_VOICE) app.on("browser-window-created", (_e, w) => w.webContents.on("dom-ready", () => { if (w.webContents.getURL().endsWith("voice.html")) js(w.webContents, FAKE_LINE).catch(() => {}); }));
 /** Coder's voice and Screen control's, one after the other, with the stand-in line. */
 async function voices(o) {
-  const p = await until(page, "the page"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=local-a]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
+  const p = await until(page, "the page"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
   const now = () => js(over().webContents, "window.__lines.now()"), text = (s) => js(p, "(document.querySelector(" + JSON.stringify(s) + ") || {}).innerText || ''");
+  { const i = await js(p, "window.gofartherDesktop.local.info()"); LOCAL.forEach((c) => { c.computerId = i.computerId; }); p.reload(); await wait(1500); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=local-a]')"), "this computer's chats"); await wait(500); }
   await click(p, ".gf-item[data-chat=local-a]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the voice button"); await wait(2500);
   await click(p, "#cdVoiceMode"); await until(() => js(p, "!!document.querySelector('.is-cvoice')"), "the voice in the box");
   const v = await until(over, "the engine"); await until(async () => (await now()).mics === 1, "the microphone"); await wait(700);
   o.quiet = { ...(await now()), shown: v.isVisible(), window: win().isVisible() };
-  await js(v.webContents, "window.__lines.talk()"); await until(async () => (await now()).tools.length > 0, "Coder's line");
+  await js(v.webContents, "window.__lines.talk()"); await until(async () => (await now()).tools.length > 0, "Coder's line", 6000).catch(async (e) => { throw new Error(e.message + " " + JSON.stringify(await js(v.webContents, "({ open: window.VoiceOverlay.S.open, muted: window.VoiceOverlay.S.muted, note: window.VoiceOverlay.S.note, level: window.VoiceOverlay.S.level, online: navigator.onLine, lines: window.__lines.all.map((x) => [x.url, x.readyState, x.sent.map((m) => m.type)]) })"))); });
   o.coder = await now();
   await js(v.webContents, "window.__lines.say({ type: 'conversation.item.input_audio_transcription.completed', transcript: 'What is it doing?' })"); await until(async () => /What is it doing/.test(await text("#gfCvLine")), "the words"); o.words = await text("#gfCvLine");
   await shot("voice-on", p);
@@ -91,7 +92,7 @@ async function voices(o) {
   // Screen control: Coder's voice ends, its own starts.
   await click(p, "#gfPlaces [data-place=screen]"); await until(async () => v.isVisible() && (await now()).mics === 1, "Screen control's voice"); await wait(500);
   o.between = await now(); o.pageOff = await js(p, "!document.querySelector('.is-cvoice')");
-  await js(v.webContents, "window.__lines.talk()"); await until(async () => (await now()).lines > o.between.lines && (await now()).tools.length > 0, "Screen control's line");
+  await js(v.webContents, "window.__lines.talk()"); await until(async () => (await now()).lines > o.between.lines && (await now()).tools.length > 0, "Screen control's line", 6000).catch(async (e) => { throw new Error(e.message + " " + JSON.stringify(o.between) + JSON.stringify(await js(v.webContents, "({ open: window.VoiceOverlay.S.open, place: window.VoiceOverlay.S.place, muted: window.VoiceOverlay.S.muted, tools: window.VoiceOverlay.S.tools.length, note: window.VoiceOverlay.S.note, lines: window.__lines.all.map((x) => [x.url, x.readyState, x.sent.map((m) => m.type)]) })"))); });
   o.screen = await now(); o.screenVoice = await js(v.webContents, "window.VoiceOverlay.S.settings.voice"); o.screenHistory = await js(v.webContents, "window.VoiceOverlay.S.history.length");
   await click(v.webContents, "[data-quit]"); await until(() => win().isVisible() && !v.isVisible(), "Coder again"); await until(async () => (await now()).mics === 0, "the microphone off"); o.after = await now();
   // Closing the page's voice with its own button.
@@ -107,7 +108,7 @@ async function voices(o) {
       const v = await until(over, "the voice view"); await until(() => js(v.webContents, "!!window.VoiceOverlay"), "its page"); await wait(1500);
       const c = BaseWindow.getAllWindows().find((x) => x.getTitle() === "Coder");
       o.width = c && c.getBounds().width; o.area = screen.getPrimaryDisplay().workArea.width; o.voice = v.isVisible();
-      o.places = await js(v.webContents, "document.getElementById('places').hidden"); o.rail = await js(v.webContents, "[...document.querySelectorAll('#left [data-menu], #right [data-menu]')].map((b) => b.dataset.menu)");
+      o.places = await js(v.webContents, "document.getElementById('places').hidden"); o.rail = await js(v.webContents, "[...document.querySelectorAll('#left [data-pill], #right [data-pill]')].map((b) => b.dataset.pill)");
       o.pageOne = await js(await until(page, "Coder's page"), "!!(window.gofartherDesktop && window.gofartherDesktop.one)");
       return done(o);
     }
@@ -131,7 +132,7 @@ async function voices(o) {
     await until(() => of().voice && !of().window, "the places changing"); await wait(800);
     o.screen = of();
     o.at.voice = await at(v.webContents, "#places [data-place=screen]", v.getBounds(), 1);
-    o.pills = await js(v.webContents, "[...document.querySelectorAll('#left [data-menu], #right [data-menu]')].map((b) => b.dataset.menu + ': ' + b.textContent.trim())");
+    o.pills = await js(v.webContents, "[...document.querySelectorAll('#left [data-pill], #right [data-pill]')].map((b) => b.dataset.pill + ': ' + b.textContent.trim())");
     o.logo = await js(v.webContents, "[...document.querySelectorAll('#coder, [data-coder]')].filter((e) => e.getClientRects().length).length");
     o.tools = await js(v.webContents, "window.voiceApp.state().then((s) => [s.place, s.tools.map((t) => t.name || t.type)])");
     await shot("screen", v.webContents);
@@ -148,9 +149,8 @@ async function voices(o) {
     o.coder = { ...of(), shown: await js(p, "document.documentElement.dataset.place") };
     // A window moved and sized is remembered; the close button quits as a normal window does (here as on Windows).
     w.setBounds({ x: 60, y: 40, width: 1100, height: 700 }); await wait(700);
-    let quit = false; app.once("before-quit", (e) => { quit = true; });
-    w.close(); await wait(100); o.closed = quit; process.exitCode = 0;
-    done(o);
+    app.once("before-quit", () => { o.closed = true; done(o); });
+    o.closed = false; w.close(); await wait(3000); done(o);
   } catch (e) { let at = ""; try { at = await js(page(), "document.documentElement.className + ' ' + document.body.innerText.slice(0, 300)"); } catch { /* none */ } done({ error: String(e && e.stack || e), at }); }
 })();
 setTimeout(() => done({ error: "too long" }), 80000);

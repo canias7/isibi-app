@@ -261,6 +261,7 @@ function coderMinimize() {
 /** The voice view's eye: hidden, Coder's window hides too (as –); shown, it opens again only if the eye hid it. */
 let coderByEye = false;
 function coderEye(hide) {
+  if (ONE) return; // (no Coder window over the voice view in the new layout)
   const d = CW.eyeToggle(hide, coderState, coderByEye);
   if (d.action === "minimize") coderMinimize();
   else if (d.action === "open") coderOpen();
@@ -291,7 +292,7 @@ function coderSignedOut() {
   if (win && !win.isDestroyed()) coderSave();
   coderStop();
   coderLogo = null; coderState = "open";
-  if (ONE) { place = OV.FIRST; voiceClose(); voiceShow(); } // (the sign-in card is the voice view's)
+  if (ONE) { place = OV.FIRST; voiceEnd(); voiceShow(); } // (the sign-in card is the voice view's)
   toVoice("voice:coder", coderView()); trayUpdate();
 }
 /** Coder's window again: where the logo is (`at`, screen points) or where it was; made again when Coder was off. */
@@ -340,7 +341,7 @@ function oneGo(to) {
   const was = place;
   place = to;
   if (to === "screen") {
-    if (was !== "screen") voiceClose();
+    if (was !== "screen") voiceEnd();
     voiceShow();
     if (win && !win.isDestroyed()) {
       // (A window filling a Mac's whole screen leaves that first; hidden in it, an empty black screen would stay.)
@@ -348,7 +349,7 @@ function oneGo(to) {
     }
   } else {
     oneWindow();
-    if (to !== "coder" || voicePlace() !== "coder") voiceClose(); // (Screen control's, or the sign-in card)
+    if (to !== "coder" || voicePlace() !== "coder") voiceEnd(); // (Screen control's, or the sign-in card)
   }
   oneTell(); trayUpdate();
 }
@@ -1018,7 +1019,7 @@ function voiceWindow() {
 }
 function voiceShow() {
   const w = voiceWindow();
-  if (ONE && voiceFor !== "screen") { voiceClose(); voiceFor = "screen"; } // (Coder's voice ends)
+  if (ONE && voiceFor !== "screen") { voiceEnd(); voiceFor = "screen"; } // (Coder's voice ends)
   if (voiceOpen) { if (!w.isVisible()) w.showInactive(); if (ONE) w.focus(); return; }
   voiceOpen = true; voiceOpenedAt = Date.now();
   // (WHICH CHAT: the one open in the window, or New chat. Ready before the overlay asks for its state.)
@@ -1030,10 +1031,10 @@ function voiceShow() {
 }
 /** THE VOICE CLOSES (the new layout, leaving Screen control): it hangs up and stops the microphone, its screen task stops, and the
  *  computer is let go, as when App access is set to None. The talk is kept as on quitting, once the voice view has saved it. */
-let voiceKeep = null;
-function voiceClose() {
+let voiceHeld = null;
+function voiceEnd() {
   if (!voiceOpen) return;
-  voiceOpen = false; voiceKeep = { since: voiceOpenedAt, place: voicePlace() };
+  voiceOpen = false; voiceHeld = { since: voiceOpenedAt, place: voicePlace() };
   if (voicePlace() === "coder") { voiceToPage({ on: false }); voicePage.ask("target", { chat: "" }).catch(() => null); }
   toVoice("voice:closing", {});
   if (screenAgentCtl) screenAgentCtl.stop();
@@ -1049,7 +1050,7 @@ function coderVoiceStart() {
   if (!account().signedIn()) return { error: VOICE_SIGNED_OUT };
   if (place !== "coder") return { error: "Open Coder first." };
   if (voiceOpen && voicePlace() === "coder") return { on: true };
-  voiceClose();
+  voiceEnd();
   voiceFor = "coder";
   const w = voiceWindow();
   voiceOpen = true; voiceOpenedAt = Date.now();
@@ -1060,7 +1061,7 @@ function coderVoiceStart() {
 }
 /** The chat on screen is the one it talks in; a private chat (or one it can't work in) is New chat to it. */
 async function coderVoiceTarget(o = {}) { const r = await voiceSetTarget(voiceOpenChat, { fromPage: true, ...o }); return r && r.error ? voiceSetTarget("", { fromPage: true, ...o }) : r; }
-const coderVoiceStop = () => { if (ONE && voicePlace() === "coder") voiceClose(); };
+const coderVoiceStop = () => { if (ONE && voicePlace() === "coder") voiceEnd(); };
 // (QUITTING: the talk's short summary is kept at once; there is no wait for the bubble to close.)
 app.on("before-quit", () => { if (!voiceOpen) return; voiceOpen = false; try { const since = voiceOpenedAt; voicePast().add(VB.pastSummary(voiceTx().get().filter((x) => !(x.at < since)))); } catch { /* not kept */ } });
 const fromVoice = (e) => !!voiceWin && !voiceWin.isDestroyed() && e.sender === voiceWin.webContents;
@@ -1088,7 +1089,7 @@ function accountChanged(kind) {
  *  says and shows nothing at sign-in. */
 async function accountIn() {
   await account().loadName().catch(() => "");
-  if (ONE) voiceClose(); else toVoice("voice:account", account().view()); // (the new layout: the card goes, and no voice starts)
+  if (ONE) voiceEnd(); else toVoice("voice:account", account().view()); // (the new layout: the card goes, and no voice starts)
   runHidden = false; coderState = "open";
   coderOpen();
 }
@@ -1208,7 +1209,7 @@ ipcMain.handle("voice:switch", voiceOnly((o) => voiceSetTarget(String(o.chat || 
 ipcMain.handle("voice:reports", voiceOnly(() => voiceTake()));
 ipcMain.handle("voice:history", voiceOnly(() => voiceTx().get()));
 // (`p`: whose talk it is, in the new layout; the place may have changed since.)
-ipcMain.handle("voice:saveHistory", (e, h, p) => { if (!fromVoice(e)) throw new Error("not allowed"); const at = ONE && (p === "coder" || p === "screen") ? p : voicePlace(); const r = voiceTx(at).save(h); if (voiceKeep && voiceKeep.place === at) { const { since } = voiceKeep; voiceKeep = null; try { voicePast(at).add(VB.pastSummary(voiceTx(at).get().filter((x) => !(x.at < since)))); } catch { /* not kept */ } } return r; });
+ipcMain.handle("voice:saveHistory", (e, h, p) => { if (!fromVoice(e)) throw new Error("not allowed"); const at = ONE && (p === "coder" || p === "screen") ? p : voicePlace(); const r = voiceTx(at).save(h); if (voiceHeld && voiceHeld.place === at) { const { since } = voiceHeld; voiceHeld = null; try { voicePast(at).add(VB.pastSummary(voiceTx(at).get().filter((x) => !(x.at < since)))); } catch { /* not kept */ } } return r; });
 ipcMain.on("voice:interactive", (e, yes) => { if (fromVoice(e)) voiceWin.setIgnoreMouseEvents(!yes, { forward: true }); });
 // (THE VOICE VIEW'S ✕, owner 2026-12-19: quits Go Farther at once, the voice and Coder, with no question. The usual clean-up runs
 //  in before-quit; `quitting` first, so nothing hides itself instead of closing.)
@@ -1221,7 +1222,7 @@ ipcMain.on("voice:coderOpen", (e, o) => { if (fromVoice(e)) coderOpen(voicePoint
 ipcMain.on("voice:coderLogo", (e, o) => { if (fromVoice(e)) { const p = voicePoint(o); if (p) coderLogo = p; } });
 // (THE EYE HIDES CODER TOO, owner-approved fix 2026-12-20: "Hide the controls" hides Coder's window as – does, Coder keeps
 //  working; showing them again opens it only if the eye hid it. coder-window.js eyeToggle.)
-ipcMain.on("voice:coderEye", (e, hide) => { if (fromVoice(e) && !ONE) coderEye(hide === true); });
+ipcMain.on("voice:coderEye", (e, hide) => { if (fromVoice(e)) coderEye(hide === true); });
 // (Updates in the voice view's menu: Download, Download from the website, or Restart to update; updater.js does the rest.)
 ipcMain.handle("voice:updateInstall", voiceOnly(() => (upd() ? upd().install() : updateStatus())));
 // (WHAT'S NEW IN GO FARTHER in the voice view, 2026-12-20: the box opened by itself once; Got it; See all updates turns the

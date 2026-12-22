@@ -757,10 +757,11 @@
     // (Offline: no token and no line asked for; it says so and waits for the computer to be online. 2026-12-20.)
     if (!navigator.onLine) { goDown(); return; }
     W.connecting = true;
+    const opening = S.openedAt;
     const resume = !!(S.conv && S.conv.id && Date.now() - S.conv.at < L.RESUME_MS);
     const t = app ? await app.token(S.history, resume).catch(() => null) : null;
     W.connecting = false;
-    if (!S.open) { W.line.dropped(); return; }
+    if (!S.open || S.openedAt !== opening) { W.line.dropped(); return; } // (closed, or closed and opened again, another place's voice maybe: this token's context isn't its)
     if (!t || !t.token) { W.line.lost(); say(!navigator.onLine ? L.NET_LOST : (t && t.error) || "Voice couldn't connect. Open Go Farther and sign in."); return; }
     // (RESUMPTION: within 30 minutes of the last talk, xAI's own copy of it goes on; the app's summary isn't needed.)
     // (The server's limit for one connection, maxSeconds: the line closes within it. 2026-12-18.)
@@ -1294,6 +1295,7 @@
     W.down = false; W.tries = 0; W.retryAt = 0; W.retrying = false; S.pendingTurn = null; S.lostTurn = null;
     document.body.classList.remove("on");
     hangUp(); stopAudio();
+    W.line.step({ now: 0, open: false }); // (told at once: opened again before the next tick, another place's voice, talking has to connect anew)
     if (app) app.saveHistory(S.history, S.place).catch(() => {});
   }
   // ── SIGNED IN OR OUT (stage 2, 2026-12-19; voice-card.js, account.js) ──

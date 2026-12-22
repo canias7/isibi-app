@@ -24,7 +24,7 @@ const TEXT = "This deletes Coder’s chats, undo snapshots, memory, activity, sa
 function wipeHandler(userData) {
   const m = src("main.js");
   const line = (start) => { const i = m.indexOf(start); assert.ok(i >= 0, start); return m.slice(i, m.indexOf("\n", i)); };
-  const a = m.indexOf('ipcMain.handle("voice:wipe"'), b = m.indexOf("\n}));\n", a) + 5;
+  const a = m.indexOf("const wipeAsk = "), b = m.indexOf("\n", m.indexOf('ipcMain.handle("voice:wipe"'));
   assert.ok(a > 0 && b > a);
   const code = line("const fromVoice = ") + "\n" + line("const voiceOnly = ") + "\n" + m.slice(a, b);
   const handlers = {}, did = [];

@@ -114,7 +114,7 @@ test("VM-8 sign-in: no greeting is sent, shown or spoken", () => {
   const main = read("main.js"), ov = read("voice-overlay.js"), html = read("voice.html"), pre = read("voice-preload.js");
   const SI = require("../voice-signin.js");
   assert.equal(SI.greeting, undefined);
-  assert.match(main, /async function accountIn\(\) \{\n  await account\(\)\.loadName\(\)\.catch\(\(\) => ""\);\n  toVoice\("voice:account", account\(\)\.view\(\)\);\n  runHidden = false; coderState = "open";\n  coderOpen\(\);\n\}/);
+  assert.match(main, /async function accountIn\(\) \{\n  await account\(\)\.loadName\(\)\.catch\(\(\) => ""\);\n  if \(ONE\) voiceEnd\(\); else toVoice\("voice:account", account\(\)\.view\(\)\);[^\n]*\n  runHidden = false; coderState = "open";\n  coderOpen\(\);\n\}/);
   assert.doesNotMatch(main, /greet:|SI\.greeting|"voice:tts"/);
   assert.doesNotMatch(ov, /\bgreet\(|greetHide|v\.greet|app\.tts/);
   assert.doesNotMatch(html, /id="greet"|\.greet\b/);
