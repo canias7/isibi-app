@@ -181,11 +181,7 @@ test("WT1201-10 after a move outside .coder/worktrees/, project instructions and
   const other = await repo();
   assert.equal(await configDirFor(d, other.d), d, "another repository");
   const s = await src("container/server.mjs");
-<<<<<<< HEAD
   // (repoSet: with the person's own skill settings laid over it since 2026-12-22, still read from that folder.)
   for (const re of [/const cfgDir = await configDirFor\(dir, /, /repoInstructions\(cfgDir, /, /const rsIns = repoSettings\(cfgDir, /, /const repoSet = (?:withUserSkillSettings\()?repoSettings\(cfgDir, /, /instructionWithhold\(cfgDir, /, /hooksForTurn\(cfgDir, body\.hooks/]) assert.match(s, re);
-=======
-  for (const re of [/const cfgDir = await configDirFor\(dir, /, /repoInstructions\(cfgDir, /, /const rsIns = repoSettings\(cfgDir, /, /const repoSet = withUserSkillSettings\(repoSettings\(cfgDir, /, /instructionWithhold\(cfgDir, /, /hooksForTurn\(cfgDir, body\.hooks/]) assert.match(s, re);
->>>>>>> d9e39eec22bb17b842091d8ca98a59cf619575d8
   for (const x of [d, out, other.d]) await rm(x, { recursive: true, force: true });
 });
