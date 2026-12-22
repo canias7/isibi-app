@@ -2,9 +2,10 @@
 // Claude Code's behaviour as that section records it; the whole tools at their limits run in helpers-limits-1221.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, appendFileSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, appendFileSync, rmSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { spawn } from "node:child_process";
 
 const A = await import("../container/coder-agent.mjs");
 const G = await import("../container/coder-agents.mjs");
@@ -62,6 +63,27 @@ test("HL4 resuming a workflow reuses every agent that finished, whatever order t
   assert.deepEqual(changed.pending.map((p) => p.prompt).sort(), ["A2", "B", "C"]);
   // (The run is saved as each agent finishes, one write at a time.)
   assert.match(read("container/coder-agents.mjs"), /done\.set\(p\.key, v\); saveSoon\(\);/);
+});
+
+test("HL4b a workflow's saved results are never read half written: a resume made while the run still saves finds them", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hl4b-")), file = join(dir, "it's runs", "wf_9.json"), q = "'" + file.replace(/'/g, "'\\''") + "'";
+  const text = (n) => JSON.stringify({ runId: "wf_9", script: "return 1", done: [], pad: "x".repeat(60_000), n });
+  const sh = (cmd) => new Promise((ok) => { const p = spawn("bash", ["-c", cmd], { stdio: "ignore" }); p.on("close", ok); });
+  const b64 = (t) => Buffer.from(t, "utf8").toString("base64");
+  try {
+    assert.equal(await sh(G.writeWholeShell(q, b64(text(0)), true)), 0, "the folder is made too");
+    let busy = true, reads = 0;
+    const writes = (async () => { for (let n = 1; n <= 25; n++) assert.equal(await sh(G.writeWholeShell(q, b64(text(n)), true)), 0); busy = false; })();
+    const k = { readText: async (p) => { assert.match(p, /wf_9\.json$/); return { text: readFileSync(file, "utf8") }; } };
+    while (busy) { assert.ok(await G.loadRun(k, "wf_9"), "read " + reads + " found the run"); reads++; await new Promise((ok) => setImmediate(ok)); }
+    await writes;
+    assert.ok(reads > 25, reads + " reads");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).n, 25);
+    assert.deepEqual(readdirSync(join(dir, "it's runs")), ["wf_9.json"], "nothing left beside it");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.match(read("container/coder-agent.mjs"), /shRun\(writeWholeShell\(q, b64, \/\\\.json\$\/\.test\(String\(p\)\)\), 20\)/);
+  // (And one still running from an earlier message is resumed from its live record.)
+  assert.match(read("container/coder-agents.mjs"), /k\.runs\.get\(args\.resumeFromRunId\) \|\| \(\(k\.wfLive instanceof Map && k\.wfLive\.get\(args\.resumeFromRunId\)\) \|\| \{\}\)\.record \|\| \(await loadRun/);
 });
 
 test("HL5 and HL7 a monitor's input is checked first: no description is an input error, and a deadline past the 30-minute cap the tool states is refused in its words (40 minutes is no longer cut without a word)", async () => {

@@ -16,6 +16,8 @@ skips made-up keys, and it was fooled about once in 37 by real-looking ones whos
 It also never found a Supabase secret key there. Now a word like "fake" or "test" counts only where it stands as a word of its
 own: 160,000 random keys of eight kinds were tried and at most one of a kind slips by. Made-up keys still don't ask.
 
+**Also:** continuing a workflow that was still running could say there was no such run, on a slow computer. It finds it now.
+
 ## 2026-12-22: pages, schedules and plans, a second look
 
 What the first round had left untested, tried in the real desktop app on Linux, Mac and Windows and with real Grok.

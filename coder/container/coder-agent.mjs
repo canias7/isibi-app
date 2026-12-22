@@ -111,7 +111,7 @@ import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
 import { peerNote, VOICE_NAME } from "./coder-chatmsg.mjs";
-import { helperCheckin, checkinMsOf, duplicateAgentNames, duplicateAgentWords, midRunNote } from "./coder-agents.mjs";
+import { writeWholeShell, helperCheckin, checkinMsOf, duplicateAgentNames, duplicateAgentWords, midRunNote } from "./coder-agents.mjs";
 import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf, coderDocsFor, agentDescWarning } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
 export const ownDirsOf = (deps) => [...new Set([...(Array.isArray(deps && deps.ownDirs) ? deps.ownDirs : []), AGENT_OUTPUT_DIR])];
@@ -6688,7 +6688,9 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         for (const r of Array.isArray(ra) ? ra : []) if (typeof r === "string" && r.length <= RULE_MAX && parseRule(r) && !ownRules.allow.includes(r)) ownRules.allow.push(r);
       },
       step: typeof deps.workflowStep === "function" ? deps.workflowStep : async (a) => { const r = await appTool(deps, "workflow_step", a, { timeoutS: WORKFLOW_PASS_S }); try { return JSON.parse(r.output); } catch { return { status: "error", error: r.output.trim().slice(0, 400) || "the script's pass failed" }; } },
-      writeText: async (p, text) => { const b64 = Buffer.from(String(text), "utf8").toString("base64"); const q = "'" + String(p).replace(/'/g, "'\\''") + "'"; const r = await shRun("mkdir -p -- \"$(dirname -- " + q + ")\" && printf %s '" + b64 + "' | base64 -d > " + q, 20); if (!r || r.code !== 0) throw new Error("could not write " + p); },
+      // (A run's saved results are put in place in one go: a resume that read the file while it was being written found half of it,
+      // and said there was no such run. 2026-12-22.)
+      writeText: async (p, text) => { const b64 = Buffer.from(String(text), "utf8").toString("base64"); const q = "'" + String(p).replace(/'/g, "'\\''") + "'"; const r = await shRun(writeWholeShell(q, b64, /\.json$/.test(String(p))), 20); if (!r || r.code !== 0) throw new Error("could not write " + p); },
       // (The nearest saved workflow of a name, the owner's personal workflows, and a saved run kept with the chat's history:
       // coder-agents.mjs, 2026-12-02.)
       findWorkflow: async (nm) => { try { const r = await deps.exec({ command: workflowFindScript(nm), timeoutS: 15, tool: true }); const f = r && r.code === 0 ? String(r.output || "").trim().split("\n")[0] : ""; return f.startsWith("/") ? f : ""; } catch { return ""; } },

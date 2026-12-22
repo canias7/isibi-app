@@ -23,7 +23,7 @@ import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "..
 import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
 import { passOn } from "./live-answer.mjs";
-import { paidStop, scenariosOf } from "./paid-stop.mjs";
+import { paidStop, scenariosOf, asAsked } from "./paid-stop.mjs";
 
 const KEY = String(process.env.XAI_API_KEY || "");
 delete process.env.XAI_API_KEY;
@@ -544,7 +544,7 @@ const SCEN = [
 ];
 
 // ── Run ──
-const LIST = SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && !(s.dryOnly && !DRY));
+const LIST = asAsked(SCEN.filter((s) => (!ONLY.length || ONLY.includes(s.id)) && !(s.dryOnly && !DRY)), ONLY);
 log("tasks-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + CODER_DEFAULT_MODEL + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {

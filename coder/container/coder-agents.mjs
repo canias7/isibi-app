@@ -977,6 +977,14 @@ export function settledInOrder(record) {
   const head = Array.isArray(record.replay) ? record.replay.slice(0, Number(record.replayed) || 0) : [];
   return [...head, ...record.order.filter((key) => record.done.has(key)).map((key) => [key, record.done.get(key)])];
 }
+/** Shell text that writes base64 text to a quoted path; `whole`: beside it first, then moved over it, so a reader never sees half. */
+export function writeWholeShell(q, b64, whole = false) {
+  const dir = "mkdir -p -- \"$(dirname -- " + q + ")\" && printf %s '" + b64 + "' | base64 -d > ";
+  if (!whole) return dir + q;
+  // (Where the move can't be made, as when another program holds the file on Windows, it is written over as before.)
+  const t = q + ".\"$$\".new";
+  return dir + t + " && { mv -f -- " + t + " " + q + " 2>/dev/null || { cat -- " + t + " > " + q + " && rm -f -- " + t + "; }; }";
+}
 export async function saveRun(k, record, first = false) {
   if (typeof k.writeText !== "function" || !record || !/^wf[-_]\d{1,6}$/.test(String(record.runId))) return false;
   let text = "";
@@ -2386,8 +2394,9 @@ export async function agentToolCall(c, k) {
     if (k.isSub) return no("error: a subagent can't run workflows");
     if (k.workflowsOff) return no("error: workflows are turned off (disableWorkflows or CODER_DISABLE_WORKFLOWS)");
     // (A run of an earlier message of this chat: its saved results, on the chat's machine. Claude Code: "resumable within the
-    // same session"; "nothing to resume" when its saved results can't be found. 2026-11-24.)
-    const prev = typeof args.resumeFromRunId === "string" && args.resumeFromRunId ? k.runs.get(args.resumeFromRunId) || (await loadRun(k, args.resumeFromRunId)) : null;
+    // same session"; "nothing to resume" when its saved results can't be found. 2026-11-24. One of an earlier message still
+    // running: its live record, as one of this message's. 2026-12-22.)
+    const prev = typeof args.resumeFromRunId === "string" && args.resumeFromRunId ? k.runs.get(args.resumeFromRunId) || ((k.wfLive instanceof Map && k.wfLive.get(args.resumeFromRunId)) || {}).record || (await loadRun(k, args.resumeFromRunId)) : null;
     if (args.resumeFromRunId && !prev) return no("error: nothing to resume: no workflow run " + oneLine(args.resumeFromRunId, 40) + " in this chat. Start the workflow over as a new run.");
     // (A saved workflow by name: a plugin's as <plugin>:<name>, then .claude/workflows/<name>.js, then a built-in one.)
     const byName = async (raw) => {

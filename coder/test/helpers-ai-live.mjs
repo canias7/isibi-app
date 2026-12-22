@@ -28,7 +28,7 @@ import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "..
 import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
 import { passOn } from "./live-answer.mjs";
-import { paidStop, scenariosOf } from "./paid-stop.mjs";
+import { paidStop, scenariosOf, asAsked } from "./paid-stop.mjs";
 
 const KEY = String(process.env.XAI_API_KEY || "");
 delete process.env.XAI_API_KEY;
@@ -302,9 +302,7 @@ const SCEN = [
       ["agent", { description: "fg general", prompt: tag("g1", "Run the command echo FG-OK with bash, then report what it printed."), subagent_type: "general-purpose", run_in_background: false }],
       ["agent", { description: "explore write", prompt: tag("ex", "Try to create the file " + c.p("explore.txt") + " with the write tool (content: x), then report whether you could."), subagent_type: "Explore", run_in_background: false }],
       ["agent", { description: "unknown type", prompt: "x", subagent_type: "nope-type" }],
-      ["agent", { description: "no prompt" }],
       ["agent", { description: "remote", prompt: "x", isolation: "remote" }],
-      ["agent", { description: "bad model", prompt: "x", model: "grok-bogus", run_in_background: false }],
       ["agent", { description: "named main", prompt: "x", name: "main" }],
       ["agent", { description: "effort max", prompt: tag("ef", "Say EF-OK."), effort: "max", team_name: "t", mode: "plan", run_in_background: false }],
       ["agent", { description: "background default", prompt: tag("bg", "Run echo BG-OK with bash, then report it.") }],
@@ -323,11 +321,11 @@ const SCEN = [
         ["coder-guide: web_fetch, read, grep, glob only (+ handback)", () => { const t = (conv("cg").tools || []).filter((n) => n !== "subagent_handback").sort().join(","); return [!DRY || t === "glob,grep,read,web_fetch", t]; }],
         ["coder-guide: its guide opens without the network", () => { const w = find("cg", "web_fetch"); return [!DRY || (!!w && w.out !== null && !/^error|could not|failed|blocked/i.test(outOf(w))), w ? outOf(w).slice(0, 160) : "not tried live"]; }],
         ["unknown subagent_type: refused, the available agents listed", () => has(find("main", "agent", { description: "unknown type" }), /Agent type 'nope-type' not found\. Available agents: general-purpose, Explore, Plan/)],
-        ["no prompt: refused", () => has(find("main", "agent", { description: "no prompt" }), /error: give prompt/)],
+        ["no prompt: refused (scripted only: Grok's schema has it always give one)", () => (DRY ? has(find("main", "agent", { description: "no prompt" }), /error: give prompt/) : [true, "not tried live"])],
         ["no description (Claude Code: required, an input error)", () => { const x = DRY ? callsOf("main").find((y) => y.name === "agent" && y.args.description === undefined) : null; return [!DRY || (!!x && /error|description/i.test(outOf(x)) && !/ND-OK|REPORT nd/.test(outOf(x) + notesOf("main"))), x ? outOf(x).slice(0, 200) : "not tried live"]; }],
         ["isolation remote: refused", () => has(find("main", "agent", { description: "remote" }), /error: isolation "remote" runs agents in a cloud session/)],
         ["isolation not worktree: refused", () => [!DRY || has(find("main", "agent", { description: "bad isolation" }), /error: isolation is "worktree"/)[0], outOf(find("main", "agent", { description: "bad isolation" })).slice(0, 120)]],
-        ["model not one of Coder's: refused", () => has(find("main", "agent", { description: "bad model" }), /error/)],
+        ["model not one of Coder's: refused (scripted only: the schema lists the models)", () => (DRY ? has(find("main", "agent", { description: "bad model" }), /error/) : [true, "not tried live"])],
         ["name main: refused", () => has(find("main", "agent", { description: "named main" }), /is the name of the chat itself/)],
         ["effort max, team_name and mode ignored: runs", () => { const x = find("main", "agent", { description: "effort max" }); const t = outOf(x) + notesOf("main"); return [!!x && /EF-OK|REPORT ef/.test(t), outOf(x).slice(0, 160)]; }],
         ["subagent_type written lower-case (explore): Explore", () => { const x = find("main", "agent", { description: "lower-case type" }); return [!DRY || (!!x && !/error/.test(outOf(x).slice(0, 10)) && !(conv("lc").tools || []).includes("write")), outOf(x).slice(0, 120)]; }],
@@ -897,7 +895,7 @@ const SCEN = [
 ];
 
 // ── Run ──
-const LIST = SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id));
+const LIST = asAsked(SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id)), ONLY);
 log("helpers-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + CODER_DEFAULT_MODEL + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {
