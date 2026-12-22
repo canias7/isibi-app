@@ -15,6 +15,8 @@ import { inputCheckFor } from "../container/coder-inputs.mjs";
 import { withOwnerSkills, pluginTool } from "../container/coder-plugins.mjs";
 import { lspConfigError } from "../container/coder-lsp-plugins.mjs";
 import * as W from "../src/coder-plugins.mjs";
+import { execFileSync } from "node:child_process";
+import { listedDirs, listedSkillDirs, localFileProblem } from "../container/coder-listed-dirs.mjs";
 
 const put = (f, t) => { mkdirSync(join(f, ".."), { recursive: true }); writeFileSync(f, t); };
 const temp = (fn) => { const d = mkdtempSync(join(tmpdir(), "psfix-")); try { return fn(d); } finally { rmSync(d, { recursive: true, force: true }); } };
@@ -153,4 +155,27 @@ test("PS13, PS14: what is left out, cut or refused is said", async () => {
   assert.match((await run("propose_skills", { skills: [{ name: "s", description: "d", instructions: "1" }, { name: "S", description: "d", instructions: "2" }] })).said, /^error: two of these skills have the same name/);
   assert.match((await run("propose_skills", { skills: [{ name: "x", description: "d".repeat(300), instructions: "1" }] })).said, /it was cut for: x\./);
   assert.match((await run("propose_skills", { skills: [{ name: "mine", description: "d", instructions: "1" }] }, [{ name: "mine", owner: true }])).said, /already have a saved skill called mine/);
+});
+
+test("PS8: skills from a folder .coder/settings.local.json lists: which entries count, who must trust it, and what git must say", async () => {
+  const file = (name, list) => ({ file: name, json: { permissions: { additionalDirectories: list } } });
+  assert.deepEqual(listedDirs([file("settings.json", ["/shared"]), file("settings.local.json", [" ../a ", 5, "", "~/b"])]), ["../a", "~/b"], "the shared file never counts");
+  for (const bad of [null, [], [{ file: "settings.local.json", json: { permissions: [] } }], [file("settings.local.json", "../a")]]) assert.deepEqual(listedDirs(bad), []);
+  const d = mkdtempSync(join(tmpdir(), "pslist-"));
+  try {
+    const root = join(d, "proj"), git = (...a) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.com", ...a], { cwd: root, stdio: "pipe" });
+    const local = join(root, ".coder", "settings.local.json");
+    put(local, "{}");
+    const at = (more) => listedSkillDirs({ root, files: [file("settings.local.json", ["../a"])], projectTrusted: true, trusted: [join(d, "a")], roots: [], realDirs: async (l) => l, ...more });
+    assert.match((await at()).left[0].why, /not in a git repository/);
+    git("init", "-q", "."); put(join(root, "x"), "x"); git("add", "x"); git("commit", "-qm", "one");
+    assert.deepEqual(await at(), { dirs: [join(d, "a")], left: [] });
+    assert.deepEqual(await at({ projectTrusted: false }), { dirs: [], left: [] }, "a project whose settings are not trusted: nothing, nothing said");
+    assert.match((await at({ trusted: [] })).left[0].why, /not trusted that folder yet/);
+    assert.match((await at({ trusted: [d] })).left[0].why, /not trusted/, "a folder above it being trusted is not enough");
+    assert.deepEqual((await at({ roots: [join(d, "a")] })).dirs, [], "one already added to the chat loads in its own way");
+    git("add", "-f", ".coder/settings.local.json"); assert.match(await localFileProblem(root), /git tracks/);
+    git("commit", "-qm", "two"); git("rm", "-q", "--cached", ".coder/settings.local.json"); git("commit", "-qm", "three");
+    assert.match(await localFileProblem(root), /has tracked .* before/);
+  } finally { rmSync(d, { recursive: true, force: true }); }
 });

@@ -45,6 +45,7 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { withOwnerSkills } from "./coder-plugins.mjs";
 import { isPrivateChat, PRIVATE_DIR_PREFIX } from "./coder-private.mjs";
 import { relInside } from "./coder-winpath.mjs";
+import { listedSkillDirs, listedLeftText } from "./coder-listed-dirs.mjs";
 
 /** What a local chat does not have, said once and checked by the tests. */
 export const LOCAL_OFF = Object.freeze({ room: false, sandbox: false, data: null, gitVia: false, modelVia: false, liveFetch: null });
@@ -1004,6 +1005,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     // (EVERY COMMAND THIS RUNNER STARTED, ENDED: when the app quits or stops this runner. Each runs in a process group of
     // its own, so ending the runner alone left a dev server running after the app was closed. 2026-12-04.)
     endCommands() { try { return S.endAllCommands("SIGKILL"); } catch { return 0; } },
+    /** The folders the person trusted on this computer, as the app says them before each message (coder-listed-dirs.mjs). */
+    trustedDirs(list) { info.trustedDirs = (Array.isArray(list) ? list : []).filter((x) => typeof x === "string").slice(0, 200); },
     // A fresh sign-in token from the page (they last an hour): the same address, new headers, in memory.
     renew(m) { const v = localVia(m); if (!v || !via || v.url !== via.url) return false; Object.assign(via.headers, v.headers); return true; },
     async call(method, path, body) {
@@ -1082,11 +1085,14 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         readPlugins();
         let list = [];
         const own = await ownerSkillsNow();
-        try { list = withOwnerSkills(S.chatSkills(real, extraDirs), own); } catch { list = []; }
+        // (And those of the trusted folders the project's own .coder/settings.local.json lists. 2026-12-22.)
+        const listed = await listedSkillDirs({ root: real, files: S.repoSettingsFiles(real), projectTrusted: info.projectTrusted !== false, trusted: info.trustedDirs, roots: [real, ...extraDirs], realDirs: (l) => S.extraDirsOf(l, realHome), env: cmdEnv }).catch(() => ({ dirs: [], left: [] }));
+        try { list = withOwnerSkills(S.chatSkills(real, [...extraDirs, ...listed.dirs]), own); } catch { list = []; }
         // (What did not load, or loaded with a warning: the reference's /status list of broken skill and command files, its
         // name-refused and duplicate-name notices, and a plugin that could not be loaded. 2026-12-09.)
         let issues = [];
         try { issues = [...skillIssues(real, { home: realHome }), ...(plugins.skillIssues || [])].map(skillIssueText).filter(Boolean); } catch { issues = []; }
+        issues.push(...listed.left.map(listedLeftText));
         for (const f of Array.isArray(plugins.failed) ? plugins.failed : []) issues.push("Plugin " + f.plugin + " could not be loaded (" + f.why + "), so its skills are not available.");
         for (const f of Array.isArray(plugins.pluginIssues) ? plugins.pluginIssues : []) issues.push("Plugin " + f.plugin + ": " + f.text);
         return { status: 200, body: { ok: true, skills: skillEventList(list, real, undefined, { home: realHome }).slice(0, 200), ...(issues.length ? { issues: issues.slice(0, 50) } : {}) } };
@@ -1134,6 +1140,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         const acct = mcp.account() || {};
         const ownSkills = await ownerSkillsNow(false);
         info.bypass = bypassAllowed(body.allowBypass, now);
+        info.projectTrusted = !ro && !!(body.rules && body.rules.trust === true);
         // (The chat's own scratch folder, there before its first command: coder-tools.mjs SCRATCH. Cleared by a restart of the
         // computer or its own tidy-up, so made again each turn.)
         if (process.env.CODER_SCRATCH && SCRATCH !== "/tmp/coder-scratch") { try { mkdirSync(SCRATCH, { recursive: true, mode: 0o700 }); } catch { /* the command's own mkdir says why */ } }
@@ -1362,6 +1369,7 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
       return;
     }
     if (m.type === "token" && runner) { runner.renew(m.model); return; }
+    if (m.type === "trustedDirs" && runner) { runner.trustedDirs(m.dirs); return; }
     if (m.type === "call") await answerCall(runner, m, (x) => process.send(x));
   });
   keepRunning();

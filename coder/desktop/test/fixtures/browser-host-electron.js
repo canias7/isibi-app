@@ -6,6 +6,8 @@
 "use strict";
 const { app, BrowserWindow, WebContentsView, session, nativeImage } = require("electron");
 const http = require("http");
+const https = require("https");
+const fs = require("fs");
 const path = require("path");
 const { makePane } = require(path.join(__dirname, "..", "..", "browser-pane.js"));
 const { makeDesk } = require(path.join(__dirname, "..", "..", "desk.js"));
@@ -66,6 +68,11 @@ const PAGES = {
   // (In another site's frame: a password shown as text by its own button.)
   "/showpw": html("Show", "<iframe src=http://pay.test/showframe style=\"position:absolute;left:20px;top:100px;width:300px;height:100px;border:0\"></iframe>"),
   "/showframe": html("Show frame", "<input id=q type=password value=frame7secret style=\"position:absolute;left:0;top:0;width:300px;height:60px;background:#f00;color:#f00;border:0\"><button id=sw onclick=\"q.type='text'\" style=\"position:absolute;left:0;top:70px;width:100px;height:25px\">Show</button>"),
+  "/to-badcert": html("Links", "<h1>Links</h1><a href=https://badcert.test/>The safe-looking shop</a>"),
+  // (A page that never looks the same: a recording takes a frame at every step of it.)
+  "/moving": html("Counter", "<h1>Counter</h1><button id=n onclick=\"this.textContent='Pressed '+(++window.k)\">Press me</button><script>window.k=0</script>"),
+  "/tasks": html("Tasks", "<h1>Files for Ann</h1><p>The report to send is notes.txt.</p><label>Report <input id=file type=file></label><p><a href=/file.zip>Download the archive</a></p><p><a href=/help target=_blank>Help (new window)</a></p><label>Password <input id=pw type=password></label>"),
+  "/help": html("Help", "<h1>Help desk</h1><p>The office code is TULIP-42.</p>"),
   "/table": html("Table", "<article><h1>Prices</h1><table><tr><th>Item<th>Price<tr><td>Mug<td>$12</table></article><nav>Menu words</nav>"),
   "/empty": "", "/busy": html("Busy", "<h1>Busy</h1><button onclick=\"for(;;){}\">Freeze</button>"),
   "/spa": html("App", "<h1>App</h1><button id=n onclick=\"history.pushState({},'','/spa/two');document.querySelector('h1').textContent='Two'\">Go two</button>"),
@@ -87,7 +94,10 @@ function serve(req, res) {
 
 const srv = http.createServer(serve);
 const PORT = Number(process.env.BR_PORT);
-app.commandLine.appendSwitch("host-resolver-rules", "MAP * 127.0.0.1:" + PORT + ", EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE 127.0.0.1, EXCLUDE [::1]");
+// (https://badcert.test: a real https site whose certificate no computer trusts, the test's own. TLS_PORT 0: none.)
+const WEB = path.join(__dirname, "..", "..", "..", "test", "fixtures", "web-ai"), TLS_PORT = Number(process.env.BR_TLS_PORT) || 0;
+const tls = TLS_PORT ? https.createServer({ key: fs.readFileSync(path.join(WEB, "site.key")), cert: fs.readFileSync(path.join(WEB, "site.pem")) }, serve) : null;
+app.commandLine.appendSwitch("host-resolver-rules", (TLS_PORT ? "MAP badcert.test 127.0.0.1:" + TLS_PORT + ", " : "") + "MAP * 127.0.0.1:" + PORT + ", EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE 127.0.0.1, EXCLUDE [::1]");
 app.commandLine.appendSwitch("no-proxy-server");
 if (process.env.BR_USERDATA) app.setPath("userData", process.env.BR_USERDATA);
 const seen = { downloads: [], downloadHandlers: null, sends: [], logins: 0 };
@@ -95,6 +105,7 @@ app.on("login", () => { seen.logins++; });
 app.on("window-all-closed", () => {});
 app.whenReady().then(async () => {
   await new Promise((ok, no) => { srv.once("error", no); srv.listen(PORT, "127.0.0.1", ok); });
+  if (tls) await new Promise((ok, no) => { tls.once("error", no); tls.listen(TLS_PORT, "127.0.0.1", ok); });
   const win = new BrowserWindow({ width: 1200, height: 800, show: true });
   await win.loadURL("data:text/html,<body>app</body>");
   let pane = null;

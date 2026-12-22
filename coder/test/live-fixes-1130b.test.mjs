@@ -145,7 +145,7 @@ test("LF3 a site card's Always allow is an answer (it was read as none, refusing
   assert.match(agentSrc, /\|\| \(a\.choice === "forever" && card && card\.keep === true\)\) \? a\.choice : "none"/);
   assert.deepEqual(P.parkAnswer("permission", { choice: "forever" }), { choice: "forever", comment: "" });
   // The live caller passes addRule, so the card offers it, and its answer saves Browser(domain:…).
-  assert.match(agentSrc, /siteRule: \(host\) => browserSiteDecision\(host, ownRules\), browserDefault: browserDefault === true, addRule,/);
+  assert.match(agentSrc, /siteRule: \(host\) => browserSiteDecision\(host, ownRules\), addRule,/);
   const chrome = readFileSync(new URL("../container/coder-chrome.mjs", import.meta.url), "utf8");
   assert.match(chrome, /if \(got === "forever" && typeof ctx\.addRule === "function"\) ctx\.addRule\("Browser\(domain:" \+ host \+ "\)"\);/);
 });

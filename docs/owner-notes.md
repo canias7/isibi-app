@@ -9,6 +9,23 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: helpers follow your rules like the chat does, and messages to them don't get lost
+
+A second look at helpers, web, asking you, the task list, other chats and file search: what the first round had left untested.
+
+- **A helper's web search asks in Manual now.** It ran with no card, even when you had written a rule to always ask. In Auto it is now
+  checked like the chat's searches.
+- **A helper's commits and pushes are checked for passwords and keys,** as the chat's are. They were not.
+- **A helper that wants a file outside the folder asks you,** as the chat does. It used to be refused without asking you. If you set
+  reading outside files to Always allow, helpers can now read them too.
+- **A helper that wants to change a safety hook's script** in Auto is checked first, as the chat is.
+- **No on a background helper's card** refuses that one step. It used to end the whole helper.
+- **A message to a helper Coder had just stopped** was lost though Coder said it would be read. Now the helper picks it up.
+- **Your own agents** (`.coder/agents`): their own hooks now run, and "always in the background" is kept.
+- A helper Coder stopped itself is no longer shown as stopped by you.
+- Checked by trying 15 tools in Manual, Auto and Plan, under every Permissions choice and written rule, from the chat and from a helper: 720
+  cases, with a scripted model, free.
+
 ## 2026-12-22: a review of this week's fixes: seven more faults found and fixed
 
 - **Passwords in the built-in browser:** a script that failed with the page's own text in its error could give Coder a password or card
