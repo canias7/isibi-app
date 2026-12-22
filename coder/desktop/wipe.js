@@ -44,6 +44,8 @@ const USER_DATA = [
   ["voice.json", "voice settings"],
   ["voice-transcript.json", "voice talk"],
   ["voice-past.json", "voice's past talks"],
+  ["voice-transcript-screen.json", "voice talk (Screen control's, the new layout)"], ["voice-past-screen.json", "its past talks"],
+  ["voice-transcript-coder.json", "voice talk (Coder's, the new layout)"], ["voice-past-coder.json", "its past talks"],
   ["voice-picks.json", "voice's picks"],
   ["voice-terms.json", "voice's saved words"],
   ["voice-memory.json", "folders' memory switches, for the voice"],

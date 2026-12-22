@@ -135,6 +135,17 @@ body.hid .rail{transition:opacity .35s ease}
 .quit{position:fixed;top:16px;right:16px;z-index:6;opacity:0;transition:opacity .35s ease}
 body.on .quit{opacity:1}
 .quit svg{width:14px;height:14px}
+/* THE THREE PLACES (2026-12-22, the new layout, off by default; voice-places.js): free-standing squares, where the window has them. */
+.places{position:fixed;z-index:4;display:flex;gap:12px;transform-origin:0 0;opacity:0;transition:opacity .2s ease}
+.places[hidden],body.hid .places,body.signin .places{display:none}
+body.on .places{opacity:1}
+.plc{position:relative;width:38px;height:38px;box-sizing:border-box;padding:0;border:1px solid rgba(255,255,255,.18);border-radius:12px;display:grid;place-items:center;background:rgba(10,10,10,.78);color:#ddd;cursor:pointer;box-shadow:0 0 14px rgba(0,0,0,.5)}
+.plc svg{width:18px;height:18px}
+.plc:hover{background:rgba(40,40,40,.9);color:#fff}
+.plc[aria-current]{background:rgba(255,255,255,.92);border-color:rgba(255,255,255,.92);color:#111}
+.plc:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.plc[data-tip]::after{content:attr(data-tip);position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);white-space:nowrap;pointer-events:none;padding:5px 9px;border-radius:8px;background:rgba(10,10,10,.92);border:1px solid rgba(255,255,255,.14);color:#f2f2f2;font:500 12px/1.2 inherit;opacity:0;visibility:hidden;transition:opacity .15s ease .4s}
+.plc[data-tip]:hover::after{opacity:1;visibility:visible}
 /* CODER'S LOGO (owner, 2026-12-19): a plain black rounded square with the white Coder mark, no ring, no label; a soft green glow
    while Coder runs hidden (–), a soft light red one when it is off (✕). A click opens Coder; it can be dragged anywhere. */
 .clogo{position:fixed;z-index:4;width:48px;height:48px;border-radius:12px;background:#000;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;border:0;transition:box-shadow .3s ease}
@@ -233,6 +244,7 @@ body.signin .dark2,body.signin .darkl,body.signin .darkr{opacity:0}
   <div class="ask" id="ask" data-hit hidden></div>
 </div>
 <div class="rail" id="rail" data-hit></div>
+<nav class="places" id="places" data-hit hidden aria-label="Go Farther"></nav>
 <button type="button" class="pill icon quit" id="quit" data-hit data-quit aria-label="Quit Go Farther"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <button type="button" class="clogo" id="clogo" data-hit hidden aria-label="Open Coder"><svg viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M30 34L14 50l16 16"/><path d="M42 70l16-40"/><path d="M66 70h20"/></svg></button>
 <div class="stage" id="stage">
@@ -244,6 +256,7 @@ body.signin .dark2,body.signin .darkl,body.signin .darkr{opacity:0}
 <script src="voice-logic.js"></script>
 <script src="coder-window.js"></script>
 <script src="voice-panels.js"></script>
+<script src="voice-places.js"></script>
 <script src="voice-signin.js"></script>
 <script src="voice-overlay.js"></script>
 <script src="voice-card.js"></script>

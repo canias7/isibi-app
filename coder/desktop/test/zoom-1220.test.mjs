@@ -85,13 +85,13 @@ test("Z5 main.js: the page's zoom set by Electron (not CSS) on every layout (res
   const main = read("main.js");
   assert.match(main, /function coderLayout\(w\) \{[\s\S]*?w\.pageView\.setBounds\([^)]*\);\n  coderZoom\(w\);/);
   assert.match(main, /wc\.setZoomFactor\(z\)/);
-  assert.match(main, /CW\.pageZoom\(cw, coderZoomOffset, w\.isMaximized\(\) \|\| w\.isFullScreen\(\)\)/);
+  assert.match(main, /CW\.pageZoom\(cw, coderZoomOffset, ONE \|\| w\.isMaximized\(\) \|\| w\.isFullScreen\(\)\)/);
   assert.match(main, /w\.on\("resize", \(\) => \{ coderLayout\(w\);/);
   assert.match(main, /w\.on\("maximize", \(\) => \{ coderLayout\(w\);/);
   assert.match(main, /w\.on\("unmaximize", \(\) => \{ coderLayout\(w\);/);
   assert.match(main, /w\.on\("enter-full-screen", \(\) => coderLayout\(w\)\);/);
   assert.match(main, /page\.webContents\.on\("did-navigate", \(\) => coderZoom\(w\)\);/);
-  assert.match(main, /coderZoomKeys\(page\.webContents\); coderZoomKeys\(bar\.webContents\);/);
+  assert.match(main, /coderZoomKeys\(page\.webContents\); if \(bar\) coderZoomKeys\(bar\.webContents\);/);
   assert.doesNotMatch(main, /coderBar\.webContents\.setZoom|bar\.webContents\.setZoom/, "the bar is not zoomed");
   assert.match(main, /zoomOffset: coderZoomOffset/);
   assert.match(main, /coderZoomOffset = CW\.zoomOffsetOf\(st\.zoomOffset\);/);

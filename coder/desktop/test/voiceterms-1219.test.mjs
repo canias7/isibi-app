@@ -129,7 +129,7 @@ test("KT-main the app learns titles, folders, files, App access's apps and the t
   // On each connection (state, token) and each switch.
   assert.match(m, /alert: voiceAlert\(\), terms: voiceTerms\(\), note: voiceNote/);
   assert.match(m, /resume: o\.resume === true \}\), terms: voiceTerms\(\) \}/);
-  assert.match(m, /VL\.switchUpdate\(\{ target: voiceTarget, pick, context: voiceContext\(null, \{ resume: true \}\), terms: voiceTerms\(\) \}\)/);
+  assert.match(m, /VL\.switchUpdate\(\{ target: voiceTarget, pick, context: voiceContext\(null, \{ resume: true \}\), terms: voiceTerms\(\), place: voicePlace\(\) \}\)/);
   // (Changed 2026-12-20: the voice opens no app itself (the screen Model does, through do_on_screen), so apps are learned from
   //  App access's list above; nothing is learned from a tool call's arguments.)
   assert.doesNotMatch(m, /voiceAppUsed/);

@@ -116,12 +116,13 @@
     // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
     // (THE DESKTOP APP HAS NO PROFILE HERE, owner 2026-12-19: it moved to the voice view's Profile panel; Settings opens on
     // General there. The website keeps it.)
-    const NO_PROFILE = typeof window !== 'undefined' && !!(window.gofartherDesktop && window.gofartherDesktop.voice);
+    const NO_PROFILE = typeof window !== 'undefined' && !window.gfOne && !!(window.gofartherDesktop && window.gofartherDesktop.voice); // (in the new layout, one-view.js, it is here again)
     const SET_MENU = [
       // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
       ...(NO_PROFILE ? [] : [['Account', [['profile', 'Profile', 'profile']]]]),
       // (ACTIVITY, 2026-12-19, owner-approved: what Coder did in local chats on this computer and who decided; showActivity.)
-      ['App', [['settings', 'General', 'general'], ['activity', 'Activity', 'activity']]],
+      // (THE NEW LAYOUT, off by default, one-view.js 2026-12-22: Permissions is here, as its sidebar has no More.)
+      ['App', [['settings', 'General', 'general'], ...(typeof window !== 'undefined' && window.gfOne ? [['permissions', 'Permissions', 'permissions']] : []), ['activity', 'Activity', 'activity']]],
       // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
       // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
       // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
@@ -2286,7 +2287,7 @@
         // (REFUSE INSTEAD OF ASKING is gone, the owner 2026-12-15: the Permissions page decides what asks. Reading from network
         // drives moved to Permissions, Folders.)
         '<div class="cd-set-head">Permissions</div>' +
-        '<p class="cd-set-fact" id="cdSetPermsMoved">What Coder asks about, reading from network drives and files outside your folders: Permissions (in the sidebar, under More).</p>' +
+        '<p class="cd-set-fact" id="cdSetPermsMoved">What Coder asks about, reading from network drives and files outside your folders: Permissions (' + (window.gfOne ? 'in this menu' : 'in the sidebar, under More') + ').</p>' +
         // (NO SWITCH FOR THE BYPASS MODE HERE, owner 2026-12-05: a local chat is Manual or Plan, and what Coder asks before
         // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
         // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
@@ -2340,7 +2341,7 @@
         now.focus({ preventScroll: true });
         if (typed !== null) { now.value = typed; let said = false; now.addEventListener('change', () => { said = true; }); now.addEventListener('blur', () => { if (!said && now.isConnected && now.value !== now.defaultValue) now.dispatchEvent(new Event('change')); }); }
       }
-      if ($('cdSetTheme')) $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); paint(); };
+      if ($('cdSetTheme')) $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); if (window.gfOne) window.gfOne.setLook({ theme: e.currentTarget.value }); paint(); };
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
@@ -2445,6 +2446,7 @@
           '<div class="cd-set-kv"><span>Plan</span><b>Free while testing</b></div>' +
         '</div>' +
         '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>';
+      if (window.gfOne) window.gfOne.profile(box); // (the new layout: two-factor and the deletions, one-view.js)
       box.querySelector('#cdSetOut').onclick = async () => { out = true; paint(); if (window.gfSignOut) await window.gfSignOut(); };
       if (!P) return;
       const $q = (id) => box.querySelector('#' + id);
@@ -3419,7 +3421,8 @@
   // (MOVED TO THE VOICE VIEW in the desktop app, owner 2026-12-20: "the language and the colors ... in the settings in command
   //  center". An app new enough to have that Settings panel (gofartherDesktop.voice.look) shows no Theme row and no Dictation
   //  language row here; the website in a browser keeps both.)
-  const lookInApp = () => !!(window.gofartherDesktop && window.gofartherDesktop.voice && typeof window.gofartherDesktop.voice.look === 'function');
+  // (In the new layout they are here again, one-view.js: this Settings is the one place for them in Coder's window.)
+  const lookInApp = () => !window.gfOne && !!(window.gofartherDesktop && window.gofartherDesktop.voice && typeof window.gofartherDesktop.voice.look === 'function');
   function appearRowsHTML() {
     if (lookInApp()) return '';
     const T = window.gfTheme, now = T ? T.get() : 'light';
@@ -3863,7 +3866,7 @@
   function showLocal(n) {
     try {
       const x = new Notification(n.title, { body: n.body || '', tag: n.id, icon: '/icons/icon-192.png' });
-      x.onclick = () => { try { window.focus(); if (DESKTOP_DESK) DESKTOP_DESK.focus(); } catch (e) {} x.close(); if (n.id && chatOnScreen() !== n.id) openProject(n.id); }; // (chatOnScreen: a chat covered by Settings, Pages or New chat is shown too; its click did nothing. 2026-12-22.)
+      x.onclick = () => { try { window.focus(); if (DESKTOP_DESK) DESKTOP_DESK.focus(); } catch (e) {} x.close(); if (window.gfOne) window.gfOne.coder(); if (n.id && chatOnScreen() !== n.id) openProject(n.id); }; // (chatOnScreen: a chat covered by Settings, Pages or New chat is shown too; its click did nothing. 2026-12-22.)
       return true;
     } catch (e) { return false; }
   }
@@ -7558,8 +7561,8 @@
         '<button type="button" class="gf-nav" id="cdSideMemory"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.memory + 'Memory</button>' +
         // (MORE, a small menu after the other items, owner 2026-12-17: "there will be a more ... thing there like a dropdown
         // thing, and put it there, permissions, not in settings". Only Permissions in it for now; SIDE_MORE takes more later.)
-        '<div class="gf-more-wrap"><button type="button" class="gf-nav gf-more-nav' + (S.sideMore ? ' is-open' : '') + '" id="cdSideMore" aria-haspopup="menu" aria-expanded="' + !!S.sideMore + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + '<span class="gf-more-t">More</span><span class="gf-more-chev">' + SIDE_ICON.chev + '</span></button>' +
-          (S.sideMore ? '<div class="gf-rowmenu gf-moremenu" role="menu" aria-label="More">' + SIDE_MORE.map(([k, n, ic]) => '<button type="button" role="menuitem" data-side-more="' + k + '">' + SIDE_ICON[ic] + '<span>' + esc(n) + '</span></button>').join('') + '</div>' : '') + '</div>' +
+        (window.gfOne ? '' : '<div class="gf-more-wrap"><button type="button" class="gf-nav gf-more-nav' + (S.sideMore ? ' is-open' : '') + '" id="cdSideMore" aria-haspopup="menu" aria-expanded="' + !!S.sideMore + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + '<span class="gf-more-t">More</span><span class="gf-more-chev">' + SIDE_ICON.chev + '</span></button>' +
+          (S.sideMore ? '<div class="gf-rowmenu gf-moremenu" role="menu" aria-label="More">' + SIDE_MORE.map(([k, n, ic]) => '<button type="button" role="menuitem" data-side-more="' + k + '">' + SIDE_ICON[ic] + '<span>' + esc(n) + '</span></button>').join('') + '</div>' : '') + '</div>') +
         '');
     // (THE SIDEBAR IS WRITTEN ONLY WHEN IT CHANGED, 2026-12-12: while a chat runs, every poll redrew it whole, so its rows were
     // replaced every 1.5 seconds, and a click on one could land on a row already gone. Same markup: the nodes and their
@@ -12036,6 +12039,7 @@
   const voiceActive = () => S.voice.phase !== 'idle';
   function voiceLine() {
     const v = S.voice, st = voiceSet();
+    if (cvOn()) return '';
     if (v.err) return '<div class="cd-voiceline is-err" role="alert">' + esc(v.err) + '</div>';
     if (v.line) return '<div class="cd-voiceline' + (v.phase === 'rec' ? ' is-rec' : '') + '" role="status" aria-live="polite">' + esc(v.line) + '</div>';
     // ("For the first three sessions with voice dictation enabled, the input footer shows a `hold space to speak` hint when the
@@ -12054,6 +12058,16 @@
     const busy = S.voice.phase === 'busy';
     const tip = busy ? 'Transcribing…' : voiceSet().enabled ? 'Dictate (or ' + (voiceSet().mode === 'tap' ? 'tap' : 'hold') + ' Space)' : 'Dictate';
     return '<button type="button" class="cd-mic cd-vbtn' + (busy ? ' is-busy' : '') + '" id="cdMic" aria-label="' + (busy ? 'Transcribing' : 'Dictate') + '" aria-pressed="false" data-tip="' + tip + '"' + (busy ? ' disabled' : '') + '>' + MIC_SVG + '</button>';
+  }
+  // CODER'S VOICE IN THE MESSAGE BOX (2026-12-22; the desktop app's new layout, off by default: one-view.js draws and runs it).
+  // While it is on, the box's row is +, the wave, the word, mute, Stop while Coder works, Send once there is text, and ✕. The
+  // dictation button isn't there then, and neither starts while the other records.
+  const cvOn = () => !GLOOPY && !PANE && !!window.gfOne && window.gfOne.voice.on();
+  const cvAny = () => { try { const o = window.gfOne || (PANE && window.parent.gfOne); return !!o && o.voice.on(); } catch (e) { return false; } };
+  const cvRowHTML = (send, stop) => window.gfOne.voice.row() + (stop ? '<button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop" data-tip="Stop Coder">' + ICON.stop + '</button>' : '') + send + window.gfOne.voice.end();
+  if (typeof window !== 'undefined' && !GLOOPY) {
+    window.gfDictation = { active: () => voiceActive(), stop: () => voiceStop({}) };
+    if (window.gfOne) { window.gfOne.voice.onChange(() => { vmWatch(); draw(); }); }
   }
   function vmodeHTML() {
     if (!VOICE) return '';
@@ -12099,7 +12113,7 @@
   }
   /** Starts a recording: `via` is hold, tap or button. */
   async function voiceStart(via) {
-    if (!VOICE || voiceActive()) return;
+    if (!VOICE || voiceActive() || cvAny()) return;
     if (VF.paused(Date.now())) { S.voice.err = 'Voice input is failing repeatedly and has been paused'; return voicePaint(); }
     const i = voiceBox();
     const at = i ? [i.selectionStart, i.selectionEnd] : [String(S.draft || '').length, String(S.draft || '').length];
@@ -12236,6 +12250,7 @@
       if (f === 'enabled' && !v) voiceCancel();
       if (f === 'live') return VOICE.setLive(v);
       VOICE.save({ [f]: v });
+      if (f === 'language' && window.gfOne) window.gfOne.setLook({ language: v });
     });
   }
   // (Esc and Ctrl+C anywhere on the page while dictating, first: nothing else happens in the press that cancels.)
@@ -12273,13 +12288,14 @@
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + styleViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
-      turnLineHTML() + permInlineHTML() + '<form class="cd-compose' + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
-        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
+      turnLineHTML() + permInlineHTML() + (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose' + (cvOn() ? ' is-cvoice' : '') + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
+        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" data-tip="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
         // (The + opens the file picker straight away, in Coder's box as in Gloopy's: Connectors left this menu (owner, 2026-12-13,
         // "remove connectors from here"); they are on the Plugins page's Connectors tab.)
         '<input type="file" id="cdFile" accept="' + (GLOOPY ? 'image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.ics,.vcf,.eml,.ipynb,.log,.zip,.mp3,.m4a,.wav,.mp4,.mov,.webm,.heic,.svg' : '') + '" multiple hidden>' +
+        (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + (locked || S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>', busy || (S.project && S.project.parked)) :
         micHTML() +
         // (And while a card Coder's paused job left open waits, as while its job ran: Stop closes the card. coder-park.mjs.)
         (locked
@@ -12289,8 +12305,8 @@
           : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (!GLOOPY && S.sending && S.project && S.sendingFor === S.project.id)
           ? // (ONE BUTTON, as the reference app's: Stop while the box is empty, Send ↑ once there is text, which queues it. The form's
           // has-text class picks which shows, as you type.)
-          '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
-          : vmodeHTML() + '<button type="submit" class="cd-send' + (VOICE ? ' cd-main-send' : '') + '" aria-label="Send"' + (S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>'))) +
+          (window.gfOne && !GLOOPY ? vmodeHTML() : '') + '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? 'Gloopy' : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
+          : vmodeHTML() + '<button type="submit" class="cd-send' + (VOICE ? ' cd-main-send' : '') + '" aria-label="Send"' + (S.sending || S.queueSending || S.rewinding ? ' disabled' : '') + '>' + ICON.send + '</button>')))) +
       '</form>' + voiceLine() +
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
@@ -12657,14 +12673,16 @@
       (env ? '' : nlPickHTML()) +
       // (THE / LIST HERE TOO, 2026-12-06: typing "/" on this screen showed nothing.)
       slashHTML() +
-      '<form class="cd-compose cd-nl-form' + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' + boxAttHTML() +
+      (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose cd-nl-form' + (cvOn() ? ' is-cvoice' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' + boxAttHTML() +
         // (ATTACHMENTS HERE TOO, the owner's approved flow video, 2026-12-12, as in a chat: the + for files and pictures, their
         // chips inside the box, a long paste as a "Pasted text" chip. They go with the first message.)
         '<div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
         '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" data-tip="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
         '<input type="file" id="cdFile" multiple hidden>' +
-        '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>' +
+        // (Voice mode here too in the new layout: its start_chat begins a chat from this screen.)
+        (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>', false)
+        : (window.gfOne ? vmodeHTML() : '') + '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>') +
       '</form>' +
       '<div class="cd-nl-row">' +
         '<div class="cd-nl-left">' +
@@ -15383,6 +15401,7 @@
     if (op === 'show') { if (!open) await openProject(id); return { ok: true, ...(open ? { already: true } : {}) }; }
     if (op === 'open') {
       if (DESKTOP_VOICE.show) DESKTOP_VOICE.show().catch(() => {});
+      if (window.gfOne) window.gfOne.coder();
       if (!open) await openProject(id);
       return { ok: true };
     }
@@ -15410,16 +15429,26 @@
   function vmodeSetHTML() {
     if (GLOOPY || !DESKTOP_VOICE) return '';
     const s = VM.st || {};
-    return '<div class="cd-set-head" id="cdSetVm">Voice mode</div>' +
+    // (THE NEW LAYOUT: its voice, speed and volume here too, the same ones as in Screen control's Voice panel.)
+    const one = window.gfOne && Array.isArray(s.voices) ? '<label class="cd-set-row"><span><b>Voice</b><br>For Coder’s voice and Screen control’s.</span><select id="cdSetVmVoice" aria-label="Voice">' + s.voices.map((v) => '<option value="' + esc(v.id) + '"' + (v.id === s.voice ? ' selected' : '') + '>' + esc(v.name) + '</option>').join('') + '</select></label>' +
+      '<label class="cd-set-row"><span><b>Speaking speed</b><br><span id="cdSetVmSpeedV">' + Number(s.speed).toFixed(1) + '</span></span><input type="range" class="cd-set-range" id="cdSetVmSpeed" aria-label="Speaking speed" min="' + s.speeds[0] + '" max="' + s.speeds[1] + '" step="0.1" value="' + s.speed + '"></label>' +
+      '<label class="cd-set-row"><span><b>Volume</b><br><span id="cdSetVmVolumeV">' + s.volume + '%</span></span><input type="range" class="cd-set-range" id="cdSetVmVolume" aria-label="Volume" min="0" max="100" step="1" value="' + s.volume + '"></label>' : '';
+    return '<div class="cd-set-head" id="cdSetVm">Voice mode</div>' + one +
       '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetVmAlways"' + (s.alwaysConnected ? ' checked' : '') + '><span><b>Always connected</b><br>Off: the voice connects only while someone is talking and hangs up after 10 seconds of quiet, so you pay only for talk. On: it stays connected while the wave is up, which costs more.</span></label>' +
       (VM.err ? '<p class="cd-set-err" role="alert">' + esc(VM.err) + '</p>' : '');
   }
   function vmodeSetWire(box, paint) {
     if (GLOOPY || !DESKTOP_VOICE) return;
+    if (window.gfOne && !box.vmFresh) { box.vmFresh = true; VM.loaded = false; } // (changed in Screen control meanwhile)
     if (!VM.loaded) DESKTOP_VOICE.settings().then((v) => { VM.loaded = true; VM.st = v; if (box.isConnected) paint(); }, () => { VM.loaded = true; });
     const save = async (patch) => { try { const v = await DESKTOP_VOICE.save(patch); VM.st = v; VM.err = (v && v.error) || ''; } catch (er) { VM.err = 'It could not be changed. Try again.'; } if (box.isConnected) paint(); };
     const $ = (id) => box.querySelector('#' + id);
     if ($('cdSetVmAlways')) $('cdSetVmAlways').onchange = (e) => save({ alwaysConnected: !!e.currentTarget.checked });
+    if ($('cdSetVmVoice')) $('cdSetVmVoice').onchange = (e) => save({ voice: e.currentTarget.value });
+    for (const [id, k] of [['cdSetVmSpeed', 'speed'], ['cdSetVmVolume', 'volume']]) if ($(id)) {
+      $(id).oninput = (e) => { $(id + 'V').textContent = k === 'speed' ? Number(e.currentTarget.value).toFixed(1) : e.currentTarget.value + '%'; };
+      $(id).onchange = (e) => save({ [k]: Number(e.currentTarget.value) });
+    }
   }
   // ── COMPUTER CONTROL (owner, 2026-12-17; desktop/computer.js): the voice can use the screen, mouse and keyboard in the
   // person's apps, as the account's setting allows: None, Limited (a list of apps) or Full, and the blocked apps. Kept with the
@@ -18485,7 +18514,8 @@
     on('#cdVoiceSend', 'mousedown', (e) => e.preventDefault());
     on('#cdVoiceSend', 'click', () => voiceStop({ send: true }));
     // (Voice mode, talking back and forth, comes later: for now its button only says so. No model call.)
-    on('#cdVoiceMode', 'click', (e) => { const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
+    on('#cdVoiceMode', 'mousedown', (e) => { if (window.gfOne) e.preventDefault(); });
+    on('#cdVoiceMode', 'click', (e) => { if (window.gfOne && !GLOOPY) { window.gfOne.voice.start(); return; } const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = PANE && document.documentElement.classList.contains('gf-pane') && window.parent.gfOne ? 'Voice mode works in the chat on the left' : 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
     on('#cdFile', 'change', (e) => { addPics(e.target.files); e.target.value = ''; });
     on('[data-unpic]', 'click', (e) => { e.stopPropagation(); S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
     on('[data-unpaste]', 'click', (e) => { e.stopPropagation(); S.pastes.splice(Number(e.currentTarget.dataset.unpaste), 1); draw(); });
@@ -18713,7 +18743,7 @@
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
-      profile: () => (DESKTOP_VOICE ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
+      profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule, activity: () => showActivity(),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'plugins'); },

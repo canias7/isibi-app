@@ -135,10 +135,12 @@
       const m = (h.models || []).find((x) => x.id === h.model) || (h.models || [])[0] || { name: "Grok 4.7" };
       const eff = EFFORTS.find((e) => e.id === h.effort) || EFFORTS[1];
       const can = ctx.screenTools();
+      // (The new layout: being in Screen control is the switch, and the model and effort are at the bottom right.)
+      const own = !!S.place;
       const one = '<div class="rp rs ft" data-panel="screen" data-lv="1" data-dy="-48" role="menu" aria-label="Screen control">' +
-        tab('data-sub="" data-screen aria-description="' + (can ? "On: the voice uses the screen itself" : "App access is None: the voice can't use the screen") + '"', '<span class="nm">Screen control</span>' + sw(S.screen && can, 'aria-label="Screen control"'), false, can ? "" : " dis") +
+        (own ? "" : tab('data-sub="" data-screen aria-description="' + (can ? "On: the voice uses the screen itself" : "App access is None: the voice can't use the screen") + '"', '<span class="nm">Screen control</span>' + sw(S.screen && can, 'aria-label="Screen control"'), false, can ? "" : " dis") +
         tab('data-sub="model" aria-haspopup="true" aria-expanded="' + (S.sub === "model") + '"', '<span class="nm">Model</span><span class="v">' + esc(m.name) + " " + GT + "</span>", S.sub === "model") +
-        tab('data-sub="effort" aria-haspopup="true" aria-expanded="' + (S.sub === "effort") + '"', '<span class="nm">Effort</span><span class="v">' + esc(eff.name) + " " + GT + "</span>", S.sub === "effort") +
+        tab('data-sub="effort" aria-haspopup="true" aria-expanded="' + (S.sub === "effort") + '"', '<span class="nm">Effort</span><span class="v">' + esc(eff.name) + " " + GT + "</span>", S.sub === "effort")) +
         tab('data-sub="access" aria-haspopup="true"', '<span class="nm">App access</span><span class="v">' + esc(MODE_NAME[ccMode()]) + " " + GT + "</span>", S.sub === "access") +
         tab('data-sub="perms" aria-haspopup="true"', '<span class="nm">Permissions</span><span class="v">' + GT + "</span>", S.sub === "perms") +
         "</div>";
@@ -533,7 +535,8 @@
     }
     /** Closed (Esc, or another menu): the deeper boxes and the typing are forgotten. */
     function closed() { S.sub2 = ""; S.picker = false; P.q = ""; P.name = null; P.del = ""; P.wipe = ""; P.err = ""; P.tfBoxes = Array(TF_N).fill(""); P.tfOff = false; }
-    return { panel, avatar, opened, shown, click, input, change, key, wheel, closed, loadScreen, loadProfile, loadLook, EFFORTS };
+    const helper = () => (P.helper && Array.isArray(P.helper.models) && P.helper.models.length ? P.helper : null) || { model: "grok-4.7", effort: "medium", models: [{ id: "grok-4.7", name: "Grok 4.7", efforts: EFFORTS.map((e) => ({ id: e.id, name: e.name })) }] };
+    return { helper, setHelper, panel, avatar, opened, shown, click, input, change, key, wheel, closed, loadScreen, loadProfile, loadLook, EFFORTS };
   }
   window.VoicePanels = { make, EFFORTS, PLAN, DEL_TEXT, WIPE_TEXT, delReady, keyGroups };
 })();

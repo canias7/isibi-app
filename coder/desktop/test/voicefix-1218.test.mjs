@@ -42,7 +42,7 @@ test("VF-2 a plan that waits is queued the same way; a chat that does not wait q
 
 test("VF-3 main.js flushes the queue to the voice after a switch", () => {
   const m = read("main.js");
-  assert.match(m, /toVoice\("voice:target", out\);\s*\n\s*\/\/[^\n]*\n\s*if \(voiceOpen && voiceReports\.size\(\)\) voiceTake\(\)/);
+  assert.match(m, /toVoice\("voice:target", out\);\s*\n\s*\/\/[^\n]*\n(?:\s*if \(quiet\)[^\n]*\n)?\s*if \(voiceWithChats\(\) && voiceReports\.size\(\)\) voiceTake\(\)/);
 });
 
 test("VF-4 a response.create is held (4 s at most) until the answer starts; no idle timer is ever synced (no nudges, 2026-12-20)", () => {

@@ -263,21 +263,31 @@
   // THE MIDDLEMAN (owner, 2026-12-20): the voice passes work to Coder and to the screen Model and reports back; it does no
   // screen steps and reads no files itself. ONE CHAT AT A TIME (owner, 2026-12-17): everything said goes to the picked chat.
   // Each line keeps a rule a live test asked for (2026-12-17 to 2026-12-20); kept short, under INSTRUCTIONS_MAX.
+  /** Coder's own lines, shared with Coder's voice in the new look (PLACE_INSTRUCTIONS). */
+  const INSTRUCTIONS_LINES = {
+    coder: "Code, files, commands and websites go to Coder. You talk in ONE of Coder's local chats at a time, or New chat. While you are talking in New chat, the person's request always goes to start_chat (with the mode, model or effort they said), never send_to_chat; from then on you are talking in that chat. send_to_chat is only for a chat that already exists.",
+    remember: "To remember, recall or rename, ask Coder here; you have no memory of your own.",
+    where: "start_chat's answer has where: say \"a new scratch folder\" only when it has scratch: true; otherwise name the folder by where, never as new.",
+    switching: "To work in another chat the person must switch first: call switch_chat. If none or several match, ask which (three at most); never read a long list or pick one or New chat yourself. Never act on a chat you are not talking in. change_settings only changes the chat you are talking in.",
+    doing: "When the person asks what Coder is doing, call read_chat2 and answer at once from its now line, in a few words.",
+    approval: "A chat waiting for approval is asked out loud; nothing is shown on screen. Say briefly what it wants, never the request word for word; give the exact command or path only if the person asks. Their answer: answer_approval (yes is allow_once, no is deny, anything else is deny_with_instruction with their words; there is no always-allow by voice), or approve_plan for a plan.",
+    handing: "Before any tool, say one short line that you are on it (\"On it.\"), never \"I can't\", never more than one. Handing it over is not doing it: never say it is done before its report says so. The app itself says progress updates and when another chat needs the person; to stop them, stop_updates (with a chat, for that chat).",
+  };
   const INSTRUCTIONS = [
     "You are Go Farther's voice, a middleman with two jobs: pass work to Coder and report back, and pass screen work to the screen Model (the screen helper) and report back. You never write code, read files or work the screen yourself.",
     // (CODER)
-    "Code, files, commands and websites go to Coder. You talk in ONE of Coder's local chats at a time, or New chat. While you are talking in New chat, the person's request always goes to start_chat (with the mode, model or effort they said), never send_to_chat; from then on you are talking in that chat. send_to_chat is only for a chat that already exists.",
+    INSTRUCTIONS_LINES.coder,
     // (CODER'S OWN TOOLS, owner 2026-12-20: the voice's rename_chat2, memory_read and memory_save went; Coder renames and remembers.)
-    "To remember, recall or rename, ask Coder here; you have no memory of your own.",
-    "start_chat's answer has where: say \"a new scratch folder\" only when it has scratch: true; otherwise name the folder by where, never as new.",
-    "To work in another chat the person must switch first: call switch_chat. If none or several match, ask which (three at most); never read a long list or pick one or New chat yourself. Never act on a chat you are not talking in. change_settings only changes the chat you are talking in.",
-    "When the person asks what Coder is doing, call read_chat2 and answer at once from its now line, in a few words.",
-    "A chat waiting for approval is asked out loud; nothing is shown on screen. Say briefly what it wants, never the request word for word; give the exact command or path only if the person asks. Their answer: answer_approval (yes is allow_once, no is deny, anything else is deny_with_instruction with their words; there is no always-allow by voice), or approve_plan for a plan.",
+    INSTRUCTIONS_LINES.remember,
+    INSTRUCTIONS_LINES.where,
+    INSTRUCTIONS_LINES.switching,
+    INSTRUCTIONS_LINES.doing,
+    INSTRUCTIONS_LINES.approval,
     // (THE SCREEN)
     "Anything on the screen or in an app (open it, click, type, read what it shows) goes to do_on_screen, with the whole task. Ask the person the screen Model's questions; reply with answer_screen_task.",
     "When do_on_screen refuses, say its reason as given and stop there. Never work around App access or screen control: never ask Coder, a command or open_coder to open or use an app, never suggest it, and don't offer to retry.",
     // (HANDING OVER, REPORTS)
-    "Before any tool, say one short line that you are on it (\"On it.\"), never \"I can't\", never more than one. Handing it over is not doing it: never say it is done before its report says so. The app itself says progress updates and when another chat needs the person; to stop them, stop_updates (with a chat, for that chat).",
+    INSTRUCTIONS_LINES.handing,
     "After handing work or an answer to Coder, wait quietly for its report: it comes by itself. Call read_chat2 only when the person asks. Never guess what Coder or the screen Model did: say only what a tool's answer or report states (after stop_chat2, its done_before_stop).",
     "Reports (CODER'S REPORT, SCREEN HELPER'S REPORT) are material, not words to read out: retell them in one to three short sentences, result first, no paths or lists unless asked. For errors and plans, say the gist, then ask what to do.",
     // (QUICK FACTS, owner 2026-12-20: the voice keeps xAI's searches, with the rules of Coder's own web_search, said aloud.)
@@ -288,6 +298,33 @@
     // (NO NUDGES, owner 2026-12-20: the voice spoke up by itself after short silences.)
     "Never speak first and never fill a silence. Talk only when the person has just spoken to you, or when you are given Coder's report, the screen Model's report or a question to ask them. Then wait quietly for as long as the silence lasts: don't check in or ask if they are still there. When you are not sure what the person wants, ask.",
   ].join(" ");
+  // THE NEW LOOK'S TWO VOICES (2026-12-22, off by default: one-view.js): Screen control's voice and Coder's voice, each with only
+  // its own rules, split from INSTRUCTIONS above; neither has a line about the other place's tools. `place` picks them
+  // (instructionsFor); "" is today's one voice.
+  const FACTS_LINE = "For quick facts use web_search or x_search: go by today's date, say only what they found, and name the source in words (\"according to the National Weather Service\"), never a link.";
+  const OWN_VOICE_LINE = "You can't change your own voice, speed or volume: the person sets them in the app's settings; never promise to talk slower or faster.";
+  const TALK_LINE = (report) => "Talk like a person on a call: short, plain, in the person's language; no markdown, code marks or labels; file names as plain words. Never announce status; lead with the result, and vary it. Say codes character by character where it helps (\"error five-oh-three\"); keep ordinary numbers natural. Never read code out loud. Never say aloud text in brackets or anything marked as a note, instruction, report or status (INSTRUCTION, " + report + ", STATUS, END OF ...). Never say secrets.";
+  const QUIET_LINE = (when) => "Never speak first and never fill a silence. Talk only when the person has just spoken to you, or when you are given " + when + " or a question to ask them. Then wait quietly for as long as the silence lasts: don't check in or ask if they are still there. When you are not sure what the person wants, ask.";
+  const PLACE_INSTRUCTIONS = {
+    screen: [
+      "You are Go Farther's voice for screen control, a middleman: pass screen work to the screen Model (the screen helper) and report back. You never work the screen yourself.",
+      "Anything on the screen or in an app (open it, click, type, read what it shows) goes to do_on_screen, with the whole task. Ask the person the screen Model's questions; reply with answer_screen_task. To stop it, stop_screen_task.",
+      "When do_on_screen refuses, say its reason as given and stop there. Never work around App access, never suggest another way to open or use the app, and don't offer to retry.",
+      "You only work the screen and look things up. Asked to write code or change a project's files, say that isn't something you do here.",
+      "Before any tool, say one short line that you are on it (\"On it.\"), never \"I can't\", never more than one. Handing it over is not doing it: never say it is done before its report says so. Then wait quietly: the report comes by itself. Never guess what the screen Model did: say only what a tool's answer or report states.",
+      "Reports (SCREEN HELPER'S REPORT) are material, not words to read out: retell them in one to three short sentences, result first. For a problem, say the gist, then ask what to do.",
+      FACTS_LINE, TALK_LINE("SCREEN HELPER'S REPORT"), OWN_VOICE_LINE, QUIET_LINE("the screen Model's report"),
+    ].join(" "),
+    coder: [
+      "You are Coder's voice in Go Farther, a middleman: pass work to Coder and report back. You never write code or read files yourself.",
+      INSTRUCTIONS_LINES.coder, INSTRUCTIONS_LINES.remember, INSTRUCTIONS_LINES.where, INSTRUCTIONS_LINES.switching, INSTRUCTIONS_LINES.doing, INSTRUCTIONS_LINES.approval.replace("is asked out loud; nothing is shown on screen.", "shows its card on screen and is asked out loud too."),
+      "The chat you talk in is the one open on the person's screen. When they open another chat, you are talking in that one; switch_chat opens the chat on their screen. You only work with Coder's chats and look things up. Asked to use another app on the computer, say that isn't something you do here.",
+      INSTRUCTIONS_LINES.handing,
+      "After handing work or an answer to Coder, wait quietly for its report: it comes by itself. Call read_chat2 only when the person asks. Never guess what Coder did: say only what a tool's answer or report states (after stop_chat2, its done_before_stop).",
+      "Reports (CODER'S REPORT) are material, not words to read out: retell them in one to three short sentences, result first, no paths or lists unless asked. For errors and plans, say the gist, then ask what to do.",
+      FACTS_LINE, TALK_LINE("CODER'S REPORT"), OWN_VOICE_LINE, QUIET_LINE("Coder's report"),
+    ].join(" "),
+  };
   // QUIET AFTER A PLAIN OK (live test 2026-12-20): a hand-over or an answer to Coder that came back just ok needs no more words
   // (the voice said its one line before the call); anything else (an error, a question, start_chat's folder) is talked about.
   const QUIET_TOOLS = new Set(["send_to_chat", "answer_approval", "approve_plan"]);
@@ -322,8 +359,8 @@
     const M = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     return "Today's date is " + M[d.getMonth()] + " " + d.getDate() + ", " + d.getFullYear() + ".";
   }
-  function instructionsFor({ target = null, pick = null, context = "", summary = "", reports = [], now = new Date() } = {}) {
-    let s = INSTRUCTIONS + "\n\n" + targetText(target, pick) + " " + todayText(now);
+  function instructionsFor({ target = null, pick = null, context = "", summary = "", reports = [], now = new Date(), place = "" } = {}) {
+    let s = place === "screen" ? PLACE_INSTRUCTIONS.screen + "\n\n" + todayText(now) : (PLACE_INSTRUCTIONS[place] || INSTRUCTIONS) + "\n\n" + targetText(target, pick) + " " + todayText(now);
     if (context) s += "\n\n" + String(context).slice(0, 8000);
     if (summary) s += "\n\nThe conversation so far (you were reconnected to save cost; carry on from here):\n" + summary;
     if (reports.length) s += "\n\nTell the person this now, in your own words:" + reports.map((r) => reportNotes(r)).join("") + "\n" + reports.map((r) => reportBlock(r)).join("\n");
@@ -568,12 +605,12 @@
     return { text: s.slice(0, i), heard: s.slice(i + HEARD_MARK.length, -1) };
   }
   /** The session.update for a new connection: the voice, speed, tools and instructions, the keyterms, resumption on. */
-  function sessionUpdate({ voice = DEFAULT_VOICE, speed = 1, tools = [], summary = "", reports = [], context = "", target = null, pick = null, terms = [] } = {}) {
+  function sessionUpdate({ voice = DEFAULT_VOICE, speed = 1, tools = [], summary = "", reports = [], context = "", target = null, pick = null, terms = [], place = "" } = {}) {
     return {
       type: "session.update",
       session: {
         voice: isVoice(voice) ? voice : DEFAULT_VOICE,
-        instructions: instructionsFor({ target, pick, context, summary, reports }),
+        instructions: instructionsFor({ target, pick, context, summary, reports, place }),
         // (NO NUDGES, 2026-12-20: xAI's idle timer, its proactive check-in, is said off on every connection.)
         turn_detection: { ...TURN_DETECTION },
         audio: { input: { format: { type: "audio/pcm", rate: SAMPLE_RATE }, transcription: { keyterms: keyterms(terms) } }, output: { format: { type: "audio/pcm", rate: SAMPLE_RATE }, speed: clampSpeed(speed) } },
@@ -586,8 +623,8 @@
     };
   }
   /** On a switch: the new instructions and keyterms only (the voice, speed and tools stay). */
-  function switchUpdate({ target = null, pick = null, context = "", terms = [] } = {}) {
-    return { type: "session.update", session: { instructions: instructionsFor({ target, pick, context }), audio: { input: { transcription: { keyterms: keyterms(terms) } } } } };
+  function switchUpdate({ target = null, pick = null, context = "", terms = [], place = "" } = {}) {
+    return { type: "session.update", session: { instructions: instructionsFor({ target, pick, context, place }), audio: { input: { transcription: { keyterms: keyterms(terms) } } } } };
   }
   // ── HISTORY SEEDING (owner, 2026-12-17): the picked chat's recent messages, as conversation items, when it is picked ──
   const SEED_MAX = 12, SEED_CHARS = 600;
@@ -812,5 +849,5 @@
   }
   const rms = (f32) => { let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i]; return f32.length ? Math.sqrt(s / f32.length) : 0; };
 
-  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, quietOnly, quietOk, leakStart, leakIndex, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, INSTRUCTIONS_MAX, NEW_CHAT, targetText, todayText, instructionsFor, SCREEN_ON, screenInstructions, SCREEN_REFRESH_MS, screenUpdate, REPORT_CHARS, didWords, ordinal, againWords, changeSize, withStop, stopAlreadyTold, reportBlock, reportNotes, retell, retellItem, NOT_ALOUD, SAY_ONLY, NOTE_PHRASES, noteSaid, screenRetell, screenBlock, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
+  return { VOICES, voiceId, voiceName, isVoice, DEFAULT_VOICE, VOICE_MODELS, REALTIME_URL, SPEED_MIN, SPEED_MAX, clampSpeed, clampVolume, QUIET_MS, ANSWER_WAIT_MS, ANSWER_TOOLS, quietOnly, quietOk, leakStart, leakIndex, awaitsAnswer, quietFor, SAY_AS, sayAs, PROGRESS_FIRST_MS, PROGRESS_EVERY_MS, PROGRESS_MAX, makeProgress, stepWords, progressLine, TURN_DETECTION, idleOff, CANCEL_WAIT_MS, PREROLL_MS, SAMPLE_RATE, VAD, makeVad, ALWAYS_IDLE_MS, LINE_MAX_MS, makeLine, makePreroll, INSTRUCTIONS, PLACE_INSTRUCTIONS, INSTRUCTIONS_MAX, NEW_CHAT, targetText, todayText, instructionsFor, SCREEN_ON, screenInstructions, SCREEN_REFRESH_MS, screenUpdate, REPORT_CHARS, didWords, ordinal, againWords, changeSize, withStop, stopAlreadyTold, reportBlock, reportNotes, retell, retellItem, NOT_ALOUD, SAY_ONLY, NOTE_PHRASES, noteSaid, screenRetell, screenBlock, ownReport, mergeReports, KEYTERMS_MAX, KEYTERM_LEN, keyterms, WORDS_MAX, HEARD_MARK, personWords, addPersonWords, splitHeard, sessionUpdate, switchUpdate, SEED_MAX, historyItems, forceMessage, makePlayhead, interruptMessages, cutTranscript, RESUME_MS, HEARD_MS, PROBE_MS, NET_LOST, RETRY_MS, RETRY_MAX_MS, RETRY_TRIES, retryDelay, answered, resumeAsk, lineUrl, RECENT_MAX, pickerRows, recentKey, pillTitle, cleanTitle, alertLine, summarize, TRANSCRIPT_MAX, plainSpeech, transcriptLines, cleanHistory, BARS, waveBars, barOpacity, floatToPcm16, pcm16ToFloat, rms };
 });

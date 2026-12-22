@@ -18,6 +18,21 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 Tests: `edit-rules-1222.test.mjs`, and `edit-rules` in the scripted runs. Details in `docs/tool-by-tool.md`, end of section 3. No paid calls.
 
+## 2026-12-22: the new layout, one app with three places (off for now)
+
+- Three square icons at the top left: Assistant (coming soon), Screen control and Coder. They stay in the same spot on the screen
+  when you switch, wherever the window is, small or filling the screen.
+- Your profile and Settings are at the bottom left of both Coder and the Assistant.
+- Coder is a normal window again, light or dark, with its own sidebar under the icons. More is gone: Permissions is in Settings. Settings
+  also has your profile, theme, language, the voice's options and the two delete buttons. Updates show in the sidebar.
+- Screen control is the dark command center, for the screen only. Clicking its icon turns it on; leaving turns it off and stops what it was
+  doing. Its model and effort are at the bottom right. The ✕ goes back to Coder.
+- Coder has its own voice, from the round button in the message box: a wave, what it is doing, options (voice, speed, volume), mute and ✕.
+  It works in the chat you have open, and also from New chat. The two voices can't do each other's jobs.
+- It is off until you say so; today's app looks and works as before. Tried in the real app on a test computer with a made-up voice, not
+  yet on a real Mac or Windows computer. How to turn it on: "The new layout" in `coder/README.md`.
+- Pictures: `docs/screens/one-view-1222-*.png`.
+
 ## 2026-12-22: Activity, saved environments and the Background window, tested at every limit
 
 - The three were tried on the real page and in the real desktop app, with no AI call. The main things that didn't work are fixed:
