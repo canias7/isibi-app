@@ -7897,7 +7897,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         piece("s:THIS CHAT'S OTHER REPOSITORIES", extrasNote(extras)),
         piece("s:GIT", gitNote(body)),
         piece("s:READ-ONLY REPOSITORY", readOnlyNote(body)),
-        piece("s:THE BROWSER PANE", LOCAL && previewHub && !gloopy ? previewNote(LOCAL_DIR) : ""),
+        piece("s:THE BROWSER PANE", LOCAL && previewHub && !gloopy ? previewNote(LOCAL_DIR, undefined, PREFS.browserDefault === true) : ""),
         piece("s:UNDO", undoNote(lastJobOf(body))),
         ...workNote(),
         piece("s:THE ENVIRONMENT'S SETUP SCRIPT", (script ? (setupHere === "not" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine: the owner set or changed it after this chat's machine had its setup, and a change to the setup script reaches a chat only on a fresh machine (new chats run it), so what it installs is not here unless you install it):\n" : setupHere === "pending" ? "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's; it has NOT run on this machine yet: Coder's admin sandbox could not start here, and it runs before a later message whose sandbox starts):\n" : "\n\nTHE ENVIRONMENT'S SETUP SCRIPT (the owner's, already run on this machine: " + (t.box ? "as your own user with admin for anything, like your commands" : "the whole script, unchanged, as your own user") + "; " + (setupHere === "failed" && !setupRan ? "it FAILED there, so what it failed to set up is not here, and it does not run again on this machine (new chats run it); its output is in the chat" : "its output is in the chat") + "):\n") + script.slice(0, 2000) + setupWhere() : "")),

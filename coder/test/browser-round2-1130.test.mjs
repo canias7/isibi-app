@@ -164,6 +164,14 @@ test("R2-5 screenshots and zooms show their image in the chat step; save_to_disk
   assert.ok(tool.function.parameters.properties.save_to_disk);
 });
 
+test("BR35 the pane's note tells Coder to load the browser's tools only when they are not there already (2026-12-22)", async () => {
+  const { previewNote } = await import("../container/coder-preview.mjs");
+  assert.match(previewNote("/none", () => ""), /browser tools \(load them with tool_search\)/);
+  assert.match(previewNote("/none", () => "", true), /browser tools \(you already have them\)/);
+  assert.doesNotMatch(previewNote("/none", () => "", true), /tool_search/);
+  assert.match(read("container/server.mjs"), /previewNote\(LOCAL_DIR, undefined, PREFS\.browserDefault === true\)/);
+});
+
 test("R2-6 Use the browser by default: a setting kept per owner, sent to the machine, loading the browser tools upfront", () => {
   assert.equal(ruleSaved("Browser(domain:docs.example)"), true, "Always allow's rule is one the Tools page keeps and lists");
   assert.match(read("src/coder-routes.mjs"), /changeRules\(bucket, uid, meta\.repo, "allow", s\.result\.rulesAdded/);
