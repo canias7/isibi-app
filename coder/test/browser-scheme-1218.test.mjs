@@ -19,7 +19,7 @@ test("BS1 which addresses are not the web: the same answer on Coder's side and i
 });
 
 test("BS2 Coder's navigate and preview_start refuse them before any site card, and say what to use instead", () => {
-  assert.match(CHROME, /if \(name === "navigate"\) \{[\s\S]{0,400}const sch = nonWebScheme\(u\); if \(sch\) throw new Error\(nonWebTold\(sch\)\);[\s\S]{0,80}await siteGate/);
+  assert.match(CHROME, /if \(name === "navigate"\) \{[\s\S]{0,900}const sch = nonWebScheme\(u\); if \(sch\) throw new Error\(nonWebTold\(sch\)\);[\s\S]{0,80}await siteGate/);
   assert.match(CHROME, /if \(name === "preview_start"\) \{[\s\S]{0,200}const sch = nonWebScheme\(u\); if \(sch\) throw new Error\(nonWebTold\(sch\)\);/);
   assert.match(CHROME, /use the file tools, which ask first for files outside the project/);
 });

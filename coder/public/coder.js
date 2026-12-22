@@ -1223,6 +1223,13 @@
   const pageIconOf = (word) => { const k = pageIconKey(word); return PAGE_ICONS[k] || ICON[k] || ICON.page; };
   const pageLooks = (p) => '<span class="cd-pgc-ic" aria-hidden="true">' + pageIconOf(p.icon) + '</span>';
   const pageDesc = (p) => (typeof p.description === 'string' && p.description.trim() ? '<span class="cd-pgc-desc">' + esc(p.description.trim()) + '</span>' : '');
+  // SEARCH PAGES (2026-12-22): the box at the top of Pages keeps the pages whose title or description has every word typed, in
+  // any order. Capitals, accents, invisible marks and the kind of quote or dash don't count. The words stay while the app is open.
+  let pagesFind = '';
+  const foldText = (t) => String(t == null ? '' : t).normalize('NFKD').toLowerCase()
+    .replace(/[\p{Cf}\u0300-\u036f\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u0640\u064b-\u065f\u0670\u06d6-\u06ed\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe00-\ufe0f\ufe20-\ufe2f]/gu, '')
+    .replace(/[ßæœøłđðþıς‘’“”]|\p{Pd}/gu, (c) => ({ 'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'ø': 'o', 'ł': 'l', 'đ': 'd', 'ð': 'd', 'þ': 'th', 'ı': 'i', 'ς': 'σ', '‘': "'", '’': "'", '“': '"', '”': '"' }[c] || '-')).normalize('NFC');
+  const findWords = (q) => foldText(q).split(/\s+/).filter(Boolean);
   async function showPagesList() {
     const body = listPage('pages', 'Pages', 'cd-pages-box');
     let shared = [];
@@ -1257,19 +1264,75 @@
     const setBody = (html) => {
       const t = document.createElement('div'); t.innerHTML = html;
       const grids = new Map([...body.children].filter((x) => x.dataset.grid).map((x) => [x.dataset.grid, x])), next = [...t.children];
-      const keep = new Set(next.map((x) => x.dataset.grid && grids.get(x.dataset.grid)).filter(Boolean));
+      const keep = new Set(next.map((x) => (x.dataset.find ? findBox() : x.dataset.grid && grids.get(x.dataset.grid))).filter(Boolean));
       for (const x of [...body.childNodes]) if (!keep.has(x)) x.remove();
       let at = body.firstChild;
-      for (const x of next) { const o = x.dataset.grid && grids.get(x.dataset.grid); if (o) { patchGrid(o, x); at = o.nextSibling; } else body.insertBefore(x, at); }
+      for (const x of next) {
+        // (The search box is one node for as long as the screen is open: typing goes on through a redraw.)
+        if (x.dataset.find) { const f = findBox(); if (f.parentNode === body) at = f.nextSibling; else body.insertBefore(f, at); continue; }
+        const o = x.dataset.grid && grids.get(x.dataset.grid); if (o) { patchGrid(o, x); at = o.nextSibling; } else body.insertBefore(x, at);
+      }
+      watchPrevs();
+    };
+    const watchPrevs = () => {
       if (near) { near.disconnect(); far.disconnect(); }
       body.querySelectorAll('[data-prev]').forEach((x) => { if (near) { near.observe(x); far.observe(x); } else loadPrev(x); });
     };
+    // (THE SEARCH BOX, 2026-12-22. The list the server sent holds every page's title and description, so a search asks it
+    // nothing: it hides and shows cards. Previews wait until the typing stops, so words half typed load none.)
+    let findEl = null, findWait = 0, findSay = 0;
+    const findBox = () => {
+      if (findEl) return findEl;
+      findEl = document.createElement('div'); findEl.className = 'cd-pg-find'; findEl.setAttribute('role', 'search'); findEl.setAttribute('aria-label', 'Pages');
+      findEl.innerHTML = '<div class="gf-search">' + SIDE_ICON.search.replace('width="18" height="18"', 'width="14" height="14"') + '<input type="search" id="cdPgFind" placeholder="Search pages" aria-label="Search pages" autocomplete="off" spellcheck="false" dir="auto"><button type="button" class="cd-pg-find-x" id="cdPgFindX" aria-label="Clear search" data-tip="Clear" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div><span class="cd-pg-find-say" role="status"></span>';
+      const inp = findEl.querySelector('input');
+      inp.addEventListener('input', () => setFind(inp.value));
+      inp.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || e.isComposing) return;
+        e.preventDefault(); // (the browser's own way of emptying a search box)
+        if (document.getElementById('cdPageWin')) return; // (over an open page, Escape closes that)
+        if (inp.value) setFind(''); else inp.blur();
+      });
+      findEl.querySelector('button').addEventListener('click', () => { setFind(''); inp.focus(); });
+      return findEl;
+    };
+    const setFind = (v) => {
+      pagesFind = v;
+      if (menuOpen) { menuOpen = ''; showMenu(); }
+      if (near) { near.disconnect(); far.disconnect(); clearTimeout(findWait); findWait = setTimeout(() => { if (body.isConnected) watchPrevs(); }, 300); }
+      showFound();
+    };
+    const folded = new WeakMap();
+    const foldOf = (p) => { let t = folded.get(p); if (t === undefined) folded.set(p, t = foldText(p.title) + '\n' + foldText(p.description)); return t; };
+    /** The cards the words keep shown, the others hidden, and the line for none. */
+    const showFound = () => {
+      const inp = findBox().querySelector('input'), words = findWords(pagesFind), on = words.length > 0;
+      if (inp.value !== pagesFind) inp.value = pagesFind;
+      findEl.querySelector('button').hidden = !pagesFind;
+      const hit = (p) => words.every((w) => foldOf(p).includes(w));
+      let n = 0;
+      for (const [grid, ids] of [['mine', () => all.filter(hit).map((p) => p.id)], ['shared', () => shared.filter(hit).map((p) => p.url)]]) {
+        const g = body.querySelector('[data-grid="' + grid + '"]'); if (!g) continue;
+        const ok = on ? new Set(ids()) : null; let some = 0, last = true;
+        for (const c of g.children) { if (c.dataset.pg || c.dataset.pgWin) { last = !ok || ok.has(c.dataset.pg || c.dataset.pgWin); if (last) some++; } if (c.hidden === last) c.hidden = !last; } // (an open Versions goes with its card)
+        g.hidden = !some; n += some;
+        if (grid === 'shared') g.previousElementSibling.hidden = !some;
+      }
+      const empty = body.querySelector('#cdPgEmpty'), none = body.querySelector('#cdPgNone');
+      if (empty) empty.hidden = on;
+      const q = [...pagesFind.replace(/\s+/g, ' ').trim()], said = q.length > 80 ? q.slice(0, 80).join('') + '…' : q.join('');
+      const line = 'No ' + (filter ? typeName(filter) + ' ' : '') + 'pages match “';
+      if (none) { none.hidden = !on || n > 0; none.innerHTML = none.hidden ? '' : esc(line) + '<bdi>' + esc(said) + '</bdi>”.'; }
+      // (Said once the typing stops, not at each letter.)
+      const say = !on ? '' : n ? n + (n === 1 ? ' page' : ' pages') + ' found' : line + said + '”.', st = findEl.querySelector('[role="status"]');
+      clearTimeout(findSay); if (st.textContent !== say) findSay = setTimeout(() => { st.textContent = say; }, 500);
+    };
     const menuHtml = (key, items) => '<button type="button" class="cd-pgc-more" data-pg-more="' + esc(key) + '" aria-label="More actions" aria-haspopup="menu" aria-expanded="' + (menuOpen === key) + '">⋯</button>' +
       '<div class="cd-pgc-menu" role="menu"' + (menuOpen === key ? '' : ' hidden') + '>' + items + '</div>';
-    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid" data-grid="shared">' + shared.filter((p) => pageLinkOk(p.url)).map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url, p.updatedAt) + '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
+    const sharedHtml = () => shared.length ? '<div class="cd-sure-title cd-list-sub">Shared with you</div><div class="cd-pgc-grid" data-grid="shared">' + shared.map((p) => '<div class="cd-pgc" data-pg-win="' + esc(p.url) + '" data-pg-title="' + esc(p.title) + '">' + prevHtml(p.url, p.updatedAt) + '<div class="cd-pgc-info">' + pageLooks(p) + '<div class="cd-pgc-text"><b class="cd-pgc-name">' + esc(p.title) + '</b>' + pageDesc(p) + '<span class="cd-pgc-meta">' + esc(roleWord[p.role] || p.role) + ' · From ' + esc(p.owner) + ' · Updated ' + esc(agoOf(Date.parse(p.updatedAt) || 0)) + '</span></div>' +
       menuHtml('s:' + p.url, '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-copy="' + esc(p.url) + '">Copy link</button><a class="cd-pgc-mi" role="menuitem" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open in new tab</a>') + '</div></div>').join('') + '</div>' : '';
     let menuOpen = '';
-    let all = [], types = [], filter = '', picking = false, pausedAll = false;
+    let all = [], types = [], filter = '', picking = false, pausedAll = false, read = false; // (read: the list came; before that nothing is said of how many there are)
     // (SORT BY, pages B 2026-12-07: last opened, last updated, name or newest; kept while the page is open: pagesSortBy.)
     const SORTS = [['opened', 'Last opened'], ['updated', 'Last updated'], ['name', 'Name'], ['newest', 'Newest']];
     let sortBy = pagesSortBy;
@@ -1278,9 +1341,11 @@
     const showMenu = () => body.querySelectorAll('[data-pg-more]').forEach((b) => { const on = b.dataset.pgMore === menuOpen; b.setAttribute('aria-expanded', String(on)); const m = b.nextElementSibling; if (m) m.hidden = !on; });
     const paint = (err) => {
       if (!body.isConnected) return;
+      if (read && !all.length && !shared.length) pagesFind = ''; // (no box to clear it with)
       const pages = filter ? all.filter((p) => p.type === filter) : all;
       const have = types.filter((t) => all.some((p) => p.type === t.id));
       setBody('<p class="cd-sure-text">The pages Coder published for you from your chats. Private ones open only for you.</p>' + (err ? '<p class="cd-list-err">' + esc(err) + '</p>' : '') +
+        (all.length || shared.length ? '<div data-find="1"></div>' : '') +
         '<div class="cd-pg-tools">' + (have.length ? '<div class="cd-pg-filter" role="group" aria-label="Show pages of one type"><button type="button" class="cd-pg-chip' + (filter ? '' : ' is-on') + '" data-pg-type="" aria-pressed="' + !filter + '">All</button>' + have.map((t) => '<button type="button" class="cd-pg-chip' + (filter === t.id ? ' is-on' : '') + '" data-pg-type="' + esc(t.id) + '" aria-pressed="' + (filter === t.id) + '">' + esc(t.name) + '</button>').join('') + '</div>' : '<span></span>') +
         '<span class="cd-pg-acts">' + (all.length ? '<label class="cd-pg-sort">Sort by <select id="cdPgSort" aria-label="Sort pages by">' + SORTS.map((x) => '<option value="' + x[0] + '"' + (sortBy === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></label>' : '') + (all.length ? '<button type="button" class="cd-list-btn cd-pg-pause" id="cdPgPauseAll" aria-pressed="' + pausedAll + '" data-tip="' + (pausedAll ? 'Coder replies to comments sent to it again' : 'Coder stops replying to comments on every page until your next message') + '">' + (pausedAll ? 'Resume all' : 'Pause all') + '</button>' : '') +
         (types.length ? '<button type="button" class="cd-list-btn cd-pg-new" id="cdPgNew" aria-expanded="' + picking + '">New from template</button>' : '') + '</span></div>' +
@@ -1293,7 +1358,8 @@
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-vers="' + esc(p.id) + '">Versions</button>' +
             '<button type="button" class="cd-pgc-mi" role="menuitem" data-pg-pause="' + esc(p.id) + '" data-on="' + (p.repliesPaused ? '0' : '1') + '">' + (p.repliesPaused ? 'Resume replies' : 'Pause replies') + '</button>' +
             '<button type="button" class="cd-pgc-mi is-del" role="menuitem" data-pg-del="' + esc(p.id) + '">Delete</button>') + '</div></div>' + (openVers === p.id ? '<div class="cd-pgc-vers">' + versHtml(p) + '</div>' : ''); }).join('') + '</div>'
-          : '<p class="cd-list-none">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + sharedHtml());
+          : !read ? '' : '<p class="cd-list-none" id="cdPgEmpty">' + (filter ? 'No ' + esc(typeName(filter)) + ' pages yet.' : 'No pages yet. Ask Coder in a chat to make one, like “make a page that shows this week’s numbers”, or start one from a template.') + '</p>') + '<p class="cd-list-none cd-pg-none" id="cdPgNone" hidden></p>' + sharedHtml());
+      showFound();
       body.querySelectorAll('[data-pg-share]').forEach((b) => b.addEventListener('click', () => window.GFShare && window.GFShare.open({ link: b.dataset.pgShare, api: (path, o) => call('/' + path, o), onChange: (s) => { const p = pages.find((x) => pageLinkOk(x.link) && x.link.endsWith('/' + b.dataset.pgShare)); if (p && !!p.public !== !!s.public) { p.public = s.public; paint(); } } })));
       // (On the list itself: a card outlives a redraw, so its own listener would be added again at each.)
       body.onclick = (e) => {
@@ -1323,7 +1389,7 @@
         b.disabled = true;
         const r = await call('/pages', { method: 'POST', body: JSON.stringify({ create: b.dataset.pgNew }) });
         if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'The page could not be made.');
-        all = sortPages(r.data.pages || []); picking = false; filter = '';
+        all = sortPages(r.data.pages || []); picking = false; filter = ''; pagesFind = ''; // (the new page shows)
         paint();
         if (r.data.id) openPage(r.data.id, true);
       }));
@@ -1403,8 +1469,8 @@
     const r = await call('/pages');
     if (r.status !== 200 || !r.data) return paint((r.data && r.data.error) || 'Your pages could not be read.');
     all = sortPages(r.data.pages || []); types = Array.isArray(r.data.types) ? r.data.types : [];
-    pagesSeen(r.data.pages || []);
-    shared = Array.isArray(r.data.shared) ? r.data.shared : []; pausedAll = !!r.data.pausedAll;
+    pagesSeen(r.data.pages || []); read = true;
+    shared = (Array.isArray(r.data.shared) ? r.data.shared : []).filter((p) => p && pageLinkOk(p.url)); pausedAll = !!r.data.pausedAll;
     paint();
   }
   // THE SCHEDULE PAGE, LAYOUT C+2 (owner-approved, 2026-12-01): the cloud scheduled tasks as a list on the left (search;
@@ -17008,7 +17074,7 @@
   /** The app's word on the chat's tabs, kept for the strip (the selected tab's address in the bar). → whether it had them. */
   function brTabsTake(B, x) {
     if (!B || !x || !Array.isArray(x.tabs) || (x.chat && B.chat && x.chat !== B.chat)) return false;
-    B.tabs = x.tabs.slice(0, 10); B.sel = Number(x.sel) || 0; B.url = String(x.url || ''); B.title = String(x.title || ''); B.broken = x.broken && x.broken.why ? String(x.broken.why) : '';
+    B.tabs = x.tabs.slice(0, 10); B.sel = Number(x.sel) || 0; B.url = String(x.url || ''); B.title = String(x.title || ''); B.ways = typeof x.back === 'boolean' ? { back: x.back, forward: x.forward === true } : null; B.broken = x.broken && x.broken.why ? String(x.broken.why) : '';
     return true;
   }
   /** What is typed in the address box, as an address: a server on this computer (localhost:3000, 127.0.0.1/admin, [::1]:80) is http, any
@@ -17032,6 +17098,9 @@
     deskBrowserPaint();
     if (action === 'new') { const i = document.getElementById('cdBrwUrl'); if (i) { i.value = i.dataset.was = ''; i.focus(); } }
   }
+  const BRW_WAY = (d) => '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>', BRW_KEYS = IS_MAC ? { back: '⌘[', forward: '⌘]' } : { back: 'Alt+←', forward: 'Alt+→' };
+  /** Back or forward in the tab on screen (2026-12-22); the app does nothing when there is nowhere to go. */
+  function brWay(way) { const B = S.desk && S.desk.br; if (B && B.folder && B.ways && B.ways[way]) DESKTOP_DESK.paneNav({ folder: B.folder, chat: B.chat || '', action: way }).catch(() => null); }
   const BRW_BIG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>', BRW_SMALL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>';
   /** The browser pane bigger (the chat area) or back to its side size: its header button, or Esc. */
   function deskBrowserBig(on) {
@@ -17053,7 +17122,11 @@
     // page's title (or address) and a small x, then +. Only with a desktop app that has tabs (paneTab).
     pane.innerHTML = '<div class="cd-web cd-bw-web">' +
       (BRW_TABS ? '<div class="cd-brw-tabs" id="cdBrwTabs" role="tablist" aria-label="Browser tabs"></div>' : '') +
-      '<div class="cd-web-bar cd-bw-title cd-brw-head"><span class="cd-brw-globe" aria-hidden="true">' + SIDE_ICON.globe + '</span>' +
+      '<div class="cd-web-bar cd-bw-title cd-brw-head">' +
+        // (Back and forward, 2026-12-22: shown only with a desktop app that says whether there is somewhere to go.)
+        '<button type="button" class="cd-web-x cd-brw-way" data-bway="back" aria-label="Back" data-tip="Back (' + BRW_KEYS.back + ')" hidden disabled>' + BRW_WAY('M19 12H5M12 19l-7-7 7-7') + '</button>' +
+        '<button type="button" class="cd-web-x cd-brw-way" data-bway="forward" aria-label="Forward" data-tip="Forward (' + BRW_KEYS.forward + ')" hidden disabled>' + BRW_WAY('M5 12h14M12 5l7 7-7 7') + '</button>' +
+        '<span class="cd-brw-globe" aria-hidden="true">' + SIDE_ICON.globe + '</span>' +
         '<form class="cd-brw-url" id="cdBrwForm"><input class="cd-web-in" id="cdBrwUrl" type="text" inputmode="url" placeholder="No page yet" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address">' +
           '<button type="button" class="cd-brw-live" id="cdBrwMore" aria-label="Dev servers" data-tip="Dev servers" aria-expanded="false"><span class="cd-web-st" id="cdBrwSt"><i></i>Closed</span></button></form>' +
         '<button type="button" class="cd-web-x" data-bn="reload" aria-label="Reload" data-tip="Reload">↻</button>' +
@@ -17068,6 +17141,9 @@
     pane.place = () => deskBrowserPlace();
     pane.querySelectorAll('[data-bn]').forEach((b) => { b.onclick = () => DESKTOP_DESK.paneNav({ folder: B().folder, chat: B().chat, action: b.dataset.bn }).catch(() => null); });
     pane.querySelector('#cdBrwForm').onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector('#cdBrwUrl').value.trim(); if (!v) return; B().note = ''; document.activeElement && document.activeElement.blur(); DESKTOP_DESK.paneNav({ folder: B().folder, chat: B().chat, action: 'go', url: brAddress(v) }).then((x) => { if (brTabsTake(B(), x)) deskBrowserPaint(); }).catch((x) => { B().note = deskErr(x); deskBrowserPaint(); }); };
+    pane.querySelectorAll('[data-bway]').forEach((b) => { b.onclick = () => brWay(b.dataset.bway); });
+    // (The mouse's side buttons over the pane's own bar go through its pages, not the app's. Over the page itself the app takes them.)
+    for (const k of ['mousedown', 'mouseup']) pane.addEventListener(k, (e) => { if (e.button !== 3 && e.button !== 4) return; e.preventDefault(); e.stopPropagation(); if (k === 'mouseup') brWay(e.button === 3 ? 'back' : 'forward'); });
     const strip = pane.querySelector('#cdBrwTabs');
     if (strip) strip.addEventListener('click', (e) => {
       const t = e.target.closest && e.target.closest('[data-btab], [data-btabx], [data-btabnew]'); if (!t) return;
@@ -17080,7 +17156,11 @@
     // the task list and Cmd/Ctrl+W closes the chat). In the pane's page itself the app takes them: browser-pane.js.
     if (BRW_TABS && !S.brTabKeys) { S.brTabKeys = true; window.addEventListener('keydown', (e) => {
       const bp = document.getElementById('cdBrowser'), f = document.activeElement;
-      if (!bp || bp.hidden || !f || !bp.contains(f) || e.altKey || e.shiftKey || !cmdKey(e)) return;
+      if (!bp || bp.hidden || !f || !bp.contains(f)) return;
+      // (Back and forward: the app's own Back has the same keys, and is for when the pane does not have the focus.)
+      const way = e.key === 'BrowserBack' ? 'back' : e.key === 'BrowserForward' ? 'forward' : e.shiftKey || (IS_MAC ? !cmdKey(e) || e.altKey : !e.altKey || e.ctrlKey || e.metaKey) ? '' : (IS_MAC ? { BracketLeft: 'back', BracketRight: 'forward' }[e.code] : { ArrowLeft: 'back', ArrowRight: 'forward' }[e.key]) || '';
+      if (way && S.desk && S.desk.br && S.desk.br.ways) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) brWay(way); return; }
+      if (e.altKey || e.shiftKey || !cmdKey(e)) return;
       const k = String(e.key || '').toLowerCase(), t = e.code === 'KeyT' || k === 't', w = e.code === 'KeyW' || k === 'w';
       if (!t && !w) return;
       e.preventDefault(); e.stopPropagation();
@@ -17108,6 +17188,10 @@
     const strip = pane.querySelector('#cdBrwTabs');
     if (strip) strip.innerHTML = (B.tabs || []).map((t) => { const on = t.id === B.sel, name = brTabName(t); return '<span class="cd-brw-tab' + (on ? ' on' : '') + '" role="presentation"><button type="button" role="tab" aria-selected="' + on + '" data-btab="' + t.id + '" data-tip="' + esc(t.title || t.url || 'New tab') + '"><span class="cd-ell">' + esc(name) + '</span></button><button type="button" class="cd-brw-tx" data-btabx="' + t.id + '" aria-label="Close ' + esc(name) + '" data-tip="Close tab">×</button></span>'; }).join('') +
       '<button type="button" class="cd-brw-tnew" data-btabnew aria-label="New tab" data-tip="New tab (' + (IS_MAC ? '⌘' : 'Ctrl+') + 'T)">+</button>';
+    // (A button that turns grey while it has the keys hands them on, so the keys stay with the pane.)
+    const at = document.activeElement, go = [...pane.querySelectorAll('[data-bway]')];
+    go.forEach((b) => { b.hidden = !B.ways; b.disabled = !(B.ways && B.ways[b.dataset.bway]); });
+    if (go.includes(at) && at.disabled) (go.find((b) => !b.disabled && !b.hidden) || pane.querySelector('[data-bn="reload"]')).focus();
     pane.querySelector('#cdBrwMore').setAttribute('aria-expanded', B.menu === 'more');
     const st = pane.querySelector('#cdBrwSt'); st.className = 'cd-web-st' + (B.url && !B.broken ? ' is-work' : ''); st.innerHTML = '<i></i>' + (B.url && !B.broken ? 'Live' : 'Closed');
     const m = pane.querySelector('#cdBrwMenu'), L = S.desk.launch && S.desk.launch.folder === B.folder ? S.desk.launch : null;

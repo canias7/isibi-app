@@ -777,7 +777,7 @@ const sendPage = (ch, m) => {
   if (ch === "desk:term" && m && termWins.has(m.id)) { const w = termWins.get(m.id); if (!w.isDestroyed()) w.webContents.send("termwin:data", m); if (typeof m.exit !== "number") return; } // (its end is told to the page too: the tab docks back as ended)
   if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send(ch, m);
 };
-const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win.paneHost : null), desk: desk(), send: sendPage, downloadsDir: () => app.getPath("downloads") }));
+const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win.paneHost : null), desk: desk(), send: sendPage, downloadsDir: () => app.getPath("downloads"), askSite: (h) => askOpen(h) }));
 const desk = () => deskTools || (deskTools = makeDesk({ folders: fold(), openPath: (f) => shell.openPath(f), send: sendPage,
   openWindow: async (url, folder) => { await pane().load(folder, url); },
   confirmSite: async (host) => (await msgBox({ type: "question", message: "Open " + host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0 }));
@@ -832,6 +832,7 @@ ipcMain.handle("desk:previewStop", allowed((o) => desk().previewStop(o || {})));
 ipcMain.handle("desk:previewLog", allowed((o) => desk().previewLog(o || {})));
 // THE BROWSER PANE: where the page draws it (or hidden), its address bar and buttons, a file Coder mentions, clearing its data.
 ipcMain.handle("desk:paneBounds", allowed((o) => { const f = String((o && o.folder) || ""); if (f && !fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); const z = win && !win.isDestroyed() ? win.pageView.webContents.getZoomFactor() : 1; const sc = (v) => (Number(v) || 0) * z; return pane().setBounds({ ...(o || {}), x: sc(o && o.x), y: sc(o && o.y), width: sc(o && o.width), height: sc(o && o.height), folder: f }); }));
+const askOpen = async (host) => (await dialog.showMessageBox(win, { type: "question", message: "Open " + host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0;
 ipcMain.handle("desk:paneNav", allowed(async (o) => {
   const f = String((o && o.folder) || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used.");
   const a = String((o && o.action) || ""), chat = String((o && o.chat) || "");
@@ -839,7 +840,7 @@ ipcMain.handle("desk:paneNav", allowed(async (o) => {
   let url = String((o && o.url) || "").trim(); if (!/^[a-z]+:/i.test(url)) url = (/^(localhost|127\.0\.0\.1)(:|$)/.test(url) ? "http://" : "https://") + url;
   if (!/^https?:/i.test(url)) throw new Error("Only http and https addresses open here.");
   const u = new URL(url);
-  if (!require("./desk").LOCALHOST(u.hostname) && (await dialog.showMessageBox(win, { type: "question", message: "Open " + u.host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response !== 0) return { ok: false };
+  if (!require("./desk").LOCALHOST(u.hostname) && !(await askOpen(u.host))) return { ok: false };
   return pane().load(f, u.href, chat);
 }));
 ipcMain.handle("desk:paneFile", allowed((o) => { const f = String((o && o.folder) || ""); return pane().load(f, desk().fileUrl({ folder: f, file: String((o && o.file) || "") }), String((o && o.chat) || "")); }));

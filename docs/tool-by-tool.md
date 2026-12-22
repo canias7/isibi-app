@@ -4261,6 +4261,13 @@ page's errors, started a dev server, and told the person about a page that gave 
 
 **Every parameter, 2026-12-22:** every value of its tools, the most and the fewest (`every-value`); `find` with nothing to find, a step's input that is no object and a list as a field's value are refused. See section 23.
 
+### Built after the owner's decisions, 2026-12-22
+
+- **Back and Forward in the pane**, left of the address: grey with nowhere to go, each tab on its own, by click, keys and the mouse's side buttons while
+  the pane has the focus. A step back to a site the person never opened or allowed asks first. Coder's own `navigate` back and forward ask before the page
+  loads; they asked after. `browser-history-1222.test.mjs`, `browser-tabs-1217.test.mjs` TB9 to TB11, part `pane` of `tools-app-dry`.
+  Picture: `docs/screens/browser-1222-back-forward.png`.
+
 ---
 
 ## 21. The release check: every free test on one version (2026-12-22)

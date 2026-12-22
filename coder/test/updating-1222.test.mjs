@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { localWorktree } from "../container/coder-local.mjs";
 import * as agents from "../container/coder-agents.mjs";
 
 const { agentMemoryDir } = agents, adoptAgentMemory = agents.adoptAgentMemory || (() => false);
@@ -30,4 +32,12 @@ test("UPD2 nothing is copied for a plain name, no old memory, dots alone, no mem
   assert.equal(adoptAgentMemory({ name: "ü" }, o), false); assert.deepEqual(fs.readdirSync(base), ["plain"]);
   let linked = true; try { fs.symlinkSync(out, join(base, "a-"), "junction"); } catch { linked = false; }
   if (linked) { assert.equal(adoptAgentMemory({ name: "aé", memory: "project" }, o), false); assert.equal(text(join(base, "aé", "MEMORY.md")), null); }
+});
+test("UPD6 the Worktree switch on Windows: the script never goes through the command line, which Git Bash reads by its own rules", () => {
+  const root = temp(), git = (...a) => spawnSync("git", ["-C", root, "-c", "user.name=T", "-c", "user.email=t@example.com", ...a], { encoding: "utf8" });
+  put(join(root, "a.txt"), "a"); git("init", "-q", "-b", "main"); git("add", "-A"); git("commit", "-qm", "start");
+  const lines = [], run = (cmd, args, o) => { if (args[0] === "-c") lines.push(args[1]); return spawnSync(cmd, args, o); };
+  const w = localWorktree(root, "local-abc12345", { run, platform: "win32", home: temp(), cfg: null, ...(process.platform === "win32" ? {} : { shell: "/bin/bash" }) });
+  assert.equal(text(join(w.path, "a.txt")), "a"); assert.equal(w.made, true);
+  assert.equal(lines.length, 1); assert.ok(lines[0].length < 200 && !lines[0].includes("'"), lines[0].slice(0, 200));
 });
