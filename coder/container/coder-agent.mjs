@@ -83,7 +83,7 @@ import { outputRewrite, checkHookInput, sameInput } from "./coder-hookcheck.mjs"
 import { psDescription, psCommand, psSleepWhat } from "./coder-ps.mjs";
 import { cmdRemovalTarget, cmdRemovalDenied, msysToWin } from "./coder-winshell.mjs";
 import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets } from "./coder-psparse.mjs";
-import { posix as pathPosix } from "node:path";
+import { posix as pathPosix, win32 as pathWin } from "node:path";
 // (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
 import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./coder-mcpskills.mjs";
 import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, scheduledSlash, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillMissText, mentionedSkillsNote, skillIssues, skillIssueText, skillFilesSig, changedSkillFile, withSkillImports, skillInContext, alreadyLoaded, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
@@ -232,7 +232,7 @@ export function changedShown(d, deps = {}) {
   const changed = (Array.isArray(d.changedFiles) ? d.changedFiles : []).filter((x) => typeof x === "string" && x).slice(0, 200);
   if (!changed.length) return null;
   const files = (Array.isArray(d.files) ? d.files : []).filter((f) => f && typeof f.path === "string").slice(0, 5).map((f) => ({
-    path: say(f.path), ...(outsideWork(deps, String(f.path).startsWith("/") ? String(f.path) : root + "/" + String(f.path)) ? { outside: true } : {}), kind: ["create", "update", "delete"].includes(f.kind) ? f.kind : "update", add: int(f.add), del: int(f.del),
+    path: say(f.path), ...(outsideWork(deps, isFullPath(String(f.path)) ? String(f.path) : root + "/" + String(f.path)) ? { outside: true } : {}), kind: ["create", "update", "delete"].includes(f.kind) ? f.kind : "update", add: int(f.add), del: int(f.del),
     lines: (Array.isArray(f.lines) ? f.lines : []).filter((l) => typeof l === "string").slice(0, 400).map((l) => scrub(l).slice(0, 2000)),
     ...(int(f.more) ? { more: int(f.more) } : {}), ...(f.binary === true ? { binary: true } : {}),
   }));
@@ -272,8 +272,8 @@ export function snapEnded(root, id) {
  */
 export function outsideWork(deps, full) {
   const roots = [deps && deps.root, ...(deps && Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
-  if (!roots.length || typeof full !== "string" || !full.startsWith("/")) return false;
-  return !roots.some((r) => full === r || full.startsWith((r.endsWith("/") ? r.slice(0, -1) : r) + "/"));
+  if (!roots.length || !isFullPath(full)) return false;
+  return !roots.some((r) => relInside(r, full) !== null);
 }
 /** The chat's repository a command starts in (the project's, or another of the chat's), or "". */
 export function workRootOf(deps) {
@@ -285,7 +285,7 @@ const jsonOf = (s) => { try { const v = JSON.parse(String(s || "")); return v &&
 export function sayPath(deps, p) {
   const root = deps && typeof deps.root === "string" ? deps.root : "";
   const here = root && typeof deps.here === "function" ? deps.here() : root;
-  return root && here !== root && typeof p === "string" && p && !p.startsWith("/") ? root + "/" + p.replace(/^(\.\/)+/, "") : p;
+  return root && here !== root && typeof p === "string" && p && !isFullPath(p) ? root + "/" + p.replace(/^(\.\/)+/, "") : p;
 }
 /**
  * A PATH GROK GAVE, as the project's own name for it ("src/app.js": the record of files it worked on, and the chat's
@@ -699,7 +699,7 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   const linkOutWhy = (f, t) => linkOutWhyAt(winShown(f, wd0), winShown(t, wd0));
   // A leading ~ is the AI's home, as the shell reads it (live test round 3: `echo … >> ~/.zshrc` was named on the card as
   // "<project>/~/.zshrc"; Claude Code names the file in its home folder).
-  const home0 = deps && typeof deps.home === "string" && deps.home.startsWith("/") ? deps.home.replace(/\/+$/, "") : "";
+  const home0 = deps && typeof deps.home === "string" ? posixFull(deps.home).replace(/\/+$/, "") : "";
   const tilde = (p) => (home0 && (p === "~" || String(p).startsWith("~/")) ? home0 + String(p).slice(1) : p);
   // THE CHAT'S OWN PLAN FILE (round 5, 2026-11-14; Claude Code 2.1.325's "Plan files for current session are allowed for
   // writing", in its check of each path a file command or an output redirection writes, before its protected paths): not a
@@ -709,7 +709,7 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   const planF = posixFull(planFile);
   // (Its link check in that form too, as the bash checks look a Windows path up: realPath reads /d/… paths.)
   const ownPlan = (full) => { const q = posixFull(full); return !!planF && q === planF && (typeof real !== "function" || (() => { try { return real(q) === q; } catch { return false; } })()); };
-  const fullOf = (p) => (deps && typeof deps.where === "function" ? deps.where(p) : p);
+  const fullOf = (p) => (deps && typeof deps.where === "function" ? deps.where(gitBashPath(p, !!driveMsys(deps.root))) : p);
   const seenRaw = new Set();
   const from = where0 || (deps && typeof deps.root === "string" ? deps.root : "") || "/";
   // (With the home folder, so a file command's ~/… and $HOME/… are the files they name: `cp x ~/.zshrc` as its full path. 2026-12-14.)
@@ -724,7 +724,7 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
     const asWritten = x.unsure || ((x.afterCd || x.path === "~" || String(x.path).startsWith("~/")) && !String(p).startsWith("/"));
     if (!asWritten && !String(x.path).startsWith("~") && ownPlan(fullOf(p))) continue;
     const name = asWritten ? x.path : projectPath(deps, p);
-    if (name && protectedFile(name)) { add(name, sensitiveWhy(asWritten || !deps || typeof deps.where !== "function" ? x.path : deps.where(p))); seenRaw.add(x.raw); }
+    if (name && protectedFile(name)) { add(name, sensitiveWhy(asWritten || !deps || typeof deps.where !== "function" ? x.path : fullOf(p))); seenRaw.add(x.raw); }
     // (A target with a variable or a $(…) in it, whose folder can't be known: asked about, as Claude Code asks when it can't
     // tell where a redirect lands. Audit I33.)
     else if (x.unsure && /[$`]/.test(String(x.path)) && !placedHome.has(x.raw)) add(x.path, "The target of this write (" + x.path + ") could not be determined.");
@@ -3726,7 +3726,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     dirsPending.push((async () => {
       let r = {};
       try { r = (await fn(asked)) || {}; } catch { r = {}; }
-      const done = (Array.isArray(r.dirs) ? r.dirs : []).filter((d) => typeof d === "string" && d.startsWith("/"));
+      const done = (Array.isArray(r.dirs) ? r.dirs : []).filter((d) => isFullPath(d));
       for (const d of done) {
         const k = workdirs.indexOf(d);
         if (add && k < 0) workdirs.push(d);
@@ -4739,7 +4739,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // (Its names are files in the folder Coder's commands are in now, as Claude Code's "working directory": after a cd, that
     // folder's. Bash docs pass 9.)
     const base = String(hookCtx().cwd || deps.root || "");
-    const paths = [...new Set([...watchedNames(hookList).map((n) => (n.startsWith("/") ? n : base + "/" + n)), ...watchDyn])].slice(0, 200);
+    const paths = [...new Set([...watchedNames(hookList).map((n) => (isFullPath(n) ? n : driveMsys(base) ? pathWin.join(base, n) : base + "/" + n)), ...watchDyn])].slice(0, 200);
     if (!paths.length) return;
     const got = jsonOf((await appTool(deps, "stamps", { paths })).output);
     if (!Array.isArray(got)) return;
@@ -4753,7 +4753,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       if (!(p in before)) continue;
       const was = before[p];
       const ev = was === null && st !== null ? "add" : was !== null && st === null ? "unlink" : was !== st ? "change" : "";
-      if (ev) await runHooks("FileChanged", p.split("/").pop(), { file_path: p, event: ev });
+      if (ev) await runHooks("FileChanged", p.split(driveMsys(p) ? /[\\/]/ : "/").pop(), { file_path: p, event: ev });
     }
   };
   /**
@@ -4992,7 +4992,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   const editDiffFor = (f) => {
     if (!f || !Array.isArray(f.files)) return null;
     const root = String(deps.root || "");
-    const abs = (p) => (String(p).startsWith("/") ? String(p) : root + "/" + String(p));
+    const abs = (p) => (isFullPath(String(p)) ? String(p) : root + "/" + String(p));
     const changedFiles = [...f.files.map((x) => abs(x.path)), ...(Array.isArray(f.others) ? f.others.map(abs) : [])].slice(0, 200);
     if (!changedFiles.length) return null;
     // (createdFiles, deletedFiles, each absent when empty; `files` at most 5, the rest counted in moreFiles; `shared`. 2026-12-07.)
@@ -5119,14 +5119,18 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
    * THE SCRIPTS THE CHAT'S PERMISSION HOOKS RUN (safety item 3 of 2026-12-15; Claude Code 2.1.346: "Changed auto mode to check
    * Claude's edits to scripts that your PreToolUse and PermissionRequest hooks run"): which of `paths` (full paths) is one, by
    * its own path or where its links lead; "" when none. coder-hooks.mjs hookScriptPaths.
+   * (In a Windows chat both sides are read in one spelling, /d/x, whether the call wrote D:\x, D:/x or a link's name, and on
+   * Windows and a Mac in any letter case, as their disks take one; the name shown is Windows' own. FC33, 2026-12-22.)
    */
   const hookScriptHit = (paths) => {
     if (!hookList.length) return "";
     const scripts = hookScriptPaths(hookList, { root: deps.root || "/", home: deps.home || "" });
     if (!scripts.length) return "";
-    const both = (p) => { const r = (() => { try { return realPath(p); } catch { return ""; } })(); return r && r !== p ? [p, r] : [p]; };
+    const win = !!driveMsys(deps.root), fold = (x) => (win || process.platform === "darwin" ? x.toLowerCase() : x);
+    const px = (p) => (win ? posixFull(gitBashPath(plainWinPath(p), true)) : p.startsWith("/") ? p : "");
+    const both = (p) => { const r = (() => { try { return px(String(realPath(p) || "")); } catch { return ""; } })(); return [...new Set([fold(p), ...(r ? [fold(pathPosix.normalize(r))] : [])])]; };
     const known = new Set(scripts.flatMap(both));
-    for (const p of Array.isArray(paths) ? paths : []) if (typeof p === "string" && p.startsWith("/") && both(pathPosix.normalize(p)).some((x) => known.has(x))) return pathPosix.normalize(p);
+    for (const p of Array.isArray(paths) ? paths : []) { const at = typeof p === "string" ? px(p) : ""; if (at && both(pathPosix.normalize(at)).some((x) => known.has(x))) return winShown(pathPosix.normalize(at), [deps.root]); }
     return "";
   };
   /** The full paths a command changes, as the permission check reads it (redirections and tee, and the file commands). */
@@ -5706,7 +5710,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // DIRECTORYADDED HOOKS (Claude Code: "Runs after you add a working directory mid-session with the /add-dir command";
   // "doesn't wait for the hook"; its systemMessage goes to Claude "as context on the next conversation turn"): the working
   // folders the owner added since the chat's last message (hookFacts.dirsAdded), source "slash_command". Mid-job: syncDirsNow.
-  for (const d of hookFacts && Array.isArray(hookFacts.dirsAdded) ? hookFacts.dirsAdded.slice(0, 20) : []) if (typeof d === "string" && d.startsWith("/")) directoryAddedHook(d);
+  for (const d of hookFacts && Array.isArray(hookFacts.dirsAdded) ? hookFacts.dirsAdded.slice(0, 20) : []) if (isFullPath(d)) directoryAddedHook(d);
   // PREMODELSWITCH AND POSTMODELSWITCH HOOKS (Claude Code: "Runs before Claude Code applies a model switch that you or a client
   // requested"; "Runs after the session's model changes"; matched on the model switched to): the owner's /model or model
   // picker since the chat's last message (hookFacts.modelSwitch, the Worker's), checked as this message starts. A refusal

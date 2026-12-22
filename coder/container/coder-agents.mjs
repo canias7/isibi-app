@@ -1,3 +1,4 @@
+import { isFullPath } from "./coder-winpath.mjs";
 import { chatRows, TITLE_MAX, titleChars, TO_UNITS } from "./coder-chatmsg.mjs";
 import { SUBAGENT_UNTRUSTED_RULE } from "./coder-untrusted.mjs";
 // CLAUDE CODE'S AGENT, SUBAGENTHANDBACK, LISTAGENTS, SENDMESSAGE AND WORKFLOW TOOLS FOR CODER (2026-11-23).
@@ -2937,7 +2938,7 @@ export function saveWorkflowScript(repoDir, script, fsx) {
   if (!/^[A-Za-z0-9][\w-]{0,79}$/.test(name)) return { error: "the script's meta.name (" + name.slice(0, 80) + ") can't be a command name: use letters, digits, - and _" };
   if (Object.hasOwn(BUILTIN_WORKFLOWS, name)) return { error: "/" + name + " is a built-in workflow's name: rename the script's meta.name first" };
   const root = String(repoDir || "").replace(/\/+$/, "");
-  if (!root.startsWith("/")) return { error: "this chat has no repository folder to save into" };
+  if (!isFullPath(root)) return { error: "this chat has no repository folder to save into" };
   const rel = ".coder/workflows/" + name + ".js";
   for (const p of [root + "/.coder", root + "/.coder/workflows", root + "/" + rel]) {
     const s = fsx.lstat(p);

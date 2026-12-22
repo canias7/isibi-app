@@ -14,7 +14,7 @@
 // arguments, commands with a list of safe options each (git log, grep, sed …), and a few exact ones; an unquoted glob is
 // allowed only for the commands whose every option only reads.
 import { psRuleMatches, psExactRule, psAllParts } from "./coder-ps.mjs";
-import { winPathKind, deviceDriveMsys, driveMsys, winCriticalMsys, winShown, posixFull, relInside } from "./coder-winpath.mjs";
+import { winPathKind, deviceDriveMsys, driveMsys, winCriticalMsys, winShown, posixFull, relInside, gitBashPath } from "./coder-winpath.mjs";
 import { psRedefines, psRedefinesWhy, psParseFail, psCommands, psRedirections, psFileRedirections, psPatterns, psCmdlet, psSafetyWhy, psProviderWhy, psDynamicArgs, psWritesState, psCommandReadOnly, psPathArgs, psWriteTargets, psRecurse, psRemovalDenied, psRemovalWorkdir, psNameType, PS_FORMATTERS } from "./coder-psparse.mjs";
 import { parseShell, unwrapped, unwrapSteps, progName, leadWords, basename, wrapperDirs, processWrappers } from "./coder-shell.mjs";
 import { FILE_RULE_TOOLS, TOOL_RULE_NAMES, TOOL_RULE_PARAMS, toolParamSpec, ccParamInput, fileRuleHit, folderReadAllowed, anchorOf, readRuleFor, starAllowTool, STAR_EDIT_TOOLS, fullPathFrom, ifPathMatches } from "./coder-filerules.mjs";
@@ -966,7 +966,10 @@ export function readCommand(command, { cwd = "/", home = "" , vars = false } = {
   // name a loop, read, mapfile, getopts or printf -v sets, or one set by a command's output, is left as written.
   const known = new Map(), unknown = new Set(vars ? r.loopVars || [] : []);
   const setsPwd = SETS_PWD.test(String(command || ""));
-  const homeAt = home && typeof home === "string" && home.startsWith("/") && !SETS_HOME.test(String(command || "")) ? home : "";
+  // (A Windows home, C:\Users\x, as the shell spells it: before, ~/x and $HOME/x had no known place there, and a write to one
+  // asked nothing in Auto. FC35, 2026-12-22.)
+  home = posixFull(home);
+  const homeAt = home && !SETS_HOME.test(String(command || "")) ? home : "";
   for (const c of r.commands) {
     if (homeAt) { c.words = c.words.map((x) => tildeWord(homeWord(x, homeAt), homeAt)); for (const x of c.redirects) if (x.target) x.target = tildeWord(homeWord(x.target, homeAt), homeAt); }
     // THE FOLDER THIS PART RUNS IN (Claude Code 2.1.321: "Fixed a case where Bash permission checks judged a file write from
@@ -1797,6 +1800,12 @@ export function ifRuleMatches(rule, tool, input = {}, { cwd = "/", root = "/", h
   // NotebookEdit have that matcher: a rule with a path on any other tool never runs the hook.
   if (!IF_PATH_TOOLS.has(tool)) return false;
   const path = typeof args.file_path === "string" ? args.file_path : typeof args.notebook_path === "string" ? args.notebook_path : typeof args.path === "string" ? args.path : "";
+  // (A Windows chat's paths, D:\x, in the spelling rules are read in, /d/x, in small letters, as Windows takes any: a hook with
+  // `if: "Write(src/**)"` never ran there. FC34, 2026-12-22.)
+  if (driveMsys(root) || driveMsys(cwd)) { const px = (x) => (posixFull(gitBashPath(String(x || "").trim(), true)) || String(x || "").replace(/\\/g, "/")).toLowerCase(); return ifFileMatches(spec, px(path), { cwd: px(cwd), root: px(root), home: px(home) }); }
+  return ifFileMatches(spec, path, { cwd, root, home });
+}
+function ifFileMatches(spec, path, { cwd, root, home }) {
   const full = fullPathFrom(path, typeof cwd === "string" && cwd.startsWith("/") ? cwd : root, home);
   if (!full) return false;
   if (ifPathMatches(spec, full, { cwd, root, home })) return true;
@@ -2537,12 +2546,13 @@ export function bashDecision(command, { mode = "auto", rules = {}, cwd = "/", wo
   // writing", and for reading): read and written without asking, after the deny rules; through a link, no.
   const scr = (Array.isArray(scratch) ? scratch : []).filter((x) => typeof x === "string" && x.startsWith("/"));
   const inScratch = (p) => !!p && scr.some((d) => (p === d || p.startsWith(d.replace(/\/+$/, "") + "/")) && (typeof real !== "function" || (() => { try { const to = real(p); return !to || to === p || to.startsWith(d.replace(/\/+$/, "") + "/"); } catch { return true; } })()));
-  const own = [...(Array.isArray(ownDirs) ? ownDirs : []), ...scr].filter((x) => typeof x === "string" && x);
+  const own = [...(Array.isArray(ownDirs) ? ownDirs : []), ...scr].filter((x) => typeof x === "string" && x).map((x) => posixFull(x) || x);
   const isOwn = (p) => own.some((d) => p === d || p.startsWith(d.replace(/\/+$/, "") + "/"));
   // THE CHAT'S OWN MEMORY FOLDER (live test, 2026-11-21: `ls -la` on it asked, though its files are written without asking;
   // Claude Code's memory folder is read by its tools without asking): read and listed without asking, never written here,
   // and never through a link out of it. Only that one folder.
-  const memD = typeof memoryDir === "string" && memoryDir.startsWith("/") && normalPath(memoryDir) !== "/" ? normalPath(memoryDir).replace(/\/+$/, "") : "";
+  // (A Windows one, D:\…, too, and Coder's own folders above: read as /d/…, as the command's paths are. 2026-12-22.)
+  const memD = posixFull(memoryDir) && normalPath(memoryDir) !== "/" ? normalPath(memoryDir).replace(/\/+$/, "") : "";
   const isMem = (p) => !!memD && !!p && (p === memD || p.startsWith(memD + "/")) && (typeof real !== "function" || (() => { try { const to = real(p); return !to || to === p || to === memD || to.startsWith(memD + "/"); } catch { return false; } })());
   // THE CHAT'S OWN PLAN FILE (round 5, 2026-11-14; Claude Code 2.1.325's "Plan files for current session are allowed for
   // writing", and "… for reading", in its check of each path a file command (mkdir, touch, rm, rmdir, mv, cp, sed, tee) or
@@ -3887,11 +3897,12 @@ export function psPlanFile(word, { planFile = "", cwd = "/", home = "", real = n
   const w = String(word ?? "");
   if (!pf || !w || /['"\u2018-\u201F`$%*?[\]]/.test(w) || w.includes("::")) return false;
   let t = w.replace(/\\/g, "/");
-  if (t === "~" || t.startsWith("~/")) { if (typeof home !== "string" || !home.startsWith("/")) return false; t = home + t.slice(1); }
-  else if (t.startsWith("~") || t.startsWith("//") || /^[a-z0-9]+:/i.test(t)) return false;
+  if (t === "~" || t.startsWith("~/")) { if (!posixFull(home)) return false; t = posixFull(home) + t.slice(1); }
+  else if (t.startsWith("~") || t.startsWith("//") || (/^[a-z0-9]+:/i.test(t) && !driveMsys(t))) return false;
+  t = driveMsys(t) || t;
   let named = false;
   for (const s of t.split("/")) { if (!s || s === ".") continue; if (s === "..") { if (named) return false; } else named = true; }
-  const full = normalPath(t.startsWith("/") ? t : (typeof cwd === "string" && cwd.startsWith("/") ? cwd : "/") + "/" + t);
+  const full = normalPath(t.startsWith("/") ? t : (posixFull(cwd) || "/") + "/" + t);
   if (full !== pf) return false;
   if (typeof real !== "function") return true;
   try { return real(full) === full; } catch { return false; }
@@ -3955,7 +3966,10 @@ export function psRemovals(p, pieces = [], { pathAbs = () => null, cwd = "", hom
   const out = { deny: "", ask: "" };
   const known = (t) => String(t).replace(/^\$(env:)?(HOME|USERPROFILE)\b|^\$\{(env:)?(HOME|USERPROFILE)\}/i, home || "~").replace(/^\$PWD\b|^\$\{PWD\}/i, cwd || ".");
   const bare = (t) => known(t).replace(/\$\{[^}]*\}|\$(env:)?[A-Za-z_][\w]*(:[\w]+)?/g, "");
-  const system = (abs) => !!abs && (abs === "/" || /^\/[^/]+\/?$/.test(abs) || (!!home && (abs === home || abs === home + "/")));
+  // (`pathAbs` gives a Windows path as /d/x, so the home and working folders are compared in that form, in any letter case. Before,
+  // Remove-Item of the home folder, or -Recurse of the working one or one above it, went unseen there. FC39, 2026-12-22.)
+  const winPs = !!(driveMsys(cwd) || driveMsys(home)), same = (x) => (winPs ? (posixFull(x) || String(x)).toLowerCase() : String(x)), homeP = home ? same(home) : "", cwdP = cwd ? same(cwd) : "";
+  const system = (abs0) => { const abs = abs0 ? same(abs0) : ""; return !!abs && (abs === "/" || /^\/[^/]+\/?$/.test(abs) || (!!homeP && (abs === homeP || abs === homeP + "/")) || (winPs && !!winCriticalMsys(abs))); };
   const removals = p && p.valid
     ? psCommands(p).filter((c) => c.elementType === "CommandAst" && psCmdlet(c.name) === "remove-item")
     : pieces.map((t) => { const w = t.split(/\s+/).filter(Boolean); return { name: w[0] || "", args: w.slice(1), elementType: "CommandAst" }; }).filter((c) => psCmdlet(c.name) === "remove-item");
@@ -3968,7 +3982,7 @@ export function psRemovals(p, pieces = [], { pathAbs = () => null, cwd = "", hom
       if (winCriticalMsys(driveMsys(t1) || (/^\/[a-z](\/|$)/i.test(b) ? b : ""))) { out.deny = psRemovalDenied(t0); return out; }
       if (b === "*" || /\/\*$/.test(b)) { out.deny = psRemovalDenied(t0); return out; }
       for (const v of new Set([known(t).replace(/\\/g, "/"), b])) { if (v && system(pathAbs(v))) { out.deny = psRemovalDenied(t0); return out; } }
-      if (!out.ask && psRecurse(c) && cwd) { const abs = pathAbs(b || "."); if (abs && (abs === cwd || cwd.startsWith(abs.endsWith("/") ? abs : abs + "/"))) out.ask = psRemovalWorkdir(t0); }
+      if (!out.ask && psRecurse(c) && cwd) { const at = pathAbs(b || "."), abs = at ? same(at) : ""; if (abs && (abs === cwdP || cwdP.startsWith(abs.endsWith("/") ? abs : abs + "/"))) out.ask = psRemovalWorkdir(t0); }
     }
   }
   return out;

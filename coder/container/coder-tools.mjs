@@ -16,7 +16,7 @@ import { tmpdir, homedir } from "node:os";
 import { spawn } from "node:child_process";
 import { psParseRequest, PS_PARSE_TIMEOUT_MS, PS_PARSE_TRIES } from "./coder-psparse.mjs";
 import { grepTool, globTool } from "./coder-search.mjs";
-import { plainWinPath, gitBashPath } from "./coder-winpath.mjs";
+import { plainWinPath, gitBashPath, isFullPath } from "./coder-winpath.mjs";
 import { isKeyPath, KEY_REFUSED } from "./coder-keyfiles.mjs";
 import { zodIssues, fromJsonSchema, failedText } from "./coder-zod.mjs";
 import { secretsIn, memorySecretsRefused } from "./coder-secretscan.mjs";
@@ -2687,8 +2687,9 @@ export async function toolHttpHook({ url, headers = {}, allowed = [], body = "",
 export async function toolStamps({ paths }) {
   const out = [];
   for (const p of (Array.isArray(paths) ? paths : []).slice(0, 200)) {
-    if (typeof p !== "string" || !p.startsWith("/") || p.length > 4096) continue;
-    try { const st = await stat(p); out.push({ path: p, mtime: st.mtimeMs, size: st.size }); } catch { out.push({ path: p, gone: true }); }
+    // (A Windows path too, D:\x: no FileChanged hook ran there. FC38, 2026-12-22.)
+    if (!isFullPath(p) || p.length > 4096) continue;
+    try { const st = await stat(gitBashPath(p)); out.push({ path: p, mtime: st.mtimeMs, size: st.size }); } catch { out.push({ path: p, gone: true }); }
   }
   return JSON.stringify(out);
 }
