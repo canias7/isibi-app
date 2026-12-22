@@ -2596,6 +2596,7 @@ limit stopped at its start; the same steps ran live in `chats-ai` (section 13). 
 the helper (new scenario `helper-outside`, 8 of 8); `agent-worktree` 5 of 5; `workflow-more` cut by the limit, then whole in run 50996750929 (10 of 10, $0.226).
 Run 50992813322 (7 of 7, $0.226): `cards`. Run 50992809860 (14 of 22, $0.537): `agent-params`; two of the eight that failed were calls the tool's
 input doesn't let Grok make (no prompt, an unknown model: scripted only now), the other six came after the limit.
+(A count includes checks that are scripted only and pass without being tried live: 7 of `agent-params`' 14, 2 of `workflow-more`'s 10.)
 - **HG5. Continuing a workflow that was still running could answer "no workflow run wf_9 in this chat"** (found by `helpers-dry` on Windows, 155 of 156, run 50992816481): its
   saved results were read while they were being written. **Fixed** (`helpers-fix-1221.test.mjs` HL4b); `helpers-dry` on Windows since: 156 of 156 (50995106408).
 - The paid suites now run scenarios in the order they are asked for, so the limit cuts the last ones.
