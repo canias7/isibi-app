@@ -4,7 +4,7 @@
 # "Computer control on a real Windows screen" job.
 #
 # It never starts by itself: press "Run workflow" on the Actions page and type the branch to test.
-# It deploys nothing and changes nothing outside the runner. Only the suites "screen-ai", "bash-ai", "files-ai", "web-ai", "tasks-ai", "askyou-ai", "plan-ai", "pages-ai" and "helpers-ai" make AI calls (paid, real Grok;
+# It deploys nothing and changes nothing outside the runner. Only the suites "screen-ai", "bash-ai", "files-ai", "web-ai", "tasks-ai", "askyou-ai", "plan-ai", "pages-ai", "helpers-ai" and "plugins-ai" make AI calls (paid, real Grok;
 # 2026-12-20, 2026-12-21).
 #
 # Steps: the macOS version, the screen's size and scale (Retina or not); the permissions (Accessibility, Screen Recording,
@@ -27,9 +27,9 @@ on:
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry]
+        options: [basic, limits, both, rules, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, plugins-ai, plugins-dry]
       scenarios:
-        description: "bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, tasks-ai, tasks-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
+        description: "bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, tasks-ai, tasks-dry, plugins-ai, plugins-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
         default: "all"
 
@@ -39,7 +39,7 @@ permissions:
 jobs:
   computer:
     name: "Computer control on a real Mac screen (${{ matrix.os }}, ${{ matrix.tcc }})"
-    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
+    if: ${{ inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -374,6 +374,50 @@ jobs:
         with:
           name: tasks-ai-mac-${{ inputs.suite }}
           path: ${{ runner.temp }}/tasks-ai
+          if-no-files-found: warn
+
+  # THE PLUGIN AND SKILL TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-22; tool group 9 of the test program: skill, the
+  # plugin and skill lists, searches and suggestions, and tool_search). Coder's real local runner in temp folders, a marketplace
+  # that is a folder made by the test: coder/test/plugins-ai-live.mjs. plugins-ai: real Grok 4.7 at effort Low (PAID; a hard stop
+  # before any call that could pass PLUGINSAI_MAX_USD); plugins-dry: a scripted model, no AI call. The key goes in as an
+  # environment variable of the paid step only; nothing prints it.
+  pluginsai:
+    name: "The plugin and skill tools at their limits on a real Mac (${{ inputs.suite }})"
+    if: ${{ inputs.suite == 'plugins-ai' || inputs.suite == 'plugins-dry' }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: coder
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: The tools at their limits (scripted model, no AI call)
+        if: ${{ inputs.suite == 'plugins-dry' }}
+        env:
+          PLUGINSAI_DRY: "1"
+          PLUGINSAI_ONLY: ${{ inputs.scenarios }}
+          PLUGINSAI_OUT: ${{ runner.temp }}/plugins-ai
+        run: node test/plugins-ai-live.mjs
+      - name: The tools at their limits (real Grok calls)
+        if: ${{ inputs.suite == 'plugins-ai' }}
+        env:
+          PLUGINSAI_ONLY: ${{ inputs.scenarios }}
+          PLUGINSAI_MAX_USD: "1.2"
+          PLUGINSAI_OUT: ${{ runner.temp }}/plugins-ai
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: node test/plugins-ai-live.mjs
+      - name: Keep the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugins-ai-mac-${{ inputs.suite }}
+          path: ${{ runner.temp }}/plugins-ai
           if-no-files-found: warn
 
   # ASK_USER, REQUEST_SECRET, NOTIFY AND SEND_USER_FILE AT THEIR FULL PARAMETERS AND LIMITS ON MAC (2026-12-21; the
