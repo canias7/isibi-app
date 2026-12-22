@@ -15,7 +15,7 @@ const dir = (csp, name) => (csp.split("; ").find((d) => d.startsWith(name + " ")
 
 test("AR-1 the artifacts' CSP matches the doc", () => {
   const c = PG.ARTIFACT_CSP;
-  assert.deepEqual(dir(c, "script-src"), ["'unsafe-inline'", "https://cdnjs.cloudflare.com", "https://unpkg.com", "https://cdn.tailwindcss.com", "https://code.jquery.com", "https://cdn.jsdelivr.net/npm/"]);
+  assert.deepEqual(dir(c, "script-src"), ["'unsafe-inline'", "https://cdnjs.cloudflare.com", "https://unpkg.com", "https://cdn.tailwindcss.com", "https://code.jquery.com", "https://cdn.plot.ly", "https://cdn.jsdelivr.net/npm/"]);
   assert.deepEqual(dir(c, "style-src"), ["'unsafe-inline'", "https://fonts.googleapis.com"]);
   assert.deepEqual(dir(c, "font-src"), ["https://fonts.gstatic.com", "data:"]);
   assert.ok(!dir(c, "img-src").some((x) => x.startsWith("http")), "no external images");

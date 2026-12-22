@@ -271,7 +271,7 @@ test("SH12 the app's wiring: the tools only while computer control is on, the se
   assert.match(main, /const screenSupported = \(\) => !!FAKE_SCREEN \|\| process\.platform === "darwin" \|\| process\.platform === "win32";/);
   assert.match(main, /ipcMain\.handle\("voice:screenHelper", voiceOnly\(/);
   assert.match(main, /ipcMain\.handle\("voice:setScreenHelper", voiceOnly\(/);
-  assert.match(main, /app\.on\("before-quit", \(\) => \{\n  if \(screenAgentCtl\) screenAgentCtl\.stop\(\);/);
+  assert.match(main, /onQuitting\(\(\) => \{\n  if \(screenAgentCtl\) screenAgentCtl\.stop\(\);/);
   assert.match(main, /screenGate: \(\) => screenWhy\(\),/);
   // (Stage 2, 2026-12-19: its sign-in is the app's own, account.js, so it works while Coder is closed.)
   assert.match(main, /auth: accountAuth,/);
