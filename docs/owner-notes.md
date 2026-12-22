@@ -12,9 +12,10 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 ## 2026-12-22: edit and write match Claude Code on three more details
 
 - **Emptied lines.** When an edit takes out everything on a line, the line goes too. Before, a blank line stayed.
-- **Spaces at line ends.** Edit and write leave them out of new text, except in Markdown files (`.md`, `.mdx`). Spaces already in the file stay.
+- **Spaces at line ends.** Edit and write leave them out of new text, except in Markdown files (`.md`, `.mdx`). Spaces before other text on the line stay, and so do spaces already in the file.
 - **A file Coder had not read.** After an edit of a memory file it hadn't read, Coder is shown the lines around the change. Any other file must still be read first.
-- **One thing kept different.** Claude Code also joins two lines when an edit takes out only the end of a line, such as a comment. Coder doesn't: that can break code.
+- **Two things kept different on purpose, because Claude Code's way can break code.** It joins two lines when an edit takes out only the end of a line,
+  such as a comment. It also drops the new text's last spaces in the middle of a line, so `const rest` comes out as `constrest`. Coder does neither.
 
 Tests: `edit-rules-1222.test.mjs`, and `edit-rules` in the scripted runs. Details in `docs/tool-by-tool.md`, end of section 3. No paid calls.
 

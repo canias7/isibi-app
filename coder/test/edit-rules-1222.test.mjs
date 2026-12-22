@@ -56,7 +56,7 @@ test("ER3 spaces at line ends are left out of edit's new text, except in Markdow
   assert.equal(is("a.txt", "q\nw\nend\n", "w", "a  \nb\t\n   \nc "), "q\na\nb\n\nc\nend\n");
   assert.equal(is("b.txt", "q\r\nw\r\n", "q", "Q  \nR  "), "Q\r\nR\r\nw\r\n", "Windows endings");
   assert.equal(is("c.txt", "q\nw\n", "q", "Q  \r\nR"), "Q\nR\nw\n", "a Windows ending in the new text");
-  assert.equal(is("d.txt", "q rest  \nw  \n", "q", "Q  "), "Q rest  \nw  \n", "the new text's own end, mid-line too; the file's own spaces stay");
+  assert.equal(is("d.txt", "q rest  \nw  \n", "q", "Q  "), "Q   rest  \nw  \n", "text follows on the line: the spaces stay, and the file's own");
   assert.equal(is("e.txt", "x\ny\nx\n", "x", "z  ", true), "z\ny\nz\n", "replace_all");
   assert.equal(is("f.txt", "v  \nw\n", "v  ", "V  "), "V\nw\n", "old text with spaces is still matched exactly");
   assert.match(is("g.txt", "q\nw\n", "w", "w  "), /No changes to make: old_string and new_string are exactly the same\./, "nothing but spaces added");
@@ -65,6 +65,24 @@ test("ER3 spaces at line ends are left out of edit's new text, except in Markdow
   p.run("edit", { path: "made.txt", old_string: "", new_string: "new  \ntwo  \n" });
   assert.equal(readFileSync(join(p.dir, "made.txt"), "utf8"), "new  \ntwo  \n", "no old text: as given");
   assert.equal(is("empty.txt", "", "", "fill  \ntwo  \n"), "fill  \ntwo  \n", "an empty file filled: as given");
+});
+
+test("ER3b only where they end a line of the saved file: before other text they stay, each place on its own (kept apart from Claude Code, which gives \"constrest\")", (t) => {
+  const p = place(t), is = (...a) => after(p, ...a);
+  assert.equal(is("a.js", "qrest\n", "q", "const "), "const rest\n");
+  assert.equal(is("b.py", "if x:\nrest\n", "rest", "    rest"), "if x:\n    rest\n");
+  assert.equal(is("c.py", "if x: rest\n", " rest", "  \n    rest"), "if x:\n    rest\n");
+  assert.equal(is("d.py", "if x: rest\n", "if x: ", "if x:  \n    "), "if x:\n    rest\n", "spaces that indent text already there");
+  assert.equal(is("e.txt", "a q b\n", "q", "  "), "a    b\n", "only spaces, in the middle of a line");
+  assert.equal(is("f.txt", "w\nnext\n", "w\n", "x  "), "x  next\n", "its line break taken out: the next line's text follows");
+  assert.equal(is("g.txt", "q b\na q\nq\nq", "q", "Q  ", true), "Q   b\na Q\nQ\nQ", "replace_all: each place on its own, the file's last too");
+  assert.equal(is("h.txt", "qq\nq q\n", "q", "Q ", true), "Q Q\nQ  Q\n", "places side by side");
+  assert.equal(is("i.txt", "a\nqq\nqqb\nc\n", "q", " ", true), "a\n  b\nc\n", "only spaces: a line of nothing else goes, one with text keeps them");
+  assert.equal(is("j.txt", "qb\r\nq\r\nend\r\n", "q", "Q \nR ", true), "Q\r\nR b\r\nQ\r\nR\r\nend\r\n", "Windows endings");
+  assert.equal(is("k.txt", "qb\r\nq\nend\r\n", "q", "Q ", true), "Q b\r\nQ\nend\r\n", "both kinds of ending");
+  assert.equal(is("l.txt", "q  \nw\n", "q", "Q\t"), "Q  \nw\n", "before the file's own spaces at the line's end: left out, those stay");
+  assert.equal(is("m.txt", "wb\nw\n", "w", "w ", true), "w b\nw\n", "one place changed is enough");
+  assert.equal(is("n.md", "qb\nq\n", "q", "Q  ", true), "Q  b\nQ  \n", "Markdown: all kept");
 });
 
 test("ER4 and out of write's content, except in Markdown", (t) => {

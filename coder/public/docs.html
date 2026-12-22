@@ -227,7 +227,7 @@
           <li>Line endings don't get in the way: text with ordinary line endings finds the same text in a file with Windows ones.</li>
           <li>Straight quotes find curly ones (&ldquo; &rdquo; &lsquo; &rsquo;), and the new text gets curly quotes too.</li>
           <li>When an edit takes out all the text on a line, the line goes too, so no blank line is left behind.</li>
-          <li>Spaces at the ends of lines are left out of the new text, except in Markdown files (<code>.md</code>, <code>.mdx</code>), where they make a line break. Write does the same. Spaces already in the file stay.</li>
+          <li>Spaces that would end a line are left out of the new text, except in Markdown files (<code>.md</code>, <code>.mdx</code>), where they make a line break. Write does the same. Spaces before other text on the line stay, and so do spaces already in the file.</li>
           <li>With no old text, edit makes a new file, and the folders it goes in. On a file that already has text in it, it says the file already exists.</li>
         </ul>
 
