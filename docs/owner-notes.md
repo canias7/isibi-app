@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: reading, writing and editing files, tested at every limit
+
+- Coder's three file tools were tried at every setting and limit on Linux, a real Mac and real Windows, with no AI call. Every check passes now:
+  464 on Linux, 470 on the Mac, 478 on Windows (grep, glob and notebooks included).
+- **Fixed, the ones that could lose or change work:**
+  - An edit in a file that mixes Windows and Mac line endings changed every line of the file. Now only the edited line changes.
+  - The chat and its helpers shared one list of "files I have read", so one could write over what the other had just changed. Each has its own now.
+  - An edit of a damaged UTF-16 file dropped its last byte. It is refused now, with the reason.
+  - On Windows, hidden names of a file (`file.txt::$DATA`) got around the protected files' list, and names like `con.txt` made files
+    that are hard to open or delete. Both are refused.
+- **Fixed, the smaller ones:** big notebooks can be read a few cells at a time; files over 20 MB have the right line numbers; a wrong input gets a clear
+  error in place of a guess; a missing file suggests the one you probably meant; a rule that allows edits in a folder covers new files there too.
+- The full list, row by row, is in `docs/tool-by-tool.md`, sections 1 to 3.
+
 ## 2026-12-22: the phone, notifications and Keep computer awake, tested through and fixed
 
 - Notifications: a chat that broke off (an error, out of time, or it crashed) now says "Coder stopped" and why. Before, it said "Coder finished", or nothing at all. Clicking a notification now shows the chat even when Settings or Pages covers it. Notifications you switched off stay off even if the server was away when the app opened.
