@@ -108,4 +108,4 @@ About 70 lines were typed, each command with a right word, a wrong one and none:
 
 - A real model, a real account and a real GitHub project (no paid or real calls in this pass).
 - Real Mac and Windows: the queue, Stop's wording and the drawing of answers are page code, the same on every system. The one difference, ⌘ for
-  Ctrl, is one line of code. The other-chats tests were run on Windows with these changes in (suite `chats-dry`), to see that the desktop code still works.
+  Ctrl, is one line of code. The other-chats tests were run on Windows with these changes in (suite `chats-dry`, run 51119433819, 122 of 122 checks), to see that the desktop code still works.
