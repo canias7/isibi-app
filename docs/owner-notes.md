@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: git rules can't be got around with git's own options
+
+- If git push is on Never or Ask, `git -C folder push`, `git -c … push`, `git --no-pager push` and `git.exe push` now follow it too. Before, they counted
+  as "Any other command". The same for commit and add, force push, and throw away changes, in Manual and Auto, and for rules you type.
+- A git shortcut (alias) that means push follows it as well, when Coder can see it. So does a force push written in any order.
+- Always allow didn't get wider: allowing `git status` still doesn't allow git options that can start another program.
+- No default changed. The list: `docs/features/permissions.md`. No paid call. Not run on a Mac yet.
+
+## 2026-12-22: "Installed" on the Plugins page
+
+- **Plugins now has a third choice, Installed**, next to Skills and Connectors, with how many you have.
+- Each plugin has its switch, Update, Remove and its settings. Discover and Marketplaces are there too.
+- It is the panel that `/plugin` and the cards in a chat opened, now part of the page. They all lead to the same place.
+- Update shows only when there is a newer version. If a marketplace doesn't list versions, Coder can't know, so the button stays.
+- With no plugins yet, there is one line and a Browse plugins button.
+- Fixed on the way: `/plugin` alone opened Skills; the keyboard lost its place after every press; on a phone a marketplace's Remove button stuck out of its box.
+- The guide has a new part, Plugins. Tested in both looks, light and dark, at computer and phone width. No paid call.
+- Pictures: `docs/screens/plugins-installed-1222-before-*` and `-after-*`.
+
 ## 2026-12-22: heavy use, the server, the Browser and the Files pane
 
 - **Typing `localhost:3000` in the Browser's address box works.** It was refused.

@@ -44,7 +44,7 @@ test("the page opens the sidebar's panels as pages with their own addresses", ()
   assert.match(js, /history\.pushState\(null, '', want/);
   assert.match(js, /addEventListener\('popstate'/);
   assert.doesNotMatch(js, /CoderProjectsUI|cdSideProjects/, "Projects removed (2026-11-29)");
-  assert.match(readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8"), /CoderPage\.mount\(wrap, String\(label\)/);
+  assert.match(readFileSync(new URL("../public/coder-plugins.js", import.meta.url), "utf8"), /P\.mount\(page, key\(t0\)/);
 });
 
 // ── IN THE BROWSER (Playwright, stubbed API; no model calls) ──────────────────────────────────────────────────────────

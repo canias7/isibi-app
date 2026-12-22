@@ -14,7 +14,7 @@ const G = { ...process.env, GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: "a@test.dev"
 const git = (cwd, ...a) => execFileSync("git", a, { cwd, env: G, stdio: ["ignore", "pipe", "pipe"] }).toString().trim();
 
 const within = (f, branches = []) => async (t) => {
-  const top = realpathSync(mkdtempSync(join(tmpdir(), "sf-"))), home = join(top, "home"), bare = join(top, "bare.git"), seed = join(top, "seed");
+  const top = realpathSync.native(mkdtempSync(join(tmpdir(), "sf-"))), home = join(top, "home"), bare = join(top, "bare.git"), seed = join(top, "seed");
   for (const d of [home, bare, seed]) mkdirSync(d);
   git(bare, "init", "-q", "--bare", "-b", "main"); git(seed, "init", "-q", "-b", "main");
   writeFileSync(join(seed, "a.txt"), "one\n"); git(seed, "add", "-A"); git(seed, "commit", "-qm", "one"); git(seed, "push", "-q", bare, "main");
@@ -31,7 +31,7 @@ test("SF1 a folder you trusted stays trusted, and so does a chat's own, however 
   const first = f.scratch();
   for (let i = 0; i < 300; i++) f.scratch(Date.now() + i);
   assert.equal(f.recent().length, MAX);
-  for (const p of [shop, first.path]) { assert.equal(f.isTrusted(p), true, p); assert.ok(f.trusted().includes(realpathSync(p))); }
+  for (const p of [shop, first.path]) { assert.equal(f.isTrusted(p), true, p); assert.ok(f.trusted().includes(realpathSync.native(p))); }
   const again = make(); assert.equal(again.isTrusted(shop), true, "after a restart");
   assert.equal(again.forget(shop), true); assert.equal(again.isTrusted(shop), false, "until you take it out");
 }));
