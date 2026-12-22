@@ -271,9 +271,37 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     return r.ready.then((m) => ({ ok: true, folder: m.folder, shell: m.shell, worktree: m.worktree || null, ...(readOnly ? { readOnly: true } : {}) }));
   }
 
+  // WHETHER EACH CHAT IS WORKING (2026-12-22, the question before quitting; main.js quit-ask): a turn, a background command, a helper
+  // or a workflow, never only waiting for the person. Its runner is asked (server.mjs workingOf); one that doesn't answer in `ms` is
+  // taken as its last answers to the page said (`r.busy`), so a stuck runner or page never holds up the quit.
+  const rowsOn = (b) => Array.isArray(b) && b.some((x) => x && !x.ended);
+  function sawBusy(r, p, x) {
+    const b = x && x.body, at = String(p).split("?")[0];
+    if (!b || typeof b !== "object") return;
+    if (at === "/bgstate" && typeof b.working === "boolean") r.busy = b.working;
+    else if ((at === "/state" || at === "/bgstate") && typeof b.running === "boolean") r.busy = (b.running && !b.result && !b.answered && !b.asking) || rowsOn(b.background);
+  }
+  async function working(ms = 1000) {
+    const all = await Promise.all([...runners].map(async ([chat, r]) => {
+      let t; const late = new Promise((ok) => { t = setTimeout(() => ok(null), ms); });
+      const b = await Promise.race([peerCall(chat, "GET", "/bgstate?project=" + encodeURIComponent(chat), undefined, ms), late]); clearTimeout(t);
+      if (b) sawBusy(r, "/bgstate", { status: 200, body: b });
+      return runners.get(chat) === r && r.busy === true ? chat : "";
+    }));
+    return all.filter(Boolean);
+  }
+
   async function call({ chat, method, path: p, body, token, proof }) {
     const r = runners.get(String(chat || ""));
     if (!r) return { status: 404, body: { error: gone.get(String(chat || "")) || "not running", notRunning: true } };
+    const was = r.busy, turn = String(p) === "/turn" && method === "POST";
+    if (turn) r.busy = true;
+    const got = await callOn(r, { chat, method, path: p, body, token, proof });
+    if (turn && (got.status !== 200 || (got.body && got.body.ok === false))) r.busy = was;
+    sawBusy(r, p, got);
+    return got;
+  }
+  async function callOn(r, { chat, method, path: p, body, token, proof }) {
     if (!PATHS.has(String(p || "").split("?")[0])) return { status: 403, body: { error: "not allowed" } };
     // ITS CODE'S FOLDER IS GONE (2026-12-04: a version removed under a running chat left it without its file tools, which
     // each start a small program from that folder): before a new turn, such a runner is ended and the page is told it is
@@ -291,7 +319,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     if (token) { try { r.child.send({ type: "token", model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } }); } catch { return ended(); } }
     // (THE FOLDERS TRUSTED ON THIS COMPUTER, 2026-12-22, from the app's own list, never the page's: a folder the project's
     // .coder/settings.local.json lists gives its skills only when it is one of them. coder/container/coder-listed-dirs.mjs.)
-    if (/^\/(turn$|state\?.*\bskills=1)/.test(String(p)) && typeof folders.recent === "function") { try { r.child.send({ type: "trustedDirs", dirs: folders.recent().filter((x) => x.trusted).map((x) => x.path) }); } catch { return ended(); } }
+    if (/^\/(turn$|state\?.*\bskills=1)/.test(String(p)) && typeof folders.recent === "function") { try { r.child.send({ type: "trustedDirs", dirs: typeof folders.trusted === "function" ? folders.trusted() : folders.recent().filter((x) => x.trusted).map((x) => x.path) }); } catch { return ended(); } }
     const id = ++r.n;
     return new Promise((ok) => {
       const t = setTimeout(() => { r.waiting.delete(id); ok({ status: 504, body: { error: "no answer" } }); }, CALL_MS);
@@ -306,13 +334,13 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
    * ONE CHAT'S RUNNER ASKED BY THE APP ITSELF (for another chat's message: /peerinfo, /peerin), not by the page, so not
    * limited to PATHS; 15 seconds at most.
    */
-  async function peerCall(chat, method, p, body) {
+  async function peerCall(chat, method, p, body, ms = 15_000) {
     const r = runners.get(String(chat || ""));
     if (!r) return null;
     try { await r.ready; } catch { return null; }
     const id = ++r.n;
     return new Promise((ok) => {
-      const t = setTimeout(() => { r.waiting.delete(id); ok(null); }, 15_000);
+      const t = setTimeout(() => { r.waiting.delete(id); ok(null); }, ms);
       r.waiting.set(id, (x) => { clearTimeout(t); ok(x && x.status === 200 ? x.body : null); });
       try { r.child.send({ type: "call", id, method, path: p, body: body === undefined ? null : body }); } catch { clearTimeout(t); r.waiting.delete(id); ok(null); return; }
       if (r.child.connected === false && r.waiting.has(id)) { clearTimeout(t); r.waiting.delete(id); ok(null); }
@@ -378,7 +406,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   const dropAllPrivate = () => { for (const chat of [...runners.keys()]) if (isPrivate(chat)) stop({ chat }); return sweepPrivate({ keep: [...runners.keys()], platform }); };
   // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
   // (`signedOut()`: the credential was the account's that signed out; the next one gets its own. 2026-12-22.)
-  return { signin, signedOut: () => { credential = ""; }, gitToken, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
+  return { signin, signedOut: () => { credential = ""; }, gitToken, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, working, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
 module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS, PRIVATE_CHAT, isPrivate, privateDirs, dropPrivate, sweepPrivate };

@@ -247,7 +247,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Special permissions, Ask or Never only: the Safety checker (it now looks at anything that would run without you saying yes, in every mode; Ask shows you its reason, Never refuses), with a switch Check every Always allow command (on: every command row on Always allow is checked; off: only Any other command); Password and key folders (~/.ssh, ~/.aws, ~/.config/gcloud, ~/.azure, ~/.okta, ~/.vault-token, Terraform credentials, ~/.gnupg); Changing files outside this chat's folders (Ask in both lists to start, so Coder asks before it writes or edits anywhere else, in Auto too); Editing safety hook scripts (Ask in both lists to start); Deleting important folders. Commands that only look always run without a check.
 
-- A question is a card under the step: Yes, Yes, and don't ask again for commands like it, Yes, and switch to auto mode, or No (you can add a note).
+- A question about a command or a file is a card with Yes (this one time) and No, and tell Coder what to do differently. Enter is Yes and Esc is No. One press answers one card: a double-click or a key held down never answers the next. To stop being asked, set that action to Always allow on the Permissions page. The card waits as long as you like, also after the app was closed.
 
 - A web page: Coder asks the first time it wants to open a site, once for each new site, and the card shows the whole address. Allow opens it that once; Always remembers the site for this folder (it becomes a rule like WebFetch(domain:docs.example.com)). Well-known documentation sites, and sites a rule of yours allows, open without asking; a site a rule denies is never opened; Deny on the card stops that step. On the Permissions page, the WebFetch row can be set to Always allow (any site, no question) or Never.
 
@@ -255,7 +255,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - A web search: Coder asks before it searches. Allow searches that once; Always in this folder stops the question in this folder (it becomes a WebSearch rule in your Permission rules); Deny stops that step. On the Permissions page, the WebSearch row can be set to Always allow (no question) or Never.
 
-- Reading a file outside your folders follows Folders, "Reading files outside this chat's folders": reading, searching or listing anywhere outside the chat's folder and the folders you added. In Manual it starts on Ask (Always allow and Never too); in Auto on Always allow (or Never). The password and key folders, such as ~/.ssh, also follow their own special permission. Files inside the folder are read without asking, a .env too; to keep one from Coder, add a rule like Read(.env) set to Deny.
+- Reading a file outside your folders follows Folders, "Reading files outside this chat's folders": reading, searching or listing anywhere outside the chat's folder and the folders you added. In Manual it starts on Ask (Always allow and Never too); in Auto on Always allow (or Never). It counts for commands that name such a file too (cat ../other/notes.txt), not only for Coder's own reading. The password and key folders, such as ~/.ssh, also follow their own special permission, however a command gets to them. Files inside the folder are read without asking, a .env too; to keep one from Coder, add a rule like Read(.env) set to Deny.
 
 - Network paths on Windows: reading, searching or listing a network share (\\server\share, //server/share, the same behind \\?\UNC\, \\.\UNC\ or \??\UNC\, and WebDAV addresses such as \\host@SSL\DavWWWRoot) asks first in every mode, Auto too, because looking one up can send your Windows sign-in to that computer. A bash command that names one asks first too; a PowerShell command asks in Manual and goes to the safety checker in Auto. A path such as \\?\C:\work\a.txt is read as C:\work\a.txt, so the usual checks apply to it; a command that names a \\?\ or \??\ path is treated the same way as one that names a share. To use a share without the question, map it to a drive letter and add that folder with /add-dir. Keeping Windows' WebDAV service (WebClient) turned off is safest.
 
@@ -265,7 +265,11 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - In the sidebar, under More, Permissions (or type /permissions in a chat) lists your rules at the bottom, under Rules: Allow, Ask and Deny, such as Bash(npm test *) or WebFetch(domain:docs.example.com). A Deny wins over an Ask, and an Ask over an Allow.
 
-- Yes, and don't ask again adds an Allow rule for you. Rules are kept per folder on your computer.
+- The Always button on a web page's or a web search's card adds an Allow rule for you. Rules are kept per folder on your computer, up to 1,000 of each kind; a full list says so and never drops one.
+
+- A rule for a command is also checked inside commands that run another one, such as bash -c, eval or cmd /c. One whose program name is worked out while it runs can't be read beforehand and counts as Any other command: set that to Ask to see each one.
+
+- Rules for Read and Edit count for the files a command names, in bash and in PowerShell. On a Mac and Windows, big and small letters are the same.
 
 - A project's own .coder/settings.json rules count too.
 
@@ -495,7 +499,7 @@ Your chats on this computer can talk to each other, open or not. One chat's Code
 
 - The side you opened or clicked last has focus; the other is dimmed. Click in a side to give it focus. A chat you click in the sidebar opens in the side that has focus. Clicking the chat already showing on the other side just gives that side focus.
 
-- Press Ctrl+Alt+W (Cmd+Ctrl+W on a Mac) to take the focused chat out of split view. The other chat then fills the window. Making the window narrow does the same for the chat on the right.
+- Press Ctrl+Alt+W (Cmd+Ctrl+W on a Mac) to take the focused chat out of split view. The other chat then fills the window. Making the window narrow does the same for the chat on the right. What you typed stays with its chat.
 
 - You can also ask Coder from a chat: type, for example, "Open auth-fix in split view." Coder finds that chat by its name (or part of it) and shows it beside the one you are in. If no chat or several chats match, Coder says so and opens nothing. In Manual and Plan you see a card first ("Open Auth fix in split view?"); in Auto it opens without one. The Permissions page (in the sidebar, under More) has a row for it, Open in split view, where you can choose Always allow, Ask or Never.
 
@@ -715,6 +719,8 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 - Read only is remembered for that folder on this computer, so it isn't asked again.
 
+- Your home folder, a folder that has it inside (such as /Users) and the disk it is on can't be trusted or opened read only: choose a folder inside your home folder.
+
 - A chat in the folder shows a small Read only label next to its name.
 
 ### What Coder can and can't do
@@ -737,7 +743,9 @@ The desktop app opens into voice mode: a sound wave floats at the bottom of your
 
 ### Starting and stopping
 
-- Voice mode is the app: it's there as soon as Go Farther opens, and stays up. The ✕ at the top right of the screen quits Go Farther (the voice and Coder) at once.
+- Voice mode is the app: it's there as soon as Go Farther opens, and stays up. The ✕ at the top right of the screen quits Go Farther (the voice and Coder). While Coder is working, it asks first.
+
+- Quitting while Coder works: however you quit (the menu, Ctrl+Q or Cmd+Q, the ✕, the tray, the Dock, or restarting to update), the app asks “Coder is still working. Quit anyway?”, and says how many chats are working when there is more than one. Keep working (Enter or Escape) leaves everything as it is; Quit stops the work. A chat's turn, its background commands, helpers and workflows, and a scheduled task that is running count; a chat that only waits for your answer doesn't. If the work ends while the question is open, the app quits by itself. Shutting down the computer is never held up.
 
 - You sign in to Go Farther here, once, for the voice and Coder both. Signed out, a card shows in the middle of the screen: Continue with Google or Continue with GitHub (your browser opens; the card waits until you're done, or press Cancel), or type your email, press Continue with email, and type the 6-digit code we email you (pasting it works too). Send a new code sends another; Use another email goes back. Once you're in, Coder opens, already signed in; the voice stays quiet until you talk. Coder's page in the app has no sign-in of its own any more.
 

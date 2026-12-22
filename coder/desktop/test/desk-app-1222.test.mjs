@@ -98,3 +98,32 @@ test("DA11 signing out and in as somebody else, in the new layout: the app stays
 test("DA12 right-click in the real page: the box, a link, picked words; not on empty places, not over the page's own menus", T, () => {
   const o = run("context", true); assert.deepEqual(o.box[0].map((x) => x.replace("-", "")), ["Cut", "Copy", "Paste", "Select all"]); assert.deepEqual([o.link, o.words, o.nothing, o.own], [[process.platform === "darwin" ? ["Copy link", "Copy"] : ["Copy link"]], [["Copy"]], [], []]); /* (a Mac picks the word that is right-clicked) */ assert.equal(o.copied, "https://example.com/x");
 });
+
+// QUITTING WHILE CODER WORKS (2026-12-22; quit-ask.js): the app asks first. The chats' runners are made up (fixtures/quit-runner.js).
+const ASK = "Coder is still working. Quit anyway?";
+for (const [look, one] of LOOKS) {
+  test("DA13 quitting while a chat works, " + look + ": every way asks, once; Keep working changes nothing; more than one chat is counted; with the window away too; Quit quits", T, () => {
+    const o = run("quit", one);
+    for (const [k, w] of Object.entries(o.ways)) assert.deepEqual(w, [1, ASK, "Keep working,Quit", 0, 0, true, 1, true], k);
+    assert.ok(Object.keys(o.ways).length >= (one ? 4 : 7), Object.keys(o.ways).join());
+    assert.equal(o.two, "2 chats are still working. Quit anyway?"); assert.equal(o.hidden[0], 1); if (process.platform !== "darwin") assert.deepEqual(o.hidden.slice(1), [one ? "alone" : "voice view", false]);
+    assert.deepEqual(o.min[0], 1); if (process.platform !== "darwin") assert.equal(o.min[1], false, "not held by a window nobody sees");
+    assert.deepEqual([o.quit, o.boxes], [true, 1]);
+  });
+  test("DA14 nothing is working, " + look + ": no question (no chat open; an idle chat and one that doesn't answer, by Quit and by closing)", T, () => {
+    for (const how of ["none", "quit", ...(one && process.platform !== "darwin" ? ["close"] : [])]) { const o = run("quitidle", one, { env: { QUIT_HOW: how } }); assert.deepEqual([o.quit, o.boxes], [true, 0], how); assert.ok(o.ms < 6000, how + " " + o.ms); }
+  });
+}
+test("DA15 the question open: the work ends, and it goes and the app quits; the chat and the page answer nobody, it is still asked and Quit quits; the computer shuts down or ends the app, and nothing holds it", T, () => {
+  const of = (how) => run("quitopen", true, { env: { QUIT_HOW: how } });
+  const e = of("ends"); assert.deepEqual([e.still, e.taken, e.quit, e.boxes], [true, true, true, 1]);
+  const h = of("hang"); assert.deepEqual([h.taken, h.quit, h.boxes], [undefined, true, 1]); assert.ok(h.asked < 3000, "asked after " + h.asked);
+  if (!WIN) for (const how of ["shutdown", "end"]) { const s = of(how); assert.deepEqual([s.taken, s.quit, s.boxes], [true, true, 1], how); assert.ok(s.ms < 3500, how + " " + s.ms); }
+  if (!WIN) { const n = of("none"); assert.deepEqual([n.quit, n.boxes], [true, 0]); }
+});
+if (process.platform !== "darwin") for (const [look, one] of LOOKS) test("DA16 the real question with real keys, " + look + ": Escape and Enter keep working; with the window away; Windows may shut down; it goes when the work ends", T, async () => {
+  const out = process.env.PLACES_OUT, o = run("quitreal", one, { env: out ? { QUIT_SHOT: out } : {} });
+  // (PLACES_PRINT=1: the pictures as text in the log too, as one-view-live.mjs does.)
+  if (WIN && out && process.env.PLACES_PRINT === "1") for (const f of ["quit-question-two", "quit-question-away"].map((x) => x + (one ? "" : "-today"))) for (const l of (await require("./fixtures/win-desk.js").jpeg(join(out, f + ".png"), 1000)).match(/.{1,4000}/g) || []) console.log("PICTURE " + f + " " + l);
+  assert.deepEqual([o.esc, o.enter, o.away, o.quit], [[true, 2], [true, 2], false, true]); if (WIN) assert.match(o.end, /^[1-9]\d* 0$/, "every window says yes to a shutdown");
+});

@@ -87,6 +87,7 @@
       "window-state.js",
       "one-view.js",
       "context-menu.js",
+      "quit-ask.js",
       "voice-places.js",
       "coder-window.js",
       "coder-bar.html",

@@ -594,6 +594,18 @@ function foldNames(words) {
   }
   return words;
 }
+/** cmd.exe's own file commands said as the shell's, so the rules know the files they read and change: `type .env` is `cat .env`. */
+const CMD_AS = { type: "cat", more: "cat", copy: "cp", xcopy: "cp -r", move: "mv", ren: "mv", rename: "mv", del: "rm", erase: "rm", rd: "rmdir", rmdir: "rmdir", md: "mkdir", mkdir: "mkdir", dir: "ls" };
+function cmdAsShell(text) {
+  const out = [];
+  for (const part of String(text).split(/&&|\|\||[&|]/)) {
+    const m = /^\s*@?\s*"?([a-z]+)\b(.*)$/is.exec(part), to = m && CMD_AS[m[1].toLowerCase()];
+    if (!to) continue;
+    const all = /(^|\s)\/s\b/i.test(m[2]), rest = m[2].replace(/(^|\s)\/[a-z](:\S*)?(?=\s|$|\/)/gi, " ").trim();
+    out.push((all && (to === "rm" || to === "rmdir") ? "rm -r" : to) + " " + rest);
+  }
+  return out;
+}
 /** The command texts a program is given to run, as plain text it holds (see `hidden` in parseShell). */
 function runTexts(prog, w, redirects) {
   const name = progName(w[0] ? w[0].text : prog).toLowerCase(), rest = w.slice(1), join = (ws) => ws.map((x) => x.text).join(" ");
@@ -602,7 +614,7 @@ function runTexts(prog, w, redirects) {
   if (name === "eval") out.push(join(rest[0] && rest[0].text === "--" ? rest.slice(1) : rest));
   else if (name === "trap") { const x = rest.find((y) => y.text !== "--"); if (x && !/^-/.test(x.text)) out.push(x.text); }
   else if (name === "su" || name === "runuser" || name === "fish" || name === "script") { const long = rest.find((x) => /^--command=/.test(x.text)); const x = long ? long.text.slice(10) : (after(/^(-[a-z]*c|--command)$/)[0] || {}).text; if (x) out.push(x); }
-  else if (name === "cmd") out.push(join(after(/^\/{1,2}[ck]$/i)).replace(/\^(.)/g, "$1"));
+  else if (name === "cmd") { const t = join(after(/^\/{1,2}[ck]$/i)).replace(/\^(.)/g, "$1"); out.push(t, ...cmdAsShell(t)); }
   else if (name === "powershell" || name === "pwsh") out.push(join(after(/^[-/](c|co|com|comm|comma|comman|command)$/i)));
   else if (name === "osascript") for (const x of rest) for (const m of x.text.matchAll(/do shell script\s+"((?:[^"\\]|\\.)*)"/g)) out.push(m[1].replace(/\\(.)/g, "$1"));
   const fed = SHELLS.has(name) || name === "fish" ? !rest.some((x) => !/^[-+]/.test(x.text) && x.text !== "/dev/stdin") || rest.some((x) => x.text === "-s") : (name === "source" || name === ".") && rest.some((x) => x.text === "/dev/stdin");

@@ -87,19 +87,19 @@ test("VF1-3 a press that moves less than 4 px is a click; the logo stays inside 
   assert.deepEqual(CW.clampLogo({ x: -50, y: 2000 }, 1280, 800), { x: 4, y: 800 - 48 - 4 });
 });
 
-test("VF1-4 the voice view's ✕ quits at once; nothing hides itself instead; Coder's ✕ stops Coder's work and keeps the app", () => {
+test("VF1-4 the voice view's ✕ quits (asked first while Coder works, 2026-12-22); nothing hides itself instead; Coder's ✕ stops Coder's work and keeps the app", () => {
   const main = read("main.js"), html = read("voice.html"), ov = read("voice-overlay.js"), pre = read("voice-preload.js");
   assert.match(html, /<button type="button" class="pill icon quit" id="quit" data-hit data-quit aria-label="Quit Go Farther">/);
   assert.match(ov, /if \(el\.closest\("\[data-quit\]"\)\) \{ if \(app && app\.quit\) app\.quit\(\); return; \}/, "no question");
   assert.match(pre, /quit: \(\) => ipcRenderer\.send\("voice:quit"\)/);
   assert.match(main, /ipcMain\.on\("voice:quit", \(e\) => \{ if \(fromVoice\(e\) && ONE && account\(\)\.signedIn\(\)\) \{ oneGo\("coder"\); return; \} if \(fromVoice\(e\)\) \{ quitting = true; app\.quit\(\); \} \}\);/);
   // Coder's window, closing while quitting: it just closes. Otherwise ✕ is coderClose.
-  assert.match(main, /w\.on\("close", \(e\) => \{\n    coderSave\(\);\n    if \(quitting\) return;\n    e\.preventDefault\(\);\n    if \(ONE\) \{ oneClosed\(\); return; \}\n    coderClose\(\);/);
+  assert.match(main, /w\.on\("close", \(e\) => \{\n    coderSave\(\);\n    if \(quitting\) return;\n    e\.preventDefault\(\);\n    if \(ONE\) \{ oneClosed\(\); return; \}\n    coderCloseAsk\(\);/);
   // The voice view can't be closed but by quitting.
   assert.match(main, /voiceWin\.on\("close", \(e\) => \{ if \(!quitting\) e\.preventDefault\(\); \}\);/);
   const one = main.slice(main.indexOf("function oneClosed("), main.indexOf("\n}\n", main.indexOf("function oneClosed("))); // (the new layout's own, off here)
   assert.doesNotMatch(main.replace(one, ""), /hideOnClose\(|voiceKeeps/, "keep-running rules no longer hide a window instead of quitting");
-  assert.match(main, /app\.on\("before-quit", \(e\) => \{\n  quitting = true;/, "the existing clean-up still runs");
+  assert.match(main, /onQuitting\(\(e\) => \{\n  quitting = true;/, "the existing clean-up still runs");
   const close = main.slice(main.indexOf("function coderClose() {"), main.indexOf("function coderOpen("));
   for (const s of ["localRun.stopAll()", "deskTools.stopAll()", "paneTools.closeAll()", "w.destroy()"]) assert.ok(close.includes(s), s);
   assert.match(main, /for \(const v of \[page, bar\]\) \{ try \{ if \(!v\.webContents\.isDestroyed\(\)\) v\.webContents\.close\(\); \}/, "the page is really gone");

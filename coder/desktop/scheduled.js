@@ -422,6 +422,8 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       const hit = tasks.filter((t) => t.enabled && t.schedule && t.schedule.kind === "github" && (!task || t.name === task) && String(t.schedule.repo).toLowerCase() === String(repo).toLowerCase() && (t.schedule.events || []).includes(event));
       return hit.map((t) => ({ name: t.name, ...start(t, { via: "github", extra: String(text || "").slice(0, 4000), trusted: trusted === true }) }));
     },
+    /** The runs going on now, for the question before quitting: [{ chat: "" while the page starts it, at }]. */
+    runningNow: () => [...running.keys()].filter(isRunning).map((n) => ({ chat: running.get(n).chat, at: running.get(n).at })),
     /** The page started a run's chat, or could not. */
     started(id, chat) { for (const [name, r] of running) if (r.id === id) { r.chat = String(chat || ""); const t = find(name); const h = t && (t.history || []).find((x) => x.id === id); if (h) { h.chat = r.chat; h.status = "started"; save(); } return true; } return false; },
     failed(id, why) { for (const [name, r] of running) if (r.id === id) { running.delete(name); const t = find(name); const h = t && (t.history || []).find((x) => x.id === id); if (h) { h.status = "failed"; h.why = String(why || "").slice(0, 300); save(); } return true; } return false; },
