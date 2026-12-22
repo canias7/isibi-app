@@ -6,6 +6,6 @@ import { readFileSync } from "node:fs";
 const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 test("SM1 Memory is a sidebar item that opens its own /memory page, not a settings section", () => {
   assert.doesNotMatch(src, /\['memory', 'Memory', 'memory'\]/);
-  assert.match(src, /profile: \(\) => \(DESKTOP_VOICE \? showSettings\(\) : showProfile\(\)\), appearance: \(\) => showSettings\(\), memory: showMemory,/); // (changed 2026-12-19: no Profile page in the desktop app)
+  assert.match(src, /profile: \(\) => \(DESKTOP_VOICE && !window\.gfOne \? showSettings\(\) : showProfile\(\)\), appearance: \(\) => showSettings\(\), memory: showMemory,/); // (changed 2026-12-19: no Profile page in the desktop app)
   assert.match(src, /on\(sd\.tools, '#cdSideMemory', 'click', \(\) => showMemory\(\)\);/);
 });
