@@ -6,6 +6,8 @@ Tests: `ih-…` = scenarios of `coder/test/features-ih-scenarios.mjs` (run by `f
 buttons: suite `helpers-dry`, scenarios `ih-all` or their ids), `IH…` = `coder/test/features-ih-1222.test.mjs` (the readers),
 `IHP…` = `coder/test/features-ih-page-1222.test.mjs` (the page). "Earlier" = a test that was already there.
 
+Runs of `ih-all` (57 checks): Linux, Windows (run 51117178122) and a Mac (run 51126414105), all passed.
+
 ## Instruction files (CODER.md, rules, AGENTS.md)
 
 | Feature, setting or limit | Expected | Result | Test |

@@ -168,7 +168,7 @@ test("OR6 on: a read through a link in the folder that lands outside asks as the
 
 test("OR7 a helper: the chat's choice goes with it: its read outside asks on the same card, No refuses it, and with the row on Always allow it runs as the chat's does", async () => {
   // (The switch is handed to every helper the chat starts.)
-  assert.match(readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8"), /hookList, denyInstead, (?:skipAsks, skipList: skippedAsks, )?outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent/);
+  assert.match(readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8"), /hookList, denyInstead: denyInstead === true \|\| noAskOf\(subMode \|\| modeNow\(\), agentDef\), (?:skipAsks, skipList: skippedAsks, )?outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent/);
   // (Since 2026-12-22, Claude Code's way: a helper's steps ask as the chat's do. A helper's file tools had refused every path
   // outside the folders with no card, the switch on or off, because the check took a helper for one of Gloopy's runs.)
   const c = await computer();
