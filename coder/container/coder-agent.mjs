@@ -8556,10 +8556,10 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // (The row's Ask is an ask rule the page added (Artifact), or, for a name the rule reader doesn't know (ArtifactData,
         // ArtifactComments), the page's own list: as the card's "Your Permissions page says" reads it below.)
         const pagesRowAsk = !!askRule0 && PAGES_OWN_CARDS.has(c.name) && (pageMadeRule(ownRules, askRule0) || (!wholeRule(ownRules, "ask", cc) && !plainToolRule(ownRules, "ask", cc) && pickedFor(picked.ask, c.name)));
-        if (pagesRowAsk) c.rowAsk = true;
         // (A PRETOOLUSE HOOK'S ASK ON A CONNECTOR'S TOOL, 2026-12-22, CN18: its own card, below, asks with the hook's reason. The page's
         // Connector tools row asked first, which Bypass answers Yes, so the hook's ask was lost there.)
         const hookAsksConn = mcpByName.has(c.name) && !!c.hook && c.hook.decision === "ask" && !(wholeRule(ownRules, "ask", cc) && !pageMadeRule(ownRules, askRule0));
+        if (pagesRowAsk) c.rowAsk = true;
         const askRule = hookAsksConn || pagesRowAsk || wtRowAsk || gifRowQuiet(c.name, c.args, askRule0, cc) ? "" : askRule0;
         if (askRule) {
           const gp = await ghCard(c);
