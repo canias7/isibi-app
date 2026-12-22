@@ -27,6 +27,7 @@ import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
 import { passOn } from "./live-answer.mjs";
 import { paidStop, scenariosOf, asAsked } from "./paid-stop.mjs";
+import { rweScenarios } from "./files-rwe-scenarios.mjs";
 
 const KEY = String(process.env.XAI_API_KEY || "");
 delete process.env.XAI_API_KEY;
@@ -81,14 +82,23 @@ async function workerLike(url, opts) {
 }
 const usd = () => usage.ticks / 1e10;
 const realSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, fetchFn: workerLike });
-let dryQueue = [];
+let dryQueue = [], helperQueue = [];
+/** What the model was told of each call, whole (a step in the chat shows at most its first 12,000 characters), and a helper's results in order. */
+const TOLD = new Map(); let HELPER = [], DRY_IDS = [];
 const drySend = async (req) => {
   const say = (content) => ({ message: { role: "assistant", content }, usage: { in: 1, out: 1 } });
+  const text = (m) => (typeof m.content === "string" ? m.content : (Array.isArray(m.content) ? m.content.map((x) => (x && x.text) || "").join("") : ""));
+  for (const m of req.messages || []) if (m.role === "tool") TOLD.set(m.tool_call_id, text(m));
+  // (A scripted helper: its prompt is marked [[HELPER]]; the chat's own starts "Tool test.", or is the scenario's.)
+  const said = (req.messages || []).filter((m) => m.role === "user").map(text), helper = said.some((t) => /\[\[HELPER\]\]/.test(t)) && !said.some((t) => /^Tool test\./m.test(t));
+  if (helper && (req.messages || []).some((m) => m.role === "tool")) HELPER = (req.messages || []).filter((m) => m.role === "tool").map(text);
   if (/safety checker of Coder's auto mode/.test(JSON.stringify(req.messages || []))) return say('{"decision":"allow"}');
   if (!(req.tools || []).length) return say("ok");
-  const next = dryQueue.shift();
+  const next = helper ? helperQueue.shift() : dryQueue.shift();
   if (!next) return say("ok (dry run)");
-  return { message: { role: "assistant", content: "", tool_calls: [{ id: "d" + Math.random().toString(16).slice(2, 8), type: "function", function: { name: next[0], arguments: JSON.stringify(next[1]) } }] }, usage: { in: 1, out: 1 } };
+  const id = "d" + Math.random().toString(16).slice(2, 8);
+  if (!helper) DRY_IDS.push(id);
+  return { message: { role: "assistant", content: "", tool_calls: [{ id, type: "function", function: { name: next[0], arguments: JSON.stringify(next[1]) } }] }, usage: { in: 1, out: 1 } };
 };
 
 // ── A person's computer in a temp folder ──
@@ -118,19 +128,20 @@ async function live(s, c, calls) {
   const t0 = Date.now();
   // (Mac and Linux: Bash denied, so Grep and Glob are offered, as Claude Code offers them there.)
   const deny = [...(WIN || s.keepBash ? [] : ["Bash"]), ...(s.deny || [])];
+  const own = s.rules || {};
   const prompt = s.prompt ? s.prompt(c) : promptFor(calls, s.ask);
-  const t = await r.call("POST", "/turn", { project, text: prompt, messages: [], mode: s.mode || "auto", allowBypass: true, effort: "low", rules: { allow: [], deny, toolsPage: startingChoices(), ...(s.trust ? { trust: true } : {}) } });
+  const t = await r.call("POST", "/turn", { project, text: prompt, messages: [], mode: s.mode || "auto", allowBypass: true, effort: "low", rules: { allow: own.allow || [], ...(own.ask ? { ask: own.ask } : {}), deny: [...deny, ...(own.deny || [])], toolsPage: { ...startingChoices(), ...(s.page || {}) }, ...(s.trust ? { trust: true } : {}) } });
   if (t.status !== 200) throw new Error("turn refused: " + JSON.stringify(t.body).slice(0, 300));
   let st = null; const answered = new Set();
   while (Date.now() - t0 < (s.waitMs || 480_000)) {
     st = (await r.call("GET", "/state?project=" + project + "&since=0")).body;
     if (st && st.result) break;
     const pid = st && st.asking ? (typeof st.asking === "string" ? st.asking : st.asking.pid) : "";
-    if (pid && !answered.has(pid)) { answered.add(pid); const choice = s.answer || "no"; await r.call("POST", "/answer", { project, choice, pid, ...(choice === "no" ? { comment: "No to this one. Go on with the next item." } : {}) }); }
+    if (pid && !answered.has(pid)) { answered.add(pid); const choice = (typeof s.answer === "function" ? s.answer(st.asking) : s.answer) || "no"; await r.call("POST", "/answer", { project, choice, pid, ...(choice === "no" ? { comment: "No to this one. Go on with the next item." } : {}) }); }
     await sleep(200);
   }
   if (!(st && st.result)) await r.call("POST", "/stop", { project }).catch(() => null);
-  return { c, r, project, st, prompt, ev: (st && st.events) || [], ms: Date.now() - t0 };
+  return { c, r, project, st, prompt, helper: HELPER, ev: (st && st.events) || [], ms: Date.now() - t0 };
 }
 function promptFor(calls, ask) {
   const lines = calls.map(([tool, args], k) => "(" + (k + 1) + ") " + tool + " " + JSON.stringify(args));
@@ -140,7 +151,7 @@ function promptFor(calls, ask) {
 function steps(o) {
   const out = [], by = new Map();
   for (const e of o.ev) {
-    if (e.type === "bash") { let input = {}; try { input = JSON.parse(e.input || "{}"); } catch { input = {}; } const x = { id: e.id, tool: e.tool || "bash", input, cards: [], res: null }; out.push(x); by.set(e.id, x); }
+    if (e.type === "bash") { let input = {}; try { input = JSON.parse(e.input || "{}"); } catch { input = {}; } const x = { id: e.id, tool: e.tool || "bash", input, cards: [], res: null, get told() { return TOLD.get(e.id) || ""; } }; out.push(x); by.set(e.id, x); }
     else if (e.type === "result" && by.has(e.id)) by.get(e.id).res = e;
     else if (e.type === "permission") { const last = out[out.length - 1]; if (last) { last.cards.push(String(e.why || e.title || e.what || "")); (last.shown || (last.shown = [])).push(e.change && Array.isArray(e.change.lines) ? e.change.lines : []); } }
   }
@@ -154,6 +165,9 @@ const same = (a, b) => (typeof a === "number" || typeof b === "number" ? Number(
  * call's step carries no input, so failing that, the next unclaimed step of that tool, in order.
  */
 function matchSteps(o, calls) {
+  // (A dry run made each call itself: its step by the call's own id, or, where the chat's list has let that step go (a call of
+  // near 1,000,000 characters), what the model was told of it.)
+  if (DRY) { const by = new Map(steps(o).map((x) => [x.id, x])); return calls.map(([tool], k) => by.get(DRY_IDS[k]) || (TOLD.has(DRY_IDS[k]) ? { id: DRY_IDS[k], tool, input: {}, cards: [], told: TOLD.get(DRY_IDS[k]), res: { code: /^error: /.test(TOLD.get(DRY_IDS[k])) ? 1 : 0, output: TOLD.get(DRY_IDS[k]) } } : null)); }
   const st = steps(o), used = new Set(), norm = (v) => (typeof v === "string" && WIN ? v.replace(/\//g, "\\").toLowerCase() : v);
   const strip = (inp) => { const x = { ...inp }; if (x.path !== undefined && (x.notebook_path !== undefined || x.file_path !== undefined)) delete x.path; return x; };
   const eq = (x, tool, args) => { if (x.tool !== tool) return false; const a = strip(x.input), ka = Object.keys(a), kb = Object.keys(args); return ka.length === kb.length && kb.every((k) => same(norm(a[k]), norm(args[k]))); };
@@ -549,10 +563,14 @@ const SCEN = [
       ["notebook_edit", { notebook_path: c.p(".vscode", "v.ipynb"), cell_id: "c1", new_source: "vs" }, "protected .vscode: a card (No), not written", (x, cc) => [!!x && x.cards.length > 0 && !/"vs"/.test(readFileSync(cc.p(".vscode", "v.ipynb"), "utf8")), (x && x.cards[0]) || outOf(x).slice(0, 160)]],
     ],
   },
+  // READ, WRITE AND EDIT (2026-12-22): files-rwe-scenarios.mjs.
+  ...rweScenarios({ put, link, has, lacks, all, failed, ran, outOf, rel, WIN, MAC: process.platform === "darwin" }),
 ];
 
 // ── Run ──
-const LIST = asAsked(SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id)), ONLY);
+// (FILESAI_PART "2/6": every sixth scenario from the second on, so `npm test` runs them side by side.)
+const PART = /^(\d+)\/(\d+)$/.exec(process.env.FILESAI_PART || "");
+const LIST = asAsked(SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id)), ONLY).filter((_, i) => !PART || i % Number(PART[2]) === Number(PART[1]) - 1);
 log("files-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + CODER_DEFAULT_MODEL + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {
@@ -564,7 +582,7 @@ for (const s of LIST) {
     const c = computer();
     s.setup(c);
     const calls = s.calls(c);
-    dryQueue = calls.map(([t, a]) => [t, a]);
+    dryQueue = calls.map(([t, a]) => [t, a]); helperQueue = (s.helper || []).map((x) => x); HELPER = []; DRY_IDS = [];
     if (DRY && s.between) {
       // (Held one call at a time, so a file can change between two of them.)
       const q = dryQueue; let k = 0; dryQueue = { shift: () => { s.between(c, k); return q[k++]; } };

@@ -175,7 +175,7 @@ test("CD205 the rest of Claude Code's Read rules: an empty file and an offset pa
   assert.ok(COMPACT_AT > 0 && sentArgs[1].max_chars > 0 && sentArgs[1].max_chars < KC.compactLimits({ contextWindow: 500_000 }).threshold * KC.CHARS_PER_TOKEN, "Coder sizes an allow_large read to the room left: " + sentArgs[1].max_chars);
   // A notebook whose cells come to over 256 KB: an error, with how to read some of its cells.
   await writeFile(join(dir, "nb.ipynb"), JSON.stringify({ cells: [{ cell_type: "code", source: "print(1)", outputs: [{ output_type: "stream", name: "stdout", text: "z".repeat(300 * 1024) }] }], metadata: {}, nbformat: 4, nbformat_minor: 5 }));
-  assert.match(read({ path: "nb.ipynb" }), /^FAILED [\s\S]*nb\.ipynb's cells come to 30\d KB, more than one read takes: read some of its cells with bash, e.g\. jq '\.cells\[0:10\]' nb\.ipynb/);
+  assert.match(read({ path: "nb.ipynb" }), /^FAILED [\s\S]*nb\.ipynb's cells come to 30\d KB, more than one read takes\. It has only that one cell: read parts of it with a command or a short script\./);
   // A picture over 20 MB (the old limit) is read now: made smaller, as Claude Code does (when ImageMagick is here).
   let hasConvert = true; try { execFileSync("convert", ["-version"]); } catch { hasConvert = false; }
   if (hasConvert) {
@@ -1332,7 +1332,7 @@ test("CD241 read says when a file is not valid UTF-8 (an old encoding such as Wi
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   // (Claude Code 2.1.325's note, word for word from its raw program, with Coder's tool names: edit and write refuse such a file.)
-  assert.equal(NOT_UTF8_NOTE, "[This file is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, or it is binary. Its undecodable bytes show above as U+FFFD. edit and write will refuse it: change it with a shell command that keeps its encoding, or ask the owner whether to convert it to UTF-8.]");
+  assert.equal(NOT_UTF8_NOTE, "[This file is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. Its undecodable bytes show above as U+FFFD. edit and write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the owner whether to convert it to UTF-8 or repair it.]");
   const dir = await mkdtemp(join(tmpdir(), "coder-enc-"));
   const run = machine(dir);
   const read = async (path, args = {}) => (await run({ command: "node --no-warnings " + toolsScript + " " + Buffer.from(JSON.stringify({ tool: "read", args: { path, ...args } })).toString("base64") })).output;
@@ -1432,7 +1432,7 @@ test("CD244 write does not replace a file that is not valid UTF-8 (an old encodi
   // A big-endian one (FE FF) is refused, as Claude Code 2.1.325's Write refuses it, in its words (round 4; Coder wrote it as UTF-16BE).
   const be = Buffer.concat([Buffer.from([0xfe, 0xff]), (() => { const b = Buffer.from("old\n", "utf16le"); b.swap16(); return b; })()]);
   await writeFile(join(dir, "be.txt"), be);
-  assert.equal(await write("be.txt", "nëw\n"), "error: be.txt is UTF-16 big-endian (it starts FE FF), which these tools cannot write. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding), or ask the owner whether to convert it to UTF-8 first. To replace the whole file with new UTF-8 text anyway, delete it first, then write it.");
+  assert.equal(await write("be.txt", "nëw\n"), "error: be.txt is UTF-16 big-endian (it starts FE FF), which these tools cannot write. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding) and keeps its other bytes, or ask the owner whether to convert it to UTF-8 or repair it first. To replace the whole file with new UTF-8 text anyway, delete it first, then write it.");
   assert.deepEqual(await readFile(join(dir, "be.txt")), be, "untouched");
   // A UTF-8 file stays UTF-8.
   await writeFile(join(dir, "u8.txt"), "olé\n");
@@ -1822,7 +1822,7 @@ test("CD255 write takes Claude Code's other names for its inputs (its changelog:
   assert.match(await write({ path: "b.txt", file_text: "b\n" }), /^File created successfully at: b\.txt/);
   assert.match(await write({ file_path: "c.txt", file_content: "c\n" }), /^File created successfully at: c\.txt/);
   assert.equal(await readFile(join(dir, "c.txt"), "utf8"), "c\n");
-  assert.equal(await write({ path: "d.txt" }), "error: give the file's content");
+  assert.equal(await write({ path: "d.txt" }), "error: InputValidationError: Write failed due to the following issue:\nThe required parameter `content` is missing");
   // The memory file: what Coder loads of it (server.mjs reads MEMORY_MAX bytes).
   assert.equal(MEMORY_READ_MAX, MEMORY_MAX);
   assert.equal(MEMORY_LINES_MAX, 200);
@@ -2181,16 +2181,16 @@ test("CD263 edit as Claude Code's Edit, tried side by side (tool 3; the owner, 2
   assert.equal(await has("changed.txt"), "keep me\nchanged by edit\nadded by someone else\n");
   assert.equal(await tool("edit", { path: "stale.txt", old_string: "old line", new_string: "edited line" }), "error: " + CHANGED);
   assert.equal(await tool("edit", { path: "dup.txt", old_string: "first", new_string: "FIRST" }), "error: " + CHANGED);
-  // Windows line endings: matched with plain line breaks, written in the ending most lines have.
+  // Windows line endings: matched with plain line breaks, each line written in the ending it had.
   await put("crlf.txt", "first\r\nsecond\r\nthird\r\n");
   assert.equal(await tool("edit", { path: "crlf.txt", old_string: "first\nsecond", new_string: "FIRST\nSECOND\ninserted" }), "The file crlf.txt has been updated successfully.");
   assert.equal(await has("crlf.txt"), "FIRST\r\nSECOND\r\ninserted\r\nthird\r\n");
   await put("mixed.txt", "a\r\nb\nc\r\n");
   await tool("edit", { path: "mixed.txt", old_string: "a\nb\nc", new_string: "A\nB\nC" });
-  assert.equal(await has("mixed.txt"), "A\r\nB\r\nC\r\n", "mostly CRLF: all CRLF, as Claude Code's");
+  assert.equal(await has("mixed.txt"), "A\r\nB\nC\r\n", "each line keeps its own ending, as Claude Code 2.1.355's (2026-12-22; it made them all CRLF before)");
   await put("lf.txt", "a\nb\nc\r\nd\n");
   await tool("edit", { path: "lf.txt", old_string: "a", new_string: "A" });
-  assert.equal(await has("lf.txt"), "A\nb\nc\nd\n", "mostly LF: all LF, as Claude Code's");
+  assert.equal(await has("lf.txt"), "A\nb\nc\r\nd\n", "and here");
   // Curly quotes: straight ones match them, and the new text is made curly where the file's were, of that kind only.
   await put("quotes.txt", "He said “hello” and ‘bye’.\n");
   await tool("edit", { path: "quotes.txt", old_string: "He said \"hello\" and 'bye'.", new_string: "He said \"hi there\" and 'later'." });
@@ -2209,7 +2209,7 @@ test("CD263 edit as Claude Code's Edit, tried side by side (tool 3; the owner, 2
   assert.match(await tool("edit", { path: "tabs.py", old_string: "2\treturn 1", new_string: "x" }), /^error: String to replace not found in file\./);
   // Encodings: an old one refused with the file as it was; UTF-16 and a UTF-8 mark kept.
   await put("latin1.txt", Buffer.from("caf\xe9 au lait\n", "latin1"));
-  assert.equal(await tool("edit", { path: "latin1.txt", old_string: "au lait", new_string: "noir" }), "error: File is not valid UTF-8. It may use a legacy encoding such as Windows-1252, Shift-JIS or GBK, or be binary. This tool saves the whole file as UTF-8, which would replace every byte it cannot decode with U+FFFD. Nothing was written. Make the change with a shell command that reads and writes the file in its own encoding, or ask the user whether to convert the file to UTF-8 first.");
+  assert.equal(await tool("edit", { path: "latin1.txt", old_string: "au lait", new_string: "noir" }), "error: File is not valid UTF-8: it uses a legacy encoding such as Windows-1252, Shift-JIS or GBK, it is UTF-8 with damaged or cut-off characters, or it is binary. These tools write UTF-8 (or UTF-16LE behind its byte-order mark) and never convert a file's encoding on their own, so nothing was written. If the file is text, make the change with a shell command that reads and writes it in its own encoding (iconv, or PowerShell Get-Content/Set-Content -Encoding; for damaged UTF-8, a command that works on bytes, such as LC_ALL=C sed) and keeps its other bytes, or ask the owner whether to convert it to UTF-8 or repair it first. To replace the whole file with new UTF-8 text anyway, delete it first, then write it.");
   assert.deepEqual(await readFile(join(dir, "latin1.txt")), Buffer.from("caf\xe9 au lait\n", "latin1"), "untouched (Coder wrote it back as \"caf� noir\")");
   await put("u16.txt", Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("hello utf16\r\n", "utf16le")]));
   assert.equal(await tool("edit", { path: "u16.txt", old_string: "hello", new_string: "hi" }), "The file u16.txt has been updated successfully.");
@@ -2238,6 +2238,8 @@ test("CD263 edit as Claude Code's Edit, tried side by side (tool 3; the owner, 2
   assert.equal(await has("a.txt"), "ALPHA\nBETA\ngamma\n");
   assert.equal(await tool("edit", { path: "a.txt\0", old_string: "a", new_string: "b" }), "error: Edit file_path cannot contain null bytes (\\0). Remove the null byte and try again.");
   await put("huge.txt", "h".repeat(6 * 1024 * 1024) + "\nend\n");
+  // (readFirstTool's read of it is refused, 6 MB whole; since 2026-12-22 a big file counts as unread too, until a part of it is read.)
+  await tool("read", { path: "huge.txt", offset: 2 });
   assert.equal(await tool("edit", { path: "huge.txt", old_string: "end", new_string: "END" }), "The file huge.txt has been updated successfully.");
   // What changed, for the chat (`show_change`), as write's.
   const shown = await tool("edit", { path: "twice.txt", old_string: "y = 2", new_string: "y = 3", show_change: true });
@@ -2361,10 +2363,10 @@ test("CD267 a Windows-line-ending file's change has no hidden \"\\r\" on its lin
   assert.deepEqual({ kind: c1.kind, add: c1.add, del: c1.del }, { kind: "update", add: 3, del: 2 });
   assert.deepEqual(body(c1), ["-first", "-second", "+FIRST", "+SECOND", "+inserted", " third"]);
   assert.ok(c1.lines.every((l) => !l.includes("\r")), JSON.stringify(c1.lines));
-  // Mixed endings, made the file's own by the edit: only the line whose text changed is counted.
+  // Mixed endings, each kept: only the line whose text changed is counted.
   await writeFile(join(dir, "mixed.txt"), "a\r\nb\nc\r\n");
   const c2 = await change("edit", { path: "mixed.txt", old_string: "a", new_string: "A" });
-  assert.equal(await readFile(join(dir, "mixed.txt"), "utf8"), "A\r\nb\r\nc\r\n");
+  assert.equal(await readFile(join(dir, "mixed.txt"), "utf8"), "A\r\nb\nc\r\n");
   assert.deepEqual({ add: c2.add, del: c2.del }, { add: 1, del: 1 });
   assert.deepEqual(body(c2), ["-a", "+A", " b", " c"]);
   // write shares it: a new Windows file's lines, and a replaced one's change.

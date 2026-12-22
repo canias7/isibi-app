@@ -79,7 +79,7 @@ test("DR1 the real runner: a plain No ends the turn with one `interrupted` event
   assert.deepEqual(wask.change.lines, LINES14.map((l) => "+" + l), "the ask carries what it was going to write: the page's preview");
   assert.equal(write.rounds.length, 1);
 
-  const edit = runner({ answerChoice: "no", calls: [{ name: "read", args: { path: "notes.txt" } }, { name: "edit", args: { path: "notes.txt", old: "two", new: "TWO", old_string: "two", new_string: "TWO" } }] });
+  const edit = runner({ answerChoice: "no", calls: [{ name: "read", args: { path: "notes.txt" } }, { name: "edit", args: { path: "notes.txt", old_string: "two", new_string: "TWO" } }] });
   assert.equal(edit.error, "");
   const ee = afterUser(edit);
   assert.deepEqual(ee.slice(-4).map((e) => e.type), ["permission", "permanswer", "result", "interrupted"]);
