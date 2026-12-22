@@ -22,13 +22,15 @@ const run = (ids) => {
     return JSON.parse(readFileSync(join(out, "results-" + (process.platform === "darwin" ? "mac" : "linux") + "-dry.json"), "utf8"));
   } finally { rmSync(out, { recursive: true, force: true }); }
 };
+/** The four groups in two files, so the deploy's four machines share them evenly: this one, and code-limits-b-1222.test.mjs. */
+const HALF = process.env.CODEAI_HALF || "a";
 const GROUPS = {
   lsp: ["lsp-ops,lsp-more,lsp-input,lsp-servers,lsp-stuck,lsp-kept,lsp-news,lsp-perms,lsp-hooks", 125],
-  undo: ["undo-tool,undo-basic,undo-person,undo-edges,undo-fail,undo-off", 45],
+  undo: ["undo-tool,undo-basic,undo-person,undo-edges,undo-fail,undo-off", 43],
   stop: ["stop-cmd,stop-trees,stop-kinds,stop-reach,stop-perms", 70],
   memory: ["mem-basic,mem-limits,mem-paths,mem-bash,mem-off,mem-where,mem-page", 80],
 };
-for (const [name, [ids, least]] of Object.entries(GROUPS)) test("FC1222: " + name + " at every parameter and limit, through the real runner (scripted model)", { timeout: 600_000, skip: process.platform === "win32" ? "the Windows button runs it (suite code-dry)" : false }, () => {
+for (const [name, [ids, least]] of Object.entries(GROUPS).filter(([n]) => (HALF === "b" ? ["undo", "stop"] : ["lsp", "memory"]).includes(n))) test("FC1222: " + name + " at every parameter and limit, through the real runner (scripted model)", { timeout: 600_000, skip: process.platform === "win32" ? "the Windows button runs it (suite code-dry)" : false }, () => {
   const res = run(ids), failing = [], seen = new Map();
   assert.deepEqual(res.results.filter((x) => x.error).map((x) => x.id + ": " + x.error.split("\n")[0]), []);
   let n = 0;

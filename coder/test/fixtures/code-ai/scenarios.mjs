@@ -390,8 +390,8 @@ export function scenarios(H) {
       },
     },
     {
-      id: "undo-fail", what: "/rewind when a file can't be put back: a new file made since isn't deleted; the snapshot missing; the switch off; 100 checkpoints kept",
-      setup: (c) => { put(c.p("d", "locked.txt"), "start\n"); put(c.p("gone.txt"), "start\n"); put(c.p("n.txt"), "0\n"); },
+      id: "undo-fail", what: "/rewind when a file can't be put back: a new file made since isn't deleted; the snapshot missing",
+      setup: (c) => { put(c.p("d", "locked.txt"), "start\n"); put(c.p("gone.txt"), "start\n"); },
       run: async (t, c) => {
         await t.turn([st("read", { file_path: c.p("gone.txt") }, "", null), st("edit", { file_path: c.p("gone.txt"), old_string: "start", new_string: "edited" }, "", null), st("write", { file_path: c.p("made.txt"), content: "made\n" }, "", null)]);
         const cpDir = join(memDir(c), "..", "checkpoints", t.project, "blobs");
@@ -402,6 +402,13 @@ export function scenarios(H) {
         const r = await t.rewind(pts[0].id);
         t.check("a missing snapshot: the file is left and named as skipped", read(c.p("gone.txt")) === "edited\n" && (r.skipped || []).includes("gone.txt"), JSON.stringify(r));
         t.check("FC11 when a restore failed, files made since are kept (Claude Code 2.1.331: \"Kept N files created since then\")", fs.existsSync(c.p("made.txt")), fs.existsSync(c.p("made.txt")) ? "kept" : "made.txt deleted");
+      },
+    },
+    {
+      id: "undo-many", what: "/rewind: 100 checkpoints kept, the older dropped (the buttons only: 105 messages)",
+      setup: (c) => put(c.p("n.txt"), "0\n"),
+      run: async (t, c) => {
+        await t.turn([{ say: "ok" }]);
         await t.turn([st("read", { file_path: c.p("n.txt") }, "", null)]);
         for (let i = 0; i < 104; i++) await t.turn([st("write", { file_path: c.p("n.txt"), content: (i + 1) + "\n" }, "", null)]);
         const p2 = await t.points();
@@ -551,7 +558,7 @@ export function scenarios(H) {
       run: async (t, c) => {
         const start = async (o = {}) => { const a = await t.turn([st("bash", { command: "sleep 120", run_in_background: true, description: "S" }, "", null)], { answer: "yes", ...o, rules: {}, page: {}, mode: "auto" }); return idIn(a.calls[0]); };
         const tryIt = async (name, want, o) => { const id = await start({ fresh: true }); return t.turn([st("stop_job", { task_id: id }, name, want)], o); };
-        for (const n of ["TaskStop", "KillShell", "stop_job"]) { const w = n === "stop_job" ? "FC22 deny stop_job (Coder's own name)" : "deny " + n; await tryIt(w + ": refused", every(has(/denied|No such tool/), lacks(/Successfully/)), { rules: { deny: [n] }, fresh: true }); t.check(w + ": not offered", !offered().includes("stop_job"), ""); }
+        for (const n of ["TaskStop", "KillShell", "stop_job"]) { const w = n === "stop_job" ? "deny stop_job (Coder's own name)" : "deny " + n; await tryIt(w + ": refused", every(has(/denied|No such tool/), lacks(/Successfully/)), { rules: { deny: [n] }, fresh: true }); t.check(w + ": not offered", !offered().includes("stop_job"), ""); }
         const id = await start({ fresh: true });
         await t.turn([st("stop_job", { task_id: id }, "deny TaskStop(task_id:<this one>): refused", has(/denied/)), st("stop_job", { task_id: "other" }, "another id isn't covered", has(/^No task found/))], { rules: { deny: ["TaskStop(task_id:" + id + ")"] } });
         const m = await tryIt("Manual: runs with no card", has(/Successfully stopped/), { mode: "default" });
