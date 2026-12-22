@@ -38,7 +38,7 @@ test("HL1221: agent, workflow, monitor, send_message, list_agents and subagent_h
       if (!c.pass && !known) failing.push(key + " — " + c.detail.slice(0, 200));
       if (c.pass && known) fixedNow.push(key);
     }
-    assert.ok(n >= 139, "only " + n + " checks ran");
+    assert.ok(n >= 146, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
     assert.deepEqual(fixedNow, [], "a finding now passes: take it off KNOWN and the docs' list");
   } finally { rmSync(out, { recursive: true, force: true }); }

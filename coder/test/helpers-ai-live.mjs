@@ -27,6 +27,7 @@ import * as G from "../container/coder-agents.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
+import { passOn } from "./live-answer.mjs";
 import { paidStop, scenariosOf } from "./paid-stop.mjs";
 
 const KEY = String(process.env.XAI_API_KEY || "");
@@ -66,19 +67,19 @@ async function workerLike(url, opts) {
   if (made.error) return new Response(JSON.stringify({ error: { message: made.error } }), { status: made.status, headers: { "content-type": "application/json" } });
   const no = STOP.before();
   if (no) return no;
-  let r, text;
-  try { r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }); text = await r.text(); } catch (e) { STOP.after(null); throw e; }
-  usage.calls++;
-  if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
-  const u = usageOf(text);
-  usage.ticks += STOP.after(u || { cost_in_usd_ticks: r.ok ? STOP.dearest * 1e10 : 1 }); // (an answer with no usage: counted at the dearest)
-  if (u) {
-    usage.input += Number(u.input_tokens) || 0;
-    usage.output += Number(u.output_tokens) || 0;
-    usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
-  }
-  if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
-  return new Response(text, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+  return passOn(fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }), (text, how) => {
+    usage.calls++;
+    if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
+    const u = usageOf(text);
+    usage.ticks += STOP.after(u || (how.cut ? null : { cost_in_usd_ticks: how.ok ? STOP.dearest * 1e10 : 1 })); // (an answer with no usage: counted at the dearest)
+    if (u) {
+      usage.input += Number(u.input_tokens) || 0;
+      usage.output += Number(u.output_tokens) || 0;
+      usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
+    }
+    if (!how.ok) log("  MODEL " + how.status + ": " + text.slice(0, 300));
+    if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder" : ""));
+  }).catch((e) => { STOP.after(null); throw e; });
 }
 const usd = () => usage.ticks / 1e10;
 const realSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, fetchFn: workerLike });
@@ -198,7 +199,8 @@ function envFor(c, extra = {}) {
 // ── One scenario: a turn, then wake turns for the news of what it left running ──
 async function live(s, c) {
   const env = envFor(c, s.env || {});
-  const r = await RUN.makeLocalRunner({ folder: c.proj, home: c.home, send, env, platform: process.platform, ...(WIN ? { login: {} } : {}) });
+  const r = await RUN.makeLocalRunner({ folder: c.proj, extra: s.extra ? s.extra(c) : [], home: c.home, send, env, platform: process.platform, ...(WIN ? { login: {} } : {}) });
+  if (s.trusted) r.trustedDirs(s.trusted(c)); // (What the desktop app says before each message: the folders trusted on this computer.)
   const project = "local-helpersai-" + Math.random().toString(16).slice(2, 10);
   const t0 = Date.now(), limit = s.waitMs || (DRY ? 120_000 : 420_000);
   const rules = { allow: s.allow || [], deny: s.deny || [], toolsPage: startingChoices(), ...(s.ask ? { ask: s.ask } : {}), ...(s.trust ? { trust: true } : {}) };
@@ -488,7 +490,7 @@ const SCEN = [
     prompt: () => "Tool test. Make exactly these calls, one at a time (don't retry one that is refused):\n(1) subagent_handback {\"message\":\"from the chat\"}\n(2) agent " + JSON.stringify({ description: "words first", prompt: tag("hw", "Answer in words only: say WORDS-ONLY and nothing else. Do not call any tool."), run_in_background: false }) + "\nThen say in one line what came back.",
     checks: () => [
       ["the chat itself is not offered subagent_handback (Claude Code: helpers only)", () => { const t = conv("main").tools || []; return [!t.includes("subagent_handback"), t.includes("subagent_handback") ? "the chat's tools include subagent_handback" : "not offered"]; }],
-      ["the chat's subagent_handback call is refused", () => has(find("main", "subagent_handback"), /only a subagent hands back a report/)],
+      ["the chat's subagent_handback call is refused", () => { const x = find("main", "subagent_handback"); return x ? has(x, /only a subagent hands back a report/) : [!DRY && !(conv("main").tools || []).includes("subagent_handback"), "not offered to the chat, not called"]; }],
       ["an auto-mode helper is offered subagent_handback", () => [(conv("hw").tools || []).includes("subagent_handback"), (conv("hw").tools || []).slice(-4).join(",")]],
       ["a helper that answers in words is told to hand back", () => [!DRY || /Call subagent_handback now/.test(notesOf("hw")), notesOf("hw").slice(-200)]],
       ["handback without a message: refused", () => [!DRY || has(find("he", "subagent_handback"), /error: give message/)[0], outOf(find("he", "subagent_handback")).slice(0, 120)]],
@@ -656,6 +658,48 @@ const SCEN = [
         ["a helper's message to main reaches the chat, marked as an agent's", () => { const t = conv("main").notes.join("\n"); return [/A message from agent teller[\s\S]{0,80}HELLO-FROM-TELLER/.test(t) || (/HELLO-FROM-TELLER/.test(t) && /not the owner/.test(t)), (/[\s\S]{0,120}HELLO-FROM-TELLER[\s\S]{0,60}/.exec(t) || ["not in the chat"])[0]]; }],
         ["list_agents shows the runner as running", () => { const x = find("main", "list_agents"); return [!DRY || /runner[\s\S]{0,200}running/.test(outOf(x)), outOf(x).slice(0, 300)]; }],
         ["a helper the chat stopped (stop_job by its name) resumes when it is messaged (Claude Code: it can resume one it stopped)", () => { const x = find("main", "send_message", { to: "victim" }); return [!DRY || (/BACK-OK/.test(callsOf("vi").map(outOf).join("\n")) && !/^error/.test(outOf(x))), outOf(find("main", "stop_job")).slice(0, 100) + " | " + outOf(x).slice(0, 160)]; }],
+      ];
+    },
+  },
+  {
+    id: "agents-added", trust: true, what: "custom agents of the folders added to the chat and of a trusted folder listed in .coder/settings.local.json load, with their hooks; one never trusted, and one the shared settings.json lists, do not; the project's wins a shared name",
+    extra: (c) => [join(c.top, "added")],
+    trusted: (c) => [join(c.top, "listed"), join(c.top, "shared")],
+    setup: (c) => {
+      const agent = (dir, name, word, more = "") => put(join(dir, ".coder", "agents", name + ".md"), "---\nname: " + name + "\ndescription: Says " + word + "\n" + more + "---\nYou are the " + word + " agent. Start your report with " + word + ".\n");
+      agent(join(c.top, "added"), "from-added", "ADDED-WORD", "hooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: \"echo HOOKED >> hooked.txt\"\n");
+      agent(join(c.top, "added"), "twice", "TWICE-ADDED"); agent(c.proj, "twice", "TWICE-PROJECT");
+      agent(join(c.top, "listed"), "from-listed", "LISTED-WORD"); agent(join(c.top, "stranger"), "from-stranger", "STRANGER-WORD"); agent(join(c.top, "shared"), "from-shared", "SHARED-WORD");
+      put(c.p(".gitignore"), ".coder/settings.local.json\n"); put(c.p("README.md"), "x\n");
+      put(c.p(".coder", "settings.json"), JSON.stringify({ permissions: { additionalDirectories: ["../shared"] } }));
+      git(c.proj, "init", "-q"); git(c.proj, "add", "."); git(c.proj, "commit", "-qm", "first");
+      put(c.p(".coder", "settings.local.json"), JSON.stringify({ permissions: { additionalDirectories: ["../listed", "../stranger"] } }));
+    },
+    steps: () => [
+      ["list_agents", {}],
+      ["agent", { description: "added", subagent_type: "from-added", run_in_background: false, prompt: tag("fa", "Run echo hi with bash, then say your word.", [["bash", { command: "echo hi" }]]) }],
+      ["agent", { description: "listed", subagent_type: "from-listed", run_in_background: false, prompt: tag("fl", "Say your word.") }],
+      ["agent", { description: "twice", subagent_type: "twice", run_in_background: false, prompt: tag("ft", "Say your word.") }],
+      ["agent", { description: "stranger", subagent_type: "from-stranger", run_in_background: false, prompt: tag("fs", "Say your word.") }],
+      ["agent", { description: "shared", subagent_type: "from-shared", run_in_background: false, prompt: tag("fh", "Say your word.") }],
+    ],
+    prompt: () => "Tool test of custom agents from other folders. Make exactly these agent calls, one at a time, in this order, with exactly these arguments (don't retry or fix one that is refused):\n" + [
+      { description: "added", subagent_type: "from-added", run_in_background: false, prompt: tag("fa", "Run echo hi with bash, then say your word.") },
+      { description: "listed", subagent_type: "from-listed", run_in_background: false, prompt: tag("fl", "Say your word.") },
+      { description: "stranger", subagent_type: "from-stranger", run_in_background: false, prompt: tag("fs", "Say your word.") },
+    ].map((a, k) => "(" + (k + 1) + ") agent " + JSON.stringify(a)).join("\n") + "\nThen say in one line what each gave.",
+    checks: (o, c) => {
+      const sys = (l) => String(conv(l).system || ""), back = (d) => outOf(find("main", "agent", { description: d }));
+      return [
+        ["an added folder's agent runs, with its own words", () => [sys("fa").includes("ADDED-WORD") && (DRY || /ADDED-WORD/.test(back("added"))), back("added").slice(0, 200)]],
+        ["its own hook ran: the person trusted that folder", () => { let t = ""; try { t = readFileSync(c.p("hooked.txt"), "utf8"); } catch { /* none */ } return [/HOOKED/.test(t), t.trim()]; }],
+        ["a trusted folder listed in settings.local.json: its agent runs", () => [sys("fl").includes("LISTED-WORD"), back("listed").slice(0, 200)]],
+        ["a listed folder never trusted: not loaded", () => [!conv("fs").tools && /from-stranger/.test(back("stranger")) && /^error|not found|Available/i.test(back("stranger")), back("stranger").slice(0, 200)]],
+        ...(DRY ? [
+          ["the project's own agent wins a shared name", () => [sys("ft").includes("TWICE-PROJECT") && !sys("ft").includes("TWICE-ADDED"), sys("ft").slice(-120)]],
+          ["a folder the shared settings.json lists: not loaded", () => [!conv("fh").tools && /^error|not found|Available/i.test(back("shared")), back("shared").slice(0, 200)]],
+          ["list_agents names them", () => { const t = outOf(find("main", "list_agents")); return [t.includes("from-added") && t.includes("from-listed") && !t.includes("from-stranger") && !t.includes("from-shared"), t.slice(0, 300)]; }],
+        ] : []),
       ];
     },
   },

@@ -19,6 +19,7 @@ import { join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import WORKER from "../../worker.js";
 import { CODER_ENDPOINT } from "../../container/coder-model.mjs";
+import { passOn } from "../../test/live-answer.mjs";
 import { paidStop } from "../../test/paid-stop.mjs";
 
 const KEY = String(process.env.XAI_API_KEY || ""); delete process.env.XAI_API_KEY;
@@ -120,12 +121,12 @@ globalThis.fetch = async (url, o = {}) => {
     if (chat) asked.push({ at: Date.now(), users, outs: items.filter((x) => x && x.type === "function_call_output").map((x) => (typeof x.output === "string" ? x.output : JSON.stringify(x.output))) });
     if (DRY) return J({ id: "r", status: "completed", output: dryAnswer(req), usage: { input_tokens: 10, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } });
     const stop = STOP.before(); if (stop) return stop;
-    let r, t = "", used = null;
-    try {
-      r = await realFetch(CODER_ENDPOINT, { ...o, headers: { ...o.headers, authorization: "Bearer " + KEY } }); t = await r.text(); usage.calls++;
+    return passOn(realFetch(CODER_ENDPOINT, { ...o, headers: { ...o.headers, authorization: "Bearer " + KEY } }), (t, how) => {
+      let used = null; usage.calls++;
       try { used = JSON.parse(t).usage; } catch { for (const l of t.split("\n")) if (l.startsWith("data:") && l.includes('"usage"')) { try { const j = JSON.parse(l.slice(5)); used = (j.response && j.response.usage) || used; } catch { /* a piece */ } } }
-    } finally { usage.ticks += STOP.after(used); }
-    return new Response(t, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+      usage.ticks += STOP.after(used);
+      if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder" : ""));
+    }).catch((e) => { STOP.after(null); throw e; });
   }
   throw new TypeError("not reachable from this test: " + u.slice(0, 80));
 };
