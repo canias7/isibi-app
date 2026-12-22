@@ -169,7 +169,7 @@ test("M1205-11 the Worker's memfile route: list, write and delete go to the mach
   // The machine: the same project folder the job reads its instructions from at its start.
   assert.match(server, /try \{ return send\(200, await repoMemoryFile\(projectDir\(project\), op, name/);
   assert.match(server, /const dir = projectDir\(project\);/);
-  assert.match(server, /const ins = mdsOn \? await repoInstructions\(cfgDir,/);
+  assert.match(server, /const own = await repoInstructions\(cfgDir,/);
 });
 
 // (M1205-12: the old Memory screen; replaced by test/memory-page-1201.test.mjs, 2026-12-02.)

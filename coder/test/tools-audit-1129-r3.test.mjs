@@ -93,7 +93,7 @@ test("R3-3 exit_plan_mode for a subagent in plan mode (general-purpose, a custom
   assert.ok(bg.includes("exit_plan_mode"), "wherever it runs");
   assert.ok(!G.subagentTools([...A.STOCK_TOOLS.values()], "general-purpose", G.planWithExit(G.typeTools("general-purpose"), "auto"), { mode: "auto", background: false }).some((t) => t.function.name === "exit_plan_mode"));
   // (A custom agent with permissionMode plan, the chat in Plan off.)
-  const def = { name: "planner", description: "d", permissionMode: "plan", tools: [], disallowedTools: [], plugin: false };
+  const def = { name: "planner", description: "d", permissionMode: "plan", tools: null, disallowedTools: [], plugin: false };
   const custom = await job([say("", [agentCall({ subagent_type: "planner" })]), say("done")], [say("report")], { mode: "default", deps: { customAgents: () => [{ ...def, prompt: "Plan things." }] } });
   assert.ok(names(custom.subSeen[0]).includes("exit_plan_mode"), "permissionMode plan");
   const listed = await job([say("", [agentCall({ subagent_type: "planner" })]), say("done")], [say("report")], { mode: "default", deps: { customAgents: () => [{ ...def, tools: ["Read"], prompt: "P" }] } });

@@ -139,7 +139,7 @@ export function workflowBudget(caps) {
 export function agentRowOf(d) {
   const x = d && typeof d === "object" ? d : {};
   const clean = (v, n) => String(v || "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
-  return { name: clean(x.name, 120), description: clean(x.description, 200), ...(Array.isArray(x.tools) && x.tools.length ? { tools: x.tools.slice(0, 40).map((t) => clean(t, 60)) } : {}), ...(x.model ? { model: clean(x.model, 60) } : {}), ...(AGENT_COLORS.includes(String(x.color || "")) ? { color: x.color } : {}), ...(x.plugin ? { from: "plugin" } : x.file ? { from: "repo", file: clean(x.file, 200) } : {}) };
+  return { name: clean(x.name, 120), description: clean(x.description, 200), ...(Array.isArray(x.tools) && x.tools.length ? { tools: x.tools.slice(0, 40).map((t) => clean(t, 60)) } : {}), ...(x.model ? { model: clean(x.model, 60) } : {}), ...(AGENT_COLORS.includes(String(x.color || "")) ? { color: x.color } : {}), ...(x.plugin ? { from: "plugin" } : x.file ? { from: ["user", "added"].includes(x.from) ? x.from : "repo", file: clean(x.file, 200) } : {}) };
 }
 /** Coder's own guide page, which the coder-guide agent reads. */
 export const CODER_DOCS_URL = "https://gofarther.dev/docs";
@@ -423,18 +423,19 @@ export function parseAgentFile(text, file = "") {
   const mcp = Array.isArray(fm.mcpServers) ? fm.mcpServers : fm.mcpServers && typeof fm.mcpServers === "object" ? Object.entries(fm.mcpServers).map(([k, v]) => ({ [k]: v })) : [];
   return { def: {
     name, description: description.slice(0, 1000), file,
-    tools: fm.tools === undefined || fm.tools === null || fm.tools === "" ? null : listField(fm.tools),
+    // (`tools: "*"` is every tool, as leaving it out is; it had been taken for a tool named *, so the helper never started.)
+    tools: fm.tools === undefined || fm.tools === null || fm.tools === "" || listField(fm.tools).includes("*") ? null : listField(fm.tools),
     disallowedTools: listField(fm.disallowedTools),
     model: strField(fm.model),
     effort: AGENT_EFFORTS.includes(strField(fm.effort)) ? strField(fm.effort) : "",
-    maxTurns: Number.isFinite(turns) && turns > 0 ? Math.min(turns, SUBAGENT_ROUNDS) : 0,
+    maxTurns: Number.isFinite(turns) && turns > 0 ? turns : 0, // (Its own number, over 40 too: on the person's computer no other limit counts, helperLimits.)
     isolation: strField(fm.isolation) === "worktree" ? "worktree" : "",
     background: boolField(fm.background),
     // (Claude Code: "skills: Skills to preload into the subagent's context at startup", "up to the first 32 distinct names".)
     skills: [...new Set(listField(fm.skills))].slice(0, 32),
     memory: AGENT_MEMORY_SCOPES.includes(mem) ? mem : "",
     omitClaudeMd: boolField(fm.omitClaudeMd),
-    initialPrompt: strField(fm.initialPrompt).slice(0, 20_000),
+    initialPrompt: strField(fm.initialPrompt),
     permissionMode: AGENT_MODES.includes(mode) ? mode : "",
     // (Claude Code v2.1.296's autoCompactWindow: "a token count of 100000 or more, to make one subagent compact earlier than
     // it otherwise would"; anything else is ignored. 2026-11-28, coder-compact.mjs subagentCompactRoom.)
@@ -445,7 +446,7 @@ export function parseAgentFile(text, file = "") {
     color: AGENT_COLORS.includes(strField(fm.color).toLowerCase()) ? strField(fm.color).toLowerCase() : "",
     spawnTypes: spawnTypesOf(fm.tools),
     mcpServers: mcp.map((x) => (typeof x === "string" ? x.trim() : x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x)[0] && { [Object.keys(x)[0]]: x[Object.keys(x)[0]] } : null)).filter(Boolean).slice(0, 20),
-    prompt: src.slice(end + 4).replace(/^[^\n]*\n?/, "").trim().slice(0, 20_000),
+    prompt: src.slice(end + 4).replace(/^[^\n]*\n?/, "").trim(), // (Whole: past 20,000 characters it was cut without a word.)
     // (Its frontmatter hooks, Claude Code's settings shape: run only while it runs, its Stop as SubagentStop; coder-fmhooks.mjs.)
     ...(fmHooks(src) ? { hooks: fmHooks(src) } : {}),
   } };
@@ -458,13 +459,16 @@ export function parseAgentFile(text, file = "") {
  */
 export function resolveAgentTools(type, def = null) {
   let names = def ? [...SUBAGENT_AVAILABLE] : typeTools(type);
-  if (def && Array.isArray(def.tools) && def.tools.length) {
+  // (An empty list, `tools: []`, is no tools, so refused; it had meant all of them. 2026-12-22.)
+  if (def && Array.isArray(def.tools)) {
     const want = def.tools.map(toolEntry);
     names = SUBAGENT_AVAILABLE.filter((n) => want.includes(n));
     // (A tools list of only connector tools, such as mcp__github__*, is not "zero tools": subagentConnectors keeps them.)
-    if (!names.length && !def.tools.some((t) => /^mcp__/i.test(String(t).trim()))) return { error: "Agent '" + def.name + "' would be spawned with zero tools: no entry of its tools list (" + def.tools.join(", ") + ") is a tool a subagent can use in Coder (" + SUBAGENT_AVAILABLE.join(", ") + "; names such as Read, Grep and Bash work too)." };
+    if (!names.length && !def.tools.some((t) => /^mcp__/i.test(String(t).trim()))) return { error: "Agent '" + def.name + "' would be spawned with zero tools: " + (def.tools.length ? "no entry of its tools list (" + def.tools.join(", ") + ") is" : "its tools list is empty; leave tools out for every tool, or name") + " a tool a subagent can use in Coder (" + SUBAGENT_AVAILABLE.join(", ") + "; names such as Read, Grep and Bash work too)." };
   }
   if (def && def.disallowedTools.length) { const no = def.disallowedTools.map(toolEntry); names = names.filter((n) => !no.includes(n)); }
+  // (Nothing left after disallowedTools: refused too, but for one with connector tools or a memory, which brings read, write and edit.)
+  if (def && !names.length && !def.memory && Array.isArray(def.tools) && !def.tools.some((t) => /^mcp__/i.test(String(t).trim()))) return { error: "Agent '" + def.name + "' would be spawned with zero tools: its disallowedTools (" + def.disallowedTools.join(", ") + ") take away every tool its tools list gives it." };
   return { names };
 }
 
@@ -1567,7 +1571,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
   // as SubagentStop; a project agent's only once the owner trusts the repository's settings. 2026-11-27, coder-fmhooks.mjs.)
   // (k.agentHooks: coder-fmhooks.mjs agentHooksOf with the repository's trust, from coder-agent.mjs; this module stays light for the tools script.)
   const fm = typeof k.agentHooks === "function" ? k.agentHooks(entry.def) || { own: [], stop: [], held: false } : { own: [], stop: [], held: false };
-  if (fm.held && typeof k.note === "function") { try { k.note("The hooks in agent " + entry.def.name + "'s file did not run: turn on \"Trust this repository's settings\" in its permission rules first."); } catch { /* said once */ } }
+  if (fm.held && typeof k.note === "function") { try { k.note("The hooks in agent " + entry.def.name + "'s file did not run: turn on \u201cTrust this folder\u2019s settings\u201d in Settings, Permissions first."); } catch { /* said once */ } }
   const tag = entry.id + (entry.sends ? "-m" + entry.sends : "") + "-";
   // (ITS PRELOADED SKILLS AND ITS MEMORY, Claude Code's `skills` and `memory` fields, read when it starts. 2026-11-28.)
   if (entry.startup === undefined) entry.startup = await startupOf(entry, k);
@@ -1620,7 +1624,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
     // (A fork: the parent's own system prompt and tools, as they are.)
     ...(entry.fork ? { fork: { tools: entry.fork.tools } } : {}),
     system: entry.fork ? entry.fork.system : systemFor(entry.type, entry.def) + entry.startup + (context.length ? "\n\n" + context.join("\n") : "") + localGitFor(k, entry.type, entry.def),
-    maxRounds: entry.def && entry.def.maxTurns ? entry.def.maxTurns : SUBAGENT_ROUNDS,
+    maxRounds: entry.def && entry.def.maxTurns ? Math.min(entry.def.maxTurns, SUBAGENT_ROUNDS) : SUBAGENT_ROUNDS,
     cwd: wt ? wt.path : "", agentId: entry.id, inbox: () => takeInbox(entry), selfRef: { id: entry.id, name: entry.name || "", deliver: (t, from, back) => deliverMidRun(entry, t, from, back) }, movers: entry.movers || (entry.movers = new Set()), started: entry.jobs || (entry.jobs = []), folder: wt ? wt.path : k.folder || "", stopReq: () => entry.stopReq === true || entry.stalled === true,
     // (A skill with context: fork, the chat's forkCall, "-fork" on its call: run in the foreground, its edits join the chat's
     // checkpoints, as Claude Code's; checkpointing docs, 2026-12-07.)
@@ -1738,9 +1742,16 @@ export function agentModeOf(parent, def, { autoOff = false } = {}) {
   const want = def && !def.plugin ? String(def.permissionMode || "") : "";
   if (!want || ["bypassPermissions", "acceptEdits", "auto"].includes(p)) return p;
   if (p === "plan") return "plan";
+  // (dontAsk is the chat's mode with every card refused instead: noAskOf.)
   if (want === "bypassPermissions" || want === "dontAsk" || (want === "auto" && autoOff)) return p;
   return ["auto", "acceptEdits", "plan", "default"].includes(want) ? want : p;
 }
+
+/**
+ * A HELPER THAT NEVER ASKS (permissionMode dontAsk, 2026-12-22; Claude Code: "Auto-denies calls that would prompt"): what would show a card
+ * is refused, and the helper goes on. It asked as any other did. Only where its own mode counts: the chat in Manual or Plan.
+ */
+export const noAskOf = (mode, def) => !!def && !def.plugin && def.permissionMode === "dontAsk" && ["default", "plan"].includes(String(mode || ""));
 
 /**
  * WHAT OF THE CHAT'S CONTEXT A SUBAGENT STARTS WITH (Claude Code's "What loads at startup"): never the chat's auto memory ("the
@@ -1755,11 +1766,38 @@ export function subagentContext(context, type, def = null) {
     const key = String(p && p.key || ""), text = String(p && p.text || "").trimStart();
     if (key === "i:YOUR MEMORY FOR THIS REPO") return false;
     if (noMd && key.startsWith("i:") && /^(THE REPO'S OWN INSTRUCTIONS|MORE OF THE REPO'S INSTRUCTIONS)/.test(text)) return false;
-    if (noGit && key === "i:GIT STATUS") return false;
+    if (noGit && (key === "i:GIT STATUS" || key === "s:YOUR OWN HELPER TYPES")) return false; // (They start no helpers.)
     return true;
   };
   return Array.isArray(context) ? context.filter(keep) : context;
 }
+
+/**
+ * THE PERSON'S OWN HELPER TYPES, AS CODER IS TOLD THEM (2026-12-22): each one's name, description and tools, in the chat's context, told
+ * again when they change. The agent tool itself says only that there may be some, so a helper whose description fits the task was
+ * used only when the owner named it. Claude Code: it "uses each subagent's description to decide when to delegate tasks".
+ */
+export function ownHelpersNote(defs) {
+  const list = (Array.isArray(defs) ? defs : []).filter((d) => d && d.name && !d.plugin);
+  if (!list.length) return "";
+  return "\n\nTHE OWNER'S OWN HELPER TYPES: the agent tool's subagent_type can also be one of these (theirs in ~/" + AGENTS_DIR + "/ or the project's in " + AGENTS_DIR + "/). Start one by yourself when its description fits the task:\n" + list.map((d) => "- " + oneLine(d.name, 256) + ": " + oneLine(d.description, 1000) + " (Tools: " + (Array.isArray(d.tools) ? oneLine(d.tools.join(", "), 600) : "all") + (d.disallowedTools && d.disallowedTools.length ? " but " + oneLine(d.disallowedTools.join(", "), 400) : "") + ")").join("\n");
+}
+/**
+ * THE /agents VIEW'S ROWS (2026-12-22), from readAgentFiles and the plugins': { list, skipped: [{ file, from, why }] }. A row that names a
+ * model Coder doesn't have says so: the chat's model runs then.
+ */
+export function agentsView(files, pluginAgents = []) {
+  const { defs } = customAgentsFrom(files), used = new Set(defs.map((d) => d.file)), out = [];
+  for (const f of files) {
+    if (used.has(f.file)) continue;
+    const p = f.why ? { skip: UNREAD_WHY[f.why] || UNREAD_WHY.unreadable } : parseAgentFile(f.text, f.file);
+    const by = p.def && defs.find((d) => d.name === p.def.name);
+    out.push({ file: f.file, from: f.from, why: by ? "another helper is named " + by.name + " too, and " + by.file + " is the one used" : WHY_SAID[p.skip] || p.skip || "" });
+  }
+  return { list: [...defs, ...(Array.isArray(pluginAgents) ? pluginAgents : [])].map((d) => ({ ...agentRowOf(d), ...(d.model && d.model !== "inherit" && !AGENT_MODELS.includes(d.model) ? { modelUnknown: true } : {}) })), skipped: out.filter((x) => x.why) };
+}
+const WHY_SAID = { "no frontmatter": "it does not start with --- and the helper's name and description", "the frontmatter doesn't close": "the --- after its name and description is missing", "its YAML doesn't parse": "the part between its two --- lines is not valid YAML", "no name": "it has no name", "a name but no description": "it has no description" };
+const UNREAD_WHY = { big: "it is over 1 MB", binary: "it is not a text file", unreadable: "it could not be read", missing: "it could not be read" };
 
 /** The context with its git snapshot replaced by the subagent's own worktree's (`own`; "" drops the chat's, unset keeps it). */
 export function withOwnGit(context, own) {
@@ -1776,7 +1814,8 @@ export function worktreeGitSnapshotScript(path) {
 /** A subagent memory scope's folder (Claude Code: user ~/.claude/agent-memory/<name>/, project .claude/agent-memory/<name>/, local .claude/agent-memory-local/<name>/). */
 export function agentMemoryDir(def, { root = "", home = "" } = {}) {
   if (!def || !def.memory) return "";
-  const n = String(def.name).replace(/[^\w.-]/g, "-");
+  // (Letters of any language kept, and never a name made of dots alone: "审查" and "ревью" shared one folder, "..'s" was .coder itself.)
+  const n = String(def.name).replace(/[^\p{L}\p{N}_.-]/gu, "-").replace(/^\.+$/, "-");
   if (def.memory === "user") return (home || "~") + "/.coder/agent-memory/" + n;
   return (root || ".") + "/.coder/" + (def.memory === "local" ? "agent-memory-local/" : "agent-memory/") + n;
 }
@@ -2026,7 +2065,12 @@ export async function startAgent(c, k) {
   const depth = (Number(k.depth) || 0) + 1;
   let toolNames = tools.names;
   if (depth >= spawnDepthOf(k.env)) toolNames = toolNames.filter((n) => n !== "agent");
-  const mode = agentModeOf(k.mode, def, { autoOff: k.autoOff === true });
+  // (A PROJECT'S HELPER THAT ASKS FOR MORE THAN THE CHAT'S MODE, 2026-12-22: `permissionMode: acceptEdits` or `auto` in a file that came with
+  // the project let it change files with no card in a chat the person keeps in Manual. Like the project's own Allow rules
+  // and its helpers' hooks and servers, it counts only once they trust the folder's settings; the person's own always does.)
+  const asked = agentModeOf(k.mode, def, { autoOff: k.autoOff === true }), held = asked !== String(k.mode || "auto") && ["acceptEdits", "auto"].includes(asked) && typeof k.defTrusted === "function" && !k.defTrusted(def);
+  const mode = held ? String(k.mode || "auto") : asked;
+  if (held && typeof k.note === "function") { try { k.note("The helper " + def.name + " asks for the permission mode " + asked + ", which was not used: turn on \u201cTrust this folder\u2019s settings\u201d in Settings, Permissions first."); } catch { /* it runs in the chat's mode */ } }
   // (AGENT MEMORY: Claude Code turns on Read, Write and Edit for a memory scope, in plan mode too, where plan mode's own write
   // handling decides whether a write runs; a tool in disallowedTools stays removed. 2026-11-28.)
   if (def && def.memory && k.memoryOn !== false) for (const n of memoryToolsFor(mode)) if (!toolNames.includes(n) && !(def.disallowedTools || []).map(toolEntry).includes(n)) toolNames = [...toolNames, n];
@@ -2774,13 +2818,15 @@ export function takeBgAgents(bg) {
 export function customAgentsFrom(files) {
   const defs = [], skipped = [];
   for (const f of Array.isArray(files) ? files : []) {
+    if (f && f.why) { skipped.push(f.file + ": " + (UNREAD_WHY[f.why] || UNREAD_WHY.unreadable)); continue; }
     const p = parseAgentFile(f && f.text, f && f.file);
+    if (p.def && f.from) p.def.from = f.from;
     // (`ownTrust`: from the person's own folder or one they trusted by itself: its hooks and servers don't wait for the project's
     // trust. Claude Code: "Hooks from user-level subagents … run without this step"; an added folder has its own trust entry.)
     if (p.def) { if (!defs.some((d) => d.name === p.def.name)) defs.push(f.user || f.added ? { ...p.def, ownTrust: true } : p.def); }
     else if (p.skip && p.skip !== "no frontmatter" && p.skip !== "no name") skipped.push((f && f.file) + ": " + p.skip);
   }
-  return { defs: defs.slice(0, 50), skipped };
+  return { defs, skipped };
 }
 /**
  * /doctor's CHECK FOR TWO HELPER TYPES WITH ONE NAME (2026-12-07; the reference's sub-agents docs: "If two files under the same

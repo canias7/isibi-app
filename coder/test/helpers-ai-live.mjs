@@ -114,6 +114,7 @@ function record(req) {
   const names = (req.tools || []).map((t) => (t.function ? t.function.name : t.name)).filter(Boolean);
   if (!c.tools) { c.tools = names; c.model = req.model || ""; c.effort = req.effort || ""; c.system = textOf(((req.messages || [])[0] || {}).content); }
   c.toolsLast = names;
+  c.last = JSON.stringify(req.messages || []); // (The newest request, whole.)
   c.reqs++;
   for (const m of req.messages || []) {
     if (m.role === "assistant" && Array.isArray(m.tool_calls)) for (const tc of m.tool_calls) {
@@ -245,6 +246,8 @@ async function live(s, c) {
   // (Then, where the scenario asks, one more message from the owner: what was not told before reaches the chat now.)
   const wakeNotes = [...conv("main").notes];
   if (ok && s.finalTurn) { await sleep(1500); await turn({ text: s.finalTurn, messages }); keep(); }
+  // (More messages of the owner's, or something done between them.)
+  if (ok) for (const m of s.more || []) { if (typeof m === "function") await m(c); else { await turn({ ...(typeof m === "string" ? { text: m } : m), messages }); keep(); } }
   if (!(st && st.result)) await r.call("POST", "/stop", { project }).catch(() => null);
   const bgEnd = (await r.call("GET", "/bgstate?project=" + project)).body || {};
   return { c, r, project, st, prompt, events, cards, turns, bgEnd, wakeNotes, ms: Date.now() - t0 };
@@ -894,6 +897,14 @@ const SCEN = [
   },
 ];
 
+// (THE PERSON'S OWN INSTRUCTIONS AND HELPERS, features-ih-scenarios.mjs: scripted only, by their ids or "ih-all". 2026-12-22.)
+if (DRY && ONLY.some((x) => x.startsWith("ih-"))) {
+  const { IH } = await import("./features-ih-scenarios.mjs");
+  const more = IH({ put, tag, find, outOf, has, lacks, conv, notesOf, WIN });
+  if (ONLY.includes("ih-all")) ONLY.splice(ONLY.indexOf("ih-all"), 1, ...more.map((x) => x.id));
+  SCEN.push(...more);
+}
+
 // ── Run ──
 const LIST = asAsked(SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id)), ONLY);
 log("helpers-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + CODER_DEFAULT_MODEL + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
@@ -910,6 +921,7 @@ for (const s of LIST) {
     const c = computer();
     if (s.setup) s.setup(c);
     o = await live(s, c);
+    if (s.after) await s.after(o, c);
     if (!DRY) log("PROMPT: " + o.prompt.slice(0, 800));
     log(transcript());
     if (process.env.HELPERSAI_EVENTS === "1") log("  [final messages mention] " + JSON.stringify(((o.st && o.st.result && o.st.result.messages) || []).map((m) => textOf(m.content)).filter((t) => /Monitor stopped|too much output/.test(t)).map((t) => t.slice(0, 300))));
