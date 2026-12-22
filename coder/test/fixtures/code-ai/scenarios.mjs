@@ -634,7 +634,9 @@ export function scenarios(H) {
       run: async (t, c) => {
         const d = memDir(c), ix = join(d, "MEMORY.md");
         const L = (n, w = "") => Array.from({ length: n }, (_, k) => "- [M" + k + "](m" + k + ".md) — note " + k + w).join("\n") + "\n";
+        put(ix, "- [Old](old.md) — old\n");
         await t.turn([
+          st("read", { file_path: ix }, "", null),
           st("write", { file_path: ix, content: L(165) }, "165 lines: written, with a reminder to shorten it", has(/near its 200-line read limit/)),
           st("write", { file_path: ix, content: L(214) }, "214 lines: written, with the error that the rest isn't loaded", has(/214 lines, over its 200-line read limit/)),
           st("write", { file_path: ix, content: L(100, " " + "x".repeat(180)) }, "over 80% of 25 KB: the reminder", has(/near its 25,000-byte read limit/)),
@@ -757,6 +759,16 @@ export function scenarios(H) {
         await t.newRunner();
         await t.turn([{ say: "ok" }], { fresh: true });
         t.check("FC15 autoMemoryDirectory: memory is kept in the folder it names", contexts().slice(-1)[0].includes("CUSTOM-DIR"), "");
+      },
+    },
+    {
+      id: "file-sizes", what: "a new file and an edit of 10,000 to 200,000 characters (found with the memory index on Windows: how a tool's request is handed over there)",
+      run: async (t, c) => {
+        for (const n of [10_000, 22_000, 30_000, 60_000, 74_000, 200_000]) {
+          const x = "line of text\n".repeat(Math.ceil(n / 13)).slice(0, n - 1) + "\n";
+          await t.turn([st("write", { file_path: "s" + n + ".txt", content: x }, "FC26 a file of " + n.toLocaleString("en-US") + " characters is written", lacks(/Argument list too long|^error|could not be run/i))]);
+          t.check("FC26 it is on the disk, whole: " + n.toLocaleString("en-US"), read(c.p("s" + n + ".txt")) === x, String((read(c.p("s" + n + ".txt")) || "").length));
+        }
       },
     },
     {
