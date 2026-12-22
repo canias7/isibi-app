@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: passwords in a chat's environment no longer show
+
+- If a command printed a plain password from the chat's environment (like DB_PASSWORD), it showed in the chat, went to the model and was saved on our server. Now it shows as [hidden] everywhere: commands, live output, files Coder reads, hooks and helpers.
+- When Coder changes a file that has the password in it, the real one stays in the file.
+- Ordinary values (production, a port, common words, folders) still show.
+- Chats saved before this keep what they had. If a real password was ever printed in one, change that password.
+- Tried in the real desktop app with a scripted model. No paid call.
+
 ## 2026-12-22: the chat and its commands, tested the way you use them
 
 - Everything in the chat was tried on the real page with a pretend AI: queued messages, Stop, files, the chat list, and about 70 command lines. What didn't work is fixed:
