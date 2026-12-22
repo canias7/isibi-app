@@ -82,6 +82,7 @@
     "files": [
       "main.js",
       "account-data.js",
+      "keep-file.js",
       "build/icon.png",
       "window-state.js",
       "one-view.js",

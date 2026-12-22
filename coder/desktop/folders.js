@@ -4,6 +4,7 @@
 "use strict";
 
 const fs = require("node:fs");
+const { writeWhole, readKept } = require("./keep-file.js");
 const path = require("node:path");
 const { chooseGit, coderGitEnv, missingError, isMissing, gitReason, isRefused, GIT_MISSING } = require("./git-path");
 
@@ -11,8 +12,8 @@ const { chooseGit, coderGitEnv, missingError, isMissing, gitReason, isRefused, G
 const MAX = 50;
 
 function makeFolders({ file, home = "", paths = path, git = runGit, remote = (repo) => "https://github.com/" + repo + ".git", isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } } }) {
-  const read = () => { try { const v = JSON.parse(fs.readFileSync(file, "utf8")); return Array.isArray(v) ? v.filter((x) => x && typeof x.path === "string") : []; } catch { return []; } };
-  const write = (list) => { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(list.slice(0, MAX))); } catch { /* not kept */ } };
+  const read = () => (readKept(file, Array.isArray) || []).filter((x) => x && typeof x.path === "string");
+  const write = (list) => { try { writeWhole(file, JSON.stringify(list.slice(0, MAX))); } catch { /* not kept */ } };
   // Shown with ~ for the home folder, in this computer's own separators (~\\projects\\shop on Windows, where C:\\Users\\me
   // and c:\\users\\me are the same folder, so the match ignores case there; 2026-11-30, the Windows build).
   const win = paths.sep === "\\";
@@ -21,8 +22,8 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
   const view = (x) => ({ path: x.path, label: show(x.path), name: paths.basename(x.path) || x.path, trusted: !!x.trusted, ...(x.readOnly === true && !x.trusted ? { readOnly: true } : {}), ...(typeof x.at === "number" ? { at: x.at } : {}) });
   // (The worktrees chats took, beside the folder list: userData/local-worktrees.json.)
   const claimFile = paths.join(paths.dirname(file), "local-worktrees.json");
-  const readClaims = () => { try { const v = JSON.parse(fs.readFileSync(claimFile, "utf8")); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch { return {}; } };
-  const writeClaims = (c) => { try { const keys = Object.keys(c); for (const k of keys.slice(0, Math.max(0, keys.length - 2000))) delete c[k]; fs.writeFileSync(claimFile, JSON.stringify(c)); } catch { /* not kept */ } };
+  const readClaims = () => { const v = readKept(claimFile); return v && !Array.isArray(v) ? v : {}; };
+  const writeClaims = (c) => { try { const keys = Object.keys(c); for (const k of keys.slice(0, Math.max(0, keys.length - 2000))) delete c[k]; writeWhole(claimFile, JSON.stringify(c)); } catch { /* not kept */ } };
   // THE REPOSITORIES YOU TRUSTED (the safety audit, 2026-12-13), beside the folder list: userData/local-repos.json. A GitHub
   // repository the app clones used to be trusted with no question, so its own .coder/settings.json hooks ran on the first
   // message. Now a clone is trusted only once its repository is here, which happens when the page's "Trust this folder?"
@@ -41,7 +42,7 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
     writeRepos(v);
     return v;
   };
-  const writeRepos = (v) => { try { fs.mkdirSync(path.dirname(repoFile), { recursive: true }); fs.writeFileSync(repoFile, JSON.stringify(v)); } catch { /* not kept */ } };
+  const writeRepos = (v) => { try { writeWhole(repoFile, JSON.stringify(v)); } catch { /* not kept */ } };
   const repoTrusted = (r) => !!r && Object.prototype.hasOwnProperty.call(readRepos(), repoKey(r));
   // The app's GitHub read token for one repository, as git's environment: { env, why }.
   const authEnv = async (name, auth) => {

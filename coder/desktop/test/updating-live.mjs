@@ -6,6 +6,10 @@
 //   update   the NEW app, the new site; then a second person signs in
 //   back     the old app again, over what the new one wrote
 //   early    the NEW app while the site is still the old one
+//   live     the site changes while a chat of the old app works and another waits for an answer; then the app is updated mid-turn
+//   kill     the new app killed again and again during its first start
+//   damaged  every file the app keeps cut in half or emptied, then the new app
+//   layout   the new layout switched on for the first time, then off again
 // A scripted model, a made-up sign-in service, nothing else reachable: no AI call, nothing published or installed.
 //   UPD_FROM   the older version's commit or tag (50e842cf7, the released 0.1.89)      UPD_ONLY   parts, comma-separated
 //   UPD_OUT    the log, results and pictures                                             UPD_KEEP=1 keeps the data folder
@@ -53,7 +57,7 @@ for (const t of [old, now]) {
   t.agent = B.writeBundle({ dir: join(t.dir, "container"), out: join(t.pub, "agent"), version: t.name + "-agent", env: {}, log: () => {} });
 }
 const git = (...a) => execFileSync("git", ["-C", proj, "-c", "user.name=T", "-c", "user.email=t@example.com", ...a], { encoding: "utf8" });
-writeFileSync(join(proj, "README.md"), "# App\n"); writeFileSync(join(proj, "a.txt"), "first\n"); execFileSync("git", ["init", "-q", "-b", "main", proj]); git("add", "-A"); git("commit", "-qm", "start");
+writeFileSync(join(proj, "README.md"), "# App\n"); writeFileSync(join(proj, "a.txt"), "first\n"); execFileSync("git", ["init", "-q", "-b", "main", proj]); mkdirSync(join(proj, "secret")); writeFileSync(join(proj, "secret", "key.txt"), "TOP-SECRET-LINE\n"); git("add", "-A"); git("commit", "-qm", "start");
 // (What the person wrote themselves, in their own files.)
 const own = (f, t) => { mkdirSync(join(f, ".."), { recursive: true }); writeFileSync(f, t); };
 own(join(home, ".coder", "CODER.md"), "OWN-RULE-HOME: always say please.\n");
@@ -223,7 +227,7 @@ async function newChat(p, text, { folder = proj, before = null } = {}) {
   if (!id) throw new Error("no chat was made: " + (await st(p, "return JSON.stringify({ err: S.local.error, e2: S.error, text: document.body.innerText.slice(0, 500) });")));
   return id;
 }
-async function open(p, id) { await st(p, "const b = document.querySelector('[data-chat=\"" + id + "\"]'); if (b) b.click();"); if (!(await until(() => st(p, "return S.project && S.project.id === '" + id + "' && S.phase !== 'loading';"), 20000))) throw new Error("the chat did not open: " + id); await sleep(1200); }
+async function open(p, id) { await st(p, "const b = document.querySelector('[data-chat=\"" + id + "\"]'); if (b) b.click();"); if (!(await until(() => st(p, "return S.project && S.project.id === '" + id + "' && S.phase !== 'loading';"), 20000))) throw new Error("the chat did not open: " + id + " · " + await st(p, "return JSON.stringify({ phase: S.phase, at: S.project && S.project.id, err: S.error || '', on: !!document.querySelector('[data-chat=\"" + id + "\"]'), text: document.body.innerText.slice(0, 1200) });")); await sleep(1200); }
 async function turn(p, text, ms) { const n = await st(p, "return (S.events || []).filter((e) => e.type === 'done').length;"); await type(p, text); return until(() => st(p, "return !S.running && (S.events || []).filter((e) => e.type === 'done').length > " + n + ";"), ms || 60000); }
 const task = (mark, steps, end = "Done.") => { SCRIPT.push({ mark, steps, end }); return mark; };
 /** A real picture, `w` wide, of one colour. */
@@ -249,7 +253,7 @@ async function look(p) {
   for (const [name, id] of Object.entries(chats)) {
     if (!v.titles[id] && v.titles[id] !== "") { v.chat[name] = null; continue; }
     await open(p, id);
-    v.chat[name] = await st(p, `const log = document.querySelector('#cdLog'); const ev = S.events || []; return { users: ev.filter((e) => e.type === 'user').map((e) => String(e.text || '').slice(0, 200)), done: ev.filter((e) => e.type === 'done').map((e) => String(e.text || '')), types: ev.map((e) => e.type), text: log ? log.innerText : '', imgs: log ? log.querySelectorAll('img').length : 0, msgs: (S.localMsgs || []).length, error: S.error || '', parked: !!(S.project && S.project.parked), mode: (document.querySelector('.cd-mode-btn, [data-mode-btn], #cdMode') || {}).innerText || '', folder: S.project.folder, waiting: document.querySelectorAll('[data-perm-choice]:not(:disabled), [data-plan-choice]:not(:disabled)').length };`);
+    v.chat[name] = await st(p, `const log = document.querySelector('#cdLog'); const ev = S.events || []; return { at: S.project.id, users: ev.filter((e) => e.type === 'user').map((e) => String(e.text || '').slice(0, 200)), done: ev.filter((e) => e.type === 'done').map((e) => String(e.text || '')), types: ev.map((e) => e.type), text: log ? log.innerText : '', imgs: log ? log.querySelectorAll('img').length : 0, msgs: (S.localMsgs || []).length, error: S.error || '', parked: !!(S.project && S.project.parked), mode: String(S.project.mode || ''), folder: S.project.folder, waiting: document.querySelectorAll('[data-perm-choice]:not(:disabled), [data-plan-choice]:not(:disabled)').length };`);
   }
   return v;
 }
@@ -261,7 +265,7 @@ function compare(where, was, is, { skipLs = [] } = {}) {
   for (const [n, c] of Object.entries(was.chat)) {
     const x = is.chat[n]; if (!c) continue;
     if (!x) { check(where + ": the chat \"" + n + "\" opens", false); continue; }
-    const lost = [!same(c.users, x.users.slice(0, c.users.length)) && "messages " + c.users.length + "→" + x.users.length, !same(c.done, x.done.slice(0, c.done.length)) && "answers", x.msgs < c.msgs && "what Coder reads " + c.msgs + "→" + x.msgs, x.imgs < c.imgs && "pictures " + c.imgs + "→" + x.imgs, x.folder !== c.folder && "folder", x.waiting < c.waiting && "a waiting card " + c.waiting + "→" + x.waiting, x.error && x.error !== c.error && "error: " + x.error, x.types.filter((t) => t !== "note").length < c.types.filter((t) => t !== "note").length && "steps " + c.types.length + "→" + x.types.length].filter(Boolean);
+    const lost = [!same(c.users, x.users.slice(0, c.users.length)) && "messages " + JSON.stringify(c.users.slice(0, 4)) + "→" + JSON.stringify(x.users.slice(0, 4)) + " shown: " + x.text.slice(0, 200) + " in " + x.at, !same(c.done, x.done.slice(0, c.done.length)) && "answers", x.msgs < c.msgs && "what Coder reads " + c.msgs + "→" + x.msgs, x.imgs < c.imgs && "pictures " + c.imgs + "→" + x.imgs, x.folder !== c.folder && "folder", x.mode !== c.mode && "mode " + c.mode + "→" + x.mode, x.waiting < c.waiting && "a waiting card " + c.waiting + "→" + x.waiting, x.error && x.error !== c.error && "error: " + x.error, x.types.filter((t) => t !== "note").length < c.types.filter((t) => t !== "note").length && "steps " + c.types.length + "→" + x.types.length].filter(Boolean);
     check(where + ": the chat \"" + n + "\" is as it was", !lost.length, lost.join("; ") || c.users.length + " messages, " + c.types.length + " steps");
   }
   for (const [k, what] of [["prefs", "the settings"], ["envs", "the saved environments"], ["vars", "their variables"], ["tasks", "the scheduled tasks"], ["crons", "the chats' timers"], ["recent", "the folders and their trust"], ["look", "light or dark and the language"], ["awake", "Keep computer awake"], ["voice", "the voice settings"]]) {
@@ -274,18 +278,22 @@ function compare(where, was, is, { skipLs = [] } = {}) {
   const gone = Object.keys(was.ls).filter((k) => !skipLs.includes(k) && was.ls[k] !== is.ls[k] && !/^gf_dev$/.test(k)); check(where + ": what the page keeps in the window is as it was", !gone.length, gone.map((k) => k + ": " + String(was.ls[k]).slice(0, 80) + " → " + String(is.ls[k]).slice(0, 80)).join(" | "));
 }
 /** The chats go on: a message in an old chat, with what was said before; the person's own files; the connector's key; undoing. */
-async function goOn(where, p, tag) {
+async function goOn(where, p, tag, words = ["SETUP-FILES", "OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT", "OWN-RULE-IMPORT", "greet", "checker"]) {
   await open(p, chats.files);
   const mark = "GO-ON-" + tag; task(mark, [["read", { path: "a.txt" }], ["write", { path: "a.txt", content: tag + "\n" }], ["bash", { command: "echo FLAG-$MY_FLAG", description: "The flag" }]], "WENT-ON-" + tag);
   const t0 = asked.length; check(where + ": an old chat goes on", await turn(p, mark), await st(p, "return S.error || (S.events || []).slice(-3).map((e) => e.type + ':' + String(e.text || '').slice(0, 80)).join(' | ');"));
   const mine = asked.slice(t0).find((a) => a.users.some((u) => u.includes(mark)));
   if (mine) writeFileSync(join(OUT, "asked-" + where + ".json"), mine.text);
-  check(where + ": Coder is given what was said before, the own instructions, the skills and the helpers", mine && ["SETUP-FILES", "OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT", "OWN-RULE-IMPORT", "greet", "checker"].every((w) => mine.text.includes(w)), mine ? ["SETUP-FILES", "OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT", "OWN-RULE-IMPORT", "greet", "checker"].filter((w) => !mine.text.includes(w)).join(", ") : "not asked");
+  check(where + ": Coder is given what was said before, the own instructions, the skills and the helpers", mine && words.every((w) => mine.text.includes(w)), mine ? words.filter((w) => !mine.text.includes(w)).join(", ") : "not asked");
   check(where + ": the file is written, the flag from settings.json is set", readFileSync(join(proj, "a.txt"), "utf8") === tag + "\n" && asked.some((a) => a.outs.some((o) => o.includes("FLAG-1"))));
   const cps = await st(p, "const a = window.Auth, r = await window.gofartherDesktop.local.call({ chat: S.project.id, method: 'GET', path: '/checkpoints?project=' + S.project.id, body: null }); return r && r.body;").catch((e) => ({ error: String(e) }));
   check(where + ": every rewind point is there", cps && cps.ok && cps.checkpoints.length >= 3 && cps.checkpoints.some((c) => c.code || c.changed), JSON.stringify(cps).slice(0, 300));
   task("CONN-" + tag, [["mcp__conn__who", {}]], "ASKED");
   const n = asked.length; await turn(p, "CONN-" + tag); await answerCards(p);
+  await open(p, chats.always); const before = asked.length;
+  task("RULES-" + tag, [["bash", { command: "npm test --version", description: "The version" }], ["read", { path: "secret/key.txt" }], ["bash", { command: "touch asked.txt", description: "Make it" }]], "DID"); await type(p, "RULES-" + tag);
+  const cards = await answerCards(p, "yes", 40000), outs = asked.slice(before).filter((a) => a.users.some((u) => u.includes("RULES-" + tag))).at(-1);
+  check(where + ": the settings' own rules hold: the allowed command runs unasked, the denied file isn't read, the other command is asked about", cards === 1 && outs && !JSON.stringify(outs.outs).includes("TOP-SECRET-LINE") && existsSync(join(proj, "asked.txt")), cards + " cards; " + JSON.stringify(outs && outs.outs.slice(-3)).slice(0, 400)); rmSync(join(proj, "asked.txt"), { force: true });
   check(where + ": the connector works with its key", asked.slice(n).some((a) => a.outs.some((o) => o.includes("CONN-KEY-RIGHT"))), JSON.stringify((asked.at(-1) || { outs: [] }).outs.at(-1)).slice(0, 200));
 }
 async function answerCards(p, choice = "yes", ms = 30000) { let n = 0; const end = Date.now() + ms; while (Date.now() < end) { if (await st(p, "return !S.running;")) break; if (await p.run("return !!document.querySelector('[data-perm-choice=\"" + choice + "\"]:not(:disabled)');").catch(() => false)) { await p.click('[data-perm-choice="' + choice + '"]:not(:disabled)'); n++; await sleep(1000); } else await sleep(300); } return n; }
@@ -339,6 +347,7 @@ try {
     chats.job = await newChat(p, task("SETUP-JOB", [["bash", { command: "echo JOB-LINE; sleep 600", description: "A long one", run_in_background: true }]], "JOB-STARTED")); await answerCards(p); await idle(p);
     chats.plan = await newChat(p, "Before the plan"); await idle(p); await type(p, "/plan " + task("SETUP-PLAN", [["exit_plan_mode", { plan: "# The plan\n\n1. Step one" }]], "PLANNED")); await sleep(6000);
     chats.yes = await newChat(p, task("SETUP-YES", [["bash", { command: "touch made.txt", description: "Make a file" }]], "TOUCHED")); await sleep(6000);
+    chats.always = await newChat(p, task("SETUP-ALWAYS", [["bash", { command: "npm test --version", description: "The version" }]], "MADE-IT"), { before: () => p.run("window.CoderView._state.nlMode = 'default';") }); check("made: a command the settings allow isn't asked about", (await answerCards(p, "yes", 20000)) === 0 && await idle(p));
     chats.ask = await newChat(p, task("SETUP-ASK", [["ask_user", { questions: [{ question: "Which colour?", header: "Colour", options: [{ label: "Red", description: "r" }, { label: "Blue", description: "b" }], multiSelect: false }] }]], "ANSWERED")); await sleep(6000);
     await post("/projects/" + chats.words, { title: "My named chat ünïcode 审查" }); await p.run("localStorage.setItem('gf_pinned', JSON.stringify([" + JSON.stringify(chats.words) + "]));");
     log("  chats: " + JSON.stringify(chats)); await p.shot("made"); await quitApp();
@@ -360,7 +369,7 @@ try {
       const q = await coderPage(), hers = await look(q).catch((e) => ({ err: String(e) }));
       check("update: a second person signs in and sees none of the first one's chats, tasks or timers", !hers.err && !Object.keys(hers.titles).length && !hers.tasks.length && !Object.keys(hers.crons).length, JSON.stringify(hers.err || { t: hers.titles, k: hers.tasks, c: hers.crons }));
       await v.run("0").catch(() => {}); const v2 = await tabOf(isVoice); await v2.run("await voiceApp.account.signOut();"); await until(async () => !(await targets()).some(isCoder), 20000); await signIn(ANA);
-      compare("update, after the second person", was, await look(await coderPage()));
+      const r = await coderPage(); compare("update, after the second person", was, await look(r)); for (let i = 2; i <= Number(process.env.UPD_AGAIN || 1); i++) compare("update, looked at again " + i, was, await look(r));
     });
     await part("back", "back to the old app, the site still the new one", async () => {
       SITE = now; const { p, stayed } = await openApp(old); still("back", stayed);
@@ -368,8 +377,43 @@ try {
     });
     await part("early", "the NEW app while the site is the old one", async () => {
       restore(made); SITE = old; const { p, stayed } = await openApp(now); still("early", stayed);
-      compare("early", was, await look(p)); await p.shot("early"); await goOn("early", p, "EARLY"); await everyPage("early", p);
+      compare("early", was, await look(p)); await p.shot("early"); await goOn("early", p, "EARLY", ["SETUP-FILES", "OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT", "OWN-RULE-IMPORT", "greet"]); // (the older agent doesn't tell the model about own helpers unasked) await everyPage("early", p);
       check("early: the agent is the site's, not the newer one packed in the app (it stays so until the site is deployed)", JSON.parse(readFileSync(join(ud, "agent", "current.json"), "utf8")).version === "old-agent");
+    });
+    await part("live", "the site changes under a working chat; the app is updated in the middle of a turn", async () => {
+      restore(made); SITE = old; let { p } = await openApp(old);
+      const w = await newChat(p, task("LIVE-WORK", [["bash", { command: "sleep 12; echo LIVE-ONE", description: "Wait" }], ["bash", { command: "echo LIVE-TWO", description: "Then" }]], "LIVE-DONE")); await sleep(3000);
+      SITE = now; check("live: a turn under way when the site changes finishes", await idle(p, 60000) && await st(p, "return (S.events || []).some((e) => e.type === 'done' && /LIVE-DONE/.test(e.text || ''));"));
+      const c = await newChat(p, task("LIVE-CARD", [["ask_user", { questions: [{ question: "Which one?", header: "One", options: [{ label: "Red", description: "r" }, { label: "Blue", description: "b" }], multiSelect: false }] }]], "CARD-DONE")); await sleep(3000);
+      await p.run("location.reload();").catch(() => {}); await sleep(3000); p = await coderPage(); await open(p, c); // (the new page, over the same running chat)
+      check("live: the new page shows the waiting question, and its answer is taken", await until(() => p.run("return /Which one/.test((document.querySelector('#cdLog') || {}).innerText || '');"), 15000)
+        && (await p.run("const b = [...document.querySelectorAll('#cdLog button, #cdLog label, #cdLog [role=radio]')].find((x) => /^\\s*Blue/.test(x.innerText)); if (b) b.click(); return !!b;"), await sleep(700), await p.run("const b = [...document.querySelectorAll('#cdLog button')].find((x) => /^\\s*Submit/.test(x.innerText)); if (b) b.click();"), await until(() => st(p, "return (S.events || []).some((e) => e.type === 'done' && /CARD-DONE/.test(e.text || ''));"), 30000)));
+      await open(p, w); task("LIVE-CUT", [["bash", { command: "sleep 60", description: "Long" }]], "NEVER"); await type(p, "LIVE-CUT"); await sleep(4000); await quitApp();
+      ({ p } = await openApp(now)); await open(p, w);
+      check("live: updated in the middle of a turn: the chat says it was cut off, nothing before is lost", await st(p, "const t = (document.querySelector('#cdLog') || {}).innerText || ''; return !S.running && /LIVE-DONE/.test(t) && /LIVE-CUT/.test(t) && /cut off|Stopped|stopped/.test(t);"), await st(p, "return ((document.querySelector('#cdLog') || {}).innerText || '').slice(-300);"));
+      task("LIVE-AFTER", [], "AFTER-DONE"); check("live: and goes on", await turn(p, "LIVE-AFTER")); compare("live", was, await look(p));
+    });
+    await part("kill", "the new app killed during its first start", async () => {
+      restore(made); SITE = now;
+      for (const ms of [250, 900, 2000, 4000]) { await startApp(now); await sleep(ms); killApp(); await sleep(800); }
+      for (const ms of [0, 150, 600]) { await startApp(now); await until(async () => (await targets()).some((x) => isCoder(x) || isVoice(x)), 60000, 100); if (!(await targets()).some(isCoder)) await signIn(ANA); await sleep(ms); killApp(); await sleep(800); }
+      const { p } = await openApp(now); compare("kill", was, await look(p)); await goOn("kill", p, "KILL");
+    });
+    await part("damaged", "every kept file cut in half, one after the other", async () => {
+      SITE = now; const names = readdirSync(made.d + "/ud").filter((n) => n.endsWith(".json")); log("  " + names.join(", "));
+      restore(made); for (const n of names) { const f = join(ud, n), t = readFileSync(f, "utf8"); writeFileSync(f, t.slice(0, Math.floor(t.length / 2))); }
+      { const id = JSON.parse(readFileSync(join(made.d, "ud", "desktop-install.json"), "utf8")); writeFileSync(join(ud, "desktop-install.json.copy"), JSON.stringify(id)); } // (the copy the new app made at an earlier start)
+      let { p } = await openApp(now); await st(p, "const L = window.gofartherDesktop.local; await L.trust(" + JSON.stringify(proj) + ");"); let is = await look(p);
+      check("damaged: with every settings file cut in half the app opens, and every chat is there", Object.entries(was.chat).every(([n, c]) => !c || is.chat[n] && is.chat[n].msgs >= c.msgs && same(c.done, is.chat[n].done.slice(0, c.done.length))), Object.entries(was.chat).filter(([n, c]) => c && !(is.chat[n] && is.chat[n].msgs >= c.msgs)).map((x) => x[0]).join(", "));
+      const aside = readdirSync(ud).filter((n) => n.endsWith(".damaged")); check("damaged: the folders, tasks and environments that couldn't be read are kept beside the new ones", ["local-folders.json.damaged", "scheduled-tasks.json.damaged", "local-envs.json.damaged"].every((n) => aside.includes(n)), aside.join(", ")); await everyPage("damaged", p); await quitApp();
+      // The chats' own files: a line half written at the end, as a computer that stopped leaves it.
+      restore(made); let cut = 0; const walk = (d) => { for (const x of readdirSync(d, { withFileTypes: true })) { const f = join(d, x.name); if (x.isDirectory()) walk(f); else if (/^local-.*\.jsonl?$/.test(x.name)) { appendFileSync(f, x.name.endsWith("l") ? '{"type":"tok' : ""); cut++; } } }; walk(join(home, ".coder", "projects"));
+      ({ p } = await openApp(now)); is = await look(p); check("damaged: a chat whose last line is half written opens with all before it (" + cut + " files)", cut > 0 && Object.entries(was.chat).every(([n, c]) => !c || is.chat[n] && is.chat[n].msgs >= c.msgs && same(c.users, is.chat[n].users)), Object.entries(was.chat).filter(([n, c]) => c && !(is.chat[n] && is.chat[n].msgs >= c.msgs)).map((x) => x[0]).join(", ")); await goOn("damaged", p, "DAMAGED");
+    });
+    await part("layout", "the new layout on for the first time, then off", async () => {
+      restore(made); SITE = now; let { p } = await openApp(now, { more: { GOFARTHER_ONE_VIEW: "1" } }); check("layout: the new layout is on", await p.run("return !!(window.gofartherDesktop && window.gofartherDesktop.one);"));
+      compare("layout", was, await look(p)); await p.shot("layout"); await goOn("layout", p, "LAYOUT"); await everyPage("layout", p); await quitApp();
+      ({ p } = await openApp(now)); compare("layout, off again", was, await look(p));
     });
   }
 } finally {

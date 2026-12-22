@@ -23,6 +23,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
+const { writeWhole } = require("./keep-file.js");
 
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const KEEP = [7, 30, 90, 365, "forever"];
@@ -48,7 +49,7 @@ function chatsIn(dir, fsx = fs) {
 function makeChatRetention({ file, home, running = () => [], scratchRoot = process.platform === "win32" ? "" : "/tmp/coder-scratch", now = () => Date.now(), fsx = fs, shared = () => false } = {}) {
   const projects = home ? path.join(home, ".coder", "projects") : "";
   const read = () => { try { const v = JSON.parse(fsx.readFileSync(file, "utf8")); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
-  const write = (v) => { try { fsx.mkdirSync(path.dirname(file), { recursive: true }); fsx.writeFileSync(file, JSON.stringify(v)); } catch { /* next time */ } };
+  const write = (v) => { try { writeWhole(file, JSON.stringify(v), { fsx }); } catch { /* next time */ } };
   const lst = (p) => { try { return fsx.lstatSync(p); } catch { return null; } };
   /** The newest change time of an entry and what is directly in it (0 when it is not there). */
   const lastOf = (p) => {
