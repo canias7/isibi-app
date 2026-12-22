@@ -3618,7 +3618,8 @@ repository on the disk as the remote and a stand-in for GitHub's API. **Nothing 
 
 ### Owner's calls
 
-**Decided and built on 2026-12-22: O1, O2 and O6.** What Coder does now is after each "Now".
+**Decided and built on 2026-12-22: O1, O2 and O6.** What Coder does now is after each "Now". The github-dry suite with them: Windows run
+51196241428, 596 of 596; Linux, all of it; not run on a Mac since (scenarios pr-who, pr-open, pr-open-fail, autofix-watch, app-decided).
 
 - **O1 Whose comments auto-fix answers.** Before, Coder: only the owner's own review comments, so others can't spend the owner's Grok. Claude
   Code's desktop app: comments from people **other than** you who can push to the repository. Comments on the
