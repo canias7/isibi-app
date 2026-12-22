@@ -237,9 +237,9 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
 
   list.push(S({
     id: "skill-files", live: true, what: "a skill with files beside it: its folder is named, an @ file is put in",
-    setup: (c) => { c.skill("with-files", D("Has files"), "Read reference.md when needed.\n@notes.md"); put(c.p(".coder", "skills", "with-files", "reference.md"), "REFERENCE-TEXT"); put(c.p(".coder", "skills", "with-files", "notes.md"), "NOTES-TEXT"); },
+    setup: (c) => { c.skill("with-files", D("Has files"), "Read reference.md when needed.\n@notes.md\nCMD[ !`cat ${CLAUDE_SKILL_DIR}/reference.md` ]"); put(c.p(".coder", "skills", "with-files", "reference.md"), "REFERENCE-TEXT"); put(c.p(".coder", "skills", "with-files", "notes.md"), "NOTES-TEXT"); },
     turns: [{ calls: [["skill", { skill: "with-files" }, "its folder is given, so its other files can be read", loadedText(/Base directory for this skill: \S+with-files/)]] }],
-    more: (o) => [["an @file in its text is put in", () => [/NOTES-TEXT/.test(o.out(0, 0)), o.out(0, 0)]]],
+    more: (o) => [["a command in its text reads a file beside it", () => [/CMD\[ REFERENCE-TEXT \]/.test(o.out(0, 0)), o.out(0, 0)]], ["an @file in its text is put in", () => [/NOTES-TEXT/.test(o.out(0, 0)), o.out(0, 0)]]],
   }));
 
   // ── frontmatter ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -375,9 +375,14 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
   }));
   list.push(S({
     id: "skill-parents", what: "a chat in a subfolder: skills of the folders above, up to the repository's top; another folder's skills",
-    setup: (c) => { put(c.p(".git", "HEAD"), "ref: refs/heads/main\n"); put(c.p(".git", "config"), "[core]\n\trepositoryformatversion = 0\n"); put(c.p(".git", "objects", "x"), ""); put(c.p(".git", "refs", "x"), ""); c.skill("at-top", D("At the top"), "TOP-TEXT"); c.skill("in-sub", D("In the subfolder"), "SUB-TEXT", c.p("pkg", "app")); c.skill("added", D("In an added folder"), "ADDED-TEXT", join(c.top, "other")); },
+    setup: (c) => { c.skill("same", D("Same, at the top"), "SAME-TOP"); c.skill("same", D("Same, in the subfolder"), "SAME-SUB", c.p("pkg", "app")); c.skill("same", D("Same, in the added folder"), "SAME-ADDED", join(c.top, "other")); c.skill("above", D("Above the repository"), "ABOVE", c.top); put(c.p(".git", "HEAD"), "ref: refs/heads/main\n"); put(c.p(".git", "config"), "[core]\n\trepositoryformatversion = 0\n"); put(c.p(".git", "objects", "x"), ""); put(c.p(".git", "refs", "x"), ""); c.skill("at-top", D("At the top"), "TOP-TEXT"); c.skill("in-sub", D("In the subfolder"), "SUB-TEXT", c.p("pkg", "app")); c.skill("added", D("In an added folder"), "ADDED-TEXT", join(c.top, "other")); },
     folder: (c) => c.p("pkg", "app"), extra: (c) => [join(c.top, "other")],
-    turns: [{ calls: [
+    turns: [{ mode: "bypassPermissions", calls: [
+      ["skill", { skill: "same" }, "one name in the folder, the top and an added folder: the nearest", loadedText(/SAME-SUB/)],
+      ["skill", { skill: "other:same" }, "the added folder's, under that folder's name", loadedText(/SAME-ADDED/)],
+      ["skill", { skill: "above" }, "a skill above the repository's top never loads", /Unknown skill/],
+      ["write", { file_path: "../../.coder/skills/top-new/SKILL.md", content: "---\ndescription: New at the top\n---\nTOP-NEW" }], ["skill", { skill: "top-new" }, "one written at the repository's top in the turn is found at once", loadedText(/TOP-NEW/)],
+      ["write", { file_path: "../../../other/.coder/skills/add-new/SKILL.md", content: "---\ndescription: New there\n---\nADD-NEW" }], ["skill", { skill: "add-new" }, "and one written in the added folder", loadedText(/ADD-NEW/)],
       ["skill", { skill: "in-sub" }, "the chat's own folder's skill", loadedText(/SUB-TEXT/)],
       ["skill", { skill: "at-top" }, "a skill at the repository's top, the chat in a subfolder", loadedText(/TOP-TEXT/)],
       ["skill", { skill: "added" }, "a skill of a folder added to the chat", loadedText(/ADDED-TEXT/)],
@@ -425,10 +430,13 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       c.skill("aae-nameonly", D("Hidden words"), "x");
       for (let k = 0; k < MANY; k++) c.skill("zz-" + String(k).padStart(3, "0"), D("Skill number " + k + " " + words(150)), "BODY-" + k);
       c.settings({ skillOverrides: { "aae-nameonly": "name-only" } });
+      put(c.p("web", "page.txt"), "page"); c.skill("web-only", D("Only in web"), "WEB-ONLY", c.p("web"));
     },
     turns: [
       { calls: [["skill", { skill: "zz-259" }, "the last of 265 skills loads", loadedText(/BODY-259/)]] },
       { mode: "bypassPermissions", calls: [["write", { file_path: ".coder/skills/zz-new/SKILL.md", content: "---\ndescription: New\n---\nNEW" }], ["skill", { skill: "zz-258" }, "after one skill was added in the chat, the last of the others still loads", loadedText(/BODY-258/)]] },
+      { calls: [["read", { file_path: "web/page.txt" }], ["skill", { skill: "web-only" }, "a nested folder's skill loads beside 260 others", loadedText(/WEB-ONLY/)], ["skill", { skill: "zz-257" }, "and the last of the others still loads", loadedText(/BODY-257/)]] },
+      { text: "/reload-skills", calls: [["skill", { skill: "zz-256" }, "after /reload-skills too", loadedText(/BODY-256/)]] },
     ],
     more: (o) => { const first = () => main().notes.find((t) => /skills are available for use/.test(t)) || ""; const line = (n) => first().split("\n").find((l) => l.startsWith("- " + n)) || ""; return [
       ["a description is cut at 1,536 characters", () => { const l = line("aaa-long"); return [l.length === "- aaa-long: ".length + 1536 || l === "- aaa-long", l.length + " characters"]; }],
@@ -490,11 +498,11 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
       ["skill", { skill: "caf\u00e9" }, "a name with an accent", loadedText(/ACCENT-BODY/)],
       ["skill", { skill: "caf\u00e9-off" }, "a name with an accent can be turned off in skillOverrides", /Unknown skill/],
     ] }],
-    more: (o) => [
+    more: (o, c, w) => [
       ["a description with a colon in it is read", () => [/Triggers include: X, Y, Z/.test(o.line("colon")), o.line("colon")]],
       ["YAML that does not parse sets no field: its description is not taken", () => [!/never closed/.test(o.line("bad-yaml") + o.line("[x")) && !/- \[x/.test(o.listing()), (o.listing().match(/- (\[x|bad-yaml)[^\n]*/) || ["not listed"])[0]]],
       ["a name with a zero-width character is not listed", () => [!/zero/i.test(o.listing()), ""]],
-      ["the Skills page is told what is wrong", async () => { const r = await o.r.call("GET", "/state?project=local-pluginsai1&skills=1"); const t = ((r.body && r.body.issues) || []).join(" | "); return [/tab-yaml/.test(t) && /zero/.test(t) && /two {2}spaces/.test(t), t.slice(0, 380)]; }],
+      ["the Skills page is told what is wrong", async () => { const r = await o.r.call("GET", "/state?project=" + w.chat + "&skills=1"); const t = ((r.body && r.body.issues) || []).join(" | "); return [/tab-yaml/.test(t) && /zero/.test(t) && /two {2}spaces/.test(t), t.slice(0, 380)]; }],
     ],
   }));
   list.push(S({
@@ -525,14 +533,21 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
     { deny: ["Skill(deploy-*)"], calls: [["skill", { skill: "deploy-prod" }, "deny Skill(deploy-*)", DENIED]] },
     { deny: ["Skill(skill:folder-x)"], calls: [["skill", { skill: "named-x" }, "deny Skill(skill:…) names the skill by its other name: refused", DENIED]] },
     { deny: ["Skill(folder-x)"], calls: [["skill", { skill: "folder-x" }, "deny by the folder's name, called by that name: refused", DENIED]] },
+    { deny: ["Skill(folder-x)"], calls: [["skill", { skill: "named-x" }, "deny by the folder's name, called by the frontmatter's: refused", DENIED]] },
+    { deny: ["Skill(named-x)"], calls: [["skill", { skill: "folder-x" }, "deny by the frontmatter's name, called by the folder's: refused", DENIED], ["skill", { skill: "named-x" }, "and by its own", DENIED]] },
+    { deny: ["Skill(folder-*)"], calls: [["skill", { skill: "named-x" }, "deny Skill(folder-*) covers the other name too", DENIED]] },
+    { ask: ["Skill(folder-x)"], answer: "no", calls: [["skill", { skill: "named-x" }, "ask by the folder's name, answered No: not loaded by its other name", { not: /Launching|already loaded/ }]] },
+    { deny: ["Skill(folder-x)"], text: "/named-x", calls: [] },
     { deny: ["Skill"], calls: [["skill", { skill: "alpha" }, "deny Skill: the tool is gone", /denied|No such tool|not available|disabled/i]] },
     { deny: ["skill"], calls: [["skill", { skill: "alpha" }, "deny skill, Coder's own name", /denied|No such tool|not available|disabled/i]] },
     { ask: ["Skill(alpha)"], answer: "no", calls: [["skill", { skill: "alpha" }, "ask Skill(alpha), answered No: not loaded, even in Auto", { not: /Launching/ }]] },
     { page: { skill: "ask" }, mode: "manual", calls: [["skill", { skill: "alpha" }, "the page's Ask, answered Yes: loads", (out) => [/Launching|already loaded/.test(out), out]]] },
     { page: { skill: "deny", "auto:skill": "deny" }, calls: [["skill", { skill: "alpha" }, "the page's Never: refused", /Never|denied|No such tool|not available|disabled/i]] },
   ], more: (o) => [
-    ["the ask rule showed one card", () => [o.cards(6).length === 1, o.cards(6).length + " cards"]],
-    ["the page's Ask showed one card in Manual", () => [o.cards(7).length === 1, o.cards(7).length + " cards"]],
+    ["the ask rule showed one card", () => [o.cards(11).length === 1, o.cards(11).length + " cards"]],
+    ["the page's Ask showed one card in Manual", () => [o.cards(12).length === 1, o.cards(12).length + " cards"]],
+    ["ask by the other name showed one card", () => [o.cards(7).length === 1, o.cards(7).length + " cards"]],
+    ["typed as /named-x, the skill denied by its folder's name does not run", () => [!main().notes.some((t) => /<command-name>\/named-x<\/command-name>/.test(t)), ""]],
   ] }));
   list.push(S({ id: "skill-plan", what: "these tools in Plan", setup: (c) => { c.skill("alpha", D("A"), "ALPHA"); }, turns: [{ mode: "plan", answer: "no", calls: [["skill", { skill: "alpha" }, "a plain skill loads", loadedText(/ALPHA/)], ["tool_search", { query: "select:list_skills,search_skills,list_plugins" }, "tool_search works", LOADED], ["list_skills", {}, "list_skills works", /- alpha \[repository\]/], ["search_skills", { keywords: ["alpha"] }, "search_skills works", /- alpha \[repository\]/], ["list_plugins", {}, "list_plugins works", /plugins/], ["search_plugins", { keywords: ["review"] }, "search_plugins works", /- code-review/]] }], more: (o) => [["no card for any of them", () => [!o.cards(0).length, o.cards(0).map((e) => e.what).join()]]] }));
   list.push(S({
@@ -541,11 +556,13 @@ export function SCENARIOS({ DRY, put, installLocal, connector, REC, P, UID, join
     turns: [
       { calls: [["agent", { description: "tries the tools", prompt: "Call these tools once each, in order, with exactly these arguments, then report: skill {\"skill\":\"alpha\"}; list_skills {}; search_plugins {\"keywords\":[\"review\"]}; list_plugins {}", subagent_type: "general-purpose", run_in_background: false }]], sub: [["skill", { skill: "alpha" }], ["list_skills", {}], ["search_skills", { keywords: ["alpha"] }], ["search_plugins", { keywords: ["review"] }], ["list_plugins", {}], ["skill", { skill: "user-only" }]] },
       { calls: [["agent", { description: "preloaded", prompt: "Say OK, use no tool.", subagent_type: "loaded", run_in_background: false }]] },
+      ...(DRY ? [{ deny: ["Skill(alpha)"], calls: [["agent", { description: "denied preload", prompt: "Say OK, use no tool.", subagent_type: "loaded", run_in_background: false }]] }] : []),
     ],
     more: () => { const g = (n) => String((sub().calls.find((x) => x.name === n) || {}).out || "(not called)"); return [
       ["a helper loads a skill", () => [/ALPHA-BODY/.test(g("skill")), g("skill").slice(0, 160)]],
       ["a helper lists skills and plugins, and searches the catalog", () => [/alpha/.test(g("list_skills")) && /code-review/.test(g("search_plugins")) && !/no such tool|not called/i.test(g("list_plugins")), [g("list_skills"), g("search_plugins"), g("list_plugins")].map((x) => x.slice(0, 90)).join(" || ")]],
-      ["preloaded: the skill's text is in the helper's first message, a user-only one's is not", () => { const t = JSON.stringify(sub().convo); return [/ALPHA-BODY/.test(t) && !/PERSON-BODY/.test(t), t.slice(-300)]; }],
+      ["preloaded: the skill's text is in the helper's first message, a user-only one's is not", () => { const t = JSON.stringify((sub().byTurn || {})[1] || ""); return [/ALPHA-BODY/.test(t) && !/PERSON-BODY/.test(t), t.slice(-300)]; }],
+      ...(DRY ? [["a preloaded skill a deny rule names is not loaded that way either", () => { const t = JSON.stringify((sub().byTurn || {})[2] || ""); return [t.length > 10 && !/ALPHA-BODY/.test(t), t.slice(-300)]; }]] : []),
       ...(DRY ? [["a helper can't run a user-only skill", () => { const x = sub().calls.filter((y) => y.name === "skill")[1]; return [!!x && /can only be run by the owner/.test(x.out), x ? x.out.slice(0, 120) : "none"]; }]] : []),
     ]; },
   }));

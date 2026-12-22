@@ -21,6 +21,7 @@
  */
 import { readConnectors, writeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector } from "./coder-mcp.mjs";
 import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, autoUpdateDefault, sourceText, tierOf, pluginRootOf, pluginDataOf } from "./coder-marketplace.mjs";
+import { isPrivateChat } from "../container/coder-private.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
@@ -489,14 +490,22 @@ export async function removePlugin(bucket, uid, name, env = null, { keepData = f
   return { ok: true };
 }
 
+/**
+ * Saves one skill. A SAVED SKILL OF THAT NAME IS NEVER REPLACED IN SILENCE (PS2, 2026-12-22: saving a proposed skill deleted the
+ * person's own of the same name): with another text it answers { exists: true, was }, and only `raw.replace: true`, the
+ * person's yes to that, replaces it. → { ok, skill, replaced? } or { error, exists?, was? }.
+ */
 export async function saveSkill(bucket, uid, raw, now = Date.now()) {
   const s = cleanSkill(raw);
   if (!s) return { error: "A skill needs a name (letters, digits, - and _, at most 64 characters) and its instructions." };
-  const list = (await readSavedSkills(bucket, uid)).filter((x) => x.name.toLowerCase() !== s.name.toLowerCase());
+  const all = await readSavedSkills(bucket, uid), same = (x) => x.name.toLowerCase() === s.name.toLowerCase();
+  const was = all.find(same), list = all.filter((x) => !same(x));
+  if (was && was.body === s.body && was.description === s.description) return { ok: true, skill: s, already: true };
+  if (was && raw.replace !== true) return { error: "You already have a saved skill called " + was.name + ". Saving this one would replace it.", exists: true, was: { name: was.name, description: was.description } };
   if (list.length >= SAVED_SKILLS_MAX) return { error: "You have " + SAVED_SKILLS_MAX + " saved skills, the most there can be. Remove one first." };
   const next = [...list, { ...s, at: now }];
   await putJson(bucket, skillsKey(uid), next);
-  return { ok: true, skill: s };
+  return { ok: true, skill: s, ...(was ? { replaced: true } : {}) };
 }
 export async function removeSkill(bucket, uid, name) {
   const list = await readSavedSkills(bucket, uid);
@@ -629,6 +638,26 @@ export async function saveCardState(bucket, uid, pid, draftId, want, now = Date.
   const keys = Object.keys(all).filter((k) => k !== draftId).sort((a, b) => (Number(all[a] && all[a].at) || 0) - (Number(all[b] && all[b].at) || 0)).slice(-49);
   const next = {}; for (const k of keys) next[k] = all[k]; next[draftId] = st;
   await putJson(bucket, feedbackCardsKey(uid, pid), next);
+  return { ok: true, state: st };
+}
+/**
+ * WHAT THE PERSON ANSWERED ON A CHAT'S SUGGESTION CARDS (PS15, 2026-12-22: after the chat was opened again, a saved skill showed
+ * Save and a card closed with Not now was back): coder/<uid>/<chat>/suggest-cards.json, { <card id>: { closed, added: [names],
+ * saved: [which of the proposed skills], at } }, read back with the chat as `suggestCards`; the last 100 cards.
+ */
+export const suggestCardsKey = (uid, pid) => "coder/" + uid + "/" + pid + "/suggest-cards.json";
+export async function readSuggestCards(bucket, uid, pid) {
+  const v = await getJson(bucket, suggestCardsKey(uid, pid), {});
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+export async function saveSuggestCard(bucket, uid, pid, card, want, now = Date.now()) {
+  const id = String(card || "");
+  if (!/^[\w.:-]{1,120}$/.test(id) || id === "__proto__") return { error: "No card has that id." };
+  const all = await readSuggestCards(bucket, uid, pid), was = Object.hasOwn(all, id) && all[id] && typeof all[id] === "object" ? all[id] : {};
+  const names = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && x.length <= 200), nums = (v) => (Array.isArray(v) ? v : []).filter((x) => Number.isInteger(x) && x >= 0 && x < 20);
+  const st = { ...(was.closed || (want && want.closed === true) ? { closed: true } : {}), added: [...new Set([...names(was.added), ...names(want && want.added)])].slice(0, 20), saved: [...new Set([...nums(was.saved), ...nums(want && want.saved)])], at: now };
+  const kept = Object.entries(all).filter(([k]) => k !== id).sort((a, b) => (Number(a[1] && a[1].at) || 0) - (Number(b[1] && b[1].at) || 0)).slice(-99);
+  await putJson(bucket, suggestCardsKey(uid, pid), Object.fromEntries([...kept, [id, st]]));
   return { ok: true, state: st };
 }
 export async function removeFeedback(bucket, uid, id) {
@@ -825,6 +854,8 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
     const fromMarkets = [];
     for (const mk of await readMarketplaces(bucket, uid)) for (const p of mk.plugins) if (!mine.some((x) => x.name === p.name && x.marketplace === mk.name)) fromMarkets.push({ name: p.name + "@" + mk.name, description: p.description || (mine.find((x) => x.name === p.name && x.marketplace === mk.name) || {}).description || "Plugin " + p.name, category: p.category || "", contents: "from the " + mk.name + " marketplace", skills: [], commands: [], agents: [], hooks: [], connectors: [], installed: false });
     const q = keywordsQuery(body);
+    // (Named ones: every one of them, wherever it stands in a long list. PS19, 2026-12-22.)
+    if (Array.isArray(body.names)) { const want = new Set(body.names.slice(0, 20).map((n) => String(n).toLowerCase())); return { ok: true, plugins: [...all.map((p) => pluginOut(p, names.has(p.name))), ...fromMarkets].filter((p) => want.has(p.name)) }; }
     const hits = [...searchRows(all, q, pluginText).map((p) => pluginOut(p, names.has(p.name))), ...searchRows(fromMarkets, q, (p) => p.description + " " + p.category + " " + p.contents)];
     return { ok: true, plugins: hits.slice(0, q.trim() ? 10 : 200) };
   }
@@ -846,7 +877,7 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
  * { name } (a catalog skill) saves; DELETE /owner-skills/<name> removes. null when the path is not one of these.
  */
 export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env = null } = {}) {
-  if (parts[0] !== "plugins" && parts[0] !== "owner-skills" && parts[0] !== "feedback") return null;
+  if (parts[0] !== "plugins" && parts[0] !== "owner-skills" && parts[0] !== "feedback" && parts[0] !== "suggest-cards") return null;
   if (!bucket) return json({ error: "storage is not available" }, 503);
   // (This Worker's own marketplace is served from here, never fetched from its own hostname. 2026-12-09.)
   try { fetchFn = selfMarketplaceFetch(new URL(request.url).origin, fetchFn); } catch { /* no URL: as given */ }
@@ -892,6 +923,16 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
     return json({ error: "method" }, 405);
   }
   const body = async () => { try { return await request.json(); } catch { return {}; } };
+  // (A suggestion card answered: POST /suggest-cards { project, card, closed?, added?, saved? }.)
+  if (parts[0] === "suggest-cards") {
+    if (parts.length !== 1 || m !== "POST") return json({ error: "method" }, 405);
+    const b = (await body()) || {}, pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{1,40}$/.test(b.project) ? b.project : "";
+    if (!pid) return json({ error: "give the chat" }, 400);
+    // (Nothing of a private chat is kept: coder-private.mjs. The page doesn't send it either.)
+    if (isPrivateChat(pid)) return json({ ok: true, state: null });
+    const r = await saveSuggestCard(bucket, uid, pid, b.card, b);
+    return json(r, r.ok ? 200 : 400);
+  }
   if (parts[0] === "plugins") {
     if (parts.length === 1 && m === "GET") {
       const mine = await readPlugins(bucket, uid), names = new Set(mine.filter((p) => !p.marketplace).map((p) => p.name));
@@ -932,7 +973,7 @@ export async function handlePluginRoutes(request, bucket, uid, parts, { fetchFn 
     const b = await body();
     const fromCatalog = !b.body && !b.instructions ? SKILL_CATALOG.find((s) => s.name === String(b.name || "")) : null;
     const r = await saveSkill(bucket, uid, fromCatalog || b);
-    return json(r, r.ok ? 200 : 400);
+    return json(r, r.ok ? 200 : r.exists ? 409 : 400);
   }
   // (One skill's text, read-only, for the Skills page's detail view: a saved one, else a catalog one. 2026-12-05.)
   if (parts.length === 2 && m === "GET") {

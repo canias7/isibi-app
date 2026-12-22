@@ -24,7 +24,7 @@ import { pluginPathOk } from "./coder-pluginpath.mjs";
 import { localPluginListNow } from "./local-plugins.mjs";
 import { hideKeys } from "./coder-hidekeys.mjs";
 import { isPrivateChat, PRIVATE_NOT_KEPT } from "./coder-private.mjs";
-import { frontMatter, skillAsks, skillFrom, SKILLS_MAX, SKILL_TEXT_MAX, SYNCED_NS } from "./coder-skills.mjs";
+import { frontMatter, nameOk, skillAsks, skillFrom, SKILLS_MAX, SKILL_TEXT_MAX, SYNCED_NS } from "./coder-skills.mjs";
 const frontMatterOf = (t) => frontMatter(String(t || "")).meta;
 export { PLUGIN_TOOL_NAMES, PLUGIN_DEFERRED, PLUGIN_CC_NAMES, PLUGIN_HINTS };
 Object.assign(CC_TOOL, PLUGIN_CC_NAMES);
@@ -120,7 +120,7 @@ export function withOwnerSkills(repo, owner) {
   const out = Array.isArray(repo) ? repo.slice() : [];
   const seen = new Set(out.flatMap((s) => [skillNameKey(s.name), ...(Array.isArray(s.aliases) ? s.aliases.map(skillNameKey) : [])]));
   for (const s of Array.isArray(owner) ? owner.slice(0, SKILLS_MAX) : []) {
-    if (!s || typeof s.name !== "string" || typeof s.body !== "string" || !/^[a-z0-9][\w:-]{0,128}$/i.test(s.name)) continue;
+    if (!s || typeof s.name !== "string" || typeof s.body !== "string" || s.name.length > 200 || !(s.plugin ? s.name.split(":").every(nameOk) : /^[a-z0-9][\w:-]{0,128}$/i.test(s.name))) continue;
     // (A SAVED SKILL is Coder's claude.ai synced skill: Claude Code's "You can invoke a synced skill by its short name, /<name>,
     // or by its full name, /anthropic-skills:<name>. When another command uses the short name, /<name> runs the other
     // command, and the synced skill runs only as /anthropic-skills:<name>". 2026-11-29.)
@@ -140,6 +140,7 @@ export function withOwnerSkills(repo, owner) {
     const dir = typeof s.dir === "string" && ((/^\/opt\/coder-plugins\/cache\/[^\0]{1,400}$/.test(s.dir) && !s.dir.includes("/../")) || (!s.dir.startsWith("/opt/") && pluginPathOk(s.dir))) ? s.dir : "(" + String(s.source || "saved").slice(0, 80) + ": no folder)";
     let fields = null;
     try { fields = skillFrom(s.body, s.name, dir, { plugin: true }); } catch { fields = null; }
+    // (Its text starts after its frontmatter, as a repository skill's does: `fields.body`. PS28, 2026-12-22.)
     // (Since 2026-11-29, as a repository's skill: disable-model-invocation and user-invocable are honored, and its frontmatter
     // hooks register when it is invoked (still asking first, as above).)
     const { asks: _a, name: _n, description: _d, dir: _dir, aliases: _al, ...rest } = fields || { model: true, user: true };
@@ -149,7 +150,7 @@ export function withOwnerSkills(repo, owner) {
     const rootM = /^(\/opt\/coder-plugins\/cache\/[^/]+\/[^/]+\/[^/]+)/.exec(dir);
     const pluginRoot = s.plugin ? (okP(s.root) ? s.root : rootM ? rootM[1] : "") : "";
     const pluginData = s.plugin ? (okP(s.data) ? s.data : "/opt/coder-plugins/data/" + String(s.plugin).replace(/[^A-Za-z0-9_-]/g, "-")) : "";
-    out.push({ ...rest, name, description: String(s.description || "").replace(/\s+/g, " ").slice(0, 1536), body: s.body.slice(0, SKILL_TEXT_MAX), dir, source: String(s.source || "saved").slice(0, 80), ...(saved ? { owner: true } : {}), ...(saved && !clash ? { aliases: [full] } : {}), ...(s.plugin ? { plugin: String(s.plugin).slice(0, 130), ...(pluginRoot ? { pluginRoot } : {}), pluginData } : {}), ...(asks ? { asks } : {}) });
+    out.push({ ...rest, name, description: String(s.description || (fields && fields.description) || "").replace(/\s+/g, " ").slice(0, 1536), body: (fields ? fields.body : s.body).slice(0, SKILL_TEXT_MAX), dir, source: String(s.source || "saved").slice(0, 80), ...(saved ? { owner: true } : {}), ...(saved && !clash ? { aliases: [full] } : {}), ...(s.plugin ? { plugin: String(s.plugin).slice(0, 130), ...(pluginRoot ? { pluginRoot } : {}), pluginData } : {}), ...(asks ? { asks } : {}) });
   }
   return out.slice(0, SKILLS_MAX);
 }
@@ -159,6 +160,12 @@ export function withOwnerSkills(repo, owner) {
 const catalogLine = (p) => "- " + p.name + (p.installed ? " (installed)" : "") + ": " + p.description + " Contains: " + p.contents + ".";
 const line = (p, off = "") => "- " + p.name + (p.enabled === false ? " (off)" : off ? " (off " + off + ")" : " (on)") + ": " + p.description + " Contains: " + p.contents + ".";
 const skillLine = (s, cap = 1536) => "- " + s.name + " [" + (s.source || "repository") + "]" + (s.nameOnly ? "" : ": " + String(s.description || "").slice(0, cap));
+
+/** The first `max` names, each once (in any case), and the ones past them. */
+const firstNames = (names, max) => { const all = names.filter((n, k) => n && names.findIndex((x) => x.toLowerCase() === n.toLowerCase()) === k); return { want: all.slice(0, max), over: all.slice(max) }; };
+const overText = (over, max) => (over.length ? " At most " + max + " at a time, so left out: " + over.map((n) => n.slice(0, 80)).join(", ") + "." : "");
+/** A proposed skill's instructions and description, at most (what the account keeps: src/coder-plugins.mjs SKILL_BODY_MAX). */
+export const PROPOSED_MAX = 20_000, PROPOSED_DESC_MAX = 250;
 
 /**
  * ONE CALL OF THESE TOOLS. ctx: { args, id, deps, emit, reply, scrub, askQuestions(event), askOwner(card), answerOutcome(a),
@@ -174,7 +181,7 @@ export async function pluginTool(name, ctx) {
   const step = (verb, command) => emit({ type: "bash", id, tool: name, verb, command: scrub(String(command)).slice(0, 120) });
   const done = (text, ok = true) => { emit({ type: "result", id, code: ok ? 0 : 1, output: String(text).slice(0, 2000) }); reply(text); return ""; };
   // (With its marks from the skill settings, 2026-12-09: model false, override "off", nameOnly.)
-  const repoSkills = () => (Array.isArray(ctx.skills) ? ctx.skills : []).map((s) => ({ name: s.name, description: s.description, source: s.source || "repository", ...(s.model === false ? { model: false } : {}), ...(s.override ? { override: s.override } : {}), ...(s.nameOnly ? { nameOnly: true } : {}) }));
+  const repoSkills = () => (Array.isArray(ctx.skills) ? ctx.skills : []).map((s) => ({ name: s.name, description: s.description, source: s.source || (s.builtin ? "bundled" : "repository"), ...(s.model === false ? { model: false } : {}), ...(s.override ? { override: s.override } : {}), ...(s.nameOnly ? { nameOnly: true } : {}) }));
   const descCap = Number.isInteger(ctx.descChars) && ctx.descChars > 0 ? ctx.descChars : 1536;
 
   if (name === "list_plugins") {
@@ -209,15 +216,17 @@ export async function pluginTool(name, ctx) {
     return done(r.plugins.length ? "Plugins matching " + JSON.stringify(q) + ":\n" + r.plugins.map(catalogLine).join("\n") + "\n\nOffer one that fits with suggest_plugin_install." : "No plugin matches " + JSON.stringify(q) + ".");
   }
   if (name === "suggest_plugin_install") {
-    const want = (Array.isArray(args.plugins) ? args.plugins : [args.plugins]).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean).slice(0, 3);
+    // (Each named once; the ones past the third are said, never dropped in silence. PS13, 2026-12-22.)
+    const { want, over } = firstNames((Array.isArray(args.plugins) ? args.plugins : [args.plugins]).map((x) => String(x || "").trim().toLowerCase()), 3);
     if (!want.length) return done("error: name 1 to 3 plugins from search_plugins", false);
-    const r = await api({ action: "plugins_search", query: "" });
+    // (Asked for by name: the whole list stops at 200, and one past it could be found but not suggested. PS19, 2026-12-22.)
+    const r = await api({ action: "plugins_search", query: "", names: want });
     if (!Array.isArray(r.plugins)) return done(r.error || "error: Coder's server did not answer", false);
     const found = want.map((n) => r.plugins.find((p) => p.name === n)).filter(Boolean);
     const missing = want.filter((n) => !found.some((p) => p.name === n));
     if (!found.length) return done("error: no plugin in the catalog is called " + missing.join(", ") + ". Find names with search_plugins.", false);
     emit({ type: "plugins_suggest", id, reason: scrub(String(args.reason || "")).slice(0, 300), plugins: found.map((p) => ({ name: p.name, description: p.description, contents: p.contents, installed: !!p.installed })) });
-    return done("ok: the owner now sees a card suggesting " + found.map((p) => p.name).join(", ") + " (Add, Not now; a marketplace plugin shows its trust warning first)." + (missing.length ? " Not in the catalog, left out: " + missing.join(", ") + "." : "") + " Carry on with the task; an installed plugin's skills are ready from the owner's next message.");
+    return done("ok: the owner now sees a card suggesting " + found.map((p) => p.name).join(", ") + " (Add, Not now; a marketplace plugin shows its trust warning first)." + (missing.length ? " Not in the catalog, left out: " + missing.join(", ") + "." : "") + overText(over, 3) + " Carry on with the task; an installed plugin's skills are ready from the owner's next message.");
   }
   if (name === "list_skills") {
     const kw = checkKeywords(args, false);
@@ -235,26 +244,40 @@ export async function pluginTool(name, ctx) {
     const q = kw.keywords.join(", ");
     step("Search", "skills for " + JSON.stringify(q));
     const hit = kwHit(kw.keywords);
-    const mine = repoSkills().filter(hit);
+    // (Only what Coder can load, as list_skills: not a user-only one, nor one turned off. PS16, 2026-12-22.)
+    const mine = repoSkills().filter((s) => s.model !== false && s.override !== "off").filter(hit);
     const r = await api({ action: "skills_catalog" });
     const add = Array.isArray(r.skills) ? r.skills.filter((s) => !s.saved && hit(s)) : [];
-    return done((mine.length ? "Skills you can load now:\n" + mine.map((s) => skillLine(s)).join("\n") : "No skill you can load matches " + JSON.stringify(q) + ".") + (add.length ? "\n\nSkills the owner can add (offer with suggest_skills):\n" + add.map((s) => "- " + s.name + ": " + s.description).join("\n") : ""));
+    return done((mine.length ? "Skills you can load now:\n" + mine.map((s) => skillLine(s)).join("\n") : "No skill you can load matches " + JSON.stringify(q) + ".") + (add.length ? "\n\nSkills the owner can add (offer with suggest_skills):\n" + add.map((s) => "- " + s.name + ": " + s.description).join("\n") : "")
+      // (PS24, 2026-12-22: before, an unreachable server looked like "there is nothing to add".)
+      + (Array.isArray(r.skills) ? "" : "\n\nThe skills the owner can add could not be checked: " + String(r.error || "Coder's server did not answer").replace(/^error:\s*/, "") + "."));
   }
   if (name === "suggest_skills") {
-    const want = (Array.isArray(args.skills) ? args.skills : [args.skills]).map((x) => String(x || "").trim()).filter(Boolean).slice(0, 4);
+    const { want, over } = firstNames((Array.isArray(args.skills) ? args.skills : [args.skills]).map((x) => String(x || "").trim()), 4);
     const r = await api({ action: "skills_catalog" });
     if (!Array.isArray(r.skills)) return done(r.error || "error: Coder's server did not answer", false);
     const found = want.map((n) => r.skills.find((s) => s.name === n)).filter(Boolean);
+    const missing = want.filter((n) => !found.some((s) => s.name === n));
     if (!found.length) return done("error: none of those can be added. search_skills lists the skills the owner can add.", false);
     emit({ type: "skills_suggest", id, reason: scrub(String(args.reason || "")).slice(0, 300), skills: found.map((s) => ({ name: s.name, description: s.description, saved: !!s.saved })) });
-    return done("ok: the owner now sees a card suggesting the skill" + (found.length > 1 ? "s " : " ") + found.map((s) => s.name).join(", ") + " (Add, Not now). Carry on with the task.");
+    return done("ok: the owner now sees a card suggesting the skill" + (found.length > 1 ? "s " : " ") + found.map((s) => s.name).join(", ") + " (Add, Not now)." + (missing.length ? " Not among the skills that can be added, left out: " + missing.join(", ") + "." : "") + overText(over, 4) + " Carry on with the task.");
   }
   if (name === "propose_skills") {
-    const list = (Array.isArray(args.skills) ? args.skills : []).slice(0, 4).map((s) => ({ name: String((s && s.name) || "").trim(), description: String((s && s.description) || "").replace(/\s+/g, " ").trim().slice(0, 250), body: String((s && (s.instructions ?? s.body)) || "").slice(0, 20_000) }));
-    const bad = list.filter((s) => !NAME_RE.test(s.name) || !s.body.trim());
+    // (Said, never dropped or cut in silence: a fifth skill, a name given twice, instructions past the limit, a long
+    // description. PS13 and PS14, 2026-12-22.)
+    const all = (Array.isArray(args.skills) ? args.skills : []).map((s) => ({ name: String((s && s.name) || "").trim(), description: String((s && s.description) || "").replace(/\s+/g, " ").trim(), body: String((s && (s.instructions ?? s.body)) || "") }));
+    const list = all.slice(0, 4), over = all.slice(4).map((s) => s.name.slice(0, 64) || "(no name)");
+    const bad = list.filter((s) => !NAME_RE.test(s.name) || !s.body.trim() || !s.description);
     if (!list.length || bad.length) return done("error: each skill needs a name (letters, digits, - and _, at most 64 characters), a description and its instructions" + (bad.length ? " (not right: " + bad.map((s) => JSON.stringify(s.name.slice(0, 64))).join(", ") + ")" : ""), false);
-    emit({ type: "skills_propose", id, skills: list.map((s) => ({ name: s.name, description: scrub(s.description), body: scrub(s.body) })) });
-    return done("ok: the owner now sees a card proposing " + list.map((s) => s.name).join(", ") + "; each one they save is a skill in their later chats. Carry on.");
+    const twice = list.find((s, k) => list.findIndex((x) => x.name.toLowerCase() === s.name.toLowerCase()) !== k);
+    if (twice) return done("error: two of these skills have the same name, " + twice.name + ". Give each its own name, or make them one skill.", false);
+    const long = list.filter((s) => s.body.length > PROPOSED_MAX);
+    if (long.length) return done("error: a skill's instructions can be " + PROPOSED_MAX.toLocaleString("en-US") + " characters at most (" + long.map((s) => s.name + ": " + s.body.length.toLocaleString("en-US")).join(", ") + "). Nothing was shown: shorten them, or split the skill in two.", false);
+    const cut = list.filter((s) => s.description.length > PROPOSED_DESC_MAX).map((s) => s.name);
+    const have = new Set((Array.isArray(ctx.skills) ? ctx.skills : []).filter((s) => s && s.owner).map((s) => String(s.name).replace(/^anthropic-skills:/i, "").toLowerCase()));
+    const taken = list.filter((s) => have.has(s.name.toLowerCase())).map((s) => s.name);
+    emit({ type: "skills_propose", id, skills: list.map((s) => ({ name: s.name, description: scrub(s.description).slice(0, PROPOSED_DESC_MAX), body: scrub(s.body) })) });
+    return done("ok: the owner now sees a card proposing " + list.map((s) => s.name).join(", ") + "; each one they save is a skill in their later chats." + overText(over, 4) + (cut.length ? " A description is " + PROPOSED_DESC_MAX + " characters at most, so it was cut for: " + cut.join(", ") + "." : "") + (taken.length ? " They already have a saved skill called " + taken.join(", ") + ": saving yours asks them first, as it would replace it." : "") + " Carry on.");
   }
   if (name === "share_onboarding_guide") {
     // (A private chat keeps nothing on Coder's server, and a shared guide is kept there: no card, coder-private.mjs. The server says no too.)

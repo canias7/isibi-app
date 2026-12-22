@@ -149,6 +149,12 @@ test("HL9 a worktree that can't be made fails the agent call itself (a tool erro
   assert.equal(await G.agentWorktreeMade({ id: "agent-x3" }, {}), "error: isolation \"worktree\": worktrees can't be made here");
   // (Made in startAgent and startFork, before the helper is listed or run; the slot given back.)
   assert.equal((read("container/coder-agents.mjs").match(/if \(entry\.isolation === "worktree"\) \{ const bad = await agentWorktreeMade\(entry, k\); if \(bad\) \{ entry\.slot = null; slot\(\); return \{ error: bad \}; \} \}/g) || []).length, 2);
+  // (A fork whose worktree can't be made is not left on the list of helpers as running, 2026-12-22: it was listed first.)
+  const agents = new Map(), said = [];
+  const k = { agents, runs: new Map(), env: {}, emit: () => {}, reply: (t) => said.push(t), budget: G.subagentBudget(G.subagentCaps({})), forkOf: () => ({ system: "s", tools: [], messages: [] }), worktree: { create: async () => ({ error: "not in a git repository" }) } };
+  const f = await G.startAgent({ id: "c1", args: { description: "a fork", prompt: "p", subagent_type: "fork", isolation: "worktree" } }, k);
+  assert.equal(f.error, "error: isolation \"worktree\": not in a git repository");
+  assert.equal(agents.size, 0);
   // (A script that gave no answer of its own: what its shell printed, from its beginning.)
   assert.equal(A.noMarkWhy({ code: 2, output: "sh: line 1: bad\n  thing\n" }), ": sh: line 1: bad thing");
   assert.equal(A.noMarkWhy({ code: 126, output: "" }), " (its shell ended with exit code 126)");

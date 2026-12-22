@@ -155,3 +155,7 @@
   .pgx-tabs { gap: 20px; }
   .pgx-scol { flex-wrap: wrap; }
 }
+/* A proposed skill whose name one of yours already has: the question under it, floating like the rest of the card (PS2, 2026-12-22). */
+#gfApp .cpx-card .cpx-replace { padding-left: 44px; }
+#gfApp .cpx-replace-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+@media (max-width: 520px) { #gfApp .cpx-card .cpx-replace { padding-left: 0; } }

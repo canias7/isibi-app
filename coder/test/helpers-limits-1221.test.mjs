@@ -14,10 +14,8 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // (scenario | check name) of the findings still open; HL = the finding's number in docs/tool-by-tool.md. HL2 to HL10 and HLW1
-// were fixed on 2026-12-21 (helpers-fix-1221.test.mjs), so their checks must pass everywhere now.
-const KNOWN = new Set([
-  "agent-limit|the default limit at once (Claude Code 2.1.349: 64, or 32 with 4 GB of memory or less)", // HL1 (the owner's call, O2)
-]);
+// were fixed on 2026-12-21 (helpers-fix-1221.test.mjs), so their checks must pass everywhere now; HL1 (20 helpers at once) is how the owner wants it (O2, 2026-12-22): none is open.
+const KNOWN = new Set([]);
 const MAC_ONLY = new Set();
 const EITHER = new Set();
 

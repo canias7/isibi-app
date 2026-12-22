@@ -17,6 +17,7 @@
  *     more than 50 times the zip's size (read from the zip's own directory, before anything is unpacked).
  * Coder runs on Cloudflare, which cannot run git: another Git host than GitHub is refused, with the reason.
  */
+import { frontmatterOf } from "../container/coder-yaml.mjs";
 import { gitUrlError } from "../container/plugin-git-safety.mjs";
 
 export const MARKETPLACE_JSON_MAX = 5 * 1024 * 1024, MARKETPLACE_JSON_MS = 10_000;
@@ -132,8 +133,10 @@ export async function zipRead(bytes, e) {
 function frontmatter(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   if (!m) return { fields: {}, body: text };
-  const fields = {};
-  for (const l of m[1].split(/\r?\n/)) { const f = /^([\w-]+):\s*(.*)$/.exec(l); if (f) fields[f[1]] = f[2].trim().replace(/^["']|["']$/g, ""); }
+  // (Read as YAML, as every skill file is: a description over several lines showed as ">-". PS9, 2026-12-22. Text values as
+  // text; the others kept for asksOf, which only looks at which fields are there.)
+  const got = frontmatterOf(text) || {}, fields = {};
+  for (const [k, v] of Object.entries(got)) fields[k] = typeof v === "string" || typeof v === "number" ? String(v).replace(/\s+/g, " ").trim() : k === "name" || k === "description" ? "" : v;
   return { fields, body: m[2] };
 }
 
@@ -235,7 +238,8 @@ export async function pluginFromZip(bytes, { root, name: wantName = "" } = {}) {
   const addSkill = async (e, nm, dir) => {
     if (plugin.skills.length >= 50 || plugin.skills.some((s) => s.name === nm)) return;
     const f = frontmatter(await text(e));
-    plugin.skills.push({ name: clip(f.fields.name || nm, 64), description: clip(f.fields.description, 250), body: clip(f.body.trim(), 20_000), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
+    const own = String(f.fields.name || ""), short = own.toLowerCase().startsWith(name.toLowerCase() + ":") ? own.slice(name.length + 1) : own;
+    plugin.skills.push({ name: clip(short || nm, 64), description: clip(f.fields.description, 250), body: clip(f.body.trim(), 20_000), dir, ...(asksOf(f.fields) ? { asks: asksOf(f.fields) } : {}) });
   };
   const addCommand = async (nm, body, description, extra = {}) => {
     if (plugin.commands.length >= 50 || plugin.commands.some((s) => s.name === nm)) return;

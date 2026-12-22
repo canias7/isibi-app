@@ -12,9 +12,10 @@
 // context (!`cmd` and ```! blocks, run by coder-agent.mjs under the permission checks); nested .claude/skills folders, loaded
 // when Coder first touches a file there, named dir:skill when their name clashes.
 import { readdirSync, readFileSync, statSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { frontmatterOf, frontmatterHooks } from "./coder-yaml.mjs";
 import { globAny } from "./coder-globs.mjs";
+import { drivePathSlashed, isFullPath, relInside } from "./coder-winpath.mjs";
 
 // (SKILL TOOL GAPS, 2026-11-29, Claude Code's skills docs: "The listing always contains every skill name"; the docs cap
 // neither how many skills load nor how long a SKILL.md is ("Keep SKILL.md under 500 lines" is advice). Coder's own safety caps,
@@ -230,7 +231,8 @@ export function readSkills(root, { main = "", issues = null } = {}) {
 /** The main checkout of a worktree under .claude/worktrees/ (or .coder/worktrees/), else "". */
 export function mainCheckoutOf(top) {
   const t = String(top || "");
-  const m = /^(\/.*?)\/\.coder\/worktrees\/[^/]/.exec(t);
+  // (A Windows checkout too, C:\proj\.coder\worktrees\x. PSW1, 2026-12-22.)
+  const m = /^((?:\/|[A-Za-z]:[\\/]|\\\\).*?)[\\/]\.coder[\\/]worktrees[\\/][^\\/]/.exec(t);
   return m ? m[1] : "";
 }
 /** The folders a worktree reads through to the main checkout when it has none of its own (Coder's .coder ones too). */
@@ -240,6 +242,55 @@ export function readThroughRoot(top, sub, isDirFn = isDir) {
   const t = String(top || ""), m = mainCheckoutOf(t);
   if (!m || !READ_THROUGH_DIRS.includes(sub)) return t;
   return isDirFn(join(t, sub)) ? t : m;
+}
+/**
+ * THE FOLDERS WHOSE SKILLS A CHAT AT `root` HAS (PS8, 2026-12-22; the reference's skills docs: project skills load "from
+ * `.claude/skills/` in the directory where you start it and in every parent directory up to the repository root"; in a
+ * worktree "only up to the worktree root"): `root` first, then each folder above it up to the one that holds .git. Outside a
+ * repository, `root` alone.
+ */
+export function skillRootsOf(root) {
+  const own = String(root || "/"), out = [];
+  for (let d = own, n = 0; n < 100; n++) {
+    out.push(d);
+    let git = false;
+    try { statSync(join(d, ".git")); git = true; } catch { /* not the top */ }
+    if (git) return out;
+    const up = dirname(d);
+    if (up === d) break;
+    d = up;
+  }
+  return [own];
+}
+/**
+ * A CHAT'S PROJECT SKILLS (PS8): its folder's, those of the folders above it (the nearest wins a shared name), then those of
+ * the folders added to the chat (`added`, in the order they were added). The reference, "Run a same-named skill from an added
+ * directory": an added folder's skill whose name is taken runs as "<folder's name>:<skill>", the parent folder's name in front
+ * when two added folders share one; "When the added directory and your project both define a command with the same name,
+ * Claude Code runs your project's command". `taken`: names used already (the person's own skills'), so a clash is named so too.
+ */
+export function readChatSkills(root, { added = [], taken = [], issues = null } = {}) {
+  const roots = skillRootsOf(root), out = [];
+  const names = new Set(), have = (s) => [s.name, ...(Array.isArray(s.aliases) ? s.aliases : [])].map((x) => String(x).toLowerCase());
+  for (const [k, r] of roots.entries()) for (const s of readSkills(r, { issues })) {
+    if (k && names.has(s.name.toLowerCase())) continue;
+    for (const n of have(s)) names.add(n);
+    out.push(s);
+  }
+  for (const t of Array.isArray(taken) ? taken : []) names.add(String(t).toLowerCase());
+  const bases = [];
+  for (const d of (Array.isArray(added) ? added : []).filter((x) => typeof x === "string" && x && !roots.includes(x)).slice(0, 50)) {
+    const b = basename(d), prefix = bases.includes(b.toLowerCase()) ? basename(dirname(d)) + "/" + b : b;
+    bases.push(b.toLowerCase());
+    for (const s of skillsIn(join(d, ".coder"), { issues })) {
+      const clash = names.has(s.name.toLowerCase());
+      if (clash && (s.command || names.has((prefix + ":" + s.name).toLowerCase()))) continue;
+      const sk = clash ? { ...s, name: prefix + ":" + s.name, description: (s.description + " (from the added folder " + prefix + ")").slice(0, SKILL_DESC_MAX), aliases: [] } : s;
+      for (const n of have(sk)) names.add(n);
+      out.push(sk);
+    }
+  }
+  return out.slice(0, SKILLS_MAX);
 }
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "vendor", "target", "__pycache__", ".venv", "venv"]);
 /**
@@ -321,6 +372,8 @@ export function nestedSkillsFor(root, rel, roots, loaded, have) {
     now.push(r);
     if (loaded) loaded.add(r);
     for (const s of skillsIn(join(String(root), r, ".coder"), { commands: false })) {
+      // (There already, from a folder inside the project that was added to the chat.)
+      if ((Array.isArray(have) ? have : []).some((x) => x && x.file && x.file === s.file)) continue;
       const clash = names.has(s.name.toLowerCase());
       const sk = clash ? { ...s, name: r + ":" + s.name, description: (s.description + " (for the files in " + r + "/)").slice(0, SKILL_DESC_MAX) } : s;
       if (names.has(sk.name.toLowerCase())) continue;
@@ -356,11 +409,13 @@ export function skillsListing(skills, { budget = Infinity, descChars = SKILL_DES
   // descriptions to fit the listing's character budget", "starting with the skills you invoke least": `uses`, and on a tie
   // the later-listed first.)
   // (skillOverrides "name-only": "Name only", no description. 2026-12-03.)
-  const lines = mine.map((s) => (s.nameOnly ? "- " + s.name : "- " + s.name + ": " + text(s)));
+  // (A SKILL WHOSE FOLDER HAS ANOTHER NAME shows both, "name (folder)": either one loads it. PS20, 2026-12-22.)
+  const label = (s) => { const also = (Array.isArray(s.aliases) ? s.aliases : []).filter((a) => !String(a).includes(":")); return "- " + s.name + (also.length ? " (" + also.join(", ") + ")" : ""); };
+  const lines = mine.map((s) => (s.nameOnly ? label(s) : label(s) + ": " + text(s)));
   let size = lines.reduce((n, l) => n + l.length + 1, 0);
   if (size > budget) {
     const order = mine.map((_, i) => i).sort((a, b) => (Number(mine[a].uses) || 0) - (Number(mine[b].uses) || 0) || b - a);
-    for (const i of order) { if (size <= budget) break; const bare = "- " + mine[i].name; size -= lines[i].length - bare.length; lines[i] = bare; }
+    for (const i of order) { if (size <= budget) break; const bare = label(mine[i]); size -= lines[i].length - bare.length; lines[i] = bare; }
   }
   return "The following skills are available for use with the skill tool:\n\n" + lines.join("\n")
     + (qualified ? "\n\nWhen skills share a name, invoke the one whose directory holds the files you're working on (dir:name)." : "");
@@ -386,10 +441,14 @@ export function splitArgs(a) {
  * CLAUDE CODE'S SUBSTITUTIONS IN ONE PIECE OF A SKILL'S TEXT. `state.got` turns true when a placeholder received the arguments
  * (an indexed one with no argument stays as it is and doesn't count; a named one always does). A single backslash before an
  * argument token escapes it; "\\$1" keeps both backslashes and still expands. Values are inserted as literal text.
+ * (PS10, 2026-12-22, the reference's changelog: "Fixed prices such as `$20` in skills and commands being overwritten by
+ * arguments; `$N` is now one digit, so use `$ARGUMENTS[10]` for later ones"; "a `$N` written after one or two capitals, such as
+ * `ID$1`, to stay as written".)
  */
 function substitute(text, args, argv, names, state) {
-  return String(text).replace(/(\\*)\$(ARGUMENTS\[(\d+)\]|ARGUMENTS|(\d+)|([A-Za-z_]\w*))/g, (all, bs, tok, idxA, idxN, nm) => {
+  return String(text).replace(/(\\*)\$(ARGUMENTS\[(\d+)\]|ARGUMENTS|(\d+)|([A-Za-z_]\w*))/g, (all, bs, tok, idxA, idxN, nm, at, whole) => {
     let val;
+    if (idxN !== undefined && (idxN.length > 1 || (!bs && /(?:^|[^A-Za-z0-9_])[A-Z]{1,2}$/.test(whole.slice(Math.max(0, at - 3), at))))) return all;
     if (tok === "ARGUMENTS") val = args;
     else if (idxA !== undefined || idxN !== undefined) { const n = Number(idxA ?? idxN); val = n < argv.length ? argv[n] : undefined; if (val === undefined) return bs.length === 1 ? "$" + tok : all; }
     else if (nm && names.includes(nm)) { const n = names.indexOf(nm); val = n < argv.length ? argv[n] : ""; }
@@ -410,7 +469,7 @@ export const listingBudget = (tokens) => (Number(tokens) > 0 ? Math.floor(Number
  */
 export function claudeVars(text, vars = {}) {
   const v = { CLAUDE_SKILL_DIR: vars.skillDir, CLAUDE_SESSION_ID: vars.sessionId, CLAUDE_EFFORT: vars.effort, CLAUDE_PROJECT_DIR: vars.projectDir, CLAUDE_PLUGIN_ROOT: vars.pluginRoot, CLAUDE_PLUGIN_DATA: vars.pluginData, CODER_TRANSCRIPT_PATH: vars.transcriptPath };
-  return String(text).replace(/\$\{(CLAUDE_SKILL_DIR|CLAUDE_SESSION_ID|CLAUDE_EFFORT|CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|CLAUDE_PLUGIN_DATA|CODER_TRANSCRIPT_PATH)\}/g, (all, k) => (v[k] === undefined || v[k] === null ? all : String(v[k])));
+  return String(text).replace(/\$\{(CLAUDE_SKILL_DIR|CLAUDE_SESSION_ID|CLAUDE_EFFORT|CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|CLAUDE_PLUGIN_DATA|CODER_TRANSCRIPT_PATH)\}/g, (all, k) => (v[k] === undefined || v[k] === null ? all : drivePathSlashed(String(v[k]))));
 }
 
 /**
@@ -460,7 +519,8 @@ export const hasShell = (skill) => bodyPieces(skill && skill.body).some((p) => p
 // (A saved or plugin skill with no folder on the machine, whose dir is "(saved: no folder)", is named with none: a helper had
 // read "(saved: no folder)/…" as if it were a folder, and its step line said "a read failed". Live retest, 2026-11-28.)
 export const NO_FOLDER_SKILL = "This skill has no folder of its own: its whole text is below, with no files beside it to read.";
-const head = (skill) => (typeof skill.dir === "string" && skill.dir.startsWith("/") ? "Base directory for this skill: " + skill.dir : NO_FOLDER_SKILL) + "\n\n";
+// (On Windows the folder is C:\…: until PSW1, 2026-12-22, every skill there was told it had none.)
+const head = (skill) => (isFullPath(skill.dir) ? "Base directory for this skill: " + skill.dir : NO_FOLDER_SKILL) + "\n\n";
 function prepared(skill, args, vars) {
   const a = String(args || "").trim();
   const argv = splitArgs(a);
@@ -648,15 +708,22 @@ export function skillDenied(skill) {
   return [...new Set((Array.isArray(skill && skill.disallowed) ? skill.disallowed : []).map((r) => String(r).replace(/\(.*\)$/, "").trim()).filter(Boolean))];
 }
 
-/** Claude Code's Skill(name) rules: the rule of `kind` that names this skill (bare Skill is the whole tool's), or "". */
-export function skillRule(rules, kind, name, parse) {
+/**
+ * Claude Code's Skill(name) rules: the rule of `kind` that names this skill (bare Skill is the whole tool's), or "". `skill`: the
+ * skill, or its name. A SKILL WITH TWO NAMES (its frontmatter's, its folder's; a saved one's full name) runs under either, so a
+ * deny or ask rule on either one holds whichever it is called by (PS4, 2026-12-22: before, a deny on the folder's name did
+ * nothing). An allow rule counts for the listed name only: the other could be another skill's own.
+ */
+export function skillRule(rules, kind, skill, parse) {
+  const own = skill && typeof skill === "object" ? String(skill.name) : String(skill);
+  const all = [own, ...(kind !== "allow" && skill && typeof skill === "object" && Array.isArray(skill.aliases) ? skill.aliases.map(String) : [])];
   // (Claude Code: a deny rule naming an unqualified name also blocks "A nested skill listed as apps/web:deploy".)
-  const bare = kind === "deny" && String(name).includes(":") ? String(name).replace(/^.*:/, "") : "";
+  const names = [...new Set([...all, ...(kind === "deny" ? all.filter((n) => n.includes(":")).map((n) => n.replace(/^.*:/, "")) : [])])];
   for (const r of Array.isArray(rules && rules[kind]) ? rules[kind] : []) {
     const x = parse(r);
     if (!x || x.tool !== "Skill" || x.spec === null) continue;
     const spec = x.spec.replace(/:\*$/, "*").replace(/^skill:/, "");
-    for (const n of bare ? [name, bare] : [name]) if (spec === n || (spec.endsWith("*") && n.startsWith(spec.slice(0, -1).trimEnd()))) return r;
+    for (const n of names) if (spec === n || (spec.endsWith("*") && n.startsWith(spec.slice(0, -1).trimEnd()))) return r;
   }
   return "";
 }
@@ -668,7 +735,7 @@ export function skillRule(rules, kind, name, parse) {
  */
 export function skillIssues(root, { home = "", main = "" } = {}) {
   const issues = [];
-  try { readSkills(root, { main, issues }); } catch { /* none */ }
+  try { for (const r of skillRootsOf(root)) readSkills(r, { ...(r === root ? { main } : {}), issues }); } catch { /* none */ }
   if (home && String(home) !== String(root)) { try { readSkills(home, { issues }); } catch { /* none */ } }
   return issues;
 }
@@ -700,9 +767,7 @@ export const SKILL_TOOL = Object.freeze({
 /** A skill file's text without its leading --- frontmatter --- block (and the blank lines after it). */
 export const withoutFrontMatter = (t) => String(t || "").replace(/^﻿?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "").replace(/^(?:[ \t]*\r?\n)+/, "");
 export function skillEventList(list, root, clean = (t) => String(t || ""), { home = "" } = {}) {
-  const base = String(root || "").replace(/\/+$/, "");
-  const hm = String(home || "").replace(/\/+$/, "");
-  const rel = (d) => { const t = String(d || ""); return base && t.startsWith(base + "/") ? t.slice(base.length + 1) : hm && t.startsWith(hm + "/") ? "~/" + t.slice(hm.length + 1) : t; };
+  const rel = (d) => { const t = String(d || ""), a = relInside(String(root || ""), t), b = a ? "" : relInside(String(home || ""), t); return a ? a : b ? "~/" + b : t; };
   return (Array.isArray(list) ? list : []).filter((x) => x && x.user).map((x) => {
     const src = String(x.source || "");
     const kind = x.builtin ? "builtin" : src === "saved" ? "saved" : src === "personal" ? "personal" : src.startsWith("plugin") || x.plugin ? "plugin" : src.startsWith("connector") ? "connector" : "folder";
@@ -717,16 +782,20 @@ export function skillEventList(list, root, clean = (t) => String(t || ""), { hom
 /**
  * THE SKILL FILES' STAMPS (each SKILL.md under .coder/skills and each .md under .coder/commands: its time and size), so a change
  * while Coder works is seen: the reference's live change detection, and its ConfigChange source "skills" ("A skill file in
- * .claude/skills/ changes"). → { sig, stamps: Map(path → stamp) }. 2026-12-09.
+ * .claude/skills/ changes"). `root`: a folder, or every folder the chat's skills come from: the reference watches
+ * "~/.claude/skills/, the project .claude/skills/, or a .claude/skills/ inside an --add-dir directory" (PS27, 2026-12-22).
+ * → { sig, stamps: Map(path → stamp) }. 2026-12-09.
  */
 export function skillFilesSig(root) {
   const stamps = new Map();
-  const base = join(String(root || "/"), ".coder");
+  for (const r of [...new Set(Array.isArray(root) ? root : [root])]) stampSkills(join(String(r || "/"), ".coder"), stamps);
+  return { sig: [...stamps].map(([k, v]) => k + "=" + v).join("|"), stamps };
+}
+function stampSkills(base, stamps) {
   const stamp = (f) => { try { const st = statSync(f); if (st.isFile()) stamps.set(f, st.mtimeMs + ":" + st.size); } catch { /* gone */ } };
   for (const d of list(join(base, "skills")).slice(0, SKILLS_MAX)) stamp(join(base, "skills", d, "SKILL.md"));
   const walk = (dir, depth) => { for (const f of list(dir).slice(0, SKILLS_MAX)) { const full = join(dir, f); if (/\.md$/i.test(f)) stamp(full); else if (depth < 5 && !f.startsWith(".") && isDir(full)) walk(full, depth + 1); } };
   walk(join(base, "commands"), 0);
-  return { sig: [...stamps].map(([k, v]) => k + "=" + v).join("|"), stamps };
 }
 /** The first skill file that was added, changed or removed between two skillFilesSig looks, or "". */
 export function changedSkillFile(before, after) {
@@ -746,10 +815,10 @@ const IMPORT_MAX = 64 * 1024;
  * up to four hops, each file once, 64 KB each. A skill with no folder on this computer imports nothing. 2026-12-09.
  */
 export function withSkillImports(text, skill, { root = "" } = {}) {
-  const dir = skill && typeof skill.dir === "string" && skill.dir.startsWith("/") ? skill.dir.replace(/\/+$/, "") : "";
+  const dir = skill && isFullPath(skill.dir) ? skill.dir.replace(/(.)[\\/]+$/, "$1") : "";
   if (!dir || !String(text).includes("@")) return String(text);
-  const tops = [dir, String(root || "").replace(/\/+$/, "")].filter((x) => x && x.startsWith("/")).map((x) => { try { return realpathSync(x); } catch { return x; } });
-  const inside = (f) => tops.some((t) => f === t || f.startsWith(t + "/"));
+  const tops = [dir, String(root || "")].filter((x) => isFullPath(x)).map((x) => { try { return realpathSync(x); } catch { return x; } });
+  const inside = (f) => tops.some((t) => relInside(t, f) !== null);
   const seen = new Set();
   const expand = (t, from, hops) => {
     if (hops >= SKILL_IMPORT_HOPS || !t.includes("@")) return t;
@@ -764,7 +833,7 @@ export function withSkillImports(text, skill, { root = "" } = {}) {
       for (const m of bare.matchAll(/(?:^|\s)@((?:\.{1,2}\/|\/)?[A-Za-z0-9_.\-](?:\\ |[^\s`])*)/g)) {
         const tok = m[1].replace(/\\ /g, " ").replace(/[),;:!?\]]+$/, "").replace(/\.$/, "");
         if (!tok || tok.includes("\0")) continue;
-        const abs = tok.startsWith("/") ? tok : join(from, tok);
+        const abs = isAbsolute(tok) ? tok : join(from, tok);
         let real;
         try { real = realpathSync(abs); } catch { continue; }
         if (!inside(real) || seen.has(real)) continue;
@@ -774,7 +843,7 @@ export function withSkillImports(text, skill, { root = "" } = {}) {
         seen.add(real);
         let body;
         try { body = readFileSync(real, "utf8"); } catch { continue; }
-        out.push(expand(body.replace(/\r\n?/g, "\n").replace(/\n+$/, ""), real.replace(/\/[^/]*$/, ""), hops + 1));
+        out.push(expand(body.replace(/\r\n?/g, "\n").replace(/\n+$/, ""), dirname(real), hops + 1));
       }
     }
     return out.join("\n");

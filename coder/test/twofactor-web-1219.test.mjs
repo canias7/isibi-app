@@ -116,7 +116,8 @@ test("TW-2 in a browser: the two-factor step after the email code; a wrong code;
     // Signed out, then in again in this browser: no code (its own key signs the new session).
     // (Sign-out may reload the page itself: that ends evaluate's page, which is fine here. It failed CI now and then.)
     await p.evaluate(() => window.Auth.signOut()).catch((e) => { if (!/context was destroyed|navigation/i.test(String(e && e.message))) throw e; });
-    await p.goto("https://gofarther.test/");
+    // (The page's own reload can also cut this visit short, "interrupted by another navigation": visited again. 2026-12-22.)
+    for (let i = 0; ; i++) { try { await p.goto("https://gofarther.test/"); break; } catch (e) { if (i >= 5 || !/interrupted by another navigation/.test(String(e && e.message))) throw e; await new Promise((ok) => setTimeout(ok, 300)); } }
     await emailCode(p);
     await p.waitForFunction(() => !document.getElementById("gfShell").hidden);
     assert.match(await p.evaluate(() => window.Auth.proof()), /\.PASS$/);

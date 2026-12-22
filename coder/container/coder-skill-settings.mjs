@@ -19,15 +19,33 @@ import { readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
 
 export const OVERRIDE_STATES = Object.freeze(["on", "name-only", "user-invocable-only", "off"]);
-const NAME_OK = /^[A-Za-z0-9][\w./:-]{0,200}$/;
+// (Any alphabet's letters, and a space inside a name, as a skill's folder may have: PS22, 2026-12-22. Names are kept composed,
+// NFC, so é typed on one computer matches é in a folder's name made on another.)
+const NAME_OK = /^[\p{L}\p{N}][\p{L}\p{N}\p{M}_ ./:-]{0,200}$/u;
+const nfc = (n) => String(n).normalize("NFC");
 
 /** A settings file's skillOverrides merged over the earlier file's (the later file's entry for a name wins). */
 export function skillOverridesFrom(json, prev = null) {
   const out = { ...(prev && typeof prev === "object" ? prev : {}) };
   const o = json && json.skillOverrides;
   if (!o || typeof o !== "object" || Array.isArray(o)) return out;
-  for (const [k, v] of Object.entries(o).slice(0, 1000)) if (NAME_OK.test(k) && OVERRIDE_STATES.includes(v)) out[k] = v;
+  for (const [k, v] of Object.entries(o).slice(0, 1000)) if (NAME_OK.test(k) && OVERRIDE_STATES.includes(v)) out[nfc(k)] = v;
   return out;
+}
+/**
+ * THE PERSON'S OWN SKILL SETTINGS UNDER THE PROJECT'S (PS6, 2026-12-22; the reference's settings-reference, skillOverrides,
+ * disableBundledSkills, disableSkillShellExecution and skillListingBudgetFraction: "Any file"): `repoSet`, what the project's
+ * files gave (server.mjs repoSettings), with ~/.coder/settings.json's (`user`) under it: one skill's override and the budget
+ * are the project's when it sets them; a switch that turns something off holds in either file. The same object, changed.
+ */
+export function withUserSkillSettings(repoSet, user) {
+  const j = user && typeof user === "object" && !Array.isArray(user) ? user : null;
+  if (!repoSet || !j) return repoSet;
+  if (j.disableSkillShellExecution === true) repoSet.skillShellOff = true;
+  if (j.disableBundledSkills === true) repoSet.bundledOff = true;
+  repoSet.skillOverrides = { ...skillOverridesFrom(j), ...(repoSet.skillOverrides || {}) };
+  repoSet.listFraction = repoSet.listFraction ?? budgetFractionFrom(j);
+  return repoSet;
 }
 /** skillListingBudgetFraction: a number above 0 and at most 1, else null. */
 export function budgetFractionFrom(json, prev = null) {
@@ -66,11 +84,11 @@ export function applySkillSettings(skills, { overrides = null, bundledOff = fals
     if (!s || typeof s.name !== "string") continue;
     if (bundledOff && s.builtin) continue;
     // (default-enabled: false in its frontmatter: off until a skillOverrides entry turns it on. 2026-12-09.)
-    const st = s.plugin ? (s.defaultEnabled === false ? "off" : undefined) : Object.hasOwn(ov, s.name) ? ov[s.name] : s.defaultEnabled === false ? "off" : undefined;
+    const st = s.plugin ? (s.defaultEnabled === false ? "off" : undefined) : Object.hasOwn(ov, nfc(s.name)) ? ov[nfc(s.name)] : s.defaultEnabled === false ? "off" : undefined;
     if (!st || st === "on") { out.push(s); continue; }
     if (st === "name-only") out.push({ ...s, nameOnly: true });
     else if (st === "user-invocable-only") out.push({ ...s, model: false });
-    else out.push({ ...s, model: false, user: false, override: "off", ...(s.defaultEnabled === false && !(!s.plugin && Object.hasOwn(ov, s.name)) ? { defaultOff: true } : {}) });
+    else out.push({ ...s, model: false, user: false, override: "off", ...(s.defaultEnabled === false && !(!s.plugin && Object.hasOwn(ov, nfc(s.name))) ? { defaultOff: true } : {}) });
   }
   return out;
 }

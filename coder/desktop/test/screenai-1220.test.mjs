@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { suitesOf, keyOnlyInPaidSteps } from "./fixtures/test-buttons.mjs";
 
 const root = (f) => readFileSync(new URL("../../../" + f, import.meta.url), "utf8");
 const desk = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
@@ -11,10 +12,11 @@ const desk = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 test("SCREENAI-1 the suite is a choice of the Mac button, on one Mac only, and the key reaches only its step", () => {
   const y = root(".github/workflows/test-mac.yml");
   // (2026-12-21: the bash-ai suite after it, its own job and step with the key: bashai-1221.test.mjs.)
-  assert.match(y, /options: \[basic, limits, both, rules, screen-ai, bash-ai, icons, dock\]/);
+  // (Since 2026-12-21 each tool group has its own suites too: every one is held to the same rule, fixtures/test-buttons.mjs.)
+  for (const s of ["basic", "limits", "both", "rules", "screen-ai", "bash-ai", "icons", "dock"]) assert.ok(suitesOf(y).includes(s), s);
   assert.match(y, /inputs\.suite == 'screen-ai' && '\["macos-latest"\]'/);
   assert.match(y, /inputs\.suite == 'screen-ai' && '\[\]'/);
-  assert.equal(y.split("secrets.").length - 1, 2, "one secret in the file, on two steps (screen-ai's and bash-ai's)");
+  keyOnlyInPaidSteps(y);
   const step = y.slice(y.indexOf("- name: The voice's screen Model on this Mac"), y.indexOf("- name: The page's card and settings"));
   assert.match(step, /if: \$\{\{ !cancelled\(\) && inputs\.suite == 'screen-ai' \}\}/);
   assert.match(step, /XAI_API_KEY: \$\{\{ secrets\.XAI_API_KEY \}\}/);
@@ -64,9 +66,9 @@ test("SCREENAI-3 the call the driver sends xAI is the one the Worker's local rou
 // (2026-12-20, later: the same suite on GitHub's Windows machines.)
 test("SCREENAI-4 the Windows button has the suite too, the key reaches only its step, and the other suites are as they were", () => {
   const y = root(".github/workflows/test-windows.yml");
-  assert.match(y, /options: \[basic, limits, both, rules, screen-ai, bash-ai\]/);
+  for (const s of ["basic", "limits", "both", "rules", "screen-ai", "bash-ai"]) assert.ok(suitesOf(y).includes(s), s);
   assert.match(y, /options: \[all, computer\]/);
-  assert.equal(y.split("secrets.").length - 1, 2, "one secret in the file, on two steps (screen-ai's and bash-ai's)");
+  keyOnlyInPaidSteps(y);
   const step = y.slice(y.indexOf("- name: The voice's screen Model on this Windows machine"), y.indexOf("- name: The page's card and settings"));
   assert.match(step, /if: \$\{\{ !cancelled\(\) && inputs\.suite == 'screen-ai' \}\}/);
   assert.match(step, /XAI_API_KEY: \$\{\{ secrets\.XAI_API_KEY \}\}/);

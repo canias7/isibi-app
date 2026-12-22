@@ -74,9 +74,15 @@ test("L3 inFolder: full paths outside the chat's checkout stay as they are; the 
   assert.deepEqual(f.mapArgs("bash", { command: "ls " + ROOT }), { command: "ls " + ROOT }, "only file tools' paths");
 });
 
-test("L4 the machine gives a tool call its own folder (toolCwd) only inside the chat's folder", () => {
+test("L4 the machine gives a tool call its own folder (toolCwd) only inside the chat's folder", async () => {
+  const { pathUnder } = await import("../container/server.mjs");
   const src = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(src, /toolCwd\.startsWith\(dir \+ "\/"\) \? \{ CODER_CWD: toolCwd \}/);
+  // (Since 2026-12-21, HLW1, through pathUnder: the same rule, and on Windows with either slash and any case of letters.)
+  assert.match(src, /pathUnder\(toolCwd, dir\) \? \{ CODER_CWD: toolCwd \}/);
+  assert.equal(pathUnder("/p/shop/.coder/worktrees/x", "/p/shop", false), true);
+  for (const out of ["/p/shop", "/p/shop2/x", "/etc", "", undefined]) assert.equal(pathUnder(out, "/p/shop", false), false, String(out));
+  assert.equal(pathUnder("D:/a/Shop/.coder/worktrees/x", "D:\\a\\shop", true), true);
+  assert.equal(pathUnder("D:/a/shop2/x", "D:\\a\\shop", true), false);
 });
 
 /** Two local servers like GitHub's chain: github's (127.0.0.1) sets a cookie and sends the client round once, then on. */

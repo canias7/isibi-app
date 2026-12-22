@@ -61,7 +61,8 @@ test("TS1 Claude Code's ToolSearch is Coder's tool_search: its description word 
   assert.equal(H.ccTool("tool_search"), "ToolSearch");
   assert.equal(I.inputCheckFor("tool_search"), T.checkToolSearchInput);
   // (Its input: zod's object, max_results 5 by default, other keys dropped; refused quietly, in Claude Code's words.)
-  assert.deepEqual(T.checkToolSearchInput({ query: "select:lsp", extra: 1 }), { args: { query: "select:lsp", max_results: 5 } });
+  assert.deepEqual(T.checkToolSearchInput({ query: "select:lsp" }), { args: { query: "select:lsp", max_results: 5 } });
+  assert.match(T.checkToolSearchInput({ query: "select:lsp", extra: 1 }).error, /An unexpected parameter `extra` was provided/); // (its schema: additionalProperties false; PS12, 2026-12-22)
   assert.deepEqual(T.checkToolSearchInput({}), { error: "error: InputValidationError: tool_search failed due to the following issue:\nThe required parameter `query` is missing", quiet: true });
   assert.deepEqual(T.checkToolSearchInput({ query: "x", max_results: "3" }), { error: "error: InputValidationError: tool_search failed due to the following issue:\nThe parameter `max_results` type is expected as `number` but provided as `string`", quiet: true });
   // (Worker-safe: the Worker loads it through coder-compact.mjs. The machine copies it.)
