@@ -16,6 +16,7 @@
  * False alarms left out: values that are plainly made up (EXAMPLE, xxxx, a run of one character, 12345678 / abcdefgh, very
  * few different characters) and, in example, sample, template, test and fixture files, a line that says it is fake.
  */
+import { GIT_NAME_SRC, GIT_OPTS_SRC } from "./coder-gitforms.mjs";
 import { SECRET_RULES, secretLabel, privateKeyIn, hiddenChar } from "./coder-secretscan.mjs";
 
 /** The most hits shown on a card (the rest are counted). */
@@ -28,7 +29,8 @@ export const UNTRACKED_MAX = 500;
 
 const q = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 /** A git subcommand's position in a command's part: `git [-C dir] [-c k=v] [--opt] <sub>`. */
-const GIT_SUB = /(^|[^\w.\/-])git((?:\s+(?:-C\s+(?:'[^']*'|"[^"]*"|\S+)|-c\s+\S+|--?[\w-]+(?:=\S+)?))*)\s+(commit|push|add)\b([^;&|\n]*)/g;
+// (However git is named and whatever its own options: coder-gitforms.mjs, 2026-12-22.)
+const GIT_SUB = new RegExp(GIT_NAME_SRC + "(" + GIT_OPTS_SRC + ")\\s+(commit|push|add)\\b([^;&|\\n]*)", "g");
 
 /**
  * Which git action a command makes: null, or { commit, push, all, adds, dir, ref, remote, del }. `dir` is a `git -C` folder or a

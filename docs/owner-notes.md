@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: git rules can't be got around with git's own options
+
+- If git push is on Never or Ask, `git -C folder push`, `git -c … push`, `git --no-pager push` and `git.exe push` now follow it too. Before, they counted
+  as "Any other command". The same for commit and add, force push, and throw away changes, in Manual and Auto, and for rules you type.
+- A git shortcut (alias) that means push follows it as well, when Coder can see it. So does a force push written in any order.
+- Always allow didn't get wider: allowing `git status` still doesn't allow git options that can start another program.
+- No default changed. The list: `docs/features/permissions.md`. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: quitting while Coder works asks first
 
 - **If Coder is still working when you quit, the app asks: "Coder is still working. Quit anyway?"** Keep working is the default; Quit stops the work. With several chats at work it says how many.

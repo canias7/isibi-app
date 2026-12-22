@@ -12027,7 +12027,9 @@
       const shell = row.shell === 'PowerShell' ? 'PowerShell' : 'Bash';
       if (card.tool !== shell.toLowerCase()) return false;
       const text = Array.isArray(card.lines) ? card.lines.filter((l) => typeof l === 'string').join('\n') : String(card.command || '');
-      const parts = text.split(/\n|&&|\|\||;|\|/).map((x) => x.trim()).filter(Boolean);
+      // (git's own options before its command, and git by a path or as git.exe, looked past as the rules do. 2026-12-22.)
+      const plain = (x) => x.replace(/^(?:"[^"]*[\\/])?(?:\S*[\\/])?git(?:\.exe)?"?((?:\s+(?:(?:-C|-c|--git-dir|--work-tree|--namespace|--config-env)\s+(?:"[^"]*"|'[^']*'|[^\s"'])+|(?!(?:-C|-c|--git-dir|--work-tree|--namespace|--config-env)\s)--?[\w-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'])+)?))*)(?=\s)/, 'git');
+      const parts = text.split(/\n|&&|\|\||;|\|/).map((x) => plain(x.trim())).filter(Boolean);
       const hits = (r, part) => (Array.isArray(r.rules) ? r.rules : []).some((x) => permRuleFits(x, part, shell));
       if (row.other) return parts.some((part) => !(cmds || []).some((r) => r && r.shell === row.shell && !r.other && !r.fixed && hits(r, part)));
       return parts.some((part) => hits(row, part));
