@@ -53,6 +53,8 @@ contextBridge.exposeInMainWorld("voiceApp", {
   interactive: (yes) => ipcRenderer.send("voice:interactive", !!yes),
   // (The voice view's ✕ quits Go Farther; Coder's logo opens Coder or is moved; updates, 2026-12-19.)
   quit: () => ipcRenderer.send("voice:quit"),
+  // (The new layout, one-view.js: another place picked.)
+  go: (to) => ipcRenderer.send("voice:go", String(to || "")),
   // (The voice's line closed: the app lets go of the computer, so the "using your computer" tag and edge go. 2026-12-20.)
   lineClosed: () => ipcRenderer.send("voice:lineClosed"),
   coderOpen: (p) => ipcRenderer.send("voice:coderOpen", { x: Number(p && p.x), y: Number(p && p.y) }),

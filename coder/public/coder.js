@@ -116,12 +116,13 @@
     // each section at /settings/<name>. The existing pages are its sections. (Key: the page's own key, as it mounts.)
     // (THE DESKTOP APP HAS NO PROFILE HERE, owner 2026-12-19: it moved to the voice view's Profile panel; Settings opens on
     // General there. The website keeps it.)
-    const NO_PROFILE = typeof window !== 'undefined' && !!(window.gofartherDesktop && window.gofartherDesktop.voice);
+    const NO_PROFILE = typeof window !== 'undefined' && !window.gfOne && !!(window.gofartherDesktop && window.gofartherDesktop.voice); // (in the new layout, one-view.js, it is here again)
     const SET_MENU = [
       // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
       ...(NO_PROFILE ? [] : [['Account', [['profile', 'Profile', 'profile']]]]),
       // (ACTIVITY, 2026-12-19, owner-approved: what Coder did in local chats on this computer and who decided; showActivity.)
-      ['App', [['settings', 'General', 'general'], ['activity', 'Activity', 'activity']]],
+      // (THE NEW LAYOUT, off by default, one-view.js 2026-12-22: Permissions is here, as its sidebar has no More.)
+      ['App', [['settings', 'General', 'general'], ...(typeof window !== 'undefined' && window.gfOne ? [['permissions', 'Permissions', 'permissions']] : []), ['activity', 'Activity', 'activity']]],
       // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
       // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
       // (Connectors left Settings on 2026-12-12, owner: it lives only on the Plugins page's Connectors tab.)
@@ -2266,7 +2267,7 @@
         // (REFUSE INSTEAD OF ASKING is gone, the owner 2026-12-15: the Permissions page decides what asks. Reading from network
         // drives moved to Permissions, Folders.)
         '<div class="cd-set-head">Permissions</div>' +
-        '<p class="cd-set-fact" id="cdSetPermsMoved">What Coder asks about, reading from network drives and files outside your folders: Permissions (in the sidebar, under More).</p>' +
+        '<p class="cd-set-fact" id="cdSetPermsMoved">What Coder asks about, reading from network drives and files outside your folders: Permissions (' + (window.gfOne ? 'in this menu' : 'in the sidebar, under More') + ').</p>' +
         // (NO SWITCH FOR THE BYPASS MODE HERE, owner 2026-12-05: a local chat is Manual or Plan, and what Coder asks before
         // using is set per tool on the Tools page; the switch of 2026-12-03 changed nothing a person could reach.)
         // (THE PLAN CARD'S CLEAR-CONTEXT CHOICE, the reference app's showClearContextOnPlanAccept, 2026-12-08. A settings file's
@@ -2315,7 +2316,7 @@
       const $ = (id) => box.querySelector('#' + id);
       setCards(box.querySelector('.cd-set-genpart'));
       if (nst) notifyWire(box, nst, paint);
-      if ($('cdSetTheme')) $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); paint(); };
+      if ($('cdSetTheme')) $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); if (window.gfOne) window.gfOne.setLook({ theme: e.currentTarget.value }); paint(); };
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
@@ -2417,6 +2418,7 @@
           '<div class="cd-set-kv"><span>Plan</span><b>Free while testing</b></div>' +
         '</div>' +
         '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>';
+      if (window.gfOne) window.gfOne.profile(box); // (the new layout: two-factor and the deletions, one-view.js)
       box.querySelector('#cdSetOut').onclick = async () => { out = true; paint(); if (window.gfSignOut) await window.gfSignOut(); };
       if (!P) return;
       const $q = (id) => box.querySelector('#' + id);
@@ -3378,7 +3380,8 @@
   // (MOVED TO THE VOICE VIEW in the desktop app, owner 2026-12-20: "the language and the colors ... in the settings in command
   //  center". An app new enough to have that Settings panel (gofartherDesktop.voice.look) shows no Theme row and no Dictation
   //  language row here; the website in a browser keeps both.)
-  const lookInApp = () => !!(window.gofartherDesktop && window.gofartherDesktop.voice && typeof window.gofartherDesktop.voice.look === 'function');
+  // (In the new layout they are here again, one-view.js: this Settings is the one place for them in Coder's window.)
+  const lookInApp = () => !window.gfOne && !!(window.gofartherDesktop && window.gofartherDesktop.voice && typeof window.gofartherDesktop.voice.look === 'function');
   function appearRowsHTML() {
     if (lookInApp()) return '';
     const T = window.gfTheme, now = T ? T.get() : 'light';
@@ -3822,7 +3825,7 @@
   function showLocal(n) {
     try {
       const x = new Notification(n.title, { body: n.body || '', tag: n.id, icon: '/icons/icon-192.png' });
-      x.onclick = () => { try { window.focus(); if (DESKTOP_DESK) DESKTOP_DESK.focus(); } catch (e) {} x.close(); if (n.id && (!S.project || S.project.id !== n.id)) openProject(n.id); };
+      x.onclick = () => { try { window.focus(); if (DESKTOP_DESK) DESKTOP_DESK.focus(); } catch (e) {} x.close(); if (window.gfOne) window.gfOne.coder(); if (n.id && (!S.project || S.project.id !== n.id)) openProject(n.id); };
       return true;
     } catch (e) { return false; }
   }
@@ -7501,8 +7504,8 @@
         '<button type="button" class="gf-nav" id="cdSideMemory"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.memory + 'Memory</button>' +
         // (MORE, a small menu after the other items, owner 2026-12-17: "there will be a more ... thing there like a dropdown
         // thing, and put it there, permissions, not in settings". Only Permissions in it for now; SIDE_MORE takes more later.)
-        '<div class="gf-more-wrap"><button type="button" class="gf-nav gf-more-nav' + (S.sideMore ? ' is-open' : '') + '" id="cdSideMore" aria-haspopup="menu" aria-expanded="' + !!S.sideMore + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + '<span class="gf-more-t">More</span><span class="gf-more-chev">' + SIDE_ICON.chev + '</span></button>' +
-          (S.sideMore ? '<div class="gf-rowmenu gf-moremenu" role="menu" aria-label="More">' + SIDE_MORE.map(([k, n, ic]) => '<button type="button" role="menuitem" data-side-more="' + k + '">' + SIDE_ICON[ic] + '<span>' + esc(n) + '</span></button>').join('') + '</div>' : '') + '</div>' +
+        (window.gfOne ? '' : '<div class="gf-more-wrap"><button type="button" class="gf-nav gf-more-nav' + (S.sideMore ? ' is-open' : '') + '" id="cdSideMore" aria-haspopup="menu" aria-expanded="' + !!S.sideMore + '"' + (ready ? '' : ' disabled') + '>' + SIDE_ICON.more + '<span class="gf-more-t">More</span><span class="gf-more-chev">' + SIDE_ICON.chev + '</span></button>' +
+          (S.sideMore ? '<div class="gf-rowmenu gf-moremenu" role="menu" aria-label="More">' + SIDE_MORE.map(([k, n, ic]) => '<button type="button" role="menuitem" data-side-more="' + k + '">' + SIDE_ICON[ic] + '<span>' + esc(n) + '</span></button>').join('') + '</div>' : '') + '</div>') +
         '');
     // (THE SIDEBAR IS WRITTEN ONLY WHEN IT CHANGED, 2026-12-12: while a chat runs, every poll redrew it whole, so its rows were
     // replaced every 1.5 seconds, and a click on one could land on a row already gone. Same markup: the nodes and their
@@ -12135,6 +12138,7 @@
       if (f === 'enabled' && !v) voiceCancel();
       if (f === 'live') return VOICE.setLive(v);
       VOICE.save({ [f]: v });
+      if (f === 'language' && window.gfOne) window.gfOne.setLook({ language: v });
     });
   }
   // (Esc and Ctrl+C anywhere on the page while dictating, first: nothing else happens in the press that cancels.)
@@ -15230,6 +15234,7 @@
     if (op === 'show') { if (!open) await openProject(id); return { ok: true, ...(open ? { already: true } : {}) }; }
     if (op === 'open') {
       if (DESKTOP_VOICE.show) DESKTOP_VOICE.show().catch(() => {});
+      if (window.gfOne) window.gfOne.coder();
       if (!open) await openProject(id);
       return { ok: true };
     }
@@ -18502,7 +18507,7 @@
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
-      profile: () => (DESKTOP_VOICE ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
+      profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule, activity: () => showActivity(),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'plugins'); },

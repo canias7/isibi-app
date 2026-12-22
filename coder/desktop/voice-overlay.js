@@ -113,7 +113,7 @@
   //  one, then Profile; every panel is little floating tabs (voice-panels.js draws Screen control's and Profile's).)
   // (SETTINGS, owner 2026-12-20: a gear above Profile; Appearance and Language, moved here from Coder's Settings.)
   const RAIL_PANELS = new Set(["voice", "screen", "update", "settings", "profile"]);
-  const Panels = window.VoicePanels.make({ S, app, redraw: () => drawRail(), screenTools: () => screenTools(), modeChanged: (k) => modeChanged(k) });
+  const Panels = window.VoicePanels.make({ S, app, redraw: () => { if (S.place) drawControls(); else drawRail(); }, screenTools: () => screenTools(), modeChanged: (k) => modeChanged(k) });
   /** App access changed in the panel: the voice's tools read again (None has no screen tools), Screen control off with None. */
   function modeChanged(k) {
     if (k === "none" && S.screen) S.screen = false;
@@ -137,7 +137,7 @@
       const st = await app.state().catch(() => null);
       if (seq !== openSeq || !S.open || !st || !Array.isArray(st.tools)) return;
       S.tools = st.tools; drawRail();
-      if (W.ready) W.send(L.screenUpdate(S.tools, S.instr ? L.screenInstructions(S.instr, S.screen) : null));
+      if (W.ready) W.send(L.screenUpdate(S.tools, S.instr ? withLine(S.instr) : null));
     }, L.SCREEN_REFRESH_MS);
   }
   /** Whether there is an update to show (the icon shows then, or while there are unseen notes). */
@@ -528,17 +528,50 @@
     if (r.getBoundingClientRect().right > window.innerWidth - 8) r.classList.add("narrow");
   }
   window.addEventListener("resize", fitRight);
+  /** The Screen control line while its switch is on; none in the new layout, whose instructions are the place's own. */
+  const withLine = (t) => (S.place ? String(t || "") : L.screenInstructions(t, S.screen));
   /** Instructions as sent, with the Screen control line while it is on. */
   function withScreen(ev) {
     if (ev && ev.type === "session.update" && ev.session && typeof ev.session.instructions === "string") {
       S.instr = ev.session.instructions;
-      return { ...ev, session: { ...ev.session, instructions: L.screenInstructions(S.instr, S.screen) } };
+      return { ...ev, session: { ...ev.session, instructions: withLine(S.instr) } };
     }
     return ev;
   }
   const wrap = (id, inner) => '<div style="position:relative">' + inner + popFor(id) + "</div>";
   const shortModel = (name) => String(name || "Grok").split(/\s+/)[0];
+  // THE NEW LAYOUT (2026-12-22, off by default; one-view.js, voice-places.js): this view is one of three places, Screen control.
+  // The three squares at the top, no Coder window or logo, no chats; at the bottom right the screen helper's own model and
+  // effort; being here is what turns screen control on, so its panel has no switch. `S.place` is "" in today's app.
+  /** The screen helper's two pills and their menus. */
+  function helperPills() {
+    const h = Panels.helper(), m = h.models.find((x) => x.id === h.model) || h.models[0] || { name: "Grok 4.7", efforts: [] };
+    const it = (attr, val, label, on) => '<div class="it' + (on ? " is-on" : "") + '" role="menuitemradio" aria-checked="' + on + '" ' + attr + '="' + esc(val) + '">' + esc(label) + "</div>";
+    const pop = (id, inner) => (S.menu === id ? '<div class="pop" role="menu" aria-label="' + (id === "hmodel" ? "Model" : "Effort") + '">' + inner + "</div>" : "");
+    const cell = (id, label, name, inner) => '<div style="position:relative">' + pill(id, esc(label) + " " + CH).replace("<button ", '<button aria-label="' + name + ": " + esc(label) + '" ') + pop(id, inner) + "</div>";
+    return cell("hmodel", m.name, "Model", h.models.map((x) => it("data-shmodel", x.id, x.name, x.id === h.model)).join("")) +
+      cell("heffort", EFFORT_NAME[h.effort] || "Medium", "Effort", (m.efforts || []).map((e) => (typeof e === "string" ? e : e.id)).map((e) => it("data-sheffort", e, EFFORT_NAME[e] || e, e === h.effort)).join(""));
+  }
+  function drawPlaces() {
+    const el = $("places"), one = S.place && S.one; if (!el) return;
+    el.hidden = !one;
+    if (!one) return;
+    const h = window.VoicePlaces.html(one.now);
+    if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
+    el.style.left = one.at.x + "px"; el.style.top = one.at.y + "px"; el.style.transform = one.at.k === 1 ? "" : "scale(" + one.at.k + ")";
+    $("quit").setAttribute("aria-label", signedIn() ? "Back to Coder" : "Quit Go Farther");
+  }
   function drawControls() {
+    if (S.place) {
+      drawRail(); drawLeft();
+      $("right").innerHTML = helperPills();
+      document.body.classList.toggle("tr", !!S.transcript);
+      document.body.classList.toggle("hid", !!S.hide);
+      for (const id of ["cp", "cm", "al"]) { $(id).innerHTML = ""; $(id).hidden = true; }
+      placeEye(); drawCoder(); drawPlaces();
+      $("note").textContent = S.note || "";
+      return;
+    }
     const vm = L.VOICE_MODELS.find((m) => m.id === S.settings.voiceModel) || L.VOICE_MODELS[0];
     drawRail(vm);
     drawLeft();
@@ -557,6 +590,7 @@
   // THE CHAT PICKER (owner-approved mockup, 2026-12-17): "Talking in <chat> ▾" above the wave, its menu, the needs-you line.
   const kbd = (k) => (S.mac ? "&#8984;" : "Ctrl+") + esc(k);
   function drawPicker() {
+    if (S.place) return; // (the new layout: no chats here)
     $("cp").innerHTML = '<button type="button" class="pill cpill" data-picker aria-haspopup="menu" aria-expanded="' + (S.menu === "chats") + '"><span class="dim">Talking in</span> <span class="ct">' + esc(L.pillTitle(S.target)) + "</span> " + CH + "</button>";
     const rows = L.pickerRows(S.chats, S.target.chat);
     $("cm").innerHTML = S.menu !== "chats" ? "" : rows.map((r, i) =>
@@ -731,7 +765,7 @@
       if (Array.isArray(t.terms)) S.terms = t.terms;
       // (NO NUDGES: the session says xAI's idle timer is off, L.sessionUpdate.)
       S.asked = 0; S.inSpeech = false; S.spokeSinceDone = false; S.idleHit = false; clearTimeout(S.cancelTimer);
-      W.send(withScreen(L.sessionUpdate({ voice: S.settings.voice, speed: S.settings.speed, tools: S.tools, context: String(t.context || ""), summary: t.context || resume ? "" : L.summarize(S.history), target: S.target, pick: S.pick, terms: S.terms })));
+      W.send(withScreen(L.sessionUpdate({ voice: S.settings.voice, speed: S.settings.speed, tools: S.tools, context: String(t.context || ""), summary: t.context || resume ? "" : L.summarize(S.history), place: S.place, target: S.target, pick: S.pick, terms: S.terms })));
       // (HISTORY SEEDING: the picked chat's recent messages, unless xAI's resumed talk already has them.)
       if (!(resume && S.conv && S.conv.seeded === S.target.chat)) for (const it of S.items) W.send(it);
       W.seeded = S.target.chat;
@@ -1080,7 +1114,7 @@
   });
   document.addEventListener("keydown", (e) => {
     // (The picker's keys, as its menu shows them: ⌘N New chat, ⌘1–⌘5 the Recent chats; Ctrl on Windows.)
-    if (S.open && signedIn() && (S.mac ? e.metaKey : e.ctrlKey) && !e.altKey) {
+    if (!S.place && S.open && signedIn() && (S.mac ? e.metaKey : e.ctrlKey) && !e.altKey) {
       const k = String(e.key || "").toLowerCase();
       if (k === "n") { e.preventDefault(); switchTo(""); return; }
       if (/^[1-5]$/.test(k)) { const c = S.chats.filter((x) => x && x.chat)[Number(k) - 1]; if (c) { e.preventDefault(); switchTo(c.chat); } return; }
@@ -1136,9 +1170,13 @@
     // (Screen control's and Profile's tabs: voice-panels.js.)
     if (el.closest("#rail [data-screen].dis")) return;
     if (Panels.click(el, e)) return;
+    const plc = el.closest("[data-place]");
+    if (plc) { if (app && app.go && plc.dataset.place !== (S.one && S.one.now)) app.go(plc.dataset.place); return; }
+    const hm = el.closest("[data-shmodel]"), he = el.closest("[data-sheffort]");
+    if (hm || he) { S.menu = ""; const h = Panels.helper(); if (hm && hm.dataset.shmodel !== h.model) Panels.setHelper({ model: hm.dataset.shmodel }); else if (he && he.dataset.sheffort !== h.effort) Panels.setHelper({ model: h.model, effort: he.dataset.sheffort }); drawControls(); return; }
     if (el.closest("[data-screen]")) {
       S.screen = !S.screen; S.menu = ""; drawControls();
-      if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: L.screenInstructions(S.instr, S.screen) } });
+      if (W.ready && S.instr) W.send({ type: "session.update", session: { instructions: withLine(S.instr) } });
       return;
     }
     if (el.closest("[data-picker]")) {
@@ -1165,7 +1203,7 @@
         drawControls(); return;
       }
       // (The eye hides Coder's window too, as – does, and shows it again only if it hid it: main.js coderEye, 2026-12-20.)
-      if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.sub = ""; Panels.closed(); S.menu = ""; if (app && app.coderEye) app.coderEye(S.hide); drawControls(); autoNews(); return; }
+      if (id === "eye") { S.hide = !S.hide; S.pin = ""; S.hov = ""; S.sub = ""; Panels.closed(); S.menu = ""; if (app && app.coderEye && !S.place) app.coderEye(S.hide); drawControls(); autoNews(); return; }
     }
     if (el.closest("[data-transcript]")) { S.transcript = !S.transcript; S.menu = ""; drawControls(); drawTranscript(); return; }
     if ((v = pick("data-vmodel")) !== null) { saveSettings({ voiceModel: v }); S.menu = ""; }
@@ -1205,6 +1243,8 @@
       if (st.target) S.target = { chat: String(st.target.chat || ""), title: String(st.target.title || "") };
       S.chats = Array.isArray(st.chats) ? st.chats : []; S.terms = Array.isArray(st.terms) ? st.terms : []; S.mac = st.mac !== false;
       if (st.coder) S.coder = st.coder;
+      S.place = typeof st.place === "string" ? st.place : ""; S.one = st.one || null;
+      if (S.place) S.coder = { state: "open", glow: "", logo: null, rect: null };
       if (st.update) S.update = st.update;
       S.news = st.news && typeof st.news === "object" ? st.news : null;
       if (st.account) S.account = st.account;
@@ -1223,6 +1263,8 @@
     // (Signed out: the card, and no microphone or line until signed in. accountChanged starts them.)
     if (!signedIn()) return;
     autoNews();
+    // (A Mac hasn't allowed what the screen needs: its Permissions, with "Open System Settings", are open from the start.)
+    if (S.place && S.one && S.one.perms && !S.pin) { S.pin = "screen"; S.sub = "perms"; drawControls(); }
     await startAudio();
     if (seq !== openSeq || !S.open) return;
     const waiting = app ? await app.reports().catch(() => []) : [];
@@ -1232,7 +1274,7 @@
   }
   function closing() {
     openSeq++; S.opening = false;
-    S.open = false; S.menu = ""; hit = false; P.stop();
+    S.open = false; S.menu = ""; if (S.place) { S.pin = ""; S.hov = ""; S.sub = ""; S.hide = false; Panels.closed(); drawControls(); } hit = false; P.stop();
     W.down = false; W.tries = 0; W.retryAt = 0; W.retrying = false; S.pendingTurn = null; S.lostTurn = null;
     document.body.classList.remove("on");
     hangUp(); stopAudio();

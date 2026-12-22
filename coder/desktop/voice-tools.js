@@ -116,6 +116,17 @@ function screenOffDefs(why) {
 const SCREEN_DEFS = [...SCREEN_TOOL_DEFS];
 /** The voice's tools: Coder's, the screen's (screenOffDefs while `why` says it can't be used), then xAI's. */
 function voiceToolDefs(why) { return [...TOOL_DEFS, ...(why ? screenOffDefs(why) : SCREEN_DEFS), ...XAI_TOOLS]; }
+// THE NEW LOOK'S TWO VOICES (2026-12-22, off by default: one-view.js): each place's voice has only its own tools. Screen control
+// has the screen's three; Coder has its chats' ten. open_coder is in neither: the person is already in Coder.
+const PLACE_TOOLS = { screen: SCREEN_TOOL_NAMES.slice(), coder: TOOL_DEFS.map((t) => t.name).filter((n) => n !== "open_coder") };
+/** The tools of the voice in `place` ("" is today's one voice: all of them). */
+function placeToolDefs(place, why) {
+  if (!PLACE_TOOLS[place]) return voiceToolDefs(why);
+  if (place === "screen") return [...(why ? screenOffDefs(why).map((t) => ({ ...t, description: t.description.replace(" (not Coder, not a command)", "") })) : SCREEN_DEFS), ...XAI_TOOLS];
+  return [...TOOL_DEFS.filter((t) => PLACE_TOOLS.coder.includes(t.name)), ...XAI_TOOLS];
+}
+/** Whether the voice in `place` may call this function tool. */
+const placeAllows = (place, name) => !PLACE_TOOLS[place] || PLACE_TOOLS[place].includes(name);
 /** Every name the voice can be offered (its tool list with the screen on). */
 const voiceToolNames = () => voiceToolDefs("").map((t) => t.name || t.type);
 
@@ -132,7 +143,7 @@ function whereWords(r) {
  */
 /** The function tools the voice may call (xAI's run on xAI's side). */
 const KNOWN = new Set(voiceToolDefs("").filter((t) => t.type === "function").map((t) => t.name));
-function makeVoiceTools({ page, match = null, screen = null, target = () => "", app = null, coderOff = () => false, screenGate = () => "" }) {
+function makeVoiceTools({ page, match = null, screen = null, target = () => "", app = null, coderOff = () => false, screenGate = () => "", place = () => "" }) {
   const OPS = { start_chat: "start", send_to_chat: "send", stop_chat2: "stop", list_chats: "list", read_chat2: "read", answer_approval: "answer", approve_plan: "plan" };
   return {
     /** `extra.words`: the person's own words since the voice last sent to the chat (the overlay's), for send_to_chat and start_chat. */
@@ -142,7 +153,8 @@ function makeVoiceTools({ page, match = null, screen = null, target = () => "", 
       if (!args || typeof args !== "object" || Array.isArray(args)) args = {};
       try {
         // (ONLY THE TOOLS IT IS OFFERED: a name it no longer has is refused, never done another way.)
-        if (!KNOWN.has(name)) return JSON.stringify({ error: "There is no tool named " + String(name).slice(0, 60) + "." });
+        // (In the new look, only the tools of the place the voice is in: placeAllows.)
+        if (!KNOWN.has(name) || !placeAllows(place(), name)) return JSON.stringify({ error: "There is no tool named " + String(name).slice(0, 60) + "." });
         // (stop_updates is done by the overlay; answered here too, in case a call reaches the app. With a chat it quiets that
         //  chat: the app's mute_chat, 2026-12-20.)
         if (name === "stop_updates") { if (!String(args.chat || "").trim()) return JSON.stringify({ ok: true }); name = "mute_chat"; }
@@ -225,4 +237,4 @@ function makeMemorySwitch(file, { fsx = fs, win = process.platform === "win32" }
   };
 }
 
-module.exports = { makeMemorySwitch,  SCREEN_PLACE, SCREEN_UNSUPPORTED, SCREEN_NONE, screenRefusal, screenOffDefs, SCREEN_DEFS, voiceToolDefs, voiceToolNames, TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, NEEDS_CODER, CODER_OFF, memoryText, makeVoiceTools, whereWords };
+module.exports = { PLACE_TOOLS, placeToolDefs, placeAllows, makeMemorySwitch,  SCREEN_PLACE, SCREEN_UNSUPPORTED, SCREEN_NONE, screenRefusal, screenOffDefs, SCREEN_DEFS, voiceToolDefs, voiceToolNames, TOOL_DEFS, XAI_TOOLS, CODER_CLASHES, voiceName, toolNames, PAGE_TOOLS, CHAT_TOOLS, TARGET_TOOLS, APP_TOOLS, NEEDS_CODER, CODER_OFF, memoryText, makeVoiceTools, whereWords };

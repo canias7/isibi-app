@@ -83,6 +83,8 @@
       "main.js",
       "build/icon.png",
       "window-state.js",
+      "one-view.js",
+      "voice-places.js",
       "coder-window.js",
       "coder-bar.html",
       "coder-bar.js",

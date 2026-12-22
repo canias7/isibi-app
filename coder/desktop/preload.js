@@ -48,6 +48,28 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   // (WHAT'S NEW AND ALL UPDATES live only in the voice view since 2026-12-20, owner: "the release notes gotta go in the control
   //  center not coder"; the page gets nothing of them: no /changelog.)
   // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER moved to the voice view, 2026-12-20: voice-preload.js wipe.)
+  // THE NEW LAYOUT (2026-12-22, off by default; one-view.js): only when the app opened this page with it on. The three places, the
+  // one Settings place's Appearance, Language, two-factor and deletions, and updates back in the sidebar (update-item.js).
+  ...(Array.isArray(process.argv) && process.argv.includes("--gf-one-view") ? {
+    one: {
+      place: () => ipcRenderer.invoke("one:place"),
+      go: (to) => ipcRenderer.invoke("one:go", String(to || "")),
+      onPlace: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:place", (_e, p) => fn(String(p || ""))); },
+      squares: (o) => ipcRenderer.invoke("one:squares", { x: Number(o && o.x), y: Number(o && o.y) }),
+      setLook: (o) => ipcRenderer.invoke("one:setLook", { ...(o && o.theme !== undefined ? { theme: String(o.theme) } : {}), ...(o && o.language !== undefined ? { language: String(o.language) } : {}) }),
+      twoFactor: () => ipcRenderer.invoke("one:twoFactor"),
+      twoFactorEnroll: () => ipcRenderer.invoke("one:twoFactorEnroll"),
+      twoFactorEnable: (factorId, code) => ipcRenderer.invoke("one:twoFactorEnable", { factorId: String(factorId || ""), code: String(code || "") }),
+      twoFactorDisable: (code) => ipcRenderer.invoke("one:twoFactorDisable", { code: String(code || "") }),
+      deleteAccount: (confirm) => ipcRenderer.invoke("one:deleteAccount", { confirm: String(confirm || "") }),
+      wipe: (confirm) => ipcRenderer.invoke("one:wipe", { confirm: String(confirm || "") }),
+    },
+    update: {
+      status: () => ipcRenderer.invoke("one:update"),
+      install: () => ipcRenderer.invoke("one:updateInstall"),
+      onStatus: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:update", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },
+    },
+  } : {}),
   // LOCAL MODE, PHASE 1 (2026-11-30): which computer, the folders chosen on it, the system folder dialog, trusting one.
   // REMOTE CONTROL (2026-12-10; remote.js): connect a local chat, the settings, and the relay's one call (outbound only).
   remote: {
