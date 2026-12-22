@@ -12,6 +12,8 @@ import { makeCheckpoints } from "../container/local-checkpoints.mjs";
 import * as RUN from "../container/coder-local.mjs";
 import { isMemoryPath, isMemoryDir, memoryDirOf, ownMemoryWrite, memoryOffWrite, memoryNotices } from "../container/memory-files.mjs";
 import { memoryLoaded, memoryNote, MEMORY_READ_MAX } from "../container/coder-tools.mjs";
+import { realDrivePath } from "../container/coder-bashcheck.mjs";
+import { toolFullPath } from "../container/coder-agent.mjs";
 import { memorySecretsRefused } from "../container/coder-secretscan.mjs";
 import { personOwn, memoryOn, instructionsOn } from "../container/server.mjs";
 const D = createRequire(import.meta.url)("../desktop/memory.js"), VT = createRequire(import.meta.url)("../desktop/voice-tools.js");
@@ -117,6 +119,16 @@ test("FC24: the memory folder is known on Windows, in any spelling and case, and
   const n = memoryNotices(mem);
   n.see({ type: "bash", tool: "write", id: "1", command: dir + "a.md" }); n.see({ type: "result", id: "1", code: 0 });
   assert.deepEqual(n.flush().map((x) => x.text), ["Saved 1 memory"]);
+});
+
+test("FC24: where a Windows path really is: links followed, what isn't there yet kept, a link to nowhere refused; ~ is a Windows home too", () => {
+  const disk = { "C:\\h\\memory": "C:\\h\\memory", "C:\\h\\ln": "D:\\out", "C:\\": "C:\\", "C:\\h": "C:\\h" };
+  const o = { real: (p) => { if (p in disk) return disk[p]; throw new Error("ENOENT"); }, lstat: (p) => { if (p === "C:\\h\\memory\\dead.md") return { isSymbolicLink: () => true }; throw new Error("ENOENT"); } };
+  assert.equal(realDrivePath("/c/h/memory/new.md", o), "/c/h/memory/new.md");
+  assert.equal(realDrivePath("/c/h/ln/a.md", o), "/d/out/a.md");
+  assert.equal(realDrivePath("/c/h/memory/dead.md", o), "");
+  assert.equal(toolFullPath({ home: "C:\\Users\\Ana", where: (p) => p }, "~/.coder/x.md"), "C:\\Users\\Ana/.coder/x.md");
+  assert.equal(toolFullPath({ home: "/home/ana/", where: (p) => p }, "~/x.md"), "/home/ana/x.md");
 });
 
 test("FC13: memory's switches from the environment and the person's own file, over and under the rest", () => {

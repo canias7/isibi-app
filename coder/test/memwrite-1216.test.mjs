@@ -87,7 +87,8 @@ test("MW2 memory on: writes to the chat's own memory folder run with no card in 
   try {
     for (const mode of ["auto", "default", "plan"]) {
       const name = "codename_" + mode + ".md";
-      const t = await c.turn(mode, remember(c.memDir, name));
+      // (Each is a new chat, so it reads the index the one before wrote first: written over unread, that chat's line was lost. FC9, 2026-12-22.)
+      const [w1, w2] = remember(c.memDir, name), t = await c.turn(mode, [w1, callTool("read", { path: join(c.memDir, "MEMORY.md") }, "r1"), w2]);
       assert.deepEqual(t.cards, [], mode + ": no card: " + JSON.stringify(t));
       assert.equal(readFileSync(join(c.memDir, name), "utf8").includes("REDWOOD"), true, mode + ": written");
       assert.match(readFileSync(join(c.memDir, "MEMORY.md"), "utf8"), new RegExp(name.replace(".", "\\.")));

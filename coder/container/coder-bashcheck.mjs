@@ -2,8 +2,9 @@
 // double check again against the claude code docs pls"). Each is read from Claude Code's docs and from Claude Code 2.1.319
 // itself (its words, tried for real on 2026-11-09), on the command as coder-shell.mjs reads it.
 import { deviceDriveMsys, driveMsys, sameWinName, winCriticalMsys } from "./coder-winpath.mjs";
-import { posix } from "node:path";
-import { lstatSync, readlinkSync, statSync, readdirSync } from "node:fs";
+import { msysToWin } from "./coder-winshell.mjs";
+import { posix, win32 as pathWin } from "node:path";
+import { lstatSync, readlinkSync, statSync, readdirSync, realpathSync } from "node:fs";
 import { parseShell, unwrapped, leadWords, topTexts, basename } from "./coder-shell.mjs";
 import { MAC_KERNEL_DIRS } from "./coder-cmdsafety.mjs";
 export { MAC_KERNEL_DIRS, macKernelPath, FIND_PRUNE_DELETE, findPruneDelete } from "./coder-cmdsafety.mjs";

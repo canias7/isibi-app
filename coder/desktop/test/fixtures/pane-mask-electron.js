@@ -50,7 +50,8 @@ app.whenReady().then(async () => {
     const F = "/a";
     const act = (args) => pane.forAgent({ folder: F, op: "act", args });
     const cc = (args) => pane.forAgent({ folder: F, op: "cc", args });
-    const js = async (code) => JSON.parse((await pane.forAgent({ folder: F, op: "evaluate", args: { code: "JSON.stringify(" + code + ")" } })).result);
+    // (The person's own typing, and the test's look at the page: straight in the page. A script of Coder's may not fill these: BR12.)
+    const js = async (code) => JSON.parse(await made[made.length - 1].webContents.executeJavaScript("JSON.stringify(" + code + ")"));
     await act({ action: "open", url: A });
     await js("(() => { email.value = 'ada@example.com'; pw.value = 'hunter22'; cc.value = '4242 4242 4242 4242'; exp.value = '12/30'; cvc.value = '123'; hiddencc.value = '4242424242424242'; return 1; })()");
     await new Promise((r) => setTimeout(r, 300));

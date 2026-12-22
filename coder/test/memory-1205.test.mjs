@@ -84,7 +84,7 @@ test("M1205-6 the machine takes the Worker's latest copy at the start of every j
   // Every job writes both, whatever the machine held (no "same as before, skip"), and the Worker reads them fresh per job.
   assert.match(server, /if \(memOn && !LOCAL\) await writeMemory\(memFile, typeof body\.memory === "string" \? body\.memory : ""/);
   assert.match(server, /if \(memOn && !gloopy && !LOCAL && body\.memoryFiles && typeof body\.memoryFiles === "object"\) await writeMemoryFiles\(memDir, body\.memoryFiles/);
-  assert.match(server, /if \(memOn && !gloopy\) memStart = \{ index: await readMemory\(memFile\), files: await readMemoryFiles\(memDir\) \};/);
+  assert.match(server, /if \(memOn && !gloopy\) memStart = \{ index: await readMemory\(memFile\), files: await readMemoryFiles\(memDir\), \.\.\.\(LOCAL \? \{ load: [^\n]* \} : \{\}\) \};/);
   assert.match(routes, /const memoryFilesP = soon\(async \(\) => \(body\.fromGithub === true \? \{\} : cleanMemoryFiles\(await getJson\(bucket, memoryFilesKey\(uid, meta\.repo\), \{\}\)\)\)\);/);
   assert.match(routes, /memFilesNew = mergeMemoryFiles\(cleanMemoryFiles\(oldMemoryFiles\), s\.result\.memoryFilesBase, memFilesNew\)/);
   assert.match(routes, /memNew = mergeMemoryIndex\(oldMemory \?\? "", utf8Cut\(s\.result\.memoryBase, MEMORY_MAX\), memNew\)/);

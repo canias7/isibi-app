@@ -130,9 +130,10 @@ test("R2-4 high-risk steps on an allowed site: refused or asked (Allow once, Den
   assert.equal(hub.seen.filter((s) => s.action === "click").length, 1, "allowed once: clicked");
   hub = fakeHub({ name: "Password", tag: "input", type: "password", password: true });
   x = await run(hub, "form_input", { ref: "e7", value: "hunter2" }, { ctx: allowed, answers: [{ choice: "yes" }] });
-  assert.equal(x.cards[0].tool, "browser_risk");
-  // (2026-12-17: form_input goes to the browser's own formInput step, which never fills a password: browser-pane.js.)
-  assert.equal(hub.seen.filter((s) => s.op === "formInput").length, 1);
+  // (2026-12-22, BR12: refused at once, with no card: a Yes was followed by the browser's own refusal.)
+  assert.equal(x.cards.length, 0);
+  assert.match(x.out, /never type passwords/);
+  assert.equal(hub.seen.filter((s) => s.op === "formInput").length, 0);
   hub = fakeHub({ name: "Card number", tag: "input", autocomplete: "cc-number" });
   x = await run(hub, "computer", { action: "type", ref: "e8", text: "4242424242424242" }, { ctx: allowed });
   assert.match(x.out, /credit card or ID details/);
@@ -229,7 +230,8 @@ test("R2-7 real browser: injection flagged on visible and hidden text, a clean p
     y = await run(hub, "computer", { action: "type", ref: R.cc, text: "4242 4242 4242 4242" }, { ctx });
     assert.match(y.out, /credit card or ID details/);
     y = await run(hub, "computer", { action: "type", ref: R.pw, text: "hunter2" }, { ctx, answers: [{ choice: "no" }] });
-    assert.equal(y.cards[0].tool, "browser_risk");
+    assert.equal(y.cards.length, 0, "a password box: refused with no card (2026-12-22, BR12)");
+    assert.match(y.out, /never type passwords/);
     y = await run(hub, "computer", { action: "left_click", ref: R.del }, { ctx: { ...ctx, auto: true }, answers: [{ choice: "no" }] });
     assert.equal(y.cards[0].tool, "browser_risk", "asked even in Auto on an allowed site");
     y = await run(hub, "computer", { action: "left_click", ref: R.add }, { ctx });
