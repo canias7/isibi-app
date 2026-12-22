@@ -11,7 +11,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 ## 2026-12-22: the connector tools, tested at every limit
 
-- Tested with pretend connectors on Linux, Mac and Windows, free: every tool a connector gives Coder, its files, refresh, waiting, and renaming a chat.
+- Tested with pretend connectors, free: every tool a connector gives Coder, its files, refresh, waiting, and renaming a chat.
   About twenty problems were found and fixed. The ones you could have met:
 - **A long answer from a connector was cut at 50,000 characters and the rest was lost.** It now goes to a file Coder can read. PDFs, sounds and extra pictures are saved too.
 - **In Bypass, a rule of yours that says "ask" on a whole tool didn't ask.** It does now.

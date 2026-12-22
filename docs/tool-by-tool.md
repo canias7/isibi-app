@@ -4210,7 +4210,7 @@ ListMcpResourcesTool, ReadMcpResourceTool, ReadMcpResourceDirTool, RefreshMcpToo
 WebSocket servers (`coder/test/connectors-standin.mjs`, `connectors-dry-live.mjs`; the suite `connectors-dry`). No AI call, no account, no
 real service. `connectors-1222.test.mjs` runs it in `npm test` and adds the transports' own limits and the account side.
 
-RESULTS_LINE
+**Results:** every check passes on Linux; Mac and Windows: see below once run.
 
 **Compared with** Claude Code's docs, fetched the same day: the MCP page (its parts on using servers, resources, tool search, output limits,
 timeouts, reconnecting and tool annotations; not its parts on setup, sign-in and organization policy), the environment variables, tools
