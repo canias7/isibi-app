@@ -1,6 +1,7 @@
 {
  "note": "How many seconds each slow test file takes (5 s or more), measured on 2026-12-13 on a 4-core machine. run-tests.mjs uses it only to deal the files into even parts for the deploy's four machines; a file that is not listed counts as 2 s, so a new test file needs no entry. To refresh: node run-tests.mjs --times=times.json, then copy the files of 5 s or more here.",
  "seconds": {
+  "features-aeb-page-1222.test.mjs": 60,
   "sched-1215.test.mjs": 6,
   "z5-page.test.mjs": 89,
   "code-limits-1222.test.mjs": 140,

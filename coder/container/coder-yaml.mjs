@@ -7,15 +7,33 @@ function unclosed(raw) {
   if (v.startsWith("'")) return !/^'(?:[^']|'')*'/.test(v);
   return (v.startsWith("[") && !v.includes("]")) || (v.startsWith("{") && !v.includes("}"));
 }
+/** A line without its `# note` (one after a space, outside quotes), and a [ ] list's parts, cut at the commas outside quotes, brackets and braces. */
+function noNote(t) {
+  let q = "";
+  for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === "\\" && q === '"') i++; else if (c === q) q = ""; } else if ((c === '"' || c === "'") && (!i || /[\s,[{:]/.test(t[i - 1]))) q = c; else if (c === "#" && (!i || /\s/.test(t[i - 1]))) return t.slice(0, i).trim(); }
+  return t;
+}
+function flowParts(t) {
+  const out = []; let q = "", deep = 0, cur = "";
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === "\\" && q === '"') { cur += c + (t[++i] || ""); continue; } if (c === q) q = ""; }
+    else if ((c === '"' || c === "'") && !cur.trim()) q = c;
+    else if (/[[{]/.test(c)) deep++; else if (/[\]}]/.test(c)) deep--;
+    else if (c === "," && deep <= 0) { out.push(cur); cur = ""; continue; }
+    cur += c;
+  }
+  return [...out, cur].map((x) => x.trim()).filter(Boolean);
+}
 /** A YAML scalar as frontmatter writes one: quoted strings, true/false, null, numbers, [a, b] and JSON-style {…}; else the text. */
 function scalar(raw) {
   let v = String(raw).trim();
   if (v.startsWith('"')) { try { return JSON.parse(v); } catch { const e = v.lastIndexOf('"'); return e > 0 ? v.slice(1, e) : v.slice(1); } }
   if (v.startsWith("'")) { const e = v.lastIndexOf("'"); return (e > 0 ? v.slice(1, e) : v.slice(1)).replace(/''/g, "'"); }
-  v = v.replace(/\s+#.*$/, "");
+  v = /^[[{]/.test(v) ? noNote(v) : v.replace(/\s+#.*$/, "");
   if (v.startsWith("[") || v.startsWith("{")) {
     try { return JSON.parse(v); } catch { /* YAML flow style */ }
-    if (v.startsWith("[") && v.endsWith("]")) return v.slice(1, -1).split(",").map((x) => x.trim()).filter(Boolean).map(scalar);
+    if (v.startsWith("[") && v.endsWith("]")) return flowParts(v.slice(1, -1)).map(scalar);
     if (v === "{}") return {};
   }
   if (/^(true|True|TRUE)$/.test(v)) return true;
@@ -66,7 +84,8 @@ export function yamlParse(text) {
   // shown before it is added. 2026-12-22.)
   const scalarAt = (rest, i, indent) => {
     let v = rest, n = i + 1;
-    if (/^["'[{]/.test(rest)) { const flow = /^[[{]/.test(rest); while (unclosed(v) && n < L.length && (L[n].indent > indent || (flow && /^[\]}]/.test(L[n].text)))) v += " " + L[n++].text; }
+    // (A `# note` at the end of a list's line is that line's, not the rest of the list's.)
+    if (/^["'[{]/.test(rest)) { const flow = /^[[{]/.test(rest); if (flow) v = noNote(rest); while (unclosed(v) && n < L.length && (L[n].indent > indent || (flow && /^[\]}]/.test(L[n].text)))) v += " " + (flow ? noNote(L[n++].text) : L[n++].text); }
     else while (n < L.length && L[n].indent > indent && !KEY_RE.test(L[n].text)) v += " " + L[n++].text;
     if (unclosed(v)) bad = true;
     return [scalar(v), n];

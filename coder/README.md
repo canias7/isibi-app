@@ -2583,8 +2583,12 @@ following a link at its end and checked again through `/proc/self/fd`
 (`linkedOpen`, `linkedText`, `linkedEntries`), still only a plain file with one
 name, its real path under the same claudeMdExcludes and Read deny rules, a file read
 once under either name, a folder reached again (a loop) passed by. A link that leads
-out of the project is Claude Code's outside import, which needs an approval Coder
-doesn't have: not loaded, and the chat says so (`linkedOutNote`). The repository's
+out of the project, like an `@` import from outside it, loads only while "Trust this
+folder's settings" is on (2026-12-22); else the chat says so (`linkedOutNote`,
+`outsideImportNote`). A local chat also reads the same files in the folders above the
+project (`aboveInstructions`), a rule with no `paths` loads whole, and all of them are
+read again after a summary (`insAgain`). The bytes are read by `container/coder-ownfiles.mjs`
+(UTF-8 or UTF-16; a file that is not text is named in the chat, never sent). The repository's
 other files Coder's machine reads itself (its settings, its security rules) are
 still never read through a link.
 
@@ -2609,8 +2613,8 @@ Settings, General, "Security review after each turn", a switch, off by default
 git tree before the turn (the person's own git, a throwaway copy of their index:
 nothing of theirs changes; no review outside a git repository) and again once
 Coder has answered. The code files changed between the two (up to 30; documents
-and data or config files such as `.md`, `.json`, `.yaml` left out, a GitHub
-workflow kept), each diff cut at 20 KB and 60 KB in all, go to one call to the
+and data or config files such as `.md`, `.json`, `.yaml`, and files only deleted, moved or
+made executable, left out; a GitHub workflow kept), each diff cut at 20 KB and 60 KB in all, go to one call to the
 chat's model at Low effort, with no tools and none of the conversation: Claude
 Code's review checklist (its plugin's rubric, copied) and the diff. It runs after
 the answer, so it never holds it up, and counts as one of the person's AI calls.
@@ -2624,6 +2628,16 @@ in `.coder/coder-security-guidance.md` (or `.local.md`, or
 Code: off by default, the person decides on a fix (Claude Code has Claude fix the
 findings at once), smaller caps, config-only turns skipped. Claude Code's
 review on each commit is not built.
+(2026-12-22, `docs/features/security-review.md`:) the snapshots' objects are kept in a
+temporary folder of their own (`coder-secreview-<pid>-…`), removed after the
+review, never in the person's `.git`; only tracked files and new code files are in
+them. A repository's `.gitattributes`, a zero byte or a very long file can't hide a
+change; keys are masked; the diff is marked as material, never instructions. While a
+review runs, `/state` says `secReviewing`, whichever turn it is for: the page
+(`ltSecWatch`) looks for notes until none runs, also after a reload, and sends the
+findings under the last answer back with the next message (`secFound`), so Coder knows
+them after the app was closed. A command that starts a turn, typed while Coder works,
+waits (`localCmdQ`) and goes out alone as that command.
 
 **Long chats are summarized, not cut** (owner, 2026-11-07, items 3 and 9; like
 Claude Code's auto-compact, `/compact` and Rewind's summaries:
@@ -2934,7 +2948,9 @@ Second pass (2026-11-23): Claude Code's full descriptions and every AgentInput f
 ends at the latest), a message's agent calls side by side within the caps, `model`
 (Coder's models only) and `effort`, `isolation: "worktree"` (made in a subshell with
 `coder-worktree.mjs`'s script, removed when unchanged), custom agents from
-`.coder/agents/*.md`, `Task` as an alias, AgentOutput's fields (usage, toolStats,
+`.coder/agents/*.md` (since 2026-12-22 read at each use by `coder-ownfiles.mjs`, named to the
+model by `ownHelpersNote`, listed for `/agents` and the @ list by `/state?helpers=1`,
+`agentsView`; `docs/features/instructions-helpers.md`), `Task` as an alias, AgentOutput's fields (usage, toolStats,
 resolvedModel, worktreePath/Branch), SubagentStart/SubagentStop hooks, `agent()`'s
 model/effort/phase in workflows and `send_message`'s summary. No teams, remote agents
 or other sessions. Tests: `test/coder-agents-cc.test.mjs`.
@@ -3167,7 +3183,8 @@ command (`container/coder-secscan.mjs`; tests in `test/secscan-1219.test.mjs`).
   parallel runs.
 - **Caps (`SCAN_CAPS`):** the map walks at most 20,000 files, skips `SKIP_DIRS`, lock, minified, binary and doc files and
   files over 256 KB, and picks at most 60 files / 800 KB, riskiest first; the run allows 80 different files read, 40
-  grep or glob calls and 30 rounds. What was left out is in the map's note, for the report's Coverage.
+  grep or glob calls and 30 rounds, the last three of them for the report (`SCAN_ROUNDS_DONE`). What was left out, for
+  any reason, is in the map's note, for the report's Coverage. File names are shown on one line each, as names only.
 - **Different from the reference, on purpose:** one chat on the chat's own model instead of several agents, no result
   files or SARIF, no patch files (fixes are made in the chat once the person picks them).
 
@@ -4428,6 +4445,36 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   limit is documented.
 - Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`, `voicecut-1218.test.mjs`, `voiceidle-1218.test.mjs`, `voiceprogress-1218.test.mjs`, `voicesay-1218.test.mjs`;
   `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`, `test/voiceretell-1217.test.mjs`. No test calls xAI.
+
+## The new layout: one app, three places (desktop app, 2026-12-22, off by default)
+
+Three square icons, always in the same place on the screen: Assistant (coming soon), Screen control and Coder. The switch is read
+once, in `desktop/one-view.js`, and is off unless one of these turns it on:
+
+- the environment variable `GOFARTHER_ONE_VIEW=1` (`0` turns it off, whatever the file says), or
+- the file `one-view.json` in the app's data folder with `{"on": true}`; then start the app again.
+
+Off, the app is as described above, and a browser or the phone app never has it. On:
+
+- **Coder** opens first: a normal window (`main.js`, `createWindow` and the `one…` functions; its place is kept in `window.json`).
+  The page draws the icons above its sidebar (`public/one-view.js`, `one-view.css`; the page knows from the preload's
+  `gofartherDesktop.one`). There is no More: Permissions is in Settings, with Profile (name, photo, plan, sign out, two-factor,
+  both deletions), General (with Theme, dictation Language, and Voice, Speed and Volume) and Activity. App updates are in the sidebar.
+- **Screen control** is the voice view without Coder in it. Being there is what turns it on; leaving it (another icon, the ✕, a
+  chat's notification) stops a screen task, lets go of the computer and ends the voice. The screen helper's Model and Effort are at the
+  bottom right; its panel keeps App access and Permissions. The window is hidden meanwhile; its chats keep working and notifying.
+- **Assistant** is the same window; its sidebar has only the profile and Settings, as Coder's.
+- **The icons' place** (`one-view.js` `squaresAt`): the page tells the app where they are in the window, and the voice view draws its own
+  at the same point of the same screen. They move only when the window is so low or so far right that they would cover the voice
+  view's own controls. A window filling the screen leaves that for Screen control and fills it again on the way back. The window's
+  title bar follows the page's light or dark.
+- **Two voices on one engine** (`voice-overlay.js`), each with its own tools (`voice-tools.js` `PLACE_TOOLS`), rules
+  (`voice-logic.js` `PLACE_INSTRUCTIONS`) and kept talk (`voice-transcript-screen.json`, `-coder.json`). Coder's starts from the
+  message box's Voice mode button; the engine's window is never shown and `voice:live` sends the wave, state and words to the page.
+  It talks in the chat open on screen and follows the person to another. One voice at a time, and never while dictation records.
+- Closing the window: on Windows it quits; on a Mac the app stays in the Dock; with Remote Control kept running it goes to the tray.
+- Tests: `test/one-view-1222.test.mjs` (the page) and `desktop/test/one-view-1222.test.mjs` (the real app in Electron); on a real Mac, the Mac test
+  button's suite `places` (`desktop/test/one-view-live.mjs`; free).
 
 ## Computer control: its rules and numbers (desktop app, 2026-12-19)
 

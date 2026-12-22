@@ -74,7 +74,7 @@ test("AB3 the machine: /bgmove takes a helper by its step's id, else the command
   assert.ok(SERVER.includes('agentMove: (id, fn) => { const m = (t.agentMovers = t.agentMovers instanceof Map ? t.agentMovers : new Map()); m.set(String(id), fn);'));
   assert.ok(SERVER.includes('const moved = !!(t && t.running && (want ? typeof agentFn === "function" && agentFn() : (typeof t.movable === "function" && t.movable()) || (typeof agentFn === "function" && agentFn())));'));
   assert.ok(PAGE.includes("JSON.stringify({ move: true, ...(b.dataset.bgAgent ? { agent: b.dataset.bgAgent } : {}) })"));
-  assert.ok(PAGE.includes("localCall('POST', '/bgmove', { project: p.id, ...(typeof b.agent === 'string' ? { agent: b.agent } : {}) })"));
+  assert.ok(PAGE.includes("localCall('POST', '/bgmove', { project: p.id, ...(typeof b.agent === 'string' ? { agent: b.agent } : {}) }, p.id)"));
   assert.ok(PAGE.includes("state === 'run' && e.tool === 'agent' && e.movable === true && S.running ? '<button type=\"button\" class=\"cd-bgmove\" data-bg-move=\"1\" data-bg-agent=\""));
 });
 
@@ -155,7 +155,7 @@ test("AB8 /doctor's turn: the duplicates shown as a warning and given to Coder f
 
 // ── 4. /context and 5. Ctrl+X Ctrl+K: in the page's code ───────────────────────────────────────────────────────────────
 test("AB9 the page: /context's custom helpers by source; Ctrl+X Ctrl+K asks first; /help lists it; no reference names written", () => {
-  assert.ok(PAGE.includes("const helperSource = (a) => (a.from === 'plugin' ? 'Plugin' : /^(\\/|~|[A-Za-z]:[\\\\/])/.test(String(a.file || '')) ? 'Personal' : 'Project');"));
+  assert.ok(PAGE.includes("const helperSource = (a) => (a.from === 'plugin' ? 'Plugin' : a.from === 'user' ? 'Personal' : a.from === 'added' ? 'Project' : /^(\\/|~|[A-Za-z]:[\\\\/])/.test(String(a.file || '')) ? 'Personal' : 'Project');"));
   assert.ok(PAGE.includes("const KILL_CONFIRM_MS = 3000, CHORD_MS = 1500;"));
   assert.ok(PAGE.includes("['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)']"));
   const mine = PAGE.slice(PAGE.indexOf("  // CTRL+X THEN CTRL+K"), PAGE.indexOf("  document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']'"));

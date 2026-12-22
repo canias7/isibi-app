@@ -118,7 +118,8 @@ test("LL1c LL2 LL3 LL4 a local turn: commands see the person's environment, no N
     assert.match(prompt, /Only create a commit when the owner asks you to; never push unless they ask/);
     assert.match(prompt, /USER-LEVEL-INSTRUCTION-7781/, "~/.coder/CODER.md");
     assert.match(prompt, /USER-RULE-5521/, "~/.coder/rules");
-    assert.match(prompt, /HOME-IMPORT-9932/, "@~/notes.md from the project's CODER.md");
+    // (From the project's CODER.md it is a file outside the folder: only once the folder's settings are trusted. 2026-12-22.)
+    assert.equal(prompt.includes("HOME-IMPORT-9932"), false, "@~/notes.md from the project's CODER.md, not trusted yet");
     assert.match(prompt, /my-helper/, "~/.coder/skills");
     // Tools: no cloud-only GitHub or environment tools; worktrees stay.
     // (Most tools are offered through tool_search, named in a message: the whole request is looked at.)

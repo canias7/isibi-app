@@ -127,6 +127,10 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 - Straight quotes find curly ones (&ldquo; &rdquo; &lsquo; &rsquo;), and the new text gets curly quotes too.
 
+- When an edit takes out all the text on a line, the line goes too, so no blank line is left behind.
+
+- Spaces at the ends of lines are left out of the new text, except in Markdown files (.md, .mdx), where they make a line break. Write does the same. Spaces already in the file stay.
+
 - With no old text, edit makes a new file, and the folders it goes in. On a file that already has text in it, it says the file already exists.
 
 ### When the file changed
@@ -149,7 +153,7 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 ### What stays as it was
 
-- The file's line endings (in a file with mixed ones, every line gets the kind most of its lines have), a UTF-16 file's format, and a byte-order mark.
+- The file's line endings (in a file with mixed ones, every line keeps its own), a UTF-16 file's format, and a byte-order mark.
 
 - A script stays runnable, and a read-only file stays read-only.
 
@@ -161,9 +165,11 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 - When it finds something, a short note shows under Coder's answer, such as: Possible security issue: login.js:40, the password is compared in plain text. Want me to fix it? Nothing is changed until you answer; Coder knows what the note said.
 
-- When it finds nothing, nothing is shown. A turn that only changed documents or settings files (.md, .json, .yaml) is not reviewed, and neither is a folder that is not a git repository.
+- When it finds nothing, nothing is shown. A turn that only changed documents or settings files (.md, .json, .yaml), or only deleted or moved files, is not reviewed. Neither is a turn you stopped, or a folder that is not a git repository.
 
-- The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it.
+- You can send your next message while a review is still running. Its note shows as soon as it is ready.
+
+- The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it. Keys and passwords Coder recognizes are hidden before anything is sent, and nothing is added to your repository.
 
 - Add your own checks in .coder/coder-security-guidance.md in the project (or ~/.coder/coder-security-guidance.md for every project), in plain words. They add to the checklist; they can't switch any of it off.
 
@@ -207,7 +213,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Show: Running at the top right picks Running, Finished or All; the counts follow it, and this browser remembers your choice. Helpers that finished earlier in this chat are under Finished.
 
-- Each item has its kind and time, a round Stop button while it runs, and, where there is one, View transcript, View output or Message. Esc closes the window. On a phone it opens from the bottom, with the kinds as buttons above the items.
+- Each item has its kind and time, a round Stop button while it runs, and, where there is one, View transcript, View output or Message. An output shows its last 40 lines and where the whole of it is; values of your environment's secret variables show as [hidden]. The window keeps itself up to date while it is open. The last 50 finished commands are listed. Closing the app stops everything that runs here. Esc closes the window. On a phone it opens from the bottom, with the kinds as buttons above the items.
 
 ### Your own commands with !
 
@@ -285,9 +291,9 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - The result is a coloured word: Allowed, Asked (with your answer, yes or no) or Blocked. Who decided: You (your answer on a card, or a mode you picked), Your rules (your permission rules, your settings or the chat's mode, with nothing to ask), the Auto checker, A hook, or a Safety rule built into Coder.
 
-- Pick All, Blocked or Asked, or search. Click a line to open its chat.
+- Pick All, Blocked or Asked, or search. Click a line to open its chat. All shows the newest 2,000 lines; Blocked and Asked go further back. The page shows what was there when you opened it: open it again for newer lines.
 
-- It is kept only on your computer, in ~/.coder/activity.jsonl, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than how long you keep chats (30 days unless you set it) are removed, and the file stays under about 10 MB.
+- It is kept only on your computer, in ~/.coder/activity.jsonl, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than 30 days (or cleanupPeriodDays in your settings file, if you set it) are removed, and the file stays under about 10 MB.
 
 ### Where commands run
 
@@ -300,6 +306,18 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 - On Windows, Coder uses PowerShell by itself (PowerShell 7 when it is installed, else the Windows PowerShell every PC has). With Git for Windows installed it has bash too. CODER_USE_POWERSHELL_TOOL=0 turns PowerShell off. If Git is installed somewhere unusual, set CODER_GIT_BASH_PATH to its bin\bash.exe.
 
 - On a Mac or Linux computer, PowerShell can be turned on with CODER_USE_POWERSHELL_TOOL=1 when PowerShell 7 (pwsh) is installed.
+
+### Saved environments
+
+- A saved environment is a name for where a chat works: its folders, its network access and its variables. On the new chat screen in the desktop app, click This computer under the message box, then + New environment. Pick one there before you send the first message. Ctrl+Alt+1 to 9 picks one and 0 makes a new one (Cmd+Option on a Mac).
+
+- It needs a name and at least one folder you trust, up to 20; the first is the chat's own folder. You can have 50 environments.
+
+- Variables: one KEY=value per line, up to 500 lines; lines starting with # are notes. If a line is wrong, the form says which one. Variables already set on your computer keep their own value, and so do PATH, HOME and names starting with CODER_. They are kept only on your computer, encrypted when it has a keychain.
+
+- Network access: Full, Limited to the sites you list, or None. On Windows this limits Coder's web tools, not its commands.
+
+- To change or delete one, point at it in the list and click its gear. New folders and network access apply to new chats: chats already started keep theirs. New values of the variables reach those chats the next time they start, for example after you reopen the app. If you delete an environment its variables are deleted too, and its chats go on without them.
 
 ## Connectors
 
@@ -481,6 +499,56 @@ Your chats on this computer can talk to each other, open or not. One chat's Code
 
 - You can also ask Coder from a chat: type, for example, "Open auth-fix in split view." Coder finds that chat by its name (or part of it) and shows it beside the one you are in. If no chat or several chats match, Coder says so and opens nothing. In Manual and Plan you see a card first ("Open Auth fix in split view?"); in Auto it opens without one. The Permissions page (in the sidebar, under More) has a row for it, Open in split view, where you can choose Always allow, Ask or Never.
 
+## Writing while Coder works
+
+You don't have to wait for Coder to finish before you write the next message.
+
+- Press Enter as always. The message shows in the chat as Queued until Coder reads it, right after the step it is on.
+
+- Commands, such as /review, and your own ! commands show Runs when Coder is done. They run one at a time, in the order you sent them.
+
+- To take one back, click its ✕. To take them all back, press the Up key in the message box. The words go back in the box, so you can change them and send them again.
+
+- To send now, press Ctrl+Enter (⌘+Enter on a Mac). A command that is running moves to the background; otherwise Coder stops what it is writing and reads your message.
+
+- Esc, or the Stop button, stops Coder. What is still queued then goes next.
+
+## Your own instructions and helpers
+
+Files Coder reads at the start of a chat, so you don't have to repeat yourself. They stay on your computer.
+
+### Instruction files
+
+- ~/.coder/CODER.md is for every chat. In a project, CODER.md or .coder/CODER.md is for everyone who works on it, and CODER.local.md is for you alone. The Memory page's Instructions tab shows and changes them; /init writes a project's first one with you.
+
+- Rules are more of the same, one .md file per topic, in ~/.coder/rules/ or the project's .coder/rules/, in sub folders too. A rule with paths: at its top is given to Coder only when it works on a file that matches.
+
+- Coder reads yours first, then those in the folders above the project, then the project's. A sub folder's own CODER.md comes when Coder works on a file in it.
+
+- AGENTS.md is read when there is no CODER.md in the project or above it.
+
+- Files are read again when a chat starts, when you clear it and when a long conversation is summarized. Text between <!-- and --> is left out.
+
+### Imports, links and long files
+
+- @docs/style.md in an instruction file brings in that file, and what it imports, up to four deep. The path is from the file it is written in; @~/notes.md is from your home folder.
+
+- A project's file can bring in one from outside its folder only while Trust this folder's settings is on (Permissions). Until then the chat says which one was left out. Your own files in ~/.coder can import from anywhere.
+
+- An instruction file over 4 MB, or one that is not text, is not loaded, and the chat says so. A long one makes Coder follow it less well, so the chat warns you.
+
+### Your own helpers
+
+- A helper is a .md file in ~/.coder/agents/ (all your projects) or a project's .coder/agents/. At its top, between two --- lines, it has a name and a description; the rest is its instructions. Coder starts one by itself when its description fits the task, or when you name it with @.
+
+- It can also have tools, disallowedTools, model, effort, permissionMode, maxTurns, memory (user, project or local), skills, isolation: worktree, background, mcpServers, hooks and color. What you leave out follows the chat. A value Coder doesn't know is passed by.
+
+- With two of the same name, the project's is used, then yours; one named like a built-in helper replaces it.
+
+- /agents lists them all, and names each file that is not used and why. A helper you add or change can be used right away.
+
+- A helper never gets more than the chat allows: your Ask and Block rules hold for it, and in Manual its changes ask you too. A helper that came with a project can loosen that (permissionMode: acceptEdits or auto), run hooks or start connectors only while Trust this folder's settings is on; your own can. With permissionMode: dontAsk, what would ask you is refused instead.
+
 ## Output styles and side questions
 
 An output style changes how Coder talks to you. Default is Coder as it always is.
@@ -565,11 +633,11 @@ Type /security-scan in a chat to check the whole folder for security risks. It o
 
 - During the scan Coder can only read and search files. Edits, commands, the web, connectors and helpers are refused.
 
-- To keep it quick on a big folder, it skips node_modules, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named in the report. To look at one part closely, add it after the command, for example /security-scan the payments API.
+- To keep it quick on a big folder, it skips node_modules, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named or counted in the report. To look at one part closely, add it after the command, for example /security-scan the payments API.
 
-- It uses the chat's own model. Press Stop at any time; nothing has been changed.
+- It uses the chat's own model. Press Stop at any time; nothing has been changed. Typed while Coder is working, /security-scan waits and starts by itself when Coder is done; the ✕ on it takes it back.
 
-- To check only your latest changes, use /security-review instead.
+- To check only your latest changes, use /security-review instead. It needs a git repository.
 
 ## Keeping chats
 

@@ -140,3 +140,20 @@ test("CHS12 the file a SessionStart hook keeps variables in is named with / on W
   assert.equal(p.replace(/\/[^/]*$/, "").endsWith("/.coder-hook-env"), true, "what the shell line cuts it to");
   assert.ok(hookEnvPath("/home/a", "local-1", "cwd", false) === "/home/a/.coder-hook-env/local-1.cwd.sh" && hookEnvLine("local-1").includes("local-1.cwd.sh"));
 });
+
+test("CHS13 the sandbox's bridge keeps its port in $TMPDIR, by name: a Mac's mktemp alone goes elsewhere, which the sandbox refuses", { skip: process.platform === "win32" }, async () => {
+  const { bridgeLines } = await import("../container/coder-local-sandbox.mjs"), { spawnSync } = await import("node:child_process");
+  const d = mkdtempSync(join(tmpdir(), "chs13-")), bin = join(d, "bin"), tmp = join(d, "tmp"); mkdirSync(bin); mkdirSync(tmp);
+  try {
+    // (A Mac's: with no name it is the system's own folder, refused here as the sandbox refuses it.)
+    writeFileSync(join(bin, "mktemp"), '#!/bin/sh\ncase "$1" in "$TMPDIR"/*) exec /usr/bin/mktemp "$1";; esac\necho "mktemp: mkstemp failed on /var/folders/x: Operation not permitted" >&2; exit 1\n', { mode: 0o755 });
+    const r = spawnSync("bash", ["-c", bridgeLines(process.execPath, join(d, "none.sock")) + "echo \"$HTTP_PROXY\""], { env: { ...process.env, PATH: bin + ":" + process.env.PATH, TMPDIR: tmp }, encoding: "utf8", timeout: 20_000 });
+    assert.match(r.stdout.trim(), /^http:\/\/127\.0\.0\.1:\d+$/, r.stdout + r.stderr); assert.equal(r.stderr, "");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test("CHS14 the new Mac profile: a job a zsh command leaves behind with & adds no line of its own to the answer", async () => {
+  const { ZSH_NO_NICE } = await import("../container/coder-local-sandbox.mjs"), src = readFileSync(new URL("../container/coder-local-sandbox.mjs", import.meta.url), "utf8");
+  assert.match(ZSH_NO_NICE, /ZSH_VERSION.*setopt NO_BG_NICE/);
+  assert.match(src, /seatbeltProfileStrict\(cfg, \{ folder, home, tmp, socket, ports, tag \}\) \+ maskDeny, sh, "-c", ZSH_NO_NICE \+/);
+});

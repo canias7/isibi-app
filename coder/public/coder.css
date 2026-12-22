@@ -582,6 +582,9 @@
 .cd-ai ul, .cd-ai ol { margin: 4px 0 10px; padding-left: 22px; }
 .cd-ai li { margin: 3px 0; }
 .cd-ai h4 { font-size: 15px; margin: 12px 0 6px; }
+.cd-ai li > ul, .cd-ai li > ol { margin: 3px 0; }
+.cd-ai blockquote { margin: 4px 0 10px; padding: 0 0 0 12px; border-left: 3px solid #d8d3ca; color: #6b7280; }
+.cd-ai hr { border: 0; border-top: 1px solid #e6e1d9; margin: 14px 0; }
 .cd-ai .cd-cite { display: inline-block; font-size: 11px; line-height: 16px; min-width: 16px; padding: 0 4px; margin: 0 1px; text-align: center; border-radius: 8px; background: #f0ede7; color: #4a4945; text-decoration: none; vertical-align: 1px; }
 .cd-ai .cd-cite:hover { background: #e5e1d8; }
 /* THE ENVIRONMENT WINDOW (owner, 2026-11-06: like the reference app's "Edit cloud environment"). */
@@ -2211,6 +2214,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-wf-raw { max-height: 320px; overflow: auto; white-space: pre; }
 #gfApp .cd-bgp-icon { flex: none; width: 24px; color: #4b5563; font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; padding-top: 2px; }
 #gfApp .cd-bgp-main { flex: 1; min-width: 0; }
+#gfApp .cd-bgw-err { margin: 0 0 8px; }
 #gfApp .cd-bgp-name { color: #4b5563; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-bgp-meta { display: flex; gap: 10px; margin-top: 2px; font-size: 13.5px; }
 #gfApp .cd-bgp-type { color: #111827; }
@@ -2542,7 +2546,13 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp #cdNlGhTab { cursor: pointer; }
 #gfApp .cd-nl-caret { font-style: normal; font-size: 11px; color: #8a857c; }
 #gfApp .cd-nl-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; min-width: 240px; background: #fff; border: 1px solid #e6e2db; border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px rgba(13,27,42,.14); text-align: left; display: flex; flex-direction: column; gap: 1px; }
-#gfApp .cd-nl-envmenu { min-width: 280px; }
+#gfApp .cd-nl-envmenu { min-width: 280px; max-width: min(420px, calc(100vw - 32px)); max-height: min(420px, 46vh); overflow-y: auto; overscroll-behavior: contain; }
+#gfApp .cd-nl-envmenu > * { flex: none; }
+#gfApp .cd-nl-envmenu .cd-nl-search { position: sticky; top: 0; z-index: 2; }
+#gfApp .cd-nl-envmenu #cdNlNewEnv { position: sticky; bottom: -6px; background: #fff; }
+#gfApp .cd-nl-envmenu #cdNlNewEnv:hover { background: #f3f1ec; }
+#gfApp .cd-nl-envrow .cd-nl-item { min-width: 0; }
+#gfApp .cd-nl-envrow .cd-nl-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-nl-search { margin: 2px 2px 6px; border: 1px solid #e0dbd2; border-radius: 8px; padding: 7px 10px; font: 13.5px Inter, system-ui, sans-serif; background: #fff; color: #0d1b2a; outline: 0; }
 #gfApp .cd-nl-group { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px 3px; font: 600 12px Inter, system-ui, sans-serif; color: #6b665e; }
 #gfApp .cd-nl-item { display: flex; align-items: center; gap: 8px; border: 0; background: none; border-radius: 8px; padding: 8px 9px; cursor: pointer; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; text-align: left; }
@@ -3256,7 +3266,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp button.cd-act-row:hover:not(:disabled) { background: #f7f5f1; }
 #gfApp .cd-act-row:disabled { cursor: default; }
 #gfApp .cd-act-headrow { cursor: default; font-size: 12px; font-weight: 500; color: #8a857c; padding-top: 9px; padding-bottom: 9px; }
-#gfApp .cd-act-when { color: #6b665e; white-space: nowrap; }
+#gfApp .cd-act-when { color: #6b665e; }
 #gfApp .cd-act-chat { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #3a3833; }
 #gfApp .cd-act-what { display: flex; flex-direction: column; min-width: 0; }
 #gfApp .cd-act-kind { font-size: 12px; color: #8a857c; }
@@ -3270,6 +3280,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-act-none { margin: 8px 0; color: #6b665e; }
 @media (max-width: 900px) {
   #gfApp .cd-act-row { grid-template-columns: 92px minmax(0, 1fr) 84px; }
+  #gfApp .cd-act-bar { flex-wrap: wrap; }
+  #gfApp .cd-act-search { flex-basis: 180px; }
   #gfApp .cd-act-chat, #gfApp .cd-act-by { display: none; }
   #gfApp .cd-act-headrow > :nth-child(2), #gfApp .cd-act-headrow > :nth-child(5) { display: none; }
 }

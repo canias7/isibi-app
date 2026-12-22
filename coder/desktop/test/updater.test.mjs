@@ -62,8 +62,8 @@ test("U4 wiring: menu item, bridge only for the app's page, GitHub releases, fil
   assert.match(main, /label: "Check for Updates…"/);
   // (changed 2026-12-19: the voice view is the app) updates belong to Go Farther: the voice view's menu has them; the page gets no update bridge.
   assert.match(main, /ipcMain\.handle\("voice:updateInstall", voiceOnly\(/);
-  assert.match(main, /const sendStatus = \(s\) => toVoice\("voice:update", s\);/);
-  assert.doesNotMatch(pre, /update: \{|"update:status"|"update:install"/);
+  assert.match(main, /const sendStatus = \(s\) => \{ toVoice\("voice:update", s\); if \(ONE && /);
+  assert.doesNotMatch(pre, /"update:status"|"update:install"/); assert.match(pre, /includes\("--gf-one-view"\)[^]*?update: \{/, "only in the new layout");
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   assert.deepEqual(pkg.build.publish, [{ provider: "github", owner: "canias7", repo: "isibi-app", releaseType: "release" }]);
   assert.ok(pkg.build.mac.target.some((t) => t.target === "zip"), "the Mac updater reads a zip");

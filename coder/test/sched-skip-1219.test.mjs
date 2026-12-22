@@ -85,7 +85,7 @@ test("SK4 the run's turn carries it: the page sends skipAsks with a Skip task's 
   assert.match(ui, /const LSC_ON_ASK = \[\['stop', 'Stop and wait for me'\], \['skip', 'Skip that step and keep going'\]\];/);
   assert.match(ui, /const SCHED_SKIPPED_HEAD = 'Skipped because they needed your OK:';/);
   // (A helper of the run skips the same way and adds to the same list.)
-  assert.match(read("container/coder-agent.mjs"), /denyInstead, skipAsks, skipList: skippedAsks, /);
+  assert.match(read("container/coder-agent.mjs"), /denyInstead: denyInstead === true \|\| noAskOf\(subMode \|\| modeNow\(\), agentDef\), skipAsks, skipList: skippedAsks, /);
   for (const f of ["public/coder.css", "public/coder-dark.css"]) assert.match(read(f), /\.cd-sc-skips/, f);
   const docs = read("public/docs.html");
   assert.match(docs, /When it needs my OK/); assert.match(docs, /Skip that step and keep going/);

@@ -95,7 +95,7 @@ test("VF-follow1 the voice starts a chat or switches Talking in: Coder's page go
   assert.equal(await follow.follow(""), false, "New chat: nothing to show");
   assert.equal(follow.pending(), "");
   // The wiring: a start (started) and a switch (another chat) both follow; the page op changes chat only.
-  assert.match(MAIN, /if \(voiceTarget\.chat && \(was !== voiceTarget\.chat \|\| started\)\) voiceFollow\.follow\(voiceTarget\.chat\)/);
+  assert.match(MAIN, /if \(!fromPage && voiceTarget\.chat && \(was !== voiceTarget\.chat \|\| started\)\) voiceFollow\.follow\(voiceTarget\.chat\)/);
   assert.match(MAIN, /const voiceFollow = CW\.makeChatFollow\(\{ live: pageReady, show: \(chat\) => voicePage\.ask\("show", \{ chat \}\) \}\);/);
   assert.match(PAGE, /if \(op === 'show'\) \{ if \(!open\) await openProject\(id\); return \{ ok: true, \.\.\.\(open \? \{ already: true \} : \{\}\) \}; \}/);
 });

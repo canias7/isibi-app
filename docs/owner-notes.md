@@ -9,6 +9,85 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the chat and its commands, tested the way you use them
+
+- Everything in the chat was tried on the real page with a pretend AI: queued messages, Stop, files, the chat list, and about 70 command lines. What didn't work is fixed:
+- **A message sent while Coder works now shows in the chat as "Queued".** Before, it vanished from the box until Coder read it. The ✕ or the Up key
+  brings it back to change it, and Ctrl+Enter sends it now.
+- **Commands typed while Coder works are not lost any more.** Several, like /review and /compact, did nothing. Now they wait and run one at a time.
+- Waiting messages stay after a reload. The 51st no longer pushes out the first, and very long ones are not cut.
+- Pressing Stop or Esc says "Stopped." once. Esc closes an open side question before it stops Coder.
+- **Answers are drawn properly:** lists inside lists, headings, quotes and italics showed their marks, and C++ code began with "++". Links to pages on your own computer (localhost) can be clicked.
+- A picture, or a new name, could land on another chat if you switched quickly. Each stays with its chat.
+- /compact showed twice; a mistyped command emptied the box; /cost and /stats went to the AI. Fixed.
+- The guide has a new part, "Writing while Coder works". The full list is in `docs/features/chat.md`.
+- Pictures: `docs/screens/chat-queue-1222-before.png` and `-after.png`, `chat-answer-1222-before.png` and `-after.png`.
+
+## 2026-12-22: your own instructions and your own helpers, tested at their limits
+
+- Tried every kind of CODER.md, rule, import, helper and output style file, with a scripted model (no paid call). The biggest things that didn't work, now fixed:
+  - **Coder didn't know your helpers were there.** It used one only when you named it. Now it is told what each is for and can pick one by itself.
+  - **/agents now shows the real files:** yours, the project's, and any file that isn't used, with the reason. Edit and Delete name the right file.
+  - **Some of a helper's settings did nothing:** never ask me, edit without asking, more than 40 turns, all tools. They work now. An empty tool list used to give it everything; now it is refused.
+  - **After a long chat was summarized,** files your CODER.md brings in with @ were gone. Now they are read again.
+  - **Files were skipped or garbled without a word:** saved in Windows' "Unicode", names with spaces or accents, very long ones, imports in your own CODER.md. They are read now, and what can't be read is named in the chat.
+  - CODER.md files in the folders above a project are read too.
+- **Safer:** a project's instructions can bring in a file from outside its folder, and its helpers can loosen the chat's mode, only while "Trust this folder's settings" is on.
+- The guide has a new part, "Your own instructions and helpers".
+- Pictures: `docs/screens/agents-view-1222-before.png` and `-after.png`. All of it: `docs/features/instructions-helpers.md`.
+
+## 2026-12-22: edit and write match Claude Code on three more details
+
+- **Emptied lines.** When an edit takes out everything on a line, the line goes too. Before, a blank line stayed.
+- **Spaces at line ends.** Edit and write leave them out of new text, except in Markdown files (`.md`, `.mdx`). Spaces already in the file stay.
+- **A file Coder had not read.** After an edit of a memory file it hadn't read, Coder is shown the lines around the change. Any other file must still be read first.
+- **One thing kept different.** Claude Code also joins two lines when an edit takes out only the end of a line, such as a comment. Coder doesn't: that can break code.
+
+Tests: `edit-rules-1222.test.mjs`, and `edit-rules` in the scripted runs. Details in `docs/tool-by-tool.md`, end of section 3. No paid calls.
+
+## 2026-12-22: the new layout, one app with three places (off for now)
+
+- Three square icons at the top left: Assistant (coming soon), Screen control and Coder. They stay in the same spot on the screen
+  when you switch, wherever the window is, small or filling the screen.
+- Your profile and Settings are at the bottom left of both Coder and the Assistant.
+- Coder is a normal window again, light or dark, with its own sidebar under the icons. More is gone: Permissions is in Settings. Settings
+  also has your profile, theme, language, the voice's options and the two delete buttons. Updates show in the sidebar.
+- Screen control is the dark command center, for the screen only. Clicking its icon turns it on; leaving turns it off and stops what it was
+  doing. Its model and effort are at the bottom right. The ✕ goes back to Coder.
+- Coder has its own voice, from the round button in the message box: a wave, what it is doing, options (voice, speed, volume), mute and ✕.
+  It works in the chat you have open, and also from New chat. The two voices can't do each other's jobs.
+- It is off until you say so; today's app looks and works as before. Tried in the real app on a test computer with a made-up voice, not
+  yet on a real Mac or Windows computer. How to turn it on: "The new layout" in `coder/README.md`.
+- Pictures: `docs/screens/one-view-1222-*.png`.
+
+## 2026-12-22: Activity, saved environments and the Background window, tested at every limit
+
+- The three were tried on the real page and in the real desktop app, with no AI call. The main things that didn't work are fixed:
+- **Background window:** a chat could show another chat's running work, and its Stop button. "Stop all" could go on in the chat you opened next.
+  Stop on something that had just ended gave an error. A finished command's output could not be opened after 3 hours. The window now keeps
+  itself up to date while it is open, stays where you are reading, and hides your environment's secret values.
+- **Saved environments:** a wrong line in the variables was dropped without a word; now the form says which line. With many environments the
+  list ran off the screen. A full disk looked like a save that worked. A damaged file made the next save wipe every environment.
+- **Chats already started keep their folders and network limit** when you edit or delete their environment. Before, an old chat could lose its
+  limit after the app was reopened, or stop with "That environment is gone". Deleting one also deletes its variables, so those chats go on without them.
+- **Activity:** a blocked step older than the newest 2,000 lines was not found; now it is. It also reads well on a phone.
+- The guide has a new part, "Saved environments". Row by row: `docs/features/activity-environments-background.md`.
+  Pictures: `docs/screens/2026-12-22-env-menu-before.png` and `-after.png`, `2026-12-22-env-wrong-line-after.png`, `2026-12-22-activity-phone-after.png`.
+
+## 2026-12-22: the security review and the security scan, tested at their limits
+
+- Tried every way to start and use them, in the real desktop app too, with a scripted model (no paid call). What didn't work is fixed:
+  - **A file could hide from the review.** A project setting, one odd byte, or a very big file made it skip the change without a word. Now it is reviewed (a very big file: its start).
+  - **Notes got lost.** If you sent your next message, or opened the page again, while a review was running, its note could never show. Now every note shows, once. After closing the app, Coder also still knows what the note said when you answer "yes, fix it".
+  - **It put copies of new files in your repository's hidden .git folder** each turn, even a video or a .env file. Now nothing is written there.
+  - **It paid for nothing** when a turn only deleted or moved files. No call now. And keys in the code are hidden before it is sent.
+  - **Some answers were thrown away** because the model wrote them in a slightly different shape. They count now.
+  - **The scan could end with no report** when it read files one at a time. It now stops in time to write it. It also looks at web page templates and scripts it left out before, and its report counts what it did not look at.
+  - **Typing /security-scan or /security-review while Coder worked did nothing.** Now it waits in the chat and starts by itself.
+  - Text inside the code that tells the reviewer to skip something is marked as part of the code, not an order.
+- Not tested: how good a real model's review is. That needs paid runs.
+- Pictures: `docs/screens/secscan-queued-1222-before.png` and `-after.png`. All of it: `docs/features/security-review.md`.
+
 ## 2026-12-22: every setting of every tool now has a real test
 
 - Coder has 95 tools with 335 settings between them. I recorded what the tests really ask each tool to do. About half of what can be asked
@@ -36,7 +115,7 @@ Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; st
 
 ## 2026-12-22: the connector tools, tested at every limit
 
-- Tested with pretend connectors, free: every tool a connector gives Coder, its files, refresh, waiting, and renaming a chat.
+- Tested with pretend connectors on Linux, a real Mac and real Windows, free (179 of 179 checks on each): every tool a connector gives Coder, its files, refresh, waiting, and renaming a chat.
   About twenty problems were found and fixed. The ones you could have met:
 - **A long answer from a connector was cut at 50,000 characters and the rest was lost.** It now goes to a file Coder can read. PDFs, sounds and extra pictures are saved too.
 - **In Bypass, a rule of yours that says "ask" on a whole tool didn't ask.** It does now.
@@ -68,6 +147,7 @@ Everything is in `docs/features/settings-accounts-updates.md`. No paid calls; st
 - **A folder with many shared connectors asked about them in a box taller than the window,** so its buttons couldn't be reached. The list now scrolls.
 - A mistyped line of keys in Add local connector was dropped without a word. Now it says which line, without showing the key.
 - Hooks: the ones for "when a chat ends" never ran on your computer; your list of web addresses hooks may call wasn't followed; the same hook in two plugins ran only once; and some hooks weren't told the model, attached files or connector.
+- **The sandbox on a Mac cut commands off from every site, allowed ones too,** and put stray lines in each command's answer. The real Mac run found it. Fixed.
 - Hooks on Windows, found by its test run: a hook that ran past its time limit was given up on but its program went on running, and a variable a hook kept for later commands was lost. Both fixed.
 - What was checked, and what is still open: `docs/features/connectors-hooks-sandbox.md`.
 

@@ -13,6 +13,19 @@ const crypto = require("node:crypto");
 
 const NAME = /^[A-Za-z0-9_][\w.-]{0,99}\.md$/;
 const FILE_MAX = 200_000;
+/**
+ * A FILE'S BYTES AS TEXT, in the ways editors save it (UTF-8 or UTF-16, with or without a mark at the start), or null when it is not
+ * text. The chats read them so too (container/coder-ownfiles.mjs plainTextOf). A file Notepad saved as "Unicode" showed as
+ * boxes here, and saving it from the page would have written the boxes. 2026-12-22.
+ */
+function textOf(buf) {
+  let t;
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) t = buf.subarray(2).toString("utf16le");
+  else if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) t = Buffer.from(buf.subarray(2, 2 + ((buf.length - 2) & ~1))).swap16().toString("utf16le");
+  else t = buf.toString("utf8").replace(/^\uFEFF/, "");
+  return t.includes("\0") ? null : t;
+}
+const NOT_TEXT = "It is not a text file, so chats don't load it.";
 
 /** The runner's own name for a project's lasting folder (container/coder-local.mjs projectKey). */
 function projectKey(folder) { return String(folder || "").replace(/[^A-Za-z0-9]/g, "-").slice(0, 200) || "-"; }
@@ -161,7 +174,7 @@ function shownText(f) {
   if (!st.isFile()) return { why: "It is not a plain file." };
   const long = { why: TOO_LONG };
   if (st.size > FILE_MAX * 4) return long;
-  try { const t = fs.readFileSync(f, "utf8"); return t.length > FILE_MAX ? long : t; } catch { return { why: "It could not be read." }; }
+  try { const t = textOf(fs.readFileSync(f)); return t === null ? { why: NOT_TEXT } : t.length > FILE_MAX ? long : t; } catch { return { why: "It could not be read." }; }
 }
 /**
  * AUTO MEMORY FORCED ON OR OFF FOR A FOLDER (2026-12-16, the Memory page's switch): the person's switch for a folder is the
@@ -232,11 +245,11 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
      * CODER.md, .coder/CODER.md, CODER.local.md and .coder/rules/ (its .md files, in sub folders too).
      * LINKS ARE FOLLOWED AS THE CHATS FOLLOW THEM (2026-12-16; Claude Code's memory docs: "The `.claude/rules/` directory supports
      * symlinks"): a linked file or folder is read through, a folder reached twice (a loop) is passed by, no hidden names, at
-     * most 200 rule files, 10 folders deep (userInstructions' limits). A file reached through a link is listed in `links`
+     * most 1,000 rule files, 10 folders deep (userInstructions' limits). A file reached through a link is listed in `links`
      * ({ to: where it really is }); the page shows it but does not change it, as write and remove below never go through a
      * link (Claude Code's Edit and Write tools "refuse to write through a symlink", pointing at the link's target instead).
-     * A folder's file or rule whose link leads out of the folder is marked `out`: chats don't load it (the runner's
-     * linkedOpen: an outside import, which Coder has no approval for). 200 KB each.
+     * A folder's file or rule whose link leads out of the folder is marked `out`: chats load it only while the
+     * folder's settings are trusted (the runner's linkedOpen: an outside import). 200 KB each.
      * { ok, home, personal: text | null, rules: { name: text }, folder?, project: { "CODER.md" | ".coder/CODER.md" |
      * "CODER.local.md": text }, projectRules: { "sub/name.md": text }, links: { personal?, rules, project?, projectRules? },
      * skipped?: [{ where, name, why }], those whose text is too long to show (given here as "") }.
@@ -249,7 +262,8 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
         if (!st.isFile()) return null;
         // (One too long to show is said, `skipped`, not passed over as if it weren't there. FC16's kind, 2026-12-22.)
         if (st.size > FILE_MAX * 4) return { text: "", why: TOO_LONG };
-        let text, why; try { text = fs.readFileSync(f, "utf8"); } catch { return null; }
+        let text, why; try { text = textOf(fs.readFileSync(f)); } catch { return null; }
+        if (text === null) { text = ""; why = NOT_TEXT; }
         if (text.length > FILE_MAX) { text = ""; why = TOO_LONG; }
         const to = real(f), asked = path.join(real(path.dirname(f)) || path.dirname(f), path.basename(f));
         const linked = !!to && (to !== asked || isLink(f) || throughLink(f, top));
@@ -262,13 +276,13 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
         const walk = (d, pre, depth) => {
           const r = real(d); if (!r || been.has(r)) return; been.add(r);
           let names = [];
-          try { names = fs.readdirSync(d).filter((n) => SEG.test(n)).sort(); } catch { return; }
+          try { names = fs.readdirSync(d).filter((n) => RULE_SEG.test(n)).sort(); } catch { return; }
           for (const n of names) {
             if (count >= RULES_MAX) return;
             const f = path.join(d, n);
             let st; try { st = fs.statSync(f); } catch { continue; }
             if (st.isDirectory()) { if (depth < RULES_DEPTH) walk(f, pre + n + "/", depth + 1); }
-            else if (st.isFile() && NAME.test(n)) { const t = read(f, top); if (t) { out[pre + n] = t.text; count++; if (t.why) skipped.push({ where: top.inside ? "prule" : "rule", name: pre + n, why: t.why }); if (t.link) links[pre + n] = t.link; } }
+            else if (st.isFile() && /\.md$/i.test(n)) { const t = read(f, top); if (t) { out[pre + n] = t.text; count++; if (t.why) skipped.push({ where: top.inside ? "prule" : "rule", name: pre + n, why: t.why }); if (t.link) links[pre + n] = t.link; } }
           }
         };
         walk(dir, "", 0);
@@ -305,7 +319,7 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
      * any of these files to edit, "selecting one that doesn't exist yet creates it first", and its desktop file pane warns
      * when "the file changed on disk"). `where`, `name`: which file, only these:
      *   personal  ~/.coder/CODER.md                     (name ignored)
-     *   rule      ~/.coder/rules/<name>                 (name "sub/x.md", 5 parts at most)
+     *   rule      ~/.coder/rules/<name>                 (name "sub/x.md", as deep as the chats read them)
      *   project   <folder>/CODER.md, .coder/CODER.md or CODER.local.md (name is one of those)
      *   prule     <folder>/.coder/rules/<name>
      *   auto      the folder's auto memory folder, <name> one plain .md file there
@@ -320,13 +334,14 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
       if (typeof text !== "string") return { ok: false, why: "That is not text." };
       if (text.length > FILE_MAX) return { ok: false, why: "That file is too long." };
       const now = readNow(t.file);
-      if (now === false) return { ok: false, why: "That file is a link or not a plain file, so it was left as it is." };
+      if (now === false) return { ok: false, why: "That file is a link or not a plain text file, so it was left as it is." };
       if (o.check !== false && (typeof o.base === "string" ? o.base : null) !== now) return { ok: false, changed: true, now, why: now === null ? "This file was deleted on this computer since you opened it." : "This file changed on this computer since you opened it." };
       try {
         let d = t.root;
         fs.mkdirSync(d, { recursive: true, mode: 0o700 });
         for (const s of t.segs.slice(0, -1)) { d = path.join(d, s); try { fs.mkdirSync(d, { mode: 0o700 }); } catch (e) { if (!e || e.code !== "EEXIST") throw e; } if (!plainDir(d)) return { ok: false, why: "A folder on the way is a link, so nothing was saved." }; }
-        fs.writeFileSync(t.file, text);
+        // (A file with Windows line endings keeps them: the page's box gives plain ones, so every line of it changed. 2026-12-22.)
+        fs.writeFileSync(t.file, now && /\r\n/.test(now) && !/[^\r]\n/.test(now) ? text.replace(/\r?\n/g, "\r\n") : text);
       } catch (e) { return { ok: false, why: String((e && e.message) || e).slice(0, 200) }; }
       return { ok: true };
     },
@@ -346,7 +361,7 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
   function target(o) {
     const where = o && o.where, name = String((o && o.name) || ""), folder = o && o.folder;
     const BAD = { ok: false, why: "That is not one of your instruction or memory files." };
-    const ruleSegs = (n) => { const s = n.split("/"); return s.length <= 5 && s.slice(0, -1).every((x) => SEG.test(x)) && NAME.test(s[s.length - 1]) ? s : null; };
+    const ruleSegs = (n) => { const s = n.split("/"); return s.length <= RULES_DEPTH + 1 && s.every((x) => RULE_SEG.test(x)) && /\.md$/i.test(s[s.length - 1]) ? s : null; };
     let root, segs;
     if (where === "personal") { root = path.join(home, ".coder"); segs = ["CODER.md"]; }
     else if (where === "rule") { const s = ruleSegs(name); if (!s) return BAD; root = path.join(home, ".coder"); segs = ["rules", ...s]; }
@@ -363,9 +378,10 @@ function makeMemory({ home, isTrusted = () => false, env = {} }) {
     return { ok: true, root, segs, file };
   }
 }
-const SEG = /^[A-Za-z0-9_][\w.-]{0,99}$/;
+/** One part of a rule's path, as the chats take it (container/coder-local.mjs PERSONAL_RULE_SEG): spaces and any language's letters, no hidden name. */
+const RULE_SEG = /^[^.\\/\u0000-\u001f\u007f][^\\/\u0000-\u001f\u007f]{0,250}$/;
 /** The chats' limits for a rules folder (container/coder-local.mjs userInstructions): files, and folders deep. */
-const RULES_MAX = 200, RULES_DEPTH = 10;
+const RULES_MAX = 1000, RULES_DEPTH = 10;
 /** Is `p` `top` or inside it? */
 const insideOf = (p, top) => p === top || p.startsWith(top.endsWith(path.sep) ? top : top + path.sep);
 /** Is a folder on the way from `top.base` to `f` a link? */
@@ -380,6 +396,6 @@ const PROJECT_FILES = ["CODER.md", ".coder/CODER.md", "CODER.local.md"];
 const isLink = (f) => { try { return fs.lstatSync(f).isSymbolicLink(); } catch { return false; } };
 const plainDir = (d) => { try { const st = fs.lstatSync(d); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; } };
 /** A file's text now: null when it is not there, false when it is a link or not a plain file. */
-const readNow = (f) => { let st; try { st = fs.lstatSync(f); } catch { return null; } if (!st.isFile() || st.isSymbolicLink()) return false; try { return fs.readFileSync(f, "utf8"); } catch { return false; } };
+const readNow = (f) => { let st; try { st = fs.lstatSync(f); } catch { return null; } if (!st.isFile() || st.isSymbolicLink()) return false; try { return textOf(fs.readFileSync(f)) ?? false; } catch { return false; } };
 
 module.exports = { makeMemory, memoryForced, memoryDir, projectKey, projectBase, mainCheckout, memoryProject, adoptMemories, NAME, FILE_MAX };
