@@ -8,7 +8,7 @@ Tests: `FP` = `coder/test/features-plugins-1222.test.mjs` (server and installer)
 in a real local chat (run by `features-plugins-live-1222.test.mjs`; on the Windows and Mac buttons: suite `plugins-dry`, scenarios
 `fp-all` or their ids). Already proven before: `docs/tool-by-tool.md` section 16 and `docs/features/connectors-hooks-sandbox.md`.
 
-Runs: RUNSLINE Not run on a Mac: suite `plugins-dry`, scenarios `fp-all`. Pictures: `docs/screens/plugins-phone-1222-before.png` and
+Runs: Windows 57 of 57 (51150241840); Linux the same, in the test above. Not run on a Mac: suite `plugins-dry`, scenarios `fp-all`. Pictures: `docs/screens/plugins-phone-1222-before.png` and
 `-after.png`.
 
 ## A plugin of the account, in a chat on this computer
