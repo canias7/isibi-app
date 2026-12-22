@@ -67,6 +67,7 @@ test that was already there. The connector tools themselves are tested elsewhere
 | Off to start; on, off, on again in a chat | From the next command; saved in the folder's local file | Works | fx-box |
 | Write in the folder and temp; not at home; `allowWrite`, `denyWrite`, `denyRead`, `~/.ssh`, the folder's own settings | As set | Works | fx-box |
 | What a command starts; round the proxy | Inside too | Works | fx-box |
+| Allowed sites, on a Mac | Reached | **Fixed**: no sandboxed command reached any site, and each showed lines about `mktemp` | fx-box-self, CHS |
 | Strict, and a retry outside | Refused / runs | Works | fx-box |
 | Hooks | Run outside it | Works | fx-box |
 | Can't start here | Said once, then runs without; with `failIfUnavailable`, never runs | Works | fx-box-need |
