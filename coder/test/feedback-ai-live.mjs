@@ -19,6 +19,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, symlinkSync, rea
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as RUN from "../container/coder-local.mjs";
+import { passOn } from "./live-answer.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { pluginTool, ROLE_OPTIONS, GUIDE_MAX } from "../container/coder-plugins.mjs";
@@ -37,7 +38,10 @@ const DRY = process.env.FEEDBACKAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = (WIN ? "windows" : process.platform === "darwin" ? "mac" : "linux") + (DRY ? "-dry" : "");
 const ONLY = String(process.env.FEEDBACKAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
-const MAX_USD = Math.min(1.2, Number(process.env.FEEDBACKAI_MAX_USD) > 0 ? Number(process.env.FEEDBACKAI_MAX_USD) : 1.2);
+// (A smaller budget for one press: "max=0.4" among the scenarios. It only lowers the limit.)
+const LOWER = ONLY.filter((x) => /^max=\d/.test(x)).map((x) => Number(x.slice(4)));
+for (let i = ONLY.length - 1; i >= 0; i--) if (/^max=/.test(ONLY[i])) ONLY.splice(i, 1);
+const MAX_USD = Math.min(1.2, Number(process.env.FEEDBACKAI_MAX_USD) > 0 ? Number(process.env.FEEDBACKAI_MAX_USD) : 1.2, ...LOWER);
 const OUT = process.env.FEEDBACKAI_OUT || join(tmpdir(), "feedback-ai");
 const QUIET = process.env.FEEDBACKAI_QUIET === "1";
 mkdirSync(OUT, { recursive: true });
@@ -66,20 +70,20 @@ async function toXai(url, opts) {
   const bodyText = String(opts.body);
   const made = modelCallBody(new TextEncoder().encode(bodyText), { models, cacheKey });
   if (made.error) return new Response(JSON.stringify({ error: { message: made.error } }), { status: made.status, headers: { "content-type": "application/json" } });
-  const r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } });
-  const text = await r.text();
-  usage.calls++;
-  if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
-  const u = usageOf(text);
-  if (u) {
-    usage.input += Number(u.input_tokens) || 0;
-    usage.output += Number(u.output_tokens) || 0;
-    usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
-    const t = Number(u.cost_in_usd_ticks) || 0;
-    usage.ticks += t; dearest = Math.max(dearest, t / 1e10);
-  }
-  if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
-  return new Response(text, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
+  return passOn(fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }), (text, how) => {
+    usage.calls++;
+    if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
+    const u = usageOf(text);
+    if (u) {
+      usage.input += Number(u.input_tokens) || 0;
+      usage.output += Number(u.output_tokens) || 0;
+      usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
+      const t = Number(u.cost_in_usd_ticks) || 0;
+      usage.ticks += t; dearest = Math.max(dearest, t / 1e10);
+    }
+    if (!how.ok) log("  MODEL " + how.status + ": " + text.slice(0, 300));
+    if (how.headersMs > 30_000 || how.gapMs > 30_000 || how.cut) log("  MODEL slow: first answer after " + Math.round(how.headersMs / 1000) + " s, longest silence " + Math.round(how.gapMs / 1000) + " s" + (how.cut ? ", given up by Coder (its cost is not in the total)" : ""));
+  });
 }
 const usd = () => usage.ticks / 1e10;
 const paidSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, fetchFn: toXai });

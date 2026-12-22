@@ -1195,7 +1195,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `suggestOff`: prompt suggestions turned off (off, so suggestions are on).
 - `codeMode`: Code Mode, the repl tool for local chats (off by default; `CODER_EXPERIMENTAL_CODE_MODE` on the computer decides over it).
 - `bashEditDiffEnabled`: Claude Code's key of that name, a user setting: the files a command changed show under its step in every mode (off: only in Auto and Bypass permissions; a repository's `false` still turns it off; CODER_BASH_EDIT_DIFF beats it).
-- `browserDefault`: "Use the browser by default", Claude Code's Chrome "Enabled by default": the browser tools are sent from the start, not held back for tool_search, and in Auto mode a new site asks first (2026-11-30).
+- `browserDefault`: "Use the browser by default", Claude Code's Chrome "Enabled by default": the browser tools are sent from the start, not held back for tool_search (2026-11-30). It changes no permission: a new site asks in Manual and Accept edits, not in Auto (2026-12-22).
 
 - (No `askTimeout` since 2026-12-21: question cards stay open until answered, as in Claude Code's desktop app, where its askUserQuestionTimeout doesn't apply; Settings has no "Question auto-continue" any more and an old saved value is ignored.)
 - `autoMemoryEnabled`: the auto memory switch on the /memory screen, Claude Code's autoMemoryEnabled user setting (on unless turned off); a repository's own setting and the auto memory variable still decide over it (2026-12-01).
@@ -2094,6 +2094,11 @@ everything in Bash not tried live before. Tests: `test/round3.test.mjs`.
     lost connection; retry-after, else 500 ms doubling to 32 s plus up to a
     quarter; the chat's line "API error · Retrying in 1s · attempt 1/10",
     `retryLine`), test CD511;
+    since 2026-12-22 a request with no response is ended after 180 seconds (one
+    more for each 32 KB sent; `CODER_STREAM_FIRST_BYTE_TIMEOUT_MS`) and tried
+    once more, and an answer that goes silent for 300 seconds
+    (`CODER_STREAM_IDLE_TIMEOUT_MS`) is tried once more; then the turn ends and
+    says why (`stalled-answer-1222.test.mjs`);
   - a private address is refused with Claude Code's cloud proxy's 403
     ("Destination IP is in a private/reserved range", `x-deny-reason:
     private_dest_ip`) and no note; a repository the chat doesn't have, in its
@@ -3324,6 +3329,11 @@ stricter: it also takes Edit and Write away, as the owner asked.
 - Tests: `test/readonly-1219.test.mjs`, `desktop/test/readonly-1219.test.mjs`.
 
 ## Reads outside the folder and /add-dir (2026-12-09)
+
+A folder listed under `permissions.additionalDirectories` in the project's **`.coder/settings.local.json`** also gives its
+skills and commands (2026-12-22, `coder-listed-dirs.mjs`), as Claude Code's: only when the project's settings are trusted, the
+folder itself was trusted on this computer (the desktop app says which: `trustedDirs`), and git has never held the local file.
+Else the Skills page says why. One listed in the shared `.coder/settings.json` gives file access only.
 
 (Since 2026-12-14 a read, grep or glob outside the working folders asks again: the section above.) From 2026-12-09 to 2026-12-14 read, grep and glob outside the working folders ran with no card (writes still ask); the read block and Read deny rules still refuse. `/add-dir <path>` and "Add another folder…" (folder chip under the box) add a working folder for the chat after "Trust this folder?"; the side panel lists them with ✕. Settings: "Reading from network drives" (Ask or Always allow, `netReads`). Connector resource reads: no size cap; text over 50,000 characters or the token limit (`CODER_MAX_MCP_OUTPUT_TOKENS`, 25,000) is saved to a file; a response over 16 MiB is refused. Tests: `test/read-mcpres-1209.test.mjs`.
 

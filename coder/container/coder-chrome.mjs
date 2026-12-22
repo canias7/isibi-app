@@ -455,10 +455,9 @@ async function askSite(ctx, card) {
 /**
  * WHETHER THE BROWSER MAY GO TO THIS ADDRESS'S SITE (Claude in Chrome's per-site permission). Throws when not.
  * Blocked categories (coder-browser-safety.mjs: adult, pirated content) are refused unless the owner's own
- * Browser(domain:…) allow rule names the site; financial sites always ask, even in Auto mode. With "Use the browser by
- * default" on, Auto mode asks too (Claude Code's chrome docs: in a session connected at start because Enabled by default is
- * on, "Claude Code asks you before browser actions on a site you haven't allowed, in Manual, Edit automatically, Auto, and
- * Bypass permissions modes"). "Always allow" saves Browser(domain:<site>) to the owner's rules (ctx.addRule), so later chats
+ * Browser(domain:…) allow rule names the site; financial sites always ask, even in Auto mode. "Use the browser by
+ * default" changes none of this (2026-12-22): Claude Code's changelog, "Changed Claude in Chrome, when it's enabled by default,
+ * to follow the session's permission mode: auto and bypass mode no longer ask before browser actions". "Always allow" saves Browser(domain:<site>) to the owner's rules (ctx.addRule), so later chats
  * go without asking (Claude in Chrome's "Always allow actions on this site").
  */
 async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
@@ -504,7 +503,7 @@ function siteState(url, { st, ctx, lane = 0, onPage = false }) {
   if (rule.verdict !== "ask") {
     if (!financial && (ctx.allowAll === true || ctx.bypass === true)) return { host, ok: true };
     if (st.sites.get(host) === "chat") return { host, ok: true };
-    if (ctx.auto && !financial && !ctx.browserDefault) return { host, ok: true, auto: true };
+    if (ctx.auto && !financial) return { host, ok: true, auto: true };
     if (!financial && typeof ctx.askOwner !== "function") return { host, ok: true };
   }
   return { host, ok: false, financial };
@@ -661,7 +660,7 @@ async function accessGate(rawUrl, scope, { st, ctx }) {
   if ((cat === "adult" || cat === "piracy") && !named) throw new Error(blockedNote(host, cat));
   const financial = cat === "financial";
   if ((rule.verdict === "allow" && (!financial || named)) || (rule.verdict !== "ask" && !financial && st.sites.get(host) === "chat")) return host + " is already allowed. Retry the browser step.";
-  if (rule.verdict !== "ask" && ctx.auto && !financial && !ctx.browserDefault) {
+  if (rule.verdict !== "ask" && ctx.auto && !financial) {
     st.sites.set(host, "chat");
     ctx.emit({ type: "note", text: "Auto mode: Coder's browser may use " + host + " without asking." });
     return host + " is allowed (Auto mode). Retry the browser step.";
