@@ -3374,7 +3374,7 @@ Pictures: `docs/screens/onboarding-1222-card.png`, `onboarding-1222-card-stopped
 Tool group 13 of the test program, 2026-12-22: every parameter, limit, error and mode.
 **Fixed on 2026-12-22 (how the browser behaves):** BR3 to BR11, BR18, BR20, BR21, BR22, BR24 to BR27 and BR30 to BR33, each marked
 "Fixed" under Findings with what it does now. The tables below show what the first test found. Checked again with the scripted test:
-Mac run 50955453523 (583 of 635) and Windows run 50955457231 (578 of 635), Linux 582 of 634; none of the failures is one of these.
+Mac run 50957347480 (584 of 636) and Windows run 50957350496 (579 of 636); Linux the same as the Mac; none of the failures is one of these.
 Pictures: `docs/screens/browser-1222-download-card.png`, `browser-1222-not-opened.png`.
 `computer` here is the browser's own click, type, key, scroll and screenshot tool. Control of the person's own desktop is on
 hold and was not touched. Findings are BR1 to BR34.
