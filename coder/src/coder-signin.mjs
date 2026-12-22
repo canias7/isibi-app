@@ -70,6 +70,7 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
   const action = new URL(request.url).pathname.replace(/^\/api\/auth\/?/, "");
   let body = {};
   try { body = await request.json(); } catch { body = {}; }
+  if (!body || typeof body !== "object") body = {};
   const gotrue = async (path, payload, token) => {
     const r = await fetchFn(env.SUPABASE_URL + "/auth/v1/" + path, {
       method: "POST",
@@ -106,7 +107,7 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
       return json({ ok: true, step: "code", type: "email", ticket: await makeTicket(env, email, "email") });
     }
     if (action === "verify") {
-      const code = typeof body.code === "string" ? body.code.trim() : "";
+      const code = typeof body.code === "string" ? body.code.replace(/[\s-]+/g, "") : ""; // ("123 456", as some mail apps copy it)
       const type = body.type === "signup" ? "signup" : "email";
       if (!email || !/^\d{4,10}$/.test(code)) return json({ error: "Enter the code from the email." }, 400);
       // ONLY WITH THE TICKET OF A CODE SENT HERE (the audit, 2026-11-06): genuine,

@@ -17,7 +17,7 @@ const { makeFolders } = require("./folders");
 const { makeLocal, sweepPrivate } = require("./local");
 const { makeAgentOta } = require("./agent-ota");
 const { makeEnvs } = require("./envs");
-const { makeUpdater } = require("./updater");
+const { makeUpdater, menuWords } = require("./updater");
 const { makeDesk } = require("./desk");
 const { makeDeskFiles } = require("./desk-files.js");
 const { makeSentFiles } = require("./sent-files");
@@ -168,7 +168,7 @@ function createWindow(at) {
   w.paneHost = { contentView: box, getContentSize: () => { const r = box.getBounds(); return [r.width, r.height]; }, isDestroyed: () => w.isDestroyed() };
   win = w;
   // (The zoom again on each page: Chromium keeps it per site, so a new site, GitHub's sign-in say, starts at its own.)
-  page.webContents.on("did-navigate", () => coderZoom(w));
+  page.webContents.on("did-navigate", () => { coderZoom(w); termsOfPageGone(); });
   coderZoomKeys(page.webContents); coderZoomKeys(bar.webContents);
   coderLayout(w);
   w.on("resize", () => { coderLayout(w); coderMoved(); });
@@ -265,6 +265,8 @@ function coderClose() {
 function coderStop() {
   try { if (localRun) localRun.stopAll(); } catch { /* stopped */ }
   try { if (deskTools) deskTools.stopAll(); } catch { /* stopped */ }
+  // (A popped-out terminal's window goes too: its shell has just been stopped. 2026-12-22.)
+  for (const t of [...termWins.values()]) { try { if (!t.isDestroyed()) t.destroy(); } catch { /* gone */ } }
   try { if (paneTools) paneTools.closeAll(); } catch { /* closed */ }
   const w = win; win = null;
   if (w && !w.isDestroyed()) { try { w.destroy(); } catch { /* gone */ } }
@@ -274,6 +276,7 @@ function coderStop() {
 function coderSignedOut() {
   if (win && !win.isDestroyed()) coderSave();
   coderStop();
+  if (localRun) localRun.signedOut();
   coderLogo = null; coderState = "open";
   toVoice("voice:coder", coderView()); trayUpdate();
 }
@@ -530,7 +533,25 @@ ipcMain.handle("local:dropPrivate", allowed(() => loc().dropAllPrivate()));
 // KEEP CHATS FOR, ON THIS COMPUTER (2026-12-19; chat-retention.js): the page gives the account's setting and its list of chats
 // after each list it reads; old chats' own files in ~/.coder/projects go, never one with a runner open. Swept again at each start.
 let retainCtl = null;
-const retain = () => retainCtl || (retainCtl = require("./chat-retention.js").makeChatRetention({ file: path.join(app.getPath("userData"), "chat-retention.json"), home: os.homedir(), running: () => (localRun ? localRun.running() : []) }));
+let ownDataCtl = null;
+const ownData = () => ownDataCtl || (ownDataCtl = require("./account-data.js").makeAccountData({ dir: app.getPath("userData") }));
+/** THE ACCOUNT SIGNED IN NOW HAS ITS OWN THINGS (2026-12-22; account-data.js): another account's voice talk, tasks and lists are put
+ *  aside and its own are here; what was read of the other's is let go, and the voice view starts afresh. */
+let ownSwapping = false;
+function ownDataFor() {
+  const s = account().pageSession(), uid = s && s.user && s.user.id;
+  if (!uid) return;
+  if (voiceOpen && voiceTxStore) { try { const since = voiceOpenedAt; if (ownData().isOther(uid)) voicePast().add(VB.pastSummary(voiceTx().get().filter((x) => !(x.at < since)))); } catch { /* not kept */ } }
+  let other = false;
+  try { other = ownData().use(uid); } catch (e) { console.log("account data: " + String((e && e.code) || e)); }
+  if (!other) return;
+  if (sched) sched.stop();
+  sched = null; voiceTxStore = null; voicePastStore = null; voicePicksStore = null; voiceTermStore = null; sentStore = null; sessionCronStore = null; retainCtl = null;
+  voiceSent.clear(); voiceReports = V.makeReports(); voiceChats = []; voicePick = null; voiceOpenChat = ""; voiceAlertNow = ""; voiceNote = "";
+  voiceTarget = { chat: "", title: "", folder: "", status: "" };
+  if (voiceWin && !voiceWin.isDestroyed()) { ownSwapping = true; setTimeout(() => { if (!voiceWin || voiceWin.isDestroyed()) { ownSwapping = false; return; } voiceOpen = false; voiceWin.webContents.once("did-finish-load", () => { ownSwapping = false; }); voiceWin.webContents.reload(); voiceShow(); }, 100); }
+}
+const retain = () => retainCtl || (retainCtl = require("./chat-retention.js").makeChatRetention({ file: path.join(app.getPath("userData"), "chat-retention.json"), home: os.homedir(), running: () => (localRun ? localRun.running() : []), shared: () => ownData().shared() }));
 ipcMain.handle("local:retention", allowed((o) => retain().apply(o && typeof o === "object" ? o : {})));
 app.whenReady().then(() => { try { retain().sweep(); } catch { /* next start */ } });
 // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03; desk.js, browser-pane.js): "Open in" (Terminal,
@@ -539,8 +560,15 @@ app.whenReady().then(() => { try { retain().sweep(); } catch { /* next start */ 
 // dev servers, files Coder mentions, and Coder's own browser tools). Only for a trusted folder, only from gofarther.dev's page.
 let deskTools = null, paneTools = null;
 const termWins = new Map(); // a popped-out terminal's id → its window
+/** THE PAGE LOADED AGAIN (Reload, a new version of it): its terminal tabs are gone with it, so their shells end too; before, they
+ *  ran on until the app quit, with nothing to show or stop them. One in its own window stays, until that window closes. 2026-12-22. */
+const termAlone = new Set();
+function termsOfPageGone() {
+  if (!deskTools) return;
+  for (const id of deskTools.running().terms) { if (termWins.has(id)) termAlone.add(id); else deskTools.termStop({ id }); }
+}
 const sendPage = (ch, m) => {
-  if (ch === "desk:term" && m && termWins.has(m.id)) { const w = termWins.get(m.id); if (!w.isDestroyed()) w.webContents.send("termwin:data", m); return; }
+  if (ch === "desk:term" && m && termWins.has(m.id)) { const w = termWins.get(m.id); if (!w.isDestroyed()) w.webContents.send("termwin:data", m); if (typeof m.exit !== "number") return; } // (its end is told to the page too: the tab docks back as ended)
   if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send(ch, m);
 };
 const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win.paneHost : null), desk: desk(), send: sendPage, downloadsDir: () => app.getPath("downloads") }));
@@ -579,7 +607,7 @@ ipcMain.handle("desk:termPop", allowed((o) => {
   if (termWins.has(id)) { termWins.get(id).focus(); return { ok: true }; }
   const w = new BrowserWindow({ width: 820, height: 520, title: "Terminal", backgroundColor: "#1b1a18", webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, "term-preload.js") } });
   termWins.set(id, w);
-  w.on("closed", () => { termWins.delete(id); sendPage("desk:termDock", { id }); });
+  w.on("closed", () => { termWins.delete(id); if (termAlone.delete(id)) { if (deskTools) deskTools.termStop({ id }); return; } sendPage("desk:termDock", { id }); });
   // (A link Cmd/Ctrl-clicked in the terminal opens in your own browser, when it is a plain web link.)
   w.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: "deny" }; });
   w.webContents.on("will-navigate", (e) => e.preventDefault());
@@ -660,13 +688,13 @@ const sendStatus = (s) => toVoice("voice:update", s);
 function upd() {
   if (updater || !app.isPackaged) return updater;
   const { autoUpdater } = require("electron-updater");
-  return (updater = makeUpdater({ autoUpdater, platform: process.platform, signed: require("./package.json").gofartherSigned === true, openExternal: (u) => shell.openExternal(u), onChange: sendStatus, onQuit: () => { quitting = true; }, log: (m) => console.log(m) }));
+  return (updater = makeUpdater({ autoUpdater, platform: process.platform, signed: require("./package.json").gofartherSigned === true, openExternal: (u) => shell.openExternal(u), onChange: sendStatus, onQuit: () => { quitting = true; }, onStay: () => { quitting = false; }, log: (m) => console.log(m) }));
 }
 async function checkFromMenu() {
   const u = upd();
   const s = u ? await u.check() : { state: "none" };
-  const msg = s.state === "none" ? "Go Farther is up to date (" + app.getVersion() + ")." : "Go Farther " + (s.version || "") + " is available.";
-  msgBox({ type: "info", message: msg, buttons: s.state === "available" ? ["Download update", "Later"] : ["OK"] }).then((r) => { if (s.state === "available" && r.response === 0) u.install(); });
+  const w = menuWords(s, { failed: !!u && u.failed(), current: app.getVersion() });
+  msgBox({ type: "info", message: w.message, buttons: w.buttons }).then((r) => { if (w.go && u && r.response === 0) u.install(); });
 }
 const updateStatus = () => (upd() ? upd().status() : updateFake || { state: "none" });
 // (GOFARTHER_FAKE_UPDATE=available|downloading|ready: the update panel shown with a made-up status, for pictures of it in an
@@ -683,6 +711,7 @@ app.whenReady().then(() => {
   //  Started hidden at login: Coder runs hidden, its logo showing.)
   if (runHidden) { coderState = "min"; }
   // (SIGNED OUT, stage 2 2026-12-19: no Coder until the voice view's card has signed the person in.)
+  ownDataFor();
   if (account().signedIn()) createWindow();
   voiceShow();
   trayUpdate();
@@ -736,7 +765,7 @@ const voiceTx = () => voiceTxStore || (voiceTxStore = V.makeTranscriptStore(path
 let voicePastStore = null, voicePicksStore = null;
 const voicePast = () => voicePastStore || (voicePastStore = V.makePastTalks(path.join(app.getPath("userData"), "voice-past.json")));
 const voicePicks = () => voicePicksStore || (voicePicksStore = V.makePicks(path.join(app.getPath("userData"), "voice-picks.json")));
-const voiceReports = V.makeReports();
+let voiceReports = V.makeReports();
 /** The voice's messages to each chat (send_to_chat, start_chat), oldest first, each until its turn's answer is reported.
  *  (Every one, live test 2026-12-18: "apples" then "bananas" kept only bananas, and apples' result was never told.) */
 const voiceSent = new Map();
@@ -948,6 +977,7 @@ let accountCtl = null;
 const account = () => accountCtl || (accountCtl = makeAccount({ server: HOME, file: path.join(app.getPath("userData"), "account.bin"), fs, safeStorage: require("electron").safeStorage, fetchFn: (u, o) => fetch(u, o), onChange: accountChanged }));
 /** The page is told of every change (a renewed token, signed in, signed out); signed out, Coder goes and the card shows. */
 function accountChanged(kind) {
+  if (kind === "in" || kind === "mfa") ownDataFor();
   try { if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send("account:changed", account().pageSession()); } catch { /* gone */ }
   if (kind === "out") { coderSignedOut(); toVoice("voice:account", account().view()); }
   // (THE ACCOUNT WAS DELETED, 2026-12-19: signed out everywhere, Coder's window goes, and the card says so. Files and chat
@@ -1076,7 +1106,7 @@ ipcMain.handle("voice:chats", voiceOnly(async () => ({ chats: (await voiceRecent
 ipcMain.handle("voice:switch", voiceOnly((o) => voiceSetTarget(String(o.chat || ""))));
 ipcMain.handle("voice:reports", voiceOnly(() => voiceTake()));
 ipcMain.handle("voice:history", voiceOnly(() => voiceTx().get()));
-ipcMain.handle("voice:saveHistory", (e, h) => { if (!fromVoice(e)) throw new Error("not allowed"); return voiceTx().save(h); });
+ipcMain.handle("voice:saveHistory", (e, h) => { if (!fromVoice(e)) throw new Error("not allowed"); if (ownSwapping) return false; return voiceTx().save(h); });
 ipcMain.on("voice:interactive", (e, yes) => { if (fromVoice(e)) voiceWin.setIgnoreMouseEvents(!yes, { forward: true }); });
 // (THE VOICE VIEW'S ✕, owner 2026-12-19: quits Go Farther at once, the voice and Coder, with no question. The usual clean-up runs
 //  in before-quit; `quitting` first, so nothing hides itself instead of closing.)

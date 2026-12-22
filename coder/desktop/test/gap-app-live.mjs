@@ -4,7 +4,7 @@
 // is quit and opened again. Stand-ins only for what is outside: the sign-in service, and in a dry run the model.
 //   GAPAPP_DRY=1   no AI call: a scripted model (free; the test buttons' suite "app-dry")
 //   otherwise      real Grok 4.7 for the chats' own messages (PAID, suite "app-ai"); each run stops at GAPAPP_MAX_USD.
-// GAPAPP_ONLY: parts, comma-separated ("max=0.4" lowers the budget): timers, task, private, plan, pages, reopen. GAPAPP_OUT: the log, results and pictures.
+// GAPAPP_ONLY: parts, comma-separated ("max=0.4" lowers the budget): timers, task, private, plan, pages, reopen, terminal, changes, two. GAPAPP_OUT: the log, results and pictures.
 // Nothing else is reachable: every address but gofarther.dev (this file's own server) is refused by the proxy the app is given.
 // Its certificate is made here for this run, trusted only by the app this file starts, and thrown away with the temp folder.
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, readdirSync, statSync, existsSync, rmSync, realpathSync } from "node:fs";
@@ -78,7 +78,11 @@ const EMAIL = "ana@example.com", UID = "11111111-1111-4111-8111-111111111111";
 const b64 = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
 const TOKEN = b64({ alg: "none" }) + "." + b64({ sub: UID, session_id: "session-1", exp: Math.floor(Date.now() / 1000) + 86400 }) + ".x";
 const USER = { id: UID, email: EMAIL, user_metadata: { name: "Ana" } };
-const env = { CODER_ON: "on", CODER_USERS: EMAIL, CODER_MODEL: "default", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, ASSETS, SUPABASE_URL: "https://auth.test.invalid", SUPABASE_ANON_KEY: "anon", APP_ORIGIN: "https://gofarther.dev", CODER_PUBLIC_URL: "https://gofarther.dev", GITHUB_APP_CLIENT_ID: "made-up", GITHUB_APP_CLIENT_SECRET: "made-up", XAI_API_KEY: DRY ? "none" : KEY };
+// (A second person, for the part "two": the sign-in service answers with whoever the email or the token names.)
+const EMAIL2 = "ben@example.com", UID2 = "22222222-2222-4222-8222-222222222222";
+const TOKEN2 = b64({ alg: "none" }) + "." + b64({ sub: UID2, session_id: "session-2", exp: Math.floor(Date.now() / 1000) + 86400 }) + ".x";
+const USER2 = { id: UID2, email: EMAIL2, user_metadata: { name: "Ben" } };
+const env = { CODER_ON: "on", CODER_USERS: EMAIL + "," + EMAIL2, CODER_MODEL: "default", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, ASSETS, SUPABASE_URL: "https://auth.test.invalid", SUPABASE_ANON_KEY: "anon", APP_ORIGIN: "https://gofarther.dev", CODER_PUBLIC_URL: "https://gofarther.dev", GITHUB_APP_CLIENT_ID: "made-up", GITHUB_APP_CLIENT_SECRET: "made-up", XAI_API_KEY: DRY ? "none" : KEY };
 
 // ── What is outside: the sign-in service (made up) and the model ──
 const usage = { calls: 0, ticks: 0 }; const usd = () => usage.ticks / 1e10; let dearest = 0, capped = false;
@@ -105,8 +109,10 @@ globalThis.fetch = async (url, o = {}) => {
   const u = String(url && url.url ? url.url : url), J = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
   if (u.startsWith("https://auth.test.invalid/auth/v1/")) {
     const p = u.slice("https://auth.test.invalid/auth/v1/".length);
-    if (p.startsWith("user")) return new Headers(o.headers).get("authorization") === "Bearer " + TOKEN ? J(USER) : J({ error: "no" }, 401);
+    if (p.startsWith("user")) { const a = new Headers(o.headers).get("authorization"); return a === "Bearer " + TOKEN ? J(USER) : a === "Bearer " + TOKEN2 ? J(USER2) : J({ error: "no" }, 401); }
     if (p.startsWith("otp")) return J({});
+    const two = /ben@example\.com|refresh-2/.test(String(o.body || ""));
+    if (two) return J({ access_token: TOKEN2, refresh_token: "refresh-2", expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, user: USER2 });
     return J({ access_token: TOKEN, refresh_token: "refresh-1", expires_in: 86400, expires_at: Math.floor(Date.now() / 1000) + 86400, user: USER });
   }
   if (u === CODER_ENDPOINT) {
@@ -374,6 +380,12 @@ try {
     check("each job once", oneFar === 1, String(oneFar));
     await p.shot("reopened");
   });
+  // The terminal, the Changes view and two accounts on this computer (2026-12-22): their own file.
+  const desk = await import("./gap-terminal.mjs");
+  const kit = { home, proj, ud, OUT, WIN, MAC, EMAIL, EMAIL2, check, log, sleep, until, st, newChat, idle, targets, tabOf, Tab };
+  await part("terminal", "the terminal: real shells, many tabs, resizing, long output, a long paste, closing midway, popped out", () => desk.terminal({ ...kit, p }));
+  await part("changes", "the Changes view over a real repository: every kind of change", () => desk.changes({ ...kit, p }));
+  await part("two", "two accounts on one computer", async () => { p = await desk.two({ ...kit, p }); });
 } catch (e) { check("the run went to its end", false, (e && e.stack) || e); if (p) await p.shot("error").catch(() => {}); }
 finally {
   if (app && !app.ended) await quitApp(p).catch(() => {});
