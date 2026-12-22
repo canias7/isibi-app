@@ -42,8 +42,8 @@ const PAGES = {
   "/popup": html("Popup", "<h1>Pop-up page</h1>"),
   "/form": FORM, "/mouse": MOUSE, "/logs": LOGS, "/deep": DEEP, "/long": LONG,
   "/sent": html("Sent", "<h1>Form received</h1>"),
-  "/inner": html("Inner", "<button id=ib>Inner button</button><p>Inner frame words</p>"),
-  "/payframe": html("Pay", "<p>Card frame words</p><input autocomplete=cc-number value=\"4111 1111 1111 1111\" style=\"width:300px;height:40px;background:#0f0;color:#0f0;border:0\">"),
+  "/inner": html("Inner", "<button id=ib onclick=\"this.textContent='Inner pressed'\">Inner button</button><p>Inner frame words</p>"),
+  "/payframe": html("Pay", "<p>Card frame words</p><input autocomplete=cc-number value=\"4111 1111 1111 1111\" style=\"width:300px;height:40px;background:#0f0;color:#0f0;border:0\"><br><input aria-label=Coupon id=cp><button onclick=\"this.textContent='Used '+cp.value\">Apply</button>"),
   "/dialog": html("Dialogs", "<h1>Dialogs</h1><button id=al onclick=\"alert('hello');document.title='AFTER ALERT'\">Show alert</button><button id=cf onclick=\"document.title='CONFIRM '+confirm('sure?')\">Show confirm</button>"),
   "/onload-alert": html("Onload alert", "<h1>Alerting</h1><script>setTimeout(()=>alert('hi'),50)</script>"),
   "/leave": html("Leave", "<h1>Unsaved work</h1><input id=u aria-label=Work><script>addEventListener('beforeunload',(e)=>{e.preventDefault();e.returnValue='x'})</script>"),
@@ -84,11 +84,11 @@ app.whenReady().then(async () => {
   await win.loadURL("data:text/html,<body>app</body>");
   let pane = null;
   const desk = makeDesk({ folders: { isTrusted: () => true }, openPath: async () => "", send: (ch, m) => seen.sends.push([ch, m]), openWindow: async (url, folder) => { await pane.load(folder, url); }, confirmSite: async () => false });
-  pane = makePane({ View: WebContentsView, win: () => win, desk, send: (ch, m) => { if (seen.sends.length < 5000) seen.sends.push([ch, m]); }, ...(process.env.BR_UP ? { upDir: process.env.BR_UP } : {}) });
+  pane = makePane({ View: WebContentsView, win: () => win, desk, send: (ch, m) => { if (seen.sends.length < 5000) seen.sends.push([ch, m]); }, ...(process.env.BR_UP ? { upDir: process.env.BR_UP } : {}), ...(process.env.BR_DOWN ? { downloadsDir: () => process.env.BR_DOWN } : {}) });
   const ses = session.fromPartition("persist:preview");
   // (What the app itself does about a download, before this test's own ear is added: how many handlers it has.)
   const others = () => ses.listeners("will-download").filter((f) => f !== ear).length;
-  const ear = (_e, item) => { seen.downloads.push({ file: item.getFilename(), path: item.getSavePath(), appHandlers: others() }); item.cancel(); };
+  const ear = (_e, item) => { seen.downloads.push({ file: item.getFilename(), appHandlers: others() }); };
   ses.on("will-download", ear);
   const tabsWc = () => require("electron").webContents.getAllWebContents().filter((c) => c.id !== win.webContents.id);
   const test = {

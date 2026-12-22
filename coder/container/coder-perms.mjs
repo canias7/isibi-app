@@ -1115,6 +1115,16 @@ export function toolRuleName(name) {
 export const ruleToolName = (r) => { const t = String(r ?? "").trim(), m = /^([A-Za-z][\w-]*)(?:\(\s*\*?\s*\))?$/.exec(t); if (!m || /^mcp__/i.test(m[1])) return ""; const x = parseRule(t); return x && x.spec !== "*" ? "" : toolRuleName(m[1]); };
 /** Such a whole-tool rule's text (Agent, Task, SendMessage, ListAgents, and any other tool Coder has by either name; bare or `(*)`): kept with the parsed rules. */
 export const plainRuleText = (r) => typeof r === "string" && (Object.values(PLAIN_TOOLS).some((f) => f(r)) || !!ruleToolName(r));
+/**
+ * A DENY OR ASK RULE ON A WHOLE TOOL BY CODER'S OWN NAME, WRITTEN BY CLAUDE CODE'S (FC22, 2026-12-22): `lsp` became `LSP`, `read`
+ * `Read`. The tool was taken away for such a rule (plainToolRule), but the file tools' own check (fileToolDecision) knows only Claude
+ * Code's names, so a call to one all the same went through. Any other rule, and every allow rule, stays as it is written.
+ */
+export function ruleByCcName(kind, r) {
+  if (kind !== "deny" && kind !== "ask") return r;
+  const n = ruleToolName(r);
+  return n && parseRule(n) ? n : r;
+}
 /** A rule of `kind` on all of a tool (Claude Code's name `cc`, or Coder's own when it has none), written `Name` or `Name(*)` by either name, or "". 2026-12-07; every tool 2026-12-21. */
 export function plainToolRule(rules, kind, cc) {
   const list = Array.isArray(rules && rules[kind]) ? rules[kind] : [];
@@ -2853,6 +2863,7 @@ function fileToolDecisionOf(tool, path, { rules = {}, root = "/", cwd = "", home
     rules = { ...rules, allow: keep(rules.allow), ask: keep(rules.ask), deny: keep(rules.deny) };
   }
   if (!name) return { verdict: "", rule: "", why: "" };
+  if (rules) rules = { ...rules, ...Object.fromEntries(["ask", "deny"].filter((k) => Array.isArray(rules[k])).map((k) => [k, rules[k].map((r) => ruleByCcName(k, r))])) };
   // (`roots`: the chat's other working folders, where a deny or ask rule's relative path applies too: Claude Code 2.1.325.)
   // (`cwd`: the folder Coder's commands are in, where a relative rule's path counts from first, as Claude Code's: round 4.)
   const ctx = { root, ...(cwd ? { cwd } : {}), home, isDir, roots, sources: rules && rules.sources ? rules.sources : null, real: typeof real === "function" ? (p) => { try { return real(p) || ""; } catch { return ""; } } : null };
@@ -3757,8 +3768,10 @@ export function fetchAllowDomains(rules = {}) {
  * card the first time, none in Auto).
  */
 export function browserSiteDecision(host, rules = {}) {
-  const h = String(host || "").toLowerCase();
-  const pick = (list) => { const all = rulesFor(list, "Browser", false); return all.find((x) => x.spec === null) || (h ? pickDomainRule(all, h) : undefined); };
+  // (host may come with its port, "example.com:8080": a rule with a port, Browser(domain:example.com:8080), then covers that port
+  // only, and one without covers the site on every port. 2026-12-22, BR27.)
+  const full = String(host || "").toLowerCase(), h = full.replace(/:\d+$/, "");
+  const pick = (list) => { const all = rulesFor(list, "Browser", false); return all.find((x) => x.spec === null) || (h ? pickDomainRule(all, h) || (full !== h ? pickDomainRule(all, full) : undefined) : undefined); };
   const r = rules && typeof rules === "object" ? rules : {};
   for (const k of ["deny", "ask", "allow"]) { const x = pick(r[k]); if (x) return { verdict: k, rule: x.text }; }
   return { verdict: "", rule: "" };

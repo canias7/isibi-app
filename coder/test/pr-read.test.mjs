@@ -37,7 +37,10 @@ test("pr_read: reviews, line comments (file:line, author) and comments, as the o
   assert.ok(g.seen.every((s) => s.auth === "Bearer tok"));
   const big = await readPullRequestComments("tok", "o/r", 7, { fetchFn: fakeGithub({ long: true }).fetchFn });
   assert.ok(big.text.length < PR_READ_MAX + 400);
-  assert.match(big.text, /Review comments on lines \(50\)/);
+  // (GH4, 2026-12-22: the newest that fit, and how many older ones are left out; it was the oldest 50 with the end cut off.)
+  const m = /Review comments on lines \(the newest (\d+) of (\d+); (\d+) older left out\)/.exec(big.text);
+  assert.ok(m && Number(m[1]) > 0 && Number(m[1]) <= 50 && Number(m[1]) + Number(m[3]) === Number(m[2]), big.text.slice(0, 400));
+  assert.ok(big.text.includes("[" + (99 + Number(m[2])) + "]") || big.text.includes("[" + (100 + Number(m[2])) + "]"), "the newest one is there");
   const none = await readPullRequestComments("tok", "o/r", 9, { fetchFn: g.fetchFn });
   assert.match(none.error, /no pull request #9/);
 });

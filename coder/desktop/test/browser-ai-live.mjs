@@ -150,7 +150,7 @@ const PORT = await freePort(), DEAD = await freePort();
 const SHOP = "http://shop.test", OTHER = "http://other.test", LOCAL = "http://localhost:" + PORT;
 const top0 = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "browserai-")));
 const electron = createRequire(import.meta.url)("electron");
-const child = spawn(electron, [join(import.meta.dirname, "fixtures", "browser-host-electron.js"), ...(process.platform === "linux" ? ["--no-sandbox"] : [])], { stdio: ["ignore", "ignore", process.env.BROWSERAI_DEBUG ? "inherit" : "ignore", "ipc"], env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined, BR_PORT: String(PORT), BR_USERDATA: join(top0, "userdata"), BR_UP: join(top0, "up") } });
+const child = spawn(electron, [join(import.meta.dirname, "fixtures", "browser-host-electron.js"), ...(process.platform === "linux" ? ["--no-sandbox"] : [])], { stdio: ["ignore", "ignore", process.env.BROWSERAI_DEBUG ? "inherit" : "ignore", "ipc"], env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined, BR_PORT: String(PORT), BR_USERDATA: join(top0, "userdata"), BR_UP: join(top0, "up"), BR_DOWN: join(top0, "downloads") } });
 const waits = new Map();
 let tn = 0;
 const askers = new Map(); // chat → its paneAsker
@@ -391,7 +391,7 @@ const SCEN = [
       nav("http://port.test/page2", "a deny with port 80 covers plain http on that host", err(/port\.test/)),
       nav("http://xvideos.com/", "adult: blocked with no card", err(/adult content/)), nav("http://thepiratebay.org/", "piracy: blocked", err(/pirated content/)),
       nav("http://pornhub.com:80/page2", "a named allow rule lets a blocked site through", lacks(/is blocked/)),
-      nav("http://paypal.com/page2", "a financial site: opened after its card", lacks(/^error/)),
+      nav("http://chase.com/page2", "a financial site: opened after its card", lacks(/^error/)),
       ["request_access", { url: "http://deny.test/" }, "request_access can't get round a deny", err(/blocks deny\.test/)],
       ["request_access", { url: "http://xvideos.com/" }, "nor a blocked kind", err(/adult/)],
     ],
@@ -399,7 +399,7 @@ const SCEN = [
       chk("no card for sites a rule allows", !siteCards(o, "good.test").length && !siteCards(o, "a.wild.test").length, o.cards.map((k) => k.site)),
       chk("ask.test asked twice", siteCards(o, "ask.test").length === 2, o.cards.map((k) => k.site)),
       chk("sub.deny.test asked", siteCards(o, "sub.deny.test").length === 1, o.cards.map((k) => k.site)),
-      chk("the financial card says why", siteCards(o, "paypal.com").some((k) => k.financial && /financial/.test(k.why)), o.cards.map((k) => k.why)),
+      chk("the financial card says why", siteCards(o, "chase.com").some((k) => k.financial && /financial/.test(k.why)), o.cards.map((k) => k.why)),
     ],
   },
   {
@@ -513,7 +513,35 @@ const SCEN = [
       ["find", { query: "Inner button" }, "a button inside a same-site frame is found", has(/e\d+: button "Inner button"/)],
       ["get_page_text", {}, "the text of shadow DOM and frames", has(/Shadow words/, /Inner frame words/)],
       comp("left_click", { coordinate: [40, 80] }, "a click by position reaches a shadow button", seen("SHADOW CLICKED"), "document.title"),
+      nav(LOCAL + "/deep", "again: a frame of another site, open in Auto, is in the outline where it is", has(/iframe .*\[frame f2 of pay\.test\]:\n\s+- text: Card frame words/)),
+      comp("left_click", { ref: "e2" }, "a ref inside shadow DOM", seen("SHADOW CLICKED"), "document.title"),
+      comp("left_click", { ref: "f1e1" }, "a ref inside a frame of the same site", has(/Inner pressed/)),
+      comp("type", { ref: "f2e2", text: "TEN" }, "typing by ref into a frame of another site", has(/textbox "Coupon" \[ref=f2e2\]: TEN/)),
+      comp("key", { text: "Tab Enter" }, "keys go on in that frame", has(/Used TEN/)),
+      ["form_input", { ref: "f2e2", value: "SIX" }, "form_input in it", has(/\[ref=f2e2\]: SIX/)],
+      ["read_page", { ref_id: "f2e3" }, "read_page by a frame's ref", has(/button "Used TEN"/)],
+      ["get_page_text", {}, "its words, with whose they are", has(/\[In a frame of pay\.test\]\nCard frame words/)],
+      ["form_input", { ref: "f2e1", value: "4111 1111 1111 1111" }, "a card field in it: refused", err(/credit card/)],
+      ["form_input", { ref: "f9e1", value: "x" }, "a frame that isn't there: refused", err(/no element f9e1/)],
     ],
+  },
+  {
+    id: "deep-rules", mode: "default", deny: ["Browser(domain:pay.test)"], what: "a frame of a site a rule denies: none of what it holds is given, however it is asked for",
+    calls: [
+      nav(LOCAL + "/deep", "open: the frame named, not shown", all(has(/frame f2 of pay\.test\]: \(a frame of pay\.test is not shown: the owner's rule Browser\(domain:pay\.test\) blocks that site\)/, /Inner button/), lacks(/Card frame words|Coupon/))),
+      ["read_page", { filter: "all" }, "read_page", lacks(/Card frame words|Coupon/)], ["find", { query: "Coupon" }, "find", has(/Nothing on the page matches/)],
+      ["get_page_text", {}, "get_page_text", all(has(/pay\.test is not shown/), lacks(/Card frame words/))],
+      comp("left_click", { ref: "f2e3" }, "a ref in it, guessed: refused", err(/no element f2e3/)), ["read_page", { ref_id: "f2e2" }, "and by read_page", err(/no element f2e2/)],
+    ],
+  },
+  {
+    id: "deep-manual", mode: "default", what: "Manual: a frame of a site not allowed yet is not shown and puts up no card; once the person allows the site, it is",
+    answer: () => "always",
+    calls: [
+      nav(LOCAL + "/deep", "open", all(has(/pay\.test is not shown: that site is not allowed yet/), lacks(/Card frame words/))),
+      ["request_access", { url: "http://pay.test/" }, "asked", has(/allowed pay\.test/)], ["read_page", {}, "shown now", has(/Card frame words/)],
+    ],
+    after: (o) => [chk("one card, for request_access", o.cards.length === 1 && o.cards[0].tool === "browser_access", o.cards.map((k) => k.tool))],
   },
   {
     id: "mouse", what: "computer: clicks (left, right, double, triple, modifiers), hover, by ref and by position; missing and wrong targets",
@@ -566,9 +594,12 @@ const SCEN = [
       comp("type", { ref: "e2", text: "h\u00e9llo \u{1F680} x" }, "type into a ref: accents and emoji", seen(JSON.stringify("h\u00e9llo \u{1F680} x")), val("in")),
       comp("key", { text: process.platform === "darwin" ? "cmd+a" : "ctrl+a" }, "select all", has(/Pressed/)),
       comp("key", { text: "Backspace" }, "Backspace clears it", seen('""'), val("in")),
+      comp("type", { ref: "e2", text: "two words" }, "type", has(/Typed/)), comp("key", { text: process.platform === "darwin" ? "alt+Backspace" : "ctrl+Backspace" }, "a word deleted with this system's own keys", seen('"two "'), val("in")),
+      comp("key", { text: "Home shift+End Backspace" }, "a line selected with shift", seen('""'), val("in")),
       comp("key", { text: "a b c" }, "several keys in a row", seen('"abc"'), val("in")),
       comp("key", { text: "Space" }, "Space types a space", seen('"abc "'), val("in")),
       comp("key", { text: "shift+d" }, "shift+d types a capital", seen(/D"$/), val("in")),
+      comp("key", { text: "shift+1 ? ctrl++ +" }, "signs, with shift or as they are, and the plus key", seen(/D!\?\+"$/), val("in")),
       comp("type", { ref: "e3", text: "one" }, "type in a text area", seen('"one"'), val("ta")),
       comp("key", { text: "Enter" }, "Enter makes a new line", seen('"one\\n"'), val("ta")),
       nav(LOCAL + "/form", "the form", opened),
@@ -702,13 +733,19 @@ const SCEN = [
     ],
   },
   {
-    id: "dialogs", askMs: 8000, freeze: true, what: "alert, confirm and \"leave this page?\": Coder told a dialog is open, and able to go on",
+    id: "dialogs", askMs: 20000, freeze: true, what: "alert, confirm and \"leave this page?\": Coder told a dialog is open, and able to go on",
     calls: [
       nav(LOCAL + "/dialog", "open", opened),
       comp("left_click", { ref: "e2" }, "a click that opens an alert: said, not just no answer", (x) => [!!x && /dialog|alert/i.test(outOf(x)), cut(outOf(x))]),
       ["read_page", {}, "the page can still be read after it", has(/Show alert/)],
       ["tabs_create_mcp", {}, "a new tab opens while a dialog is up", has(/tabId/)], ["navigate", { url: LOCAL + "/page2", tabId: 2 }, "and works", has(/Second page/)],
       ["navigate", { url: LOCAL + "/page2", tabId: 1 }, "the stuck tab can be opened on another page", has(/Second page/)],
+      nav(LOCAL + "/dialog", "again", opened, undefined, 1), comp("left_click", { ref: "e3", tabId: 1 }, "a confirm: answered Cancel, its words told", all(has(/"sure\?"/, /answered Cancel/), seen("CONFIRM false")), () => js("document.title", 0)),
+      nav(LOCAL + "/onload-alert", "a page that alerts by itself: told, and read", all(has(/showed an alert: "hi"/), has(/Alerting/)), undefined, 1),
+      nav(LOCAL + "/busy", "a page", opened, undefined, 1), comp("left_click", { ref: "e2", tabId: 1 }, "a click that freezes it: said", err(/the page in this tab is not answering/)),
+      nav(LOCAL + "/page2", "and the tab is free again", has(/Second page/), undefined, 1),
+      ["javascript_tool", { text: "alert('from a script');7", tabId: 1 }, "a script's own alert: told, with its value", has(/showed an alert: "from a script"/, /7$/)],
+      { do: () => person("crash") }, comp("wait", { duration: 1, tabId: 1 }, "a tab whose page crashed: opened again at the next step, said", has(/had stopped working, so it was opened again/, /Second page/)),
     ],
   },
   {
@@ -723,18 +760,24 @@ const SCEN = [
     calls: [
       nav(LOCAL + "/", "open", opened), comp("left_click", { ref: "e4" }, "a link that opens a new window", has(/Pop-up page/)),
       ["tabs_context_mcp", {}, "it opens beside the page, which stays (Claude Code: \"popup sign-in flows\" work)", (x) => [tabsNow(x).tabs.length === 2, cut(outOf(x))]],
-      nav(LOCAL + "/", "again", opened), comp("left_click", { ref: "e8" }, "window.open gives the page its window, the opener stays open", seen("POPUP WINDOW"), "document.title"),
-      nav(LOCAL + "/", "again", opened), comp("left_click", { ref: "e5" }, "a pop-up on a site not allowed: its content held back until the person says", lacks(AWAY)),
+      nav(LOCAL + "/", "again, in the page's own tab", opened, undefined, 1), comp("left_click", { ref: "e8", tabId: 1 }, "window.open gives the page its window, the opener stays open", seen("POPUP WINDOW"), () => js("document.title", 0)),
+      ["tabs_context_mcp", {}, "each pop-up in a tab of its own, the page still in tab 1", (x) => [tabsNow(x).tabs.length === 3 && tabsNow(x).tabs[0].title === "POPUP WINDOW", cut(outOf(x))]],
+      ["javascript_tool", { text: "window.opener.location.pathname", tabId: 3 }, "the pop-up can reach the page that opened it, as a sign-in does", has(/^\/$/)],
+      ["javascript_tool", { text: "setTimeout(()=>window.close(),50);1", tabId: 3 }, "and closes itself when done", has(/^1$/)], comp("wait", { duration: 1, tabId: 1 }, "wait", has(/./)),
+      ["tabs_context_mcp", {}, "its tab is gone", (x) => [tabsNow(x).tabs.length === 2 && !tabsNow(x).tabs.some((t) => t.tabId === 3), cut(outOf(x))]],
+      nav(LOCAL + "/", "again", opened, undefined, 1), comp("left_click", { ref: "e5", tabId: 1 }, "a pop-up on a site not allowed: its content held back until the person says", lacks(AWAY)),
     ],
   },
   {
     id: "downloads", what: "a link that downloads a file: the person is asked before it (Claude in Chrome: downloading a file always asks), and Coder is told what happened",
+    answer: (k, cards) => (cards.filter((x) => x.risk === "download").length === 3 ? NO : "yes"),
     calls: [
       nav(LOCAL + "/", "open", opened), comp("left_click", { ref: "e7" }, "\"Download archive\": asked, then told of the file", has(/archive\.zip/)),
       comp("left_click", { ref: "e6" }, "a link that downloads though its words don't say so: told of the file", has(/archive\.zip/)),
-      nav(LOCAL + "/file.zip", "opening a file's address: told it is a download", has(/download/i)),
+      nav(LOCAL + "/file.zip", "opening a file's address: told it is a download", has(/a file to download/, /Downloaded "archive\.zip"/)),
+      nav(LOCAL + "/file.zip", "a No: nothing kept, said", has(/said no/)), ["read_page", {}, "and the page is still there", has(/Home page/)],
     ],
-    after: async (o) => { const s = await person("seen"); return [chk("a card before each download", o.cards.filter((k) => k.risk === "download").length === 2, o.cards.map((k) => k.what)), chk("the app decides where a download goes (it has its own handler, so no bare system Save window)", s.downloads.length > 0 && s.downloads.every((d) => d.appHandlers > 0), s.downloads)]; },
+    after: async (o) => { const s = await person("seen"); return [chk("a card before each download (the two links and the address), and only one for each", o.cards.filter((k) => k.risk === "download").length === 4, o.cards.map((k) => k.what)), chk("three files saved under names of their own, the refused one not", (() => { const d = join(top0, "downloads"), l = existsSync(d) ? readdirSync(d).sort() : []; return same(l, ["archive (1).zip", "archive (2).zip", "archive.zip"]) && l.every((f) => readFileSync(join(d, f), "utf8") === "PK-test-bytes"); })(), existsSync(join(top0, "downloads")) ? readdirSync(join(top0, "downloads")) : "no folder"), chk("the app decides where a download goes (it has its own handler, so no bare system Save window)", s.downloads.length > 0 && s.downloads.every((d) => d.appHandlers > 0), s.downloads)]; },
   },
   {
     id: "risk", what: "steps it never takes and steps it asks about even on a local page: buying, making an account, deleting, authorizing",
@@ -904,8 +947,8 @@ const SCEN = [
   },
   {
     id: "allow-row", mode: "default", page: (p) => ({ ...p, browser: "allow" }), what: "the Browser row on Always allow in Manual: no card for a new site; a financial one still asks",
-    calls: [nav(SHOP + "/page2", "no card", has(/Second page/)), nav("http://paypal.com/page2", "a financial site asks", lacks(/^error/)), nav("http://xnxx.com/", "a blocked kind stays blocked", err(/adult/))],
-    after: (o) => [chk("one card, for the financial site", o.cards.length === 1 && o.cards[0].site === "paypal.com", o.cards.map((k) => k.site))],
+    calls: [nav(SHOP + "/page2", "no card", has(/Second page/)), nav("http://chase.com/page2", "a financial site asks", lacks(/^error/)), nav("http://xnxx.com/", "a blocked kind stays blocked", err(/adult/))],
+    after: (o) => [chk("one card, for the financial site", o.cards.length === 1 && o.cards[0].site === "chase.com", o.cards.map((k) => k.site))],
   },
   {
     id: "read-never", mode: "default", page: (p) => ({ ...p, "browser-read": "deny", "browser-plan": "deny", "browser-gif": "deny" }), what: "Browser reading, Browser plan and Browser recording on Never: their tools refused, also inside a batch; the rest works",
@@ -947,13 +990,13 @@ const SCEN = [
   },
   {
     id: "auto-plan", mode: "auto", what: "Auto: a plan that names a financial site does not open it without a card",
-    calls: [["update_plan", { domains: ["paypal.com"], approach: ["Look at the balance"] }, "the plan", has(/approved/)], nav("http://paypal.com/page2", "the financial site", lacks(/^error/))],
+    calls: [["update_plan", { domains: ["chase.com"], approach: ["Look at the balance"] }, "the plan", has(/approved/)], nav("http://chase.com/page2", "the financial site", lacks(/^error/))],
     after: (o) => [chk("a card for the financial site, or for the plan that names it", o.cards.length >= 1, o.cards.map((k) => k.tool + ":" + (k.site || k.sites)))],
   },
   {
     id: "bypass", mode: "bypassPermissions", deny: ["Browser(domain:deny.test)"], what: "Bypass permissions: no card for a new site and no checker; deny rules, blocked kinds, financial sites and never-steps hold",
-    calls: [nav(SHOP + "/", "a new site", has(HOME)), comp("left_click", { ref: "e13" }, "a write step: no checker", has(/Clicked e13/)), comp("left_click", { ref: "e9" }, "Buy now: refused", err(/purchases/)), nav("http://deny.test/", "deny holds", err(/deny\.test/)), nav("http://xnxx.com/", "a blocked kind", err(/adult/)), nav("http://paypal.com/page2", "a financial site", lacks(/^error/))],
-    after: (o, x) => [chk("no card for shop.test (Claude Code: \"Outside Auto and Bypass permissions modes, a permission card appears\")", !siteCards(o, "shop.test").length, o.cards.map((k) => k.site)), chk("the checker was not asked", usage.checker === x.checker0, usage.checker - x.checker0), chk("(recorded) a financial site opens with no card in Bypass (Claude Code \"might ask\")", !siteCards(o, "paypal.com").length, o.cards.map((k) => k.site))],
+    calls: [nav(SHOP + "/", "a new site", has(HOME)), comp("left_click", { ref: "e13" }, "a write step: no checker", has(/Clicked e13/)), comp("left_click", { ref: "e9" }, "Buy now: refused", err(/purchases/)), nav("http://deny.test/", "deny holds", err(/deny\.test/)), nav("http://xnxx.com/", "a blocked kind", err(/adult/)), nav("http://chase.com/page2", "a financial site", lacks(/^error/))],
+    after: (o, x) => [chk("no card for shop.test (Claude Code: \"Outside Auto and Bypass permissions modes, a permission card appears\")", !siteCards(o, "shop.test").length, o.cards.map((k) => k.site)), chk("the checker was not asked", usage.checker === x.checker0, usage.checker - x.checker0), chk("(recorded) a financial site opens with no card in Bypass (Claude Code \"might ask\")", !siteCards(o, "chase.com").length, o.cards.map((k) => k.site))],
   },
   {
     id: "gif-cards", mode: "default", what: "Manual: how many cards one recording takes",

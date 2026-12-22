@@ -49,7 +49,7 @@ const bridge = () => `(() => { window.__calls = [];
       if (path === '/turn') { last = q.body; stage = 0; ans = {}; ev = []; push({ type: 'user', text: q.body.text }); return { status: 200, body: { ok: true } }; }
       if (path === '/answer') { ans[q.body.pid] = { choice: q.body.choice, comment: q.body.comment }; return { status: 200, body: { ok: true } }; }
       if (path === '/checkpoints') return { status: 200, body: { ok: true, checkpoints: [{ id: 1, at: 1, text: 'Fix the types', msg: 0, users: 0, changed: 2, code: true }, { id: 2, at: 2, text: 'Now only look', msg: 2, users: 1, changed: 0, code: false }] } };
-      if (path === '/rewind') return { status: 200, body: { ok: true, restored: ['src/bad.ts'], skipped: ['link.txt'] } };
+      if (path === '/rewind') return { status: 200, body: { ok: true, restored: ['src/bad.ts'], skipped: ['link.txt', '/Users/ana/notes/plan.md'], why: { 'link.txt': 'it is a link', '/Users/ana/notes/plan.md': 'it could not be written: no permission, or another program has it open' }, kept: ['src/new.ts'] } };
       if (path === '/bgstate') return { status: 200, body: { ok: true, background: [], finished: [], untold: 0, late: [], running: false } };
       if (path === '/git/changes') return { status: 200, body: { ok: true, repo: false } };
       if (path === '/state') { const since = Number((/since=([0-9]+)/.exec(q.path) || [])[1]) || 0;
@@ -59,8 +59,9 @@ const bridge = () => `(() => { window.__calls = [];
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCALP = { id: "local-hk1", name: "calc", repo: "", title: "Calc", base: "", branch: "", where: "local", computer: "vm", computerId: CID, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 
-async function site(browser, W = 1280, H = 800) {
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: 2 });
+async function site(browser, W = 1280, H = 800, dark = false) {
+  const ctx = await browser.newContext({ colorScheme: dark ? "dark" : "light", viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: 2 });
+  if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) {} });
   await ctx.addInitScript(bridge());
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -120,6 +121,26 @@ test("CP1 the steps of lsp, stop_job and memory, and the problems row that opens
   } finally { await browser.close(); }
 });
 
+test("CP3 the problems row floats like the other rows, in light and in dark (O-FC4, 2026-12-22): no border, no background, lined up with Coder's words", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    for (const dark of [false, true]) {
+      const { p, errors } = await site(browser, 1280, 800, dark);
+      await sendText(p, "Fix the types and stop the server.");
+      await p.locator(".cd-ai", { hasText: DONE }).waitFor({ timeout: 15000 });
+      await p.locator(".cd-probs-row").first().click();
+      const seen = await p.evaluate(() => {
+        const of = (q) => { const e = document.querySelector(q), c = getComputedStyle(e); return { border: c.borderTopWidth, background: c.backgroundColor, image: c.backgroundImage, shadow: c.boxShadow, x: Math.round(e.getBoundingClientRect().left) }; };
+        return { box: of(".cd-probs"), row: of(".cd-probs-row"), list: of(".cd-probs-list"), words: of(".cd-sf-sum").x, page: getComputedStyle(document.body).backgroundColor };
+      });
+      assert.equal(Number(/\d+/.exec(seen.page)[0]) < 100, dark, "the page is " + (dark ? "dark" : "light") + ": " + seen.page);
+      for (const k of ["box", "row", "list"]) assert.deepEqual(seen[k], { border: "0px", background: "rgba(0, 0, 0, 0)", image: "none", shadow: "none", x: seen.words }, k + (dark ? " (dark)" : " (light)"));
+      await shot(p, "code-1222-problems-float-" + (dark ? "dark" : "light") + ".png");
+      assert.deepEqual(errors, []);
+    }
+  } finally { await browser.close(); }
+});
+
 test("CP2 /undo opens the rewind picker: each message with its file count; Restore code asks the runner and says what was skipped", skip, async () => {
   const browser = await chromium.launch();
   try {
@@ -142,7 +163,7 @@ test("CP2 /undo opens the rewind picker: each message with its file count; Resto
     assert.deepEqual([call.id, call.code, call.chat], [1, true, false]);
     await p.waitForTimeout(400);
     await shot(p, "code-1222-restored.png");
-    assert.match(await p.locator("body").innerText(), /skipped 1 file|1 file[^\n]*skipped|skipped/i);
+    assert.match(await p.locator("body").innerText(), /Restored the code: 1 file put back as it was, but skipped 2 files: link\.txt \(it is a link\); \/Users\/ana\/notes\/plan\.md \(it could not be written[^)]*\)\. Because of that, the 1 file made since then was kept: src\/new\.ts\./);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

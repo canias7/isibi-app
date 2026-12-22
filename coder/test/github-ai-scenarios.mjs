@@ -513,7 +513,7 @@ export function scenarios(H) {
       ["bash", { command: "pwd", description: "Where" }, "the commands are back in the folder", then((v, x) => [samePath(out(x), v.folder) && !/outside/.test(out(x)), out(x)])],
     ] });
   add({ id: "wt-outside-stay", what: "in a worktree outside .coder/worktrees entered by path: the commands really run there, the main checkout is out of reach, the next message too, and exit goes back", kind: "git", dryOnly: true,
-    setup: (w) => { w.git("worktree", "add", "-q", join(w.top, "outside"), "-b", "outside"); },
+    setup: (w) => { w.git("worktree", "add", "-q", join(w.top, "outside"), "-b", "outside"); put(join(w.top, "outside", "CODER.md"), "Rule kept in the other worktree: OUTSIDE-RULE.\n"); },
     turns: [
       { name: "enter", mode: "auto", answer: "yes", toolsPage: WT_ON, calls: (w) => [
         ["enter_worktree", { path: join(w.top, "outside") }, "entered on Yes", all(cards(1), has(/Switched to worktree/))],
@@ -522,7 +522,7 @@ export function scenarios(H) {
         ["write", { file_path: w.p("stray.md"), content: "x\n" }, "an edit in the main checkout: refused", all(has(/isolated in the worktree/), then((v) => [!existsSync(v.p("stray.md")), ""]))],
         ["enter_worktree", { name: "more" }, "a new one from inside it: refused", err(/Already in a worktree/)],
       ] },
-      { name: "next message", mode: "auto", toolsPage: WT_ON, calls: (w) => [
+      { name: "next message", mode: "auto", toolsPage: WT_ON, after: (w, o) => [["the worktree's own instructions are followed there", /OUTSIDE-RULE/.test(o.T.system), ""]], calls: (w) => [
         ["bash", { command: "pwd", description: "Where" }, "still in it", then((v, x) => [samePath(out(x).split("\n")[0], join(v.top, "outside")), out(x)])],
         ["bash", { command: "git -C '" + slash(w.folder) + "' commit --allow-empty -m from-the-worktree", description: "Commit" }, "git in the main checkout: refused", has(/isolated in the worktree/)],
         ["exit_worktree", { action: "remove", discard_changes: true }, "not made by this chat: left, never removed", all(has(/"action":"keep"/), then((v, x) => [existsSync(join(v.top, "outside", "made.txt")) && samePath(J(x).originalCwd || "", v.folder), out(x).slice(0, 200)]))],

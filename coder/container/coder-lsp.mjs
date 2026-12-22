@@ -13,10 +13,11 @@
 // (Claude Code's diagnostics attachment, 2026-11-14). Where no keeper runs, each lookup starts its server, asks, and stops it.
 import { spawn } from "node:child_process";
 import { shArg } from "./coder-own.mjs";
-import { open, stat, lstat, mkdir, writeFile, unlink } from "node:fs/promises";
+import { programToStart } from "./coder-winprog.mjs";
+import { open, stat, lstat, mkdir, readFile, writeFile, unlink } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { createConnection, createServer } from "node:net";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { extname, relative, resolve, basename, join, isAbsolute } from "node:path";
 import { kbSize } from "./coder-checks.mjs";
@@ -95,7 +96,7 @@ export function languageOf(config, path) {
  * server from another plugin handling the same file extension" was fixed). Read again at most every 2 seconds.
  */
 const SERVERS_CACHE = new Map();
-export function serversFor(root, { home = process.env.HOME, local = process.env.CODER_LOCAL === "1", fresh = false } = {}) {
+export function serversFor(root, { home = personHome(), local = process.env.CODER_LOCAL === "1", fresh = false } = {}) {
   if (!local || !root) return LSP_SERVERS;
   const key = String(home) + "\0" + resolve(String(root)), was = SERVERS_CACHE.get(key);
   if (!fresh && was && Date.now() - was.at < 2000) return was.servers;
@@ -107,13 +108,19 @@ export function serversFor(root, { home = process.env.HOME, local = process.env.
   return servers;
 }
 
+/**
+ * THE PERSON'S HOME FOLDER, where the plugins and the keeper's socket are. On Windows Coder's service names it (CODER_LSP_HOME): HOME is
+ * Git Bash's own there, and a computer without Git Bash has none.
+ */
+function personHome(env = process.env) { return env.CODER_LSP_HOME || env.HOME || (process.platform === "win32" ? env.USERPROFILE : undefined); }
+
 // Claude Code's numbers (its 2.1.323 program and plugins reference): results up to 100,000 characters (maxResultSizeChars);
 // a file over 10 MB is not opened; a request waits 60 seconds ("requestTimeout … Defaults to 60000"); a ContentModified
 // answer is asked again three times, 0.5, 1 and 2 seconds apart; a server that crashes is started again at the next request,
 // at most three times in a row ("maxRestarts", 3); at most 50 files open at once ("LRU with 50-doc cap"); diagnostics: at
-// most 10 for a file and 30 in all, their text cut at 4,000 characters. A server's start and its stop have no time limit
-// ("startupTimeout", "shutdownTimeout": "When unset, no timeout applies"; the official plugins set neither), and nothing
-// waits for a report after a write or an edit.
+// most 10 for a file and 30 in all, their text cut at 4,000 characters. A server that says nothing while it starts is given up
+// after the request timeout (since its 2.1.333), or after "startupTimeout" when that is set; nothing waits for a report after a
+// write or an edit.
 export const LSP_RESULT_MAX = 100_000, LSP_FILE_MAX = 10_000_000, LSP_REQUEST_MS = 60_000, LSP_MAX_RESTARTS = 3, LSP_OPEN_MAX = 50;
 export const DIAG_PER_FILE = 10, DIAG_TOTAL = 30, DIAG_NOTE_CHARS = 4000, DIAG_DELIVERED_MAX = 500;
 const CONTENT_MODIFIED = -32801, RETRIES = 3, RETRY_MS = 500;
@@ -191,7 +198,7 @@ export async function fileProblem(filePath, abs) {
 // ── WHAT A CALL ASKS THE SERVER (Claude Code's own requests) ────────────────────────────────────────────────────────────
 /** The request for an operation: line and character counted from 1 by Grok, from 0 by the server. */
 export function requestFor({ operation, line, character, query }, file) {
-  const uri = pathToFileURL(file).href, position = { line: line - 1, character: character - 1 };
+  const uri = uriOf(file), position = { line: line - 1, character: character - 1 };
   switch (operation) {
     case "goToDefinition": return { method: "textDocument/definition", params: { textDocument: { uri }, position } };
     case "findReferences": return { method: "textDocument/references", params: { textDocument: { uri }, position, context: { includeDeclaration: true } } };
@@ -211,8 +218,9 @@ const plural = (n, w) => (n === 1 ? w : w + "s");
 export function formatUri(uri, root) {
   if (!uri) return "<unknown location>";
   let p = String(uri).startsWith("file://") ? String(uri).slice(7) : String(uri);
-  if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
+  // (Decoded first: a server on Windows may write the drive as `/d%3A/`. FC8, 2026-12-22.)
   try { p = decodeURIComponent(p); } catch { /* left as it is */ }
+  if (/^\/[A-Za-z]:/.test(p)) p = p.slice(1);
   if (root) { const r = relative(root, p).replaceAll("\\", "/"); if (r.length < p.length && !r.startsWith("../../")) return r; }
   return p.replaceAll("\\", "/");
 }
@@ -257,10 +265,15 @@ function fmtHover(r) {
   const t = hoverText(r.contents);
   return r.range ? "Hover info at " + (r.range.start.line + 1) + ":" + (r.range.start.character + 1) + ":\n\n" + t : t;
 }
+/**
+ * THE LINE A SYMBOL IS SAID TO BE ON: its name's (`selectionRange`), not where an annotation or a comment above it starts (`range`,
+ * the whole symbol), as Claude Code since 2.1.334 (FC1, 2026-12-22). A server that gives no `selectionRange`: its `range`.
+ */
+const nameLine = (e) => ((e.selectionRange && e.selectionRange.start) || e.range.start).line + 1;
 function symbolLines(e, depth = 0) {
   let line = "  ".repeat(depth) + e.name + " (" + kindName(e.kind) + ")";
   if (e.detail) line += " " + e.detail;
-  line += " - Line " + (e.range.start.line + 1);
+  line += " - Line " + nameLine(e);
   const out = [line];
   if (e.children && e.children.length) for (const c of e.children) out.push(...symbolLines(c, depth + 1));
   return out;
@@ -286,7 +299,7 @@ function fmtWorkspaceSymbols(r, root) {
 }
 function callItem(e, root) {
   if (!e.uri) return e.name + " (" + kindName(e.kind) + ") - <unknown location>";
-  return e.name + " (" + kindName(e.kind) + ") - " + formatUri(e.uri, root) + ":" + (e.range.start.line + 1) + (e.detail ? " [" + e.detail + "]" : "");
+  return e.name + " (" + kindName(e.kind) + ") - " + formatUri(e.uri, root) + ":" + nameLine(e) + (e.detail ? " [" + e.detail + "]" : "");
 }
 export const NO_CALL_ITEM = "No call hierarchy item found at this position";
 function fmtCallItems(r, root) {
@@ -302,7 +315,7 @@ function fmtCalls(r, root, way) {
   for (const [k, list] of files) {
     out.push("\n" + k + ":");
     for (const c of list) {
-      let row = "  " + c[end].name + " (" + kindName(c[end].kind) + ") - Line " + (c[end].range.start.line + 1);
+      let row = "  " + c[end].name + " (" + kindName(c[end].kind) + ") - Line " + nameLine(c[end]);
       if (c.fromRanges && c.fromRanges.length) row += " [" + (way === "incoming" ? "calls at" : "called from") + ": " + c.fromRanges.map((m) => (m.start.line + 1) + ":" + (m.start.character + 1)).join(", ") + "]";
       out.push(row);
     }
@@ -331,11 +344,16 @@ export function formatResult(operation, r, root) {
 
 // ── RESULTS FROM IGNORED FILES, LEFT OUT (Claude Code 2.1.47: "Fixed LSP findReferences and other location-based operations
 // returning results from gitignored files (e.g., node_modules/, venv/)"): asked of git, 50 paths at a time, 5 seconds each.
-const uriPath = (u) => { let r = String(u).replace(/^file:\/\//, ""); if (/^\/[A-Za-z]:/.test(r)) r = r.slice(1); try { r = decodeURIComponent(r); } catch { /* as it is */ } return r; };
+const uriPath = (u) => { let r = String(u).replace(/^file:\/\//, ""); try { r = decodeURIComponent(r); } catch { /* as it is */ } return /^\/[A-Za-z]:/.test(r) ? r.slice(1) : r; };
+// (FC2, 2026-12-22: the paths go in and come back ended by a null byte, `--stdin -z`. Without it git quotes a name that isn't ASCII,
+// "skip-\303\251.fk", which matched no path, so its results stayed in.)
 function gitCheckIgnore(paths, cwd) {
   return new Promise((done) => {
     let out = "", p;
-    try { p = spawn("git", ["check-ignore", ...paths], { cwd, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }); } catch { return done({ code: -1, stdout: "" }); }
+    try { p = spawn("git", ["check-ignore", "--stdin", "-z"], { cwd, stdio: ["pipe", "pipe", "ignore"], windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }); } catch { return done({ code: -1, stdout: "" }); }
+    p.stdout.setEncoding("utf8");
+    p.stdin.on("error", () => { /* git ended first: its answer says */ });
+    p.stdin.end(paths.join("\0") + "\0");
     const t = setTimeout(() => { try { p.kill("SIGKILL"); } catch { /* gone */ } }, 5000);
     p.stdout.on("data", (b) => { if (out.length < 4 << 20) out += b; });
     p.on("error", () => { clearTimeout(t); done({ code: -1, stdout: "" }); });
@@ -351,7 +369,7 @@ export async function withoutIgnored(locations, cwd, check = gitCheckIgnore) {
   const ignored = new Set();
   for (let i = 0; i < all.length; i += 50) {
     const v = await check(all.slice(i, i + 50), cwd);
-    if (v.code === 0 && v.stdout) for (const l of v.stdout.split("\n")) { const x = l.trim(); if (x) ignored.add(x); }
+    if (v.code === 0 && v.stdout) for (const x of v.stdout.split("\0")) if (x) ignored.add(x);
   }
   if (!ignored.size) return locations;
   return locations.filter((k) => { const p = paths.get(k.uri); return !p || !ignored.has(p); });
@@ -369,10 +387,19 @@ async function filterResult(operation, x, cwd, check) {
 // ── DIAGNOSTICS: KEPT, AND SENT ONCE (Claude Code's registry) ───────────────────────────────────────────────────────────
 const SEVERITY = { 1: "Error", 2: "Warning", 3: "Info", 4: "Hint" };
 const severityRank = (s) => ({ Error: 1, Warning: 2, Info: 3, Hint: 4 })[s] || 4;
+/**
+ * A WINDOWS PATH WITH ITS DRIVE'S LETTER AS A CAPITAL, and a file's URI in the one spelling Coder uses (FC6, 2026-12-22): many servers
+ * send back `file:///d%3A/x` for the `file:///D:/x` they were given, and the report must be known as that same file's.
+ */
+const driveUp = (p) => (/^[a-z]:[\\/]/.test(p) ? p[0].toUpperCase() + p.slice(1) : p);
+export function sameUri(uri, win = process.platform === "win32") {
+  if (!win || !/^file:\/\/\//i.test(String(uri))) return uri;
+  try { return pathToFileURL(driveUp(fileURLToPath(uri, { windows: true })), { windows: true }).href; } catch { return uri; }
+}
 /** A server's report as Claude Code keeps it: the file's path, and each problem with its severity's name. */
 export function reportFiles(p) {
   let uri = p.uri;
-  try { uri = String(p.uri).startsWith("file://") ? fileURLToPath(p.uri) : p.uri; } catch { /* the uri as it came */ }
+  try { uri = String(p.uri).startsWith("file://") ? driveUp(fileURLToPath(p.uri)) : p.uri; } catch { /* the uri as it came */ }
   const diagnostics = (Array.isArray(p.diagnostics) ? p.diagnostics : []).filter((s) => s && typeof s === "object" && s.range && s.range.start).map((s) => ({
     message: String(s.message ?? ""), severity: SEVERITY[s.severity] || "Error",
     range: { start: { line: s.range.start.line, character: s.range.start.character }, end: { line: (s.range.end || s.range.start).line, character: (s.range.end || s.range.start).character } },
@@ -439,7 +466,7 @@ const ICONS = { Error: "✘", Warning: "⚠", Info: "ℹ", Hint: "★" };
  * blank line apart, cut at 4,000 characters with "…[truncated]".
  */
 export function diagnosticsNote(files) {
-  let body = files.map((f) => (String(f.uri).split("/").pop() || f.uri) + ":\n" + f.diagnostics.map((k) => "  " + (typeof k.severity === "string" && Object.hasOwn(ICONS, k.severity) ? ICONS[k.severity] : "●") + " [Line " + (k.range.start.line + 1) + ":" + (k.range.start.character + 1) + "] " + k.message + (k.code ? " [" + k.code + "]" : "") + (k.source ? " (" + k.source + ")" : "")).join("\n")).join("\n\n");
+  let body = files.map((f) => (String(f.uri).split(process.platform === "win32" ? /[\\/]/ : "/").pop() || f.uri) + ":\n" + f.diagnostics.map((k) => "  " + (typeof k.severity === "string" && Object.hasOwn(ICONS, k.severity) ? ICONS[k.severity] : "●") + " [Line " + (k.range.start.line + 1) + ":" + (k.range.start.character + 1) + "] " + k.message + (k.code ? " [" + k.code + "]" : "") + (k.source ? " (" + k.source + ")" : "")).join("\n")).join("\n\n");
   if (body.length > DIAG_NOTE_CHARS) body = body.slice(0, DIAG_NOTE_CHARS - 12) + "…[truncated]";
   return "<new-diagnostics>The following new diagnostic issues were detected:\n\n" + body + "</new-diagnostics>";
 }
@@ -536,6 +563,11 @@ export function crashWhy(code, signal, { memCg = "", oomBefore, read } = {}) {
   return { why: base + (oom === true ? " — killed at the tool memory limit (CODER_TOOL_MEMORY_LIMIT)" : oom === undefined ? " — likely killed at the tool memory limit (CODER_TOOL_MEMORY_LIMIT)" : ""), oom: oom === true };
 }
 
+/** A server's process ended; one that cmd.exe runs (coder-winprog.mjs) with its tree, as ending cmd.exe alone leaves it running. */
+function endServer(p, conn, signal) {
+  if (conn.tree && p.pid) { try { spawn("taskkill", ["/pid", String(p.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }).on("error", () => { /* none */ }); return; } catch { /* as below */ } }
+  try { p.kill(signal); } catch { /* gone */ }
+}
 /**
  * A LANGUAGE SERVER'S PROCESS AND ITS CONVERSATION (Claude Code 2.1.325's): stdio only, logs from its stderr dropped; a stdout
  * that breaks the protocol, or a message over the limits, disconnects it, counted as a crash; requests it sends us are
@@ -553,7 +585,10 @@ class LspClient {
     this.conn = conn;
     const oomBefore = memCg ? oomKills(memCg) : undefined;
     let p;
-    try { p = spawn(command, args, { stdio: ["pipe", "pipe", "ignore"], env, cwd, windowsHide: true }); } catch (e) { conn.failed = spawnError(e, command); throw conn.failed; }
+    // (On Windows a program npm installed is a `.cmd`: started by the file it runs, coder-winprog.mjs. FC8, 2026-12-22.)
+    const go = programToStart(command, args, env);
+    conn.tree = go.tree === true;
+    try { p = spawn(go.file, go.args, { stdio: ["pipe", "pipe", "ignore"], env: { ...env, ...go.env }, cwd, windowsHide: true, ...(go.verbatim ? { windowsVerbatimArguments: true } : {}) }); } catch (e) { conn.failed = spawnError(e, command); throw conn.failed; }
     conn.proc = p;
     try { await new Promise((ok, no) => { p.once("spawn", ok); p.once("error", (e) => no(spawnError(e, command))); }); } catch (e) { conn.failed = e; conn.proc = null; throw e; }
     p.on("error", (e) => { if (!conn.stopping && !conn.failed) conn.failed = spawnError(e, command); });
@@ -561,7 +596,12 @@ class LspClient {
       if (conn.stopping || conn.proc !== p) return;
       // (A clean exit, code 0, is no crash in Claude Code: its connection is closed, the server is left as it is, and a
       // request to it is refused, "server is running", until the chat's end.)
-      if (code === null ? signal === null : code === 0) { conn.initialized = false; return; }
+      // (But one that ends so before it finished starting can never answer: its start fails at once, FC4.)
+      if (code === null ? signal === null : code === 0) {
+        if (!conn.started) { conn.failed = new Error("LSP server " + this.name + " ended (exit code 0) before it finished starting"); conn.proc = null; this.reject(conn, conn.failed); }
+        conn.initialized = false;
+        return;
+      }
       const w = crashWhy(code, signal, { memCg, oomBefore });
       const e = Object.assign(new Error("LSP server " + this.name + " crashed with " + w.why), { oomKilledInToolCgroup: w.oom });
       conn.failed = e; conn.initialized = false; conn.proc = null;
@@ -578,7 +618,7 @@ class LspClient {
     const violation = (e) => {
       if (conn.proc !== p) return;
       conn.failed = e; conn.initialized = false; conn.proc = null;
-      try { p.kill("SIGKILL"); } catch { /* gone */ }
+      endServer(p, conn, "SIGKILL");
       this.reject(conn, e);
       if (this.conn === conn) this.onCrash(e);
     };
@@ -643,7 +683,7 @@ class LspClient {
     if (conn.failed) throw conn.failed;
     this.send(conn, { jsonrpc: "2.0", method, ...(params === undefined ? {} : { params }) });
   }
-  async initialize(params) { const conn = this.conn; const r = await this.ask(conn, "initialize", params); this.send(conn, { jsonrpc: "2.0", method: "initialized", params: {} }); conn.initialized = true; return r; }
+  async initialize(params) { const conn = this.conn; const r = await this.ask(conn, "initialize", params); this.send(conn, { jsonrpc: "2.0", method: "initialized", params: {} }); conn.initialized = conn.started = true; return r; }
   onNotification(method, f) { this.notes.set(method, f); }
   onRequest(method, f) { this.requests.set(method, f); }
   /**
@@ -659,7 +699,7 @@ class LspClient {
     if (p && p.exitCode === null && p.signalCode === null) {
       const bye = (async () => { try { await this.ask(conn, "shutdown"); } catch { /* exit all the same */ } this.send(conn, { jsonrpc: "2.0", method: "exit" }); })();
       try { if (ms) await withTimeout(bye, ms, "LSP server '" + this.name + "' timed out after " + ms + "ms during shutdown"); else await bye; } catch { /* ended below */ }
-      if (p.exitCode === null && p.signalCode === null) { try { p.kill(); } catch { /* gone */ } }
+      if (p.exitCode === null && p.signalCode === null) endServer(p, conn);
     }
     conn.proc = null; conn.initialized = false;
     this.reject(conn, new Error("LSP server " + this.name + " stopped"));
@@ -667,8 +707,9 @@ class LspClient {
 }
 
 /**
- * ONE LANGUAGE SERVER AS CLAUDE CODE RUNS IT (its 2.1.325 server instance): started on first use, with no time limit on its
- * start unless one is given (Claude Code's startupTimeout); Claude Code's initialize (its capabilities: UTF-16 positions,
+ * ONE LANGUAGE SERVER AS CLAUDE CODE RUNS IT (its 2.1.325 server instance): started on first use; one that says nothing while
+ * it starts is given up after its request timeout, or its startupTimeout when it has one, and one that ends then, with exit code 0
+ * too, fails the calls waiting for it at once (Claude Code 2.1.333; FC4, 2026-12-22); Claude Code's initialize (its capabilities: UTF-16 positions,
  * call hierarchy, document symbols in a tree), with Coder's own name for the client; CLAUDE_PROJECT_DIR, the chat's project,
  * in its environment ("Claude Code also sets this variable in the environment of … plugin LSP servers"); each request waits
  * LSP_REQUEST_MS and is asked again on ContentModified; after a crash it is started again at the next request, unless it
@@ -689,12 +730,11 @@ export class LspServer {
     this.client = new LspClient(name, (e) => { this.state = "error"; this.lastError = e; this.crashes++; });
   }
   async start() {
-    while (this.starting) await this.starting.catch(() => {});
-    if (this.state === "running" || this.state === "starting") return;
-    const p = this.startNow();
-    this.starting = p.finally(() => { this.starting = null; });
-    this.starting.catch(() => {});
-    return p;
+    // (One already starting is waited for, and its outcome shared: Claude Code 2.1.330, "calls made while it starts wait for it". FC3.)
+    if (this.starting) return this.starting;
+    if (this.state === "running") return;
+    this.starting = this.startNow().finally(() => { this.starting = null; });
+    return this.starting;
   }
   async startNow() {
     if (this.state === "error" && this.crashes > this.maxRestarts) {
@@ -729,12 +769,14 @@ export class LspServer {
         },
       });
       init.catch(() => {});
-      if (this.startupMs) await withTimeout(init, this.startupMs, "LSP server '" + this.name + "' timed out after " + this.startupMs + "ms during initialization"); else await init;
+      const limit = this.startupMs || this.requestMs;
+      await withTimeout(init, limit, "LSP server '" + this.name + "' timed out after " + limit + "ms during initialization");
       if (this.state !== "starting") throw this.lastError || new Error("LSP server crashed during startup");
       this.state = "running"; this.crashes = 0; this.gaveUp = false; this.startFailureNotice = undefined;
       if (this.config.settings != null) { try { this.client.notify("workspace/didChangeConfiguration", { settings: this.config.settings }); } catch { /* told at its next start */ } }
     } catch (e) {
-      this.client.stop(this.config.shutdownTimeout ?? this.startupMs).catch(() => {});
+      // (Ended within LSP_STOP_MS when no limit of its own says otherwise: one that never answered would never answer `shutdown`.)
+      this.client.stop(this.config.shutdownTimeout ?? this.startupMs ?? LSP_STOP_MS).catch(() => {});
       this.state = "error"; this.lastError = e;
       this.startFailureNotice = startFailureNotice(this.name, this.config.command, e);
       throw e;
@@ -765,6 +807,8 @@ export class LspServer {
     try { await this.client.stop(ms); } finally { if (this.state === "stopping") this.state = "stopped"; }
   }
 }
+/** A file's URI, as every request and note to a server names it. */
+const uriOf = (path) => sameUri(pathToFileURL(resolve(path)).href);
 /** A part of a server's settings by its dotted section (Claude Code's), or null. */
 function pick(settings, section) {
   if (settings == null) return null;
@@ -794,7 +838,7 @@ export class LspManager {
   }
   published_(name, p) {
     if (!p || typeof p !== "object" || !("uri" in p) || !("diagnostics" in p)) return;
-    if (p.version !== undefined) { const v = this.versions.get(p.uri); if (v !== undefined && p.version < v) return; }
+    if (p.version !== undefined) { const v = this.versions.get(sameUri(p.uri)); if (v !== undefined && p.version < v) return; }
     const files = reportFiles(p);
     if (!files[0].diagnostics.length) return;
     if (this.servers.get(name)?.config?.diagnostics === false) return;
@@ -812,9 +856,9 @@ export class LspManager {
   // (The server that took the extension last, else the first registered for it.)
   serverForFile(path) { const k = extname(path).toLowerCase(), a = this.active.get(k); if (a) return this.servers.get(a); const names = this.byExt.get(k); return names && names.length ? this.servers.get(names[0]) : undefined; }
   /**
-   * A FILE'S SERVER, STARTED IF IT IS STOPPED OR FAILED (Claude Code's ensureServerStarted): one already starting is not waited
-   * for, as in Claude Code, so a call meanwhile is refused ("server is starting"). A new process has none of the old one's
-   * files open.
+   * A FILE'S SERVER, STARTED IF IT IS STOPPED OR FAILED (Claude Code's ensureServerStarted): one already starting is waited for
+   * (its 2.1.330; until 2026-12-22 a call meanwhile was refused, "server is starting", FC3). A new process has none of the old
+   * one's files open.
    */
   async ensureStarted(path) {
     const k = extname(path).toLowerCase(), names = this.byExt.get(k) || [];
@@ -824,7 +868,8 @@ export class LspManager {
     for (const n of names) {
       const s = this.servers.get(n);
       try {
-        if (s.state === "stopped" || s.state === "error") { await s.start(); for (const [u, m] of this.open) if (m === s.name) this.open.delete(u); }
+        if (s.starting) await s.starting;
+        else if (s.state === "stopped" || s.state === "error") { for (const [u, m] of this.open) if (m === s.name) this.open.delete(u); await s.start(); }
         this.active.set(k, n);
         return s;
       } catch (e) { if (first === undefined) first = e; if (names.length === 1) throw e; }
@@ -845,34 +890,35 @@ export class LspManager {
   async sendRequest(path, method, params) {
     const s = await this.ensureStarted(path);
     if (!s) return undefined;
-    const uri = pathToFileURL(resolve(path)).href;
+    const uri = uriOf(path);
     if (this.open.get(uri) === s.name) this.touch(uri, s.name);
     return s.request(method, params);
   }
   // (A file's text to its server, as Claude Code sends it, and its errors in its words: "Failed to sync file open <path>: …".)
-  async openFile(path, text) {
+  // (`changed`: a written file's new text, sent even when a call that waited beside this one opened the file meanwhile.)
+  async openFile(path, text, changed = false) {
     const s = await this.ensureStarted(path);
     if (!s) return;
-    const uri = pathToFileURL(resolve(path)).href;
-    if (this.open.get(uri) === s.name) { this.touch(uri, s.name); return; }
+    const uri = uriOf(path);
+    if (this.open.get(uri) === s.name) { if (changed) return this.changeFile(path, text); this.touch(uri, s.name); return; }
     try { s.notify("textDocument/didOpen", { textDocument: { uri, languageId: languageOf(s.config, path), version: this.nextVersion(uri), text } }); } catch (e) { throw new Error("Failed to sync file open " + path + ": " + messageOf(e)); }
     this.touch(uri, s.name);
     this.evict();
   }
   async changeFile(path, text) {
     const s = this.serverForFile(path);
-    const uri = pathToFileURL(resolve(path)).href;
-    if (!s || s.state !== "running" || this.open.get(uri) !== s.name) return this.openFile(path, text);
+    const uri = uriOf(path);
+    if (!s || s.state !== "running" || this.open.get(uri) !== s.name) return this.openFile(path, text, true);
     this.touch(uri, s.name);
     try { s.notify("textDocument/didChange", { textDocument: { uri, version: this.nextVersion(uri) }, contentChanges: [{ text }] }); } catch (e) { throw new Error("Failed to sync file change " + path + ": " + messageOf(e)); }
   }
   async saveFile(path) {
     const s = this.serverForFile(path);
-    const uri = pathToFileURL(resolve(path)).href;
+    const uri = uriOf(path);
     if (!s || s.state !== "running" || this.open.get(uri) !== s.name) return;
     try { s.notify("textDocument/didSave", { textDocument: { uri } }); } catch (e) { throw new Error("Failed to sync file save " + path + ": " + messageOf(e)); }
   }
-  isFileOpen(path) { const n = this.open.get(pathToFileURL(resolve(path)).href); return n !== undefined && this.servers.get(n)?.state === "running"; }
+  isFileOpen(path) { const n = this.open.get(uriOf(path)); return n !== undefined && this.servers.get(n)?.state === "running"; }
   async shutdown(ms) { await Promise.allSettled([...this.servers.values()].filter((s) => s.state === "running" || s.state === "error" || s.state === "starting").map((s) => s.stop(ms))); this.open.clear(); }
 }
 
@@ -884,9 +930,10 @@ export class LspManager {
 export async function lookupIn(mgr, { file, operation, line, character, query }) {
   const { method, params } = requestFor({ operation, line, character, query }, file);
   if (!mgr.isFileOpen(file)) {
+    // (A byte-order mark is no character of line 1, as an editor counts it: left out here as after a write. FC17, 2026-12-22.)
     const fh = await open(file, "r");
     let text;
-    try { const st = await fh.stat(); if (st.size > LSP_FILE_MAX) return { tooLarge: Math.ceil(st.size / 1e6) }; text = await fh.readFile({ encoding: "utf8" }); } finally { await fh.close(); }
+    try { const st = await fh.stat(); if (st.size > LSP_FILE_MAX) return { tooLarge: Math.ceil(st.size / 1e6) }; text = (await fh.readFile({ encoding: "utf8" })).replace(/^\ufeff/, ""); } finally { await fh.close(); }
     await mgr.openFile(file, text);
   }
   let x = await mgr.sendRequest(file, method, params);
@@ -906,15 +953,32 @@ const messageOf = (e) => String((e && e.message) || e);
  */
 const idleMs = () => { const v = Number(process.env.CODER_LSP_IDLE_MS); return Number.isFinite(v) && v > 0 ? v : 0; };
 /**
+ * ON WINDOWS (FC5 and FC6, 2026-12-22: no keeper ever ran there) a socket is a named pipe, which has no folder, and a folder's mode
+ * says nothing: the pipe's name holds a secret kept in that folder, in the person's own profile, which Windows closes to its other
+ * users, so none of them can answer in its place.
+ */
+async function pipeSecret(dir) {
+  const f = join(dir, "pipe-key");
+  try { await writeFile(f, randomBytes(24).toString("hex"), { flag: "wx", mode: 0o600 }); } catch (e) { if (!e || e.code !== "EEXIST") return ""; }
+  // (Two starting at once: the one that lost reads what the other is still writing.)
+  for (let i = 0; i < 20; i++) { const s = (await readFile(f, "utf8").catch(() => "")).trim(); if (/^[0-9a-f]{48}$/.test(s)) return s; await sleep(25); }
+  return "";
+}
+/**
  * The keeper's socket for a project: in `$HOME/.coder-lsp`, a folder only this user may open (made so, and checked: a
  * plain folder of this user's, nothing for group or others), named for the project. Null where there is no such folder.
+ * On Windows: a named pipe (pipeSecret).
  */
-export async function socketFor(root, home = process.env.HOME) {
+export async function socketFor(root, home = personHome(), platform = process.platform) {
   if (typeof home !== "string" || !isAbsolute(home)) return null;
   const dir = join(home, ".coder-lsp");
   try { await mkdir(dir, { mode: 0o700 }); } catch (e) { if (!e || e.code !== "EEXIST") return null; }
   let st;
   try { st = await lstat(dir); } catch { return null; }
+  if (platform === "win32") {
+    const key = st.isDirectory() ? await pipeSecret(dir) : "";
+    return key ? "\\\\.\\pipe\\coder-lsp-" + createHash("sha256").update(key + "\0" + resolve(root).toLowerCase()).digest("hex").slice(0, 32) : null;
+  }
   if (!st.isDirectory() || (typeof process.getuid === "function" && st.uid !== process.getuid()) || (st.mode & 0o077) !== 0) return null;
   const sock = join(dir, createHash("sha256").update(resolve(root)).digest("hex").slice(0, 16) + ".sock");
   return Buffer.byteLength(sock) <= 100 ? sock : null;
@@ -947,6 +1011,17 @@ export function askKeeper(sock, req, ms) {
 export const KEEPER_SCRIPT = fileURLToPath(new URL("./coder-lspd.mjs", import.meta.url));
 const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 export const keeperCommand = (root) => (process.env.NODE_TEST_CONTEXT ? "CODER_LSP_IDLE_MS=3000 " : "") + "ELECTRON_RUN_AS_NODE=1 exec " + shArg(process.execPath) + " --no-warnings " + shq(KEEPER_SCRIPT) + " " + shq(resolve(root)) + " </dev/null >/dev/null 2>&1";
+/** The same with no shell, for Windows (Git Bash may not be there, and the `bash` on its PATH may be another system's): execIn's `direct`. */
+export const keeperDirect = (root) => ({ file: process.execPath, args: ["--no-warnings", KEEPER_SCRIPT, resolve(root)], env: { ELECTRON_RUN_AS_NODE: "1", ...(process.env.NODE_TEST_CONTEXT ? { CODER_LSP_IDLE_MS: "3000" } : {}) } });
+/** Waits until a keeper just started answers, `ms` at most (Node takes its time to start on a busy computer): whether it does. `alive`: it still runs. */
+export async function keeperReady(root, { home = personHome(), ms = 5000, alive = () => true } = {}) {
+  const sock = await socketFor(root, home), end = Date.now() + ms;
+  while (sock && Date.now() < end) {
+    try { await askKeeper(sock, { op: "ping" }, 1000); return true; } catch { if (!alive()) return false; }
+    await sleep(50);
+  }
+  return false;
+}
 /**
  * DOES A CALL NEED THE CHAT'S KEEPER (Coder's service starts it first, as Claude Code starts a server the first time a file it
  * handles is looked up, written or edited): a lookup, or a write or an edit, of a file one of the servers takes.
@@ -984,12 +1059,11 @@ export async function keeperAnswer(mgr, req) {
     return { ok: true, ...r };
   }
   if (op === "sync") {
-    const file = resolve(String(req.file || "")), text = String(req.text ?? "");
+    const file = driveUp(resolve(String(req.file || ""))), text = String(req.text ?? "");
     if (!serverFor(file, mgr.configs)) return { ok: true };
     mgr.registry.clearDeliveredForFile(file);
     mgr.registry.clearPendingForFile(file);
-    mgr.changeFile(file, text).catch(() => {});
-    mgr.saveFile(file).catch(() => {});
+    mgr.changeFile(file, text).then(() => mgr.saveFile(file)).catch(() => {});
     return { ok: true };
   }
   return { ok: false, error: "unknown request" };

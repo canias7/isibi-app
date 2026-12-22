@@ -446,7 +446,7 @@ test("LS8 a server's failures, in Claude Code's words: a request answered in no 
   } finally { await mgr.shutdown(2000); }
 });
 
-test("LS8b more of a server's ends, as Claude Code's: a clean exit (code 0) is no crash (it is not started again, and a request is refused, \"server is running\"); one killed under the chat's memory cap says so (\"— killed at the tool memory limit (CODER_TOOL_MEMORY_LIMIT)\", or \"likely\" when the cgroup can't be read); one still starting is not waited for; and the warning when one can't start, in Claude Code's words", async () => {
+test("LS8b more of a server's ends, as Claude Code's: a clean exit (code 0) is no crash (it is not started again, and a request is refused, \"server is running\"); one killed under the chat's memory cap says so (\"— killed at the tool memory limit (CODER_TOOL_MEMORY_LIMIT)\", or \"likely\" when the cgroup can't be read); one still starting is waited for (Claude Code 2.1.330; FC3, 2026-12-22); and the warning when one can't start, in Claude Code's words", async () => {
   const p = await project({ "a.py": "x = 1\n", "b.py": "y = 2\n" });
   const file = join(p.dir, "a.py");
   // A clean exit: no crash, no new start.
@@ -478,15 +478,17 @@ test("LS8b more of a server's ends, as Claude Code's: a clean exit (code 0) is n
   assert.deepEqual(L.crashWhy(137, null, { memCg: cg, oomBefore: 2, read: () => "oom_kill 2\n" }), { why: "exit code 137", oom: false }, "the count did not go up: nothing said");
   assert.deepEqual(L.crashWhy(3, null, { memCg: cg, oomBefore: 0, read: () => "oom_kill 9\n" }), { why: "exit code 3", oom: false }, "not a kill");
   assert.equal(L.oomKills(cg, () => "oom_kill_disable 0\nunder_oom 0\noom_kill 5\n"), 5, "cgroup v1's memory.oom_control");
-  // A server still starting is not waited for (Claude Code's ensureServerStarted): a call meanwhile is refused.
+  // A server still starting is waited for (Claude Code 2.1.330): calls made meanwhile are answered, by the one server, each file opened once.
   await p.script({ slowInit: 800, "textDocument/hover": { contents: "late" } });
   mgr = new L.LspManager(p.dir, { env: p.env });
   try {
     const first = mgr.openFile(join(p.dir, "b.py"), "y = 2\n");
     await sleep(100);
-    await assert.rejects(L.lookupIn(mgr, { file, operation: "hover", line: 1, character: 1 }), { message: "Failed to sync file open " + file + ": Cannot send notification to LSP server 'pyright': server is starting" });
+    const got = await Promise.all([1, 2].map(() => L.lookupIn(mgr, { file, operation: "hover", line: 1, character: 1 })));
+    assert.deepEqual(got, [{ result: { contents: "late" } }, { result: { contents: "late" } }]);
     await first;
-    assert.deepEqual(await L.lookupIn(mgr, { file, operation: "hover", line: 1, character: 1 }), { result: { contents: "late" } }, "once it runs");
+    const m = p.log().slice(p.log().findLastIndex((x) => x.start));
+    assert.deepEqual([m.filter((x) => x.start).length, m.filter((x) => x.method === "textDocument/didOpen").length], [1, 2], "one start; a.py and b.py opened once each");
   } finally { await mgr.shutdown(2000); }
   // The warning, Claude Code 2.1.323's words without its plugin sentence (Coder's servers come with its machine).
   assert.equal(L.noticeText({ name: "pyright", code: "ENOENT", reason: "x" }), "Language server \"pyright\" couldn't start: its program \"pyright-langserver\" wasn't found. Check that it's installed and on your PATH.");

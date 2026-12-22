@@ -77,9 +77,11 @@ export const BATCH_SECONDS = 150;
  */
 export function navTarget(u) {
   const s = String(u || "").trim();
-  return /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : (/^(localhost|127\.|\[::1\])/i.test(s) ? "http://" : "https://") + s;
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : (/^(localhost|(?:[a-z0-9-]+\.)+localhost|127\.|\[::1\])/i.test(s) ? "http://" : "https://") + s;
 }
 /** get_page_text's text at most; find's matches at most; screenshots kept for upload_image; wait's longest. */
+/** computer key's repeat at most, as Claude in Chrome's. read_page's outline at most, once a long page is narrowed or its frames are in. */
+export const KEY_REPEAT_MAX = 100, READ_MAX = 20_000;
 export const PAGE_TEXT_MAX = 50_000, FIND_MAX = 20, SHOTS_KEPT = 20, WAIT_MAX_S = 30;
 /** resize_window's limits (as gloopy-browser.mjs VIEW_MIN and VIEW_MAX). */
 export const WINDOW_MIN = Object.freeze({ width: 320, height: 240 }), WINDOW_MAX = Object.freeze({ width: 2560, height: 1600 });
@@ -119,7 +121,7 @@ export const CHROME_TOOLS = Object.freeze([
   fn("read_page", "Read the page in a tab as an outline of its elements, each interactive one with a ref (e5) the other tools take. filter \"interactive\" keeps only buttons, links, fields and the like; depth limits how deep the outline goes; ref_id reads only that element and what is inside it.", { filter: { type: "string", enum: ["interactive", "all"] }, depth: { type: "integer", minimum: 1, maximum: 50 }, ref_id: { type: "string", description: "An element's ref, to read only it and what is inside it" }, tabId }),
   fn("find", "Find elements on the page by words (\"search box\", \"Add to cart\") or a /regular expression/: the matching lines of the page's outline, with their refs. A plain text search of the outline, up to " + FIND_MAX + " matches.", { query: { type: "string", description: "Words to find, or /regex/" }, tabId }, ["query"]),
   fn("get_page_text", "Get the main readable text of the page in a tab (its article or main part, else the whole page), up to " + PAGE_TEXT_MAX + " characters.", { tabId }),
-  fn("computer", "Act in a tab with the mouse and keyboard, by an element's ref or by a point [x, y] in the screenshot's pixels: left_click, right_click, double_click, triple_click (modifiers like \"ctrl+shift\"), hover, type (into ref, else where the focus is), key (text like \"Enter\", \"ctrl+a\" or \"Tab Tab Enter\"; repeat), scroll (scroll_direction up, down, left or right; scroll_amount ticks; at coordinate), scroll_to (ref), left_click_drag (start_coordinate to coordinate), wait (duration in seconds, at most " + WAIT_MAX_S + "), zoom (region [x0, y0, x1, y1]: a close screenshot of that part) or screenshot. Each screenshot and zoom gets an id upload_image takes. Returns the page after the step.", { action: { type: "string", enum: COMPUTER_ACTIONS }, ref: { type: "string", description: "The element's ref from read_page or find" }, coordinate: xy("[x, y] in the screenshot's pixels"), start_coordinate: xy("left_click_drag: where the drag starts"), text: { type: "string", description: "type: the text; key: the keys" }, modifiers: { type: "string", description: "Clicks: keys held, like \"ctrl\", \"shift\", \"alt\", \"cmd\", joined with +" }, scroll_direction: { type: "string", enum: ["up", "down", "left", "right"] }, scroll_amount: { type: "integer", minimum: 1, maximum: 30 }, duration: { type: "number", minimum: 0, maximum: WAIT_MAX_S }, region: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4, description: "zoom: [x0, y0, x1, y1]" }, repeat: { type: "integer", minimum: 1, maximum: 20, description: "key: how many times" }, save_to_disk: { type: "boolean", description: "screenshot or zoom: also save the image into the working directory and report its path" }, tabId }, ["action"]),
+  fn("computer", "Act in a tab with the mouse and keyboard, by an element's ref or by a point [x, y] in the screenshot's pixels: left_click, right_click, double_click, triple_click (modifiers like \"ctrl+shift\"), hover, type (into ref, else where the focus is), key (text like \"Enter\", \"ctrl+a\" (\"cmd+a\" on a Mac) or \"Tab Tab Enter\"; repeat), scroll (scroll_direction up, down, left or right; scroll_amount ticks; at coordinate), scroll_to (ref), left_click_drag (start_coordinate to coordinate), wait (duration in seconds, at most " + WAIT_MAX_S + "), zoom (region [x0, y0, x1, y1]: a close screenshot of that part) or screenshot. Each screenshot and zoom gets an id upload_image takes. Returns the page after the step.", { action: { type: "string", enum: COMPUTER_ACTIONS }, ref: { type: "string", description: "The element's ref from read_page or find" }, coordinate: xy("[x, y] in the screenshot's pixels"), start_coordinate: xy("left_click_drag: where the drag starts"), text: { type: "string", description: "type: the text; key: the keys" }, modifiers: { type: "string", description: "Clicks: keys held, like \"ctrl\", \"shift\", \"alt\", \"cmd\", \"win\", joined with +" }, scroll_direction: { type: "string", enum: ["up", "down", "left", "right"] }, scroll_amount: { type: "integer", minimum: 1, maximum: 30 }, duration: { type: "number", minimum: 0, maximum: WAIT_MAX_S }, region: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4, description: "zoom: [x0, y0, x1, y1]" }, repeat: { type: "integer", minimum: 1, maximum: KEY_REPEAT_MAX, description: "key: how many times" }, save_to_disk: { type: "boolean", description: "screenshot or zoom: also save the image into the working directory and report its path" }, tabId }, ["action"]),
   fn("form_input", "Set a form field's value by its ref: a checkbox or radio button true (ticked) or false, a select's option by its label or value, any other field's value (text, number, date and the like). The page's input and change events fire.", { ref: { type: "string" }, value: { type: ["string", "number", "boolean"] }, tabId }, ["ref", "value"]),
   fn("javascript_tool", "Run JavaScript in the page of a tab and get its value back as text (an expression's value, or a promise's). Results up to " + JS_INLINE_MAX + " characters come back here; longer ones are saved to a file you can read.", { action: { type: "string", enum: ["javascript_exec"] }, text: { type: "string", description: "The code" }, tabId }, ["text"]),
   fn("read_console_messages", "Read a tab's console messages (log, warning, error, and uncaught errors), newest last. Give a pattern (a regular expression) to keep only the ones that match; onlyErrors keeps errors; clear empties the list after reading; limit is how many (100 when omitted).", { pattern: { type: "string" }, onlyErrors: { type: "boolean" }, clear: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 500 }, tabId }),
@@ -239,16 +241,28 @@ export function findInOutline(text, query) {
 }
 
 // ── KEYS (computer key: "ctrl+a", "Tab Tab Enter") ─────────────────────────────────────────────────────────────────────
-const KEY_MOD = { ctrl: "Control", control: "Control", shift: "Shift", alt: "Alt", option: "Alt", cmd: "Meta", meta: "Meta", command: "Meta", super: "Meta", win: "Meta" };
-const KEY_NAME = { enter: "Enter", return: "Enter", esc: "Escape", escape: "Escape", tab: "Tab", backspace: "Backspace", delete: "Delete", del: "Delete", space: "Space", up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", arrowup: "ArrowUp", arrowdown: "ArrowDown", arrowleft: "ArrowLeft", arrowright: "ArrowRight", pageup: "PageUp", page_up: "PageUp", pagedown: "PageDown", page_down: "PageDown", home: "Home", end: "End" };
+const KEY_MOD = { ctrl: "Control", control: "Control", shift: "Shift", alt: "Alt", option: "Alt", cmd: "Meta", meta: "Meta", command: "Meta", super: "Meta", win: "Meta", windows: "Meta" };
+const KEY_NAME = { plus: "+", minus: "-", insert: "Insert", ins: "Insert", enter: "Enter", return: "Enter", esc: "Escape", escape: "Escape", tab: "Tab", backspace: "Backspace", delete: "Delete", del: "Delete", space: "Space", up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", arrowup: "ArrowUp", arrowdown: "ArrowDown", arrowleft: "ArrowLeft", arrowright: "ArrowRight", pageup: "PageUp", page_up: "PageUp", pagedown: "PageDown", page_down: "PageDown", home: "Home", end: "End" };
+const NAMED_KEY = /^(?:Enter|Escape|Tab|Backspace|Delete|Insert|Space|Arrow(?:Up|Down|Left|Right)|Page(?:Up|Down)|Home|End|F(?:[1-9]|1[0-2]))$/;
+/** A modifier by any of its names, as Playwright's (2026-12-22, BR21: one that doesn't exist was left out without a word). */
+function modifierOf(m) { const k = KEY_MOD[String(m).toLowerCase()]; if (!k) throw new Error("there is no modifier " + JSON.stringify(String(m).slice(0, 40)) + ": use ctrl, shift, alt, cmd or win. Nothing was done."); return k; }
+/** A click's modifiers ("ctrl+shift", "win") by the names every browser of Coder's takes: "ctrl+shift", "cmd". */
+export function clickModifiers(text) { return String(text || "").split("+").map((m) => m.trim()).filter(Boolean).map((m) => ({ Control: "ctrl", Shift: "shift", Alt: "alt", Meta: "cmd" })[modifierOf(m)]).join("+"); }
+/** A point Coder gave: two numbers (2026-12-22, BR20: a word in one stopped the page's mouse and keyboard). */
+export function pointOf(c, name = "coordinate") {
+  if (!Array.isArray(c) || c.length !== 2 || !c.every((x) => typeof x === "number" ? Number.isFinite(x) : typeof x === "string" && /^\s*-?\d+(?:\.\d+)?\s*$/.test(x))) throw new Error("give " + name + ": [x, y], two numbers in the screenshot's pixels. Nothing was done.");
+  return c.map(Number);
+}
 /** A key text as Playwright's keys: "ctrl+shift+a Tab" → ["Control+Shift+a", "Tab"]. */
 export function keysOf(text) {
   const out = [];
   for (const tok of String(text || "").trim().split(/\s+/).filter(Boolean)) {
-    const parts = tok.split("+").filter(Boolean);
-    const key = parts.pop() || "";
-    const mods = parts.map((m) => KEY_MOD[m.toLowerCase()] || m);
+    // (A last "+" is the plus key: "+", "ctrl++".)
+    const plus = tok === "+" || tok.endsWith("++"), parts = (plus ? tok.slice(0, -1) : tok).split("+").filter(Boolean);
+    const key = plus ? "+" : parts.pop() || "";
+    const mods = parts.map((m) => modifierOf(m));
     const k = KEY_NAME[key.toLowerCase()] || (/^f([1-9]|1[0-2])$/i.test(key) ? key.toUpperCase() : key);
+    if (!NAMED_KEY.test(k) && [...k].length !== 1) throw new Error("there is no key " + JSON.stringify(key.slice(0, 40)) + ": give one character, or a key's name (Enter, Tab, Escape, Space, Backspace, Delete, ArrowUp, PageDown, Home, End, F1 to F12), with ctrl, shift, alt or cmd before it, like ctrl+a. To type words use type. Nothing was pressed.");
     out.push([...mods, k].join("+"));
   }
   if (!out.length) throw new Error("give text: the key to press, like Enter or ctrl+a");
@@ -295,6 +309,8 @@ export function nonWebScheme(u) {
 const nonWebTold = (sch) => "Coder's browser opens web addresses only (http and https), not \"" + sch + ":\" addresses. To read a file on this computer use the file tools, which ask first for files outside the project; to show a local page, start its dev server (preview_start) and open its http://localhost address.";
 /** A local address (localhost, *.localhost, 127.0.0.1, ::1): the owner's own dev servers, never asked about. */
 export function isLocalHost(h) { h = String(h || "").toLowerCase().replace(/^\[|\]$/g, ""); return h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "::1"; }
+/** An address's site with its port ("example.com:80", the usual one when none is given), for a rule that names a port. */
+export function hostPort(u) { try { const x = new URL(String(u)); const h = x.hostname.toLowerCase(); return h ? h + ":" + (x.port || (x.protocol === "https:" ? "443" : "80")) : ""; } catch { return ""; } }
 export function siteOfUrl(u) { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.hostname.toLowerCase() : ""; } catch { return ""; } }
 const keepShot = (st, pic) => {
   const id = "ss_" + (++st.shotSeq);
@@ -392,7 +408,7 @@ async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
   // Claude Code's changelog: "Fixed Claude in Chrome asking to allow the host "https" when a navigation URL had a scheme
   // but a host that could not be parsed". A web address with no readable site is refused here, never opened unasked.
   if (!host) { if (/^https?:/i.test(String(url))) throw new Error("that address has no site Coder can read: " + String(url).slice(0, 200) + ". Give a full address such as https://example.com/page."); return; }
-  const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(host) || {} : {};
+  const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(hostPort(url)) || {} : {};
   if (rule.verdict === "deny") throw new Error("the owner's rule " + rule.rule + " blocks " + host + ": don't use that site, and don't reach it another way.");
   if (isLocalHost(host)) return;
   if (st.once && st.once.has(host)) { st.once.delete(host); okPage(st, lane, host); return; }
@@ -401,7 +417,7 @@ async function siteGate(url, { st, ctx, lane = 0, onPage = false }) {
   const cat = siteCategory(host);
   const named = rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || ""));
   if ((cat === "adult" || cat === "piracy") && !named) {
-    ctx.emit({ type: "note", warn: true, browserWarn: "blocked", text: "Coder's browser did not open " + host + ": it is " + CATEGORY_WORDS[cat] + ", which is blocked. To let it through, add Browser(domain:" + host + ") to Always allow on the Tools page." });
+    ctx.emit({ type: "note", warn: true, browserWarn: "blocked", text: "Coder's browser did not open " + host + ": it is " + CATEGORY_WORDS[cat] + ", which is blocked. To let it through, add Browser(domain:" + host + ") to Always allow on the Permissions page." });
     throw new Error(blockedNote(host, cat));
   }
   const financial = cat === "financial";
@@ -440,6 +456,61 @@ async function pageGate(lane, { hub, st, ctx }) {
   await siteGate(url, { st, ctx, lane, onPage: true });
 }
 
+/** Whether Coder may use a site now without a card → { ok } or { ok: false, why } (siteGate's own order, never asking). */
+export function siteOpen(url, { st, ctx, lane = 0 }) {
+  const host = siteOfUrl(url);
+  if (!host) return { ok: false, why: "it has no web address" };
+  const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(hostPort(url)) || {} : {};
+  if (rule.verdict === "deny") return { ok: false, why: "the owner's rule " + rule.rule + " blocks that site" };
+  if (isLocalHost(host)) return { ok: true };
+  const cat = siteCategory(host), named = rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || "")), financial = cat === "financial";
+  if ((cat === "adult" || cat === "piracy") && !named) return { ok: false, why: "it is " + CATEGORY_WORDS[cat] + ", which is blocked" };
+  if (st.pageOk && st.pageOk.get(lane) === host) return { ok: true };
+  if (rule.verdict === "allow" && (!financial || named)) return { ok: true };
+  if (rule.verdict !== "ask" && (st.sites.get(host) === "chat" || (!financial && (ctx.allowAll === true || ctx.bypass === true || (ctx.auto && !ctx.browserDefault))))) return { ok: true };
+  return { ok: false, why: "that site is not allowed yet (request_access asks the owner)" };
+}
+/**
+ * FILES A PAGE OFFERED DURING A STEP (2026-12-22, BR9; desktop/browser-pane.js watchDownloads holds each one). A site a rule blocks: dropped.
+ * Else the high-risk step's card, in every mode ("Downloading a file" always asks), unless this step's own card was for that download
+ * (`asked`); after Yes the pane saves it. → what Coder is told, after the page.
+ */
+async function takeDownloads(r, lane, { hub, st, ctx, asked = false }) {
+  const list = Array.isArray(r && r.downloads) ? r.downloads : [];
+  let out = "";
+  const drop = (d) => hub.cc("downloadNo", { id: d.id }, lane).catch(() => {});
+  for (const [i, d] of list.entries()) {
+    const file = JSON.stringify(String(d.file || "a file").slice(0, 150)), host = siteOfUrl(d.url), from = host ? " from " + host : "", size = Number(d.size) > 0 ? " (" + (d.size >= 1048576 ? (d.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(d.size / 1024)) + " KB") + ")" : "";
+    const rule = host && typeof ctx.siteRule === "function" ? ctx.siteRule(hostPort(d.url)) || {} : {}, cat = host ? siteCategory(host) : "";
+    const blocked = rule.verdict === "deny" ? "the owner's rule " + rule.rule + " blocks " + host : (cat === "adult" || cat === "piracy") && !(rule.verdict === "allow" && /\(domain:/.test(String(rule.rule || ""))) ? host + " is " + CATEGORY_WORDS[cat] + ", which is blocked" : "";
+    if (blocked) { await drop(d); out += "\n\nThe page offered a file, " + file + ". It was not downloaded: " + blocked + "."; continue; }
+    if (!(asked && i === 0)) {
+      try { await askSite(ctx, { tool: "browser_risk", id: ctx.id, risk: "download", what: "Download " + file + from + size, why: "A high-risk step: Coder's browser asks before it, even on an allowed site. The file goes to your Downloads folder.", told: "The step was done and the page offered a file, " + file + ", but permission to download it was not given, so it was dropped." }); }
+      catch (e) { for (const x of list.slice(i)) await drop(x); if (e && (e.ownerStop || e.ownerNo)) throw e; out += "\n\nThe page offered a file, " + file + ". It was not downloaded: " + String((e && e.message) || e); break; }
+    }
+    try {
+      const k = await hub.cc("download", { id: d.id }, lane);
+      out += "\n\n" + (k.going ? "Downloading " + file + from + size + " into " + k.dir + ": it is not finished yet, and you will be told with a later step in this tab." : "Downloaded " + file + from + " to " + k.path + " (" + Number(k.size).toLocaleString("en-US") + " bytes).");
+    } catch (e) { out += "\n\nThe page offered a file, " + file + ", but it could not be saved: " + String((e && e.message) || e); }
+  }
+  return out;
+}
+/** TABS A PAGE OPENED DURING A STEP (2026-12-22, BR8): named, and what is in each given when its site is open to Coder already. */
+async function openedTabs(r, { hub, st, ctx }) {
+  const list = Array.isArray(r && r.opened) ? r.opened.slice(0, 3) : [];
+  let out = "";
+  for (const id of list) {
+    const lane = id - 1;
+    if (st.pageOk) st.pageOk.delete(lane);
+    let url = "", seen = null;
+    try { seen = await hub.act({ action: "look" }, lane); url = String((await hub.describe("", lane)).url || ""); } catch { /* it closed again */ }
+    if (!seen) { out += "\n\nThe page opened tab " + id + ", which is closed again."; continue; }
+    const site = siteOfUrl(url), o = !url || /^about:blank$/i.test(url) ? { ok: true } : siteOpen(url, { st, ctx, lane });
+    out += "\n\nThe page opened a new tab, tab " + id + (site ? " (" + site + ")" : "") + ". Give tabId to say which tab you mean: the new one may be the selected one now." + (o.ok ? "\n" + await guardPage(String(seen.text || ""), { hub, lane, ctx, st }) : " What it shows is not given: " + o.why + ".") + await takeDownloads(seen, lane, { hub, st, ctx });
+  }
+  return out;
+}
+
 /**
  * request_access (the reference app's built-in browser): the owner's card "Allow the browser to use <site>?" (Allow, Deny).
  * The owner's rules, blocked categories and financial sites are as for navigate. Returns what the model is told.
@@ -448,7 +519,7 @@ async function accessGate(rawUrl, scope, { st, ctx }) {
   const url = navTarget(String(rawUrl || "").trim());
   const host = siteOfUrl(url);
   if (!host) throw new Error("give url: the site's address (https://example.com)");
-  const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(host) || {} : {};
+  const rule = typeof ctx.siteRule === "function" ? ctx.siteRule(hostPort(url)) || {} : {};
   if (rule.verdict === "deny") throw new Error("the owner's rule " + rule.rule + " blocks " + host + ": don't use that site, and don't reach it another way.");
   if (isLocalHost(host)) return host + " is a local address: it needs no approval. Go ahead.";
   const cat = siteCategory(host);
@@ -482,6 +553,7 @@ async function riskGate(risk, { ctx }) {
   }
   const card = { tool: "browser_risk", id: ctx.id, risk: risk.kind, what: risk.what, why: "A high-risk step: Coder's browser asks before it, even on an allowed site.", told: "Permission for the step (" + risk.what + ") was not given." };
   await askSite(ctx, card);
+  return risk.kind;
 }
 /**
  * THE SAFETY CHECKER ON A WRITE ACTION, IN EVERY MODE (2026-12-19, review P4-18; coder-browser-safety.mjs reviewedStep): on an
@@ -518,7 +590,9 @@ async function elOf(hub, lane, { ref = "", coordinate = null } = {}) {
 
 /** A screenshot's or zoom's picture as the chat step's image (every one shows inline): a small JPEG of it. */
 export const SHOT_THUMB_MAX = 60_000;
-export function shotThumb(pic) {
+export function shotThumb(pic, made = "") {
+  // (Made by the desktop app itself, 2026-12-22, BR31: `convert` is on few people's computers.)
+  if (typeof made === "string" && made && /^[A-Za-z0-9+/]+=*$/.test(made)) { const u = "data:image/jpeg;base64," + made; if (u.length <= SHOT_THUMB_MAX) return [u]; }
   if (!pic || typeof pic.data !== "string" || !pic.data) return null;
   const p = spawnSync("convert", [(pic.type === "png" ? "png" : "jpeg") + ":-", "-thumbnail", "480x480>", "-strip", "-quality", "60", "jpeg:-"], { input: Buffer.from(pic.data, "base64"), timeout: 10000, maxBuffer: 4 << 20 });
   const u = p.status === 0 && p.stdout && p.stdout.length ? "data:image/jpeg;base64," + p.stdout.toString("base64") : "";
@@ -610,7 +684,9 @@ async function gifStep(args, { hub, st, ctx }, lane) {
   const url = "data:image/gif;base64," + data;
   if (url.length <= GIF_PREVIEW_MAX) st.thumbs = [url];
   else {
-    const p = spawnSync("convert", ["gif:-[0]", "-thumbnail", "320x320>", "-strip", "-quality", "70", "jpeg:-"], { input: Buffer.from(data, "base64"), timeout: 10000, maxBuffer: 1 << 20 });
+    const made = r.still ? await cc("thumb", { data: r.still }).catch(() => null) : null;
+    if (made && made.thumb) st.thumbs = shotThumb(null, made.thumb);
+    const p = st.thumbs ? { status: 1 } : spawnSync("convert", ["gif:-[0]", "-thumbnail", "320x320>", "-strip", "-quality", "70", "jpeg:-"], { input: Buffer.from(data, "base64"), timeout: 10000, maxBuffer: 1 << 20 });
     const u = p.status === 0 && p.stdout && p.stdout.length ? "data:image/jpeg;base64," + p.stdout.toString("base64") : "";
     if (u && u.length <= 60_000) st.thumbs = [u];
   }
@@ -629,14 +705,38 @@ async function gifStep(args, { hub, st, ctx }, lane) {
 
 async function stepOne(name, args, { hub, st, ctx, live = null }) {
   const tabs = st.tabs;
-  const lane = laneFor(args, live);
+  let lane = laneFor(args, live);
   if (lane < 0) throw new Error("tabId is 1 to " + (live ? Number(live.max) || PANE_TABS_MAX : TABS_MAX));
   const anyTab = ["tabs_context_mcp", "tabs_create_mcp", "browser_batch", "update_plan", "preview_start", "request_access"].includes(name);
   // (The Browser pane's tabs are the desktop app's: a tab the owner closed is gone. With none at all, tab 1 opens.)
   if (live) { if (Number.isInteger(args.tabId) && !anyTab && !live.tabs.some((t) => t.id === args.tabId) && !(args.tabId === 1 && !live.tabs.length)) throw new Error("there is no tab " + args.tabId + " (tabs_context_mcp lists them)"); }
   else if (lane > 0 && !tabs.has(lane) && !anyTab) throw new Error("there is no tab " + args.tabId + " (tabs_context_mcp lists them)");
   const guard = (t, scan = true) => guardPage(t, { hub, lane, ctx, st, scan });
-  const page = (r) => guard(String(r.text || ""));
+  // A PAGE'S FRAMES OF OTHER SITES (2026-12-22, BR10): the Browser pane gives each apart with its site; what it holds goes in where the
+  // frame is, when the site rules let Coder use that site without asking (siteOpen); else a line says whose it is.
+  if (/^f\d+e\d+$/.test(String(args.ref || "")) && !(st.framesOk && st.framesOk.get(lane) || new Set()).has(String(args.ref).split("e")[0]) && !(st.framesOwn && st.framesOwn.get(lane) || new Set()).has(String(args.ref).split("e")[0])) throw new Error("there is no element " + args.ref + " on the page now: read_page again");
+  const frameParts = (r) => (Array.isArray(r && r.frames) ? r.frames : []).map((f) => ({ id: String(f.id), host: siteOfUrl(f.url) || String(f.host || "another site").replace(/:\d+$/, ""), text: String(f.text || ""), ...siteOpen(f.url || "http://" + f.host + "/", { st, ctx, lane }) })).map((f) => ({ ...f, why: "a frame of " + f.host + " is not shown: " + f.why }));
+  const framed = (r) => {
+    const parts = frameParts(r), ok = new Set(), own = new Set();
+    let text = String((r && r.text) || "");
+    const fill = (t) => t.split("\n").map((l) => {
+      const m = /^(\s*)- iframe .*\[frame (f\d+) of [^\]]*\]$/.exec(l), f = m && parts.find((x) => x.id === m[2]);
+      if (!f) return l;
+      if (!f.ok) return l + ": (" + f.why + ")";
+      ok.add(f.id);
+      return l + ":\n" + fill(f.text).split("\n").map((x) => m[1] + "  " + x).join("\n");
+    }).join("\n");
+    text = fill(text);
+    // (Frames of the page's own site are in the text already: their refs are Coder's to use.)
+    for (const m of text.matchAll(/\[ref=(f\d+)e\d+\]/g)) if (!ok.has(m[1])) own.add(m[1]);
+    (st.framesOk || (st.framesOk = new Map())).set(lane, ok);
+    (st.framesOwn || (st.framesOwn = new Map())).set(lane, own);
+    return text;
+  };
+  let mayDownload = false;
+  /** What else a step brought, after its page: files offered (takeDownloads) and tabs opened (openedTabs). */
+  const after = async (r, said) => said + await takeDownloads(r, lane, { hub, st, ctx, asked: mayDownload }) + await openedTabs(r, { hub, st, ctx });
+  const page = async (r) => after(r, await guard(framed(r)));
   const cc = (op, a = {}) => { if (typeof hub.cc !== "function") throw new Error("that is not available in this browser"); return hub.cc(op, a, lane); };
   if (ON_PAGE_TOOLS.includes(name)) await pageGate(lane, { hub, st, ctx });
   if (typeof ctx.review === "function" && reviewedStep(name, args)) await reviewGate(name, args, lane, { hub, st, ctx });
@@ -653,6 +753,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     const max = Number(live.max) || PANE_TABS_MAX;
     if (live.tabs.length >= max) throw new Error(paneFull(max));
     const r = await hub.newTab();
+    if (st.pageOk) st.pageOk.delete(r.tabId - 1);
     return JSON.stringify({ tabId: r.tabId });
   }
   if (name === "tabs_context_mcp") {
@@ -679,23 +780,34 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     if (u === "back") { const r = await hub.act({ action: "back" }, lane); await pageGate(lane, { hub, st, ctx }); return page(r); }
     { const sch = nonWebScheme(u); if (sch) throw new Error(nonWebTold(sch)); }
     await siteGate(navTarget(u), { st, ctx, lane });
-    return page(await hub.act({ action: "open", url: u }, lane));
+    return page(await hub.act({ action: "open", url: navTarget(u) }, lane));
   }
+  /** preview_start's url: a tab of its own, so the app's page stays (2026-12-22, BR26); an empty tab, or a browser with one tab, is used as it is. */
+  const openBeside = async (url, words = "") => {
+    const max = live ? Number(live.max) || PANE_TABS_MAX : 0, now = live ? live.tabs.find((t) => t.id === lane + 1) : null;
+    const beside = !!(now && now.url && !/^about:blank$/i.test(now.url) && typeof hub.newTab === "function");
+    if (beside && live.tabs.length >= max) throw new Error(paneFull(max));
+    // (The tab it will be: the pane gives the lowest free number.)
+    if (beside) lane = Array.from({ length: max }, (_, i) => i).find((i) => !live.tabs.some((t) => t.id === i + 1));
+    if (st.pageOk) st.pageOk.delete(lane);
+    await siteGate(url, { st, ctx, lane });
+    if (beside) { const id = (await hub.newTab()).tabId; if (id - 1 !== lane) { okPage(st, id - 1, st.pageOk && st.pageOk.get(lane)); lane = id - 1; } }
+    return words + JSON.stringify({ tabId: lane + 1, url }) + "\n\n" + await page(await hub.act({ action: "open", url }, lane));
+  };
   if (name === "request_access") return accessGate(args.url, args.scope, { st, ctx });
   if (name === "preview_start") {
     const u = String(args.url || "").trim();
     if (u) {
       { const sch = nonWebScheme(u); if (sch) throw new Error(nonWebTold(sch)); }
-      if (st.pageOk) st.pageOk.delete(lane);
-      await siteGate(navTarget(u), { st, ctx, lane });
-      const r = await hub.act({ action: "open", url: u }, lane);
-      return JSON.stringify({ tabId: lane + 1, url: navTarget(u) }) + "\n\n" + await page(r);
+      return openBeside(navTarget(u));
     }
     if (typeof hub.cc !== "function") throw new Error("this browser can't start dev servers: preview_start works in a local chat in the desktop app");
     const r = await hub.cc("previewStart", { name: String(args.name || "").trim() }, lane);
     const where = String(r.url || "");
+    // (A configuration that only names an address, not one of this computer's: opened as any address, by the site rules.)
+    if (where && !isLocalHost(siteOfUrl(where))) return openBeside(where, r.name + " is a server you run yourself (.coder/launch.json).\n");
     const head = (r.already ? r.name + " is already running at " + where + "; opened it in the browser." : "Started " + r.name + " (.coder/launch.json)" + (r.moved ? " on port " + r.port + " (its port was in use)" : "") + "; it answers at " + where + " and is open in the browser.") + "\n" + JSON.stringify({ name: r.name, url: where, tabId: lane + 1 });
-    return head + "\n\n" + await guard(String(r.text || ""));
+    return head + "\n\n" + await page(r);
   }
   if (name === "update_plan") {
     const sites = [...new Set((Array.isArray(args.domains) ? args.domains : []).map((d) => siteOfUrl(/^[a-z]+:\/\//i.test(String(d)) ? String(d) : "https://" + String(d).trim())).filter(Boolean))].slice(0, 20);
@@ -717,22 +829,25 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     return "The owner approved the plan. Allowed in this chat: " + sites.join(", ") + ". Follow the steps you gave; ask again before using any other site.";
   }
   if (name === "read_page") {
-    const r = await hub.act({ action: "look" }, lane);
-    const filter = args.filter === "interactive" ? "interactive" : "all";
-    if (filter === "all" && !args.depth && !args.ref_id) return page(r);
-    return guard(shapeOutline(r.text, { filter, depth: Number(args.depth) || 0, ref_id: String(args.ref_id || "").trim() }));
+    const filter = args.filter === "interactive" ? "interactive" : "all", whole = filter === "all" && !args.depth && !args.ref_id;
+    // (full: the whole page, however long, is searched before it is narrowed: 2026-12-22, BR11.)
+    const r = await hub.act({ action: "look", ...(whole ? {} : { full: true }) }, lane);
+    if (whole) return page(r);
+    const seen = shapeOutline(framed(r), { filter, depth: Number(args.depth) || 0, ref_id: String(args.ref_id || "").trim() });
+    return after(r, await guard(seen.length > READ_MAX ? seen.slice(0, READ_MAX) + "\n[the outline goes on: read one part with ref_id, or use find]" : seen));
   }
   if (name === "find") {
-    const r = await hub.act({ action: "look" }, lane);
-    const found = findInOutline(r.text, args.query);
+    const r = await hub.act({ action: "look", full: true }, lane);
+    const found = findInOutline(framed(r), args.query), said = Array.isArray(r.news) && r.news.length ? r.news.join("\n") + "\n" : "";
+    if (said) return after(r, await guard(said + (found.length ? found.length + (found.length === 1 ? " match" : " matches") + ":\n" + found.slice(0, FIND_MAX).map((f) => f.ref + ": " + f.line).join("\n") : "Nothing on the page matches " + JSON.stringify(String(args.query)) + ".")));
     if (!found.length) return "Nothing on the page matches " + JSON.stringify(String(args.query)) + ". Try other words, read_page, or scroll and look again.";
     return guard((found.length > FIND_MAX ? "The first " + FIND_MAX + " of " + found.length + " matches:\n" : found.length + (found.length === 1 ? " match" : " matches") + ":\n") + found.slice(0, FIND_MAX).map((f) => f.ref + ": " + f.line).join("\n"));
   }
   if (name === "get_page_text") {
     const r = await cc("text");
-    const t = String(r.text || "");
+    const t = [...(Array.isArray(r.news) ? r.news : []), String(r.text || ""), ...frameParts(r).map((f) => (f.ok ? "[In a frame of " + f.host + "]\n" + f.text : "[" + f.why + "]"))].filter(Boolean).join("\n\n");
     const cut = t.length > PAGE_TEXT_MAX ? t.slice(0, PAGE_TEXT_MAX) + "\n[the text goes on past " + PAGE_TEXT_MAX.toLocaleString("en-US") + " characters]" : t;
-    return guard("Page: " + (r.title || "(no title)") + "\nAddress: " + (r.url || "") + "\n\n" + (cut || "(the page has no text)"));
+    return after(r, await guard("Page: " + (r.title || "(no title)") + "\nAddress: " + (r.url || "") + "\n\n" + (cut || "(the page has no text)")));
   }
   if (name === "read_console_messages") {
     const r = await cc("console", { pattern: args.pattern ? String(args.pattern) : "", onlyErrors: args.onlyErrors === true, clear: args.clear === true, limit: Number(args.limit) || 100 });
@@ -757,11 +872,13 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     if (!COMPUTER_ACTIONS.includes(a)) throw new Error("action is one of " + COMPUTER_ACTIONS.join(", "));
     const ref = String(args.ref || "");
     const coord = Array.isArray(args.coordinate) ? args.coordinate : null;
-    const mods = String(args.modifiers || "");
+    const mods = clickModifiers(args.modifiers);
+    if (coord && a !== "zoom" && a !== "screenshot" && a !== "wait") pointOf(coord);
+    if (a === "left_click_drag" && args.start_coordinate !== undefined) pointOf(args.start_coordinate, "start_coordinate");
     let r;
-    if (["left_click", "double_click", "triple_click"].includes(a)) await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane, { ref, coordinate: coord }) }), { ctx });
+    if (["left_click", "double_click", "triple_click"].includes(a)) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane, { ref, coordinate: coord }) }), { ctx })) === "download";
     if (a === "type") await riskGate(stepRisk({ kind: "type", el: await elOf(hub, lane, { ref }), text: String(args.text ?? "") }), { ctx });
-    if (a === "key" && /(?:^|\s|\+)(?:enter|return)(?:\s|$)/i.test(String(args.text || args.key || ""))) await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane) }), { ctx });
+    if (a === "key" && /(?:^|\s|\+)(?:enter|return)(?:\s|$)/i.test(String(args.text || args.key || ""))) mayDownload = (await riskGate(stepRisk({ kind: "click", el: await elOf(hub, lane) }), { ctx })) === "download";
     if (a === "left_click" && ref && !mods && !coord) r = await hub.act({ action: "click", ref }, lane);
     else if (["left_click", "right_click", "double_click", "triple_click"].includes(a)) {
       if (!ref && !coord) throw new Error("give ref or coordinate: what to click");
@@ -770,8 +887,12 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     else if (a === "type") r = ref ? await hub.act({ action: "type", ref, text: String(args.text || "") }, lane) : await cc("typeHere", { text: String(args.text ?? "") });
     else if (a === "key") {
       const keys = keysOf(args.text || args.key || "");
-      const n = Math.max(1, Math.min(20, Math.round(Number(args.repeat) || 1)));
-      for (let i = 0; i < n; i++) for (const k of keys) r = await hub.act({ action: "press", key: k }, lane);
+      const n = args.repeat === undefined ? 1 : Number(args.repeat);
+      if (!Number.isInteger(n) || n < 1 || n > KEY_REPEAT_MAX) throw new Error("repeat is 1 to " + KEY_REPEAT_MAX + ". Nothing was pressed.");
+      // (quiet: the page is looked at after the last press only.)
+      const all = Array.from({ length: n }, () => keys).flat();
+      for (const [i, k] of all.entries()) r = await hub.act({ action: "press", key: k, ...(i < all.length - 1 ? { quiet: true } : {}) }, lane);
+      if (all.length > 1 && r && typeof r.text === "string") r = { ...r, text: r.text.replace(/^Did: Pressed [^\n]*/, "Did: Pressed " + keys.join(" ") + (n > 1 ? ", " + n + " times" : "")) };
     } else if (a === "scroll") r = await cc("scroll", { direction: args.scroll_direction, amount: Number(args.scroll_amount) || 3, ...(coord ? { coordinate: coord } : {}) });
     else if (a === "scroll_to") { if (!ref) throw new Error("give ref: the element to scroll to"); r = await cc("scrollTo", { ref }); }
     else if (a === "left_click_drag") r = await cc("drag", { start_coordinate: args.start_coordinate, coordinate: coord });
@@ -786,14 +907,14 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
       if (!z.picture || typeof z.picture.data !== "string") throw new Error("the zoomed picture could not be taken");
       const sid = keepShot(st, z.picture);
       if (typeof ctx.pic === "function") ctx.pic(z.picture.data, z.picture.type || "png");
-      st.thumbs = shotThumb(z.picture);
+      st.thumbs = shotThumb(z.picture, z.thumb);
       const saved = args.save_to_disk === true ? " " + saveShot(z.picture, sid, ctx) : "";
       return "Zoomed in on [" + (z.region || args.region).join(", ") + "] (image id: " + sid + "; upload_image takes it)." + saved;
     } else {
       r = await hub.act({ action: "screenshot" }, lane);
       if (r.shot && typeof ctx.pic === "function") ctx.pic(r.shot);
       const pic = r.picture && typeof r.picture.data === "string" ? r.picture : r.shot ? { type: "jpeg", data: r.shot } : null;
-      if (pic) { const sid = keepShot(st, pic); st.thumbs = shotThumb(pic); const saved = args.save_to_disk === true ? " " + saveShot(pic, sid, ctx) : ""; return "Screenshot taken (image id: " + sid + "; upload_image takes it)." + saved + "\n" + await page(r); }
+      if (pic) { const sid = keepShot(st, pic); st.thumbs = shotThumb(pic, r.thumb); const saved = args.save_to_disk === true ? " " + saveShot(pic, sid, ctx) : ""; return "Screenshot taken (image id: " + sid + "; upload_image takes it)." + saved + "\n" + await page(r); }
     }
     return page(r);
   }
@@ -821,8 +942,8 @@ async function stepOne(name, args, { hub, st, ctx, live = null }) {
     if (!code.trim()) throw new Error("give text: the JavaScript to run");
     if (typeof hub.evaluate !== "function") throw new Error("javascript is not available in this browser");
     const r = await hub.evaluate(code, lane);
-    const res = String(r.result ?? "");
-    if (res.length <= JS_INLINE_MAX) return guard(res, false);
+    const res = String(r.result ?? ""), said = Array.isArray(r.news) && r.news.length ? r.news.join("\n") + "\n\n" : "";
+    if (res.length <= JS_INLINE_MAX) return after(r, await guard(said + res, false));
     const dir = ctx.dir || join(tmpdir(), "coder-chrome");
     mkdirSync(dir, { recursive: true });
     const f = join(dir, "javascript-" + Date.now().toString(36) + ".txt");
