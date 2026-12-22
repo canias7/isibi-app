@@ -2047,8 +2047,8 @@ made no AI call.
 ## 15. Helpers: agent, workflow, monitor, send_message, list_agents, subagent_handback (Claude Code: Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback)
 
 The owner, 2026-12-21, picked the tool group "Helpers" next, to be tested at every parameter and limit.
-**This pass only tested.** Whatever differs from Claude Code is listed under "Findings" for the owner to decide; nothing in
-the product was changed.
+The first pass only tested; whatever differed from Claude Code is listed under "Findings". **The same day HL2 to HL10 and
+HLW1 were fixed** (see "Fixed, 2026-12-21" below); HL1 waits for the owner's call (O2).
 
 **Claude Code's docs** (read 2026-12-21, in full: the tools reference's tools table and "Agent tool behavior" and "Monitor
 tool" (with its WebSocket source), the sub-agents page (built-in agents, frontmatter, tools, foreground and background, names,
@@ -2100,32 +2100,32 @@ each helper, each workflow agent), the tools each was offered, the chat's events
 | 2 | Explore, Plan | read-only tools | no write, edit or notebook_edit; Explore's write call refused (`no such tool: write`) | pass (see O1) |
 | 3 | coder-guide; lower-case `explore`; `fork` | | guide: web_fetch, read, grep, glob only, its guide read without the network; `explore` runs Explore; a fork runs with the chat's conversation, no subagent_handback | pass |
 | 4 | Unknown `subagent_type` | refused, the list given | `Agent type 'nope-type' not found. Available agents: general-purpose, Explore, Plan, coder, coder-guide, web-fetch` | pass |
-| 5 | No `prompt`; no `description` | input errors | no prompt: `error: give prompt`; **no description: runs** | pass / **HL7** |
+| 5 | No `prompt`; no `description` | input errors | no prompt: `error: give prompt`; no description: **since the fix** `error: give description: a short (3-5 word) description of the task`, nothing runs | pass (HL7 fixed) |
 | 6 | `isolation: remote`; another value | refused | `isolation "remote" runs agents in a cloud session, which Coder doesn't have`; `isolation is "worktree"` | pass |
 | 7 | `model` not Coder's; `name: main`; `effort: max` with `team_name` and `mode` | refused; refused; ignored | `model is one of grok-4.7`; `"main" is the name of the chat itself`; runs at xhigh (Grok's nearest) | pass |
 | 8 | `run_in_background` left out | background from the chat | `Async agent launched successfully. agentId: a…`, a `<task-notification>` `completed` with its report later | pass |
-| 9 | The page | a row per subagent | a row per started helper (none for refused calls), foreground ends `done`; **a fork's row counts the chat's 14 earlier tool calls as its own** | pass / **HL8** |
-| 10 | `isolation: worktree`, a change | kept, path and branch returned | Linux and Mac: ran in `.coder/worktrees/agent-…`, `worktreePath`, `worktreeBranch`, chat's folder untouched. **Windows: `git could not create the worktree`** | pass / **HLW1** |
-| 11 | `isolation: worktree`, no change | removed | Linux: removed. **Mac: kept, and named in the result as if changed**. Windows: see HLW1 | pass / **HL10** |
-| 12 | `isolation: worktree` outside git | an error | `error: isolation "worktree": not in a git repository`, **wrapped as the helper's hand-back report although no helper ran** | **HL9** |
+| 9 | The page | a row per subagent | a row per started helper (none for refused calls), foreground ends `done`; a fork's row counted the chat's 14 earlier tool calls as its own, **since the fix** only its own (0) | pass (HL8 fixed) |
+| 10 | `isolation: worktree`, a change | kept, path and branch returned | Linux and Mac: ran in `.coder/worktrees/agent-…`, `worktreePath`, `worktreeBranch`, chat's folder untouched. Windows: `git could not create the worktree`, **since the fix** the same as Linux and Mac | pass (HLW1 fixed) |
+| 11 | `isolation: worktree`, no change | removed | Linux: removed. Mac: kept, and named in the result as if changed; **since the fix** removed on Mac and Windows too | pass (HL10 fixed) |
+| 12 | `isolation: worktree` outside git | an error | `error: isolation "worktree": not in a git repository`, wrapped as the helper's hand-back report although no helper ran; **since the fix** the agent call's own error | pass (HL9 fixed) |
 | 13 | Nesting | 3 layers; the third has no Agent tool | layers 1 and 2 have `agent`, layer 3 not, no layer 4 (scripted and live) | pass |
 | 14 | `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1` in the project's settings `env` | no nesting | the helper has no `agent` (scripted and live, Windows) | pass |
 | 15 | Concurrent limit 2 (`CODER_MAX_CONCURRENT_SUBAGENTS` in the app's environment), three in one message | two run, the third refused, not queued | `error: Concurrent subagent limit reached: 2 subagents are already running … Do not retry this call.`; the third never ran (scripted and live) | pass |
-| 16 | The same limit in the project's settings `env` (`CLAUDE_CODE_…` and `CODER_…`) | applies | **ignored: all three ran** | **HL2** |
+| 16 | The same limit in the project's settings `env` (`CLAUDE_CODE_…` and `CODER_…`) | applies | ignored: all three ran; **since the fix** two run, the third refused | pass (HL2 fixed) |
 | 17 | The default limit | 64 (32 with 4 GB or less) since 2.1.349 | **20** | **HL1** |
 | 18 | `Agent(Explore)` deny rule | refused | `Permission to use Agent with subagent_type Explore has been denied.`; general-purpose still runs (scripted and live) | pass |
 | 19 | send_message to a finished helper by name | resumes with its history | ran its new step after its first run's steps; `completed`; the new report delivered | pass |
 | 20 | send_message: unknown name; no message; to `main` from the chat; a 250-character summary | refused; refused; refused; cut at 200 | `no agent is called ghost`; `give to … and message`; `main is you`; the page shows 200 characters and `…` | pass |
 | 21 | list_agents; `limit: 1` and its cursor; a bad cursor; `limit` 0 and 500 | pages | ids, names, types; one agent and the cursor, then the next page; `cursor "bogus-cursor" is not one list_agents gave`; 0 and 500 taken into 1–200 | pass |
-| 22 | subagent_handback offered to | auto-mode subagents, not forks | auto helpers yes, Manual helpers no (their last words are the report), forks no; **the chat itself has it in Auto** (a call is refused) | pass / **HL3** |
+| 22 | subagent_handback offered to | auto-mode subagents, not forks | auto helpers yes, Manual helpers no (their last words are the report), forks no; the chat itself had it in Auto, **since the fix** not offered (a call is still refused) | pass (HL3 fixed) |
 | 23 | A helper that answers in words in Auto; handback with no message | told to hand back; input error | `Call subagent_handback now …`; `error: give message` | pass |
 | 24 | Monitor: three lines over 4.5 s | an event each | `Monitor event: "three ticks" (job1)` TICK1, TICK2, TICK3 (scripted and live) | pass |
 | 25 | `timeout_ms: 1500` | ends at the deadline, one notice | `"expires soon" (job2) expired after 1s with no events delivered. Re-arm it …` | pass |
-| 26 | `timeout_ms: 2400000`; `99999999` | at most 30 minutes | 40 min started as `expires in 30m` (cut without a word); **99999999 refused with `timeout_ms must be ≤ 3600000` (60 minutes)** | pass / **HL5** |
+| 26 | `timeout_ms: 2400000`; `99999999` | at most 30 minutes | 40 min was started as `expires in 30m` (cut without a word) and 99999999 refused with `timeout_ms must be ≤ 3600000` (60 minutes); **since the fix** both refused with `timeout_ms must be ≤ 1800000` | pass (HL5 fixed) |
 | 27 | stop_job with the monitor's task id | stopped | `Successfully stopped task: job4 (to stop)` | pass |
 | 28 | `ws`: a private address; http://; user and password; a protocol twice; with `command` | refused | `Destination IP is in a private/reserved range`; `url must be a valid ASCII ws:// or wss:// URL with no userinfo or whitespace` (twice); `protocols must be unique`; `ws cannot be combined with command` | pass |
-| 29 | A monitor that floods (`while true; do echo …; done`) | stopped | rate-limited (`[10 events suppressed — output rate too high …]`), stopped after 30 s. **The stop itself wakes nobody: the chat hears of it only if other news wakes it, or with the owner's next message** | pass / **HL6** |
-| 30 | No `description` | input error | **runs** | **HL7** |
+| 29 | A monitor that floods (`while true; do echo …; done`) | stopped | rate-limited (`[10 events suppressed — output rate too high …]`), stopped after 30 s. The stop itself woke nobody (the chat heard of it only if other news woke it, or with the owner's next message); **since the fix** it wakes the chat | pass (HL6 fixed) |
+| 30 | No `description` | input error | ran; **since the fix** `error: give description: what the monitor watches, in a few words` | pass (HL7 fixed) |
 | 31 | A `Bash` deny rule | no Monitor; Claude Code's refusal | not offered after tool_search; a call: `Permission to use Monitor has been denied: it runs code as Bash does, and a rule denies Bash.` | pass |
 | 32 | Workflow inline: `parallel()` of two agents, one with a `schema`; `phase`, `log`, `args` | runs in the background, one notification | `taskId: wf_1 · taskType: local_workflow · runId · scriptPath`; notification `completed` with the log, both results and `{"n": 5}` | pass |
 | 33 | No meta; `import()` | refused before it runs | `the script must begin with export const meta …`; `the script contains import(), and a workflow can't load modules` | pass |
@@ -2134,46 +2134,80 @@ each helper, each workflow agent), the tools each was offered, the chat's events
 | 36 | `workflow()` inside a child workflow | throws | `workflow() can only nest one level` | pass |
 | 37 | Unknown `name`; nothing given; `scriptPath` | | `could not read .coder/workflows/no-such-workflow.js (… the built-in ones: deep-research)`; `give script, name or scriptPath`; the file's script ran | pass |
 | 38 | `resumeFromRunId` of a completed run; of a run whose awaited second agent failed; unknown | saved results; the failed one again; "nothing to resume" | no agent ran again; the first returned its saved result and the second ran again; `nothing to resume: no workflow run wf-nope` | pass |
-| 39 | `resumeFromRunId` of a run whose second agent in `parallel()` failed | the completed first agent returns its saved result (2.1.353) | **Linux and Mac: the completed first agent ran again**; Windows: not again (it depends on which agent ended first) | **HL4** |
+| 39 | `resumeFromRunId` of a run whose second agent in `parallel()` failed | the completed first agent returns its saved result (2.1.353) | Linux and Mac: the completed first agent ran again; Windows: not again (it depended on which agent ended first); **since the fix** never again | pass (HL4 fixed) |
 | 40 | The page | the run's view | workflow events with its view (name, phase, agents) | pass |
 
-**Findings (not changed; for the owner):**
+**Findings** (HL2 to HL10 and HLW1 fixed the same day: see "Fixed, 2026-12-21" below; HL1 is the owner's call, O2):
 
 - **HL1 The default number of helpers at once is 20**; Claude Code 2.1.349 changed it to 64 (32 on a machine with 4 GB of
   memory or less). Coder's tool text, list_agents and the code (`SUBAGENTS_AT_ONCE`) say 20. Repro: `agent-limit`'s last
   check. (The cap was copied from the docs of the time, "at least 20".)
-- **HL2 The limit set in a settings file's `env` is ignored**: `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` (or
+- **(Fixed 2026-12-21) HL2 The limit set in a settings file's `env` is ignored**: `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` (or
   `CODER_MAX_CONCURRENT_SUBAGENTS`) in the project's `.coder/settings.json`; only the environment the app starts with
   counts. The nesting depth is read from the same file correctly. Repro: `agent-limit` (all three ran) beside
   `agent-limit-app` (the third refused). Cause: `coder-agent.mjs` builds the cap from `deps.subagentEnv || process.env`, and the
   local runner gives no `subagentEnv` (the depth uses `spawnEnv`, which has the settings' env).
-- **HL3 The chat itself is offered subagent_handback in Auto** (Claude Code gives it only to subagents); calling it is refused
+- **(Fixed 2026-12-21) HL3 The chat itself is offered subagent_handback in Auto** (Claude Code gives it only to subagents); calling it is refused
   (`only a subagent hands back a report`), so it is only noise in the chat's tools. Repro: `handback`.
-- **HL4 Resuming a workflow can rerun a finished agent of `parallel()`** when another agent of the same `parallel()` failed;
+- **(Fixed 2026-12-21) HL4 Resuming a workflow can rerun a finished agent of `parallel()`** when another agent of the same `parallel()` failed;
   Claude Code 2.1.353 fixed exactly this ("a resumed one no longer reruns agents that had finished out of order"). Repro:
   `workflow` (the `parallel-fails` script); on Linux and the Mac the finished agent ran again, on Windows not, so the order
   the agents ended in decides it.
-- **HL5 Monitor's `timeout_ms` cap is worded as 60 minutes**: 99999999 is refused with `timeout_ms must be ≤ 3600000`, while
+- **(Fixed 2026-12-21) HL5 Monitor's `timeout_ms` cap is worded as 60 minutes**: 99999999 is refused with `timeout_ms must be ≤ 3600000`, while
   the tool's own text and Claude Code say at most 30 minutes, and a 40-minute value is started as 30 minutes without a word.
   Repro: `monitor`.
-- **HL6 A monitor stopped for flooding doesn't wake the chat**: its events are held back (rate-limited) and after 30 s it is
+- **(Fixed 2026-12-21) HL6 A monitor stopped for flooding doesn't wake the chat**: its events are held back (rate-limited) and after 30 s it is
   stopped, but the background list shows no news for it, so Coder learns of the stop only if something else wakes the chat
   in time, or with the owner's next message (3 of 4 scripted runs: only then). A deadline does wake the chat. Repro: `monitor`
   (scripted; the live run leaves the flood out to save turns).
-- **HL7 A missing `description` is not refused** for agent and monitor (both list it as required, as Claude Code's do, which
+- **(Fixed 2026-12-21) HL7 A missing `description` is not refused** for agent and monitor (both list it as required, as Claude Code's do, which
   refuses the call as an input error): the helper runs as its prompt's first words, the monitor as "monitor". Repro:
   `agent-params`, `monitor`.
-- **HL8 A fork's row on the page counts the chat's earlier steps as its own**: after 14 calls in the chat, a fork that made
+- **(Fixed 2026-12-21) HL8 A fork's row on the page counts the chat's earlier steps as its own**: after 14 calls in the chat, a fork that made
   none shows 14 tool uses and lists the chat's calls as its steps. Repro: `agent-params` (the fork).
-- **HL9 A worktree that can't be made is reported as the helper's own report**: outside a git repository, the refusal
+- **(Fixed 2026-12-21) HL9 A worktree that can't be made is reported as the helper's own report**: outside a git repository, the refusal
   (`error: isolation "worktree": not in a git repository`) comes back inside the `[Subagent hand-back]` frame meant for a
   helper's words, though no helper ran. Repro: `agent-worktree-nogit`.
-- **HL10 Mac: a worktree helper that changed nothing keeps its worktree** and the result names its path and branch as if it
+- **(Fixed 2026-12-21) HL10 Mac: a worktree helper that changed nothing keeps its worktree** and the result names its path and branch as if it
   had changed something (Linux removes it). Repro: `agent-worktree` on the Mac button (run 50906028813). Cause not pinned
   down (something in the new worktree counts as a change there).
-- **HLW1 Windows: `isolation: "worktree"` never works**: `error: isolation "worktree": git could not create the worktree`,
+- **(Fixed 2026-12-21) HLW1 Windows: `isolation: "worktree"` never works**: `error: isolation "worktree": git could not create the worktree`,
   in a git repository too (scripted and live, runs 50906034641 and 50906975697; the machine has git). The helper never runs.
   Repro: `agent-worktree` on the Windows button.
+
+**Fixed, 2026-12-21** (matching Claude Code; unit tests in `coder/test/helpers-fix-1221.test.mjs`, and every check of
+`helpers-ai-live.mjs` but HL1's now passes, 90 of 91: Linux in `npm test`, the test buttons' suite helpers-dry on a real Mac,
+run 50916062942, and a real Windows machine, run 50916066823; no AI call):
+- **HL2 fixed:** the limit at once is read from the machine's environment with the settings files' `env` over it (the same
+  place the nesting depth comes from), under Claude Code's name `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` or Coder's.
+- **HL3 fixed:** the chat's own tool list leaves out subagent_handback; helpers in Auto still get it, forks and Manual helpers
+  still don't; a call from the chat that comes anyway is still refused.
+- **HL4 fixed:** a workflow run is saved as each of its agents finishes, with every agent() call in the script's own order;
+  a resume reuses every agent that finished, whatever order they finished in, and runs again only those that failed, were
+  stopped or hadn't finished (and, as before, every agent from the first whose prompt or options changed).
+- **HL5 fixed:** a monitor's `timeout_ms` over 30 minutes is refused with `timeout_ms must be ≤ 1800000`, for a command and a
+  WebSocket alike; nothing is cut without a word.
+- **HL6 fixed:** a monitor stopped for flooding counts as ended at once (its processes are still ended as before), so it is
+  news right away and wakes the chat like a deadline. The cause: a stopping monitor left the background list a second or two
+  before its end was recorded, so with nothing else running the page saw nothing running and nothing to tell, and stopped
+  waiting.
+- **HL7 fixed:** agent and monitor refuse a call with no description as an input error (`error: give description: …`),
+  before anything runs.
+- **HL8 fixed:** a fork's row and counts leave out the tool calls it was given from the chat; only its own steps count.
+- **HL9 fixed:** a helper's worktree is made before the helper is listed or started, so a worktree that can't be made fails
+  the agent call itself with its reason; no helper report frame. A worktree script that gives no answer of its own now says
+  what its shell printed.
+- **HL10 fixed (Mac):** the cause was the Mac's own bash (3.2), which can't read a `case` pattern's lone `)` inside `$( )`:
+  the script that checks a helper's worktree for changes failed with `syntax error near unexpected token ;;`, and a check
+  that gives no answer keeps the worktree (found in run 50912749183). The pattern now opens with its own `(` (POSIX, every
+  shell takes it). Mac run 50916062942: removed.
+- **HLW1 fixed (Windows):** two causes. (1) Git Bash takes its arguments through Cygwin's command-line handling, which kept
+  only about the first 8,000 characters of the worktree script (11,000), so it failed with `unexpected EOF while looking for
+  matching '`; on Windows a command longer than 4,000 characters is now written to a file in the command's own folder and run
+  whole from there. (2) Then the helper's file tools wrote short paths into the chat's folder: git names the worktree
+  `D:/a/…` and the chat's folder is `D:\a\…`, so the worktree wasn't seen as inside it; both are now compared with either
+  slash and any letter case. Found in runs 50912753753 and 50913613487; Windows run 50916066823: kept with its change,
+  removed without one, the chat's folder untouched.
 
 **The owner's call:**
 - **O1 Explore and Plan can still change files through bash.** They have no write or edit tool, as in Claude Code, but they

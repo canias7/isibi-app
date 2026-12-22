@@ -9,6 +9,29 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-21: the helper tools: ten of the eleven findings fixed (worktree helpers now work on the Mac and Windows)
+
+- **Fixed** (from the test below; details in `docs/tool-by-tool.md`, section 15, "Fixed, 2026-12-21"), each now as Claude
+  Code does it:
+  2. The limit of helpers at once, set in a project's settings file, now counts.
+  3. The chat itself is no longer offered the "hand back a report" tool; helpers in Auto still are.
+  4. Resuming a workflow reuses every helper that had finished, in whatever order they finished; only the ones that failed
+     or hadn't finished run again.
+  5. A monitor's time limit over 30 minutes is refused, with a message naming 30 minutes (before, 40 minutes was quietly cut
+     to 30 and the message named 60).
+  6. A monitor stopped for printing too much now wakes the chat to say so, like one that reached its deadline.
+  7. A helper or monitor started without a description is refused, and nothing runs.
+  8. A fork's row on the page shows only its own steps.
+  9. Outside a git repository, the worktree refusal is the tool's own error, not dressed as a helper's report.
+  10. On the Mac, a worktree helper that changed nothing no longer keeps its worktree. The cause: the Mac's own bash couldn't
+      read one line of the clean-up check.
+  11. On Windows, worktree helpers now work. Two causes: Windows cut the long setup script short (long commands now run from
+      a file), and then the helper's files went into the chat's folder because of the two ways Windows writes a path.
+- **Still yours:** item 1 (20 helpers at once, or Claude Code's 64), and whether Explore and Plan may change files through
+  bash.
+- **Checked:** new tests, `npm test`, and the free scripted run of the whole helper test on a real Mac (run 50916062942) and a real
+  Windows machine (run 50916066823). No AI call.
+
 ## 2026-12-21: the helper tools (agent, workflow, monitor, send_message, list_agents, subagent_handback) tested at every setting and limit
 
 - **How:** Coder's real runner in temp folders, with real helpers, workflow agents and monitors; when a turn left something

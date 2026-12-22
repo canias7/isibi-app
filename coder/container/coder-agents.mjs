@@ -55,7 +55,10 @@ const capOf = (v, dflt, lo, hi) => { const n = Number.parseInt(String(v ?? ""), 
 export const CONCURRENT_VAR = "CODER_MAX_CONCURRENT_SUBAGENTS", SUBAGENTS_AT_ONCE_MAX = Number.MAX_SAFE_INTEGER;
 export function subagentCaps(env = {}) {
   const e = env && typeof env === "object" ? env : {};
-  const conc = String(e[CONCURRENT_VAR] ?? "").trim() !== "" ? e[CONCURRENT_VAR] : e[AT_ONCE_VAR];
+  // (Claude Code's own name, CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, counts too, as the other CLAUDE_CODE_ settings do (agentEnv);
+  // read from the machine's environment and the settings files' env: HL2, 2026-12-21.)
+  const cc = agentEnv(e, "MAX_CONCURRENT_SUBAGENTS");
+  const conc = cc !== "" ? cc : e[AT_ONCE_VAR];
   // (No total: Infinity, whatever CODER_MAX_SUBAGENTS_TOTAL says; that variable now changes only a workflow's lifetime cap.)
   return { atOnce: capOf(conc, SUBAGENTS_AT_ONCE, 1, SUBAGENTS_AT_ONCE_MAX), total: Infinity };
 }
@@ -270,7 +273,7 @@ export const NO_MADE_UP_RESULT = "Until you are notified that it finished, you d
 /** Claude Code's Workflow tool, its inputs (WorkflowInput) and its description, in Coder's words. */
 const WORKFLOW_TOOL_BASE = Object.freeze({ type: "function", function: {
   name: "workflow",
-  description: "Runs a dynamic workflow: a script that orchestrates many subagents in the background and returns one consolidated result. Use it only when the owner asks for a workflow or a task needs the same step over many items (an audit of many files, a migration, cross-checked research). At least one of script, name or scriptPath is required.\n\nThe script must begin with `export const meta = { name: '...', description: '...' }` as a literal (an optional `phases` array names its stages), then plain JavaScript with top-level await:\n- `await agent(prompt, { label, schema, agentType, model, effort, phase, isolation })` runs one subagent and gives its report; with `schema` (a JSON Schema) the parsed JSON it returns. agentType picks a subagent type (subagent_type works too); isolation: 'worktree' runs the agent in a fresh git worktree (expensive: only when agents change files in parallel). Awaited directly, it throws when the agent fails or its answer still doesn't match the schema after its retries (catch it with try/catch); inside parallel() or pipeline() that agent's slot is null instead. It gives null when the owner skips the agent mid-run, it is stopped or the cap was reached.\n- `parallel([() => agent(...), ...])` runs several at once and waits for all (a barrier; a thunk that throws gives null). `pipeline(items, stage1, stage2, ...)` runs each item through all stages independently, with NO barrier between stages: every stage gets (prevResult, originalItem, index), the first stage's prevResult being the item; a stage that throws drops that item to null and skips its remaining stages. Default to pipeline() for multi-stage work.\n- `phase(title)` starts a stage (agents after it are grouped under it) and `log(message)` shows progress.\n- `budget` is { total, spent(), remaining() }: total is the token target from the owner's \"+500k\"-style directive (null when none), spent() the output tokens spent this turn, remaining() max(0, total - spent()) or Infinity; it is a hard ceiling: once spent() reaches total, agent() throws.\n- `await workflow(nameOrRef, args)` runs another workflow (a saved one's name, or { scriptPath }) inline as a sub-step and gives what it returns; it shares this run's caps, stop and budget, and its agents show under \"▸ name\". Nesting is one level only: workflow() inside a child throws; it throws on an unknown name, an unreadable scriptPath or a child syntax error.\n- `args` is the input; `return` the result.\nDate.now(), Math.random() and new Date() with no argument throw (pass a time in args). The script runs in the chat's sandbox, not with your tools. The call returns at once (status async_launched: taskId, taskType local_workflow, workflowName, runId, summary, scriptPath (an inline script is saved to a file and its path returned: edit it and run it again with scriptPath); error if the script fails its syntax check, and then it never ran) and the workflow runs in the background; you are notified when it completes, with the agents run per phase, the log and the result. stop_job with the taskId stops it. resumeFromRunId with the runId reruns a script: in the order the agents start, each completed one returns its saved result until the first that failed, was stopped or now has a different prompt; that one and every agent after it run again (in this chat, later messages too). name may be a built-in workflow: deep-research (args: the question) fans out web searches across several angles, cross-checks the claims and returns a cited report. Saving a run for reuse: once a run did what the owner wanted, they save its script as a command with Save as command (.coder/workflows/<name>.js in the repository, shared with everyone who clones it) or Save as personal command (kept on their account, in every repository, visible only to them) on the finished run in the chat; it then runs as /<name>. Point them there when they ask to save a workflow: never write it by hand under ~/.coder/commands or ~/.coder/workflows on your machine (a file there is not kept and is not in other chats' / list). Limits: " + wfCapsWords + ".",
+  description: "Runs a dynamic workflow: a script that orchestrates many subagents in the background and returns one consolidated result. Use it only when the owner asks for a workflow or a task needs the same step over many items (an audit of many files, a migration, cross-checked research). At least one of script, name or scriptPath is required.\n\nThe script must begin with `export const meta = { name: '...', description: '...' }` as a literal (an optional `phases` array names its stages), then plain JavaScript with top-level await:\n- `await agent(prompt, { label, schema, agentType, model, effort, phase, isolation })` runs one subagent and gives its report; with `schema` (a JSON Schema) the parsed JSON it returns. agentType picks a subagent type (subagent_type works too); isolation: 'worktree' runs the agent in a fresh git worktree (expensive: only when agents change files in parallel). Awaited directly, it throws when the agent fails or its answer still doesn't match the schema after its retries (catch it with try/catch); inside parallel() or pipeline() that agent's slot is null instead. It gives null when the owner skips the agent mid-run, it is stopped or the cap was reached.\n- `parallel([() => agent(...), ...])` runs several at once and waits for all (a barrier; a thunk that throws gives null). `pipeline(items, stage1, stage2, ...)` runs each item through all stages independently, with NO barrier between stages: every stage gets (prevResult, originalItem, index), the first stage's prevResult being the item; a stage that throws drops that item to null and skips its remaining stages. Default to pipeline() for multi-stage work.\n- `phase(title)` starts a stage (agents after it are grouped under it) and `log(message)` shows progress.\n- `budget` is { total, spent(), remaining() }: total is the token target from the owner's \"+500k\"-style directive (null when none), spent() the output tokens spent this turn, remaining() max(0, total - spent()) or Infinity; it is a hard ceiling: once spent() reaches total, agent() throws.\n- `await workflow(nameOrRef, args)` runs another workflow (a saved one's name, or { scriptPath }) inline as a sub-step and gives what it returns; it shares this run's caps, stop and budget, and its agents show under \"▸ name\". Nesting is one level only: workflow() inside a child throws; it throws on an unknown name, an unreadable scriptPath or a child syntax error.\n- `args` is the input; `return` the result.\nDate.now(), Math.random() and new Date() with no argument throw (pass a time in args). The script runs in the chat's sandbox, not with your tools. The call returns at once (status async_launched: taskId, taskType local_workflow, workflowName, runId, summary, scriptPath (an inline script is saved to a file and its path returned: edit it and run it again with scriptPath); error if the script fails its syntax check, and then it never ran) and the workflow runs in the background; you are notified when it completes, with the agents run per phase, the log and the result. stop_job with the taskId stops it. resumeFromRunId with the runId reruns a script: every agent that completed returns its saved result, whatever order the agents finished in; one that failed, was stopped or hadn't finished runs again; from the first agent whose prompt or options changed, it and every agent after it run again (in this chat, later messages too). name may be a built-in workflow: deep-research (args: the question) fans out web searches across several angles, cross-checks the claims and returns a cited report. Saving a run for reuse: once a run did what the owner wanted, they save its script as a command with Save as command (.coder/workflows/<name>.js in the repository, shared with everyone who clones it) or Save as personal command (kept on their account, in every repository, visible only to them) on the finished run in the chat; it then runs as /<name>. Point them there when they ask to save a workflow: never write it by hand under ~/.coder/commands or ~/.coder/workflows on your machine (a file there is not kept and is not in other chats' / list). Limits: " + wfCapsWords + ".",
   parameters: { type: "object", properties: {
     script: { type: "string", description: "Inline workflow script. Must begin with export const meta = { name, description } as a literal, followed by the script body using agent(), parallel(), pipeline(), and phase()" },
     name: { type: "string", description: "Name of a built-in workflow (deep-research), one saved in .coder/workflows/<name>.js, or a plugin's as <plugin>:<name>. Resolved to a script" },
@@ -950,9 +953,18 @@ export function splitScript(script) {
  */
 export let RUNS_DIR = "/tmp/coder-agents/workflow-runs";
 export const RUN_SAVE_MAX = 90_000;
-/** A run's settled agents in the order they started: its replayed prefix, then the ones it ran (a saved run: as saved). */
+/**
+ * A run's agents in the order the script called them: its replayed ones and the ones it ran (a saved run: as saved). With the
+ * script's own order (`seq`, every agent() call of its newest pass), an agent that hasn't settled yet is in its place as
+ * { pending: true }, so a resume made while the run still goes, or after agents finished out of order, reuses every finished
+ * one (Claude Code 2.1.353). HL4, 2026-12-21.
+ */
 export function settledInOrder(record) {
   if (!record || !(record.done instanceof Map)) return [];
+  if (Array.isArray(record.seq) && record.seq.length) {
+    const before = new Map((Array.isArray(record.replay) ? record.replay : []).filter((x) => Array.isArray(x) && x[1] && !x[1].hole).map((x) => [x[0], x[1]]));
+    return record.seq.map((key) => [key, record.done.has(key) ? record.done.get(key) : before.has(key) ? before.get(key) : { pending: true }]);
+  }
   if (!Array.isArray(record.order)) return [...record.done];
   const head = Array.isArray(record.replay) ? record.replay.slice(0, Number(record.replayed) || 0) : [];
   return [...head, ...record.order.filter((key) => record.done.has(key)).map((key) => [key, record.done.get(key)])];
@@ -1044,7 +1056,7 @@ const IN_SANDBOX = (contra, kids = "") => `"use strict";
   const J = JSON.stringify, P = JSON.parse, S = String, then = Promise.prototype.then, apply = Reflect.apply, Pr = Promise, E = Error;
   const schemaContradiction = ${contra};
   const cache = new Map(H.done), replay = H.replay, seen = new Map();
-  const st = { pending: [], logs: [], phase: "", idx: 0, replayed: 0, cached: [], needKids: [], diverged: false, finished: false, result: undefined, failed: null };
+  const st = { pending: [], logs: [], phase: "", idx: 0, replayed: 0, cached: [], seq: [], needKids: [], diverged: false, finished: false, result: undefined, failed: null };
   // (Claude Code's budget global: "{total: number|null, spent(): number, remaining(): number} … The target is a HARD ceiling,
   // not advisory: once spent() reaches total, further agent() calls throw". spent() is the turn's output tokens at this pass.)
   const B = H.budget && typeof H.budget === "object" ? H.budget : {}, bTotal = typeof B.total === "number" && B.total > 0 ? B.total : null, bSpent = typeof B.spent === "number" && B.spent > 0 ? B.spent : 0;
@@ -1065,8 +1077,12 @@ const IN_SANDBOX = (contra, kids = "") => `"use strict";
     const c = schema ? schemaContradiction(schema) : "";
     if (c) return bad("agent() schema contradicts itself, so the subagent never started: " + c);
     const i = st.idx++;
-    if (!st.diverged && i < replay.length && replay[i][0] === key) { st.replayed++; if (st.cached.length < 1000) st.cached.push({ label: typeof o.label === "string" ? o.label.slice(0, 80) : "", phase: ph }); return ok(replay[i][1].ok); }
-    st.diverged = true;
+    if (st.seq.length < 5000) st.seq.push(key);
+    // (A hole in the earlier run (an agent that failed, was stopped or hadn't finished when it was saved) runs again, and the
+    // agents after it still return their saved results: Claude Code 2.1.353, "no longer reruns agents that had finished out of
+    // order". A different agent at this place (its prompt or options changed) ends the reuse: it and every agent after it run.)
+    if (!st.diverged && i < replay.length && replay[i][0] === key) { if (!replay[i][1].hole) { st.replayed++; if (st.cached.length < 1000) st.cached.push({ label: typeof o.label === "string" ? o.label.slice(0, 80) : "", phase: ph }); return ok(replay[i][1].ok); } }
+    else st.diverged = true;
     if (cache.has(key)) { const r = cache.get(key) || {}; return r.error ? bad(S(r.error)) : ok(r.ok); }
     if (bTotal !== null && bSpent >= bTotal) throw new E("the token budget is spent (" + bSpent + " of " + bTotal + " output tokens), so agent() can't start another agent");
     const stallMs = typeof o.stallMs === "number" && o.stallMs > 0 ? Math.min(o.stallMs, 86400000) : 0;
@@ -1118,7 +1134,7 @@ const IN_SANDBOX = (contra, kids = "") => `"use strict";
   const read = () => {
     let result = null;
     if (st.finished && !st.failed) { try { const t = J(st.result === undefined ? null : st.result); result = t === undefined ? null : P(t); } catch { try { result = S(st.result); } catch { result = null; } } }
-    return J({ finished: st.finished, failed: st.failed, result, pending: st.pending, logs: st.logs, replayed: st.replayed, cached: st.cached, needKids: st.needKids });
+    return J({ finished: st.finished, failed: st.failed, result, pending: st.pending, logs: st.logs, replayed: st.replayed, cached: st.cached, seq: st.seq, needKids: st.needKids });
   };
   Date.now = () => { throw new Error("Date.now() is not available in a workflow: pass a timestamp in through args"); };
   Math.random = () => { throw new Error("Math.random() is not available in a workflow"); };
@@ -1163,8 +1179,10 @@ export async function workflowStepHere({ script, args, done, replay, children, b
   const replayed = Number.isInteger(s.replayed) && s.replayed >= 0 ? Math.min(s.replayed, rep.length) : 0;
   const cached = (Array.isArray(s.cached) ? s.cached : []).slice(0, 1000).filter((c) => c && typeof c === "object").map((c) => ({ label: strOr(c.label, 80), phase: strOr(c.phase, 120) }));
   const needKids = (Array.isArray(s.needKids) ? s.needKids : []).filter((x) => typeof x === "string" && /^(name|path):/.test(x)).slice(0, 20).map((x) => x.slice(0, 600));
-  if (s.failed) return { status: "error", error: String(s.failed).slice(0, 500), logs, cached };
-  if (s.finished) return { status: "done", result: s.result === undefined ? null : s.result, logs, meta: parts.meta, replayed, cached };
+  // (Every agent() call of the pass, in the order the script made them: the run's start order, holes and all, for a resume.)
+  const seq = (Array.isArray(s.seq) ? s.seq : []).slice(0, 5000).filter((x) => typeof x === "string").map((x) => x.slice(0, 30_000));
+  if (s.failed) return { status: "error", error: String(s.failed).slice(0, 500), logs, cached, seq };
+  if (s.finished) return { status: "done", result: s.result === undefined ? null : s.result, logs, meta: parts.meta, replayed, cached, seq };
   const pending = (Array.isArray(s.pending) ? s.pending : []).filter((p) => p && typeof p === "object" && typeof p.key === "string").slice(0, WORKFLOW_ITEMS_MAX).map((p) => {
     const q = { key: p.key.slice(0, 30_000), prompt: strOr(p.prompt, 20_000), label: strOr(p.label, 80) };
     if (typeof p.stallMs === "number" && p.stallMs > 0) q.stallMs = Math.min(p.stallMs, 86_400_000);
@@ -1172,7 +1190,7 @@ export async function workflowStepHere({ script, args, done, replay, children, b
     for (const f of ["subagent_type", "model", "effort", "phase", "isolation"]) if (strOr(p[f], 120)) q[f] = strOr(p[f], 120);
     return q;
   });
-  if (pending.length || needKids.length) return { status: "pending", pending, logs, meta: parts.meta, replayed, cached, ...(needKids.length ? { needKids } : {}) };
+  if (pending.length || needKids.length) return { status: "pending", pending, logs, meta: parts.meta, replayed, cached, seq, ...(needKids.length ? { needKids } : {}) };
   return { status: "error", error: "the script is waiting on something that never ends (only agent(), parallel() and pipeline() can be awaited)", logs };
 }
 
@@ -1322,6 +1340,14 @@ async function customOf(k) {
   return [...(Array.isArray(d) ? d : []), ...plugins];
 }
 
+/** The ids of the tool calls in messages a fork was given from the chat (HL8). */
+export const inheritedCallIds = (messages) => new Set((Array.isArray(messages) ? messages : []).flatMap((m) => (m && m.role === "assistant" && Array.isArray(m.tool_calls) ? m.tool_calls.map((c) => c && c.id).filter((x) => typeof x === "string" && x) : [])));
+/** A run's own messages: an assistant message whose tool calls all came from the chat it was forked from left out (HL8). */
+export const ownMessagesOf = (messages, inherited) => {
+  const list = Array.isArray(messages) ? messages : [];
+  if (!(inherited instanceof Set) || !inherited.size) return list;
+  return list.filter((m) => !(m && m.role === "assistant" && Array.isArray(m.tool_calls) && m.tool_calls.length && m.tool_calls.every((c) => c && inherited.has(c.id))));
+};
 /** A helper's tool calls for its transcript (the panel's "Tool calls (N)"): each tool's name and what it was given, one line. */
 export function stepsOf(messages, max = 200) {
   const out = [];
@@ -1475,14 +1501,31 @@ async function runAgent(entry, prompt, past, k) {
   entry.slot = null;
   try { return await runAgentHeld(entry, prompt, past, k); } finally { free(); }
 }
+/**
+ * A HELPER'S WORKTREE, MADE BEFORE IT STARTS (HL9, 2026-12-21): when it can't be made, the agent call itself fails with the
+ * reason, a tool error (Claude Code's Agent fails the call), not a helper's report framed as a hand-back, since no helper ran.
+ * → "" (made: entry.wt) | the error.
+ */
+export async function agentWorktreeMade(entry, k) {
+  const t0 = nowOf(k);
+  const made = k.worktree && typeof k.worktree.create === "function" ? await Promise.resolve(k.worktree.create("agent-" + entry.id.replace(/^agent-/, "") + "-" + t0.toString(36).slice(-4))).catch((e) => ({ error: String((e && e.message) || e) })) : { error: "worktrees can't be made here" };
+  if (!made || made.error || !made.path) return "error: isolation \"worktree\": " + String((made && made.error) || "git could not create the worktree");
+  entry.wt = made;
+  entry.wtNew = true;
+  return "";
+}
 async function runAgentHeld(entry, prompt, past, k) {
   const emit = typeof k.emit === "function" ? k.emit : () => {};
   const t0 = nowOf(k);
   let wt = entry.wt || null;
   if (entry.isolation === "worktree" && !wt) {
-    const made = k.worktree && typeof k.worktree.create === "function" ? await Promise.resolve(k.worktree.create("agent-" + entry.id.replace(/^agent-/, "") + "-" + t0.toString(36).slice(-4))).catch((e) => ({ error: String((e && e.message) || e) })) : { error: "worktrees can't be made here" };
-    if (!made || made.error || !made.path) { entry.status = "failed"; return { code: 1, text: "error: isolation \"worktree\": " + String((made && made.error) || "git could not create the worktree"), label: "Agent failed: " + entry.description, usage: [] }; }
-    wt = entry.wt = made;
+    const bad = await agentWorktreeMade(entry, k);
+    if (bad) { entry.status = "failed"; return { code: 1, text: bad, label: "Agent failed: " + entry.description, usage: [] }; }
+    wt = entry.wt;
+  }
+  if (wt && entry.wtNew) {
+    entry.wtNew = false;
+    const made = wt;
     // (THE HELPER'S WORKTREE ON ITS ROW (2026-11-30): its branch and folder under the Agent step, as Claude Code's Agent result
     // names worktreePath and worktreeBranch.)
     emit({ type: "worktree", of: entry.callId || "", agent: entry.id, name: String(made.path).split("/").pop(), branch: String(made.branch || ""), path: String(made.path) });
@@ -1622,7 +1665,8 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
     try { rv = await k.reviewReport({ task: String(prompt || ""), report, type: entry.type }); } catch { rv = { prefix: REPORT_UNCHECKED }; }
     if (rv && rv.prefix) report = rv.prefix + "\n\n" + report;
   }
-  const stats = toolStatsOf(res.messages);
+  const own = ownMessagesOf(res.messages, entry.inheritedCalls);
+  const stats = toolStatsOf(own);
   const u = usageOf(res.usage);
   const toolUses = Object.entries(stats).filter(([n]) => n.endsWith("Count")).reduce((n, [, v]) => n + v, 0);
   const swaps = modelsUsedOf(res.usage, entry.model);
@@ -1635,7 +1679,7 @@ async function runAgentIn(entry, prompt, past, k, wt, t0, emit) {
     ...(kept ? { worktreePath: kept.path, ...(kept.branch ? { worktreeBranch: kept.branch } : {}) } : {}),
   };
   entry.result = result;
-  if (card) card.send(res.status === "stopped" || entry.stopReq ? "stopped" : (apiErr && apiErr.code) || res.status !== "done" ? "failed" : "done", { tokens: u.totalTokens, toolUses, ms: result.totalDurationMs, prompt: String(entry.prompt || prompt || "").slice(0, 20_000), steps: stepsOf(res.messages) });
+  if (card) card.send(res.status === "stopped" || entry.stopReq ? "stopped" : (apiErr && apiErr.code) || res.status !== "done" ? "failed" : "done", { tokens: u.totalTokens, toolUses, ms: result.totalDurationMs, prompt: String(entry.prompt || prompt || "").slice(0, 20_000), steps: stepsOf(own) });
   if (entry.outputFile && typeof k.writeText === "function") { try { await k.writeText(entry.outputFile, report + "\n"); } catch { /* the notification carries it too */ } }
   // (A FAILED OR STOPPED RUN'S NOTE (live re-test 2026-12-03: after a helper failed, Coder messaged it and started another
   // instead of answering): the docs' failed background agent's message "names the API error and includes the subagent's last
@@ -1901,11 +1945,16 @@ export const nameMovedNote = (name, a, was) => "error: not sent. The name \u201c
  * agent call of one message this way at once (Claude Code runs a message's agent calls side by side), and each call's turn
  * takes its result (agentToolCall, k.early).
  */
+/** A model's agent call with no description (HL7). */
+export const AGENT_NO_DESCRIPTION = "error: give description: a short (3-5 word) description of the task";
 const skillForkCall = (c) => /-fork$/.test(String((c && c.id) || ""));
 export async function startAgent(c, k) {
   let args = c && c.args && typeof c.args === "object" ? c.args : {};
   const description = oneLine(args.description, 80), prompt = String(args.prompt ?? "").trim();
   if (!prompt) return { error: "error: give prompt: the task for the agent" };
+  // (HL7, 2026-12-21: description is required, as Claude Code's Agent requires it (a missing one is an input error there); a
+  // skill's own fork and the owner's /subtask always bring one.)
+  if (!description) return { error: AGENT_NO_DESCRIPTION };
   if (args.isolation !== undefined && args.isolation !== "worktree") return { error: args.isolation === "remote" ? "error: isolation \"remote\" runs agents in a cloud session, which Coder doesn't have; leave it out or use \"worktree\"" : "error: isolation is \"worktree\"" };
   // (Claude Code: "A user or project subagent named Explore overrides the built-in and keeps its own model field".)
   const defs = await customOf(k);
@@ -1962,6 +2011,7 @@ export async function startAgent(c, k) {
   entry.roster = siblingRoster(entry, k.agents, k.isSub && k.parent && k.parent.id !== "main" ? String(k.parent.name || k.parent.id || "") : "");
   entry.slot = slot;
   entry.callId = String((c && c.id) || "");
+  if (entry.isolation === "worktree") { const bad = await agentWorktreeMade(entry, k); if (bad) { entry.slot = null; slot(); return { error: bad }; } }
   k.agents.set(id, entry);
   entry.promise = runAgent(entry, prompt, [], k);
   entry.promise.catch(() => {});
@@ -2042,7 +2092,11 @@ async function startFork(c, k, args, prompt, description) {
   entry.slot = slot;
   entry.callId = String((c && c.id) || "");
   k.agents.set(id, entry);
-  entry.promise = runAgent(entry, FORK_DIRECTIVE + "\n\n" + prompt, forkMessages(snap.messages, c && c.id), k);
+  if (entry.isolation === "worktree") { const bad = await agentWorktreeMade(entry, k); if (bad) { entry.slot = null; slot(); return { error: bad }; } }
+  const given = forkMessages(snap.messages, c && c.id);
+  // (HL8, 2026-12-21: the chat's own tool calls it was given are not its steps: its page row and its counts leave them out.)
+  entry.inheritedCalls = inheritedCallIds(given);
+  entry.promise = runAgent(entry, FORK_DIRECTIVE + "\n\n" + prompt, given, k);
   entry.promise.catch(() => {});
   return { entry };
 }
@@ -2347,8 +2401,13 @@ export async function agentToolCall(c, k) {
     // (RESUME, POSITIONAL as Claude Code's: the previous run's agents replay in the order they started, each returning its saved
     // result, only while the script calls the same agent at the same place; the first one that failed, was stopped, never
     // started or now has a different prompt runs again, and so does every agent after it, even ones that completed. 2026-11-29.)
+    // (HL4, 2026-12-21, Claude Code 2.1.353: "a resumed one no longer reruns agents that had finished out of order". An agent
+    // that failed, was stopped or hadn't finished is a hole: it runs again, and the finished ones after it still return their
+    // saved results while the script calls the same agents at the same places. A saved run from before (no holes kept) still
+    // stops at its first unfinished agent.)
     const replay = [];
-    for (const [key, r] of prev ? settledInOrder(prev) : []) { if (!r || r.error || r.ok === undefined || r.ok === null) break; replay.push([key, { ok: r.ok }]); }
+    for (const [key, r] of prev ? settledInOrder(prev) : []) { if (!r || r.error || r.ok === undefined || r.ok === null) { replay.push([key, { hole: true }]); continue; } replay.push([key, { ok: r.ok }]); }
+    while (replay.length && replay[replay.length - 1][1].hole) replay.pop();
     const done = new Map();
     // (RUN IDS START "wf_", batch 8 WR8, 2026-12-09, as the reference app's do; runs saved as "wf-N" before still load.)
     const runId = "wf_" + (Math.max(k.runs.size, await lastRunNo(k)) + 1);
@@ -2371,6 +2430,9 @@ export async function agentToolCall(c, k) {
     const record = { runId, script, scriptPath, args: input, done, order: [], replay, replayed: 0, status: "running", stopReq: false, children: {}, skip: new Set(), stopOne: new Set(), restart: new Set(), paused: false };
     k.runs.set(runId, record);
     await saveRun(k, record, true);
+    // (SAVED AS EACH AGENT FINISHES, one write at a time (HL4, 2026-12-21): a resume made while agents of a parallel() are still
+    // running, or after one failed, finds every agent that had finished, whatever order they finished in.)
+    const saveSoon = () => (record.saving = (record.saving || Promise.resolve()).then(() => saveRun(k, record)).catch(() => false));
     // CLAUDE CODE'S WORKFLOW RETURNS AT ONCE (2026-11-23): status async_launched with taskId, taskType local_workflow,
     // workflowName (meta.name), runId, summary (meta.description), scriptPath; error when the script fails its syntax check
     // (then it never runs, despite the status). The run's final result comes later as a task notification.
@@ -2460,6 +2522,7 @@ export async function agentToolCall(c, k) {
         if (!pass || typeof pass !== "object") pass = { status: "error", error: "the script's pass gave nothing" };
         if (Array.isArray(pass.logs)) { logs = pass.logs; view.logs = logs.filter((l) => !l.startsWith("## ")).slice(-200); for (const l of logs) if (l.startsWith("## ")) phaseIn(l.slice(3)); }
         if (Number.isInteger(pass.replayed)) record.replayed = Math.max(record.replayed, Math.min(pass.replayed, replay.length));
+        if (Array.isArray(pass.seq) && pass.seq.length >= (record.seq || []).length) record.seq = pass.seq;
         // (On a resume, the agents reused from the earlier run's cache: Claude Code's "returns its saved result".)
         if (Array.isArray(pass.cached) && pass.cached.length > view.cached) {
           for (const c of pass.cached.slice(view.cached)) { phaseIn(c.phase); view.agents.push({ n: view.agents.length + 1, label: c.label || "step " + (view.agents.length + 1), phase: c.phase || "", status: "cached", model: "", tokens: 0, ms: 0 }); }
@@ -2495,7 +2558,7 @@ export async function agentToolCall(c, k) {
           byPhase.set(ph, (byPhase.get(ph) || 0) + 1);
           // (Its row shows once the agent starts: one waiting for a free slot is not shown yet.)
           const row = { n: 0, label: p.label || "step " + (base + j + 1), phase: ph, status: "running", model: "", tokens: 0, ms: 0, at: 0 };
-          const fin = (st, v) => { addRow(row); if (!view.large && isLargeWorkflow(record.replayed + record.order.length, view.agents.reduce((t, a) => t + (Number(a.tokens) || 0), 0), k.workflowSize)) view.large = true; row.status = st; row.ms = row.at ? Date.now() - row.at : 0; delete row.at; if (v != null) { const t = typeof v === "string" ? v : (() => { try { return JSON.stringify(v); } catch { return ""; } })(); if (t && t.trim()) row.result = t.trim().slice(0, 600); } done.set(p.key, v); showView(); };
+          const fin = (st, v) => { addRow(row); if (!view.large && isLargeWorkflow(record.replayed + record.order.length, view.agents.reduce((t, a) => t + (Number(a.tokens) || 0), 0), k.workflowSize)) view.large = true; row.status = st; row.ms = row.at ? Date.now() - row.at : 0; delete row.at; if (v != null) { const t = typeof v === "string" ? v : (() => { try { return JSON.stringify(v); } catch { return ""; } })(); if (t && t.trim()) row.result = t.trim().slice(0, 600); } done.set(p.key, v); saveSoon(); showView(); };
           const failRow = (v) => fin("failed", v);
           // (ITS TYPE, found as the agent tool finds it: a custom agent of the repository or a plugin first, then a built-in
           // one; an unknown or denied type fails the call, as the agent tool's does. 2026-11-29.)
@@ -2549,7 +2612,7 @@ export async function agentToolCall(c, k) {
           }
           fin(v.error ? "failed" : "done", v.error ? { error: "agent() output failed schema validation after " + tries + " attempt" + (tries === 1 ? "" : "s") + "; the last failure: " + v.error } : { ok: v.value });
         }));
-        await saveRun(k, record);
+        await saveSoon();
       }
       const meta = pass && pass.meta ? pass.meta : meta0;
       const nm = meta && meta.name ? meta.name : "";
@@ -2560,13 +2623,13 @@ export async function agentToolCall(c, k) {
       if (k.wfLive instanceof Map) k.wfLive.delete(runId);
       if (!pass || pass.status !== "done") {
         record.status = "failed";
-        await saveRun(k, record);
+        await saveSoon();
         view.status = record.stopReq ? "stopped" : "failed"; view.error = pass && pass.status === "pending" ? "still waiting after " + WORKFLOW_PASSES + " passes" : String((pass && pass.error) || "it failed").slice(0, 500); showView(true);
         const why = pass && pass.status === "pending" ? "it was still waiting after " + WORKFLOW_PASSES + " passes" : String((pass && pass.error) || "it failed");
         return { code: 1, text: "error: the " + head + "\nstopped: " + why + logText + "\n(resumeFromRunId " + runId + " reruns it and reuses the agents already done)", usage: own };
       }
       record.status = "done";
-      await saveRun(k, record);
+      await saveSoon();
       let out; try { out = JSON.stringify(pass.result, null, 2); } catch { out = String(pass.result); }
       if (out === undefined) out = "null";
       if (out.length > WORKFLOW_RESULT_MAX) out = out.slice(0, WORKFLOW_RESULT_MAX) + "\n…(cut: " + out.length + " characters)";

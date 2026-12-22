@@ -226,7 +226,10 @@ export function worktreeSettingsFrom(j, prev = null) {
  * (`top`, a shell expression) to the same path in the main checkout (`$__main`): a folder worktree.symlinkDirectories linked
  * in is never work at risk, even when .gitignore's `node_modules/` (a folder pattern) doesn't match the link.
  */
-export const dropLinked = (top) => "while IFS= read -r __l; do case \"$__l\" in '?? '*) __p=${__l#?? }; __p=${__p%/}; if [ -L \"" + top + "/$__p\" ] && [ \"$(readlink -- \"" + top + "/$__p\")\" = \"$__main/$__p\" ]; then continue; fi;; esac; printf '%s\\n' \"$__l\"; done";
+// (The pattern opens with its own "(": the Mac's own bash, 3.2, can't read a case pattern's lone ")" inside $( ), where this
+// filter runs, and the whole cleanup script failed there ("syntax error near unexpected token `;;'"), so a helper's worktree
+// that changed nothing was always kept. POSIX allows the "(", and every shell takes it. HL10, 2026-12-21.)
+export const dropLinked = (top) => "while IFS= read -r __l; do case \"$__l\" in ('?? '*) __p=${__l#?? }; __p=${__p%/}; if [ -L \"" + top + "/$__p\" ] && [ \"$(readlink -- \"" + top + "/$__p\")\" = \"$__main/$__p\" ]; then continue; fi;; esac; printf '%s\\n' \"$__l\"; done";
 /** Whether a new worktree branches from the remote's default branch (Claude Code's default) rather than the local HEAD. */
 export const freshBase = (cfg) => !(cfg && cfg.baseRef === "head");
 /** The refs a "fresh" worktree tries, in order: origin/HEAD, then origin/<the chat's base branch>, origin/main, origin/master; else HEAD. */

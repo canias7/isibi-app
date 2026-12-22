@@ -998,9 +998,23 @@ export const MODEL_HOOKS_AT_ONCE = 12;
 /** A MONITOR'S DEADLINE (Claude Code: "5 minutes by default, at most 30 minutes"), in milliseconds. */
 export const MONITOR_MS = 5 * 60 * 1000, MONITOR_MAX_MS = 30 * 60 * 1000;
 export const monitorMs = (ms) => (Number.isFinite(Number(ms)) && Number(ms) > 0 ? Math.max(1000, Math.min(MONITOR_MAX_MS, Math.round(Number(ms)))) : MONITOR_MS);
-/** Past this a monitor's timeout_ms is refused, not cut to 30 minutes (Claude Code 2.1.322's own limit and words). */
-export const MONITOR_REFUSE_MS = 3_600_000;
-export const MONITOR_TOO_LONG = "timeout_ms must be \u2264 3600000";
+/**
+ * Past this a monitor's timeout_ms is refused, not cut (HL5, 2026-12-21): the cap the tool states and Claude Code's Monitor
+ * keeps, 30 minutes ("at most 30 minutes"), in its input check's words. Before, 30 to 60 minutes was cut to 30 without a word
+ * and the refusal named 60 minutes (3600000).
+ */
+export const MONITOR_REFUSE_MS = MONITOR_MAX_MS;
+export const MONITOR_TOO_LONG = "timeout_ms must be \u2264 " + MONITOR_MAX_MS;
+/** A monitor call with no description (HL7: required, as Claude Code's Monitor requires it). */
+export const MONITOR_NO_DESCRIPTION = "error: give description: what the monitor watches, in a few words";
+/** A monitor call's input error, or "": no description (HL7), a deadline past 30 minutes (HL5). */
+export const monitorInputError = (args) => {
+  const a = args && typeof args === "object" ? args : {};
+  if (!(typeof a.description === "string" && a.description.trim())) return MONITOR_NO_DESCRIPTION;
+  const t = asNumber(a.timeout_ms);
+  if (Number.isFinite(t) && t > MONITOR_REFUSE_MS) return MONITOR_TOO_LONG;
+  return "";
+};
 /**
  * WHAT CODER IS TOLD WHEN A MONITOR STARTS (Claude Code 2.1.322's words, Bash docs pass 9, with "the owner" for "the user"; its
  * time as it writes one, "5m", "1h 30m").
@@ -2343,6 +2357,8 @@ export async function makeWorktreeByService(deps, run, name, { base = "", pr = n
   if (!made || !made.ok) return { error: String((made && made.why) || "git could not create the worktree").slice(0, 300) };
   return { r: await run(enterMadeScript({ path: made.path, branch: made.branch, main: w.main, reopened: !!made.reopened }), "Enter worktree"), main: w.main };
 }
+/** Why a worktree script gave no answer of its own: what the shell printed, from its beginning, on one line (HLW1, 2026-12-21). */
+export const noMarkWhy = (r) => { const t = String((r && r.output) || "").replace(/\s+/g, " ").trim(); return t ? ": " + t.slice(0, 300) : r && Number.isInteger(r.code) && r.code !== 0 ? " (its shell ended with exit code " + r.code + ")" : ""; };
 /** What a subagent that answered in words without subagent_handback is told, once (Claude Code's own reminder, in Coder's words). */
 export const HANDBACK_NUDGE = "(Note from Coder's app, not the owner: your final report is delivered through subagent_handback. Only a subagent_handback call reaches Coder as your result; plain text you write at the end is not delivered. Call subagent_handback now with your full report as message. It ends your run.)";
 /** The worktree tools, left out while permissions.blockWritesOutsideWorkingDirectories is on (2026-11-29). */
@@ -2792,12 +2808,18 @@ export function forkFirstMessage(prompt, notice) {
  * A SUBAGENT'S MACHINE CALLS IN ITS WORKTREE (Claude Code's isolation: "worktree"; 2026-11-23): its commands run there in a
  * subshell, so the chat's own shell stays where it is, and its relative paths are found there.
  */
-export function inFolder(deps, cwd) {
+export function inFolder(deps, cwd0) {
+  // (ON WINDOWS, HLW1 2026-12-21: git names the worktree D:/a/…/proj/.coder/worktrees/x and the chat's folder is D:\a\…\proj:
+  // both are read with forward slashes here, so the worktree is found under the chat's folder and a full path with a drive
+  // letter counts as a full path.)
+  const slashed = (x) => (/^[A-Za-z]:[\\/]/.test(String(x)) ? String(x).replace(/\\/g, "/") : String(x));
+  const cwd = slashed(cwd0);
+  const isAbs = (p) => p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p);
   const q = "'" + String(cwd).replace(/'/g, "'\\''") + "'";
   // (The live test of 2026-11-24: a helper in a worktree wrote /data/work/<chat>/iso.txt, a full path into the chat's own
   // folder, and its worktree was then removed as unchanged. Claude Code points the helper's tools at its worktree: a full path
   // into the chat's checkout outside the worktree is the same file in the worktree, and the worktree is the helper's project.)
-  const top = deps && typeof deps.root === "string" ? deps.root.replace(/\/+$/, "") : "";
+  const top = deps && typeof deps.root === "string" ? slashed(deps.root).replace(/\/+$/, "") : "";
   const inWt = (p) => p === cwd || p.startsWith(cwd + "/");
   const mapped = (p) => (top && cwd.startsWith(top + "/") && (p === top || p.startsWith(top + "/")) && !inWt(p) ? cwd + p.slice(top.length) : p);
   return {
@@ -2806,10 +2828,10 @@ export function inFolder(deps, cwd) {
     mapArgs: (name, args) => {
       if (!FILE_PATH_TOOLS.has(name) || !args || typeof args !== "object" || Array.isArray(args)) return args;
       let out = args;
-      for (const k of TOOL_PATH_KEYS) if (typeof args[k] === "string" && args[k].trim().startsWith("/")) { const v = mapped(args[k].trim()); if (v !== args[k].trim()) out = { ...out, [k]: v }; }
+      for (const k of TOOL_PATH_KEYS) if (typeof args[k] === "string" && isAbs(args[k].trim())) { const v = mapped(slashed(args[k].trim())); if (v !== slashed(args[k].trim())) out = { ...out, [k]: v }; }
       return out;
     },
-    where: (p) => (String(p).startsWith("/") ? mapped(String(p)) : cwd + "/" + p),
+    where: (p) => (isAbs(String(p)) ? mapped(slashed(String(p))) : cwd + "/" + p),
     // (CLAUDE CODE'S ISOLATION CHECKS, worktrees.md "How Claude Code enforces isolation", 2026-11-28: a command, a background one
     // or a monitor's included, that points git at the main checkout, or whose git can't be verified from its text, is refused
     // (coder-worktree.mjs worktreeCommandCheck); one whose worktree is gone fails instead of running in the main checkout.)
@@ -2834,7 +2856,8 @@ export function toolInFolder(o, cwd, mapped) {
   const fix = (req) => {
     if (!req || typeof req !== "object" || !req.args || typeof req.args !== "object") return req;
     const args = { ...req.args };
-    for (const k of TOOL_PATH_KEYS) if (typeof args[k] === "string" && args[k].trim().startsWith("/")) args[k] = mapped(args[k].trim());
+    // (A full path with a drive letter too, read with forward slashes: Windows, HLW1.)
+    for (const k of TOOL_PATH_KEYS) if (typeof args[k] === "string" && /^(\/|[A-Za-z]:[\\/])/.test(args[k].trim())) { const t = args[k].trim(); if (!/^[A-Za-z]:/.test(t)) args[k] = mapped(t); else { const f = t.replace(/\\/g, "/"), v = mapped(f); if (v !== f) args[k] = v; } }
     if (req.tool === "file_check" && args.args && typeof args.args === "object") args.args = fix({ args: args.args }).args;
     return { ...req, args };
   };
@@ -5221,7 +5244,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   const cronHeld = !!(schedule && typeof schedule === "object" && ((Array.isArray(schedule.crons) && schedule.crons.length) || schedule.wake));
   const localCronGone = (n) => !!(schedule && schedule.off === true) && LOCAL_CRON_TOOLS.includes(n) && ((n !== "cron_list" && n !== "cron_delete") || !cronHeld);
   const ownOffered = (t) => { if (t && t.function) tsCatalog.set(t.function.name, t); return !(t && t.function && (toolDenied(t.function.name) || (denyInstead === true && PROMPT_TOOLS.includes(t.function.name)))); };
-  const chatTools = [...withPs(toolsFor((github ? GITHUB_TOOLS : CODER_TOOLS).filter((t) => !(noRepo === true && NO_REPO_OFF.includes(t.function.name)) && !(isLocal && localToolOff(t.function.name, deps)) && !cloudGhOff(t.function.name, isLocal)), { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).filter((t) => !(feedbackOff === true && t && t.function && t.function.name === "send_feedback")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => !mainDef || !(t && t.function) || mainAgentKeeps(mainDef, t.function.name)).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter((t) => !(isLocal && t && t.function && LOCAL_BROWSER_OFF.includes(t.function.name))).filter((t) => !(isLocal && t && t.function && localCronGone(t.function.name))).map((t) => (isLocal ? localTool(t) : t)).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
+  const chatTools = [...withPs(toolsFor((github ? GITHUB_TOOLS : CODER_TOOLS).filter((t) => !(noRepo === true && NO_REPO_OFF.includes(t.function.name)) && !(isLocal && localToolOff(t.function.name, deps)) && !cloudGhOff(t.function.name, isLocal)), { noBg: noBg === true, inlineMax: Math.min(lim.inlineMax, lim.readBack), bgMaxMs: timeouts && timeouts.bgMaxMs, defaultMs: timeouts && timeouts.defaultMs, maxMs: timeouts && timeouts.maxMs, bgDefaultMs: timeouts && timeouts.bgDefaultMs, shell: cmdShell })).map((t) => (t && t.function && t.function.name === "agent" && pluginAgents ? agentToolFor(pluginAgents) : t)).map((t) => (t && t.function && t.function.name === "agent" ? agentToolForEnv(t, deps.spawnEnv) : t)).filter((t) => !(workflowsOff === true && t && t.function && t.function.name === "workflow")).filter((t) => !(feedbackOff === true && t && t.function && t.function.name === "send_feedback")).map((t) => (t && t.function && t.function.name === "workflow" && workflowSize && workflowSize !== "medium" ? workflowToolFor(workflowSize) : t)).map(withHosts).filter((t) => !mainDef || !(t && t.function) || mainAgentKeeps(mainDef, t.function.name)).filter((t) => searchTools === true || searchBack || !(t && t.function && SEARCH_NAMES.has(t.function.name))).filter((t) => !(isLocal && t && t.function && LOCAL_BROWSER_OFF.includes(t.function.name))).filter((t) => !(isLocal && t && t.function && localCronGone(t.function.name))).map((t) => (isLocal ? localTool(t) : t)).filter((t) => !(!subagent && t && t.function && t.function.name === "subagent_handback")).filter(ownOffered),...(mcpDeferred ? [searchTool(mcpTools)] : []), ...mcpUpfront.map((t) => asFn(t)), ...((skillList.length || nestedRoots.length) && !github && !offered && !toolDenied("skill") && (skillsListing(skillList) || nestedRoots.length || skillList.some((x) => x.model && Array.isArray(x.paths) && x.paths.length)) ? [SKILL_TOOL] : [])];
   // CODE MODE'S REPL TOOL (coder-codemode.mjs, 2026-12-09): only when Code Mode is on, in a local chat's own turns (not a
   // helper's), and not when the Tools page or a deny rule says Never ("remove REPL from … your deny rules", the reference).
   const replOn = codeMode === true && isLocal && !github && !offered && !subagent && !toolDenied(REPL_TOOL_NAME);
@@ -6224,7 +6247,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // CODER'S SUBAGENTS (2026-11-23; coder-agents.mjs): the job's budget (the cost caps; a subagent shares its parent's), the
   // agents it started and its workflow runs.
   // (NO CAP IN ALL, the owner 2026-12-07: "switch to no limit", as Claude Code; only CODER_MAX_CONCURRENT_SUBAGENTS at once.)
-  const agentBudget = deps.subagentBudget && typeof deps.subagentBudget.take === "function" ? deps.subagentBudget : subagentBudget(subagentCaps(deps.subagentEnv || process.env));
+  const agentBudget = deps.subagentBudget && typeof deps.subagentBudget.take === "function" ? deps.subagentBudget : subagentBudget(subagentCaps(deps.subagentEnv || { ...process.env, ...(deps.spawnEnv && typeof deps.spawnEnv === "object" ? deps.spawnEnv : {}) }));
   const agentsStarted = new Map(), workflowRuns = new Map();
   // (EARLIER IN THIS SESSION: the chat's agents from earlier messages, finished, that send_message can resume; the job's map
   // is handed back so the machine keeps this job's finished ones too. background-1201d.)
@@ -6422,8 +6445,8 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
         // (THE LOCK, 2026-12-01: Claude Code "takes a git worktree lock on the worktree it creates for an agent, so that
         // concurrent cleanup can't remove it during the agent's first run"; its reason names the chat, the job and the
         // machine. Released when the helper finishes, before keep or remove.)
-        create: async (name) => { if (hasHooksFor("WorktreeCreate")) return worktreeByHook(name); if (typeof deps.worktree === "function") { const w = await makeWorktreeByService(deps, (cmd) => shRun("(\n" + cmd + "\n)", 120), name); if (w.error) return { error: w.error }; const m = markOf(w.r && w.r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "could not set up the worktree" }; const [path, branch] = m.rest.split("|"); await Promise.resolve(deps.worktree({ op: "lock", main: w.main, path, reason: wtLockReason })).catch(() => null); return { path, branch, main: w.main }; } await freshFetchOnce(); const r = await shRun(agentWorktreeScript(name, { cfg: worktreeSet, defaultBranch: base }), 120); const m = markOf(r && r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "git could not create the worktree" }; const [path, branch] = m.rest.split("|"); await shRun("(\n" + lockScript(path, wtLockReason) + "\n)", 30).catch(() => null); return { path, branch }; },
-        finish: async (wt) => { if (wt && wt.byHook) return { kept: true }; if (wt && wt.path) { if (typeof deps.worktree === "function" && wt.main) await Promise.resolve(deps.worktree({ op: "unlock", main: wt.main, path: wt.path })).catch(() => null); else await shRun("(\n" + unlockScript(wt.path) + "\n)", 30).catch(() => null); } const m = markOf((await shRun(agentWorktreeFinishScript(wt, { service: typeof deps.worktree === "function" }), 120)).output); if (m && m.kind === "CLEAN" && typeof deps.worktree === "function") { const w = await deps.worktree({ op: "remove", main: m.rest.trim(), path: wt.path, branch: wt.branch }).catch(() => null); return { kept: !(w && w.ok) }; } return { kept: !(m && (m.kind === "REMOVED" || m.kind === "GONE")) }; },
+        create: async (name) => { if (hasHooksFor("WorktreeCreate")) return worktreeByHook(name); if (typeof deps.worktree === "function") { const w = await makeWorktreeByService(deps, (cmd) => shRun("(\n" + cmd + "\n)", 120), name); if (w.error) return { error: w.error }; const m = markOf(w.r && w.r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "could not set up the worktree" }; const [path, branch] = m.rest.split("|"); await Promise.resolve(deps.worktree({ op: "lock", main: w.main, path, reason: wtLockReason })).catch(() => null); return { path, branch, main: w.main }; } await freshFetchOnce(); const r = await shRun(agentWorktreeScript(name, { cfg: worktreeSet, defaultBranch: base }), 120); const m = markOf(r && r.output); if (!m || m.kind !== "OK") return { error: m && m.kind === "ERR" ? m.rest : "git could not create the worktree" + noMarkWhy(r) }; const [path, branch] = m.rest.split("|"); await shRun("(\n" + lockScript(path, wtLockReason) + "\n)", 30).catch(() => null); return { path, branch }; },
+        finish: async (wt) => { if (wt && wt.byHook) return { kept: true }; if (wt && wt.path) { if (typeof deps.worktree === "function" && wt.main) await Promise.resolve(deps.worktree({ op: "unlock", main: wt.main, path: wt.path })).catch(() => null); else await shRun("(\n" + unlockScript(wt.path) + "\n)", 30).catch(() => null); } const fr = await shRun(agentWorktreeFinishScript(wt, { service: typeof deps.worktree === "function" }), 120); const m = markOf(fr && fr.output); if (m && m.kind === "CLEAN" && typeof deps.worktree === "function") { const w = await deps.worktree({ op: "remove", main: m.rest.trim(), path: wt.path, branch: wt.branch }).catch(() => null); return { kept: !(w && w.ok) }; } return { kept: !(m && (m.kind === "REMOVED" || m.kind === "GONE")) }; },
       },
       // (SubagentStart: matched on the agent's type; its additionalContext goes to the agent. SubagentStop: a block or
       // additionalContext keeps the agent going with that as its next instruction.)
@@ -8150,6 +8173,12 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       // A MONITOR goes the bash way, in the background and marked (Claude Code: "When Monitor runs a command, it uses the same
       // permission rules as Bash"); its lines come back as events at each step (deps.monitorNews, below).
       // A WEBSOCKET MONITOR (Claude Code's Monitor `ws` source): its own way, never a shell command's (wsWatch).
+      // (A MONITOR'S INPUT CHECKED FIRST, both ways (a command, a WebSocket), as Claude Code checks its Monitor's input before
+      // anything runs: description is required (HL7) and timeout_ms is at most 30 minutes (HL5). 2026-12-21.)
+      if (c.name === "monitor" && c.args && typeof c.args === "object") {
+        const bad = monitorInputError(c.args);
+        if (bad) { emit({ type: "bash", id: c.id, command: scrub(String(c.args.command || (c.args.ws && typeof c.args.ws === "object" && typeof c.args.ws.url === "string" ? "WebSocket " + c.args.ws.url : ""))).slice(0, 2000), monitor: true }); emit({ type: "result", id: c.id, code: -1, ran: false, output: bad }); reply(bad); continue; }
+      }
       if (c.name === "monitor" && c.args && typeof c.args === "object" && c.args.ws !== undefined) {
         const out = await wsWatch(c, i);
         if (out && out.end) return out.end;
@@ -8157,8 +8186,6 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       }
       // A rule denying every Bash command refuses a monitor (Claude Code: "If you add the rule during a session, Claude's next
       // Monitor call is refused").
-      // (A deadline past an hour is refused, not cut: Claude Code 2.1.322's "timeout_ms must be ≤ 3600000"; Bash docs pass 9.)
-      if (c.name === "monitor" && c.args && typeof c.args === "object" && asNumber(c.args.timeout_ms) > MONITOR_REFUSE_MS) { emit({ type: "bash", id: c.id, command: scrub(String(c.args.command || "")).slice(0, 2000), monitor: true }); emit({ type: "result", id: c.id, code: -1, ran: false, output: MONITOR_TOO_LONG }); reply(MONITOR_TOO_LONG); continue; }
       if (c.name === "monitor" && !github && wholeRule(ownRules, "deny", "Bash")) { emit({ type: "bash", id: c.id, command: scrub(String((c.args && c.args.command) || "")).slice(0, 2000), monitor: true }); emit({ type: "result", id: c.id, code: -1, ran: false, output: MONITOR_BASH_DENIED }); reply(MONITOR_BASH_DENIED); continue; }
       // (A PowerShell call goes the bash way, marked: its own checks and rules there, and pwsh to run it.)
       if (c.name === "powershell" && c.args && typeof c.args === "object") { c.ps = true; c.name = "bash"; }

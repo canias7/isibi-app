@@ -1,7 +1,7 @@
 // THE HELPER TOOLS AT THEIR FULL PARAMETERS AND LIMITS (2026-12-21; the owner's tool group "Helpers": agent, workflow,
-// monitor, send_message, list_agents, subagent_handback, each at every parameter and limit). Testing only: what differs from
-// Claude Code (Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback) is recorded as a finding in
-// docs/tool-by-tool.md (section "Helpers"), not fixed here.
+// monitor, send_message, list_agents, subagent_handback, each at every parameter and limit). What differs from Claude Code
+// (Agent, Workflow, Monitor, SendMessage, ListAgents, SubagentHandback) is recorded as a finding in docs/tool-by-tool.md (section
+// "Helpers"); HL2 to HL10 and HLW1 were fixed the same day, and their checks expect Claude Code's behaviour.
 //
 // Coder's real local runner (container/coder-local.mjs makeLocalRunner, the code the desktop app's Local mode starts) and its
 // agent loop, each scenario in a fresh temp folder with its own home. Two ways to run:
@@ -175,6 +175,8 @@ function computer() {
   mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj, { recursive: true });
   return { top, home, proj, p: (...x) => join(proj, ...x) };
 }
+/** A path Git Bash printed (/d/a/x) as Windows reads it (D:/a/x); any other path as it is. */
+const winPath = (p) => (WIN && /^\/[a-z]\//i.test(String(p || "")) ? String(p)[1].toUpperCase() + ":" + String(p).slice(2) : String(p || ""));
 const put = (file, text) => { mkdirSync(join(file, ".."), { recursive: true }); writeFileSync(file, text); };
 /** The project's settings file's env (Claude Code: "env" in settings.json; Coder reads .coder/settings.json, and .claude/'s). */
 const settingsEnv = (c, env) => { for (const d of [".coder", ".claude"]) put(c.p(d, "settings.json"), JSON.stringify({ env })); };
@@ -339,7 +341,9 @@ const SCEN = [
         ["a change: the result names its worktree path and branch", () => [/worktree/i.test(t1) && /branch/i.test(t1), outOf(a).slice(-300)]],
         ["a change: the chat's folder untouched", () => [!existsSync(c.p("wt.txt")), existsSync(c.p("wt.txt")) ? "wt.txt in the chat's folder" : "absent"]],
         ["a change: the worktree kept (git worktree list)", () => [wtl.trim().split("\n").length >= 2, wtl.slice(0, 300)]],
-        ["no change: no worktree left for it", () => { const p2 = pwd2.trim().split("\n")[0]; return [!!p2 && p2 !== c.proj && !existsSync(p2), "pwd " + p2 + " exists " + (p2 ? existsSync(p2) : "?") + " · " + outOf(b).slice(-160)]; }],
+        // (On Windows Git Bash's pwd says /d/a/…: read as D:/a/… to look for it. What git says of a worktree left behind is in
+        // the detail: HL10.)
+        ["no change: no worktree left for it", () => { const p2 = winPath(pwd2.trim().split("\n")[0]); const left = !!p2 && existsSync(p2); return [!!p2 && p2 !== c.proj && !left, "pwd " + p2 + " exists " + (p2 ? left : "?") + (left ? " · its git status: " + JSON.stringify(git(p2, "status", "--porcelain", "--ignored", "-uall").stdout.slice(0, 400)) + " · worktrees: " + JSON.stringify(git(c.proj, "worktree", "list", "--porcelain").stdout.slice(0, 600)) : "") + " · " + outOf(b).slice(-160)]; }],
       ];
     },
   },
@@ -523,7 +527,7 @@ const SCEN = [
         ["each stdout line reaches the chat as an event (TICK1..3)", () => [/TICK1/.test(n) && /TICK3/.test(n), (/[^\n]{0,80}TICK1[\s\S]{0,120}/.exec(n) || ["no TICK in the chat's notes"])[0]]],
         ["timeout_ms 1500: the watch ends at its deadline and the chat is told once", () => { const k = (n.match(/expires soon[\s\S]{0,300}?(deadline|timed out|time limit|expired)/gi) || []).length; return [k >= 1, (/expires soon[\s\S]{0,200}/.exec(n) || ["no notice"])[0].slice(0, 200)]; }],
         ["timeout_ms 99999999: refused, naming the 30-minute cap (Claude Code: at most 30 minutes)", () => { const x = byDesc("over the cap"); return [!!x && /1800000|1,800,000|30 ?min|30m\b/i.test(outOf(x)), outOf(x).slice(0, 200)]; }],
-        ["timeout_ms 2400000 (40 minutes, over Claude Code's 30): refused or cut to 30 minutes", () => { const x = byDesc("forty minutes"); return [!!x && (/^error/.test(outOf(x)) || /1800000|30 ?min|expires in 30m\b/.test(outOf(x))), outOf(x).slice(0, 200)]; }],
+        ["timeout_ms 2400000 (40 minutes, over Claude Code's 30): refused, naming the cap (HL5: no longer cut without a word)", () => { const x = byDesc("forty minutes"); return [!!x && /^timeout_ms must be \u2264 1800000$/.test(outOf(x)), outOf(x).slice(0, 200)]; }],
         ["stop_job with its task id: stopped", () => { const x = find("main", "stop_job"); return [!!x && /stop|kill|ended/i.test(outOf(x)) && !/No task found|^error/.test(outOf(x)), outOf(x).slice(0, 200)]; }],
         ["ws to a private address: refused", () => has(byDesc("private ws"), /private|local|denied|not allowed|refus/i)],
         ["ws with a non-ws URL: refused", () => has(byDesc("not a ws url"), /ws:\/\/|wss:\/\/|error/i)],

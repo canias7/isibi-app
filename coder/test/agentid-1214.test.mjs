@@ -29,7 +29,7 @@ const idIn = (text) => (/agentId: (\S+)/.exec(String(text)) || [])[1] || "";
 
 test("1 a helper's id is a random string in Claude Code's form, and the model is given it", async () => {
   const { k, replies } = kOf(async () => doneRun("report"));
-  await G.agentToolCall({ id: "c1", name: "agent", args: { prompt: "look", run_in_background: false } }, k);
+  await G.agentToolCall({ id: "c1", name: "agent", args: { description: "a task", prompt: "look", run_in_background: false } }, k);
   const [id] = [...k.agents.keys()];
   assert.match(id, NEW_ID);
   assert.equal(id.length, "a5c2e8f41b09d7a36".length);
@@ -42,7 +42,7 @@ test("2 fifty helpers, each started in its own message of a chat, get fifty diff
   const ids = new Set();
   for (let i = 0; i < 50; i++) {
     const { k } = kOf(async () => doneRun("r"));
-    const got = await G.startAgent({ id: "c" + i, name: "agent", args: { prompt: "task " + i } }, k);
+    const got = await G.startAgent({ id: "c" + i, name: "agent", args: { description: "a task", prompt: "task " + i } }, k);
     await got.entry.promise;
     ids.add(got.entry.id);
   }
@@ -50,7 +50,7 @@ test("2 fifty helpers, each started in its own message of a chat, get fifty diff
   for (const id of ids) assert.match(id, NEW_ID);
   // Fifty in one message too.
   const { k } = kOf(async () => doneRun("r"));
-  for (let i = 0; i < 50; i++) await (await G.startAgent({ id: "d" + i, name: "agent", args: { prompt: "task " + i } }, k)).entry.promise;
+  for (let i = 0; i < 50; i++) await (await G.startAgent({ id: "d" + i, name: "agent", args: { description: "a task", prompt: "task " + i } }, k)).entry.promise;
   assert.equal(k.agents.size, 50);
   assert.equal([...k.agents.keys()].filter((id) => NEW_ID.test(id) && !ids.has(id)).length, 50);
 });
@@ -58,11 +58,11 @@ test("2 fifty helpers, each started in its own message of a chat, get fifty diff
 test("3 an id already taken is never given again; forks get the same kind of id", async () => {
   const seq = ["a000000000000000a", "a000000000000000a", "a000000000000000b"];
   const { k } = kOf(async () => doneRun("r"), { newId: () => seq.shift() });
-  const one = await G.startAgent({ id: "c1", name: "agent", args: { prompt: "one" } }, k);
-  const two = await G.startAgent({ id: "c2", name: "agent", args: { prompt: "two" } }, k);
+  const one = await G.startAgent({ id: "c1", name: "agent", args: { description: "a task", prompt: "one" } }, k);
+  const two = await G.startAgent({ id: "c2", name: "agent", args: { description: "a task", prompt: "two" } }, k);
   assert.deepEqual([one.entry.id, two.entry.id], ["a000000000000000a", "a000000000000000b"]);
   const f = kOf(async () => doneRun("r"), { forkOf: () => ({ system: "sys", tools: [{ type: "function", function: { name: "bash" } }], messages: [] }) });
-  const fork = await G.startAgent({ id: "c3", name: "agent", args: { prompt: "fork it", subagent_type: "fork" } }, f.k);
+  const fork = await G.startAgent({ id: "c3", name: "agent", args: { description: "a task", prompt: "fork it", subagent_type: "fork" } }, f.k);
   assert.match(fork.entry.id, NEW_ID);
 });
 
@@ -71,8 +71,8 @@ test("4 a helper and its own helper get different worktrees, named after their i
   const worktree = { create: async (name) => { names.push(name); return { path: "/wt/" + name, branch: "b-" + name }; }, finish: async () => ({}) };
   const outer = kOf(async () => doneRun("r"), { worktree });
   const inner = kOf(async () => doneRun("r"), { worktree, isSub: true, depth: 1 });
-  const a = await G.startAgent({ id: "c1", name: "agent", args: { prompt: "outer", isolation: "worktree" } }, outer.k);
-  const b = await G.startAgent({ id: "c2", name: "agent", args: { prompt: "inner", isolation: "worktree" } }, inner.k);
+  const a = await G.startAgent({ id: "c1", name: "agent", args: { description: "a task", prompt: "outer", isolation: "worktree" } }, outer.k);
+  const b = await G.startAgent({ id: "c2", name: "agent", args: { description: "a task", prompt: "inner", isolation: "worktree" } }, inner.k);
   await a.entry.promise; await b.entry.promise;
   assert.equal(names.length, 2);
   assert.ok(names[0].startsWith("agent-" + a.entry.id + "-"), names[0]);
@@ -251,7 +251,7 @@ test("7 an old chat's kept helpers still resume by earlier-N; an old agent-N ans
   await G.agentToolCall({ id: "s4", name: "send_message", args: { to: "a0123456789abcdef", message: "more on the third" } }, k);
   assert.match(prompts[2], /more on the third/);
   // A new helper in a chat that has old ones never takes an old one's id; the kept list carries both kinds on.
-  const made = await G.startAgent({ id: "c9", name: "agent", args: { prompt: "new one" } }, k);
+  const made = await G.startAgent({ id: "c9", name: "agent", args: { description: "a task", prompt: "new one" } }, k);
   await made.entry.promise;
   assert.match(made.entry.id, NEW_ID);
   const kept = G.earlierOf(k.agents, old, 5);
