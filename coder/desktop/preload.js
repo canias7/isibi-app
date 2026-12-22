@@ -167,7 +167,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     open: (o) => ipcRenderer.invoke("desk:open", { folder: String((o && o.folder) || ""), app: String((o && o.app) || ""), file: String((o && o.file) || "") }),
     // (The Changes and Files panes, 2026-12-11; desk-files.js.)
     filesList: (o) => ipcRenderer.invoke("desk:filesList", { folder: String((o && o.folder) || "") }),
-    fileRead: (o) => ipcRenderer.invoke("desk:fileRead", { folder: String((o && o.folder) || ""), file: String((o && o.file) || "") }),
+    fileRead: (o) => ipcRenderer.invoke("desk:fileRead", { folder: String((o && o.folder) || ""), file: String((o && o.file) || ""), have: String((o && o.have) || "") }),
     changes: (o) => ipcRenderer.invoke("desk:changes", { folder: String((o && o.folder) || "") }),
     fileWrite: (o) => ipcRenderer.invoke("desk:fileWrite", { folder: String((o && o.folder) || ""), file: String((o && o.file) || ""), text: String((o && o.text) || ""), expect: o && typeof o.expect === "string" ? o.expect : null, force: !!(o && o.force) }),
     reveal: (o) => ipcRenderer.invoke("desk:reveal", { folder: String((o && o.folder) || ""), file: String((o && o.file) || "") }),

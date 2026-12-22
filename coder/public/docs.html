@@ -96,6 +96,8 @@
       <a class="dc-sub" href="#pc-kept">What is and isn't kept</a>
       <a class="dc-sub" href="#pc-not">What a private chat can't do</a>
       <a href="#security-scan">Security scan</a>
+      <a href="#files-pane">The Files pane</a>
+      <a class="dc-sub" href="#files-pictures">Pictures</a>
       <a href="#pages">Pages</a>
       <a class="dc-sub" href="#pages-find">Finding a page</a>
       <a href="#keep-chats">Keeping chats</a>
@@ -706,6 +708,20 @@
           <li>To keep it quick on a big folder, it skips <code>node_modules</code>, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named or counted in the report. To look at one part closely, add it after the command, for example <code>/security-scan the payments API</code>.</li>
           <li>It uses the chat's own model. Press Stop at any time; nothing has been changed. Typed while Coder is working, <code>/security-scan</code> waits and starts by itself when Coder is done; the ✕ on it takes it back.</li>
           <li>To check only your latest changes, use <code>/security-review</code> instead. It needs a git repository.</li>
+        </ul>
+      </section>
+
+      <section id="files-pane">
+        <h2>The Files pane</h2>
+        <p class="dc-lead">In the desktop app, the Files button at the top of a chat lists the files of the chat's folder. Click one to see it; a text file can be changed there too.</p>
+
+        <h3 id="files-pictures">Pictures</h3>
+        <ul>
+          <li>PNG, JPEG, GIF, WebP, AVIF, BMP, ICO and SVG files are shown as pictures, fitted to the pane, with their size in pixels and in bytes. Click the picture for its full size, and again to fit it.</li>
+          <li>See-through parts have a grey behind them, so white and black drawings both show.</li>
+          <li>An SVG is shown as a picture only: scripts in it don't run and it loads nothing from the internet. <b>See text</b> shows its text, which you can change; <b>See picture</b> goes back.</li>
+          <li>A picture that changes on disk is shown again after Coder's turn, or when you come back to the window.</li>
+          <li>Pictures up to 20 MB and 100 million pixels are shown. A larger one, an empty or damaged one, a file that isn't a picture in spite of its name, and a link to a file outside the chat's folder say so in a line instead.</li>
         </ul>
       </section>
 

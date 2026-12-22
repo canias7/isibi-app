@@ -3596,6 +3596,17 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-fv-l i { flex: none; width: 36px; padding-right: 10px; text-align: right; font-style: normal; color: #a3a09b; user-select: none; }
 #gfApp .cd-fv-l span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
 #gfApp .cd-fv-l.is-add { background: #eef8f0; }
+/* A PICTURE IN FILES (2026-12-22): fitted; pressed, at its full size in a box that scrolls. Behind its see-through parts one
+   middle grey, a bit deeper in dark: white and black drawings both show on it. */
+#gfApp .cd-fv-info { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; min-height: 26px; font: 12px Inter, system-ui, sans-serif; color: #6b6a66; }
+#gfApp .cd-fv-info .cd-fv-act { flex: none; white-space: nowrap; }
+#gfApp .cd-fv-picbox { overflow: auto; max-height: max(180px, calc(100vh - 230px)); margin-bottom: 10px; }
+#gfApp .cd-fv-pic { display: block; width: fit-content; max-width: 100%; margin: 0 auto; padding: 0; border: 0; border-radius: 6px; background: none; cursor: zoom-in; }
+#gfApp .cd-fv-pic.is-full { max-width: none; cursor: zoom-out; }
+#gfApp .cd-fv-pic:disabled { cursor: default; }
+#gfApp .cd-fv-pic:focus-visible { outline: 2px solid #2783f2; outline-offset: -2px; }
+#gfApp .cd-fv-pic img { display: block; max-width: 100%; max-height: max(180px, calc(100vh - 230px)); border-radius: 6px; background: #8c8a86; }
+#gfApp .cd-fv-pic.is-full img { max-width: none; max-height: none; border-radius: 0; }
 #gfApp .cd-fv-cut { color: #8a8884; font-size: 12px; margin: 6px 0; }
 /* EDITING IN FILES (2026-12-12): the numbered rows behind a plain textarea; Save, Cancel, ⋯ Auto save, the changed-on-disk line. */
 #gfApp .cd-fe { position: relative; }
