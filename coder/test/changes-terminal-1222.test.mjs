@@ -62,7 +62,7 @@ test("CT4 the file list is read again when Files opens, and a list that failed o
 
 test("CT5 a file in another encoding opens to read, not to edit", skip, () => run({ desk: `{ filesList: async () => ({ files: ['old.txt'], cut: false }), fileRead: async () => ({ ok: true, binary: false, text: 'caf\\ufffd', lines: 1, other: true }) }` }, async ({ p, open }) => {
   await open("local-one"); await p.click("#cdFlBtn"); await p.click('[data-dk-f="old.txt"]'); await p.waitForFunction(() => /caf/.test(document.querySelector(".cd-sp").textContent));
-  assert.equal(await p.$(".cd-fe-ta"), null);
+  assert.equal(await p.locator(".cd-fe-ta").count(), 0); // (a number, not the element: a failed comparison of the element itself prints it whole, gigabytes)
 }));
 
 const calls = (p, k) => p.evaluate((k) => window.__calls.filter((c) => c[0] === k).map((c) => c[1]), k);
