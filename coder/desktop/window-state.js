@@ -14,8 +14,11 @@ function windowBounds(st, areas) {
   // On a screen: the window's top-left part (100 x 50) must be inside one screen's work area, else it is centred.
   const on = Number.isFinite(x) && Number.isFinite(y) && list.find((a) => x + 100 > a.x && x < a.x + a.width && y >= a.y - 10 && y + 50 < a.y + a.height);
   const area = on || list[0];
-  if (area) { width = Math.min(width, Math.max(MIN_W, area.width)); height = Math.min(height, Math.max(MIN_H, area.height)); }
-  const out = { width, height, minWidth: MIN_W, minHeight: MIN_H };
+  // (The least size is never more than the screen has: a small screen with large scaling has under 600 points of height, and the
+  //  window's bottom, with the message box, was past its edge and couldn't be pulled in. 2026-12-22.)
+  const minWidth = area ? Math.min(MIN_W, area.width) : MIN_W, minHeight = area ? Math.min(MIN_H, area.height) : MIN_H;
+  if (area) { width = Math.min(width, area.width); height = Math.min(height, area.height); }
+  const out = { width, height, minWidth, minHeight };
   if (on) { out.x = x; out.y = y; }
   return out;
 }
