@@ -107,7 +107,12 @@ const KEEP = (jobs) => `(() => { if (window.top !== window) return; const L = wi
 const turns = (p, c) => p.evaluate((x) => window.__calls.filter((q) => q[1] === "/turn" && q[2] === x).length, c);
 const ONCE = "(now) => ({ 'local-b': [{ id: 'aaaaaaa1', cron: '7 3 1 1 *', prompt: 'the kept prompt', recurring: false, durable: false, at: now, next: now + MS }] })";
 
+// (A one-time prompt due on :00, :15, :30 or :45 runs up to 5 minutes early, SC7, so one made for a few seconds from now is
+// already past then, and rightly dropped. Started in such a minute, these tests failed; they wait for the next one.)
+const clearMinute = async () => { while (new Date(Date.now() + 20_000).getMinutes() % 15 === 0 || new Date().getMinutes() % 15 === 0) await new Promise((ok) => setTimeout(ok, 1000)); };
+
 test("TO1 a kept one-time prompt runs once after a restart: one view of the page takes the timers back, not Gloopy's too", skip, async () => {
+  await clearMinute();
   const { browser, p, errors } = await site({ extra: KEEP(ONCE.replace("MS", "5000")) });
   try {
     await p.waitForTimeout(1000);
@@ -121,6 +126,7 @@ test("TO1 a kept one-time prompt runs once after a restart: one view of the page
 });
 
 test("TO2 split view's second pane uses the window's timers: nothing is read again, a due prompt runs once, in the pane that shows its chat", skip, async () => {
+  await clearMinute();
   const { browser, p, errors } = await site({ extra: KEEP(ONCE.replace("MS", "9000")) });
   try {
     await p.evaluate(() => 0);
