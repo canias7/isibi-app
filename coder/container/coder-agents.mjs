@@ -194,7 +194,7 @@ export const SUBAGENT_FOREGROUND_EXTRA = Object.freeze(["task_create", "task_get
 // local chat of a desktop app that gives a helper tabs of its own; elsewhere they are left out (coder-agent.mjs startSub). A type that
 // only looks (Explore, Plan) gets those that only look: no click, typing, script, upload or server.
 export const SUBAGENT_BROWSER = CHROME_TOOL_NAMES;
-export const SUBAGENT_BROWSER_LOOK = Object.freeze(["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "read_console_messages", "read_network_requests", "request_access"]);
+export const SUBAGENT_BROWSER_LOOK = Object.freeze(["tabs_context_mcp", "tabs_create_mcp", "tabs_close_mcp", "navigate", "read_page", "find", "get_page_text", "read_console_messages", "read_network_requests", "preview_list", "preview_logs", "request_access"]);
 export const SUBAGENT_AVAILABLE = Object.freeze([...SUBAGENT_BACKGROUND, "list_agents", ...SUBAGENT_FOREGROUND_EXTRA, ...SUBAGENT_BROWSER]);
 /** The tools of a built-in type (general-purpose: every tool a subagent can have, Claude Code's "*"). */
 export const typeTools = (type) => { const t = AGENT_TYPES[type] || AGENT_TYPES["general-purpose"]; return [...(Array.isArray(t.tools) ? [...t.tools, ...(type === "Explore" || type === "Plan" ? SUBAGENT_BROWSER_LOOK : [])] : SUBAGENT_AVAILABLE)]; };

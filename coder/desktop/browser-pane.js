@@ -418,6 +418,7 @@ const PASSWORD_MOVED = { gone: "the page or its password field changed after the
 /** Keys that put nothing in a box: moving on, sending, giving up. Any other key, a shortcut such as ctrl+v too, changes what it holds. */
 const PLAIN_KEYS = /^(?:Enter|Tab|Escape|Arrow(?:Up|Down|Left|Right)|PageUp|PageDown|Home|End|F(?:[1-9]|1[0-2]))$/;
 const typesText = (combo) => !PLAIN_KEYS.test(comboOf(combo).key);
+const NO_PAGE = ["closeTab", "previewList", "previewStop", "previewLogs"];
 const NOT_HERE = "that is not available in the Browser pane: use the other browser tools";
 
 // PARKED, NOT HIDDEN (2026-12-16, from a live test: Coder used the browser five times, its screenshot came back blank and the
@@ -559,7 +560,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         // (With no window kept by the opener, rel=noopener, there is no page yet: it is made and opened here.)
         const own = o && o.webContents ? { webContents: o.webContents, webPreferences: { ...PREFS } } : null;
         const n = newTab(s, { select: s.sel === id, adopt: own });
-        n.from = id; n.hand = t.hand; n.popup = true;
+        n.from = id; n.hand = t.hand; n.popup = true; n.by = t.hand === "coder" ? t.by : "";
         if (t.hand === "coder") t.opened.push(n.id);
         if (!own) n.wc.loadURL(url, { ...(referrer && referrer.url ? { httpReferrer: referrer } : {}), ...(postBody ? { postData: postBody.data, extraHeaders: "content-type: " + postBody.contentType + (postBody.boundary ? "; boundary=" + postBody.boundary : "") } : {}) }).catch(() => {});
         place();
@@ -586,7 +587,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     wc.on("console-message", (...a) => { const e = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] }; const lv = typeof e.level === "number" ? ["log", "info", "warning", "error"][e.level] || "log" : String(e.level || "log"); t.console.push({ type: lv === "warning" ? "warn" : lv, text: String(e.message || "").slice(0, 2000), url: String(e.sourceId || "").slice(0, 300), line: Number(e.lineNumber) || 0 }); if (t.console.length > 500) t.console.shift(); });
     const live = () => s.tabs.get(id) === t;
     // (`trail`: each page this tab went to, so a step's answer can say every site it may hold something of: sitesOf.)
-    wc.on("did-navigate", (_e, url) => { t.gone = false; t.hist = ""; wentTo(t, String(url || "")); if (t.hand === "person") mayOpen(s, siteName(url)); if (!live()) return; t.frameNos.clear(); place(); tell(s); });
+    wc.on("did-navigate", (_e, url) => { t.gone = false; t.hist = ""; wentTo(t, String(url || "")); if (t.hand === "person") { t.by = ""; mayOpen(s, siteName(url)); } if (!live()) return; t.frameNos.clear(); place(); tell(s); });
     // (A page that changes its address itself, as a search's results do, keeps the address bar right too.)
     // (A frame's own steps are steps of the tab's history too.)
     wc.on("did-navigate-in-page", () => { if (live()) tell(s); });
@@ -1334,7 +1335,10 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   // (Coder's tabId is lane + 1. Lane 0 with no tab 1, as an older runner asks: the selected tab, or the first one opened.)
   function hub(folder, chat = "", helper = "") {
     const s = setOf(chat, folder, helper);
-    const tabFor = (lane) => { const id = (Number(lane) || 0) + 1; return id === 1 && !s.tabs.has(1) ? tabOf(s, 0) : tabOf(s, id); };
+    // (`by`: a dev server Coder starts here is this chat's, or this helper's: desk.js serverStop.)
+    const by = "chat:" + String(chat || folder || "") + (helper ? "\0" + helper : "");
+    const tabFor = (lane) => { const none = !s.tabs.size, t = tabOf0(lane); if (none) t.by = "coder"; return t; };
+    const tabOf0 = (lane) => { const id = (Number(lane) || 0) + 1; return id === 1 && !s.tabs.has(1) ? tabOf(s, 0) : tabOf(s, id); };
     const showMe = () => tell(s, { open: true });
     const act = async (v, a) => {
       const wc = v.wc, kind = String((a && a.action) || "");
@@ -1351,7 +1355,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         // (.coder/launch.json) and opened …" at every page of a server that was running all along. One the person runs
         // themselves at that address is just opened too: `attach`, 2026-12-22, BR26.)
         if (c) {
-          const r = await desk.previewStart({ folder, name: c.name, open: false, attach: true });
+          const r = await desk.previewStart({ folder, name: c.name, open: false, attach: true, by });
           const u = new URL(url), asked = u.port || (u.protocol === "https:" ? "443" : "80");
           const moved = Number(r.port) > 0 && String(r.port) !== asked;
           if (moved) { u.port = String(r.port); url = u.href; }
@@ -1513,7 +1517,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     return {
       running: async () => [...s.tabs.values()].some((t) => !!t.wc.getURL()),
       tabs: async () => ({ tabs: tabList(s), sel: selTab(s) ? s.sel : 0, max: maxOf(s), ...(helper ? { helper } : {}) }),
-      newTab: async () => { const t = newTab(s); place(); showMe(); return { tabId: t.id, tabs: tabList(s), sel: s.sel, max: maxOf(s) }; },
+      newTab: async () => { const t = newTab(s); t.by = "coder"; place(); showMe(); return { tabId: t.id, tabs: tabList(s), sel: s.sel, max: maxOf(s) }; },
       async act(a, lane = 0) {
         const v = tabFor(lane), kind = String((a && a.action) || "");
         showMe();
@@ -1521,7 +1525,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         return drive(v, () => act(v, a || {}), { leaving: kind === "open" || kind === "back", ...(kind === "open" ? { ms: 57000 } : {}) });
       },
       async cc(op, a = {}, lane = 0) {
-        const v = tabFor(lane);
+        const v = NO_PAGE.includes(op) ? null : tabFor(lane);
         if (op === "console") {
           let items = v.console.map((m) => ({ ...m, text: SEC.redact(v, redactCardNumbers(m.text), BLANKED) }));
           if (a.onlyErrors) items = items.filter((m) => m.type === "error");
@@ -1539,6 +1543,17 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           return { items, total };
         }
         if (op === "closeAll") return { ok: true };
+        // tabs_close_mcp (2026-12-22, O-BR4): a tab Coder opened, or a pop-up of one; never one the person opened, or went on in themselves.
+        if (op === "closeTab") {
+          const t = s.tabs.get(Number(a.tabId) || 0);
+          if (!t) return { found: false };
+          if (t.by !== "coder") return { found: true, closed: false };
+          closeTab(s, t.id); place(); tell(s);
+          return { found: true, closed: true, tabs: tabList(s), sel: selTab(s) ? s.sel : 0 };
+        }
+        if (op === "previewList") return { servers: desk.serverRows({ folder, by }) };
+        if (op === "previewStop") return { ...desk.serverStop({ folder, name: String(a.name || ""), by }), servers: desk.serverRows({ folder, by }) };
+        if (op === "previewLogs") return { ...desk.serverLines({ folder, name: String(a.name || "") }), servers: desk.serverRows({ folder, by }) };
         if (op === "resize") throw new Error("the Browser pane's size follows the window and the pane: ask the owner to resize it");
         // A FILE THE PAGE OFFERED: saved after the owner's Yes, or dropped (coder-chrome.mjs takeDownloads).
         if (op === "download") return keepHeld(v, String(a.id || ""));
@@ -1556,7 +1571,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           const want = String(a.name || "");
           const c = want ? cs.find((x) => x.name === want) : cs[0];
           if (!c) throw new Error("no configuration named " + JSON.stringify(want) + " in .coder/launch.json (there are: " + cs.map((x) => x.name).join(", ") + ")");
-          const r = await desk.previewStart({ folder, name: c.name, open: false });
+          const r = await desk.previewStart({ folder, name: c.name, open: false, by });
           let away = false; try { const h = new URL(r.url).hostname.toLowerCase(); away = !(h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "[::1]"); } catch { away = true; }
           if (away) return { name: c.name, url: r.url, external: true };
           showMe();
@@ -1589,6 +1604,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     if (op === "endHelper" || op === "endHelpers") return endHelpers(chat, folder, op === "endHelper" ? String(helper || " ") : "");
     helper = String(helper || "");
     const h = hub(folder, chat, helper), s = setOf(chat, folder, helper);
+    // (These touch no page, so a frozen one holds up none of them.)
+    if (op === "cc" && NO_PAGE.includes(String((args && args.op) || ""))) return stepOf(h, op, args, lane);
     const tab = () => { const id = (Number(lane) || 0) + 1; return s.tabs.get(id) || (id === 1 ? selTab(s) : null); };
     const t0 = tab(), sites = t0 ? sitesOf(t0) : null;
     if (t0) t0.step = sites;

@@ -127,6 +127,8 @@ app.whenReady().then(async () => {
     nav: (o) => pane.nav(o),
     seen: () => ({ downloads: seen.downloads, logins: seen.logins }),
     sends: ({ ch }) => seen.sends.filter(([c]) => c === ch).map(([, m]) => m),
+    open: () => tabsWc().length,
+    start: ({ folder, name }) => desk.previewStart({ folder, name, open: false }),
     stopServers: () => { desk.stopAll(); return true; },
     // (A frozen page, or one with its alert open, ended so the next scenario starts clean.)
     crash: () => { for (const c of tabsWc()) { try { c.forcefullyCrashRenderer(); } catch { /* gone */ } } return true; },

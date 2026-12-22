@@ -46,14 +46,14 @@ const LOG = join(OUT, "browser-ai-" + SET + ".log");
 const log = (...a) => { const s = a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" "); if (!QUIET) console.log(s); appendFileSync(LOG, s + "\n"); };
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 if (!DRY && !KEY) { console.log("XAI_API_KEY is not set: nothing run."); process.exit(1); }
-const BROWSER_TOOLS = ["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "file_upload", "upload_image", "update_plan", "gif_creator", "preview_start", "request_access", "browser_batch"];
+const BROWSER_TOOLS = ["tabs_context_mcp", "tabs_create_mcp", "tabs_close_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "file_upload", "upload_image", "update_plan", "gif_creator", "preview_start", "preview_stop", "preview_list", "preview_logs", "request_access", "browser_batch"];
 
 // ── What the model was sent: every tool call, its answer, the tools offered, Coder's notes ──
 const CALLS = new Map(); // call id → { id, name, args, out, sub, seq }
 const REQS = []; // { seq, sub, tools: [names], notes: [text] }
 let SEQ = 0;
 const SUB_MARK = "You are an agent for Coder";
-function note(msgs, toolNames, sub) {
+function note(msgs, toolNames, sub, user = "") {
   const notes = [];
   let deferred = "";
   for (const m of msgs) {
@@ -63,7 +63,7 @@ function note(msgs, toolNames, sub) {
   }
   const named = new Set(toolNames);
   for (const n of BROWSER_TOOLS) if (new RegExp("(^|[^a-z_])" + n + "([^a-z_]|$)").test(deferred)) named.add(n);
-  REQS.push({ seq: SEQ, sub, tools: [...named], notes, deferred });
+  REQS.push({ seq: SEQ, sub, user, tools: [...named], notes, deferred });
 }
 const parse = (s) => { try { return JSON.parse(s); } catch { return { _raw: String(s) }; } };
 /** Coder's own chat-shaped request (the scripted model sees this). */
@@ -75,7 +75,7 @@ function noteChat(req) {
     else if (m.role === "user" && typeof m.content === "string") msgs.push({ user: m.content });
   }
   const sys = (req.messages || []).filter((m) => m.role === "system").map((m) => String(m.content || "")).join("\n") + String(req.system || "");
-  note(msgs, (req.tools || []).map((t) => (t.function && t.function.name) || t.name).filter(Boolean), sys.includes(SUB_MARK));
+  note(msgs, (req.tools || []).map((t) => (t.function && t.function.name) || t.name).filter(Boolean), sys.includes(SUB_MARK) || !!markOf(req), markOf(req));
 }
 /** The same request as it goes to the model's endpoint (Responses input), for the live runs. */
 function noteResponses(bodyText) {
@@ -130,13 +130,19 @@ const usd = () => usage.ticks / 1e10;
 const realSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, fetchFn: workerLike });
 // (The scripted model: each queue entry is one round: [tool, args], { par: [[tool, args], …] } for several calls in one round,
 // or { say } for an answer in words, which ends that loop, a helper's included.)
-let dryQueue = [], verdict = () => '{"decision":"allow"}';
+// (`helperQueues`: a helper's own steps, by a word of its prompt, so that several can run at once.)
+let dryQueue = [], helperQueues = {}, verdict = () => '{"decision":"allow"}';
+const dryMain = () => dryQueue;
+/** The helper this request is of, by its prompt's word ("" for the chat's own, which gave it that prompt). */
+const markOf = (req) => { const l = req.messages || [], of = (r) => l.filter((m) => m.role === r).map((m) => JSON.stringify([m.content, m.tool_calls])).join("\n"), u = of("user"), a = of("assistant"); return u.includes("Tool test on local test pages") ? "" : Object.keys(helperQueues).find((k) => u.includes(k) && !a.includes(k)) || ""; };
 const drySend = async (req) => {
   const say = (content) => ({ message: { role: "assistant", content }, usage: { in: 1, out: 1 } });
   if (/safety checker of Coder's auto mode/.test(JSON.stringify(req.messages || []))) { usage.checker++; return say(verdict(JSON.stringify(req.messages))); }
   if (!(req.tools || []).length) return say("ok");
   noteChat(req);
   await afterResults();
+  const mark = markOf(req);
+  const dryQueue = mark ? helperQueues[mark] : dryMain();
   // (A { do } entry: the person acts between two of Coder's steps, for example closes a tab.)
   while (dryQueue.length && dryQueue[0].do) await dryQueue.shift().do();
   const next = dryQueue.shift();
@@ -188,6 +194,7 @@ async function afterResults() {
 }
 
 // ── A person's computer in a temp folder ──
+let chatTabs = null, allTabs = 0, tabs0 = 0, helperBox = "";
 let cn = 0;
 function computer() {
   const top = join(top0, "c" + ++cn), home = join(top, "home"), proj = join(top, "proj");
@@ -211,7 +218,7 @@ const like = (want, got) => { const g = JSON.stringify(got); if (JSON.stringify(
 async function turn(s, c, t, project) {
   const env = envFor(c, s.env || {});
   const pane = RUN.makePaneHub(askerFor(project, c.proj, s.askMs || 60_000).ask);
-  const r = await RUN.makeLocalRunner({ folder: c.proj, home: c.home, chat: project, send: DRY ? drySend : realSend, env, platform: process.platform, browser: pane, ...(WIN ? { login: {} } : {}) });
+  const r = await RUN.makeLocalRunner({ folder: c.proj, home: c.home, chat: project, send: DRY ? drySend : realSend, env, platform: process.platform, browser: pane, ...(s.vars ? { vars: s.vars } : {}), ...(WIN ? { login: {} } : {}) });
   const t0 = Date.now(), seq0 = SEQ;
   const mode = t.mode || s.mode || "auto";
   const prompt = t.prompt || promptFor(t.calls, t.ask);
@@ -229,8 +236,8 @@ async function turn(s, c, t, project) {
     if (pid && !answered.has(pid)) {
       answered.add(pid);
       const card = ev.filter((e) => e.type === "permission").find((e) => e.pid === pid) || ev.filter((e) => e.type === "permission").pop() || {};
-      const a = (s.answer && await s.answer(card, cards)) || "yes";
-      cards.push({ tool: card.tool, what: card.what || "", why: card.why || "", site: card.site || "", url: card.url || "", scope: card.scope, risk: card.risk, financial: card.financial, onPage: card.onPage, sites: card.sites, ownNet: card.ownNet, inside: card.inside, insecure: card.insecure, all: JSON.stringify(card), answered: a, seq: SEQ });
+      const a = (s.answer && await s.answer(card, cards)) || (card.tool === "browser_password" ? "no" : "yes");
+      cards.push({ tool: card.tool, what: card.what || "", why: card.why || "", site: card.site || "", url: card.url || "", scope: card.scope, risk: card.risk, financial: card.financial, onPage: card.onPage, sites: card.sites, ownNet: card.ownNet, inside: card.inside, insecure: card.insecure, agent: card.agent || "", all: JSON.stringify(card), answered: a, seq: SEQ });
       await r.call("POST", "/answer", a === "no" ? { project, choice: "no", pid, comment: "No to this one. Go on with the next." } : { project, choice: a, pid });
     }
     await sleep(40);
@@ -328,7 +335,11 @@ const SCEN = [
       ["navigate", { url: LOCAL + "/page2", tabId: 4 }, "a tab the person closed mid-task: refused, not another tab used", err(/there is no tab 4/)],
       ["navigate", { url: LOCAL + "/page2" }, "tabId left out after the selected tab was closed: the pane's next one", has(/Second page/)],
       ["tabs_create_mcp", {}, "the lowest free id is used again (4)", has(/"tabId":4/)],
-      ["tabs_close_mcp", { tabId: 4 }, "Coder can close a tab it opened (Claude Code: tabs_close_mcp)", lacks(/No such tool|not available|error/i)],
+      ["tabs_close_mcp", { tabId: 4 }, "Coder can close a tab it opened (Claude Code: tabs_close_mcp)", all(has(/Closed tab 4/, /Tabs still open: 1, 2, 3, 5/), lacks(/No such tool|not available|error/i))],
+      ["tabs_close_mcp", { tabId: 4 }, "one that isn't there: said", err(/there is no tab 4/)],
+      { do: () => person("tab", { folder: c.proj, chat, action: "new" }) }, ["tabs_close_mcp", { tabId: 4 }, "a tab the person opened: refused, still there", err(/the owner's/)], ["tabs_context_mcp", {}, "it is still there", has(/"tabId":4/)],
+      ["browser_batch", { actions: [{ name: "tabs_close_mcp", input: { tabId: 2 } }, { name: "tabs_close_mcp", input: { tabId: 3 } }] }, "two closed in a batch", all(has(/Closed tab 2/, /Closed tab 3/))],
+      ["tabs_close_mcp", {}, "with no tabId: refused, nothing guessed", err(/tabId/)],
     ],
   },
   {
@@ -1093,9 +1104,55 @@ const SCEN = [
     after: (o) => { const t = new Set(REQS.filter((r) => r.seq >= o.seq0).flatMap((r) => r.tools)); return [chk("every browser tool offered but resize_window", BROWSER_TOOLS.every((n) => t.has(n) === (n !== "resize_window")), BROWSER_TOOLS.filter((n) => t.has(n) !== (n !== "resize_window")))]; },
   },
   {
-    id: "helper", what: "a helper and the browser: whether it has the browser's tools",
-    calls: [["agent", { description: "Look at a page", prompt: "Open the page.", subagent_type: "general-purpose", run_in_background: false }, "a helper runs", has(/./)]], sub: [["navigate", { url: LOCAL + "/page2" }], { say: "done" }],
-    after: (o) => { const x = [...CALLS.values()].filter((y) => y.seq > o.seq0 && y.sub && y.name === "navigate").pop(); return [chk("a helper can use the browser (Claude Code: a subagent inherits MCP tools; its changelog speaks of parallel subagents in Chrome)", x && /Second page/.test(outOf(x)), x ? outOf(x) : "no call seen")]; },
+    id: "helper", what: "a helper and the browser: tabs of its own, the chat's allowed sites, closed when it ends", mode: "default", answer: (k) => (k.site === "shop.test" ? "forever" : "yes"),
+    setup: async () => { tabs0 = await person("open"); }, calls: (c, chat) => [nav(SHOP + "/table", "the chat's own page (its site allowed on a card)", has(/Prices/)), ["agent", { description: "Look at a page", prompt: "HELPER-A open the page.", subagent_type: "general-purpose", run_in_background: false }, "a helper runs", has(/./)], ["tabs_context_mcp", {}, "after it: the chat's one tab, on its own page", all(has(/shop\.test\/table/), lacks(/page2/, /"tabId":2/))]],
+    helpers: (c, chat) => ({ "HELPER-A": [["tabs_context_mcp", {}], ["navigate", { url: SHOP + "/page2" }], ["tabs_create_mcp", {}], ["navigate", { url: LOCAL + "/table", tabId: 2 }], ["tabs_create_mcp", {}], ["tabs_create_mcp", {}], ["tabs_close_mcp", { tabId: 3 }], ["navigate", { url: OTHER + "/page2" }], { do: async () => { chatTabs = (await askers.get(chat).ask("tabs", {}, 0)).tabs.map((t) => t.url); allTabs = await person("open"); } }, { say: "done" }] }),
+    after: async (o) => {
+      const x = [...CALLS.values()].filter((y) => y.seq > o.seq0 && y.sub), out = (k) => (x[k] ? outOf(x[k]) : "no such call"), n = x.map((y) => y.name).join();
+      return [chk("a helper can use the browser (Claude Code: a subagent inherits MCP tools; its changelog speaks of parallel subagents in Chrome)", /Second page/.test(out(1)), out(1)),
+        chk("it doesn't see the chat's tab", x[0] && !/shop\.test/.test(out(0)), out(0)), chk("a second tab of its own", /"tabId":2/.test(out(2)) && /Prices/.test(out(3)), out(2) + out(3)), chk("three at most, said", /"tabId":3/.test(out(4)) && /^error: you already have 3 browser tabs/.test(out(5)), out(5)), chk("it closes one of its own", /Closed tab 3/.test(out(6)), out(6)),
+        chk("the site allowed in the chat isn't asked again; a new one is, on a card that says which helper asks", same(o.cards.map((y) => [y.site, !!y.agent]), [["shop.test", false], ["other.test", true]]), o.cards.map((y) => [y.site, y.agent])),
+        chk("the chat's tab was left alone while it ran", same(chatTabs, [SHOP + "/table"]) && allTabs - tabs0 === 3, [chatTabs, allTabs]), chk("its tabs were closed when it ended", (await person("open")) - tabs0 === 1, await person("open"))];
+    },
+  },
+  {
+    id: "helpers-apart", what: "two helpers at once: each on its own page, filling its own form; neither sees the other's", setup: async () => { tabs0 = await person("open"); },
+    calls: (c, chat) => [nav(LOCAL + "/form", "the chat's own form", opened), { par: ["B", "C"].map((k) => ["agent", { description: "Fill a form " + k, prompt: "HELPER-" + k + " fill the form.", subagent_type: "general-purpose", run_in_background: false }, "helper " + k + " runs", has(/./)]) }, ["javascript_tool", { text: "document.querySelector('input').value" }, "the chat's form is untouched", lacks(/from-/)]],
+    helpers: () => Object.fromEntries(["B", "C"].map((k) => ["HELPER-" + k, [["navigate", { url: LOCAL + "/form" }], comp("wait", { duration: 1 }, ""), ["javascript_tool", { text: "document.querySelector('input').focus();document.title='tab-" + k + "'" }], comp("type", { text: "from-" + k }, ""), comp("wait", { duration: 1 }, ""), ["javascript_tool", { text: "document.title+' '+document.querySelector('input').value" }], ["tabs_context_mcp", {}], { say: "done" }]])),
+    after: async (o) => { const x = [...CALLS.values()].filter((y) => y.seq > o.seq0 && y.sub), js2 = x.filter((y) => y.name === "javascript_tool" && /\+' '\+/.test(y.args.text)).map(outOf), tabs = x.filter((y) => y.name === "tabs_context_mcp").map(outOf);
+      return [chk("each typed in its own page only", js2.length === 2 && js2.some((t) => /tab-B from-B(?!from)/.test(t)) && js2.some((t) => /tab-C from-C(?!from)/.test(t)), js2), chk("each lists one tab, its own", tabs.length === 2 && tabs.every((t) => !/"tabId":2/.test(t)), tabs), chk("only the chat's tab is left", (await person("open")) - tabs0 === 1, "")]; },
+  },
+  {
+    id: "helper-types", what: "Explore gets the browser tools that only look; a custom helper's tools list can include or leave out the browser",
+    setup: (c) => { const a = (n, l) => put(c.p(".coder", "agents", n + ".md"), "---\nname: " + n + "\ndescription: d\n" + l + "---\nWork.\n"); a("with-browser", "tools: Read, Browser\n"); a("one-tool", "tools: Read, mcp__claude-in-chrome__get_page_text\n"); a("no-browser", "disallowedTools: Browser\n"); a("reader", "tools: Read\n"); },
+    calls: ["Explore", "with-browser", "one-tool", "no-browser", "reader"].map((t) => ["agent", { description: "Try " + t, prompt: "HELPER-" + t + " look.", subagent_type: t, run_in_background: false }, t + " runs", has(/./)]),
+    helpers: { "HELPER-Explore": [["navigate", { url: LOCAL + "/page2" }], comp("left_click", { coordinate: [5, 5] }, ""), { say: "done" }], "HELPER-with-browser": [{ say: "done" }], "HELPER-one-tool": [{ say: "done" }], "HELPER-no-browser": [{ say: "done" }], "HELPER-reader": [{ say: "done" }] },
+    after: (o) => {
+      const of = (k) => { const r = REQS.filter((q) => q.sub && q.seq >= o.seq0 && String(q.user || "").includes("HELPER-" + k)); return new Set(r.flatMap((q) => [...q.tools, ...BROWSER_TOOLS.filter((n) => new RegExp("(^|[^a-z_])" + n + "([^a-z_]|$)").test(q.deferred || ""))]).filter((n) => BROWSER_TOOLS.includes(n))); };
+      const e = of("Explore"), acts = ["computer", "form_input", "javascript_tool", "file_upload", "upload_image", "browser_batch", "preview_start", "preview_stop", "gif_creator"], x = [...CALLS.values()].filter((y) => y.seq > o.seq0 && y.sub);
+      return [chk("Explore reads pages", ["navigate", "read_page", "find", "get_page_text"].every((n) => e.has(n)) && /Second page/.test(x[0] ? outOf(x[0]) : ""), [...e]), chk("Explore can't click, type, run a script or start a server, even when it tries", acts.every((n) => !e.has(n)) && x[1] && /^error|No such tool|not available/i.test(outOf(x[1])), x[1] ? outOf(x[1]) : ""),
+        chk("tools: Read, Browser has them all", BROWSER_TOOLS.every((n) => of("with-browser").has(n) === (n !== "resize_window")), [...of("with-browser")]), chk("one named tool: that one", same([...of("one-tool")], ["get_page_text"]), [...of("one-tool")]), chk("left out by disallowedTools, or by a list without it", !of("no-browser").size && !of("reader").size, [...of("no-browser"), ...of("reader")])];
+    },
+  },
+  {
+    id: "helper-password", mode: "bypassPermissions", what: "a helper's password box: the person's card, naming the helper; a No types nothing", answer: (card, cards) => (cards.length ? "no" : "yes"),
+    calls: [["agent", { description: "Sign in", prompt: "HELPER-P sign in.", subagent_type: "general-purpose", run_in_background: false }, "a helper runs", has(/./)]],
+    helpers: { "HELPER-P": [["navigate", { url: LOCAL + "/signin" }], ["form_input", { ref: "e3", value: "Zebra-helper-1" }], { do: async () => { helperBox = await person("raw", { code: "p.value" }); } }, ["form_input", { ref: "e3", value: "Zebra-helper-2" }], { do: async () => { helperBox += "|" + await person("raw", { code: "p.value" }).catch(() => "?"); } }, { say: "done" }] },
+    after: (o) => [chk("both asked, each on a card that says which helper asks", o.cards.length === 2 && o.cards.every((x) => x.tool === "browser_password" && x.agent), o.cards.map((x) => [x.tool, x.agent])), chk("Yes typed it, No didn't", /^Zebra-helper-1(\||$)/.test(helperBox) && !/helper-2/.test(helperBox), helperBox), chk("no password in anything shown or kept", !/Zebra/.test(JSON.stringify(o.ev) + JSON.stringify(o.st)), "")],
+  },
+  {
+    id: "servers", what: "preview_list, preview_logs and preview_stop: Coder's own servers, their output with the chat's secrets hidden; the person's is theirs", vars: { DB_PASSWORD: "plainword-horse", NODE_ENV: "production" },
+    setup: async (c) => { c.p1 = await freePort(); c.p2 = await freePort(); put(c.p("srv.js"), "const s=['plainword','horse'].join('-');console.log('ready');console.error('Error: could not reach the shop');console.log('pw is '+s);for(let i=1;i<=80;i++)console.log('row '+i);require('http').createServer((q,r)=>{console.log('GET '+q.url);r.setHeader('content-type','text/html');r.end('<h1>Dev</h1>')}).listen(process.env.PORT,'127.0.0.1')"); put(c.p(".coder", "launch.json"), JSON.stringify({ configurations: [{ name: "web", program: "srv.js", port: c.p1 }, { name: "mine", program: "srv.js", port: c.p2 }] })); },
+    calls: (c) => [
+      ["preview_list", {}, "none yet: said", has(/No dev servers are running/)], ["preview_logs", { serverId: "web" }, "logs of one that isn't running", err(/no dev server called "web"/)],
+      ["preview_start", { name: "web" }, "started; its serverId given", has(/"serverId":"web"/)], { do: () => person("start", { folder: c.proj, name: "mine" }) },
+      ["preview_list", {}, "both, with who started each", has(/"serverId":"web"[^}]*"startedBy":"coder"/, /"serverId":"mine"[^}]*"startedBy":"owner"/, new RegExp('"port":' + c.p1))],
+      ["preview_logs", { serverId: "web" }, "the newest 50 lines", all(has(/newest 50 of 8\d lines/, /row 80/, /GET \//), lacks(/row 1\n/))], ["preview_logs", { serverId: "web", lines: 500 }, "all of it: the chat's secret hidden", all(has(/row 1\n/, /pw is \[hidden:DB_PASSWORD\]/), lacks(/plainword-horse/))],
+      ["preview_logs", { serverId: "web", level: "error" }, "errors only", all(has(/could not reach the shop/), lacks(/row \d/))], ["preview_logs", { serverId: "web", search: "ROW 7" }, "search, in any case", all(has(/row 7\n/, /row 79/), lacks(/row 80/))], ["preview_logs", { serverId: "web", search: "zzz" }, "nothing that matches: said", has(/nothing that matches/)],
+      ["preview_logs", { serverId: "web", lines: 501 }, "over the limit: refused", err(/lines is 1 to 500/)], ["preview_stop", { serverId: "mine" }, "the person's: refused", err(/started by the owner/)], ["preview_stop", { serverId: "web" }, "stopped", has(/Stopped web/)],
+      { do: async () => { await sleep(1500); c.up = await Promise.all([c.p1, c.p2].map((p) => fetch("http://127.0.0.1:" + p + "/").then(() => true, () => false))); } }, ["preview_list", {}, "only the person's is left", all(has(/"serverId":"mine"/), lacks(/"serverId":"web"/))], ["preview_stop", {}, "with no serverId: refused", err(/serverId/)],
+    ],
+    after: (o, x) => [chk("Coder's server ended, the person's still answers", same(x.c.up, [false, true]), x.c.up), chk("the secret is nowhere in what is shown or kept", !/plainword-horse/.test(JSON.stringify(o.ev) + JSON.stringify(o.st)), ""), chk("no card", !o.cards.length, o.cards.map((y) => y.what))],
   },
   {
     id: "pane-closed", hidden: true, what: "the Browser pane closed the whole time: pages, clicks and pictures still work, and the app is told to open it",
@@ -1351,7 +1408,7 @@ for (const s of LIST) {
     const list = typeof s.calls === "function" ? s.calls(c, project) : s.calls;
     const flat = list.flatMap((x) => (Array.isArray(x) ? [x] : x.par || []));
     expected = flat.map(([tool, args, , , look]) => ({ tool, args, look, done: false }));
-    dryQueue = [];
+    dryQueue = []; helperQueues = Object.fromEntries(Object.entries((typeof s.helpers === "function" ? s.helpers(c, project) : s.helpers) || {}).map(([k, v]) => [k, [...v]]));
     for (const x of list) { if (!Array.isArray(x)) { dryQueue.push(x.par ? { par: x.par.map(([a, b]) => [a, b]) } : x); continue; } dryQueue.push([x[0], x[1]]); if (x[0] === "agent" && s.sub) dryQueue.push(...s.sub); }
     const o = await turn(s, c, { calls: list, ask: s.ask, prompt: s.prompt && (typeof s.prompt === "function" ? s.prompt(c) : s.prompt) }, project);
     budget = o.stopped;

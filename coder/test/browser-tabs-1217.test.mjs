@@ -54,7 +54,7 @@ test("TB1 tabs_create_mcp is offered in local chats; every browser tool's tabId 
   assert.deepEqual(Object.keys(by("tabs_context_mcp").function.parameters.properties), ["createIfEmpty"]);
   assert.match(by("tabs_create_mcp").function.description, /The new tab is selected \(shown in the pane\)\. At most 10 tabs in a chat; in Plan mode the owner is asked first\./);
   assert.match(by("tabs_context_mcp").function.description, /and which one is selected \(shown in the pane; the other browser tools act on it when tabId is left out\)/);
-  assert.match(by("browser_batch").function.description, /tabs_context_mcp, tabs_create_mcp, navigate/);
+  assert.match(by("browser_batch").function.description, /tabs_context_mcp, tabs_create_mcp, tabs_close_mcp, navigate/);
   for (const n of ["navigate", "read_page", "computer", "form_input", "javascript_tool", "read_console_messages", "gif_creator", "upload_image"]) {
     const t = by(n).function.parameters.properties.tabId;
     assert.deepEqual(t, { type: "integer", minimum: 1, maximum: 10, description: "The tab (tabs_context_mcp lists them); the selected tab when omitted" }, n);
@@ -63,7 +63,7 @@ test("TB1 tabs_create_mcp is offered in local chats; every browser tool's tabId 
   const cloud = CODER_TOOLS.find((t) => t.function.name === "navigate").function.parameters.properties.tabId;
   assert.equal(cloud.maximum, CH.TABS_MAX); assert.equal(CH.PANE_TABS_MAX, 10);
   // Coder is told the pane has tabs.
-  assert.match(readFileSync(new URL("../container/coder-preview.mjs", import.meta.url), "utf8"), /The Browser pane has tabs \(tabs_context_mcp lists them, tabs_create_mcp opens one beside the others; the tools act on the selected tab when you leave tabId out\)/);
+  assert.match(readFileSync(new URL("../container/coder-preview.mjs", import.meta.url), "utf8"), /The Browser pane has tabs \(tabs_context_mcp lists them, tabs_create_mcp opens one beside the others, tabs_close_mcp closes one you opened; the tools act on the selected tab when you leave tabId out\)/);
 });
 
 test("TB2 tabs_context_mcp lists the pane's tabs with ids, titles and addresses, the selected one marked; createIfEmpty opens one", async () => {
@@ -112,7 +112,7 @@ test("TB3 tabId goes through to its tab; without it the selected tab; a tab that
 test("TB4 at most 10 tabs: the 11th is refused with a clear error; an app from before tabs says so", async () => {
   const ten = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, url: "https://t" + i + ".test/", title: "T" + i }));
   let r = await run(paneHub(ten, 1), "tabs_create_mcp", {});
-  assert.equal(r.out, "error: the Browser pane already has 10 tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), or ask the owner to close one");
+  assert.equal(r.out, "error: the Browser pane already has 10 tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), close one you opened (tabs_close_mcp), or ask the owner to close one");
   r = await run(paneHub([], 0, { old: true }), "tabs_create_mcp", {});
   assert.match(r.out, /^error: this version of the desktop app's Browser pane has one tab: the owner can update the app to get tabs\. Leave tabId out\./);
   // (The old app's one tab still works with tabId left out.)

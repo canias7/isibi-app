@@ -4104,7 +4104,7 @@ folder's own install for Electron and is skipped without it, so the deploy butto
   did not answer", and Coder has no way to close the tab. Other tabs still work.
   **Fixed:** a dialog that opens during Coder's step is closed at once and its words told: an alert with OK, a question with Cancel (never a
   yes in the person's name). One the person brought up stays for them, and Coder is told it waits. A frozen page is named as such
-  within 10 seconds, and opening another page in that tab ends it. (A tool for closing a tab is the owner's call, O-BR4.)
+  within 10 seconds, and opening another page in that tab ends it. (Coder can close a tab it opened since O-BR4: `tabs_close_mcp`.)
 - **BR10 Shadow DOM and frames are invisible** to read_page, find and get_page_text.
   **Fixed:** all three go through open shadow DOM and frames, nested ones too; a frame's refs read `f1e2`, and clicks, typing, keys and
   form_input work in them. A frame of another site is shown only when the site rules let Coder use that site without a card; else a
@@ -4185,7 +4185,7 @@ BR28 became the owner's call O-BR3.
   "might ask" there. Ask, or leave it?
 - **O-BR2** Password boxes: refuse always, as the tool says, or ask on a card, as Claude Code does for sensitive data? Decided and built: below.
 - **O-BR3** Should helpers have the browser? Decided and built: below.
-- **O-BR4** Add Claude Code's missing browser tools: closing a tab, and stopping, listing and reading the logs of dev servers?
+- **O-BR4** Add Claude Code's missing browser tools: closing a tab, and stopping, listing and reading the logs of dev servers? Decided and built: below.
 - **O-BR5** `find` is a plain word search (no extra AI call); Claude Code's takes plain language. Keep it?
 
 **What the page shows** (a real run's events drawn by the real page): each step as a line ("Clicked on the page", "Took a
@@ -4255,6 +4255,14 @@ page's errors, started a dev server, and told the person about a page that gave 
   A desktop app from before this offers helpers no browser. Claude Code: helpers inherit its browser's tools; its changelog speaks of parallel ones "when they
   work on different sites". Left: the person can't watch a helper's tabs. `coder/desktop/test/browser-helpers-1222.test.mjs` HT1 to HT3,
   `coder/test/browser-helpers-1222.test.mjs` HB1, HB2 and HB7, `browser-dry` scenarios `helper`, `helpers-apart`, `helper-types`, `helper-password`.
+- **O-BR4: `tabs_close_mcp`, `preview_stop`, `preview_list`, `preview_logs`.** Closing a tab takes its `tabId`; one the person opened, or went on in, is refused.
+  The servers: listed with `serverId`, port, address and who started each; stopped only when this chat (or, for a helper, that helper) started it; the log's newest
+  lines (50, up to 500, `lines`), errors only (`level`), or those with some words (`search`). The app keeps the last 5,000 lines while a server runs; when it ends they go.
+  The chat's secret values and anything shaped like a key are hidden before a line is cut, and the text is marked as data. On the Permissions page: closing and
+  stopping under Browser, listing and logs under Browser reading. Claude Code: `tabs_close_mcp {tabId}` is in its program's own words; the three `preview_*`
+  names and parameters are not in its public docs, which only say a server can be stopped and its logs seen from the preview's menu, so their parameters are
+  Coder's reading of them. `coder/desktop/test/browser-helpers-1222.test.mjs` HT4 and HT5, `coder/test/browser-helpers-1222.test.mjs` HB3 to HB6, `browser-dry`
+  scenarios `tabs-limit` and `servers`.
 
 ---
 

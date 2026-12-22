@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: Coder closes its tabs and reads your dev server's log
+
+- Coder can close a browser tab it opened. Tabs you opened are yours: it can't close them.
+- Coder can list the dev servers of the project, read what one printed, and stop one it started. Yours keep running.
+- Secret values are hidden in those logs. No paid call. Not run on a Mac yet.
+
 ## 2026-12-22: Helpers can use the browser
 
 - Each helper gets tabs of its own: up to 3 each, 9 together. They can't touch your tabs, the chat's or each other's, and they never take your mouse. The tabs close when the helper is done.

@@ -2619,7 +2619,7 @@ export function localTool(t) {
     if (pr.dangerouslyDisableSandbox && typeof pr.dangerouslyDisableSandbox.description === "string") pr.dangerouslyDisableSandbox = { ...pr.dangerouslyDisableSandbox, description: LOCAL_UNSANDBOXED_DESC };
     params = { ...params, properties: pr };
   }
-  if (params && params.properties && params.properties.tabId && CHROME_TOOL_NAMES.includes(f.name)) params = { ...params, properties: { ...params.properties, tabId: LOCAL_TAB_ID } };
+  if (params && params.properties && params.properties.tabId && CHROME_TOOL_NAMES.includes(f.name)) params = { ...params, properties: { ...params.properties, tabId: f.name === "tabs_close_mcp" ? { ...LOCAL_TAB_ID, description: params.properties.tabId.description } : LOCAL_TAB_ID } };
   return d === f.description && params === f.parameters ? t : { ...t, function: { ...f, description: d, parameters: params } };
 }
 /** A local chat's tools: without the two the Browser pane cannot do, each in the computer's words. */

@@ -523,6 +523,13 @@
           <li>Explore and Plan helpers can open and read pages, not click, type or run scripts. For a helper of your own, <code>tools: Read, Browser</code> gives it the browser, a list without it leaves it out, and so does <code>disallowedTools: Browser</code>.</li>
         </ul>
 
+        <h3 id="br-servers">Tabs and dev servers</h3>
+        <ul>
+          <li>Coder closes the tabs it opened once it no longer needs them. It can't close a tab you opened, or one of its own that you went on in.</li>
+          <li>Coder can list the dev servers running for the project, read what one printed (its errors too) and stop one it started in this chat. One you started, or another chat did, is left running.</li>
+          <li>The secret values of the chat's environment are hidden in what Coder reads there, as in the Background window.</li>
+        </ul>
+
         <h3 id="br-pages">Pop-ups, files, alerts and frames</h3>
         <ul>
           <li>A link that opens a new window, and a sign-in pop-up, get a tab of their own. The page that opened it stays, and a pop-up that closes itself takes its tab with it.</li>

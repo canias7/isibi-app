@@ -483,6 +483,14 @@ In the desktop app, Coder can open websites in the Browser pane, read them and a
 
 - Explore and Plan helpers can open and read pages, not click, type or run scripts. For a helper of your own, tools: Read, Browser gives it the browser, a list without it leaves it out, and so does disallowedTools: Browser.
 
+### Tabs and dev servers
+
+- Coder closes the tabs it opened once it no longer needs them. It can't close a tab you opened, or one of its own that you went on in.
+
+- Coder can list the dev servers running for the project, read what one printed (its errors too) and stop one it started in this chat. One you started, or another chat did, is left running.
+
+- The secret values of the chat's environment are hidden in what Coder reads there, as in the Background window.
+
 ### Pop-ups, files, alerts and frames
 
 - A link that opens a new window, and a sign-in pop-up, get a tab of their own. The page that opened it stays, and a pop-up that closes itself takes its tab with it.

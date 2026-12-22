@@ -14,15 +14,7 @@ import { join } from "node:path";
 
 const HERE = join(import.meta.dirname, "..", "desktop", "test");
 // Finding → the checks it fails (scenario | check).
-const KNOWN = {
-  // (The owner's calls O-BR4 and O-BR3: a close-tab tool, and helpers with the browser.)
-  "O-BR4": [
-    "tabs-limit|tabs_close_mcp: Coder can close a tab it opened (Claude Code: tabs_close_mcp)",
-  ],
-  "O-BR3": [
-    "helper|a helper can use the browser (Claude Code: a subagent inherits MCP tools; its changelog speaks of parallel subagents in Chrome)",
-  ],
-};
+const KNOWN = {};
 const known = new Map(Object.entries(KNOWN).flatMap(([id, list]) => list.map((k) => [k, id])));
 const electron = (() => { try { const e = createRequire(join(HERE, "x.js"))("electron"); return typeof e === "string" && existsSync(e) ? e : ""; } catch { return ""; } })();
 const xvfb = process.platform === "linux" && !process.env.DISPLAY;

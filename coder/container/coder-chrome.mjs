@@ -50,6 +50,7 @@
  *                          page at a coordinate), clear. While recording, a frame after each browser step (with where a click
  *                          went and the step's words) and one a second while the page changes; caps in coder-gif.mjs.
  */
+import { hideValues } from "./coder-checks.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve, relative, isAbsolute, basename } from "node:path";
 import { tmpdir } from "node:os";
@@ -118,6 +119,7 @@ const xy = (d) => ({ type: "array", items: { type: "number" }, minItems: 2, maxI
 export const CHROME_TOOLS = Object.freeze([
   fn("tabs_context_mcp", "List the tabs of Coder's own browser (a cloud Chrome of this chat's, not the owner's), with each tab's address and title. Call it first in a browser task. createIfEmpty: true starts the browser with one tab when it has none.", { createIfEmpty: { type: "boolean", description: "Open a tab when there is none" } }),
   fn("tabs_create_mcp", "Open a new empty tab in Coder's own browser (a cloud Chrome of this chat's, not the owner's) and return its tabId, which the other browser tools then take. At most " + TABS_MAX + " tabs; in Plan mode the owner is asked first.", {}),
+  fn("tabs_close_mcp", "Close a tab of Coder's own browser that you opened, by its tabId. Close each one once you no longer need it and before you finish, unless the owner asked to see it or wants it kept open. A tab the owner opened, or went on in themselves, is theirs: it is refused.", { tabId: { ...tabId, description: "The tab to close (tabs_context_mcp lists them)" } }, ["tabId"]),
   fn("navigate", "Go to a web address in a tab, or \"back\" or \"forward\" in its history. The first time a site is used in this chat the owner may be asked to allow it. Returns the page as an outline of numbered elements (refs like e5).", { url: { type: "string", description: "The address (https://…), \"back\" or \"forward\"" }, tabId }, ["url"]),
   fn("read_page", "Read the page in a tab as an outline of its elements, each interactive one with a ref (e5) the other tools take. filter \"interactive\" keeps only buttons, links, fields and the like; depth limits how deep the outline goes; ref_id reads only that element and what is inside it.", { filter: { type: "string", enum: ["interactive", "all"] }, depth: { type: "integer", minimum: 1, maximum: 50 }, ref_id: { type: "string", description: "An element's ref, to read only it and what is inside it" }, tabId }),
   fn("find", "Find elements on the page by words (\"search box\", \"Add to cart\") or a /regular expression/: the matching lines of the page's outline, with their refs. A plain text search of the outline, up to " + FIND_MAX + " matches.", { query: { type: "string", description: "Words to find, or /regex/" }, tabId }, ["query"]),
@@ -133,10 +135,14 @@ export const CHROME_TOOLS = Object.freeze([
   fn("update_plan", "Before a browser task, tell the owner the sites you will use and the steps you plan. One card asks them; once approved, those sites need no other question in this chat.", { domains: { type: "array", minItems: 1, maxItems: 20, items: { type: "string" }, description: "The sites (example.com)" }, approach: { type: "array", minItems: 1, maxItems: 20, items: { type: "string" }, description: "The steps, in a few words each" } }, ["domains", "approach"]),
   fn("gif_creator", "Record the browser as an animated GIF, per tab: start_recording, then use the browser (a frame is taken after each step, with where a click went and what the step did, and one a second while the page changes), then stop_recording, then export. export with download: true saves the GIF into the working directory (filename, recording.gif when omitted) and shows it in the chat; you can then commit it or send it with send_user_file. export with coordinate drops it on the page there instead. clear forgets the recording. At most " + GIF_FRAMES_MAX + " frames (in-between ones are dropped past that), " + GIF_MAX_W + "×" + GIF_MAX_H + " pixels and " + Math.round(GIF_BYTES_MAX / 1024 / 1024) + " MB. In Plan mode the owner is asked first.", { action: { type: "string", enum: ["start_recording", "stop_recording", "export", "clear"] }, download: { type: "boolean", description: "export: save the GIF into the working directory" }, filename: { type: "string", description: "export: the file's name (.gif)" }, coordinate: xy("export: drop the GIF on the page at this point instead"), options: { type: "object", description: "export: what to draw on the frames (all on when omitted)", properties: { showClickIndicators: { type: "boolean" }, showDragPaths: { type: "boolean" }, showActionLabels: { type: "boolean" }, showProgressBar: { type: "boolean" }, quality: { type: "integer", minimum: 1, maximum: 30, description: "1 to 30, lower is better (fewer colours, a smaller file, when higher); full colour when omitted" } } }, tabId }, ["action"]),
   fn("preview_start", "Start this project's dev server and open it in the browser, in one step: the server named in .coder/launch.json (name; its only or first configuration when omitted) is started, waited for until it answers, and opened; one already running is just opened. Returns its address. With url instead, opens that address in the browser and returns the tab (a new site may need the owner's approval).", { name: { type: "string", description: "The configuration's name in .coder/launch.json" }, url: { type: "string", description: "Open this address instead of starting a server" } }),
+  fn("preview_stop", "Stop a dev server you started with preview_start (or by opening its address) in this chat. One the owner started, or another chat did, is theirs to stop.", { serverId: { type: "string", description: "The server, as preview_start and preview_list name it" } }, ["serverId"]),
+  fn("preview_list", "List the dev servers running for this project: each one's serverId, name, port, address and who started it (you can stop only one you started).", {}),
+  fn("preview_logs", "Read what a running dev server printed (its output and its errors), the newest last. level \"error\" gives only what looks like an error or came on its error output; search, only the lines that hold those words.", { serverId: { type: "string", description: "The server, as preview_start and preview_list name it" }, lines: { type: "integer", minimum: 1, maximum: 500, description: "At most this many lines, the newest (50 when omitted)" }, level: { type: "string", enum: ["all", "error"], description: "all (the default) or error" }, search: { type: "string", description: "Only lines holding these words, in any case" } }, ["serverId"]),
   fn("request_access", "Ask the owner to allow the browser to use a site, when a browser tool answered that the site is not allowed yet. The owner gets a card (Allow or Deny); wait for it, then retry the tool. scope \"site\" (the default) keeps the approval for that site; \"once\" allows the next opening only. If the owner denies, tell them and move on: don't retry.", { url: { type: "string", description: "The site's address (https://example.com)" }, scope: { type: "string", enum: ["once", "site"] } }, ["url"]),
-  fn("browser_batch", "Run several browser steps in one call, in order, stopping at the first that fails. Each step: { tool, input } with tool one of " + "tabs_context_mcp, tabs_create_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, upload_image, gif_creator" + ".", { actions: { type: "array", minItems: 1, maxItems: BATCH_MAX, items: { type: "object", properties: { tool: { type: "string" }, input: { type: "object" } }, required: ["tool"] } } }, ["actions"]),
+  fn("browser_batch", "Run several browser steps in one call, in order, stopping at the first that fails. Each step: { tool, input } with tool one of " + "tabs_context_mcp, tabs_create_mcp, tabs_close_mcp, navigate, read_page, find, get_page_text, computer, form_input, javascript_tool, read_console_messages, read_network_requests, resize_window, upload_image, gif_creator" + ".", { actions: { type: "array", minItems: 1, maxItems: BATCH_MAX, items: { type: "object", properties: { tool: { type: "string" }, input: { type: "object" } }, required: ["tool"] } } }, ["actions"]),
 ]);
-const BATCH_TOOLS = Object.freeze(["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "upload_image", "gif_creator"]);
+const LOGS_MAX = 20000, ANSI = /\u001b\[[0-9;?]*[A-Za-z]|\u001b\][^\u0007]*\u0007/g;
+const BATCH_TOOLS = Object.freeze(["tabs_context_mcp", "tabs_create_mcp", "tabs_close_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "upload_image", "gif_creator"]);
 /** The sign-in values in an address or a line of the console, hidden as Claude Code's network list does ("auth values shown as REDACTED"). */
 const TOKEN_NAME = "(?:[\\w.-]*(?:token|secret|passw(?:or)?d|passwd|passphrase|api[-_]?key|apikey|access[-_]?key|private[-_]?key|client[-_]?secret|credential|signature|session[-_]?id|jwt)[\\w.-]*|x-amz-(?:signature|credential|security-token)|auth|authorization|bearer|code|key|sig|sid|session|pwd|pass|otp)";
 const TOKEN_PARAM = new RegExp("([?&#;]" + TOKEN_NAME + "=)[^&#;\\s\"'<>)]+", "gi");
@@ -339,7 +345,7 @@ function laneFor(args, live) {
   if (args && Number.isInteger(args.tabId)) return args.tabId >= 1 && args.tabId <= max ? args.tabId - 1 : -1;
   return live && live.sel > 0 ? live.sel - 1 : 0;
 }
-const paneFull = (max) => max < PANE_TABS_MAX ? "you already have " + max + " browser tabs, the most a helper can have: use one of them" : "the Browser pane already has " + max + " tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), or ask the owner to close one";
+const paneFull = (max) => max < PANE_TABS_MAX ? "you already have " + max + " browser tabs, the most a helper can have: use one of them, or close one (tabs_close_mcp)" : "the Browser pane already has " + max + " tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), close one you opened (tabs_close_mcp), or ask the owner to close one";
 /** Each browser's chat state (one machine per chat, one Coder hub per machine): its tabs, sites, screenshots. */
 const stateOf_ = new WeakMap();
 export function chromeState(hub) {
@@ -965,7 +971,7 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
   const tabs = st.tabs;
   let lane = laneFor(args, live);
   if (lane < 0) throw new Error("tabId is 1 to " + (live ? Number(live.max) || PANE_TABS_MAX : TABS_MAX));
-  const anyTab = ["tabs_context_mcp", "tabs_create_mcp", "browser_batch", "update_plan", "preview_start", "request_access"].includes(name);
+  const anyTab = ["tabs_context_mcp", "tabs_create_mcp", "tabs_close_mcp", "browser_batch", "update_plan", "preview_start", "preview_stop", "preview_list", "preview_logs", "request_access"].includes(name);
   // (The Browser pane's tabs are the desktop app's: a tab the owner closed is gone. With none at all, tab 1 opens.)
   if (live) { if (Number.isInteger(args.tabId) && !anyTab && !live.tabs.some((t) => t.id === args.tabId) && !(args.tabId === 1 && !live.tabs.length)) throw new Error("there is no tab " + args.tabId + " (tabs_context_mcp lists them)"); }
   else if (lane > 0 && !tabs.has(lane) && !anyTab) throw new Error("there is no tab " + args.tabId + " (tabs_context_mcp lists them)");
@@ -1087,8 +1093,40 @@ async function stepOne(name, args, { hub, st, ctx, live = null, planned = false 
     const where = String(r.url || "");
     // (A configuration that only names an address, not one of this computer's: opened as any address, by the site rules.)
     if (where && !isLocalHost(siteOfUrl(where))) return openBeside(where, r.name + " is a server you run yourself (.coder/launch.json).\n");
-    const head = (r.already ? r.name + " is already running at " + where + "; opened it in the browser." : "Started " + r.name + " (.coder/launch.json)" + (r.moved ? " on port " + r.port + " (its port was in use)" : "") + "; it answers at " + where + " and is open in the browser.") + "\n" + JSON.stringify({ name: r.name, url: where, tabId: lane + 1 });
+    const head = (r.already ? r.name + " is already running at " + where + "; opened it in the browser." : "Started " + r.name + " (.coder/launch.json)" + (r.moved ? " on port " + r.port + " (its port was in use)" : "") + "; it answers at " + where + " and is open in the browser.") + "\n" + JSON.stringify({ serverId: r.name, name: r.name, url: where, tabId: lane + 1 });
     return head + "\n\n" + await page(r);
+  }
+  // CLOSING A TAB, AND THE DEV SERVERS (2026-12-22, O-BR4): only in the desktop app's pane; an app from before them says so.
+  if (name === "tabs_close_mcp" || name === "preview_stop" || name === "preview_list" || name === "preview_logs") {
+    const ask = async (op, a = {}) => { try { return await hub.cc(op, a, 0); } catch (e) { if (NO_STEP.test(String((e && e.message) || e))) throw new Error("this version of the desktop app can't do that: the owner can update the app"); throw e; } };
+    if (typeof hub.cc !== "function" || !live) throw new Error("that is not available in this browser");
+    if (name === "tabs_close_mcp") {
+      if (!Number.isInteger(args.tabId)) throw new Error("give tabId: the tab to close (tabs_context_mcp lists them)");
+      const n = Number(args.tabId), r = await ask("closeTab", { tabId: n });
+      if (!r.found) throw new Error("there is no tab " + n + " (tabs_context_mcp lists them)");
+      if (!r.closed) throw new Error("tab " + n + " is the owner's: you can only close a tab you opened. Nothing was closed.");
+      if (st.pageOk) st.pageOk.delete(n - 1);
+      st.rec.delete(n - 1);
+      return "Closed tab " + n + ". " + (r.tabs.length ? "Tabs still open: " + r.tabs.map((t) => t.id).join(", ") + (r.sel ? " (" + r.sel + " is selected)" : "") + "." : "No tabs are open now.");
+    }
+    if (name === "preview_list") { const { servers } = await ask("previewList"); return servers.length ? JSON.stringify({ servers: servers.map((s) => ({ ...s, startedAt: new Date(s.startedAt).toISOString() })) }) : "No dev servers are running for this project. preview_start starts one."; }
+    if (!String(args.serverId || "").trim()) throw new Error("give serverId: the server, as preview_list names it");
+    const id = String(args.serverId || "").trim(), none = (r) => new Error("no dev server called " + JSON.stringify(id) + " is running (" + (r.servers.length ? "running: " + r.servers.map((s) => s.serverId).join(", ") : "none is") + ")");
+    if (name === "preview_stop") {
+      const r = await ask("previewStop", { name: id });
+      if (!r.found) throw none(r);
+      if (!r.stopped) throw new Error(id + " was started by " + (r.startedBy === "owner" ? "the owner" : r.startedBy) + ", not by you in this chat: it is theirs to stop. Nothing was stopped.");
+      return "Stopped " + id + ".";
+    }
+    const r = await ask("previewLogs", { name: id });
+    if (!r.found) throw none(r);
+    // (The chat's secret values are taken out of the whole of it first, so none is cut in two; keys by their shape after.)
+    const all = r.lines.map((l) => l.text).join("\n"), shown = String((ctx.scrub || ((x) => x))(hideValues(all.replace(ANSI, ""), { start: r.cut, end: true }))).split("\n"), whole = shown.length === r.lines.length;
+    const words = String(args.search || "").toLowerCase(), n = Number(args.lines) || 50;
+    const want = shown.filter((t, i) => (args.level !== "error" || (whole && r.lines[i].err) || /error|exception|\bfail(?:ed|ure)?\b|\b(?:fatal|panic|traceback|unhandled)\b/i.test(t)) && (!words || t.toLowerCase().includes(words)));
+    if (!want.length) return id + (r.lines.length ? " printed nothing that matches (" + r.lines.length + " line" + (r.lines.length === 1 ? "" : "s") + " in all)." : " has printed nothing yet.");
+    const got = want.slice(-n); let text = got.join("\n"); if (text.length > LOGS_MAX) text = "[...]" + text.slice(-LOGS_MAX);
+    return id + ", " + (want.length > got.length ? "the newest " + got.length + " of " + want.length + " lines" : got.length + " line" + (got.length === 1 ? "" : "s")) + ":\n" + wrapUntrusted(text).text;
   }
   if (name === "update_plan") {
     const sites = [...new Set((Array.isArray(args.domains) ? args.domains : []).map((d) => siteOfUrl(/^[a-z]+:\/\//i.test(String(d)) ? String(d) : "https://" + String(d).trim())).filter(Boolean))];

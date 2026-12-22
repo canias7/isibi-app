@@ -223,6 +223,7 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
   function kill(child) { if (!child || !(Number(child.pid) > 1)) return; /* never -1 or -0: kill(-1) on a Mac or Linux ends every process the user owns (found 2026-12-04: a test's pid 1 ended the build machine) */ try { if (platform === "win32") spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true }); else process.kill(-child.pid, "SIGKILL"); } catch { try { child.kill("SIGKILL"); } catch { /* gone */ } } }
   function termStop({ id }) { ended.delete(String(id || "")); const t = terms.get(String(id || "")); if (!t) return { ok: true, stopped: false }; terms.delete(String(id)); try { t.p.kill(); } catch { /* gone */ } return { ok: true, stopped: true }; }
 
+  const LOG_LINES_MAX = 5000, LOG_LINE_MAX = 4000;
   // PREVIEW: the dev servers of .claude/launch.json, one per folder and name.
   const servers = new Map();
   const key = (folder, name) => folder + "\0" + name;
@@ -255,7 +256,7 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
 
   // (attach: Coder opened the server's own address. When something already answers there that this app did not start, the person
   // runs it themselves: it is opened, and none is started beside it.)
-  async function previewStart({ folder, name, open = true, attach = false }) {
+  async function previewStart({ folder, name, open = true, attach = false, by = "" }) {
     folder = trusted(folder); name = String(name || "");
     const c = readLaunch(folder, read).configurations.find((x) => x.name === name);
     if (!c) throw new Error("No configuration named " + JSON.stringify(name) + " in .coder/launch.json.");
@@ -281,10 +282,17 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     const go = win ? winStart(cmd, args, (x) => (P.isAbsolute(x) ? (exists(x) ? x : "") : /[\\/]/.test(x) ? "" : onPath(x))) : { cmd, args, shell: false };
     const child = spawn(go.cmd, go.args, { cwd, env: { ...env, ...c.env, PORT: String(port) }, detached: !win, windowsHide: true, shell: go.shell, stdio: ["ignore", "pipe", "pipe"] });
     const url = c.url ? c.url.replace(":" + c.port, ":" + port) : "http://localhost:" + port;
-    const s = { child, port, url, log: "", ended: null, endedAt: 0 };
+    // (`by`: whose it is, Coder's in one chat (or a helper of it), else the person's; `lines`: what it printed, line by line, for Coder.)
+    const s = { child, port, url, log: "", ended: null, endedAt: 0, by, startedAt: Date.now(), lines: [], cut: false, open: { out: "", err: "" } };
     servers.set(k, s);
-    const log = (d) => { s.log = (s.log + d).slice(-8000); };
-    child.stdout && child.stdout.on("data", log); child.stderr && child.stderr.on("data", log);
+    const log = (from) => (d) => {
+      s.log = (s.log + d).slice(-8000);
+      const parts = (s.open[from] + d).split(/\r?\n/);
+      s.open[from] = parts.pop().slice(-LOG_LINE_MAX);
+      for (const t of parts) s.lines.push({ err: from === "err", text: t.slice(0, LOG_LINE_MAX) });
+      if (s.lines.length > LOG_LINES_MAX) { s.lines.splice(0, s.lines.length - LOG_LINES_MAX); s.cut = true; }
+    };
+    for (const [k, p] of [["out", child.stdout], ["err", child.stderr]]) if (p) { try { p.setEncoding("utf8"); } catch { /* a test's pipe */ } p.on("data", log(k)); }
     child.on("exit", (code, signal) => { s.ended = signal || code || 0; s.endedAt = Date.now(); if (servers.get(k) === s) servers.delete(k); send("desk:preview", { folder, name, running: false }); });
     child.on("error", (e) => { s.log += String(e.message || e); s.ended = "error"; s.endedAt = Date.now(); if (servers.get(k) === s) servers.delete(k); });
     send("desk:preview", { folder, name, running: true, port, url });
@@ -318,6 +326,24 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     return { ok: true, stopped: ks.length };
   }
   function previewLog({ folder, name }) { const s = servers.get(key(String(folder || ""), String(name || ""))); return { log: s ? s.log : "" }; }
+  // FOR CODER'S PREVIEW TOOLS (2026-12-22, tool-by-tool O-BR4): the servers running in this folder, what one printed, and the end of one
+  // that Coder started in this same chat. One the person started, or another chat did, is theirs to stop.
+  const mine = (s, by) => !!by && (s.by === by || String(s.by).startsWith(by + "\0"));
+  function serverRows({ folder, by }) {
+    folder = String(folder || "");
+    return [...servers.entries()].filter(([k]) => k.startsWith(folder + "\0")).map(([k, s]) => ({ serverId: k.slice(folder.length + 1), name: k.slice(folder.length + 1), port: s.port, url: s.url, startedAt: s.startedAt, startedBy: mine(s, by) ? "coder" : s.by ? "another chat or helper" : "owner" }));
+  }
+  function serverStop({ folder, name, by }) {
+    const s = servers.get(key(String(folder || ""), String(name || "")));
+    if (!s) return { found: false };
+    if (!mine(s, by)) return { found: true, stopped: false, startedBy: s.by ? "another chat or helper" : "owner" };
+    previewStop({ folder, name: String(name) });
+    return { found: true, stopped: true };
+  }
+  function serverLines({ folder, name }) {
+    const s = servers.get(key(String(folder || ""), String(name || "")));
+    return s ? { found: true, cut: s.cut, lines: [...s.lines, ...["out", "err"].filter((k) => s.open[k]).map((k) => ({ err: k === "err", text: s.open[k] }))] } : { found: false };
+  }
   /** A file Coder mentions (HTML, PDF, video), inside the folder, for the Browser pane. */
   const FILE_KINDS = /\.(html?|pdf|mp4|webm|mov|m4v|ogv|ogg)$/i;
   function fileUrl({ folder, file }) {
@@ -334,7 +360,7 @@ function makeDesk({ folders, platform = process.platform, env = process.env, spa
     return require("node:url").pathToFileURL(real).href;
   }
   function stopAll() { for (const id of [...terms.keys()]) termStop({ id }); for (const s of servers.values()) kill(s.child); servers.clear(); }
-  return { apps, openIn, termStart, termInput, termResize, termBuffer, termStop, previewList, previewStart, previewStop, previewLog, configFor, fileUrl, stopAll, running: () => ({ terms: [...terms.keys()], servers: [...servers.keys()].map((k) => k.split("\0")[1]) }) };
+  return { apps, openIn, termStart, termInput, termResize, termBuffer, termStop, previewList, previewStart, previewStop, previewLog, serverRows, serverStop, serverLines, configFor, fileUrl, stopAll, running: () => ({ terms: [...terms.keys()], servers: [...servers.keys()].map((k) => k.split("\0")[1]) }) };
 }
 
 module.exports = { makeDesk, winStart, isInside, readLaunch, parseJsonc, checkConfig, rewritePort, portBusy, EDITORS, LOCALHOST };
