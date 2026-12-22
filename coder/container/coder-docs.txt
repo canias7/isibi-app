@@ -161,9 +161,11 @@ Edit changes part of a file: it finds a piece of text that's in the file once, a
 
 - When it finds something, a short note shows under Coder's answer, such as: Possible security issue: login.js:40, the password is compared in plain text. Want me to fix it? Nothing is changed until you answer; Coder knows what the note said.
 
-- When it finds nothing, nothing is shown. A turn that only changed documents or settings files (.md, .json, .yaml) is not reviewed, and neither is a folder that is not a git repository.
+- When it finds nothing, nothing is shown. A turn that only changed documents or settings files (.md, .json, .yaml), or only deleted or moved files, is not reviewed. Neither is a turn you stopped, or a folder that is not a git repository.
 
-- The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it.
+- You can send your next message while a review is still running. Its note shows as soon as it is ready.
+
+- The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it. Keys and passwords Coder recognizes are hidden before anything is sent, and nothing is added to your repository.
 
 - Add your own checks in .coder/coder-security-guidance.md in the project (or ~/.coder/coder-security-guidance.md for every project), in plain words. They add to the checklist; they can't switch any of it off.
 
@@ -565,11 +567,11 @@ Type /security-scan in a chat to check the whole folder for security risks. It o
 
 - During the scan Coder can only read and search files. Edits, commands, the web, connectors and helpers are refused.
 
-- To keep it quick on a big folder, it skips node_modules, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named in the report. To look at one part closely, add it after the command, for example /security-scan the payments API.
+- To keep it quick on a big folder, it skips node_modules, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named or counted in the report. To look at one part closely, add it after the command, for example /security-scan the payments API.
 
-- It uses the chat's own model. Press Stop at any time; nothing has been changed.
+- It uses the chat's own model. Press Stop at any time; nothing has been changed. Typed while Coder is working, /security-scan waits and starts by itself when Coder is done; the ✕ on it takes it back.
 
-- To check only your latest changes, use /security-review instead.
+- To check only your latest changes, use /security-review instead. It needs a git repository.
 
 ## Keeping chats
 

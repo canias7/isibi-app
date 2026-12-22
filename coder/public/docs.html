@@ -257,8 +257,9 @@
           <li>Every file Coder writes or edits is checked for risky patterns, such as <code>eval(</code>, <code>innerHTML =</code> or a query built from text. A match is a warning to Coder, which fixes it or says why it is safe. This costs nothing.</li>
           <li>For a closer look, turn on <b>Security review after each turn</b> in Settings, General. It is off by default. After a turn that changed code, one extra Grok call reads only that turn's changes (up to 30 code files, cut short when very long) with a security checklist, and nothing else of the chat.</li>
           <li>When it finds something, a short note shows under Coder's answer, such as: <i>Possible security issue: login.js:40, the password is compared in plain text. Want me to fix it?</i> Nothing is changed until you answer; Coder knows what the note said.</li>
-          <li>When it finds nothing, nothing is shown. A turn that only changed documents or settings files (<code>.md</code>, <code>.json</code>, <code>.yaml</code>) is not reviewed, and neither is a folder that is not a git repository.</li>
-          <li>The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it.</li>
+          <li>When it finds nothing, nothing is shown. A turn that only changed documents or settings files (<code>.md</code>, <code>.json</code>, <code>.yaml</code>), or only deleted or moved files, is not reviewed. Neither is a turn you stopped, or a folder that is not a git repository.</li>
+          <li>You can send your next message while a review is still running. Its note shows as soon as it is ready.</li>
+          <li>The call counts like any other of your AI calls. If it fails, it is skipped; your answer is never held up by it. Keys and passwords Coder recognizes are hidden before anything is sent, and nothing is added to your repository.</li>
           <li>Add your own checks in <code>.coder/coder-security-guidance.md</code> in the project (or <code>~/.coder/coder-security-guidance.md</code> for every project), in plain words. They add to the checklist; they can't switch any of it off.</li>
         </ul>
       </section>
@@ -596,9 +597,9 @@
           <li>It reports only risks it is confident are real, and leaves out ones that are only theoretical, such as missing rate limits or denial of service.</li>
           <li>The report is Coder's answer in the chat: a one-line summary, then the findings, most severe first (high, medium, low), each with its file and line, what is wrong, why it matters and the fix. A Coverage part says what was looked at and what was skipped. It ends with "Which should I fix?": answer with the ones you want, and Coder fixes those.</li>
           <li>During the scan Coder can only read and search files. Edits, commands, the web, connectors and helpers are refused.</li>
-          <li>To keep it quick on a big folder, it skips <code>node_modules</code>, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named in the report. To look at one part closely, add it after the command, for example <code>/security-scan the payments API</code>.</li>
-          <li>It uses the chat's own model. Press Stop at any time; nothing has been changed.</li>
-          <li>To check only your latest changes, use <code>/security-review</code> instead.</li>
+          <li>To keep it quick on a big folder, it skips <code>node_modules</code>, build folders, lock files, pictures and files over 256 KB, and reviews at most 60 files (800 KB) and 80 reads in all. Anything left out is named or counted in the report. To look at one part closely, add it after the command, for example <code>/security-scan the payments API</code>.</li>
+          <li>It uses the chat's own model. Press Stop at any time; nothing has been changed. Typed while Coder is working, <code>/security-scan</code> waits and starts by itself when Coder is done; the ✕ on it takes it back.</li>
+          <li>To check only your latest changes, use <code>/security-review</code> instead. It needs a git repository.</li>
       <section id="keep-chats">
         <h2>Keeping chats</h2>
         <p class="dc-lead">Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, General, <b>Keep chats for</b>: 7 days, 30 days (the default), 90 days, 1 year or Forever.</p>

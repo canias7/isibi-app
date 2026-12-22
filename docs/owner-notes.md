@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the security review and the security scan, tested at their limits
+
+- Tried every way to start and use them, in the real desktop app too, with a scripted model (no paid call). What didn't work is fixed:
+  - **A file could hide from the review.** A project setting, one odd byte, or a very big file made it skip the change without a word. Now it is reviewed (a very big file: its start).
+  - **Notes got lost.** If you sent your next message, or opened the page again, while a review was running, its note could never show. Now every note shows, once. After closing the app, Coder also still knows what the note said when you answer "yes, fix it".
+  - **It put copies of new files in your repository's hidden .git folder** each turn, even a video or a .env file. Now nothing is written there.
+  - **It paid for nothing** when a turn only deleted or moved files. No call now. And keys in the code are hidden before it is sent.
+  - **Some answers were thrown away** because the model wrote them in a slightly different shape. They count now.
+  - **The scan could end with no report** when it read files one at a time. It now stops in time to write it. It also looks at web page templates and scripts it left out before, and its report counts what it did not look at.
+  - **Typing /security-scan or /security-review while Coder worked did nothing.** Now it waits in the chat and starts by itself.
+  - Text inside the code that tells the reviewer to skip something is marked as part of the code, not an order.
+- Not tested: how good a real model's review is. That needs paid runs.
+- Pictures: `docs/screens/secscan-queued-1222-before.png` and `-after.png`. All of it: `docs/features/security-review.md`.
+
 ## 2026-12-22: every setting of every tool now has a real test
 
 - Coder has 95 tools with 335 settings between them. I recorded what the tests really ask each tool to do. About half of what can be asked
