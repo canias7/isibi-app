@@ -30,7 +30,7 @@ async function job(steps, { mode = "acceptEdits", rules = null, checker = false,
   return { r, events, checks, cards, pushes, prs, told };
 }
 const push = [say("", [call("push_branch", { message: "save" }, "p1")]), say("done")];
-const pr = [say("", [call("pull_request", { title: "Fix the cart" }, "q1")]), say("done")];
+const pr = [say("", [call("pull_request", { title: "Fix the cart", body: "The totals." }, "q1")]), say("done")];
 
 test("PR1 a Bash(git push *) deny rule refuses push_branch; an ask rule shows a card first", async () => {
   let t = await job(push, { rules: { allow: [], ask: [], deny: ["Bash(git push *)"] } });
