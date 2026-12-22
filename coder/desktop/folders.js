@@ -17,7 +17,6 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
   // and c:\\users\\me are the same folder, so the match ignores case there; 2026-11-30, the Windows build).
   const win = paths.sep === "\\";
   const same = (x) => (win ? x.toLowerCase() : x);
-  const sameName = (x) => (win || process.platform === "darwin" ? x.toLowerCase() : x);
   const show = (p) => (home && (same(p) === same(home) || same(p).startsWith(same(home) + paths.sep)) ? "~" + p.slice(home.length) : p);
   const view = (x) => ({ path: x.path, label: show(x.path), name: paths.basename(x.path) || x.path, trusted: !!x.trusted, ...(x.readOnly === true && !x.trusted ? { readOnly: true } : {}), ...(typeof x.at === "number" ? { at: x.at } : {}) });
   // (The worktrees chats took, beside the folder list: userData/local-worktrees.json.)
@@ -196,11 +195,10 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
       if (!w || !isDir(p)) return null;
       // (WITH THE WORKTREES A CHAT MADE INSIDE IT, 2026-12-22: enter_worktree puts them in this folder's own .coder/worktrees, which
       // git leaves out of this folder's status, and removing it takes them along: their work is counted and named too.
-      // `unknown`: git could not say, so nothing is removed unasked. Git may write a path in other letters than this one's, or in
-      // Windows' short form (C:\\Users\\RUNNER~1): both by their real path, and the letters' case not told apart on Windows and a Mac.)
+      // `unknown`: git could not say, so nothing is removed unasked.)
       let files = [], unpushed = 0, unknown = false;
       const inside = [];
-      try { for (const l of String(await git(["worktree", "list", "--porcelain"], p) || "").split(/\r?\n/)) if (l.startsWith("worktree ")) { const d = real(paths.normalize(l.slice(9))); for (const top of new Set([p, real(p)])) if (sameName(d).startsWith(sameName(top) + paths.sep) && isDir(d)) { inside.push({ d, name: d.slice(top.length + 1).split(paths.sep).join("/") + "/" }); break; } } } catch { unknown = true; }
+      try { for (const l of String(await git(["worktree", "list", "--porcelain"], p) || "").split(/\r?\n/)) if (l.startsWith("worktree ")) { const d = paths.normalize(l.slice(9)); for (const top of new Set([p, real(p)])) if (d.startsWith(top + paths.sep) && isDir(d)) { inside.push({ d, name: d.slice(top.length + 1).split(paths.sep).join("/") + "/" }); break; } } } catch { unknown = true; }
       for (const { d, name } of [{ d: p, name: "" }, ...inside]) {
         try { files.push(...String(await git(["status", "--porcelain"], d) || "").split("\n").filter(Boolean).map((l) => name + l.slice(3).trim())); } catch { unknown = true; }
         try { unpushed += Number(String(await git(["rev-list", "--count", "HEAD", "--not", "--remotes"], d) || "0").trim()) || 0; } catch { unknown = true; }

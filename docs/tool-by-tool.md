@@ -1167,6 +1167,8 @@ log says what was really requested. On the buttons, one scenario also fetches re
   **Review, 2026-12-22:** Coder's own filter of the links still read the list its old way, so with `https://*.example.com` or
   `bücher.de` every allowed link was dropped and a blocked one kept. Both now read an entry the same (`review-1222.test.mjs` RV2).
   Runs: Mac 50973200358, Windows 50973301285, 97 of 97 each.
+  **Second round, the same day:** an allowed list that holds no domain at all (`["localhost"]`) was sent with no limit, so the whole web was
+  searched; it is refused now, with the reason (RV7). Runs: Windows 50981286828 and Mac 50981289658, 97 of 97 each.
 - **Tests:** `coder/test/web-fixes-1221.test.mjs` (new, unit), `coder/test/web-limits-1221.test.mjs` (the whole runner,
   scripted: its list of known failures is now empty; all 94 checks pass on Linux, the 91 of the first pass and three new ones for PDFs and pictures), `coder/test/batch8-1209.test.mjs` (the
   silence words). `web-ai-live.mjs`: the WF2 check now asks for the switch sentence; the WF1 check took only `# Caps` as Markdown,
@@ -1479,6 +1481,10 @@ tools leave no step in the chat's events, so their calls and answers are read fr
 and the 32 KB limit of a plan passed as `plan` with no plan file (a local chat always has a plan file) are covered by the unit
 tests (`plan-mode.test.mjs`, `exitplan-1208.test.mjs`, `planchecker-1216.test.mjs`); the page's card itself was read from the
 code, not driven in the desktop app.
+
+**Review, 2026-12-22:** in a chat a scheduled task started in Auto, "Yes, and use Manual", the voice's "approve in Manual" and the mode
+menu's Manual went on in Auto, with no card for edits. All three are Manual now, for the next turns too; an answer that could not be sent puts
+the task's mode back (`review-1222.test.mjs` RV13). Windows run 50981368582: 163 of 163.
 
 **Grok used:** 79 model calls, 2.39 million input tokens (1.97 million cached) and 31,200 output:
 **$2.02** by xAI's own counts (Windows $1.02, Mac $0.99). The scripted runs (Linux, Mac 50900639781, Windows 50901735619;
@@ -1973,6 +1979,9 @@ Windows machine (run 50917688818): 104 of 108 checks on each, the 4 left being O
 - **OC7 rename_peer_chat's 80 characters are counted in UTF-16 units**: 41 emoji (41 characters) are refused. Repro: `rename`.
   **Fixed 2026-12-21:** characters are counted (an emoji is one) by rename_peer_chat, the chat's runner, the page's save and
   the Worker's rename, so a name of up to 80 emoji is taken whole and found by it.
+  **Review, 2026-12-22:** the places that pass a chat's name along (the runner's messages and stops, the page's title, the voice's list, split view)
+  still cut it at 120 units, 60 emoji; all take it whole now (`review-1222.test.mjs` RV8, RV12). Runs: Mac 50981277993, Windows 50981274536,
+  108 of 108 each.
 
 **The owner's calls (decided 2026-12-21):**
 - **O1 Auto: the four run with no card and no safety-checker call.** Decided: **keep** as it is.
@@ -2166,6 +2175,9 @@ runtime (db, state, sample, downloads from a viewer's browser).
   through with no check (Claude Code 2.1.325: "its yes now covers that change alone"). Repro: `pub-public-auto`.
   **Fixed 2026-12-21: in Auto every change to a public page goes to the checker; Manual still asks once per conversation.**
   **Review, 2026-12-22: a page made from a type skipped both; it now does the same (RV4). Runs: Mac 50973191115, Windows 50973275064, 209 of 209 each.**
+  **Review, second round: a comment on a watched page was read as the owner's own words, so an "@file" in it had that file read into the
+  message, and an "@chat" or "@agent" counted as the owner's mention. The comment is still told; only the owner's words are searched for
+  mentions, and name the chat and its plan (`review-1222.test.mjs` RV14, on the whole runner).**
 - **PG11 A local chat can't reply to a comment on a public page**: the Worker answers "ask the owner first" with a flag,
   but the local runner's server call keeps only the error, so no card is shown and the reply is refused every time. Cause:
   `envCaller` in `coder-servercall.mjs` passes the whole answer only for the actions in `WHOLE_ANSWER`, and
@@ -2574,6 +2586,10 @@ Most serious first in each group. **All fixed on 2026-12-22 but PS17, PS23 and P
 - **Review, 2026-12-22:** frontmatter with a value over several lines (plain, quoted, or a list in brackets) failed the whole block, so not one
   field of the skill was set, `disable-model-invocation` included, and the marketplace no longer showed what such a skill asks for.
   It is read now (`review-1222.test.mjs` RV5, RV6). Windows run 50973292925: 403 of 409, the same six.
+  Mac run 50975836376: 415 of 421, the same six.
+- **Review, second round:** the check that `.coder/settings.local.json` is the person's own and not the repository's missed one git tracks in other
+  letters (`.Coder/Settings.local.json`, the same file on a Mac and Windows) or behind a linked `.coder`, so a repository could list skill
+  folders as if the person had. Both are found now, in old commits too (RV10).
 - **Also found and fixed beside them:** a path put into a skill's commands is written `D:/…` on Windows, as Git Bash reads a `\` as an
   escape; a plugin's language server at a Windows path with a space (`C:\Program Files\…`) was refused.
 - **The page in Chromium:** 30 checks, all pass, none left on its list of known failures.
@@ -2707,6 +2723,10 @@ from the answers, the chat's events, the disk and whether programs are still run
 | 32 | A snapshot missing | files made since are kept: "Kept N files …" (2.1.331) | that file skipped, but the new files are deleted | **FC11**, fixed |
 | 33 | A file over 10 MB | (no number given) | skipped and named | recorded |
 | 34 | A notebook cell; 105 messages; the app started again; an unknown checkpoint; checkpoints switched off | undone; 100 kept; kept; error; none | the same | pass |
+
+**Review, 2026-12-22:** an undo in a private chat opened in a repository's sub folder put the project's shared memory back to before the job. It
+leaves it as it is, and says why, as a private chat in the repository's own folder does (`review-1222.test.mjs` RV9). Runs: Mac 50981284000, 507 of
+508 (FC15); Windows 50981281074, 587 of 589 (FC15, FC32).
 
 ### stop_job
 
@@ -2873,6 +2893,7 @@ case and `$env:` parts of FC33). After: Windows 50971465993 and the whole suite 
   Never. On a Mac the same held for the name in other letters (`HOOKS/A.MJS`), and on both for a PowerShell hook's `$env:CLAUDE_PROJECT_DIR`: fixed too.
 - **FC34 On Windows a hook was told a wrong path, and its `if` on a path never matched** (high). A hook that blocks by path got `/w.txt` or
   `/D:\…\w.txt`, and `if: "Write(src/**)"` never ran it, so the write went through. Now it gets `D:\…\w.txt`, as Claude Code gives it, and `if` matches.
+  **Review, 2026-12-22:** its `if` on a file outside the project (`Edit(*.TS)` for `E:\x\A.TS`) still compared letter case on Windows; not any more (RV11).
 - **FC35 On Windows `~/…` in a command had no known place** (high). In Auto `touch ~/x`, `cp a ~/x`, `echo > ~/x` and `cp a ~/.zshrc` wrote to the home
   folder with no card, and an Edit deny rule on a home folder didn't hold. Now as on a Mac.
 - **FC36 On Windows a command could read a password or key folder by its full path** (high): `cat /c/Users/me/.ssh/id`, `C:\Users\me\.ssh\id`, PowerShell
@@ -3248,6 +3269,9 @@ xAI's own counts (Mac $0.95 and $0.12, Windows $1.15). The scripted runs made no
   passes on a real Mac (run 50954056462) and Windows (run 50954053452): 496 of 496 on each. The first Mac run (50951365461) showed the
   Mac's bash 3.2 could not read the check made when a chat comes back to its worktree; fixed. The
   worktree scenarios again after the last change: 90 of 90 on the Mac (50957946489) and Windows (50957943787). No run with real Grok since.
+- **Review, 2026-12-22:** when GH28's check could not give the folder its name back, the chat was told only that it is in use; it is told where
+  the folder is now (`review-1222.test.mjs` RV15). Suspected and not real: the delete window missing a worktree inside a chat's copy when Windows
+  spells the path in other letters. It is found (`desktop/test/folders.test.mjs` L6, Windows run 50983153919).
 - **Not changed:** the leftover `worktree-<name>` branch (O5, on hold).
 
 ## 19. Feedback and onboarding: send_feedback, share_onboarding_guide, show_onboarding_role_picker (Claude Code: SendFeedback, ShareOnboardingGuide, ShowOnboardingRolePicker)
