@@ -51,6 +51,7 @@ const SAVED = [
 ];
 async function runner(skills, { home, folder }, asked, sent) {
   process.env.CODER_LOCAL_TEST = "1";
+  process.env.CODER_ENABLE_PROMPT_SUGGESTION = "false"; // (Read from the process, not from `env` below: the suggestion was one more model call, counted when it came in time.)
   const roots = [0, 1, 2].map(() => mkdtempSync(join(tmpdir(), "skr1206-r-")));
   const r = await RUN.makeLocalRunner({ folder, home, chat: "local-skr", model: { url: "https://gofarther.test/api/coder/model", token: "t", desktop: "d", chat: "local-skr" },
     send: async (req) => { sent.push(JSON.stringify(req)); return say("Done."); }, fetchFn: worker(skills, asked), memRoot: roots[0], gitRoot: roots[1], bgRoot: roots[2],

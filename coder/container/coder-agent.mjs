@@ -83,7 +83,7 @@ import { outputRewrite, checkHookInput, sameInput } from "./coder-hookcheck.mjs"
 import { psDescription, psCommand, psSleepWhat } from "./coder-ps.mjs";
 import { cmdRemovalTarget, cmdRemovalDenied, msysToWin } from "./coder-winshell.mjs";
 import { psParseResult, psParseFail, psExitOf, PS_PARSE_RETRYABLE, psCommands, psFileRedirections, psCmdlet, psWriteTargets } from "./coder-psparse.mjs";
-import { posix as pathPosix } from "node:path";
+import { posix as pathPosix, win32 as pathWin } from "node:path";
 // (Skills over MCP: a connector's skills, their approvals and rules. 2026-11-29.)
 import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./coder-mcpskills.mjs";
 import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, scheduledSlash, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillMissText, mentionedSkillsNote, skillIssues, skillIssueText, skillFilesSig, changedSkillFile, withSkillImports, skillInContext, alreadyLoaded, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
@@ -98,7 +98,7 @@ const checkAction = async (deps, a = {}) => {
   return v;
 };
 import { githubMcpName, GITHUB_CONNECTOR_TOOLS, browserSiteDecision, sandboxAutoAllow, retryAllowedByRules, retryNeedsCard, RETRY_CHECKER_NOTE, sandboxOffTold, SANDBOX_OFF_MARK, RETRY_OUTSIDE_WHY, RETRY_OUTSIDE_TOLD, outsideWriteOf, needsWhy } from "./coder-perms.mjs";
-import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
+import { SHOWN_TOOL_NAME, shownTool, psDecision, psPlanFile, toolGlob, MODES, MODE_NAMES, normMode, bashDecision, MONITOR_SETTINGS, namedForMonitor, fetchDecision, fetchAllowDomains, fileToolDecision, pageMadeRule, withoutPageRules, pageNeverWords, fileRuleHit, readCommand, fileCommandTargets, changePaths, setsHome, parseRule, allowRuleCovers, readBlockWhy, sensitiveWhy, linkOutWhy, linkOutWhy as linkOutWhyAt, sensitiveWhy as sensitiveWhyAt, ruleAskWhy, askedWhy, hookAskWhy, hookAskTold, planWriteWhy, planCallWhy, ccPath, RULE_MAX, REJECTED, REJECTED_HELPER, REJECTED_SAID, settingNeverLine, settingNeverSaid, NOT_NOW, PLAN_NOTE, PLAN_EXITED, AUTO_NOTE, AUTO_EXITED, planApproved, wholeReadOnly, movesWorkTree, monitorRules, partsAllowedByRules, discardsWork, wsDecision, wsProblem, wsAskText, wholeRule, MONITOR_BASH_DENIED, toolSearchParamRule, toolSearchParamDenied, agentRuleFor, agentRuleDenied, plainToolRule, plainRuleText, ruleByCcName, toolParamRule, toolParamDenied } from "./coder-perms.mjs";
 // (Claude Code's plan mode and ExitPlanMode, with its plan file: the owner, 2026-11-14, "Do all the talk to you tools execpt
 // for the notify one".)
 import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, planKind, planReminderDue, planExitOwed, autoNoteOwed, autoExitOwed, planExitedNote, planReentryNote, planInput, checkPlanInput, NOT_IN_PLAN_MODE, PLAN_KEPT,PLAN_SHOW_MAX, PLAN_WITHHELD, ENTER_PLAN_TOOL, ENTERED_PLAN, ENTERED_PLAN_TEXT, ENTERED_PLAN_SHOWN, checkEnterPlanInput, planFileReference } from "./coder-plan.mjs";
@@ -232,7 +232,7 @@ export function changedShown(d, deps = {}) {
   const changed = (Array.isArray(d.changedFiles) ? d.changedFiles : []).filter((x) => typeof x === "string" && x).slice(0, 200);
   if (!changed.length) return null;
   const files = (Array.isArray(d.files) ? d.files : []).filter((f) => f && typeof f.path === "string").slice(0, 5).map((f) => ({
-    path: say(f.path), ...(outsideWork(deps, String(f.path).startsWith("/") ? String(f.path) : root + "/" + String(f.path)) ? { outside: true } : {}), kind: ["create", "update", "delete"].includes(f.kind) ? f.kind : "update", add: int(f.add), del: int(f.del),
+    path: say(f.path), ...(outsideWork(deps, isFullPath(String(f.path)) ? String(f.path) : root + "/" + String(f.path)) ? { outside: true } : {}), kind: ["create", "update", "delete"].includes(f.kind) ? f.kind : "update", add: int(f.add), del: int(f.del),
     lines: (Array.isArray(f.lines) ? f.lines : []).filter((l) => typeof l === "string").slice(0, 400).map((l) => scrub(l).slice(0, 2000)),
     ...(int(f.more) ? { more: int(f.more) } : {}), ...(f.binary === true ? { binary: true } : {}),
   }));
@@ -272,8 +272,8 @@ export function snapEnded(root, id) {
  */
 export function outsideWork(deps, full) {
   const roots = [deps && deps.root, ...(deps && Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
-  if (!roots.length || typeof full !== "string" || !full.startsWith("/")) return false;
-  return !roots.some((r) => full === r || full.startsWith((r.endsWith("/") ? r.slice(0, -1) : r) + "/"));
+  if (!roots.length || !isFullPath(full)) return false;
+  return !roots.some((r) => relInside(r, full) !== null);
 }
 /** The chat's repository a command starts in (the project's, or another of the chat's), or "". */
 export function workRootOf(deps) {
@@ -285,7 +285,7 @@ const jsonOf = (s) => { try { const v = JSON.parse(String(s || "")); return v &&
 export function sayPath(deps, p) {
   const root = deps && typeof deps.root === "string" ? deps.root : "";
   const here = root && typeof deps.here === "function" ? deps.here() : root;
-  return root && here !== root && typeof p === "string" && p && !p.startsWith("/") ? root + "/" + p.replace(/^(\.\/)+/, "") : p;
+  return root && here !== root && typeof p === "string" && p && !isFullPath(p) ? root + "/" + p.replace(/^(\.\/)+/, "") : p;
 }
 /**
  * A PATH GROK GAVE, as the project's own name for it ("src/app.js": the record of files it worked on, and the chat's
@@ -699,7 +699,7 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   const linkOutWhy = (f, t) => linkOutWhyAt(winShown(f, wd0), winShown(t, wd0));
   // A leading ~ is the AI's home, as the shell reads it (live test round 3: `echo … >> ~/.zshrc` was named on the card as
   // "<project>/~/.zshrc"; Claude Code names the file in its home folder).
-  const home0 = deps && typeof deps.home === "string" && deps.home.startsWith("/") ? deps.home.replace(/\/+$/, "") : "";
+  const home0 = deps && typeof deps.home === "string" ? posixFull(deps.home).replace(/\/+$/, "") : "";
   const tilde = (p) => (home0 && (p === "~" || String(p).startsWith("~/")) ? home0 + String(p).slice(1) : p);
   // THE CHAT'S OWN PLAN FILE (round 5, 2026-11-14; Claude Code 2.1.325's "Plan files for current session are allowed for
   // writing", in its check of each path a file command or an output redirection writes, before its protected paths): not a
@@ -709,7 +709,7 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
   const planF = posixFull(planFile);
   // (Its link check in that form too, as the bash checks look a Windows path up: realPath reads /d/… paths.)
   const ownPlan = (full) => { const q = posixFull(full); return !!planF && q === planF && (typeof real !== "function" || (() => { try { return real(q) === q; } catch { return false; } })()); };
-  const fullOf = (p) => (deps && typeof deps.where === "function" ? deps.where(p) : p);
+  const fullOf = (p) => (deps && typeof deps.where === "function" ? deps.where(gitBashPath(p, !!driveMsys(deps.root))) : p);
   const seenRaw = new Set();
   const from = where0 || (deps && typeof deps.root === "string" ? deps.root : "") || "/";
   // (With the home folder, so a file command's ~/… and $HOME/… are the files they name: `cp x ~/.zshrc` as its full path. 2026-12-14.)
@@ -724,7 +724,7 @@ export function commandAsk(command, deps, where0 = "", { real = null, allowed = 
     const asWritten = x.unsure || ((x.afterCd || x.path === "~" || String(x.path).startsWith("~/")) && !String(p).startsWith("/"));
     if (!asWritten && !String(x.path).startsWith("~") && ownPlan(fullOf(p))) continue;
     const name = asWritten ? x.path : projectPath(deps, p);
-    if (name && protectedFile(name)) { add(name, sensitiveWhy(asWritten || !deps || typeof deps.where !== "function" ? x.path : deps.where(p))); seenRaw.add(x.raw); }
+    if (name && protectedFile(name)) { add(name, sensitiveWhy(asWritten || !deps || typeof deps.where !== "function" ? x.path : fullOf(p))); seenRaw.add(x.raw); }
     // (A target with a variable or a $(…) in it, whose folder can't be known: asked about, as Claude Code asks when it can't
     // tell where a redirect lands. Audit I33.)
     else if (x.unsure && /[$`]/.test(String(x.path)) && !placedHome.has(x.raw)) add(x.path, "The target of this write (" + x.path + ") could not be determined.");
@@ -3610,7 +3610,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     let nh = null, nb = null;
     try { nh = typeof deps.hooksNow === "function" ? deps.hooksNow() : null; } catch { nh = null; }
     // (A change after the first look waits for the ConfigChange hooks when there are any: configNow.)
-    const applyHooks = Array.isArray(nh) && nh !== hooksSeen ? ((v) => () => { hookList = [...okHooks(v), ...skillHooks]; })(nh) : null;
+    const applyHooks = Array.isArray(nh) && nh !== hooksSeen ? ((v) => () => { hookList = [...okHooks(v), ...agentOwnHooks, ...skillHooks]; })(nh) : null;
     const firstLook = hooksSeen === null;
     if (applyHooks) hooksSeen = nh;
     try { nb = typeof deps.blocksNow === "function" ? deps.blocksNow() : null; } catch { nb = null; }
@@ -3726,7 +3726,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     dirsPending.push((async () => {
       let r = {};
       try { r = (await fn(asked)) || {}; } catch { r = {}; }
-      const done = (Array.isArray(r.dirs) ? r.dirs : []).filter((d) => typeof d === "string" && d.startsWith("/"));
+      const done = (Array.isArray(r.dirs) ? r.dirs : []).filter((d) => isFullPath(d));
       for (const d of done) {
         const k = workdirs.indexOf(d);
         if (add && k < 0) workdirs.push(d);
@@ -4168,11 +4168,14 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   };
   // WHAT AN ANSWER MEANS for the step that asked (Claude Code: No without a note stops the turn; No with a note goes on
   // with it; Stop stops; no answer before the job's time limit ends the job; an answer that never came counts as No).
-  const saidReply = (a) => (a && (a.denied || a.hookDenied || a.unseen || a.bySetting) ? a.comment : REJECTED_SAID + a.comment);
+  // (A BACKGROUND HELPER'S CARD, ANSWERED No WITHOUT WORDS: that call is refused and the helper goes on, as Claude Code's
+  // "deny that one tool call without stopping the subagent"; before, the helper ended there. 2026-12-22.)
+  const helperNo = !!subagent && typeof subagent === "object" && subagent.background === true;
+  const saidReply = (a) => (a && (a.denied || a.hookDenied || a.unseen || a.bySetting) ? a.comment : a && !a.comment && helperNo ? REJECTED_HELPER : REJECTED_SAID + a.comment);
   const saidShown = (a) => (a && a.bySetting ? "Not run: " + settingNeverLine(a.bySetting) : a && a.unseen ? "Not run: the chat's turn had ended, so you could not be asked." : a && a.hookDenied ? "Not run: your PermissionRequest hook said no" + (a.hookWhy ? ": " + a.hookWhy : ".") : a && a.skipped ? SKIPPED_SHOWN : a && a.denied ? "Not run: refused without asking you (Settings: refuse instead of asking)." : "Not run: you said no.");
   // (What the step carries: refused without asking, or a hook's no, for the page's mark on it.)
   const saidMarks = (a) => (a && a.hookDenied ? { hookDenied: true } : a && a.denied ? { denied: true } : {});
-  const answerOutcome = (a) => (a.choice === "stop" ? "stop" : a.choice === "none" ? (now() - started > maxMs ? "time" : "no") : a.choice === "no" ? (a.comment ? "said" : "no") : "go");
+  const answerOutcome = (a) => (a.choice === "stop" ? "stop" : a.choice === "none" ? (now() - started > maxMs ? "time" : "no") : a.choice === "no" ? (a.comment || helperNo ? "said" : "no") : "go");
   // The owner's note with a Yes, given to Coder after the step's result (Claude Code: "runs the action, then sends your comment").
   // (A note goes with Yes and No only: Claude Code's "don't ask again" and "switch to auto mode" take none. Bash docs pass 8.)
   // AS CLAUDE CODE SENDS IT (fix round 3, 2026-11-14): exactly as the owner typed it, as their own text after the call's result
@@ -4200,6 +4203,9 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   const keepSkillHooks = () => { try { if (deps.skillHooks && typeof deps.skillHooks.set === "function") deps.skillHooks.set(skillHooks); } catch { /* this job only */ } };
   if (cleared === true) keepSkillHooks();
   let hookList = [...okHooks(hooks), ...skillHooks];
+  // (A HELPER'S OWN FRONTMATTER HOOKS stay when the settings files' hooks are read again (freshRules): before, the first look, at
+  // a helper's first step in a local chat, put the settings' hooks in their place, so they never ran. 2026-12-22.)
+  const agentOwnHooks = subagent ? okHooks(hooks).filter((h) => h.source === "agent") : [];
   /** A skill just invoked: its frontmatter hooks join the chat's (once per skill), within Claude Code's limits per source. */
   const skillInvoked = (sk) => {
     // (A plugin monitor with `when: on-skill-invoke:<skill>` starts the first time that skill runs: server.mjs
@@ -4733,7 +4739,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
     // (Its names are files in the folder Coder's commands are in now, as Claude Code's "working directory": after a cd, that
     // folder's. Bash docs pass 9.)
     const base = String(hookCtx().cwd || deps.root || "");
-    const paths = [...new Set([...watchedNames(hookList).map((n) => (n.startsWith("/") ? n : base + "/" + n)), ...watchDyn])].slice(0, 200);
+    const paths = [...new Set([...watchedNames(hookList).map((n) => (isFullPath(n) ? n : driveMsys(base) ? pathWin.join(base, n) : base + "/" + n)), ...watchDyn])].slice(0, 200);
     if (!paths.length) return;
     const got = jsonOf((await appTool(deps, "stamps", { paths })).output);
     if (!Array.isArray(got)) return;
@@ -4747,7 +4753,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
       if (!(p in before)) continue;
       const was = before[p];
       const ev = was === null && st !== null ? "add" : was !== null && st === null ? "unlink" : was !== st ? "change" : "";
-      if (ev) await runHooks("FileChanged", p.split("/").pop(), { file_path: p, event: ev });
+      if (ev) await runHooks("FileChanged", p.split(driveMsys(p) ? /[\\/]/ : "/").pop(), { file_path: p, event: ev });
     }
   };
   /**
@@ -4986,7 +4992,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   const editDiffFor = (f) => {
     if (!f || !Array.isArray(f.files)) return null;
     const root = String(deps.root || "");
-    const abs = (p) => (String(p).startsWith("/") ? String(p) : root + "/" + String(p));
+    const abs = (p) => (isFullPath(String(p)) ? String(p) : root + "/" + String(p));
     const changedFiles = [...f.files.map((x) => abs(x.path)), ...(Array.isArray(f.others) ? f.others.map(abs) : [])].slice(0, 200);
     if (!changedFiles.length) return null;
     // (createdFiles, deletedFiles, each absent when empty; `files` at most 5, the rest counted in moreFiles; `shared`. 2026-12-07.)
@@ -5113,14 +5119,18 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
    * THE SCRIPTS THE CHAT'S PERMISSION HOOKS RUN (safety item 3 of 2026-12-15; Claude Code 2.1.346: "Changed auto mode to check
    * Claude's edits to scripts that your PreToolUse and PermissionRequest hooks run"): which of `paths` (full paths) is one, by
    * its own path or where its links lead; "" when none. coder-hooks.mjs hookScriptPaths.
+   * (In a Windows chat both sides are read in one spelling, /d/x, whether the call wrote D:\x, D:/x or a link's name, and on
+   * Windows and a Mac in any letter case, as their disks take one; the name shown is Windows' own. FC33, 2026-12-22.)
    */
   const hookScriptHit = (paths) => {
     if (!hookList.length) return "";
     const scripts = hookScriptPaths(hookList, { root: deps.root || "/", home: deps.home || "" });
     if (!scripts.length) return "";
-    const both = (p) => { const r = (() => { try { return realPath(p); } catch { return ""; } })(); return r && r !== p ? [p, r] : [p]; };
+    const win = !!driveMsys(deps.root), fold = (x) => (win || process.platform === "darwin" ? x.toLowerCase() : x);
+    const px = (p) => (win ? posixFull(gitBashPath(plainWinPath(p), true)) : p.startsWith("/") ? p : "");
+    const both = (p) => { const r = (() => { try { return px(String(realPath(p) || "")); } catch { return ""; } })(); return [...new Set([fold(p), ...(r ? [fold(pathPosix.normalize(r))] : [])])]; };
     const known = new Set(scripts.flatMap(both));
-    for (const p of Array.isArray(paths) ? paths : []) if (typeof p === "string" && p.startsWith("/") && both(pathPosix.normalize(p)).some((x) => known.has(x))) return pathPosix.normalize(p);
+    for (const p of Array.isArray(paths) ? paths : []) { const at = typeof p === "string" ? px(p) : ""; if (at && both(pathPosix.normalize(at)).some((x) => known.has(x))) return winShown(pathPosix.normalize(at), [deps.root]); }
     return "";
   };
   /** The full paths a command changes, as the permission check reads it (redirections and tee, and the file commands). */
@@ -5700,7 +5710,7 @@ export async function runCoder(deps, { notices = [], helperNotes = [], secNote =
   // DIRECTORYADDED HOOKS (Claude Code: "Runs after you add a working directory mid-session with the /add-dir command";
   // "doesn't wait for the hook"; its systemMessage goes to Claude "as context on the next conversation turn"): the working
   // folders the owner added since the chat's last message (hookFacts.dirsAdded), source "slash_command". Mid-job: syncDirsNow.
-  for (const d of hookFacts && Array.isArray(hookFacts.dirsAdded) ? hookFacts.dirsAdded.slice(0, 20) : []) if (typeof d === "string" && d.startsWith("/")) directoryAddedHook(d);
+  for (const d of hookFacts && Array.isArray(hookFacts.dirsAdded) ? hookFacts.dirsAdded.slice(0, 20) : []) if (isFullPath(d)) directoryAddedHook(d);
   // PREMODELSWITCH AND POSTMODELSWITCH HOOKS (Claude Code: "Runs before Claude Code applies a model switch that you or a client
   // requested"; "Runs after the session's model changes"; matched on the model switched to): the owner's /model or model
   // picker since the chat's last message (hookFacts.modelSwitch, the Worker's), checked as this message starts. A refusal

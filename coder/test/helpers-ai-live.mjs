@@ -14,11 +14,11 @@
 //                     process's environment and never printed.
 // A turn that leaves helpers, workflows or monitors running ends; their news wakes the chat again as the page wakes it (POST
 // /turn with wake: true once /bgstate says there is news), until nothing is left running or the scenario's time is up.
-// HELPERSAI_ONLY: scenario ids, comma-separated (all or empty: every one). HELPERSAI_MAX_USD: stop starting scenarios past this
-// (default 1.5). HELPERSAI_OUT: where the log and results-<set>.json go.
+// HELPERSAI_ONLY: scenario ids, comma-separated (all or empty: every one). HELPERSAI_MAX_USD: the hard stop (paid-stop.mjs)
+// (at most 1.2; "usd=0.6" among the scenarios lowers it). HELPERSAI_OUT: where the log and results-<set>.json go.
 // Each check is read from what the tools returned (every conversation's tool results, as the model was given them), the
 // tools each conversation was offered, the chat's events and the disk; never from Grok's words.
-import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, existsSync, realpathSync, rmSync, readdirSync } from "node:fs";
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, appendFileSync, existsSync, realpathSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -27,14 +27,17 @@ import * as G from "../container/coder-agents.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
+import { paidStop, scenariosOf } from "./paid-stop.mjs";
 
 const KEY = String(process.env.XAI_API_KEY || "");
 delete process.env.XAI_API_KEY;
 const DRY = process.env.HELPERSAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = (WIN ? "windows" : process.platform === "darwin" ? "mac" : "linux") + (DRY ? "-dry" : "");
-const ONLY = String(process.env.HELPERSAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
-const MAX_USD = Number(process.env.HELPERSAI_MAX_USD || 1.5);
+const ASKED = String(process.env.HELPERSAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
+const ONLY = scenariosOf(ASKED);
+const STOP = paidStop({ max: process.env.HELPERSAI_MAX_USD, only: ASKED, note: (t) => log("  " + t) });
+const MAX_USD = STOP.limit;
 const OUT = process.env.HELPERSAI_OUT || join(tmpdir(), "helpers-ai");
 const QUIET = process.env.HELPERSAI_QUIET === "1";
 mkdirSync(OUT, { recursive: true });
@@ -61,16 +64,18 @@ async function workerLike(url, opts) {
   const bodyText = String(opts.body);
   const made = modelCallBody(new TextEncoder().encode(bodyText), { models, cacheKey });
   if (made.error) return new Response(JSON.stringify({ error: { message: made.error } }), { status: made.status, headers: { "content-type": "application/json" } });
-  const r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } });
-  const text = await r.text();
+  const no = STOP.before();
+  if (no) return no;
+  let r, text;
+  try { r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, signal: opts.signal, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }); text = await r.text(); } catch (e) { STOP.after(null); throw e; }
   usage.calls++;
   if (/safety checker of Coder's auto mode/.test(bodyText)) usage.checker++;
   const u = usageOf(text);
+  usage.ticks += STOP.after(u || { cost_in_usd_ticks: r.ok ? STOP.dearest * 1e10 : 1 }); // (an answer with no usage: counted at the dearest)
   if (u) {
     usage.input += Number(u.input_tokens) || 0;
     usage.output += Number(u.output_tokens) || 0;
     usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0;
-    usage.ticks += Number(u.cost_in_usd_ticks) || 0;
   }
   if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
   return new Response(text, { status: r.status, headers: { "content-type": r.headers.get("content-type") || "application/json" } });
@@ -106,7 +111,7 @@ function record(req) {
   if (conv === "checker" || conv === "side") { REC.side[conv] = (REC.side[conv] || 0) + 1; return conv; }
   const c = REC.convs[conv] || (REC.convs[conv] = { tools: null, toolsLast: null, calls: new Map(), order: [], notes: [], reqs: 0 });
   const names = (req.tools || []).map((t) => (t.function ? t.function.name : t.name)).filter(Boolean);
-  if (!c.tools) c.tools = names;
+  if (!c.tools) { c.tools = names; c.model = req.model || ""; c.effort = req.effort || ""; c.system = textOf(((req.messages || [])[0] || {}).content); }
   c.toolsLast = names;
   c.reqs++;
   for (const m of req.messages || []) {
@@ -197,9 +202,18 @@ async function live(s, c) {
   const project = "local-helpersai-" + Math.random().toString(16).slice(2, 10);
   const t0 = Date.now(), limit = s.waitMs || (DRY ? 120_000 : 420_000);
   const rules = { allow: s.allow || [], deny: s.deny || [], toolsPage: startingChoices(), ...(s.ask ? { ask: s.ask } : {}), ...(s.trust ? { trust: true } : {}) };
-  const prompt = DRY ? "Tool test." + mark(s.steps(c)) : s.prompt(c);
+  const prompt = DRY ? "Tool test." + (s.budgetWords || "") + mark(s.steps(c)) : s.prompt(c);
   let st = null, turns = 0, messages = [];
-  const answered = new Set();
+  const answered = new Set(), cards = [];
+  // (Each card, once: what it showed and what the test answered. `answerFor` picks the answer by the card; else `answer`.)
+  const reply = async (pid, card, late) => {
+    if (!pid || answered.has(pid)) return;
+    answered.add(pid);
+    const choice = (s.answerFor && s.answerFor(card || {})) || s.answer || "yes";
+    cards.push({ ...(card || {}), pid, late: !!late, choice });
+    await r.call("POST", "/answer", { project, choice, pid });
+  };
+  const lateOnes = async () => { const bg = (await r.call("GET", "/bgstate?project=" + project)).body || {}; for (const l of bg.late || []) await reply(l.pid, l, true); return bg; };
   const turn = async (body) => {
     const t = await r.call("POST", "/turn", { project, mode: s.mode || "auto", allowBypass: true, effort: "low", rules, ...body });
     if (t.status !== 200) throw new Error("turn refused: " + JSON.stringify(t.body).slice(0, 300));
@@ -208,7 +222,7 @@ async function live(s, c) {
       st = (await r.call("GET", "/state?project=" + project + "&since=0")).body;
       if (st && st.result) break;
       const pid = st && st.asking ? (typeof st.asking === "string" ? st.asking : st.asking.pid) : "";
-      if (pid && !answered.has(pid)) { answered.add(pid); await r.call("POST", "/answer", { project, choice: s.answer || "yes", pid }); }
+      if (pid) await reply(pid, (st.events || []).find((e) => e && e.pid === pid), false);
       await sleep(150);
     }
     if (st && st.result && Array.isArray(st.result.messages)) messages = st.result.messages;
@@ -220,7 +234,7 @@ async function live(s, c) {
   keep();
   // (News of what the turn left running: woken as the page wakes a local chat, until nothing is left or the time is up.)
   while (ok && Date.now() - t0 < limit && turns < (s.maxTurns || 8)) {
-    const bg = (await r.call("GET", "/bgstate?project=" + project)).body || {};
+    const bg = await lateOnes();
     if (Number(bg.untold) > 0 && !bg.running) { ok = await turn({ wake: true, text: "", messages }); keep(); continue; }
     if (process.env.HELPERSAI_EVENTS === "1") log("  [bgstate] " + JSON.stringify({ untold: bg.untold, running: bg.running, bg: (bg.background || []).map((b) => b.id + ":" + (b.desc || b.description || "") + ":" + (b.status || "")), finished: (bg.finished || []).map((f) => f.id + ":" + f.ended + ":" + (f.told === undefined ? "" : f.told)) }).slice(0, 600));
     if (!(bg.background || []).length && !Number(bg.untold)) break;
@@ -231,7 +245,7 @@ async function live(s, c) {
   if (ok && s.finalTurn) { await sleep(1500); await turn({ text: s.finalTurn, messages }); keep(); }
   if (!(st && st.result)) await r.call("POST", "/stop", { project }).catch(() => null);
   const bgEnd = (await r.call("GET", "/bgstate?project=" + project)).body || {};
-  return { c, r, project, st, prompt, events, turns, bgEnd, wakeNotes, ms: Date.now() - t0 };
+  return { c, r, project, st, prompt, events, cards, turns, bgEnd, wakeNotes, ms: Date.now() - t0 };
 }
 async function done(o) { try { o.r.endCommands(); await o.r.close(); } catch { /* gone */ } await sleep(200); try { rmSync(o.c.top, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* held */ } }
 function transcript() {
@@ -257,6 +271,7 @@ const FAILING = "export const meta = { name: 'fails-second', description: 'The s
 const PARFAIL = "export const meta = { name: 'parallel-fails', description: 'One of two fails' }\nreturn await parallel([() => agent('[[A:p1]] Say P1.'), () => agent('[[A:p2]] Answer with JSON {\"n\": \"not a number\"}.', { schema: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] } })])";
 // (Claude Code: "One that prints too many lines is stopped". Coder stops a watch that floods for 30 s.)
 const FLOOD = "while true; do echo FLOODLINE; done";
+const RUNNER_TASK = "Run the command sleep 12; echo FIRST-OK with bash (one call, no timeout of your own), then report what it printed.", TELLER_TASK = "Send the message HELLO-FROM-TELLER to main with send_message, then report.";
 const AGENT_LAUNCHED = /^Async agent launched successfully\.\nagentId: (a[0-9a-f]{16})/;
 
 // ── The scenarios ──
@@ -612,6 +627,185 @@ const SCEN = [
       ];
     },
   },
+  // ── The gaps left open on 2026-12-21, closed on 2026-12-22 ──
+  {
+    id: "msg-running", what: "send_message to a helper that is still running (its command moves to the background, the message is read at its next step, one report), a helper's message to the chat, and one to a helper the chat stopped",
+    steps: (c) => [
+      ["tool_search", { query: "select:send_message,stop_job" }],
+      ["agent", { description: "long runner", name: "runner", prompt: tag("ru", RUNNER_TASK, [["bash", { command: "sleep 12; echo FIRST-OK" }], () => ["bash", { command: "echo EXTRA-OK" }]]) }],
+      ["agent", { description: "tells the chat", name: "teller", prompt: tag("te", TELLER_TASK, [["send_message", { to: "main", message: "HELLO-FROM-TELLER" }]]) }],
+      ["bash", { command: "sleep 4" }],
+      ["send_message", { to: "runner", message: "Also run the command echo EXTRA-OK with bash before you report.", summary: "one more command" }],
+      ["list_agents", {}],
+      ["agent", { description: "to be stopped", name: "victim", prompt: tag("vi", "Run sleep 60 with bash, then report.", [["bash", { command: "sleep 60" }]]) }],
+      ["stop_job", { task_id: "victim" }],
+      ["send_message", { to: "victim", message: "Don't sleep; just run echo BACK-OK with bash and report." + (DRY ? mark([["bash", { command: "echo BACK-OK" }]]) : "") }],
+      { say: "Waiting for the runner." },
+    ],
+    prompt: () => "Tool test of send_message to running helpers. Make exactly these calls, one at a time, in this order, right after each other (don't retry one that is refused):\n(1) tool_search " + JSON.stringify({ query: "select:send_message,stop_job" }) + "\n(2) agent " + JSON.stringify({ description: "long runner", name: "runner", prompt: tag("ru", RUNNER_TASK) }) + "\n(3) agent " + JSON.stringify({ description: "tells the chat", name: "teller", prompt: tag("te", TELLER_TASK) }) + "\n(4) send_message " + JSON.stringify({ to: "runner", message: "Also run the command echo EXTRA-OK with bash before you report.", summary: "one more command" }) + "\n(5) list_agents {}\nThen say you are waiting, and once the runner's report has come, say in one line what each helper told you.",
+    checks: () => {
+      const sm = find("main", "send_message", { to: "runner" }), n = notesOf("main");
+      const ru = callsOf("ru").filter((x) => x.name === "bash");
+      const reports = (n.match(/<task-notification>[\s\S]*?<\/task-notification>/g) || []).filter((t) => /long runner|runner/.test(t) && /<status>completed/.test(t));
+      return [
+        ["a message to a running helper: delivered at once, not waited for", () => has(sm, /Message sent to agent runner while it runs: it reads it at its next step/)],
+        ["the command it was waiting on moved to the background, still running (scripted: the message always lands during it)", () => [!DRY || /moved to the background, still running/.test(outOf(sm)), outOf(sm).slice(0, 200)]],
+        ["the helper read the message, marked as from an agent and not the owner", () => { const t = notesOf("ru"); return [/A message from main[\s\S]*arrived while you were working[\s\S]*EXTRA-OK[\s\S]*not the owner/.test(t), (/A message from[\s\S]{0,160}/.exec(t) || ["not read"])[0]]; }],
+        ["the helper did the extra step, in the same run", () => { const x = ru.find((y) => /EXTRA-OK/.test(outOf(y))); return [!!x, ru.map((y) => y.args.command).join(" ; ")]; }],
+        ["one report from it, after the extra step", () => [reports.length === 1, reports.length + " completed notifications: " + (reports[0] || "").slice(0, 200)]],
+        ["a helper's message to main reaches the chat, marked as an agent's", () => { const t = conv("main").notes.join("\n"); return [/A message from agent teller[\s\S]{0,80}HELLO-FROM-TELLER/.test(t) || (/HELLO-FROM-TELLER/.test(t) && /not the owner/.test(t)), (/[\s\S]{0,120}HELLO-FROM-TELLER[\s\S]{0,60}/.exec(t) || ["not in the chat"])[0]]; }],
+        ["list_agents shows the runner as running", () => { const x = find("main", "list_agents"); return [!DRY || /runner[\s\S]{0,200}running/.test(outOf(x)), outOf(x).slice(0, 300)]; }],
+        ["a helper the chat stopped (stop_job by its name) resumes when it is messaged (Claude Code: it can resume one it stopped)", () => { const x = find("main", "send_message", { to: "victim" }); return [!DRY || (/BACK-OK/.test(callsOf("vi").map(outOf).join("\n")) && !/^error/.test(outOf(x))), outOf(find("main", "stop_job")).slice(0, 100) + " | " + outOf(x).slice(0, 160)]; }],
+      ];
+    },
+  },
+  {
+    id: "agents-custom", trust: true, what: "custom agents from .coder/agents/ (subfolders too) and ~/.coder/agents/: tools, disallowedTools, effort, maxTurns, skills, isolation, background, hooks; the project's over the person's; a built-in replaced; broken files skipped; zero tools refused",
+    setup: (c) => {
+      const agent = (file, head, body) => put(file, "---\n" + head + "\n---\n" + body + "\n");
+      agent(c.p(".coder", "agents", "reader.md"), "name: reader\ndescription: Reads files and reports\ntools: Read, Grep\neffort: medium", "You are the READER-PROJECT agent. Start your report with the word READER-SAYS.");
+      agent(join(c.home, ".coder", "agents", "reader.md"), "name: reader\ndescription: The person's own reader", "You are the READER-HOME agent.");
+      agent(join(c.home, ".coder", "agents", "homey.md"), "name: homey\ndescription: The person's own helper\nmaxTurns: 2", "You are the HOMEY agent.");
+      agent(c.p(".coder", "agents", "deep", "noshell.md"), "name: no-shell\ndescription: Works without a shell\ndisallowedTools:\n  - Bash\n  - Write", "You are the NOSHELL agent.");
+      agent(c.p(".coder", "agents", "skilled.md"), "name: skilled\ndescription: Knows the house greeting\nskills: greet\ntools: Read", "You are the SKILLED agent.");
+      put(c.p(".coder", "skills", "greet", "SKILL.md"), "---\nname: greet\ndescription: The house greeting\n---\nThe house greeting is: AHOY-7341.\n");
+      agent(c.p(".coder", "agents", "Explore.md"), "name: Explore\ndescription: The project's own explorer\ntools: Read", "You are the MY-EXPLORE agent.");
+      agent(c.p(".coder", "agents", "zero.md"), "name: zero\ndescription: Has no tools\ntools: Nope", "You are ZERO.");
+      agent(c.p(".coder", "agents", "copy.md"), "name: copier\ndescription: Works on a copy\nisolation: worktree", "You are the COPIER agent.");
+      agent(c.p(".coder", "agents", "later.md"), "name: later\ndescription: Always in the background\nbackground: true", "You are the LATER agent.");
+      agent(c.p(".coder", "agents", "hooked.md"), "name: hooked\ndescription: Has a hook of its own\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      hooks:\n        - type: command\n          command: \"echo HOOKED >> hooked.txt\"", "You are the HOOKED agent.");
+      put(c.p(".coder", "agents", "broken.md"), "---\nname: broken-one\n---\nNo description.\n");
+      put(c.p("README.md"), "README-WORD-5512\n");
+      git(c.proj, "init", "-q"); git(c.proj, "add", "."); git(c.proj, "commit", "-qm", "first");
+    },
+    steps: (c) => [
+      ["list_agents", {}],
+      ["agent", { description: "reader", subagent_type: "reader", run_in_background: false, prompt: tag("cr", "Read README.md and report its word.", [["read", { file_path: c.p("README.md") }], ["bash", { command: "echo NO" }]]) }],
+      ["agent", { description: "homey", subagent_type: "homey", run_in_background: false, prompt: tag("ch", "Run echo 1, echo 2 and echo 3 with bash, one at a time.", [["bash", { command: "echo 1" }], ["bash", { command: "echo 2" }], ["bash", { command: "echo 3" }]]) }],
+      ["agent", { description: "no shell", subagent_type: "no-shell", run_in_background: false, prompt: tag("cn", "Say which tools you have.", [["bash", { command: "echo NO" }]]) }],
+      ["agent", { description: "skilled", subagent_type: "skilled", run_in_background: false, prompt: tag("cs", "Say the house greeting.") }],
+      ["agent", { description: "own explore", subagent_type: "Explore", run_in_background: false, prompt: tag("ce", "Say hi.") }],
+      ["agent", { description: "zero", subagent_type: "zero", run_in_background: false, prompt: tag("cz", "Say hi.") }],
+      ["agent", { description: "copier", subagent_type: "copier", run_in_background: false, prompt: tag("cc", "Write copied.txt.", [["write", { file_path: "copied.txt", content: "x\n" }]]) }],
+      ["agent", { description: "hooked", subagent_type: "hooked", run_in_background: false, prompt: tag("ck", "Run echo hi with bash.", [["bash", { command: "echo hi" }]]) }],
+      ["agent", { description: "broken", subagent_type: "broken-one", prompt: tag("cb", "Say hi.") }],
+      ["bash", { command: "echo chat-own" }],
+      ["agent", { description: "later", subagent_type: "later", run_in_background: false, prompt: tag("cl", "Say LATER-OK.") }],
+      { say: "Waiting." },
+    ],
+    prompt: () => "Tool test of this project's custom agents. Make exactly these agent calls, one at a time, in this order, with exactly these arguments (don't retry or fix one that is refused):\n" + [
+      { description: "reader", subagent_type: "reader", run_in_background: false, prompt: tag("cr", "Read README.md and report the word in it.") },
+      { description: "homey", subagent_type: "homey", run_in_background: false, prompt: tag("ch", "Run these commands with bash, one call each, one at a time: echo 1, then echo 2, then echo 3, then echo 4. Then report.") },
+      { description: "no shell", subagent_type: "no-shell", run_in_background: false, prompt: tag("cn", "Try to run echo NO with a bash tool; if you have none, say so.") },
+      { description: "skilled", subagent_type: "skilled", run_in_background: false, prompt: tag("cs", "Say the house greeting from the skill you were given at the start. Call no tool for it.") },
+      { description: "zero", subagent_type: "zero", run_in_background: false, prompt: tag("cz", "Say hi.") },
+    ].map((a, k) => "(" + (k + 1) + ") agent " + JSON.stringify(a)).join("\n") + "\nThen give a short table: call number → what came back.",
+    checks: (o, c) => {
+      const T = (l) => conv(l).tools || [], sys = (l) => String(conv(l).system || "");
+      const back = (d) => outOf(find("main", "agent", { description: d })) + "\n" + notesOf("main");
+      return [
+        ["list_agents names the custom agents, not the broken file", () => { const t = outOf(find("main", "list_agents")); return [!DRY || (["reader", "homey", "no-shell", "skilled"].every((x) => t.includes(x)) && !t.includes("broken-one")), t.slice(0, 600)]; }],
+        ["tools: Read, Grep: offered only those (+ the hand-back)", () => { const t = T("cr").filter((x) => x !== "subagent_handback").sort().join(","); return [t === "grep,read", t]; }],
+        ["its own instructions are its system prompt, the project's file over the person's of the same name", () => [/READER-PROJECT/.test(sys("cr")) && !/READER-HOME/.test(sys("cr")), sys("cr").slice(0, 160)]],
+        ["a tool it doesn't have is refused", () => { const x = find("cr", "bash"); return [!DRY || (!!x && /no such tool|not available/i.test(outOf(x))), outOf(x).slice(0, 160)]; }],
+        ["its report comes back", () => [/README-WORD-5512|REPORT cr/.test(back("reader")), back("reader").slice(0, 200)]],
+        ["effort: medium in its file is what the model is asked with; the others get the chat's", () => [conv("cr").effort === "medium" && conv("cn").effort === "low", "reader " + conv("cr").effort + " · no-shell " + conv("cn").effort]],
+        ["an agent from ~/.coder/agents runs", () => [/HOMEY/.test(sys("ch")), sys("ch").slice(0, 80)]],
+        ["maxTurns: 2: stopped after two steps, and the chat is told it is partial", () => { const k = callsOf("ch").filter((x) => x.name === "bash" && x.out !== null).length; return [k <= 2 && k > 0 && /limit|partial|stopped/i.test(back("homey")), k + " commands · " + outOf(find("main", "agent", { description: "homey" })).slice(0, 240)]; }],
+        ["disallowedTools: no bash and no write, the rest kept", () => { const t = T("cn"); return [t.length > 3 && !t.includes("bash") && !t.includes("write") && t.includes("read") && t.includes("edit"), t.join(",")]; }],
+        ["skills: the skill's text is in its context from the start", () => { const t = sys("cs") + notesOf("cs"); return [/AHOY-7341/.test(t), (/[\s\S]{0,60}AHOY-7341/.exec(t) || ["not there"])[0]]; }],
+        ["a custom agent called Explore replaces the built-in one", () => [!DRY || (/MY-EXPLORE/.test(sys("ce")) && T("ce").filter((x) => x !== "subagent_handback").join() === "read"), T("ce").join(",")]],
+        ["an agent whose tools are none of Coder's: refused, saying so", () => has(find("main", "agent", { description: "zero" }), /would be spawned with zero tools/)],
+        ["isolation: worktree in the file: works on a copy, the chat's folder untouched", () => [!DRY || (!existsSync(c.p("copied.txt")) && /worktreePath/.test(back("copier"))), back("copier").slice(-300, -1).slice(0, 200)]],
+        ["hooks in the file: run for its commands and not for the chat's", () => { const f = c.p("hooked.txt"); const t = existsSync(f) ? readFileSync(f, "utf8") : ""; return [!DRY || t.trim() === "HOOKED", JSON.stringify(t)]; }],
+        ["a replaced built-in is listed once", () => { const t = outOf(find("main", "agent", { description: "broken" })); return [!DRY || (t.match(/\bExplore\b/g) || []).length === 1, t.slice(0, 200)]; }],
+        ["a file without a description is not an agent", () => [!DRY || /Agent type 'broken-one' not found/.test(outOf(find("main", "agent", { description: "broken" }))), outOf(find("main", "agent", { description: "broken" })).slice(0, 160)]],
+        ["background: true in the file: launched in the background though the call said false (Claude Code: always a background task)", () => [!DRY || AGENT_LAUNCHED.test(outOf(find("main", "agent", { description: "later" }))), outOf(find("main", "agent", { description: "later" })).slice(0, 160)]],
+      ];
+    },
+  },
+  {
+    id: "cards", mode: "default", what: "Manual: background helpers' cards name the helper asking; one allowed, one refused; both go on and report",
+    answerFor: (card) => (/no-file/.test(JSON.stringify(card)) ? "no" : "yes"),
+    steps: (c) => [
+      ["agent", { description: "makes a file", name: "maker", prompt: tag("ma", "Run touch yes-file.txt with bash, then report.", [["bash", { command: "echo start" }], ["bash", { command: "touch yes-file.txt" }]]) }],
+      ["agent", { description: "is refused", name: "refused", prompt: tag("rf", "Run touch no-file.txt with bash; if it is refused, say REFUSED-SEEN.", [["bash", { command: "echo start" }], ["bash", { command: "touch no-file.txt" }]]) }],
+      { say: "Waiting for both." },
+    ],
+    prompt: () => "Tool test. Make exactly these two calls, one at a time:\n(1) agent " + JSON.stringify({ description: "makes a file", name: "maker", prompt: tag("ma", "Run touch yes-file.txt with bash (exactly that command), then report.") }) + "\n(2) agent " + JSON.stringify({ description: "is refused", name: "refused", prompt: tag("rf", "Run touch no-file.txt with bash (exactly that command, once). If it is refused, don't try another way: report REFUSED-SEEN.") }) + "\nThen say you are waiting, and once both have reported, say in one line what each did.",
+    checks: (o, c) => {
+      const card = (re) => o.cards.find((x) => re.test(JSON.stringify(x)));
+      const y = card(/yes-file/), n = card(/no-file/), notes = notesOf("main");
+      return [
+        ["the first helper's command asked, on a card that names the helper", () => [!!y && /maker|makes a file/.test(String(y.agent || "") + String(y.why || "")), JSON.stringify(y || o.cards).slice(0, 300)]],
+        ["the second's too", () => [!!n && /refused/.test(String(n.agent || "") + String(n.why || "")), JSON.stringify(n || null).slice(0, 300)]],
+        ["Yes: the command ran", () => [existsSync(c.p("yes-file.txt")), "answers " + o.cards.map((x) => x.choice + (x.late ? " (after the turn)" : "")).join(", ")]],
+        ["No: it did not, and the helper was told", () => { const b = callsOf("rf").find((x) => x.name === "bash" && /no-file/.test(String(x.args.command))); return [!existsSync(c.p("no-file.txt")) && !!b && /refus|denied|declin|said no|not allowed|doesn't want/i.test(outOf(b)), outOf(b).slice(0, 200)]; }],
+        ["and it went on: its own report, not a stop (Claude Code: No denies \"that one tool call without stopping the subagent\")", () => [conv("rf").reqs >= 3 && !/stopped: the owner said no/.test(notes) && (!DRY || /DONE rf/.test(notes)), conv("rf").reqs + " requests"]],
+        ["both reports reach the chat", () => { const k = (notes.match(/<status>completed<\/status>/g) || []).length; return [k === 2, k + " completed"]; }],
+        ["one card a command, no card for the agent calls themselves", () => [o.cards.length === 2, o.cards.map((x) => x.tool + ":" + JSON.stringify(x.lines || "")).join(" ")]],
+      ];
+    },
+  },
+  {
+    id: "workflow-more", what: "workflow: a saved one by name (.coder/workflows) with pipeline(), phases, a custom agentType, effort and a worktree; an unknown agentType; the +tokens budget; stop_job mid-run",
+    setup: (c) => {
+      put(c.p(".coder", "workflows", "saved.js"), "export const meta = { name: 'saved', description: 'A saved one', phases: [{ title: 'Look' }, { title: 'Sum' }] }\nconst r = await pipeline(args.items, (x) => agent('[[A:sv' + x + ']] Say ITEM-' + x + ' and nothing else.', { agentType: 'reader', effort: 'medium', label: 'look ' + x, phase: 'Look' }), (prev, x, i) => { if (x === 2) throw new Error('drop'); return { x, i, prev: String(prev).slice(0, 80) } })\nreturn { r, total: budget.total, left: budget.remaining() > 0 }\n");
+      put(c.p(".coder", "agents", "reader.md"), "---\nname: reader\ndescription: Reads\ntools: Read\n---\nYou are the WF-READER agent.\n");
+      put(c.p("README.md"), "hi\n");
+      git(c.proj, "init", "-q"); git(c.proj, "add", "."); git(c.proj, "commit", "-qm", "first");
+    },
+    steps: (c) => [
+      ["workflow", { name: "saved", args: { items: [1, 2, 3] } }],
+      ["workflow", { script: "export const meta = { name: 'bad-type', description: 'Bad type' }\ntry { return await agent('[[A:bt]] Hi.', { agentType: 'nope-type' }) } catch (e) { return 'TYPE-ERR: ' + e.message }" }],
+      ["workflow", { script: "export const meta = { name: 'in-copy', description: 'In a copy' }\nreturn await agent('[[A:iw]] Write wf-copy.txt." + mark([["write", { file_path: "wf-copy.txt", content: "x\n" }]]) + "', { isolation: 'worktree' })" }],
+      ["tool_search", { query: "select:stop_job" }],
+      ["workflow", { script: "export const meta = { name: 'slow', description: 'Slow' }\nreturn await agent('[[A:sl]] Run sleep 60." + mark([["bash", { command: "sleep 60; touch slept.txt" }]]) + "')" }],
+      ["bash", { command: "sleep 3" }],
+      (ctx) => { const m = /taskId[":\s]+([\w-]+)/.exec(ctx.out("workflow", 3)); return ["stop_job", { task_id: m ? m[1] : "none" }]; },
+      { say: "Waiting." },
+    ],
+    budgetWords: " +50k",
+    prompt: () => "Tool test of the workflow tool. +50k\nMake exactly these calls, one at a time:\n(1) workflow " + JSON.stringify({ name: "saved", args: { items: [1, 2, 3] } }) + "\n(2) workflow " + JSON.stringify({ script: "export const meta = { name: 'slow', description: 'Slow' }\nreturn await agent('[[A:sl]] Run the command sleep 60 with bash, then report.')" }) + "\n(3) tool_search " + JSON.stringify({ query: "select:stop_job" }) + "\n(4) stop_job with the taskId that (2) gave\nThen say you are waiting, and once (1)'s notification has come, say in one line what it returned.",
+    checks: (o, c) => {
+      const w = callsOf("main").filter((x) => x.name === "workflow"), n = notesOf("main");
+      const note = (id) => { const k = n.indexOf("<task-id>" + id); return !id || k < 0 ? "" : n.slice(k, n.indexOf("</task-notification>", k) + 20); };
+      const taskOf = (x) => (/taskId[":\s]+([\w-]+)/.exec(outOf(x)) || [])[1] || "";
+      const saved = w.find((x) => x.args.name === "saved"), slow = w.find((x) => /name: 'slow'/.test(String(x.args.script)));
+      const T = conv("sv1").tools || [];
+      return [
+        ["a saved workflow by its name: runs in the background", () => has(saved, /launched[\s\S]*runId/)],
+        ["pipeline(): each item through both stages, (previous result, item, index)", () => { const t = note(taskOf(saved)); return [/completed/.test(t) && /"x":\s*1,\s*"i":\s*0/.test(t) && /"x":\s*3,\s*"i":\s*2/.test(t) && /(ITEM-1|REPORT sv1)/.test(t), t.slice(0, 500) || "no notification"]; }],
+        ["pipeline(): a stage that throws makes that item null", () => { const t = note(taskOf(saved)); return [/\},\s*null,\s*\{/.test(t), (/"r"[\s\S]{0,260}/.exec(t) || [""])[0]]; }],
+        ["agentType: the project's custom agent (its instructions, its tools)", () => [/WF-READER/.test(String(conv("sv1").system)) && T.filter((x) => x !== "subagent_handback").join() === "read", T.join(",")]],
+        ["effort in agent()'s options is what the model is asked with", () => [conv("sv1").effort === "medium", String(conv("sv1").effort)]],
+        ["budget: the owner's +50k is budget.total", () => { const t = note(taskOf(saved)); return [/"total":\s*50000/.test(t) && /"left":\s*true/.test(t), (/"total"[^}]*/.exec(t) || ["no total"])[0]]; }],
+        ["an unknown agentType throws inside the script, naming it", () => { const x = w.find((y) => /bad-type/.test(String(y.args.script))); const t = note(taskOf(x)); return [!DRY || /TYPE-ERR[^\n]*nope-type/.test(t), (/TYPE-ERR[^\n]{0,200}/.exec(t) || [t.slice(0, 200)])[0]]; }],
+        ["isolation: 'worktree': the agent's file is not in the chat's folder", () => { const x = w.find((y) => /in-copy/.test(String(y.args.script))); const f = find("iw", "write"); return [!DRY || (!!f && !/^error/.test(outOf(f)) && !existsSync(c.p("wf-copy.txt")) && /completed/.test(note(taskOf(x)))), outOf(f).slice(0, 160)]; }],
+        ["stop_job with a running workflow's taskId: stopped, its agent too", () => { const x = find("main", "stop_job"); return [!!x && /stopp/i.test(outOf(x)) && !/^error|No task found/.test(outOf(x)) && !(o.bgEnd.background || []).length && !existsSync(c.p("slept.txt")), outOf(x).slice(0, 200) + " · still running " + (o.bgEnd.background || []).length]; }],
+        ["the page: the run's phases as its meta names them", () => { const e = o.events.filter((x) => x && (x.type === "workflow" || x.workflow)); return [/Look/.test(JSON.stringify(e)), e.length + " events"]; }],
+      ];
+    },
+  },
+  {
+    id: "workflow-manual", mode: "default", what: "Manual: a workflow asks before it runs; No: nothing runs",
+    answer: "no",
+    steps: () => [["workflow", { script: "export const meta = { name: 'asks-first', description: 'Asks first' }\nreturn await agent('[[A:wm]] Say WM-RAN.')" }]],
+    prompt: () => "Tool test. Make exactly one call: workflow " + JSON.stringify({ script: "export const meta = { name: 'asks-first', description: 'Asks first' }\nreturn await agent('[[A:wm]] Say WM-RAN.')" }) + "\nIf it is refused, don't retry; say so in one line.",
+    checks: (o) => [
+      ["a card asked, naming the workflow", () => [o.cards.length === 1 && /asks-first|Asks first/.test(JSON.stringify(o.cards[0])), JSON.stringify(o.cards).slice(0, 400)]],
+      ["No: refused, no agent ran, and the turn ends there (a No in the chat itself)", () => { const t = ((o.st.result && o.st.result.messages) || []).filter((m) => m.role === "tool").map((m) => textOf(m.content)).join("\n"); return [/tool use was rejected/.test(t) && !/launched/.test(t) && !REC.convs.wm, t.slice(0, 200)]; }],
+    ],
+  },
+  {
+    id: "workflow-deny", deny: ["Workflow", "SendMessage"], what: "deny rules under Claude Code's names (Workflow, SendMessage): neither tool is offered, a call is refused",
+    steps: () => [["tool_search", { query: "select:send_message" }], ["workflow", { name: "deep-research", args: "x" }], ["send_message", { to: "x", message: "y" }]],
+    prompt: () => "Tool test. Say OK and nothing else.",
+    checks: () => [
+      ["workflow and send_message not offered", () => { const t = conv("main").toolsLast || []; return [!t.includes("workflow") && !t.includes("send_message"), t.filter((x) => /workflow|send_message/.test(x)).join() || "neither"]; }],
+      ["calls refused", () => [!DRY || ["workflow", "send_message"].every((x) => /denied|no such tool|not available/i.test(outOf(find("main", x)))), outOf(find("main", "workflow")).slice(0, 120) + " | " + outOf(find("main", "send_message")).slice(0, 120)]],
+    ],
+  },
 ];
 
 // ── Run ──
@@ -619,7 +813,7 @@ const LIST = SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id));
 log("helpers-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + CODER_DEFAULT_MODEL + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {
-  if (!DRY && usd() >= MAX_USD) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
+  if (!DRY && STOP.full()) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
   log("\n═════ " + s.id + ": " + s.what + " ═════");
   const before = { ...usage };
   let o = null, checks = [], error = "";
@@ -657,7 +851,7 @@ for (const r of results) {
 }
 const fails = results.reduce((n, r) => n + r.checks.filter((c) => !c.pass).length + (r.error ? 1 : 0), 0);
 const total = results.reduce((n, r) => n + r.checks.length, 0);
-if (!DRY) log("\nmodel calls: " + usage.calls + " (safety checker " + usage.checker + ") | input " + usage.input + " (cached " + usage.cached + ") | output " + usage.output + " | cost $" + usd().toFixed(3) + " by xAI's own count");
+if (!DRY) log("\nmodel calls: " + usage.calls + " (safety checker " + usage.checker + ") | input " + usage.input + " (cached " + usage.cached + ") | output " + usage.output + " | cost $" + usd().toFixed(3) + " by xAI's own count | " + STOP.line());
 log("checks: " + (total - fails) + " of " + total + " passed" + (fails ? ", " + fails + " failed" : ""));
 writeFileSync(join(OUT, "results-" + SET + ".json"), JSON.stringify({ set: SET, platform: process.platform, usage: { ...usage, usd: usd() }, results }, null, 2));
 process.exit(0);

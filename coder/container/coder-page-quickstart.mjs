@@ -147,10 +147,17 @@ export async function pageTypeCall(c, h, args, done, t) {
   const allowed = !!h.wholeRule(rules, "allow", "Artifact") && pub !== true;
   const again = id && h.approved && h.approved.has(id) && pub !== true;
   const firstEach = (typeof h.modeNow === "function" && h.modeNow() === "plan") || h.scheduled === true;
-  if (!again && (!allowed || firstEach)) {
+  // (AS ANY PAGE'S PUBLISH, coder-resources.mjs, 2026-12-22: with Pages on Ask on the Permissions page every publish asks (`rowForced`);
+  // a change to a page anyone can open asks once in a conversation, an allow rule or not, and in Auto each one goes to the checker.
+  // A page made from a type asked neither.)
+  const got = id && pub === undefined ? await t.ask(deps, { action: "artifact", op: "get", id }) : null;
+  const publicNow = !!(got && got.ok && got.public === true);
+  const publicAsk = publicNow && ((typeof h.modeNow === "function" && h.modeNow() === "auto") || !(t.pubOk && t.pubOk.has(id)));
+  const ownAsk = publicAsk || (!again && (!allowed || firstEach));
+  if (t.rowForced || ownAsk) {
     const name = type ? type.replace(/-/g, " ") : "";
     const what = id ? "Publish a new version of the page " + (title ? "“" + title + "” " : "") + "(" + id + ")" + (path ? " from its data file " + h.plain(path).slice(0, 160) : "") : "Start the " + name + " page “" + (title || name) + "”" + (path ? " from " + h.plain(path).slice(0, 160) : " with the type's sample content");
-    const e = await t.card(what + (pub === true ? " with a public link anyone can open" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), "Coder wants to publish a page from this chat.");
+    const e = await t.card(what + (pub === true ? " with a public link anyone can open" : publicNow ? " on its public link, so anyone with the link can open it" : " as a private page") + (args.force === true ? ", discarding any newer version" : ""), ownAsk ? "Coder wants to publish a page from this chat." : t.rowWhy, { review: publicAsk && !t.rowForced });
     if (e !== undefined) return e;
   }
   const seen = id && h.seen ? h.seen.get(id) : undefined;
@@ -162,6 +169,7 @@ export async function pageTypeCall(c, h, args, done, t) {
   if (r.stale) { if (h.seen && r.version) h.seen.set(id, r.version); return done(1, t.answerText(r) + "\n" + (r.html || "")); }
   if (!r.ok) return done(1, t.answerText(r));
   if (h.approved) h.approved.add(r.id);
+  if (t.pubOk && (r.public || publicNow)) t.pubOk.add(r.id);
   if (h.seen) h.seen.set(r.id, r.version);
   // (auto_open "after_first_write", 2026-12-02: the reference tool's "The Artifact then opens on that first write": no card now;
   // the publish of its data file to its url shows it.)

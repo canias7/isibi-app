@@ -12,8 +12,8 @@
 //   otherwise      the chat under test ("Tester") on real Grok 4.7 at effort Low, told to make the same calls (PAID; the test
 //                  buttons' suite "chats-ai"); the other chats stay scripted, so only Tester's calls (and its safety checker's)
 //                  are paid. XAI_API_KEY is read once, taken out of this process's environment and never printed.
-// CHATSAI_ONLY: scenario ids, comma-separated (all or empty: every one). CHATSAI_MAX_USD: stop starting scenarios past this
-// (default 1.2). CHATSAI_OUT: where the log and results-<set>.json go.
+// CHATSAI_ONLY: scenario ids, comma-separated (all or empty: every one). CHATSAI_MAX_USD: the hard stop (paid-stop.mjs)
+// (at most 1.2; "usd=0.6" among the scenarios lowers it). CHATSAI_OUT: where the log and results-<set>.json go.
 // Each check is read from what the tool returned (as the model saw it), the cards, the other chats' own state and the disk,
 // never from Grok's words.
 import http from "node:http";
@@ -26,6 +26,7 @@ import { CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/
 import { startingChoices } from "../container/coder-toolchoices.mjs";
 import { chatRef } from "../container/coder-chatmsg.mjs";
 import { modelCallBody, cacheKeyFor } from "../src/coder-model-gate.mjs";
+import { paidStop, scenariosOf } from "./paid-stop.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -37,8 +38,10 @@ delete process.env.XAI_API_KEY;
 const DRY = process.env.CHATSAI_DRY === "1";
 const WIN = process.platform === "win32";
 const SET = (WIN ? "windows" : process.platform === "darwin" ? "mac" : "linux") + (DRY ? "-dry" : "");
-const ONLY = String(process.env.CHATSAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
-const MAX_USD = Number(process.env.CHATSAI_MAX_USD || 1.2);
+const ASKED = String(process.env.CHATSAI_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
+const ONLY = scenariosOf(ASKED);
+const STOP = paidStop({ max: process.env.CHATSAI_MAX_USD, only: ASKED, note: (t) => log("  " + t) });
+const MAX_USD = STOP.limit;
 const OUT = process.env.CHATSAI_OUT || join(tmpdir(), "chats-ai");
 const QUIET = process.env.CHATSAI_QUIET === "1";
 mkdirSync(OUT, { recursive: true });
@@ -91,12 +94,15 @@ const srv = http.createServer((req, res) => {
       // (The chat under test, live: as Coder's Worker passes it on to xAI.)
       const made = modelCallBody(new TextEncoder().encode(raw), { models, cacheKey });
       if (made.error) return send(made.status, { error: { message: made.error } });
-      const r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } });
-      const text = await r.text();
+      const no = STOP.before();
+      if (no) return send(no.status, await no.text());
+      let r, text;
+      try { r = await fetch(CODER_ENDPOINT, { method: "POST", body: made.bytes, headers: { authorization: "Bearer " + KEY, "content-type": "application/json" } }); text = await r.text(); } catch (e) { STOP.after(null); throw e; }
       usage.calls++;
       if (CHECKER.test(raw)) { usage.checker++; W.checker.set(chat, (W.checker.get(chat) || 0) + 1); }
       const u = usageOf(text);
-      if (u) { usage.input += Number(u.input_tokens) || 0; usage.output += Number(u.output_tokens) || 0; usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0; usage.ticks += Number(u.cost_in_usd_ticks) || 0; }
+      usage.ticks += STOP.after(u || { cost_in_usd_ticks: r.ok ? STOP.dearest * 1e10 : 1 }); // (an answer with no usage: counted at the dearest)
+      if (u) { usage.input += Number(u.input_tokens) || 0; usage.output += Number(u.output_tokens) || 0; usage.cached += Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0; }
       if (!r.ok) log("  MODEL " + r.status + ": " + text.slice(0, 300));
       return send(r.status, text, r.headers.get("content-type") || "application/json");
     } catch (e) { return send(500, { error: { message: String((e && e.message) || e).slice(0, 300) } }); }
@@ -538,7 +544,7 @@ const LIST = SCEN.filter((s) => !ONLY.length || ONLY.includes(s.id));
 log("chats-ai: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | model " + CODER_DEFAULT_MODEL + " | scenarios " + LIST.map((s) => s.id).join(",") + " | budget $" + MAX_USD);
 const results = [];
 for (const s of LIST) {
-  if (!DRY && usd() >= MAX_USD) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
+  if (!DRY && STOP.full()) { results.push({ id: s.id, what: s.what, skipped: "budget reached ($" + usd().toFixed(2) + ")", checks: [] }); continue; }
   log("\n═════ " + s.id + ": " + s.what + " ═════");
   const before = { ...usage };
   let w = null, checks = [], error = "", o = null;
@@ -594,7 +600,7 @@ for (const r of results) {
 }
 const fails = results.reduce((n, r) => n + r.checks.filter((c) => !c.pass).length + (r.error ? 1 : 0), 0);
 const total = results.reduce((n, r) => n + r.checks.length, 0);
-if (!DRY) log("\nmodel calls: " + usage.calls + " (safety checker " + usage.checker + ") | input " + usage.input + " (cached " + usage.cached + ") | output " + usage.output + " | cost $" + usd().toFixed(3) + " by xAI's own count");
+if (!DRY) log("\nmodel calls: " + usage.calls + " (safety checker " + usage.checker + ") | input " + usage.input + " (cached " + usage.cached + ") | output " + usage.output + " | cost $" + usd().toFixed(3) + " by xAI's own count | " + STOP.line());
 log("checks: " + (total - fails) + " of " + total + " passed" + (fails ? ", " + fails + " failed" : ""));
 writeFileSync(join(OUT, "results-" + SET + ".json"), JSON.stringify({ set: SET, platform: process.platform, usage: { ...usage, usd: usd() }, results }, null, 2));
 srv.close();

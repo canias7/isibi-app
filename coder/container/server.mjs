@@ -17,6 +17,7 @@
 // read); every command the AI runs is started as the unprivileged `dev` user
 // (CODER_RUN_UID), with a bare environment. The token is never written into
 // the repository's settings.
+import { driveMsys, gitBashPath, isFullPath, relInside } from "./coder-winpath.mjs";
 import { Transform } from "node:stream";
 import { codeModeOn } from "./coder-codemode.mjs";
 import { stopInfoOf } from "./coder-hookevents.mjs";
@@ -4960,9 +4961,8 @@ export async function personalInstructions(dir, text, rules, { excludes = [], wi
     if (!t || t.includes("\0")) return null;
     let v;
     if (t.startsWith("~/")) v = join(HOME, t.slice(2));
-    else if (t.startsWith("/")) {
-      const top = String(dir || "").replace(/\/+$/, "") + "/";
-      return dir && t.startsWith(top) && importTarget(dir, "", t) ? { repo: importTarget(dir, "", t) } : { why: "it is outside the repository, and only the repository is on Coder's machine" };
+    else if (isFullPath(t)) {
+      return dir && importTarget(dir, "", t) ? { repo: importTarget(dir, "", t) } : { why: "it is outside the repository, and only the repository is on Coder's machine" };
     } else v = join(dirname(from), t);
     v = v.replace(/\/\.coder\//, "/.coder/").replace(/\/\.coder\/CODER\.md$/, "/.coder/CODER.md");
     if (v === PFILE) return { personal: true };
@@ -5163,6 +5163,7 @@ export const linkedOutNote = (names) => "Not loaded: " + (names.length === 1 ? "
  * real folder (O_DIRECTORY), so a part swapped for a link in between leads nowhere. The open folder's number, or -1.
  * The caller closes it.
  */
+const HOLDS = existsSync("/proc/self/fd");
 function heldDir(base, rel) {
   if (!existsSync("/proc/self/fd")) return -1;
   let fd = -1;
@@ -5180,6 +5181,9 @@ function heldDir(base, rel) {
 export async function heldText(base, rel, max) {
   const parts = String(rel || "").split("/").filter(Boolean);
   if (!parts.length) return null;
+  // (A Mac or Windows has no /proc to hold a folder open by: read as at the start, each part looked at first and never through a
+  // link. Before, a folder's own instructions past the start's search never came there. FC37, 2026-12-22.)
+  if (!HOLDS) return parts.some((x) => x === "." || x === "..") ? null : plainText(base, parts.join("/"), max);
   const d = heldDir(base, parts.slice(0, -1).join("/"));
   if (d < 0) return null;
   let f = -1;
@@ -5196,6 +5200,11 @@ export async function heldText(base, rel, max) {
 }
 /** entriesOf, through folders held open (heldDir). */
 async function heldEntries(base, rel) {
+  if (!HOLDS) {
+    let at = base;
+    for (const part of String(rel || "").split("/").filter(Boolean)) { if (part === "." || part === "..") return []; at = join(at, part); try { if (!(await lstat(at)).isDirectory()) return []; } catch { return []; } }
+    return entriesOf(at);
+  }
   const d = heldDir(base, rel);
   if (d < 0) return [];
   try { return readdirSync("/proc/self/fd/" + d, { withFileTypes: true }).map((e) => ({ name: e.name, dir: e.isDirectory(), file: e.isFile() })); } catch { return []; } finally { try { closeSync(d); } catch { /* closed */ } }
@@ -5309,7 +5318,8 @@ export function mdExcluded(excludes, dir, rel) {
   return excludes.some((p) => {
     if (typeof p !== "string" || !p) return false;
     if (p.startsWith(top)) return globAny([p.slice(top.length)], rel);
-    if (p.startsWith("/")) return false; // (an absolute path outside the project)
+    { const r = driveMsys(dir) ? relInside(dir, p) : null; if (r) return globAny([r], rel); }
+    if (isFullPath(p)) return false; // (an absolute path outside the project)
     return globAny([p], rel);
   });
 }
@@ -5321,7 +5331,7 @@ export function mdExcluded(excludes, dir, rel) {
 export function importTarget(dir, from, token) {
   let t = String(token || "").replace(/[),;:!?\]]+$/, "").replace(/\.$/, "");
   if (!t || t.includes("\0") || t.startsWith("~")) return "";
-  if (t.startsWith("/")) { const top = String(dir).replace(/\/+$/, "") + "/"; if (!t.startsWith(top)) return ""; t = t.slice(top.length); }
+  if (isFullPath(t)) { const r = relInside(String(dir), t); if (!r) return ""; t = r; }
   const r = join(dirname(from), t).replace(/^\.\//, "");
   if (!r || r === "." || r.startsWith("..") || isAbsolute(r)) return "";
   return r;
@@ -5702,7 +5712,11 @@ export async function cwdInside(p, roots, { seen = null } = {}) {
 export function projectRel(dir, path) {
   let rel = String(path || "").trim();
   if (!rel) return "";
-  if (rel.startsWith("/")) { if (!rel.startsWith(dir + "/")) return ""; rel = rel.slice(dir.length + 1); }
+  // (A Windows chat's file in any spelling, D:\proj\x, D:/proj/x, /d/proj/x: a folder's own instructions and the repository's
+  // security rules had passed over a full one. FC37, 2026-12-22.)
+  const win = !!driveMsys(dir);
+  if (isFullPath(rel)) { rel = relInside(dir, win ? gitBashPath(rel, true) : rel) || ""; if (!rel) return ""; }
+  if (win) rel = rel.replace(/\\/g, "/");
   rel = rel.replace(/^\.\/+/, "").replace(/\/+/g, "/");
   return !rel || rel.split("/").some((x) => x === ".." || x === ".") ? "" : rel;
 }
@@ -5730,7 +5744,7 @@ export function laterNotes(later, dir, path, shown, tool = "read", more = []) {
     // (A subfolder's AGENTS.md: "when Claude opens a file there with the Read tool", only.)
     if (x.agents && tool !== "read") continue;
     // (One from a working folder, extraInstructions: a full path inside that folder.)
-    const rel = x.root ? (String(path || "").startsWith(String(x.root).replace(/\/+$/, "") + "/") ? projectRel(x.root, path) : "") : projectRel(dir, path);
+    const rel = x.root ? (isFullPath(String(path || "")) ? projectRel(x.root, path) : "") : projectRel(dir, path);
     if (!rel) continue;
     const hit = x.globs ? globAny(x.globs, rel) : rel.startsWith(x.dir + "/");
     if (!hit) continue;
