@@ -148,6 +148,20 @@ test("SG7 the new chat can't be made (offline): the message stays in the box wit
   });
 });
 
+test("SG7b a private chat that couldn't be made is still private when tried again, also with another chat open before", skip, async () => {
+  const o = origin();
+  await withGithub(o, async ({ p, state, D, SHOP }) => {
+    await p.click('.gf-item[data-chat="' + SHOP + '"]'); await seesText(p, "Fixed the cart total.");
+    await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm"); await p.click("#cdNlPrivate");
+    await p.evaluate(() => { const L = window.gofartherDesktop.local; window.__signin = L.signin; L.signin = async () => ({ ok: false }); });
+    await ask(p, "Make a page"); await p.waitForSelector("#cdNlErr");
+    assert.equal(await p.isChecked("#cdNlPrivate"), true, "still private"); assert.equal(D.turns.length, 0);
+    await p.evaluate(() => { window.gofartherDesktop.local.signin = window.__signin; });
+    await p.press("#cdNlIn", "Enter"); await seesText(p, "Done."); await p.waitForSelector("#cdPrivChip");
+    assert.deepEqual([state.made || 0, D.turns.length, D.turns[0].chat === SHOP], [0, 1, false], "nothing of it on the server");
+  });
+});
+
 test("SG8 another chat clicked while the new one is being opened: it stays open, and the message waits in the new chat's box", skip, async () => {
   const o = origin();
   await withGithub(o, async ({ p, state, D, SHOP }) => {

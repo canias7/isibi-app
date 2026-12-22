@@ -69,7 +69,7 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
     // The remembered folders, newest first, that still exist.
     recent: () => { const out = []; for (const x of read()) { if (out.length >= MAX) break; if (isDir(x.path)) out.push(view(x)); } return out; },
     // Every folder trusted, for the runner (local.js): not only the ones shown.
-    trusted: () => read().filter((x) => x.trusted === true && isDir(x.path)).map((x) => x.path),
+    trusted: () => read().filter((x) => x.trusted === true && !holdsHome(x.path, home, paths) && isDir(x.path)).map((x) => x.path),
     // A folder the system dialog gave: to the top of the list (kept trusted if it was).
     add(p) {
       if (typeof p !== "string" || !paths.isAbsolute(p) || !isDir(p)) return null;

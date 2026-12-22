@@ -14,13 +14,14 @@ On Windows: the Windows button, suite `github-dry`, scenarios `app-folders,app-s
 | No folder picked | A fresh empty folder of its own, one chat | Works | SG5, earlier (no-folder-1210) |
 | Enter twice fast with no folder | One folder, one chat, one message | **Fixed**: the second said "The chat could not be started" over the first | SG5 |
 | The new chat can't be made (offline, or the server says no) while another chat was open before | The message stays in the box with the reason; Enter tries again | **Fixed**: the message was sent to the chat open before, in another folder | SG7 |
+| A private chat that failed to start, tried again | Still private | **Fixed**: with another chat open before, the switch went off, and the next try was a saved chat | SG7b |
 | Another chat clicked while the new one opens | It stays open; the message waits in the new chat's box, and the chat is in the list | **Fixed**: the message went to the chat clicked | SG8 |
 | More than 50 folders and no-folder chats | The list shows the 50 newest; every folder you trusted stays trusted (2,000 kept) | **Fixed**: the 51st pushed the oldest out, and its chats said "Only a trusted folder can be used" | SF1, SG6 |
 | A recent folder that is gone | Not in the list, can't be used; back, it is as it was | Works | SF2 |
 | Names with spaces, quotes, accents, emoji; a path over 260 characters | Added, trusted, used | Works | SF3 |
 | A folder that can't be written | Opens; writing says why | Works | SF12, earlier (files at their limits) |
-| Your home folder | Never trusted | Works | SF12, earlier |
-| The whole drive, or any folder your home folder is in | Never trusted | **Fixed**: it could be, and your home folder with it | SF12 |
+| Your home folder | Never trusted | Works | SF14, earlier |
+| The whole drive, or any folder your home folder is in | Never trusted | **Fixed**: it could be, and your home folder with it. One trusted by an older version no longer counts | SF14 |
 | An environment with several folders | The chat starts in the first; the others are open to it | Works | earlier (local-env-1202) |
 | An environment's chat that failed to start, then "This computer" | No folder of the environment left picked | **Fixed** | read, no test |
 | A network folder, a cloud-synced folder | As any other folder | Not run | – |

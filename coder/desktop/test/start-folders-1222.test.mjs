@@ -141,3 +141,13 @@ test("SF13 the clean-up at the app's start: a half clone a day old goes, a new o
   await f.sweepLoose(new Set());
   assert.deepEqual([a, b, c, mirror].map((d) => existsSync(d)), [false, true, true, true]); void home;
 }));
+
+test("SF14 the home folder, and any folder it is in, are never given to a chat as trusted, a list kept by an older version included", within(({ top, home, make }) => {
+  const f = make(), shop = join(home, "shop"); mkdirSync(shop); f.add(shop); f.trust(shop);
+  const file = join(home, "app", "folders.json"), list = JSON.parse(readFileSync(file, "utf8")), rows = Array.isArray(list) ? list : list.folders;
+  const wide = [home, top, path.parse(home).root]; assert.ok(Array.isArray(rows));
+  for (const p of wide) rows.push({ path: p, trusted: true, at: 1 });
+  writeFileSync(file, JSON.stringify(list));
+  const g = make(); assert.deepEqual(g.trusted(), [shop]);
+  for (const p of wide) { assert.equal(g.isTrusted(p), false, p); g.add(p); assert.equal(g.trust(p), false, p); }
+}));

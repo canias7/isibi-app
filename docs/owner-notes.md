@@ -14,6 +14,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Two serious ones, fixed:**
   - If a new chat could not be made (no internet), its first message went to the chat you had open before, in another folder. Now it stays in the box, with the reason.
   - After 50 newer chats, an older folder was forgotten, and its chats said "Only a trusted folder can be used". Folders you trust now stay trusted.
+- Private: if a private chat fails to start, the Private switch stays on. Before, it could turn itself off, and the next try was saved.
 - Starting: Enter twice makes one chat. A folder that holds your home folder can't be trusted (your home folder already couldn't).
 - GitHub projects:
   - A list that can't be loaded says why, with Try again. It used to say "No repositories yet."
