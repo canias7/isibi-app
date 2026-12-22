@@ -16,11 +16,11 @@
 // where the log and results-<set>.json go. SCHEDAI_ZONE: the owner's time zone the page sends (default this machine's).
 // Each check is read from what the tool returned, the turn's result and the disk, never from Grok's words.
 import { createRequire } from "node:module";
-import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { passOn } from "./live-answer.mjs";
+import { passOn, topFolder } from "./live-answer.mjs";
 import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
@@ -49,7 +49,7 @@ const usage = { calls: 0, input: 0, cached: 0, output: 0, ticks: 0, checker: 0 }
 // (What the safety checker was asked to judge, each request's text: owner's call O2, 2026-12-21.)
 const CHECKED = [];
 const models = new Set([...CODER_MODELS.map((m) => m.id), CODER_DEFAULT_MODEL]);
-const cacheKey = await cacheKeyFor("sched-ai-live/" + SET);
+const cacheKey = await cacheKeyFor("ai-live/" + SET);
 function usageOf(text) {
   try { const j = JSON.parse(text); return j && j.usage; } catch { /* a stream */ }
   let u = null;
@@ -98,7 +98,7 @@ const drySend = async (req) => {
 // ── A person's computer in a temp folder ──
 const git = (cwd, ...a) => spawnSync("git", ["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "commit.gpgsign=false", ...a], { cwd, encoding: "utf8" });
 function computer() {
-  const top = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "schedai-")));
+  const top = topFolder("schedai-", !DRY || process.env.SCHEDAI_SAME === "1");
   const home = join(top, "home"), proj = join(top, "proj");
   mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj, { recursive: true });
   return { top, home, proj, p: (...x) => join(proj, ...x) };
@@ -431,7 +431,7 @@ const SCEN = [
   },
   {
     id: "sched-plan-yes", what: "Plan mode, the cards answered Yes: the timer and the task are made, and the chat stays in Plan",
-    mode: "plan", answer: "yes",
+    mode: "plan", answer: "yes", together: true,
     setup: (c) => schedPage(c),
     calls: () => [
       ["cron_create", { cron: "*/5 * * * *", prompt: "planned" }, "cron_create, Yes: scheduled", has(/^Scheduled [0-9a-f]{8} /)],

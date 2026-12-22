@@ -18,10 +18,10 @@
 // PAGESAI_ONLY: scenario ids, comma-separated (all or empty: every one). PAGESAI_MAX_USD: stop starting scenarios past this
 // (default 1.2). PAGESAI_OUT: where the log and results-<set>.json go.
 // Each check is read from what the tool returned, the cards shown and the Worker's storage, never from Grok's words.
-import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { passOn } from "./live-answer.mjs";
+import { passOn, topFolder } from "./live-answer.mjs";
 import * as RUN from "../container/coder-local.mjs";
 import { coderSend, CODER_ENDPOINT, CODER_MODELS, CODER_DEFAULT_MODEL } from "../container/coder-model.mjs";
 import { startingChoices } from "../container/coder-toolchoices.mjs";
@@ -53,7 +53,7 @@ if (!DRY && !KEY) { console.log("XAI_API_KEY is not set: nothing run."); process
 // ── The model ──
 const usage = { calls: 0, input: 0, cached: 0, output: 0, ticks: 0, checker: 0 };
 const models = new Set([...CODER_MODELS.map((m) => m.id), CODER_DEFAULT_MODEL]);
-const cacheKey = await cacheKeyFor("pages-ai-live/" + SET);
+const cacheKey = await cacheKeyFor("ai-live/" + SET);
 function usageOf(text) {
   try { const j = JSON.parse(text); return j && j.usage; } catch { /* a stream */ }
   let u = null;
@@ -150,7 +150,7 @@ async function worker(chat, folder) {
 
 // ── A person's computer in a temp folder ──
 function computer() {
-  const top = realpathSync(mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), "pagesai-")));
+  const top = topFolder("pagesai-", !DRY || process.env.PAGESAI_SAME === "1");
   const home = join(top, "home"), proj = join(top, "proj");
   mkdirSync(join(home, ".coder"), { recursive: true }); mkdirSync(proj, { recursive: true });
   return { top, home, proj, p: (...x) => join(proj, ...x) };
