@@ -101,29 +101,6 @@ test("P2-4 enter_worktree copies the gitignored files .worktreeinclude names (ne
   assert.deepEqual([exit.action, exit.originalCwd, exit.worktreePath, exit.worktreeBranch], ["keep", d, wt, "worktree-inc"]);
 });
 
-test("P2-6 send_feedback joins the owner's queue: 10 drafts across chats (the oldest dropped), 30 days; 3 cards a chat, then a count", async () => {
-  const b = fakeBucket();
-  for (let i = 0; i < 11; i++) await P.queueFeedback(b, "u", { title: "t" + i, details: "d" }, "coder/c1", 1000 + i);
-  const list = await P.readFeedback(b, "u", 2000);
-  assert.equal(list.length, 10); assert.equal(list[0].title, "t1");
-  assert.equal((await P.readFeedback(b, "u", 1010 + P.FEEDBACK_TTL_MS)).length, 0);
-  assert.match((await P.queueFeedback(b, "u", { title: "", details: "d" })).error, /title/);
-  // Through the machine's question, as the chat's job asks it.
-  const r = await P.pluginsApi({}, b, "u", { branch: "coder/c2" }, { action: "feedback_queue", title: "x", details: "y" });
-  assert.equal(r.ok, true); assert.equal(r.inChat, 1);
-  // The page's queue: newest first; discard one.
-  const got = await (await P.handlePluginRoutes(new Request("https://x.test/api/coder/feedback"), b, "u", ["feedback"])).json();
-  assert.equal(got.drafts[0].title, "x");
-  const del = await P.handlePluginRoutes(new Request("https://x.test/api/coder/feedback/" + r.id, { method: "DELETE" }), b, "u", ["feedback", r.id]);
-  assert.equal(del.status, 200);
-  // In the loop: the server says how many this chat has; past three, only a count.
-  const ev = []; let n = 2;
-  const s = scripted([say("", [call("send_feedback", { title: "a", details: "b" }), call("send_feedback", { title: "a", details: "b" })]), say("ok")]);
-  await runCoder({ send: s.send, exec: async () => ({ code: 0, output: "" }), emit: (e) => ev.push(e), envApi: async () => ({ ok: true, id: "fb1", queued: 7, inChat: ++n, dropped: 0 }) }, { text: "file feedback" });
-  assert.equal(ev.filter((e) => e.type === "feedback").length, 1);
-  assert.equal(ev.find((e) => e.type === "feedback_count").queued, 7);
-});
-
 test("P2-7 plugin hooks join the owner's hooks; plugin agents are custom subagents named plugin:agent", async () => {
   const b = fakeBucket();
   await P.installPlugin(b, "u", "testing"); await P.installPlugin(b, "u", "code-review");

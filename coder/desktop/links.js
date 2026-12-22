@@ -24,8 +24,8 @@ const RETURN_PATHS = /^\/api\/coder\/(github|connectors)\/callback\/?$/;
 // list is not the app: it gets no bridge and is never loaded in the app's window.
 const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
 // (And the pages the app's page opens at an address of its own that the Worker serves without naming it: Remote Control,
-// Feedback, Gloopy's profile. public/coder.js PAGE.mount: '/' + the page's key. The test lists them from the page.)
-const MORE_PATHS = ["/remote", "/feedback", "/feedback-write", "/profile"];
+// the feedback report, Gloopy's profile. public/coder.js PAGE.mount: '/' + the page's key. The test lists them from the page.)
+const MORE_PATHS = ["/remote", "/feedback-write", "/profile"];
 const isAppPath = (p) => { const x = String(p || "").replace(/\/+$/, "") || "/"; const all = [...APP_PATHS, ...MORE_PATHS]; return x === "/" || x === "/gloopy" || all.includes(x) || all.some((a) => x === "/gloopy" + a); };
 // (An invite link's own small page, gofarther.dev/invite/<token>: the app's own HTML, so it may show in the window; it is
 // not on the list above, so it gets no bridge.)

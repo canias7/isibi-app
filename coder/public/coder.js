@@ -280,6 +280,15 @@
   // runner died, so it reads as stopped, with no buttons. (A local turn's end also writes that answer into the chat, so it is
   // saved: ltCloseCards. A helper's card is the helper's own, and may still wait after the turn: not these.)
   const cardLeft = (e) => { if (!e || !e.pid || e.late || e.agent || (S.project && S.project.parked && S.project.parked.pid === e.pid)) return false; const i = S.events.indexOf(e); return i >= 0 && S.events.slice(i + 1).some((x) => x && x.type === 'user'); };
+  // THE ROLE PICKER'S CARD, from a chat or an app of before 2026-12-22: never drawn, never waited on. `rolePicked`: the role that was
+  // picked on it, or "".
+  const goneCard = (e) => !!e && e.type === 'question' && e.kind === 'role_picker';
+  const rolePicked = (e) => {
+    const a = S.events.find((x) => x && x.type === 'permanswer' && x.pid === e.pid), p = a && a.choice === 'answers' && Array.isArray(a.picks) && a.picks[0], q = Array.isArray(e.questions) && e.questions[0];
+    if (!p) return '';
+    const o = Array.isArray(p.options) && p.options.length && q && Array.isArray(q.options) ? q.options[p.options[0]] : null;
+    return String((o && o.label) || p.other || '').trim().slice(0, 100);
+  };
   const cardAns = (e) => (e && e.pid ? S.events.find((x) => x.type === 'permanswer' && x.pid === e.pid) || (cardLeft(e) ? { type: 'permanswer', pid: e.pid, choice: 'stop' } : null) : null);
   // THE QUESTION CARD'S BOXES (owner, 2026-12-11, mockup 41bq): Other's box and the "Add notes" box under the picked option,
   // each with its count; the notes box sits under the first picked option that is not Other.
@@ -1868,7 +1877,7 @@
   // with what it asked, and the other tasks go on. (The reference app leaves such a run stalled; there each run has its own
   // session, so nothing else waits on it.)
   const SCHED_CARD_MS = SCHED_CARD_MIN * 60000;
-  const schedWaiting = (evs) => [...evs].reverse().find((x) => x && (x.type === 'permission' || x.type === 'question') && x.pid && !(S.permSent && S.permSent[x.pid]) && !evs.some((y) => y && y.type === 'permanswer' && y.pid === x.pid)) || null;
+  const schedWaiting = (evs) => [...evs].reverse().find((x) => x && (x.type === 'permission' || x.type === 'question') && !goneCard(x) && x.pid && !(S.permSent && S.permSent[x.pid]) && !evs.some((y) => y && y.type === 'permanswer' && y.pid === x.pid)) || null;
   function watchScheduled(run, chat) {
     const waitMs = Number(DESKTOP_SCHED.cardWaitMs) > 0 ? Number(DESKTOP_SCHED.cardWaitMs) : SCHED_CARD_MS;
     let pid = '', since = 0;
@@ -2316,9 +2325,7 @@
     const r = await call('/settings');
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'Settings could not be opened.'; return draw(); }
     const prefs = { bgHours: 2, endDetached: true, diskWarnGib: 0, memWarnGib: 0, checkinMin: 10, pageWatchHours: 3.5, ...((r.data && r.data.prefs) || {}) };
-    let fbOff = !!(S.settings && S.settings.feedbackOff);
     const nst = await notifyLoad();
-    { const f = await call('/feedback').catch(() => null); if (f && f.status === 200 && f.data) fbOff = f.data.off === true; }
     // (NO WORKTREE SETTINGS ON THE PAGE, the owner, 2026-12-05: "I don't think we should have the worktree at the frontend". The
     // location and branch-prefix rows are gone; what the desktop app stored stays stored.)
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
@@ -2434,11 +2441,7 @@
           : '<label class="cd-set-row"><span><b>Longest one may run</b><br>For commands Coder leaves running in the background.</span>' +
           '<select id="cdSetBg" aria-label="Longest a background command may run">' + BG_HOURS.map((h) => opt(h, h + ' hours' + (h === 2 ? ' (default)' : ''), prefs.bgHours === h)).join('') + '</select></label>') +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetStop"' + (prefs.endDetached ? ' checked' : '') + '><span><b>Stopping one also stops what it started in the background</b><br>When off, anything it started keeps going.</span></label>' +
-        // FEEDBACK (the owner's own design, 2026-12-09): On, Coder drafts feedback and shows the card; Off, the chat has no
-        // send_feedback tool at all.
         styleRows() +
-        '<div class="cd-set-head">Feedback</div>' +
-        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetFbDraft"' + (fbOff ? '' : ' checked') + '><span><b>AI-drafted feedback</b><br>Coder drafts a feedback report when something goes wrong and shows it as a card for you to send. When off, Coder never drafts one; you can still write your own with /bug.</span></label>' +
         // HELPERS (the owner, 2026-12-07): how often Coder is reminded of its helpers still running in the background.
         '<div class="cd-set-head">Helpers</div>' +
         '<label class="cd-set-row"><span><b>Check on running helpers every</b><br>While helpers work in the background, Coder gets a reminder this often to see how they are doing.</span>' +
@@ -2523,13 +2526,6 @@
       deskAppSetWire(box, paint);
       vmodeSetWire(box, paint);
       rcSettingsWire(box, paint);
-      $('cdSetFbDraft').onchange = async (e) => {
-        const want = !e.currentTarget.checked;
-        const x = await call('/feedback/settings', { method: 'POST', body: JSON.stringify({ off: want }) });
-        if (x.status === 200) { fbOff = want; S.settings = { ...(S.settings || {}), feedbackOff: want }; note = want ? 'Saved. New messages have no feedback drafting.' : 'Saved. Coder drafts feedback again from the next message.'; err = ''; }
-        else { err = 'It could not be saved. Try again.'; }
-        paint();
-      };
       $('cdSetDisk').onchange = (e) => save('diskWarnGib', Number(e.currentTarget.value));
       $('cdSetCheckin').onchange = (e) => save('checkinMin', Number(e.currentTarget.value));
       $('cdSetPageWatch').onchange = (e) => save('pageWatchHours', Number(e.currentTarget.value));
@@ -4065,7 +4061,7 @@
   }
   // WHAT ONE STEP NOTIFIES (the chat's own notify, an approval, a question): a cloud chat's look and a local turn's both use it.
   function stepNotify(e, id, name, info) {
-    if (!e) return;
+    if (!e || goneCard(e)) return;
     if (e.type === 'notify' && info.decides !== false) showLocal({ id, title: GLOOPY ? 'Gloopy' : 'Coder · ' + name, body: e.text });
     else if (e.type === 'permission' && info.actions !== false) showLocal({ id, title: (e.tool === 'plan' ? (GLOOPY ? 'Gloopy' : 'Coder') + '\'s plan is ready' : (GLOOPY ? 'Gloopy' : 'Coder') + ' needs your approval') + (GLOOPY ? '' : ' · ' + name), body: e.tool === 'plan' ? 'Approve it, or say what to change.' : e.tool === 'bash' || e.tool === 'powershell' ? 'Run ' + String((e.lines || [])[0] || e.desc || '').slice(0, 160) : e.path ? 'Change ' + e.path : e.url ? 'Fetch ' + e.url : String(e.what || 'Allow it?') });
     else if (['question', 'secret', 'writeask', 'runask'].includes(e.type) && info.actions !== false) showLocal({ id, title: GLOOPY ? 'Gloopy needs your answer' : 'Coder needs your answer · ' + name, body: (e.text ? e.text + (Array.isArray(e.questions) && e.questions.length > 1 ? ' (and ' + (e.questions.length - 1) + ' more)' : '') : '') || e.reason || (e.type === 'writeask' ? 'Allow it to change ' + e.path + '?' : '') });
@@ -4424,7 +4420,7 @@
       if (notHere(r.data.project)) { S.sendAfterOpen = null; S.openFailed = ''; S.error = ''; S.projects = (S.projects || []).filter((x) => x.id !== id); S.mru = (S.mru || []).filter((x) => x !== id); return showPicker('new'); }
     }
     S.openFailed = '';
-    S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; fbTake(r.data.fbCards); if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
+    S.drafting = null; S.draftLen = 0; S.project = r.data.project; S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; S.shellHist = Array.isArray(r.data.shellHistory) ? r.data.shellHistory : []; if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     // A LOCAL CHAT (2026-11-30): its messages for the next turn; nothing of Coder's machine is asked for (it has none).
     if (S.project.where === 'local') { S.showChanges = false; S.localMsgs = Array.isArray(r.data.messages) ? r.data.messages : []; S.running = false; if (DESKTOP_LOCAL) { S.local = S.local || {}; if (!S.local.info) loadLocal(); } deskWire(); draw(true); lprWire(); lprRefresh();
       // (A MESSAGE SENT WHILE A LOCAL CHAT WAS STILL LOADING goes out too, 2026-12-05: this branch left before the line below
@@ -4491,8 +4487,8 @@
     if (text && S.styleView) S.styleView = null;
     // /voice [hold|tap|off], THE REFERENCE APP'S (2026-12-01): turns dictation on (with a microphone check) or off; in both tabs.
     if (/^\/voice(?:\s|$)/i.test(text)) { boxEmpty(); voiceCmd(text.replace(/^\/voice\s*/i, '')); return; }
-    // /feedback (the drafts list, or a report you write) and /bug or /share (the report form): in any chat; nothing is sent to the AI.
-    if (!GLOOPY && /^\/feedback(?:\s|$)/i.test(text)) { boxEmpty(); feedbackCmd(text.replace(/^\/feedback\s*/i, '')); return; }
+    // /feedback, /bug and /share (the report form): in any chat; nothing is sent to the AI.
+    if (!GLOOPY && /^\/feedback(?:\s|$)/i.test(text)) { boxEmpty(); feedbackForm(text.replace(/^\/feedback\s*/i, '')); return; }
     if (!GLOOPY && /^\/(?:bug|share)(?:\s|$)/i.test(text)) { boxEmpty(); feedbackForm(text.replace(/^\/(?:bug|share)\s*/i, '')); return; }
     // /rc and /remote-control [name] (Remote Control, 2026-12-10): connect this local chat to the phone app.
     if (!GLOOPY && /^\/(rc|remote-control)(?:\s|$)/i.test(text)) { boxEmpty(); rcCmd(text); return; }
@@ -4897,7 +4893,7 @@
     // after 15 s the page gave up, and the chat kept its old title and its "working" dot in the sidebar until a reload: the
     // frontend audit of 2026-11-24.)
     if (ended && r.data.project.status === 'running') { if (tries < 20) setTimeout(() => reloadChat(id, { ended: true, tries: tries + 1 }), Math.min(3000 + tries * 1000, 10000)); return; }
-    S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; fbTake(r.data.fbCards); if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
+    S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     if (GLOOPY) S.sched = null;
     S.running = S.project.status === 'running';
     // (The finished list is kept across the reload, and asked for again once the turn is over: live retest 1130c, where a
@@ -6287,9 +6283,10 @@
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
       else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
-      // (the reference app's plugin and skill cards, and its role picker: coder-plugins.js, 2026-11-23.)
+      // (the reference app's plugin and skill cards: coder-plugins.js, 2026-11-23.)
       else if (!GLOOPY && window.CoderPluginsUI && (e.type === 'plugins_suggest' || e.type === 'skills_suggest' || e.type === 'skills_propose' || e.type === 'guide_shared')) out.push(window.CoderPluginsUI.cardHTML(e));
-      else if (!GLOOPY && window.CoderPluginsUI && e.type === 'question' && e.kind === 'role_picker') { const ans = (typeof cardAns === 'function' ? cardAns(e) : e && e.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === e.pid) || null : null); out.push(window.CoderPluginsUI.roleHTML(e, (S.running || !!(S.project && S.project.parked && S.project.parked.pid === e.pid)) && !ans, ans)); }
+      // (THE ROLE PICKER IS GONE since 2026-12-22: an old chat's says what was picked, in words, or nothing.)
+      else if (goneCard(e)) { const w = rolePicked(e); if (w) out.push('<div class="cd-localnote">You picked: ' + esc(w) + '</div>'); }
       else if (e.type === 'question') {
         // CODER'S QUESTIONS, LIKE THE REFERENCE APP'S (owner, 2026-11-06, "2"; up to 4 in one card, owner pick 4,
         // 2026-11-08): each with its header chip and its choices with their explanations, the recommended
@@ -6666,12 +6663,9 @@
       else if (e.type === 'notify') out.push('<div class="cd-localnote">Notified you: ' + esc(e.text) + '</div>');
       // /goal's verdicts after each turn (container/coder-goal.mjs): not yet met, achieved, impossible, or the loop stopped.
       else if (e.type === 'goal') out.push('<div class="cd-goalline is-' + esc(String(e.state || '')) + '">' + (e.state === 'met' ? '◎ Goal achieved: ' + esc(e.condition || '') : e.state === 'impossible' ? '◎ Goal failed: judged impossible' : e.state === 'stalled' ? '◎ Goal loop stopped' : e.state === 'paused' ? '◎ Goal paused' : '◎ Goal not yet met · check ' + (Number(e.turns) || 1)) + (e.reason ? '<small>' + esc(e.reason) + '</small>' : '') + '</div>');
-      // THE REFERENCE APP'S ReportFindings AND SendFeedback (2026-11-23, coder-worktree.mjs): findingsHTML, and a feedback
-      // draft with Copy (nothing is sent). (No EndConversation since 2026-12-08: an old chat's `ended` step shows nothing.)
+      // THE REFERENCE APP'S ReportFindings (2026-11-23, coder-worktree.mjs): findingsHTML. (No EndConversation since 2026-12-08: an
+      // old chat's `ended` step shows nothing. Nor a feedback draft since 2026-12-22, `feedback` and `feedback_count`: Coder drafts none.)
       else if (e.type === 'findings') out.push(findingsHTML(e, i));
-      else if (e.type === 'feedback') out.push(feedbackCardHTML(e, i));
-      // (Past three draft cards in a chat, the reference app shows only a count of queued drafts.)
-      else if (e.type === 'feedback_count') out.push('<div class="cd-localnote cpx-fbcount">Feedback drafts queued: ' + esc(String(Number(e.queued) || 0)) + ' · nothing sent</div>');
       // RENAMED CHAT, the reference app's "Renamed session" step.
       else if (e.type === 'renamed') out.push('<div class="cd-localnote cd-renamed"><b>Renamed chat</b> · This chat is now named “' + esc(e.text) + '”' + (e.by === 'plan' ? ', after its approved plan' : '') + '.</div>');
       // ITS MONITOR PAUSED THE RUN (2026-11-10; dots' "a pause can surface a warning for the owner to review").
@@ -8468,7 +8462,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report yourself (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'See every feedback draft, from all chats, to send or discard (add text to write your own report)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity (add an area to focus on)'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used', ['cost', 'stats']], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Write a feedback report (add what went wrong)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity (add an area to focus on)'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used', ['cost', 'stats']], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
   // (No /changelog or /release-notes since 2026-12-20, owner: "the release notes gotta go in the control center not coder":
   //  every update's notes are in the desktop app's voice view, What's new › See all updates.)
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
@@ -8605,12 +8599,8 @@
   // /model and /effort: the new pick (or none) and the chat's line. Pure, so a test can run it.
   // /export: the conversation as plain text (exportText), saved as a .txt file under the name given, or one made from the date and
   // the chat's title, as the reference app's own default name is made from the date and the first prompt.
-  // THE REFERENCE APP'S DRAFT CARD (SendFeedback, 2026-11-23: "press 1 to review, 2 twice to send as written, 0 to dismiss (it stays
-  // queued)"; the review screen's Send transcript starts at yes). Keys 1, 2 and 0 work while the newest draft card waits; after
-  // a dismissal Coder asks whether to turn assistant-drafted feedback off, and stops asking after two No's (counted while the page is open).
-  // REVIEW, THE OWNER'S WAY (2026-12-09): the title, area and details can be changed before sending; the conversation goes only
-  // when "Add the conversation" is ticked here (Send from the card never adds it), from this chat or this project's chats of
-  // the last 24 hours or 7 days.
+  // THE REPORT FORM'S FIELDS (/feedback, /bug, /share; the owner, 2026-12-09): a title, an area and details; the conversation goes only
+  // when "Add the conversation" is on, from this chat or this project's chats of the last 24 hours or 7 days.
   const FB_SCOPES = [['chat', 'This chat only'], ['day', 'This project’s chats from the last 24 hours'], ['week', 'This project’s chats from the last 7 days']];
   function fbHistoryHTML(key, st) {
     return '<label class="cd-fbcard-tr"><input type="checkbox" class="cd-switch" role="switch" data-fb-tr="' + key + '"' + (st.transcript === true ? ' checked' : '') + '> Add the conversation to the report</label>' +
@@ -8621,26 +8611,14 @@
       '<label class="cd-fbcard-f"><span>Area</span><input type="text" maxlength="80" data-fb-f="' + key + ':area" value="' + esc(v.area || '') + '" placeholder="A tool, a command, the page…"></label>' +
       '<label class="cd-fbcard-f"><span>Details</span><textarea rows="5" maxlength="8000" data-fb-f="' + key + ':details">' + esc(v.details || '') + '</textarea></label>';
   }
-  function feedbackCardHTML(e, i) {
-    const st = (S.fb && S.fb[e.draftId || i]) || {};
-    const v = { title: e.title, area: e.area, details: e.details, ...(st.edit || {}) };
-    const head = '<div class="cd-fbcard-h"><b>Feedback draft</b><span>' + (st.sent ? '✓ Sent' + (st.receipt ? ' · receipt ' + esc(st.receipt) : '') : st.discarded ? 'Discarded' : st.dismissed ? 'Dismissed · still queued' : 'Not sent yet') + '</span><button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button></div>';
-    const editing = st.review && !st.sent && !st.discarded && e.draftId;
-    const title = editing ? '' : '<div class="cd-fbcard-t">' + esc(v.title || '') + (v.area ? ' <small>' + esc(v.area) + '</small>' : '') + '</div>';
-    const body = editing ? '<div class="cd-fbcard-form">' + fbFieldsHTML(i, v) + fbHistoryHTML(i, st) + '</div>' : '';
-    const err = st.err && !st.sent ? '<div class="cd-fbcard-err" role="alert">' + esc(st.err) + '</div>' : '';
-    const keys = st.sent || st.dismissed || st.discarded || !e.draftId ? '' : '<div class="cd-fbcard-keys"><button type="button" class="cd-btn-2" data-fb-review="' + i + '"><kbd>1</kbd> ' + (st.review ? 'Hide' : 'Review') + '</button><button type="button" class="cd-btn-2' + (st.arm ? ' cd-fbcard-arm' : '') + '" data-fb-send="' + i + '"><kbd>2</kbd> ' + (st.arm ? 'Press again to send' : 'Send') + '</button><button type="button" class="cd-btn-2" data-fb-dismiss="' + i + '"><kbd>0</kbd> Dismiss</button></div>';
-    const ask = st.askOff ? '<div class="cd-fbcard-ask">Turn off drafted feedback? <button type="button" class="cd-btn-2" data-fb-off="' + i + '">Turn off</button><button type="button" class="cd-btn-2" data-fb-keep="' + i + '">No</button></div>' : '';
-    return '<div class="cd-fbcard" data-fb-card="' + i + '">' + head + title + body + err + keys + ask + '</div>';
-  }
-  // A FAILED SEND, SAID PLAINLY (2026-12-09): why, what to do, and that the draft is still saved. Pure, so a test can run it.
-  function fbFailText(r, timedOut, kept) {
+  // A FAILED SEND, SAID PLAINLY (2026-12-09): why, and what to do. Pure, so a test can run it.
+  function fbFailText(r, timedOut) {
     const d = (r && r.data) || {};
     const why = r && r.status === 401 ? 'You’re not signed in. Sign in again, then send it.'
       : timedOut ? 'Sending took too long and was stopped. Check your connection, then send it again.'
       : !r || !r.status ? 'Coder’s server couldn’t be reached. Check your connection, then send it again.'
       : 'Coder’s server refused it' + (d.error ? ' (' + String(d.error).replace(/\.$/, '') + ')' : '') + '. Try again in a few minutes.';
-    return 'The feedback was not sent. ' + why + (kept === false ? '' : ' Your draft is still saved: send it again here or from /feedback.');
+    return 'The feedback was not sent. ' + why;
   }
   const FB_LIMIT = 30000;
   // (KEYS NEVER LEAVE IN A REPORT, 2026-12-22: anything shaped like one is hidden in what you typed before it is sent, by the same
@@ -8653,68 +8631,12 @@
   }
   async function fbPost(path, given) {
     const t0 = Date.now(), hid = { n: 0 };
-    const body = fbHide(given, hid); if (body.edit) body.edit = fbHide(body.edit, hid);
+    const body = fbHide(given, hid);
     const r = await call(path, { method: 'POST', body: JSON.stringify(body), limit: FB_LIMIT });
     if (hid.n && r.data && r.data.ok) r.data.keysHidden = true;
     return { r, ok: r.status === 200 && r.data && r.data.ok, timedOut: r.status === 0 && Date.now() - t0 >= FB_LIMIT - 500 };
   }
-  function fbSentText(r, what) { return what + ' sent' + (r.data.receipt ? ' · receipt ' + r.data.receipt : '') + '.' + (r.data.transcriptDropped ? ' The conversation was too big to send, so the report went without it.' : r.data.transcriptEmpty ? ' No conversation went with it: this chat has none on Coder’s server' + (S.project && String(S.project.id).startsWith('priv-') ? ' (a private chat is never kept there).' : '.') : '') + (r.data.keysHidden ? ' A key in what you wrote was hidden.' : ''); }
-  // (The keys act on the newest draft card still waiting, while the box is empty, as the reference app's card above the prompt.)
-  if (!GLOOPY && typeof document !== 'undefined' && typeof window !== 'undefined' && !window.__cdFbKeys) {
-    window.__cdFbKeys = true;
-    document.addEventListener('keydown', (ev) => {
-      if (ev.ctrlKey || ev.metaKey || ev.altKey || !['0', '1', '2'].includes(ev.key)) return;
-      const t = ev.target, tag = t && t.tagName;
-      if (tag && (tag === 'INPUT' || tag === 'SELECT' || (tag === 'TEXTAREA' && (t.id !== 'cdIn' || t.value)))) return;
-      if (t && t.isContentEditable) return;
-      const evs = (S && S.events) || [];
-      let i = evs.length - 1;
-      for (; i >= 0; i--) { const e = evs[i]; if (e && e.type === 'feedback' && e.draftId) { const st = (S.fb || {})[e.draftId] || {}; if (!st.sent && !st.dismissed && !st.discarded) break; } }
-      if (i < 0) return;
-      ev.preventDefault();
-      fbAct(ev.key === '1' ? 'review' : ev.key === '2' ? 'send' : 'dismiss', i);
-    });
-  }
-  // THE CARD'S STATE, SAVED WITH THE CHAT (retest of 2026-11-24: a reload showed a dismissed card's buttons again): what the
-  // server kept (`fbCards`, read with the chat) is taken on open and reload; each change is saved (POST /feedback/<id>/state).
-  function fbTake(cards) {
-    if (!cards || typeof cards !== 'object') return;
-    S.fb = S.fb || {};
-    for (const k of Object.keys(cards)) { const c = cards[k] || {}; S.fb[k] = { ...(S.fb[k] || {}), ...(c.sent ? { sent: true, receipt: c.receipt || '' } : {}), ...(c.dismissed ? { dismissed: true } : {}), ...(c.discarded ? { discarded: true } : {}), ...(typeof c.review === 'boolean' ? { review: c.review } : {}) }; }
-  }
-  function fbSave(e, want) {
-    if (!e || !e.draftId || !S.project) return;
-    call('/feedback/' + encodeURIComponent(e.draftId) + '/state', { method: 'POST', body: JSON.stringify({ project: S.project.id, ...want }) }).catch(() => {});
-  }
-  function fbState(i) { const e = S.events[i]; S.fb = S.fb || {}; const k = (e && e.draftId) || i; return (S.fb[k] = S.fb[k] || {}); }
-  async function fbAct(kind, i) {
-    const e = S.events[i]; if (!e || e.type !== 'feedback') return;
-    const st = fbState(i);
-    if (kind === 'review') { st.review = !st.review; st.arm = false; fbSave(e, { review: st.review }); }
-    else if (kind === 'send') {
-      if (!st.arm) { st.arm = true; return draw(); }
-      st.arm = false;
-      // (From the card the conversation never goes; only Review can add it.)
-      const add = st.review === true && st.transcript === true;
-      const x = await fbPost('/feedback/' + encodeURIComponent(e.draftId) + '/send', { transcript: add, ...(add ? { scope: st.scope || 'chat' } : {}), ...(st.review && st.edit ? { edit: st.edit } : {}), project: S.project && S.project.id, model: S.pick && S.pick.model });
-      if (x.ok) { st.sent = true; st.receipt = x.r.data.receipt; st.err = ''; if (x.r.data.transcriptDropped) note(fbSentText(x.r, 'Feedback')); }
-      else st.err = fbFailText(x.r, x.timedOut);
-    } else if (kind === 'dismiss') {
-      st.dismissed = true; st.arm = false;
-      fbSave(e, { dismissed: true });
-      const asked = Number(S.fbOffNo) || 0;
-      if (asked < 2 && !(S.settings && S.settings.feedbackOff)) st.askOff = true;
-    } else if (kind === 'keep') {
-      st.askOff = false;
-      S.fbOffNo = (Number(S.fbOffNo) || 0) + 1;
-    } else if (kind === 'off') {
-      st.askOff = false;
-      const r = await call('/feedback/settings', { method: 'POST', body: JSON.stringify({ off: true }) });
-      if (r.status === 200) { S.settings = { ...(S.settings || {}), feedbackOff: true }; }
-      note(r.status === 200 ? 'AI-drafted feedback is off: Coder will not draft feedback reports. Turn it back on in Settings, under Feedback.' : 'It could not be turned off.');
-    }
-    draw();
-  }
+  function fbSentText(r) { return 'Your report was sent' + (r.data.receipt ? ' · receipt ' + r.data.receipt : '') + '.' + (r.data.transcriptDropped ? ' The conversation was too big to send, so the report went without it.' : r.data.transcriptEmpty ? ' No conversation went with it: this chat has none on Coder’s server' + (S.project && String(S.project.id).startsWith('priv-') ? ' (a private chat is never kept there).' : '.') : '') + (r.data.keysHidden ? ' A key in what you wrote was hidden.' : ''); }
   // /rename: the chat's new name (at most 80 characters), or the name box when none is given.
   async function renameCmd(arg) {
     if (!S.project) return note('Open a chat first.');
@@ -9353,8 +9275,7 @@
         ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to dictate, once voice is on (/voice)']] : [])],
       ['Chats', [[M + '+/', 'Show the keyboard shortcuts'], [M + '+W', 'Close the chat (it stays in the list)'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Switch between chats'], [M + '+Shift+] / ' + M + '+Shift+[', 'Next or previous chat'], [M + '+;', 'Ask a side question (/btw)'], ['Ctrl+O', 'Switch the transcript view: Normal, Verbose']]],
       ['In a chat', [[M + '+Shift+M', 'Switch the mode: Plan, Auto'], [M + '+Shift+I', 'Open the model menu'], [M + '+Shift+E', 'Open the effort menu'], ['1–9', 'In an open menu: pick that item'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
-        ['Enter / ' + M + '+Enter / Esc', 'On an approval card: allow once / always allow / deny'], ['1–9', 'On an approval card: pick that option'],
-        ['1 / 2 / 0', 'On a feedback draft: review / send (press 2 twice) / dismiss']]],
+        ['Enter / ' + M + '+Enter / Esc', 'On an approval card: allow once / always allow / deny'], ['1–9', 'On an approval card: pick that option']]],
       ['Changes (the diff)', [['Enter', 'Add the comment'], [M + '+Enter', 'Add the comment and send the comments'], ['Esc', 'Cancel the comment, or close the diff']]],
     ];
     if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+Shift+S', 'Select an element in the browser'], [M + '+Shift+D', 'Show or hide Changes'], [M + '+Shift+F', 'Show or hide Files'], [M + '+\\', 'Close the terminal or browser that has the focus']]]);
@@ -12116,8 +12037,9 @@
   // Coder's running job waits on a question card of yours, the newest step in the chat, still unanswered.
   function waitsOnYou() {
     if (GLOOPY || S.ending) return false;
-    if (!S.running) return !!(S.project && S.project.parked && S.project.parked.kind === 'question' && !S.sending);
     const last = [...S.events].reverse().find((e) => e && !(e.type === 'user' && e.local));
+    if (goneCard(last)) return false;
+    if (!S.running) return !!(S.project && S.project.parked && S.project.parked.kind === 'question' && !S.sending);
     return !!(last && last.type === 'question' && last.pid && !(typeof cardAns === 'function' ? cardAns(last) : last && last.pid ? S.events.find((y) => y.type === 'permanswer' && y.pid === last.pid) || null : null));
   }
   // THE BOX IS LOCKED WHILE A QUESTION CARD WAITS (owner, 2026-12-07, as the reference app): the card is answered on the card, or
@@ -12127,7 +12049,7 @@
     if (GLOOPY || !S.project || !Array.isArray(S.events) || !waitsOnYou()) return '';
     const last = [...S.events].reverse().find((e) => e && !(e.type === 'user' && e.local));
     const pid = last && last.pid;
-    if (!pid || last.kind === 'role_picker' || (S.permSent && S.permSent[pid]) || (S.askOwn && S.askOwn[pid])) return '';
+    if (!pid || (S.permSent && S.permSent[pid]) || (S.askOwn && S.askOwn[pid])) return '';
     return S.running || (S.project.parked && S.project.parked.pid === pid) ? pid : '';
   }
   // AN APPROVAL LINE WAITING ON YOU (design 16): the first one still open in Coder's chat. A reply typed in the box answers it
@@ -13404,9 +13326,8 @@
     const bad = () => note('The clipboard could not be written to, so ' + what + ' was not copied.');
     try { navigator.clipboard.writeText(String(e.text)).then(() => note('Copied ' + what + ' to the clipboard.'), bad); } catch (er) { bad(); }
   }
-  // /feedback (the reference app's "opens the drafts queue … where you review, edit, send, or discard the drafts"; the owner,
-  // 2026-12-09): every draft, from all chats, dismissed ones too, each with Send and Discard. With text after it, or /bug
-  // (/share), a form to write a report yourself. When AI-drafted feedback is off, the list says so and how to turn it on.
+  // /feedback, /bug and /share (the owner, 2026-12-09, and 2026-12-22: no drafts any more): a form to write a report, empty for the
+  // command alone, else with the text typed after it.
   function fbDialog(name, label) {
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-fbq'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', label);
@@ -13417,48 +13338,6 @@
     document.addEventListener('keydown', key);
     wrap.onclick = (ev) => { if (ev.target === wrap) close(); };
     return { box, close };
-  }
-  function fbMark(id, want) {
-    S.fb = S.fb || {}; S.fb[id] = { ...(S.fb[id] || {}), ...want };
-    const e = (S.events || []).find((x) => x && x.type === 'feedback' && x.draftId === id);
-    if (e && (want.discarded || want.dismissed)) fbSave(e, want);
-    draw();
-  }
-  async function feedbackQueue() {
-    const r = await call('/feedback');
-    if (r.status !== 200) return note(fbFailText(r, false, false).replace('The feedback was not sent.', 'The feedback drafts could not be opened.'));
-    let drafts = Array.isArray(r.data.drafts) ? r.data.drafts : [];
-    const off = r.data.off === true;
-    S.settings = { ...(S.settings || {}), feedbackOff: off };
-    const { box, close } = fbDialog('feedback', 'Feedback drafts');
-    const msg = {};
-    const paint = () => {
-      box.innerHTML = '<div class="cd-fbq-h"><b>Feedback drafts</b><span>' + drafts.length + ' queued · nothing is sent until you send it</span><button type="button" class="cd-btn-2" data-fbq-close>Close</button></div>' +
-        (off ? '<p class="cd-fbq-off" role="note">AI-drafted feedback is off, so Coder doesn’t draft reports. To turn it on: Settings, then Feedback, then switch on “AI-drafted feedback”. You can still write a report yourself.</p>' : '') +
-        (drafts.length ? '<ul class="cd-fbq-list">' + drafts.map((d) => '<li data-fbq="' + esc(d.id) + '"><div class="cd-fbcard-t">' + esc(d.title || '') + (d.area ? ' <small>' + esc(d.area) + '</small>' : '') + '</div><div class="cd-fbq-d">' + esc(String(d.details || '').slice(0, 220)) + '</div>' +
-          (msg[d.id] ? '<div class="cd-fbcard-err" role="alert">' + esc(msg[d.id]) + '</div>' : '') +
-          '<div class="cd-fbcard-keys"><button type="button" class="cd-btn-2" data-fbq-send="' + esc(d.id) + '">Send</button><button type="button" class="cd-btn-2" data-fbq-discard="' + esc(d.id) + '">Discard</button></div></li>').join('') + '</ul>'
-          : '<p class="cd-fbq-none">No feedback drafts are queued.</p>') +
-        '<div class="cd-fbq-foot"><button type="button" class="cd-btn-2" data-fbq-write>Write a report</button></div>';
-      box.querySelector('[data-fbq-close]').onclick = close;
-      box.querySelector('[data-fbq-write]').onclick = () => { close(); feedbackForm(''); };
-      box.querySelectorAll('[data-fbq-send]').forEach((b) => { b.onclick = async () => {
-        const id = b.dataset.fbqSend; b.disabled = true;
-        const x = await fbPost('/feedback/' + encodeURIComponent(id) + '/send', { transcript: false, model: S.pick && S.pick.model });
-        if (x.ok) { drafts = drafts.filter((d) => d.id !== id); delete msg[id]; fbMark(id, { sent: true, receipt: x.r.data.receipt, err: '' }); note(fbSentText(x.r, 'Feedback')); }
-        else msg[id] = fbFailText(x.r, x.timedOut);
-        paint();
-      }; });
-      box.querySelectorAll('[data-fbq-discard]').forEach((b) => { b.onclick = async () => {
-        const id = b.dataset.fbqDiscard; b.disabled = true;
-        const x = await call('/feedback/' + encodeURIComponent(id), { method: 'DELETE' });
-        if (x.status === 200) { drafts = drafts.filter((d) => d.id !== id); delete msg[id]; fbMark(id, { discarded: true, arm: false }); }
-        else msg[id] = 'The draft could not be discarded. ' + ((x.data && x.data.error) || 'Try again.');
-        paint();
-      }; });
-    };
-    paint();
-    const first = box.querySelector('[data-fbq-send]') || box.querySelector('[data-fbq-write]'); if (first) first.focus();
   }
   function feedbackForm(text) {
     const { box, close } = fbDialog('feedback-write', 'Write a feedback report');
@@ -13477,16 +13356,12 @@
         if (!v.title.trim() || !v.details.trim()) { err = 'Give a title and the details.'; return paint(); }
         ev.currentTarget.disabled = true;
         const x = await fbPost('/feedback/write', { title: v.title, area: v.area, details: v.details, transcript: st.transcript === true, ...(st.transcript ? { scope: st.scope } : {}), project: S.project && S.project.id, model: S.pick && S.pick.model });
-        if (x.ok) { close(); note(fbSentText(x.r, 'Your report was')); }
-        else { err = fbFailText(x.r, x.timedOut, false) + ' What you wrote is still here.'; paint(); }
+        if (x.ok) { close(); note(fbSentText(x.r)); }
+        else { err = fbFailText(x.r, x.timedOut) + ' What you wrote is still here.'; paint(); }
       };
     };
     paint();
     const f = box.querySelector(v.title ? '[data-fb-f="w:details"]' : '[data-fb-f="w:title"]'); if (f) f.focus();
-  }
-  function feedbackCmd(arg) {
-    if (String(arg || '').trim()) return feedbackForm(arg);
-    return feedbackQueue();
   }
   // (EVERY SEND FROM HERE CAME FROM THE MESSAGE BOX, 2026-12-13: inside this function `localSend` is localSendBox, which marks
   // the send `box`. Only such a send empties the box and takes its pictures and files; a message sent for you, a queued one,
@@ -14760,6 +14635,12 @@
     const shown = !why && showLocal({ id: run.id, title: GLOOPY ? 'Gloopy' : 'Coder · ' + ltName(run), body: e.text });
     ltCall(run.id, 'POST', '/answer', { pid: e.nid, choice: 'notified', localSent: !!shown, ...(shown ? {} : { disabledReason: why || 'no_transport' }) }).catch(() => null);
   }
+  // (A TURN OF AN OLDER AGENT THAT WAITS ON ITS ROLE PICKER, 2026-12-22: no card shows any more, so it is told at once that nothing
+  // was picked, on screen or not, and goes on.)
+  async function roleSkip(id, pid, n = 0) {
+    const r = await ltCall(id, 'POST', '/answer', { pid, choice: 'skip' }).catch(() => null);
+    if (!(r && r.status === 200) && n < 3 && LT.has(id)) setTimeout(() => roleSkip(id, pid, n + 1), 2000);
+  }
   async function ltCall(id, method, path, body) { const a = await authPair(); return DESKTOP_LOCAL.call({ chat: id, method, path, body: body ? { project: id, ...body } : null, ...a }); }
   function ltDrop(id) { const run = LT.get(id); if (run) { clearTimeout(run.timer); LT.delete(id); } if (LCRON.delete(id)) lcTimer(); }
   // WHAT EVERY LOCAL TURN CARRIES: the chat's mode, the rules, the account's own settings from Coder's pages (the runner uses
@@ -14914,6 +14795,7 @@
         // (CODER'S OWN NOTIFY, 2026-12-09: shown or not, the page tells the runner which, so the tool's reply and its hook facts
         // say what really happened: ltNotifyAck.)
         for (const e of fresh) if (e && e.type === 'notify' && e.nid) ltNotifyAck(run, e);
+        for (const e of fresh) if (goneCard(e) && e.pid && !fresh.some((y) => y && y.type === 'permanswer' && y.pid === e.pid)) roleSkip(run.id, e.pid);
         // (A turn taken up again after a reload, ltReattach: its steps from before then were told already, `quietBefore`.)
         if (fresh.length && ltCanNotify() && !ltViewing(run.id)) { const info = S.pushInfo || { decides: true, actions: true }, name = ltName(run); for (const e of fresh) if (!(e && e.type === 'notify' && e.nid) && !(run.quietBefore && e && Number(e.at) > 0 && Number(e.at) < run.quietBefore)) stepNotify(e, run.id, name, info); }
         // (Nothing new: nothing is drawn. A step: drawn, the chat following it only if you were at the bottom.)
@@ -15983,7 +15865,7 @@
   // after the turn ended) waits whatever the turn. Live test 2026-12-20.)
   function rcCards(evs, live, held) {
     const answered = new Set(evs.filter((y) => y && y.type === 'permanswer').map((y) => y.pid));
-    return evs.filter((e) => e && e.pid && (live || e.late || (held && e.agent)) && (e.type === 'permission' || e.type === 'question') && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
+    return evs.filter((e) => e && e.pid && (live || e.late || (held && e.agent)) && (e.type === 'permission' || e.type === 'question') && !goneCard(e) && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
       if (e.type === 'question') return { pid: e.pid, kind: 'question', questions: askQuestions(e).map((q) => ({ text: q.text, header: q.header, multi: q.multi, options: q.options.map((o) => o.label) })) };
       let opts = []; try { opts = permOptions(e).map(([c, label]) => [c, String(label).replace(/<[^>]+>/g, '')]); } catch (er) { opts = [['yes', 'Yes'], ['no', 'No']]; }
       return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', ...(e.agent ? { agent: String(e.agent).slice(0, 120) } : {}), ...(e.desc ? { desc: String(e.desc).slice(0, 300) } : {}), ...(Array.isArray(e.lines) && e.lines.length ? { cmd: e.lines.filter((x) => typeof x === 'string').join(' ').replace(/\s+/g, ' ').trim().slice(0, 400) } : {}), what: String(e.tool === 'secret_scan' ? 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : rcCardWhat(e)).slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts, ...(e.change && typeof e.change === 'object' && (e.change.add || e.change.del) ? { change: { add: Number(e.change.add) || 0, del: Number(e.change.del) || 0 } } : {}) };
@@ -19031,14 +18913,6 @@
     });
     on('#cdRoTrust', 'click', () => roTrust());
     on('#cdEnvCardEdit', 'click', () => { const e = chatEnv(S.project); S.envCard = false; if (e) openEnvDialog(e.id); else draw(); });
-    on('[data-fb-review]', 'click', (e) => fbAct('review', Number(e.currentTarget.dataset.fbReview)));
-    on('[data-fb-send]', 'click', (e) => fbAct('send', Number(e.currentTarget.dataset.fbSend)));
-    on('[data-fb-dismiss]', 'click', (e) => fbAct('dismiss', Number(e.currentTarget.dataset.fbDismiss)));
-    on('[data-fb-off]', 'click', (e) => fbAct('off', Number(e.currentTarget.dataset.fbOff)));
-    on('[data-fb-keep]', 'click', (e) => fbAct('keep', Number(e.currentTarget.dataset.fbKeep)));
-    on('[data-fb-tr]', 'change', (e) => { const st = fbState(Number(e.currentTarget.dataset.fbTr)); st.transcript = e.currentTarget.checked; const sc = e.currentTarget.closest('.cd-fbcard-form').querySelector('[data-fb-scope]'); if (sc) sc.disabled = !st.transcript; });
-    on('[data-fb-scope]', 'change', (e) => { fbState(Number(e.currentTarget.dataset.fbScope)).scope = e.currentTarget.value; });
-    on('[data-fb-f]', 'input', (e) => { const [k, f] = e.currentTarget.dataset.fbF.split(':'); const ev = S.events[Number(k)]; const st = fbState(Number(k)); st.edit = { title: ev.title || '', area: ev.area || '', details: ev.details || '', ...(st.edit || {}), [f]: e.currentTarget.value }; });
     // (One save for Enter and a click away; Esc and an empty name cancel. S.renaming is cleared first, so a blur after Enter or Esc does nothing.)
     const saveTitle = async (raw) => {
       if (!S.renaming) return;

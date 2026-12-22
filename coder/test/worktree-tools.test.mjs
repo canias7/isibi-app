@@ -1,4 +1,4 @@
-// CLAUDE CODE'S EnterWorktree, ExitWorktree, SendFeedback AND ReportFindings (2026-11-23,
+// CLAUDE CODE'S EnterWorktree, ExitWorktree AND ReportFindings (2026-11-23,
 // container/coder-worktree.mjs). A scripted AI (no model is called); the worktree scripts run in real git in a temporary folder.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -26,14 +26,14 @@ async function repo() {
   return { d, g };
 }
 
-test("WT1 the four tools: ReportFindings upfront, the other three held back, Claude Code's names for hooks, none of the three from GitHub", () => {
+test("WT1 the three tools: ReportFindings upfront, the other two held back, Claude Code's names for hooks, neither of the two from GitHub", () => {
   const names = CODER_TOOLS.map((t) => t.function.name);
-  for (const n of ["report_findings", "enter_worktree", "exit_worktree", "send_feedback"]) assert.ok(names.includes(n), n);
+  for (const n of ["report_findings", "enter_worktree", "exit_worktree"]) assert.ok(names.includes(n), n);
   assert.ok(!names.includes("end_conversation"), "no end_conversation (owner, 2026-12-08)");
-  for (const n of ["enter_worktree", "exit_worktree", "send_feedback"]) { assert.ok(DEFERRED_TOOLS.includes(n), n); assert.ok(NOT_FROM_GITHUB.includes(n), n); }
+  assert.ok(!names.includes("send_feedback") && !DEFERRED_TOOLS.includes("send_feedback") && !NOT_FROM_GITHUB.includes("send_feedback") && !CC_TOOL.send_feedback, "no send_feedback (2026-12-22)");
+  for (const n of ["enter_worktree", "exit_worktree"]) { assert.ok(DEFERRED_TOOLS.includes(n), n); assert.ok(NOT_FROM_GITHUB.includes(n), n); }
   assert.ok(!DEFERRED_TOOLS.includes("report_findings"));
-  assert.deepEqual([CC_TOOL.enter_worktree, CC_TOOL.exit_worktree, CC_TOOL.send_feedback, CC_TOOL.report_findings], ["EnterWorktree", "ExitWorktree", "SendFeedback", "ReportFindings"]);
-  assert.match(W.SEND_FEEDBACK_DESCRIPTION, /Nothing is sent by you/);
+  assert.deepEqual([CC_TOOL.enter_worktree, CC_TOOL.exit_worktree, CC_TOOL.report_findings], ["EnterWorktree", "ExitWorktree", "ReportFindings"]);
 });
 
 test("WT2 input checks", () => {
@@ -41,7 +41,6 @@ test("WT2 input checks", () => {
   assert.match(W.checkEnterWorktree({ name: "../x" }).error, /Invalid worktree name/);
   assert.deepEqual(W.checkEnterWorktree({ name: "feat/one" }).args, { name: "feat/one" });
   assert.match(W.checkExitWorktree({ action: "delete" }).error, /keep.*remove/);
-  assert.match(W.checkSendFeedback({ title: "x" }).error, /details/);
   assert.match(W.checkReportFindings({ findings: [{ file: "a.js", summary: "s" }] }).error, /failure_scenario/);
   assert.match(W.checkReportFindings({ findings: [{ file: "a.js", summary: "s", failure_scenario: "f", line: 0 }] }).error, /line/);
   assert.match(W.checkReportFindings({ findings: [{ file: "a.js", summary: "s", failure_scenario: "f", category: "Not A Slug" }] }).error, /kebab/);
@@ -94,19 +93,6 @@ test("WT4 report_findings: a findings card with the list as text; Coder is told 
   assert.ok(toolMsgs(s2).some((t) => /^error: finding 1 needs summary/.test(t)));
 });
 
-test("WT5 send_feedback: a draft card only, nothing sent (no command, no request), at most three a job", async () => {
-  const ev = []; let execs = 0;
-  const fb = { title: "grep keeps timing out", area: "grep", details: "Searching the whole repo times out after 20s." };
-  const s = scripted([say("", [call("send_feedback", fb), call("send_feedback", fb), call("send_feedback", fb), call("send_feedback", fb)]), say("Drafted.")]);
-  await runCoder({ send: s.send, exec: async () => { execs++; return { code: 0, output: "" }; }, emit: (e) => ev.push(e) }, { text: "file feedback" });
-  const cards = ev.filter((e) => e.type === "feedback");
-  assert.equal(cards.length, 3);
-  assert.equal(cards[0].text, "grep keeps timing out (grep)\n\nSearching the whole repo times out after 20s.");
-  assert.ok(toolMsgs(s).some((t) => /Nothing has been sent/.test(t)));
-  assert.ok(toolMsgs(s).some((t) => /already showed 3 draft cards/.test(t)));
-  assert.equal(ev.filter((e) => e.type === "feedback_count").length, 1);
-});
-
 test("WT7 enter_worktree and exit_worktree through the chat's shell; removing work at risk is refused without discard_changes", async () => {
   const { d } = await repo();
   let cwd = d;
@@ -125,7 +111,7 @@ test("WT7 enter_worktree and exit_worktree through the chat's shell; removing wo
 test("WT8 /code-review asks for report_findings; the page draws the cards; the CSS is scoped", () => {
   assert.match(slashTurn("/code-review").text, /call report_findings once/);
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  for (const k of ["e.type === 'findings'", "e.type === 'feedback'", "function findingsHTML"]) assert.ok(js.includes(k), k);
+  for (const k of ["e.type === 'findings'", "function findingsHTML"]) assert.ok(js.includes(k), k);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  for (const line of css.split("\n").filter((l) => /\.cd-(findings|finding|fbcard|sev|cat)\b/.test(l))) assert.match(line, /^#gfApp /, line);
+  for (const line of css.split("\n").filter((l) => /\.cd-(findings|finding|sev|cat)\b/.test(l))) assert.match(line, /^#gfApp /, line);
 });

@@ -12,7 +12,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 // even as the window's top document. The same list as links.js APP_PATHS (this file runs sandboxed and cannot load links.js;
 // a test keeps the copies the same). main.js refuses such a document's calls as well (links.js fromAppFrame).
 const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
-const MORE_PATHS = ["/remote", "/feedback", "/feedback-write", "/profile"];
+const MORE_PATHS = ["/remote", "/feedback-write", "/profile"];
 const appAddress = (loc) => {
   try {
     if (!loc || loc.protocol !== "https:" || !/^([a-z0-9-]+\.)?gofarther\.dev$/.test(String(loc.hostname)) || loc.port) return false;
