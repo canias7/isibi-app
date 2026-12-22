@@ -9,6 +9,31 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: "Installed" on the Plugins page
+
+- **Plugins now has a third choice, Installed**, next to Skills and Connectors, with how many you have.
+- Each plugin has its switch, Update, Remove and its settings. Discover and Marketplaces are there too.
+- It is the panel that `/plugin` and the cards in a chat opened, now part of the page. They all lead to the same place.
+- Update shows only when there is a newer version. If a marketplace doesn't list versions, Coder can't know, so the button stays.
+- With no plugins yet, there is one line and a Browse plugins button.
+- Fixed on the way: `/plugin` alone opened Skills; the keyboard lost its place after every press; on a phone a marketplace's Remove button stuck out of its box.
+- The guide has a new part, Plugins. Tested in both looks, light and dark, at computer and phone width. No paid call.
+- Pictures: `docs/screens/plugins-installed-1222-before-*` and `-after-*`.
+
+## 2026-12-22: heavy use, the server, the Browser and the Files pane
+
+- **Typing `localhost:3000` in the Browser's address box works.** It was refused.
+- A page that doesn't open or crashes now says why. It was a blank white page marked "Live".
+- "Clear browsing data" now always clears. With no tab open it did nothing and said it had.
+- If Coder or the app is killed in the middle of a turn, Coder remembers your message and the steps it had done.
+- Changes made at the same moment are all kept. Before, six skills, connectors or workflows saved together kept only one.
+- If our storage fails during a save, you're told to try again, and nothing you had is lost.
+- The Files pane shows text files made by Windows PowerShell, tells the truth about very big files, and notices a file another program changed.
+- A very long chat (over 4,000 steps) now says its first steps are gone.
+- Held up well: 20 chats working at once, 600 chats in the list, a bad network, a full disk.
+- For you to decide (in `docs/features/heavy-server-browser.md`): whether to close chats idle for long, as each one used keeps about 50 MB until the app is closed.
+- Tried in the real desktop app with a pretend AI. No paid call.
+
 ## 2026-12-22: starting chats, GitHub projects, rewind and split view at their limits
 
 - **Two serious ones, fixed:**

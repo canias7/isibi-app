@@ -82,9 +82,25 @@ Runs: Windows 57 of 57 (51150241840); Linux the same, in the test above. Not run
 | The server fails or can't be reached | Said | **Fixed**: with the error it also said "Every skill in Discover is in Yours" | FPP2 |
 | Phone width | Everything can be read and pressed | **Fixed**: a plugin's words were one a line beside its buttons, and its settings could not be read | FPP1, FPP3 |
 
+## Installed, next to Skills and Connectors (built 2026-12-22)
+
+The plugins panel is now a part of the Plugins page. There is one panel: the button, `/plugin` and a chat card's Add and Manage open the same place.
+
+| Feature, setting or limit | Expected | Result | Test |
+|---|---|---|---|
+| Installed, third after Skills and Connectors, with its number | The same style; the sidebar still opens Skills | Works: computer and phone, light and dark, both looks | FPP5, pluginstabs |
+| Its address | `/plugins` (the panel's address before too; an installed desktop app that is older knows it). Reload, back and forward stay | Works; before, a reload went to Skills | FPP5, FPP7 |
+| A plugin's switch, Settings, Remove; Discover; Marketplaces | The panel's own | Works | FPP3, FPP5, plugins-page-1209 |
+| Update | Only when the marketplace's list has a newer version. A list without versions can't say: the button stays, and says when nothing is newer | Works; before, always there | FPP5 |
+| No plugins yet | One line and Browse plugins | Works | FPP7 |
+| `/plugin` alone | Installed | **Fixed**: opened Skills | FPP7 |
+| Keyboard | Keeps its place when the panel is drawn again; a question takes it to Cancel and gives it back; Escape leaves the question, then the page | **Fixed**: it was lost after every press | FPP6 |
+| A marketplace's buttons on a phone | Inside its box | **Fixed**: Remove stuck out | FPP5 |
+
+Pictures: `docs/screens/plugins-installed-1222-*`.
+
 ## Not there on the page
 
-- No button leads to the installed plugins and marketplaces: they open from `/plugin install …` or a card in a chat.
 - A marketplace in a folder on this computer, or on a Git host other than GitHub, can't be added from the page (the installer for it
   is in the desktop app's code and tested, FP12).
 - A skill can't be written, edited, uploaded or shared on the page. It is made as a file in `.coder/skills`, by asking Coder, or

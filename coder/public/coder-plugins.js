@@ -3,7 +3,7 @@
  * container/coder-plugins.mjs has the tools, src/coder-plugins.mjs the storage). What this file draws:
  *   - the cards in the chat: Suggested plugins (Install, Not now), Suggested skills (Add, Not now), Proposed skills (Save
  *     each, Not now), the shared guide's link, and the role picker (chips, Other, Skip; Coder waits for it);
- *   - the sidebar's Plugins panel (installed and catalog: Install, Remove) and its Skills list (the repository's, saved
+ *   - the Plugins page: the installed plugins' panel (Installed, Discover, Marketplaces) and the Skills list (the repository's, saved
  *     ones and plugins').
  * coder.js calls CoderPluginsUI.init once with what it needs, cardHTML/roleHTML while it draws a chat, and the panels from
  * the sidebar. Buttons are found by their data-cpx attribute, wherever they are.
@@ -218,18 +218,10 @@
   document.addEventListener('keydown', (ev) => { const t = ev.target; if (ev.key === 'Enter' && t && t.dataset && t.dataset.cpxOther) { ev.preventDefault(); const b = t.parentNode.querySelector('[data-cpx="role-other"]'); if (b) onClick(b); } });
 
   // ── THE PANELS ────────────────────────────────────────────────────────────
-  function modal(label, cls) {
-    const wrap = document.createElement('div'); wrap.className = 'cd-sure cpx-modal';
-    const box = document.createElement('div'); box.className = 'cd-sure-box cpx-panel ' + (cls || ''); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', label);
-    wrap.append(box);
-    if (window.CoderPage) window.CoderPage.mount(wrap, String(label).toLowerCase(), () => close()); else document.body.append(wrap);
-    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
-    const key = (e) => { if (e.key === 'Escape') close(); };
-    document.addEventListener('keydown', key);
-    wrap.onclick = (e) => { if (e.target === wrap) close(); };
-    return { box, close };
-  }
-  /** THE PLUGINS PANEL (the sidebar's Plugins ▸ Plugins): installed ones with Remove, the catalog with Install, a search. */
+  /**
+   * THE PLUGINS PANEL: installed ones with their switch, Update, Remove and settings; Discover; Marketplaces; Errors; a search.
+   * It is the Plugins page's Installed part (2026-12-22): from there, from /plugin and from a chat's card it is the same one.
+   */
   // WHAT A PLUGIN CONTAINS, ON THE PAGE (owner, 2026-11-28): only skills (slash commands count as skills) and connectors,
   // "2 skills · 1 connector"; its helpers and hooks are not shown.
   function shownContents(p) {
@@ -276,6 +268,15 @@
   }
   const dayOf = (t) => { const d = new Date(typeof t === 'number' ? t : Date.parse(t)); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }); };
   const tokensLine = (n) => (typeof n === 'number' && n > 0 ? 'About ' + n.toLocaleString('en-US') + ' tokens of context in every chat' : '');
+  /** Whether version `a` is newer than `b`: by their numbers (1.10.0 is after 1.9.0); two that are not numbers, when they differ. */
+  function newerThan(a, b) {
+    const num = (x) => (/^v?(\d+(?:\.\d+)*)$/.exec(String(x).trim()) || [])[1];
+    const m = num(a), n = num(b);
+    if (!m || !n) return String(a) !== String(b);
+    const x = m.split('.').map(Number), y = n.split('.').map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+    return false;
+  }
   const RECENT = 30 * 24 * 60 * 60 * 1000;
   /**
    * WHAT IS WRONG, PLUGIN BY PLUGIN (the reference app's Errors tab): each problem with a line on what to do about it.
@@ -300,9 +301,17 @@
   const OFFICIAL_SOURCE = (typeof location !== 'undefined' && /^https?:$/.test(location.protocol) ? location.origin : 'https://gofarther.dev') + '/plugins/marketplace.json';
   async function pluginsPanel(opts) {
     const o = opts && typeof opts === 'object' && !(typeof Event !== 'undefined' && opts instanceof Event) ? opts : {};
-    // (o.into, 2026-12-12: drawn in the Plugins page's Plugins tab, o.close closing that page, o.count(n) its number.)
-    const hubbed = !!o.into;
-    const { box, close } = hubbed ? { box: o.into, close: o.close || (() => {}) } : modal('Plugins');
+    // (o.into: the Plugins page's own place for it, o.close closing that page, o.count(n) its number. Without it, the page opens.)
+    if (!o.into) { hub(X && X.chat ? X.chat() : null, 'installed', o); return; }
+    const box = o.into, close = o.close || (() => {});
+    box.classList.add('cpx-panel');
+    // (Escape, as on Skills: out of a question first, then out of the page.)
+    const key = (e) => {
+      if (!box.isConnected) return document.removeEventListener('keydown', key);
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.cd-sure')) return;
+      if (v.ask || v.confirm) { v.ask = null; v.confirm = null; paint(); } else { document.removeEventListener('keydown', key); close(); }
+    };
+    document.addEventListener('keydown', key);
     // (`o.suggested`: plugin ids the open folder's settings suggest, pinned on top of Discover.)
     const v = { tab: o.tab || 'installed', q: o.q || '', note: o.note || '', installed: [], catalog: [], markets: [], src: '', err: '', busy: '', trust: '', confirm: null, ask: null, cfg: '', showOff: false, suggested: (Array.isArray(o.suggested) ? o.suggested : []).map(String) };
     const load = async () => {
@@ -321,6 +330,10 @@
         : o.options && o.options.length ? '<select class="cpx-in" name="' + esc(k) + '"><option value=""></option>' + o.options.map((x) => '<option' + (x === o.value ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select>'
           : '<input class="cpx-in" name="' + esc(k) + '" type="' + (o.sensitive ? 'password' : o.type === 'number' ? 'number' : 'text') + '" autocomplete="off" value="' + (o.sensitive ? '' : esc(Array.isArray(o.value) ? o.value.join(',') : o.value == null ? '' : String(o.value))) + '" placeholder="' + (o.sensitive ? (o.set ? 'Set (type to replace)' : 'Not set') : '') + '">') + '</label>').join('') +
       '<div class="cpx-cfgfoot"><button type="submit" class="cpx-btn">Save</button></div></form>';
+    // (UPDATE ONLY WHEN THERE IS ONE, 2026-12-22: the marketplace's list names a newer version than the one here. A list that gives
+    // no version can't say, so the button stays, and tells when nothing is newer.)
+    const listed = (p) => { const mk = v.markets.find((m) => m.name === p.marketplace); return mk && mk.plugins.find((x) => x.name === p.name); };
+    const hasUpdate = (p) => { const e = p.marketplace && listed(p); return !!e && (!e.version || !p.version || newerThan(e.version, p.version)); };
     // AN INSTALLED PLUGIN'S ROW: its shown name, id, what it holds, version, last update, context cost, links, and its buttons.
     const row = (p) => {
       const id = p.id || p.name;
@@ -333,14 +346,15 @@
       (p.localServers ? '<small>Connectors that run on your computer: ' + esc(p.localServers.join(', ')) + '</small>' : '') +
       (linksHTML(p) ? '<span class="cpx-links">' + linksHTML(p) + '</span>' : '') +
       (p.userConfig ? '<button type="button" class="cpx-link" data-pp="cfg" data-pp-name="' + esc(p.id) + '">' + (v.cfg === p.id ? 'Hide settings' : 'Settings') + '</button>' + (v.cfg === p.id ? cfgForm(p) : '') : '') + '</div>' +
-      (v.busy === id ? '<span class="cpx-on">…</span>' : '<span class="cpx-acts"><button type="button" class="cpx-star' + (p.favorite ? ' on' : '') + '" data-pp="fav" data-pp-name="' + esc(id) + '" aria-pressed="' + !!p.favorite + '" aria-label="' + esc((p.favorite ? 'Unpin ' : 'Pin ') + id) + '" data-tip="' + (p.favorite ? 'Favourite: pinned on top' : 'Pin on top') + '">' + (p.favorite ? '★' : '☆') + '</button>' + (HERE && v.sync && p.enabled !== false ? '<label class="cpx-here" data-tip="Load ' + esc(p.name) + '@synced in chats on this computer (saved in ~/.coder/settings.json)"><input type="checkbox" class="cd-switch" role="switch" data-pp-here="' + esc(p.name) + '"' + (v.sync.all !== false && !(v.sync.off || []).includes(String(p.name).toLowerCase()) ? ' checked' : '') + (v.sync.all === false ? ' disabled' : '') + '> This computer</label>' : '') + (p.marketplace ? '<button type="button" class="cpx-btn" data-pp="update" data-pp-name="' + esc(p.id) + '">Update</button>' : '') + '<label class="cx-switch" data-tip="' + (p.enabled === false ? 'Off: turn on' : 'On: turn off') + '"><input type="checkbox" role="switch" data-pp-on="' + esc(id) + '" aria-label="' + esc(id + ' on') + '"' + (p.enabled === false ? '' : ' checked') + '><span></span></label><button type="button" class="cpx-btn cpx-rm" data-pp="remove" data-pp-name="' + esc(id) + '">Remove</button></span>') + '</li>';
+      (v.busy === id ? '<span class="cpx-on">…</span>' : '<span class="cpx-acts"><button type="button" class="cpx-star' + (p.favorite ? ' on' : '') + '" data-pp="fav" data-pp-name="' + esc(id) + '" aria-pressed="' + !!p.favorite + '" aria-label="' + esc((p.favorite ? 'Unpin ' : 'Pin ') + id) + '" data-tip="' + (p.favorite ? 'Favourite: pinned on top' : 'Pin on top') + '">' + (p.favorite ? '★' : '☆') + '</button>' + (HERE && v.sync && p.enabled !== false ? '<label class="cpx-here" data-tip="Load ' + esc(p.name) + '@synced in chats on this computer (saved in ~/.coder/settings.json)"><input type="checkbox" class="cd-switch" role="switch" data-pp-here="' + esc(p.name) + '"' + (v.sync.all !== false && !(v.sync.off || []).includes(String(p.name).toLowerCase()) ? ' checked' : '') + (v.sync.all === false ? ' disabled' : '') + '> This computer</label>' : '') + (hasUpdate(p) ? '<button type="button" class="cpx-btn" data-pp="update" data-pp-name="' + esc(p.id) + '">Update</button>' : '') + '<label class="cx-switch" data-tip="' + (p.enabled === false ? 'Off: turn on' : 'On: turn off') + '"><input type="checkbox" role="switch" data-pp-on="' + esc(id) + '" aria-label="' + esc(id + ' on') + '"' + (p.enabled === false ? '' : ' checked') + '><span></span></label><button type="button" class="cpx-btn cpx-rm" data-pp="remove" data-pp-name="' + esc(id) + '">Remove</button></span>') + '</li>';
     };
     /** INSTALLED, GROUPED (the reference app's): favourites on top, then the rest, then "Not used recently", then the plugins switched off, folded. */
     const installedHTML = () => {
       const all = v.installed.filter(match);
       if (!v.loaded) return '<p class="gf-none cpx-empty">Loading…</p>';
       if (v.err && !v.installed.length) return ''; // (The line above says what went wrong: not "none installed".)
-      if (!all.length) return '<p class="gf-none cpx-empty">' + (v.installed.length ? 'No installed plugin matches.' : 'No plugins installed yet. Find some in Discover.') + '</p>';
+      if (!v.installed.length) return '<div class="cpx-empty-box"><p class="gf-none cpx-empty">No plugins installed yet.</p><button type="button" class="cpx-btn" data-pp="hub-add">Browse plugins</button></div>';
+      if (!all.length) return '<p class="gf-none cpx-empty">No installed plugin matches.</p>';
       const now = Date.now(), on = all.filter((p) => p.enabled !== false), off = all.filter((p) => p.enabled === false);
       const stale = (p) => !p.favorite && p.lastUsed && now - p.lastUsed > RECENT;
       const fav = on.filter((p) => p.favorite), rest = on.filter((p) => !p.favorite && !stale(p)), old = on.filter(stale);
@@ -398,22 +412,6 @@
     const marketsHTML = () => '<form class="cpx-mkadd" data-pp-mkform><input class="cpx-in" name="src" placeholder="Git URL: owner/repo, https://github.com/owner/repo or a marketplace.json URL" aria-label="Marketplace Git URL" value="' + esc(v.src) + '"><button type="submit" class="cpx-btn"' + (v.busy === ':add' ? ' disabled' : '') + '>' + (v.busy === ':add' ? 'Adding…' : 'Add marketplace') + '</button></form>' +
       (v.markets.length ? v.markets.map((mk) => '<div class="cpx-mk" data-pp-mkbox="' + esc(mk.name) + '"><div class="cpx-mk-h"><b>' + esc(mk.name) + '</b><span>' + esc(mk.source && mk.source.repo ? mk.source.repo + (mk.source.ref ? '#' + mk.source.ref : '') : mk.source && mk.source.url || '') + (mk.owner ? ' · ' + esc(mk.owner) : '') + (mk.lastUpdated ? ' · updated ' + esc(dayOf(mk.lastUpdated)) : '') + '</span><label class="cpx-auto" data-tip="Auto-update: refresh this marketplace and update its plugins in the background"><input type="checkbox" class="cd-switch" role="switch" data-pp-auto="' + esc(mk.name) + '"' + (mk.autoUpdate ? ' checked' : '') + '> Auto-update</label><button type="button" class="cpx-btn" data-pp="mk-refresh" data-pp-name="' + esc(mk.name) + '">' + (v.busy === mk.name ? 'Updating…' : 'Update') + '</button><button type="button" class="cpx-btn cpx-rm" data-pp="mk-remove" data-pp-name="' + esc(mk.name) + '">Remove</button></div>' + staleHTML(mk) + '<ul class="cpx-list">' +
         mk.plugins.filter(match).map((p) => '<li class="cpx-prow"><span class="cpx-ic">' + ICON.plug + '</span><div class="cpx-name"><b>' + esc(shownName(p)) + '</b>' + (p.category ? '<i class="cpx-cat">' + esc(p.category) + '</i>' : '') + '<span>' + esc(p.description) + '</span><small>' + esc(p.name + '@' + mk.name) + '</small></div>' + (v.busy === p.name + '@' + mk.name ? '<span class="cpx-on">…</span>' : p.installed ? '<span class="cpx-on">Installed</span>' : '<button type="button" class="cpx-btn" data-pp="mk-install" data-pp-name="' + esc(p.name) + '" data-pp-mk="' + esc(mk.name) + '">Install</button>') + '</li>').join('') + '</ul></div>').join('') : '<p class="gf-none cpx-empty">No marketplaces yet. Add one by its Git URL: Coder reads its marketplace file.</p>');
-    // THE PLUGINS TAB'S ROWS (owner-approved mockup, 2026-12-12): name, description and what it holds, version, the on/off
-    // switch and Manage, which opens the plugin's full row (settings, update, remove) under it.
-    const hubSwitch = (p, id) => '<label class="pgx-sw" data-tip="' + (p.enabled === false ? 'Off' : 'On') + '"><input type="checkbox" role="switch" data-pp-on="' + esc(id) + '"' + (p.enabled === false ? '' : ' checked') + ' aria-label="' + esc(shownName(p) + (p.enabled === false ? ' is off' : ' is on')) + '"><span></span></label>';
-    const hubRow = (p) => {
-      const id = p.id || p.name, open = v.manage === id;
-      return '<div class="cx-row pgx-prow' + (p.enabled === false ? ' cpx-off' : '') + '" data-pp-row="' + esc(id) + '"><div class="cx-name"><span class="cx-badge pgx-ic">' + ICON.plug + '</span><span><span class="pgx-n">' + esc(shownName(p)) + '</span><span class="cx-about">' + esc([p.description, shownContents(p)].filter(Boolean).join(' · ')) + '</span></span></div>' +
-        '<div class="cx-tcol"><span class="cx-type">' + esc(p.version || '') + '</span></div><div class="cx-scol pgx-scol">' + (v.busy === id ? '<span class="cpx-on">…</span>' : hubSwitch(p, id)) +
-        '<button type="button" class="cx-btn" data-pp="manage" data-pp-name="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? 'Done' : 'Manage') + '</button></div></div>' +
-        (open ? '<ul class="cpx-list pgx-manage">' + row(p) + '</ul>' : '');
-    };
-    const hubInstalledHTML = () => {
-      const all = v.installed.filter(match);
-      const head = '<div class="cx-row cx-head"><div class="cx-name">Plugin</div><div class="cx-tcol">Version</div><div class="cx-scol pgx-scol">On</div></div>';
-      return '<div class="cx-table pgx-table">' + head + (all.length ? all.map(hubRow).join('') : '<div class="cx-empty">' + (v.installed.length ? 'No installed plugin matches.' : v.loaded ? 'No plugins installed yet. Find some in Discover.' : 'Loading…') + '</div>') + '</div>';
-    };
-    const tabBtn = (k, label, n) => '<button type="button" role="tab" data-pp-tab="' + k + '" aria-selected="' + (v.tab === k) + '"' + (v.tab === k ? ' class="on"' : '') + '>' + label + (n === null ? '' : ' <i>' + n + '</i>') + '</button>';
     const addMarket = async (src) => {
       v.busy = ':add'; v.note = ''; v.tab = 'markets'; paint();
       const r = await X.call('/plugins/marketplaces', { method: 'POST', body: JSON.stringify({ source: src }) });
@@ -422,27 +420,35 @@
       else v.note = (r && r.data && r.data.error) || 'The marketplace could not be added.';
       await load(); paint();
     };
+    // (THE KEYBOARD KEEPS ITS PLACE as the panel is drawn again: the same button, switch or box; in a question its first button, and
+    // after it the button that asked.)
+    const NAMES = ['data-pp-tab', 'data-pp-on', 'data-pp-here', 'data-pp-auto', 'data-pp', 'data-pp-name', 'data-pp-mk'];
+    let last = '';
+    const nameOf = (el) => el.classList.contains('cpx-q') ? '.cpx-q' : el.name === 'src' ? '[name="src"]' : NAMES.filter((n) => el.hasAttribute(n)).map((n) => '[' + n + '="' + CSS.escape(el.getAttribute(n)) + '"]').join('');
+    box.addEventListener('focusin', (e) => { const n = nameOf(e.target); if (n && !e.target.closest('.cpx-trust')) last = n; });
+    const focusNow = () => { const a = document.activeElement; if (a && a !== document.body && !box.contains(a)) return null; return { sel: a && box.contains(a) && nameOf(a) || last, at: a && a.selectionStart !== undefined && a.classList.contains('cpx-q') ? a.selectionStart : -1 }; };
+    const focusBack = (had, asking) => {
+      if (!had || !had.sel) return;
+      const el = asking ? box.querySelector('.cpx-trust-row button') : box.querySelector(had.sel) || box.querySelector(last || had.sel) || box.querySelector('[data-pp-tab="' + v.tab + '"]');
+      if (!el) return;
+      el.focus({ preventScroll: !asking });
+      if (had.at >= 0 && el.classList.contains('cpx-q')) try { el.setSelectionRange(had.at, had.at); } catch (e) {}
+    };
     const paint = () => {
       const nErr = problemsOf(v.installed, v.markets).length;
-      if (hubbed) {
-        if (!box.isConnected) return;
-        if (o.count && v.loaded) o.count(v.installed.length);
-        const seg = (k, label) => '<button type="button" role="tab" data-pp-tab="' + k + '" aria-selected="' + (v.tab === k) + '"' + (v.tab === k ? ' class="on"' : '') + '>' + label + '</button>';
-        const qFocus = document.activeElement && document.activeElement.classList.contains('cpx-q');
-        box.innerHTML = '<div class="cx-bar"><div class="cx-seg" role="tablist">' + seg('installed', 'Installed') + seg('catalog', 'Discover') + seg('markets', 'Marketplaces') + (nErr ? seg('errors', 'Errors ' + nErr) : '') + '</div>' +
-          '<label class="cx-search">' + SK_ICON.search + '<input class="cpx-q" placeholder="Search" aria-label="Search plugins" value="' + esc(v.q) + '" autocomplete="off"></label>' +
-          '<button type="button" class="cx-btn cx-add" data-pp="hub-add">+ Add</button></div>' +
-          (v.note ? '<div class="cx-note cpx-note" role="status">' + esc(v.note) + '</div>' : '') + (v.err ? '<div class="cx-note cpx-err">' + esc(v.err) + '</div>' : '') +
-          '<div class="pgx-pbody">' + (v.ask ? askHTML(v.ask) : v.confirm ? confirmHTML(v.confirm) : v.tab === 'markets' ? marketsHTML() : v.tab === 'errors' ? errorsHTML() : v.tab === 'catalog' ? discoverHTML() : hubInstalledHTML()) + '</div>';
-        if (qFocus) { const n = box.querySelector('.cpx-q'); n.focus(); try { n.setSelectionRange(n.value.length, n.value.length); } catch (e) {} }
-      } else
-      box.innerHTML = '<div class="cd-sure-title">Plugins</div><div class="cd-sure-text">A plugin bundles skills and connectors, and is installed or removed as one. Installed plugins work in all your chats; their skills are named plugin:skill.</div>' +
-        '<div class="cpx-bar"><div class="cpx-seg" role="tablist">' + tabBtn('installed', 'Installed', v.installed.length) + tabBtn('catalog', 'Discover', null) + tabBtn('markets', 'Marketplaces', v.markets.length) + tabBtn('errors', 'Errors', nErr) + '</div>' +
-        '<input type="search" class="cpx-in cpx-q" placeholder="' + (v.tab === 'installed' ? 'Filter by name or description' : 'Search plugins') + '" aria-label="Search plugins" value="' + esc(v.q) + '"></div>' +
-        (v.note ? '<div class="cpx-note" role="status">' + esc(v.note) + '</div>' : '') + (v.err ? '<div class="cpx-note cpx-err">' + esc(v.err) + '</div>' : '') +
-        (v.ask ? askHTML(v.ask) : v.confirm ? confirmHTML(v.confirm) : v.tab === 'markets' ? marketsHTML() : v.tab === 'errors' ? errorsHTML() : v.tab === 'catalog' ? discoverHTML() : installedHTML());
+      if (!box.isConnected) return;
+      if (o.count && v.loaded && !(v.err && !v.installed.length)) o.count(v.installed.length);
+      if (v.tab === 'errors' && !nErr && v.loaded) v.tab = 'installed';
+      const seg = (k, label) => '<button type="button" role="tab" data-pp-tab="' + k + '" aria-selected="' + (v.tab === k) + '"' + (v.tab === k ? ' class="on"' : '') + '>' + label + '</button>';
+      const asking = !!(v.ask || v.confirm), had = focusNow();
+      box.innerHTML = '<div class="cx-bar"><div class="cx-seg" role="tablist" aria-label="Installed plugins, Discover and Marketplaces">' + seg('installed', 'Installed') + seg('catalog', 'Discover') + seg('markets', 'Marketplaces') + (nErr ? seg('errors', 'Errors ' + nErr) : '') + '</div>' +
+        '<label class="cx-search">' + SK_ICON.search + '<input class="cpx-q" placeholder="Search" aria-label="Search plugins" value="' + esc(v.q) + '" autocomplete="off"></label>' +
+        '<button type="button" class="cx-btn cx-add" data-pp="hub-add">+ Add</button></div>' +
+        (v.note ? '<div class="cx-note cpx-note" role="status">' + esc(v.note) + '</div>' : '') + (v.err ? '<div class="cx-note cpx-err">' + esc(v.err) + '</div>' : '') +
+        '<div class="pgx-pbody">' + (v.ask ? askHTML(v.ask) : v.confirm ? confirmHTML(v.confirm) : v.tab === 'markets' ? marketsHTML() : v.tab === 'errors' ? errorsHTML() : v.tab === 'catalog' ? discoverHTML() : installedHTML()) + '</div>';
+      focusBack(had, asking);
       box.querySelectorAll('[data-pp-tab]').forEach((b) => { b.onclick = () => { v.tab = b.dataset.ppTab; v.note = ''; v.ask = null; v.confirm = null; paint(); }; });
-      const q = box.querySelector('.cpx-q'); q.oninput = () => { v.q = q.value; const at = q.selectionStart; paint(); if (hubbed) return; const n = box.querySelector('.cpx-q'); n.focus(); try { n.setSelectionRange(at, at); } catch (e) {} };
+      const q = box.querySelector('.cpx-q'); q.oninput = () => { v.q = q.value; paint(); };
       const form = box.querySelector('[data-pp-mkform]');
       // (Adding asks first, with the trust warning: the reference app's "Trust marketplace and continue".)
       // (What is typed stays when the page is drawn again: a search, or an answer that arrives, emptied it. 2026-12-22.)
@@ -484,9 +490,7 @@
       }; });
       box.querySelectorAll('[data-pp]').forEach((b) => { b.onclick = async () => {
         const name = b.dataset.ppName, act = b.dataset.pp;
-        if (act === 'done') return close();
-        if (act === 'manage') { v.manage = v.manage === name ? '' : name; paint(); return; }
-        if (act === 'hub-add') { v.tab = 'catalog'; v.note = ''; v.ask = null; v.confirm = null; paint(); return; }
+        if (act === 'hub-add') { v.tab = 'catalog'; v.note = ''; v.ask = null; v.confirm = null; paint(); box.querySelector('.cpx-q').focus(); return; }
         if (act === 'cfg') { v.cfg = v.cfg === name ? '' : name; paint(); return; }
         if (act === 'fold') { v.showOff = !v.showOff; paint(); return; }
         if (act === 'trust-no' || act === 'ask-no') { v.confirm = null; v.ask = null; paint(); return; }
@@ -542,7 +546,7 @@
           v.busy = name; paint();
           const r = await X.call('/plugins/' + encodeURIComponent(name) + '/update', { method: 'POST' });
           v.busy = '';
-          v.note = r && r.status === 200 && r.data ? (r.data.note || (r.data.updated ? name + ' is updated.' : name + ' is up to date.')) + (r.data.updated ? ' It loads in your chats’ next message.' + cameWith(r.data) : '') : (r && r.data && r.data.error) || 'That did not work. Try again.';
+          v.note = r && r.status === 200 && r.data ? (r.data.note || (r.data.updated ? name + ' is updated' : name + ' is up to date.')) + (r.data.updated ? '. It loads in your chats’ next message.' + cameWith(r.data) : '') : (r && r.data && r.data.error) || 'That did not work. Try again.';
           await load(); paint(); redraw();
           return;
         }
@@ -565,7 +569,7 @@
       let c = find();
       if (!c && has()) { v.note = 'Reading the marketplace ' + m[2] + ' again…'; paint(); await X.call('/plugins/marketplaces/' + encodeURIComponent(m[2].toLowerCase()) + '/refresh', { method: 'POST' }); await load(); c = find(); }
       v.note = '';
-      if (c && c.p.installed) { v.tab = 'installed'; v.q = c.name; v.note = c.name + '@' + c.mk.name + ' is already installed. To get a newer version, use Update.'; }
+      if (c && c.p.installed) { v.tab = 'installed'; v.q = c.name; v.note = c.name + '@' + c.mk.name + ' is already installed.' + (v.installed.some((p) => (p.id || p.name) === c.name + '@' + c.mk.name && hasUpdate(p)) ? ' To get a newer version, use Update.' : ''); }
       else if (c) v.confirm = c;
       else { v.tab = 'markets'; v.note = 'Couldn\u2019t install: ' + o.confirm + ' (' + (has() ? 'the marketplace ' + m[2] + ' has no plugin called ' + m[1] : m ? 'no marketplace called ' + m[2] + ' has been added' : 'give it as name@marketplace') + ')'; }
     }
@@ -745,31 +749,34 @@
 
   /**
    * THE PLUGINS PAGE (owner-approved mockups, 2026-12-12: "everything in one place"): the sidebar's Plugins, with the title
-   * "Plugins" and an underlined tab row, Plugins N · Skills N · Connectors N. Plugins: the installed plugins (Installed, Discover,
-   * Marketplaces, Errors); Skills: the Skills page; Connectors: the Connectors page (still in Settings too). Each tab has its own
-   * address: /plugins, /plugins/skills, /plugins/connectors. `tab` is 'plugins', 'skills' or 'connectors'; `popts` go to the
-   * Plugins tab (a plugin to confirm, a note).
+   * "Plugins" and an underlined tab row, Skills N · Connectors N · Installed N. Skills: the Skills page; Connectors: the Connectors
+   * page; Installed (2026-12-22): the plugins panel. Each has its own address: /plugins/skills, /plugins/connectors, and /plugins
+   * for Installed, which the panel always had and every installed desktop app knows (an address an app doesn't know gets no
+   * bridge: desktop/preload.js). The sidebar opens Skills. `tab` is 'skills', 'connectors' or 'installed'; `popts` go to
+   * Installed (a plugin to confirm, a tab, a search, a note).
    */
-  // (2026-12-13, owner: the page has only Skills and Connectors; the old Plugins tab and its address lead to Skills.)
-  const HUB_TABS = [['skills', 'Skills', 'skills'], ['connectors', 'Connectors', 'pconnectors']];
+  const HUB_TABS = [['skills', 'Skills', 'skills'], ['connectors', 'Connectors', 'pconnectors'], ['installed', 'Installed', 'plugins']];
   const HUB_SUB = {
     skills: 'Everything that extends Coder, in one place. Skills are recipes Coder follows: type / and a name, or Coder loads one when a task matches.',
     connectors: 'Connectors let Coder use your apps and services (MCP). Web connectors work in every chat; ones on this computer only in local chats.',
+    installed: 'A plugin bundles skills and connectors, and is installed or removed as one. Installed plugins work in all your chats; their skills are named plugin:skill.',
   };
   function hub(chat, tab, popts, cnote) {
     const t0 = HUB_TABS.some((x) => x[0] === tab) ? tab : 'skills';
     const page = document.createElement('div'); page.className = 'cx sk pgx'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Plugins');
-    const h = { tab: t0, n: { skills: null, connectors: null } };
+    const h = { tab: t0, n: { skills: null, connectors: null, installed: null } };
     const P = window.CoderPage;
     const key = (k) => (HUB_TABS.find((x) => x[0] === k) || HUB_TABS[0])[2];
     const close = () => { if (P && P.cur && P.cur.wrap === page) P.close(); else page.remove(); };
     if (P) P.mount(page, key(t0), () => page.remove()); else document.body.append(page);
     page.innerHTML = '<div class="cx-in"><div class="cx-top"><div class="cx-h">Plugins</div><button type="button" class="cx-x" data-hub="close" aria-label="Close">' + SK_ICON.close + '</button></div>' +
-      '<div class="cx-sub pgx-sub"></div><div class="pgx-tabs" role="tablist" aria-label="Skills and Connectors"></div><div class="pgx-body"></div></div>';
+      '<div class="cx-sub pgx-sub"></div><div class="pgx-tabs" role="tablist" aria-label="Skills, Connectors and Installed"></div><div class="pgx-body"></div></div>';
     const tabsEl = page.querySelector('.pgx-tabs'), body = page.querySelector('.pgx-body'), sub = page.querySelector('.pgx-sub');
     const drawTabs = () => {
+      const had = tabsEl.contains(document.activeElement); // (A number that arrives draws the row again: the keyboard stays on it.)
       tabsEl.innerHTML = HUB_TABS.map(([k, label]) => '<button type="button" role="tab" class="pgx-tab' + (h.tab === k ? ' on' : '') + '" data-hub-tab="' + k + '" aria-selected="' + (h.tab === k) + '">' + label + (h.n[k] == null ? '' : '<i>' + h.n[k] + '</i>') + '</button>').join('');
       tabsEl.querySelectorAll('[data-hub-tab]').forEach((b) => { b.onclick = () => show(b.dataset.hubTab, true); });
+      if (had) tabsEl.querySelector('.on').focus();
     };
     const counter = (k) => (n) => { if (h.n[k] === n) return; h.n[k] = n; drawTabs(); };
     const show = (k, byClick) => {
@@ -781,6 +788,7 @@
       const o = { into, close, count: counter(k), note: k === 'connectors' ? cnote || '' : '' };
       if (k === 'connectors') cnote = '';
       if (k === 'skills') skillsPanel(chat, o);
+      else if (k === 'installed') { const po = popts || {}; popts = null; pluginsPanel({ ...po, ...o, note: po.note || '' }); }
       else { if (X && X.connectors) X.connectors(o); else into.innerHTML = '<div class="cx-empty">Connectors are not available here.</div>'; }
     };
     page.querySelector('[data-hub="close"]').onclick = close;
@@ -792,19 +800,20 @@
         const names = new Set([...((chat && chat.skills) || []), ...(r.data.saved || []), ...(r.data.plugin || [])].map((s) => String(s.name || '').replace(/^\//, '').toLowerCase()).filter(Boolean));
         counter('skills')(names.size);
       }, () => {});
+      if (t0 !== 'installed') X.call('/plugins').then((r) => { if (h.n.installed == null && r && r.status === 200 && r.data && Array.isArray(r.data.installed)) counter('installed')(r.data.installed.length); }, () => {});
       if (t0 !== 'connectors') Promise.all([X.call('/connectors'), X.call('/github')]).then(([r, g]) => { if (h.n.connectors == null && r && r.status === 200 && r.data) counter('connectors')((r.data.connectors || []).length + (g && g.status === 200 && g.data && g.data.connected ? 1 : 0)); }, () => {});
     }
     return page;
   }
 
   /**
-   * /plugin TYPED IN A CHAT (2026-12-09, as the reference app's): alone, the Plugins page; `install <name>@<marketplace>` opens
+   * /plugin TYPED IN A CHAT (2026-12-09, as the reference app's): alone, your installed plugins on the Plugins page; `install <name>@<marketplace>` opens
    * that plugin's details with the trust warning; `install <git address>` adds the marketplace there and opens its plugin (or
    * its list when it has several); `install <name>` adds a built-in plugin. `say` puts a line in the chat. No AI call.
    */
   async function command(arg, say) {
     const a = String(arg || '').trim();
-    if (!a) return hub(X && X.chat ? X.chat() : null, 'plugins');
+    if (!a) return pluginsPanel();
     const m = /^(?:install|i)\s+(\S+)\s*$/i.exec(a);
     if (!m) return say('Use /plugin to open the Plugins page, /plugin install <name>@<marketplace>, or /plugin install <git address>.');
     const t = m[1];

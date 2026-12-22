@@ -64,6 +64,10 @@
       <a class="dc-sub" href="#conn-coder">In Coder's chats</a>
       <a class="dc-sub" href="#conn-gloopy">In Gloopy's chat</a>
       <a class="dc-sub" href="#conn-more">Prompts, resources and big answers</a>
+      <a href="#plugins">Plugins</a>
+      <a class="dc-sub" href="#plug-install">Installing one</a>
+      <a class="dc-sub" href="#plug-manage">Managing the ones you have</a>
+      <a class="dc-sub" href="#plug-markets">Marketplaces</a>
       <a href="#browser">Browser</a>
       <a class="dc-sub" href="#br-check">The safety check on websites</a>
       <a href="#tool-search">Tool search</a>
@@ -441,6 +445,37 @@
           <li>A call still running after <b>2 minutes</b> goes on in the background, and Coder is told its answer when it comes.</li>
           <li>A local connector that runs a tool as an <b>MCP task</b> lets Coder answer you at once. When the task ends, the chat says so and Coder picks up the result, even if the chat was idle. <b>Stop</b> on its row in the background list stops following it.</li>
           <li>Coder loads a connector's tools only when it needs them: see <a href="#tool-search">Tool search</a>.</li>
+        </ul>
+      </section>
+
+      <section id="plugins">
+        <h2>Plugins</h2>
+        <p class="dc-lead">A plugin bundles skills, connectors and more, and is installed or removed as one. It is saved to your account and works in all your chats. Its skills are named <code>plugin:skill</code>.</p>
+
+        <h3 id="plug-install">Installing one</h3>
+        <ul>
+          <li>In the sidebar, <b>Plugins</b>, then <b>Installed</b>, next to Skills and Connectors. Typing <code>/plugin</code> in a chat opens the same place.</li>
+          <li><b>Discover</b> (or <b>+ Add</b>) lists Coder's own plugins and those of the marketplaces you added, each with what it will install. Search, then press <b>Install</b>.</li>
+          <li>A plugin from a marketplace shows its details and a warning first: plugins can run code on your computer, with access to your files and shell. Install only the ones you trust. If it needs other plugins, they are installed with it.</li>
+          <li>From a chat: <code>/plugin install name@marketplace</code> opens that plugin's details, and <code>/plugin install owner/repo</code> adds that marketplace.</li>
+          <li>When Coder suggests a plugin in a chat, <b>Add</b> installs it and <b>Manage</b> opens it under Installed.</li>
+        </ul>
+
+        <h3 id="plug-manage">Managing the ones you have</h3>
+        <ul>
+          <li>The switch turns a plugin off and on. Off, nothing of it is used, and what it saved stays. Plugins that are off are under <b>Disabled</b> at the bottom of the list.</li>
+          <li><b>Update</b> shows when the marketplace lists a newer version. If a marketplace doesn't list versions, Update is always there and tells you when you already have the latest.</li>
+          <li><b>Settings</b> shows for a plugin that has some, such as a key or a project name. A key is never shown again after you save it.</li>
+          <li><b>Remove</b> uninstalls it. For a plugin from a marketplace Coder asks whether to keep or delete what the plugin saved.</li>
+          <li>The star keeps a plugin at the top. In the desktop app, <b>This computer</b> sets whether chats on this computer use it.</li>
+          <li><b>Errors</b> appears when something is wrong with a plugin or a marketplace, with what to do about it.</li>
+        </ul>
+
+        <h3 id="plug-markets">Marketplaces</h3>
+        <ul>
+          <li>A marketplace is a list of plugins that someone publishes. Under <b>Marketplaces</b>, type a GitHub repository (<code>owner/repo</code>) or the address of a <code>marketplace.json</code>, then press <b>Add marketplace</b>. Coder asks whether you trust it first.</li>
+          <li><b>Update</b> reads its list again and updates the plugins you have from it. <b>Auto-update</b> does that by itself.</li>
+          <li><b>Remove</b> also uninstalls the plugins that came from it, with their data and settings. Coder lists them and asks first.</li>
         </ul>
       </section>
 

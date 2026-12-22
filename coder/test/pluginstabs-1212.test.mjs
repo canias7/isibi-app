@@ -104,15 +104,15 @@ async function site(browser, EVS, W = 1280, H = 800) {
 const go = (p, path) => p.evaluate((u) => { history.pushState(null, '', u); dispatchEvent(new PopStateEvent('popstate')); }, path);
 const tabs = (p) => p.evaluate(() => Array.from(document.querySelectorAll('.pgx-tab')).map((b) => (b.classList.contains('on') ? '*' : '') + b.textContent));
 
-test("sidebar Plugins opens the Skills tab; only Skills and Connectors tabs, with counts and addresses; no unwanted words", skip, async () => {
+test("sidebar Plugins opens the Skills tab; Skills, Connectors and Installed tabs, with counts and addresses; no unwanted words", skip, async () => {
   const b = await chromium.launch();
   try {
     const { p, errors } = await site(b, []);
     await p.click('#cdSidePlugins');
     await p.waitForSelector('.pgx-pane[data-hub-pane="skills"] .sk-row');
-    await p.waitForFunction(() => document.querySelectorAll('.pgx-tab i').length === 2);
+    await p.waitForFunction(() => document.querySelectorAll('.pgx-tab i').length === 3);
     assert.equal(new URL(p.url()).pathname, '/plugins/skills');
-    assert.deepEqual(await tabs(p), ['*Skills' + (await p.evaluate(() => document.querySelectorAll('.pgx-tab i')[0].textContent)), 'Connectors5']);
+    assert.deepEqual(await tabs(p), ['*Skills' + (await p.evaluate(() => document.querySelectorAll('.pgx-tab i')[0].textContent)), 'Connectors5', 'Installed' + PLUGS.installed.length]);
     assert.equal(await p.$('[data-hub-tab="plugins"]'), null);
     assert.equal(await p.textContent('.pgx .cx-h'), 'Plugins');
     const txt = await p.textContent('.pgx');
@@ -138,7 +138,7 @@ test("sidebar Plugins opens the Skills tab; only Skills and Connectors tabs, wit
   } finally { await b.close(); }
 });
 
-test("addresses: /plugins/skills, /connectors, /settings/connectors and /plugins/plugins open their tabs (the old Plugins tab's addresses open Skills); Settings has no Connectors", skip, async () => {
+test("addresses: /plugins/skills, /connectors, /settings/connectors and /plugins/plugins open their tabs (/plugins and the old /plugins/plugins open Installed); Settings has no Connectors", skip, async () => {
   const b = await chromium.launch();
   try {
     const { p, errors } = await site(b, []);
@@ -146,17 +146,17 @@ test("addresses: /plugins/skills, /connectors, /settings/connectors and /plugins
     assert.match((await tabs(p)).find((x) => x[0] === '*'), /^\*Skills/);
     await go(p, '/connectors'); await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row');
     assert.equal(new URL(p.url()).pathname, '/plugins/connectors');
-    await go(p, '/plugins/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="skills"]');
+    await go(p, '/plugins/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="installed"]');
     assert.equal(await p.$('.pgx-pane[data-hub-pane="plugins"]'), null);
-    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="skills"]');
-    assert.equal(new URL(p.url()).pathname, '/plugins/skills');
+    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="installed"]');
+    assert.equal(new URL(p.url()).pathname, '/plugins');
     // (Connectors left Settings, owner 2026-12-12: its old address opens the Plugins page's tab, and the menu has no item.)
     await go(p, '/settings/profile'); await p.waitForSelector('.cd-set-page');
     assert.equal(await p.$('.cd-set-item[data-set="connectors"]'), null);
     await go(p, '/settings/connectors'); await p.waitForSelector('.pgx-pane[data-hub-pane="connectors"] .cx-row');
     assert.equal(new URL(p.url()).pathname, '/plugins/connectors');
     // (Anything that opened the Connectors page now opens this tab.)
-    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="skills"]');
+    await go(p, '/plugins'); await p.waitForSelector('.pgx-pane[data-hub-pane="installed"]');
     await p.evaluate(() => window.dispatchEvent(new Event('gf:connectors')));
     await p.waitForFunction(() => location.pathname === '/plugins/connectors' && document.querySelector('.pgx-pane[data-hub-pane="connectors"] .cx-row'));
     assert.deepEqual(errors, []);
