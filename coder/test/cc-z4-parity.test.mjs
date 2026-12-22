@@ -1,6 +1,6 @@
 // CODER MADE TO MATCH CLAUDE CODE, SHEET ROWS "z4" (2026-11-23): Artifact's 16 MiB limit (32 MiB since 2026-12-21), its db capability and contract and
-// result fields; /code-review --comment, /security-review, /team-onboarding, /rename and /autofix-pr; SendFeedback's review,
-// send and dismiss; plugin marketplaces by Git URL with Claude Code's download and archive limits; the role picker's {}; the
+// result fields; /code-review --comment, /security-review, /team-onboarding, /rename and /autofix-pr; a feedback report,
+// plugin marketplaces by Git URL with Claude Code's download and archive limits; the
 // PushNotification facts; /clear on an ended chat. No paid calls: nothing reaches Grok or the network (fetch is faked).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +15,6 @@ const R = await import("../container/coder-resources.mjs");
 const ROUTES = await import("../src/coder-routes.mjs");
 const PL = await import("../src/coder-plugins.mjs");
 const MK = await import("../src/coder-marketplace.mjs");
-const CP = await import("../container/coder-plugins.mjs");
 const WT = await import("../container/coder-worktree.mjs");
 const TOOLS = await import("../container/coder-tools.mjs");
 
@@ -82,27 +81,17 @@ test("Z4-3 /code-review --comment posts the findings on the pull request; /secur
   assert.doesNotMatch(page, /function autofixCmd/);
 });
 
-// ── SENDFEEDBACK ──
-test("Z4-4 SendFeedback: send moves a draft to Coder's inbox with a receipt (transcript only when asked), dismissal can turn drafting off", async () => {
+// ── A FEEDBACK REPORT ──
+test("Z4-4 a report goes to Coder's inbox with a receipt, the conversation only when asked", async () => {
   const b = memBucket();
-  const q = await PL.queueFeedback(b, "u1", { title: "Grep slow", details: "It took a minute.", area: "grep" }, "chat-1");
-  assert.equal(q.ok, true);
-  const s = await PL.sendFeedback(b, "u1", q.id, { transcript: true, events: [{ type: "user", text: "hi" }, { type: "bash", command: "ls" }, { type: "done", text: "ok" }], model: "grok-4" });
+  const s = await PL.submitReport(b, "u1", { title: "Grep slow", details: "It took a minute.", area: "grep" }, { transcript: true, events: [{ type: "user", text: "hi" }, { type: "bash", command: "ls" }, { type: "done", text: "ok" }], model: "grok-4" });
   assert.equal(s.ok, true);
   assert.match(s.receipt, /^fbr_[0-9a-f]{16}$/);
   const sent = JSON.parse(b.m.get("coder-feedback/" + s.receipt + ".json"));
   assert.deepEqual(sent.transcript.map((e) => e.type), ["user", "done"]);
   assert.equal(sent.env.version, "web");
-  assert.equal(JSON.stringify(sent).includes("chat-1"), false, "the working folder (chat) isn't sent");
-  assert.equal((await PL.readFeedback(b, "u1")).length, 0, "the draft is deleted");
-  const q2 = await PL.queueFeedback(b, "u1", { title: "x", details: "y" });
-  const s2 = await PL.sendFeedback(b, "u1", q2.id, { transcript: false, events: [{ type: "user", text: "secret" }] });
+  const s2 = await PL.submitReport(b, "u1", { title: "x", details: "y" }, { transcript: false, events: [{ type: "user", text: "secret" }] });
   assert.equal(JSON.parse(b.m.get("coder-feedback/" + s2.receipt + ".json")).transcript, undefined);
-  // Turned off from the card: nothing is drafted.
-  const r = await PL.handlePluginRoutes(new Request("https://x/", { method: "POST", body: JSON.stringify({ off: true }) }), b, "u1", ["feedback", "settings"]);
-  assert.equal(r.status, 200);
-  assert.match((await PL.queueFeedback(b, "u1", { title: "x", details: "y" })).error, /turned drafted feedback off/);
-  assert.match(WT.SEND_FEEDBACK_DESCRIPTION, /2 twice to send/);
 });
 
 // ── MARKETPLACES ──
@@ -180,10 +169,7 @@ test("Z4-7 archive extraction limits: 100,000 entries, 512 MiB a file, 1 GiB in 
 });
 
 // ── SMALLER ROWS ──
-test("Z4-8 the role picker answers {} when approved without a pick; PushNotification's facts carry localSent", async () => {
-  const out = [];
-  await CP.pluginTool("show_onboarding_role_picker", { args: {}, id: "t1", emit: () => {}, reply: (t) => out.push(t), askQuestions: async () => ({ choice: "answers", picks: [{ options: [], other: "" }] }), canAsk: () => true });
-  assert.equal(out[0], "{}");
+test("Z4-8 PushNotification's facts carry localSent", async () => {
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   assert.match(agent, /const facts = notifyFacts\(message, ack, \{ isLocal, acking \}\);\n\s+toolFacts\.set\(c\.id, facts\);/);
 });
@@ -194,12 +180,11 @@ let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 const SHOTS = process.env.Z4_SHOTS || "";
 
-test("Z4-9 page: the draft card's 1 / 2 twice / 0 keys; the Plugins panel's Marketplaces tab adds one by Git URL and installs", { skip: !chromium && "playwright not installed" }, async () => {
+test("Z4-9 page: the Plugins panel's Marketplaces tab adds one by Git URL and installs", { skip: !chromium && "playwright not installed" }, async () => {
   const ORIGIN = "https://gofarther.test";
   const at = Date.now();
   const proj = { id: "a", title: "Chat a", repo: "ana/a", base: "main", branch: "coder/a", status: "idle", mode: "default", turn: 1, at };
-  const events = [{ type: "user", text: "Grep was slow", at }, { type: "feedback", draftId: "fb0011223344", title: "Grep takes a minute on big repos", area: "grep", details: "grep over 40,000 files took 61 s.\nExpected: under 5 s.", at }];
-  const posts = [];
+  const events = [{ type: "user", text: "Grep was slow", at }, { type: "done", text: "Noted.", at }];
   let markets = [];
   const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), onChange: () => {}, init: async () => {} };";
   const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
@@ -214,8 +199,7 @@ test("Z4-9 page: the draft card's 1 / 2 twice / 0 keys; the Plugins panel's Mark
       if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
       if (u.pathname.startsWith("/api/")) {
         let body = {};
-        if (u.pathname === "/api/coder/feedback/fb0011223344/send" && m === "POST") { posts.push(JSON.parse(route.request().postData() || "{}")); body = { ok: true, receipt: "fbr_0123456789abcdef", sent: true }; }
-        else if (u.pathname === "/api/coder/plugins/marketplaces" && m === "POST") { markets = [{ name: "acme-tools", owner: "Acme", source: { kind: "github", repo: "acme/tools", ref: "" }, plugins: [{ name: "lint-fix", description: "Fix lint errors.", category: "Quality", installed: false }, { name: "release-notes", description: "Write release notes from merged PRs.", category: "Docs", installed: false }] }]; body = { ok: true, marketplace: { name: "acme-tools", plugins: markets[0].plugins } }; }
+        if (u.pathname === "/api/coder/plugins/marketplaces" && m === "POST") { markets = [{ name: "acme-tools", owner: "Acme", source: { kind: "github", repo: "acme/tools", ref: "" }, plugins: [{ name: "lint-fix", description: "Fix lint errors.", category: "Quality", installed: false }, { name: "release-notes", description: "Write release notes from merged PRs.", category: "Docs", installed: false }] }]; body = { ok: true, marketplace: { name: "acme-tools", plugins: markets[0].plugins } }; }
         else if (u.pathname === "/api/coder/plugins" && m === "POST") { markets[0].plugins[0].installed = true; body = { ok: true, plugin: { name: "lint-fix" } }; }
         else if (u.pathname === "/api/coder/plugins") body = { ok: true, installed: [], catalog: [], marketplaces: markets };
         else if (u.pathname === "/api/coder/github") body = { connected: true, login: "ana" };
@@ -233,19 +217,8 @@ test("Z4-9 page: the draft card's 1 / 2 twice / 0 keys; the Plugins panel's Mark
     await page.goto(ORIGIN + "/", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#cdIn", { timeout: 15000 });
     await page.click('.gf-item[data-chat="a"]');
-    await page.waitForSelector(".cd-fbcard-keys", { timeout: 10000 });
+    await page.waitForSelector(".cd-ai, .cd-you, .cd-msg", { timeout: 10000 });
     if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-    await page.focus("#cdIn");
-    await page.keyboard.press("1");
-    await page.waitForSelector(".cd-fbcard-tr");
-    assert.equal(await page.inputValue("#cdIn"), "", "the key acted on the card, not the box");
-    await page.keyboard.press("2");
-    await page.waitForSelector(".cd-fbcard-arm");
-    if (SHOTS) await page.locator(".cd-fbcard").screenshot({ path: path.join(SHOTS, "z4-feedback-card-review.png") });
-    await page.keyboard.press("2");
-    await page.waitForFunction(() => document.querySelector(".cd-fbcard-h span").textContent.includes("✓ Sent"));
-    assert.deepEqual(posts, [{ transcript: false, project: "a", model: posts[0].model }]);
-    if (SHOTS) await page.locator(".cd-fbcard").screenshot({ path: path.join(SHOTS, "z4-feedback-card-sent.png") });
     // The Plugins panel's Marketplaces tab.
     await page.evaluate(() => window.CoderPluginsUI.pluginsPanel());
     await page.click('[data-pp-tab="markets"]');

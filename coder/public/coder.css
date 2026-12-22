@@ -1670,11 +1670,11 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 
 /* The sidebar's Plugins and More (owner, 2026-11-23). */
 #gfApp .gf-sub { display: flex; flex-direction: column; margin: 0 0 2px; }
-/* ReportFindings, SendFeedback and EndConversation cards (2026-11-23) */
-#gfApp .cd-findings, #gfApp .cd-fbcard { margin: 8px 0; padding: 4px 0; }
-#gfApp .cd-findings-h, #gfApp .cd-fbcard-h { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-#gfApp .cd-findings-h span, #gfApp .cd-fbcard-h span { color: #8a847b; font-size: 12px; }
-#gfApp .cd-findings-h .cd-meta-b, #gfApp .cd-fbcard-h .cd-meta-b { margin-left: auto; }
+/* ReportFindings' card (2026-11-23) */
+#gfApp .cd-findings { margin: 8px 0; padding: 4px 0; }
+#gfApp .cd-findings-h { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+#gfApp .cd-findings-h span { color: #8a847b; font-size: 12px; }
+#gfApp .cd-findings-h .cd-meta-b { margin-left: auto; }
 #gfApp .cd-findings ol { margin: 8px 0 0; padding-left: 20px; }
 #gfApp .cd-finding details > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 #gfApp .cd-finding details > summary::-webkit-details-marker { display: none; }
@@ -1694,12 +1694,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sev, #gfApp .cd-cat { font-size: 11px; border-radius: 999px; padding: 1px 7px; background: #f1eee9; color: #5c574f; }
 #gfApp .cd-finding.is-high .cd-sev { background: #fde8e6; color: #a3271b; }
 #gfApp .cd-finding.is-medium .cd-sev { background: #fdf1dc; color: #8a5a00; }
-#gfApp .cd-fbcard-t { margin-top: 6px; font-weight: 600; font-size: 13px; }
-#gfApp .cd-fbcard-t small { font-weight: 400; color: #8a847b; margin-left: 4px; }
-/* SendFeedback's draft card keys (2026-11-23): Review (1), Send twice (2), Dismiss (0), the Send transcript box. */
-#gfApp .cd-fbcard-keys, #gfApp .cd-fbcard-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; }
-#gfApp .cd-fbcard-keys kbd { font: 11px ui-monospace, monospace; border: 1px solid #d9d4cc; border-radius: 4px; padding: 0 4px; margin-right: 2px; background: #faf9f7; }
-#gfApp .cd-fbcard-keys .cd-fbcard-arm { border-color: #c2410c; color: #c2410c; }
 #gfApp .cd-fbcard-tr { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: #5c574f; }
 
 /* /scheduled (2026-11-23): this chat's scheduled tasks and the cloud scheduled tasks, to see and cancel. Coder only (#gfApp). */
@@ -1978,6 +1972,18 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-list-btn.is-del { color: #b42318; }
 /* PAGE TYPES (2026-11-30): the Pages list's type filter and "New from template". */
 #gfApp .cd-pg-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+/* SEARCH PAGES (2026-12-22): the look of "Search chats", with its own ✕ in place of the browser's. */
+#gfApp .cd-pg-find { margin-top: 14px; }
+#gfApp .cd-pg-find .gf-search { margin: 0; padding: 7px 10px; min-height: 20px; }
+#gfApp .cd-pg-find .gf-search:focus-within { border-color: #2783f2; }
+#gfApp .cd-pg-find svg { flex: none; }
+#gfApp .cd-pg-find input::-webkit-search-cancel-button { display: none; }
+#gfApp .cd-pg-find-x { flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: -4px -6px -4px 0; padding: 0; border: 0; border-radius: 6px; background: none; color: #6b6a68; cursor: pointer; }
+#gfApp .cd-pg-find-x:hover { background: #f5f3ef; }
+#gfApp .cd-pg-find-x:focus-visible { outline: 2px solid #2783f2; }
+#gfApp .cd-pg-find-x[hidden], #gfApp .cd-pgc[hidden], #gfApp .cd-pgc-grid[hidden], #gfApp .cd-sure-title.cd-list-sub[hidden] { display: none; }
+#gfApp .cd-pg-find-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#gfApp .cd-pg-none { overflow-wrap: anywhere; }
 /* PAUSE REPLIES (2026-12-01): "Pause all" beside "New from template", and a plain line while it is on. */
 #gfApp .cd-pg-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 #gfApp .cd-pg-sort { display: inline-flex; align-items: center; gap: 6px; font: 12.5px Inter, system-ui, sans-serif; color: #4b5563; }
@@ -2465,7 +2471,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lsc-wt .cd-sc-hint { flex-basis: 100%; margin-top: 0; }
 /* "When it needs my OK" (2026-12-19): the row like Worktree's; a run that skipped steps lists them under its line. */
 #gfApp .cd-lsc-onask { justify-content: flex-start; }
-@media (max-width: 520px) { #gfApp .cd-sc-ifoot { flex-wrap: wrap; justify-content: flex-start; } #gfApp .cd-sc-ifoot .cd-sc-idot { display: none; } #gfApp .cd-sc-frow { flex-wrap: wrap; } #gfApp .cd-sc-frow .cd-sc-pick { min-width: 0; max-width: 100%; } }
+@media (max-width: 520px) { #gfApp .cd-lsc-sched { justify-content: flex-start; } #gfApp .cd-sc-ifoot { flex-wrap: wrap; justify-content: flex-start; } #gfApp .cd-sc-ifoot .cd-sc-idot { display: none; } #gfApp .cd-sc-frow { flex-wrap: wrap; } #gfApp .cd-sc-frow .cd-sc-pick { min-width: 0; max-width: 100%; } }
 @media (max-width: 1300px) { #gfApp .cd-sc-dh { flex-wrap: wrap; } #gfApp .cd-sc-dh > :first-child { flex: 1 0 100%; } } /* (its name on a line of its own) */
 @media (max-width: 520px) { #gfApp .cd-sc-dh .cd-sc-runnow { margin-right: 40px; } } /* (Active and its switch stay together) */
 /* (Why a run did not happen, whole: it was cut after a word or two.) */
@@ -3019,7 +3025,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-usage-total, #gfApp .cd-usage-none { margin: 0; }
 #gfApp .cd-wakefold { display: flex; align-items: baseline; gap: 6px; margin: 4px 0; font: 13px Inter, system-ui, sans-serif; color: #6b7280; }
 
-/* Feedback review form, drafts list and report form (2026-12-09) */
+/* The feedback report form (2026-12-09; the draft cards and their list are gone since 2026-12-22) */
 #gfApp .cd-fbcard-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 #gfApp .cd-fbcard-f { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #5c574f; }
 #gfApp .cd-fbcard-f input, #gfApp .cd-fbcard-f textarea, #gfApp .cd-fbcard-scope { font: inherit; font-size: 13px; color: #3b3833; border: 1px solid #d9d4cc; border-radius: 6px; padding: 5px 7px; background: #fff; }
@@ -3029,16 +3035,9 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sure-box.cd-fbq { width: min(560px, calc(100vw - 32px)); max-height: 80vh; overflow: auto; }
 #gfApp .cd-fbq .cd-fbq-h { display: flex; align-items: center; gap: 8px; font-size: 14px; }
 #gfApp .cd-fbq .cd-fbq-h span { color: #8a847b; font-size: 12px; }
-#gfApp .cd-fbq .cd-fbq-h .cd-btn-2 { margin-left: auto; }
-#gfApp .cd-fbq .cd-fbq-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-#gfApp .cd-fbq .cd-fbq-list li { border: 1px solid #ece8e1; border-radius: 8px; padding: 8px 10px; }
-#gfApp .cd-fbq .cd-fbq-d { font-size: 12px; color: #5c574f; margin-top: 2px; white-space: pre-wrap; }
-#gfApp .cd-fbq .cd-fbq-off { font-size: 12px; color: #5c574f; background: #faf9f7; border: 1px solid #ece8e1; border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; }
-#gfApp .cd-fbq .cd-fbq-none { font-size: 13px; color: #8a847b; }
 #gfApp .cd-fbq .cd-fbq-foot { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
-#gfApp .cd-fbq .cd-fbcard-t, .cd-fbq .cd-fbcard-t { font-weight: 600; font-size: 13px; }
-#gfApp .cd-fbq .cd-fbcard-t small, .cd-fbq .cd-fbcard-t small { font-weight: 400; color: #8a847b; margin-left: 4px; }
-#gfApp .cd-fbq .cd-fbcard-keys, .cd-fbq .cd-fbcard-keys { display: flex; gap: 6px; margin-top: 6px; }
+/* (Send's own top margin put it lower than Cancel, and made it shorter. 2026-12-22.) */
+#gfApp .cd-fbq .cd-fbq-foot .cd-btn { margin-top: 0; }
 #gfApp .cd-fbq .cd-fbcard-form, .cd-fbq .cd-fbcard-form { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 #gfApp .cd-fbq .cd-fbcard-f, .cd-fbq .cd-fbcard-f { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #5c574f; }
 #gfApp .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f textarea, .cd-fbq .cd-fbcard-scope { font: inherit; font-size: 13px; border: 1px solid #d9d4cc; border-radius: 6px; padding: 5px 7px; }
@@ -3584,6 +3583,17 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-fv-l i { flex: none; width: 36px; padding-right: 10px; text-align: right; font-style: normal; color: #a3a09b; user-select: none; }
 #gfApp .cd-fv-l span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 8px; }
 #gfApp .cd-fv-l.is-add { background: #eef8f0; }
+/* A PICTURE IN FILES (2026-12-22): fitted; pressed, at its full size in a box that scrolls. Behind its see-through parts one
+   middle grey, a bit deeper in dark: white and black drawings both show on it. */
+#gfApp .cd-fv-info { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; min-height: 26px; font: 12px Inter, system-ui, sans-serif; color: #6b6a66; }
+#gfApp .cd-fv-info .cd-fv-act { flex: none; white-space: nowrap; }
+#gfApp .cd-fv-picbox { overflow: auto; max-height: max(180px, calc(100vh - 230px)); margin-bottom: 10px; }
+#gfApp .cd-fv-pic { display: block; width: fit-content; max-width: 100%; margin: 0 auto; padding: 0; border: 0; border-radius: 6px; background: none; cursor: zoom-in; }
+#gfApp .cd-fv-pic.is-full { max-width: none; cursor: zoom-out; }
+#gfApp .cd-fv-pic:disabled { cursor: default; }
+#gfApp .cd-fv-pic:focus-visible { outline: 2px solid #2783f2; outline-offset: -2px; }
+#gfApp .cd-fv-pic img { display: block; max-width: 100%; max-height: max(180px, calc(100vh - 230px)); border-radius: 6px; background: #8c8a86; }
+#gfApp .cd-fv-pic.is-full img { max-width: none; max-height: none; border-radius: 0; }
 #gfApp .cd-fv-cut { color: #8a8884; font-size: 12px; margin: 6px 0; }
 /* EDITING IN FILES (2026-12-12): the numbered rows behind a plain textarea; Save, Cancel, ⋯ Auto save, the changed-on-disk line. */
 #gfApp .cd-fe { position: relative; }

@@ -152,7 +152,6 @@ export const TOOL_ROWS = Object.freeze([
   {"id": "suggestskills", "group": "Loading skills", "name": "SuggestSkills", "line": "Suggest skills you could add", "tip": "Lets Coder show you a card of skills you could add. Nothing is added unless you press Add.", "rules": ["SuggestSkills", "suggest_skills"], "def": "allow"},
   {"id": "listplugins", "group": "Plugins and connectors", "name": "ListPlugins", "line": "List your plugins", "tip": "Lets Coder see which plugins you have installed. It never changes anything.", "rules": ["ListPlugins", "list_plugins"], "def": "allow"},
   {"id": "searchplugins", "group": "Plugins and connectors", "name": "SearchPlugins", "line": "Search the plugin catalog", "tip": "Lets Coder search the plugin catalog by a word. It never installs anything.", "rules": ["SearchPlugins", "search_plugins"], "def": "allow"},
-  {"id": "rolepicker", "group": "Plugins and connectors", "name": "Role picker", "line": "Ask your role to suggest a plugin", "tip": "Lets Coder show a row of roles to pick from, to suggest a plugin that fits. Nothing is installed unless you choose.", "rules": ["ShowOnboardingRolePicker", "show_onboarding_role_picker"], "def": "allow"},
   {"id": "suggestconnectors", "group": "Plugins and connectors", "name": "Suggest connectors", "line": "Suggest apps to connect", "tip": "Lets Coder show you a card of apps you could connect, like Notion or Linear. Nothing is connected unless you choose.", "rules": ["suggest_connectors"], "def": "allow"},
   // (THEIR OWN CARD AT ONCE, PS26, 2026-12-22, as Claude Code's: they started at Ask, so Manual and Plan showed a permission card
   // before the card that asks anyway. Nothing is installed or saved without its button. An Ask or Never the person set holds.)
@@ -164,7 +163,6 @@ export const TOOL_ROWS = Object.freeze([
   // card always shows; the row can't be changed.)
   {"id": "plan-mode", "hidden": true, "fixed": "allow", "group": "Other", "name": "Plan mode", "line": "Make a plan before changing things", "tip": "Lets Coder make a plan for you to approve before it changes anything.", "rules": ["EnterPlanMode", "ExitPlanMode"], "def": "allow"},
   {"id": "reportfindings", "group": "Other", "name": "ReportFindings", "line": "Show code review findings", "tip": "Lets Coder show code review findings as a list card.", "rules": ["ReportFindings"], "def": "allow"},
-  {"id": "sendfeedback", "group": "Other", "name": "SendFeedback", "line": "Draft feedback for you", "tip": "Lets Coder draft feedback about Coder for you to review. Nothing is sent unless you press Send.", "rules": ["SendFeedback"], "def": "allow"},
   // (RENAME CHAT NEVER ASKS, the owner 2026-12-20: "for rename, skip the approval". It only changes this chat's name in the
   // sidebar, like the task list's bookkeeping, so its row offers Always allow (the start) or Never, no Ask, in both lists: an
   // old saved Ask reads as Always allow. Never still refuses it, and hooks still apply, as for the task list.)

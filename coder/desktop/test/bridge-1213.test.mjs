@@ -34,7 +34,7 @@ const AI_PAGES = [
   "https://www.gofarther.dev/api/coder/artifact-page/" + ID,
 ];
 const APP_PAGES = ["https://gofarther.dev/", "https://gofarther.dev", "https://gofarther.dev/?github=connected", "https://gofarther.dev/#gf_oauth=abc", "https://gofarther.dev/gloopy", "https://gofarther.dev/settings/general",
-  "https://gofarther.dev/plugins/skills/", "https://gofarther.dev/gloopy/settings", "https://gofarther.dev/schedule?x=1", "https://www.gofarther.dev/memory", "https://gofarther.dev/remote", "https://gofarther.dev/feedback"];
+  "https://gofarther.dev/plugins/skills/", "https://gofarther.dev/gloopy/settings", "https://gofarther.dev/schedule?x=1", "https://www.gofarther.dev/memory", "https://gofarther.dev/remote", "https://gofarther.dev/feedback-write"];
 
 test("BR1 an AI-written page's address is not an app page and never loads in the app's window", () => {
   for (const u of AI_PAGES) {
@@ -124,7 +124,7 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   for (const m of page.matchAll(/\blistPage\('([a-z-]+)'/g)) keys.add(m[1]);
   for (const m of page.matchAll(/\bfbDialog\('([a-z-]+)'/g)) keys.add(m[1]);
   for (const m of page.matchAll(/\bsideList\('([A-Za-z-]+)'/g)) keys.add(m[1].toLowerCase());
-  for (const k of ["remote", "settings", "feedback", "feedback-write", "profile", "connectors", "permissions", "memory", "pages", "schedule", "skills"]) assert.ok(keys.has(k), "found in the page: " + k);
+  for (const k of ["remote", "settings", "feedback-write", "profile", "connectors", "permissions", "memory", "pages", "schedule", "skills"]) assert.ok(keys.has(k), "found in the page: " + k);
   // (Every PAGE.mount in the page is one of the shapes read above: a new shape must be added here.)
   const mounts = [...page.matchAll(/PAGE\.mount\(([^)]*)\)/g)].map((m) => m[1]);
   for (const a of mounts) assert.match(a, /^\w+, ('[a-z-]+'|\w+ \? '[a-z-]+' : '[a-z-]+'|hash, \(|name, \(|String\(title$)/, "PAGE.mount(" + a + ")");

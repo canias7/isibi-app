@@ -64,11 +64,9 @@ export const GOOD = {
   schedule_wakeup: { delaySeconds: 600, reason: "to test", prompt: "Go on." },
   search_plugins: { keywords: ["x"] },
   search_skills: { keywords: ["x"] },
-  send_feedback: { title: "One", details: "Two" },
   send_message: { to: "nope", message: "hi", summary: "says hi" },
   send_user_file: { files: ["a.txt"], status: "normal" },
   share_onboarding_guide: {},
-  show_onboarding_role_picker: {},
   skill: { skill: "nope" },
   stop_chat: { to: "nope" },
   stop_job: { task_id: "nope" },
@@ -133,9 +131,7 @@ export const TAKES = {
   task_create: [{ at: /^(subject: left out|description: left out|activeForm|metadata|a parameter)/, out: /^Task #\d+ created successfully/, why: "repaired as Claude Code repairs it" }],
   skill: [{ at: /^a parameter/, out: /^Unknown skill/, why: "ignored, as Claude Code's Skill ignores one" }],
   tool_search: [{ at: /^max_results: left out/, out: /became available|no longer|No matching/, why: "five, the number its text gives" }],
-  // (FO13's half for drafted feedback waits for the owner: docs/tool-by-tool.md, section 19, O-FO1.)
   web_search: [{ at: /^mode: left out/, out: /^Web search results/, why: "extended, as Claude Code's schema fills it in" }],
-  send_feedback: [{ at: /^(area|a parameter)/, out: /Draft (saved|queued)/, why: "passed over (FO13, on hold with drafted feedback)" }],
   // (PS13: the ones past the limit are said, the first ones used.)
   suggest_plugin_install: [{ at: /too many$/, out: SENT, why: "the first three are used, the rest said" }],
   suggest_skills: [{ at: /too many$/, out: SENT, why: "the first four are used, the rest said" }],

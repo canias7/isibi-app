@@ -878,7 +878,7 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-osv-main span { color: #e5e3e0 }
 #gfApp .cd-osv-main em { color: #8f8980 }
 #gfApp .cd-osv-on { color: #e5e3e0 }
-#gfApp .cd-findings-h span, #gfApp .cd-fbcard-h span { color: #8e887f }
+#gfApp .cd-findings-h span { color: #8e887f }
 #gfApp .cd-finding-s { color: #e3e2df }
 #gfApp .cd-finding.is-done .cd-finding-s { color: #8e887f }
 #gfApp .cd-finding-file { color: #6491d8 }
@@ -889,9 +889,6 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-sev, #gfApp .cd-cat { background: #32312e; color: #b9b5ae }
 #gfApp .cd-finding.is-high .cd-sev { background: #2f2c2c; color: #dd8077 }
 #gfApp .cd-finding.is-medium .cd-sev { background: #32312f; color: #e7cfa1 }
-#gfApp .cd-fbcard-t small { color: #8e887f }
-#gfApp .cd-fbcard-keys kbd { border: 1px solid #595550; background: #2b2a27 }
-#gfApp .cd-fbcard-keys .cd-fbcard-arm { color: #da8b6b }
 #gfApp .cd-fbcard-tr { color: #b9b5ae }
 #gfApp .cd-sched-btn { border: 1px solid var(--cd-line, #595959) }
 #gfApp .cd-goalbar { color: #7081cd; background: #2a2b2e }
@@ -1014,6 +1011,8 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-list-btn { color: #ebedef; background: #252525; border: 1px solid #55524d }
 #gfApp .cd-list-btn:hover { background: #2f2e2b }
 #gfApp .cd-list-btn.is-del { color: #da746c }
+#gfApp .cd-pg-find-x { color: #a1a09e }
+#gfApp .cd-pg-find-x:hover { background: #2f2e2b }
 #gfApp .cd-pg-sort { color: #abb1ba }
 #gfApp .cd-pg-sort select { color: #ebedef; background: #252525; border: 1px solid #4e4b46 }
 #gfApp .cd-pg-paused { color: #a1a09e }
@@ -1490,11 +1489,6 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-fbcard-f input, #gfApp .cd-fbcard-f textarea, #gfApp .cd-fbcard-scope { color: #d5d3cf; border: 1px solid #595550; background: #252525 }
 #gfApp .cd-fbcard-err { color: #da746c }
 #gfApp .cd-fbq .cd-fbq-h span { color: #8e887f }
-#gfApp .cd-fbq .cd-fbq-list li { border: 1px solid #494642 }
-#gfApp .cd-fbq .cd-fbq-d { color: #b9b5ae }
-#gfApp .cd-fbq .cd-fbq-off { color: #b9b5ae; background: #2b2a27; border: 1px solid #494642 }
-#gfApp .cd-fbq .cd-fbq-none { color: #8e887f }
-#gfApp .cd-fbq .cd-fbcard-t small, .cd-fbq .cd-fbcard-t small { color: #8e887f }
 #gfApp .cd-fbq .cd-fbcard-f, .cd-fbq .cd-fbcard-f { color: #b9b5ae }
 #gfApp .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f input, .cd-fbq .cd-fbcard-f textarea, .cd-fbq .cd-fbcard-scope { border: 1px solid #595550 }
 #gfApp .cd-fbq .cd-fbcard-tr, .cd-fbq .cd-fbcard-tr { color: #b9b5ae }
@@ -1753,6 +1747,8 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-fv-code { border: 1px solid #46443f }
 #gfApp .cd-fv-l i { color: #85817a }
 #gfApp .cd-fv-l.is-add { background: #2b2e2b }
+#gfApp .cd-fv-info { color: #a3a29e }
+#gfApp .cd-fv-pic img { background: #716f6b }
 #gfApp .cd-fv-cut { color: #85837f }
 #gfApp .cd-fe-ta { color: #ecebeb }
 #gfApp .cd-fv-head .cd-fe-st { color: #85837f }
@@ -1850,10 +1846,6 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cpx-later:hover { background: #2f2e2b; color: #edeceb }
 #gfApp .cpx-show { color: #a9a59f }
 #gfApp .cpx-body { background: #2d2d2a }
-#gfApp .cpx-chip { border: 1px solid #56534e; background: #252525; color: #edeceb }
-#gfApp .cpx-chip:hover:not(:disabled) { background: #2f2e2b; border-color: #e3e2e0 }
-#gfApp .cpx-gives { color: #a9a59f }
-#gfApp .cpx-gives b { color: #c8c5c0 }
 #gfApp .cpx-in, .cpx-modal .cpx-in { border: 1px solid #57554f; color: #ecebeb; background: #252525 }
 .cpx-modal .cpx-seg { border: 1px solid #4d4b46 }
 .cpx-modal .cpx-seg button { color: #c8c5c0 }
@@ -2004,7 +1996,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cpx-head b, #gfApp .cpx-name b { color: #eeece6; }
 #gfApp .cpx-name span { color: #c9c6bf; }
 #gfApp .cpx-ic { background: #33322f; color: #d8d5ce; }
-#gfApp .cpx-btn, #gfApp .cpx-chip, #gfApp .cpx-in { background: #2f2e2b; border-color: #45433f; color: #eeece6; }
+#gfApp .cpx-btn, #gfApp .cpx-in { background: #2f2e2b; border-color: #45433f; color: #eeece6; }
 #gfApp .cpx-body { background: #1f1f1d; color: #d8d5ce; }
 #gfApp .cpx-fbcount { color: #a8a49c; }
 .cpx-modal .cpx-panel { background: #262624; color: #eeece6; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
