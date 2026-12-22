@@ -37,7 +37,7 @@ body { background: #2b2a27; color: #ebedef }
 .gf-gear { color: #8a919d }
 .gf-gear:hover { background: #363431 }
 @media (max-width: 760px) {
-.gf-sidewrap { box-shadow: 0 0 40px rgba(25, 27, 30, 0.18) }
+body.gf-side-open .gf-sidewrap { box-shadow: 0 0 40px rgba(25, 27, 30, 0.18) }
 body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 }
 .gf-signin { background: #252525; border: 1px solid #4d4b46; color: #ebedef }

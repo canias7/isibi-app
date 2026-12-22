@@ -1112,8 +1112,8 @@ export function pathProblem(tool, p) {
   if (hasNul(p)) return nulPathName(tool) + " cannot contain null bytes (\\0). Remove the null byte and try again.";
   if (p.length > PATH_MAX) return tool + " path has " + p.length + " characters, and " + tool + " takes at most " + PATH_MAX + ". Resolve any \"./\" and \"../\" parts, drop any white space around the path, and send it again.";
   const q = toolPath(p);
-  // (On Windows, a name with a hidden stream, a device's name, or one ending in a dot: coder-winpath.mjs winNameProblem, 2026-12-22.)
-  if (process.platform === "win32") { const w = winNameProblem(q, tool !== "read"); if (w) return w; }
+  // (On Windows, a hidden stream of a file: coder-winpath.mjs winNameProblem, 2026-12-22. A name no file should get: newNameProblem.)
+  if (process.platform === "win32") { const w = winNameProblem(q); if (w) return w; }
   if (toolPath(q) !== q) return tool + " path ends in white space once its \".\" and \"..\" are resolved, and " + tool + " refuses such a path. If the white space is not meant, send the path without it. " + tool + " cannot open a file whose own name ends in white space.";
   return "";
 }
@@ -1639,6 +1639,8 @@ function writeInputs(args) {
   for (const k of Object.keys(a)) if (!["path", "content", "show_change", "check", "facts"].includes(k) && !(k in WRITE_OTHER_NAMES)) said.push("`" + k.slice(0, 40) + "` was ignored.");
   return { ...got, note: said.length ? "\n\nNote: write's parameters are named `path` and `content`. " + said.slice(0, 10).join(" ") : "" };
 }
+/** On Windows, a device's name or one ending in a dot or a space, for a file about to be made; one already there (nul.txt is a plain file on Windows 11) may be changed. */
+const newNameProblem = (path) => { const w = process.platform === "win32" ? winNameProblem(toolPath(path), true) : ""; if (w) fail(w); };
 /**
  * WRITE'S CHECKS ON THE MACHINE BEFORE ITS HOOKS (fileInputProblem; round 6), in Claude Code 2.1.325's order (its Write's
  * validateInput: a folder, then a file given only from its start, then one not read (read only in part; a notebook never
@@ -1652,6 +1654,7 @@ async function writeFirst(args, { guard = false } = {}) {
   const abs = where.abs, rel = abs === ROOT || abs.startsWith(ROOT + sep) ? where.rel : abs;
   let st = null;
   try { st = await lstat(abs); } catch { st = null; }
+  if (!st) newNameProblem(path);
   if (!st || st.isSymbolicLink() || (await brokenLinkOnTheWay(abs))) return;
   if (st.isDirectory()) fail(rel + " is a directory, not a file. To create a file inside it, include the file name in path.");
   // (A pipe, a device or a socket: refused in Claude Code 2.1.325's words, so writing never waits on one. Round 6's follow-up.)
@@ -1668,8 +1671,7 @@ async function writeFirst(args, { guard = false } = {}) {
   // would need a card, `guard`); now the read is always needed, as for edit, and in edit's words (Claude Code's one text for
   // both: "File has not been read yet. Read it first before writing to it."). What counts as read is what counts for edit:
   // the chat's record of the file (a read, a command that showed it, an @-mentioned file, a write or an edit of Coder's
-  // own), inside the folder or outside it. A big file too (edit lets one past READ_WHOLE_MAX through; replacing it whole
-  // would lose all of it, so write does not).
+  // own), inside the folder or outside it. A big file too (edit let one past READ_WHOLE_MAX through until 2026-12-22).
   // (A MEMORY FILE TOO, 2026-12-22, FC9; the reference app's 2.1.347: "Fixed Claude overwriting saved memories that it hadn't read,
   // or lines that another session had added to MEMORY.md": every chat in the project shares them, so one is replaced only as this
   // chat last read or wrote it. An empty one, a new project's index, has nothing to lose. An edit needs no read there, as
@@ -1897,7 +1899,7 @@ async function editFirst(a, { guard = false } = {}) {
   let st = null;
   try { st = await lstat(abs); } catch { st = null; }
   if ((st && st.isSymbolicLink()) || (await brokenLinkOnTheWay(abs))) return null;
-  if (!st) { if (old_string !== "") fail(shownChars(editMissing() + (await didYouMean(abs)))); return null; }
+  if (!st) { if (old_string !== "") fail(shownChars(editMissing() + (await didYouMean(abs)))); newNameProblem(path); return null; }
   if (st.size > EDIT_MAX_BYTES) fail(editTooBig(st.size));
   if (st.isDirectory()) fail(folderError(abs));
   // (A pipe, a device or a socket: refused in Claude Code 2.1.325's words, so an edit never waits on one. Round 6's follow-up.)

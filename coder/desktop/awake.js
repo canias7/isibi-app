@@ -12,7 +12,7 @@ const path = require("node:path");
 
 /** `blocker`: Electron's powerSaveBlocker (start(type) → id, stop(id), isStarted(id)). */
 function makeAwake({ file, blocker }) {
-  let on = false, id = null;
+  let on = false, id = null, saved = true;
   try { on = JSON.parse(fs.readFileSync(file, "utf8")).on === true; } catch { on = false; }
   const holding = () => id !== null && !!blocker && (typeof blocker.isStarted !== "function" || blocker.isStarted(id));
   const apply = () => {
@@ -21,12 +21,13 @@ function makeAwake({ file, blocker }) {
     if (!on && id !== null) { try { blocker.stop(id); } catch { /* already gone */ } id = null; }
   };
   apply();
-  const state = () => ({ on, holding: holding() });
+  // (`holding`: the computer took it. `saved: false`: when the choice could not be written, so it lasts until the app quits.)
+  const state = () => ({ on, holding: holding(), ...(saved ? {} : { saved: false }) });
   return {
     get: state,
     set(v) {
       on = v === true;
-      try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ on })); } catch { /* this run only */ }
+      try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify({ on })); saved = true; } catch { saved = false; /* this run only */ }
       apply();
       return state();
     },

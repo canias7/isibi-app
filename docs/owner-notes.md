@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-22: the phone, notifications and Keep computer awake, tested through and fixed
+
+- Notifications: a chat that broke off (an error, out of time, or it crashed) now says "Coder stopped" and why. Before, it said "Coder finished", or nothing at all. Clicking a notification now shows the chat even when Settings or Pages covers it. Notifications you switched off stay off even if the server was away when the app opened.
+- Keep computer awake now says so when the computer didn't take it, or when your choice couldn't be saved.
+- On a phone held sideways, no chats showed in the sidebar; now they do. The sidebar and an opened page no longer sit under the notch. The sidebar closes when you pick Plugins. Typing boxes have bigger letters, so an iPhone should no longer zoom in.
+- Settings, General opens at its top again, on computers too.
+- The phone app's "Can't reach Go Farther" page was tiny; it now has phone-sized letters.
+- Remote Control was left out for now. No paid calls. The full list: [`docs/features/remote-phone.md`](features/remote-phone.md).
+- Before: ![before](screens/phone-1222-before.png) After: ![after](screens/phone-1222-after.png)
+
 ## 2026-12-22: on a Mac, a copy inside a chat's copy is seen whatever the letters of its path
 
 - A chat on a GitHub project works in its own copy, and can make another copy inside it. Before a chat's copy is deleted, Coder counts the unsaved work in both.
