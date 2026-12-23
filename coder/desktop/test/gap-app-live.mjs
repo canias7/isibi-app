@@ -415,7 +415,8 @@ try {
     // (Windows files this hold under EXECUTION, not SYSTEM: its documentation for PowerSetRequest says that one implies the
     // other on computers with ordinary sleep.)
     const lists = () => { const r = MAC ? spawnSync("pmset", ["-g", "assertions"], { encoding: "utf8" }) : WIN ? spawnSync("powercfg", ["/requests"], { encoding: "utf8" }) : null; return r ? String(r.stdout || r.stderr || "") : ""; };
-    const mine = () => { const t = lists(); return MAC ? t.split("\n").filter((l) => /electron/i.test(l) && /NoIdleSleep|PreventUserIdleSystemSleep/i.test(l)).length > 0 : WIN ? /electron\.exe/i.test(["SYSTEM", "EXECUTION"].map((k) => (new RegExp(k + ":([\\s\\S]*?)(?:\\n[A-Z]+:|$)").exec(t) || ["", ""])[1]).join("\n")) : null; };
+    // (Mac: this app by its number. Any other app made with Electron names its hold "Electron" too. 2026-12-23.)
+    const mine = () => { const t = lists(); return MAC ? t.split("\n").filter((l) => l.includes("pid " + app.pid + "(") && /NoIdleSleep|PreventUserIdleSystemSleep/i.test(l)).length > 0 : WIN ? /electron\.exe/i.test(["SYSTEM", "EXECUTION"].map((k) => (new RegExp(k + ":([\\s\\S]*?)(?:\\n[A-Z]+:|$)").exec(t) || ["", ""])[1]).join("\n")) : null; };
     const sys = async (want, what) => { if (!MAC && !WIN) return; const ok = await until(() => mine() === want || null, 8000); check(what, ok, ok ? "" : lists().slice(0, 600)); };
     const at = () => p.run("return window.gofartherDesktop.awake.get();");
     check("Keep computer awake starts off", (await at()).on === false); await sys(false, "the system lists no hold of the app's");
