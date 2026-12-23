@@ -19931,7 +19931,7 @@
       // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)
       if (first) {
         const h = PAGE.hash();
-        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = GLOOPY ? S.phase === 'chat' || !!S.project : (S.phase === 'chat' || S.phase === 'pick'); if ((ready && !PAGE.cur && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
+        if (h) { let n = 0; const t = setInterval(() => { n++; const ready = GLOOPY ? S.phase === 'chat' || !!S.project : S.phase === 'pick' || (S.phase === 'chat' && ((!!S.project && !S.opening && (S.events || []).length > 0) || n > 30)); /* (the chat's own steps first, for up to 3 seconds: the Skills page opened before them never showed the folder's skills, 2026-12-23) */ if ((ready && !PAGE.cur && PAGE.hash() === h && routeTo(h)) || n > 300 || PAGE.hash() !== h) clearInterval(t); }, 100); }
         return load();
       }
       draw();
