@@ -835,7 +835,11 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     if (t.dialog) closeDialog(t);
     if (await alive(t, LEAVE_MS)) return;
     t.ending = true; // (ended on purpose, to go elsewhere: not a page that stopped working)
+    // (The next page is opened only once the old process has really ended, 2026-12-23: on a busy computer that takes longer than the 200 ms
+    // waited before, and the late ending then took the new page down with it, "the page could not be loaded".)
+    const ended = new Promise((r) => { try { t.wc.once("render-process-gone", r); } catch { r(); } });
     try { t.wc.forcefullyCrashRenderer(); } catch { /* gone */ }
+    await within(ended, 5000, null);
     await new Promise((r) => setTimeout(r, 200));
     t.ending = false;
   }

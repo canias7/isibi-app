@@ -13,6 +13,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - Coder can close a browser tab it opened. Tabs you opened are yours: it can't close them.
 - Coder can list the dev servers of the project, read what one printed, and stop one it started. Yours keep running.
+- Fixed: on a busy computer, leaving a frozen page could fail to open the next one.
 - Secret values are hidden in those logs. No paid call. Not run on a Mac yet.
 
 ## 2026-12-22: Helpers can use the browser

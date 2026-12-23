@@ -107,3 +107,14 @@ test("HT5 dev servers: listed with who started each; Coder stops its own in the 
   assert.equal(kids[2].killed, 0);
   for (const name of ["api", "own"]) desk.previewStop({ folder: "/f", name });
 });
+
+test("HT6 a frozen page left for another one: the new page is opened after the old process has ended, however long that takes", async () => {
+  const x = pane();
+  await open(x, "https://busy.test/");
+  const wc = x.made[0].webContents, order = [];
+  wc.debugger.sendCommand = () => new Promise(() => {}); wc.executeJavaScript = () => new Promise(() => {});
+  wc.forcefullyCrashRenderer = () => { order.push("end"); setTimeout(() => { order.push("ended"); wc.debugger.sendCommand = async () => ({}); wc.emit("render-process-gone", {}, { reason: "killed" }); }, 900); };
+  const load = wc.loadURL; wc.loadURL = function (u) { order.push("open"); return load.call(this, u); };
+  await open(x, "https://next.test/").catch(() => {});
+  assert.deepEqual(order, ["end", "ended", "open"]);
+});
