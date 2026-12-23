@@ -594,7 +594,7 @@ test("NIY5 the waiting line under a question card: no yellow fill, a dark rule o
   assert.match(rule, /font-size:13px/);
   assert.match(rule, /color:#444/);
   assert.doesNotMatch(rule, /#fdf1d8|#e8a10c/);
-  assert.match(css, /\.cd-ask-hint\{color:#888\}/);
+  assert.match(css, /\.cd-ask-hint\{color:#706c65\}/);
   assert.ok(ui.includes(`const ASK_NEEDS = '<span class="cd-ask-need">Needs your input</span><span class="cd-ask-hint"> · answer above to continue</span>';`));
 });
 

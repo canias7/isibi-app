@@ -45,7 +45,7 @@
     let box = null, on = null, timer = 0;
     const hide = () => { clearTimeout(timer); timer = 0; on = null; if (box) box.classList.remove('show'); };
     const show = (el) => {
-      if (!el.isConnected || !el.matches(':hover')) return;
+      if (!el.isConnected || !el.matches(':hover, :focus-visible')) return;
       const t = el.getAttribute('data-tip') || '';
       // (The words are already there, in full: no label.)
       if (!t || (t === words(el) && el.scrollWidth <= el.clientWidth + 1)) return;
@@ -69,9 +69,20 @@
     }, true);
     for (const ev of ['mousedown', 'keydown', 'wheel', 'scroll', 'blur']) (ev === 'blur' ? window : document).addEventListener(ev, hide, true);
     document.addEventListener('mouseleave', hide);
+    // (Reached with Tab too: an icon alone says nothing to someone who doesn't point at it. 2026-12-22.)
+    document.addEventListener('focusin', (e) => {
+      const el = e.target; hide();
+      if (!el || !el.matches || !el.matches('button[data-tip]:focus-visible, a[data-tip]:focus-visible, [role="button"][data-tip]:focus-visible')) return;
+      on = el; timer = setTimeout(() => show(el), TIP_WAIT);
+    }, true);
     window.CoderTip = set;
     return set;
   })();
+  // (The system's "reduce motion": nothing glides.)
+  const CALM = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  // A SHORTCUT'S LETTER (2026-12-22), the one the key types, whatever its place: on a French keyboard Ctrl+Z is where W is, and
+  // it closed the chat. Where a key types no Latin letter (Russian, Greek, Arabic…) its place says it, as the system's own keys do.
+  const KEY = (e) => { const k = String((e && e.key) || ''); return /^[!-~]$/.test(k) ? k.toLowerCase() : /^Key[A-Z]$/.test(e.code || '') && k.length === 1 ? e.code.slice(3).toLowerCase() : k.toLowerCase(); };
   const PANE = (() => { try { return typeof window !== 'undefined' && location.pathname === '/pane' && window.parent !== window && window.parent.location.origin === location.origin; } catch (e) { return false; } })();
   if (PANE) {
     document.documentElement.classList.add('gf-pane');
@@ -202,7 +213,7 @@
       const page = document.createElement('div'); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
       page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + SET_BACK + 'Back to app</button>' +
         SET_MENU.map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
-        '</nav><main class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></main>';
+        '</nav><div class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
       const body = page.querySelector('.cd-set-body'); body.append(wrap);
@@ -953,7 +964,7 @@
   // Bash commands and agents"), so it does nothing when there is none. Not in the terminal pane, which
   // takes the key itself.
   document.addEventListener('keydown', (e) => {
-    if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || (e.key !== 'b' && e.key !== 'B')) return;
+    if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat || KEY(e) !== 'b') return;
     if (GLOOPY || S.phase !== 'chat' || !S.root || !S.root.isConnected || (e.target && e.target.closest && e.target.closest('.xterm'))) return;
     const b = S.root.querySelector('[data-bg-move]:not([disabled])');
     if (!b) return;
@@ -988,7 +999,7 @@
   document.addEventListener('keydown', (e) => {
     if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
     if (GLOOPY || S.phase !== 'chat' || !S.root || !S.root.isConnected || (e.target && e.target.closest && e.target.closest('.xterm'))) return;
-    const k = String(e.key || '').toLowerCase();
+    const k = KEY(e);
     if (k === 'control') return;
     if (k === 'x') { chordXAt = Date.now(); return; }
     if (k !== 'k' || !chordXAt || Date.now() - chordXAt > CHORD_MS) { chordXAt = 0; return; }
@@ -1021,7 +1032,7 @@
     w.dispatchEvent(new w.CustomEvent('gf:route', { detail: 'settings' }));
   });
   // (Ctrl+T hides or shows the task list, as the reference app's does. Batch 8 T5.)
-  document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.key === 't' || e.key === 'T') && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && todoToggle()) e.preventDefault(); });
+  document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && KEY(e) === 't' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && todoToggle()) e.preventDefault(); });
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && !e.altKey && !e.metaKey && e.key === ']' && !GLOOPY && S.phase === 'chat' && S.root && S.root.isConnected && S.root.offsetParent !== null && latestPageOpen()) e.preventDefault(); });
   // THE DESKTOP APP'S SHORTCUTS (2026-12-15; the reference desktop app's table: "Cmd" is Ctrl on Windows, "Cmd+Ctrl" is Ctrl+Alt,
   // and "Shortcuts that start with Ctrl stay the same on every platform"): Cmd+/ shows the shortcuts, Cmd+W closes the chat (the
@@ -1075,7 +1086,9 @@
   document.addEventListener('keydown', (e) => {
     if (GLOOPY || e.defaultPrevented || e.isComposing || !S.root || !S.root.isConnected || S.root.offsetParent === null) return;
     if (e.target && e.target.closest && e.target.closest('.xterm, #cdTermBody')) return;
-    const code = e.code || '', k = String(e.key || '').toLowerCase();
+    // (KEY: the letter, not its place. For the signs, the place counts only where the key types no letter or sign: on a German
+    // keyboard Ctrl+- is where / is. [ and ] are the two keys right of P, whatever they type, unless that is a letter.)
+    const latin = /^[!-~]$/.test(e.key || ''), code = latin ? '' : e.code || '', at = /^[a-z0-9]$/i.test(e.key || '') ? '' : e.code || '', k = KEY(e);
     // (1–9 in the open model and effort menu: that item of the part the keys opened it on.)
     if (S.mddOpen === 'cdModelEff' && /^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) {
       const rows = S.root.querySelectorAll(S.mddPart === 'effort' ? '[data-me-effort]' : S.mddPart === 'model' ? '[data-me-model]' : '[data-me-model], [data-me-effort]');
@@ -1085,15 +1098,15 @@
     if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Tab' || code === 'Tab')) { e.preventDefault(); chatTabKey(e.shiftKey); return; }
     if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && k === 'o' && S.phase === 'chat') { if (tviewCycle()) e.preventDefault(); return; }
     if (e.altKey || !cmdKey(e)) return;
-    if (!e.shiftKey && (code === 'Slash' || e.key === '/')) { e.preventDefault(); showHelp({ keys: true }); return; }
-    if (!e.shiftKey && (code === 'KeyW' || k === 'w')) { if (S.phase === 'chat') { const b = document.getElementById('cdSideNew'); if (b && !b.disabled) { e.preventDefault(); b.click(); } } return; }
-    if (!e.shiftKey && (code === 'Semicolon' || e.key === ';')) { if (sideQuestionKey()) e.preventDefault(); return; }
+    if (e.key === '/' || (!e.shiftKey && code === 'Slash')) { e.preventDefault(); showHelp({ keys: true }); return; }
+    if (!e.shiftKey && k === 'w') { if (S.phase === 'chat') { const b = document.getElementById('cdSideNew'); if (b && !b.disabled) { e.preventDefault(); b.click(); } } return; }
+    if (e.key === ';' || (!e.shiftKey && code === 'Semicolon')) { if (sideQuestionKey()) e.preventDefault(); return; }
     if (!e.shiftKey) return;
-    if (code === 'BracketRight' || e.key === '}' || e.key === ']') { e.preventDefault(); chatStepKey(1); return; }
-    if (code === 'BracketLeft' || e.key === '{' || e.key === '[') { e.preventDefault(); chatStepKey(-1); return; }
-    if (code === 'KeyI' || k === 'i') { if (meMenuKey('model')) e.preventDefault(); return; }
-    if (code === 'KeyE' || k === 'e') { if (meMenuKey('effort')) e.preventDefault(); return; }
-    if ((code === 'KeyS' || k === 's') && S.phase === 'chat') { if (DESKTOP_DESK && typeof DESKTOP_DESK.panePick === 'function' && deskOk(S.project)) { e.preventDefault(); deskPick(); } }
+    if (at === 'BracketRight' || e.key === '}' || e.key === ']') { e.preventDefault(); chatStepKey(1); return; }
+    if (at === 'BracketLeft' || e.key === '{' || e.key === '[') { e.preventDefault(); chatStepKey(-1); return; }
+    if (k === 'i') { if (meMenuKey('model')) e.preventDefault(); return; }
+    if (k === 'e') { if (meMenuKey('effort')) e.preventDefault(); return; }
+    if (k === 's' && S.phase === 'chat') { if (DESKTOP_DESK && typeof DESKTOP_DESK.panePick === 'function' && deskOk(S.project)) { e.preventDefault(); deskPick(); } }
   });
   function firstPublishOpen(fresh) {
     const e = (fresh || []).filter((x) => x && x.type === 'page' && x.artifact && Number(x.version) === 1 && pageLinkOk(x.pageLink)).pop();
@@ -3190,7 +3203,7 @@
         (list.length ? '<label class="cx-alloff"><input type="checkbox" class="cd-switch" role="switch" id="cxAllOff"' + (st.allOff ? ' checked' : '') + '><span><b>Turn off all connectors</b> · Coder uses none of them in any chat until you turn this off.</span></label>' : '') +
         (st.sec ? '<label class="cx-alloff cx-hidesec"><input type="checkbox" class="cd-switch" role="switch" id="cxHideSecrets"' + (st.sec.hide !== false ? ' checked' : '') + '><span><b>Hide my secret keys from connectors</b> · Connectors on this computer start without the keys, tokens and passwords in your environment, with only what they need to run and the variables their own settings give them. For this computer only.</span></label>' + (st.sec.error ? '<div class="cx-note cpx-err">' + esc(st.sec.error) + '</div>' : '') : '') +
         '<div class="cx-bar"><div class="cx-seg"><button type="button" data-tab="yours"' + (st.tab === 'yours' ? ' class="on"' : '') + '>Yours</button><button type="button" data-tab="discover"' + (st.tab === 'discover' ? ' class="on"' : '') + '>Discover</button></div>' +
-        '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
+        '<label class="cx-search">' + CX_ICON.search + '<input id="cxQ" aria-label="Search connectors" placeholder="Search" value="' + esc(st.q) + '" autocomplete="off"></label>' +
         '<span class="cx-addwrap"><button type="button" class="cx-btn cx-add" data-act="add" aria-haspopup="menu" aria-expanded="' + (st.menu ? 'true' : 'false') + '">+ Add</button>' + (st.menu ? addMenu() : '') + '</span></div>' +
         (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') + dChips() +
         '<div class="cx-table cx-one"><div class="cx-row cx-head"><div class="cx-name">Connector</div><div class="cx-tcol">Type</div><div class="cx-scol">Status</div></div>' + (rows || (lnote ? '' : '<div class="cx-empty">' + esc(empty) + '</div>')) + lnote + '</div>';
@@ -3549,7 +3562,7 @@
     if (!r || r.status !== 200 || !r.data) return { who: GLOOPY ? 'Gloopy' : 'Coder', info: null, sub: null, note: '' };
     return { who: GLOOPY ? 'Gloopy' : 'Coder', info: r.data, sub: await deviceSub().catch(() => null), note: '' };
   }
-  const NOTIFY_SW = (id, on, off) => '<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"' + (on ? ' checked' : '') + (off ? ' disabled' : '') + '>';
+  const NOTIFY_SW = (id, on, off, name) => '<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"' + (name ? ' aria-label="' + esc(name) + '"' : '') + (on ? ' checked' : '') + (off ? ' disabled' : '') + '>';
   function notifyRowsHTML(st) {
     const who = st.who, info = st.info;
     if (!info) return '<div class="cd-set-head" id="cdSetNotifyHead">Notifications</div><p class="cd-set-fact" id="cdNotifyErr">Notifications could not be read. Open this page again to try.</p>';
@@ -3565,7 +3578,7 @@
     return '<div class="cd-set-head" id="cdSetNotifyHead">Notifications</div>' +
       '<div class="cd-set-row cd-notify-row" id="cdNotifyDevRow"><span><b>On for this computer</b><br>' + esc(desc) + '</span>' +
         '<span class="cd-set-ctl">' + (info.devices || localOn ? '<button type="button" class="cd-set-mini" id="cdPushTest">Send a test</button>' : '') +
-        NOTIFY_SW('cdNotifyDev', on, cant) + '</span></div>' +
+        NOTIFY_SW('cdNotifyDev', on, cant, 'On for this computer') + '</span></div>' +
       '<label class="cd-set-row cd-notify-row"><span><b>When a job finishes</b><br>' + (local ? 'A chat finished while you weren’t looking at it' : 'A long job finished') + ', or you asked to be told (“notify me when the tests finish”).</span>' + NOTIFY_SW('cdPushDecides', info.decides) + '</label>' +
       '<label class="cd-set-row cd-notify-row"><span><b>When ' + who + ' needs you</b><br>' + who + ' asks you something, or needs a key or your approval.</span>' + NOTIFY_SW('cdPushActions', info.actions) + '</label>' +
       (st.note ? '<div class="cd-notify-note" id="cdNotifyNote" role="status">' + esc(st.note) + '</div>' : '');
@@ -5337,7 +5350,7 @@
   }
   function wfCardHTML(v, agents, st, ms, run) {
     const nodes = wfPhaseNodes(v, agents);
-    const icon = (s) => s === 'run' ? '<span class="cd-wfc-spin" aria-label="running"></span>' : s === 'done' ? '<span class="cd-wfc-ok" aria-label="done">✓</span>' : s === 'bad' ? '<span class="cd-wfc-bad" aria-label="' + esc(st) + '">✕</span>' : '<span class="cd-wfc-o" aria-label="waiting">○</span>';
+    const icon = (s) => s === 'run' ? '<span class="cd-wfc-spin" role="img" aria-label="running"></span>' : s === 'done' ? '<span class="cd-wfc-ok" role="img" aria-label="done">✓</span>' : s === 'bad' ? '<span class="cd-wfc-bad" role="img" aria-label="' + esc(st) + '">✕</span>' : '<span class="cd-wfc-o" role="img" aria-label="waiting">○</span>';
     const time = st === 'running' ? (Number(ms) > 0 ? '<span data-hl-at="' + Number(ms) + '">' + hlTime(Date.now() - Number(ms)) + '</span>' : '') : ms ? hlTime(ms) : '';
     const sub = ['Workflow', agents.length + ' agent' + (agents.length === 1 ? '' : 's'), time, nodes.length + ' phase' + (nodes.length === 1 ? '' : 's')].filter(Boolean).join(' · ') + (st !== 'running' && st !== 'done' ? ' · <span class="is-bad">' + esc(st) + '</span>' : '');
     const node = (g, i) => (i ? '<span class="cd-wfc-ln' + (g.s !== 'wait' ? ' is-on' : '') + '" aria-hidden="true"></span>' : '') +
@@ -6326,7 +6339,7 @@
           const a = live ? S.ask.answers[k] : ans && ans.choice === 'answers' && Array.isArray(ans.picks) ? askShown(q, ans.picks[k]) : { picked: [], other: '', notes: '' };
           const kind = q.multi ? 'checkbox' : 'radio', name = 'cdq' + i + '-' + k;
           // (An answer as long as the reference app takes one, 32,768 characters; notes 8,192. 2026-11-14.)
-          return '<div class="cd-ask-one" data-q="' + k + '"><div class="cd-ask-q">' + (q.header ? '<span class="cd-ask-h">' + esc(q.header) + '</span>' : '') + '<span class="cd-ask-qt">' + esc(q.text) + '</span>' + (q.multi ? '<span class="cd-ask-multi">Choose any</span>' : '') + '</div><div class="cd-ask-list" role="' + (q.multi ? 'group' : 'radiogroup') + '">' +
+          return '<div class="cd-ask-one" data-q="' + k + '"><div class="cd-ask-q">' + (q.header ? '<span class="cd-ask-h">' + esc(q.header) + '</span>' : '') + '<span class="cd-ask-qt">' + esc(q.text) + '</span>' + (q.multi ? '<span class="cd-ask-multi">Choose any</span>' : '') + '</div><div class="cd-ask-list" role="' + (q.multi ? 'group' : 'radiogroup') + '" aria-label="' + esc(q.text) + '">' +
             q.options.map((o, n) => '<label class="cd-ask-row"><input type="' + kind + '" name="' + name + '" value="' + n + '"' + (a.picked.includes(String(n)) ? ' checked' : '') + off + '><span class="cd-ask-t"><b>' + esc(o.label) + '</b>' + (o.description ? '<small>' + esc(o.description) + '</small>' : '') + (live && askNoteAt(a.picked) === String(n) ? askNoteHTML(q, a, sent) : '') + '</span></label>').join('') +
             '<label class="cd-ask-row cd-ask-other"><input type="' + kind + '" name="' + name + '" value="__other"' + (a.picked.includes('__other') ? ' checked' : '') + off + '><span class="cd-ask-t"><b>Other</b>' + (live ? '<span class="cd-ask-box"><textarea class="cd-ask-in" rows="1" placeholder="Type your own answer" maxlength="' + ASK_BOX_MAX + '" autocomplete="off"' + (sent ? ' disabled' : '') + '>' + esc(a.other) + '</textarea><span class="cd-ask-cnt">' + askCnt(a.other) + '</span></span>' : a.other ? '<small>' + esc(a.other) + '</small>' : '') + '</span></label>' +
             '</div>' +
@@ -6845,7 +6858,7 @@
   // (With the environment's saved copy, the reference app's own steps for it, in its words: its start-up log says "Restored saved
   // setup" when a session starts from it and "Saving setup for next time" when a session makes it. 2026-11-18.)
   const BOOT_DONE = { container: 'Set up a cloud container', restored: 'Restored saved setup', saving: 'Saving setup for next time', clone: 'Cloned repository', fetch: 'Fetched repository', setup: 'Ran setup script' };
-  const secsHTML = (from) => '<span class="cd-boot-s" data-work-from="' + from + '">' + Math.max(0, Math.floor((Date.now() - from) / 1000)) + 's</span>';
+  const secsHTML = (from) => '<span class="cd-boot-s" aria-hidden="true" data-work-from="' + from + '">' + Math.max(0, Math.floor((Date.now() - from) / 1000)) + 's</span>';
   function waitHTML(lastUser) {
     const u = lastUser >= 0 ? S.events[lastUser] : null;
     if (!S.workFrom || S.workFrom.k !== lastUser) S.workFrom = { k: lastUser, at: Date.now() };
@@ -7724,6 +7737,7 @@
     const title = p ? (cleanTitle(p.title) || 'New chat') : '';
     // (IN SPLIT VIEW, owner-approved 2026-12-15: when the bar has no room, headFit folds the four pane icons into "⋯".)
     return '<div class="cd-head' + headFoldCls(S.headFold) + '">' +
+      (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + // (the chat's name as the page's heading, for a screen reader)
       '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
       '<span class="cd-cl-av" aria-hidden="true">' + coderFig(26) + '</span>' +
       (p ? (S.renaming
@@ -7920,7 +7934,7 @@
     const inp = box.querySelector('input'); if (inp && inp.value !== (S.recentQ || '')) inp.value = S.recentQ || '';
   }
   if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => {
-    if (GLOOPY || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase() !== 'k') return;
+    if (GLOOPY || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || KEY(e) !== 'k') return;
     const inp = document.getElementById('cdRecentsSearchIn'); if (!inp || !inp.getClientRects().length && !(S.root && !S.root.hidden)) return;
     e.preventDefault(); window.dispatchEvent(new CustomEvent('gf:side', { detail: true })); inp.focus(); inp.select();
   });
@@ -9285,13 +9299,15 @@
         ['/', 'Commands: ↑ ↓ to move, Tab or Enter to pick, Esc to close the list'], ['@', 'Mention a file, a connector resource, a helper or another chat: ↑ ↓, Tab or Enter, Esc'],
         ['!', 'Run your own command on this computer; Tab completes a path'], ['Tab or →', 'Take the suggested message (empty box)'],
         ['Esc', 'Stop Coder while it works'], ['Esc Esc', 'Empty box: go back to an earlier message (Rewind). With text: clear the box']].concat(VOICE ? [['Space', 'Hold or tap to dictate, once voice is on (/voice)']] : [])],
-      ['Chats', [[M + '+/', 'Show the keyboard shortcuts'], [M + '+W', 'Close the chat (it stays in the list)'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Switch between chats'], [M + '+Shift+] / ' + M + '+Shift+[', 'Next or previous chat'], [M + '+;', 'Ask a side question (/btw)'], ['Ctrl+O', 'Switch the transcript view: Normal, Verbose']]],
-      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Plan, Auto'], [M + '+Shift+I', 'Open the model menu'], [M + '+Shift+E', 'Open the effort menu'], ['1–9', 'In an open menu: pick that item'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
+      ['Chats', [[M + '+/', 'Show the keyboard shortcuts'], ].concat(DESKTOP_DESK ? [[M + '+N', 'New chat']] : [], [[M + '+K', 'Search your chats'], [M + '+,', 'Open Settings'], [M + '+W', 'Close the chat (it stays in the list)'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Switch between chats'], [M + '+Shift+] / ' + M + '+Shift+[', 'Next or previous chat'], [M + '+;', 'Ask a side question (/btw)'], ['Ctrl+O', 'Switch the transcript view: Normal, Verbose'], ['Ctrl+T', 'Show or hide the task list'], ['Ctrl+]', 'Open the latest page Coder made in this chat']])],
+      ['In a chat', [[M + '+Shift+M', 'Switch the mode: Manual, Plan, Auto'], [M + '+Shift+I', 'Open the model menu'], [M + '+Shift+E', 'Open the effort menu'], ['1–9', 'In an open menu: pick that item'], ['Ctrl+B', 'Move the running command, or a helper Coder waits for, to the background'], ['Ctrl+X Ctrl+K', 'Stop all running background helpers and replies to page comments (press twice within 3 seconds)'],
         ['Enter / ' + M + '+Enter / Esc', 'On an approval card: allow once / always allow / deny'], ['1–9', 'On an approval card: pick that option']]],
       ['Changes (the diff)', [['Enter', 'Add the comment'], [M + '+Enter', 'Add the comment and send the comments'], ['Esc', 'Cancel the comment, or close the diff']]],
     ];
-    if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+Shift+S', 'Select an element in the browser'], [M + '+Shift+D', 'Show or hide Changes'], [M + '+Shift+F', 'Show or hide Files'], [M + '+\\', 'Close the terminal or browser that has the focus']]]);
-    out.push(['Windows like this one', [['Esc', 'Close it']]]);
+    if (DESKTOP_DESK) out.push(['Desktop app', [['Ctrl+`', 'Show or hide the terminal'], [M + '+Shift+B', 'Show or hide the browser'], [M + '+Shift+S', 'Select an element in the browser'], [IS_MAC ? '⌘+[ / ⌘+]' : 'Alt+← / Alt+→', 'In the browser: back / forward'], [M + '+Shift+D', 'Show or hide Changes'], [M + '+Shift+F', 'Show or hide Files'], [M + '+\\', 'Close the terminal or browser that has the focus'],
+      [IS_MAC ? '⌘+Ctrl+W' : 'Ctrl+Alt+W', 'In split view: take the chat you are in out of it'], [IS_MAC ? '⌘+Option+1–9' : 'Alt+1–9', 'New chat: pick an environment, in the menu’s order'], [IS_MAC ? '⌘+Option+0' : 'Alt+0', 'New chat: add an environment'],
+      [M + '+plus / ' + M + '+minus / ' + M + '+0', 'Make everything bigger, smaller, or its usual size'], [IS_MAC ? 'Ctrl+⌘+F' : 'F11', 'Full screen, and back']]]);
+    out.push(['Moving around', [['Tab / Shift+Tab', 'The next or previous button, box or link'], ['Enter or Space', 'Press it'], ['↑ ↓ Home End', 'Move in an open menu'], ['← →', 'Move between tabs'], ['Esc', 'Close the menu, window, panel or page, and go back to where you were']]]);
     return out;
   }
   // (Cmd+/ opens the same window with only the keyboard shortcuts, as the reference app's "Show keyboard shortcuts"; pressed
@@ -10671,7 +10687,7 @@
   function modelEffortHTML(m) {
     const open = S.mddOpen === 'cdModelEff', eff = m.efforts.includes(S.pick.effort) ? S.pick.effort : m.effort;
     const row = (attr, on, label) => '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" ' + attr + '><span>' + label + '</span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>';
-    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort" data-tip="Model and effort"><span>' + esc(modelEffortLabel(m.id, eff)) + '</span>' + NL_CARET + '</button>' +
+    return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn" id="cdModelEff" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Model and effort: ' + esc(modelEffortLabel(m.id, eff)) + '" data-tip="Model and effort"><span>' + esc(modelEffortLabel(m.id, eff)) + '</span>' + NL_CARET + '</button>' +
       (open ? '<div class="cd-mdd cd-mdd-me" role="menu" aria-label="Model and effort"><div class="cd-mdd-h">Model</div>' +
         MODELS.map((x) => row('data-me-model="' + esc(x.id) + '"', x.id === m.id, esc(x.name))).join('') +
         '<div class="cd-mdd-sep"></div><div class="cd-mdd-h">Effort</div>' +
@@ -11874,7 +11890,7 @@
       box.querySelectorAll('[data-close]').forEach((b) => { b.onclick = close; });
       box.querySelectorAll('[data-pm-list]').forEach((b) => { b.onclick = () => { if (b.dataset.pmList === list) return; list = S.pmList = b.dataset.pmList; opened = pmOpenRead(list); paint(); const f = box.querySelector('[data-pm-list="' + list + '"]'); if (f) f.focus(); }; });
       // (A chip opens its section's first group and goes there.)
-      box.querySelectorAll('[data-pm-jump]').forEach((b) => { b.onclick = () => { const s = box.querySelector('#cdPm-' + b.dataset.pmJump); if (!s) return; const f = s.querySelector('.cd-pm-fold'); if (f) setFold(f.dataset.pmFold, true); s.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; });
+      box.querySelectorAll('[data-pm-jump]').forEach((b) => { b.onclick = () => { const s = box.querySelector('#cdPm-' + b.dataset.pmJump); if (!s) return; const f = s.querySelector('.cd-pm-fold'); if (f) setFold(f.dataset.pmFold, true); s.scrollIntoView({ block: 'start', behavior: CALM() ? 'auto' : 'smooth' }); }; });
       box.querySelectorAll('.cd-pm-fh').forEach((h) => { h.onclick = () => { const f = h.closest('.cd-pm-fold'); if (f) setFold(f.dataset.pmFold); }; });
       box.querySelectorAll('.cd-ti').forEach((i) => {
         i.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const on = !i.classList.contains('show'); box.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); if (on) i.classList.add('show'); else i.blur(); };
@@ -12195,6 +12211,7 @@
     if (e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey || S.phase !== 'chat' || !S.project) return;
     const esc0 = e.key === 'Escape' && !e.ctrlKey && !e.metaKey, enter = e.key === 'Enter';
     if (!esc0 && !enter) return;
+    if (window.gfKeys && window.gfKeys.closes(e)) return; // (a menu or a window is open: the key is its own)
     // (Esc anywhere skips the waiting question card while it locks the box: the box's placeholder says so.)
     if (esc0 && askLockPid() && !document.querySelector('.cd-sure, #cdPageView, [role=dialog]')) {
       const b = S.root && S.root.querySelector('.cd-ask.is-live [data-ask-skip]:not(:disabled)');
@@ -12233,7 +12250,7 @@
   }
   function escStop(e) {
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || e.ctrlKey || e.metaKey) return false;
-    if (!escCanStop()) return false;
+    if (!escCanStop() || (typeof window !== 'undefined' && window.gfKeys && window.gfKeys.closes(e))) return false; // (a menu was open: the key closed it)
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
     if (document.querySelector('.cd-sure, .cx, #cdPageView, [role=dialog]') || S.titleMenu || S.rowMenu || S.modeMenu || S.reviewMenu || S.ctxOpen || S.renaming || S.sideRename || S.commenting) return false;
     if (liveCardEl() || (typeof waitsOnYou === 'function' && waitsOnYou())) return false;
@@ -12480,7 +12497,7 @@
     });
   }
   // (Esc and Ctrl+C anywhere on the page while dictating, first: nothing else happens in the press that cancels.)
-  if (VOICE && !S.voiceKeys) { S.voiceKeys = true; document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'c' || e.key === 'C') && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
+  if (VOICE && !S.voiceKeys) { S.voiceKeys = true; document.addEventListener('keydown', (e) => { if (!voiceActive() || !S.root || !S.root.isConnected || !S.root.getClientRects().length) return; if (e.key === 'Escape' || (e.ctrlKey && !e.metaKey && !e.altKey && KEY(e) === 'c' && !(window.getSelection && String(window.getSelection())))) { if (voiceCancel()) { e.preventDefault(); e.stopImmediatePropagation(); } } }, true); }
 
   // ULTRATHINK IN THE BOX (2026-12-15; the reference's "the word shows in rainbow colors when it can raise the turn"): where
   // the word counts, it is drawn in a rainbow over the box's own letters; sent, that turn runs at Extra high
@@ -12749,7 +12766,7 @@
   // CMD+OPTION+1–9 / 0 (the docs' keyboard shortcuts; Alt on Windows): on the new chat screen, select an environment in the
   // selector's order (This computer, then the saved ones), or open the New environment dialog.
   function nlEnvKey(e) {
-    if (!e.altKey || e.shiftKey || !/^Digit[0-9]$/.test(e.code || '')) return;
+    if (!e.altKey || e.shiftKey || !/^Digit[0-9]$/.test(e.code || '') || (e.getModifierState && e.getModifierState('AltGraph'))) return; // (AltGr types { [ ] } on many keyboards)
     const mac = !!(S.local && S.local.info && S.local.info.platform === 'darwin');
     if (mac ? !e.metaKey || e.ctrlKey : e.metaKey || e.ctrlKey) return;
     if (!S.root || !S.root.isConnected || !S.root.querySelector('#cdNlForm') || S.envDlg || (S.local && S.local.trustAsk)) return;
@@ -16854,6 +16871,8 @@
     if (T.open) { deskTermPane(); deskTermPaint(); }
     if (T.open && !T.tabs.length) deskTermNew();
     deskLayout(); draw();
+    // (Ctrl+` again: the keyboard goes back into the terminal, as the first time. 2026-12-22.)
+    if (T.open && open === undefined) { const c = deskTab(); if (c && c.xt) c.xt.focus(); }
   }
   function deskTermPane() {
     let pane = document.getElementById('cdTerm');
@@ -16934,7 +16953,7 @@
     // (Keys go to the shell as typed: Ctrl+C stops what runs, Ctrl+D ends the shell. Ctrl+` stays the pane's toggle.)
     // (and Cmd/Ctrl+\ closes the focused pane, as in the reference app; the shell never sees either.)
     xt.attachCustomKeyEventHandler((ev) => {
-      if ((ev.ctrlKey && (ev.key === '`' || ev.code === 'Backquote')) || ((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey && (ev.key === '\\' || ev.code === 'Backslash'))) return false;
+      if ((ev.ctrlKey && (ev.key === '`' || ev.code === 'Backquote')) || ((ev.metaKey || ev.ctrlKey) && !ev.shiftKey && !ev.altKey && (ev.key === '\\' || (ev.code === 'Backslash' && !/^[!-~]$/.test(ev.key || ''))))) return false;
       return ev.type !== 'keydown' || !deskTermKey(ev, x);
     });
     // FULL TERMINAL (owner, 2026-12-03: "go against the docs entirely"): clickable links (Cmd/Ctrl-click opens them in your
@@ -17175,7 +17194,7 @@
       const way = e.key === 'BrowserBack' ? 'back' : e.key === 'BrowserForward' ? 'forward' : e.shiftKey || (IS_MAC ? !cmdKey(e) || e.altKey : !e.altKey || e.ctrlKey || e.metaKey) ? '' : (IS_MAC ? { BracketLeft: 'back', BracketRight: 'forward' }[e.code] : { ArrowLeft: 'back', ArrowRight: 'forward' }[e.key]) || '';
       if (way && S.desk && S.desk.br && S.desk.br.ways) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) brWay(way); return; }
       if (e.altKey || e.shiftKey || !cmdKey(e)) return;
-      const k = String(e.key || '').toLowerCase(), t = e.code === 'KeyT' || k === 't', w = e.code === 'KeyW' || k === 'w';
+      const k = KEY(e), t = k === 't', w = k === 'w';
       if (!t && !w) return;
       e.preventDefault(); e.stopPropagation();
       const B0 = S.desk && S.desk.br;
@@ -17768,12 +17787,12 @@
     document.addEventListener('keydown', (e) => {
       // Ctrl+` toggles the terminal pane and Cmd/Ctrl+Shift+B the Browser pane (the reference app's shortcuts); 1–9 picks an item.
       if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '`' || e.code === 'Backquote') && deskOk(S.project)) { e.preventDefault(); return deskTerm(); }
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B') && deskOk(S.project)) { e.preventDefault(); return deskBrowser(); }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && KEY(e) === 'b' && deskOk(S.project)) { e.preventDefault(); return deskBrowser(); }
       // Cmd/Ctrl+Shift+D toggles Changes and Cmd/Ctrl+Shift+F Files (2026-12-11).
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'd' || e.key === 'D') && deskOk(S.project)) { e.preventDefault(); return deskChanges(); }
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'f' || e.key === 'F') && deskOk(S.project) && !(e.target && e.target.closest && e.target.closest('#cdTermBody, .cd-tp-find'))) { e.preventDefault(); return deskFiles(); } // (in the terminal, its own Find: LD2)
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && KEY(e) === 'd' && deskOk(S.project)) { e.preventDefault(); return deskChanges(); }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && KEY(e) === 'f' && deskOk(S.project) && !(e.target && e.target.closest && e.target.closest('#cdTermBody, .cd-tp-find'))) { e.preventDefault(); return deskFiles(); } // (in the terminal, its own Find: LD2)
       // Cmd+\ (Ctrl+\ on Windows) closes the focused pane: the terminal or the browser, whichever holds the focus.
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '\\' || e.code === 'Backslash') && deskOk(S.project)) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '\\' || (e.code === 'Backslash' && !/^[!-~]$/.test(e.key || ''))) && deskOk(S.project)) {
         const f = document.activeElement, tp = document.getElementById('cdTerm'), bp = document.getElementById('cdBrowser');
         if (tp && !tp.hidden && f && tp.contains(f)) { e.preventDefault(); return deskTerm(false); }
         if (bp && !bp.hidden && f && bp.contains(f)) { e.preventDefault(); return deskBrowser(false); }
@@ -17896,7 +17915,8 @@
     // second before the last chat, which read as a new chat made by itself): a neutral loading line until it has come.
     const loadingChat = !GLOOPY && !S.project && !!S.opening && !S.error && !S.nlPending;
     return headHTML() +
-      '<div class="cd-log" id="cdLog">' +
+      // (Reached with Tab, so the arrow keys and Page Up and Down scroll it. 2026-12-22.)
+      '<div class="cd-log" id="cdLog" tabindex="0" role="region" aria-label="Conversation">' +
         (loadingChat ? '<div class="cd-loading-chat" role="status" aria-live="polite"><span class="cd-spin" aria-hidden="true"></span> Loading chat…</div>' : '') +
         (empty && GLOOPY && !loadingChat ? gloopyEmptyHTML() : '') +
         // A CHAT THAT COULD NOT BE OPENED SAYS SO (owner, 2026-12-13, from the real app with the network cut: it showed the old
@@ -18170,6 +18190,7 @@
     const term = root.querySelector('#cdWebTerm');
     if (term) term.scrollTop = term.scrollHeight;
     jumpSee();
+    if (!GLOOPY && window.gfKeys) window.gfKeys.chat(S, root); // (what a screen reader hears: coder-keys.js)
     if (GLOOPY) setTimeout(hoSync, 0);
   }
   // THE HAND-OFF CARD'S LIVE SCREEN (2026-11-12): while a hand-off waits for you, the live view's pictures come for the
@@ -18237,7 +18258,7 @@
     // (A chat that could not be opened: Try again. 2026-12-13.)
     on('#cdOpenRetry', 'click', () => { if (S.openFailed) openProject(S.openFailed); });
     // (↓ Jump to latest, and the chat's scroll deciding whether it shows: jumpSee. 2026-12-12.)
-    on('#cdJump', 'click', () => { const log = S.root && S.root.querySelector('#cdLog'); if (log) log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' }); S.jumpShown = false; const b = S.root && S.root.querySelector('#cdJump'); if (b) b.hidden = true; });
+    on('#cdJump', 'click', () => { const log = S.root && S.root.querySelector('#cdLog'); if (log) log.scrollTo({ top: log.scrollHeight, behavior: CALM() ? 'auto' : 'smooth' }); S.jumpShown = false; const b = S.root && S.root.querySelector('#cdJump'); if (b) b.hidden = true; });
     on('#cdLog', 'scroll', () => jumpSee());
     // THE DESKTOP'S NEW CHAT (2026-12-03): its two menus, the folder card, the plan switch and the first message.
     on('#cdNlEnv', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'env' ? '' : 'env'; S.nlEnvQ = ''; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) q.focus(); });
@@ -19216,7 +19237,7 @@
         if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.project && S.project.where === 'local' && !S.running && !liveCardEl() && !String(input.value || '').trim() && lcEscWake(S.project.id)) { e.preventDefault(); S.escAt = 0; return draw(); }
         // (CTRL+C WHILE IDLE stops it too, 2026-12-09, owner approved; the reference's "stop it with Ctrl+C while the agent is
         // idle". Not while text is selected: then Ctrl+C copies.)
-        if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === 'c' || e.key === 'C') && !e.isComposing && !GLOOPY && S.project && S.project.where === 'local' && !S.running && !liveCardEl() && input.selectionStart === input.selectionEnd && !(window.getSelection && String(window.getSelection())) && lcEscWake(S.project.id)) { e.preventDefault(); S.escAt = 0; return draw(); }
+        if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && KEY(e) === 'c' && !e.isComposing && !GLOOPY && S.project && S.project.where === 'local' && !S.running && !liveCardEl() && input.selectionStart === input.selectionEnd && !(window.getSelection && String(window.getSelection())) && lcEscWake(S.project.id)) { e.preventDefault(); S.escAt = 0; return draw(); }
         // (AN OPEN SIDE QUESTION CLOSES FIRST, 2026-12-22, as the reference's: Esc dismisses its answer. With the keys in the message box Esc
         // stopped Coder instead and the panel stayed.)
         if (e.key === 'Escape' && !e.isComposing && !GLOOPY && S.btw && S.project && S.btw.id === S.project.id && !liveCardEl()) { e.preventDefault(); e.stopPropagation(); S.escAt = 0; S.btw = null; return draw(); }
@@ -19423,7 +19444,7 @@
   }
   const splitKeyHit = (e) => {
     const mac = /Mac/.test(navigator.platform || '');
-    const w = e.code === 'KeyW' || String(e.key).toLowerCase() === 'w';
+    const w = KEY(e) === 'w';
     return w && !e.shiftKey && (mac ? e.metaKey && e.ctrlKey && !e.altKey : e.ctrlKey && e.altKey && !e.metaKey);
   };
   // THE SIDEBAR'S CHAT ROW: Alt+click opens it beside; a plain click opens it in the focused pane.
@@ -19593,7 +19614,7 @@
       pressRepair();
       if (!GLOOPY) splitInit();
       if (!S.pick) S.pick = { model: MODELS[0].id, effort: MODELS[0].effort };
-      if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen || S.nlMenu || S.mddOpen) { S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; S.nlMenu = ''; S.mddOpen = ''; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.ctxOpen || S.mddOpen)) { S.ctxOpen = false; S.mddOpen = ''; draw(); } }); }
+      if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen || S.nlMenu || S.mddOpen) { S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; S.nlMenu = ''; S.mddOpen = ''; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.ctxOpen || S.mddOpen)) { e.preventDefault(); S.ctxOpen = false; S.mddOpen = ''; draw(); } }); }
       // Escape closes a file's preview (the audit, 2026-11-10).
       if (GLOOPY && !S.viewCloser) { S.viewCloser = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.view) { S.view = null; draw(); } }); }
       // THE MODE MENU FROM THE KEYBOARD (the reference app's desktop app: Cmd+Shift+M "Open permission mode menu", 1–9 "Select item in an open menu").
@@ -19607,9 +19628,9 @@
           // its auto option: while Coder's plan card waits, the mode key approves it into Auto; Ctrl+G opens the plan file in
           // your editor, a local chat's /plan open.)
           const pc = livePlanCard();
-          if (pc && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'M' || e.key === 'm')) { e.preventDefault(); const b = pc.querySelector('[data-perm-choice="auto"]:not(:disabled)') || pc.querySelector('[data-perm-choice="acceptEdits"]:not(:disabled)'); if (b) b.click(); return; }
-          if (pc && e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && (e.key === 'g' || e.key === 'G') && isLocalChat()) { e.preventDefault(); localPlanCmd(true); return; }
-          if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'M' || e.key === 'm')) { e.preventDefault(); setChatMode(isLocalChat() ? nextLocalMode(chatMode()) : chatMode() === 'plan' ? 'default' : 'plan'); }
+          if (pc && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && KEY(e) === 'm') { e.preventDefault(); const b = pc.querySelector('[data-perm-choice="auto"]:not(:disabled)') || pc.querySelector('[data-perm-choice="acceptEdits"]:not(:disabled)'); if (b) b.click(); return; }
+          if (pc && e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && KEY(e) === 'g' && isLocalChat()) { e.preventDefault(); localPlanCmd(true); return; }
+          if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && KEY(e) === 'm') { e.preventDefault(); setChatMode(isLocalChat() ? nextLocalMode(chatMode()) : chatMode() === 'plan' ? 'default' : 'plan'); }
         });
       }
       // THE WAITING APPROVAL CARD'S KEYS FROM ANYWHERE ON THE PAGE (live, 2026-11-25: after sending, focus stayed in the box and

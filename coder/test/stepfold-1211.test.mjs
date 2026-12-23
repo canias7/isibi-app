@@ -139,7 +139,7 @@ test("SF1 closed: the steps line rule (owner 2026-12-12): Coder's words close a 
     assert.equal(await p.locator(".cd-sf-box").count(), 0);
     assert.equal(await p.locator(".cd-log .cd-cmd").count(), 0, "no old step rows");
     assert.equal(await p.locator(".cd-fbox").count(), 0, "no Created-files card under the answer");
-    assert.equal(await p.locator(".cd-sf-sum").first().evaluate((el) => getComputedStyle(el).color), "rgb(138, 136, 132)");
+    assert.equal(await p.locator(".cd-sf-sum").first().evaluate((el) => getComputedStyle(el).color), "rgb(112, 108, 101)");
     await shot(p, "stepfold-1-closed.png");
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
@@ -155,7 +155,7 @@ test("SF2 a new file: the line opens its steps (floating, no box since 2026-12-1
     const st = await box.evaluate((el) => { const c = getComputedStyle(el); return [c.borderTopWidth, c.borderTopColor, c.borderTopLeftRadius, c.backgroundColor]; });
     assert.deepEqual(st.filter((x, k) => k !== 1), ["0px", "0px", "rgba(0, 0, 0, 0)"], "floating, no box (floatcards-1216)");
     assert.equal(await txt(p.locator(".cd-sf-rh").first()), "Wrote hello.txt +1 ›");
-    assert.equal(await p.locator(".cd-sf-rh .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(31, 138, 76)");
+    assert.equal(await p.locator(".cd-sf-rh .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(24, 122, 65)");
     await shot(p, "stepfold-2-new-open.png");
     await p.locator(".cd-sf-rh").first().click();
     await p.locator(".cd-sf-diff").waitFor();
@@ -241,7 +241,7 @@ test("SF6 the line's words as the reference app's: short counts, no names (owner
   try {
     const { p, errors } = await chatWith(browser, "Show the words.", ".cd-sf-files");
     assert.deepEqual(await Promise.all((await p.locator(".cd-sf-sum").all()).map(txt)), ["Ran 2 commands, created 1 file, edited 1 file · 1 failed +8 ›", "Ran 2 commands, queried 2 connectors ›"]);
-    assert.equal(await p.locator(".cd-sf-sum .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(31, 138, 76)");
+    assert.equal(await p.locator(".cd-sf-sum .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(24, 122, 65)");
     await p.locator(".cd-sf-sum").first().click();
     await p.locator(".cd-sf-sum").nth(1).click();
     await p.waitForFunction(() => document.querySelectorAll(".cd-sf-box").length === 2);
@@ -368,7 +368,7 @@ test("SF15 owner bugs 2026-12-12: \"Thinking…\" with its timer until the first
     assert.ok(await p.locator(".cd-sf-sum, .cd-sf-rh, .cd-sf-live").count() > 0, "the steps done before Stop stay: ");
     const note = p.locator(".cd-localnote", { hasText: "Stopped." }).last();
     const st = await note.evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.paddingLeft, c.color]; });
-    assert.deepEqual(st, ["rgba(0, 0, 0, 0)", "0px", "rgb(138, 136, 132)"], "a muted line, not a bar");
+    assert.deepEqual(st, ["rgba(0, 0, 0, 0)", "0px", "rgb(112, 108, 101)"], "a muted line, not a bar");
     if (process.env.STOP_SHOT) await p.screenshot({ path: process.env.STOP_SHOT });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

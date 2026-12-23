@@ -116,7 +116,7 @@ test("BW5 every row has its kind: forks under Helpers, workflows with their agen
 test("BW6 the style: the wide window, the two columns, the counts' greys, the phone's round buttons; dark sheet made", () => {
   assert.match(css, /#gfApp \.cd-bgp\.cd-bgw \{ width: 760px; \}/);
   assert.match(css, /#gfApp \.cd-bgw-body \{[^}]*grid-template-columns: 200px minmax\(0, 1fr\)/);
-  assert.match(css, /#gfApp \.cd-bgw-n \{[^}]*color: #b0ada6/);
+  assert.match(css, /#gfApp \.cd-bgw-n \{[^}]*color: #706c65/);
   assert.match(css, /#gfApp \.cd-bgw-n\.some \{ color: #1f2937; font-weight: 600; \}/);
   assert.match(css, /@media \(max-width: 640px\) \{[^@]*#gfApp \.cd-bgw-nav \{ display: flex; flex-wrap: wrap;[^@]*#gfApp \.cd-bgw-kind \{[^}]*border-radius: 999px/);
   assert.match(css, /#gfApp \.cd-bgp-card \.cd-bgp-link \+ \.cd-bgp-link \{ margin-left: 14px; \}/, "View transcript and Message apart");
