@@ -27,7 +27,7 @@ Cut down the permission cards the owner keeps answering, by allowing the safe, r
 4. Turn each kept call into a permission rule in Coder's syntax: Bash(git status *), Bash(ls *), mcp__server__tool. Prefer a narrow rule (Bash(git log *)) over a wide one (Bash(git *)).
 5. Order them by how often they appeared, most first, and show the owner the list with the count beside each rule.
 6. Add them to "permissions": { "allow": [...] } in the project's .coder/settings.json at the repository root (create it if missing), keeping everything already in the file and leaving rules already there in place. Read the file first; write valid JSON.
-7. Say that rules in .coder/settings.json count once "Trust this folder's settings" is on (Permissions, in the sidebar under More, then Rules), and that a rule the owner wants only for themselves belongs in .coder/settings.local.json instead.`;
+7. Say that rules in .coder/settings.json count once "Trust this folder's settings" is on (Permissions, opened with /permissions, then Rules), and that a rule the owner wants only for themselves belongs in .coder/settings.local.json instead.`;
 
 const UPDATE_CONFIG = `---
 name: update-config

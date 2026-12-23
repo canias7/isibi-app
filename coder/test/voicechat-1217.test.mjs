@@ -81,7 +81,7 @@ test("VCP4 Settings › Voice mode tells of one chat at a time and the Mac's per
 
 test("VCP5 the guide (docs.html) and the README tell of the picker", () => {
   const docs = read("public/docs.html"), readme = read("README.md");
-  assert.match(docs, /Talking in/); assert.match(docs, /needs you/);
+  assert.match(docs, /It talks in the chat open on your screen/); assert.match(docs, /needs you/);
   assert.match(docs, /Nothing of your talk is added to the chat\./);
   assert.doesNotMatch(docs, /item with what you both said/);
   assert.match(read("container/coder-docs.txt"), /Nothing of your talk is added to the chat/, "the agent's copy of the guide is regenerated");

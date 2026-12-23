@@ -298,9 +298,9 @@
     // (NO NUDGES, owner 2026-12-20: the voice spoke up by itself after short silences.)
     "Never speak first and never fill a silence. Talk only when the person has just spoken to you, or when you are given Coder's report, the screen Model's report or a question to ask them. Then wait quietly for as long as the silence lasts: don't check in or ask if they are still there. When you are not sure what the person wants, ask.",
   ].join(" ");
-  // THE NEW LOOK'S TWO VOICES (2026-12-22, off by default: one-view.js): Screen control's voice and Coder's voice, each with only
+  // THE NEW LOOK'S TWO VOICES (2026-12-22, on since 2026-12-23: one-view.js): Screen control's voice and Coder's voice, each with only
   // its own rules, split from INSTRUCTIONS above; neither has a line about the other place's tools. `place` picks them
-  // (instructionsFor); "" is today's one voice.
+  // (instructionsFor); "" is the older layout's one voice.
   const FACTS_LINE = "For quick facts use web_search or x_search: go by today's date, say only what they found, and name the source in words (\"according to the National Weather Service\"), never a link.";
   const OWN_VOICE_LINE = "You can't change your own voice, speed or volume: the person sets them in the app's settings; never promise to talk slower or faster.";
   const TALK_LINE = (report) => "Talk like a person on a call: short, plain, in the person's language; no markdown, code marks or labels; file names as plain words. Never announce status; lead with the result, and vary it. Say codes character by character where it helps (\"error five-oh-three\"); keep ordinary numbers natural. Never read code out loud. Never say aloud text in brackets or anything marked as a note, instruction, report or status (INSTRUCTION, " + report + ", STATUS, END OF ...). Never say secrets.";

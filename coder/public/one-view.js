@@ -1,4 +1,4 @@
-// ONE APP, THREE PLACES (2026-12-22; desktop/one-view.js holds the switch, off by default). Only the desktop app with that
+// ONE APP, THREE PLACES (2026-12-22; desktop/one-view.js holds the switch, on since 2026-12-23). Only the desktop app with that
 // switch on gives the page `gofartherDesktop.one`; a browser, the phone app and today's app never do, and nothing here runs.
 //
 // What it adds to the page: the three square icons above the sidebar (Assistant, Screen control, Coder; the same ones, in the

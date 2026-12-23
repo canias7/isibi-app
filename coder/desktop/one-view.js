@@ -1,11 +1,11 @@
-// ONE APP, THREE PLACES (2026-12-22): the new layout, behind ONE SWITCH THAT IS OFF BY DEFAULT. On, Go Farther opens as a normal
+// ONE APP, THREE PLACES (2026-12-22): the app's layout, ON since 2026-12-23, behind ONE SWITCH. On, Go Farther opens as a normal
 // window (Coder), with three square icons above its sidebar: Assistant, Screen control and Coder. Screen control is the voice
 // view (voice.html); the other two are the window, whose page (gofarther.dev, coder/public/one-view.js) draws the icons and the
-// Assistant's side. Off, everything is as it was.
+// Assistant's side. Off, the layout before it: the voice view is the app, and Coder is a small window in it.
 //
 // THE SWITCH is read here and nowhere else, once, at the start:
 //   - the environment variable GOFARTHER_ONE_VIEW: "1" on, "0" off (it wins), or
-//   - the file one-view.json in the app's data folder (userData): {"on": true}.
+//   - the file one-view.json in the app's data folder (userData): {"on": false} turns it off.
 // No Electron in this file, so the tests run it.
 "use strict";
 
@@ -14,12 +14,12 @@ const fs = require("node:fs");
 /** What the page's preload is told with (webPreferences.additionalArguments), so the page knows before it draws anything. */
 const PAGE_ARG = "--gf-one-view";
 
-/** Whether the new layout is on. Anything unreadable or unknown is off. */
+/** Whether the new layout is on: yes, unless it was turned off. A file that is missing, unreadable or says anything else changes nothing. */
 function isOn({ env = {}, file = "" } = {}, fsx = fs) {
   const v = String(env.GOFARTHER_ONE_VIEW || "").trim();
   if (v === "1") return true;
   if (v === "0") return false;
-  try { return JSON.parse(fsx.readFileSync(file, "utf8")).on === true; } catch { return false; }
+  try { return JSON.parse(fsx.readFileSync(file, "utf8")).on !== false; } catch { return true; }
 }
 
 /** The places, left to right. "screen" is the voice view; the others are the window. */

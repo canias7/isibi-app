@@ -239,7 +239,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Auto (new chats start here): Coder follows your Auto list, Always allow or Never; the safety checker looks at what would run and stops what looks risky. It checks each command, web fetch and web search before it runs; file changes, commands that only look, and steps your hooks approve skip that check, and so do steps your own allow rules approve when Check every Always allow command is off.
 
-- Permissions (in the sidebar, under More, or type /permissions): a Manual | Auto switch at the top picks which list you are editing (it changes no chat). Then the sections, each with a button at the top that jumps to it: Files (with Folders); Commands: Bash commands and PowerShell commands, each as Everyday commands (git commit, npm, rm, docker…, with Any other command for the rest) and Risky commands, then Running and stopping and the Sandbox; Web and browser; Helpers and other chats; Scheduling; Pages and sharing; Side copies; Skills, plugins and connectors, with one group per connector (one choice per connector tool for every mode; a tool its maker marks always-confirm can't be Always allow); Other; and Special permissions. Each group is folded to one line that says how many rows it has and how many are on Ask or Never; click it to open it. The page remembers which groups you opened.
+- Permissions (in Settings, or type /permissions; on the website, in the sidebar under More): a Manual | Auto switch at the top picks which list you are editing (it changes no chat). Then the sections, each with a button at the top that jumps to it: Files (with Folders); Commands: Bash commands and PowerShell commands, each as Everyday commands (git commit, npm, rm, docker…, with Any other command for the rest) and Risky commands, then Running and stopping and the Sandbox; Web and browser; Helpers and other chats; Scheduling; Pages and sharing; Side copies; Skills, plugins and connectors, with one group per connector (one choice per connector tool for every mode; a tool its maker marks always-confirm can't be Always allow); Other; and Special permissions. Each group is folded to one line that says how many rows it has and how many are on Ask or Never; click it to open it. The page remembers which groups you opened.
 
 - Risky commands (sudo, download-and-run, git push --force, git reset --hard, disk wiping, shutdown, scheduled jobs, changing who can open system files, installing packages) are Ask or Never only. Ask waits for you, in Auto too. They start on Ask in Manual and Never in Auto.
 
@@ -263,7 +263,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 ### Permission rules
 
-- In the sidebar, under More, Permissions (or type /permissions in a chat) lists your rules at the bottom, under Rules: Allow, Ask and Deny, such as Bash(npm test *) or WebFetch(domain:docs.example.com). A Deny wins over an Ask, and an Ask over an Allow.
+- Permissions in Settings (or type /permissions in a chat; on the website, in the sidebar under More) lists your rules at the bottom, under Rules: Allow, Ask and Deny, such as Bash(npm test *) or WebFetch(domain:docs.example.com). A Deny wins over an Ask, and an Ask over an Allow.
 
 - The Always button on a web page's or a web search's card adds an Allow rule for you. Rules are kept per folder on your computer, up to 1,000 of each kind; a full list says so and never drops one.
 
@@ -911,67 +911,79 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 - Click the Read only label, then Trust this folder. Coder can then run commands, change files and go online from your next message, as the chat's mode allows. The folder's hooks run from then on too.
 
-## Voice mode
+## The app's three places, and the voice
 
-The desktop app opens into voice mode: a sound wave floats at the bottom of your screen, you talk, and Coder works in your chat and answers out loud. The voice is Grok Voice.
+Three square icons at the top left of the desktop app switch between its places: the Assistant (coming soon), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
 
-### Starting and stopping
+### The three places
 
-- Voice mode is the app: it's there as soon as Go Farther opens, and stays up. The ✕ at the top right of the screen quits Go Farther (the voice and Coder). While Coder is working, it asks first.
+- The app opens on Coder: a normal window with your chats. Going to another place only hides it: its chats keep working and still notify you.
 
-- Quitting while Coder works: however you quit (the menu, Ctrl+Q or Cmd+Q, the ✕, the tray, the Dock, or restarting to update), the app asks “Coder is still working. Quit anyway?”, and says how many chats are working when there is more than one. Keep working (Enter or Escape) leaves everything as it is; Quit stops the work. A chat's turn, its background commands, helpers and workflows, and a scheduled task that is running count; a chat that only waits for your answer doesn't. If the work ends while the question is open, the app quits by itself. Shutting down the computer is never held up.
+- Screen control is a voice over your whole screen that works in your other apps. Clicking its icon turns it on. Leaving it, with another icon or the ✕ at the top right, turns it off and stops what it was doing. The icons stay in the same spot on the screen when you switch.
 
-- You sign in to Go Farther here, once, for the voice and Coder both. Signed out, a card shows in the middle of the screen: Continue with Google or Continue with GitHub (your browser opens; the card waits until you're done, or press Cancel), or type your email, press Continue with email, and type the 6-digit code we email you (pasting it works too). Send a new code sends another; Use another email goes back. Once you're in, Coder opens, already signed in; the voice stays quiet until you talk. Coder's page in the app has no sign-in of its own any more.
+- Assistant is coming soon.
 
-- Two-factor authentication (optional, with an authenticator app such as Google Authenticator, 1Password or Authy): turn it on in Profile, Two-factor. Its box shows a QR code: scan it with your authenticator app (or type the key shown under Can't scan? into the app), type the 6-digit code the app shows, and press Turn on. Turning it on signs you out on your other computers and browsers. From then on, after Google, GitHub or the email code, the card asks for the 6-digit code from your authenticator app (it goes as soon as the sixth digit is typed; pasting works). The voice and Coder don't start until it's right. Trust this computer for 30 days (on unless you switch it off) skips the code on this computer for 30 days: the trust is tied to a key that only this computer holds, sealed with its own keychain, so it does nothing on any other computer. Cancel and sign out goes back to the start. To turn two-factor off, open Two-factor again, press Turn off, and type a current code. There are no text-message codes and no recovery codes: if you lose your phone, use Contact us on the card. The website asks for the same code after you sign in there.
+- Your name and picture at the bottom left open your profile, and the gear opens Settings.
 
-- Signing out (Profile, Sign out in the menu on the left) signs you out everywhere: Coder closes and the sign-in card comes back. Go Farther keeps you signed in between starts, sealed with your computer's own keychain.
+- Closing the window quits the app on Windows; on a Mac the app stays in the Dock. With Remote Control kept running, it goes on in the tray or menu bar.
 
-- Coder is a small window in it, at the bottom right. Drag its bar to move it, pull an edge or a corner to resize it, and use –, □ and ✕ at its top right. – hides it while Coder keeps working: its logo stays, with a soft green glow. ✕ closes Coder and stops its work: the logo stays, with a soft red glow. Click the logo to open Coder again, or drag the logo anywhere first: Coder opens where you left it.
+- Quitting while Coder works: however you quit (the menu, Ctrl+Q or Cmd+Q, the window’s own close button on Windows, the tray, the Dock, or restarting to update), the app asks “Coder is still working. Quit anyway?”, and says how many chats are working when there is more than one. Keep working (Enter or Escape) leaves everything as it is; Quit stops the work. A chat's turn, its background commands, helpers and workflows, and a scheduled task that is running count; a chat that only waits for your answer doesn't. If the work ends while the question is open, the app quits by itself. Shutting down the computer is never held up.
 
-- If you ask the voice for something that needs Coder while it's closed, it asks whether to open it.
+- When there's a new version of Go Farther, the sidebar shows it, with a button to update.
 
-- When there's a new version of Go Farther, an update icon shows in the menu on the left: point at it to download it, and then to restart into it.
+### Signing in, and your profile
 
-### One chat at a time
+- You sign in to Go Farther once, for everything in it. Signed out, a card shows in the middle of the screen: Continue with Google or Continue with GitHub (your browser opens; the card waits until you're done, or press Cancel), or type your email, press Continue with email, and type the 6-digit code we email you (pasting it works too). Send a new code sends another; Use another email goes back. Once you're in, Coder opens.
 
-- The menu on the left of the screen holds, from the top, the eye, Voice (the wave icon), Screen control, the update icon when there is one, and Profile (your picture, or your first letter). Each opens little floating tabs beside it: point at an icon to see them, click it to keep them, and Esc closes them; a tab with › opens its own tabs or box beside it the same way. Voice has Voice, Speed and Volume, each with its setting: Grok Voice and which voice (with ▶ to hear each), the speaking speed, or the volume.
+- Two-factor authentication (optional, with an authenticator app such as Google Authenticator, 1Password or Authy): turn it on in Settings, Profile, Two-factor. It shows a QR code: scan it with your authenticator app (or type the key shown under Can't scan? into the app), type the 6-digit code the app shows, and press Turn on. Turning it on signs you out on your other computers and browsers. From then on, after Google, GitHub or the email code, the card asks for the 6-digit code from your authenticator app (it goes as soon as the sixth digit is typed; pasting works). The voice and Coder don't start until it's right. Trust this computer for 30 days (on unless you switch it off) skips the code on this computer for 30 days: the trust is tied to a key that only this computer holds, sealed with its own keychain, so it does nothing on any other computer. Cancel and sign out goes back to the start. To turn two-factor off, press Turn off there, and type a current code. There are no text-message codes and no recovery codes: if you lose your phone, use Contact us on the card. The website asks for the same code after you sign in there.
 
-- Screen control has: the Screen control switch (on, the voice hands work on the screen to the screen helper instead of the chat); Model, the screen helper's model (Grok 4.7); Effort, how hard it thinks (Low, Medium, High or Extra high, each with a short line; the one in use has a ✓); App access, three switches, only one on: None, Limited (the default: only the apps on its list; others are asked about first) or Full (any app except the never-these ones). Point at Limited or Full to see that list as a row of app icons: scroll it with the mouse wheel, point at an icon to see its name and a ✕ to remove it, and press + to add one of the apps on your computer (search them, the open ones first) or Choose from the Applications folder… (on Windows, Choose a program…). Permissions shows what your Mac lets Go Farther use (Screen Recording, Accessibility, Microphone), each with Open System Settings; on Windows, the microphone. Every change is saved at once.
+- Settings, Profile has your name and photo, how you signed in, GitHub, your plan, Sign out, Two-factor, Delete data on this computer and Delete account. Delete account asks first: type DELETE and press Delete. It removes your chats, settings, connectors and plugins from Go Farther, signs you out everywhere, and the account can't be signed in to again. Files and chat folders on your computer aren't touched, and nor is what Coder remembers about your projects, which is kept on your computer.
 
-- Profile shows your picture, name and email, with Name (type a new one and press Save), Photo (Change photo or Remove photo), your Plan, Two-factor (Off or On: see Starting and stopping above), Sign out and Delete account. Delete account asks first: type DELETE and press the red Delete. It removes your chats, settings, connectors and plugins from Go Farther, signs you out everywhere, and the account can't be signed in to again. Files and chat folders on your computer aren't touched, and nor is what Coder remembers about your projects, which is kept on your computer. In the desktop app, Coder's Settings has no Profile any more: it opens on General.
+- Signing out signs you out everywhere, and the sign-in card comes back. Go Farther keeps you signed in between starts, sealed with your computer's own keychain.
 
-- The microphone and Transcript are the round buttons at the bottom, just left of the wave. Grab the menu by any icon or its bar to drag it anywhere on the screen. The eye hides everything but itself, the wave and the shading too, while you keep talking: drag the eye anywhere on the screen, and click it to bring everything back. The menu then opens where you left the eye, its panels opening to whichever side has room. The chat's own model, effort and mode stay at the bottom right.
+### Coder's voice
 
-- The voice talks in one chat: the one open in the window when you start it, or a new chat. The line at the bottom right, above that chat's model, effort and mode, says which: Talking in and the chat's name.
+- Press the round voice button in the message box to talk. The box shows a wave and what the voice is doing, with buttons for its options, mute and ✕ to end it. It stays quiet until you talk.
 
-- Click it to pick another: New chat (⌘N, Ctrl+N on Windows) or one of your five most recent chats (⌘1 to ⌘5). Each shows if it's working or needs you. You can also say it: "switch to the login fix". When you switch, the voice reads that chat's recent messages so it knows where things are.
+- Its options are Voice (with ▶ to hear each one), Speed and Volume. They are in Settings, General too, and the two voices share them.
 
-- You talk with the voice freely. When you want something done, the voice sends that chat a message in its own words, and Coder's answer comes back to the voice, which tells you. In the chat the voice's message shows like a message from another chat: on the right in a purple bubble named Voice, with the voice's round badge, and Coder's answer under it. To work in another chat, switch to it first. In New chat, the first thing you ask starts the chat in the folder you pick.
+- It talks in the chat open on your screen, and also from New chat. Open another chat and it goes along; or say "switch to the login fix" and that chat opens. When you switch, the voice reads that chat's recent messages so it knows where things are.
 
-- To rename the chat, or to have something remembered or recalled ("remember my favorite color is blue", "what's my favorite color?"), just say it: the voice asks Coder in the chat you're talking in, and Coder does it with its own tools. A new name shows on Talking in right away.
+- You talk with the voice freely. When you want something done, the voice sends that chat a message in its own words, and Coder's answer comes back to the voice, which tells you. In the chat the voice's message shows like a message from another chat: on the right in a purple bubble named Voice, with the voice's round badge, and Coder's answer under it. From New chat, the first thing you ask starts the chat in the folder you pick.
+
+- To rename the chat, or to have something remembered or recalled ("remember my favorite color is blue", "what's my favorite color?"), just say it: the voice asks Coder in the chat you're talking in, and Coder does it with its own tools. A new name shows right away.
 
 - For quick facts (the weather, the news, a post on X), the voice searches the web or X itself and answers at once, going by today's date. It says where the answer came from in words ("according to the National Weather Service") and never reads out links.
 
-- The voice talks like a person, not a screen reader: when the chat finishes, it tells you what happened in a sentence or two, the result first, without reading out code, file paths or lists. It leads with the result, the way a coworker would ("Done." or "Got it,"), and says file names as plain words, with no code marks in what it says or in the Transcript. It offers the details when they matter, and "read it exactly" gets you the answer word for word. It answers in the language you speak.
+- The voice talks like a person, not a screen reader: when the chat finishes, it tells you what happened in a sentence or two, the result first, without reading out code, file paths or lists. It leads with the result, the way a coworker would ("Done." or "Got it,"), and says file names as plain words, with no code marks in what it says. It offers the details when they matter, and "read it exactly" gets you the answer word for word. It answers in the language you speak.
 
-- The model, effort and mode on the right are that chat's own; for New chat, what the new chat will use. Changing them doesn't change your message box or your other chats.
+- One voice at a time: starting one ends the other, and a dictation stops first. It also stops when the computer sleeps or is locked, and when you close the window.
+
+### Screen control's voice
+
+- A wave shows at the bottom of the screen. The round buttons left of it are Transcript and the microphone; right of it are the screen helper's model (Grok 4.7) and effort (Low, Medium, High or Extra high).
+
+- The menu on the left holds, from the top, the eye, Voice, Screen control, Settings (the theme and language) and your profile. Point at an icon to see its options, click it to keep them, and Esc closes them. Grab the menu to drag it anywhere. The eye hides everything but itself while you keep talking; click it to bring everything back.
+
+- In that menu, Screen control has App access, three switches, only one on: None, Limited (the default: only the apps on its list; others are asked about first) or Full (any app except the never-these ones). Point at Limited or Full to see that list as a row of app icons: scroll it with the mouse wheel, point at an icon to see its name and a ✕ to remove it, and press + to add one of the apps on your computer (search them, the open ones first) or Choose from the Applications folder… (on Windows, Choose a program…). Permissions shows what your Mac lets Go Farther use (Screen Recording, Accessibility, Microphone), each with Open System Settings; on Windows, the microphone. Every change is saved at once.
+
+- It only works on the screen and looks things up. For code and files, use Coder's voice.
 
 ### The screen helper
 
-- The voice passes work on and tells you how it went: code and files go to Coder, and anything on the screen goes to the screen helper. It doesn't read your files or click anything itself. When you ask it to do something on the screen (open an app, click through a few buttons, fill something in), it hands the task to the screen helper: a model that can see the screen (Grok 4.7) and works in your apps one small step at a time, looking after each step.
+- The voice passes work on and tells you how it went. It doesn't click anything itself. When you ask it to do something on the screen (open an app, click through a few buttons, fill something in), it hands the task to the screen helper: a model that can see the screen (Grok 4.7) and works in your apps one small step at a time, looking after each step.
 
 - The voice tells you briefly how it's going ("Opening Figma now") and what came of it. Say "stop" and the voice stops the task. It stops by itself after 40 steps or 10 minutes and tells you.
 
 - It follows every rule of computer control: only the apps App access allows, never the blocked ones, the question before it uses a new app (the voice asks you out loud; your spoken answer counts), the 3-second countdown before anything that sends or deletes, your mouse pausing it, and Esc twice stopping it. It never types passwords or card numbers; it asks you to. When it isn't sure, it stops and the voice asks you.
 
-- It runs on Grok 4.7 at Medium effort unless you choose another effort (Low, Medium, High or Extra high). This is separate from the chat's own model and effort.
+- It runs on Grok 4.7 at Medium effort unless you choose another at the bottom right. This is separate from your chats' own model and effort.
 
 ### When another chat needs you
 
-- If another chat is waiting for your answer, a small line shows above the wave, "chat needs you · Switch", and the voice says it once. Click Switch or press its key to go there. Chats that finish or fail elsewhere stay quiet.
+- While you talk with Coder's voice, a chat elsewhere that waits for your answer is said once: "chat needs you." Open it, or tell the voice to switch to it. Chats that finish or fail elsewhere stay quiet.
 
-- Say "stop telling me about chat" and that chat won't be mentioned again until you close the wave.
+- Say "stop telling me about chat" and that chat won't be mentioned again until you end the voice.
 
 ### Approvals out loud
 
@@ -979,15 +991,15 @@ The desktop app opens into voice mode: a sound wave floats at the bottom of your
 
 ### After you close it
 
-- While the wave is open, the chat in the sidebar says Voice chat in progress.
+- While you talk with Coder's voice, its chat in the sidebar says Voice chat in progress.
 
-- Your talk with the voice stays in voice mode: press Transcript at the bottom, left of the wave, to read it. Nothing of your talk is added to the chat. The chat holds only the voice's messages to Coder and Coder's answers.
+- Nothing of your talk is added to the chat. The chat holds only the voice's messages to Coder and Coder's answers.
 
 - If you start again within 30 minutes, the voice picks up where it left off.
 
 ## Computer control
 
-In the desktop app, only the voice can see your screen and use the mouse and keyboard in your apps. Coder's chats never use the screen: the voice can give them work, and they do it with files, commands, connectors and the Browser pane. While the voice uses the computer, a glowing border and a tag show it. Its settings are in the voice view's Screen control panel (Model, Effort, App access and Permissions), not in Coder's Settings.
+In the desktop app, only Screen control's voice can see your screen and use the mouse and keyboard in your apps. Coder's chats never use the screen: they work with files, commands, connectors and the Browser pane. While the voice uses the computer, a glowing border and a tag show it. App access and Permissions are in Screen control's own menu on the left, its model and effort at the bottom right.
 
 ### Which apps
 
@@ -1001,7 +1013,7 @@ In the desktop app, only the voice can see your screen and use the mouse and key
 
 ### When you are asked
 
-- "Coder wants to use Excel. Allow?", asked out loud: once is for this time; always lasts until voice mode closes. Neither changes your Limited list.
+- "Coder wants to use Excel. Allow?", asked out loud: once is for this time; always lasts until you leave Screen control. Neither changes your Limited list.
 
 - Terminals and script runners (Terminal, PowerShell, Windows Terminal, WSL, Shortcuts and the like) ask before every typed text and key press, even on Full, and show what would be typed. So do Windows Explorer's Run box and address bar, and Windows Search. Allowing the voice to open or click in a terminal never lets it type there without asking.
 
@@ -1071,7 +1083,7 @@ Type /feedback, /bug or /share to write a report. It is sent only when you press
 
 ## Your data on this computer
 
-In the desktop app, the voice view's Profile panel has Delete data on this computer, between Sign out and Delete account. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.
+In the desktop app, Settings, Profile has Delete data on this computer, above Delete account. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.
 
 ### What is deleted
 

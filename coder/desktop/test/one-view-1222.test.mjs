@@ -1,4 +1,4 @@
-// ONE APP, THREE PLACES (2026-12-22; one-view.js): the switch, off by default; where the squares go; the voice's tools by place;
+// ONE APP, THREE PLACES (2026-12-22; one-view.js): the switch, on by default since 2026-12-23; where the squares go; the voice's tools by place;
 // and the app's own main process in a real Electron with it on (the three places, the mouse, the keys, closing) and off.
 // Fakes only: no network, no model, no paid call.
 import test from "node:test";
@@ -12,14 +12,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const require = createRequire(import.meta.url), here = dirname(fileURLToPath(import.meta.url));
 const OV = require("../one-view.js");
 
-test("V1 the switch is off unless it was turned on: the file, or the setting GOFARTHER_ONE_VIEW, which wins", () => {
+test("V1 the layout is on unless it was turned off: the file, or the setting GOFARTHER_ONE_VIEW, which wins", () => {
   const dir = mkdtempSync(join(tmpdir(), "one-")), file = join(dir, "one-view.json");
+  assert.equal(OV.isOn({ env: {}, file }), true); assert.equal(OV.isOn(), true);
+  for (const other of ["", "nope", "{}", '{"on":"no"}', '{"on":0}', "null", '{"on": true}']) { writeFileSync(file, other); assert.equal(OV.isOn({ env: {}, file }), true, other); }
+  writeFileSync(file, '{"on": false}');
   assert.equal(OV.isOn({ env: {}, file }), false);
-  for (const bad of ["", "nope", "{}", '{"on":"yes"}', '{"on":1}', "null"]) { writeFileSync(file, bad); assert.equal(OV.isOn({ env: {}, file }), false, bad); }
-  writeFileSync(file, '{"on": true}');
-  assert.equal(OV.isOn({ env: {}, file }), true);
-  assert.equal(OV.isOn({ env: { GOFARTHER_ONE_VIEW: "0" }, file }), false);
-  assert.equal(OV.isOn({ env: { GOFARTHER_ONE_VIEW: "1" }, file: join(dir, "none") }), true);
+  assert.equal(OV.isOn({ env: { GOFARTHER_ONE_VIEW: "1" }, file }), true);
+  assert.equal(OV.isOn({ env: { GOFARTHER_ONE_VIEW: "0" }, file: join(dir, "none") }), false);
 });
 
 const src = (f) => readFileSync(join(here, "..", f), "utf8");

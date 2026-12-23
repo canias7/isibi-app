@@ -542,7 +542,7 @@
   }
   const wrap = (id, inner) => '<div style="position:relative">' + inner + popFor(id) + "</div>";
   const shortModel = (name) => String(name || "Grok").split(/\s+/)[0];
-  // THE NEW LAYOUT (2026-12-22, off by default; one-view.js, voice-places.js): this view is one of three places, Screen control.
+  // THE NEW LAYOUT (2026-12-22, on since 2026-12-23; one-view.js, voice-places.js): this view is one of three places, Screen control.
   // The three squares at the top, no Coder window or logo, no chats; at the bottom right the screen helper's own model and
   // effort; being here is what turns screen control on, so its panel has no switch. `S.place` is "" in today's app.
   /** The screen helper's two pills and their menus. */

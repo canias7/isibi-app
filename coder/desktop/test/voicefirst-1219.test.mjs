@@ -128,7 +128,7 @@ test("VF1-5 no voice key: no file, no Double Shift, Esc doesn't close the voice,
   assert.match(page, /id="cdSetVmAlways"/, "Always connected stays");
   const docs = readFileSync(join(here, "..", "..", "public", "docs.html"), "utf8");
   assert.doesNotMatch(docs, /Tap Shift twice|tap Shift twice|your voice key/);
-  assert.match(docs, /Voice mode is the app: it's there as soon as Go Farther opens, and stays up\./);
+  assert.match(docs, /The app opens on <b>Coder<\/b>: a normal window with your chats\./);
   assert.doesNotMatch(readFileSync(join(here, "..", "..", "README.md"), "utf8"), /Double Shift anywhere on the computer/);
 });
 

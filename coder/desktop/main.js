@@ -55,7 +55,7 @@ const fakeNative = SF ? SF.makeFakeNative({ log: (m) => console.log("[fake scree
 const screenSupported = () => !!FAKE_SCREEN || process.platform === "darwin" || process.platform === "win32";
 const { makeHookHub } = require("./hook-hub");
 const W = require("./wipe");
-// THE NEW LAYOUT (2026-12-22, off by default): one normal window for Coder and the Assistant, the voice view only for Screen
+// THE NEW LAYOUT (2026-12-22, on since 2026-12-23): one normal window for Coder and the Assistant, the voice view only for Screen
 // control. ONE is the switch, read once in one-view.js; every branch on it below leaves today's app as it is when off.
 const OV = require("./one-view");
 const { windowBounds, carriedState } = require("./window-state");

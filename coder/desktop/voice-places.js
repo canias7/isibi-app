@@ -1,4 +1,4 @@
-// THE THREE PLACES' ICONS IN THE VOICE VIEW (2026-12-22; the new layout, off by default: one-view.js). The same three squares, in
+// THE THREE PLACES' ICONS IN THE VOICE VIEW (2026-12-22; the new layout, on since 2026-12-23: one-view.js). The same three squares, in
 // the same place on the screen, as in the window (coder/public/one-view.js, which has the same list: a test keeps them the same).
 (function (root, make) { if (typeof module === "object" && module.exports) module.exports = make(); else root.VoicePlaces = make(); })(typeof self !== "undefined" ? self : this, function () {
   "use strict";

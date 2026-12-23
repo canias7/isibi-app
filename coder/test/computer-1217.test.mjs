@@ -44,7 +44,7 @@ test("CC0 a chat has no screen tools (changed 2026-12-19: only the voice uses th
   assert.doesNotMatch(local, /type: "computer"|computerReply|computerFrame|S\.setComputer/);
   // (What Coder is told: nothing about using the screen, the guide's text included.)
   assert.doesNotMatch(read("container/coder-docs.txt"), /Coder's chats and the voice can see your screen/);
-  assert.match(read("container/coder-docs.txt"), /only the voice can see your screen/);
+  assert.match(read("container/coder-docs.txt"), /only Screen control's voice can see your screen/);
 });
 
 // (Changed 2026-12-19: Limited by default.)

@@ -48,7 +48,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   // (WHAT'S NEW AND ALL UPDATES live only in the voice view since 2026-12-20, owner: "the release notes gotta go in the control
   //  center not coder"; the page gets nothing of them: no /changelog.)
   // (DELETE ALL GO FARTHER DATA ON THIS COMPUTER moved to the voice view, 2026-12-20: voice-preload.js wipe.)
-  // THE NEW LAYOUT (2026-12-22, off by default; one-view.js): only when the app opened this page with it on. The three places, the
+  // THE NEW LAYOUT (2026-12-22, on since 2026-12-23; one-view.js): only when the app opened this page with it on. The three places, the
   // one Settings place's Appearance, Language, two-factor and deletions, and updates back in the sidebar (update-item.js).
   ...(Array.isArray(process.argv) && process.argv.includes("--gf-one-view") ? {
     one: {

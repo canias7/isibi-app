@@ -4473,15 +4473,15 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
 - Tests: `desktop/test/voice-1217.test.mjs`, `voice-overlay-1217.test.mjs`, `voicechat-1217.test.mjs`, `voiceretell-1217.test.mjs`, `voicenat-1217.test.mjs`, `voicecut-1218.test.mjs`, `voiceidle-1218.test.mjs`, `voiceprogress-1218.test.mjs`, `voicesay-1218.test.mjs`;
   `test/voice-live-1217.test.mjs`, `test/voicechat-1217.test.mjs`, `test/voiceretell-1217.test.mjs`. No test calls xAI.
 
-## The new layout: one app, three places (desktop app, 2026-12-22, off by default)
+## The new layout: one app, three places (desktop app, 2026-12-22, on since 2026-12-23)
 
 Three square icons, always in the same place on the screen: Assistant (coming soon), Screen control and Coder. The switch is read
-once, in `desktop/one-view.js`, and is off unless one of these turns it on:
+once, in `desktop/one-view.js`, and is on unless one of these turns it off:
 
-- the environment variable `GOFARTHER_ONE_VIEW=1` (`0` turns it off, whatever the file says), or
-- the file `one-view.json` in the app's data folder with `{"on": true}`; then start the app again.
+- the environment variable `GOFARTHER_ONE_VIEW=0` (`1` turns it on, whatever the file says), or
+- the file `one-view.json` in the app's data folder with `{"on": false}`; then start the app again.
 
-Off, the app is as described above, and a browser or the phone app never has it. On:
+Off, the app is as the sections above describe (the voice view is the app), and a browser or the phone app never has it. On:
 
 - **Coder** opens first: a normal window (`main.js`, `createWindow` and the `one…` functions; its place is kept in `window.json`).
   The page draws the icons above its sidebar (`public/one-view.js`, `one-view.css`; the page knows from the preload's

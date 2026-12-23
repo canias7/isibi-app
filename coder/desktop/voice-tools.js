@@ -116,10 +116,10 @@ function screenOffDefs(why) {
 const SCREEN_DEFS = [...SCREEN_TOOL_DEFS];
 /** The voice's tools: Coder's, the screen's (screenOffDefs while `why` says it can't be used), then xAI's. */
 function voiceToolDefs(why) { return [...TOOL_DEFS, ...(why ? screenOffDefs(why) : SCREEN_DEFS), ...XAI_TOOLS]; }
-// THE NEW LOOK'S TWO VOICES (2026-12-22, off by default: one-view.js): each place's voice has only its own tools. Screen control
+// THE NEW LOOK'S TWO VOICES (2026-12-22, on since 2026-12-23: one-view.js): each place's voice has only its own tools. Screen control
 // has the screen's three; Coder has its chats' ten. open_coder is in neither: the person is already in Coder.
 const PLACE_TOOLS = { screen: SCREEN_TOOL_NAMES.slice(), coder: TOOL_DEFS.map((t) => t.name).filter((n) => n !== "open_coder") };
-/** The tools of the voice in `place` ("" is today's one voice: all of them). */
+/** The tools of the voice in `place` ("" is the older layout's one voice: all of them). */
 function placeToolDefs(place, why) {
   if (!PLACE_TOOLS[place]) return voiceToolDefs(why);
   if (place === "screen") return [...(why ? screenOffDefs(why).map((t) => ({ ...t, description: t.description.replace(" (not Coder, not a command)", "") })) : SCREEN_DEFS), ...XAI_TOOLS];

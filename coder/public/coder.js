@@ -132,7 +132,7 @@
       // (Notifications and Appearance moved into General, owner's design "1", 2026-12-13: their old addresses open General.)
       ...(NO_PROFILE ? [] : [['Account', [['profile', 'Profile', 'profile']]]]),
       // (ACTIVITY, 2026-12-19, owner-approved: what Coder did in local chats on this computer and who decided; showActivity.)
-      // (THE NEW LAYOUT, off by default, one-view.js 2026-12-22: Permissions is here, as its sidebar has no More.)
+      // (THE NEW LAYOUT, on in the app since 2026-12-23, one-view.js: Permissions is here, as its sidebar has no More.)
       ['App', [['settings', 'General', 'general'], ...(typeof window !== 'undefined' && window.gfOne ? [['permissions', 'Permissions', 'permissions']] : []), ['activity', 'Activity', 'activity']]],
       // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
       // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
@@ -12361,7 +12361,7 @@
     const tip = busy ? 'Transcribing…' : voiceSet().enabled ? 'Dictate (or ' + (voiceSet().mode === 'tap' ? 'tap' : 'hold') + ' Space)' : 'Dictate';
     return '<button type="button" class="cd-mic cd-vbtn' + (busy ? ' is-busy' : '') + '" id="cdMic" aria-label="' + (busy ? 'Transcribing' : 'Dictate') + '" aria-pressed="false" data-tip="' + tip + '"' + (busy ? ' disabled' : '') + '>' + MIC_SVG + '</button>';
   }
-  // CODER'S VOICE IN THE MESSAGE BOX (2026-12-22; the desktop app's new layout, off by default: one-view.js draws and runs it).
+  // CODER'S VOICE IN THE MESSAGE BOX (2026-12-22; the desktop app's new layout, on since 2026-12-23: one-view.js draws and runs it).
   // While it is on, the box's row is +, the wave, the word, mute, Stop while Coder works, Send once there is text, and ✕. The
   // dictation button isn't there then, and neither starts while the other records.
   const cvOn = () => !GLOOPY && !PANE && !!window.gfOne && window.gfOne.voice.on();
