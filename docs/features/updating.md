@@ -10,10 +10,12 @@ Tests: `coder/desktop/test/updating-live.mjs` (LIVE, button suite `updating-dry`
 
 | Where | Result |
 |---|---|
-| Windows | 329 of 329 (run 51194702037) |
-| Linux | 334 of 334 |
-| Linux, from the much older `desktop-76` (2026-12-18), parts `update` and `back` | 111 of 111. (One setting taken out before 0.1.89 is not counted) |
-| Mac | Not run on a Mac: suite `updating-dry`, scenarios `all` |
+| Windows | 367 of 368 (run 51230381432). The one was the test's own: it expected a window wider than that machine's screen. Corrected, parts `made` and `layout` again: 81 of 81 (run 51234438456) |
+| Windows, `stay` | 2 of 2 (run 51228030734) |
+| Linux | 373 of 373 |
+| Linux, `stay`: today's look, the new layout, and 0.1.89 on the new page | 2 of 2 each |
+| Linux, from the much older `desktop-76` (2026-12-18), parts `update` and `back` | 111 of 111, on 2026-12-22. (One setting taken out before 0.1.89 is not counted) |
+| Mac | Not run on a Mac: suite `updating-dry`, scenarios `all`, then `stay` |
 
 ## Which order: the site first, or the app first?
 
