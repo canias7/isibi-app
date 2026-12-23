@@ -7,6 +7,8 @@ const path = require("path");
 const dir = path.join(__dirname, "..", "..");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let win = null;
+// (A Mac in use: another app may be in front, and then no page here has the keyboard. Come to the front, as a click would. 2026-12-23.)
+const front = () => { if (process.platform === "darwin") app.focus({ steal: true }); };
 const fromBar = (e) => !!win && !win.isDestroyed() && e.sender === win.coderBar.webContents;
 ipcMain.on("coderbar:min", () => {}); ipcMain.on("coderbar:max", () => {}); ipcMain.on("coderbar:close", () => {});
 ipcMain.on("coderbar:tabbed", (e) => { e.returnValue = fromBar(e) && Date.now() - (win.lastTab || 0) < 1000; });
@@ -23,7 +25,7 @@ function make() {
     page.webContents.loadURL("data:text/html,<textarea id=t></textarea><button>Send</button>");
     page.webContents.on("before-input-event", (_e, i) => { if (i.type === "keyDown" && i.key === "Tab") w.lastTab = Date.now(); });
     w.on("focus", () => setTimeout(() => { try { if (!w.isDestroyed() && bar.webContents.isFocused() && !(Date.now() - (w.lastTab || 0) < 1000)) page.webContents.focus(); } catch { /* gone */ } }, 0));
-    bar.webContents.once("did-finish-load", () => { w.show(); try { page.webContents.focus(); } catch { /* gone */ } resolve(w); });
+    bar.webContents.once("did-finish-load", () => { w.show(); front(); try { page.webContents.focus(); } catch { /* gone */ } resolve(w); });
     bar.webContents.loadFile(path.join(dir, "coder-bar.html"));
   });
 }
@@ -40,7 +42,7 @@ app.whenReady().then(async () => {
     out.openBarFocused = await look(w);
     // – then the logo: hidden, then shown again as coderOpen does.
     w.hide(); await wait(300);
-    w.show(); w.focus(); try { w.webContents.focus(); } catch { /* not yet */ } await wait(500);
+    w.show(); front(); w.focus(); try { w.webContents.focus(); } catch { /* not yet */ } await wait(500);
     out.reopenMin = await look(w);
     out.reopenMinPageHasKeys = w.webContents.isFocused();
     w.coderBar.webContents.focus(); await wait(300);
