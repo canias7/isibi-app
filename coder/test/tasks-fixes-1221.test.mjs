@@ -134,8 +134,8 @@ test("TL7 the page marks a blocked task, in the list and in /todos", () => {
   assert.equal(todosText([{ type: "todo", items: [{ text: "A", status: "done" }, { text: "B", status: "pending", blockedBy: ["1"] }] }]), "Tasks · 1/2 done\n[x] A\n[ ] B \u203a blocked by #1");
   // Floating, as everything in the chat: no box, no border, no background on the mark.
   const css = read("public/coder.css");
-  assert.match(css, /\n\.cd-todo-b\{color:#999;font-weight:400\}\n/);
-  assert.match(read("public/coder-dark.css"), /\.cd-todo-b \{ color: #808080 \}/);
+  assert.match(css, /\n\.cd-todo-b\{color:#706c65;font-weight:400\}\n/);
+  assert.match(read("public/coder-dark.css"), /\.cd-todo-b \{ color: #a4a09a \}/);
 });
 
 test("OT1 dependency loops are refused and change nothing: a task waiting on itself, a pair, a loop of three; a chain is fine", async () => {

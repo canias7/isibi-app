@@ -281,7 +281,8 @@ test("BL6 Ctrl+B moves the running command to the background: the page's key pre
   const press = (ev, { button = { clicked: 0, click() { this.clicked++; } }, phase = "chat", gloopy = false } = {}) => {
     const S0 = { phase, root: { isConnected: true, querySelector: (q) => (q === "[data-bg-move]:not([disabled])" ? button : null) } };
     const e = { ctrlKey: true, altKey: false, metaKey: false, shiftKey: false, repeat: false, key: "b", target: { closest: () => null }, prevented: 0, preventDefault() { this.prevented++; }, ...ev };
-    new Function("S", "GLOOPY", body)(S0, gloopy)(e);
+    // (KEY: the letter the key types; its own test is KA4 in keyboard-access-1222.)
+    new Function("S", "GLOOPY", "KEY", body)(S0, gloopy, (x) => String(x.key).toLowerCase())(e);
     return { clicked: button ? button.clicked : 0, prevented: e.prevented };
   };
   assert.deepEqual(press({}), { clicked: 1, prevented: 1 });

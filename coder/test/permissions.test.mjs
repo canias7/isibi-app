@@ -493,7 +493,7 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   assert.match(page, /role="switch" aria-checked="' \+ on \+ '"/);
   // (Not in Gloopy's chat, which has no permission modes: merged 2026-11-13.)
   assert.match(page, /\(S\.project && !GLOOPY \? modeHTML\(\) : ''\)/, "in the box's bottom row");
-  assert.match(page, /if \(\(e\.ctrlKey \|\| e\.metaKey\) && e\.shiftKey && !e\.altKey && \(e\.key === 'M' \|\| e\.key === 'm'\)\)/);
+  assert.match(page, /if \(\(e\.ctrlKey \|\| e\.metaKey\) && e\.shiftKey && !e\.altKey && KEY\(e\) === 'm'\)/);
   assert.match(page, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/mode', \{ method: 'POST', body: JSON\.stringify\(\{ mode: m \}\) \}\)/);
   // Claude Code's choices, and the plan's.
   assert.match(page, /const o = \[\['yes', 'Yes'\]\];/);

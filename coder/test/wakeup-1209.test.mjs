@@ -67,7 +67,7 @@ test("W4 Esc and Ctrl+C at an idle box cancel the pending wake-up; Ctrl+C with a
   assert.equal(P.lcEscWake("c1"), true);
   assert.deepEqual(P.env.notes, ["Pending wakeup cancelled"]);
   assert.equal(P.lcEscWake("c1"), false);
-  assert.match(PAGE, /\(e\.key === 'c' \|\| e\.key === 'C'\) && !e\.isComposing && !GLOOPY && S\.project && S\.project\.where === 'local' && !S\.running && !liveCardEl\(\) && input\.selectionStart === input\.selectionEnd && !\(window\.getSelection && String\(window\.getSelection\(\)\)\) && lcEscWake/);
+  assert.match(PAGE, /KEY\(e\) === 'c' && !e\.isComposing && !GLOOPY && S\.project && S\.project\.where === 'local' && !S\.running && !liveCardEl\(\) && input\.selectionStart === input\.selectionEnd && !\(window\.getSelection && String\(window\.getSelection\(\)\)\) && lcEscWake/);
   assert.match(LOCAL_CRON_DESCRIPTIONS.schedule_wakeup, /Ctrl\+C while Coder is idle/);
 });
 

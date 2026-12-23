@@ -13,7 +13,7 @@
 #gfApp .cpx-name, .cpx-modal .cpx-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 #gfApp .cpx-name b, .cpx-modal .cpx-name b { font-weight: 500; color: #1f1e1c; overflow-wrap: anywhere; }
 #gfApp .cpx-name span, .cpx-modal .cpx-name span { color: #4a4741; font-size: 13px; }
-#gfApp .cpx-name small, .cpx-modal .cpx-name small { color: #8a857c; font-size: 12px; }
+#gfApp .cpx-name small, .cpx-modal .cpx-name small { color: #706c65; font-size: 12px; }
 #gfApp .cpx-btn, .cpx-modal .cpx-btn { flex: none; border: 1px solid #dcd8d0; background: #fff; border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; color: #1f1e1c; }
 #gfApp .cpx-btn:hover, .cpx-modal .cpx-btn:hover { background: #f5f3ef; }
 #gfApp .cpx-btn:disabled, .cpx-modal .cpx-btn:disabled { opacity: .55; cursor: default; }
@@ -38,30 +38,30 @@
 .cpx-modal .cpx-mkadd .cpx-in { flex: 1; min-width: 0; }
 .cpx-modal .cpx-mk { border: 1px solid #ece8e1; border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
 .cpx-modal .cpx-mk-h { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
-.cpx-modal .cpx-mk-h span { color: #8a847b; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
-.cpx-modal .cpx-seg i { font-style: normal; color: #8a857c; }
+.cpx-modal .cpx-mk-h span { color: #706c65; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.cpx-modal .cpx-seg i { font-style: normal; color: #706c65; }
 .cpx-modal .cpx-list { list-style: none; margin: 4px 0 0; padding: 0; overflow: auto; min-height: 0; flex: 1; }
 .cpx-modal .cpx-prow { padding: 10px 2px; border-top: 1px solid #eee9e1; }
 .cpx-modal .cpx-cat { font-style: normal; font-size: 11px; color: #6b6760; border: 1px solid #e0ddd6; border-radius: 6px; padding: 0 6px; align-self: flex-start; }
-.cpx-modal .cpx-empty { font-size: 13px; color: #8a857c; margin: 6px 0; padding: 0; }
+.cpx-modal .cpx-empty { font-size: 13px; color: #706c65; margin: 6px 0; padding: 0; }
 .cpx-modal .cpx-note { padding: 8px 0 0; }
 #gfApp .cpx-fbcount { font-size: 13px; color: #6b6760; margin: 6px 0; }
 /* Installed plugins (2026-11-28): the on/off switch, Update, Settings (userConfig), and the trust warning before a marketplace install. */
 .cpx-modal .cpx-acts { flex: none; display: inline-flex; align-items: center; gap: 8px; }
-.cpx-modal .cpx-off .cpx-name b, .cpx-modal .cpx-off .cpx-name span { color: #8a857c; }
+.cpx-modal .cpx-off .cpx-name b, .cpx-modal .cpx-off .cpx-name span { color: #706c65; }
 .cpx-modal .cpx-link { align-self: flex-start; border: 0; background: none; font: inherit; font-size: 12.5px; color: #4a4741; text-decoration: underline; padding: 2px 0; cursor: pointer; }
 .cpx-modal .cpx-cfg { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 2px; padding: 10px 12px; background: #f7f6f2; border-radius: 10px; }
 .cpx-modal .cpx-cfgrow { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #1f1e1c; }
 .cpx-modal .cpx-cfgrow > span { flex: 0 0 38%; display: flex; flex-direction: column; gap: 1px; }
-.cpx-modal .cpx-cfgrow small { color: #8a857c; font-size: 12px; }
+.cpx-modal .cpx-cfgrow small { color: #706c65; font-size: 12px; }
 .cpx-modal .cpx-cfgfoot { display: flex; justify-content: flex-end; }
 .cpx-modal .cpx-auto { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #6b6760; white-space: nowrap; }
 .cpx-modal .cpx-trust { border: 1px solid #ece8e1; border-radius: 12px; padding: 12px 14px; margin: 10px 0; font-size: 13.5px; color: #1f1e1c; }
 .cpx-modal .cpx-trust-h { display: flex; align-items: baseline; gap: 10px; }
-.cpx-modal .cpx-trust-h span { color: #8a857c; font-size: 12px; }
+.cpx-modal .cpx-trust-h span { color: #706c65; font-size: 12px; }
 .cpx-modal .cpx-trust p { margin: 6px 0; color: #4a4741; }
 .cpx-modal .cpx-trust dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 8px 0; font-size: 13px; }
-.cpx-modal .cpx-trust dt { color: #8a857c; }
+.cpx-modal .cpx-trust dt { color: #706c65; }
 .cpx-modal .cpx-trust dd { margin: 0; overflow-wrap: anywhere; }
 .cpx-modal .cpx-warn { background: #fbf3e6; border: 1px solid #efdcbc; border-radius: 8px; padding: 8px 10px; color: #5c4a2a !important; }
 .cpx-modal .cpx-trust-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
@@ -158,7 +158,7 @@
 .cpx-modal .cpx-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
 .cpx-modal a.cpx-linkbtn { text-decoration: none; font-size: 12px; padding: 3px 9px; display: inline-flex; align-items: center; }
 .cpx-modal .cpx-grp { display: flex; align-items: center; gap: 6px; width: 100%; margin: 12px 0 2px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; color: #6b6760; text-align: left; }
-.cpx-modal .cpx-grp i { font-style: normal; font-weight: 400; color: #8a857c; }
+.cpx-modal .cpx-grp i { font-style: normal; font-weight: 400; color: #706c65; }
 .cpx-modal button.cpx-fold { cursor: pointer; }
 .cpx-modal .cpx-star { border: 0; background: none; font-size: 16px; line-height: 1; color: #a8a39a; cursor: pointer; padding: 2px 4px; }
 .cpx-modal .cpx-star.on { color: #c8891a; }
@@ -176,7 +176,7 @@
 .pgx-tab { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: 10px 0; font: inherit; font-size: 15px; color: #77716a; cursor: pointer; white-space: nowrap; }
 .pgx-tab:hover { color: #1f1e1d; }
 .pgx-tab.on { color: #1d1b19; border-bottom-color: #1d1b19; font-weight: 600; }
-.pgx-tab i { font-style: normal; font-weight: 400; color: #9a948c; margin-left: 6px; font-size: 13px; }
+.pgx-tab i { font-style: normal; font-weight: 400; color: #706c65; margin-left: 6px; font-size: 13px; }
 .pgx-tab:focus-visible { outline: 2px solid #2783f2; outline-offset: 2px; }
 .pgx-body .cx-in { max-width: none; margin: 0; padding: 0; }
 .pgx-pane > .cx-bar:first-child, .pgx-pane > .cx-in > .cx-alloff:first-child { margin-top: 0; }
@@ -184,9 +184,9 @@
 .pgx-st { font-size: 14px; white-space: nowrap; }
 .pgx-ok { color: #1f7a3f; }
 .pgx-warn { color: #b45309; }
-.pgx-off { color: #8a847c; }
+.pgx-off { color: #706c65; }
 .pgx-ic { background: #efede8; color: #4a4843; }
-.pgx-prow.cpx-off .pgx-n { color: #8a847c; }
+.pgx-prow.cpx-off .pgx-n { color: #706c65; }
 .pgx-sw { position: relative; display: inline-flex; width: 32px; height: 18px; flex: none; cursor: pointer; }
 .pgx-sw input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .pgx-sw span { width: 32px; height: 18px; border-radius: 9px; background: #d6d2cb; transition: background .15s; position: relative; }

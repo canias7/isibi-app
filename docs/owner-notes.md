@@ -19,6 +19,20 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Also fixed: in every "are you sure" question, Enter while on Cancel meant yes.
 - Pictures: `docs/screens/skill-new-1222-*.png`. No paid call: how well the real model picks the card is still to be tried. Not run on a Mac yet.
 
+## 2026-12-22: Coder with the keyboard alone, big text, a screen reader, high contrast and less motion
+
+- **Everything can be reached without a mouse now.** What you open with the keyboard gets it, Esc closes it, and you are back where you were. Before, most menus and pages lost your place, and Pages and Schedule didn't close with Esc.
+- A blue line shows where the keyboard is, on every button. Many had almost no mark, and "No, keep planning" had none.
+- **Two shortcuts did the wrong thing on other keyboards.** On a French one, Ctrl+Z closed the chat. On a German one, Ctrl and minus opened the list of shortcuts. A shortcut goes by its letter now.
+- Esc with a menu open could also choose No on the approval card behind it. It only closes the menu now.
+- **A screen reader** hears each answer once, whole, and hears at once when Coder needs you. Before, it heard nothing of either.
+- **Small grey words are a little darker** (a little lighter in the dark look), because many were too faint to read easily. Pictures: `docs/screens/keyboard-1222-before.png` and `keyboard-1222-after.png`.
+- Windows' contrast themes, "less motion", 400 percent and right-to-left languages work. Small buttons are easier to press on a phone and look the same.
+- The three place icons in Screen control can be seen over any page: `docs/screens/places-backing-1222-before.png` and `places-backing-1222-after.png`.
+- The guide has a new part, "Keyboard and accessibility", and the list of shortcuts has the 11 it missed.
+- For you to choose: a colour-blind theme, and the same darker backing for the other round buttons in Screen control.
+- Not tried with a real screen reader yet, and not run on a Mac. The full list: `docs/features/keyboard-access.md`. No paid call.
+
 ## 2026-12-22: auto-fix listens to teammates, and pull requests are normal ones
 
 - **Auto-fix now answers review comments by teammates too**, if GitHub says they can push to the project. Anyone else's comments, and bots', are

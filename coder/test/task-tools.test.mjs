@@ -360,7 +360,7 @@ test("TK8 the page: in Coder's chat a checklist update doesn't split a run of co
   assert.equal(make(true)({ items }), '<div class="cd-todo"><b>Plan</b>' + rows);
   // A task waiting on others is marked as the reference app marks it, "› blocked by #1, #3"; a done one never (TL7, 2026-12-21).
   assert.equal(make(false)({ items: [{ text: "Ship", status: "pending", blockedBy: ["1", "3"] }, { text: "Old", status: "done", blockedBy: ["1"] }] }), '<div class="cd-todo"><button type="button" class="cd-todo-head" data-todo-toggle aria-expanded="true" data-tip="Hide or show the task list (Ctrl+T)"><b>Tasks<span class="cd-todo-n"> · 1/2 done</span></b></button><div class="cd-todo-i is-pending is-blocked"><span class="cd-todo-dot"></span><span class="cd-todo-t">Ship<span class="cd-todo-b"> \u203a blocked by #1, #3</span></span></div><div class="cd-todo-i is-done"><span class="cd-todo-dot"></span><span class="cd-todo-t">Old</span></div></div>');
-  assert.match(read("public/coder.css"), /\n\.cd-todo-b\{color:#999;font-weight:400\}\n/);
+  assert.match(read("public/coder.css"), /\n\.cd-todo-b\{color:#706c65;font-weight:400\}\n/);
   assert.match(read("public/coder.css"), /\n\.cd-todo-n\{font-weight:400;text-transform:none;letter-spacing:0\}\n/);
 });
 
@@ -477,10 +477,10 @@ test("the task list is plain (2026-12-11): no box, no checkboxes, no arrow, thre
   assert.doesNotMatch(css, /cd-todo-box/);
   assert.doesNotMatch(js, /cd-todo-box|type="checkbox"[^']*cd-todo/);
   assert.doesNotMatch(js.match(/const todoHTML = [\s\S]*?\n    \};/)[0], /cd-caret|▾|▸/);
-  assert.match(css, /\.cd-todo b\{[^}]*font-size:12\.5px;color:#888/);
+  assert.match(css, /\.cd-todo b\{[^}]*font-size:12\.5px;color:#706c65/);
   assert.match(css, /\.cd-todo-dot\{[^}]*width:7px;height:7px;[^}]*border:1\.5px solid #aaa/);
   assert.match(css, /\.cd-todo-i\{[^}]*gap:12px[^}]*color:#444/);
-  assert.match(css, /\.cd-todo-i\.is-done\{color:#999;text-decoration:line-through\}/);
+  assert.match(css, /\.cd-todo-i\.is-done\{color:#706c65;text-decoration:line-through\}/);
   assert.match(css, /\.cd-todo-i\.is-done \.cd-todo-dot\{background:#bbb/);
   assert.match(css, /\.cd-todo-i\.is-in_progress\{color:#222;font-weight:600\}/);
   assert.match(css, /\.cd-todo-i\.is-in_progress \.cd-todo-dot\{background:#222/);
