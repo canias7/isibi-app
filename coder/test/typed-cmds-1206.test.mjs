@@ -248,6 +248,8 @@ test("TC8 /feedback opens the report form; /fork goes to the runner as /subtask"
     await cmd(p, "/feedback");
     await p.waitForSelector(".cd-fbq");
     assert.equal((await turns(p)).length, 1, "no turn for /feedback");
+    // (The form covers the chat and keeps the keyboard: it is closed first, as a person would.)
+    await p.keyboard.press("Escape"); await p.waitForSelector(".cd-fbq", { state: "detached" });
     await cmd(p, "/fork check the docs");
     await p.waitForFunction(() => window.__calls.filter((x) => x[2] === "/turn").length === 2);
     assert.equal((await turns(p))[1][4], "/subtask check the docs");
