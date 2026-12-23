@@ -83,7 +83,7 @@ test("T3 and T5 in the code: /todos, and the checklist's toggle, at most 5, kept
   assert.match(PAGE, /LOCAL_HERE_CMDS = \/\^\\\/\(rewind\|checkpoint\|undo\|clear\|reset\|new\|compact\|context\|usage\|cost\|stats\|todos\|/);
   assert.match(PAGE, /const TODO_SHOWN = 5;/);
   assert.match(PAGE, /return v === '1' \? true : v === '0' \? false : n > 0;/, "with nothing saved: open with tasks, shut when empty");
-  assert.match(PAGE, /e\.key === 't' \|\| e\.key === 'T'\) && !GLOOPY/);
+  assert.match(PAGE, /KEY\(e\) === 't' && !GLOOPY/);
   assert.match(CSS, /\.cd-todo-head\{/);
   assert.doesNotMatch(PAGE.slice(PAGE.indexOf("function todosText"), PAGE.indexOf("function todosCmd")), /Claude|Anthropic/);
 });

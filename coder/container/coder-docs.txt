@@ -1009,6 +1009,44 @@ In the desktop app, only the voice can see your screen and use the mouse and key
 
 - If the list of windows can't be read, no picture of the screen is taken, so blocked apps never show.
 
+## Keyboard and accessibility
+
+Everything in Coder works with the keyboard alone, and with a screen reader.
+
+### The shortcuts
+
+- Press Ctrl+/ (⌘+/ on a Mac) to see every shortcut for your computer. Press it again, or Esc, to close the list. Typing /help shows the commands too.
+
+- A shortcut goes by the letter on the key, so it works on any keyboard. On a keyboard with other letters, Russian or Greek for example, it is the key in the same place.
+
+- On some keyboards the square brackets need AltGr. Use Ctrl+Tab to switch chats there.
+
+### Without a mouse
+
+- Tab and Shift+Tab go to the next or previous button, box or link. A blue line shows where you are. Enter or Space presses it.
+
+- The very first Tab offers Go to the message box, past the sidebar.
+
+- In an open menu, use the arrow keys, Home and End. Between tabs, use the left and right arrows.
+
+- Esc closes the menu, window, panel or page and puts you back where you were. Esc stops Coder only when nothing is open.
+
+- In the terminal, Tab belongs to the terminal. Ctrl+` hides it and Ctrl+\ (⌘+\ on a Mac) closes it, and both take you out.
+
+### With a screen reader
+
+- Coder's answers are read once each, when they are whole, not word by word as they are written. Code in an answer is only named; go to the answer to read it.
+
+- When Coder asks a question or needs your approval, you hear it right away.
+
+- In the chat, each message starts with who wrote it: “You said” or “Coder said”.
+
+### Bigger text, contrast and motion
+
+- Ctrl and plus, minus or 0 (⌘ on a Mac) make everything bigger, smaller, or its usual size again.
+
+- Coder follows your computer's settings for contrast themes (Windows) and for less motion.
+
 ## Your data on this computer
 
 In the desktop app, the voice view's Profile panel has Delete data on this computer, between Sign out and Delete account. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.

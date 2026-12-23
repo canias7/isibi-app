@@ -205,7 +205,7 @@ test("VB4 in Chromium with live words on: the words so far show in grey while re
     const { p, errors, api } = await site(browser, { live: true });
     await p.click("#cdMic"); await p.waitForSelector("#cdVoiceRow");
     await p.waitForFunction(() => (document.querySelector("#cdVoiceGhost") || {}).textContent === "check the", null, { timeout: 8000 });
-    assert.equal(await p.$eval("#cdVoiceGhost", (g) => getComputedStyle(g).color), "rgb(163, 158, 150)");
+    assert.equal(await p.$eval("#cdVoiceGhost", (g) => getComputedStyle(g).color), "rgb(112, 108, 101)");
     await shot(p, "7-recording-live");
     await p.click("#cdMic");
     await p.waitForFunction(() => document.querySelector("#cdIn").value === "check the readme please");

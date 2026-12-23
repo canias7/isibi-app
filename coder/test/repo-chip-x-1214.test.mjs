@@ -172,7 +172,7 @@ test("RX2 browser: the ✕ shows only when a repository is picked; a click clear
     assert.equal(await x.getAttribute("aria-label"), "Remove repository");
     assert.equal(await x.evaluate((el) => el.tagName + ":" + el.tabIndex), "BUTTON:0");
     const st = await x.evaluate((el) => { const c = getComputedStyle(el); return [c.width, c.color]; });
-    assert.deepEqual(st, ["20px", "rgb(163, 160, 154)"], "small and muted");
+    assert.deepEqual(st, ["20px", "rgb(112, 108, 101)"], "small and muted");
     await shot(p, "repox-1-picked.png");
     await x.hover();
     assert.equal(await x.evaluate((el) => getComputedStyle(el).color), "rgb(61, 58, 53)", "darker on hover");

@@ -102,7 +102,7 @@ test("in the page: Created 1 file and changed 2 files, one Undo, a row each, Tot
     const box = await page.locator("#gfApp .cd-sf-files").evaluate((el) => { const s = getComputedStyle(el); return [s.borderTopWidth, s.borderRadius, s.backgroundColor]; });
     assert.deepEqual(box, ["0px", "0px", "rgba(0, 0, 0, 0)"], "floating, no box (floatcards-1216)");
     assert.equal(await page.locator("#gfApp .cd-sf-file").first().evaluate((el) => getComputedStyle(el).borderTopWidth), "0px");
-    assert.equal(await page.locator("#gfApp .cd-sf-file .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(31, 138, 76)");
+    assert.equal(await page.locator("#gfApp .cd-sf-file .cd-add").first().evaluate((el) => getComputedStyle(el).color), "rgb(24, 122, 65)");
     assert.equal(await page.locator("#gfApp .cd-sf-file .cd-del").first().evaluate((el) => getComputedStyle(el).color), "rgb(196, 60, 60)");
     if (process.env.FILESCARD_SHOT) await page.locator("#gfApp .cd-sf-files").evaluate((el) => el.scrollIntoView({ block: "center" })), await page.screenshot({ path: process.env.FILESCARD_SHOT });
     await page.click("#gfApp .cd-sf-fhead .cd-fbox-undo");
