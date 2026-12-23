@@ -212,7 +212,10 @@ async function moves(o) {
     // A window moved and sized is remembered; the close button quits as a normal window does (here as on Windows).
     w.setBounds({ x: 60, y: 40, width: 1100, height: 700 }); await wait(700);
     app.once("before-quit", () => { o.closed = true; done(o); });
-    o.closed = false; w.close(); await wait(3000); done(o);
+    o.closed = false; w.close(); await wait(3000);
+    // (A Mac: the window goes away and the app stays, as Mac apps do.)
+    if (process.platform === "darwin") o.closed = !w.isDestroyed() && !w.isVisible();
+    done(o);
   } catch (e) { let at = ""; try { at = await js(page(), "document.documentElement.className + ' ' + document.body.innerText.slice(0, 300)"); } catch { /* none */ } done({ error: String(e && e.stack || e), at }); }
 })();
 setTimeout(() => done({ error: "too long" }), 140000);

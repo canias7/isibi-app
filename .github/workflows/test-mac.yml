@@ -177,7 +177,9 @@ jobs:
         env:
           PLACES_OUT: ${{ runner.temp }}/maccc/places
           PLACES_PRINT: "1"
-        run: node test/one-view-live.mjs
+        run: |
+          node --test --test-reporter=spec test/one-view-1222.test.mjs
+          node test/one-view-live.mjs
       - name: The desktop app at its limits, in both looks (its keys are pressed on Windows and Linux only)
         if: ${{ !cancelled() && inputs.suite == 'places' }}
         env:
