@@ -54,8 +54,11 @@ if (WIN) {
   let now = 100; for (const k of [2, 3, 1]) { now = await WIN.scale(k); if (now === 150) break; }
   console.log("the display's scaling is now " + now + " percent"); check(now === 150, "the display is at 150 percent");
   const big = app("scaled", { ONE_VIEW_THEME: "light" });
-  check(Math.round(big.scale * 100) === now, "the app sees it: " + big.scale); all(big, now + " percent");
-  for (const s of big.states || []) for (const k of ["assistant", "screen", "back"]) check(near(s.coder, s[k]), `${now} percent, ${s.name}: the icons in ${k} at ${s[k]}, in Coder at ${s.coder}`);
+  check([now, now + 25].includes(Math.round(big.scale * 100)), "the app sees it: " + big.scale); // (GitHub's newer Windows machines step 100, 125, 175)
+  all(big, now + " percent");
+  // (On a short screen Screen control's icons stop higher, over its row of buttons on the left: placesAt in one-view.js.)
+  const over = (s, k) => (k === "screen" && s.voice && s.coder[0] < 340 ? [s.coder[0], Math.min(s.coder[1], Math.max(8, Math.round(s.voice.height / 2 - 190 - 38)))] : s.coder);
+  for (const s of big.states || []) for (const k of ["assistant", "screen", "back"]) check(near(over(s, k), s[k]), `${now} percent, ${s.name}: the icons in ${k} at ${s[k]}, in Coder at ${s.coder}`);
   await WIN.scale(0);
 } else if (!o.error) {
   check(o.states.length === 4 && o.states[3].full, "every state was seen: " + o.states.map((s) => s.name).join(", "));

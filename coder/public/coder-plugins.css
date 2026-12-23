@@ -111,7 +111,7 @@
 #gfApp .cpx-body:focus-visible { outline: 2px solid #2783f2; outline-offset: -1px; }
 #gfApp .cpx-prop .cpx-go { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
 #gfApp .cpx-prop .cpx-go:hover { background: #33322f; }
-#gfApp .cpx-card .cpx-body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+#gfApp .cpx-card .cpx-body { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
 #gfApp .cpx-diff > div { position: relative; padding-left: 16px; }
 #gfApp .cpx-diff > .is-in { background: #e4f3e9; }
 #gfApp .cpx-diff > .is-out { background: #fbe9e7; text-decoration: line-through; text-decoration-color: #b3261e80; }

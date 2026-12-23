@@ -95,7 +95,7 @@ test("V9 the new-chat box takes attachments", () => {
   assert.match(PAGE, /on\('#cdAttach', 'click', \(\) => pickFile\(\)\);/);
   const send = grab("  async function nlSend(", "  // TRUST THIS FOLDER?");
   assert.match(send, /boxText\(/);
-  assert.match(send, /const carry = \{ pics: S\.pics \|\| \[\], attach: S\.attach \|\| \[\] \};/);
+  assert.match(send, /const carry = \{ pics: S\.pics \|\| \[\], attach: S\.attach \|\| \[\] \}[,;]/);
   assert.match(CSS, /#gfApp \.cd-nl-form > \.cd-boxatt/);
 });
 

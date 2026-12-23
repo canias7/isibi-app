@@ -35,9 +35,11 @@ export async function terminal({ p, proj, home, WIN, OUT, check, log, sleep, unt
   // Resizing: the window made narrow, the shell knows its new width.
   const cols = () => p.run(T + "return T.tabs[0].xt.cols;"), before = await cols();
   const wide = WIN ? "echo \"W:$($Host.UI.RawUI.WindowSize.Width).\"\r" : "echo \"W:$(tput cols).\"\r";
-  await p.send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 700, deviceScaleFactor: 1, mobile: false }); await sleep(1500);
-  const now = await cols(); await typeIn(p, wide);
-  check("the shell follows a new size", now !== before && await until(async () => (await screen(p)).includes("W:" + now + "."), 30000), before + " → " + now);
+  // (Wider instead where the screen is small, so the window is about 1000 already: some of GitHub's Windows machines.)
+  const w0 = await p.run("return innerWidth;"), w1 = w0 > 1150 ? 1000 : 1500;
+  await p.send("Emulation.setDeviceMetricsOverride", { width: w1, height: 700, deviceScaleFactor: 1, mobile: false });
+  let now = before; await until(async () => (now = await cols()) !== before, 10000); await typeIn(p, wide);
+  check("the shell follows a new size", now !== before && await until(async () => (await screen(p)).includes("W:" + now + "."), 30000), before + " → " + now + " (window " + w0 + " → " + w1 + ")");
   await p.shot("terminal");
   await p.send("Emulation.clearDeviceMetricsOverride"); await sleep(800);
   // Ctrl+C stops a running command, not the shell.

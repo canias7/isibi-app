@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-23: everything tested together before 0.1.90
+
+- The code box in the New skill screen uses the app's own code font.
+- Tests brought up to date with changes made on purpose: the chat you are in stays when the window gets narrow, "new" is a taken skill name, and a computer's own variable wins over a saved environment's of the same name.
+- Three Windows checks no longer depend on the size of the test machine's screen.
+
 ## 2026-12-23: a chat you opened stays open, and more proof that the update loses nothing
 
 - **Fixed: seconds after signing in, Coder went back to the chat opened just before.** The voice view asked for its chat too late and moved the page there. Now nothing moves you out of a chat unless you press something or ask the voice to. The new page fixes most of it in the installed app too.

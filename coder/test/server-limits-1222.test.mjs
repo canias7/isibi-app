@@ -61,7 +61,7 @@ test("SL4 storage that fails at any step of a change: said (503), and what was k
   const { S, ana } = await up();
   await ana("POST", "/owner-skills", { name: "kept", description: "d", body: "b" }); await ana("POST", "/personal-workflows", { name: "kept", script: WF }); await ana("POST", "/connectors", { name: "Kept", url: "https://mcpkept.example.com/x" }); await ana("POST", "/push/subscribe", SUB("kept"));
   const before = new Map(S.bucket.m);
-  const list = [["/owner-skills", { name: "new", description: "d", body: "b" }, "/owner-skills", /kept/], ["/personal-workflows", { name: "new", script: WF }, "/personal-workflows", /kept/], ["/connectors", { name: "New", url: "https://mcpnew.example.com/x" }, "/connectors", /Kept/], ["/push/subscribe", SUB("new"), "/push", /"devices":[12]/]];
+  const list = [["/owner-skills", { name: "fresh", description: "d", body: "b" }, "/owner-skills", /kept/], ["/personal-workflows", { name: "new", script: WF }, "/personal-workflows", /kept/], ["/connectors", { name: "New", url: "https://mcpnew.example.com/x" }, "/connectors", /Kept/], ["/push/subscribe", SUB("new"), "/push", /"devices":[12]/]];
   for (const [p, b, look, want] of list) for (let k = 1; k <= 12; k++) {
     S.bucket.m.clear(); for (const [x, y] of before) S.bucket.m.set(x, y);
     let n = 0, hit = false; S.bucket.fail = () => (++n === k ? (hit = true) : false);

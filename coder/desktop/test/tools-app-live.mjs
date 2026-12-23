@@ -490,16 +490,16 @@ try {
   });
 
   await part("envs", "a saved environment: its variables reach the chat, its secret stays put, a delete, the app opened again", async () => {
-    const PW = "tr0ub4dor-horse-" + "77", len = "echo url=$API_URL len=${#DB_PASSWORD}";
+    const PW = "tr0ub4dor-horse-" + "77", len = "echo url=$API_URL len=${#SHOP_PASSWORD}";
     await p.click("#cdSideNew"); await p.click("#cdNlEnv"); await p.click("#cdNlNewEnv"); await p.click("#cdEnvName"); await p.send("Input.insertText", { text: "Shop" });
     // (The folder: the system's own dialog can't be clicked by a test; put in the form as it would.)
     await p.run("await window.gofartherDesktop.local.trust(" + JSON.stringify(proj) + "); window.CoderView._state.envDlg.folders.push({ path: " + JSON.stringify(proj) + ", label: 'app' }); return 1;").catch((e) => log("  " + e.message));
-    await p.click("#cdEnvVars"); await p.send("Input.insertText", { text: "API_URL=http://localhost:3000\nDB_PASSWORD=" + PW + "\noops" });
+    await p.click("#cdEnvVars"); await p.send("Input.insertText", { text: "API_URL=http://localhost:3000\nSHOP_PASSWORD=" + PW + "\noops" });
     await p.click("#cdEnvSave"); check("a wrong line is said by its number", await until(() => p.run("const e = document.querySelector('#cdEnvErr'); return !!e && /Line 3/.test(e.innerText);"), 5000)); await p.shot("env-form");
     await p.run("const e = document.querySelector('#cdEnvVars'); e.value = e.value.replace('\\noops', ''); e.dispatchEvent(new Event('input', { bubbles: true })); return 1;");
     await p.click("#cdEnvSave"); check("created and picked", await until(() => p.run("return !document.querySelector('#cdEnvDlg') && /Shop/.test(document.querySelector('#cdNlEnv').innerText);"), 8000));
     const was = await st(p, "return S.project ? S.project.id : '';");
-    await type(p, task("SETUP-ENV", [["bash", { command: len, description: "Length" }], ["bash", { command: "echo pw=$DB_PASSWORD; echo url=$API_URL; sleep 600", description: "Prints it", run_in_background: true }]]));
+    await type(p, task("SETUP-ENV", [["bash", { command: len, description: "Length" }], ["bash", { command: "echo pw=$SHOP_PASSWORD; echo url=$API_URL; sleep 600", description: "Prints it", run_in_background: true }]]));
     const id = await until(() => st(p, "return S.project && S.project.id !== " + JSON.stringify(was) + " ? S.project.id : '';"), 30000); await idle(p);
     check("the chat's commands have the variables", (outsOf("SETUP-ENV")[0] || "").includes("url=http://localhost:3000 len=" + PW.length), outsOf("SETUP-ENV")[0]);
     await bgWin("running"); await p.click("[data-bg-out]"); check("the secret value is hidden in the Background window, the plain one shows", await until(async () => /pw=\[hidden\][\s\S]*url=http/.test(await winText()), 10000), await winText()); await p.shot("env-background");

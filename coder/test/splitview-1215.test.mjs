@@ -294,7 +294,7 @@ test("SV6 not offered on a narrow window: no Open in menu, Alt+click opens the c
     await waitPane(p, "local-c");
     await p.setViewportSize({ width: 800, height: 820 });
     await p.waitForFunction(() => !document.getElementById("gfSplit"));
-    assert.equal(await mainShows(p), "local-b");
+    assert.equal(await mainShows(p), "local-c"); // (the chat the person is in stays, since 2026-12-23)
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
