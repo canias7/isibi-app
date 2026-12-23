@@ -190,6 +190,7 @@ function createWindow(at) {
   // (The zoom again on each page: Chromium keeps it per site, so a new site, GitHub's sign-in say, starts at its own.)
   page.webContents.on("did-navigate", () => coderZoom(w));
   page.webContents.on("did-navigate", () => termsOfPageGone());
+  if (ONE) signinCheck(w);
   coderZoomKeys(page.webContents); if (bar) coderZoomKeys(bar.webContents);
   coderLayout(w);
   w.on("resize", () => { coderLayout(w); coderMoved(); });
@@ -1289,7 +1290,7 @@ async function accountIn() {
 async function accountClaim(id) {
   const r = await account().oauthClaim(id);
   if (r.ok && !r.mfa) await accountIn();
-  else { const v = { ...account().view(), ...(r.ok ? {} : { error: r.error }) }; if (ONE) signinTell(v); else toVoice("voice:account", v); }
+  else { const v = { ...account().view(), ...(r.ok ? {} : { error: r.error }) }; if (ONE) signinTell(v); toVoice("voice:account", v); }
 }
 const signedBy = (f) => async (o) => { const r = await f(o); if (r && r.ok && account().signedIn() && f.signsIn) await accountIn(); return r; };
 const accountOnly = (f) => voiceOnly(signedBy(f));
@@ -1298,9 +1299,16 @@ const signsIn = (f) => Object.assign(f, { signsIn: true });
 // here by account.js as for the voice view's card: this process keeps the session, the page is handed it by `account:changed`.
 /** What the card says once when it shows: "deleted" (the account was), "unconfirmed" (the server didn't confirm the sign-out). */
 let signinNote = "";
+/** AN OLDER PAGE (gofarther.dev not updated yet, or put back) has no such card and would leave a signed-out person with nowhere to sign in:
+ *  a page that didn't ask for `state` soon after it loaded gets the voice view's card, as before. */
+let signinCard = false;
+function signinCheck(w) {
+  w.webContents.on("did-start-navigation", (d) => { if (d.isMainFrame && !d.isSameDocument) signinCard = false; });
+  w.webContents.on("did-finish-load", () => setTimeout(() => { if (win === w && !quitting && !signinCard && pageReady() && !account().signedIn()) voiceShow(); }, 3000));
+}
 const signinTell = (v) => { if (pageReady()) win.webContents.send("one:signin", v); };
 const SIGNIN = {
-  state: () => { const n = signinNote; signinNote = ""; return { ...account().view(), ...(n ? { note: n } : {}) }; },
+  state: () => { signinCard = true; const n = signinNote; signinNote = ""; return { ...account().view(), ...(n ? { note: n } : {}) }; },
   sendCode: (o) => account().sendCode(String(o.email || "").slice(0, 300)),
   verify: signsIn((o) => account().verify(String(o.code || "").slice(0, 20))),
   oauth: (o) => { const r = account().oauthStart(String(o.provider || "")); if (!r.url) return r; shell.openExternal(r.url); return { ok: true }; },

@@ -105,6 +105,9 @@ test("DA13 signing in and out in the new layout: the card is in the window, neve
   assert.match(o.browser, /^https:\/\/gofarther\.dev\/api\/auth\/oauth\/start\?provider=google&h=&from=desktop$/);
   assert.ok(!/gf-skip/.test(o.skip[0]) && o.skip[1] <= 1, "\"Go to the message box\" isn't over the icons: " + o.skip);
 });
+test("DA13b a page from before that card (the site not updated yet, or put back): nobody is left without a way to sign in; the earlier card comes, and Coder after it", T, () => {
+  assert.deepEqual(run("signin-old", true).rounds, [[true, false], [true, false]]);
+});
 test("DA12 right-click in the real page: the box, a link, picked words; not on empty places, not over the page's own menus", T, () => {
   const o = run("context", true); assert.deepEqual(o.box[0].map((x) => x.replace("-", "")), ["Cut", "Copy", "Paste", "Select all"]); assert.deepEqual([o.link, o.words, o.nothing, o.own], [[process.platform === "darwin" ? ["Copy link", "Copy"] : ["Copy link"]], [["Copy"]], [], []]); /* (a Mac picks the word that is right-clicked) */ assert.equal(o.copied, "https://example.com/x");
 });

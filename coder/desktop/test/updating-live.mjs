@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 import { join, extname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { deflateSync, crc32 } from "node:zlib";
+import { signInApp, signedOut } from "./app-signin.mjs";
 
 const WIN = process.platform === "win32", MAC = process.platform === "darwin", SET = WIN ? "windows" : MAC ? "mac" : "linux";
 const FROM = process.env.UPD_FROM || "50e842cf7";
@@ -207,7 +208,7 @@ async function signIn(who) { for (const k of store.keys()) if (k.startsWith("cod
   if (!existsSync(join(RUNNING.desktop, "account.js"))) { // (before 2026-12-19 the page signed in by itself)
     const p = await tabOf(isCoder), ok = await until(() => p.run("await window.Auth.sendCode(" + JSON.stringify(who.email) + "); await window.Auth.verifyCode(" + JSON.stringify(who.email) + ", '123456', 'email'); return !!localStorage.getItem('gf_session_v1');"), 20000, 1000); if (!ok) throw new Error("not signed in"); await p.run("location.reload();").catch(() => {}); await sleep(2000); return;
   }
-  const v = await tabOf(isVoice); const s = await until(async () => { const r = await v.run("const a = await voiceApp.account.sendCode(" + JSON.stringify(who.email) + "); return { a, b: a.ok ? await voiceApp.account.verify('123456') : null };"); return r && r.b && r.b.ok ? r : null; }, 20000, 1000); if (!s) throw new Error("not signed in"); }
+  const s = await until(async () => { const r = await signInApp({ targets, tabOf, email: who.email }); return r && r.b && r.b.ok ? r : null; }, 20000, 1000); if (!s) throw new Error("not signed in"); }
 /** The app of version `t` opened over the data folder → { p, stayed }: Coder's page in it, and whether it was still signed in. */
 async function openApp(t, { who = ANA, more = {} } = {}) {
   await startApp(t, more); pageErrors = [];
@@ -357,7 +358,7 @@ async function stay() {
   let { p } = await openApp(t, { more }); await p.run("await window.gofartherDesktop.local.trust(" + JSON.stringify(proj) + ");");
   const ids = []; for (const n of ["Stay one", "Stay two", "Stay three", "Stay four"]) { ids.push(await newChat(p, n)); await idle(p); }
   const bad = [], lost = [];
-  const leave = async () => { if (one) await (await tabOf(isCoder)).run("setTimeout(() => window.Auth.signOut(), 0);"); else await (await tabOf(isVoice)).run("await voiceApp.account.signOut();").catch(() => {}); await until(async () => !(await targets()).some(isCoder), 20000); };
+  const leave = async () => { if (one) await (await tabOf(isCoder)).run("setTimeout(() => window.Auth.signOut(), 0);"); else await (await tabOf(isVoice)).run("await voiceApp.account.signOut();").catch(() => {}); await until(() => signedOut({ targets, tabOf }), 20000); };
   for (let r = 0; r < rounds; r++) {
     const how = r % 4 === 3 && t === now ? "crash" : ["someone else, then again", "sign in again", "someone else, then again", "reload"][rnd(4)], first = rnd(2500); process.stdout.write("  " + r + " " + how + ", " + first + " ms\n");
     if (how === "someone else, then again") { for (const who of [BEN, ANA]) { await leave(); await signIn(who); if (who === BEN) await coderPage(); } }
@@ -444,10 +445,10 @@ try {
         await p.run("await window.gofartherDesktop.scheduled.runNow('" + name + "');"); const ran = await until(() => asked.slice(n0).some((a) => a.users.some((u) => u.includes(mark))), 60000);
         check("update: the old app's task \"" + name + "\" runs when asked", ran, JSON.stringify((await p.run("return (await window.gofartherDesktop.scheduled.list()).find((t) => t.name === '" + name + "');")).history || "")); await sleep(4000);
       }
-      const out = (pg) => pg.run("setTimeout(() => window.Auth.signOut(), 0);"); await out(p); await until(async () => !(await targets()).some(isCoder), 20000); await signIn(BEN);
+      const out = (pg) => pg.run("setTimeout(() => window.Auth.signOut(), 0);"); await out(p); await until(() => signedOut({ targets, tabOf }), 20000); await signIn(BEN);
       const q = await coderPage(), hers = await look(q).catch((e) => ({ err: String(e) }));
       check("update: a second person signs in and sees none of the first one's chats, tasks or timers", !hers.err && !Object.keys(hers.titles).length && !hers.tasks.length && !Object.keys(hers.crons).length, JSON.stringify(hers.err || { t: hers.titles, k: hers.tasks, c: hers.crons }));
-      await out(q); await until(async () => !(await targets()).some(isCoder), 20000); await signIn(ANA);
+      await out(q); await until(() => signedOut({ targets, tabOf }), 20000); await signIn(ANA);
       const r = await coderPage(); await r.run("const T = window.__trace = [], C = window.CoderView; let last = ''; const t0 = Date.now(); setInterval(() => { const S = C._state, k = [S.project && S.project.id, S.phase, S.openSeq, S.navSeq].join(' '); if (k !== last) { last = k; T.push((Date.now() - t0) + ' ' + k); } }, 20);"); const t1 = Date.now(), seen = await look(r);
       const tr = await r.run("return JSON.stringify(window.__trace || 'a new page');"); if (seen.chat.ask && seen.chat.ask.at !== chats.ask) log("  the page left the chat by itself: " + tr + "\n" + served.filter((x) => x.at > t1 - 8000).map((x) => (x.at - t1) + " " + x.what).join("\n") + JSON.stringify(chats)); compare("update, after the second person", was, seen); for (let i = 2; i <= Number(process.env.UPD_AGAIN || 1); i++) compare("update, looked at again " + i, was, await look(r));
     });

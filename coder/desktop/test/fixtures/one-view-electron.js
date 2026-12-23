@@ -17,7 +17,7 @@ process.on("unhandledRejection", () => { /* a refused request */ });
 // No network from this process either.
 global.fetch = async () => new Response("{}", { status: 503, headers: { "content-type": "application/json" } });
 // (The case "signin": the app's real account.js, signed out, and the page's real auth.js, over a made-up sign-in server.)
-const OUT = CASE === "signin"; if (OUT) global.fetch = require("./desk-app-cases.js").signinServer;
+const OUT = /^signin/.test(CASE || ""); if (OUT) global.fetch = require("./desk-app-cases.js").signinServer;
 const USER = { id: "u1", email: "sam@example.com", name: "Sam" };
 const acct = { in: process.env.DESK_APP_OUT !== "1" }; // (signed in, or not)
 const account = new Proxy({
@@ -41,6 +41,8 @@ const answer = (req) => {
   if (server.mode === "500") return new Response("<h1>Internal error</h1>", { status: 500, headers: { "content-type": "text/html" } });
   const u = new URL(req.url), json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
   if (u.hostname !== "gofarther.dev") return json({}, 503);
+  // (The case "signin-old": the page of a site not updated yet, which has no sign-in card in this app.)
+  if (u.pathname === "/auth.js" && CASE === "signin-old") return new Response(fs.readFileSync(path.join(PUB, "auth.js"), "utf8").replace("typeof ONE.signin === 'function'", "false"), { headers: { "content-type": "text/javascript" } });
   if (u.pathname === "/auth.js" && !OUT) return new Response(AUTH, { headers: { "content-type": "text/javascript" } });
   if (u.pathname.startsWith("/api/")) {
     if (u.pathname === "/api/coder/projects") return json({ projects: chats });

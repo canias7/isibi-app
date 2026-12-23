@@ -210,6 +210,17 @@ const CASES = {
     await email(); await coder(); js(p, "window.gofartherDesktop.one.deleteAccount('DELETE'); 0").catch(() => {}); await card("Sign in"); await said(/was deleted/); o.deleted = await now();
   },
 
+  /** The same app with a page from before that card: the voice view's card comes, signs in, and Coder opens; again after signing out. */
+  async "signin-old"(o, h) {
+    const { until, wait, win, over, js } = h, p = await until(h.page, "the page"); o.rounds = [];
+    for (let i = 0; i < 2; i++) {
+      const v = await until(() => over() && over().isVisible() && over(), "the card, round " + i); await until(() => js(v.webContents, "!!document.getElementById('siMail')"), "its email box");
+      js(v.webContents, "voiceApp.account.sendCode('sam@example.com').then(() => voiceApp.account.verify('123456')); 0").catch(() => {});
+      await until(() => js(p, "!!document.querySelector('#cdNlForm, #cdForm')").catch(() => false), "Coder, round " + i); await wait(3500);
+      o.rounds.push([win().isVisible(), !!(over() && over().isVisible())]); js(p, "window.Auth.signOut(); 0").catch(() => {});
+    }
+  },
+
   /** What the window's place and size are when it opens (the files are written before the start). */
   async state(o, h) {
     const { until, wait, win, over } = h; await until(win, "the window"); await until(() => /gofarther/.test(win().webContents.getURL()), "the page"); await wait(2500);

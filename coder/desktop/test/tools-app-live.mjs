@@ -21,6 +21,7 @@ import { join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import WORKER from "../../worker.js";
 import { CODER_ENDPOINT } from "../../container/coder-model.mjs";
+import { signInApp, signedOut } from "./app-signin.mjs";
 import { passOn } from "../../test/live-answer.mjs";
 import { paidStop } from "../../test/paid-stop.mjs";
 import { SEC_REVIEW_RUBRIC } from "../../container/coder-secreview.mjs";
@@ -206,12 +207,12 @@ async function openApp() {
   const isCoder = (x) => /^https:\/\/gofarther\.dev\//.test(x.url) && x.type !== "iframe" && !/\/page\//.test(x.url);
   const first = await until(async () => { const t = await targets(); return t.find(isCoder) || t.find((x) => /voice\.html/.test(x.url)); }, 90000, 400);
   if (!first) throw new Error("the app did not open; it said: " + appLog.slice(-1500));
-  // (Signed out: the voice view's card signs in, email and code, as a person's would.)
+  // (Signed out: the card signs in, email and code, as a person's would.)
   await sleep(1500);
-  let signed = !!(await targets()).find(isCoder);
+  await until(async () => { const t = (await targets()).find(isCoder); return !t || (await tabOf(isCoder)).run("return !document.getElementById('gfGate') || !!document.querySelector('#cdSideNew') || !document.getElementById('gfForm').hidden;").catch(() => false); }, 20000);
+  let signed = !(await signedOut({ targets, tabOf }));
   if (!signed) {
-    const v = await tabOf((x) => /voice\.html/.test(x.url));
-    const s = await v.run("const a = await voiceApp.account.sendCode(" + JSON.stringify(EMAIL) + "); const b = a.ok ? await voiceApp.account.verify('123456') : null; return { a, b };");
+    const s = await signInApp({ targets, tabOf, email: EMAIL });
     if (!s.b || !s.b.ok) throw new Error("not signed in: " + JSON.stringify(s) + " " + served.slice(-5).join(" | "));
   }
   const p = await tabOf(isCoder);

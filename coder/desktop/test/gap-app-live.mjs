@@ -12,6 +12,7 @@ import { createServer as httpServer } from "node:http";
 import { createServer as tlsServer } from "node:https";
 import { connect } from "node:net";
 import { createRequire } from "node:module";
+import { signInApp, signedOut } from "./app-signin.mjs";
 import { passOn } from "../../test/live-answer.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -195,12 +196,12 @@ async function openApp() {
   const isCoder = (x) => /^https:\/\/gofarther\.dev\//.test(x.url) && x.type !== "iframe" && !/\/page\//.test(x.url);
   const first = await until(async () => { const t = await targets(); return t.find(isCoder) || t.find((x) => /voice\.html/.test(x.url)); }, 90000, 400);
   if (!first) throw new Error("the app did not open; it said: " + appLog.slice(-1500));
-  // (Signed out: the voice view's card signs in, email and code, as a person's would.)
+  // (Signed out: the card signs in, email and code, as a person's would.)
   await sleep(1500);
-  let signed = !!(await targets()).find(isCoder);
+  await until(async () => { const t = (await targets()).find(isCoder); return !t || (await tabOf(isCoder)).run("return !document.getElementById('gfGate') || !!document.querySelector('#cdSideNew') || !document.getElementById('gfForm').hidden;").catch(() => false); }, 20000);
+  let signed = !(await signedOut({ targets, tabOf }));
   if (!signed) {
-    const v = await tabOf((x) => /voice\.html/.test(x.url));
-    const s = await v.run("const a = await voiceApp.account.sendCode(" + JSON.stringify(EMAIL) + "); const b = a.ok ? await voiceApp.account.verify('123456') : null; return { a, b };");
+    const s = await signInApp({ targets, tabOf, email: EMAIL });
     if (!s.b || !s.b.ok) throw new Error("not signed in: " + JSON.stringify(s) + " " + served.slice(-5).join(" | "));
   }
   const p = await tabOf(isCoder);
@@ -280,7 +281,7 @@ const part = async (id, what, fn) => { if (!wants(id) || capped) return; log("\n
 try {
   log("gap-app: set " + SET + " | " + process.platform + " " + process.arch + " node " + process.version + " | app " + JSON.parse(readFileSync(join(DESKTOP, "package.json"), "utf8")).version + " | parts " + (ONLY.join(",") || "all") + (DRY ? "" : " | budget $" + MAX_USD));
   p = (await openApp()).p;
-  check("the real app opened, signed in through the voice view's card, with Coder's page in it", true, await p.run("return location.href;"));
+  check("the real app opened, signed in through its card, with Coder's page in it", true, await p.run("return location.href;"));
 
   // (Only when named: the first message right after signing in, over and over, each time as on a new computer; "times=" rounds.
   // Found on the Mac, 2026-12-23: Enter did nothing in the new-chat box and the message stayed there. Each round says where the keys went.)
