@@ -262,7 +262,7 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     const { page, errors, posts, saved } = await openPage(browser, { events });
     await page.waitForSelector("#gfApp .cpx-card .cpx-row", { timeout: 15000 });
     const cards = page.locator("#gfApp .cpx-card");
-    assert.deepEqual(await cards.locator(".cpx-head b").allInnerTexts(), ["Suggested plugins", "Suggested skills", "Proposed skills", "Onboarding guide shared"]);
+    assert.deepEqual(await cards.locator(".cpx-head b").allInnerTexts(), ["Suggested plugins", "Suggested skills", "Proposed skill", "Onboarding guide shared"]);
     if (SHOTS) await cards.nth(0).screenshot({ path: path.join(SHOTS, "card-suggested-plugins.png") });
     // Install: Coder's Worker installs it, and the card says so.
     await cards.nth(0).locator('[data-cpx="install"][data-cpx-name="database"]').click();
@@ -279,7 +279,6 @@ test("page in Chromium: the cards (plugins, skills, proposed skills, shared guid
     await page.waitForFunction(() => /commit-messages is added/.test(document.querySelectorAll("#gfApp .cpx-card")[1].textContent));
     assert.deepEqual(saved[0], { name: "commit-messages" });
     // Review and save a proposed skill (its instructions go with it).
-    await cards.nth(2).locator('[data-cpx="show"]').click();
     assert.match(await cards.nth(2).locator(".cpx-body").innerText(), /List the pull requests merged/);
     if (SHOTS) await cards.nth(2).screenshot({ path: path.join(SHOTS, "card-proposed-skills.png") });
     await cards.nth(2).locator('[data-cpx="save-skill"]').click();

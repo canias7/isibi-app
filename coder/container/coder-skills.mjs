@@ -755,7 +755,7 @@ export const SKILL_TOOL = Object.freeze({
   type: "function",
   function: {
     name: "skill",
-    description: "Load a skill's full instructions into the conversation. The skills this repository has are listed in a note from Coder's app. When the owner's task matches a skill's description, call this with its name before doing the task, then follow what it says. When the owner types /<skill-name>, the skill is already loaded for you. A skill whose frontmatter sets context: fork runs in a subagent instead, and its result comes back to you.",
+    description: "Load a skill's full instructions into the conversation. The skills this repository has are listed in a note from Coder's app. When the owner's task matches a skill's description, call this with its name before doing the task, then follow what it says. When the owner types /<skill-name>, the skill is already loaded for you. A skill whose frontmatter sets context: fork runs in a subagent instead, and its result comes back to you.\n\nTo make, change or delete a skill of the owner's own (\"save this as a skill\", \"change my weekly-report skill\"), use propose_skills, loaded with tool_search: they review it on a card and save it, for all their chats. Write a file in .coder/skills only when they want the skill for this project alone, or when the one to change is such a file.",
     parameters: { type: "object", properties: { skill: { type: "string", description: "The skill's name, as listed" }, args: { type: "string", description: "Optional arguments for the skill" } }, required: ["skill"] },
   },
 });

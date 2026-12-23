@@ -66,6 +66,7 @@
       <a class="dc-sub" href="#conn-more">Prompts, resources and big answers</a>
       <a href="#plugins">Plugins</a>
       <a class="dc-sub" href="#plug-install">Installing one</a>
+      <a class="dc-sub" href="#plug-skills">Your own skills</a>
       <a class="dc-sub" href="#plug-manage">Managing the ones you have</a>
       <a class="dc-sub" href="#plug-markets">Marketplaces</a>
       <a href="#browser">Browser</a>
@@ -473,6 +474,16 @@
           <li>A plugin from a marketplace shows its details and a warning first: plugins can run code on your computer, with access to your files and shell. Install only the ones you trust. If it needs other plugins, they are installed with it.</li>
           <li>From a chat: <code>/plugin install name@marketplace</code> opens that plugin's details, and <code>/plugin install owner/repo</code> adds that marketplace.</li>
           <li>When Coder suggests a plugin in a chat, or a skill it wrote for you, the card shows at once, in Manual and Plan too. Nothing is installed or saved until you press <b>Add</b> or <b>Save</b>. Once a plugin is added, <b>Manage</b> opens it under Installed. A rule of yours still counts: deny <code>suggest_plugin_install</code> or <code>propose_skills</code> to stop these cards, or ask to be asked first.</li>
+        </ul>
+
+        <h3 id="plug-skills">Your own skills</h3>
+        <p>A skill is a set of instructions Coder follows. Yours are saved to your account and work in all your chats.</p>
+        <ul>
+          <li>In <b>Plugins</b>, <b>Skills</b>, press <b>+ New skill</b>. Give it a name (<code>weekly-report</code> is used with <code>/weekly-report</code>), say when Coder should use it, and what it should do. Then <b>Save skill</b>. It works from your next message, in chats that are open too.</li>
+          <li>What you typed is kept until you save it or press <b>Cancel</b>, even if you leave the page or the connection drops.</li>
+          <li>Open one of your skills to <b>Edit</b> or <b>Delete</b> it. A new name moves it. Skills from a folder or a plugin, and Coder's own, can only be read there.</li>
+          <li>Or just ask in a chat: "save this as a skill", "make a skill that writes my weekly report", "change my weekly-report skill so it adds a chart", "delete it". Coder shows a card with the whole text. You can press <b>Edit</b> and change it first. For a skill you already have, the card marks what changes. Nothing is saved, changed or deleted until you press the button.</li>
+          <li>For a skill only one project should have, say so: Coder writes it as a file in that folder's <code>.coder/skills</code>.</li>
         </ul>
 
         <h3 id="plug-manage">Managing the ones you have</h3>

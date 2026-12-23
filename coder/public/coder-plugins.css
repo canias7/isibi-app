@@ -70,7 +70,58 @@
 /* (On a phone the words keep the whole width and the buttons go under them: beside four buttons a plugin read one word a line, and its settings could not be read. 2026-12-22.) */
 @media (max-width: 520px) { .cpx-modal .cpx-prow { flex-wrap: wrap; } #gfApp .cpx-prow > .cpx-name, .cpx-modal .cpx-prow > .cpx-name { flex-basis: calc(100% - 44px); overflow-wrap: anywhere; } .cpx-modal .cpx-prow > .cpx-ic { align-self: flex-start; } .cpx-modal .cpx-acts, .cpx-modal .cpx-prow > .cpx-btn { margin-left: 44px; } .cpx-modal .cpx-cfgrow { flex-direction: column; align-items: stretch; } .cpx-modal .cpx-cfgrow .cd-switch { align-self: flex-start; } }
 @media (max-width: 520px) { #gfApp .cpx-card .cpx-show, #gfApp .cpx-card .cpx-url { padding-left: 0; } #gfApp .cpx-card .cpx-body { margin-left: 0; } }
+/* (A very long word in a skill's description breaks: it made the page as wide as the word on a phone. 2026-12-22.) */
+.sk .cx-desc, .sk .cx-dname { overflow-wrap: anywhere; min-width: 0; }
+/* A SKILL'S FORM (the New skill screen, owner-approved drawing, 2026-12-22): on the Plugins page, and floating on a chat's proposed skill. */
+.skf .cx-backb { margin-top: 18px; }
+.skf-title { font-size: 20px; font-weight: 600; margin: 18px 0 0; line-height: 1.3; color: #1f1e1d; overflow-wrap: anywhere; }
+.skf-back { margin: 12px 0 0; }
+.skf-f { margin-top: 22px; }
+.skf-f label { display: block; font-size: 14px; font-weight: 600; color: #1f1e1d; }
+.skf-hint { font-size: 13px; color: #6b6a68; margin-top: 5px; line-height: 1.5; overflow-wrap: anywhere; }
+.skf-hint b { font-weight: 600; color: #3d3c3a; }
+.skf .skf-in { display: block; width: 100%; box-sizing: border-box; margin: 9px 0 0; font: inherit; font-size: 14.5px; line-height: 1.55; border: 1px solid #dcd9d2; border-radius: 10px; padding: 10px 13px; color: #1f1e1d; background: #fff; }
+.skf .skf-in:focus { outline: 2px solid #2783f2; outline-offset: -1px; }
+.skf .skf-in[aria-invalid] { border-color: #b42318; }
+.skf .skf-text { min-height: 136px; resize: vertical; overflow-y: auto; }
+.skf-err { font-size: 13px; line-height: 1.5; color: #b42318; margin-top: 6px; overflow-wrap: anywhere; }
+.skf-err:empty, .skf-notes:empty { display: none; }
+.skf-notes p { margin: 4px 0 0; }
+.skf-link { border: 0; background: none; font: inherit; color: #1f1e1d; text-decoration: underline; cursor: pointer; padding: 0 2px; overflow-wrap: anywhere; }
+.skf-foot, .skf-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.skf-foot { justify-content: flex-end; }
+.skf-row { margin-top: 10px; }
+.skf-btn { font: inherit; font-size: 13.5px; border-radius: 9px; padding: 7px 13px; cursor: pointer; border: 1px solid #e5e3dd; background: #fff; color: #1f1e1d; }
+.skf-btn:hover { background: #f4f2ee; }
+.skf-btn[disabled] { opacity: .6; cursor: default; }
+.skf-go { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
+.skf-go:hover { background: #33322f; }
+.skf-clash { margin-top: 18px; font-size: 13.5px; line-height: 1.5; color: #1f1e1d; }
+.skf-clash p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.skf-clash summary { cursor: pointer; }
+.skf-other { margin: 8px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13px; background: #f7f6f2; border-radius: 8px; padding: 10px 12px; }
+.skf-btn:focus-visible, .skf-link:focus-visible, .skf .cx-backb:focus-visible, .skf summary:focus-visible, .skf-other:focus-visible { outline: 2px solid #2783f2; outline-offset: 1px; }
+.skf-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#gfApp .skf-card { margin-left: 44px; }
+#gfApp .skf-card .skf-f { margin-top: 14px; }
+#gfApp .cpx-prop-is { margin: 2px 0 8px 44px; font-size: 13px; line-height: 1.5; color: #4a4741; overflow-wrap: anywhere; }
+#gfApp .cpx-prop-is.cpx-err { color: #b3261e; }
+#gfApp .cpx-prop-is b { font-weight: 600; }
+#gfApp .cpx-card .cpx-body { overflow-wrap: anywhere; max-height: 420px; }
+#gfApp .cpx-body:focus-visible { outline: 2px solid #2783f2; outline-offset: -1px; }
+#gfApp .cpx-prop .cpx-go { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
+#gfApp .cpx-prop .cpx-go:hover { background: #33322f; }
+#gfApp .cpx-card .cpx-body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+#gfApp .cpx-diff > div { position: relative; padding-left: 16px; }
+#gfApp .cpx-diff > .is-in { background: #e4f3e9; }
+#gfApp .cpx-diff > .is-out { background: #fbe9e7; text-decoration: line-through; text-decoration-color: #b3261e80; }
+#gfApp .cpx-diff > .is-in::before, #gfApp .cpx-diff > .is-out::before { position: absolute; left: 4px; content: "+"; }
+#gfApp .cpx-diff > .is-out::before { content: "\2212"; }
+#gfApp .cpx-prop-is .is-out { text-decoration: line-through; }
+@media (max-width: 520px) { #gfApp .skf-card, #gfApp .cpx-prop-is { margin-left: 0; } #gfApp .cpx-prop > .cpx-row { flex-wrap: wrap; } #gfApp .cpx-prop > .cpx-row > .cpx-name { flex-basis: calc(100% - 44px); } #gfApp .cpx-prop > .cpx-row > .cpx-btn:first-of-type, #gfApp .cpx-prop > .cpx-row > .cpx-on:first-of-type { margin-left: 44px; } }
 @media (--gf-dark) {
+  #gfApp .cpx-diff > .is-in { background: #1f3a2a; }
+  #gfApp .cpx-diff > .is-out { background: #47241f; }
   #gfApp .cpx-head b, #gfApp .cpx-name b { color: #eeece6; }
   #gfApp .cpx-name span { color: #c9c6bf; }
   #gfApp .cpx-ic { background: #33322f; color: #d8d5ce; }
@@ -150,8 +201,5 @@
   .pgx-scol { flex-wrap: wrap; }
 }
 /* A proposed skill whose name one of yours already has: the question under it, floating like the rest of the card (PS2, 2026-12-22). */
-#gfApp .cpx-card .cpx-replace { padding-left: 44px; }
-#gfApp .cpx-replace-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
-@media (max-width: 520px) { #gfApp .cpx-card .cpx-replace { padding-left: 0; } }
 /* (On a phone a marketplace's name and address keep the whole width and its switch and buttons go under them: Remove stuck out of its box. 2026-12-22.) */
-@media (max-width: 520px) { .cpx-modal .cpx-mk-h { flex-wrap: wrap; } .cpx-modal .cpx-mk-h > b { flex-basis: 100%; } .cpx-modal .cpx-mk-h > span { flex-basis: 100%; } .cpx-modal .cpx-prow > .cpx-on { margin-left: 40px; } }
+@media (max-width: 520px) { .cpx-modal .cpx-mk-h { flex-wrap: wrap; } .cpx-modal .cpx-mk-h > b { flex-basis: 100%; } .cpx-modal .cpx-mk-h > span { flex-basis: 100%; } .cpx-modal .cpx-prow > .cpx-on { margin-left: 40px; }}

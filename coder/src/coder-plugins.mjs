@@ -26,6 +26,7 @@ import { fitConnectors } from "./coder-connector-fit.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
+import { skillNameTaken, splitSkill } from "../container/coder-skill-names.mjs";
 import { updateJson, getJson as readStored, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
 import { mailReport } from "./coder-feedback-mail.mjs";
 import { satisfies } from "../container/plugin-rules.mjs";
@@ -552,28 +553,72 @@ export async function removePlugin(bucket, uid, name, env = null, { keepData = f
   return { ok: true };
 }
 
+/** A saved skill's description, at most: longer is said, not cut (2026-12-22). */
+export const SKILL_DESC_KEPT = 250;
+/** What a saved skill is now, as one short text: an edit made from an older one is refused, not written over it. */
+export function skillRev(s) {
+  const t = JSON.stringify([s.name, s.description, s.body, s.asks || ""]);
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  return t.length.toString(36) + "-" + (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+/** What a saved skill sets that a form of three fields doesn't show: the names in its settings block, and what it asks for. */
+const settingsOf = (s) => { const keys = splitSkill(s.body).keys; return [...new Set([...keys, ...String(s.asks || "").split(/,\s*/).filter(Boolean)])]; };
+/** A saved skill for the form: its text without its settings block, the names of those settings, and its `rev`. */
+export const skillForForm = (s) => ({ name: s.name, description: s.description || "", text: splitSkill(s.body).text, settings: settingsOf(s), rev: skillRev(s) });
+
 /**
  * Saves one skill. A SAVED SKILL OF THAT NAME IS NEVER REPLACED IN SILENCE (PS2, 2026-12-22: saving a proposed skill deleted the
  * person's own of the same name): with another text it answers { exists: true, was }, and only `raw.replace: true`, the
  * person's yes to that, replaces it. → { ok, skill, replaced? } or { error, exists?, was? }.
+ *
+ * AN EDIT (the New skill screen and a chat's card, 2026-12-22): raw.edit = { name, rev }, the skill as it was when it was opened.
+ * Another name moves it, leaving no copy; changed since (another window), it answers { changed: true, now } and writes nothing;
+ * gone since, { gone: true }. ITS SETTINGS BLOCK IS KEPT AS IT IS and put back in front of the new text, which can't bring one of
+ * its own: what a skill may do without asking is never widened by an edit.
  */
 export async function saveSkill(bucket, uid, raw, now = Date.now()) {
   const s = cleanSkill(raw);
+  { const d = String((raw && raw.description) || "").replace(/\s+/g, " ").trim(); if (s && d.length > SKILL_DESC_KEPT) return { field: "description", error: "This is " + d.length.toLocaleString("en-US") + " characters. When to use it can have at most " + SKILL_DESC_KEPT + "." }; }
   // (TOO LONG IS SAID, NOT CUT, 2026-12-22: the text past the limit was dropped and the skill saved as if whole.)
-  { const n = String((raw && (raw.body ?? raw.instructions)) || "").trim().length; if (s && n > SKILL_BODY_MAX) return { error: "These instructions are " + n.toLocaleString("en-US") + " characters. A saved skill can have at most " + SKILL_BODY_MAX.toLocaleString("en-US") + "." }; }
-  if (!s) return { error: "A skill needs a name (letters, digits, - and _, at most 64 characters) and its instructions." };
+  { const n = String((raw && (raw.body ?? raw.instructions)) || "").trim().length; if (s && n > SKILL_BODY_MAX) return { field: "text", error: "These instructions are " + n.toLocaleString("en-US") + " characters. A saved skill can have at most " + SKILL_BODY_MAX.toLocaleString("en-US") + "." }; }
+  if (!s) return { field: raw && NAME_RE.test(String(raw.name || "").trim()) ? "text" : "name", error: "A skill needs a name (letters, digits, - and _, at most 64 characters) and its instructions." };
   let answer = null;
   await changeList(bucket, skillsKey(uid), (v) => { const r = saveInto(goodSkills(v), s, raw, now); answer = r.answer; return r.next; });
   return answer;
 }
 function saveInto(all, s, raw, now) {
+  if (raw.edit && typeof raw.edit === "object") return editInto(all, s, raw.edit, now);
   const same = (x) => x.name.toLowerCase() === s.name.toLowerCase();
   const was = all.find(same), list = all.filter((x) => !same(x));
   const no = (answer) => ({ answer, next: undefined });
   if (was && was.body === s.body && was.description === s.description) return no({ ok: true, skill: s, already: true });
-  if (was && raw.replace !== true) return no({ error: "You already have a saved skill called " + was.name + ". Saving this one would replace it.", exists: true, was: { name: was.name, description: was.description } });
+  if (was && raw.replace !== true) return no({ error: "You already have a saved skill called " + was.name + ". Saving this one would replace it.", exists: true, field: "name", was: { name: was.name, description: was.description } });
+  const taken = was ? "" : skillNameTaken(s.name);
+  if (taken) return no({ error: taken, field: "name", taken: true });
   if (list.length >= SAVED_SKILLS_MAX) return no({ error: "You have " + SAVED_SKILLS_MAX + " saved skills, the most there can be. Remove one first." });
   return { answer: { ok: true, skill: s, ...(was ? { replaced: true } : {}) }, next: [...list, { ...s, at: now }] };
+}
+function editInto(all, s, edit, now) {
+  const no = (answer) => ({ answer, next: undefined }), low = (n) => String(n || "").toLowerCase();
+  const at = all.findIndex((x) => low(x.name) === low(edit.name)), was = all[at];
+  // (Saved already, its answer lost on the way: pressed again, it is what was asked for.)
+  const there = all.find((x) => low(x.name) === low(s.name)), kept = there && splitSkill(there.body);
+  if (there && (!was || there === was) && there.name === s.name && there.description === s.description && (there.body === s.body || kept.text.trim() === s.body)) return no({ ok: true, skill: there, already: true });
+  if (!was) return no({ gone: true, error: "The skill /" + String(edit.name || "").slice(0, 64) + " isn't there any more: it was deleted or renamed somewhere else." });
+  if (edit.rev !== skillRev(was)) return no({ changed: true, error: "/" + was.name + " was changed somewhere else since you opened it.", now: skillForForm(was) });
+  if (low(s.name) !== low(was.name)) {
+    const other = all.find((x) => low(x.name) === low(s.name));
+    if (other) return no({ exists: true, field: "name", error: "You already have a skill called " + other.name + ". Pick another name.", was: { name: other.name, description: other.description } });
+    const taken = skillNameTaken(s.name);
+    if (taken) return no({ error: taken, field: "name", taken: true });
+  }
+  const { head } = splitSkill(was.body);
+  if (head && splitSkill(s.body).head) return no({ field: "text", error: "This skill has settings of its own, which stay as they are. Take the part between the --- lines out of the text." });
+  const body = head + s.body;
+  if (body.length > SKILL_BODY_MAX) return no({ field: "text", error: "With its settings this skill is " + body.length.toLocaleString("en-US") + " characters. A saved skill can have at most " + SKILL_BODY_MAX.toLocaleString("en-US") + "." });
+  const next = { name: s.name, description: s.description, body, ...(was.asks ? { asks: was.asks } : {}), at: now };
+  return { answer: { ok: true, skill: next, replaced: true, ...(low(s.name) !== low(was.name) ? { renamed: was.name } : {}) }, next: all.map((x, k) => (k === at ? next : x)) };
 }
 export async function removeSkill(bucket, uid, name) {
   let gone = false;
@@ -669,7 +714,9 @@ export async function saveSuggestCard(bucket, uid, pid, card, want, now = Date.n
   if (!/^[\w.:-]{1,120}$/.test(id) || id === "__proto__") return { error: "No card has that id." };
   const all = await readSuggestCards(bucket, uid, pid), was = Object.hasOwn(all, id) && all[id] && typeof all[id] === "object" ? all[id] : {};
   const names = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && x.length <= 200), nums = (v) => (Array.isArray(v) ? v : []).filter((x) => Number.isInteger(x) && x >= 0 && x < 20);
-  const st = { ...(was.closed || (want && want.closed === true) ? { closed: true } : {}), added: [...new Set([...names(was.added), ...names(want && want.added)])].slice(0, 20), saved: [...new Set([...nums(was.saved), ...nums(want && want.saved)])], at: now };
+  // (The name a proposed skill was saved under, when the person changed it, and the skills they deleted from the card. 2026-12-22.)
+  const as = Object.entries({ ...(was.savedAs || {}), ...(want && want.savedAs && typeof want.savedAs === "object" ? want.savedAs : {}) }).filter(([k, n]) => /^\d{1,2}$/.test(k) && NAME_RE.test(String(n))).slice(0, 20), gone = [...new Set([...names(was.removed), ...names(want && want.removed).filter((n) => NAME_RE.test(n))])].slice(0, 20);
+  const st = { ...(was.closed || (want && want.closed === true) ? { closed: true } : {}), added: [...new Set([...names(was.added), ...names(want && want.added)])].slice(0, 20), saved: [...new Set([...nums(was.saved), ...nums(want && want.saved)])], ...(as.length ? { savedAs: Object.fromEntries(as) } : {}), ...(gone.length ? { removed: gone } : {}), at: now };
   const kept = Object.entries(all).filter(([k]) => k !== id).sort((a, b) => (Number(a[1] && a[1].at) || 0) - (Number(b[1] && b[1].at) || 0)).slice(-99);
   await putJson(bucket, suggestCardsKey(uid, pid), Object.fromEntries([...kept, [id, st]]));
   return { ok: true, state: st };
@@ -887,7 +934,7 @@ export async function pluginsApi(env, bucket, uid, meta, body) {
 /**
  * THE PAGE'S ROUTES (signed in): GET /plugins → { installed, catalog }; POST /plugins { name } installs; DELETE
  * /plugins/<name> removes. GET /owner-skills → { saved, plugin, catalog }; POST /owner-skills { name, description, body } or
- * { name } (a catalog skill) saves; DELETE /owner-skills/<name> removes. null when the path is not one of these.
+ * { name } (a catalog skill) saves, and with edit: { name, rev } changes one (saveSkill); DELETE /owner-skills/<name> removes. null when the path is not one of these.
  */
 export async function handlePluginRoutes(request, bucket, uid, parts, opts = {}) {
   try { return await pluginRoutes(request, bucket, uid, parts, opts); }
@@ -971,7 +1018,7 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
     const b = await body();
     const fromCatalog = !b.body && !b.instructions ? SKILL_CATALOG.find((s) => s.name === String(b.name || "")) : null;
     const r = await saveSkill(bucket, uid, fromCatalog || b);
-    return json(r, r.ok ? 200 : r.exists ? 409 : 400);
+    return json(r, r.ok ? 200 : r.exists || r.changed || r.gone ? 409 : 400);
   }
   // (One skill's text, read-only, for the Skills page's detail view: a saved one, else a catalog one. 2026-12-05.)
   if (parts.length === 2 && m === "GET") {
@@ -979,7 +1026,7 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
     const own = (await readSavedSkills(bucket, uid)).find((s) => s.name.toLowerCase() === want);
     const cat = own ? null : SKILL_CATALOG.find((s) => s.name.toLowerCase() === want);
     const hit = own || cat;
-    return hit ? json({ ok: true, skill: { name: hit.name, description: hit.description || "", body: String(hit.body || ""), source: own ? "saved" : "catalog" } }) : json({ error: "no such skill" }, 404);
+    return hit ? json({ ok: true, skill: { name: hit.name, description: hit.description || "", body: String(hit.body || ""), source: own ? "saved" : "catalog", ...(own ? skillForForm(own) : {}) } }) : json({ error: "no such skill" }, 404);
   }
   if (parts.length === 2 && m === "DELETE") { const r = await removeSkill(bucket, uid, decodeURIComponent(parts[1])); return json(r, r.ok ? 200 : 404); }
   return json({ error: "method" }, 405);

@@ -19,6 +19,16 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - When you add "This project's chats" to a feedback report, chats from the same folder path on another computer came along too. Now only
   chats from this folder on this computer go. A chat whose computer isn't known is left out, unless it is the one you are in.
 
+## 2026-12-22: make your own skills, on the page or in a chat
+
+- Plugins, Skills: **+ New skill** is where "+ Add" was. Name, when Coder should use it, what it should do, Save. It works from your next message.
+- Open one of yours to **Edit** or **Delete** it. Delete asks first (before, Remove didn't). Folder, plugin and built-in skills stay read-only.
+- What you type is never lost: no connection, leaving the page or a reload keep it. Two windows never write over each other.
+- **In a chat, just ask**: "make a skill that…", "change my weekly-report skill so…", "delete it". The card shows the whole text, lets you edit it,
+  and marks what changes in a skill you already have. Nothing is saved, changed or deleted until you press.
+- Also fixed: in every "are you sure" question, Enter while on Cancel meant yes.
+- Pictures: `docs/screens/skill-new-1222-*.png`. No paid call: how well the real model picks the card is still to be tried. Not run on a Mac yet.
+
 ## 2026-12-22: Coder with the keyboard alone, big text, a screen reader, high contrast and less motion
 
 - **Everything can be reached without a mouse now.** What you open with the keyboard gets it, Esc closes it, and you are back where you were. Before, most menus and pages lost your place, and Pages and Schedule didn't close with Esc.
