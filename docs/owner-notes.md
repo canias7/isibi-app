@@ -15,6 +15,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - 0.1.92 keeps the old look. Nothing is published yet.
 - It can be turned off on one computer: "The new layout" in `coder/README.md`.
 - The users' guide tells of the three places and their two voices, and where the settings are now. The website keeps its More menu.
+- Found by its tests and fixed: a helper that works on after Coder's answer and needs a yes showed its question up to 20 seconds late, and in one case not at all. It shows in one or two seconds now.
+- The app's own tests sign out and put the window away the new layout's way.
 - Pictures: `docs/screens/new-layout-1223.png`. No paid call.
 
 ## 2026-12-23: 0.1.92 is out, and gofarther.dev is updated

@@ -255,6 +255,10 @@
   const SEND_WATCH_MS = 1000;
   // How often an open chat waiting for the owner asks about its background commands (tool 4, part 2).
   const BG_POLL_MS = 20000;
+  // (A LOCAL CHAT asks its own runner, on this computer, 2026-12-23: a helper's card after Coder's turn showed only at the next
+  // look, up to 20 seconds late, and not at all when the turn had ended without the helper's row. Every 2 seconds while something
+  // runs, every 5 otherwise; its saved chat on the server is still looked at every 20.)
+  const BG_LOCAL_MS = 2000, BG_LOCAL_IDLE_MS = 5000;
   // How often a background command's output, opened from its row, is looked at again.
   const BG_OUT_POLL_MS = 3000;
   const BANG_EMPTY = 'Write a command after !';
@@ -10531,7 +10535,11 @@
   // job from GitHub, auto-fix, a message from a phone) shows without a click. (Not in Gloopy's tab.)
   const bgBusy = () => bgList().length || S.bgUntold > 0;
   const idleLook = () => !GLOOPY && document.visibilityState === 'visible';
-  function startBgWatch() { stopBgWatch(); if (S.project && !S.running && (bgBusy() || idleLook())) S.bgWatch = setTimeout(bgTick, BG_POLL_MS); }
+  function startBgWatch() { stopBgWatch(); if (S.project && !S.running && (bgBusy() || idleLook())) S.bgWatch = setTimeout(bgTick, bgHere() ? (bgBusy() ? BG_LOCAL_MS : BG_LOCAL_IDLE_MS) : BG_POLL_MS); }
+  const bgHere = () => !!(S.project && S.project.where === 'local' && DESKTOP_LOCAL);
+  /** What of the background list shows: the page is drawn again only when this changed, or every 20 seconds (their times). */
+  const bgKey = () => JSON.stringify([bgList().map((b) => [b.id, b.desc, b.command, b.helper, b.agentId, b.model, b.ended]), (S.bgFinished || []).map((b) => b.id), S.bgUntold, lateCards().map((e) => e.pid)]);
+  let bgDrawn = 0;
   document.addEventListener('visibilitychange', () => { if (idleLook() && S.project && !S.running && !bgBusy() && S.bgWatch) { stopBgWatch(); bgTick(); } });
   // (noteAt: a line added to an idle chat's history with no turn, such as "Comments are waiting on Page", live test 6.)
   const turnMark = (p) => (p ? Number(p.turn) || 0 : 0) + ':' + (p ? Number(p.saved) || 0 : 0) + ':' + (p ? p.status || '' : '') + ':' + (p ? Number(p.noteAt) || 0 : 0);
@@ -10549,7 +10557,12 @@
         if (!S.project || S.project.id !== id || S.running) return;
         if (lb && lb.status === 200 && lb.body && lb.body.ok) {
           if (Number(lb.body.untold) > 0 && !lb.body.running) { S.bgUntold = Number(lb.body.untold) || 0; return localWake(id); }
+          // (Something runs, or a helper waits on a card, that this page did not know of: shown now, and looked at as such.)
+          const rows = Array.isArray(lb.body.background) ? lb.body.background : [], late = Array.isArray(lb.body.late) ? lb.body.late : [];
+          if (!lb.body.running && (rows.length || late.length)) { S.background = rows; S.project = { ...S.project, lateCards: late }; bgDrawn = Date.now(); draw(); return startBgWatch(); }
         }
+        if (Date.now() - (S.bgSavedAt || 0) < BG_POLL_MS - 500 && S.bgSavedFor === id) return startBgWatch();
+        S.bgSavedAt = Date.now(); S.bgSavedFor = id;
       }
       const was = turnMark(S.project);
       const l = await call('/projects/' + encodeURIComponent(id));
@@ -10561,7 +10574,7 @@
     if (!S.project || S.project.id !== id || S.running) return;
     // (A LOCAL CHAT: news Coder was not told of starts the turn that tells it, here; its runner holds no saved chat to reload.)
     if (S.project.where === 'local') {
-      if (r.status === 200 && r.data && r.data.ok) { S.background = r.data.background || []; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Number(r.data.untold) || 0; if (r.data.project) S.project = r.data.project; draw(); if (S.bgUntold > 0 && !r.data.running) return localWake(id); }
+      if (r.status === 200 && r.data && r.data.ok) { const was = bgKey(); S.background = r.data.background || []; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; S.bgUntold = Number(r.data.untold) || 0; if (r.data.project) S.project = r.data.project; if (bgKey() !== was || Date.now() - bgDrawn >= BG_POLL_MS) { bgDrawn = Date.now(); draw(); } if (S.bgUntold > 0 && !r.data.running) return localWake(id); }
       return startBgWatch();
     }
     if (r.status === 200 && r.data && r.data.ok) {
