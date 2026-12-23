@@ -39,7 +39,7 @@ export async function terminal({ p, proj, home, WIN, OUT, check, log, sleep, unt
   const w0 = await p.run("return innerWidth;"), w1 = w0 > 1150 ? 1000 : 1500;
   await p.send("Emulation.setDeviceMetricsOverride", { width: w1, height: 700, deviceScaleFactor: 1, mobile: false });
   let now = before; await until(async () => (now = await cols()) !== before, 10000); await typeIn(p, wide);
-  check("the shell follows a new size", now !== before && await until(async () => (await screen(p)).includes("W:" + now + "."), 30000), before + " → " + now + " (window " + w0 + " → " + w1 + ")");
+  check("the shell follows a new size", now !== before && await until(async () => (await screen(p)).includes("W:" + now + "."), 30000), before + " → " + now + " (window " + w0 + " → " + w1 + ", now " + await p.run("const t = document.getElementById('cdTerm'), a = document.getElementById('gfApp'); return [innerWidth, a && Math.round(a.getBoundingClientRect().width), t && Math.round(t.getBoundingClientRect().width), t && t.className].join(' ');") + ")");
   await p.shot("terminal");
   await p.send("Emulation.clearDeviceMetricsOverride"); await sleep(800);
   // Ctrl+C stops a running command, not the shell.

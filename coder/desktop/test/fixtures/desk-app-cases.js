@@ -133,7 +133,7 @@ const CASES = {
   async sleep(o, h) {
     const { js, until, wait, click, win, over } = h, { powerMonitor } = require("electron"), p = await ready(h), mics = () => js(over().webContents, "window.__lines.now().mics");
     for (const [ev, back] of [["suspend", "resume"], ["lock-screen", "unlock-screen"]]) {
-      await click(p, "#gfPlaces [data-place=screen]"); await until(async () => over() && over().isVisible() && (await mics()) === 1, "Screen control's microphone");
+      await click(p, "#gfPlaces [data-place=screen]"); await until(async () => over() && over().isVisible() && (await mics()) === 1, "Screen control's microphone").catch(async (e) => { throw new Error(e.message + " before " + ev + " " + JSON.stringify([o, !!over(), over() && over().isVisible(), await mics().catch(String), await js(p, "document.documentElement.dataset.place"), await js(over().webContents, "document.body.className + ' | ' + document.body.innerText.slice(0, 300)").catch(String)])); });
       powerMonitor.emit(ev); await wait(600); const s = o[ev] = { mics: await mics(), voice: over().isVisible(), window: win().isVisible(), place: await js(p, "document.documentElement.dataset.place") };
       powerMonitor.emit(back); await wait(400); s.woke = [await mics(), over().isVisible()]; if (s.voice) { await click(over().webContents, "#places [data-place=coder]"); await wait(600); }
     }
