@@ -75,7 +75,7 @@
     $('gfShell').hidden = false;
     const mail = window.Auth.email();
     // THE FOOTER'S NAME AND AVATAR (2026-12-12): from window.gfProfile, the one source (the photo when there is one).
-    const meFoot = () => { const P = window.gfProfile; if (!P) { $('gfEmail').textContent = mail.split('@')[0] || mail; $('gfMeAv').textContent = (mail[0] || '?').toUpperCase(); return; } $('gfEmail').textContent = P.get().name; P.paint($('gfMeAv')); };
+    const meFoot = () => { const P = window.gfProfile; if (!P) { $('gfEmail').textContent = mail.split('@')[0] || mail; $('gfMeAv').textContent = (mail[0] || '?').toUpperCase(); return; } $('gfEmail').textContent = P.get().name; $('gfEmail').setAttribute('aria-label', P.get().name + ', Settings'); P.paint($('gfMeAv')); };
     meFoot();
     addEventListener('gf-profile', meFoot);
     if (window.gfProfile) window.gfProfile.load();

@@ -38,8 +38,8 @@ test("H2 the window's commands come from the / list's own pool (slashPool), in o
 test("H3 every shortcut listed is one the page handles", () => {
   const keys = PAGE.slice(PAGE.indexOf("  function helpKeys() {"), PAGE.indexOf("  function showHelp(opt) {"));
   const has = [
-    ["Shift+M", "(e.key === 'M' || e.key === 'm')) { e.preventDefault(); setChatMode("],
-    ["Ctrl+B", "(e.key !== 'b' && e.key !== 'B')) return;"],
+    ["Shift+M", "KEY(e) === 'm') { e.preventDefault(); setChatMode("],
+    ["Ctrl+B", "KEY(e) !== 'b') return;"],
     ["Ctrl+X Ctrl+K", "if (k !== 'k' || !chordXAt || Date.now() - chordXAt > CHORD_MS) { chordXAt = 0; return; }"],
     ["Esc Esc", "if (twice) {"],
     ["send the waiting message right away", "sendTyped(input, e.ctrlKey || e.metaKey ? { now: true } : undefined)"],

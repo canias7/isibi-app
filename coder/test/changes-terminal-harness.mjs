@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 export let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 export const skip = { skip: !chromium && "playwright not installed", timeout: 120000 };
-const PUB = new URL("../public/", import.meta.url).pathname;
+const PUB = process.env.PAGE_PUBLIC || new URL("../public/", import.meta.url).pathname;
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', userId: () => 'u1', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
 const INST = "a".repeat(32);
