@@ -175,15 +175,17 @@ export default async function more(Q) {
       const k = marksOf(4); c.sc.steps = rnd() < 0.5 ? [{ ms: 1500, words: 20 }] : [bash("sleep 2")]; await send(k[0] + " start"); await sleep(between(100, 1200)); for (const m of k.slice(1)) await send(m + " w"); await sleep(between(0, 250));
       await run("location.reload();").catch(() => {}); await sleep(1200); await again(c); return settled("reload", c.tag, c.id, k, { ms: 40000 });
     }));
+    const look = (w) => run("const S = window.CoderView._state; return JSON.stringify({ kept: localStorage.getItem('gf_localq_left'), run: S.running, at: S.project && S.project.id, q: (S.localQ || []).map((q) => [q.id, q.text, q.left]), box: (document.querySelector('#cdIn') || {}).value, last: (S.events || []).slice(-6).map((e) => [e.type, String(e.text || e.output || '').slice(0, 40), e.queued]) });").then((t) => log("  " + w + ": " + t.slice(0, 900))).catch((e) => log("  " + w + ": " + e.message));
     const k = marksOf(3); c.sc.steps = [bash("sleep 20")]; await send(k[0] + " start"); await sleep(900); await send(k[1] + " one"); await send(k[2] + " two"); await sleep(500);
-    await T.quitApp(p()); T.setP((await T.openApp()).p); await again(c); await sleep(9500);
+    await look("before it closes");
+    await T.quitApp(p()); T.setP((await T.openApp()).p); await look("open again"); await again(c); await look("in the chat"); await sleep(9500); await look("later");
     const t = await run("return document.querySelector('#cdLog').innerText + ' BOX ' + ((document.querySelector('#cdIn') || {}).value || '');"); await p().shot("q-app-again");
     tally("the app closed and opened with two waiting: they are not lost", [k.map((m) => t.split(m).length - 1 === 1 ? "" : m + " is there " + (t.split(m).length - 1) + " times").filter(Boolean)]);
     // (Killed, as a crash or the power going: what waits was on the disk within a second or so.)
     if (!(await quiet(40000))) log("  (the turn before was still going)");
-    const x = marksOf(3); c.sc.steps = [bash("sleep 30")]; await send(x[0] + " start"); await sleep(900); await send(x[1] + " one"); await send(x[2] + " two"); await sleep(2500);
+    const x = marksOf(3); c.sc.steps = [bash("sleep 30")]; await send(x[0] + " start"); await sleep(900); await send(x[1] + " one"); await send(x[2] + " two"); await sleep(2500); await look("before the kill");
     { const a = T.app(); a.kill("SIGKILL"); await until(() => a.ended, 10000); await sleep(1500); }
-    T.setP((await T.openApp()).p); await again(c); await sleep(9500);
+    T.setP((await T.openApp()).p); await look("open again"); await again(c); await look("in the chat"); await sleep(9500); await look("later");
     const u = await run("return document.querySelector('#cdLog').innerText + ' BOX ' + ((document.querySelector('#cdIn') || {}).value || '');");
     tally("the app killed with two waiting: they are not lost", [x.map((m) => u.split(m).length - 1 === 1 ? "" : m + " is there " + (u.split(m).length - 1) + " times").filter(Boolean)]);
   });
