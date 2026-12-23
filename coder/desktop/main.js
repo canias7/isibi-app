@@ -733,7 +733,12 @@ ipcMain.handle("local:worktreeState", allowed((chat) => { const w = envList().wo
 ipcMain.handle("local:removeWorktree", allowed((chat) => envList().removeFor(String(chat || ""))));
 ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o && o.token) || ""), proof: String((o && o.proof) || "") })));
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
-ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
+// WHAT WAITS IS ON THE DISK AT ONCE (2026-12-23): the page keeps its waiting messages in its own storage, which Chromium may write
+// out a minute later (it limits how often); an app that was killed or crashed before that lost them. Written out a second after
+// each thing the page sends.
+let keepSoon = 0;
+const keepPageSoon = () => { if (!keepSoon) keepSoon = setTimeout(() => { keepSoon = 0; try { session.defaultSession.flushStorageData(); } catch { /* ending */ } }, 1000); };
+ipcMain.handle("local:call", allowed((o) => { if (o && o.method === "POST") keepPageSoon(); return loc().call(o || {}); }));
 ipcMain.handle("local:stop", allowed((o) => loc().stopAndWait(o || {})));
 // (PRIVATE CHATS, 2026-12-19: the page keeps them in memory only, so a page that loads again has none; it asks for every
 // private chat's runner to be ended and its temporary folders deleted. local.js dropAllPrivate.)

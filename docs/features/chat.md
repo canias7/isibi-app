@@ -48,6 +48,7 @@ message must be there once, in order, in every frame and in all three. Parts `q-
 | More than 20 messages waiting at one step | All are read, in order | **Fixed**: from the 21st on they counted as read, and Coder never got them | QA6, `q-many` |
 | A chat left and opened again while its message is on its way | The message shows | **Fixed**: missing until the turn began | QA8, `q-two` |
 | The window or the app closed with messages waiting | Still queued if the turn goes on; else back in the message box, never sent by themselves. Never a private chat's | **Fixed**: lost | QA9, `q-reload` |
+| The app killed (a crash, the power) with messages waiting | They are back when it opens again | **Fixed**: lost, when killed within about a minute | `q-reload` |
 | Stop in the moment before a message reached the runner | Coder still knows the message at the next one | **Fixed**: shown in the chat, unknown to Coder | QA10, `q-stop` |
 | The page loaded again with messages waiting | Queued all along | **Fixed**: "Not sent yet" for 0.1 s | `q-reload` |
 | Permission card, question card, plan card; Stop and Esc; Enter twice; the same words twice; 30 in a row; 200,000 characters; a paste; mode and effort changed; two chats at once; the scroll; the agent killed; the model failing; offline; a background command ending; a private chat | As described above | Works | `q-cards`, `q-stop`, `q-twice`, `q-many`, `q-commands`, `q-two`, `q-scroll`, `q-kill`, `q-net`, `q-wake`, `q-private` |

@@ -38,7 +38,9 @@ export default async function realParts(T) {
   const say = async (t, o) => { log("  YOU  " + t); await type(p(), t); return turn(o); };
   const start = async (t, o = {}) => { log("  YOU  " + t); const id = await newChat(p(), t); if (o.now) return { id }; return { id, ...(await turn(o)) }; };
   const told = async (max = 3500) => log("  ── the chat ──\n" + (await text()).slice(-max).split("\n").map((l) => "  │ " + l).join("\n"));
-  const real = (id, what, fn) => part(id, what, async () => { try { await fn(); } finally { await told().catch(() => {}); log("  so far $" + usd().toFixed(3)); } });
+  /** Every tool call of the chat on screen, as the page has it: for the log. */
+  const calls = async () => log("  ── the calls ──\n" + (await st(p(), "return (S.events || []).filter((e) => e.tool || e.name || e.type === 'tool' || e.type === 'perm').slice(-60).map((e) => { const { out, output, result, ...x } = e; return '  · ' + JSON.stringify(x).slice(0, 260); }).join('\\n');")));
+  const real = (id, what, fn) => part(id, what, async () => { try { await fn(); } finally { await told().catch(() => {}); await calls().catch(() => {}); log("  so far $" + usd().toFixed(3)); } });
 
   await real("r-site", "a small website in one long chat, with messages sent while Coder works", async () => {
     await start("Make a small website for a bakery called Crumb: index.html and style.css, with a menu of six things and the opening hours. No frameworks.", { now: true });
@@ -91,15 +93,17 @@ export default async function realParts(T) {
 
   await real("r-skill", "skills in plain words: made, used, changed, renamed, deleted", async () => {
     const dir = join(home, ".coder", "skills"), names = () => { try { return readdirSync(dir); } catch { return []; } }, body = (k) => { try { return readFileSync(join(dir, k, "SKILL.md"), "utf8"); } catch { return ""; } };
-    await start("Make a skill called weekly-report that turns my notes into a weekly report with three parts: Done, Next and Problems."); check("made", names().includes("weekly-report"), names().join(","));
+    // (A skill comes on a card: nothing is saved, changed or deleted before its button is pressed.)
+    const save = async () => { const b = await run("const c = [...document.querySelectorAll('#cdLog button')].filter((x) => /^(Save|Update|Rename|Delete|Yes)$/.test(x.innerText.trim()) && !x.disabled && x.getClientRects().length).pop(); if (!c) return ''; c.id = 'testSave'; return c.innerText.trim();"); log("  CARD BUTTON " + (b || "none")); if (b) { await p().click("#testSave"); await sleep(3000); await run("const e = document.querySelector('#testSave'); if (e) e.removeAttribute('id');"); } };
+    await start("Make a skill called weekly-report that turns my notes into a weekly report with three parts: Done, Next and Problems."); await save(); check("made", names().includes("weekly-report"), names().join(","));
     await say("/weekly-report we shipped the new menu, login is broken on phones, next week we do the photos"); const t = await answer(); check("used: its three parts", /Done/.test(t) && /Next/.test(t) && /Problems/.test(t));
-    await say("Change my weekly-report skill so it also has a part called Numbers."); check("changed", /Numbers/.test(body("weekly-report")));
-    await say("Rename it to friday-report."); check("renamed", names().includes("friday-report") && !names().includes("weekly-report"), names().join(","));
-    await say("Delete the friday-report skill."); check("deleted", !names().includes("friday-report"), names().join(","));
+    await say("Change my weekly-report skill so it also has a part called Numbers."); await save(); check("changed", /Numbers/.test(body("weekly-report")));
+    await say("Rename it to friday-report."); await save(); check("renamed", names().includes("friday-report") && !names().includes("weekly-report"), names().join(","));
+    await say("Delete the friday-report skill."); await save(); check("deleted", !names().includes("friday-report"), names().join(","));
   });
 
   await real("r-helpers", "two helpers at once, and a question back", async () => {
-    await start("Use two helpers at the same time: one counts the words in README.md, the other lists every file in this folder. Then give me both answers in two lines."); const t = await text(); check("both came back", /README/.test(t) && /notes\.txt/.test(t));
+    await start("Use two helpers at the same time: one counts the words in README.md, the other lists every file in this folder. Then give me both answers in two lines."); const both = await until(async () => { const t = await answer(); return /notes\.txt/.test(t) && /\b\d+ words?|words?: \d+|two|one/i.test(t); }, 90000, 1000); check("both came back, by themselves", both); await turn({ ms: 60000 });
     const r = await say("Ask me which color I like with a question card, then write only that color into color.txt."); check("a question card", r.cards.some((c) => /^ASK/.test(c)), r.cards.join(" | ").slice(0, 200)); check("the answer was used", read("color.txt").trim().length > 1, read("color.txt"));
   });
 

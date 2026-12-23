@@ -179,6 +179,13 @@ export default async function more(Q) {
     await T.quitApp(p()); T.setP((await T.openApp()).p); await again(c); await sleep(9500);
     const t = await run("return document.querySelector('#cdLog').innerText + ' BOX ' + ((document.querySelector('#cdIn') || {}).value || '');"); await p().shot("q-app-again");
     tally("the app closed and opened with two waiting: they are not lost", [k.map((m) => t.split(m).length - 1 === 1 ? "" : m + " is there " + (t.split(m).length - 1) + " times").filter(Boolean)]);
+    // (Killed, as a crash or the power going: what waits was on the disk within a second or so.)
+    if (!(await quiet(40000))) log("  (the turn before was still going)");
+    const x = marksOf(3); c.sc.steps = [bash("sleep 30")]; await send(x[0] + " start"); await sleep(900); await send(x[1] + " one"); await send(x[2] + " two"); await sleep(2500);
+    { const a = T.app(); a.kill("SIGKILL"); await until(() => a.ended, 10000); await sleep(1500); }
+    T.setP((await T.openApp()).p); await again(c); await sleep(9500);
+    const u = await run("return document.querySelector('#cdLog').innerText + ' BOX ' + ((document.querySelector('#cdIn') || {}).value || '');");
+    tally("the app killed with two waiting: they are not lost", [x.map((m) => u.split(m).length - 1 === 1 ? "" : m + " is there " + (u.split(m).length - 1) + " times").filter(Boolean)]);
   });
 
   await part("q-kill", "the agent dies with messages waiting", async () => {
