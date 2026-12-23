@@ -54,7 +54,7 @@ export default async function realParts(T) {
     await say("What phone number did you put, and where?"); check("it remembers", /555-0134/.test(await answer()));
     await say("Add a contact.html with a small form, and link it from the home page."); check("the second page, linked", existsSync(join(proj, "contact.html")) && /contact\.html/.test(read("index.html")));
     await say("Change my mind: take the contact page out again."); check("taken out", !existsSync(join(proj, "contact.html")) && !/contact\.html/.test(read("index.html")));
-    await say("/compact"); await say("In one line: what is the shop called and which day is it closed?"); check("it still knows after /compact", /Crumb[\s\S]*Monday/i.test(await answer()));
+    log("  YOU  /compact, and a message right behind it"); await type(p(), "/compact"); await say("In one line: what is the shop called and which day is it closed?"); check("it still knows after /compact", /Crumb[\s\S]*Monday/i.test(await answer()));
     await p().shot("r-site");
   });
 
@@ -71,6 +71,7 @@ export default async function realParts(T) {
     const a = await start("Run this command and wait for it, then tell me what it printed: " + (process.platform === "win32" ? "bash -c 'sleep 25; echo ready-7'" : "sleep 25; echo ready-7"), { now: true });
     await until(() => st(p(), "return !!S.running;"), 20000); await sleep(3000);
     await type(p(), "Also write the word banana into fruit.txt"); await sleep(800); await type(p(), "And what is 17 times 3?"); await sleep(500);
+    const wait = await run("return [...document.querySelectorAll('.cd-queued')].map((e) => e.innerText.replace(/\\s+/g, ' ')).join(' | ');"); check("both wait in sight", /banana/.test(wait) && /17 times 3/.test(wait), wait);
     const b = await newChat(p(), "Say hello in French, one word."); const rb = await turn(); check("a second chat answers while the first works", rb.ended && /bonjour|salut/i.test(await text()), a.id + " " + b);
     await p().click('.gf-item[data-chat="' + a.id + '"]'); const r = await turn(); const t = await text();
     check("the first chat did all three", r.ended && /ready-7/.test(t) && /51/.test(t) && /banana/.test(read("fruit.txt")), t.slice(-300)); check("each message once", (await once("banana into")) === 1 && (await once("17 times 3")) === 1, JSON.stringify(await mine()));
