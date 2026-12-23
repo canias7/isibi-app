@@ -5,8 +5,8 @@
 export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "terms" });
 export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
 
-/** When each page last changed (the Privacy Policy on 2026-12-19: deleting your account from the app). */
-const UPDATED = { privacy: "Last updated: 2026-12-19", terms: "Last updated: 2026-12-13" };
+/** When each page last changed (the Privacy Policy on 2026-12-23: feedback reports). */
+const UPDATED = { privacy: "Last updated: 2026-12-23", terms: "Last updated: 2026-12-13" };
 const CONTACT = "Contact: see the support email on gofarther.dev";
 
 function page(title, body, updated) {
@@ -31,6 +31,8 @@ const PRIVACY = page("Privacy Policy", `
 <h2>What we store</h2>
 <ul><li>Your account settings and profile.</li><li>Data related to your chats, such as chat lists, settings and items you choose to save or share.</li></ul>
 <p>This is stored in Cloudflare R2 storage. Chats run locally on your own computer in the desktop app.</p>
+<h2>Feedback reports</h2>
+<p>A feedback report is sent only when you press Send. We then store what you wrote, your account id, the time, your app version, system and AI model, and the conversation if you chose to add it; the Go Farther team may also get the report by email, without the conversation. Deleting your account deletes the stored report, but not an email already sent.</p>
 <h2>The AI model</h2>
 <p>What you type to Coder, and the files and context it needs, are sent to a third-party AI model provider to produce answers.</p>
 <h2>GitHub</h2>

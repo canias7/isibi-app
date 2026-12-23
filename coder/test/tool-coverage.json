@@ -697,7 +697,9 @@
   "keywords (most)": "params-live",
   "keywords (too many)": "params-live",
   "keywords (wrong type)": "params-live",
-  "keywords[] (wrong type)": "params-live"
+  "keywords[] (wrong type)": "params-live",
+  "read": "params-live",
+  "read (wrong type)": "params-live"
  },
  "lsp": {
   "(unknown key)": "code-ai-live",
@@ -969,11 +971,13 @@
  },
  "propose_skills": {
   "(unknown key)": "params-live",
+  "delete": "params-live",
+  "delete (most)": "params-live",
+  "delete (too many)": "params-live",
+  "delete (wrong type)": "params-live",
+  "delete[] (wrong type)": "params-live",
   "skills": "params-live",
-  "skills (fewest)": "params-live",
-  "skills (missing)": "params-live",
   "skills (most)": "params-live",
-  "skills (too few)": "params-live",
   "skills (too many)": "params-live",
   "skills (wrong type)": "params-live",
   "skills[] (wrong type)": "params-live",
@@ -985,7 +989,9 @@
   "skills[].instructions (wrong type)": "params-live",
   "skills[].name": "params-live",
   "skills[].name (missing)": "params-live",
-  "skills[].name (wrong type)": "params-live"
+  "skills[].name (wrong type)": "params-live",
+  "skills[].replaces": "params-live",
+  "skills[].replaces (wrong type)": "params-live"
  },
  "pull": {
   "(unknown key)": "github-ai-live",

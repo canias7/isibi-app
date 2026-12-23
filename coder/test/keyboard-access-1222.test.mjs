@@ -12,7 +12,7 @@ before(async () => { if (chromium) b = await chromium.launch(); });
 after(async () => { if (b) await b.close(); });
 
 const PAGES = ["pages", "schedule", "plugins", "connectors", "memory", "settings", "profile", "permissions"];
-const go = async (p, h) => { await p.evaluate((d) => window.dispatchEvent(new CustomEvent("gf:route", { detail: d })), h); await p.waitForTimeout(500); };
+const go = async (p, h) => { await p.evaluate((d) => window.dispatchEvent(new CustomEvent("gf:route", { detail: d })), h); await p.waitForFunction(() => window.CoderPage.cur, null, { timeout: 15000 }); await p.waitForTimeout(500); }; // (a busy computer can take longer than half a second to draw a page)
 const at = (p) => p.evaluate(() => { const e = document.activeElement; return !e || e === document.body ? "nothing" : e.id ? "#" + e.id : e.tagName.toLowerCase() + "." + String(e.className).split(" ")[0]; });
 const inside = (p, sel) => p.evaluate((s) => { const x = [...document.querySelectorAll(s)].find((e) => e.getClientRects().length); return !!x && x.contains(document.activeElement); }, sel);
 const press = async (p, ...keys) => { for (const k of keys) { await p.keyboard.press(k); await p.waitForTimeout(180); } };
@@ -177,11 +177,11 @@ const faint = (p) => p.evaluate(() => {
   for (let n; (n = w.nextNode());) {
     const e = n.parentElement; if (!n.data.trim() || !e || !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || e.closest("svg, .xterm, .gf-sr, [aria-hidden=true], :disabled, [aria-disabled=true]")) continue;
     const r = e.getBoundingClientRect(); if (r.width < 3 || r.height < 3) continue;
-    const s = getComputedStyle(e), stack = []; let ok = true, dim = 1;
+    const s = getComputedStyle(e), stack = []; let ok = true, dim = 1; // (half see-through words count as they look; under .7 it is a mark for off, or on its way in)
     for (let q = e; q; q = q.parentElement) { const g = getComputedStyle(q); dim *= Number(g.opacity); if (g.backgroundImage !== "none") { ok = false; break; } const c = rgb(g.backgroundColor); if (c.a) stack.push(c); if (c.a === 1) break; }
-    if (!ok || dim < 1 || s.webkitTextFillColor !== s.color) continue;
+    if (!ok || dim < .7 || s.webkitTextFillColor !== s.color) continue;
     let back = { r: 255, g: 255, b: 255, a: 1 }; for (const c of stack.reverse()) back = over(c, back);
-    const x = lum(over(rgb(s.color), back)), y = lum(back), k = (Math.max(x, y) + .05) / (Math.min(x, y) + .05), size = parseFloat(s.fontSize), sign = !/[\p{L}\p{N}]/u.test(n.data);
+    const x = lum(over({ ...rgb(s.color), a: rgb(s.color).a * dim }, back)), y = lum(back), k = (Math.max(x, y) + .05) / (Math.min(x, y) + .05), size = parseFloat(s.fontSize), sign = !/[\p{L}\p{N}]/u.test(n.data);
     if (k < (sign || size >= 24 || (size >= 18.6 && Number(s.fontWeight) >= 700) ? 3 : 4.5) - .02) out.add((e.id || String(e.className) || e.tagName) + " " + k.toFixed(2) + " " + n.data.trim().slice(0, 24));
   }
   return [...out];

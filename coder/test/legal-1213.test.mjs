@@ -7,7 +7,7 @@ import worker from "../worker.js";
 const call = (path, init) => worker.fetch(new Request("https://gofarther.dev" + path, init), { CODER_ON: "on" }, { waitUntil() {} });
 
 for (const [path, title, sections] of [
-  ["/privacy", "Privacy Policy", ["Signing in", "What we store", "The AI model", "GitHub", "What we don't do", "Deleting your account"]],
+  ["/privacy", "Privacy Policy", ["Signing in", "What we store", "Feedback reports", "The AI model", "GitHub", "What we don't do", "Deleting your account"]],
   ["/terms", "Terms of Service", ["Access", "Use at your own risk", "Your code and your changes", "Changes to the service", "No warranty"]],
 ]) {
   test(`${path} is public HTML with its sections`, async () => {
@@ -17,7 +17,7 @@ for (const [path, title, sections] of [
     const html = await res.text();
     assert.match(html, new RegExp(`<h1>${title}</h1>`));
     for (const s of sections) assert.ok(html.includes(`<h2>${s.replace("'", "'")}</h2>`), s);
-    assert.match(html, path === "/privacy" ? /Last updated: 2026-12-19/ : /Last updated: 2026-12-13/);
+    assert.match(html, path === "/privacy" ? /Last updated: 2026-12-23/ : /Last updated: 2026-12-13/);
     assert.match(html, /Contact: see the support email on gofarther\.dev/);
     assert.match(html, /href="https:\/\/gofarther\.dev\/"/);
     assert.doesNotMatch(html, /<script|Claude|Anthropic|@[a-z0-9-]+\.[a-z]/i);
@@ -27,6 +27,13 @@ for (const [path, title, sections] of [
 test("privacy names the facts", async () => {
   const html = await (await call("/privacy")).text();
   for (const s of ["Supabase", "Google, Apple or GitHub", "name, email address and profile picture", "Cloudflare R2", "locally on your own computer", "a third-party AI model provider", "only if you choose to connect it", "do not sell", "ads"]) assert.ok(html.includes(s), s);
+});
+
+test("what happens to a feedback report: the Privacy page and the guide say the same", async () => {
+  const privacy = await (await call("/privacy")).text(), guide = readFileSync(new URL("../public/docs.html", import.meta.url), "utf8");
+  const part = /<section id="feedback">[\s\S]*?<\/section>/.exec(guide)[0];
+  for (const html of [privacy, part]) for (const s of ["only when you press", "account id", "app version", "conversation if you", "may also get the report by email, without the conversation"]) assert.ok(html.includes(s), s);
+  assert.doesNotMatch(part, /@/);
 });
 
 test("terms say as-is and invited accounts", async () => {

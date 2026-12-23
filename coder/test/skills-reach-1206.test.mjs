@@ -253,7 +253,7 @@ test("page in Chromium: Add and Remove on the Skills page refresh the chat's / l
     await page.click(".sk [data-sk-open='explain-code']");
     await page.evaluate(() => { window.__skills = window.__skills.filter((s) => s.name !== "explain-code"); });
     const b2 = await asks(page);
-    await page.click(".sk [data-sk='remove']");
+    await page.click(".sk [data-sk='remove']"); await page.click(".cd-sure-yes"); // (Asked first since 2026-12-22.)
     await page.waitForFunction((n) => window.__calls.filter((c) => /skills=1/.test(c[1] || "")).length > n, b2);
     await page.click("[data-hub='close']");
     await page.waitForSelector(".sk", { state: "detached" });

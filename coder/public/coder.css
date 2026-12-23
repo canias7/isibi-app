@@ -1582,7 +1582,6 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-meta-b:hover { background: #efece6; color: #0d1b2a; }
 #gfApp .cd-meta-b[aria-pressed="true"] { color: #0d1b2a; background: #ebe7e0; }
 #gfApp .cd-meta-b.is-done { color: #0f766e; }
-#gfApp .cd-meta-u { opacity: .85; }
 #gfApp .cd-rpanel { display: none; }
 @media (min-width: 1100px) {
   #gfApp .cd.rp-open { position: relative; padding-right: 280px; }
