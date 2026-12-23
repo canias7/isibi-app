@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-23: 0.1.92 is out, and gofarther.dev is updated
+
+- The app's 0.1.92 is released for Mac and Windows, and gofarther.dev has the same version of the page. 0.1.90 and 0.1.91 were never released: their Mac builds stopped on tests that expected another system's behaviour.
+- The Mac and Windows builds each passed the app's tests first, and the site passed all its page tests before it went live. On a slowed-down computer 813 of 814 page test files passed. The other, the paused Gloopy's, takes longer than its time limit there; it passes elsewhere.
+- The filmed test with the real model is done: about $5.23 of the $10 set for it. Everything that failed in its first rounds passes now. It ran in the real app on Windows, not on a Mac.
+- Not tried: the voice out loud and Remote Control (left out on purpose), a real notification on a Mac, and the installed app updating itself from 0.1.89 to 0.1.92.
+- Still off: the new three-place layout, and emailing feedback to you (it needs its setup).
+- Small things left: three spoken names or headings for screen readers (the sign-in page, the plan card, the Skills row).
+
 ## 2026-12-23: messages sent while Coder works, tested in the real app
 
 Every frame the window draws was checked while messages were sent as fast as possible, at every moment of a turn. Fixed:
