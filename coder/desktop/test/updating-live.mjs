@@ -490,9 +490,9 @@ try {
       ({ p } = await openApp(now)); is = await look(p); check("damaged: a chat whose last line is half written opens with all before it (" + cut + " files)", cut > 0 && Object.entries(was.chat).every(([n, c]) => !c || is.chat[n] && is.chat[n].msgs >= c.msgs && same(c.users, is.chat[n].users)), Object.entries(was.chat).filter(([n, c]) => c && !(is.chat[n] && is.chat[n].msgs >= c.msgs)).map((x) => x[0]).join(", ")); await goOn("damaged", p, "DAMAGED");
     });
     await part("layout", "the new layout on for the first time, then off", async () => {
-      restore(made); SITE = now; writeFileSync(join(ud, "coder-window.json"), JSON.stringify({ x: 90, y: 60, width: 1120, height: 660, maximized: false, zoomOffset: 0.2 })); // (as Coder's small window leaves it)
-      let { p } = await openApp(now, { more: { GOFARTHER_ONE_VIEW: "1" } }); const at = await p.run("return [window.outerWidth, innerWidth, screenX, screenY];");
-      check("layout: the window opens at Coder's old place and zoom", Math.abs(at[1] * 1.2 - 1120) < 24 && Math.abs(at[2] - 90) < 24 && Math.abs(at[3] - 60) < 60, at.join(", ")); check("layout: the new layout is on", await p.run("return !!(window.gofartherDesktop && window.gofartherDesktop.one);"));
+      restore(made); SITE = now; writeFileSync(join(ud, "coder-window.json"), JSON.stringify({ x: 90, y: 60, width: 1120, height: 660, maximized: false, zoomOffset: 0.2 })); // (as Coder's small window leaves it; never wider than the screen)
+      let { p } = await openApp(now, { more: { GOFARTHER_ONE_VIEW: "1" } }); const at = await p.run("return [window.outerWidth, innerWidth, screenX, screenY, screen.availWidth];");
+      check("layout: the window opens at Coder's old place and zoom", Math.abs(at[1] * 1.2 - Math.min(1120, at[4])) < 24 && Math.abs(at[2] - 90) < 24 && Math.abs(at[3] - 60) < 60, at.join(", ")); check("layout: the new layout is on", await p.run("return !!(window.gofartherDesktop && window.gofartherDesktop.one);"));
       compare("layout", was, await look(p)); await p.shot("layout"); await goOn("layout", p, "LAYOUT"); await everyPage("layout", p); await quitApp();
       ({ p } = await openApp(now)); compare("layout, off again", was, await look(p));
     });
