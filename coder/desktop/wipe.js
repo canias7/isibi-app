@@ -53,7 +53,7 @@ const USER_DATA = [
   ["sent-files.json", "files chats sent"],
   ["chat-retention.json", "which chats' files to keep"],
   ["accounts", "the same for other accounts used on this computer"],
-  ["coder-window.json", "Coder's window place"],
+  ["coder-window.json", "Coder's window place"], ["window.json", "its place in the new layout"],
   ["activity.json", "activity log"],
   ["activity.jsonl", "activity log"],
   ["activity", "activity log"],

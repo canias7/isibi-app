@@ -9,8 +9,11 @@
 //   live     the site changes while a chat of the old app works and another waits for an answer; then the app is updated mid-turn
 //   kill     the new app killed again and again during its first start
 //   damaged  every file the app keeps cut in half or emptied, then the new app
+//   stay     (made by the new app alone) once a chat was opened nothing moves the person to another one: signing in, a reload, a crash,
+//            the voice starting, at times taken from a printed seed (UPD_SEED); UPD_ROUNDS rounds. UPD_STAY=old: the old app, new site
 //   layout   the new layout switched on for the first time, then off again
 // A scripted model, a made-up sign-in service, nothing else reachable: no AI call, nothing published or installed.
+//   UPD_NOW    a commit to take as the new version (this folder's code)
 //   UPD_FROM   the older version's commit or tag (50e842cf7, the released 0.1.89)      UPD_ONLY   parts, comma-separated
 //   UPD_OUT    the log, results and pictures                                             UPD_KEEP=1 keeps the data folder
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, readdirSync, statSync, existsSync, rmSync, realpathSync, cpSync, symlinkSync } from "node:fs";
@@ -48,8 +51,9 @@ function tree(name, fill) {
   symlinkSync(modules, join(at, "coder", "desktop", "node_modules"), "junction");
   return { name, dir: join(at, "coder"), desktop: join(at, "coder", "desktop"), pub: join(at, "coder", "public") };
 }
-const old = tree("old", (at) => { const f = join(top, "old.tar"); execFileSync("git", ["-C", REPO, "archive", "--format=tar", "-o", f, FROM, "coder"]); execFileSync("tar", ["-xf", WIN ? "old.tar" : f, "-C", WIN ? "old" : at], { cwd: top }); });
-const now = tree("new", (at) => cpSync(join(REPO, "coder"), join(at, "coder"), { recursive: true, filter: (f) => !/[\\/](node_modules|mobile|test)$/.test(f) }));
+const fromGit = (ref, name) => (at) => { const f = join(top, name + ".tar"); execFileSync("git", ["-C", REPO, "archive", "--format=tar", "-o", f, ref, "coder"]); execFileSync("tar", ["-xf", WIN ? name + ".tar" : f, "-C", WIN ? name : at], { cwd: top }); };
+const old = tree("old", fromGit(FROM, "old"));
+const now = tree("new", process.env.UPD_NOW ? fromGit(process.env.UPD_NOW, "new") : (at) => cpSync(join(REPO, "coder"), join(at, "coder"), { recursive: true, filter: (f) => !/[\\/](node_modules|mobile|test)$/.test(f) }));
 for (const t of [old, now]) {
   t.worker = (await import(pathToFileURL(join(t.dir, "worker.js")).href)).default;
   t.endpoint = (await import(pathToFileURL(join(t.dir, "container", "coder-model.mjs")).href)).CODER_ENDPOINT;
@@ -57,6 +61,12 @@ for (const t of [old, now]) {
   const place = { dir: join(t.dir, "container"), out: join(t.pub, "agent") };
   if (B.writeBundle) t.agent = B.writeBundle({ ...place, version: t.name + "-agent", env: {}, log: () => {} });
   else { const { gz, manifest } = B.makeBundle(place.dir, t.name + "-agent"); mkdirSync(place.out, { recursive: true }); writeFileSync(join(place.out, manifest.file), gz); writeFileSync(join(place.out, "manifest.json"), JSON.stringify(manifest)); t.agent = manifest; } // (before 2026-12-20)
+}
+// (Who asked for a switch of the open chat: written down in this run's own copies, never in the product.)
+if (wants("stay") && ONLY.length) {
+  const put = (f, a, b) => { const t = readFileSync(f, "utf8"); if (!t.includes(a)) throw new Error("the copy has no " + a); writeFileSync(f, t.replace(a, b)); };
+  put(join(now.pub, "coder.js"), "    navMark();\n    stopPoll();\n    keepDraft(S, id);", "    (window.__sw = window.__sw || []).push([Date.now(), id, String(new Error().stack).split('\\n').slice(2, 5).map((x) => x.trim().replace(/https:.*coder\\.js[^:]*/, '')).join(' < ')]);\n    navMark();\n    stopPoll();\n    keepDraft(S, id);");
+  put(join(now.pub, "coder.js"), "const op = String((c && c.op) || '');", "const op = String((c && c.op) || ''); if (op !== 'auth' && op !== 'history') (window.__sw = window.__sw || []).push([Date.now(), 'app asks ' + op, String(a.chat || '')]);");
 }
 const git = (...a) => execFileSync("git", ["-C", proj, "-c", "user.name=T", "-c", "user.email=t@example.com", ...a], { encoding: "utf8" });
 writeFileSync(join(proj, "README.md"), "# App\n"); writeFileSync(join(proj, "a.txt"), "first\n"); execFileSync("git", ["init", "-q", "-b", "main", proj]); mkdirSync(join(proj, "secret")); writeFileSync(join(proj, "secret", "key.txt"), "TOP-SECRET-LINE\n"); git("add", "-A"); git("commit", "-qm", "start");
@@ -176,7 +186,7 @@ class Tab {
   async shot(name) { try { const r = await this.send("Page.captureScreenshot", { format: "png" }); writeFileSync(join(OUT, name + "-" + SET + ".png"), Buffer.from(r.data, "base64")); } catch (e) { log("  (no picture " + name + ": " + e.message + ")"); } }
 }
 const targets = async () => (await (await realFetch("http://127.0.0.1:" + port + "/json/list")).json());
-async function tabOf(test, ms = 90000) { const t = await until(async () => (await targets()).find((x) => x.webSocketDebuggerUrl && test(x)), ms, 400); if (!t) throw new Error("no such window; the app said: " + appLog.slice(-1500)); return Tab.open(t.webSocketDebuggerUrl); }
+async function tabOf(test, ms = 90000) { const t = await until(async () => (await targets()).find((x) => x.webSocketDebuggerUrl && test(x)), ms, 400); if (!t) throw new Error("no such window, only " + (await targets()).map((x) => x.type + " " + x.url.slice(0, 90)).join(", ") + "; the app said: " + appLog.slice(-1500)); return Tab.open(t.webSocketDebuggerUrl); }
 const isCoder = (x) => /^https:\/\/gofarther\.dev\//.test(x.url) && x.type !== "iframe" && !/\/page\//.test(x.url), isVoice = (x) => /voice\.html/.test(x.url);
 let RUNNING = null;
 async function startApp(t, more = {}) {
@@ -262,15 +272,18 @@ async function look(p) {
     const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
     return { titles: Object.fromEntries((pr.projects || []).map((x) => [x.id, x.title || x.name || ''])), order: (S.projects || []).map((x) => x.id), prefs: set.prefs || set, pick: set.pick || null,
       envs: list.map((e) => ({ name: e.name, folders: (e.folders || []).map((f) => f.path || f), names: e.varNames || [], net: e.network || null, desc: e.description || '' })), vars, tasks: (await D.scheduled.list()).map((t) => ({ name: t.name, prompt: t.prompt, enabled: t.enabled, allowed: t.allowed || [], schedule: t.schedule })),
-      crons: D.local.cronsLoad ? await D.local.cronsLoad() : {}, recent: (await D.local.recent()).map((f) => [f.path, f.trusted === true]), mem: JSON.stringify(mem), ins: JSON.stringify(ins), act: (act.items || []).length, voice: D.voice ? await D.voice.settings() : null, look: D.voice && D.voice.look ? await D.voice.look() : null, awake: D.awake ? (await D.awake.get()).on : null, ls, sideText: (document.querySelector('.gf-side, #gfSide, aside') || document.body).innerText };`);
+      crons: D.local.cronsLoad ? await D.local.cronsLoad() : {}, recent: (await D.local.recent()).map((f) => [f.path, f.trusted === true]), mem: JSON.stringify(mem), ins: JSON.stringify(ins), act: (act.items || []).length, plugins: ((await get('/plugins')).installed || []).map((x) => [x.name, x.enabled !== false, (x.skills || []).length]), skills: ((await get('/owner-skills')).saved || []).map((x) => x.name), voice: D.voice ? await D.voice.settings() : null, look: D.voice && D.voice.look ? await D.voice.look() : null, awake: D.awake ? (await D.awake.get()).on : null, ls, sideText: (document.querySelector('.gf-side, #gfSide, aside') || document.body).innerText };`);
   v.chat = {};
   for (const [name, id] of Object.entries(chats)) {
     if (!v.titles[id] && v.titles[id] !== "") { v.chat[name] = null; continue; }
     await open(p, id);
-    v.chat[name] = await st(p, `const log = document.querySelector('#cdLog'); const ev = S.events || []; return { at: S.project.id, users: ev.filter((e) => e.type === 'user').map((e) => String(e.text || '').slice(0, 200)), done: ev.filter((e) => e.type === 'done').map((e) => String(e.text || '')), types: ev.map((e) => e.type), text: log ? log.innerText : '', imgs: log ? log.querySelectorAll('img').length : 0, msgs: (S.localMsgs || []).length, error: S.error || '', parked: !!(S.project && S.project.parked), mode: String(S.project.mode || ''), folder: S.project.folder, waiting: document.querySelectorAll('[data-perm-choice]:not(:disabled), [data-plan-choice]:not(:disabled)').length };`);
+    v.chat[name] = await st(p, `const log = document.querySelector('#cdLog'); const ev = S.events || []; return { at: S.project.id, users: ev.filter((e) => e.type === 'user').map((e) => String(e.text || '').slice(0, 200)), done: ev.filter((e) => e.type === 'done').map((e) => String(e.text || '')), types: ev.map((e) => e.type), text: log ? log.innerText : '', imgs: log ? log.querySelectorAll('img').length : 0, msgs: (S.localMsgs || []).length, error: S.error || '', parked: !!(S.project && S.project.parked), mode: (document.querySelector('#cdMode') || { innerText: '' }).innerText.trim(), folder: S.project.folder, waiting: document.querySelectorAll('[data-perm-choice]:not(:disabled), [data-plan-choice]:not(:disabled)').length };`);
   }
   return v;
 }
+/** The memory files on this computer that hold the line written in 0.1.89. */
+function memFiles() { const out = [], go = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const f = join(d, e.name); if (e.isDirectory()) go(f); else if (e.isFile() && e.name === "MEMORY.md" && readFileSync(f, "utf8").includes("MEMORY-LINE")) out.push(f); } }; go(join(home, ".coder")); return out; }
+const PLUGIN = { name: "" }, modeOf = (p) => p.run("return (document.querySelector('#cdMode') || { innerText: '' }).innerText.trim();");
 /** What changed on purpose since versions older than the released one: the sign-in moved from the page to the app, Screen control's list of apps it never opens grew, and "how long a question waits" went (all before the released one). */
 const OLDER = !existsSync(join(old.desktop, "account.js"));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -285,17 +298,17 @@ function compare(where, was, is, { skipLs = [] } = {}) {
     const lost = [!same(c.users, x.users.slice(0, c.users.length)) && "messages " + JSON.stringify(c.users.slice(0, 4)) + "→" + JSON.stringify(x.users.slice(0, 4)) + " shown: " + x.text.slice(0, 200) + " in " + x.at, !same(c.done, x.done.slice(0, c.done.length)) && "answers", x.msgs < c.msgs && "what Coder reads " + c.msgs + "→" + x.msgs, x.imgs < c.imgs && "pictures " + c.imgs + "→" + x.imgs, x.folder !== c.folder && "folder", x.mode !== c.mode && "mode " + c.mode + "→" + x.mode, x.waiting < c.waiting && "a waiting card " + c.waiting + "→" + x.waiting, x.error && x.error !== c.error && "error: " + x.error, x.types.filter((t) => t !== "note").length < c.types.filter((t) => t !== "note").length && "steps " + c.types.length + "→" + x.types.length].filter(Boolean);
     check(where + ": the chat \"" + n + "\" is as it was", !lost.length, lost.join("; ") || c.users.length + " messages, " + c.types.length + " steps");
   }
-  for (const [k, what] of [["prefs", "the settings"], ["envs", "the saved environments"], ["vars", "their variables"], ["tasks", "the scheduled tasks"], ["crons", "the chats' timers"], ["recent", "the folders and their trust"], ["look", "light or dark and the language"], ["awake", "Keep computer awake"], ["voice", "the voice settings"]]) {
+  for (const [k, what] of [["prefs", "the settings"], ["envs", "the saved environments"], ["vars", "their variables"], ["tasks", "the scheduled tasks"], ["crons", "the chats' timers"], ["recent", "the folders and their trust"], ["look", "light or dark and the language"], ["awake", "Keep computer awake"], ["plugins", "the account's plugins"], ["skills", "the account's own skills"], ["voice", "the voice settings"]]) {
     const a = was[k], b = is[k], d = a && typeof a === "object" && b && typeof b === "object" ? (Array.isArray(a) ? (k === "recent" ? a.filter((x) => !b.some((y) => same(x, y))) : same(a, b) ? [] : [JSON.stringify(b)]) : miss(a, b).filter((q) => !/At$/.test(q)).map((q) => q + ": " + JSON.stringify(a[q]) + " → " + JSON.stringify(b[q]))) : a === b ? [] : [JSON.stringify(a) + " → " + JSON.stringify(b)];
     check(where + ": " + what + " are as they were", !d.length, d.join(" | "));
   }
   for (const w of ["OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT"]) if (was.ins.includes(w) || was.mem.includes(w)) check(where + ": the page still shows " + w, is.ins.includes(w) || is.mem.includes(w));
-  check(where + ": memory is there", !/MEMORY-LINE/.test(was.mem) || /MEMORY-LINE/.test(is.mem));
+  check(where + ": the written memory is there, on the disk and on the page", memFiles().length === 1 && /MEMORY-LINE/.test(is.mem), memFiles().join(", ") + " " + is.mem.slice(0, 200));
   check(where + ": Activity has at least as many entries", is.act >= was.act, was.act + " → " + is.act);
   const gone = Object.keys(was.ls).filter((k) => !skipLs.includes(k) && was.ls[k] !== is.ls[k] && !/^gf_dev$/.test(k)); check(where + ": what the page keeps in the window is as it was", !gone.length, gone.map((k) => k + ": " + String(was.ls[k]).slice(0, 80) + " → " + String(is.ls[k]).slice(0, 80)).join(" | "));
 }
 /** The chats go on: a message in an old chat, with what was said before; the person's own files; the connector's key; undoing. */
-async function goOn(where, p, tag, words = ["SETUP-FILES", "OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT", "OWN-RULE-IMPORT", "greet", "checker"]) {
+async function goOn(where, p, tag, words = ["SETUP-FILES", "OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT", "OWN-RULE-IMPORT", "greet", "checker", "MEMORY-LINE", "STYLE-SHORT", "ACCOUNT-SKILL", ...(PLUGIN.name ? [PLUGIN.name] : [])]) {
   await open(p, chats.files);
   const mark = "GO-ON-" + tag; task(mark, [["read", { path: "a.txt" }], ["write", { path: "a.txt", content: tag + "\n" }], ["bash", { command: "echo FLAG-$MY_FLAG", description: "The flag" }]], "WENT-ON-" + tag);
   const t0 = asked.length; check(where + ": an old chat goes on", await turn(p, mark), await st(p, "return S.error || (S.events || []).slice(-3).map((e) => e.type + ':' + String(e.text || '').slice(0, 80)).join(' | ');"));
@@ -307,6 +320,8 @@ async function goOn(where, p, tag, words = ["SETUP-FILES", "OWN-RULE-HOME", "OWN
   check(where + ": every rewind point is there", cps && cps.ok && cps.checkpoints.length >= 3 && cps.checkpoints.some((c) => c.code || c.changed), JSON.stringify(cps).slice(0, 300));
   task("CONN-" + tag, [["mcp__conn__who", {}]], "ASKED");
   const n = asked.length; await turn(p, "CONN-" + tag); await answerCards(p);
+  await open(p, chats.inplan); const inPlan = await modeOf(p), k0 = asked.length; task("INPLAN-" + tag, [["write", { path: "not-in-plan.txt", content: "x" }]], "ONLY-PLANNED"); await type(p, "INPLAN-" + tag); await answerCards(p); const pa = asked.slice(k0).find((a) => a.users.some((u) => u.includes("INPLAN-" + tag)));
+  check(where + ": the chat left in Plan mode still is, and writes nothing", /plan/i.test(inPlan) && pa && /plan mode/i.test(pa.text) && !existsSync(join(proj, "not-in-plan.txt")), inPlan + "; " + (pa ? "asked" : "not asked"));
   await open(p, chats.always); const before = asked.length;
   task("RULES-" + tag, [["bash", { command: "npm test --version", description: "The version" }], ["read", { path: "secret/key.txt" }], ["bash", { command: "touch asked.txt", description: "Make it" }]], "DID"); await type(p, "RULES-" + tag);
   const cards = await answerCards(p, "yes", 40000), outs = asked.slice(before).filter((a) => a.users.some((u) => u.includes("RULES-" + tag))).at(-1);
@@ -333,10 +348,39 @@ const saveUd = (name) => { const d = join(top, "save-" + name); rmSync(d, { recu
 const restore = (s) => { for (const [n, at] of [["ud", ud], ["home", home]]) { rmSync(at, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); cpSync(join(s.d, n), at, { recursive: true, verbatimSymlinks: true }); } store.clear(); for (const [k, v] of s.store) store.set(k, v); };
 
 let was = null, made = null;
+/** Once a person opened a chat, it stays on screen until they press something. */
+async function stay() {
+  const seed = Number(process.env.UPD_SEED) || (Date.now() % 1000000); let x = seed; const rnd = (n) => { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor((x / 2147483648) * n); };
+  const t = process.env.UPD_STAY === "old" ? old : now, one = process.env.UPD_LAYOUT === "new", more = one ? { GOFARTHER_ONE_VIEW: "1" } : {}, rounds = Number(process.env.UPD_ROUNDS) || 12;
+  log("  seed " + seed + ", " + rounds + " rounds, " + (one ? "the new layout" : "the look of today") + ", the " + t.name + " app"); SITE = now;
+  let { p } = await openApp(t, { more }); await p.run("await window.gofartherDesktop.local.trust(" + JSON.stringify(proj) + ");");
+  const ids = []; for (const n of ["Stay one", "Stay two", "Stay three", "Stay four"]) { ids.push(await newChat(p, n)); await idle(p); }
+  const bad = [], lost = [];
+  for (let r = 0; r < rounds; r++) {
+    const how = r % 4 === 3 ? "crash" : ["sign in again", "sign in again", "reload"][rnd(3)], first = rnd(2500); process.stdout.write("  " + r + " " + how + ", " + first + " ms\n");
+    if (how === "sign in again") { const v = await tabOf(isVoice); await v.run("await voiceApp.account.signOut();").catch(() => {}); await until(async () => one || !(await targets()).some(isCoder), 20000); await signIn(ANA); }
+    else if (how === "reload") await p.run("location.reload();").catch(() => {});
+    else await p.send("Page.crash").catch(() => {});
+    await sleep(how === "crash" ? 800 : 300);
+    p = await tabOf(isCoder); await until(() => p.run("return !!document.querySelector('.gf-item[data-chat]') && !!window.CoderView;"), 40000, 40); await sleep(first);
+    for (let k = 0; k < 3; k++) {
+      const id = ids[rnd(4)], t0 = await p.run("const e = document.querySelector('.gf-item[data-chat=\"" + id + "\"]'); e.scrollIntoView({ block: 'center' }); const t = Date.now(); e.click(); return t;");
+      const word = "typed " + seed + "-" + r + "-" + k; await until(() => st(p, "return S.project && S.project.id === '" + id + "' && !!document.querySelector('#cdIn');"), 15000, 30);
+      await p.run("const b = document.querySelector('#cdIn'); b.focus(); b.select();"); await p.send("Input.insertText", { text: word });
+      const until1 = Date.now() + 300 + rnd(5000); let at = id; while (Date.now() < until1 && at === id) { at = await st(p, "return S.opening || (S.project ? S.project.id : S.phase);").catch(() => "gone"); await sleep(40); }
+      const kept = await p.run("return (document.querySelector('#cdIn') || {}).value;").catch(() => "");
+      if (at !== id) { bad.push({ r, k, how, wanted: ids.indexOf(id), got: ids.indexOf(at), at, by: await p.run("return JSON.stringify((window.__sw || []).filter((x) => x[0] >= " + t0 + " - 4000).map((x) => [x[0] - " + t0 + ", x[1], x[2]]));").catch(String) }); break; }
+      if (kept !== word) lost.push(word + " → " + kept);
+    }
+  }
+  for (const b of bad.slice(0, 6)) log("  moved: " + JSON.stringify(b).slice(0, 1800));
+  check("stay: " + rounds + " rounds, nothing moves the person from the chat they opened (seed " + seed + ")", !bad.length, bad.length + " moved"); check("stay: the words typed stay in the box", !lost.length, lost.slice(0, 4).join(" | "));
+}
 try {
   log("updating: " + SET + " | from " + FROM + " | " + process.platform + " " + process.arch + " node " + process.version + " | " + (ONLY.join(",") || "all"));
+  if (ONLY.length === 1 && ONLY[0] === "stay") await part("stay", "a chat that was opened stays open", stay);
   // ═══ MADE ═══
-  try {
+  else try {
     log("\n═════ made: the old app makes everything ═════");
     SITE = old; let { p } = await openApp(old);
     if (old.agent) await until(() => JSON.parse(readFileSync(join(ud, "agent", "current.json"), "utf8")).version === "old-agent", 30000);
@@ -345,12 +389,17 @@ try {
       await L.scheduled.create({ name: 'Nightly', prompt: 'Say NIGHTLY', folder: f, mode: 'default', model: '', schedule: { kind: 'daily', time: '03:10' } });
       await L.scheduled.create({ name: 'Tree run', prompt: 'SETUP-TREE', folder: f, mode: 'auto', worktree: true, schedule: { kind: 'manual' } });
       if (L.voice) await L.voice.save({ speed: 1.2, volume: 60, alwaysConnected: true }); if (L.awake) await L.awake.set(true);
-      await Promise.resolve().then(() => L.local.memWrite({ folder: f, where: 'memory', name: 'MEMORY.md', text: '- MEMORY-LINE: likes tea\\n', base: '' })).catch(() => null);
+      window.__mem = await Promise.resolve().then(() => L.local.memWrite({ folder: f, where: 'memory', name: 'MEMORY.md', text: '- MEMORY-LINE: likes tea\\n', base: null })).catch((e) => String(e));
       localStorage.setItem('gf_local_notify', '1'); localStorage.setItem('coder.reviewMaxFindings', '7');`);
     const post = (x, b) => st(p, "const s = window.gofartherDesktop.account ? await window.gofartherDesktop.account.get() : JSON.parse(localStorage.getItem('gf_session_v1')); const r = await fetch('/api/coder" + x + "', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + s.access_token, 'x-coder-proof': s.proof }, body: " + JSON.stringify(JSON.stringify(b)) + " }); return r.status + ' ' + (await r.text()).slice(0, 300);");
+    const mem = await p.run("return JSON.stringify(window.__mem || null);"); check("made: a memory is really written on this computer", memFiles().length === 1, mem);
+    const got = async (x) => JSON.parse(await st(p, "const a = window.gofartherDesktop.account ? await window.gofartherDesktop.account.get() : JSON.parse(localStorage.getItem('gf_session_v1')); const r = await fetch('/api/coder" + x + "', { headers: { authorization: 'Bearer ' + a.access_token, 'x-coder-proof': a.proof } }); return JSON.stringify(await r.json());"));
+    const plug = ((await got("/plugins")).catalog || []).find((x) => (x.skills || []).length); const put = [plug && await post("/plugins", { name: plug.name }), await post("/owner-skills", { name: "account-greet", description: "ACCOUNT-SKILL greets", body: "Say hello." })];
+    const inst = await got("/plugins"), sk = await got("/owner-skills"); check("made: the account has a plugin and a skill of its own", plug && inst.installed.some((x) => x.name === plug.name) && sk.saved.some((x) => x.name === "account-greet"), JSON.stringify(put)); if (plug) PLUGIN.name = plug.name;
     log("  settings: " + await post("/settings", { prefs: { keepChats: 90, bgHours: 4 } }));
     chats.words = await newChat(p, task("SETUP-WORDS", [], "Here:\n\n1. one\n   - inner\n2. two\n\n```c++\nint x;\n```\n\n> quoted\n\n*soft* and **bold**")); await idle(p);
     chats.files = await newChat(p, task("SETUP-FILES", [["read", { path: "a.txt" }], ["write", { path: "a.txt", content: "second\n" }], ["task_create", { subject: "First job", description: "Do it" }], ["bash", { command: "echo hi > b.txt", description: "Make b" }]], "FILES-ONE")); await answerCards(p); await idle(p);
+    await type(p, "/output-style Short"); check("made: an output style is chosen", await until(() => /"outputStyle":\s*"Short"/i.test(readFileSync(join(proj, ".coder", "settings.local.json"), "utf8")), 15000), await st(p, "return ((document.querySelector('#cdLog') || {}).innerText || '').slice(-300);")); await sleep(800);
     task("SETUP-MORE", [["read", { path: "a.txt" }], ["write", { path: "a.txt", content: "third\n" }]], "FILES-TWO"); await turn(p, "SETUP-MORE");
     chats.long = await newChat(p, "Long 0"); await idle(p); SCRIPT.push({ mark: "Long ", steps: [], end: "LONG-ANSWER " + "word ".repeat(1500) });
     for (let i = 1; i <= 25; i++) await turn(p, "Long " + i);
@@ -364,6 +413,7 @@ try {
     chats.tree = await until(async () => { const l = await st(p, "return (S.projects || []).map((x) => [x.id, x.title || x.name]);"); const f = l.find((x) => !Object.values(chats).includes(x[0]) && /tree/i.test(x[1])); return f && f[0]; }, 60000) || ""; if (!chats.tree) { delete chats.tree; check("made: a scheduled run made its own chat", false); } else await until(() => asked.some((a) => a.outs.length && a.users.some((u) => u.includes("SETUP-TREE"))), 60000);
   chats.job = await newChat(p, task("SETUP-JOB", [["bash", { command: "echo JOB-LINE; sleep 600", description: "A long one", run_in_background: true }]], "JOB-STARTED")); await answerCards(p); await idle(p);
     chats.plan = await newChat(p, "Before the plan"); await idle(p); await type(p, "/plan " + task("SETUP-PLAN", [["exit_plan_mode", { plan: "# The plan\n\n1. Step one" }]], "PLANNED")); await sleep(6000);
+    chats.inplan = await newChat(p, "Left in Plan mode", { before: () => p.run("window.CoderView._state.nlPlan = true;") }); await idle(p); check("made: a chat is in Plan mode", /plan/i.test(await modeOf(p)), await modeOf(p));
     chats.yes = await newChat(p, task("SETUP-YES", [["bash", { command: "touch made.txt", description: "Make a file" }]], "TOUCHED")); await sleep(6000);
     chats.always = await newChat(p, task("SETUP-ALWAYS", [["bash", { command: "npm test --version", description: "The version" }]], "MADE-IT"), { before: () => p.run("window.CoderView._state.nlMode = 'default';") }); check("made: a command the settings allow isn't asked about", (await answerCards(p, "yes", 20000)) === 0 && await idle(p));
     chats.ask = await newChat(p, task("SETUP-ASK", [["ask_user", { questions: [{ question: "Which colour?", header: "Colour", options: [{ label: "Red", description: "r" }, { label: "Blue", description: "b" }], multiSelect: false }] }]], "ANSWERED")); await sleep(6000);
@@ -435,7 +485,9 @@ try {
       ({ p } = await openApp(now)); is = await look(p); check("damaged: a chat whose last line is half written opens with all before it (" + cut + " files)", cut > 0 && Object.entries(was.chat).every(([n, c]) => !c || is.chat[n] && is.chat[n].msgs >= c.msgs && same(c.users, is.chat[n].users)), Object.entries(was.chat).filter(([n, c]) => c && !(is.chat[n] && is.chat[n].msgs >= c.msgs)).map((x) => x[0]).join(", ")); await goOn("damaged", p, "DAMAGED");
     });
     await part("layout", "the new layout on for the first time, then off", async () => {
-      restore(made); SITE = now; let { p } = await openApp(now, { more: { GOFARTHER_ONE_VIEW: "1" } }); check("layout: the new layout is on", await p.run("return !!(window.gofartherDesktop && window.gofartherDesktop.one);"));
+      restore(made); SITE = now; writeFileSync(join(ud, "coder-window.json"), JSON.stringify({ x: 90, y: 60, width: 1120, height: 660, maximized: false, zoomOffset: 0.2 })); // (as Coder's small window leaves it)
+      let { p } = await openApp(now, { more: { GOFARTHER_ONE_VIEW: "1" } }); const at = await p.run("return [window.outerWidth, innerWidth, screenX, screenY];");
+      check("layout: the window opens at Coder's old place and zoom", Math.abs(at[1] * 1.2 - 1120) < 24 && Math.abs(at[2] - 90) < 24 && Math.abs(at[3] - 60) < 60, at.join(", ")); check("layout: the new layout is on", await p.run("return !!(window.gofartherDesktop && window.gofartherDesktop.one);"));
       compare("layout", was, await look(p)); await p.shot("layout"); await goOn("layout", p, "LAYOUT"); await everyPage("layout", p); await quitApp();
       ({ p } = await openApp(now)); compare("layout, off again", was, await look(p));
     });

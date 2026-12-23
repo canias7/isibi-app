@@ -660,7 +660,7 @@
     const gone = Array.isArray(ret.deleted) ? ret.deleted : [];
     if (gone.length) {
       S.projects = (S.projects || []).filter((x) => !gone.includes(x.id));
-      if (S.project && gone.includes(S.project.id) && !S.running) { stopPoll(); S.project = null; showPicker('new'); }
+      if (S.project && gone.includes(S.project.id) && !S.running) { stopPoll(); S.project = null; showPicker('new', true); }
     }
     if (Number(ret.pending) > 0 && !ret.asked && !S.retentionAsking && !S.retentionLater && !PANE) retentionAsk(ret);
   }
@@ -775,7 +775,7 @@
     // app opened showed the new-chat screen, then the last chat opened by itself over it 1.5 seconds later and the message typed
     // next went into that old chat. `nav0`: the person's navigations so far (navMark). One made meanwhile, New chat, a chat in
     // the sidebar, cancels the chat this load would open; the list is still drawn.)
-    const nav0 = S.navSeq || 0;
+    const nav0 = S.navSeq || 0, back = placeBack();
     S.phase = 'loading'; draw();
     // (PRIVATE CHATS LEFT FROM BEFORE, 2026-12-19: this page held them in memory, so after a reload they are gone; their
     // runners are ended and their temporary folders deleted. Split view's second pane shares the first one's chats.)
@@ -813,9 +813,12 @@
     // (Split view's second pane: the chat it was opened for, listed or not.)
     if (PANE && want) return openProject(want);
     S.keepPageOnce = !!PAGE.cur;
-    if (want && S.projects.some((x) => x.id === want)) return openProject(want);
-    { const first = S.projects.find((x) => !x.empty && !x.archived); if (first) return openProject(first.id); }
-    return showPicker('new');
+    if (want && S.projects.some((x) => x.id === want)) return openProject(want, true);
+    // (The page came back after a reload or a crash: where it was. placeKeep.)
+    if (!want && back === '') return showPicker('new', true);
+    if (!want && back && S.projects.some((x) => x.id === back)) return openProject(back, true);
+    { const first = S.projects.find((x) => !x.empty && !x.archived); if (first) return openProject(first.id, true); }
+    return showPicker('new', true);
   }
 
   // GLOOPY'S TAB (owner, 2026-11-09): your one Gloopy, made the first time it is asked for; its chat opens at once.
@@ -869,9 +872,36 @@
   const desktopRouteKick = () => { if (DESKTOP_ROUTE) DESKTOP_ROUTE.kick().catch(() => {}); };
 
   // A NAVIGATION THE PERSON MADE (2026-12-16): counted, so the chat the page opens by itself as it loads never replaces it (load).
-  function navMark() { S.navSeq = (S.navSeq || 0) + 1; }
-  async function showPicker(mode) {
-    navMark();
+  // (`own`: the page's or the voice's doing, not the person's. `navAt`: when they last went somewhere themself; nothing asked for
+  // before then moves them. 2026-12-22.)
+  function navMark(own) { S.navSeq = (S.navSeq || 0) + 1; if (own !== true) S.navAt = Date.now(); }
+  // WHERE YOU ARE AND WHAT YOU TYPED, KEPT FOR A RELOAD OR A CRASH OF THIS PAGE (2026-12-22): it came back on the newest chat, with the
+  // words typed in another chat gone or in that one's box. In this window only (sessionStorage), never a private chat.
+  const PLACE_KEY = 'gf_place', PLACE_MAX = 1000000;
+  let placeWas = '';
+  function placeKeep() {
+    if (GLOOPY || PANE || !S.who || !S.root || (S.phase !== 'chat' && S.phase !== 'pick')) return;
+    const priv = (id) => !!id && isPrivateId(id), at = S.phase === 'pick' ? '' : S.opening || (S.project && S.project.id) || '';
+    if (S.phase === 'chat' && (!at || priv(at))) return;
+    const box = (d) => (String(d.draft || '').trim() ? { draft: String(d.draft), pastes: d.pastes || [] } : null), boxes = {};
+    for (const [id, d] of Object.entries(S.drafts || {})) { const b = priv(id) || !d ? null : box(d); if (b) boxes[id] = b; }
+    const here = (S.phase === 'pick' && S.nlPrivate) || priv(S.draftOf) ? null : box(S);
+    const t = JSON.stringify({ who: S.who, at, of: priv(S.draftOf) ? '' : S.draftOf || '', here, boxes });
+    if (t === placeWas || t.length > PLACE_MAX) return;
+    try { sessionStorage.setItem(PLACE_KEY, t); placeWas = t; } catch (e) { /* not kept */ }
+  }
+  /** What was kept, once, for the same person: the boxes are filled again -> the chat it was on ('' the new-chat screen), or null. */
+  function placeBack() {
+    let k = null; try { k = JSON.parse(sessionStorage.getItem(PLACE_KEY) || 'null'); sessionStorage.removeItem(PLACE_KEY); } catch (e) { k = null; }
+    if (!k || GLOOPY || PANE || !S.who || k.who !== S.who || typeof k.at !== 'string') return null;
+    for (const [id, b] of Object.entries(k.boxes || {})) if (!S.drafts[id]) S.drafts[id] = { draft: String(b.draft || ''), pics: [], comments: [], attach: [], pastes: Array.isArray(b.pastes) ? b.pastes : [] };
+    if (k.here && !S.draft) { S.draft = String(k.here.draft || ''); S.pastes = Array.isArray(k.here.pastes) ? k.here.pastes : []; }
+    if (k.of && !S.draftOf) S.draftOf = k.of;
+    return k.at;
+  }
+  function placeWatch() { if (S.placeOn || GLOOPY || PANE) return; S.placeOn = true; window.addEventListener('pagehide', placeKeep); setInterval(placeKeep, 1000); }
+  async function showPicker(mode, own) {
+    navMark(own);
     // (A chat still being opened is dropped: its late answer is not shown, and a message typed now is the new chat's, never
     // that chat's. openProject's `seq`, and send's "chat still loading" that went by S.opening.)
     S.openSeq = (S.openSeq || 0) + 1; S.opening = ''; S.sendAfterOpen = null;
@@ -4389,8 +4419,8 @@
     if (last && last.text === text && Number(last.at || 0) >= at - 2000) return events;
     return events.concat([{ type: 'user', text, at, local: true, ...(/^! /.test(text) ? { shell: true } : {}) }]);
   }
-  async function openProject(id) {
-    navMark();
+  async function openProject(id, own) {
+    navMark(own);
     stopPoll();
     keepDraft(S, id);
     sureCloseAll();
@@ -13007,17 +13037,20 @@
     S.nlPending = { text, at: (S.nlPending && S.nlPending.at) || Date.now(), pastes: (S.nlPending && S.nlPending.pastes) || (S.pastes || []).slice(), ...(gh ? { cloned: gh.repo } : {}) }; draw();
     const pend2 = S.nlPending;
     // (The box's pictures and files go with this first message: opening the new chat would file them as another box's.)
-    const carry = { pics: S.pics || [], attach: S.attach || [] };
+    const carry = { pics: S.pics || [], attach: S.attach || [] }, typed0 = S.draft, nav1 = S.navSeq || 0;
     const pick0 = { pick: S.local.pick, pickRepo: S.local.pickRepo, pickBranch: S.local.pickBranch }, draftOf0 = S.draftOf || null;
     // (THE CHAT JUST MADE AND NO OTHER, 2026-12-22: when it could not be made, the chat that was open before was still the page's, and
     // the new chat's first message went there, to another folder's Coder.)
     const madeP = await startLocalChat({ env: env ? env.id : '', private: !!S.nlPrivate }), made = (madeP && madeP.id) || '';
     const opened = () => !!(made && S.project && S.project.id === made && S.project.where === 'local');
     // (Another chat clicked while this one was being made: it stays open, and the message waits in the new chat's box.)
-    if (made && !opened() && S.phase === 'chat' && (S.opening || (S.project && S.project.id)) && S.openFailed !== made && S.opening !== made) {
+    const left = made && !opened() && S.phase === 'pick' && (S.navSeq || 0) !== nav1; // (New chat pressed again)
+    if (left && S.draft === typed0) { S.draft = ''; S.pastes = []; S.pics = []; S.attach = []; }
+    if (left || made && !opened() && S.phase === 'chat' && (S.opening || (S.project && S.project.id)) && S.openFailed !== made && S.opening !== made) {
       const pnd = S.nlPending; S.nlPending = null; S.nlPrivate = false;
       if (!pend2.stopped) { S.drafts = S.drafts || {}; S.drafts[made] = { draft: userPastes(text).text, pics: carry.pics, comments: [], attach: carry.attach, pastes: ((pnd && pnd.pastes) || pend2.pastes || []).slice() };
         joinRecents(madeP, text); }
+      if (draftOf0 && S.draftOf !== draftOf0 && S.drafts && S.drafts[draftOf0] && S.drafts[draftOf0].draft === typed0) delete S.drafts[draftOf0]; // (it is no draft of the chat open before)
       return draw();
     }
     // (The Private switch is off again for the next new chat: it is chosen for each chat.)
@@ -13215,6 +13248,7 @@
     const L = S.local || {};
     if (!DESKTOP_LOCAL || !L.pick || !L.info || S.localStarting) return;
     S.localStarting = true; L.error = ''; draw();
+    const nav0 = S.navSeq || 0;
     try {
       const a = await authPair();
       const si = await DESKTOP_LOCAL.signin(a).catch(() => null);
@@ -13234,7 +13268,8 @@
       // it showed only after a reload, refreshProjects being for GitHub-connected pages.)
       S.projects = [entryOf(r.data.project), ...(S.projects || []).filter((x) => x.id !== r.data.project.id)];
       if (!priv) refreshProjects().catch(() => {});
-      await openProject(r.data.project.id);
+      // (ANOTHER CHAT, OR NEW CHAT, PRESSED WHILE THIS ONE WAS BEING MADE STAYS, 2026-12-22: this one opened over it.)
+      if ((S.navSeq || 0) === nav0) await openProject(r.data.project.id);
       return r.data.project;
     } finally { S.localStarting = false; draw(); }
   }
@@ -14948,7 +14983,7 @@
   /** -> 'none' when the chat's runner was asked and holds no turn of it; else nothing (a turn is shown, or it is not known). */
   async function localAttach0(id) {
     if (!DESKTOP_LOCAL) return;
-    if (LT_ENDING.has(id)) { await LT_ENDING.get(id).catch(() => {}); if (ltOn(id) && !S.running) openProject(id); return; }
+    if (LT_ENDING.has(id)) { await LT_ENDING.get(id).catch(() => {}); if (ltOn(id) && !S.running) openProject(id, true); return; }
     const have = () => new Set(S.events.map(evKey).filter(Boolean));
     // (A step already saved and shown from Coder's server has no small copies of its pictures: the saved steps never carry
     // them. The turn's own record still does while this page is open, so they are put back on the step shown.)
@@ -14968,7 +15003,7 @@
       if (LT_ENDING.has(id)) await LT_ENDING.get(id).catch(() => {});
       if (!ltOn(id)) return;
       S.running = false;
-      return openProject(id);
+      return openProject(id, true);
     }
     for (let i = 0; i < 20 && !(S.local && S.local.info); i++) await new Promise((ok) => setTimeout(ok, 250));
     if (!ltOn(id) || !localHere(S.project) || LT.has(id) || S.running) return;
@@ -15807,7 +15842,10 @@
     // (THE CHAT THE VOICE WORKS IN, ON SCREEN, owner-approved 2026-12-20: the app asks when the voice starts a chat or "Talking in"
     // changes, so Coder's window follows it. Only the page changes chat: the window is not brought up, so a minimized Coder stays
     // minimized. main.js voiceFollow.)
-    if (op === 'show') { if (!open) await openProject(id); return { ok: true, ...(open ? { already: true } : {}) }; }
+    // (NEVER OUT OF A CHAT THE PERSON OPENED SINCE, 2026-12-22: `at`, when it was asked. An older app sends no `at`; there, one they
+    // opened in the last 5 seconds stays: its late asks come right after a chat is opened.)
+    if (op === 'show' && !open && S.navAt && S.navAt > (Number(a.at) > 0 ? Number(a.at) : Date.now() - 5000)) return { ok: true, moved: true };
+    if (op === 'show') { if (!open) await openProject(id, true); return { ok: true, ...(open ? { already: true } : {}) }; }
     if (op === 'open') {
       if (DESKTOP_VOICE.show) DESKTOP_VOICE.show().catch(() => {});
       if (window.gfOne) window.gfOne.coder();
@@ -19476,8 +19514,9 @@
     document.addEventListener('mousedown', (e) => { if (!(e.target && e.target.closest && e.target.closest('#gfChatCtx'))) chatCtxClose(); }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('gfChatCtx')) { e.preventDefault(); e.stopPropagation(); chatCtxClose(); } }, true);
     window.addEventListener('blur', chatCtxClose);
-    // (Narrower than split view allows, or the phone's width: the second pane's chat leaves split view.)
-    window.addEventListener('resize', () => { chatCtxClose(); if (S.split && window.innerWidth < SPLIT_MIN_W) { splitFocus('right'); splitClose(); } });
+    // (Narrower than split view allows, or the phone's width: one chat is left, the one the person is in. 2026-12-23: it was always the
+    // first, so someone writing in the second one was moved out of it.)
+    window.addEventListener('resize', () => { chatCtxClose(); if (S.split && !S.split.closing && window.innerWidth < SPLIT_MIN_W) { splitFocus(S.split.focus === 'right' ? 'left' : 'right'); splitClose(); } });
   }
   // (The second pane tells the window's page when its chat or its work changes: the sidebar marks it.)
   let splitSaid = '';
@@ -19650,6 +19689,7 @@
       if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 4000); } catch (e) {} }
       // (Kept when a session ended, for the same person only: someone else signing in here never finds it in their box. 2026-12-22.)
       if (first) { const me = (window.Auth && typeof window.Auth.userId === 'function' && window.Auth.userId()) || ''; S.who = me; try { const w = sessionStorage.getItem('gf_ask_who') || ''; sessionStorage.removeItem('gf_ask_who'); if (w && me && w !== me) S.draft = ''; } catch (e) {} }
+      if (first) placeWatch();
       if (!S.routeHook) { S.routeHook = true; window.addEventListener('gf:route', (e) => { routeTo(e.detail); }); }
       // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)
       if (first) {

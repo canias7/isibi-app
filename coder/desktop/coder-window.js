@@ -159,12 +159,14 @@
    * While Coder is off (✕) nothing opens: the chat is kept, and shown when the page is up again (`ready()`, on the page's next
    * news), so the logo's click opens Coder on it. A kept chat is tried at most FOLLOW_TRIES times.
    */
+  // (`at`: when the person asked. The page says no, `moved`, when they opened another chat themself since: a kept chat, shown late,
+  //  took them out of the one they had just opened. 2026-12-22.)
   const FOLLOW_TRIES = 20;
   function makeChatFollow({ live = () => false, show = async () => null } = {}) {
-    let pending = "", tries = 0, busy = false;
+    let pending = "", tries = 0, busy = false, asked = 0;
     const go = (chat) => {
       busy = true;
-      return Promise.resolve().then(() => show(chat)).catch(() => null).then((r) => {
+      return Promise.resolve().then(() => show(chat, asked)).catch(() => null).then((r) => {
         busy = false;
         if (r && r.ok) { if (pending === chat) { pending = ""; tries = 0; } return true; }
         if (!pending) { pending = chat; tries = 0; }
@@ -173,10 +175,10 @@
     };
     return {
       /** The voice's chat changed to `chat`: shown now when Coder's page is up, else kept. → a promise of whether it showed. */
-      follow(chat) {
+      follow(chat, at = Date.now()) {
         const id = String(chat || "");
         if (!id) return Promise.resolve(false);
-        pending = id; tries = 0;
+        pending = id; tries = 0; asked = at;
         if (!live()) return Promise.resolve(false);
         return go(id);
       },

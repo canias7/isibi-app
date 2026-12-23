@@ -30,3 +30,19 @@ test("WS4: nothing saved: the default; the least width keeps the sidebar", () =>
   assert.doesNotMatch(src, /minWidth: 380/);
   assert.match(readFileSync(new URL("../package.json", import.meta.url), "utf8"), /"window-state\.js"/);
 });
+
+test("WS-carry the new layout's first window opens where Coder's small one was, with its zoom; later its own is used (2026-12-23)", () => {
+  const { carriedState } = require("../window-state.js"), S = [{ x: 0, y: 0, width: 1920, height: 1040 }, { x: 1920, y: 0, width: 1600, height: 900 }];
+  const auto = (w, max) => (max || w >= 1100 ? 1 : 0.5), go = (st, was) => { const s = carriedState(st, was, S, auto); return { ...windowBounds(s, S), max: !!s.maximized, zoom: s.zoomOffset }; };
+  const big = { x: 40, y: 50, width: 1200, height: 700, maximized: false, zoomOffset: 0.2 };
+  assert.deepEqual(go({}, big), { x: 40, y: 50, width: 1200, height: 700, minWidth: 960, minHeight: 600, max: false, zoom: 0.2 }, "big enough: as it was");
+  const small = go({}, { x: 2900, y: 400, width: 420, height: 400, maximized: false, zoomOffset: 0 });
+  assert.deepEqual([small.x, small.y, small.width, small.height], [2240, 100, 1280, 800], "small: the usual size, on the same screen, all of it on the screen");
+  assert.equal(go({}, { x: 10, y: 10, width: 420, height: 400, zoomOffset: 0.5 }).zoom, 0, "made readable in the small window: the full size reads the same");
+  assert.equal(go({}, { x: 10, y: 10, width: 420, height: 400, zoomOffset: 0.7 }).zoom, 0.2);
+  assert.equal(go({}, { x: 10, y: 10, width: 420, height: 400, zoomOffset: -0.1 }).zoom, -0.1);
+  assert.equal(go({}, { ...big, maximized: true }).max, true);
+  assert.deepEqual(go({ x: 1, y: 2, width: 1000, height: 650, zoomOffset: 0 }, big), { x: 1, y: 2, width: 1000, height: 650, minWidth: 960, minHeight: 600, max: false, zoom: 0 }, "its own, once saved");
+  assert.equal(go({}, { x: 9000, y: 10, width: 420, height: 400, zoomOffset: 0 }).x, undefined, "a screen that is gone: the usual place");
+  assert.equal(go({}, null).width, 1280);
+});

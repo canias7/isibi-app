@@ -29,11 +29,11 @@ const FOLDER = "/Users/ana/work/notes";
 const T0 = Date.now() - 60000;
 
 test("NR1 the page: navigations are counted and the load's own reopen yields to them; New chat drops a chat still opening; running chats are followed again at load", () => {
-  assert.match(JS, /function navMark\(\) \{ S\.navSeq = \(S\.navSeq \|\| 0\) \+ 1; \}/);
-  assert.match(JS, /const nav0 = S\.navSeq \|\| 0;\n\s*S\.phase = 'loading'; draw\(\);/);
-  assert.match(JS, /if \(\(S\.navSeq \|\| 0\) !== nav0\) \{ drawSide\(\); return draw\(\); \}\n[^]{0,1200}if \(first\) return openProject\(first\.id\);/);
-  assert.match(JS, /async function showPicker\(mode\) \{\n\s*navMark\(\);\n[^\n]*\n[^\n]*\n\s*S\.openSeq = \(S\.openSeq \|\| 0\) \+ 1; S\.opening = ''; S\.sendAfterOpen = null;/);
-  assert.match(JS, /async function openProject\(id\) \{\n\s*navMark\(\);/);
+  assert.match(JS, /function navMark\(own\) \{ S\.navSeq = \(S\.navSeq \|\| 0\) \+ 1; if \(own !== true\) S\.navAt = Date\.now\(\); \}/);
+  assert.match(JS, /const nav0 = S\.navSeq \|\| 0, back = placeBack\(\);\n\s*S\.phase = 'loading'; draw\(\);/);
+  assert.match(JS, /if \(\(S\.navSeq \|\| 0\) !== nav0\) \{ drawSide\(\); return draw\(\); \}\n[^]{0,1200}if \(first\) return openProject\(first\.id, true\);/);
+  assert.match(JS, /async function showPicker\(mode, own\) \{\n\s*navMark\(own\);\n[^\n]*\n[^\n]*\n\s*S\.openSeq = \(S\.openSeq \|\| 0\) \+ 1; S\.opening = ''; S\.sendAfterOpen = null;/);
+  assert.match(JS, /async function openProject\(id, own\) \{\n\s*navMark\(own\);/);
   assert.match(JS, /function sideRowOpen\(e, id\) \{\n\s*navMark\(\);/);
   assert.match(JS, /if \(DESKTOP_LOCAL && !PANE\) ltReattachAll\(\)\.catch\(\(\) => \{\}\)\.then\(schedSettleOnce\);\n\s*\/\/ A NOTIFICATION'S CHAT/);
   assert.match(JS, /ltStart\(p, '', \{ keys, msgs: Array\.isArray\(g\.data\.messages\) \? g\.data\.messages : \[\] \}\);\n\s*run\.quietBefore = Date\.now\(\); run\.asking = !!st\.asking;/);

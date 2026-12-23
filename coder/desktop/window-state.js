@@ -23,4 +23,26 @@ function windowBounds(st, areas) {
   return out;
 }
 
-module.exports = { windowBounds, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H };
+/**
+ * THE NEW LAYOUT'S FIRST WINDOW, FROM THE ONE BEFORE IT (2026-12-22): `st` is what the new layout saved itself (it has `zoomOffset`),
+ * `was` what Coder's own small window saved. Without the first, the window opens where Coder's was: that size when it is big enough
+ * for this layout, else the usual size around the same middle, on the same screen; filling the screen when it did. The zoom: the
+ * small window's page was drawn smaller by itself (`auto`, its zoom without the person's steps), so steps made to read it are only
+ * kept as far as they went past the full size; made smaller, or in a window at the full size, they are kept as they were.
+ */
+function carriedState(st, was, areas, auto = () => 1) {
+  if (st && Number.isFinite(st.zoomOffset)) return st;
+  const n = (v) => Number.isFinite(v), w = was && typeof was === "object" ? was : {};
+  if (![w.x, w.y, w.width, w.height].every(n)) return st || {};
+  const off = n(w.zoomOffset) ? w.zoomOffset : 0, base = auto(w.width, w.maximized === true);
+  const out = { x: w.x, y: w.y, width: w.width, height: w.height, maximized: w.maximized === true, zoomOffset: off > 0 ? Math.round(Math.max(0, base + off - 1) * 100) / 100 : off };
+  if (w.width >= MIN_W && w.height >= MIN_H) return out;
+  const cx = w.x + w.width / 2, cy = w.y + w.height / 2, a = (Array.isArray(areas) ? areas : []).find((r) => cx >= r.x && cx < r.x + r.width && cy >= r.y && cy < r.y + r.height);
+  if (!a) return { ...out, width: 0, height: 0 }; // (on no screen now: the usual place)
+  const width = Math.min(DEFAULT_W, a.width), height = Math.min(DEFAULT_H, a.height), put = (c, size, from, len) => Math.round(Math.max(from, Math.min(from + len - size, c - size / 2)));
+  // (A screen smaller than the least size: windowBounds' own rule for it.)
+  if (width < MIN_W || height < MIN_H) return { ...out, width: 0, height: 0 };
+  return { ...out, x: put(cx, width, a.x, a.width), y: put(cy, height, a.y, a.height), width, height };
+}
+
+module.exports = { windowBounds, carriedState, DEFAULT_W, DEFAULT_H, MIN_W, MIN_H };

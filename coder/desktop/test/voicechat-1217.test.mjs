@@ -143,7 +143,7 @@ test("VC-7 the voice is always there; no key, so no Accessibility question for i
 
 test("VC-8 main.js: the picked chat at open, switches, the sidebar, no Voice chat item, alerts, mutes, picks", () => {
   const main = read("main.js"), pre = read("voice-preload.js");
-  assert.match(main, /voiceSetTarget\(voiceOpenChat && voiceChats\.some\(\(c\) => c\.chat === voiceOpenChat\) \? voiceOpenChat : ""\)/, "the open chat, or New chat");
+  assert.match(main, /voiceSetTarget\(voiceOpenChat && voiceChats\.some\(\(c\) => c\.chat === voiceOpenChat\) \? voiceOpenChat : "", \{ fromPage: true \}\)/, "the open chat, or New chat");
   assert.match(main, /voicePage\.ask\("history", \{ chat: voiceTarget\.chat \}\)/, "history seeding");
   assert.match(main, /voicePage\.ask\("target", \{ chat: voiceOpen \? voiceTarget\.chat : "" \}\)/, "the sidebar's Voice chat in progress");
   assert.doesNotMatch(main, /voicePage\.ask\("card"|voiceCard/, "the talk is not written into the chat on close");

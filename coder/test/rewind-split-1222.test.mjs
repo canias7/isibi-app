@@ -165,8 +165,8 @@ test("SP2 what is typed in a pane is kept when split view ends: closed, or the w
     let f = await pane(p, BLOG); await f.waitForSelector("#cdIn"); await f.fill("#cdIn", "half a thought");
     await p.setViewportSize({ width: 800, height: 800 }); await p.waitForFunction(() => !document.querySelector("#gfSplit"));
     await p.setViewportSize({ width: 1280, height: 820 });
-    assert.equal(await p.inputValue("#gfApp #cdIn"), "");
-    await openChat(p, BLOG, "Wrote it."); assert.equal(await box(p), "half a thought");
+    // (The chat they were in is the one left on screen, with their words: 2026-12-23.)
+    await seesText(p, "Wrote it."); await p.waitForFunction(() => (document.querySelector("#cdIn") || {}).value === "half a thought", null, { timeout: 6000 });
     // And the left one closed: the right chat takes its place with its words.
     await openChat(p, SHOP, "Fixed the cart total."); f = await pane(p, BLOG); await f.waitForSelector("#cdIn");
     assert.equal(await f.inputValue("#cdIn"), "half a thought", "carried into the pane too");

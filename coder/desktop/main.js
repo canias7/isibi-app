@@ -57,7 +57,7 @@ const W = require("./wipe");
 // THE NEW LAYOUT (2026-12-22, off by default): one normal window for Coder and the Assistant, the voice view only for Screen
 // control. ONE is the switch, read once in one-view.js; every branch on it below leaves today's app as it is when off.
 const OV = require("./one-view");
-const { windowBounds } = require("./window-state");
+const { windowBounds, carriedState } = require("./window-state");
 const { contextMenu } = require("./context-menu");
 const ONE = OV.isOn({ env: process.env, file: path.join(app.getPath("userData"), "one-view.json") });
 
@@ -85,7 +85,9 @@ let coderState = "open";
 /** Where the logo was left (screen points), while Coder is hidden or off; null: at the window's corner. */
 let coderLogo = null;
 const stateFile = () => path.join(app.getPath("userData"), ONE ? "window.json" : "coder-window.json");
-const readState = () => { try { return JSON.parse(fs.readFileSync(stateFile(), "utf8")); } catch { return {}; } };
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")) || {}; } catch { return {}; } };
+// (The new layout's first time: where Coder's small window was, and its zoom. window-state.js carriedState.)
+const readState = () => (ONE ? carriedState(readJson(stateFile()), readJson(path.join(app.getPath("userData"), "coder-window.json")), workAreas(), (w, max) => CW.pageZoom(w, 0, max)) : readJson(stateFile()));
 const workAreas = () => { const p = screen.getPrimaryDisplay(); return [p, ...screen.getAllDisplays().filter((d) => d.id !== p.id)].map((d) => ({ ...d.workArea, screen: d.bounds })); }; // (screen: where the voice view's controls are measured from, coder-window.js controlsLine)
 let coderSaved = null;
 /** Coder's place and size, kept for the next time (and the next start). */
@@ -994,7 +996,7 @@ const voicePage = V.makePageBridge({ post: (m) => { if (!pageReady()) return fal
 function pageReady() { return !!win && !win.isDestroyed() && isAppRoute(win.webContents.getURL()); }
 // (CODER'S WINDOW FOLLOWS THE VOICE'S CHAT, owner-approved 2026-12-20; coder-window.js makeChatFollow: the page goes to the chat
 //  the voice starts or talks in; a minimized Coder stays minimized; while Coder is off, it opens on that chat next time.)
-const voiceFollow = CW.makeChatFollow({ live: pageReady, show: (chat) => voicePage.ask("show", { chat }) });
+const voiceFollow = CW.makeChatFollow({ live: pageReady, show: (chat, at) => voicePage.ask("show", { chat, at }) });
 const trustedFolders = () => { try { return fold().trusted(); } catch { return []; } };
 const lastFolder = () => trustedFolders()[0] || "";
 /** The person's chats, newest first, as the page lists them (the picker's Recent, the keyterms, the alert's ⌘ number). */
@@ -1041,7 +1043,7 @@ function voiceAlertPush() { const a = voiceAlert(), k = a ? a.chat : ""; if (k =
  * instructions (session.update) and the chat's recent messages (conversation.item.create) when `seed`.
  */
 // (`fromPage`: the person opened that chat themself, so the page isn't asked to; `quiet`: nothing waiting is told. The new layout.)
-async function voiceSetTarget(chat, { seed = true, started = false, fromPage = false, quiet = false } = {}) {
+async function voiceSetTarget(chat, { seed = true, started = false, fromPage = false, quiet = false, at = Date.now() } = {}) {
   const id = String(chat || "");
   if (!voiceChats.some((c) => c.chat === id)) await voiceRecent();
   const row = voiceChats.find((c) => c.chat === id) || null;
@@ -1051,7 +1053,7 @@ async function voiceSetTarget(chat, { seed = true, started = false, fromPage = f
   voiceReports.setTarget(voiceTarget.chat);
   if (was !== voiceTarget.chat || started) voicePage.ask("target", { chat: voiceOpen ? voiceTarget.chat : "" }).catch(() => null);
   // (Coder's window goes to the chat the voice now works in: started, or switched to. voiceFollow.)
-  if (!fromPage && voiceTarget.chat && (was !== voiceTarget.chat || started)) voiceFollow.follow(voiceTarget.chat).catch(() => null);
+  if (!fromPage && voiceTarget.chat && (was !== voiceTarget.chat || started)) voiceFollow.follow(voiceTarget.chat, at).catch(() => null);
   const pick = voicePickView(await voicePickFor(voiceTarget.chat));
   const msgs = seed && voiceTarget.chat ? await voicePage.ask("history", { chat: voiceTarget.chat }) : null;
   const items = VL.historyItems(msgs && Array.isArray(msgs.messages) ? msgs.messages : []);
@@ -1075,6 +1077,7 @@ async function voicePageTool(op, a) {
 /** The voice is making a chat: what the page has open meanwhile isn't the person's pick. */
 let voiceStarting = 0;
 async function voicePageDo(op, a) {
+  const at = Date.now(); // (when it was asked: a chat the person opens meanwhile stays. voiceFollow)
   const r = await voicePage.ask(op, a);
   // (A TURN THE VOICE STOPPED, live test 2026-12-20: its report said "STATUS: done". Remembered until that turn's report, VL.withStop.)
   if (op === "stop" && r && r.ok && a && a.chat && r.wasRunning !== false) voiceStopped.set(String(a.chat), { did: r.did || null });
@@ -1082,7 +1085,7 @@ async function voicePageDo(op, a) {
   if (op === "send" && r && r.ok && a && a.chat) voiceSentAdd(String(a.chat), a.text);
   if (op === "start" && r && r.ok && r.chat) voiceSentAdd(String(r.chat), a && a.request);
   if (op === "read" && a && a.chat) voiceReports.seen(a.chat);
-  if (op === "start" && r && r.ok && r.chat) { voicePicks().adopt(r.chat); await voiceRecent(); await voiceSetTarget(r.chat, { seed: false, started: true }); }
+  if (op === "start" && r && r.ok && r.chat) { voicePicks().adopt(r.chat); await voiceRecent(); await voiceSetTarget(r.chat, { seed: false, started: true, at }); }
   if (op === "list" && r && Array.isArray(r.chats)) {
     const unseen = new Map(voiceReports.board().map((x) => [x.chat, x.unseen]));
     const f = String((a && a.filter) || "all");
@@ -1189,8 +1192,8 @@ function voiceShow() {
   if (ONE && voiceFor !== "screen") { voiceEnd(); voiceFor = "screen"; } // (Coder's voice ends)
   if (voiceOpen) { if (!w.isVisible()) w.showInactive(); if (ONE) w.focus(); return; }
   voiceOpen = true; voiceOpenedAt = Date.now();
-  // (WHICH CHAT: the one open in the window, or New chat. Ready before the overlay asks for its state.)
-  voiceReady = ONE ? Promise.resolve() : voiceRecent().then(() => voiceSetTarget(voiceOpenChat && voiceChats.some((c) => c.chat === voiceOpenChat) ? voiceOpenChat : "")).catch(() => null);
+  // (WHICH CHAT: the one open in the window, or New chat; the page is never sent to it: what was open may be old news. Ready before the overlay asks for its state.)
+  voiceReady = ONE ? Promise.resolve() : voiceRecent().then(() => voiceSetTarget(voiceOpenChat && voiceChats.some((c) => c.chat === voiceOpenChat) ? voiceOpenChat : "", { fromPage: true })).catch(() => null);
   try { w.setBounds(ONE ? { ...oneDisplay() } : V.overlayBounds(screen)); } catch { /* same screen */ }
   w.setIgnoreMouseEvents(true, { forward: true });
   const go = () => { if (!voiceOpen) return; w.showInactive(); w.webContents.send("voice:opened", {}); };
