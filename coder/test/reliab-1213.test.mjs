@@ -359,6 +359,24 @@ run("RR1 a message sent while Coder works, then another chat opened before the t
   assert.deepEqual(H.errors, []);
 });
 
+run("RR1c a message sent in the moment its chat was opened is never offered to a turn that isn't there: it goes out as the next message, once", async (H) => {
+  await H.open(B);
+  // (Opened and sent in one go, before the look at the chat's runner has answered.)
+  await H.p.evaluate(() => { const l = window.gofartherDesktop.local, c = l.call, until = Date.now() + 1500; l.call = async (o) => { if (/^\/state/.test(o.path) && Date.now() < until) await new Promise((ok) => setTimeout(ok, 700)); return c.call(l, o); }; });
+  await H.p.click('.gf-item[data-chat="' + A + '"]');
+  await H.p.waitForFunction((id) => { const S = window.CoderView._state; return S.project && S.project.id === id && !S.opening && !!document.querySelector("#cdIn"); }, A, { polling: 5 });
+  await H.p.evaluate(() => { const b = document.querySelector("#cdIn"); b.value = "sent at once"; b.dispatchEvent(new Event("input", { bubbles: true })); b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
+  assert.ok(await until(() => H.R[A].turns.length === 1), "it went out");
+  assert.equal(H.R[A].turns[0].text, "sent at once");
+  assert.deepEqual(H.R[A].queued.map((x) => x.text), [], "never offered to a turn that isn't running");
+  H.finish(A, "Done with it.");
+  await H.p.waitForFunction(() => document.querySelector("#cdLog").textContent.includes("Done with it."));
+  await wait(600);
+  assert.equal(H.R[A].turns.length, 1, "once");
+  assert.equal((await drawn(H)).split("sent at once").length - 1, 1, "shown once");
+  assert.deepEqual(H.errors, []);
+});
+
 run("RR1b a waiting message Coder already read in the turn is not sent again; one whose turn cannot start off screen stays waiting and goes out when its chat is opened", async (H) => {
   await H.open(B); await H.open(A);
   await send(H, "first message"); assert.ok(await until(() => H.R[A].turns.length === 1));

@@ -13658,7 +13658,11 @@
     it.wait = before.then(async () => {
       const list = S.localQ || [], at = list.indexOf(it);
       const heldFirst = list.slice(0, at < 0 ? 0 : at).some((q) => q.id === p.id && q.lid && !q.qid && !q.shell && !q.cmd);
-      const r = heldFirst ? null : await localCall('POST', '/queue', { qid, text }, p.id).catch(() => null);
+      // (ONLY A TURN IS OFFERED IT, 2026-12-23: sent in the moment a chat had just been opened or its last turn was being saved, it was offered to a
+      // runner with no turn; it now waits for that look, and goes out as the next message when nothing runs.)
+      for (let k = 0; k < 200 && LT_LOOKING.has(p.id); k++) await new Promise((ok) => setTimeout(ok, 50));
+      const turn = LT.has(p.id) || LT_SENDING.has(p.id) || (ltOn(p.id) && S.running);
+      const r = heldFirst || !turn ? null : await localCall('POST', '/queue', { qid, text }, p.id).catch(() => null);
       if (r && r.body && r.body.ok) it.qid = qid;
       it.wait = null;
     });

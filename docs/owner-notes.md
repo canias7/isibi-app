@@ -30,6 +30,7 @@ Every frame the window draws was checked while messages were sent as fast as pos
 - **Manual stays Manual.** After a plan was approved with "Yes, and use Auto", picking Manual held for one message only: from the next one on the chat was back on Auto by itself, and Coder could change or delete files without asking. The test with the real model found it.
 - A chat opened again in the moment its last turn is being saved keeps a helper's permission card that came meanwhile (it went away until the next look).
 - A picture in Files, put back from full size to fitted, no longer loses the next key press or the keyboard's place.
+- A message sent in the moment a chat was just opened, or while its last turn is being saved, goes straight out as the next message; it was first offered to a turn that wasn't running.
 - Opening the app on the Plugins page's Skills tab, or loading it again there, now always shows the folder's own skills. More often than not they were missing.
 - Messages waiting while Coder works are kept in a file of the app's own, at once. If the app was killed or crashed, they were lost: on Windows always, on other systems within about a minute.
 - A test with the real model, used as a person does and filmed (`coder/desktop/test/tools-app-real.mjs`, parts `r-…` of the suite `tools-app-ai`; paid, only when named).
