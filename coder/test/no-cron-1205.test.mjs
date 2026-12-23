@@ -44,7 +44,7 @@ test("NC3 the deploy does not put a schedule back: one Wrangler version (4.x), n
   assert.deepEqual([...new Set(versions)], ["4.107.0"]);
   assert.doesNotMatch(FLOW, /--triggers|--schedule|--cron/, "a flag on the command would win over the settings");
   assert.match(FLOW, /run: node test-copy\.mjs "\$COPY"/);
-  assert.match(FLOW, /run: npx --yes wrangler@4\.107\.0 deploy\n/);
+  assert.match(FLOW, /^\s+npx --yes wrangler@4\.107\.0 deploy\n/m);
   assert.doesNotMatch(read("../package.json"), /--triggers|--schedule/);
 });
 
