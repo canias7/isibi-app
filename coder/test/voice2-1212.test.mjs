@@ -145,6 +145,41 @@ test("VB2 helpers: m:ss, live words on unless turned off, and a recording is kep
 const shot = async (p, name) => { if (!SHOTS) return; mkdirSync(SHOTS, { recursive: true }); const b = await p.locator(".cd-composewrap").first().boundingBox(); await p.screenshot({ path: path.join(SHOTS, name + ".png"), clip: { x: b.x - 10, y: b.y - 50, width: b.width + 20, height: b.height + 60 } }); };
 const vis = (p, sel) => p.locator(sel).first().isVisible().catch(() => false);
 
+test("VB3b New chat's box has the same dictation: the mic, Space held and tapped, cancel, errors, stop and send; leaving the screen ends the recording", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors, api } = await site(browser, { live: false }), heard = () => api.filter((a) => a[1].includes("/transcribe")).length, box = () => p.inputValue("#cdNlIn");
+    const newChat = async () => { await p.click("#cdSideNew"); await p.waitForSelector("#cdNlForm"); };
+    await newChat(); assert.ok(await vis(p, "#cdNlForm > #cdMic")); assert.ok(await vis(p, "#cdNlForm > .cd-send"));
+    if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, "nl-1.png") }); }
+    // The mic: at the cursor, unsent.
+    await p.fill("#cdNlIn", "Please and thanks"); await p.$eval("#cdNlIn", (b) => b.setSelectionRange(6, 6));
+    await p.click("#cdMic"); await p.waitForSelector("#cdNlForm.is-voicerec #cdVoiceRow"); assert.equal(await vis(p, "#cdAttach"), false); await p.waitForTimeout(500);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, "nl-2.png") });
+    await p.click("#cdMic"); await p.waitForFunction(() => document.querySelector("#cdNlIn").value.includes("readme"));
+    assert.equal(await box(), "Please check the readme please and thanks"); assert.ok(await vis(p, "#cdAttach")); assert.equal(await p.evaluate(() => window.__turns.length), 0);
+    assert.ok(await p.$eval("#cdNlForm", (f) => f.classList.contains("has-text")));
+    // Cancel, by its button and by Esc: the box as it was.
+    for (const how of ["#cdVoiceX", "Escape"]) { await p.click("#cdMic"); await p.waitForSelector("#cdVoiceRow"); if (how === "Escape") await p.keyboard.press(how); else await p.click(how); await p.waitForSelector("#cdVoiceRow", { state: "detached" }); assert.equal(await box(), "Please check the readme please and thanks"); }
+    assert.equal(heard(), 1);
+    // Another chat opened while it records: the recording ends and its words go nowhere.
+    await p.click("#cdMic"); await p.waitForSelector("#cdVoiceRow"); await p.click('.gf-item[data-chat="local-shop1"]'); await p.waitForSelector("#cdIn");
+    await p.waitForSelector("#cdVoiceRow", { state: "detached" }); await p.waitForTimeout(600); assert.equal((await p.inputValue("#cdIn")).split("readme").length, 2, "nothing added to what was in the box"); assert.equal(heard(), 1);
+    // Space: held, and tapped with the box empty.
+    await p.evaluate(() => window.CoderVoice.save({ enabled: true, mode: "hold" })); await newChat(); await p.fill("#cdNlIn", ""); await p.focus("#cdNlIn");
+    for (let i = 0; i < 12; i++) { await p.keyboard.down(" "); await p.waitForTimeout(30); } await p.waitForSelector("#cdVoiceRow"); await p.waitForTimeout(400); await p.keyboard.up(" ");
+    await p.waitForFunction(() => document.querySelector("#cdNlIn").value.includes("readme")); assert.equal((await box()).trim(), "check the readme please");
+    // (One more space, a plain one, is only a space.)
+    await p.evaluate(() => window.CoderVoice.save({ mode: "tap" })); await p.focus("#cdNlIn"); await p.keyboard.press("End"); await p.keyboard.press(" "); assert.equal(await vis(p, "#cdVoiceRow"), false);
+    // Stop and send: the words are the new chat's first message.
+    await p.click("#cdMic"); await p.waitForSelector("#cdVoiceRow"); await p.waitForTimeout(400); const n = api.length; await p.evaluate((f) => { window.gofartherDesktop.local.scratch = async () => ({ path: f, trusted: true }); }, SHOP); await p.click("#cdVoiceSend");
+    await p.waitForFunction(() => !document.querySelector("#cdVoiceRow"));
+    for (let i = 0; i < 40 && !api.slice(n).some((a) => a[0] === "POST" && !a[1].includes("/transcribe")); i++) await p.waitForTimeout(100);
+    assert.ok(api.slice(n).some((a) => a[0] === "POST" && !a[1].includes("/transcribe")), "the chat is started: " + JSON.stringify(api.slice(n).map((a) => a.slice(0, 2))));
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
 test("VB3 in Chromium: idle, text, coming soon, recording, stop keeps the words, cancel discards, ↑ sends", skip, async () => {
   const browser = await chromium.launch();
   try {

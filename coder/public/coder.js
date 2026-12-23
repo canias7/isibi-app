@@ -12419,7 +12419,18 @@
     S.voice.live = String((r.data && r.data.text) || '').trim();
     const g = S.root && S.root.querySelector('#cdVoiceGhost'); if (g) g.textContent = S.voice.live;
   }
-  function voiceBox() { return S.root && S.root.querySelector('#cdIn'); }
+  // (NEW CHAT'S BOX TOO, 2026-12-23: the same mic, Space and recording row; whichever of the two boxes is on screen.)
+  function voiceBox() { return S.root && S.root.querySelector('#cdIn, #cdNlIn'); }
+  /** Whose words these are: this chat, or the chat not started yet. Somebody who opens another one leaves the recording behind: its
+   *  words never land in a box they weren't meant for, and the microphone doesn't stay on. */
+  const voicePlace = () => (S.phase === 'pick' ? 'new' : (S.project && S.project.id) || '');
+  function voiceLeft() {
+    const at = voicePlace(); if (!voiceActive() || !S.voice.place || !at || at === S.voice.place) return false;
+    clearTimeout(voiceTimer); voiceTimersOff();
+    if (voiceRec) { voiceRec.cancel(); voiceRec = null; }
+    if (voiceAbort) { const a = voiceAbort; voiceAbort = null; try { a.abort(); } catch (e) { /* done */ } }
+    S.voice = { phase: 'idle', via: '', line: '', err: '', kept: null }; draw(); return true;
+  }
   function voicePaint() { const i = voiceBox(), sel = i && document.activeElement === i ? [i.selectionStart, i.selectionEnd] : null; draw(); const n = voiceBox(); if (n && sel) { n.focus(); try { n.setSelectionRange(sel[0], sel[1]); } catch (e) { /* no cursor */ } } }
   function voiceFail(msg) {
     VF.add(Date.now());
@@ -12433,13 +12444,13 @@
     const i = voiceBox();
     const at = i ? [i.selectionStart, i.selectionEnd] : [String(S.draft || '').length, String(S.draft || '').length];
     const rid = VOICE.recId();
-    S.voice = { phase: 'rec', via, err: '', kept: S.voice.kept, before: String(S.draft || ''), at, rid, live: '', line: via === 'tap' ? '● REC · tap to send' : via === 'hold' ? 'listening…' : '' };
+    S.voice = { phase: 'rec', via, place: voicePlace(), err: '', kept: S.voice.kept, before: String(S.draft || ''), at, rid, live: '', line: via === 'tap' ? '● REC · tap to send' : via === 'hold' ? 'listening…' : '' };
     voiceLevel = 0; voiceBars = new Array(VBARS).fill(0);
     const rec = VOICE.recorder(voiceLevelIn, { onError: () => { if (voiceRec === rec) { voiceTimersOff(); voiceFail('The recording stopped unexpectedly. Try again.'); } } });
     voiceRec = rec; voicePaint();
     try { await rec.start(); } catch (e) { if (voiceRec === rec) voiceFail(String(e.message || e)); return; }
     if (voiceRec !== rec) { rec.cancel(); return; }
-    voiceClockT = setInterval(() => { const t = S.root && S.root.querySelector('#cdVoiceTime'); if (t && voiceRec === rec) t.textContent = VOICE.clock(rec.ms); }, 500);
+    voiceClockT = setInterval(() => { if (voiceLeft()) return; const t = S.root && S.root.querySelector('#cdVoiceTime'); if (t && voiceRec === rec) t.textContent = VOICE.clock(rec.ms); }, 500);
     if (VOICE.liveOn()) voiceLiveT = setInterval(() => voiceLiveTick(rec, rid), 2000);
     // ("It stops by itself … after 10 minutes total"; the words stay in the box, unsent.)
     voiceTimer = setTimeout(() => { if (voiceRec === rec) voiceStop({ why: 'dictation stopped at its 10m limit · text kept, Enter to send' }); }, VOICE.MAX_MS);
@@ -12450,7 +12461,7 @@
     clearTimeout(voiceTimer); voiceTimersOff(); voiceRec = null;
     S.voice = { ...S.voice, phase: 'busy', line: 'transcribing…' }; voicePaint();
     const got = await rec.stop();
-    if (S.voice.phase !== 'busy') return;
+    if (S.voice.phase !== 'busy' || voiceLeft()) return;
     if (!got) return voiceFail('The recording stopped unexpectedly. Try again.');
     if (!got.heard) return voiceFail('No audio detected from microphone');
     const ac = typeof AbortController !== 'undefined' ? new AbortController() : null; voiceAbort = ac;
@@ -12460,7 +12471,7 @@
     const r = await call('/transcribe?s=' + got.seconds + '&lang=' + encodeURIComponent(voiceSet().language) + (S.voice.rid ? '&r=' + S.voice.rid : ''), { method: 'POST', raw: got.blob, ...(ac ? { signal: ac.signal } : {}) }).catch(() => ({ status: 0, data: {} }));
     clearTimeout(giveUp);
     if (voiceAbort !== ac || S.voice.phase !== 'busy') { if (ac && ac.signal.aborted && S.voice.phase === 'busy') { voiceAbort = null; return voiceFail('Voice connection failed'); } return; }
-    voiceAbort = null;
+    voiceAbort = null; if (voiceLeft()) return;
     if (r.status === 0) return voiceFail('Voice connection failed');
     if (r.status !== 200) return voiceFail((r.data && r.data.error) || 'Voice connection failed');
     const text = String((r.data && r.data.text) || '').trim();
@@ -12474,7 +12485,7 @@
     S.voice = { phase: 'idle', via: '', err: '', line: (o && o.why) || '', kept: o && o.why ? { value: put.value, words: added } : null };
     draw();
     const i = voiceBox(); if (i) { i.value = put.value; i.focus(); i.setSelectionRange(put.pos, put.pos); }
-    if (o && ((o.submit && added >= 3) || (o.send && put.value.trim()))) { S.voice.line = ''; S.voice.kept = null; send(put.value); }
+    if (o && ((o.submit && added >= 3) || (o.send && put.value.trim()))) { S.voice.line = ''; S.voice.kept = null; if (i && i.id === 'cdNlIn') nlSend(put.value); else send(put.value); }
   }
   /** Esc or Ctrl+C: "stops the microphone, discards the transcript, and restores the prompt to what it held before". */
   function voiceCancel() {
@@ -13002,17 +13013,18 @@
       (env ? '' : nlPickHTML()) +
       // (THE / LIST HERE TOO, 2026-12-06: typing "/" on this screen showed nothing.)
       slashHTML() +
-      (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose cd-nl-form' + (cvOn() ? ' is-cvoice' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + '" id="cdNlForm">' + boxAttHTML() +
+      (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose cd-nl-form' + (cvOn() ? ' is-cvoice' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdNlForm">' + boxAttHTML() +
         // (ATTACHMENTS HERE TOO, the owner's approved flow video, 2026-12-12, as in a chat: the + for files and pictures, their
         // chips inside the box, a long paste as a "Pasted text" chip. They go with the first message.)
         '<div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
         '<textarea id="cdNlIn" rows="2" placeholder="Describe a task or ask a question" aria-label="Describe a task or ask a question">' + esc(S.draft || '') + '</textarea>' +
+        (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="Attach files" data-tip="Attach files or pictures (or paste them)">' + ICON.plus + '</button>' +
         '<input type="file" id="cdFile" multiple hidden>' +
         // (Voice mode here too in the new layout: its start_chat begins a chat from this screen.)
         (cvOn() ? cvRowHTML('<button type="submit" class="cd-send cd-main-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>', false)
-        : (window.gfOne ? vmodeHTML() : '') + '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>') +
-      '</form>' +
+        : micHTML() + (window.gfOne ? vmodeHTML() : '') + '<button type="submit" class="cd-send" aria-label="Send"' + (S.localStarting ? ' disabled aria-busy="true"' : '') + '>' + ICON.send + '</button>'))) +
+      '</form>' + voiceLine() +
       '<div class="cd-nl-row">' +
         '<div class="cd-nl-left">' +
           '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" data-tip="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
@@ -13043,6 +13055,7 @@
     if ((S.attach || []).some((f) => f.up)) return note('Wait for the file to finish attaching.');
     if (!text && ((S.attach || []).length || (S.pics || []).length)) text = (S.attach || []).length ? '(see the attached file' + (S.attach.length > 1 ? 's' : '') + ')' : '(see the picture' + (S.pics.length > 1 ? 's' : '') + ')';
     if (!text || S.localStarting || S.nlFolderNow) return;
+    voiceOnSend();
     // (BEFORE A CHAT EXISTS, 2026-12-06: /config, /settings, /skills, /hooks and /artifacts open their page, and /plan turns the
     // Plan switch on; nothing is started. /plan with a task starts the chat in Plan with the task as its first message.)
     const nlEmpty = () => { S.draft = ''; S.slashSel = 0; if (box) box.value = ''; draw(); };
@@ -18595,12 +18608,14 @@
     });
     on('#cdNlIn', 'input', (e) => {
       const had = !!(S.root.querySelector('.cd-nl > .cd-slash'));
-      S.draft = e.target.value; S.slashOff = false; S.slashSel = 0;
+      S.draft = e.target.value; S.slashOff = false; S.slashSel = 0; voiceOnInput();
       const f = S.root.querySelector('#cdNlForm'); if (f) f.classList.toggle('has-text', !!e.target.value.trim());
       // (The / list follows the box, as the chat's does; drawn again with the caret kept.)
       if (had || slashHTML()) { const pos = e.target.selectionStart; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }
     });
+    on('#cdNlIn', 'keyup', (e) => voiceKeyUp(e));
     on('#cdNlIn', 'keydown', (e) => {
+      if (voiceKey(e, e.currentTarget)) return;
       const sl = slashMatches();
       if (sl.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); S.slashSel = ((S.slashSel || 0) + (e.key === 'ArrowDown' ? 1 : sl.length - 1)) % sl.length; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) i.focus(); return; }
       const whole = e.key === 'Enter' && sl.some(([c]) => c.toLowerCase() === String(e.target.value || '').trim().toLowerCase());

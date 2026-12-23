@@ -21,6 +21,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Fixed: "Go to the message box", a button for the Tab key, could show over the three icons when the window opened.
 - Fixed on the New chat screen: the voice button sat on top of Send. It is in Send's place while the box is empty, and beside
   Send once there are words or files, as in a chat.
+- **New chat's box has the dictation mic too**, with everything it does in a chat: the words go in at the cursor, ✕ cancels, ■ keeps
+  the words, ↑ sends them as the first message, and Space works if it is on in Settings. Opening another chat while it records
+  now ends the recording, in every chat.
 - If the new app ever meets an older version of the website, which has no such card, the earlier card comes up by itself, so
   nobody is left without a way to sign in.
 - Not out yet: it needs the next app version (0.1.97) and the website's update. 0.1.96 and older keep working as they are.

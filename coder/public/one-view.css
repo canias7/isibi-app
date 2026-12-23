@@ -51,6 +51,7 @@ html.gf-one #gfApp .cd-nl-form.is-cvoice > .cd-send { position: static; } /* (Ne
 /* New chat's voice button is in its row, as in a chat: in Send's place while the box is empty, left of Send once there are words or files. (2026-12-23: it sat on top of Send.) */
 html.gf-one #gfApp .cd-nl-form:not(.is-cvoice) > .cd-vmode { position: absolute; right: 10px; bottom: 10px; margin: 0; }
 html.gf-one #gfApp .cd-nl-form:is(.has-text, :has(> .cd-boxatt)):not(.is-cvoice) > .cd-vmode { right: 48px; }
+html.gf-one #gfApp .cd-nl-form:is(.has-text, :has(> .cd-boxatt)):not(.is-cvoice) > .cd-mic { right: 86px; } /* (mic, voice, Send) */
 html.gf-one #gfApp .cd-nl-form:not(.has-text, .is-cvoice, :has(> .cd-boxatt)):has(> .cd-vmode) > .cd-send { display: none; }
 html.gf-one #gfApp .cd-compose.is-cvoice > .cd-stop, html.gf-one #gfApp .cd-compose.is-cvoice > .cd-send { margin-left: 6px; }
 html.gf-one #gfApp .cd-compose.is-cvoice > .cd-stop { display: grid; }
