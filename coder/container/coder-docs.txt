@@ -1025,6 +1025,10 @@ Everything in Coder works with the keyboard alone, and with a screen reader.
 
 - Coder follows your computer's settings for contrast themes (Windows) and for less motion.
 
+## Sending feedback
+
+Type /feedback, /bug or /share to write a report. It is sent only when you press Send. It is then stored with your account id, the time, your app version, system and AI model, and the conversation if you added it. The Go Farther team may also get the report by email, without the conversation.
+
 ## Your data on this computer
 
 In the desktop app, the voice view's Profile panel has Delete data on this computer, between Sign out and Delete account. It clears what Go Farther keeps on this computer, in one go. It is only in the desktop app: the website keeps nothing on your computer to delete.

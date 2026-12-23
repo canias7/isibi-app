@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-23: feedback with "This project's chats" no longer misses recent chats
+
+- An account with over 200 chats could send a report without its newest chats, even without the open one. Now the open chat always goes,
+  then the newest ones, up to 20. Test: F2c in `coder/test/feedback-1209.test.mjs`.
+
+## 2026-12-23: the Privacy page and the guide say what happens to feedback
+
+- Both now say what a feedback report holds, that it goes only when you press Send, that it is stored, and that the Go Farther team may
+  get it by email without the conversation. It is true with the email set up or not. The Privacy page's date changed too.
+
+## 2026-12-23: feedback reports only take chats from this computer's folder
+
+- When you add "This project's chats" to a feedback report, chats from the same folder path on another computer came along too. Now only
+  chats from this folder on this computer go. A chat whose computer isn't known is left out, unless it is the one you are in.
+
 ## 2026-12-22: make your own skills, on the page or in a chat
 
 - Plugins, Skills: **+ New skill** is where "+ Add" was. Name, when Coder should use it, what it should do, Save. It works from your next message.
