@@ -10,7 +10,8 @@
 //   kill     the new app killed again and again during its first start
 //   damaged  every file the app keeps cut in half or emptied, then the new app
 //   stay     (made by the new app alone) once a chat was opened nothing moves the person to another one: signing in, a reload, a crash,
-//            the voice starting, someone else signing in between, at times taken from a printed seed (UPD_SEED); UPD_ROUNDS rounds. UPD_STAY=old: the old app, new site
+//            the voice starting, someone else signing in between, at times taken from a printed seed (UPD_SEED); UPD_ROUNDS rounds. UPD_STAY=old: the old app
+//            (which doesn't come back from a crash, so none there) on the new site
 //   layout   the new layout switched on for the first time, then off again
 // A scripted model, a made-up sign-in service, nothing else reachable: no AI call, nothing published or installed.
 //   UPD_NOW    a commit to take as the new version (this folder's code)
@@ -320,8 +321,8 @@ async function goOn(where, p, tag, words = ["SETUP-FILES", "OWN-RULE-HOME", "OWN
   check(where + ": every rewind point is there", cps && cps.ok && cps.checkpoints.length >= 3 && cps.checkpoints.some((c) => c.code || c.changed), JSON.stringify(cps).slice(0, 300));
   task("CONN-" + tag, [["mcp__conn__who", {}]], "ASKED");
   const n = asked.length; await turn(p, "CONN-" + tag); await answerCards(p);
-  await open(p, chats.inplan); const inPlan = await modeOf(p), k0 = asked.length; task("INPLAN-" + tag, [["write", { path: "not-in-plan.txt", content: "x" }]], "ONLY-PLANNED"); await type(p, "INPLAN-" + tag); await answerCards(p); const pa = asked.slice(k0).find((a) => a.users.some((u) => u.includes("INPLAN-" + tag)));
-  check(where + ": the chat left in Plan mode still is, and writes nothing", /plan/i.test(inPlan) && pa && /plan mode/i.test(pa.text) && !existsSync(join(proj, "not-in-plan.txt")), inPlan + "; " + (pa ? "asked" : "not asked"));
+  await open(p, chats.inplan); const inPlan = await modeOf(p), k0 = asked.length; task("INPLAN-" + tag, [["write", { path: "not-in-plan.txt", content: "x" }]], "ONLY-PLANNED"); await type(p, "INPLAN-" + tag); const said = await answerCards(p, "no"), pa = asked.slice(k0).find((a) => a.users.some((u) => u.includes("INPLAN-" + tag)));
+  check(where + ": the chat left in Plan mode still is, and writes nothing", /plan/i.test(inPlan) && pa && /plan mode/i.test(pa.text) && !existsSync(join(proj, "not-in-plan.txt")), inPlan + "; " + (pa ? "asked, plan mode told " + /plan mode/i.test(pa.text) : "not asked") + "; file " + existsSync(join(proj, "not-in-plan.txt")) + "; cards " + said + "; " + asked.slice(k0).flatMap((a) => a.outs).slice(-1).join("").slice(0, 300));
   await open(p, chats.always); const before = asked.length;
   task("RULES-" + tag, [["bash", { command: "npm test --version", description: "The version" }], ["read", { path: "secret/key.txt" }], ["bash", { command: "touch asked.txt", description: "Make it" }]], "DID"); await type(p, "RULES-" + tag);
   const cards = await answerCards(p, "yes", 40000), outs = asked.slice(before).filter((a) => a.users.some((u) => u.includes("RULES-" + tag))).at(-1);
@@ -357,7 +358,7 @@ async function stay() {
   const ids = []; for (const n of ["Stay one", "Stay two", "Stay three", "Stay four"]) { ids.push(await newChat(p, n)); await idle(p); }
   const bad = [], lost = [];
   for (let r = 0; r < rounds; r++) {
-    const how = r % 4 === 3 ? "crash" : ["someone else, then again", "sign in again", "someone else, then again", "reload"][rnd(4)], first = rnd(2500); process.stdout.write("  " + r + " " + how + ", " + first + " ms\n");
+    const how = r % 4 === 3 && t === now ? "crash" : ["someone else, then again", "sign in again", "someone else, then again", "reload"][rnd(4)], first = rnd(2500); process.stdout.write("  " + r + " " + how + ", " + first + " ms\n");
     if (how === "someone else, then again") { for (const who of [BEN, ANA]) { const v = await tabOf(isVoice); await v.run("await voiceApp.account.signOut();").catch(() => {}); await until(async () => one || !(await targets()).some(isCoder), 20000); await signIn(who); if (who === BEN) await coderPage(); } }
     else if (how === "sign in again") { const v = await tabOf(isVoice); await v.run("await voiceApp.account.signOut();").catch(() => {}); await until(async () => one || !(await targets()).some(isCoder), 20000); await signIn(ANA); }
     else if (how === "reload") await p.run("location.reload();").catch(() => {});

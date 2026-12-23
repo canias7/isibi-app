@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-23: a chat you opened stays open, and more proof that the update loses nothing
+
+- **Fixed: seconds after signing in, Coder went back to the chat opened just before.** The voice view asked for its chat too late and moved the page there. Now nothing moves you out of a chat unless you press something or ask the voice to. The new page fixes most of it in the installed app too.
+- Pressing another chat while a new one is being made keeps you there. Your message waits in the new chat's box.
+- **If the page reloads or crashes, you come back to the same chat with what you had typed.** Before, you landed on the newest chat, and words typed in other chats were gone. Pictures and files in the box are still not kept.
+- Making the window narrow with two chats side by side now keeps the chat you are in.
+- The new layout opens where Coder's window was, with its zoom, the first time.
+- The update test now also covers saved memory, account plugins and skills, an output style, and a chat left in Plan mode. All carry over from 0.1.89.
+- Not run on a Mac. Details: `docs/features/updating.md`. No paid call.
+
 ## 2026-12-23: feedback with "This project's chats" no longer misses recent chats
 
 - An account with over 200 chats could send a report without its newest chats, even without the open one. Now the open chat always goes,
