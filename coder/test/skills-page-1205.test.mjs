@@ -161,8 +161,8 @@ test("page in Chromium: the Skills page (tabs, search, one line with …, source
     await page.waitForFunction(() => { const r = document.querySelector(".sk [data-sk-open='explain-code'] .sk-tag"); return r && r.textContent === "Yours"; });
     // Remove from the detail view.
     await page.click(".sk [data-sk-open='explain-code']");
-    await page.click(".sk [data-sk='remove']");
-    await page.waitForFunction(() => /explain-code is removed\./.test(document.querySelector(".sk").textContent) && !document.querySelector(".sk [data-sk-open='explain-code']"));
+    await page.click(".sk [data-sk='remove']"); await page.click(".cd-sure-yes"); // (Asked first since 2026-12-22.)
+    await page.waitForFunction(() => /explain-code is deleted\./.test(document.querySelector(".sk").textContent) && !document.querySelector(".sk [data-sk-open='explain-code']"));
     // Skills's content does not move sideways between its tabs.
     const left = () => page.$eval(".sk .cx-in", (e) => Math.round(e.getBoundingClientRect().left));
     const l1 = await left(); await page.click(".sk [data-tab='discover']"); await page.waitForSelector(".sk [data-sk='add']");

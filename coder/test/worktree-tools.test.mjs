@@ -113,5 +113,5 @@ test("WT8 /code-review asks for report_findings; the page draws the cards; the C
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   for (const k of ["e.type === 'findings'", "function findingsHTML"]) assert.ok(js.includes(k), k);
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  for (const line of css.split("\n").filter((l) => /\.cd-(findings|finding|sev|cat)\b/.test(l))) assert.match(line, /^#gfApp /, line);
+  for (const line of css.split("\n").filter((l) => /\.cd-(findings|finding|sev|cat)\b/.test(l))) assert.match(line, /^\s*#gfApp /, line);
 });

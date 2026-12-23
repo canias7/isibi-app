@@ -409,6 +409,20 @@ A plugin bundles skills, connectors and more, and is installed or removed as one
 
 - When Coder suggests a plugin in a chat, or a skill it wrote for you, the card shows at once, in Manual and Plan too. Nothing is installed or saved until you press Add or Save. Once a plugin is added, Manage opens it under Installed. A rule of yours still counts: deny suggest_plugin_install or propose_skills to stop these cards, or ask to be asked first.
 
+### Your own skills
+
+A skill is a set of instructions Coder follows. Yours are saved to your account and work in all your chats.
+
+- In Plugins, Skills, press + New skill. Give it a name (weekly-report is used with /weekly-report), say when Coder should use it, and what it should do. Then Save skill. It works from your next message, in chats that are open too.
+
+- What you typed is kept until you save it or press Cancel, even if you leave the page or the connection drops.
+
+- Open one of your skills to Edit or Delete it. A new name moves it. Skills from a folder or a plugin, and Coder's own, can only be read there.
+
+- Or just ask in a chat: "save this as a skill", "make a skill that writes my weekly report", "change my weekly-report skill so it adds a chart", "delete it". Coder shows a card with the whole text. You can press Edit and change it first. For a skill you already have, the card marks what changes. Nothing is saved, changed or deleted until you press the button.
+
+- For a skill only one project should have, say so: Coder writes it as a file in that folder's .coder/skills.
+
 ### Managing the ones you have
 
 - The switch turns a plugin off and on. Off, nothing of it is used, and what it saved stays. Plugins that are off are under Disabled at the bottom of the list.
@@ -1010,6 +1024,10 @@ Everything in Coder works with the keyboard alone, and with a screen reader.
 - Ctrl and plus, minus or 0 (⌘ on a Mac) make everything bigger, smaller, or its usual size again.
 
 - Coder follows your computer's settings for contrast themes (Windows) and for less motion.
+
+## Sending feedback
+
+Type /feedback, /bug or /share to write a report. It is sent only when you press Send. It is then stored with your account id, the time, your app version, system and AI model, and the conversation if you added it. The Go Farther team may also get the report by email, without the conversation.
 
 ## Your data on this computer
 

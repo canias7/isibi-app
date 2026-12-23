@@ -2,8 +2,8 @@
 // limits and parameters"). Runs test/feedback-ai-live.mjs with its scripted model (FEEDBACKAI_DRY=1): Coder's real local runner and
 // Coder's Worker's real handlers on storage of its own, every check read from the tool's answer, the cards and that storage. Nothing
 // reaches the real feedback store. The page's side is feedback-page-1222.test.mjs.
-// The checks that fail today are the findings in docs/tool-by-tool.md, section 19 (FO…), not fixed yet: they are listed here so a
-// change to any of them (fixed, or a new failure) shows.
+// Every check passes (the last finding, FO16, was fixed on 2026-12-23). A finding not fixed yet would be listed in KNOWN, so a change
+// to it (fixed, or a new failure) shows.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -15,7 +15,6 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 // (finding: [scenario | how the check's name starts], …)
 const KNOWN = {
-  FO16: ["send-scope|this project means"],
 };
 const known = Object.values(KNOWN).flat();
 

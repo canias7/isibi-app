@@ -781,7 +781,7 @@
     // open the link, but their view doesn't update in real time"): /?share=<id> shows it, read only, to anyone signed in to Coder.
     { const share = new URLSearchParams(location.search).get('share'); if (share) return openShared(share); }
     loadSettings().then(() => draw());
-    loadPersonalWorkflows();
+    loadPersonalWorkflows(); if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.loadSaved) window.CoderPluginsUI.loadSaved();
     // (WHERE THE PERSON GOES WHILE THIS LOADS WINS, 2026-12-16, live in the desktop app: New chat clicked 1.2 seconds after the
     // app opened showed the new-chat screen, then the last chat opened by itself over it 1.5 seconds later and the message typed
     // next went into that old chat. `nav0`: the person's navigations so far (navMark). One made meanwhile, New chat, a chat in
@@ -2281,7 +2281,7 @@
       SURE_OPEN.add(end);
       // (A key pressed before the dialog opened, such as the Enter that sent /add-dir, never answers it. 2026-12-09.)
       const opened = performance.now();
-      const key = (e) => { if (e.timeStamp && e.timeStamp < opened) return; if (e.key === 'Escape') end(false); if (e.key === 'Enter') end(true); };
+      const key = (e) => { if (e.timeStamp && e.timeStamp < opened) return; if (e.key === 'Escape') end(false); if (e.key === 'Enter' && document.activeElement !== no) end(true); }; // (Enter on Cancel is Cancel: it said yes. 2026-12-22.)
       no.onclick = () => end(false); ok.onclick = () => end(true);
       wrap.onclick = (e) => { if (e.target === wrap) end(false); };
       document.addEventListener('keydown', key); ok.focus();
@@ -8591,7 +8591,16 @@
     const fr = S.skillsFresh && S.project && S.skillsFresh.chat === S.project.id && S.skillsFresh.at > at ? S.skillsFresh.list : null;
     // (The runner's list names the folder's, personal, saved and plugin skills; Coder's own and the connectors' stay from the step.)
     const names = fr ? new Set(fr.map((x) => String(x.name).toLowerCase())) : null;
-    const list = fr ? [...fr, ...base.filter((x) => x && !names.has(String(x.name).toLowerCase()) && !['folder', 'personal', 'saved', 'plugin'].includes(x.source))] : base;
+    const list = fr ? [...fr, ...base.filter((x) => x && !names.has(String(x.name).toLowerCase()) && !['folder', 'personal', 'saved', 'plugin'].includes(x.source))] : base.slice();
+    // (THE ACCOUNT'S SAVED SKILLS AS THIS PAGE KNOWS THEM, 2026-12-22: one just saved, on the Plugins page or from a card, was "Unknown
+    // command" in a chat whose runner was not running, and one renamed or deleted was still listed.)
+    const own = typeof window !== 'undefined' && window.CoderPluginsUI && window.CoderPluginsUI.savedSkills ? window.CoderPluginsUI.savedSkills() : null;
+    if (own) {
+      const has = new Set(own.map((x) => String(x.name).toLowerCase())), bare = (n) => String(n || '').toLowerCase().replace(/^.*:/, '');
+      for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].source === 'saved' && !has.has(bare(list[i].name))) list.splice(i, 1);
+      const there = new Set(list.map((x) => bare(x && x.name)));
+      list.unshift(...own.filter((x) => !there.has(String(x.name).toLowerCase())).map((x) => ({ name: x.name, description: x.description, source: 'saved' })));
+    }
     const sh = ownShadows();
     return list.filter((x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && (!SLASH.some(([c]) => c === '/' + x.name) || ((x.source === 'folder' || x.source === 'personal') && sh.has(String(x.name).toLowerCase())))).slice(0, 80).map((x) => ['/' + x.name, (x.hint ? String(x.hint).slice(0, 100) + ' · ' : '') + String(x.description || 'Skill').slice(0, 200), [], true]);
   }
