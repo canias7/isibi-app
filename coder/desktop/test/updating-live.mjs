@@ -277,13 +277,13 @@ async function look(p) {
   for (const [name, id] of Object.entries(chats)) {
     if (!v.titles[id] && v.titles[id] !== "") { v.chat[name] = null; continue; }
     await open(p, id);
-    v.chat[name] = await st(p, `const log = document.querySelector('#cdLog'); const ev = S.events || []; return { at: S.project.id, users: ev.filter((e) => e.type === 'user').map((e) => String(e.text || '').slice(0, 200)), done: ev.filter((e) => e.type === 'done').map((e) => String(e.text || '')), types: ev.map((e) => e.type), text: log ? log.innerText : '', imgs: log ? log.querySelectorAll('img').length : 0, msgs: (S.localMsgs || []).length, error: S.error || '', parked: !!(S.project && S.project.parked), mode: (document.querySelector('#cdMode') || { innerText: '' }).innerText.trim(), folder: S.project.folder, waiting: document.querySelectorAll('[data-perm-choice]:not(:disabled), [data-plan-choice]:not(:disabled)').length };`);
+    v.chat[name] = await st(p, `const log = document.querySelector('#cdLog'); const ev = S.events || []; return { at: S.project.id, users: ev.filter((e) => e.type === 'user').map((e) => String(e.text || '').slice(0, 200)), done: ev.filter((e) => e.type === 'done').map((e) => String(e.text || '')), types: ev.map((e) => e.type), text: log ? log.innerText : '', imgs: log ? log.querySelectorAll('img').length : 0, msgs: (S.localMsgs || []).length, error: S.error || '', parked: !!(S.project && S.project.parked), mode: (document.querySelector('#cdPlanSw') || { innerText: '' }).innerText.trim(), folder: S.project.folder, waiting: document.querySelectorAll('[data-perm-choice]:not(:disabled), [data-plan-choice]:not(:disabled)').length };`);
   }
   return v;
 }
 /** The memory files on this computer that hold the line written in 0.1.89. */
 function memFiles() { const out = [], go = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const f = join(d, e.name); if (e.isDirectory()) go(f); else if (e.isFile() && e.name === "MEMORY.md" && readFileSync(f, "utf8").includes("MEMORY-LINE")) out.push(f); } }; go(join(home, ".coder")); return out; }
-const PLUGIN = { name: "" }, modeOf = (p) => p.run("return (document.querySelector('#cdMode') || { innerText: '' }).innerText.trim();");
+const PLUGIN = { name: "" }, modeOf = (p) => p.run("return (document.querySelector('#cdPlanSw') || { innerText: '' }).innerText.trim();");
 /** What changed on purpose since versions older than the released one: the sign-in moved from the page to the app, Screen control's list of apps it never opens grew, and "how long a question waits" went (all before the released one). */
 const OLDER = !existsSync(join(old.desktop, "account.js"));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -393,7 +393,7 @@ try {
       await L.scheduled.create({ name: 'Nightly', prompt: 'Say NIGHTLY', folder: f, mode: 'default', model: '', schedule: { kind: 'daily', time: '03:10' } });
       await L.scheduled.create({ name: 'Tree run', prompt: 'SETUP-TREE', folder: f, mode: 'auto', worktree: true, schedule: { kind: 'manual' } });
       if (L.voice) await L.voice.save({ speed: 1.2, volume: 60, alwaysConnected: true }); if (L.awake) await L.awake.set(true);
-      window.__mem = await Promise.resolve().then(() => L.local.memWrite({ folder: f, where: 'memory', name: 'MEMORY.md', text: '- MEMORY-LINE: likes tea\\n', base: null })).catch((e) => String(e));
+      window.__mem = await Promise.resolve().then(() => L.local.memWrite({ folder: f, where: 'auto', name: 'MEMORY.md', text: '- MEMORY-LINE: likes tea\\n', base: null })).catch((e) => String(e));
       localStorage.setItem('gf_local_notify', '1'); localStorage.setItem('coder.reviewMaxFindings', '7');`);
     const post = (x, b) => st(p, "const s = window.gofartherDesktop.account ? await window.gofartherDesktop.account.get() : JSON.parse(localStorage.getItem('gf_session_v1')); const r = await fetch('/api/coder" + x + "', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + s.access_token, 'x-coder-proof': s.proof }, body: " + JSON.stringify(JSON.stringify(b)) + " }); return r.status + ' ' + (await r.text()).slice(0, 300);");
     const mem = await p.run("return JSON.stringify(window.__mem || null);"); check("made: a memory is really written on this computer", memFiles().length === 1, mem);
