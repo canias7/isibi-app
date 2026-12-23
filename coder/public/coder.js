@@ -15204,7 +15204,9 @@
       if (!ltOn(id) || LT.has(id)) return ltOn(id) && !S.running ? show(LT.get(id)) : undefined;
       if (S.running) return;
       if (!g || g.status !== 200 || !g.data || !g.data.project) return void openProject(id, true);
-      S.project = g.data.project; S.events = withPending(S.project, uniqEvents(g.data.events || [])); S.localMsgs = Array.isArray(g.data.messages) ? g.data.messages : [];
+      // (A helper's card shown meanwhile stays: it is on the runner's list, not in the chat's record. 2026-12-23.)
+      const had = S.project && Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {};
+      S.project = { ...g.data.project, ...had }; S.events = withPending(S.project, uniqEvents(g.data.events || [])); S.localMsgs = Array.isArray(g.data.messages) ? g.data.messages : [];
       draw(true);
       return localAttach0(id);
     };

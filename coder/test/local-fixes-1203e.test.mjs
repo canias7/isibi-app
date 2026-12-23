@@ -111,6 +111,7 @@ async function site(browser) {
       if (m === "POST" && u.pathname === "/api/coder/projects") { st.made = true; return j({ ok: true, project: LOCAL }); }
       if (m === "POST" && u.pathname.endsWith("/local-save")) {
         const b = JSON.parse(req.postData() || "{}"); saves.push(b);
+        if (st.slow && !b.partial) await new Promise((ok) => setTimeout(ok, st.slow));
         st.title = b.planTitle || b.sessionTitle || st.title || b.title; st.turn++; st.events.push(...(b.events || []));
         return j({ ok: true, project: { ...LOCAL, title: st.title, turn: st.turn } });
       }
@@ -137,7 +138,7 @@ async function site(browser) {
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
   await p.click("#cdSideNew");
   await p.waitForSelector("#cdNlForm");
-  return { p, errors, saves, st };
+  return { p, errors, saves, st, st };
 }
 // The live test's way in: Open folder…, Trust folder, then the first message.
 async function firstMessage(p, text) {
@@ -197,6 +198,25 @@ test("LE2d the plan's new name reaches the header and Recents during the turn, a
     await p.waitForFunction(() => [...document.querySelectorAll('.gf-item[data-chat="local-new1"]')].some((x) => x.textContent.includes("Add line d to notes.txt")), null, { timeout: 5000 });
     const head = await p.evaluate(() => [...document.querySelectorAll(".cd-top, .cd-head, header")].map((x) => x.textContent).join(" | "));
     assert.ok(head.includes("Add line d to notes.txt") && !head.includes("please add line d"), head);
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("LE4b a chat opened again while its last turn is still being saved keeps a helper's card that came meanwhile", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { p, errors, saves, st } = await site(browser);
+    st.slow = 1500;
+    await firstMessage(p, "count the lines with a workflow");
+    await p.waitForFunction(() => document.body.textContent.includes("Done here."));
+    await p.evaluate(() => window.__late([{ type: "permission", pid: "p1abc", tool: "bash", lines: ["wc -l notes.txt"], agent: "Count", late: true, at: Date.now() }]));
+    await p.click('.gf-item[data-chat="local-new1"]');
+    await p.waitForSelector('[data-perm="p1abc"]', { timeout: 8000 });
+    assert.ok(saves.some((x) => !x.partial), "the turn's end is on its way");
+    const gone = await p.evaluate(async () => { for (let t = Date.now(); Date.now() - t < 2500;) { if (!document.querySelector('[data-perm="p1abc"]')) return true; await new Promise((ok) => requestAnimationFrame(ok)); } return false; });
+    assert.equal(gone, false, "the card stays while the turn is saved and the chat is read again");
+    await p.click('[data-perm="p1abc"] [data-perm-choice="yes"]');
+    await p.waitForFunction(() => !document.querySelector('[data-perm="p1abc"]'));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

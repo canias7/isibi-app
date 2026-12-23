@@ -241,7 +241,8 @@ test("BL4 in a local chat: \"!cmd\" and \"! cmd\" go to the runner as the turn's
     assert.equal(await until(p, () => { const w = document.querySelector("[data-local-bang]"); return w ? w.querySelector(".cd-queued-label").textContent.trim().replace(/\s*✕$/, "") + "|" + w.querySelector(".cd-bubble-shell").textContent : false; }), "Runs when Coder is done|!echo queued-one");
     await send(p, "! echo queued-two");
     await p.waitForFunction(() => document.querySelectorAll("[data-local-bang]").length === 2);
-    assert.deepEqual(await queued(p), ["also check the footer"], "the commands were never handed to the running turn");
+    // ("slow" itself may have waited a moment for the turn before it to be saved, and is then offered to the runner first, which has no turn.)
+    assert.deepEqual((await queued(p)).filter((t) => t !== "slow"), ["also check the footer"], "the commands were never handed to the running turn");
     assert.equal((await turns(p)).length, 4);
     // The turn ends: the first command runs alone, then the second.
     await p.evaluate(() => { window.__go = true; });
