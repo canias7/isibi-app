@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-23: the Privacy page and the guide say what happens to feedback
+
+- Both now say what a feedback report holds, that it goes only when you press Send, that it is stored, and that the Go Farther team may
+  get it by email without the conversation. It is true with the email set up or not. The Privacy page's date changed too.
+
 ## 2026-12-23: feedback reports only take chats from this computer's folder
 
 - When you add "This project's chats" to a feedback report, chats from the same folder path on another computer came along too. Now only

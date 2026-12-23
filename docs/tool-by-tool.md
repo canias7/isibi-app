@@ -3880,7 +3880,7 @@ Low:
 - **O-FO2 (settled 2026-12-22: removed) Keep the role picker?** Claude Code has it only in Cowork's onboarding. Remove it, show it only on a first use, or
   leave it?
 - **O-FO3 (settled with O-FO2: there is no picker) Should a role picked in Plan install its plugin right away?** The person picked it, but Plan is for changing nothing.
-- **O-FO4 Say what happens to feedback.** Neither the guide at /docs nor the Privacy page mentions feedback reports. They name
+- **O-FO4 (settled 2026-12-23: both say it now) Say what happens to feedback.** Neither the guide at /docs nor the Privacy page mentioned feedback reports. They name
   the account and are kept until the account is deleted.
 
 ### What the live runs added
