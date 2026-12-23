@@ -5570,7 +5570,7 @@ test("GL112 (2026-11-11) the docs check: Gloopy's Settings has a Browser section
   assert.match(routes, /if \(action === "signins" && request\.method === "GET"\) return json\(\{ ok: true, sites: await readSignins\(bucket, uid\), saved: loginList\(await readLogins\(env, bucket, uid\)\) \}\);/);
   assert.match(routes, /if \(action === "signout" && request\.method === "POST"\)/);
   const css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.match(css, /\.cd-gset-text small\{display:block;margin-top:2px;font-size:12px;color:#8b8b8b\}/);
+  assert.match(css, /\.cd-gset-text small\{display:block;margin-top:2px;font-size:12px;color:#706c65\}/);
 });
 
 test("GL113 (2026-11-11) Gloopy's browser through the owner's own computer, on its machine: the link (a WebSocket) carries many connections at once with flow control; the browser's proxy takes only the browser's own user, sends new connections through the link while there is one and straight out while there isn't, never another way when the owner's computer refused one (a private address); for real, the browser starts with the proxy while routing is on and restarts without it", async (t) => {
