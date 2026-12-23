@@ -36,9 +36,9 @@ export default async function heavyParts(T) {
     let s = await serve(page);
     const at = "localhost:" + s.port;
     await go(at);
-    let v = await until(async () => { const x = await paneNow(); return x.url === "http://" + at + "/" ? x : null; }, 10000) || await paneNow();
+    let v = await until(async () => { const x = await paneNow(); return x.url === "http://" + at + "/" && x.tabs.join() === "Shop" ? x : null; }, 10000) || await paneNow();
     check("an address typed as localhost:port opens over http", v.url === "http://" + at + "/" && v.tabs.join() === "Shop", JSON.stringify(v));
-    await go("127.0.0.1:" + s.port + "/a?b=c"); v = await until(async () => { const x = await paneNow(); return /\/a\?b=c$/.test(x.url) ? x : null; }, 6000) || await paneNow();
+    await go("127.0.0.1:" + s.port + "/a?b=c"); v = await until(async () => { const x = await paneNow(); return /^http.*\/a\?b=c$/.test(x.url) ? x : null; }, 6000) || await paneNow();
     check("127.0.0.1:port/path too", v.url === "http://127.0.0.1:" + s.port + "/a?b=c", JSON.stringify(v));
     await go("http://" + at + "/slow"); v = await until(async () => { const x = await paneNow(); return x.tabs.join() === "Slow page" ? x : null; }, 12000) || await paneNow();
     check("a page that takes 4 s to answer opens", v.tabs.join() === "Slow page", JSON.stringify(v));
@@ -101,9 +101,10 @@ export default async function heavyParts(T) {
     check("a dev server that takes 3 s, its port taken: waited for, on the next free port, and opened there", port2 > want && v.url === "http://localhost:" + port2 + "/", JSON.stringify(v));
     await fetchQuiet("http://127.0.0.1:" + port2 + "/die"); await sleep(1000); await menuOpen();
     check("it dies: the list offers Start again", await until(() => p().run("return !!document.querySelector('[data-desk=\"pv-start\"][data-desk-name=\"dev\"]');"), 6000));
+    await sleep(500); await menuOpen(); // (the first start's late answer closes the menu)
     await p().click('[data-desk="pv-start"][data-desk-name="broken"]');
     v = await until(async () => { const x = await paneNow(); return /no such module: shop/.test(x.menu) ? x : null; }, 15000) || await paneNow();
-    check("one that cannot start says why", /no such module: shop/.test(v.menu), v.menu.slice(0, 300));
+    check("one that cannot start says why", /no such module: shop/.test(v.menu), JSON.stringify(v).slice(0, 400));
     if (process.platform === "win32") {
       // A .cmd script (what npm and the rest are) in a folder with a space, given words with spaces and marks.
       mkdirSync(join(proj, "my tools"), { recursive: true });

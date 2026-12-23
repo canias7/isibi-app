@@ -99,5 +99,6 @@ file reading). Pictures: `docs/screens/files-picture-1222-*.png`.
    ones idle for long would free it, but other chats could no longer read or message them until they are opened.
 2. Pictures in the Files pane: done on 2026-12-22, above.
 3. **Back and Forward in the Browser pane.** Decided and built on 2026-12-22: `coder/desktop/test/browser-history-1222.test.mjs` (BH1 to BH3), `coder/test/browser-tabs-1217.test.mjs` (TB9 to TB11), part `pane`.
+   Password boxes, helpers in the browser, closing a tab and the dev server tools (2026-12-23): `docs/tool-by-tool.md`, section 20.
 4. **Steps past 4,000.** They could be kept apart and shown with "Show earlier", instead of let go.
 5. **The chat list reads each chat's record.** Past about 1,000 chats this may meet the server's limit of reads for one request.
