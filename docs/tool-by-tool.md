@@ -4314,6 +4314,10 @@ page's errors, started a dev server, and told the person about a page that gave 
   names and parameters are not in its public docs, which only say a server can be stopped and its logs seen from the preview's menu, so their parameters are
   Coder's reading of them. `coder/desktop/test/browser-helpers-1222.test.mjs` HT4 and HT5, `coder/test/browser-helpers-1222.test.mjs` HB3 to HB6, `browser-dry`
   scenarios `tabs-limit` and `servers`.
+- **Runs of these four (2026-12-23), free.** `browser-dry`, every scenario: Windows run 51221848650, 1036 of 1036; Linux 1026 of 1026. The real app
+  (`tools-app-dry`, part `pane`): Windows run 51221859903, 18 of 18; Linux 17 of 17. Not run on a Mac: `browser-dry` (every scenario) and `tools-app-dry`
+  part `pane`. The long run also found that leaving a frozen page could fail on a busy computer, because its process ended late and took the next page
+  with it: the next page now waits for that end (`coder/desktop/test/browser-helpers-1222.test.mjs` HT6).
 
 ---
 
