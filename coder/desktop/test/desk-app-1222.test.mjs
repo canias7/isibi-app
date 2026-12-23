@@ -102,6 +102,9 @@ test("DA13 signing in and out in the new layout: the card is in the window, neve
   for (const k of ["first", "pushed", "out", "outScreen", "badBack", "ended", "deleted"]) is(k, card);
   for (const k of ["mfa", "googleMfa"]) is(k, { ...card, title: "Two-factor authentication" });
   for (const k of ["in", "mfaIn", "google"]) is(k, inn);
+  assert.deepEqual(o.boxEmpty.map((b) => b[0]), ["cdVoiceMode"], "an empty box: the voice button alone");
+  assert.deepEqual(o.boxWords.map((b) => b[0]), ["cdVoiceMode", "send"]); assert.deepEqual([o.boxEmpty[0], o.boxWords[1]].map((b) => b.slice(1)), [o.boxWords[1].slice(1), o.boxWords[1].slice(1)], "one place");
+  assert.ok(o.boxWords[0][2] === o.boxWords[1][2] && o.boxWords[0][1] - o.boxWords[1][1] >= 34, "side by side, not touching: " + JSON.stringify(o.boxWords));
   assert.match(o.browser, /^https:\/\/gofarther\.dev\/api\/auth\/oauth\/start\?provider=google&h=&from=desktop$/);
   assert.ok(!/gf-skip/.test(o.skip[0]) && o.skip[1] <= 1, "\"Go to the message box\" isn't over the icons: " + o.skip);
 });

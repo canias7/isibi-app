@@ -19,6 +19,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Settings and Profile are in one place**, Coder's normal Settings. Screen control's left menu keeps the eye, Voice and Screen control.
 - General was compared with how it looked before the command center: the same rows and look, plus the ones added since.
 - Fixed: "Go to the message box", a button for the Tab key, could show over the three icons when the window opened.
+- Fixed on the New chat screen: the voice button sat on top of Send. It is in Send's place while the box is empty, and beside
+  Send once there are words or files, as in a chat.
 - If the new app ever meets an older version of the website, which has no such card, the earlier card comes up by itself, so
   nobody is left without a way to sign in.
 - Not out yet: it needs the next app version (0.1.97) and the website's update. 0.1.96 and older keep working as they are.

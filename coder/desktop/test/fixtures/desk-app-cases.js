@@ -192,6 +192,10 @@ const CASES = {
     await type("#gfMail", "a@b..com"); await go(); await said(/valid email/);
     await type("#gfMail", "sam@example.com"); await go(); await card("Check your email"); await shot("signin-code", p); await type("#gfCode", "000000"); await go(); await said(/isn't right/); await type("#gfCode", "123456"); await go(); await coder(); await wait(1500); o.in = await now(); await shot("coder-first", p);
     o.skip = await js(p, "(() => { const b = document.querySelector('.gf-skip').getBoundingClientRect(); return [document.activeElement.className, Math.round(b.width)]; })()");
+    // The message box: the voice button in Send's place while it is empty, beside Send once there are words.
+    if (!(await js(p, "!!document.querySelector('#cdNlForm')"))) { await click(p, "#cdSideNew"); await until(() => js(p, "!!document.querySelector('#cdNlForm')"), "the new chat"); }
+    const row = () => js(p, "[...document.querySelectorAll('#cdNlForm > .cd-vmode, #cdNlForm > .cd-send')].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(), f = b.closest('form').getBoundingClientRect(); return [b.id || 'send', Math.round(f.right - r.right), Math.round(f.bottom - r.bottom)]; })");
+    o.boxEmpty = await row(); await click(p, "#cdNlIn"); await p.insertText("hello"); await wait(200); o.boxWords = await row(); await js(p, "(() => { const b = document.querySelector('#cdNlIn'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()");
     // Out from Settings: the card again, at the page's start. (The server didn't confirm it: said once.)
     F.unconfirmed = true; await click(p, "#gfMeAv"); await until(async () => /profile/.test((await see()).path), "the profile"); await js(p, "document.querySelector('#cdSetOut').click()"); await card("Sign in"); await said(/other devices could not/); F.unconfirmed = false; o.out = await now();
     // Two-factor: its code on the same card; and "Cancel and sign out".
