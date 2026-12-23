@@ -91,3 +91,9 @@ test("build-desktop: our own Mac only when its label is given, no label in the f
   assert.doesNotMatch(y, /self-hosted/);
   assert.match(b, /if: \$\{\{ always\(\) && matrix\.name == 'mac' \}\}\n        shell: bash\n        working-directory: \$\{\{ runner\.temp \}\}\n        run: rm -rf \.\/keys/);
 });
+
+test("build-desktop: Electron is unpacked once, before the tests that use it side by side", () => {
+  const b = job(read(".github/workflows/build-desktop.yml"), "build");
+  const ci = b.indexOf("run: npm ci"), un = b.indexOf("run: node node_modules/electron/install.js"), t = b.indexOf("run: npm test");
+  assert.ok(ci > 0 && ci < un && un < t);
+});

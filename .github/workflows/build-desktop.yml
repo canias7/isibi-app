@@ -97,6 +97,10 @@ jobs:
         run: node whats-new.js --check "0.1.${{ github.run_number }}"
       - name: Install the app's packages
         run: npm ci --no-audit --no-fund
+      # (Electron unpacks itself at its first use. The tests run side by side, so several did it at once into one folder and broke
+      # each other's copy on a fast Mac, 2026-12-23. Once, before them.)
+      - name: Unpack Electron once, before the tests
+        run: node node_modules/electron/install.js
       - name: Run the app's tests
         timeout-minutes: 10
         run: npm test
