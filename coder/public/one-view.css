@@ -54,6 +54,7 @@ html.gf-one #gfApp .cd-nl-form:is(.has-text, :has(> .cd-boxatt)):not(.is-cvoice)
 html.gf-one #gfApp .cd-nl-form:is(.has-text, :has(> .cd-boxatt)):not(.is-cvoice) > .cd-mic { right: 86px; } /* (mic, voice, Send) */
 html.gf-one #gfApp .cd-nl-form:not(.has-text, .is-cvoice, :has(> .cd-boxatt)):has(> .cd-vmode) > .cd-send { display: none; }
 html.gf-one #gfApp .cd-compose.is-cvoice > .cd-stop, html.gf-one #gfApp .cd-compose.is-cvoice > .cd-send { margin-left: 6px; }
+html.gf-one #gfApp .cd-compose > .cd-vmode ~ .cd-stop, html.gf-one #gfApp .cd-compose > .cd-vmode ~ .cd-queue-send { margin-left: 6px; } /* (the same space as between the mic and the voice button) */
 html.gf-one #gfApp .cd-compose.is-cvoice > .cd-stop { display: grid; }
 .gf-cv-wave { flex: 1 1 0; min-width: 0; height: 28px; margin: 0 14px 0 30px; display: flex; align-items: center; justify-content: space-between; gap: 1px; overflow: hidden; color: var(--o-text); }
 .gf-cv-wave i { flex: 0 1 5px; min-width: 1px; border-radius: 3px; background: currentColor; }

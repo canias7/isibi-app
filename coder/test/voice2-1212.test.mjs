@@ -189,6 +189,9 @@ test("VB3 in Chromium: idle, text, coming soon, recording, stop keeps the words,
     assert.equal(await vis(p, ".cd-main-send"), false);
     assert.equal(await p.$eval("#cdVoiceMode", (b) => getComputedStyle(b).backgroundColor), "rgb(31, 30, 28)");
     await shot(p, "1-idle-empty");
+    // The chips under the box, and (new layout) Stop beside the voice button, never touch.
+    assert.deepEqual(await p.evaluate(() => { const r = ["#cdModelEff", "#cdPlanSw", "#cdCtxChip"].map((q) => document.querySelector(q).getBoundingClientRect()); return [1, 2].map((i) => Math.round(r[i].left - r[i - 1].right) >= 4); }), [true, true]);
+    assert.match(readFileSync(new URL("../public/one-view.css", import.meta.url), "utf8"), /\.cd-vmode ~ \.cd-stop[^{]*\{ margin-left: 6px/);
     await p.click("#cdVoiceMode");
     await p.waitForSelector(".cd-vmode-tip");
     assert.equal(await p.textContent(".cd-vmode-tip"), "Voice mode is coming soon");

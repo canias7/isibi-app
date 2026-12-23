@@ -3642,7 +3642,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-nl > .cd-voiceline { margin-top: -6px; }
 /* The repository and branch under the box are not cut short when a pane narrows the chat (2026-12-12): the row wraps, the
    model, mode and context chips going to a second line on the right; a name is cut only when it alone is wider than the box. */
-#gfApp .cd-composewrap .cd-picks { flex-wrap: wrap; row-gap: 2px; }
+#gfApp .cd-composewrap .cd-picks { flex-wrap: wrap; gap: 2px 6px; } /* (6px as on New chat: the chips touched each other) */
 #gfApp .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) { max-width: 100%; }
 #gfApp .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) + * { margin-left: auto; }
 #gfApp.has-pane .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) { flex: 1 0 100%; margin-right: 0; }
