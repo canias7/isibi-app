@@ -1092,6 +1092,7 @@ const SCEN = [
       ["read_network_requests", { clear: false, limit: 500, tabId: 5 }, "clear false, the most", has(/GET 200/)], ["read_network_requests", { tabId: 5 }, "still there", has(/GET 200/)], ["read_network_requests", { tabId: 1 }, "tab 1 has its own", lacks(/api\/items/)],
       ["browser_batch", { actions: Array.from({ length: 20 }, () => ({ tool: "tabs_context_mcp", input: {} })) }, "twenty steps (the most): all done", has(/\[20\] tabs_context_mcp:/)],
       ["update_plan", { domains: Array.from({ length: 20 }, (_, k) => "s" + k + ".test"), approach: Array.from({ length: 20 }, (_, k) => "Step " + (k + 1)) }, "twenty sites and twenty steps (the most): taken", lacks(/^error/)],
+      ["tabs_close_mcp", { tabId: 5 }, "tabs_close_mcp: tab 5", has(/Closed tab 5/)], ["tabs_close_mcp", { tabId: 1 }, "and tab 1", has(/Closed tab 1/)],
     ],
   },
   {
@@ -1148,7 +1149,7 @@ const SCEN = [
       ["preview_start", { name: "web" }, "started; its serverId given", has(/"serverId":"web"/)], { do: () => person("start", { folder: c.proj, name: "mine" }) },
       ["preview_list", {}, "both, with who started each", has(/"serverId":"web"[^}]*"startedBy":"coder"/, /"serverId":"mine"[^}]*"startedBy":"owner"/, new RegExp('"port":' + c.p1))],
       ["preview_logs", { serverId: "web" }, "the newest 50 lines", all(has(/newest 50 of 8\d lines/, /row 80/, /GET \//), lacks(/row 1\n/))], ["preview_logs", { serverId: "web", lines: 500 }, "all of it: the chat's secret hidden", all(has(/row 1\n/, /pw is \[hidden:DB_PASSWORD\]/), lacks(/plainword-horse/))],
-      ["preview_logs", { serverId: "web", level: "error" }, "errors only", all(has(/could not reach the shop/), lacks(/row \d/))], ["preview_logs", { serverId: "web", search: "ROW 7" }, "search, in any case", all(has(/row 7\n/, /row 79/), lacks(/row 80/))], ["preview_logs", { serverId: "web", search: "zzz" }, "nothing that matches: said", has(/nothing that matches/)],
+      ["preview_logs", { serverId: "web", lines: 1, level: "all" }, "the least: one line", has(/newest 1 of 8\d lines/)], ["preview_logs", { serverId: "web", level: "error" }, "errors only", all(has(/could not reach the shop/), lacks(/row \d/))], ["preview_logs", { serverId: "web", search: "ROW 7" }, "search, in any case", all(has(/row 7\n/, /row 79/), lacks(/row 80/))], ["preview_logs", { serverId: "web", search: "zzz" }, "nothing that matches: said", has(/nothing that matches/)],
       ["preview_logs", { serverId: "web", lines: 501 }, "over the limit: refused", err(/lines is 1 to 500/)], ["preview_stop", { serverId: "mine" }, "the person's: refused", err(/started by the owner/)], ["preview_stop", { serverId: "web" }, "stopped", has(/Stopped web/)],
       { do: async () => { await sleep(1500); c.up = await Promise.all([c.p1, c.p2].map((p) => fetch("http://127.0.0.1:" + p + "/").then(() => true, () => false))); } }, ["preview_list", {}, "only the person's is left", all(has(/"serverId":"mine"/), lacks(/"serverId":"web"/))], ["preview_stop", {}, "with no serverId: refused", err(/serverId/)],
     ],
