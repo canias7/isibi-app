@@ -38,6 +38,24 @@ test("F2 history scope: this chat, or this project's chats of the last 24 hours 
   assert.ok(!texts.some((t) => /three days|other project|compacted/.test(t)));
 });
 
+test("F2b this project's chats (FO16): this folder on this computer only; a chat whose computer or folder isn't known stays out", async () => {
+  const b = memBucket(), now = Date.now(), A = "a".repeat(32), B = "b".repeat(32), here = "/home/ana/shop";
+  const chat = (id, more) => Promise.all([put(b, "coder/u1/" + id + "/meta.json", { id, repo: "", where: "local", at: now, ...more }), put(b, "coder/u1/" + id + "/events.json", [{ type: "user", text: id }])]);
+  await chat("here", { folder: here, computerId: A });
+  await chat("same", { folder: here + "/", computerId: A });
+  await chat("elsewhere", { folder: "/home/ana/blog", computerId: A });
+  await chat("other-computer", { folder: here, computerId: B, computer: "Work PC" });
+  await chat("no-computer", { folder: here }); await chat("no-computer-2", { folder: here, computerId: "" });
+  await chat("no-folder", { computerId: A, name: "shop" }); await chat("no-folder-2", { computerId: A, name: "shop" });
+  await chat("cloud", { where: undefined, repo: "ana/shop", folder: undefined });
+  const ids = async (pid, scope) => (await PL.chatsForScope(b, "u1", pid, scope, now)).map((c) => c.id).sort();
+  for (const scope of ["day", "week"]) {
+    assert.deepEqual(await ids("here", scope), ["here", "same"]);
+    assert.deepEqual(await ids("other-computer", scope), ["other-computer"]);
+    for (const alone of ["no-computer", "no-folder", "cloud"]) assert.deepEqual(await ids(alone, scope), [alone]);
+  }
+});
+
 test("F3 a report too big goes without the conversation, not refused", async () => {
   const b = memBucket();
   const big = Array.from({ length: 50 }, (_, i) => ({ type: "user", text: "x".repeat(3000) + i }));

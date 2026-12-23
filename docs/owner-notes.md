@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-23: feedback reports only take chats from this computer's folder
+
+- When you add "This project's chats" to a feedback report, chats from the same folder path on another computer came along too. Now only
+  chats from this folder on this computer go. A chat whose computer isn't known is left out, unless it is the one you are in.
+
 ## 2026-12-22: Coder with the keyboard alone, big text, a screen reader, high contrast and less motion
 
 - **Everything can be reached without a mouse now.** What you open with the keyboard gets it, Esc closes it, and you are back where you were. Before, most menus and pages lost your place, and Pages and Schedule didn't close with Esc.

@@ -737,14 +737,24 @@ export async function submitReport(bucket, uid, d, opts = {}, now = Date.now()) 
   await putJson(bucket, "coder-feedback/" + receipt + ".json", rec);
   return { ok: true, receipt, sent: true, transcript: !!transcript, ...(dropped ? { transcriptDropped: true } : {}), ...(empty ? { transcriptEmpty: true } : {}) };
 }
+/**
+ * Whether two chats are of one project, for a report's "This project's chats" (2026-12-23, FO16: the same folder path on another
+ * computer counted too): the same folder on the same computer. A local chat whose folder or computer isn't known is of no project
+ * but its own. The old cloud chats have neither: theirs is the repository.
+ */
+function sameProject(a, b) {
+  const local = (m) => m.where === "local" || !!m.folder || !!m.computerId;
+  if (local(a) !== local(b)) return false;
+  if (!local(a)) return !!a.repo && a.repo === b.repo;
+  const folder = (m) => { const f = String(m.folder || ""); return f.replace(/[\\/]+$/, "") || f; };
+  return !!folder(a) && !!a.computerId && a.computerId === b.computerId && folder(a) === folder(b);
+}
 /** The chats whose conversation goes with a report: this chat, or this project's chats active in the last 24 hours or 7 days. */
 export async function chatsForScope(bucket, uid, pid, scope, now = Date.now()) {
   const metaOf = (id) => getJson(bucket, "coder/" + uid + "/" + id + "/meta.json", null);
   const evOf = (id) => getJson(bucket, "coder/" + uid + "/" + id + "/events.json", []);
   if (!FEEDBACK_SCOPE_MS[scope]) return [{ id: pid, events: await evOf(pid) }];
   const me = (await metaOf(pid)) || {};
-  const proj = (m) => String((m && (m.repo || m.folder || m.cwd || m.name)) || "");
-  const mine = proj(me);
   const prefix = "coder/" + uid + "/", ids = [];
   let cursor;
   do {
@@ -757,7 +767,7 @@ export async function chatsForScope(bucket, uid, pid, scope, now = Date.now()) {
   for (const id of ids.slice(0, 200)) {
     const m = id === pid ? me : await metaOf(id);
     if (!m || m.kind === "gloopy") continue;
-    if (id !== pid && (!mine || proj(m) !== mine || now - (Number(m.at) || 0) > FEEDBACK_SCOPE_MS[scope])) continue;
+    if (id !== pid && (!sameProject(me, m) || now - (Number(m.at) || 0) > FEEDBACK_SCOPE_MS[scope])) continue;
     out.push({ id, at: Number(m.at) || 0, events: await evOf(id) });
   }
   return out.sort((x, y) => x.at - y.at).slice(-20).map(({ id, events }) => ({ id, events }));

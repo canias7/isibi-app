@@ -3783,7 +3783,7 @@ text pasted into a message, or quoted in an answer, does go. The folder's path a
 | 25 | Send on a draft that expired, was dropped or was sent elsewhere | **"No draft has that id … Your draft is still saved"** | **FO7** |
 | 26 | `/feedback`: list, Send, Discard, drafting off explained | all work; Send there goes at one press | pass |
 | 27 | This chat; 24 hours; 7 days; an unknown range | the right chats; unknown means this chat | pass |
-| 28 | "This project" with the same folder path on another computer | **that computer's chats go too** | **FO16** |
+| 28 | "This project" with the same folder path on another computer | that computer's chats went too; since 2026-12-23 they don't | FO16, fixed |
 | 29 | Another account's chat | none of its words | pass |
 | 30 | A chat with nothing on the server, or a private chat, conversation on | **reported as sent with the conversation; none went** | **FO14** |
 | 31 | Over 900,000 bytes | sent without the conversation, and says so | pass |
@@ -3868,7 +3868,8 @@ Low:
 - **FO13 (fixed for the guide and the role picker)** Unknown parameters are ignored by all three tools, and too-long feedback is cut without a word to Coder.
 - **FO14 (fixed)** A report says the conversation went when it was empty.
 - **FO15 (fixed)** Typing a chip's own name installs nothing; the card doesn't name the plugin or its connectors.
-- **FO16** "This project" also takes chats from the same path on another computer.
+- **FO16 (fixed 2026-12-23)** "This project" also took chats from the same path on another computer. Now it is this folder on this
+  computer; a chat whose computer or folder isn't known goes only when it is the chat on screen.
 - **FO17 (fixed)** Reports always name version 2026.11.23, not the app's.
 
 ### The owner's calls
@@ -3949,8 +3950,8 @@ Coder no longer drafts feedback (O-FO1), as Claude Code since 2026-12-07. Gone: 
 "AI-drafted feedback" switch, its Permissions row. Kept: `/feedback`, `/bug` and `/share`, which open the report form; `/feedback`
 alone opens it empty. On the form, Cancel and Send are level now.
 
-- **Closed with it: FO2, FO3's half about drafts, FO4, FO5, FO6, FO7, FO8, FO10, FO12, and FO13's half about drafts.** FO16 stays open: it is about
-  the report form.
+- **Closed with it: FO2, FO3's half about drafts, FO4, FO5, FO6, FO7, FO8, FO10, FO12, and FO13's half about drafts.** FO16, about the report
+  form, was fixed on 2026-12-23.
 - **What an earlier version left does no harm:** a chat with a draft card opens without it; saved drafts, the switch and card states stay
   in storage, unread, and go when the account is deleted; a permission rule, a Permissions choice or a hook naming SendFeedback does
   nothing and says nothing. An older installed app that still asks for a draft is told drafting is off, and is told so at each turn.
@@ -3967,7 +3968,7 @@ onboarding guide with its sharing.
   left unanswered doesn't hold its chat, nor a scheduled run, nor a phone. If an older app's agent still shows one, the page answers it
   with Skip at once.
 - Rules, Permissions choices and hooks naming ShowOnboardingRolePicker do nothing and say nothing.
-- Tests: `feedback-dry` (scenario `role-gone`), `feedback-page-1222.test.mjs`. `feedback-dry` is 85 checks now, 84 pass; the one left is FO16.
+- Tests: `feedback-dry` (scenario `role-gone`), `feedback-page-1222.test.mjs`. `feedback-dry` is 85 checks now; all pass since FO16 was fixed (2026-12-23).
 
 ### An email for each report, 2026-12-22
 
