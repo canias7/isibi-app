@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { spawnSync } from "node:child_process";
 
 export default async function realParts(T) {
-  const { part, check, log, sleep, until, proj, home, newChat, type, idle, st, setMode, usd } = T, p = () => T.p(), run = (c) => p().run(c);
+  const { store, part, check, log, sleep, until, proj, home, newChat, type, idle, st, setMode, usd } = T, p = () => T.p(), run = (c) => p().run(c);
   const read = (f) => { try { return readFileSync(join(proj, f), "utf8"); } catch { return ""; } };
   const text = () => run("const e = document.querySelector('#cdLog'); return e ? e.innerText : '';");
   const mine = () => run("return [...document.querySelectorAll('#cdLog .cd-user')].map((u) => (u.querySelector('.cd-bubble') || u).innerText.trim());");
@@ -92,9 +92,10 @@ export default async function realParts(T) {
   });
 
   await real("r-skill", "skills in plain words: made, used, changed, renamed, deleted", async () => {
-    const dir = join(home, ".coder", "skills"), names = () => { try { return readdirSync(dir); } catch { return []; } }, body = (k) => { try { return readFileSync(join(dir, k, "SKILL.md"), "utf8"); } catch { return ""; } };
+    // (A skill made in a chat is the account's: kept on Coder's server, here its real code over a store of this test's.)
+    const all = () => { for (const [k, v] of store) if (/\/skills\.json$/.test(k)) { try { const x = JSON.parse(Buffer.from(v.v).toString("utf8")); return Array.isArray(x) ? x : x.list || []; } catch (e) { log("  (the store: " + e.message + " " + Object.keys(v) + ")"); } } return []; }, names = () => all().map((x) => x.name), body = (k) => JSON.stringify(all().find((x) => x.name === k) || "");
     // (A skill comes on a card: nothing is saved, changed or deleted before its button is pressed.)
-    const save = async () => { const b = await run("const c = [...document.querySelectorAll('#cdLog button')].filter((x) => /^(Save|Update|Rename|Delete|Yes)$/.test(x.innerText.trim()) && !x.disabled && x.getClientRects().length).pop(); if (!c) return ''; c.id = 'testSave'; return c.innerText.trim();"); log("  CARD BUTTON " + (b || "none")); if (b) { await p().click("#testSave"); await sleep(3000); await run("const e = document.querySelector('#testSave'); if (e) e.removeAttribute('id');"); } };
+    const save = async () => { const at = "[data-cpx='save-skill'],[data-cpx='remove-skill']"; await sleep(1500); const b = await run("const c = [...document.querySelectorAll('#cdLog " + "button')].filter((x) => x.matches(" + JSON.stringify(at) + ") && !x.disabled && x.getClientRects().length).pop(); if (!c) return ''; for (const x of document.querySelectorAll('[data-test-save]')) x.removeAttribute('data-test-save'); c.setAttribute('data-test-save', '1'); return c.innerText.trim();"); log("  CARD BUTTON " + (b || "none")); if (b) { await p().click("[data-test-save]"); await sleep(3000); } };
     await start("Make a skill called weekly-report that turns my notes into a weekly report with three parts: Done, Next and Problems."); await save(); check("made", names().includes("weekly-report"), names().join(","));
     await say("/weekly-report we shipped the new menu, login is broken on phones, next week we do the photos"); const t = await answer(); check("used: its three parts", /Done/.test(t) && /Next/.test(t) && /Problems/.test(t));
     await say("Change my weekly-report skill so it also has a part called Numbers."); await save(); check("changed", /Numbers/.test(body("weekly-report")));

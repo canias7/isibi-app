@@ -602,7 +602,7 @@ try {
   // Messages sent and queued while Coder works (tools-app-queue.mjs; dry only, and only when one of its parts is asked for).
   if (DRY && ONLY.some((x) => x.startsWith("q-"))) await (await import("./tools-app-queue.mjs")).default({ part, check, log, sleep, until, proj, home, ud, MODEL, asked, store, served, newChat, idle, st, setMode, textOf, openApp, quitApp, OUT, NET, TOKEN, saved: async (id) => { const r = await WORKER.fetch(new Request("https://gofarther.dev/api/coder/projects/" + id, { headers: { authorization: "Bearer " + TOKEN } }), env, { waitUntil() {}, passThroughOnException() {} }); return { status: r.status, data: await r.json().catch(() => null) }; }, p: () => p, setP: (x) => { p = x; }, app: () => app, ONLY, OPTS, WIN, MAC });
   // The real model, used as a person does, on video (tools-app-real.mjs; only when one of its parts is named).
-  if (ONLY.some((x) => x.startsWith("r-"))) await (await import("./tools-app-real.mjs")).default({ part, check, log, sleep, until, proj, home, newChat, type, idle, st, setMode, usd, p: () => p });
+  if (ONLY.some((x) => x.startsWith("r-"))) await (await import("./tools-app-real.mjs")).default({ part, check, log, sleep, until, proj, home, store, newChat, type, idle, st, setMode, usd, p: () => p });
 } catch (e) { check("the run went to its end", false, (e && e.stack) || e); if (p) await p.shot("error").catch(() => {}); }
 finally {
   if (app && !app.ended) await quitApp(p).catch(() => {});

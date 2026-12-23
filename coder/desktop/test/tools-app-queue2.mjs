@@ -179,14 +179,14 @@ export default async function more(Q) {
     const k = marksOf(3); c.sc.steps = [bash("sleep 20")]; await send(k[0] + " start"); await sleep(900); await send(k[1] + " one"); await send(k[2] + " two"); await sleep(500);
     await look("before it closes");
     await T.quitApp(p()); T.setP((await T.openApp()).p); await look("open again"); await again(c); await look("in the chat"); await sleep(9500); await look("later");
-    const t = await run("return document.querySelector('#cdLog').innerText + ' BOX ' + ((document.querySelector('#cdIn') || {}).value || '');"); await p().shot("q-app-again");
+    const t = await run("return document.querySelector('#cdLog').innerText.replace(/ACK [^\\n]*/g, '') + ' BOX ' + ((document.querySelector('#cdIn') || {}).value || '');"); await p().shot("q-app-again");
     tally("the app closed and opened with two waiting: they are not lost", [k.map((m) => t.split(m).length - 1 === 1 ? "" : m + " is there " + (t.split(m).length - 1) + " times").filter(Boolean)]);
     // (Killed, as a crash or the power going: what waits was on the disk within a second or so.)
-    const c2 = await chatFor("killed");
+    const c2 = await chatFor("killed"); await sleep(2500); // (Its title and the like asked for: the step below is the message's.)
     const x = marksOf(3); c2.sc.steps = [bash("sleep 30")]; await send(x[0] + " start"); await sleep(900); await send(x[1] + " one"); await send(x[2] + " two"); await sleep(2500); await look("before the kill");
     { const a = T.app(); a.kill("SIGKILL"); await until(() => a.ended, 10000); await sleep(1500); }
     T.setP((await T.openApp()).p); await look("open again"); await again(c2); await look("in the chat"); await sleep(9500); await look("later");
-    const u = await run("return document.querySelector('#cdLog').innerText + ' BOX ' + ((document.querySelector('#cdIn') || {}).value || '');");
+    const u = await run("return document.querySelector('#cdLog').innerText.replace(/ACK [^\\n]*/g, '') + ' BOX ' + ((document.querySelector('#cdIn') || {}).value || '');");
     tally("the app killed with two waiting: they are not lost", [x.map((m) => u.split(m).length - 1 === 1 ? "" : m + " is there " + (u.split(m).length - 1) + " times").filter(Boolean)]);
   });
 
@@ -204,7 +204,7 @@ export default async function more(Q) {
     tally("the model refuses the turn, two waiting", await rounds(Math.max(2, TIMES / 3), async () => { const k = marksOf(3); c.sc.steps = [{ wait: 700, fail: 400 }]; await frames(); await send(k[0] + " start"); await sleep(between(100, 500)); await send(k[1] + " one"); await send(k[2] + " two"); return settled("fail", c.tag, c.id, k, { noModel: true, noAnswer: true }); }));
     tally("offline as the turn ends, two waiting, then online", await rounds(2, async (i) => {
       const k = marksOf(4); c.sc.steps = [bash("sleep 1")]; await frames(); await send(k[0] + " start"); await sleep(600); if (i) { await sleep(between(200, 700)); } await send(k[1] + " one"); await send(k[2] + " two"); NET.down = true; await sleep(12000); await p().shot("q-offline-" + i); const bad = [];
-      const t = await run("return document.querySelector('#cdLog').innerText + ' BOX ' + ((document.querySelector('#cdIn') || {}).value || '');"); for (const m of k.slice(0, 3)) { const n = t.split(m).length - 1; if (n !== 1) bad.push("offline: " + m + " is there " + n + " times"); }
+      const t = await run("return document.querySelector('#cdLog').innerText.replace(/ACK [^\\n]*/g, '') + ' BOX ' + ((document.querySelector('#cdIn') || {}).value || '');"); for (const m of k.slice(0, 3)) { const n = t.split(m).length - 1; if (n !== 1) bad.push("offline: " + m + " is there " + n + " times"); }
       NET.down = false; await sleep(1500); await until(() => st(p(), "return !S.running;"), 40000);
       await focus(); if (await boxNow()) await enter(); await sleep(300); await send(k[3] + " online again"); return [...bad, ...(await settled("offline", c.tag, c.id, k, { ms: 60000, noModel: true, noAnswer: true, label: false }))];
     }));
