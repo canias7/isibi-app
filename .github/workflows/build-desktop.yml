@@ -36,6 +36,13 @@ on:
         description: "Publish as a public download (GitHub release)"
         type: boolean
         default: false
+      # A MAC OF OUR OWN FOR ONE BUILD (2026-12-23), for when GitHub has none free: that Mac is connected as a runner that takes
+      # one job and leaves (--ephemeral --no-default-labels --labels <a new, hard to guess name>), and the name goes here.
+      # Never write a name in this file: the repository is public.
+      mac_runner:
+        description: "The label of our own Mac, connected for one build (empty: GitHub's Mac)"
+        type: string
+        default: ""
 
 # Least access by default (2026-12-18): the build job only reads the repository; the publish job alone may write
 # (it makes the GitHub release).
@@ -52,7 +59,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: ${{ inputs.mac_runner || 'macos-latest' }}
             name: mac
             script: dist:mac
             file: |
@@ -80,7 +87,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
+          cache: ${{ (matrix.name == 'mac' && inputs.mac_runner) && '' || 'npm' }}
           cache-dependency-path: coder/desktop/package-lock.json
       # WHAT'S NEW AFTER AN UPDATE (owner, 2026-12-15): a published version must have its notes in
       # coder/desktop/release-notes/0.1.<run number>.md (lines starting "Fixed:" or "New:"); the build bundles that folder
@@ -166,6 +173,12 @@ jobs:
           path: ${{ matrix.file }}
           if-no-files-found: error
           retention-days: 30
+      # (GitHub's Macs are thrown away after the job; our own is not, so the key's file goes whatever happened before.)
+      - name: Remove the notarizing key's file (Mac)
+        if: ${{ always() && matrix.name == 'mac' }}
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: rm -rf ./keys
 
   # PUBLISH ONLY FROM MAIN (2026-12-18): a release is marked latest and desktop/latest.json is what installed apps update
   # from, so a press with "publish" ticked on any other branch stops here; that branch can still build (untick publish).
