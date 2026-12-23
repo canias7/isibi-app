@@ -382,7 +382,7 @@ try {
     const back = await until(() => p.run("return !document.querySelector('.cd-set-page') && !!document.querySelector('[data-perm-choice=\"yes\"]');"), 20000);
     check("clicking it brings the put-away window back and shows the chat with its card", away && back && (await until(async () => (await way()) === "coder" || null, 8000)), "put away: " + !!away + ", now " + (await way())); await p.shot("told-clicked");
     const n2 = (await told()).length; await card(); await p.click("#cdSideNew"); await sleep(800); await putAway();
-    const fin = await until(async () => (await told()).slice(n2).find((x) => /^Coder finished · /.test(x.t) && (x.how !== "made" || SHOWN === "made")), 60000);
+    const fin = await until(async () => (await told()).slice(n2).find((x) => x.tag === id && /^Coder finished · /.test(x.t) && (x.how !== "made" || SHOWN === "made")), 60000);
     check("the window put away: the finish is told, once", fin && (fin.how === "shown" || fin.how === SHOWN) && (await sleep(2500), (await told()).slice(n2).filter((x) => x.tag === id).length === 1), JSON.stringify((await told()).slice(n2)));
     writeFileSync(rules, had); await p.run("await window.gofartherDesktop.one.go('coder');"); await until(async () => (await way()) === "coder" || null, 8000);
     // Keep computer awake: what the system itself lists.

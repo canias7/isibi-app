@@ -365,6 +365,21 @@ try {
     }
   });
 
+  // (Only when named: Manual picked right after a turn ends, then a background helper's first step, over and over; "times=" rounds.)
+  if (DRY && ONLY.includes("helper-cards")) await part("helper-cards", "Manual picked as a turn ends: a helper's write asks every time", async () => {
+    const cur = () => p.run("return (document.querySelector('#cdPlanSw') || { dataset: {} }).dataset.cur || '';");
+    const has = () => p.run("return [...document.querySelectorAll('.cd-perm')].some((c) => c.querySelector('[data-perm-choice]:not(:disabled)'));");
+    for (let i = 0; i < (Number(OPTS.times) || 10); i++) {
+      const f = join(proj, "hc" + i + ".txt"), M = "HCARD" + i + "X"; SCRIPT.push({ mark: M, steps: [["write", { file_path: f, content: "one\n" }], ["subagent_handback", { message: "D" + i }]], end: "D" + i });
+      await newChat(p, "Hello, say ok."); await idle(p); await sleep(i % 3 ? Math.random() * 700 : 0);
+      await p.click("#cdPlanSw"); await p.click('[data-mdd="cdPlanSw"][data-sw="default"]'); await sleep(600); const m = await cur();
+      await type(p, task("SETUP-HC" + i, [["agent", { description: "writes", prompt: M + " write it.", run_in_background: true, subagent_type: "general-purpose" }]]));
+      const t = Date.now(), ok = await until(has, 60000);
+      check("round " + (i + 1) + ": it asks, and nothing is written before", ok && !existsSync(f), [m, await cur(), "written " + existsSync(f), (Date.now() - t) + " ms", ok ? "" : await p.run("return document.body.innerText.slice(-1200);")].join(" · "));
+      if (!ok) { await p.shot("helper-cards-" + i); continue; }
+      await p.click('[data-perm-choice="yes"]:not(:disabled)'); await idle(p);
+    }
+  });
   await part("helpers", "a background helper in Manual: its card, No for that step alone, its row; a message after Stop", async () => {
     SCRIPT.push({ mark: "HELPER-WRITES", steps: [["write", { file_path: join(proj, "one.txt"), content: "one\n" }], ["write", { file_path: join(proj, "two.txt"), content: "two\n" }], ["subagent_handback", { message: "HELPER-DONE" }]], end: "HELPER-DONE" });
     const words = "HELPER-WRITES. With the write tool make " + join(proj, "one.txt") + " with the text one, then " + join(proj, "two.txt") + " with the text two. If one is refused, do not try it again; go on with the next. Then report HELPER-DONE.";
