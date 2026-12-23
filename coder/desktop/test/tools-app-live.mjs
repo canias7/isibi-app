@@ -595,6 +595,8 @@ try {
   });
   // The Browser pane, the Files pane and heavy use (tools-app-heavy.mjs; dry only).
   if (DRY) await (await import("./tools-app-heavy.mjs")).default({ part, check, log, sleep, until, proj, home, ud, SCRIPT, asked, store, served, newChat, type, idle, st, box, setMode, answerCards, task, outsOf, tabOf, targets, realFetch, Tab, openApp, quitApp, OUT, NET, EXE, p: () => p, setP: (x) => { p = x; }, app: () => app, wants, ONLY });
+  // The real model, used as a person does, on video (tools-app-real.mjs; only when one of its parts is named).
+  if (ONLY.some((x) => x.startsWith("r-"))) await (await import("./tools-app-real.mjs")).default({ part, check, log, sleep, until, proj, home, newChat, type, idle, st, setMode, usd, p: () => p });
 } catch (e) { check("the run went to its end", false, (e && e.stack) || e); if (p) await p.shot("error").catch(() => {}); }
 finally {
   if (app && !app.ended) await quitApp(p).catch(() => {});

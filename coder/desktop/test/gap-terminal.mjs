@@ -38,7 +38,9 @@ export async function terminal({ p, proj, home, WIN, OUT, check, log, sleep, unt
   // (Wider instead where the screen is small, so the window is about 1000 already: some of GitHub's Windows machines.)
   const w0 = await p.run("return innerWidth;"), w1 = w0 > 1150 ? 1000 : 1500;
   await p.send("Emulation.setDeviceMetricsOverride", { width: w1, height: 700, deviceScaleFactor: 1, mobile: false });
-  let now = before; await until(async () => (now = await cols()) !== before, 10000); await typeIn(p, wide);
+  let now = before; await until(async () => (now = await cols()) !== before, 10000);
+  // (A pane at its widest already keeps its width: made wider with its own button then.)
+  if (now === before) { await p.click("#cdTermBig"); await until(async () => (now = await cols()) !== before, 10000); } await typeIn(p, wide);
   check("the shell follows a new size", now !== before && await until(async () => (await screen(p)).includes("W:" + now + "."), 30000), before + " → " + now + " (window " + w0 + " → " + w1 + ", now " + await p.run("const t = document.getElementById('cdTerm'), a = document.getElementById('gfApp'); return [innerWidth, a && Math.round(a.getBoundingClientRect().width), t && Math.round(t.getBoundingClientRect().width), t && t.className].join(' ');") + ")");
   await p.shot("terminal");
   await p.send("Emulation.clearDeviceMetricsOverride"); await sleep(800);

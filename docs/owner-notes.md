@@ -14,6 +14,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - The code box in the New skill screen uses the app's own code font.
 - Tests brought up to date with changes made on purpose: the chat you are in stays when the window gets narrow, "new" is a taken skill name, and a computer's own variable wins over a saved environment's of the same name.
 - Three Windows checks no longer depend on the size of the test machine's screen.
+- A test with the real model, used as a person does and filmed (`coder/desktop/test/tools-app-real.mjs`, parts `r-…` of the suite `tools-app-ai`; paid, only when named).
+- For the new layout, before it is switched on: on a test machine with Windows, a press on Screen control in the window's first half second was lost.
 
 ## 2026-12-23: a chat you opened stays open, and more proof that the update loses nothing
 
