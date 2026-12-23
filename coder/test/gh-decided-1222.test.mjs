@@ -185,7 +185,7 @@ test("DP1 a plan with no drafts: a normal one is opened instead and it is told; 
 
 test("DP2 who is there: every turn the page starts by itself says so; what the person typed never does; the words", () => {
   const page = read("public/coder.js");
-  for (const x of [/text: run\.prompt, command: true, nobody: true/, /timer: true, nobody: true \}/, /localSend\(o\.text, \{ auto: true, nobody: true/, /ltBgTurn\(p\.id, \{ text, nobody: true \}\)/, /localSend\(c\.text, \{ auto: true, nobody: true \}\)/, /ltBgTurn\(c\.chat, \{ text: c\.text, nobody: true \}\)/, /typed: true, nobody: got\.items\.every\(\(q\) => q\.nobody === true\)/]) assert.match(page, x);
+  for (const x of [/text: run\.prompt, command: true, nobody: true/, /timer: true, nobody: true \}/, /localSend\(o\.text, \{ auto: true, nobody: true/, /ltBgTurn\(p\.id, \{ text, nobody: true \}\)/, /localSend\(c\.text, \{ auto: true, nobody: true \}\)/, /ltBgTurn\(c\.chat, \{ text: c\.text, nobody: true \}\)/, /typed: true, items: got\.items, nobody: got\.items\.every\(\(q\) => q\.nobody === true\)/]) assert.match(page, x);
   assert.match(read("container/server.mjs"), /autoTurn: body\.auto === true \|\| body\.wake === true/);
   const agent = read("container/coder-agent.mjs");
   assert.match(agent, /a normal one, or a draft with draft true \(only when the owner asks for a draft/); assert.doesNotMatch(agent, /open a DRAFT pull request|open or update a draft pull request/);

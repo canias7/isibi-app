@@ -52,7 +52,7 @@ test("/context says how many skills made the listing", () => {
 test("your own commands file named like a built-in command replaces it, listed once", () => {
   assert.match(PAGE, /function ownShadows\(\)/);
   assert.match(PAGE, /\.\.\.SLASH\.filter\(\(\[c\]\) => !sh\.has\(c\.slice\(1\)\.toLowerCase\(\)\)\)/);
-  assert.match(PAGE, /ownShadows\(\)\.has\(m0\[1\]\.toLowerCase\(\)\) && \(LOCAL_TURN_CMDS\.test\(t\) \|\| LOCAL_PAGE_CMDS\.test\(t\)\)\) return S\.running \? localQueueCmd\(t, now\) : localSend\(t\);/);
+  assert.match(PAGE, /ownShadows\(\)\.has\(m0\[1\]\.toLowerCase\(\)\) && \(LOCAL_TURN_CMDS\.test\(t\) \|\| LOCAL_PAGE_CMDS\.test\(t\)\)\) return busy\(\) \? localQueueCmd\(t, now\) : localSend\(t\);/);
 });
 
 test("plugin ${user_config.KEY}: the saved value, else the declared default; a sensitive one a placeholder", () => {

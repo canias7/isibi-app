@@ -607,6 +607,8 @@ You don't have to wait for Coder to finish before you write the next message.
 
 - Press Enter as always. The message shows in the chat as Queued until Coder reads it, right after the step it is on.
 
+- A message with pictures or files waits until Coder has answered, and then goes by itself, with them.
+
 - Commands, such as /review, and your own ! commands show Runs when Coder is done. They run one at a time, in the order you sent them.
 
 - To take one back, click its ✕. To take them all back, press the Up key in the message box. The words go back in the box, so you can change them and send them again.
@@ -614,6 +616,8 @@ You don't have to wait for Coder to finish before you write the next message.
 - To send now, press Ctrl+Enter (⌘+Enter on a Mac). A command that is running moves to the background; otherwise Coder stops what it is writing and reads your message.
 
 - Esc, or the Stop button, stops Coder. What is still queued then goes next.
+
+- If you close the app while messages are queued, they are back in the chat's message box the next time you open it. They are not sent by themselves.
 
 ## Working with GitHub
 

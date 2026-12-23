@@ -30,7 +30,8 @@ const DRY = process.env.TOOLSAPP_DRY === "1", WIN = process.platform === "win32"
 const SET = (WIN ? "windows" : MAC ? "mac" : "linux") + (DRY ? "-dry" : "");
 const ONLY = String(process.env.TOOLSAPP_ONLY || "all").split(/[\s,]+/).filter((x) => x && x !== "all");
 const STOP = paidStop({ max: process.env.TOOLSAPP_MAX_USD, only: ONLY, note: (t) => log("  " + t) });
-for (let i = ONLY.length - 1; i >= 0; i--) if (/^usd=/.test(ONLY[i])) ONLY.splice(i, 1);
+const OPTS = {}; // ("usd=", and tools-app-queue.mjs's "seed=" and "times=")
+for (let i = ONLY.length - 1; i >= 0; i--) { const m = /^(usd|seed|times)=(.*)$/.exec(ONLY[i]); if (m) { OPTS[m[1]] = m[2]; ONLY.splice(i, 1); } }
 const wants = (id) => !ONLY.length || ONLY.includes(id);
 const OUT = process.env.TOOLSAPP_OUT || join(tmpdir(), "tools-app");
 mkdirSync(OUT, { recursive: true });
@@ -96,6 +97,8 @@ const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((x) 
 const SCRIPT = [];
 /** The security review's own calls (dry): what each was sent, and the answer the test gives. */
 const reviews = []; let reviewSays = async () => '{"hasVulnerabilities":false,"vulnerabilities":[]}';
+/** A part's own scripted model, asked first (tools-app-queue.mjs). */
+const MODEL = { hook: null };
 const isReview = (req) => JSON.stringify(req).includes(JSON.stringify(SEC_REVIEW_RUBRIC).slice(1, 200));
 function dryAnswer(req) {
   const items = Array.isArray(req.input) ? req.input : [], all = JSON.stringify(items);
@@ -126,6 +129,7 @@ globalThis.fetch = async (url, o = {}) => {
     const checker = /safety checker of Coder's auto mode/.test(String(req.instructions || "") + text), chat = (req.tools || []).length > 0 && !checker;
     if (chat) asked.push({ at: Date.now(), users, all: items.map((x) => textOf(x && x.content)), outs: items.filter((x) => x && x.type === "function_call_output").map((x) => (typeof x.output === "string" ? x.output : JSON.stringify(x.output))) });
     if (DRY && isReview(req)) { reviews.push(req); const t = await reviewSays(JSON.stringify(req.input), reviews.length); if (t === null) return J({ error: { message: "out of order" } }, 400); return J({ id: "r", status: "completed", output: [{ type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: t }] }], usage: { input_tokens: 10, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } }); }
+    if (DRY && MODEL.hook) { const r = await MODEL.hook(req, { chat, text }); if (r) return r; } // (tools-app-queue.mjs: a model that writes word by word, waits or fails)
     if (DRY) return J({ id: "r", status: "completed", output: dryAnswer(req), usage: { input_tokens: 10, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } });
     const stop = STOP.before(); if (stop) return stop;
     return passOn(realFetch(CODER_ENDPOINT, { ...o, headers: { ...o.headers, authorization: "Bearer " + KEY } }), (t, how) => {
@@ -595,6 +599,8 @@ try {
   });
   // The Browser pane, the Files pane and heavy use (tools-app-heavy.mjs; dry only).
   if (DRY) await (await import("./tools-app-heavy.mjs")).default({ part, check, log, sleep, until, proj, home, ud, SCRIPT, asked, store, served, newChat, type, idle, st, box, setMode, answerCards, task, outsOf, tabOf, targets, realFetch, Tab, openApp, quitApp, OUT, NET, EXE, p: () => p, setP: (x) => { p = x; }, app: () => app, wants, ONLY });
+  // Messages sent and queued while Coder works (tools-app-queue.mjs; dry only, and only when one of its parts is asked for).
+  if (DRY && ONLY.some((x) => x.startsWith("q-"))) await (await import("./tools-app-queue.mjs")).default({ part, check, log, sleep, until, proj, home, ud, MODEL, asked, store, served, newChat, idle, st, setMode, textOf, openApp, quitApp, OUT, NET, TOKEN, saved: async (id) => { const r = await WORKER.fetch(new Request("https://gofarther.dev/api/coder/projects/" + id, { headers: { authorization: "Bearer " + TOKEN } }), env, { waitUntil() {}, passThroughOnException() {} }); return { status: r.status, data: await r.json().catch(() => null) }; }, p: () => p, setP: (x) => { p = x; }, app: () => app, ONLY, OPTS, WIN, MAC });
   // The real model, used as a person does, on video (tools-app-real.mjs; only when one of its parts is named).
   if (ONLY.some((x) => x.startsWith("r-"))) await (await import("./tools-app-real.mjs")).default({ part, check, log, sleep, until, proj, home, newChat, type, idle, st, setMode, usd, p: () => p });
 } catch (e) { check("the run went to its end", false, (e && e.stack) || e); if (p) await p.shot("error").catch(() => {}); }

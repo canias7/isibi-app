@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-23: messages sent while Coder works, tested in the real app
+
+Every frame the window draws was checked while messages were sent as fast as possible, at every moment of a turn. Fixed:
+
+- Messages that waited no longer say "Not sent yet" and vanish for half a second when Coder finishes. Several stay separate messages; they were joined into one.
+- One sent just as Coder finishes goes behind those typed before it.
+- Switching chats at the wrong moment could make Coder forget its last answer when a message was waiting. Fixed; the chat also no longer blinks empty then.
+- **Pictures and files can be sent while Coder works.** They wait, and go once it has answered.
+- More than 20 waiting messages: all are read. From the 21st on, Coder never got them.
+- Closing the window or the app with messages waiting: they are back in the message box when you open the chat again. They were lost.
+- A message stopped right after sending is no longer unknown to Coder when you write "go on".
+- Pictures: `docs/screens/queue-app-1222-before.png` and `-after.png` (the moment between two turns), and `-after-dark.png`. No paid call. Details: `docs/features/chat.md`.
+
 ## 2026-12-23: everything tested together before 0.1.90
 
 - The code box in the New skill screen uses the app's own code font.

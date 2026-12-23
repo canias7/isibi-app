@@ -162,5 +162,5 @@ test("AL14 the fixes are in the page's code", () => {
   assert.match(JS, /if \(st && Array\.isArray\(st\.events\) && run\.next > since\) st\.events = st\.events\.slice\(run\.next - since\)/, "a look never takes steps twice");
   assert.match(JS, /THE STEPS SINCE THE LAST LOOK ARE KEPT/, "Stop keeps the last steps");
   assert.match(JS, /THE TURN ENDED WHILE THE MESSAGE WAS ON ITS WAY/, "a late queued message goes out");
-  assert.match(JS, /if \(text && S\.running && opts && opts\.auto && opts\.typed && p\) \{ S\.localQ = /, "a queued message that found the chat busy waits again");
+  assert.match(JS, /const waited = !!\(opts && opts\.auto && opts\.typed\);[\s\S]*if \(text && S\.running && waited && p\) return requeue\(\);/, "a queued message that found the chat busy waits again");
 });

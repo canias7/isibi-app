@@ -35,7 +35,7 @@ const SHOTS = process.env.BANG_SHOTS || "", TAG = process.env.BANG_TAG || "after
 
 test("BL1 the page's wiring: a typed \"!\" becomes the turn's shell field; only what was typed or queued; the styles are in both sheets; no vendor names", () => {
   assert.match(PAGE, /const localBang = \(text\) => \(\/\^!\/\.test\(String\(text \|\| ''\)\) \? String\(text\)\.replace\(\/\^!\\s\*\/, ''\)\.trim\(\) : null\);/);
-  assert.match(PAGE, /return S\.running \? localQueue\(t, now\) : localSend\(t, \{ typed: true \}\);/, "the message box's own path says it was typed");
+  assert.match(PAGE, /return busy\(\) \? localQueue\(t, now\) : localSend\(t, \{ typed: true \}\);/, "the message box's own path says it was typed");
   assert.match(PAGE, /const bang = opts && opts\.typed === true && !pics\.length && !att\.length \? localBang\(text\) \|\| '' : '';/, "never with a picture or a file, never unless typed");
   assert.match(PAGE, /text: bang \? '' : turn \? turn\.text : text, \.\.\.\(bang \? \{ shell: bang \} : \{\}\)/, "the runner gets `shell`, and no words for the AI");
   // What is sent for you is never a command: a /loop round, a held batch of line comments. (A pull request's failing checks

@@ -1271,7 +1271,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         const cpTurn = !body.compact && body.wake !== true && typeof body.text === "string" && body.text.trim() ? cpOf(String(body.project || "")) : null;
         if (cpTurn) {
           if (typeof wake === "function" && CHAT_ID.test(String(body.project || ""))) S.noteWake(String(body.project), { url: LOCAL_WAKE_URL, chat: String(body.project), turn: "", pass: "local" });
-          const id = cpTurn.begin({ text: typeof body.shown === "string" && body.shown ? body.shown : body.text, msg: Array.isArray(body.messages) ? body.messages.length : null, users: Number.isInteger(body.cpUsers) ? body.cpUsers : null });
+          const id = cpTurn.begin({ text: Array.isArray(body.parts) && typeof body.parts[0] === "string" && body.parts[0].trim() ? body.parts[0] : typeof body.shown === "string" && body.shown ? body.shown : body.text, msg: Array.isArray(body.messages) ? body.messages.length : null, users: Number.isInteger(body.cpUsers) ? body.cpUsers : null });
           const r = await callIn(app, { method, path, body: b });
           if (r.status !== 200) cpTurn.dropFrom(id);
           return r;
