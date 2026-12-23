@@ -373,7 +373,7 @@ try {
       const f = join(proj, "hc" + i + ".txt"), M = "HCARD" + i + "X"; SCRIPT.push({ mark: M, steps: [["write", { file_path: f, content: "one\n" }], ["subagent_handback", { message: "D" + i }]], end: "D" + i });
       await newChat(p, "Hello, say ok."); await idle(p); await sleep(i % 3 ? Math.random() * 700 : 0);
       await p.click("#cdPlanSw"); await p.click('[data-mdd="cdPlanSw"][data-sw="default"]'); await sleep(600); const m = await cur();
-      await type(p, task("SETUP-HC" + i, [["agent", { description: "writes", prompt: M + " write it.", run_in_background: true, subagent_type: "general-purpose" }]]));
+      await type(p, task("SETUP-HC" + i + "X", [["agent", { description: "writes", prompt: M + " write it.", run_in_background: true, subagent_type: "general-purpose" }]]));
       const t = Date.now(), ok = await until(has, 60000);
       check("round " + (i + 1) + ": it asks, and nothing is written before", ok && !existsSync(f), [m, await cur(), "written " + existsSync(f), (Date.now() - t) + " ms", ok ? "" : await p.run("return document.body.innerText.slice(-1200);")].join(" · "));
       if (!ok) { await p.shot("helper-cards-" + i); continue; }
