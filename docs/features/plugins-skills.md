@@ -82,6 +82,35 @@ Runs: Windows 57 of 57 (51150241840); Linux the same, in the test above. Not run
 | The server fails or can't be reached | Said | **Fixed**: with the error it also said "Every skill in Discover is in Yours" | FPP2 |
 | Phone width | Everything can be read and pressed | **Fixed**: a plugin's words were one a line beside its buttons, and its settings could not be read | FPP1, FPP3 |
 
+## Making a skill (built 2026-12-22)
+
+"+ New skill" is where "+ Add" was; Discover stays the tab beside Yours. The same form changes a saved skill, on its page and on a chat's card.
+Tests: SN (`test/skill-new-1222.test.mjs`, the server and the tools), SNP (`test/skill-new-page-1222.test.mjs`, the real page),
+fp-make (`test/features-plugins-scenarios.mjs`, a real local chat with a scripted model).
+
+| Feature, setting or limit | Expected | Result | Test |
+|---|---|---|---|
+| Name, when to use it, what to do; Save | In Yours, and `/name` in an open chat at once | Works: today's look and the new layout, light and dark, 360 px and up, big text, keyboard only | SNP1 |
+| `/name` in a chat whose runner is not running yet | Known | **Fixed**: "Unknown command" | SNP1 |
+| Empty; a name with other characters; too long (64, 250, 20,000 characters) | Said beside the field; a tidy name is offered ("Weekly report": weekly-report) | Works | SNP2, SN2 |
+| A name of your own skill, a built-in one or a command | Refused; nothing replaced | Works | SNP2, SN1, SN2 |
+| 50 saved and one more; the server fails; no connection | Said; what was typed stays | Works | SNP2, SNP3 |
+| All skills, another page, a reload in the same tab | What was typed is there again; not for another account | Works | SNP3 |
+| Cancel with something typed | Asks first | Works. **Fixed**: in every such question, Enter on Cancel meant yes | SNP3 |
+| Save pressed three times, or the page left meanwhile | Saved once, no draft left | Works | SNP3 |
+| Edit; a new name | Changed; moved, no copy left | Works | SNP4, SN3 |
+| Settings the form doesn't show (allowed-tools, hooks) | Named, kept as they are; new ones over them are refused | Works | SNP4, SN3 |
+| Changed or deleted in another window meanwhile | Said; you pick which one to keep | Works | SNP4, SN3, SN4 |
+| Delete | Asks first; gone from every chat | **Fixed**: did not ask | SNP4, FPP1 |
+| Folder, plugin and built-in skills | Read-only | Works | SNP4 |
+| HTML, emoji, right to left, very long words, characters that don't show | Only text; hidden characters are counted and said | Works | SNP5 |
+| In a chat: a new skill | A card with the whole text, Edit and Save; exactly what is shown is saved | **Fixed**: the text was behind a press, and couldn't be changed | SNP6, fp-make |
+| In a chat: change, rename, delete | The card says so and marks what changes; Delete is one press on the card | **New**; a changed skill was only "Replace it" with nothing shown | SNP7, SN7, fp-make |
+| In every permission mode | The card at once; nothing without the press | Works | fp-make |
+| Asked for one project only | A file in the folder's `.coder/skills` | Works | fp-make |
+
+Pictures: `docs/screens/skill-new-1222-*`. The card's Delete and changes are Coder's own: the tool it was modelled on only proposes new skills.
+
 ## Installed, next to Skills and Connectors (built 2026-12-22)
 
 The plugins panel is now a part of the Plugins page. There is one panel: the button, `/plugin` and a chat card's Add and Manage open the same place.
@@ -103,5 +132,4 @@ Pictures: `docs/screens/plugins-installed-1222-*`.
 
 - A marketplace in a folder on this computer, or on a Git host other than GitHub, can't be added from the page (the installer for it
   is in the desktop app's code and tested, FP12).
-- A skill can't be written, edited, uploaded or shared on the page. It is made as a file in `.coder/skills`, by asking Coder, or
-  added from Discover.
+- A skill can't be uploaded or shared on the page, and one that is a file in a folder is changed in that file.
