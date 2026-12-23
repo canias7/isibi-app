@@ -13762,7 +13762,16 @@
   // (Pictures and files too big to keep: the words at least.)
   const lqPut = (put, make) => { try { put(JSON.stringify(make(false))); } catch (er) { put(JSON.stringify(make(true))); } };
   const lqLeftGet = () => localStorage.getItem(LQ_LEFT);
-  const lqLeftSet = (t) => (t ? localStorage.setItem(LQ_LEFT, t) : localStorage.removeItem(LQ_LEFT));
+  // (In the app, a file of the app's own too: this storage is written to the disk later, so a crash lost them. Told only when
+  // something other than the time changed. 2026-12-23.)
+  let lqFile = '';
+  const lqKeepFile = (t) => { if (GLOOPY || !DESKTOP_LOCAL || typeof DESKTOP_LOCAL.waitingSet !== 'function') return; const bare = (t || '[]').replace(/"at":\d+/g, ''); if (bare === lqFile) return; lqFile = bare; Promise.resolve(DESKTOP_LOCAL.waitingSet(t || '[]')).catch(() => {}); };
+  const lqLeftSet = (t) => { lqKeepFile(t); if (t) localStorage.setItem(LQ_LEFT, t); else localStorage.removeItem(LQ_LEFT); };
+  /** The app has just started: what its file kept is the newest, and no window holds it. */
+  async function lqFromFile() {
+    if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.waitingGet !== 'function') return;
+    try { const v = JSON.parse(await DESKTOP_LOCAL.waitingGet() || 'null'); if (Array.isArray(v)) { if (v.length) localStorage.setItem(LQ_LEFT, JSON.stringify(v.map((q) => ({ ...q, at: 0 })))); else localStorage.removeItem(LQ_LEFT); } } catch (er) { /* the page's own, then */ }
+  }
   const lqBare = (q, bare) => { if (!bare) return q; const { pics, att, ...x } = q; return x; };
   const lqOld = () => { const v = JSON.parse(lqLeftGet() || '[]'); return Array.isArray(v) ? v.filter((q) => q && typeof q.id === 'string' && typeof q.text === 'string' && q.text && typeof q.lid === 'string') : []; };
   let lqMine = new Set(), lqSeen = null, lqAt = 0;
@@ -19910,7 +19919,7 @@
       // THE LANDING PAGE'S ASK, waiting in the box when Coder first shows after sign-in (sign-in does not reload the page).
       if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 4000); } catch (e) {} }
       // (Kept when a session ended, for the same person only: someone else signing in here never finds it in their box. 2026-12-22.)
-      if (first) { const me = (window.Auth && typeof window.Auth.userId === 'function' && window.Auth.userId()) || ''; S.who = me; try { const w = sessionStorage.getItem('gf_ask_who') || ''; sessionStorage.removeItem('gf_ask_who'); if (w && me && w !== me) S.draft = ''; } catch (e) {} if (!GLOOPY && !PANE) { lqTakeUp(); setTimeout(lqTakeUp, 7000); } }
+      if (first) { const me = (window.Auth && typeof window.Auth.userId === 'function' && window.Auth.userId()) || ''; S.who = me; try { const w = sessionStorage.getItem('gf_ask_who') || ''; sessionStorage.removeItem('gf_ask_who'); if (w && me && w !== me) S.draft = ''; } catch (e) {} if (!GLOOPY && !PANE) { lqFromFile().then(lqTakeUp); setTimeout(lqTakeUp, 7000); } }
       if (first) placeWatch();
       if (!S.routeHook) { S.routeHook = true; window.addEventListener('gf:route', (e) => { routeTo(e.detail); }); }
       // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)

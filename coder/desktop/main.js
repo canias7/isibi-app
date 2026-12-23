@@ -25,6 +25,7 @@ const { makeSentFiles } = require("./sent-files");
 const { makePane } = require("./browser-pane");
 const { makeScheduled } = require("./scheduled");
 const { makeSessionCrons } = require("./session-crons");
+const { writeWhole, readKept } = require("./keep-file.js");
 const { makeAwake } = require("./awake");
 const { makeMemory } = require("./memory");
 const { bundledRipgrep } = require("./ripgrep");
@@ -733,12 +734,14 @@ ipcMain.handle("local:worktreeState", allowed((chat) => { const w = envList().wo
 ipcMain.handle("local:removeWorktree", allowed((chat) => envList().removeFor(String(chat || ""))));
 ipcMain.handle("local:signin", allowed((o) => loc().signin({ token: String((o && o.token) || ""), proof: String((o && o.proof) || "") })));
 ipcMain.handle("local:start", allowed((o) => loc().start(o || {})));
-// WHAT WAITS IS ON THE DISK AT ONCE (2026-12-23): the page keeps its waiting messages in its own storage, which Chromium may write
-// out a minute later (it limits how often); an app that was killed or crashed before that lost them. Written out a second after
-// each thing the page sends.
-let keepSoon = 0;
-const keepPageSoon = () => { if (!keepSoon) keepSoon = setTimeout(() => { keepSoon = 0; try { session.defaultSession.flushStorageData(); } catch { /* ending */ } }, 1000); };
-ipcMain.handle("local:call", allowed((o) => { if (o && o.method === "POST") keepPageSoon(); return loc().call(o || {}); }));
+// WHAT WAITS IS ON THE DISK AT ONCE (2026-12-23): the messages that wait while Coder works, in a file of the app's own beside the
+// page's own storage, which Chromium writes out later (on Windows not even when told to): an app that was killed or crashed lost
+// them. Read once in a run of the app, by its first page: after that the page's own storage is the newer one.
+const waitingFile = () => path.join(app.getPath("userData"), "waiting-messages.json");
+let waitingRead = false;
+ipcMain.handle("local:waitingGet", allowed(() => { if (waitingRead) return null; waitingRead = true; const v = readKept(waitingFile(), Array.isArray); return v ? JSON.stringify(v) : null; }));
+ipcMain.handle("local:waitingSet", allowed((t) => { try { if (typeof t !== "string" || t.length > 60_000_000 || !Array.isArray(JSON.parse(t))) return false; writeWhole(waitingFile(), t, { mode: 0o600 }); return true; } catch { return false; } }));
+ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
 ipcMain.handle("local:stop", allowed((o) => loc().stopAndWait(o || {})));
 // (PRIVATE CHATS, 2026-12-19: the page keeps them in memory only, so a page that loads again has none; it asks for every
 // private chat's runner to be ended and its temporary folders deleted. local.js dropAllPrivate.)
