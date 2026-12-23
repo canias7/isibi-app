@@ -10,7 +10,7 @@
 //   kill     the new app killed again and again during its first start
 //   damaged  every file the app keeps cut in half or emptied, then the new app
 //   stay     (made by the new app alone) once a chat was opened nothing moves the person to another one: signing in, a reload, a crash,
-//            the voice starting, at times taken from a printed seed (UPD_SEED); UPD_ROUNDS rounds. UPD_STAY=old: the old app, new site
+//            the voice starting, someone else signing in between, at times taken from a printed seed (UPD_SEED); UPD_ROUNDS rounds. UPD_STAY=old: the old app, new site
 //   layout   the new layout switched on for the first time, then off again
 // A scripted model, a made-up sign-in service, nothing else reachable: no AI call, nothing published or installed.
 //   UPD_NOW    a commit to take as the new version (this folder's code)
@@ -64,9 +64,9 @@ for (const t of [old, now]) {
 }
 // (Who asked for a switch of the open chat: written down in this run's own copies, never in the product.)
 if (wants("stay") && ONLY.length) {
-  const put = (f, a, b) => { const t = readFileSync(f, "utf8"); if (!t.includes(a)) throw new Error("the copy has no " + a); writeFileSync(f, t.replace(a, b)); };
-  put(join(now.pub, "coder.js"), "    navMark();\n    stopPoll();\n    keepDraft(S, id);", "    (window.__sw = window.__sw || []).push([Date.now(), id, String(new Error().stack).split('\\n').slice(2, 5).map((x) => x.trim().replace(/https:.*coder\\.js[^:]*/, '')).join(' < ')]);\n    navMark();\n    stopPoll();\n    keepDraft(S, id);");
-  put(join(now.pub, "coder.js"), "const op = String((c && c.op) || '');", "const op = String((c && c.op) || ''); if (op !== 'auth' && op !== 'history') (window.__sw = window.__sw || []).push([Date.now(), 'app asks ' + op, String(a.chat || '')]);");
+  const put = (f, a, b) => { const t = readFileSync(f, "utf8"); if (t.search(a) < 0) throw new Error("the copy has no " + a); writeFileSync(f, t.replace(a, b)); };
+  put(join(now.pub, "coder.js"), /\n    navMark\((own)?\);\n    stopPoll\(\);\n    keepDraft\(S, id\);/, (m) => "\n    (window.__sw = window.__sw || []).push([Date.now(), id, String(new Error().stack).split('\\n').slice(2, 5).map((x) => x.trim().replace(/https:.*coder\\.js[^:]*/, '')).join(' < ')]);" + m);
+  put(join(now.pub, "coder.js"), /const op = String\(\(c && c\.op\) \|\| ''\);/, () => "const op = String((c && c.op) || ''); if (op !== 'auth' && op !== 'history') (window.__sw = window.__sw || []).push([Date.now(), 'app asks ' + op, String(a.chat || '')]);");
 }
 const git = (...a) => execFileSync("git", ["-C", proj, "-c", "user.name=T", "-c", "user.email=t@example.com", ...a], { encoding: "utf8" });
 writeFileSync(join(proj, "README.md"), "# App\n"); writeFileSync(join(proj, "a.txt"), "first\n"); execFileSync("git", ["init", "-q", "-b", "main", proj]); mkdirSync(join(proj, "secret")); writeFileSync(join(proj, "secret", "key.txt"), "TOP-SECRET-LINE\n"); git("add", "-A"); git("commit", "-qm", "start");
@@ -357,17 +357,21 @@ async function stay() {
   const ids = []; for (const n of ["Stay one", "Stay two", "Stay three", "Stay four"]) { ids.push(await newChat(p, n)); await idle(p); }
   const bad = [], lost = [];
   for (let r = 0; r < rounds; r++) {
-    const how = r % 4 === 3 ? "crash" : ["sign in again", "sign in again", "reload"][rnd(3)], first = rnd(2500); process.stdout.write("  " + r + " " + how + ", " + first + " ms\n");
-    if (how === "sign in again") { const v = await tabOf(isVoice); await v.run("await voiceApp.account.signOut();").catch(() => {}); await until(async () => one || !(await targets()).some(isCoder), 20000); await signIn(ANA); }
+    const how = r % 4 === 3 ? "crash" : ["someone else, then again", "sign in again", "someone else, then again", "reload"][rnd(4)], first = rnd(2500); process.stdout.write("  " + r + " " + how + ", " + first + " ms\n");
+    if (how === "someone else, then again") { for (const who of [BEN, ANA]) { const v = await tabOf(isVoice); await v.run("await voiceApp.account.signOut();").catch(() => {}); await until(async () => one || !(await targets()).some(isCoder), 20000); await signIn(who); if (who === BEN) await coderPage(); } }
+    else if (how === "sign in again") { const v = await tabOf(isVoice); await v.run("await voiceApp.account.signOut();").catch(() => {}); await until(async () => one || !(await targets()).some(isCoder), 20000); await signIn(ANA); }
     else if (how === "reload") await p.run("location.reload();").catch(() => {});
     else await p.send("Page.crash").catch(() => {});
     await sleep(how === "crash" ? 800 : 300);
     p = await tabOf(isCoder); await until(() => p.run("return !!document.querySelector('.gf-item[data-chat]') && !!window.CoderView;"), 40000, 40); await sleep(first);
-    for (let k = 0; k < 3; k++) {
-      const id = ids[rnd(4)], t0 = await p.run("const e = document.querySelector('.gf-item[data-chat=\"" + id + "\"]'); e.scrollIntoView({ block: 'center' }); const t = Date.now(); e.click(); return t;");
+    // (After another account the late ask came up to 25 seconds on, for the chat opened a moment before: chat after chat until then.)
+    const others = how.startsWith("someone"), endAt = Date.now() + 28000; let was = "";
+    for (let k = 0; others ? Date.now() < endAt : k < 3; k++) {
+      let id = ids[rnd(4)]; if (id === was) id = ids[(ids.indexOf(id) + 1) % 4]; was = id;
+      const t0 = await p.run("const e = document.querySelector('.gf-item[data-chat=\"" + id + "\"]'); e.scrollIntoView({ block: 'center' }); const t = Date.now(); e.click(); return t;");
       const word = "typed " + seed + "-" + r + "-" + k; await until(() => st(p, "return S.project && S.project.id === '" + id + "' && !!document.querySelector('#cdIn');"), 15000, 30);
       await p.run("const b = document.querySelector('#cdIn'); b.focus(); b.select();"); await p.send("Input.insertText", { text: word });
-      const until1 = Date.now() + 300 + rnd(5000); let at = id; while (Date.now() < until1 && at === id) { at = await st(p, "return S.opening || (S.project ? S.project.id : S.phase);").catch(() => "gone"); await sleep(40); }
+      const until1 = Date.now() + 300 + rnd(others ? 1500 : 5000); let at = id; while (Date.now() < until1 && at === id) { at = await st(p, "return S.opening || (S.project ? S.project.id : S.phase);").catch(() => "gone"); await sleep(40); }
       const kept = await p.run("return (document.querySelector('#cdIn') || {}).value;").catch(() => "");
       if (at !== id) { bad.push({ r, k, how, wanted: ids.indexOf(id), got: ids.indexOf(at), at, by: await p.run("return JSON.stringify((window.__sw || []).filter((x) => x[0] >= " + t0 + " - 4000).map((x) => [x[0] - " + t0 + ", x[1], x[2]]));").catch(String) }); break; }
       if (kept !== word) lost.push(word + " → " + kept);
