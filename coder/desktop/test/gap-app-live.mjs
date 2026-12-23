@@ -280,13 +280,17 @@ try {
   if (ONLY.includes("first-chat")) await part("first-chat", "signed in for the first time, the first message goes with Enter", async () => {
     const rounds = Number((ONLY.find((x) => x.startsWith("times=")) || "").slice(6)) || 8;
     for (let r = 0; r < rounds; r++) {
-      await quitApp(p); rmSync(ud, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); mkdirSync(ud, { recursive: true }); store.clear();
-      writeFileSync(join(ud, "local-folders.json"), JSON.stringify([{ path: proj, trusted: false, at: Date.now() }]));
-      const o = await openApp(); p = o.p;
-      await p.run("window.__keys = []; const n = (e) => e ? (e.id || String(e.className || '') || e.tagName || 'document') : ''; const log = (...a) => window.__keys.push([Math.round(performance.now()), ...a]); for (const k of ['focusin', 'focusout', 'keydown', 'input', 'mousedown']) document.addEventListener(k, (e) => log(k, n(e.target), e.key || ''), true); for (const k of ['blur', 'focus']) window.addEventListener(k, (e) => { if (e.target === window) log('window ' + k); }); document.addEventListener('visibilitychange', () => log('page ' + document.visibilityState));");
+      // (Round 1 is the app's very first start on this computer, the one opened above: that is where it was seen.)
+      let itself = "first start";
+      if (r) {
+        await quitApp(p); rmSync(ud, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); mkdirSync(ud, { recursive: true }); store.clear();
+        writeFileSync(join(ud, "local-folders.json"), JSON.stringify([{ path: proj, trusted: false, at: Date.now() }]));
+        const o = await openApp(); p = o.p; itself = String(o.signedByItself);
+      }
+      await p.run("window.__keys = []; const n = (e) => e ? (e.id || String(e.className || '') || e.tagName || 'document') : ''; const log = (...a) => window.__keys.push([Math.round(performance.now()), ...a, document.hasFocus() ? '' : 'NOT IN FRONT']); for (const k of ['focusin', 'focusout', 'keydown', 'input', 'mousedown']) document.addEventListener(k, (e) => log(k, n(e.target), e.key || ''), true); for (const k of ['blur', 'focus']) window.addEventListener(k, (e) => { if (e.target === window) log('window ' + k); }); document.addEventListener('visibilitychange', () => log('page ' + document.visibilityState));");
       let why = ""; try { await newChat(p, "Hello, round " + (r + 1) + "."); } catch (e) { why = String(e.message).slice(0, 120); }
-      const at = await p.run("return JSON.stringify({ box: (document.querySelector('#cdNlIn') || {}).value, on: document.activeElement && (document.activeElement.id || document.activeElement.className || document.activeElement.tagName), hasFocus: document.hasFocus(), seen: document.visibilityState, dialogs: [...document.querySelectorAll('[role=dialog]')].map((d) => d.innerText.slice(0, 80)), keys: window.__keys.slice(-30) });").catch(String);
-      check("round " + (r + 1) + ": the chat starts", !why, (why ? why + " " : "") + "signed in by itself " + o.signedByItself + " " + at);
+      const at = await p.run("return JSON.stringify({ box: (document.querySelector('#cdNlIn') || {}).value, on: document.activeElement && (document.activeElement.id || document.activeElement.className || document.activeElement.tagName), hasFocus: document.hasFocus(), seen: document.visibilityState, dialogs: [...document.querySelectorAll('[role=dialog]')].map((d) => d.innerText.slice(0, 80)), keys: window.__keys.slice(-30) });").catch(String); if (why) log("  " + at);
+      check("round " + (r + 1) + ": the chat starts", !why, (why ? why + " " : "") + "signed in by itself " + itself + " " + at);
       if (why) await p.shot("first-chat-" + (r + 1));
     }
   });
