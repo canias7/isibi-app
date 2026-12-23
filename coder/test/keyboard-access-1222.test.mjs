@@ -12,7 +12,7 @@ before(async () => { if (chromium) b = await chromium.launch(); });
 after(async () => { if (b) await b.close(); });
 
 const PAGES = ["pages", "schedule", "plugins", "connectors", "memory", "settings", "profile", "permissions"];
-const go = async (p, h) => { await p.evaluate((d) => window.dispatchEvent(new CustomEvent("gf:route", { detail: d })), h); await p.waitForTimeout(500); };
+const go = async (p, h) => { await p.evaluate((d) => window.dispatchEvent(new CustomEvent("gf:route", { detail: d })), h); await p.waitForFunction(() => window.CoderPage.cur, null, { timeout: 15000 }); await p.waitForTimeout(500); }; // (a busy computer can take longer than half a second to draw a page)
 const at = (p) => p.evaluate(() => { const e = document.activeElement; return !e || e === document.body ? "nothing" : e.id ? "#" + e.id : e.tagName.toLowerCase() + "." + String(e.className).split(" ")[0]; });
 const inside = (p, sel) => p.evaluate((s) => { const x = [...document.querySelectorAll(s)].find((e) => e.getClientRects().length); return !!x && x.contains(document.activeElement); }, sel);
 const press = async (p, ...keys) => { for (const k of keys) { await p.keyboard.press(k); await p.waitForTimeout(180); } };
