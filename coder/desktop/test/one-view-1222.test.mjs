@@ -76,6 +76,8 @@ function run(on, { w = 1440, h = 900, voice = false, moves = false } = {}) {
   assert.equal(o.error, undefined, o.error + " " + (o.at || ""));
   return o;
 }
+// (Where there is no screen control, on Linux, the voice keeps do_on_screen alone, to say why: voice-tools.js. A Mac has all three.)
+const SCREEN_TOOLS = process.platform === "darwin" ? ["answer_screen_task", "do_on_screen", "stop_screen_task", "web_search", "x_search"] : ["do_on_screen", "web_search", "x_search"];
 test("V4 in Electron, on: opens on Coder in a normal window; the three places; the squares don't move; the ✕ goes back; closing", { skip: !runnable && "no Electron to run (or no display)", timeout: 120000 }, () => {
   const o = run(true);
   assert.deepEqual([o.start.window, o.start.voice, o.start.full], [true, false, false], "Coder first, no voice view");
@@ -86,7 +88,7 @@ test("V4 in Electron, on: opens on Coder in a normal window; the three places; t
   for (const i of [0, 1]) assert.ok(Math.abs(o.at.page[i] - o.at.voice[i]) <= 2, "the squares stay put: " + JSON.stringify(o.at));
   assert.deepEqual(o.pills.map((x) => x.split(":")[0]), ["hmodel", "heffort"], "only the screen helper's two: " + o.pills);
   assert.match(o.pills[0], /Grok 4\.7/); assert.equal(o.logo, 0);
-  assert.equal(o.tools[0], "screen"); assert.deepEqual(o.tools[1].slice().sort(), ["do_on_screen", "web_search", "x_search"], "(its answer and stop come while a task runs, as today)");
+  assert.equal(o.tools[0], "screen"); assert.deepEqual(o.tools[1].slice().sort(), SCREEN_TOOLS, "the screen Model's own tools and the web");
   assert.equal(o.tabs.length, 2, o.tabs.join()); assert.match(o.tabs[0], /App access/); assert.match(o.tabs[1], /Permissions/);
   assert.deepEqual(o.back, { window: true, voice: false, typed: "hello", open: false });
   assert.match(o.soon, /Assistant\s+Coming soon/); assert.deepEqual(o.assistant, { window: true, voice: false });
@@ -108,7 +110,7 @@ test("V6 in Electron, the two voices: each its own tools and rules; it never spe
   assert.equal(o.followed, true); assert.match(o.switched, /Booking app/); assert.equal(o.stillOn, true); assert.equal(o.live, true);
   assert.match(o.refused, /error/i, "a screen tool is refused here: " + o.refused);
   assert.deepEqual([o.between.open, o.between.mics, o.pageOff], [0, 1, true], "Coder's voice ended before Screen control's line");
-  assert.deepEqual(o.screen.tools.slice().sort(), ["do_on_screen", "web_search", "x_search"]);
+  assert.deepEqual(o.screen.tools.slice().sort(), SCREEN_TOOLS);
   assert.doesNotMatch(o.screen.instructions, /\bCoder\b|Booking app|send_to_chat/); assert.equal(o.screen.asked, 0); assert.equal(o.screenHistory, 0, "nothing of Coder's talk");
   assert.equal(o.screenVoice, "rex", "one shared voice setting");
   assert.deepEqual([o.after.open, o.after.mics], [0, 0]); assert.equal(o.ended, true);

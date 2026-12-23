@@ -22,7 +22,7 @@ Every frame the window draws was checked while messages were sent as fast as pos
 - A message stopped right after sending is no longer unknown to Coder when you write "go on".
 - Pictures: `docs/screens/queue-app-1222-before.png` and `-after.png` (the moment between two turns), and `-after-dark.png`. No paid call. Details: `docs/features/chat.md`.
 
-## 2026-12-23: everything tested together before 0.1.90
+## 2026-12-23: everything tested together before 0.1.91
 
 - The code box in the New skill screen uses the app's own code font.
 - Tests brought up to date with changes made on purpose: the chat you are in stays when the window gets narrow, "new" is a taken skill name, and a computer's own variable wins over a saved environment's of the same name.
