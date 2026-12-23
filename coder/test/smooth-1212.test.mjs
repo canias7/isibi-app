@@ -67,6 +67,7 @@ for (const [name, W, H] of [["desktop", 1280, 800], ["phone", 390, 844]]) {
     try {
       await p.evaluate(PROBE);
       await p.evaluate(() => { window.__before = [...document.querySelectorAll(".cd-log .cd-user, .cd-log .cd-ai")]; });
+      await p.waitForTimeout(600); // (The chat was just opened: for a moment the page asks if a turn is going on, and a message waits for that.)
       await p.evaluate(() => { window.__turnDelay = 400; });
       await send(p);
       await p.waitForFunction(() => window.__probe.shownAt > 0, null, { timeout: 5000 });

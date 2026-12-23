@@ -35,7 +35,7 @@ export default async function more(Q) {
     }));
     await setMode(p(), "plan");
     tally("while a plan waits", await rounds(2, async () => {
-      const k = marksOf(3), named = (items) => { const m = [...JSON.stringify(items).matchAll(/create your plan at (.+?) using the write tool|plan file (?:already )?exists at (.+?)\. /g)].at(-1); return m ? JSON.parse('"' + JSON.parse('"' + (m[1] || m[2]) + '"') + '"') : join(proj, "p.md"); };
+      const k = marksOf(3), named = (items) => { const m = [...JSON.stringify(items).matchAll(/create your plan at (.+?) using the write tool|plan file (?:already )?exists at (.+?)\. /g)].at(-1); let v = m ? m[1] || m[2] : ""; for (let k = 0; v && k < 2; k++) { try { v = JSON.parse('"' + v + '"'); } catch { break; } } return v || join(proj, "p.md"); };
       await setMode(p(), "plan"); c.sc.steps = [{ call: ["write", (it) => ({ file_path: named(it), content: "# Plan " + k[0].slice(0, 2) + "\n\n1. Say hello\n" })] }, { call: ["exit_plan_mode", {}] }]; await frames(); await send(k[0] + " start");
       const card = await until(() => run("return !!document.querySelector('[data-perm-choice=\"auto\"]:not(:disabled)');"), 20000), bad = card ? [] : ["no plan card"]; if (!card) log("  no plan card: " + JSON.stringify(await st(p(), "return { mode: S.project.mode, chip: (document.querySelector('#cdPlanSw') || {}).innerText, run: S.running, last: S.events.slice(-9).map((e) => [e.type, String(e.command || e.text || e.output || '').slice(0, 160)]) };")).slice(0, 1800));
       await focus(); await send(k[1] + " at the plan"); await sleep(300); await p().shot("q-plan-waits");

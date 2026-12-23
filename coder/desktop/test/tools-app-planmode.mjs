@@ -7,7 +7,7 @@ export default async function planMode(T) {
   await part("planmode", "Manual picked after a plan approved with Auto stays Manual", async () => {
     const u = { input_tokens: 10, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } }, rid = () => "x" + Math.random().toString(36).slice(2), had = MODEL.hook;
     const J = (out) => new Response(JSON.stringify({ id: "r", status: "completed", output: [out], usage: u }), { headers: { "content-type": "application/json" } });
-    const planAt = (it) => { const m = [...JSON.stringify(it).matchAll(/create your plan at (.+?) using the write tool|plan file (?:already )?exists at (.+?)\. /g)].at(-1); return JSON.parse('"' + JSON.parse('"' + (m[1] || m[2]) + '"') + '"'); };
+    const planAt = (it) => { const m = [...JSON.stringify(it).matchAll(/create your plan at (.+?) using the write tool|plan file (?:already )?exists at (.+?)\. /g)].at(-1); let v = m[1] || m[2]; for (let k = 0; k < 2; k++) { try { v = JSON.parse('"' + v + '"'); } catch { break; } } return v; };
     const seq = [], f = join(proj, "planmode.txt"), chip = () => p().run("return (document.querySelector('#cdPlanSw') || { dataset: {} }).dataset.cur || '';");
     MODEL.hook = async (req, { chat }) => { if (!chat) return null; const n = seq.shift(); if (n) return J({ type: "function_call", id: rid(), call_id: rid(), name: n[0], arguments: JSON.stringify(typeof n[1] === "function" ? n[1](req.input) : n[1]) }); await sleep(1500); return J({ type: "message", role: "assistant", id: rid(), content: [{ type: "output_text", text: "end" }] }); };
     try {

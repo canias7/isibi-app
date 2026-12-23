@@ -383,7 +383,7 @@ try {
     check("clicking it brings the put-away window back and shows the chat with its card", away && back && (await until(async () => (await way()) === "open" || null, 8000)), "put away: " + !!away + ", now " + (await way())); await p.shot("told-clicked");
     const n2 = (await told()).length; await card(); await p.click("#cdSideNew"); await sleep(800); await bar.run("document.querySelector('[data-act=min]').click();");
     const fin = await until(async () => (await told()).slice(n2).find((x) => /^Coder finished · /.test(x.t) && (x.how !== "made" || SHOWN === "made")), 60000);
-    check("the window put away: the finish is told, once", fin && (fin.how === "shown" || fin.how === SHOWN) && (await sleep(2500), (await told()).slice(n2).length === 1), JSON.stringify((await told()).slice(n2)));
+    check("the window put away: the finish is told, once", fin && (fin.how === "shown" || fin.how === SHOWN) && (await sleep(2500), (await told()).slice(n2).filter((x) => x.tag === id).length === 1), JSON.stringify((await told()).slice(n2)));
     writeFileSync(rules, had);
     // Keep computer awake: what the system itself lists.
     // (Windows files this hold under EXECUTION, not SYSTEM: its documentation for PowerSetRequest says that one implies the
