@@ -22,11 +22,11 @@ test("KS1 kept on the disk at once; the next run reads it, once; what isn't a li
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 test("KS2 the page: told when something waits or no longer does, not for the time alone; what the file kept replaces its own", async () => {
-  const code = PAGE.slice(PAGE.indexOf("  let lqFile = '';"), PAGE.indexOf("  const lqBare = "));
+  const code = PAGE.slice(PAGE.indexOf("  const lqLeftGet = "), PAGE.indexOf("  const lqBare = "));
   const store = new Map([["K", "old"]]), told = []; let kept = '[{"text":"a","at":5}]';
-  const f = new Function("GLOOPY", "DESKTOP_LOCAL", "localStorage", "LQ_LEFT", code + "\nreturn { lqLeftSet, lqFromFile };")(false, { waitingSet: async (t) => { told.push(t); }, waitingGet: async () => kept }, { setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, "K");
+  const f = new Function("GLOOPY", "DESKTOP_LOCAL", "localStorage", "LQ_LEFT", code + "\nreturn { lqKeep, lqFromFile };")(false, { waitingSet: async (t) => { told.push(t); }, waitingGet: async () => kept }, { setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, "K");
   await f.lqFromFile(); assert.equal(store.get("K"), '[{"text":"a","at":0}]');
-  f.lqLeftSet('[{"text":"b","at":1}]'); f.lqLeftSet('[{"text":"b","at":2}]'); assert.equal(told.length, 1); assert.equal(store.get("K"), '[{"text":"b","at":2}]');
-  f.lqLeftSet(""); assert.deepEqual(told.slice(1), ["[]"]); assert.equal(store.has("K"), false);
+  f.lqKeep('[{"text":"b","at":1}]'); f.lqKeep('[{"text":"b","at":2}]'); assert.equal(told.length, 1); assert.equal(store.get("K"), '[{"text":"b","at":2}]');
+  f.lqKeep(""); assert.deepEqual(told.slice(1), ["[]"]); assert.equal(store.has("K"), false);
   store.set("K", "mine"); kept = null; await f.lqFromFile(); assert.equal(store.get("K"), "mine"); kept = "[]"; await f.lqFromFile(); assert.equal(store.has("K"), false);
 });

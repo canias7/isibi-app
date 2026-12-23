@@ -10652,7 +10652,9 @@
     let m = p.localModeSet && ok(p.mode) ? p.mode : chatPlanKept(p) ? 'plan' : task ? task : ok(folderMode()) ? folderMode() : localStartMode();
     // (MANUAL IS BACK, the owner 2026-12-15: Manual, Plan and Auto. Accept edits, not in the menu, is shown as Manual.)
     if (m === 'acceptEdits') m = 'default';
-    const sw = S.running ? S.events.filter((e) => e.type === 'mode' && (e.by === 'card' || e.by === 'plan' || e.by === 'autoOff' || e.by === 'enterPlan')).at(-1) : null;
+    // (THIS TURN'S SWITCH ONLY, 2026-12-23: a plan approved with Auto turns ago took the chat back to Auto at its next message,
+    // over the Manual picked since, once the save of a turn had dropped when it was picked.)
+    const sw = S.running ? S.events.slice(Number(S.localTurnFrom) || 0).filter((e) => e.type === 'mode' && (e.by === 'card' || e.by === 'plan' || e.by === 'autoOff' || e.by === 'enterPlan')).at(-1) : null;
     if (sw && ok(sw.mode) && Number(sw.at || 0) > Number(p.modeAt || 0)) m = sw.mode === 'acceptEdits' ? 'default' : sw.mode;
     return m;
   }
@@ -13762,15 +13764,19 @@
   // (Pictures and files too big to keep: the words at least.)
   const lqPut = (put, make) => { try { put(JSON.stringify(make(false))); } catch (er) { put(JSON.stringify(make(true))); } };
   const lqLeftGet = () => localStorage.getItem(LQ_LEFT);
-  // (In the app, a file of the app's own too: this storage is written to the disk later, so a crash lost them. Told only when
+  const lqLeftSet = (t) => (t ? localStorage.setItem(LQ_LEFT, t) : localStorage.removeItem(LQ_LEFT));
+  // (In the app, a file of the app's own too: the page's storage is written to the disk later, so a crash lost them. Told only when
   // something other than the time changed. 2026-12-23.)
   let lqFile = '';
-  const lqKeepFile = (t) => { if (GLOOPY || !DESKTOP_LOCAL || typeof DESKTOP_LOCAL.waitingSet !== 'function') return; const bare = (t || '[]').replace(/"at":\d+/g, ''); if (bare === lqFile) return; lqFile = bare; Promise.resolve(DESKTOP_LOCAL.waitingSet(t || '[]')).catch(() => {}); };
-  const lqLeftSet = (t) => { lqKeepFile(t); if (t) localStorage.setItem(LQ_LEFT, t); else localStorage.removeItem(LQ_LEFT); };
+  const lqKeep = (t) => {
+    const bare = (t || '[]').replace(/"at":\d+/g, '');
+    if (!GLOOPY && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.waitingSet === 'function' && bare !== lqFile) { lqFile = bare; Promise.resolve(DESKTOP_LOCAL.waitingSet(t || '[]')).catch(() => {}); }
+    lqLeftSet(t);
+  };
   /** The app has just started: what its file kept is the newest, and no window holds it. */
   async function lqFromFile() {
     if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.waitingGet !== 'function') return;
-    try { const v = JSON.parse(await DESKTOP_LOCAL.waitingGet() || 'null'); if (Array.isArray(v)) { if (v.length) localStorage.setItem(LQ_LEFT, JSON.stringify(v.map((q) => ({ ...q, at: 0 })))); else localStorage.removeItem(LQ_LEFT); } } catch (er) { /* the page's own, then */ }
+    try { const v = JSON.parse(await DESKTOP_LOCAL.waitingGet() || 'null'); if (Array.isArray(v)) lqLeftSet(v.length ? JSON.stringify(v.map((q) => ({ ...q, at: 0 }))) : ''); } catch (er) { /* the page's own, then */ }
   }
   const lqBare = (q, bare) => { if (!bare) return q; const { pics, att, ...x } = q; return x; };
   const lqOld = () => { const v = JSON.parse(lqLeftGet() || '[]'); return Array.isArray(v) ? v.filter((q) => q && typeof q.id === 'string' && typeof q.text === 'string' && q.text && typeof q.lid === 'string') : []; };
@@ -13784,8 +13790,8 @@
       if (!keep.length && !lqMine.size) return;
       const other = lqOld().filter((q) => !lqMine.has(q.lid) && !keep.some((k) => k.lid === q.lid));
       lqMine = new Set(keep.map((q) => q.lid));
-      if (!other.length && !keep.length) return lqLeftSet('');
-      lqPut(lqLeftSet, (bare) => [...other, ...keep.map((q) => ({ ...lqBare(q, bare), who: S.who, at: closed ? 0 : now }))]);
+      if (!other.length && !keep.length) return lqKeep('');
+      lqPut(lqKeep, (bare) => [...other, ...keep.map((q) => ({ ...lqBare(q, bare), who: S.who, at: closed ? 0 : now }))]);
     } catch (er) { /* no storage */ }
   }
   /** What a window that is gone left waiting, taken up here. */
@@ -14755,7 +14761,7 @@
   /** The chat's record as the save left it: on the chat's own screen, or in the list. */
   function lsApplied(id, saved, listOnly) {
     if (!saved) return;
-    if (!listOnly && ltOn(id)) { S.project = { ...saved, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}) }; syncEntry(); draw(); }
+    if (!listOnly && ltOn(id)) { S.project = { ...saved, ...(Array.isArray(S.project.lateCards) ? { lateCards: S.project.lateCards } : {}), ...(S.project.localModeSet ? { mode: S.project.mode, modeAt: S.project.modeAt, localModeSet: true } : {}) }; syncEntry(); draw(); }
     else { S.projects = (S.projects || []).map((x) => (x.id === id ? { ...x, ...entryOf(saved) } : x)); drawSide(); }
   }
   function lsLater() {
