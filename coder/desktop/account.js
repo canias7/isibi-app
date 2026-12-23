@@ -204,7 +204,8 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
   // The same as the page's (auth.js oauthStart): a secret kept here, only its SHA-256 sent to the start; the finished sign-in
   // comes back through gofarther://signin?id=… and is taken only with the secret, so a link from anywhere else signs nobody in.
   function oauthStart(provider) {
-    if (!SI.PROVIDERS.includes(provider)) return { error: "That sign-in isn't offered." };
+    // (Apple: on the page's card, on a Mac; the voice view's card has Google and GitHub.)
+    if (provider !== "apple" && !SI.PROVIDERS.includes(provider)) return { error: "That sign-in isn't offered." };
     const k = b64url(random(32));
     oauth = { k, provider, x: now() + OAUTH_MS };
     const h = b64url(crypto.createHash("sha256").update(k).digest());

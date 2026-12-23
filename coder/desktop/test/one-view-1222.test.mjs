@@ -90,6 +90,7 @@ test("V4 in Electron, on: opens on Coder in a normal window; the three places; t
   assert.match(o.pills[0], /Grok 4\.7/); assert.equal(o.logo, 0);
   assert.equal(o.tools[0], "screen"); assert.deepEqual(o.tools[1].slice().sort(), SCREEN_TOOLS, "the screen Model's own tools and the web");
   assert.equal(o.tabs.length, 2, o.tabs.join()); assert.match(o.tabs[0], /App access/); assert.match(o.tabs[1], /Permissions/);
+  assert.deepEqual(o.rail, ["eye", "voice", "screen"], "Settings and Profile are in Coder's window only");
   assert.deepEqual(o.back, { window: true, voice: false, typed: "hello", open: false });
   assert.match(o.soon, /Assistant\s+Coming soon/); assert.deepEqual(o.assistant, { window: true, voice: false });
   assert.deepEqual(o.coder, { window: true, voice: false, shown: "coder" });

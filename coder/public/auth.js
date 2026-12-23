@@ -17,6 +17,18 @@ const Auth = (() => {
   // the page keeps it in memory only, never in this browser's storage, asks the app for a renewal (only the app renews), and
   // signs out through the app, which signs out everywhere. An older app without it: the page signs in itself, as before.
   const DESK = (typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.account) || null;
+  // THE APP'S THREE-PLACE LAYOUT (2026-12-23): signing in is this page's own card again; the app does each step (desktop/main.js
+  // SIGNIN) and hands back the session through DESK.onChange, which loads the page signed in. An app without it: its voice view's card.
+  const ONE = (typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.one) || null;
+  const APP = DESK && ONE && typeof ONE.signin === 'function' ? ONE : null;
+  let appWaits = false, appNote = ''; // (two-factor's code is needed; what the card says once)
+  const appLoads = () => new Promise(() => {}); // (signed in: the page is being loaded again)
+  async function appDo(op, o) {
+    const r = await Promise.resolve(APP.signin(op, o)).catch(() => null);
+    if (!r || !r.ok) { const e = new Error((r && r.error) || 'Something went wrong. Try again.'); e.restart = !!(r && r.restart); throw e; }
+    if (r.mfa) appWaits = true;
+    return r;
+  }
   let session = null; // { access_token, refresh_token, expires_at (ms), user: { id, email }, proof }
   let ticket = '';    // from the code being sent, for the code step (15 minutes)
 
@@ -73,10 +85,12 @@ const Auth = (() => {
   async function sendCode(email) {
     const e = cleanEmail(email);
     if (!e) { const err = new Error('Enter a valid email.'); err.status = 400; throw err; }
+    if (APP) return appDo('sendCode', { email: e });
     const d = await post('signin', { email: e }); ticket = d.ticket || ''; return d;
   }
   /** The emailed code, with the ticket → signed in, with the proof. */
   async function verifyCode(email, code, type) {
+    if (APP) { const r = await appDo('verify', { code }); return r.mfa ? null : appLoads(); }
     const d = await post('verify', { email, code, type, ticket });
     save({ ...d.session, proof: d.proof });
     if (!session) throw new Error('Sign-in did not finish. Try again.');
@@ -143,6 +157,7 @@ const Auth = (() => {
   }
   /** The six digits from the authenticator app (and the trust switch) → signed in. */
   async function mfaVerify(code, trust) {
+    if (APP) { await appDo('mfaVerify', { code, trust }); return appLoads(); }
     const s = session;
     if (!s || !s.mfa) throw new Error('Sign in again.');
     const d = trust ? await deviceKey() : null;
@@ -170,6 +185,7 @@ const Auth = (() => {
   const b64 = (bytes) => { let t = ''; for (const b of new Uint8Array(bytes)) t += String.fromCharCode(b); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   /** The address that starts the provider's sign-in (the secret is kept for the claim, 10 minutes). */
   async function oauthStart(provider, desktop) {
+    if (APP) { await appDo('oauth', { provider }); return ''; } // (the app opened the browser)
     const k = b64(crypto.getRandomValues(new Uint8Array(32)));
     try { localStorage.setItem(OAUTH_KEY, JSON.stringify({ k, x: Date.now() + 10 * 60 * 1000 })); } catch (e) { throw new Error('Sign-in needs this browser to keep a little data. Use email instead.'); }
     const h = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k)));
@@ -177,6 +193,7 @@ const Auth = (() => {
   }
   /** The finished sign-in (its one-time id from the address) → signed in, with the proof. */
   async function oauthClaim(id) {
+    if (APP) throw new Error('Sign-in didn\u2019t finish. Try again.'); // (the app takes the ones it started; this one was from before it was opened)
     let kept = null;
     try { kept = JSON.parse(localStorage.getItem(OAUTH_KEY) || 'null'); localStorage.removeItem(OAUTH_KEY); } catch (e) { kept = null; }
     if (!kept || typeof kept.k !== 'string' || !(Date.now() < kept.x)) throw new Error('Sign-in didn\u2019t finish. Try again.');
@@ -223,7 +240,7 @@ const Auth = (() => {
   // again once. Answers false when the server did not confirm, so the page can say so.)
   async function signOut() {
     // (In the desktop app: signed out everywhere, by the app; its voice view shows its sign-in card again.)
-    if (DESK) { let r = true; try { r = await DESK.signOut(); } catch (e) { r = false; } session = null; return r !== false; }
+    if (DESK) { let r = true; try { r = await DESK.signOut(); } catch (e) { r = false; } session = null; appWaits = false; return r !== false; }
     let token = null;
     try { token = await accessToken(); } catch (e) { token = session && session.access_token; }
     const proof = session && session.proof;
@@ -272,10 +289,15 @@ const Auth = (() => {
   load();
   // (The desktop app's session, asked for once at the start; app.js waits for it. Then every change: a renewed token is kept;
   //  signed in or out reloads the page, as a sign-in in another tab does on the web.)
-  const ready = DESK ? Promise.resolve().then(() => DESK.get()).then((s) => { session = usable(s); }, () => { session = null; }) : Promise.resolve();
+  const ready = DESK ? Promise.resolve().then(() => DESK.get()).then((s) => { session = usable(s); }, () => { session = null; }).then(async () => {
+    if (!APP || session) return;
+    const st = await Promise.resolve(APP.signin('state')).catch(() => null) || {};
+    appWaits = st.mfa === true; appNote = String(st.note || '');
+  }) : Promise.resolve();
   if (DESK) {
     try { localStorage.removeItem(SESSION_KEY); } catch (e) {} // (the page's own sign-in from before: the app's is used now)
-    DESK.onChange((s) => { const had = who(); session = usable(s); if (had !== who()) location.reload(); });
+    // (Signed out with the sign-in card here: at the page's start, not at the Settings or chat that was open.)
+    DESK.onChange((s) => { const had = who(); session = usable(s); if (had === who()) return; if (APP && !session) location.href = '/'; else location.reload(); });
   }
   const startedIn = !!session; // (signed in when this page opened: see end())
   // A STORED SESSION THIS PAGE CANNOT USE (no proof: from before 2026-11-06) is
@@ -284,11 +306,15 @@ const Auth = (() => {
   // signing this tab out (the audit, 2026-11-06, after review).
   try { if (!session && localStorage.getItem(SESSION_KEY)) localStorage.removeItem(SESSION_KEY); } catch (e) {}
   return {
-    ready, inApp: !!DESK,
+    ready, inApp: !!DESK, appSignin: !!APP,
+    /** What the app's sign-in card says once: 'deleted' or 'unconfirmed'. */
+    appNote: () => { const n = appNote; appNote = ''; return n; },
+    /** A browser's sign-in came back needing its two-factor code, or didn't finish; or a sign-out wasn't confirmed. */
+    onApp: (fn) => { if (APP && APP.onSignin) APP.onSignin((v) => { if (v.mfa) appWaits = true; fn(v); }); },
     sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded, mfaVerify, needMfa, cleanEmail,
     isSignedIn: () => !!session && !session.mfa,
     /** Signed in, waiting for the two-factor code. */
-    mfaPending: () => !!session && !!session.mfa,
+    mfaPending: () => appWaits || (!!session && !!session.mfa),
     proof: () => (session && session.proof) || '',
     email: () => (session && session.user && session.user.email) || '',
     userId: () => (session && session.user && session.user.id) || '',

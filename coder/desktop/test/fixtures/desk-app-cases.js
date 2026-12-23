@@ -21,6 +21,25 @@ function standIns() {
   return seen;
 }
 
+/** A MADE-UP SIGN-IN SERVER for the case "signin": any code but 000000 is right; `flags` change what it answers. */
+async function signinServer(url, o = {}) {
+  const F = signinServer.flags, u = new URL(String(url)), b = o.body ? JSON.parse(o.body) : {}, say = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json" } });
+  const inn = () => { F.n++; F.token = "t" + F.n; return { session: { access_token: F.token, refresh_token: "r" + F.n, expires_at: Date.now() + 36e5, user: { id: "u1", email: "sam@example.com", name: "Sam" } }, proof: "p" + F.n }; };
+  switch (u.pathname) {
+    case "/api/auth/signin": return say({ ticket: "k", type: "email" });
+    case "/api/auth/verify": return b.code === "000000" ? say({ error: "That code isn't right. Check it, or send a new one." }, 400) : say(inn());
+    case "/api/auth/mfa/status": return say({ needed: F.mfa === true });
+    case "/api/auth/mfa/verify": return b.code === "000000" ? say({ error: "That code didn't work. Enter the newest code from your authenticator app." }, 400) : say(inn());
+    case "/api/auth/oauth/claim": return /^f+$/.test(b.id) ? say({ error: "Sign-in didn't finish. Try again." }, 400) : say(inn());
+    case "/api/auth/refresh": return F.ended ? say({ error: "Sign in again.", ended: true }, 401) : say(inn());
+    case "/api/auth/logout": return say({ revoked: !F.unconfirmed });
+    case "/api/coder/account/delete": return say({ ok: true });
+    case "/api/coder/profile": return say({ name: "Sam" });
+    default: return say({}, 503);
+  }
+}
+signinServer.flags = { n: 0, token: "" };
+
 const CASES = {
   /** The menu: every item, and the ones that act, clicked. */
   async menu(o, h) {
@@ -148,10 +167,47 @@ const CASES = {
   async account(o, h) {
     const { until, wait, win, over, acct, js } = h; await ready(h); o.after = [];
     for (const [next, slow] of [["u2", 0], ["u3", 700]]) {
-      acct.in = false; acct.changed("out"); await until(() => over() && over().isVisible() && js(over().webContents, "document.body.classList.contains('signin')"), "the card"); await wait(500);
-      Object.assign(acct, { next, slow }); js(over().webContents, "window.voiceApp.account.verify('123456'); 0").catch(() => {}); await wait(3500);
+      acct.in = false; acct.changed("out"); await wait(700); o.out = [!!(win() && win().isVisible()), !!(over() && over().isVisible())];
+      Object.assign(acct, { next, slow }); js(h.page(), "window.gofartherDesktop.one.signin('verify', { code: '123456' }); 0").catch(() => {}); await wait(3500);
       o.after.push({ window: !!(win() && win().isVisible()), voice: !!(over() && over().isVisible()), mics: over() ? await js(over().webContents, "window.__lines ? window.__lines.now().mics : 0") : 0 });
     }
+  },
+
+  /** SIGNING IN AND OUT IN THE NEW LAYOUT (2026-12-23): the white card in the window, never the voice view; every way in and out. */
+  async signin(o, h) {
+    const { until, wait, win, over, js, click, seen, app, shot } = h, F = signinServer.flags;
+    const p = await until(h.page, "the page"); await until(() => win() && win().isVisible(), "the window");
+    if (process.env.ONE_VIEW_THEME) await until(() => js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'), true"), "the theme");
+    const see = () => js(p, "(() => { const v = (s) => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; }; return { card: v('#gfForm'), title: v('#gfForm') ? document.getElementById('gfTitle').textContent : '', msg: v('#gfMsg') ? document.getElementById('gfMsg').textContent : '', coder: v('#cdNlForm, #cdForm'), icons: v('#gfPlaces'), place: document.documentElement.dataset.place, path: location.pathname }; })()");
+    const now = async () => ({ ...(await see()), window: win().isVisible(), voice: !!(over() && over().isVisible()) });
+    const card = (title) => until(async () => { const s = await see(); return s.card && s.title === title; }, "the card: " + title), coder = () => until(async () => { const s = await see(); return !s.card && s.coder; }, "Coder");
+    const type = async (s, t) => { await click(p, s); await js(p, "document.querySelector(" + JSON.stringify(s) + ").value = ''"); await p.insertText(t); }, go = () => click(p, "#gfGo");
+    const said = (re) => until(async () => re.test((await see()).msg), "the words " + re);
+    const email = async (code = "123456") => { await type("#gfMail", "sam@example.com"); await go(); await card("Check your email"); await type("#gfCode", code); await go(); };
+    // It opens on the card.
+    await card("Sign in"); await wait(300); o.first = await now(); o.providers = await js(p, "[...document.querySelectorAll('#gfProviders .gf-prov')].map((b) => b.innerText.trim())"); await shot("signin", p);
+    // The Dock, the tray, the menu's New chat and a place asked for: still the card.
+    app.emit("activate"); seen.tray.menu.items.find((i) => i.label === "Open Coder").click(); await js(p, "window.gofartherDesktop.one.go('screen')"); await wait(500); o.pushed = await now();
+    // A wrong address, a wrong code, the right one: Coder.
+    await type("#gfMail", "a@b..com"); await go(); await said(/valid email/);
+    await type("#gfMail", "sam@example.com"); await go(); await card("Check your email"); await shot("signin-code", p); await type("#gfCode", "000000"); await go(); await said(/isn't right/); await type("#gfCode", "123456"); await go(); await coder(); await wait(1500); o.in = await now(); await shot("coder-first", p);
+    o.skip = await js(p, "(() => { const b = document.querySelector('.gf-skip').getBoundingClientRect(); return [document.activeElement.className, Math.round(b.width)]; })()");
+    // Out from Settings: the card again, at the page's start. (The server didn't confirm it: said once.)
+    F.unconfirmed = true; await click(p, "#gfMeAv"); await until(async () => /profile/.test((await see()).path), "the profile"); await js(p, "document.querySelector('#cdSetOut').click()"); await card("Sign in"); await said(/other devices could not/); F.unconfirmed = false; o.out = await now();
+    // Two-factor: its code on the same card; and "Cancel and sign out".
+    F.mfa = true; await email(); await card("Two-factor authentication"); o.mfa = await now(); await shot("signin-mfa", p); await js(p, "document.querySelector('#gfMfaOut').click()"); await card("Sign in");
+    await email(); await card("Two-factor authentication"); await click(p, ".gf-cb"); for (const c of "000000") p.sendInputEvent({ type: "char", keyCode: c }); await said(/didn't work/);
+    for (const c of "654321") p.sendInputEvent({ type: "char", keyCode: c }); await coder(); o.mfaIn = await now();
+    // Out from Screen control's own Profile (the voice view): it closes, the window shows the card.
+    F.mfa = false; await click(p, "#gfPlaces [data-place=screen]"); await until(() => over() && over().isVisible(), "Screen control"); await wait(800); js(over().webContents, "window.voiceApp.account.signOut(); 0").catch(() => {}); await card("Sign in"); await until(() => win().isVisible(), "the window"); await wait(300); o.outScreen = await now();
+    // Google: the computer's browser, then back through the app's link; one that didn't finish says so; one with two-factor asks.
+    const google = async (id) => { const n = seen.out.length; await click(p, ".gf-prov[data-provider=google]"); await until(() => seen.out.length > n, "the browser"); await said(/Finish signing in in your browser/); win().hide(); app.emit("second-instance", {}, ["app", "gofarther://signin?id=" + id.repeat(43)]); };
+    await google("f"); await said(/didn't finish/); o.badBack = await now(); o.browser = seen.out.at(-1).replace(/h=[^&]+/, "h=");
+    F.mfa = true; await google("a"); await card("Two-factor authentication"); o.googleMfa = await now(); await js(p, "document.querySelector('#gfMfaOut').click()"); await card("Sign in"); F.mfa = false;
+    await google("a"); await coder(); o.google = await now();
+    // The session ends elsewhere; the account is deleted.
+    F.ended = true; js(p, "window.gofartherDesktop.account.refresh('" + F.token + "'); 0"); await card("Sign in"); F.ended = false; o.ended = await now();
+    await email(); await coder(); js(p, "window.gofartherDesktop.one.deleteAccount('DELETE'); 0").catch(() => {}); await card("Sign in"); await said(/was deleted/); o.deleted = await now();
   },
 
   /** What the window's place and size are when it opens (the files are written before the start). */
@@ -248,4 +304,4 @@ async function ready({ page, js, until, win, server }) {
   if (!server.mode) await until(page, "the page");
   const p = await until(page, "the page"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window"); await new Promise((r) => setTimeout(r, 400)); return p;
 }
-module.exports = { standIns, run: (name, o, h) => CASES[name](o, h) };
+module.exports = { standIns, run: (name, o, h) => CASES[name](o, h), signinServer };

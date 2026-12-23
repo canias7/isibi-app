@@ -16,6 +16,8 @@ process.on("unhandledRejection", () => { /* a refused request */ });
 
 // No network from this process either.
 global.fetch = async () => new Response("{}", { status: 503, headers: { "content-type": "application/json" } });
+// (The case "signin": the app's real account.js, signed out, and the page's real auth.js, over a made-up sign-in server.)
+const OUT = CASE === "signin"; if (OUT) global.fetch = require("./desk-app-cases.js").signinServer;
 const USER = { id: "u1", email: "sam@example.com", name: "Sam" };
 const acct = { in: process.env.DESK_APP_OUT !== "1" }; // (signed in, or not)
 const account = new Proxy({
@@ -26,7 +28,7 @@ const account = new Proxy({
   call: async (p) => (String(p).endsWith("/voice/session") ? { token: "made-up", url: "wss://api.x.ai/v1/realtime?model=none", model: "none" } : { ok: false }),
 }, { get: (o, k) => (k in o ? o[k] : k === "then" ? undefined : async () => ({ ok: false })) });
 const real = require(path.join(D, "account.js"));
-require.cache[require.resolve(path.join(D, "account.js"))].exports = { ...real, makeAccount: (o) => { acct.changed = o.onChange; return account; } };
+require.cache[require.resolve(path.join(D, "account.js"))].exports = { ...real, makeAccount: (o) => { acct.changed = o.onChange; return OUT ? real.makeAccount(o) : account; } };
 
 const AUTH = "window.Auth = { inApp: true, ready: Promise.resolve(), isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'sam@example.com', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {} };";
 const T = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
@@ -39,7 +41,7 @@ const answer = (req) => {
   if (server.mode === "500") return new Response("<h1>Internal error</h1>", { status: 500, headers: { "content-type": "text/html" } });
   const u = new URL(req.url), json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
   if (u.hostname !== "gofarther.dev") return json({}, 503);
-  if (u.pathname === "/auth.js") return new Response(AUTH, { headers: { "content-type": "text/javascript" } });
+  if (u.pathname === "/auth.js" && !OUT) return new Response(AUTH, { headers: { "content-type": "text/javascript" } });
   if (u.pathname.startsWith("/api/")) {
     if (u.pathname === "/api/coder/projects") return json({ projects: chats });
     if (u.pathname === "/api/coder/projects/c1") return json({ project: { ...chats[0], branch: "coder/fix", mode: "default" }, events: [{ type: "user", text: "Fix the login page" }, { type: "text", text: "Fixed." }, { type: "done", text: "Done." }], messages: [], queue: [], running: false });
@@ -163,7 +165,7 @@ async function moves(o) {
   try {
     await app.whenReady();
     const o = {};
-    if (CASE) { await require("./desk-app-cases.js").run(CASE, o, { app, page, over, js, until, click, wait, done, rect, sh, server, acct, seen, win: () => BaseWindow.getAllWindows().find((x) => !x.isDestroyed() && !(x instanceof BrowserWindow)) }); return done(o); }
+    if (CASE) { await require("./desk-app-cases.js").run(CASE, o, { app, page, over, js, until, click, wait, done, rect, shot, sh, server, acct, seen, win: () => BaseWindow.getAllWindows().find((x) => !x.isDestroyed() && !(x instanceof BrowserWindow)) }); return done(o); }
     if (process.env.ONE_VIEW_MOVES) { o.all = 1; await moves(o); return done(o); }
     if (process.env.ONE_VIEW_VOICE) { await voices(o); return done(o); }
     if (process.env.GOFARTHER_ONE_VIEW !== "1") {
@@ -199,6 +201,7 @@ async function moves(o) {
     o.tools = await js(v.webContents, "window.voiceApp.state().then((s) => [s.place, s.tools.map((t) => t.name || t.type)])");
     await shot("screen", v.webContents);
     await click(v.webContents, "#rail [data-rail=screen]"); await wait(400);
+    o.rail = await js(v.webContents, "[...document.querySelectorAll('#rail [data-rail]')].map((b) => b.dataset.rail)");
     o.tabs = await js(v.webContents, "[...document.querySelectorAll('#rail [data-panel=screen] [data-sub]')].map((b) => b.textContent.trim().split('\\n')[0])");
     await shot("screen-open", v.webContents);
     // Back with the ✕ (the voice hangs up), then the Assistant.

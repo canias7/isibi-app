@@ -240,9 +240,8 @@
       //  the Mac's Permissions.)
       railBtn("screen", SCREEN, "Screen control") +
       (showUpd() ? railBtn("update", UPD_IC + "<i></i>", hasUpdate() ? "Update" : "What\u2019s new", false, " upd") : "") +
-      '<div class="sep"></div>' +
-      railBtn("settings", GEAR_IC, "Settings") +
-      railBtn("profile", Panels.avatar(), "Profile", false, " prof") +
+      // (IN THE NEW LAYOUT Settings and Profile are only in Coder's window, 2026-12-23: this menu is Screen control's own.)
+      (S.place ? "" : '<div class="sep"></div>' + railBtn("settings", GEAR_IC, "Settings") + railBtn("profile", Panels.avatar(), "Profile", false, " prof")) +
       "</div>" + railPanel(vm);
     // (NO NAME LABEL OVER AN OPEN PANEL, owner 2026-12-20: the icons have no native title tooltip, which sat on the panel's
     //  tabs; a small label right of the menu names an icon only while no panel is open, since an open panel names itself.)

@@ -220,7 +220,7 @@ test("SG-5 the voice's token comes from the Worker with the app's session; a ref
 test("SG-6 Google / GitHub: only the secret's SHA-256 goes to the start; the claim sends the secret; Cancel and too late", async () => {
   let clock = Date.now();
   const t = newAccount({ "/api/auth/oauth/claim": (b) => (b.id === "ID1" && b.k && b.k.length >= 40 ? [200, workerSession(1, { name: "Chris GitHub" })] : [400, { error: "Sign-in didn't finish. Try again." }]) }, { now: () => clock });
-  assert.deepEqual(t.a.oauthStart("apple"), { error: "That sign-in isn't offered." });
+  assert.deepEqual(t.a.oauthStart("facebook"), { error: "That sign-in isn't offered." });
   assert.equal(t.a.oauthWaiting(), false);
   const s = t.a.oauthStart("github");
   const u = new URL(s.url);
@@ -278,14 +278,14 @@ test("SG-8 the app's wiring: guarded IPC; the voice no longer goes through Coder
   assert.doesNotMatch(main, /voicePage\.ask\("(session|tts|sample|auth)"/, "no longer through Coder's page");
   assert.match(main, /auth: accountAuth,/, "the screen helper's model calls use the app's sign-in too");
   assert.match(main, /return \{ token: t\.token, expiresAt: t\.expiresAt, url: t\.url, model: t\.model,/, "only the token's own fields go on");
-  assert.match(main, /if \(account\(\)\.signedIn\(\)\) createWindow\(\);\n[^\n]*\n  if \(!ONE \|\| !account\(\)\.signedIn\(\)\) voiceShow\(\);/);
-  assert.match(main, /function coderOpen\(at\) \{\n  \/\/ [^\n]*\n  if \(!account\(\)\.signedIn\(\)\) \{ voiceShow\(\); return; \}/);
+  assert.match(main, /if \(ONE \|\| account\(\)\.signedIn\(\)\) createWindow\(\);\n  if \(!ONE\) voiceShow\(\);/);
+  assert.match(main, /function coderOpen\(at\) \{\n  \/\/ [^\n]*\n  if \(!account\(\)\.signedIn\(\)\) \{ signinShow\(\); return; \}/);
   assert.match(main, /if \(kind === "out"\) \{ coderSignedOut\(\); toVoice\("voice:account", account\(\)\.view\(\)\); \}/);
   assert.match(main, /coderLogo = null; coderState = "open";/);
   // (No greeting since 2026-12-20: the voice view is told the account only.)
   assert.match(main, /async function accountIn\(\) \{\n  await account\(\)\.loadName\(\)\.catch\(\(\) => ""\);\n  if \(ONE\) voiceEnd\(\); else toVoice\("voice:account", account\(\)\.view\(\)\);/);
   assert.doesNotMatch(main, /greet:|SI\.greeting|"voice:tts"/);
-  assert.match(main, /if \(account\(\)\.oauthWaiting\(\)\) \{ if \(!ONE \|\| !account\(\)\.signedIn\(\)\) voiceShow\(\); accountClaim\(id\); return; \}/);
+  assert.match(main, /if \(account\(\)\.oauthWaiting\(\)\) \{ if \(!account\(\)\.signedIn\(\)\) signinShow\(\); else if \(!ONE\) voiceShow\(\); accountClaim\(id\); return; \}/);
   assert.match(main, /if \(r\.url\) \{ shell\.openExternal\(r\.url\); return \{ ok: true, waiting: true, provider: r\.provider \}; \}/);
   assert.match(main, /account: account\(\)\.view\(\) \};/, "the overlay learns who is signed in, never a token");
   assert.match(pre, /account: \{\n    get: \(\) => ipcRenderer\.invoke\("account:page"\),/);
@@ -342,7 +342,7 @@ test("SG-9 Coder's page in the app: the app's session, in memory only; renewals 
   assert.equal(web.store.has("gf_session_v1"), true);
   const appjs = readFileSync(join(here, "..", "..", "public", "app.js"), "utf8"), index = readFileSync(join(here, "..", "..", "public", "index.html"), "utf8");
   assert.match(appjs, /if \(window\.Auth\.inApp\) Promise\.resolve\(window\.Auth\.ready\)\.then\(start, start\); else start\(\);/, "the web starts at once, as before");
-  assert.match(appjs, /if \(window\.Auth\.isSignedIn\(\)\) showApp\(\);\n    else if \(window\.Auth\.inApp\) showAppWait\(\);/);
+  assert.match(appjs, /if \(window\.Auth\.isSignedIn\(\)\) showApp\(\);\n    else if \(window\.Auth\.inApp && !window\.Auth\.appSignin\) showAppWait\(\);/);
   assert.match(index, /id="gfAppWait" role="status" hidden><b>Sign in to Go Farther<\/b>/);
 });
 

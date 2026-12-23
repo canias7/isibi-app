@@ -52,6 +52,9 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   // one Settings place's Appearance, Language, two-factor and deletions, and updates back in the sidebar (update-item.js).
   ...(Array.isArray(process.argv) && process.argv.includes("--gf-one-view") ? {
     one: {
+      // (SIGNING IN from this page's own card, 2026-12-23: the app does each step and keeps the session; never a token here.)
+      signin: (op, o) => ipcRenderer.invoke("one:signin", { op: String(op || ""), email: String((o && o.email) || ""), code: String((o && o.code) || ""), provider: String((o && o.provider) || ""), trust: !!o && o.trust === true }),
+      onSignin: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:signin", (_e, v) => fn(v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {})); },
       place: () => ipcRenderer.invoke("one:place"),
       go: (to) => ipcRenderer.invoke("one:go", String(to || "")),
       onPlace: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:place", (_e, p, top) => fn(String(p || ""), Number(top) || 0)); },

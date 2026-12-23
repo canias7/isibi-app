@@ -721,7 +721,8 @@ test("CD89b sign-out (L-server-16): an old token is renewed before the logout; t
   assert.equal(no.local.getItem("gf_session_v1"), null);
   const appSrc = readFileSync(HERE("public/app.js"), "utf8");
   assert.match(appSrc, /if \(done === false\) \{ try \{ sessionStorage\.setItem\('gf_out_note', '1'\)/);
-  assert.match(appSrc, /if \(outNote\) \{[^\n]*say\('You are signed out on this device, but your other devices could not be signed out/);
+  assert.match(appSrc, /if \(outNote\) \{[^\n]*say\(OUT_NOTE\)/);
+  assert.match(appSrc, /const OUT_NOTE = 'You are signed out on this device, but your other devices could not be signed out/);
   // THE WORKER: Supabase down twice → revoked false; a session already gone counts as signed out.
   const env = envFor();
   for (const [codes, want] of [[[500, 500], { ok: true, revoked: false, status: 500 }], [[503, 204], { ok: true }], [[204], { ok: true }], [[401], { ok: true }]]) {

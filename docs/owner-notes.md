@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-23: signing in is in the normal window again, and the app always starts with Coder
+
+- **The sign-in card is the plain one again** (light or dark, as the theme is), in the app's normal window: Google, GitHub (and
+  Apple on a Mac), or an emailed code, then the two-factor code if it is on. The dark card over the screen is gone from the new layout.
+- **After signing in, Coder opens.** Screen control shows only when its icon is clicked.
+- **Every way out ends on that same card:** Sign out in Settings or from Screen control, a session that ended, a deleted
+  account, "Cancel and sign out". Opening the app from the Dock, the tray or a second time while signed out shows it too.
+- **Settings and Profile are in one place**, Coder's normal Settings. Screen control's left menu keeps the eye, Voice and Screen control.
+- General was compared with how it looked before the command center: the same rows and look, plus the ones added since.
+- Fixed: "Go to the message box", a button for the Tab key, could show over the three icons when the window opened.
+- Not out yet: it needs the next app version (0.1.97) and the website's update. 0.1.96 and older keep working as they are.
+- Tested in the real app with made-up sign-ins, light and dark. No paid call. Pictures: `docs/screens/signin-window-1223.png`.
+
 ## 2026-12-23: a release can be built on our own Mac
 
 - When GitHub has no free Mac, the build button can use a Mac of ours for one build: it is connected under a one-time

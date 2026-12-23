@@ -4315,7 +4315,7 @@ stays up (no voice key: double Shift, the fallback shortcut and Esc twice are go
   installer and Coder's own ✕. `local.js working()` asks each runner (`/bgstate` `working`, server.mjs `workingOf`), a second at
   most, else its last answers count. A shutdown, a signal and Delete data on this computer never ask.
 - **One sign-in for the whole app** (stage 2, 2026-12-19: "the sign in will be through the voice, not through Coder";
-  `desktop/account.js`, `voice-signin.js`, `voice-card.js`). Signed out, the voice view shows a dark card (Google, GitHub, or
+  `desktop/account.js`, `voice-signin.js`, `voice-card.js`). In the new layout (2026-12-23) the card is the page's own, in the app's window (`public/app.js`, `auth.js` `appSignin`, main.js `SIGNIN`), and the app opens on Coder after it; the rest of this line is the layout before. Signed out, the voice view shows a dark card (Google, GitHub, or
   an email and its 6-digit code) and nothing listens or connects; Coder's window isn't made. The main process does every step
   with the Worker's own sign-in routes (`/api/auth/signin`, `verify`, `oauth/start?from=desktop` in the computer's browser and
   back through `gofarther://signin?id=…`, `oauth/claim` with the secret kept in the main process, `refresh`, `logout`) and keeps

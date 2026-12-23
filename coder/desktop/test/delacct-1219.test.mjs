@@ -66,9 +66,9 @@ test("DA-2 account.js deleteAccount: nothing is asked without DELETE; a refusal 
 test("DA-3 main.js: account:delete for the voice view only; 'deleted' closes Coder's window and the card is told; the preload passes only the word", () => {
   const main = src("main.js");
   assert.match(main, /ipcMain\.handle\("account:delete", accountOnly\(\(o\) => account\(\)\.deleteAccount\(String\(o\.confirm \|\| ""\)\.slice\(0, 20\)\)\)\);/);
-  assert.match(main, /if \(kind === "deleted"\) \{ coderSignedOut\(\); toVoice\("voice:account", \{ \.\.\.account\(\)\.view\(\), deleted: true \}\); \}/);
+  assert.match(main, /if \(kind === "deleted"\) \{ signinNote = "deleted"; coderSignedOut\(\); toVoice\("voice:account", \{ \.\.\.account\(\)\.view\(\), deleted: true \}\); \}/);
   // (coderSignedOut ends Coder's window and its work: coderStop destroys the window. Nothing on the computer is deleted.)
-  assert.match(main, /function coderSignedOut\(\) \{[\s\S]{0,120}coderStop\(\);/);
+  assert.match(main, /function coderSignedOut\(\) \{[\s\S]{0,120}coderStop\(\{ keep: ONE \}\);/); // (in the new layout the window stays, for its sign-in card)
   assert.doesNotMatch(main.slice(main.indexOf('if (kind === "deleted")'), main.indexOf('if (kind === "deleted")') + 300), /rmSync|unlink|rm\(/);
   const pre = src("voice-preload.js");
   assert.match(pre, /deleteAccount: \(confirm\) => ipcRenderer\.invoke\("account:delete", \{ confirm: String\(confirm \|\| ""\)\.slice\(0, 20\) \}\),/);

@@ -370,13 +370,14 @@ function coderClose() {
   coderStop();
   toVoice("voice:coder", coderView()); trayUpdate();
 }
-/** Coder's work stops (the chats' runners, its terminals and servers, the Browser pane) and its window goes. */
-function coderStop() {
+/** Coder's work stops (the chats' runners, its terminals and servers, the Browser pane) and its window goes, or stays (`keep`). */
+function coderStop({ keep = false } = {}) {
   try { if (localRun) localRun.stopAll(); } catch { /* stopped */ }
   try { if (deskTools) deskTools.stopAll(); } catch { /* stopped */ }
   // (A popped-out terminal's window goes too: its shell has just been stopped. 2026-12-22.)
   for (const t of [...termWins.values()]) { try { if (!t.isDestroyed()) t.destroy(); } catch { /* gone */ } }
   try { if (paneTools) paneTools.closeAll(); } catch { /* closed */ }
+  if (keep) return;
   const w = win; win = null;
   if (w && !w.isDestroyed()) { try { w.destroy(); } catch { /* gone */ } }
 }
@@ -384,16 +385,17 @@ function coderStop() {
  *  after the next sign-in. Its logo is hidden while the card shows. */
 function coderSignedOut() {
   if (win && !win.isDestroyed()) coderSave();
-  coderStop();
+  coderStop({ keep: ONE });
   if (localRun) localRun.signedOut();
   coderLogo = null; coderState = "open";
-  if (ONE) { place = OV.FIRST; voiceEnd(); voiceShow(); } // (the sign-in card is the voice view's)
+  // (THE NEW LAYOUT, 2026-12-23: the window stays, and its page shows the sign-in card. Left from Screen control, it comes back.)
+  if (ONE) { const was = place; place = OV.FIRST; voiceEnd(); if (was === "screen") { oneWindow(); oneFill(); } }
   toVoice("voice:coder", coderView()); trayUpdate();
 }
 /** Coder's window again: where the logo is (`at`, screen points) or where it was; made again when Coder was off. */
 function coderOpen(at) {
   // (Signed out: no Coder; the voice view and its sign-in card come up instead. Stage 2, 2026-12-19.)
-  if (!account().signedIn()) { voiceShow(); return; }
+  if (!account().signedIn()) { signinShow(); return; }
   if (ONE) { oneGo("coder"); return; }
   const base = coderSaved || readState();
   const size = win && !win.isDestroyed() ? win.getNormalBounds() : { width: base.width, height: base.height };
@@ -442,15 +444,17 @@ function oneWindow() {
   win.focus();
   try { win.webContents.focus(); } catch { /* not yet */ }
 }
+/** WHERE SIGNING IN IS: in the new layout the window, whose page has the sign-in card (public/app.js); before it, the voice view's card. */
+function signinShow() { if (ONE) { place = OV.FIRST; oneWindow(); trayUpdate(); } else voiceShow(); }
 /** The place the person is in, at the front: the Dock, the taskbar, the tray, opening the app again. */
 function oneFront() {
-  if (!account().signedIn() || place === "screen") { voiceShow(); return; }
+  if (account().signedIn() && place === "screen") { voiceShow(); return; }
   oneWindow(); trayUpdate();
 }
 function oneTell() { try { if (pageReady()) win.webContents.send("one:place", place, oneTop()); } catch { /* told when it asks */ } }
 function oneGo(to) {
   if (!ONE || !OV.isPlace(to)) return;
-  if (!account().signedIn()) { voiceShow(); return; }
+  if (!account().signedIn()) { signinShow(); return; }
   const was = place;
   place = to;
   if (to === "screen") {
@@ -504,7 +508,7 @@ ipcMain.on("coderbar:away", (e) => { if (fromBar(e) && coderState === "open") { 
 /** The menu's New chat: Coder comes up on the new chat's screen, by its own button. (2026-12-22: it loaded the page again, which
  *  ended the terminals, lost what was typed and opened the last chat instead.) */
 async function newChat() {
-  if (!account().signedIn()) { voiceShow(); return; }
+  if (!account().signedIn()) { signinShow(); return; }
   if (ONE || !win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) coderOpen();
   const w = win; if (!w || w.isDestroyed()) return;
   const press = () => w.webContents.executeJavaScript("(() => { const b = document.getElementById('cdSideNew'); if (!b || b.disabled) return false; b.click(); return true; })()").catch(() => false);
@@ -765,7 +769,7 @@ function ownDataFor() {
   sched = null; voiceTxStore = null; voicePastStore = null; voicePicksStore = null; voiceTermStore = null; sentStore = null; sessionCronStore = null; retainCtl = null;
   voiceHeld = null; voiceSent.clear(); voiceReports = V.makeReports(); voiceChats = []; voicePick = null; voiceOpenChat = ""; voiceAlertNow = ""; voiceNote = "";
   voiceTarget = { chat: "", title: "", folder: "", status: "" };
-  if (voiceWin && !voiceWin.isDestroyed()) { ownSwapping = true; setTimeout(() => { if (!voiceWin || voiceWin.isDestroyed()) { ownSwapping = false; return; } const show = !ONE || !account().signedIn() || place === "screen"; if (!show) voiceEnd(); voiceOpen = false; voiceWin.webContents.once("did-finish-load", () => { ownSwapping = false; }); voiceWin.webContents.reload(); if (show) voiceShow(); }, 100); }
+  if (voiceWin && !voiceWin.isDestroyed()) { ownSwapping = true; setTimeout(() => { if (!voiceWin || voiceWin.isDestroyed()) { ownSwapping = false; return; } const show = !ONE || (account().signedIn() && place === "screen"); if (!show) voiceEnd(); voiceOpen = false; voiceWin.webContents.once("did-finish-load", () => { ownSwapping = false; }); voiceWin.webContents.reload(); if (show) voiceShow(); }, 100); }
 }
 const retain = () => retainCtl || (retainCtl = require("./chat-retention.js").makeChatRetention({ file: path.join(app.getPath("userData"), "chat-retention.json"), home: os.homedir(), running: () => (localRun ? localRun.running() : []), shared: () => ownData().shared() }));
 ipcMain.handle("local:retention", allowed((o) => retain().apply(o && typeof o === "object" ? o : {})));
@@ -929,9 +933,9 @@ app.whenReady().then(() => {
   if (runHidden && !ONE) { coderState = "min"; }
   // (SIGNED OUT, stage 2 2026-12-19: no Coder until the voice view's card has signed the person in.)
   ownDataFor();
-  if (account().signedIn()) createWindow();
-  // (THE NEW LAYOUT opens on Coder: the voice view only for its sign-in card, or once Screen control is picked.)
-  if (!ONE || !account().signedIn()) voiceShow();
+  // (THE NEW LAYOUT opens on the window: Coder, or its sign-in card, 2026-12-23. The voice view only once Screen control is picked.)
+  if (ONE || account().signedIn()) createWindow();
+  if (!ONE) voiceShow();
   trayUpdate();
   if (upd()) upd().start();
   awake();
@@ -952,7 +956,7 @@ function signinBack(raw) {
   const id = signinIdOf(raw);
   if (!id) return;
   // (THE VOICE VIEW'S CARD started it, stage 2 2026-12-19: this process takes the sign-in with the secret it kept, account.js.)
-  if (account().oauthWaiting()) { if (!ONE || !account().signedIn()) voiceShow(); accountClaim(id); return; }
+  if (account().oauthWaiting()) { if (!account().signedIn()) signinShow(); else if (!ONE) voiceShow(); accountClaim(id); return; }
   if (!account().signedIn()) return;
   // (Coder closed with ✕ meanwhile: it opens again, with the sign-in. 2026-12-19.)
   if (!win) { pendingSignin = id; if (app.isReady()) showWin(); return; }
@@ -1225,7 +1229,7 @@ function voiceCrashed() {
   const was = voiceOpen, now = Date.now(); voiceCrashes = [...voiceCrashes.filter((t) => now - t < 60_000), now];
   voiceEnd(); voiceHeld = null; ownSwapping = false;
   voiceWin.destroy(); // ("closed" lets go of it; voiceShow makes a new one)
-  if (ONE && account().signedIn()) { if (place === "screen") oneGo("coder"); return; }
+  if (ONE) { if (place === "screen") oneGo("coder"); return; }
   // (Again and again: a little later each time, never a loop that eats the computer.)
   if (was) setTimeout(() => { if (!quitting && !voiceOpen) voiceShow(); }, voiceCrashes.length < 3 ? 0 : 20_000);
 }
@@ -1264,12 +1268,12 @@ let accountCtl = null;
 const account = () => accountCtl || (accountCtl = makeAccount({ server: HOME, file: path.join(app.getPath("userData"), "account.bin"), fs, safeStorage: require("electron").safeStorage, fetchFn: (u, o) => fetch(u, o), onChange: accountChanged }));
 /** The page is told of every change (a renewed token, signed in, signed out); signed out, Coder goes and the card shows. */
 function accountChanged(kind) {
-  if (kind === "in" || kind === "mfa") ownDataFor();
+  if (kind === "in" || kind === "mfa") { ownDataFor(); signinNote = ""; }
   try { if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send("account:changed", account().pageSession()); } catch { /* gone */ }
   if (kind === "out") { coderSignedOut(); toVoice("voice:account", account().view()); }
   // (THE ACCOUNT WAS DELETED, 2026-12-19: signed out everywhere, Coder's window goes, and the card says so. Files and chat
   //  folders on this computer are left alone.)
-  if (kind === "deleted") { coderSignedOut(); toVoice("voice:account", { ...account().view(), deleted: true }); }
+  if (kind === "deleted") { signinNote = "deleted"; coderSignedOut(); toVoice("voice:account", { ...account().view(), deleted: true }); }
   // (TWO-FACTOR, 2026-12-19: the session waits for its code. Coder's window goes, as when signed out, and the card asks for the
   //  code; Coder doesn't open until it is right.)
   if (kind === "mfa") { coderSignedOut(); toVoice("voice:account", account().view()); }
@@ -1284,10 +1288,24 @@ async function accountIn() {
 }
 async function accountClaim(id) {
   const r = await account().oauthClaim(id);
-  if (r.ok && !r.mfa) await accountIn(); else if (r.ok) toVoice("voice:account", account().view()); else toVoice("voice:account", { ...account().view(), error: r.error });
+  if (r.ok && !r.mfa) await accountIn();
+  else { const v = { ...account().view(), ...(r.ok ? {} : { error: r.error }) }; if (ONE) signinTell(v); else toVoice("voice:account", v); }
 }
-const accountOnly = (f) => voiceOnly(async (o) => { const r = await f(o); if (r && r.ok && account().signedIn() && f.signsIn) await accountIn(); return r; });
+const signedBy = (f) => async (o) => { const r = await f(o); if (r && r.ok && account().signedIn() && f.signsIn) await accountIn(); return r; };
+const accountOnly = (f) => voiceOnly(signedBy(f));
 const signsIn = (f) => Object.assign(f, { signsIn: true });
+// SIGNING IN FROM THE WINDOW'S PAGE (the new layout, 2026-12-23): the page's own sign-in card (public/app.js, auth.js), each step done
+// here by account.js as for the voice view's card: this process keeps the session, the page is handed it by `account:changed`.
+/** What the card says once when it shows: "deleted" (the account was), "unconfirmed" (the server didn't confirm the sign-out). */
+let signinNote = "";
+const signinTell = (v) => { if (pageReady()) win.webContents.send("one:signin", v); };
+const SIGNIN = {
+  state: () => { const n = signinNote; signinNote = ""; return { ...account().view(), ...(n ? { note: n } : {}) }; },
+  sendCode: (o) => account().sendCode(String(o.email || "").slice(0, 300)),
+  verify: signsIn((o) => account().verify(String(o.code || "").slice(0, 20))),
+  oauth: (o) => { const r = account().oauthStart(String(o.provider || "")); if (!r.url) return r; shell.openExternal(r.url); return { ok: true }; },
+  mfaVerify: signsIn((o) => account().mfaVerify(String(o.code || "").slice(0, 20), o.trust === true)),
+};
 ipcMain.handle("account:sendCode", accountOnly((o) => account().sendCode(String(o.email || "").slice(0, 300))));
 ipcMain.handle("account:resend", accountOnly(() => account().resend()));
 ipcMain.handle("account:back", accountOnly(() => account().back()));
@@ -1320,7 +1338,7 @@ ipcMain.on("account:focus", (e) => { if (fromVoice(e)) { try { voiceWin.focus();
 // (Coder's page: the session, a renewal, signing out. Only gofarther.dev's own pages in Coder's window: links.js fromAppFrame.)
 ipcMain.handle("account:page", allowed(() => account().pageSession()));
 ipcMain.handle("account:pageRefresh", allowed(async (refused) => { await account().refresh(String(refused || "")); return account().pageSession(); }));
-ipcMain.handle("account:pageSignOut", allowed(() => account().signOut()));
+ipcMain.handle("account:pageSignOut", allowed(async () => { const ok = await account().signOut(); if (ONE && ok === false && !account().signedIn()) signinTell({ signedIn: false, note: "unconfirmed" }); return ok; }));
 // (Coder's page was refused for two-factor: this process checks, and asks for the code on the card when it is needed.)
 ipcMain.handle("account:pageMfa", allowed(() => account().checkCode()));
 // (PROFILE → TWO-FACTOR, 2026-12-19: on or off, a new authenticator's QR code and key, its first code, or a current code to turn
@@ -1656,6 +1674,7 @@ ipcMain.handle("voice:pageLook", allowed(() => look().saved()));
 // THE NEW LAYOUT'S PAGE (one-view.js): the icons, and the one Settings place in Coder's window: Appearance and Language (look.js),
 // the profile's two-factor and deletions, and updates. Refused while the layout is off. Only gofarther.dev's own pages (allowed).
 const oneOnly = (f) => allowed((o) => { if (!ONE) throw new Error("not allowed"); return f(o === undefined || o === null ? {} : o); });
+ipcMain.handle("one:signin", oneOnly((o) => (Object.hasOwn(SIGNIN, String(o.op)) ? signedBy(SIGNIN[o.op])(o) : { error: "Unknown request." })));
 ipcMain.handle("one:place", oneOnly(() => ({ place, top: oneTop() })));
 ipcMain.handle("one:go", oneOnly((to) => { oneGo(String(to || "")); return { place }; }));
 // (`dark`: the page's colours now, so the window's own title bar goes with them.)

@@ -95,6 +95,16 @@ test("DA10 the computer sleeps or is locked, in the new layout: Screen control i
 test("DA11 signing out and in as somebody else, in the new layout: the app stays open, and Coder comes up without Screen control's voice", T, () => {
   const o = run("account", true); assert.deepEqual(o.after, [{ window: true, voice: false, mics: 0 }, { window: true, voice: false, mics: 0 }]);
 });
+test("DA13 signing in and out in the new layout: the card is in the window, never the voice view; after it, Coder; every way out comes back to it", T, () => {
+  const o = run("signin", true), card = { card: true, title: "Sign in", coder: false, icons: false, window: true, voice: false, path: "/" }, inn = { card: false, coder: true, icons: true, window: true, voice: false, place: "coder" };
+  const is = (k, want) => { for (const [f, v] of Object.entries(want)) assert.equal(o[k][f], v, k + "." + f + " " + JSON.stringify(o[k])); };
+  assert.deepEqual(o.providers, process.platform === "darwin" ? ["Continue with Apple", "Continue with Google", "Continue with GitHub"] : ["Continue with Google", "Continue with GitHub"]);
+  for (const k of ["first", "pushed", "out", "outScreen", "badBack", "ended", "deleted"]) is(k, card);
+  for (const k of ["mfa", "googleMfa"]) is(k, { ...card, title: "Two-factor authentication" });
+  for (const k of ["in", "mfaIn", "google"]) is(k, inn);
+  assert.match(o.browser, /^https:\/\/gofarther\.dev\/api\/auth\/oauth\/start\?provider=google&h=&from=desktop$/);
+  assert.ok(!/gf-skip/.test(o.skip[0]) && o.skip[1] <= 1, "\"Go to the message box\" isn't over the icons: " + o.skip);
+});
 test("DA12 right-click in the real page: the box, a link, picked words; not on empty places, not over the page's own menus", T, () => {
   const o = run("context", true); assert.deepEqual(o.box[0].map((x) => x.replace("-", "")), ["Cut", "Copy", "Paste", "Select all"]); assert.deepEqual([o.link, o.words, o.nothing, o.own], [[process.platform === "darwin" ? ["Copy link", "Copy"] : ["Copy link"]], [["Copy"]], [], []]); /* (a Mac picks the word that is right-clicked) */ assert.equal(o.copied, "https://example.com/x");
 });

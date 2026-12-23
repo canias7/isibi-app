@@ -104,7 +104,7 @@ test("VF1-4 the voice view's ✕ quits (asked first while Coder works, 2026-12-2
   for (const s of ["localRun.stopAll()", "deskTools.stopAll()", "paneTools.closeAll()", "w.destroy()"]) assert.ok(close.includes(s), s);
   assert.match(main, /for \(const v of \[page, bar\]\) \{ try \{ if \(!v\.webContents\.isDestroyed\(\)\) v\.webContents\.close\(\); \}/, "the page is really gone");
   // The voice view at start and on activation; the tray.
-  assert.match(main, /createWindow\(\);\n[^\n]*\n  if \(!ONE \|\| !account\(\)\.signedIn\(\)\) voiceShow\(\);\n  trayUpdate\(\);/);
+  assert.match(main, /createWindow\(\);\n  if \(!ONE\) voiceShow\(\);\n  trayUpdate\(\);/);
   // (2026-12-21: the Dock icon kept first, float.js keepDock.)
   assert.match(main, /app\.on\("activate", \(\) => \{ keepDock\(app\); if \(ONE\) \{ oneFront\(\); return; \} voiceShow\(\);/);
   assert.match(main, /\{ label: "Open Go Farther", click: \(\) => \(ONE \? oneFront\(\) : voiceShow\(\)\) \}, \{ label: "Open Coder", click: \(\) => showWin\(\) \}, \{ type: "separator" \}, \.\.\.quitItems\("Quit Go Farther"\)/);

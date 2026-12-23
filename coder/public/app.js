@@ -175,7 +175,7 @@
     try {
       const to = await window.Auth.oauthStart(p, inDesktop);
       // In the desktop app the provider's page opens in the computer's browser, which hands back through gofarther://.
-      if (inDesktop) { window.open(location.origin + to, '_blank'); say('Finish signing in in your browser.', true); }
+      if (inDesktop) { if (to) window.open(location.origin + to, '_blank'); say('Finish signing in in your browser.', true); }
       else location.href = to;
     } catch (err) { say((err && err.message) || 'Something went wrong.'); }
   }
@@ -270,27 +270,38 @@
     // (The desktop app's session first, stage 2: in the app the page waits for it, then shows Coder or waits for the app.)
     if (window.Auth.inApp) Promise.resolve(window.Auth.ready).then(start, start); else start();
   });
-  // IN THE DESKTOP APP, SIGNED OUT (stage 2, 2026-12-19: sign-in happens in Go Farther's voice view, not here): no sign-in card,
-  // only a short line; the page reloads by itself once the app is signed in (auth.js).
+  // IN A DESKTOP APP WHOSE SIGN-IN IS IN ITS VOICE VIEW (0.1.80 to 0.1.96): no sign-in card, only a short line; the page reloads by
+  // itself once the app is signed in (auth.js). Since then the app has this page's own card again (Auth.appSignin).
   function showAppWait() {
     $('gfShell').hidden = true;
     $('gfGate').hidden = false;
     $('gfGate').classList.add('gf-appwait');
     $('gfAppWait').hidden = false;
   }
+  const OUT_NOTE = 'You are signed out on this device, but your other devices could not be signed out. Sign in and press Sign out again.';
+  /** From the desktop app: a browser's sign-in that needs its two-factor code or didn't finish, a deleted account, an unconfirmed sign-out. */
+  function appSaid(v) {
+    if (window.Auth.isSignedIn()) return;
+    if (v.mfa) { say(''); if (step !== 3) mfaStep(); }
+    else if (v.error) { if (step === 3) { step = 1; draw(); } say(v.error); }
+    else if (v.note === 'deleted') say('Your account was deleted.', true);
+    else if (v.note === 'unconfirmed') say(OUT_NOTE);
+  }
   function start() {
+    if (window.Auth.appSignin) window.Auth.onApp(appSaid);
     if (window.Auth.isSignedIn()) showApp();
-    else if (window.Auth.inApp) showAppWait();
+    else if (window.Auth.inApp && !window.Auth.appSignin) showAppWait();
     // (Signed in, waiting for the two-factor code: straight to its step.)
     else if (mfaWait()) { showGate(); openSignin(); mfaStep(); }
     else {
       showGate();
       // THE SESSION ENDED (the audit, 2026-11-06): straight to the sign-in card.
       if (window.Auth.justEnded()) { step = 1; openSignin(); say('Sign in again.'); }
+      if (window.Auth.appSignin) appSaid({ note: window.Auth.appNote() });
       // A SIGN-OUT THE SERVER DID NOT CONFIRM (L-server-16): said on the sign-in card, once.
       let outNote = null;
       try { outNote = sessionStorage.getItem('gf_out_note'); sessionStorage.removeItem('gf_out_note'); } catch (e) {}
-      if (outNote) { step = 1; openSignin(); say('You are signed out on this device, but your other devices could not be signed out. Sign in and press Sign out again.'); }
+      if (outNote) { step = 1; openSignin(); say(OUT_NOTE); }
       oauthReturn();
       // (The desktop app brings a finished sign-in back by changing the address's #.)
       addEventListener('hashchange', () => { if (!window.Auth.isSignedIn()) oauthReturn(); });
