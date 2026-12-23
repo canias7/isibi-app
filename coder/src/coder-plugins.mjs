@@ -802,14 +802,15 @@ export async function chatsForScope(bucket, uid, pid, scope, now = Date.now()) {
   const evOf = (id) => getJson(bucket, "coder/" + uid + "/" + id + "/events.json", []);
   if (!FEEDBACK_SCOPE_MS[scope]) return [{ id: pid, events: await evOf(pid) }];
   const me = (await metaOf(pid)) || {};
-  const prefix = "coder/" + uid + "/", ids = [];
+  const prefix = "coder/" + uid + "/", when = new Map();
   let cursor;
   do {
     const page = await bucket.list({ prefix, cursor });
-    for (const o of page.objects || []) { const m = /^([^/]+)\/meta\.json$/.exec(o.key.slice(prefix.length)); if (m) ids.push(m[1]); }
+    for (const o of page.objects || []) { const m = /^([^/]+)\/meta\.json$/.exec(o.key.slice(prefix.length)); if (m) when.set(m[1], Number(new Date(o.uploaded || 0)) || 0); }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
-  if (!ids.includes(pid)) ids.push(pid);
+  // (The open chat first, then the ones last written to: over 200 chats, the first 200 by name could leave out recent ones. 2026-12-23.)
+  const ids = [pid, ...[...when].filter(([id]) => id !== pid).sort((a, b) => b[1] - a[1]).map(([id]) => id)];
   const out = [];
   for (const id of ids.slice(0, 200)) {
     const m = id === pid ? me : await metaOf(id);
@@ -817,7 +818,8 @@ export async function chatsForScope(bucket, uid, pid, scope, now = Date.now()) {
     if (id !== pid && (!sameProject(me, m) || now - (Number(m.at) || 0) > FEEDBACK_SCOPE_MS[scope])) continue;
     out.push({ id, at: Number(m.at) || 0, events: await evOf(id) });
   }
-  return out.sort((x, y) => x.at - y.at).slice(-20).map(({ id, events }) => ({ id, events }));
+  // (At most 20 chats, the newest last, and always the open one.)
+  return out.sort((x, y) => (x.id === pid) - (y.id === pid) || x.at - y.at).slice(-20).map(({ id, events }) => ({ id, events }));
 }
 
 /** Claude Code's keyword phrases (1 to 8, each 1 to 64 characters) as one query; a plain query string still works. */

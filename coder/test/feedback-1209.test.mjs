@@ -56,6 +56,20 @@ test("F2b this project's chats (FO16): this folder on this computer only; a chat
   }
 });
 
+test("F2c over 200 chats: the open chat and the newest ones are still in the report, whatever their names", async () => {
+  const b = memBucket(), now = Date.now(), MIN = 60 * 1000, list = b.list;
+  // (Storage gives the time of each record's last write, and lists by name: the old chats come first.)
+  b.list = async (o) => { const r = await list(o); r.objects = r.objects.sort((x, y) => (x.key < y.key ? -1 : 1)).map((x) => ({ ...x, uploaded: new Date((JSON.parse(b.m.get(x.key)) || {}).at || 0) })); return r; };
+  const chat = (id, at) => Promise.all([put(b, "coder/u1/" + id + "/meta.json", { id, repo: "ana/shop", at }), put(b, "coder/u1/" + id + "/events.json", [{ type: "user", text: id }])]);
+  for (let i = 0; i < 230; i++) await chat("a" + String(i).padStart(3, "0"), now - 30 * 24 * 60 * MIN - i);
+  for (let i = 0; i < 25; i++) await chat("z" + String(i).padStart(2, "0"), now - (i + 1) * MIN);
+  await chat("zz-open", now - 600 * MIN);
+  const got = (await PL.chatsForScope(b, "u1", "zz-open", "week", now)).map((c) => c.id);
+  assert.equal(got.length, 20);
+  assert.ok(got.includes("zz-open"), "the open chat: " + got);
+  for (let i = 0; i < 19; i++) assert.ok(got.includes("z" + String(i).padStart(2, "0")), "z" + i + ": " + got);
+});
+
 test("F3 a report too big goes without the conversation, not refused", async () => {
   const b = memBucket();
   const big = Array.from({ length: 50 }, (_, i) => ({ type: "user", text: "x".repeat(3000) + i }));

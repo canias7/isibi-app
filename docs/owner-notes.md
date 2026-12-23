@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-23: feedback with "This project's chats" no longer misses recent chats
+
+- An account with over 200 chats could send a report without its newest chats, even without the open one. Now the open chat always goes,
+  then the newest ones, up to 20. Test: F2c in `coder/test/feedback-1209.test.mjs`.
+
 ## 2026-12-23: the Privacy page and the guide say what happens to feedback
 
 - Both now say what a feedback report holds, that it goes only when you press Send, that it is stored, and that the Go Farther team may
