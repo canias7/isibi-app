@@ -206,6 +206,13 @@ async function openApp() {
   const p = await tabOf(isCoder);
   await p.send("Page.enable").catch(() => {});
   if (!(await until(() => p.run("return !!(window.CoderView && window.CoderView._state && window.CoderView._state.local && window.CoderView._state.local.info && document.querySelector('#cdSideNew'));"), 60000))) throw new Error("Coder's page did not come up: " + JSON.stringify(await p.run("return { url: location.href, text: document.body.innerText.slice(0, 400) };").catch(String)) + " " + served.slice(-8).join(" | "));
+  // (NOTHING IS CLICKED OR TYPED BEFORE THE WINDOW SHOWS ITS FIRST PICTURE, as no person could: Chromium drops input sent before it. On a
+  // Mac's very first start the page answers a second or two sooner, and made-up clicks and Enter were lost. 2026-12-23.)
+  const drawn = () => p.run("const f = performance.getEntriesByName('first-contentful-paint')[0]; return { now: Math.round(performance.now()), first: f ? Math.round(f.startTime) : 0, seen: document.visibilityState };");
+  const d0 = await drawn();
+  if (!(await until(async () => (await drawn()).first, 60000, 50))) throw new Error("the window never drew the page: " + JSON.stringify(await drawn()));
+  await p.run("await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 100))));");
+  log("  (the page answered at " + d0.now + " ms, " + (d0.first ? "its first picture was there" : "with no picture yet") + "; first picture at " + (await drawn()).first + " ms)");
   return { p, signedByItself: signed };
 }
 async function quitApp(p) {
