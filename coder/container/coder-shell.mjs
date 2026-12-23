@@ -582,7 +582,8 @@ export function parseShell(source, { scriptDepth = 0, nest = 0, fold = FOLD_NAME
  * past every rule and check that knows the program by its name. There, a program these checks know is read by its small-letter
  * name, wrappers' too (`SUDO RM x`). Only these names: a program of the person's own (Rscript, ./Build.sh) stays as written.
  */
-export const FOLD_NAMES = process.platform === "darwin" || process.platform === "win32";
+const PLATFORM = typeof process === "undefined" ? "" : process.platform; // (the Worker loads this file too, and has no `process`)
+export const FOLD_NAMES = PLATFORM === "darwin" || PLATFORM === "win32";
 const KNOWN_NAMES = new Set(("[ awk base64 bash basename brew builtin bun bunx busybox cargo cat cd chflags chgrp chmod chown chrt cmd command comm composer cp crontab csplit curl cut dash date dd deno df diff dirname docker doas du echo egrep env exec expand export fd fgrep file find flock fmt fold gem gh git go grep gunzip gzip head helm install ionice jq kill killall ksh kubectl launchctl less ln ls make mkdir mkfs mktemp more mv nano nc ncat nice nl nohup node npm npx nsenter od open openssl osascript paste patch perl php pip pip3 pipx pkexec pkill pnpm poetry powershell printf ps pushd pwd pwsh python python3 rclone readlink realpath reboot rename rg rm rmdir robocopy rsync ruby scp script sed setsid sftp sh shasum shred shutdown sort split ssh stat stdbuf strace su sudo tac tail tar taskkill taskset tee telnet terraform test time timeout touch tr trash truncate ts-node uniq unlink unshare unxz unzip uv uvx vi vim watch wc wget which xargs xxd xz yarn yq zip zsh systemctl wsl icacls takeown reg diskutil defaults").split(" "));
 function foldNames(words) {
   for (let guard = 0; guard < 8; guard++) {
