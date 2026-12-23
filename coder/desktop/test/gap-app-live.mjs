@@ -275,6 +275,21 @@ try {
   p = (await openApp()).p;
   check("the real app opened, signed in through the voice view's card, with Coder's page in it", true, await p.run("return location.href;"));
 
+  // (Only when named: the first message right after signing in, over and over, each time as on a new computer; "times=" rounds.
+  // Found on the Mac, 2026-12-23: Enter did nothing in the new-chat box and the message stayed there. Each round says where the keys went.)
+  if (ONLY.includes("first-chat")) await part("first-chat", "signed in for the first time, the first message goes with Enter", async () => {
+    const rounds = Number((ONLY.find((x) => x.startsWith("times=")) || "").slice(6)) || 8;
+    for (let r = 0; r < rounds; r++) {
+      await quitApp(p); rmSync(ud, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); mkdirSync(ud, { recursive: true }); store.clear();
+      writeFileSync(join(ud, "local-folders.json"), JSON.stringify([{ path: proj, trusted: false, at: Date.now() }]));
+      const o = await openApp(); p = o.p;
+      await p.run("window.__keys = []; const n = (e) => e ? (e.id || String(e.className || '') || e.tagName || 'document') : ''; const log = (...a) => window.__keys.push([Math.round(performance.now()), ...a]); for (const k of ['focusin', 'focusout', 'keydown', 'input', 'mousedown']) document.addEventListener(k, (e) => log(k, n(e.target), e.key || ''), true); for (const k of ['blur', 'focus']) window.addEventListener(k, (e) => { if (e.target === window) log('window ' + k); }); document.addEventListener('visibilitychange', () => log('page ' + document.visibilityState));");
+      let why = ""; try { await newChat(p, "Hello, round " + (r + 1) + "."); } catch (e) { why = String(e.message).slice(0, 120); }
+      const at = await p.run("return JSON.stringify({ box: (document.querySelector('#cdNlIn') || {}).value, on: document.activeElement && (document.activeElement.id || document.activeElement.className || document.activeElement.tagName), hasFocus: document.hasFocus(), seen: document.visibilityState, dialogs: [...document.querySelectorAll('[role=dialog]')].map((d) => d.innerText.slice(0, 80)), keys: window.__keys.slice(-30) });").catch(String);
+      check("round " + (r + 1) + ": the chat starts", !why, (why ? why + " " : "") + "signed in by itself " + o.signedByItself + " " + at);
+      if (why) await p.shot("first-chat-" + (r + 1));
+    }
+  });
   let timerChat = "", missed = null;
   await part("timers", "cron_create and schedule_wakeup fire in the real app, at their real time", async () => {
     missed = minuteAt(wants("reopen") ? 5 * 60_000 : 10 * 60_000);
