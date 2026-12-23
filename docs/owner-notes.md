@@ -25,6 +25,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   the words, ↑ sends them as the first message, and Space works if it is on in Settings. Opening another chat while it records
   now ends the recording, in every chat.
 - In a chat, Stop no longer sits against the voice button, and the model, mode and context chips under the box have space between them.
+- A chat's message box has its buttons on one line, as New chat's: + on the left; mic, voice and Send or Stop on the right.
 - If the new app ever meets an older version of the website, which has no such card, the earlier card comes up by itself, so
   nobody is left without a way to sign in.
 - Not out yet: it needs the next app version (0.1.97) and the website's update. 0.1.96 and older keep working as they are.

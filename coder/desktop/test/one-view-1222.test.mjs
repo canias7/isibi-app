@@ -104,6 +104,7 @@ test("V5 in Electron, off: the voice view as today, and Coder in its small windo
 });
 test("V6 in Electron, the two voices: each its own tools and rules; it never speaks first; it follows the chat on screen; switching place ends one and starts the other; one microphone at a time", { skip: !runnable && "no Electron to run (or no display)", timeout: 120000 }, () => {
   const o = run(true, { voice: true });
+  for (const [l, n] of [[o.lineEmpty, 3], [o.lineWords, 4]]) assert.ok(l.length === n && Math.max(...l) - Math.min(...l) <= 1, "+, mic, voice (and Send) on one line: " + l); assert.equal(o.under, true, "under the words");
   assert.deepEqual([o.quiet.lines, o.quiet.shown, o.quiet.window], [0, false, true], "on, but no line and nothing said until the person talks; its own window never shows");
   assert.deepEqual(o.coder.tools.slice().sort(), ["answer_approval", "approve_plan", "change_settings", "list_chats", "read_chat2", "send_to_chat", "start_chat", "stop_chat2", "stop_updates", "switch_chat", "web_search", "x_search"]);
   assert.match(o.coder.instructions, /Booking app/); assert.doesNotMatch(o.coder.instructions, /do_on_screen|screen Model/); assert.equal(o.coder.asked, 0, "it doesn't speak first");

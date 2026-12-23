@@ -54,6 +54,10 @@ html.gf-one #gfApp .cd-nl-form:is(.has-text, :has(> .cd-boxatt)):not(.is-cvoice)
 html.gf-one #gfApp .cd-nl-form:is(.has-text, :has(> .cd-boxatt)):not(.is-cvoice) > .cd-mic { right: 86px; } /* (mic, voice, Send) */
 html.gf-one #gfApp .cd-nl-form:not(.has-text, .is-cvoice, :has(> .cd-boxatt)):has(> .cd-vmode) > .cd-send { display: none; }
 html.gf-one #gfApp .cd-compose.is-cvoice > .cd-stop, html.gf-one #gfApp .cd-compose.is-cvoice > .cd-send { margin-left: 6px; }
+/* A chat's box as New chat's (2026-12-23): the words on top, and under them one line: + on the left; mic, voice, Send or Stop on the right. */
+html.gf-one #gfApp .cd-compose:not(.cd-nl-form, .is-cvoice, .is-voicerec) { flex-wrap: wrap; justify-content: flex-end; }
+html.gf-one #gfApp .cd-compose:not(.cd-nl-form, .is-cvoice, .is-voicerec) > textarea, html.gf-one #gfApp .cd-compose:not(.cd-nl-form, .is-cvoice, .is-voicerec):has(> .cd-boxatt) > textarea { flex: 1 0 100%; margin-bottom: 4px; }
+html.gf-one #gfApp .cd-compose:not(.cd-nl-form, .is-cvoice, .is-voicerec) > .cd-attach { display: grid; place-items: center; height: 32px; padding: 0 6px; bottom: 10px; }
 html.gf-one #gfApp .cd-compose > .cd-vmode ~ .cd-stop, html.gf-one #gfApp .cd-compose > .cd-vmode ~ .cd-queue-send { margin-left: 6px; } /* (the same space as between the mic and the voice button) */
 html.gf-one #gfApp .cd-compose.is-cvoice > .cd-stop { display: grid; }
 .gf-cv-wave { flex: 1 1 0; min-width: 0; height: 28px; margin: 0 14px 0 30px; display: flex; align-items: center; justify-content: space-between; gap: 1px; overflow: hidden; color: var(--o-text); }

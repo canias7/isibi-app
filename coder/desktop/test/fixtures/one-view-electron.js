@@ -84,6 +84,9 @@ async function voices(o) {
   const now = () => js(over().webContents, "window.__lines.now()"), text = (s) => js(p, "(document.querySelector(" + JSON.stringify(s) + ") || {}).innerText || ''");
   { const i = await js(p, "window.gofartherDesktop.local.info()"); LOCAL.forEach((c) => { c.computerId = i.computerId; }); p.reload(); await wait(1500); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=local-a]')"), "this computer's chats"); await wait(500); }
   await click(p, ".gf-item[data-chat=local-a]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the voice button"); await wait(2500);
+  // (The box's one line of buttons: the middle of each, empty and with words of several lines.)
+  const middles = () => js(p, "[...document.querySelectorAll('.cd-compose > .cd-attach, .cd-compose > .cd-mic, .cd-compose > .cd-vmode, .cd-compose > .cd-send')].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => Math.round(r.top + r.height / 2))"), put = (t) => js(p, "(() => { cdIn.value = " + JSON.stringify(t) + "; cdIn.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()");
+  o.lineEmpty = await middles(); await put("one\ntwo\nthree\nfour"); await wait(200); o.lineWords = await middles(); o.under = await js(p, "cdIn.getBoundingClientRect().bottom <= document.querySelector('#cdMic').getBoundingClientRect().top"); await put(""); await wait(200);
   await click(p, "#cdVoiceMode"); await until(() => js(p, "!!document.querySelector('.is-cvoice')"), "the voice in the box");
   const v = await until(over, "the engine"); await until(async () => (await now()).mics === 1, "the microphone"); await wait(700);
   o.quiet = { ...(await now()), shown: v.isVisible(), window: win().isVisible() };
