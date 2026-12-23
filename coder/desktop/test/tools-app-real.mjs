@@ -19,7 +19,7 @@ export default async function realParts(T) {
 
   // ── The film ──
   let n = 0, last = "", filming = true; const t0 = Date.now();
-  const film = (async () => { while (filming) { try { const w = await p().send("Page.captureScreenshot", { format: "jpeg", quality: 38, clip: { x: 0, y: 0, width: 1240, height: 840, scale: 0.62 } }); if (w.data !== last) { last = w.data; console.log("FRAME " + ++n + " " + (Date.now() - t0) + " " + w.data); } } catch { /* between two windows */ } await sleep(1000); } })();
+  const film = (async () => { while (filming) { try { const w = await p().send("Page.captureScreenshot", { format: "jpeg", quality: 34, clip: { x: 0, y: 0, width: 1240, height: 840, scale: 1 } }); if (w.data !== last) { last = w.data; console.log("FRAME " + ++n + " " + (Date.now() - t0) + " " + w.data); } } catch { /* between two windows */ } await sleep(1000); } })();
 
   /** Waits for the turn's end, answering each card (`say(card)` gives the choice; null leaves it to the caller). */
   async function turn({ ms = 240000, choose = () => "yes" } = {}) {
