@@ -57,7 +57,7 @@ message must be there once, in order, in every frame and in all three. Parts `q-
 
 Runs: the final code on Linux, seeds 51 and 52: 50 of 50 checks, 271 rounds with random delays; leaving and opening the chat again, 160 more rounds with seed 41,
 all right (before the last fixes that part failed about 1 round in 5). The code before these fixes, `q-pictures`, `q-moments` and `q-end` with seed 11: 7 of 17 checks.
-Once more after merging the other work of that day, seed 61: 49 of 49 checks, 83 rounds. `q-reload` and `q-cards` passed on a Mac on 2026-12-23, and `q-cards` on Windows; the other parts were run on Linux only: suite
+Once more after merging the other work of that day, seed 61: 49 of 49 checks, 83 rounds. On 2026-12-23 all of these parts ran on Windows too: the one failure (messages waiting were lost when the app closed or was killed) is fixed and `q-reload` passes there; on a Mac only `q-reload` and `q-cards` ran, and passed. Suite
 `tools-app-dry`, scenarios `q-moments,q-end,q-stop,q-switch,q-back,q-two,q-reload,times=4,seed=61` (they run only when named).
 
 To try with the real model, once (well under $1 in all; an estimate, not measured): three messages while it edits a file; a picture sent while a command runs; Stop with two
