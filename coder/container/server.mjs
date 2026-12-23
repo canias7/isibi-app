@@ -745,6 +745,8 @@ export function prefsIn(p) {
     ...(x.planChecksOff === true ? { planChecksOff: true } : {}),
     // (Settings: "Security review after each turn", off unless turned on; only an on is sent. 2026-12-19, coder-secreview.mjs.)
     ...(x.secReview === true ? { secReview: true } : {}),
+    // (Settings: "Ask before opening addresses on your own network", on unless turned off; only an off is sent. 2026-12-22.)
+    ...(x.ownNetAskOff === true ? { ownNetAskOff: true } : {}),
     // (Settings: Auto mode turned off, Claude Code's disableAutoMode.)
     autoOff: x.autoOff === true,
     // (Settings: "Messages a chat can send to other chats before waiting for you", 100 unless set; 1 to 100,000. 2026-12-14.)
@@ -855,6 +857,8 @@ export async function boxRealDirs(box, paths, { exec = null, timeoutMs = 5000 } 
 }
 /** This machine's settings, from the last message it was given (one chat to a machine). */
 let PREFS = prefsIn({});
+// (The own-network setting as the page last changed it during this turn: over the turn's own, which a changed settings file reads again.)
+let ownNetLive = null;
 export function usePrefs(p) { PREFS = prefsIn(p); setMcpTokensPref(PREFS.mcpOutputTokens); return PREFS; }
 /** The marks of stopped commands whose own background processes the owner lets go on (Settings: Stop's choice off). */
 export const KEPT_MARKS = new Set();
@@ -7752,6 +7756,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     t.psPrefixBare = commandPrefix(home, "", t.shell);
     t.psEnvFiles = envFileList(envFileVar, home0, home, home ? project : "");
     // THE COMMANDS' TIMEOUTS from the environment's BASH_DEFAULT_TIMEOUT_MS and BASH_MAX_TIMEOUT_MS (see bashTimeouts).
+    ownNetLive = null;
     t.tmo = bashTimeouts(rawVars, usePrefs(body.prefs));
     // (NO TIME LIMIT ON A BACKGROUND COMMAND IN A LOCAL CHAT, 2026-12-04: the 30 minutes and 2 hours are the cloud's, where a
     // machine stays awake on the owner's bill; on the person's own computer Claude Code never stops one, so a dev server runs
@@ -9168,7 +9173,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // CODER'S OWN BROWSER (2026-11-23; Claude in Chrome's tools, coder-chrome.mjs): a second hub, never Gloopy's.
         // (A /clear: its tabs closed first, before any browser step of the new conversation; closeChromeTabs. 2026-11-30.)
         // (A LOCAL CHAT IN THE DESKTOP APP: its browser tools drive the app's Browser pane, beside the chat. 2026-12-03.)
-        ...(!gloopy && !hasBrowser && LOCAL && previewHub ? { chrome: previewHub } : {}),
+        ...(!gloopy && !hasBrowser && LOCAL && previewHub ? { chrome: previewHub, ownNetAsk: () => (ownNetLive === null ? PREFS.ownNetAskOff !== true : ownNetLive) } : {}),
         // (A local chat, told to its helpers too, whose own turns carry no `local`: coder-agent.mjs localHelperText.)
         ...(LOCAL && !gloopy ? { localChat: true } : {}),
         ...(!gloopy && hasBrowser ? { chrome: coderBrowserHub(), chromeTaken: () => !!coderControl, chromeHandedBack: () => { const v = coderHandedBack; coderHandedBack = false; return v; }, ...(body.cleared === true ? { chromeReady: closeChromeTabs(coderBrowserHub()).catch(() => {}) } : {}) } : {}),
@@ -9537,6 +9542,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // the owner's new rules with the repository's own as they are now (read again when its files change: repoNow).
       if (url.pathname === "/rules" && req.method === "POST") {
         const r = body.rules && typeof body.rules === "object" && !Array.isArray(body.rules) ? body.rules : null;
+        // (THE OWN-NETWORK SETTING, changed while the chat runs: from the next page opened, a helper's too. 2026-12-22.)
+        if (LOCAL && typeof body.ownNetAsk === "boolean") { ownNetLive = body.ownNetAsk; if (!r) return send(200, { ok: true }); }
         if (!r) return send(400, { ok: false, why: "bad rules" });
         if (!t || !t.running || t.result || t.answerDone) return send(200, { ok: false, notRunning: true });
         // (AND THE PERMISSIONS PAGE'S CHOICES, changed while the job runs (2026-12-15): Claude Code applies a rule change

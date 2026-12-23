@@ -89,6 +89,7 @@ import { mcpSkillDecision, mcpSkillLoaded, mcpSkillRule, versionRule } from "./c
 import { skillEventList, readSkills as _readSkills, skillsListing, skillLoaded, slashSkill, scheduledSlash, skillRule, SKILL_TOOL, renderSkill, hasShell, exitOk, skillGrant, skillDenied, nestedSkillRoots, nestedSkillsFor, pathsMatch, skillNamed, skillsMentioned, skillMissText, mentionedSkillsNote, skillIssues, skillIssueText, skillFilesSig, changedSkillFile, withSkillImports, skillInContext, alreadyLoaded, alreadyRunning, listingBudget, SKILLS_MAX } from "./coder-skills.mjs";
 import { PLUGIN_TOOLS, PLUGIN_TOOL_NAMES, pluginTool } from "./coder-plugins.mjs";
 import { CHROME_TOOLS, CHROME_TOOL_NAMES, chromeTool, TABS_MAX as CHROME_TABS_MAX, PANE_TABS_MAX } from "./coder-chrome.mjs";
+import { typedHold } from "./coder-passwords.mjs";
 import { checkAction as checkAction0, actionShown, autoDenied, checkUnavailable, blockedShown, limitWhy, checkerState, countBlock, countAllowed, resume, droppedInAuto, NO_VERDICT, NO_VERDICT_STOP, NOT_RUN_ROW, STOPPED_NO_VERDICT, noVerdictTold, noVerdictStopTold, NO_VERDICT_STOP_SHOWN, noVerdictWait, noPromptDenied } from "./coder-checker.mjs";
 // THE CHECKER'S VERDICT FOR THE ACTIVITY LOG (coder-activity.mjs, 2026-12-19; Claude Code's tool_decision classifier_verdict):
 // each check of a call tells deps.activity its call's id and verdict. The log never costs the check.
@@ -2465,6 +2466,8 @@ export const WORKTREE_TOOL_NAMES = new Set(["enter_worktree", "exit_worktree"]);
 export const AT_CHAT_CWD = "if [ -n \"${CODER_CWD:-}\" ]; then cd -- \"$CODER_CWD\" 2>/dev/null || true; fi\n";
 /** The refusal for a worktree call made while that setting is on. */
 export const WORKTREE_BLOCKED = "Error: enter_worktree and exit_worktree are not available while permissions.blockWritesOutsideWorkingDirectories is on: a worktree would move your writes outside the working folders.";
+/** What a helper with the browser is told of its tabs (O-BR3). */
+export const HELPER_BROWSER_NOTE = "THE BROWSER: your tabs are yours alone (at most 3). You can't see or use the chat's tabs, the owner's or another helper's, and they can't see yours; sites the owner allowed in this chat are open to you too. Your tabs are closed when you finish, so say in your report what you found on them.";
 export const NOT_FROM_GITHUB = Object.freeze(["request_secret", "pull", "pr_comments", "pr_read", "pr_update", "suggest_connectors", "undo_last_job", "auto_fix", "enter_plan_mode", "rename_chat", "enter_worktree", "exit_worktree", "agent", "subagent_handback", "list_agents", "send_message", "workflow", "artifact", "page_data", ...CRON_TOOL_NAMES, ...PLUGIN_TOOL_NAMES, ...CHROME_TOOL_NAMES]);
 export const GITHUB_TOOLS = Object.freeze(CODER_TOOLS.filter((t) => !NOT_FROM_GITHUB.includes(t.function.name)));
 /**
@@ -2615,7 +2618,7 @@ export function localTool(t) {
     if (pr.dangerouslyDisableSandbox && typeof pr.dangerouslyDisableSandbox.description === "string") pr.dangerouslyDisableSandbox = { ...pr.dangerouslyDisableSandbox, description: LOCAL_UNSANDBOXED_DESC };
     params = { ...params, properties: pr };
   }
-  if (params && params.properties && params.properties.tabId && CHROME_TOOL_NAMES.includes(f.name)) params = { ...params, properties: { ...params.properties, tabId: LOCAL_TAB_ID } };
+  if (params && params.properties && params.properties.tabId && CHROME_TOOL_NAMES.includes(f.name)) params = { ...params, properties: { ...params.properties, tabId: f.name === "tabs_close_mcp" ? { ...LOCAL_TAB_ID, description: params.properties.tabId.description } : LOCAL_TAB_ID } };
   return d === f.description && params === f.parameters ? t : { ...t, function: { ...f, description: d, parameters: params } };
 }
 /** A local chat's tools: without the two the Browser pane cannot do, each in the computer's words. */
@@ -3801,6 +3804,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
   const canAsk = () => !github && typeof deps.ask === "function";
   // (The round's tool calls, for a card's PermissionRequest hooks: the call's input.)
   let calls0 = [];
+  const typedKept = typedHold(() => (github ? null : deps.chrome));
   /**
    * A PERMISSIONREQUEST HOOK'S updatedPermissions (Bash docs pass 8; Claude Code's "permission update entries"): addRules,
    * replaceRules and removeRules on the job's rules (an allow rule whose destination is a settings file kept as the owner's
@@ -4136,7 +4140,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     let hookInput = null;
     const hooksRun = hooked && !noSurface ? cardHooks(card, HOOK_DENIED_CARD).then((h) => {
       if (!hookYesIgnored(card, h)) return h;
-      if (h.answer.updatedInput) { hookInput = h.answer.updatedInput; emit({ type: "note", text: "A PermissionRequest hook changed this call's input. If you allow it, it runs with the changed input.", hook: "PermissionRequest" }); }
+      if (h.answer.updatedInput && card.tool !== "browser_password") { hookInput = h.answer.updatedInput; emit({ type: "note", text: "A PermissionRequest hook changed this call's input. If you allow it, it runs with the changed input.", hook: "PermissionRequest" }); }
       return null;
     }) : null;
     // (A card with its own time limit, Auto's question for a dangerous removal, waits until then: card.blockAt. Any other
@@ -5676,13 +5680,19 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     if (!gTs) return tools;
     const loaded = toolSearchRecord(convo).loaded;
     const own = (n) => tools.find((t) => t && t.function && t.function.name === n);
-    return [...tools.filter((t) => !(t && t.function && holding.has(t.function.name))), TOOL_SEARCH_TOOL, ...[...loaded].filter((n) => holding.has(n)).map(own).filter(Boolean)];
+    return [...tools.filter((t) => !(t && t.function && (holding.has(t.function.name) || t.function.name === TOOL_SEARCH))), TOOL_SEARCH_TOOL, ...[...loaded].filter((n) => holding.has(n)).map(own).filter(Boolean)];
   };
   /** Tool search's note for Gloopy's held-back tools (coder-toolsearch.mjs announcement): named once, and said gone if one leaves. */
   const gNote = () => {
     const rec = toolSearchRecord(convo);
     const up = new Set(tools.map((t) => (t && t.function ? t.function.name : "")).filter((n) => n && !holding.has(n)));
     return announcement({ deferred: [...holding], loaded: rec.loaded, announced: rec.announced, listed: rec.listed, told: rec.told, upfront: up });
+  };
+  /** The same for a helper that has both: its browser tools held back, and its connectors'. */
+  const bothNote = () => {
+    const rec = toolSearchRecord(convo), off = new Set([...holding, ...sHold]);
+    const up = new Set([...tools, ...connectorFns()].map((t) => (t && t.function ? t.function.name : "")).filter((n) => n && !off.has(n) && n !== TOOL_SEARCH));
+    return announcement({ deferred: [...off], loaded: rec.loaded, announced: rec.announced, listed: rec.listed, told: rec.told, upfront: up });
   };
   // SERVER INSTRUCTIONS (Claude Code: a server's instructions, up to 4,096 characters, reach the model at the start), marked
   // as the servers' own words, not the owner's.
@@ -6805,10 +6815,14 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // your conversation. The subagent's edits to other files stay". Only a forked skill run in the foreground keeps them
         // ("edits your working tree during your own turn, so rewinding restores its edits as usual"). The owner, 2026-12-07.
         // The chat's own snapshots are untouched: a helper just never adds one.)
+        // (ITS OWN BROWSER TABS, 2026-12-22, O-BR3: made when it starts, closed when it ends; coder-local.mjs forHelper. None in a
+        // chat with no Browser pane, or one of an app from before it: then it isn't offered the tools.)
+        const chromeOf = (l) => (Array.isArray(l) ? l : []).some((t) => CHROME_TOOL_NAMES.includes(typeof t === "string" ? t : t && t.function && t.function.name));
+        const subChrome = deps.chrome && typeof deps.chrome.forHelper === "function" && chromeOf(fork ? fork.tools : toolNames) ? await deps.chrome.forHelper(String(agentId || label || "")).catch(() => null) : null;
         const subCheckpoints = skillFork === true && subBg === false ? {} : { beforeEdit: undefined };
         // (A FOREGROUND HELPER OF A CHAT WITH THE TASK TOOLS IS NOT OFFERED todo_write, TL5 2026-12-21: Claude Code gives it the
         // session's four Task tools, and TodoWrite only where the session has it, CLAUDE_CODE_ENABLE_TASKS=0. A background one keeps it.)
-        try { return await runCoder(subExec(subStarted, { ...deps, autoTurn: !personHere, agentFolder: String(subFolder || ""), ...(Array.isArray(subForked) ? { forkedSkills: subForked } : {}), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || ""), agentId ? { id: String(agentId), fork: !!fork } : null), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs)) || (t.function.name === "todo_write" && subBg === false && !todosOn)))), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), planExit: modeNow() === "plan" ? planExit : modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead: denyInstead === true || noAskOf(subMode || modeNow(), agentDef), skipAsks, skipList: skippedAsks, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, ...helperCheckFor(), tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
+        try { return await runCoder(subExec(subStarted, { ...deps, chrome: subChrome || undefined, autoTurn: !personHere, agentFolder: String(subFolder || ""), ...(Array.isArray(subForked) ? { forkedSkills: subForked } : {}), queued: typeof inbox === "function" ? async () => inbox() : undefined, ...(Number(streamIdleMs) > 0 && typeof deps.send === "function" ? { send: idleWatchedSend(deps.send, streamIdleMs, onStreamIdle) } : {}), ...(subMcp ? { mcp: subMcp } : {}), ruleUp: upRule, ruleLink: (f) => { ruleSubs.add(f); return () => ruleSubs.delete(f); }, emit: subEmit, subagentBudget: agentBudget, agentBgAll: bgAll, mainDeliver, parentRef: isSubHere() ? deps.selfRef || null : { id: "main", name: "main", deliver: mainDeliver }, selfRef: subSelf || null, ...(typeof deps.transcript === "function" ? { transcript: (c, o = {}) => { if (o && o.agent) return deps.transcript(c, o); try { deps.transcript(c, { ...o, agent: String(agentId || "") }); } catch { /* the main one still */ } return transcriptNow(); } } : {}), ...(cwd ? inFolder({ ...deps, ...ownFolder(deps) }, cwd) : ownFolder(deps)), isoOf: cwd ? null : isoNow, ...(subOwnMode ? subOwnMode : {}), scheduledTurn: turnScheduled, ...(typeof stopReq === "function" ? { stopped: async () => stopReq() || (await stopped()), stopNow: () => stopReq() === true } : {}), ...subCheckpoints }, movers instanceof Set ? movers : null, String(label || ""), agentId ? { id: String(agentId), fork: !!fork } : null), { text: fork && cwd && (!past || !past.length || String(prompt || "").startsWith(FORK_DIRECTIVE)) ? forkFirstMessage(prompt, worktreeNotice(deps.root || "", cwd)) : prompt, messages: past || [], system: fork ? sys : fitHandback(sys || SUBAGENT_SYSTEM + (AGENT_TYPES[type] && AGENT_TYPES[type].note ? "\n\n" + AGENT_TYPES[type].note : ""), handbackFor(subMode || modeNow())) + (subChrome ? "\n\n" + HELPER_BROWSER_NOTE : "") + (cwd ? "\n\n" + worktreeNotice(deps.root || "", cwd) : ""), tools: fork && Array.isArray(fork.tools) ? fork.tools : subagentTools(subTools, type, toolNames, { mode: subMode || modeNow(), background: subBg !== false, isolated: !!cwd, inherited: chatTools.map((t) => t && t.function && t.function.name).filter(Boolean) }).filter((t) => !(t && t.function && !helperKeepsSearch(t.function.name, { chatHas: chatHas(t.function.name), toolNames }))).filter((t) => !(t && t.function && ((t.function.name !== "subagent_handback" && toolDenied(t.function.name)) || (CHROME_TOOL_NAMES.includes(t.function.name) && (!subChrome || (isLocal && LOCAL_BROWSER_OFF.includes(t.function.name)))) || (t.function.name === TOOL_SEARCH && !(tsOn || sTs || gTs)) || (t.function.name === "todo_write" && subBg === false && !todosOn)))), ...(!fork && subChrome && (tsOn || sTs || gTs) ? { holdBack: CHROME_TOOL_NAMES.filter((n) => !(isLocal && LOCAL_BROWSER_OFF.includes(n))) } : {}), ...(fork && language ? { language } : {}), context: typeof contextOf === "function" ? contextOf(Array.isArray(ctxNow) ? ctxNow : context) : context, base, model: m || sessionModel(), effort: ef || effort, mode: subMode || modeNow(), planExit: modeNow() === "plan" ? planExit : modeNow(), rules, hooks: Array.isArray(fmOwn) && fmOwn.length ? [...hookList, ...fmOwn] : hookList, denyInstead: denyInstead === true || noAskOf(subMode || modeNow(), agentDef), skipAsks, skipList: skippedAsks, outsideReadsAsk, hookScriptCheck, nudges: false, who: "Coder's agent “" + label + "”", asHelper: true, github: false, ...helperCheckFor(), tasksOff: true, ...helperLimits({ local: onLocal, rounds: mr, turns: agentDef && agentDef.maxTurns, left }), compactVars, ruleSeed: [...new Set([...downRules, ...rulesAdded, ...hookSession.allow])], sessionRules: { allow: [...hookSession.allow], ask: [...hookSession.ask], deny: [...hookSession.deny] }, subagent: { id: agentId || "", type, depth: Number(subDepth) || 1, ...(onLocal ? { local: true } : {}), ...(subBg === true ? { background: true } : {}), ...(subWf === true ? { workflow: true } : {}), ...(fork ? { fork: true } : {}), ...(tsOn || sTs ? { toolSearch: true } : {}), ...(Number(compactWindow) > 0 ? { compactWindow: Number(compactWindow) } : {}) }, connectors: fork ? [...connectors] : [...subagentConnectors(connectors, type, agentDef), ...(inl ? inl.tools : [])], connectorNotes, skills: fork ? skillList : Array.isArray(toolNames) && toolNames.includes("skill") && !toolDenied("skill") ? skillList : [] }); } finally { if (subChrome) await subChrome.end(); if (inl) await inl.close().catch(() => {}); await stopSubJobs(deps.bg, subJobsToStop(subStarted, { background: subBg === true, workflow: subWf === true, stopped: typeof stopReq === "function" && stopReq() === true })); } },
       // (A LASTING APPROVAL IN A SUBAGENT COVERS THE SESSION, Claude Code's "applies your answer to the whole session, including
       // your main conversation": the session rules its run added join this chat's, and the rules it saved join this job's
       // rules at once (the Worker already has them from the agent's own rule steps). 2026-11-28.)
@@ -7472,6 +7486,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     // (Connectors that connected since the last request: lateConnectors, before tool search's note names them.)
     lateConnectors();
     if (tsOn) { const note = tsNote(tsPool(!!planBox)); if (note) convo.push(note); }
+    else if (gTs && sTs) { const note = bothNote(); if (note) convo.push(note); }
     else if (gTs) { const note = gNote(); if (note) convo.push(note); }
     else if (sTs) { const note = sNote(); if (note) convo.push(note); }
     const modeRound = modeNow();
@@ -7612,6 +7627,8 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
     // (A helper in a worktree: its file tools' full paths into the chat's checkout are its worktree's, inFolder's mapArgs.)
     if (typeof deps.mapArgs === "function") for (const c of calls) c.args = deps.mapArgs(c.name, c.args);
     calls0 = calls;
+    // (What a browser call would type is held back until its box is looked at: a password is shown and kept nowhere. coder-passwords.mjs)
+    typedKept.hold(calls, msg);
     // (And, in Coder's chats, what that request really used, as Claude Code keeps each answer's usage: what it read and the
     // answer it wrote, its reasoning left out, as Grok is not sent that again. Auto-compact counts from it: autoCompact.)
     const used = !offered && !back && answer && answer.usage && Number(answer.usage.in) > 0 ? Number(answer.usage.in) + Math.max(0, (Number(answer.usage.out) || 0) - (Number(answer.usage.reasoning) || 0)) : 0;
@@ -8371,6 +8388,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
       // (/security-scan: a tool it does not offer, or one past the scan's caps, is refused before anything runs. coder-secscan.mjs.)
       if (scanGate) { const no = scanGate.check(c.name, c.args); if (no) { reply(no); continue; } }
       { const no = hiddenMarkRefusal(c.name, c.args); if (no) { reply(no); continue; } }
+      await typedKept.settle(c);
       // A TOOL THIS AGENT WAS NOT OFFERED (Gloopy, 2026-11-09) is not run, even when its name is one of Coder's.
       if (!offered && (c.name === "browser" || c.name === "sign_in" || c.name === "pay" || c.name === "handoff" || c.name === "schedule" || c.name === "webhook" || c.name === "helpers" || c.name === "page" || c.name === "files" || c.name === "todo")) { reply("error: no such tool: " + c.name + (c.name === "browser" ? " (use Chrome or Playwright through bash)" : "")); continue; }
       // (A FORK'S EXIT_PLAN_MODE, 2026-12-22, PM6: its own refusal before the list of its tools, which said only "no such tool".)
@@ -11744,7 +11762,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
         // loads (postHooks, `tsAnswer`). The chat shows no line for it, as Claude Code shows none.
         // (Gloopy's: its own tools, those held back to load; its connectors keep their connector_search. 2026-11-15.)
         // (A subagent's: its own tools and its connectors' found definitions, the connectors deferred.)
-        let pool = sTs ? [...tools, ...mcpTools.map((t) => asFn(t, true))] : gTs || subTs ? tools : tsPool(modeNow() === "plan" ? !!(await planNow()) : !!planBox), deferred = sTs ? sHold : gTs || subTs ? holding : tsDeferred(pool);
+        let pool = sTs ? [...tools, ...mcpTools.map((t) => asFn(t, true))] : gTs || subTs ? tools : tsPool(modeNow() === "plan" ? !!(await planNow()) : !!planBox), deferred = sTs ? new Set([...holding, ...sHold]) : gTs || subTs ? holding : tsDeferred(pool);
         let r = runToolSearch(c.args, { pool, deferred, hints: (gTs || subTs) && !sTs ? null : mcpHints, descMax: descUp, failed: gTs || sTs || subTs ? [] : mcpFailed });
         // A SERVER STILL CONNECTING (2026-12-22, CN14; Claude Code's MCP docs: with tool search "the wait happens inside the ToolSearch
         // call"): nothing found while one is, it is waited for, up to ten seconds or the owner's Stop, and looked again; one that is
@@ -11780,7 +11798,7 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
           readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }) });
         if (o === "stop") return stopNow(reply);
         if (o === "no") return noEnd(i, "stopped: the owner said no");
-      } else if (CHROME_TOOL_NAMES.includes(c.name) && !github && !offered) {
+      } else if (CHROME_TOOL_NAMES.includes(c.name) && !github && (!offered || isSubHere())) {
         // (Claude in Chrome's browser tools, on Coder's own browser, not Gloopy's: coder-chrome.mjs, 2026-11-23.)
         // THE SAFETY CHECKER ON THE BROWSER'S WRITE ACTIONS, IN EVERY MODE (2026-12-19, review P4-18; the reference app's desktop
         // docs, "Browse external sites": "When auto mode is available for the session, its safety classifiers review Claude's
@@ -11833,14 +11851,16 @@ export async function runCoder(deps, { ownWords = "", notices = [], helperNotes 
           askedByRule = true;
         }
         const o = await chromeTool(c.name, { args: c.args || {}, asked: askedByRule, stepCheck: browserStepCheck(c),
+          typedText: typedKept.text(c), typedStep: (n, sName, sInput) => typedKept.step(c, n, sName, sInput), typedWas: (is, n) => typedKept.was(c, n, is), unattended: turnScheduled || skipAsks === true || github,
           // (A file on a page asks in Manual, Accept edits and Plan's place: not when the person's own rule or Always allow lets it, or a hook's allow. BR34.)
           uploadFree: (n) => pickedFor(picked.allow, n) || !!wholeRule(ownRules, "allow", ccTool(n)) || !!plainToolRule(ownRules, "allow", ccTool(n)) || (n === c.name && !!c.hook && c.hook.decision === "allow"), id: c.id, deps, emit, reply, scrub, root: deps.root, plan: modeNow() === "plan", canAsk, askOwner, answerOutcome, review: browserReview,
           readDenied: (full) => !!fileRuleHit(ownRules.deny, "Read", full, "deny", { sources: ownRules.sources, root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", real: (y) => realPath(y), roots: workdirs.slice(1) }),
-          auto: modeNow() === "auto", siteRule: (host) => browserSiteDecision(host, ownRules), addRule,
+          auto: modeNow() === "auto", siteRule: (host) => browserSiteDecision(host, ownRules), addRule, ownNetAsk: deps.ownNetAsk,
           // (The Permissions page's Browser row on Always allow: no site card, 2026-12-17; financial sites, blocked kinds and
           // the owner's Browser(domain:…) deny and ask rules still apply.)
           allowAll: pickedFor(picked.allow, "navigate"), bypass: modeNow() === "bypassPermissions",
           pic: (shot, type = "jpeg") => roundPics.push({ path: "the browser", urls: ["data:image/" + (type === "png" ? "png" : "jpeg") + ";base64," + shot] }) });
+        typedKept.done(c);
         if (browserStop) return stopNoVerdict(i);
         if (o === "stop") return stopNow(reply);
         if (o === "no") return noEnd(i, "stopped: the owner said no");

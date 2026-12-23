@@ -229,7 +229,7 @@ test("DK11 the Browser pane answers Coder's browser steps: a launch.json address
   const w = { contentView: { addChildView: (v) => added.push(v) } }; // (one window, as the app's)
   const pane = makePane({ View, win: () => w, desk, send: (ch, m) => told.push([ch, m]), wait: async () => {} });
   const r = await pane.forAgent({ folder: "/w", op: "act", args: { action: "open", url: "http://localhost:3000/" } });
-  assert.deepEqual(started, [{ folder: "/w", name: "web", open: false, attach: true }]);
+  assert.deepEqual(started, [{ folder: "/w", name: "web", open: false, attach: true, by: "chat:/w" }]);
   assert.deepEqual(loads, ["http://localhost:3001/"], "its port was taken, so the address follows the server");
   assert.match(r.text, /^Did: Started web on port 3001 \(its port was in use\) and opened http:\/\/localhost:3001\/\nPage: My app\nAddress: http:\/\/localhost:3001\/\n\n- heading "Welcome"/);
   assert.equal(r.shot, Buffer.from("jpg").toString("base64"));

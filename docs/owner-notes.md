@@ -19,6 +19,36 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - The update test now also covers saved memory, account plugins and skills, an output style, and a chat left in Plan mode. All carry over from 0.1.89.
 - Not run on a Mac. Details: `docs/features/updating.md`. No paid call.
 
+## 2026-12-22: Coder closes its tabs and reads your dev server's log
+
+- Coder can close a browser tab it opened. Tabs you opened are yours: it can't close them.
+- Coder can list the dev servers of the project, read what one printed, and stop one it started. Yours keep running.
+- Fixed: on a busy computer, leaving a frozen page could fail to open the next one.
+- Secret values are hidden in those logs. No paid call. Not run on a Mac yet.
+
+## 2026-12-22: Helpers can use the browser
+
+- Each helper gets tabs of its own: up to 3 each, 9 together. They can't touch your tabs, the chat's or each other's, and they never take your mouse. The tabs close when the helper is done.
+- The same questions apply, and a card from a helper says which one asks. Explore and Plan helpers only read pages.
+- A helper you wrote can have `Browser` in its tools list, or leave it out.
+- You can't watch a helper's tabs yet: that is your call. No paid call. Not run on a Mac yet.
+
+## 2026-12-22: Coder asks before typing a password
+
+- Coder's browser used to refuse password boxes. Now it asks "Type a password on shop.example.com?", Yes or No, every time, in every mode, Bypass too.
+- The card names the real site of the box and warns when the page isn't secure. A Yes is for that one box: if the page changes first, nothing is typed.
+- The password is never on the card, in the steps, in Activity or saved. A scheduled task with nobody there doesn't type one.
+- Codes sent to your phone and card numbers are still yours to type.
+- Pictures: `docs/screens/browser-1222-password-card.png`, `browser-1222-password-card-frame.png`. No paid call. Not run on a Mac yet.
+
+## 2026-12-22: Coder asks before opening your router or printer
+
+- In Auto, Coder's browser now asks before it opens an address on your own network (a router, a printer, a camera). The card says why.
+- It knows them in every spelling, by name too, and when another page leads there. localhost still opens without asking.
+- New switch: Settings, General, "Ask before opening addresses on your own network". On from the start. It works at once, in running chats too.
+- Manual, Bypass and rules you typed are as before. If nobody is there to answer, it doesn't open.
+- Pictures: `docs/screens/browser-1222-network-switch-light.png`, `-dark.png`, `browser-1222-network-card.png`. No paid call. Not run on a Mac yet.
+
 ## 2026-12-23: feedback with "This project's chats" no longer misses recent chats
 
 - An account with over 200 chats could send a report without its newest chats, even without the open one. Now the open chat always goes,

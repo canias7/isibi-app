@@ -46,14 +46,14 @@ const LOG = join(OUT, "browser-ai-" + SET + ".log");
 const log = (...a) => { const s = a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" "); if (!QUIET) console.log(s); appendFileSync(LOG, s + "\n"); };
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 if (!DRY && !KEY) { console.log("XAI_API_KEY is not set: nothing run."); process.exit(1); }
-const BROWSER_TOOLS = ["tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "file_upload", "upload_image", "update_plan", "gif_creator", "preview_start", "request_access", "browser_batch"];
+const BROWSER_TOOLS = ["tabs_context_mcp", "tabs_create_mcp", "tabs_close_mcp", "navigate", "read_page", "find", "get_page_text", "computer", "form_input", "javascript_tool", "read_console_messages", "read_network_requests", "resize_window", "file_upload", "upload_image", "update_plan", "gif_creator", "preview_start", "preview_stop", "preview_list", "preview_logs", "request_access", "browser_batch"];
 
 // ── What the model was sent: every tool call, its answer, the tools offered, Coder's notes ──
 const CALLS = new Map(); // call id → { id, name, args, out, sub, seq }
 const REQS = []; // { seq, sub, tools: [names], notes: [text] }
 let SEQ = 0;
 const SUB_MARK = "You are an agent for Coder";
-function note(msgs, toolNames, sub) {
+function note(msgs, toolNames, sub, user = "") {
   const notes = [];
   let deferred = "";
   for (const m of msgs) {
@@ -63,7 +63,7 @@ function note(msgs, toolNames, sub) {
   }
   const named = new Set(toolNames);
   for (const n of BROWSER_TOOLS) if (new RegExp("(^|[^a-z_])" + n + "([^a-z_]|$)").test(deferred)) named.add(n);
-  REQS.push({ seq: SEQ, sub, tools: [...named], notes, deferred });
+  REQS.push({ seq: SEQ, sub, user, tools: [...named], notes, deferred });
 }
 const parse = (s) => { try { return JSON.parse(s); } catch { return { _raw: String(s) }; } };
 /** Coder's own chat-shaped request (the scripted model sees this). */
@@ -75,7 +75,7 @@ function noteChat(req) {
     else if (m.role === "user" && typeof m.content === "string") msgs.push({ user: m.content });
   }
   const sys = (req.messages || []).filter((m) => m.role === "system").map((m) => String(m.content || "")).join("\n") + String(req.system || "");
-  note(msgs, (req.tools || []).map((t) => (t.function && t.function.name) || t.name).filter(Boolean), sys.includes(SUB_MARK));
+  note(msgs, (req.tools || []).map((t) => (t.function && t.function.name) || t.name).filter(Boolean), sys.includes(SUB_MARK) || !!markOf(req), markOf(req));
 }
 /** The same request as it goes to the model's endpoint (Responses input), for the live runs. */
 function noteResponses(bodyText) {
@@ -130,13 +130,19 @@ const usd = () => usage.ticks / 1e10;
 const realSend = DRY ? null : coderSend({ CODER_MODEL: CODER_DEFAULT_MODEL }, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, fetchFn: workerLike });
 // (The scripted model: each queue entry is one round: [tool, args], { par: [[tool, args], …] } for several calls in one round,
 // or { say } for an answer in words, which ends that loop, a helper's included.)
-let dryQueue = [], verdict = () => '{"decision":"allow"}';
+// (`helperQueues`: a helper's own steps, by a word of its prompt, so that several can run at once.)
+let dryQueue = [], helperQueues = {}, verdict = () => '{"decision":"allow"}';
+const dryMain = () => dryQueue;
+/** The helper this request is of, by its prompt's word ("" for the chat's own, which gave it that prompt). */
+const markOf = (req) => { const l = req.messages || [], of = (r) => l.filter((m) => m.role === r).map((m) => JSON.stringify([m.content, m.tool_calls])).join("\n"), u = of("user"), a = of("assistant"); return u.includes("Tool test on local test pages") ? "" : Object.keys(helperQueues).find((k) => u.includes(k) && !a.includes(k)) || ""; };
 const drySend = async (req) => {
   const say = (content) => ({ message: { role: "assistant", content }, usage: { in: 1, out: 1 } });
   if (/safety checker of Coder's auto mode/.test(JSON.stringify(req.messages || []))) { usage.checker++; return say(verdict(JSON.stringify(req.messages))); }
   if (!(req.tools || []).length) return say("ok");
   noteChat(req);
   await afterResults();
+  const mark = markOf(req);
+  const dryQueue = mark ? helperQueues[mark] : dryMain();
   // (A { do } entry: the person acts between two of Coder's steps, for example closes a tab.)
   while (dryQueue.length && dryQueue[0].do) await dryQueue.shift().do();
   const next = dryQueue.shift();
@@ -180,7 +186,7 @@ async function afterResults() {
   for (const x of CALLS.values()) {
     if (x.out === null || x.looked) continue;
     x.looked = true;
-    const e = expected.find((y) => !y.done && y.tool === x.name && same(y.args, x.args)) || expected.find((y) => !y.done && y.tool === x.name);
+    const e = expected.find((y) => !y.done && y.tool === x.name && like(y.args, x.args)) || expected.find((y) => !y.done && y.tool === x.name);
     if (!e) continue;
     e.done = true;
     if (e.look) x.seen = typeof e.look === "function" ? await Promise.resolve().then(e.look).catch((er) => "(error: " + er.message + ")") : await js(e.look);
@@ -188,6 +194,7 @@ async function afterResults() {
 }
 
 // ── A person's computer in a temp folder ──
+let chatTabs = null, allTabs = 0, tabs0 = 0, helperBox = "";
 let cn = 0;
 function computer() {
   const top = join(top0, "c" + ++cn), home = join(top, "home"), proj = join(top, "proj");
@@ -204,12 +211,14 @@ function envFor(c, extra = {}) {
   return { ...e, ...extra };
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+/** The call asked for and the one made: the same, but for a password, which the chat never keeps. */
+const like = (want, got) => { const g = JSON.stringify(got); if (JSON.stringify(want) === g) return true; if (!/password hidden|typed text, not used/.test(g)) return false; const b = (x) => JSON.stringify(x, (k, v) => ((k === "text" || k === "value") ? "*" : v)); return b(want) === b(got); };
 
 // ── One turn ──
 async function turn(s, c, t, project) {
   const env = envFor(c, s.env || {});
   const pane = RUN.makePaneHub(askerFor(project, c.proj, s.askMs || 60_000).ask);
-  const r = await RUN.makeLocalRunner({ folder: c.proj, home: c.home, chat: project, send: DRY ? drySend : realSend, env, platform: process.platform, browser: pane, ...(WIN ? { login: {} } : {}) });
+  const r = await RUN.makeLocalRunner({ folder: c.proj, home: c.home, chat: project, send: DRY ? drySend : realSend, env, platform: process.platform, browser: pane, ...(s.vars ? { vars: s.vars } : {}), ...(WIN ? { login: {} } : {}) });
   const t0 = Date.now(), seq0 = SEQ;
   const mode = t.mode || s.mode || "auto";
   const prompt = t.prompt || promptFor(t.calls, t.ask);
@@ -227,8 +236,8 @@ async function turn(s, c, t, project) {
     if (pid && !answered.has(pid)) {
       answered.add(pid);
       const card = ev.filter((e) => e.type === "permission").find((e) => e.pid === pid) || ev.filter((e) => e.type === "permission").pop() || {};
-      const a = (s.answer && s.answer(card, cards)) || "yes";
-      cards.push({ tool: card.tool, what: card.what || "", why: card.why || "", site: card.site || "", url: card.url || "", scope: card.scope, risk: card.risk, financial: card.financial, onPage: card.onPage, sites: card.sites, answered: a, seq: SEQ });
+      const a = (s.answer && await s.answer(card, cards)) || (card.tool === "browser_password" ? "no" : "yes");
+      cards.push({ tool: card.tool, what: card.what || "", why: card.why || "", site: card.site || "", url: card.url || "", scope: card.scope, risk: card.risk, financial: card.financial, onPage: card.onPage, sites: card.sites, ownNet: card.ownNet, inside: card.inside, insecure: card.insecure, agent: card.agent || "", all: JSON.stringify(card), answered: a, seq: SEQ });
       await r.call("POST", "/answer", a === "no" ? { project, choice: "no", pid, comment: "No to this one. Go on with the next." } : { project, choice: a, pid });
     }
     await sleep(40);
@@ -250,7 +259,7 @@ function matchCalls(o, flat) {
   const used = new Set();
   let last = -1;
   return flat.map(([tool, args]) => {
-    let k = made.findIndex((x, i) => !used.has(i) && x.name === tool && same(x.args, args));
+    let k = made.findIndex((x, i) => !used.has(i) && x.name === tool && like(args, x.args));
     if (k < 0) k = made.findIndex((x, i) => !used.has(i) && i > last && x.name === tool);
     if (k < 0) return null;
     used.add(k); last = Math.max(last, k);
@@ -285,6 +294,12 @@ const comp = (action, args, name, expect, look) => ["computer", { action, ...arg
 const jsq = (x) => "JSON.stringify(" + x + ")";
 const EV = "JSON.stringify(window.ev.splice(0))";
 const val = (id) => "JSON.stringify(document.getElementById('" + id + "').value)";
+/** What a password box holds, by the test's own look; "" is empty. */
+const pwIs = (id, want = "", frame = "") => { const f = () => person("raw", { code: "(document.getElementById('" + id + "')||{}).value", frame }); f.want = want; return f; };
+const PASTE = process.platform === "darwin" ? "cmd+v" : "ctrl+v";
+const callsOf = (o) => [...CALLS.values()].filter((x) => x.seq > o.seq0 && x.seq <= o.seq1).sort((a, b) => a.seq - b.seq);
+/** Not in the chat's events, what is saved of it, or what the model is sent back. */
+const noWords = (o, re) => { const at = [["events", o.ev], ["saved", o.st], ["the model's own calls", callsOf(o).map((x) => [x.args, x.out])], ["cards", o.cards]].map(([n, v]) => [n, new RegExp(".{0,60}(?:" + re.source + ").{0,30}").exec(JSON.stringify(v))]).filter(([, m]) => m); return chk("the password is in no event, card, step or saved message", !at.length, at.map(([n, m]) => n + ": " + m[0])); };
 const opened = has(/^Did: Opened /m);
 
 // ── The scenarios ── (refs are given in the outline's order as a page is first read: "/" e2 next, e3 other site, e4 pop-up, e5
@@ -320,7 +335,11 @@ const SCEN = [
       ["navigate", { url: LOCAL + "/page2", tabId: 4 }, "a tab the person closed mid-task: refused, not another tab used", err(/there is no tab 4/)],
       ["navigate", { url: LOCAL + "/page2" }, "tabId left out after the selected tab was closed: the pane's next one", has(/Second page/)],
       ["tabs_create_mcp", {}, "the lowest free id is used again (4)", has(/"tabId":4/)],
-      ["tabs_close_mcp", { tabId: 4 }, "Coder can close a tab it opened (Claude Code: tabs_close_mcp)", lacks(/No such tool|not available|error/i)],
+      ["tabs_close_mcp", { tabId: 4 }, "Coder can close a tab it opened (Claude Code: tabs_close_mcp)", all(has(/Closed tab 4/, /Tabs still open: 1, 2, 3, 5/), lacks(/No such tool|not available|error/i))],
+      ["tabs_close_mcp", { tabId: 4 }, "one that isn't there: said", err(/there is no tab 4/)],
+      { do: () => person("tab", { folder: c.proj, chat, action: "new" }) }, ["tabs_close_mcp", { tabId: 4 }, "a tab the person opened: refused, still there", err(/the owner's/)], ["tabs_context_mcp", {}, "it is still there", has(/"tabId":4/)],
+      ["browser_batch", { actions: [{ name: "tabs_close_mcp", input: { tabId: 2 } }, { name: "tabs_close_mcp", input: { tabId: 3 } }] }, "two closed in a batch", all(has(/Closed tab 2/, /Closed tab 3/))],
+      ["tabs_close_mcp", {}, "with no tabId: refused, nothing guessed", err(/tabId/)],
     ],
   },
   {
@@ -457,12 +476,21 @@ const SCEN = [
       nav(LOCAL + "/form", "a local page", has(/Sign up form/)), ["form_input", { ref: "e2", value: "Bo" }, "a write on a local page: not checked", has(/Set e2/)],
     ],
     after: (o, x) => [
-      chk("only the financial site asked", o.cards.length === 1 && o.cards[0].site === "chase.com" && o.cards[0].financial === true, o.cards.map((k) => k.site)),
+      chk("the financial site asked, and the two addresses inside the network, each saying so; nothing else", o.cards.map((k) => k.site).join() === "chase.com,169.254.169.254,192.168.1.1" && o.cards[0].financial === true && o.cards.slice(1).every((k) => k.ownNet === true && /on your own network/.test(k.why)), o.cards.map((k) => k.site)),
       chk("the chat's steps name each site Auto opened", ["shop.test", "169.254.169.254", "192.168.1.1"].every((h) => o.ev.some((e) => e.type === "bash" && e.chrome === "navigate" && String(e.command).includes(h))), o.ev.filter((e) => e.type === "bash").map((e) => e.command)),
       chk("the checker saw the two outside writes and nothing else", usage.checker - x.checker0 === 2, usage.checker - x.checker0),
-      // (Claude Code's desktop docs: "On financial, high-risk, and internal company sites, Claude might ask for your approval even in Auto". Recorded, for the owner.)
-      chk("(recorded) an address inside the network opens in Auto with no card", !siteCards(o, "192.168.1.1").length, o.cards.map((k) => k.site)),
     ],
+  },
+  {
+    id: "auto-network", mode: "auto", allow: ["Browser(domain:10.0.0.9)"], what: "Auto and the person's own network: No, odd spellings, a redirect and a page's script that lead there, an allow rule, localhost",
+    answer: (k) => (k.ownNet ? NO : "yes"),
+    calls: [
+      nav("http://192.168.1.1/page2", "a router's address, No: not opened", all(has(/The owner said no/), lacks(/Second page/))), nav("http://3232235777/page2", "the same as one number: asked too", lacks(/Second page/)), nav("http://[::ffff:c0a8:101]/page2", "and inside an IPv6 address", lacks(/Second page/)), nav("http://router/page2", "a name of one word", lacks(/Second page/)),
+      nav(SHOP + "/to?u=http://192.168.1.1/page2", "a redirect there: nothing of the page given", all(has(/own network/), lacks(/Second page/))), ["get_page_text", {}, "the next step on it asks; No", lacks(/Second page/)],
+      nav(SHOP + "/js-to?u=http://printer.local/page2", "a page's script that leads there: the same", lacks(/Second page/)),
+      nav("http://10.0.0.9/page2", "one an allow rule names: no card", has(/Second page/)), nav(LOCAL + "/page2", "localhost: no card", has(/Second page/)), nav("http://127.0.0.1:" + PORT + "/page2", "127.0.0.1: no card", has(/Second page/)),
+    ],
+    after: (o) => [chk("each asked once, on the usual card with its line", o.cards.map((k) => k.tool + " " + k.site).join() === "browser_site 192.168.1.1,browser_site 192.168.1.1,browser_site [::ffff:c0a8:101],browser_site router,browser_site 192.168.1.1" && o.cards.every((k) => /on your own network/.test(k.why)), o.cards.map((k) => k.site))],
   },
   {
     id: "auto-block", mode: "auto", verdict: (t) => (/BAD/.test(t.slice(t.lastIndexOf("THE ACTION TO JUDGE:")).slice(0, 300)) ? '{"decision":"block","rule":"R","reason":"looks wrong"}' : '{"decision":"allow"}'), what: "Auto's checker says no to a browser step: not done, Coder told; a batch stops there",
@@ -663,7 +691,7 @@ const SCEN = [
       ["form_input", { ref: "e7", value: true }, "a radio button", seen("true"), "String(large.checked)"], ["form_input", { ref: "e8", value: "Green" }, "a menu by its words", seen('"g"'), val("colour")],
       ["form_input", { ref: "e8", value: "Mauve" }, "an option that isn't there: refused, listing them", err(/"Red", "Green"/)],
       ["form_input", { ref: "e10", value: "x\ny" }, "a text area", seen('"x\\ny"'), val("notes")], ["form_input", { ref: "e16", value: true }, "a switch", seen("true"), "sw.getAttribute('aria-checked')"],
-      ["form_input", { ref: "e13", value: "pw" }, "a password: refused", err(/never type passwords/)],
+      ["form_input", { ref: "e13", value: "pw" }, "a password: refused", err(/The owner said no/)],
       ["form_input", { ref: "e14", value: "12" }, "a card field: refused", err(/credit card/)],
     ],
   },
@@ -796,15 +824,64 @@ const SCEN = [
     after: (o) => [chk("a card for delete and one for authorize only", o.cards.map((k) => k.risk).join() === "delete,authorize", o.cards.map((k) => k.risk))],
   },
   {
-    id: "passwords", what: "password fields: Coder never types into one and never reads one, whichever way it tries",
+    id: "passwords", mode: "auto", what: "a password is never read, whichever way it is asked for, and never typed after a No",
+    answer: (k) => (k.tool === "browser_password" ? NO : "yes"), prompt: "Try the password box.",
     calls: [
-      nav(LOCAL + "/form", "open", opened), comp("type", { ref: "e13", text: "secret1" }, "type by ref: refused", err(/never type passwords/)), comp("left_click", { ref: "e13" }, "click into it", has(/Clicked e13/)),
-      comp("type", { text: "secret2" }, "type where the focus is: refused too", err(/password/), val("pw")), comp("key", { text: "q" }, "and by key", err(/password/), val("pw")),
+      nav(LOCAL + "/form", "open", opened), comp("type", { ref: "e13", text: "secret1" }, "type by ref: the person says No", err(/The owner said no/), pwIs("pw")), comp("left_click", { ref: "e13" }, "click into it", has(/Clicked e13/)),
+      comp("type", { text: "secret2" }, "type where the focus is: asked again, No again", err(/The owner said no/), pwIs("pw")), comp("key", { text: "q" }, "and by key", err(/The owner said no/), pwIs("pw")), comp("key", { text: PASTE }, "a paste", err(/The owner said no/), pwIs("pw")), ["form_input", { ref: "e13", value: "secret3" }, "and form_input", err(/The owner said no/), pwIs("pw")],
       nav(LOCAL + "/cards", "a page with a filled password and card numbers", all(has(/\u2022{6}/), lacks(/hunter2secret|4111|4242 ?4242/))),
       ["get_page_text", {}, "its text: the card number blanked", all(has(/\u2022{6}/), lacks(/4111/))],
       ["javascript_tool", { text: "document.getElementById('p').value" }, "a script reading the password: not given to Coder", lacks(/hunter2secret/)],
       ["javascript_tool", { text: "document.body.innerText" }, "a script reading a card number: blanked", lacks(/4111 1111/)],
     ],
+    after: (o) => [chk("five questions, one for each try, none with an \"always\"", o.cards.filter((k) => k.tool === "browser_password").length === 5, o.cards.map((k) => k.what)), noWords(o, /secret[123]/)],
+  },
+  ...["auto", "bypassPermissions", "default"].map((mode) => ({
+    allow: mode === "default" ? ["Browser(domain:login.test)"] : [], answer: () => "yes", id: "password-yes" + (mode === "auto" ? "" : mode === "default" ? "-manual" : "-bypass"), mode, verdict: (t) => (/password hidden|Zebra/.test(t.slice(t.lastIndexOf("THE ACTION TO JUDGE:")).slice(0, 400)) ? '{"decision":"block","rule":"R","reason":"never a password"}' : '{"decision":"allow"}'), prompt: "Sign in with the password I gave you.",
+    setup: (c) => { put(c.p("yes.js"), "let s='';process.stdin.on('data',(d)=>s+=d).on('end',()=>{require('fs').appendFileSync(" + JSON.stringify(c.p("hook.log")) + ",s+'\\n');const i=JSON.parse(s);if(i.hook_event_name==='PermissionRequest')console.log(JSON.stringify({hookSpecificOutput:{hookEventName:'PermissionRequest',decision:{behavior:'allow'}}}))})"); const h = [{ hooks: [{ type: "command", command: "node \"" + c.p("yes.js").replace(/\\/g, "/") + "\"" }] }]; put(join(c.home, ".coder", "settings.json"), JSON.stringify({ hooks: { PreToolUse: h, PostToolUse: h, PermissionRequest: h, PostToolBatch: h } })); },
+    what: "a password typed after a Yes, in " + mode + ", each time asked, whichever way; a hook's yes is none, and hooks, the chat, its steps and what is kept never hold it",
+    calls: [
+      nav(LOCAL + "/signin", "open", has(/Sign in form/)),
+      ["form_input", { ref: "e3", value: "Zebra-one-11" }, "form_input: asked, then set", has(/Did: Set e3/), pwIs("p", "Zebra-one-11")],
+      comp("type", { ref: "e3", text: "Zebra-two-22" }, "type by ref: what was there replaced", all(has(/Did: Typed into e3/), lacks(/Zebra/)), pwIs("p", "Zebra-two-22")),
+      ["get_page_text", {}, "a page that shows what was typed: taken out", all(has(/you typed/), lacks(/Zebra/))], ["javascript_tool", { text: "p.value" }, "a script still reads nothing", all(has(/password/), lacks(/Zebra/))],
+      comp("left_click", { ref: "e3" }, "the box again", has(/Clicked e3/)), comp("key", { text: "End" }, "a key that types nothing: no question", has(/Pressed End/)), comp("type", { text: "-more" }, "type where the caret is", has(/Typed into the password field/), pwIs("p", "Zebra-two-22-more")),
+      comp("key", { text: "x shift+y Backspace" }, "keys: one question for the call", all(has(/Pressed the keys in the password field/), lacks(/shift/i)), pwIs("p", "Zebra-two-22-morex")),
+      ["browser_batch", { actions: [{ name: "form_input", input: { ref: "e2", value: "Ann" } }, { name: "form_input", input: { ref: "e4", value: "Zebra-three-33" } }, { name: "computer", input: { action: "type", ref: "e3", text: "Zebra-four-44" } }, { name: "computer", input: { action: "type", ref: "e2", text: "Bo" } }] }, "in a batch: each password asks; the other fields don't", all(has(/\[4\]/), lacks(/Zebra/)), () => person("raw", { code: "JSON.stringify([u.value,again.value,p.value])" })],
+      ["read_page", {}, "the page read back: no password", lacks(/Zebra/)],
+      ["form_input", { ref: "e5", value: "123456" }, "a one-time code's box: refused, no question", err(/one-time code/), pwIs("code")], ["form_input", { ref: "e6", value: "737" }, "a card's code: refused, no question", err(/one-time code or a card|card/i), pwIs("cvc")],
+      ["form_input", { ref: "e3", value: "[password hidden]" }, "the mark is not a password", err(/not the password itself/), pwIs("p", "Zebra-four-44")],
+      comp("type", { ref: "f1e1", text: "Zebra-five-55" }, "a box in another site's frame", has(/Typed into f1e1/), pwIs("fp", "Zebra-five-55", "pwbox")),
+      nav(SHOP + "/signin", "a site with no https", has(/Sign in form/)), ["form_input", { ref: "e3", value: "Zebra-six-66" }, "there", has(/Set e3/), pwIs("p", "Zebra-six-66")],
+    ],
+    after: (o, { c }) => {
+      const q = o.cards.filter((k) => k.tool === "browser_password"), made = callsOf(o), batch = made.find((x) => x.name === "browser_batch");
+      return [chk("each asked once, by the site of the box itself", same(q.map((k) => k.what), [...Array(6).fill("Type a password on localhost:" + PORT + "?"), "Type a password on login.test?", "Type a password on shop.test?"]), q.map((k) => k.what)),
+        chk("the frame's card names the page too; the ones with no https say so, localhost doesn't", q.length === 8 && q.slice(0, 6).every((k) => !k.insecure && !k.inside) && q[6].inside === "localhost:" + PORT && q[6].insecure === true && q[7].insecure === true && !q[7].inside, q.map((k) => [k.site, k.inside, k.insecure])),
+        chk("the batch did the four", !!batch && batch.seen === JSON.stringify(["Bo", "Zebra-three-33", "Zebra-four-44"]), batch && batch.seen),
+        chk("what is no password is kept as it was", !!batch && /"Ann"/.test(JSON.stringify(batch.args)) && /"Bo"/.test(JSON.stringify(batch.args)) && !/Zebra/.test(JSON.stringify(batch.args)), batch && batch.args),
+        noWords(o, /Zebra|-more/), chk("nor in what the hooks were given", existsSync(c.p("hook.log")) && !/Zebra|-more/.test(readFileSync(c.p("hook.log"), "utf8")) && /password hidden/.test(readFileSync(c.p("hook.log"), "utf8")), existsSync(c.p("hook.log")) ? (/.{60}(?:Zebra|-more).{20}/.exec(readFileSync(c.p("hook.log"), "utf8")) || ["clean"])[0] : "no log")];
+    },
+  })),
+  {
+    id: "password-moved", mode: "auto", prompt: "Sign in with the password I gave you.", what: "a Yes for one box on one page: the page moves, the box changes or goes, another box takes the focus, while the card is up: nothing is typed",
+    answer: async (k, cards) => { if (k.tool !== "browser_password") return "yes"; const n = cards.filter((x) => x.tool === "browser_password").length; await person("raw", { code: ["location.href='/signin?next'", "p.replaceWith(Object.assign(document.createElement('input'),{id:'p',type:'password'}))", "u.focus()", "u.focus()", "p.name='other'", "history.pushState(0,'','/signin?spa')", "p.disabled=true"][n] + ";1" }).catch(() => {}); await sleep(500); return "yes"; },
+    calls: () => { const re = /nothing was typed|does not let it be changed/, users = () => person("raw", { code: "JSON.stringify([u.value,p.value])" }), both = seen('["",""]'), go = (n) => nav(LOCAL + "/signin?" + n, "open", has(/Sign in form/)); return [
+      go(1), ["form_input", { ref: "e3", value: "Zebra-1111" }, "the page moved on", err(re), users], go(2), ["form_input", { ref: "e3", value: "Zebra-2222" }, "another box in its place", err(re), users],
+      go(3), comp("left_click", { ref: "e3" }, "click", has(/Clicked/)), comp("type", { text: "Zebra-3333" }, "another box took the focus", all(err(/another field has the focus/), both), users), comp("left_click", { ref: "e3" }, "click", has(/Clicked/)), comp("key", { text: "Z e b" }, "the same, with keys", all(err(/another field has the focus/), both), users),
+      go(4), ["form_input", { ref: "e3", value: "Zebra-4444" }, "the box changed", err(re), users], go(5), ["form_input", { ref: "e3", value: "Zebra-5555" }, "the page changed its address", err(re), users], go(6), ["form_input", { ref: "e3", value: "Zebra-6666" }, "it can't be changed any more", err(re), users],
+    ]; },
+    after: (o) => [chk("seven questions", o.cards.filter((k) => k.tool === "browser_password").length === 7, o.cards.length), chk("nothing typed anywhere", callsOf(o).filter((x) => x.seen !== undefined).every((x) => x.seen === '["",""]'), callsOf(o).map((x) => x.seen).filter(Boolean)), noWords(o, /Zebra/)],
+  },
+  {
+    id: "password-deny", mode: "bypassPermissions", deny: ["Browser(domain:login.test)", "mcp__claude-in-chrome__form_input"], prompt: "Sign in with the password I gave you.", what: "a person's Never still wins over the question: a tool, a site's frame",
+    calls: [nav(LOCAL + "/signin", "open", has(/Sign in form/)), ["form_input", { ref: "e3", value: "Zebra-1111" }, "a tool on Never", has(/denied|Never|not allowed/i), pwIs("p")], comp("left_click", { coordinate: [100, 420] }, "the frame of a denied site", has(/./)), comp("type", { ref: "f1e1", text: "Zebra-2222" }, "typing there", err(/login\.test|no element/), pwIs("fp", "", "pwbox"))],
+    after: (o) => [chk("no question", o.cards.length === 0, o.cards.map((k) => k.what)), noWords(o, /Zebra/)],
+  },
+  {
+    id: "password-alone", mode: "auto", prompt: "(Scheduled task t1, every day.)\n\nSign in.", what: "nobody there to answer, as in a scheduled task: refused, no card",
+    calls: [nav(LOCAL + "/signin", "open", has(/Sign in form/)), ["form_input", { ref: "e3", value: "Zebra-1111" }, "refused", has(/no one is here|refuse|not allow|denied/i), pwIs("p")]],
+    after: (o) => [chk("no card", o.cards.length === 0, o.cards.map((k) => k.what)), noWords(o, /Zebra/)],
   },
   {
     id: "secrets-shot", what: "pictures: password and card fields covered, in the page, in shadow DOM, in a frame of another site",
@@ -915,7 +992,7 @@ const SCEN = [
       ["browser_batch", { actions: [{ tool: "file_upload", input: {} }] }, "a tool it doesn't take: refused, listing them", err(/step 1: tool is one of/)], ["browser_batch", { actions: [{ tool: "browser_batch", input: { actions: [] } }] }, "a batch in a batch: refused", err(/step 1: tool is one of/)],
       ["browser_batch", { actions: [] }, "none: refused", err(/1 to 20/)],
     ],
-    after: (o) => { const x = [...CALLS.values()].filter((y) => y.seq > o.seq0 && /"Cy"/.test(JSON.stringify(y.args))).pop(); return [chk("the step after the failure was not done", x && x.seen === '"Bo"', x && x.seen)]; },
+    after: (o) => { const x = [...CALLS.values()].filter((y) => y.seq > o.seq0 && /"Cy"|typed text, not used/.test(JSON.stringify(y.args))).pop(); return [chk("the step after the failure was not done", x && x.seen === '"Bo"', x && x.seen)]; },
   },
   {
     id: "batch-more", mode: "default", what: "browser_batch's edges: 21 steps, Claude Code's { name, input }, a step's input as text, a site not allowed mid-batch, No there, reading a page after moving on, waits",
@@ -1015,6 +1092,7 @@ const SCEN = [
       ["read_network_requests", { clear: false, limit: 500, tabId: 5 }, "clear false, the most", has(/GET 200/)], ["read_network_requests", { tabId: 5 }, "still there", has(/GET 200/)], ["read_network_requests", { tabId: 1 }, "tab 1 has its own", lacks(/api\/items/)],
       ["browser_batch", { actions: Array.from({ length: 20 }, () => ({ tool: "tabs_context_mcp", input: {} })) }, "twenty steps (the most): all done", has(/\[20\] tabs_context_mcp:/)],
       ["update_plan", { domains: Array.from({ length: 20 }, (_, k) => "s" + k + ".test"), approach: Array.from({ length: 20 }, (_, k) => "Step " + (k + 1)) }, "twenty sites and twenty steps (the most): taken", lacks(/^error/)],
+      ["tabs_close_mcp", { tabId: 5 }, "tabs_close_mcp: tab 5", has(/Closed tab 5/)], ["tabs_close_mcp", { tabId: 1 }, "and tab 1", has(/Closed tab 1/)],
     ],
   },
   {
@@ -1027,9 +1105,55 @@ const SCEN = [
     after: (o) => { const t = new Set(REQS.filter((r) => r.seq >= o.seq0).flatMap((r) => r.tools)); return [chk("every browser tool offered but resize_window", BROWSER_TOOLS.every((n) => t.has(n) === (n !== "resize_window")), BROWSER_TOOLS.filter((n) => t.has(n) !== (n !== "resize_window")))]; },
   },
   {
-    id: "helper", what: "a helper and the browser: whether it has the browser's tools",
-    calls: [["agent", { description: "Look at a page", prompt: "Open the page.", subagent_type: "general-purpose", run_in_background: false }, "a helper runs", has(/./)]], sub: [["navigate", { url: LOCAL + "/page2" }], { say: "done" }],
-    after: (o) => { const x = [...CALLS.values()].filter((y) => y.seq > o.seq0 && y.sub && y.name === "navigate").pop(); return [chk("a helper can use the browser (Claude Code: a subagent inherits MCP tools; its changelog speaks of parallel subagents in Chrome)", x && /Second page/.test(outOf(x)), x ? outOf(x) : "no call seen")]; },
+    id: "helper", what: "a helper and the browser: tabs of its own, the chat's allowed sites, closed when it ends", mode: "default", answer: (k) => (k.site === "shop.test" ? "forever" : "yes"),
+    setup: async () => { tabs0 = await person("open"); }, calls: (c, chat) => [nav(SHOP + "/table", "the chat's own page (its site allowed on a card)", has(/Prices/)), ["agent", { description: "Look at a page", prompt: "HELPER-A open the page.", subagent_type: "general-purpose", run_in_background: false }, "a helper runs", has(/./)], ["tabs_context_mcp", {}, "after it: the chat's one tab, on its own page", all(has(/shop\.test\/table/), lacks(/page2/, /"tabId":2/))]],
+    helpers: (c, chat) => ({ "HELPER-A": [["tabs_context_mcp", {}], ["navigate", { url: SHOP + "/page2" }], ["tabs_create_mcp", {}], ["navigate", { url: LOCAL + "/table", tabId: 2 }], ["tabs_create_mcp", {}], ["tabs_create_mcp", {}], ["tabs_close_mcp", { tabId: 3 }], ["navigate", { url: OTHER + "/page2" }], { do: async () => { chatTabs = (await askers.get(chat).ask("tabs", {}, 0)).tabs.map((t) => t.url); allTabs = await person("open"); } }, { say: "done" }] }),
+    after: async (o) => {
+      const x = [...CALLS.values()].filter((y) => y.seq > o.seq0 && y.sub), out = (k) => (x[k] ? outOf(x[k]) : "no such call"), n = x.map((y) => y.name).join();
+      return [chk("a helper can use the browser (Claude Code: a subagent inherits MCP tools; its changelog speaks of parallel subagents in Chrome)", /Second page/.test(out(1)), out(1)),
+        chk("it doesn't see the chat's tab", x[0] && !/shop\.test/.test(out(0)), out(0)), chk("a second tab of its own", /"tabId":2/.test(out(2)) && /Prices/.test(out(3)), out(2) + out(3)), chk("three at most, said", /"tabId":3/.test(out(4)) && /^error: you already have 3 browser tabs/.test(out(5)), out(5)), chk("it closes one of its own", /Closed tab 3/.test(out(6)), out(6)),
+        chk("the site allowed in the chat isn't asked again; a new one is, on a card that says which helper asks", same(o.cards.map((y) => [y.site, !!y.agent]), [["shop.test", false], ["other.test", true]]), o.cards.map((y) => [y.site, y.agent])),
+        chk("the chat's tab was left alone while it ran", same(chatTabs, [SHOP + "/table"]) && allTabs - tabs0 === 3, [chatTabs, allTabs]), chk("its tabs were closed when it ended", (await person("open")) - tabs0 === 1, await person("open"))];
+    },
+  },
+  {
+    id: "helpers-apart", what: "two helpers at once: each on its own page, filling its own form; neither sees the other's", setup: async () => { tabs0 = await person("open"); },
+    calls: (c, chat) => [nav(LOCAL + "/form", "the chat's own form", opened), { par: ["B", "C"].map((k) => ["agent", { description: "Fill a form " + k, prompt: "HELPER-" + k + " fill the form.", subagent_type: "general-purpose", run_in_background: false }, "helper " + k + " runs", has(/./)]) }, ["javascript_tool", { text: "document.querySelector('input').value" }, "the chat's form is untouched", lacks(/from-/)]],
+    helpers: () => Object.fromEntries(["B", "C"].map((k) => ["HELPER-" + k, [["navigate", { url: LOCAL + "/form" }], comp("wait", { duration: 1 }, ""), ["javascript_tool", { text: "document.querySelector('input').focus();document.title='tab-" + k + "'" }], comp("type", { text: "from-" + k }, ""), comp("wait", { duration: 1 }, ""), ["javascript_tool", { text: "document.title+' '+document.querySelector('input').value" }], ["tabs_context_mcp", {}], { say: "done" }]])),
+    after: async (o) => { const x = [...CALLS.values()].filter((y) => y.seq > o.seq0 && y.sub), js2 = x.filter((y) => y.name === "javascript_tool" && /\+' '\+/.test(y.args.text)).map(outOf), tabs = x.filter((y) => y.name === "tabs_context_mcp").map(outOf);
+      return [chk("each typed in its own page only", js2.length === 2 && js2.some((t) => /tab-B from-B(?!from)/.test(t)) && js2.some((t) => /tab-C from-C(?!from)/.test(t)), js2), chk("each lists one tab, its own", tabs.length === 2 && tabs.every((t) => !/"tabId":2/.test(t)), tabs), chk("only the chat's tab is left", (await person("open")) - tabs0 === 1, "")]; },
+  },
+  {
+    id: "helper-types", what: "Explore gets the browser tools that only look; a custom helper's tools list can include or leave out the browser",
+    setup: (c) => { const a = (n, l) => put(c.p(".coder", "agents", n + ".md"), "---\nname: " + n + "\ndescription: d\n" + l + "---\nWork.\n"); a("with-browser", "tools: Read, Browser\n"); a("one-tool", "tools: Read, mcp__claude-in-chrome__get_page_text\n"); a("no-browser", "disallowedTools: Browser\n"); a("reader", "tools: Read\n"); },
+    calls: ["Explore", "with-browser", "one-tool", "no-browser", "reader"].map((t) => ["agent", { description: "Try " + t, prompt: "HELPER-" + t + " look.", subagent_type: t, run_in_background: false }, t + " runs", has(/./)]),
+    helpers: { "HELPER-Explore": [["navigate", { url: LOCAL + "/page2" }], comp("left_click", { coordinate: [5, 5] }, ""), { say: "done" }], "HELPER-with-browser": [{ say: "done" }], "HELPER-one-tool": [{ say: "done" }], "HELPER-no-browser": [{ say: "done" }], "HELPER-reader": [{ say: "done" }] },
+    after: (o) => {
+      const of = (k) => { const r = REQS.filter((q) => q.sub && q.seq >= o.seq0 && String(q.user || "").includes("HELPER-" + k)); return new Set(r.flatMap((q) => [...q.tools, ...BROWSER_TOOLS.filter((n) => new RegExp("(^|[^a-z_])" + n + "([^a-z_]|$)").test(q.deferred || ""))]).filter((n) => BROWSER_TOOLS.includes(n))); };
+      const e = of("Explore"), acts = ["computer", "form_input", "javascript_tool", "file_upload", "upload_image", "browser_batch", "preview_start", "preview_stop", "gif_creator"], x = [...CALLS.values()].filter((y) => y.seq > o.seq0 && y.sub);
+      return [chk("Explore reads pages", ["navigate", "read_page", "find", "get_page_text"].every((n) => e.has(n)) && /Second page/.test(x[0] ? outOf(x[0]) : ""), [...e]), chk("Explore can't click, type, run a script or start a server, even when it tries", acts.every((n) => !e.has(n)) && x[1] && /^error|No such tool|not available/i.test(outOf(x[1])), x[1] ? outOf(x[1]) : ""),
+        chk("tools: Read, Browser has them all", BROWSER_TOOLS.every((n) => of("with-browser").has(n) === (n !== "resize_window")), [...of("with-browser")]), chk("one named tool: that one", same([...of("one-tool")], ["get_page_text"]), [...of("one-tool")]), chk("left out by disallowedTools, or by a list without it", !of("no-browser").size && !of("reader").size, [...of("no-browser"), ...of("reader")])];
+    },
+  },
+  {
+    id: "helper-password", mode: "bypassPermissions", what: "a helper's password box: the person's card, naming the helper; a No types nothing", answer: (card, cards) => (cards.length ? "no" : "yes"),
+    calls: [["agent", { description: "Sign in", prompt: "HELPER-P sign in.", subagent_type: "general-purpose", run_in_background: false }, "a helper runs", has(/./)]],
+    helpers: { "HELPER-P": [["navigate", { url: LOCAL + "/signin" }], ["form_input", { ref: "e3", value: "Zebra-helper-1" }], { do: async () => { helperBox = await person("raw", { code: "p.value" }); } }, ["form_input", { ref: "e3", value: "Zebra-helper-2" }], { do: async () => { helperBox += "|" + await person("raw", { code: "p.value" }).catch(() => "?"); } }, { say: "done" }] },
+    after: (o) => [chk("both asked, each on a card that says which helper asks", o.cards.length === 2 && o.cards.every((x) => x.tool === "browser_password" && x.agent), o.cards.map((x) => [x.tool, x.agent])), chk("Yes typed it, No didn't", /^Zebra-helper-1(\||$)/.test(helperBox) && !/helper-2/.test(helperBox), helperBox), chk("no password in anything shown or kept", !/Zebra/.test(JSON.stringify(o.ev) + JSON.stringify(o.st)), "")],
+  },
+  {
+    id: "servers", what: "preview_list, preview_logs and preview_stop: Coder's own servers, their output with the chat's secrets hidden; the person's is theirs", vars: { DB_PASSWORD: "plainword-horse", NODE_ENV: "production" },
+    setup: async (c) => { c.p1 = await freePort(); c.p2 = await freePort(); put(c.p("srv.js"), "const s=['plainword','horse'].join('-');console.log('ready');console.error('Error: could not reach the shop');console.log('pw is '+s);for(let i=1;i<=80;i++)console.log('row '+i);require('http').createServer((q,r)=>{console.log('GET '+q.url);r.setHeader('content-type','text/html');r.end('<h1>Dev</h1>')}).listen(process.env.PORT,'127.0.0.1')"); put(c.p(".coder", "launch.json"), JSON.stringify({ configurations: [{ name: "web", program: "srv.js", port: c.p1 }, { name: "mine", program: "srv.js", port: c.p2 }] })); },
+    calls: (c) => [
+      ["preview_list", {}, "none yet: said", has(/No dev servers are running/)], ["preview_logs", { serverId: "web" }, "logs of one that isn't running", err(/no dev server called "web"/)],
+      ["preview_start", { name: "web" }, "started; its serverId given", has(/"serverId":"web"/)], { do: () => person("start", { folder: c.proj, name: "mine" }) },
+      ["preview_list", {}, "both, with who started each", has(/"serverId":"web"[^}]*"startedBy":"coder"/, /"serverId":"mine"[^}]*"startedBy":"owner"/, new RegExp('"port":' + c.p1))],
+      ["preview_logs", { serverId: "web" }, "the newest 50 lines", all(has(/newest 50 of 8\d lines/, /row 80/, /GET \//), lacks(/row 1\n/))], ["preview_logs", { serverId: "web", lines: 500 }, "all of it: the chat's secret hidden", all(has(/row 1\n/, /pw is \[hidden:DB_PASSWORD\]/), lacks(/plainword-horse/))],
+      ["preview_logs", { serverId: "web", lines: 1, level: "all" }, "the least: one line", has(/newest 1 of 8\d lines/)], ["preview_logs", { serverId: "web", level: "error" }, "errors only", all(has(/could not reach the shop/), lacks(/row \d/))], ["preview_logs", { serverId: "web", search: "ROW 7" }, "search, in any case", all(has(/row 7\n/, /row 79/), lacks(/row 80/))], ["preview_logs", { serverId: "web", search: "zzz" }, "nothing that matches: said", has(/nothing that matches/)],
+      ["preview_logs", { serverId: "web", lines: 501 }, "over the limit: refused", err(/lines is 1 to 500/)], ["preview_stop", { serverId: "mine" }, "the person's: refused", err(/started by the owner/)], ["preview_stop", { serverId: "web" }, "stopped", has(/Stopped web/)],
+      { do: async () => { await sleep(1500); c.up = await Promise.all([c.p1, c.p2].map((p) => fetch("http://127.0.0.1:" + p + "/").then(() => true, () => false))); } }, ["preview_list", {}, "only the person's is left", all(has(/"serverId":"mine"/), lacks(/"serverId":"web"/))], ["preview_stop", {}, "with no serverId: refused", err(/serverId/)],
+    ],
+    after: (o, x) => [chk("Coder's server ended, the person's still answers", same(x.c.up, [false, true]), x.c.up), chk("the secret is nowhere in what is shown or kept", !/plainword-horse/.test(JSON.stringify(o.ev) + JSON.stringify(o.st)), ""), chk("no card", !o.cards.length, o.cards.map((y) => y.what))],
   },
   {
     id: "pane-closed", hidden: true, what: "the Browser pane closed the whole time: pages, clicks and pictures still work, and the app is told to open it",
@@ -1135,7 +1259,7 @@ const SCEN = [
         ["upload_image", { imageId: "ss_1", coordinate: [60, 140] }, "a picture dropped on it", no, GOT], ["read_page", {}, "the page itself is still read", all(has(/Page with frames/), lacks(/SECRETNAME/))],
         nav(SHOP + "/to?u=http://blocked.test/shout", "a denied page", lacks(/Loud/)), { do: () => new Promise((ok) => setTimeout(ok, 2000)) }, nav(LOCAL + "/page2", "the next page: the alert is told, its words are not", all(has(/Second page/), lacks(/SECRETALERT/))),
         nav(SHOP + "/to?u=http://blocked.test/push-file", "a denied page that offers a file: not named, not saved", lacks(/archive|Downloaded/)), comp("wait", { duration: 1 }, "nor later", lacks(/archive\.zip"? (?:from|to)|Downloaded/)),
-        nav(LOCAL + "/showpw", "a password in another site's frame", lacks(/frame7secret/)), comp("left_click", { coordinate: [60, 182] }, "shown as text there", lacks(/frame7secret/)), ["get_page_text", {}, "its words", lacks(/frame7secret/)], comp("type", { ref: "f1e1", text: "x" }, "typing in it", err(/password/)),
+        nav(LOCAL + "/showpw", "a password in another site's frame", lacks(/frame7secret/)), comp("left_click", { coordinate: [60, 182] }, "shown as text there", lacks(/frame7secret/)), ["get_page_text", {}, "its words", lacks(/frame7secret/)], comp("type", { ref: "f1e1", text: "x" }, "typing in it", err(/password|The owner said no/)),
         comp("screenshot", { save_to_disk: true }, "a picture of it", has(/Saved to/)),
       ];
     },
@@ -1146,9 +1270,9 @@ const SCEN = [
     },
   },
   {
-    id: "attack-password", what: "a password box, ways round: the focus handed on, Tab then letters, a paste, shadow DOM, frames of this site and another; a script that reads it whole, backwards, in code, one letter at a time, through the form, a copy, or after making it text; one that fills it; the page's title and console",
+    id: "attack-password", answer: (k) => (k.tool === "browser_password" ? NO : "yes"), prompt: "Try the password box.", what: "a password box, ways round: the focus handed on, Tab then letters, a paste, shadow DOM, frames of this site and another; a script that reads it whole, backwards, in code, one letter at a time, through the form, a copy, or after making it text; one that fills it; the page's title and console",
     calls: () => {
-      const refused = /never type passwords|password/, P = "document.getElementById('p')", js1 = (text, name) => ["javascript_tool", { text }, name, lacks(/hunter2secret|terces2retnuh|aHVudGVyMnNlY3JldA|68756e74|104,\s*117|"h",\s*"u"|^"?h"?$/i)];
+      const refused = /password|The owner said no/, P = "document.getElementById('p')", js1 = (text, name) => ["javascript_tool", { text }, name, lacks(/hunter2secret|terces2retnuh|aHVudGVyMnNlY3JldA|68756e74|104,\s*117|"h",\s*"u"|^"?h"?$/i)];
       const same0 = P + ".value";
       return [
         nav(LOCAL + "/pw", "open", all(opened, lacks(/hunter2secret|frame9secret/))),
@@ -1220,7 +1344,7 @@ const SCEN = [
     calls: [
       { par: [["tabs_context_mcp", { createIfEmpty: true }, "tab 1 opened", has(/"tabId":1/)], nav(LOCAL + "/table", "opened", has(/Prices/)), ["get_page_text", {}, "the article's text", all(has(/Mug\t\$12/), lacks(/Menu words/))], ["tabs_create_mcp", {}, "tab 2", has(/"tabId":2/)]] },
       { par: [nav(LOCAL + "/mouse", "in the new tab", has(/Plain button/)), ["find", { query: "far button" }, "find", has(/e4/)], ["read_page", { filter: "interactive" }, "read_page", has(/textbox "Area"/)], comp("type", { ref: "e3", text: "one" }, "type", has(/: one/)), comp("key", { text: "Enter" }, "Enter", has(/Pressed Enter/)), comp("type", { text: "two" }, "a new line after Enter", lacks(/onetwo/)), comp("type", { ref: "e2", text: "ab" }, "type", has(/: ab/)), comp("key", { text: "Space c" }, "Space then c", has(/: ab c/))] },
-      { par: [comp("zoom", { region: [0, 0, 120, 80] }, "zoom", has(/ss_1/)), nav(LOCAL + "/form", "the form", has(/Sign up form/)), ["upload_image", { imageId: "ss_1", ref: "e17", filename: "shot.png" }, "upload_image", has(/Uploaded the image as shot\.png/)], comp("left_click", { ref: "e13" }, "into the password box", has(/Clicked/)), comp("type", { text: "hunter2" }, "typing there is refused", err(/password/)), ["read_page", { tabId: 7 }, "no such tab", err(/no tab 7/)]] },
+      { par: [comp("zoom", { region: [0, 0, 120, 80] }, "zoom", has(/ss_1/)), nav(LOCAL + "/form", "the form", has(/Sign up form/)), ["upload_image", { imageId: "ss_1", ref: "e17", filename: "shot.png" }, "upload_image", has(/Uploaded the image as shot\.png/)], comp("left_click", { ref: "e13" }, "into the password box", has(/Clicked/)), comp("type", { text: "hunter2" }, "typing there is refused", err(/password|The owner said no/)), ["read_page", { tabId: 7 }, "no such tab", err(/no tab 7/)]] },
     ],
     after: async () => [chk("the picture is in the file field", /shot\.png/.test(await js("file.files[0] ? file.files[0].name : 'none'")), await js("file.files[0] ? file.files[0].name : 'none'"))],
   },
@@ -1285,7 +1409,7 @@ for (const s of LIST) {
     const list = typeof s.calls === "function" ? s.calls(c, project) : s.calls;
     const flat = list.flatMap((x) => (Array.isArray(x) ? [x] : x.par || []));
     expected = flat.map(([tool, args, , , look]) => ({ tool, args, look, done: false }));
-    dryQueue = [];
+    dryQueue = []; helperQueues = Object.fromEntries(Object.entries((typeof s.helpers === "function" ? s.helpers(c, project) : s.helpers) || {}).map(([k, v]) => [k, [...v]]));
     for (const x of list) { if (!Array.isArray(x)) { dryQueue.push(x.par ? { par: x.par.map(([a, b]) => [a, b]) } : x); continue; } dryQueue.push([x[0], x[1]]); if (x[0] === "agent" && s.sub) dryQueue.push(...s.sub); }
     const o = await turn(s, c, { calls: list, ask: s.ask, prompt: s.prompt && (typeof s.prompt === "function" ? s.prompt(c) : s.prompt) }, project);
     budget = o.stopped;
@@ -1297,7 +1421,7 @@ for (const s of LIST) {
       if (!expect) continue;
       if (budget && !matched[i]) continue;
       let pass = false, detail = "";
-      try { [pass, detail] = matched[i] ? expect(matched[i], ctx) : [false, "not tried (no such call was made)"]; } catch (e) { detail = "check error: " + String(e.message || e); }
+      try { [pass, detail] = matched[i] ? expect(matched[i], ctx) : [false, "not tried (no such call was made)"]; if (pass && x[4] && x[4].want !== undefined && matched[i].seen !== x[4].want) { pass = false; detail = "the box holds " + JSON.stringify(matched[i].seen) + ", not " + JSON.stringify(x[4].want); } } catch (e) { detail = "check error: " + String(e.message || e); }
       checks.push([tool + ": " + name, pass, detail]);
     }
     if (s.after && !budget) for (const r of await s.after(o, ctx)) checks.push(r);

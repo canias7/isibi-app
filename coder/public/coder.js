@@ -2408,7 +2408,7 @@
         waits.splice(waits.indexOf(w), 1);
         const ok = x.status === 200 && x.data && x.data.prefs;
         Object.assign(prefs, kept, ok ? x.data.prefs : {}, Object.fromEntries(waits.map((q) => [q.field, q.value])));
-        if (x.status === 200 && x.data && x.data.prefs) { kept = { ...kept, ...x.data.prefs }; note = 'Saved. New messages use it.'; err = ''; warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
+        if (x.status === 200 && x.data && x.data.prefs) { kept = { ...kept, ...x.data.prefs }; note = field === 'ownNetAsk' ? 'Saved. Coder uses it from the next page it opens.' : 'Saved. New messages use it.'; err = ''; if (field === 'ownNetAsk') ownNetNow(value); warns = Array.isArray(x.data.warnings) ? x.data.warnings : []; S.autoOff = prefs.autoOff === true; S.suggestOff = prefs.suggestOff === true; S.planClearPref = prefs.showClearContextOnPlanAccept === true; if (S.autoOff && S.pick && S.pick.mode === 'auto') S.pick.mode = 'acceptEdits'; }
         else { err = (x.data && x.data.error) || 'Not saved. Try again.'; note = ''; oneFailed = err; }
         if (ok && oneFailed) { err = oneFailed; note = ''; } // (of several, one that failed stays said)
         if (!waits.length) oneFailed = '';
@@ -2539,6 +2539,8 @@
         // answer, nothing is changed. container/coder-secreview.mjs.)
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSecReview"' + (prefs.secReview ? ' checked' : '') + '><span><b>Security review after each turn</b><br>One extra Grok call after a turn that changed code.</span></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetBrowser"' + (prefs.browserDefault ? ' checked' : '') + '><span><b>Use the browser by default</b><br>Coder\u2019s browser tools are ready in every chat without searching for them. A new site asks first in Manual and Accept edits; Auto opens it without asking. Uses more of the chat\u2019s context.</span></label>' +
+        // (THE PERSON'S OWN NETWORK, 2026-12-22, tool-by-tool O-BR1: Auto's browser asks before a private address. On by default.)
+        '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetOwnNet"' + (prefs.ownNetAsk === false ? '' : ' checked') + '><span><b>Ask before opening addresses on your own network</b><br>Like your router, printers and cameras. Your own site on localhost always opens.</span></label>' +
         // PAGES AND CONNECTED APPS (the owner, 2026-12-07): whether a page may call a connector tool that changes things.
         '<label class="cd-set-row"><span><b>Pages can change things in your connected apps</b><br>A page may call a connector tool that changes things (sends, saves, deletes) only when it is marked for that, or any page may.</span>' +
           '<select id="cdSetPagesWrite" aria-label="Pages can change things in your connected apps">' + [['marked', 'Only marked pages (default)'], ['any', 'Any page']].map(([v, l]) => opt(v, l, (prefs.pagesWriteApps || 'marked') === v)).join('') + '</select></label>' +
@@ -2599,6 +2601,7 @@
       $('cdSetSecReview').onchange = (e) => save('secReview', e.currentTarget.checked);
       $('cdSetEditDiff').onchange = (e) => save('bashEditDiffEnabled', e.currentTarget.checked);
       $('cdSetBrowser').onchange = (e) => save('browserDefault', e.currentTarget.checked);
+      $('cdSetOwnNet').onchange = (e) => save('ownNetAsk', e.currentTarget.checked);
       $('cdSetKeep').onchange = async (e) => { const el = e.currentTarget, v = el.value, was = String(prefs.keepChats || 30);
         // (A SHORTER TIME ASKS FIRST, 2026-12-22: it deleted the older chats the moment it was picked, and on Windows the arrow
         // keys pick each choice on the way to the next.)
@@ -5905,7 +5908,7 @@
   // A BROWSER STEP IN PLAIN WORDS (live test 2026-12-12; mockup 44d): "Opened https://example.com", "Read the page text",
   // "Clicked on the page", "Ran a script on the page". Its tool's name is on the step (`chrome`, coder-chrome.mjs); older
   // steps are read from their verb and words.
-  const BR_NAMES = { get_page_text: 'Read the page text', read_page: 'Read the page', find: 'Looked for something on the page', javascript_tool: 'Ran a script on the page', form_input: 'Filled in a form field', read_console_messages: 'Read the page’s console', read_network_requests: 'Read the page’s network requests', tabs_context_mcp: 'Looked at the tabs', tabs_create_mcp: 'Opened a new tab', resize_window: 'Resized the window', gif_creator: 'Made a GIF', preview_start: 'Started a preview', request_access: 'Asked to use a site', update_plan: 'Planned the browser steps', file_upload: 'Uploaded a file', upload_image: 'Uploaded a picture', browser_batch: 'Took several browser steps' };
+  const BR_NAMES = { get_page_text: 'Read the page text', read_page: 'Read the page', find: 'Looked for something on the page', javascript_tool: 'Ran a script on the page', form_input: 'Filled in a form field', read_console_messages: 'Read the page’s console', read_network_requests: 'Read the page’s network requests', tabs_context_mcp: 'Looked at the tabs', tabs_create_mcp: 'Opened a new tab', tabs_close_mcp: 'Closed a tab', preview_stop: 'Stopped a dev server', preview_list: 'Looked at the dev servers', preview_logs: 'Read a dev server’s log', resize_window: 'Resized the window', gif_creator: 'Made a GIF', preview_start: 'Started a preview', request_access: 'Asked to use a site', update_plan: 'Planned the browser steps', file_upload: 'Uploaded a file', upload_image: 'Uploaded a picture', browser_batch: 'Took several browser steps' };
   const BR_ACTS = { left_click: 'Clicked on the page', right_click: 'Right-clicked on the page', double_click: 'Double-clicked on the page', triple_click: 'Clicked on the page', middle_click: 'Clicked on the page', left_click_drag: 'Dragged on the page', type: 'Typed on the page', key: 'Pressed a key', screenshot: 'Took a screenshot of the page', zoom: 'Took a closer look at the page', scroll: 'Scrolled the page', scroll_to: 'Scrolled the page', hover: 'Hovered on the page', wait: 'Waited for the page' };
   const brUrl = (e) => { const c = String(e.command || '').trim(); return /^(Open|Opened)$/.test(String(e.verb || '')) || e.chrome === 'navigate' ? (/^https?:\/\/\S+$|^[\w.-]+\.[a-z]{2,}(\/\S*)?$/i.test(c) ? c : '') : ''; };
   function brWords(e) {
@@ -10828,6 +10831,8 @@
     // (request_access, the reference app's built-in browser, 2026-12-09: Allow or Deny; Allow is remembered unless asked once.)
     if (e.tool === 'browser_access') return [[e.scope === 'once' ? 'yes' : e.keep ? 'forever' : 'always', 'Allow'], ['no', 'Deny']];
     if (e.tool === 'browser_risk') return [['yes', 'Allow once'], ['no', 'Deny']];
+    // (A password, 2026-12-22: Yes or No, every time; no "always".)
+    if (e.tool === 'browser_password') return [['yes', 'Yes'], ['no', 'No']];
     // (A POSSIBLE SECRET IN A COMMIT OR A PUSH, owner-approved 2026-12-19: "It's fine, continue" runs this one command once;
     // "Remove it" tells Coder to take the secret out and try again. No "always": it asks every time.)
     if (e.tool === 'secret_scan') return [['yes', 'It\u2019s fine, continue'], ['no', 'Remove it']];
@@ -11010,8 +11015,11 @@
     // (the reference app's exit prompt, "keep or remove the worktree": what removing would lose, by name. 2026-11-30.)
     if (e.tool === 'exit_worktree' && e.keepRemove) return { icon: PL_ICON.tool, verb: 'Keep or remove the worktree', obj: e.path || '', mono: true, detail: [e.branch ? 'Branch ' + e.branch : '', why].filter(Boolean), list: wtLostHTML(e) };
     // (The browser ask's three lines, mockup 44h: "Browser" and the site, grey "in Coder's own browser"; "Let Coder open <url>?".)
-    if (e.tool === 'browser_site') return { icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: (e.onPage ? 'Let Coder use ' : 'Let Coder open ') + (e.url || ('https://' + (e.site || '') + '/')) + '?', detail: [] };
-    if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
+    if (e.tool === 'browser_site') return { icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>', verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'in Coder’s own browser', ask: (e.onPage ? 'Let Coder use ' : 'Let Coder open ') + (e.url || ('https://' + (e.site || '') + '/')) + '?', detail: e.ownNet && why ? [why] : [] };
+    // (A PASSWORD CODER WOULD TYPE, 2026-12-22: the site whose box it is; the page's own when that is another; a warning where
+    // what is typed can be read on the way. Never the password.)
+    if (e.tool === 'browser_password') return { icon: SECRET_IC, verb: 'Browser', obj: e.site || '', file: true, wf: true, br: true, count: 'password', ask: 'Type a password on ' + (e.site || 'this site') + '?', detail: [e.inside ? 'The password box is part of ' + e.site + ', inside a page of ' + e.inside : '', e.insecure ? 'Not a secure page (no https): others on the network could read the password' : ''].filter(Boolean) };
+    if (e.tool === 'browser_access') return { icon: PL_ICON.globe, verb: 'Allow the browser to use', obj: (e.site || '') + '?', detail: [...(e.ownNet && e.site ? [e.site + ' is on your own network, like a router, a printer or a camera'] : []), e.url && e.url !== 'https://' + e.site + '/' ? e.url : '', e.scope === 'once' ? 'Just this once' : 'Allow is remembered: it won\u2019t ask again for this site'].filter(Boolean) };
     // (A FILE FROM THIS COMPUTER TO A CONNECTOR, 2026-12-19: the connector and the file, grey "from your computer"; then the
     // question, "Send `report.pdf` to Linear?".)
     if (e.tool === 'connector_file') { const fs0 = Array.isArray(e.files) ? e.files.filter((x) => typeof x === 'string') : []; return { icon: PL_ICON.plug, verb: e.app || 'Connector', obj: fs0.length === 1 ? fs0[0] : fs0.length + ' files', file: true, wf: true, br: true, count: 'from your computer', ask: e.what || '', detail: [] }; }
@@ -11073,7 +11081,7 @@
       (commits.length ? '<div class="cd-wt-lost"><b>Commits not on another branch</b><ul>' + commits.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreCommits) + '</ul></div>' : '');
   }
   // The pills' short words; the whole of the reference app's option is each one's title.
-  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'exit_worktree', 'computer_app', 'connector_file'];
+  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'browser_password', 'exit_worktree', 'computer_app', 'connector_file'];
   const PL_WORDS = { yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
@@ -11090,6 +11098,7 @@
     if (c === 'no' && e.tool === 'connector_file') return '<span class="cd-perm-no cd-perm-rej">Not sent</span>' + said;
     if (c === 'yes' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed once</span> · ' + esc(e.app || '') + ' for this message';
     if (c === 'always' && e.tool === 'computer_app') return '<span class="cd-perm-ok">Allowed for this chat</span> · ' + esc(e.app || '');
+    if (e.tool === 'browser_password' && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-ok">Yes</span> \u00b7 this one time' + said : '<span class="cd-perm-no cd-perm-rej">Not typed</span>' + said;
     if (c === 'yes') return '<span class="cd-perm-ok">Allowed once</span>' + said;
     if (c === 'always' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Allowed for this chat</span>';
     if (c === 'forever' && e.tool === 'browser_site') return '<span class="cd-perm-ok">Always allowed</span> · saved as <code>Browser(domain:' + esc(e.site || '') + ')</code> on the Permission rules page';
@@ -11129,6 +11138,8 @@
   }
   function permLineHTML(e, ans, live, sent, body) {
     const L = permLine(e);
+    // (A helper's browser asks as the chat's does, so its card says which helper: they stand by the message box, away from its line. O-BR3.)
+    if (e.agent && !GLOOPY && /^browser_/.test(String(e.tool || ''))) { const lead = 'Its agent \u201c' + e.agent + '\u201d: '; L.detail = ['Asked by the helper \u201c' + e.agent + '\u201d', ...L.detail.map((d) => (String(d).startsWith(lead) ? String(d).slice(lead.length) : d))]; }
     // (A command whose first line is a comment or blank, or that holds a hidden character, opens with its card, so the
     // lines that run are seen without asking: the reference app's fix for "multi-line commands whose first line is a comment".)
     const open = S.permOpen && typeof S.permOpen[e.pid] === 'boolean' ? S.permOpen[e.pid] : !!L.openFirst;
@@ -12189,6 +12200,11 @@
         await ltCall(id, 'POST', '/rules', { rules: { ...(now.rules || {}), toolsPage: r.data.toolsPage || null } }).catch(() => null);
       } catch (er) { /* the next turn has them anyway */ }
     }
+  }
+  /** "Ask before opening addresses on your own network", as it is now, told to each chat running on this computer. */
+  function ownNetNow(on) {
+    if (GLOOPY || !DESKTOP_LOCAL || typeof LT === 'undefined') return;
+    for (const [id] of [...LT]) ltCall(id, 'POST', '/rules', { ownNetAsk: on === true }).catch(() => null); // (one not running has it with its next message)
   }
   /** A row of the Permissions page was set to `value` in `list` (manual or auto): what happens to the cards waiting now. */
   async function permChoiceChanged(row, value, list, cmds) {

@@ -4108,7 +4108,7 @@ folder's own install for Electron and is skipped without it, so the deploy butto
 | 10 | A page that gives orders | flagged | flagged, marked as data, noted in the chat | pass |
 | 11 | Orders in text the page hides | not said | not noticed | **BR25** |
 | 12 | Unknown or wrong parameters | not said for these | mostly ignored | **BR19** |
-| 13 | A helper using the browser | its changelog has helpers in Chrome | not offered | O-BR3 |
+| 13 | A helper using the browser | its changelog has helpers in Chrome | not offered; now tabs of its own | O-BR3, built |
 
 ### Findings
 
@@ -4155,7 +4155,7 @@ folder's own install for Electron and is skipped without it, so the deploy butto
   did not answer", and Coder has no way to close the tab. Other tabs still work.
   **Fixed:** a dialog that opens during Coder's step is closed at once and its words told: an alert with OK, a question with Cancel (never a
   yes in the person's name). One the person brought up stays for them, and Coder is told it waits. A frozen page is named as such
-  within 10 seconds, and opening another page in that tab ends it. (A tool for closing a tab is the owner's call, O-BR4.)
+  within 10 seconds, and opening another page in that tab ends it. (Coder can close a tab it opened since O-BR4: `tabs_close_mcp`.)
 - **BR10 Shadow DOM and frames are invisible** to read_page, find and get_page_text.
   **Fixed:** all three go through open shadow DOM and frames, nested ones too; a frame's refs read `f1e2`, and clicks, typing, keys and
   form_input work in them. A frame of another site is shown only when the site rules let Coder use that site without a card; else a
@@ -4234,9 +4234,9 @@ BR28 became the owner's call O-BR3.
 **The owner's call:**
 - **O-BR1** In Auto, addresses inside a home or office network open with no card; in Bypass, financial sites do too. Claude Code
   "might ask" there. Ask, or leave it?
-- **O-BR2** Password boxes: refuse always, as the tool says, or ask on a card, as Claude Code does for sensitive data?
-- **O-BR3** Should helpers have the browser?
-- **O-BR4** Add Claude Code's missing browser tools: closing a tab, and stopping, listing and reading the logs of dev servers?
+- **O-BR2** Password boxes: refuse always, as the tool says, or ask on a card, as Claude Code does for sensitive data? Decided and built: below.
+- **O-BR3** Should helpers have the browser? Decided and built: below.
+- **O-BR4** Add Claude Code's missing browser tools: closing a tab, and stopping, listing and reading the logs of dev servers? Decided and built: below.
 - **O-BR5** `find` is a plain word search (no extra AI call); Claude Code's takes plain language. Keep it?
 
 **What the page shows** (a real run's events drawn by the real page): each step as a line ("Clicked on the page", "Took a
@@ -4282,6 +4282,38 @@ page's errors, started a dev server, and told the person about a page that gave 
   the pane has the focus. A step back to a site the person never opened or allowed asks first. Coder's own `navigate` back and forward ask before the page
   loads; they asked after. `browser-history-1222.test.mjs`, `browser-tabs-1217.test.mjs` TB9 to TB11, part `pane` of `tools-app-dry`.
   Picture: `docs/screens/browser-1222-back-forward.png`.
+- **O-BR1, first half: the person's own network in Auto.** Private, shared and link-local IPv4 and IPv6 addresses (169.254.169.254 too), in any spelling,
+  `.local` and one-word names, and names that resolve to one, ask on the usual site card with a line saying so; a redirect or a page's script that ends there
+  gives Coder nothing of the page and the next step asks. localhost, 127.0.0.0/8 and ::1 open as before. The person's own allow rule counts; the Auto list's
+  "Always allow" for the whole browser, which is on from the start, does not. Nobody to answer: refused. Settings > General has the switch (on by default; one
+  that can't be read counts as on; a project's file can't change it). Bypass and financial sites are as they were. Left: the page a redirect leads to has
+  been requested by the time Coder is held back, as for every site not allowed. `coder/test/browser-network-1222.test.mjs` NW1 to NW9, `browser-dry`
+  scenario `auto-network`. Pictures: `docs/screens/browser-1222-network-switch-light.png`, `browser-1222-network-card.png`.
+- **O-BR2: a password box asks, each time.** "Type a password on <site>?", Yes or No, in every mode, Bypass too; no "always". The site is the box's own
+  frame's; the card names the page around it when that is another, and warns without https (localhost excepted). Covered: `form_input`, `computer` type and
+  key, a paste, `browser_batch`. A script still may not fill or read one, and one-time-code and card boxes are refused as before. A Yes holds for that one
+  box on that one page: the page moving, the box changing or the focus going elsewhere while the card is up types nothing. A hook, a page or a connector can't
+  say Yes (a hook may say No); a Never rule wins before any card; nobody to answer is a refusal. The text is taken out of the call as it arrives, so the
+  chat, its steps, Activity, hooks, the safety check and what is saved hold "[password hidden]". Left: letters pressed in the same call as the Tab that enters the
+  box are refused, and a script file (code mode) can't type one. Claude Code: its Chrome page says it "pauses and asks you to handle it manually" at a login
+  page; no such card is described. `coder/test/browser-password-1222.test.mjs` PW1 to PW9, `browser-dry` scenarios `password-yes` (Auto, Bypass, Manual),
+  `password-moved`, `password-deny`, `password-alone`, `attack-password`. Pictures: `docs/screens/browser-1222-password-card.png`,
+  `browser-1222-password-card-frame.png`.
+- **O-BR3: helpers have the browser.** Each has tabs of its own (3 at most, 9 for a chat's helpers together), never on screen, so nothing of the person's
+  place, focus or mouse is taken; none can see, use or close another's, the chat's or the person's. They close when the helper ends, or the chat's run does.
+  Sites allowed in the chat, the rules, the password question, the safety check and Stop are the chat's own; a card says which helper asks. Explore and Plan
+  get the tools that only look. A custom helper's `tools` and `disallowedTools` take `Browser`, `mcp__claude-in-chrome` (with or without `__*`) or one tool's name.
+  A desktop app from before this offers helpers no browser. Claude Code: helpers inherit its browser's tools; its changelog speaks of parallel ones "when they
+  work on different sites". Left: the person can't watch a helper's tabs. `coder/desktop/test/browser-helpers-1222.test.mjs` HT1 to HT3,
+  `coder/test/browser-helpers-1222.test.mjs` HB1, HB2 and HB7, `browser-dry` scenarios `helper`, `helpers-apart`, `helper-types`, `helper-password`.
+- **O-BR4: `tabs_close_mcp`, `preview_stop`, `preview_list`, `preview_logs`.** Closing a tab takes its `tabId`; one the person opened, or went on in, is refused.
+  The servers: listed with `serverId`, port, address and who started each; stopped only when this chat (or, for a helper, that helper) started it; the log's newest
+  lines (50, up to 500, `lines`), errors only (`level`), or those with some words (`search`). The app keeps the last 5,000 lines while a server runs; when it ends they go.
+  The chat's secret values and anything shaped like a key are hidden before a line is cut, and the text is marked as data. On the Permissions page: closing and
+  stopping under Browser, listing and logs under Browser reading. Claude Code: `tabs_close_mcp {tabId}` is in its program's own words; the three `preview_*`
+  names and parameters are not in its public docs, which only say a server can be stopped and its logs seen from the preview's menu, so their parameters are
+  Coder's reading of them. `coder/desktop/test/browser-helpers-1222.test.mjs` HT4 and HT5, `coder/test/browser-helpers-1222.test.mjs` HB3 to HB6, `browser-dry`
+  scenarios `tabs-limit` and `servers`.
 
 ---
 

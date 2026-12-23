@@ -231,7 +231,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       else if (m.type === "browser" && Number.isInteger(m.id)) {
         const answer = (x) => { try { child.send({ type: "browserReply", id: m.id, ...x }); } catch { /* gone */ } };
         if (typeof onBrowser !== "function") answer({ ok: false, error: "there is no Browser pane" });
-        else Promise.resolve().then(() => onBrowser({ chat, folder, op: String(m.op || ""), args: m.args && typeof m.args === "object" ? m.args : {}, lane: Number(m.lane) || 0 })).then((value) => answer({ ok: true, value }), (e) => answer({ ok: false, error: String((e && e.message) || e).slice(0, 2000) }));
+        else Promise.resolve().then(() => onBrowser({ chat, folder, op: String(m.op || ""), args: m.args && typeof m.args === "object" ? m.args : {}, lane: Number(m.lane) || 0, ...(typeof m.helper === "string" && m.helper ? { helper: m.helper.slice(0, 80) } : {}) })).then((value) => answer({ ok: true, value }), (e) => answer({ ok: false, error: String((e && e.message) || e).slice(0, 2000) }));
       }
       // (COMPUTER CONTROL, 2026-12-17: this chat's screen steps, done by the app (computer-run.js); never through the network.)
       else if (m.type === "computer" && Number.isInteger(m.id)) {
@@ -256,6 +256,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       if (priv && !runners.has(chat)) dropPrivate(chat, { platform });
       // (Its hold on the computer and its answers about apps go with it: computer-run.js forget.)
       if (typeof onComputer === "function") Promise.resolve().then(() => onComputer({ chat, folder, op: "forget", args: {} })).catch(() => {});
+      // (Its helpers' browser tabs too: nobody is left to use them. browser-pane.js endHelpers.)
+      if (typeof onBrowser === "function") Promise.resolve().then(() => onBrowser({ chat, folder, op: "endHelpers", args: {}, lane: 0 })).catch(() => {});
       r.no(new Error(why)); for (const w of r.waiting.values()) w({ status: 503, body: { error: why } }); r.waiting.clear(); });
     // (It could not be started at all, e.g. the app's own program missing: said, not thrown in this process.)
     child.on("error", (e) => { started(); const why = "Coder could not start on this computer: " + String((e && e.message) || e).slice(0, 300); gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); letGo(); r.no(new Error(why)); });

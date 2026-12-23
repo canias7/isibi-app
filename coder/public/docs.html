@@ -524,6 +524,36 @@
           <li>This comes on top of the questions you already get: the card for a site you haven't allowed yet, and the card before a high-risk step (a download, a password, a deletion).</li>
         </ul>
 
+        <h3 id="br-network">Addresses on your own network</h3>
+        <ul>
+          <li>In Auto, Coder asks before its browser opens an address inside your home or office network, like your router, a printer or a camera: <code>192.168.1.1</code>, a name ending in <code>.local</code>, a one-word name, or a site's name that leads to such an address. The same when another page sends it there. With nobody there to answer, it doesn't open.</li>
+          <li>Your own site on <code>localhost</code> always opens. An address you always allow, <code>Browser(domain:192.168.1.1)</code> on the Permission rules page, opens without asking.</li>
+          <li>To turn the question off: <b>Settings</b>, <b>General</b>, <b>Ask before opening addresses on your own network</b>. It counts from the next page Coder opens, in chats that are running too. In Manual, Coder asks for every new site anyway.</li>
+        </ul>
+
+        <h3 id="br-passwords">Passwords</h3>
+        <ul>
+          <li>Before Coder types into a password box it asks: <b>Type a password on shop.example.com?</b> with <b>Yes</b> and <b>No</b>. It asks each time and in every mode, Auto and Bypass permissions too. There is no "always".</li>
+          <li>The card names the site the box really belongs to, even when it sits inside another site's page, and warns you when the page has no https.</li>
+          <li>A Yes is for that one box on that page. If the page or the box changes before you answer, nothing is typed. With nobody there to answer, such as a scheduled task, Coder doesn't type it.</li>
+          <li>The password isn't on the card, in the steps, in Activity or in the saved chat, and Coder can't read a filled password box. So give it again if Coder needs it later. What you type in your own message stays in your message.</li>
+          <li>Boxes for one-time codes and card numbers stay yours to fill in.</li>
+        </ul>
+
+        <h3 id="br-helpers">Helpers and the browser</h3>
+        <ul>
+          <li>Helpers can use the browser too, each in tabs of its own: up to 3 each and 9 together. A helper can't see, use or close your tabs, the chat's or another helper's, and it never takes your mouse or keyboard. You don't see its tabs in the pane; they close when it finishes.</li>
+          <li>The same questions and rules apply. A site you allowed in the chat is allowed for its helpers, and a card from a helper says which one asks.</li>
+          <li>Explore and Plan helpers can open and read pages, not click, type or run scripts. For a helper of your own, <code>tools: Read, Browser</code> gives it the browser, a list without it leaves it out, and so does <code>disallowedTools: Browser</code>.</li>
+        </ul>
+
+        <h3 id="br-servers">Tabs and dev servers</h3>
+        <ul>
+          <li>Coder closes the tabs it opened once it no longer needs them. It can't close a tab you opened, or one of its own that you went on in.</li>
+          <li>Coder can list the dev servers running for the project, read what one printed (its errors too) and stop one it started in this chat. One you started, or another chat did, is left running.</li>
+          <li>The secret values of the chat's environment are hidden in what Coder reads there, as in the Background window.</li>
+        </ul>
+
         <h3 id="br-pages">Pop-ups, files, alerts and frames</h3>
         <ul>
           <li>A link that opens a new window, and a sign-in pop-up, get a tab of their own. The page that opened it stays, and a pop-up that closes itself takes its tab with it.</li>

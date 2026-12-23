@@ -328,7 +328,7 @@ const FORM_JS = (ref, value) => elJs(ref, `const v = ${JSON.stringify(value === 
   const bool = (x) => typeof x === 'boolean' ? x : typeof x === 'number' ? x !== 0 : /^(true|on|yes|1|checked|ticked)$/i.test(String(x).trim()) ? true : /^(false|off|no|0|unchecked|unticked)$/i.test(String(x).trim()) ? false : null;
   if (el.matches(':disabled')) return { error: 'that field is disabled' };
   if (el.readOnly === true && /^(?:input|textarea)$/.test(t) || el.getAttribute('aria-readonly') === 'true') return { error: 'that field is read-only: the page does not let it be changed' };
-  if (t === 'input' && ty === 'password') return { error: 'that is a password field: you never type passwords. Ask the owner to type it in the Browser pane.' };
+  if (t === 'input' && el.matches(${JSON.stringify(makeSecrets.PASSWORD_BOX)})) return { error: ${JSON.stringify(PASSWORD_TOLD)} };
   if (t === 'input' && ty === 'file') return { error: 'that is a file field: use file_upload (or upload_image) for it' };
   if (t === 'input' && (ty === 'checkbox' || ty === 'radio')) {
     const want = bool(v);
@@ -412,10 +412,13 @@ const DOWNLOAD_HOLD_MS = 10 * 60000, DOWNLOAD_WAIT_MS = 30000, DOWNLOADS_MAX = 1
 const FROZEN = "the page in this tab is not answering: a script in it is busy or never ends. Wait and try again, use another tab, or navigate this tab to a page (that ends the stuck one).";
 const within = (p, ms, over) => { let t; return Promise.race([Promise.resolve(p), new Promise((ok, no) => { t = setTimeout(() => { if (over instanceof Error) no(over); else ok(over); }, ms); })]).finally(() => clearTimeout(t)); };
 const oneLine = (x, n) => String(x == null ? "" : x).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
-const PASSWORD_TOLD = "that is a password field: you never type passwords. Ask the owner to type it in the Browser pane.";
+// (An agent from before the question below never gives a yes with its typing: it is told to leave the box to the person.)
+const PASSWORD_TOLD = "that would go into a password field, and the owner has not said yes to that for this field, so nothing was typed. Click the password field, then type in a step of its own: the owner is asked then. Or ask the owner to type it in the Browser pane.";
+const PASSWORD_MOVED = { gone: "the page or its password field changed after the owner was asked, so nothing was typed. Look at the page again; typing there asks the owner again.", moved: "another field has the focus now, not the password field the owner was asked about, so nothing was typed. Click the password field and try again; the owner is asked again." };
 /** Keys that put nothing in a box: moving on, sending, giving up. Any other key, a shortcut such as ctrl+v too, changes what it holds. */
 const PLAIN_KEYS = /^(?:Enter|Tab|Escape|Arrow(?:Up|Down|Left|Right)|PageUp|PageDown|Home|End|F(?:[1-9]|1[0-2]))$/;
 const typesText = (combo) => !PLAIN_KEYS.test(comboOf(combo).key);
+const NO_PAGE = ["closeTab", "previewList", "previewStop", "previewLogs"];
 const NOT_HERE = "that is not available in the Browser pane: use the other browser tools";
 
 // PARKED, NOT HIDDEN (2026-12-16, from a live test: Coder used the browser five times, its screenshot came back blank and the
@@ -442,6 +445,10 @@ function sideSize(content) {
 const TABS_MAX = 10;
 // (backgroundThrottling off: a parked page's timers run as a shown one's, so a page Coder works in keeps up.)
 const PREFS = { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
+// A HELPER'S OWN TABS (2026-12-22, tool-by-tool O-BR3): each of a chat's helpers has a set of tabs of its own, so none of the others'
+// can be seen, used or closed by it, nor its by them; never on screen, so the person's place and focus stay theirs. They go when it ends.
+const HELPER_TABS_MAX = 3, HELPERS_TABS_MAX = 9;
+const helperFull = (all) => (all ? "the helpers of this chat already have " + HELPERS_TABS_MAX + " browser tabs open together, the most they can have: close one of yours, or go on without the browser" : "you already have " + HELPER_TABS_MAX + " browser tabs, the most a helper can have: use or close one of them (tabs_context_mcp lists them)");
 const tabsFull = () => "the Browser pane already has " + TABS_MAX + " tabs in this chat, the most it can have: use one of them (tabs_context_mcp lists them), or ask the owner to close one";
 const noTab = (id) => "there is no tab " + id + " in the Browser pane (tabs_context_mcp lists them)";
 
@@ -490,12 +497,26 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   const SEC = makeSecrets({ cardFields: CARD_FIELDS });
   let shown = "", bounds = null, size = null; // size: the pane's last width and height, kept while it is closed
   const contentOf = (w) => { try { const c = w.getContentSize(); if (Array.isArray(c) && c[0] > 0 && c[1] > 0) return c; } catch { /* a test's window */ } return [1280, 800]; };
-  const keyOf = (chat, folder) => (chat ? "chat:" + String(chat) : String(folder || ""));
-  function setOf(chat, folder) {
-    const key = keyOf(chat, folder);
+  const keyOf = (chat, folder, helper = "") => (chat ? "chat:" + String(chat) : String(folder || "")) + (helper ? "\0helper:" + helper : "");
+  function setOf(chat, folder, helper = "") {
+    const key = keyOf(chat, folder, helper);
     let s = sets.get(key);
-    if (!s) { s = { key, folder: String(folder || ""), chat: chat ? String(chat) : "", tabs: new Map(), sel: 0 }; sets.set(key, s); }
+    if (!s) { s = { key, folder: String(folder || ""), chat: chat ? String(chat) : "", tabs: new Map(), sel: 0, ...(helper ? { helper, of: keyOf(chat, folder) } : {}) }; sets.set(key, s); }
     return s;
+  }
+  const maxOf = (s) => (s.helper ? HELPER_TABS_MAX : TABS_MAX);
+  /** Why one more tab can't be opened in this set, or "". */
+  function noRoom(s) {
+    if (s.tabs.size >= maxOf(s)) return s.helper ? helperFull(false) : tabsFull();
+    if (!s.helper) return "";
+    let n = 0; for (const x of sets.values()) if (x.of === s.of) n += x.tabs.size;
+    return n >= HELPERS_TABS_MAX ? helperFull(true) : "";
+  }
+  /** A helper has ended (`helper`), or all of a chat's have: their tabs go. */
+  function endHelpers(chat, folder, helper = "") {
+    const of = keyOf(chat, folder);
+    for (const s of [...sets.values()]) if (s.helper && s.of === of && (!helper || s.helper === helper)) { for (const id of [...s.tabs.keys()]) closeTab(s, id); sets.delete(s.key); }
+    return { ok: true };
   }
   /** A folder's address from the app itself (a dev server Started from the pane's menu): the chat on screen when it is that folder's. */
   function setForFolder(folder, chat) {
@@ -510,10 +531,11 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     try { const h = t && t.wc.navigationHistory; return { back: !!(h && h.canGoBack()), forward: !!(h && h.canGoForward()) }; } catch { return { back: false, forward: false }; }
   }
   const snap = (s) => { const t = selTab(s); return { folder: s.folder, ...(s.chat ? { chat: s.chat } : {}), url: t ? t.wc.getURL() : "", title: t ? t.wc.getTitle() : "", tabs: tabList(s), sel: t ? t.id : 0, ...(t && t.broken ? { broken: t.broken } : {}), ...ways(t) }; };
-  const tell = (s, extra = {}) => send("desk:browser", { ...snap(s), ...extra });
+  // (A helper's tabs are no news for the page: it shows the chat's own.)
+  const tell = (s, extra = {}) => { if (!s.helper) send("desk:browser", { ...snap(s), ...extra }); };
   /** A new tab in this chat's pane (the lowest free id), selected unless `select` is false. */
   function newTab(s, { select = true, adopt = null } = {}) {
-    if (s.tabs.size >= TABS_MAX) throw new Error(tabsFull());
+    { const no = noRoom(s); if (no) throw new Error(no); }
     let id = 1;
     while (s.tabs.has(id)) id++;
     // (adopt: a pop-up's own page, made by the page that opened it, which keeps its window: see POP-UPS.)
@@ -533,12 +555,12 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     // only as far as the site rules let it (coder-chrome.mjs openedTabs).
     wc.setWindowOpenHandler(({ url, referrer, postBody }) => {
       if (!mayGo(url) || !live()) return { action: "deny" };
-      if (s.tabs.size >= TABS_MAX) { note(t, "The page tried to open a new window, but there are already " + TABS_MAX + " tabs."); return { action: "deny" }; }
+      if (noRoom(s)) { note(t, "The page tried to open a new window, but there are already " + (s.helper ? "as many tabs as you can have" : TABS_MAX + " tabs") + "."); return { action: "deny" }; }
       return { action: "allow", overrideBrowserWindowOptions: { webPreferences: { ...PREFS } }, createWindow: (o) => {
         // (With no window kept by the opener, rel=noopener, there is no page yet: it is made and opened here.)
         const own = o && o.webContents ? { webContents: o.webContents, webPreferences: { ...PREFS } } : null;
         const n = newTab(s, { select: s.sel === id, adopt: own });
-        n.from = id; n.hand = t.hand; n.popup = true;
+        n.from = id; n.hand = t.hand; n.popup = true; n.by = t.hand === "coder" ? t.by : "";
         if (t.hand === "coder") t.opened.push(n.id);
         if (!own) n.wc.loadURL(url, { ...(referrer && referrer.url ? { httpReferrer: referrer } : {}), ...(postBody ? { postData: postBody.data, extraHeaders: "content-type: " + postBody.contentType + (postBody.boundary ? "; boundary=" + postBody.boundary : "") } : {}) }).catch(() => {});
         place();
@@ -565,7 +587,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     wc.on("console-message", (...a) => { const e = a[0] && typeof a[0] === "object" && "message" in a[0] ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] }; const lv = typeof e.level === "number" ? ["log", "info", "warning", "error"][e.level] || "log" : String(e.level || "log"); t.console.push({ type: lv === "warning" ? "warn" : lv, text: String(e.message || "").slice(0, 2000), url: String(e.sourceId || "").slice(0, 300), line: Number(e.lineNumber) || 0 }); if (t.console.length > 500) t.console.shift(); });
     const live = () => s.tabs.get(id) === t;
     // (`trail`: each page this tab went to, so a step's answer can say every site it may hold something of: sitesOf.)
-    wc.on("did-navigate", (_e, url) => { t.gone = false; t.hist = ""; wentTo(t, String(url || "")); if (t.hand === "person") mayOpen(s, siteName(url)); if (!live()) return; t.frameNos.clear(); place(); tell(s); });
+    wc.on("did-navigate", (_e, url) => { t.gone = false; t.hist = ""; wentTo(t, String(url || "")); if (t.hand === "person") { t.by = ""; mayOpen(s, siteName(url)); } if (!live()) return; t.frameNos.clear(); place(); tell(s); });
     // (A page that changes its address itself, as a search's results do, keeps the address bar right too.)
     // (A frame's own steps are steps of the tab's history too.)
     wc.on("did-navigate-in-page", () => { if (live()) tell(s); });
@@ -813,7 +835,11 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     if (t.dialog) closeDialog(t);
     if (await alive(t, LEAVE_MS)) return;
     t.ending = true; // (ended on purpose, to go elsewhere: not a page that stopped working)
+    // (The next page is opened only once the old process has really ended, 2026-12-23: on a busy computer that takes longer than the 200 ms
+    // waited before, and the late ending then took the new page down with it, "the page could not be loaded".)
+    const ended = new Promise((r) => { try { t.wc.once("render-process-gone", r); } catch { r(); } });
     try { t.wc.forcefullyCrashRenderer(); } catch { /* gone */ }
+    await within(ended, 5000, null);
     await new Promise((r) => setTimeout(r, 200));
     t.ending = false;
   }
@@ -1214,6 +1240,40 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   };
   /** Refused when the keys would go into a password box, wherever it is, as form_input refuses one (2026-12-22, BR12). */
   async function noPassword(v) { if (await SEC.passwordFocused(v)) throw new Error(PASSWORD_TOLD); }
+  // A PASSWORD TYPED AFTER THE PERSON'S YES (2026-12-22, O-BR2). `passwordBox`: whether a step's keys would go into a password box,
+  // and which site's: the frame's own, never just the tab's. With `ask`, that box is kept for one yes, under a word only the agent's
+  // runner gets. `passwordType`: types there, if it is still that box on that page; the look and the typing are one step in its frame.
+  async function passwordBox(v, a) {
+    const ref = String(a.ref || "");
+    let rec = null;
+    if (ref) rec = await frameOfRef(v, ref);
+    else { const at = await reach(v, () => focusJs("return { here: true };")); if (at.unknown) return { password: await SEC.passwordFocused(v), unknown: true }; rec = at.rec; }
+    const far = rec && SEC.farFrames(v.wc).some((f) => f.frameTreeNodeId === rec.frame.frameTreeNodeId) ? rec.frame : null;
+    const key = a.ask === true ? require("crypto").randomUUID() : "";
+    const r = await SEC.boxAt(v, { ref, key, far });
+    if (ref && (!r || r.none)) throw new Error("there is no element " + ref + " on the page now: read_page again");
+    if (!r || r.none || r.password !== true) return { password: false };
+    const site = siteOfFrame(rec ? rec.frame : v.wc.mainFrame), tab = hostOf(v.wc.getURL()) ? new URL(v.wc.getURL()).origin + "/" : "";
+    if (key) v.asked = { key, far, site, page: v.wc.getURL() };
+    return { password: true, ...(r.other ? { other: true } : {}), site, tab, ...(key ? { key } : {}) };
+  }
+  /** Whether a yes still stands: the same page, and the same site in the box's frame. */
+  function stands(v, key) {
+    const k = v.asked;
+    if (!k || !key || k.key !== key || v.wc.getURL() !== k.page) return null;
+    try { if (k.far && siteOfFrame(k.far) !== k.site) return null; } catch { return null; }
+    return k;
+  }
+  async function passwordType(v, { key, text = "", how = "type" }) {
+    const k = stands(v, key);
+    if (!k) { v.asked = null; throw new Error(PASSWORD_MOVED.gone); }
+    if (how === "type" || how === "form") v.asked = null;
+    // (Typed where the focus is: the page itself has to agree it is in that frame still.)
+    if (how === "here" || how === "look") { const at = await reach(v, () => focusJs("return { here: true };")).catch(() => null); if (!at || at.unknown || (k.far && (!at.rec || at.rec.frame.frameTreeNodeId !== k.far.frameTreeNodeId))) throw new Error(PASSWORD_MOVED.moved); }
+    const r = await SEC.fillBox(v, { key, text, how, far: k.far }).catch(() => null);
+    if (r && r.no) throw new Error("that field is " + r.no + ": the page does not let it be changed");
+    if (!r || r.ok !== true) throw new Error(PASSWORD_MOVED[r && r.moved ? "moved" : "gone"]);
+  }
   const moveTo = async (wc, x, y) => { if (canCdp(wc)) await sent(cdp(wc, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 })); else wc.sendInputEvent({ type: "mouseMove", x, y }); await wait(150); };
   const press = async (wc, combo) => {
     const { mods, key } = comboOf(combo), k = keyOfName(key, mods.includes("Shift"));
@@ -1277,9 +1337,12 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   // (An element's name, as the page told it: a card number in it blanked.)
   const clean = (r) => (r && typeof r === "object" && typeof r.name === "string" ? { ...r, name: redactCardText(r.name) } : r);
   // (Coder's tabId is lane + 1. Lane 0 with no tab 1, as an older runner asks: the selected tab, or the first one opened.)
-  function hub(folder, chat = "") {
-    const s = setOf(chat, folder);
-    const tabFor = (lane) => { const id = (Number(lane) || 0) + 1; return id === 1 && !s.tabs.has(1) ? tabOf(s, 0) : tabOf(s, id); };
+  function hub(folder, chat = "", helper = "") {
+    const s = setOf(chat, folder, helper);
+    // (`by`: a dev server Coder starts here is this chat's, or this helper's: desk.js serverStop.)
+    const by = "chat:" + String(chat || folder || "") + (helper ? "\0" + helper : "");
+    const tabFor = (lane) => { const none = !s.tabs.size, t = tabOf0(lane); if (none) t.by = "coder"; return t; };
+    const tabOf0 = (lane) => { const id = (Number(lane) || 0) + 1; return id === 1 && !s.tabs.has(1) ? tabOf(s, 0) : tabOf(s, id); };
     const showMe = () => tell(s, { open: true });
     const act = async (v, a) => {
       const wc = v.wc, kind = String((a && a.action) || "");
@@ -1296,7 +1359,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         // (.coder/launch.json) and opened …" at every page of a server that was running all along. One the person runs
         // themselves at that address is just opened too: `attach`, 2026-12-22, BR26.)
         if (c) {
-          const r = await desk.previewStart({ folder, name: c.name, open: false, attach: true });
+          const r = await desk.previewStart({ folder, name: c.name, open: false, attach: true, by });
           const u = new URL(url), asked = u.port || (u.protocol === "https:" ? "443" : "80");
           const moved = Number(r.port) > 0 && String(r.port) !== asked;
           if (moved) { u.port = String(r.port); url = u.href; }
@@ -1325,7 +1388,14 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         return look(v, "Typed into " + ref);
       }
       // (`quiet`: one of several presses in a row, the page looked at after the last one only.)
-      if (kind === "press") { if (typesText(a.key)) await noPassword(v); await press(wc, String(a.key || "")); if (a.quiet === true) return { text: "" }; await wait(150); return look(v, "Pressed " + a.key); }
+      if (kind === "press") {
+        // (Into a password box the person said yes to: a letter goes in with the look at the box; a paste right after it.)
+        if (a.password && typesText(a.key)) {
+          const c = comboOf(a.key), k = keyOfName(c.key, c.mods.includes("Shift")), text = k && !c.mods.some((m) => m !== "Shift") ? k.text : "";
+          await passwordType(v, { key: String(a.password), text: text || "", how: text ? "here" : "look" });
+          if (text) { if (a.quiet === true) return { text: "" }; await wait(150); return look(v, "Pressed a key in the password field"); }
+        } else if (typesText(a.key)) await noPassword(v); await press(wc, String(a.key || "")); if (a.quiet === true) return { text: "" }; await wait(150); return look(v, "Pressed " + a.key);
+      }
       if (kind === "select") {
         const r = await inRef(v, ref, "const want = " + JSON.stringify(String(a.option || "")) + "; const o = [...(el.options || [])].find((x) => x.label === want || x.value === want); if (!o) return { none: true }; el.value = o.value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); return { ok: true };");
         if (!r || r.missing || r.none) throw new Error("there is no option " + JSON.stringify(String(a.option || "")) + " in " + ref);
@@ -1375,6 +1445,14 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         return { hidden: out.map(redactCardText) };
       }
       if (op === "elInfo") return elInfo(v, a);
+      if (op === "passwordBox") return passwordBox(v, a);
+      if (op === "passwordType") {
+        await settle(wc);
+        const how = ["type", "form", "here"].includes(a.how) ? a.how : "type";
+        await passwordType(v, { key: String(a.key || ""), text: String(a.text ?? ""), how });
+        await wait(100);
+        return look(v, how === "here" ? "Typed into the password field" : (how === "form" ? "Set " : "Typed into ") + String(a.ref || "the password field"));
+      }
       if (op === "mouse") {
         const mods = modsOf(a.modifiers), p = a.ref ? await point(v, a.ref) : spot(v, a.coordinate);
         spot(v, [p.x, p.y]);
@@ -1442,8 +1520,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     };
     return {
       running: async () => [...s.tabs.values()].some((t) => !!t.wc.getURL()),
-      tabs: async () => ({ tabs: tabList(s), sel: selTab(s) ? s.sel : 0, max: TABS_MAX }),
-      newTab: async () => { const t = newTab(s); place(); showMe(); return { tabId: t.id, tabs: tabList(s), sel: s.sel, max: TABS_MAX }; },
+      tabs: async () => ({ tabs: tabList(s), sel: selTab(s) ? s.sel : 0, max: maxOf(s), ...(helper ? { helper } : {}) }),
+      newTab: async () => { const t = newTab(s); t.by = "coder"; place(); showMe(); return { tabId: t.id, tabs: tabList(s), sel: s.sel, max: maxOf(s) }; },
       async act(a, lane = 0) {
         const v = tabFor(lane), kind = String((a && a.action) || "");
         showMe();
@@ -1451,7 +1529,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         return drive(v, () => act(v, a || {}), { leaving: kind === "open" || kind === "back", ...(kind === "open" ? { ms: 57000 } : {}) });
       },
       async cc(op, a = {}, lane = 0) {
-        const v = tabFor(lane);
+        const v = NO_PAGE.includes(op) ? null : tabFor(lane);
         if (op === "console") {
           let items = v.console.map((m) => ({ ...m, text: SEC.redact(v, redactCardNumbers(m.text), BLANKED) }));
           if (a.onlyErrors) items = items.filter((m) => m.type === "error");
@@ -1469,6 +1547,17 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           return { items, total };
         }
         if (op === "closeAll") return { ok: true };
+        // tabs_close_mcp (2026-12-22, O-BR4): a tab Coder opened, or a pop-up of one; never one the person opened, or went on in themselves.
+        if (op === "closeTab") {
+          const t = s.tabs.get(Number(a.tabId) || 0);
+          if (!t) return { found: false };
+          if (t.by !== "coder") return { found: true, closed: false };
+          closeTab(s, t.id); place(); tell(s);
+          return { found: true, closed: true, tabs: tabList(s), sel: selTab(s) ? s.sel : 0 };
+        }
+        if (op === "previewList") return { servers: desk.serverRows({ folder, by }) };
+        if (op === "previewStop") return { ...desk.serverStop({ folder, name: String(a.name || ""), by }), servers: desk.serverRows({ folder, by }) };
+        if (op === "previewLogs") return { ...desk.serverLines({ folder, name: String(a.name || "") }), servers: desk.serverRows({ folder, by }) };
         if (op === "resize") throw new Error("the Browser pane's size follows the window and the pane: ask the owner to resize it");
         // A FILE THE PAGE OFFERED: saved after the owner's Yes, or dropped (coder-chrome.mjs takeDownloads).
         if (op === "download") return keepHeld(v, String(a.id || ""));
@@ -1486,7 +1575,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
           const want = String(a.name || "");
           const c = want ? cs.find((x) => x.name === want) : cs[0];
           if (!c) throw new Error("no configuration named " + JSON.stringify(want) + " in .coder/launch.json (there are: " + cs.map((x) => x.name).join(", ") + ")");
-          const r = await desk.previewStart({ folder, name: c.name, open: false });
+          const r = await desk.previewStart({ folder, name: c.name, open: false, by });
           let away = false; try { const h = new URL(r.url).hostname.toLowerCase(); away = !(h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "[::1]"); } catch { away = true; }
           if (away) return { name: c.name, url: r.url, external: true };
           showMe();
@@ -1515,8 +1604,12 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   /** One of Coder's browser steps for a chat in `folder` (local.js onBrowser). */
   // (Every answer passes here: the sites it may hold something of go with it (sitesOf), and a password or card number that a box on the
   // page holds, or held, is taken out of its words: browser-secrets.js. 2026-12-22, BR1 and BR12.)
-  async function forAgent({ chat, folder, op, args, lane }) {
-    const h = hub(folder, chat), s = setOf(chat, folder);
+  async function forAgent({ chat, folder, op, args, lane, helper = "" }) {
+    if (op === "endHelper" || op === "endHelpers") return endHelpers(chat, folder, op === "endHelper" ? String(helper || " ") : "");
+    helper = String(helper || "");
+    const h = hub(folder, chat, helper), s = setOf(chat, folder, helper);
+    // (These touch no page, so a frozen one holds up none of them.)
+    if (op === "cc" && NO_PAGE.includes(String((args && args.op) || ""))) return stepOf(h, op, args, lane);
     const tab = () => { const id = (Number(lane) || 0) + 1; return s.tabs.get(id) || (id === 1 ? selTab(s) : null); };
     const t0 = tab(), sites = t0 ? sitesOf(t0) : null;
     if (t0) t0.step = sites;

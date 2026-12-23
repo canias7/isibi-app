@@ -4,7 +4,9 @@
 //    is, and as a script could dress it up (base64, hex, reversed, letter by letter, character codes);
 //  - a script that reads a password or card box gets no answer at all, so one letter at a time is no way round, and one that
 //    fills such a box is undone and told so;
-//  - which box has the focus is asked of the frame that has it, inside shadow DOM and another site's frame too (`focused`).
+//  - which box has the focus is asked of the frame that has it, inside shadow DOM and another site's frame too (`focused`);
+//  - typing into one takes the person's yes, each time (`boxAt`, `fillBox`): the yes is for that one box, as it was, on that one
+//    page. The look at the box and the typing are one piece of work in its own frame, so nothing can come between them.
 // The page's own scripts are never stopped from reading their own boxes: signing in works as before.
 // Out of reach, said plainly: a closed shadow root, and a script written to defeat this check. The safety checker judges those.
 "use strict";
@@ -65,6 +67,29 @@ module.exports = function makeSecrets({ cardFields }) {
   const focusJs = `(() => { ${STATE} let el = document.activeElement; for (let i = 0; el && i < 20; i++) { if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; } if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') { let d = null; try { d = el.contentDocument; } catch { d = null; } if (d && d.activeElement) { el = d.activeElement; continue; } } break; }
     if (!el) return { password: false }; const pw = (() => { try { return el.matches(${JSON.stringify(PASSWORD_BOX)}); } catch { return false; } })(); return { away: el.tagName === 'IFRAME' || el.tagName === 'FRAME', password: pw || (S.seen.has(el) && !(() => { try { return el.matches(${JSON.stringify(cardFields)}); } catch { return false; } })()) }; })()`;
 
+  // ONE BOX A YES IS ASKED FOR: by its ref, or the one with the focus. It is kept in its own frame under a word of the app's (`key`),
+  // with what it was: another box, another page, or the same box made into something else is not it any more.
+  const BOX = `const focusedOf = () => { let el = document.activeElement; for (let i = 0; el && i < 20; i++) { if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; } if (el.tagName === 'IFRAME' || el.tagName === 'FRAME') { let d = null; try { d = el.contentDocument; } catch { d = null; } if (d && d.activeElement) { el = d.activeElement; continue; } } break; } return el; };
+    const cardOf = (el) => { try { return el.matches(${JSON.stringify(cardFields)}) || el.matches('[autocomplete~="one-time-code" i]'); } catch { return false; } };
+    const isPassword = (el) => { try { return el.matches(${JSON.stringify(PASSWORD_BOX)}) || (S.seen.has(el) && !cardOf(el)); } catch { return false; } };
+    const signOf = (el) => JSON.stringify([el.ownerDocument.location ? el.ownerDocument.location.href : '', el.type, el.name, el.id, el.autocomplete, el.form ? [el.form.action, el.form.method] : '']);`;
+  const boxJs = (ref, key) => `(() => { ${STATE} ${BOX} const el = ${ref ? `deepRoots().map((r) => r.querySelector('[data-cdref=${JSON.stringify(String(ref).replace(/[^a-z0-9]/gi, ""))}]')).find(Boolean)` : "focusedOf()"};
+    if (!el) return { none: true }; if (!isPassword(el)) return { password: false }; ${key ? `S.asked = { key: ${JSON.stringify(key)}, el, sign: signOf(el) };` : ""} return { password: true, other: cardOf(el) }; })()`;
+  // (`how`: "type" and "form" put the focus there and replace what it holds, as those steps do elsewhere; "here" types where the
+  // caret is, and only while the box still has the focus; "look" types nothing. The text goes in as a keyboard's or a paste's would.)
+  const fillJs = (key, text, how) => `(() => { ${STATE} ${BOX} const A = S.asked, how = ${JSON.stringify(how)}; if (!A || A.key !== ${JSON.stringify(key)}) return { gone: true };
+    if (how !== 'here' && how !== 'look') S.asked = null; const el = A.el, d = el.ownerDocument, text = ${JSON.stringify(text)};
+    if (!el.isConnected || !d.defaultView || signOf(el) !== A.sign || !isPassword(el)) return { gone: true };
+    if (el.matches(':disabled')) return { no: 'disabled' }; if (el.readOnly === true || el.getAttribute('aria-readonly') === 'true') return { no: 'read-only' };
+    if (how === 'type' || how === 'form') el.focus();
+    if (focusedOf() !== el || !el.isConnected || signOf(el) !== A.sign) return { moved: true };
+    if (how === 'look') return { ok: true };
+    if (how !== 'here') el.select();
+    const was = el.value; let ok = false; try { ok = text ? d.execCommand('insertText', false, text) : !was || d.execCommand('delete'); } catch { ok = false; }
+    if (!ok && focusedOf() === el && el.value === was) { const w = d.defaultView; Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(el, how === 'here' ? was + text : text); el.dispatchEvent(new w.Event('input', { bubbles: true })); }
+    if (how === 'form') el.dispatchEvent(new (d.defaultView || window).Event('change', { bubbles: true }));
+    return { ok: true }; })()`;
+
   // (Asked of the page's frame itself: webContents.executeJavaScript, and the app's own world with it, waits for as long as a page is
   // loading. A page that never finishes is looked at in its own world, where its scripts could see the look; its boxes are still seen.)
   const page = (wc, code) => { let f = null; try { f = wc.mainFrame; } catch { f = null; } return f && typeof f.executeJavaScript === "function" ? f.executeJavaScript(code) : wc.executeJavaScript(code); };
@@ -100,6 +125,13 @@ module.exports = function makeSecrets({ cardFields }) {
     if (r && r.away) return (await Promise.all(farFrames(t.wc).map((f) => soon(f.executeJavaScript(focusJs), 1000, { password: true })))).some((x) => !!(x && x.password === true));
     return !!(r && r.password === true);
   }
+
+  /** In the page's own frames (the app's own world), or in `far`, a frame of another site. */
+  const inBox = (t, code, far) => (far ? far.executeJavaScript(code) : own(t.wc, code));
+  /** The box `ref` names, or the one with the focus, kept for a yes under `key` ("": only looked at) → { password, other } | { none }. */
+  const boxAt = (t, { ref = "", key = "", far = null }) => inBox(t, boxJs(ref, key), far);
+  /** Types into the box kept under `key`, while it is still that box → { ok } | { gone } | { moved } | { no }. */
+  const fillBox = (t, { key, text = "", how = "type", far = null }) => { if (how !== "look" && text.length > 3) remember(t, { secretValues: [text] }); return inBox(t, fillJs(key, text, how), far); };
 
   /** Runs a script of Coder's (`run`) under the watch → its answer. Throws when it read or filled a password or card box. */
   async function guarded(t, run) {
@@ -171,6 +203,6 @@ module.exports = function makeSecrets({ cardFields }) {
    *  (a "show password" button made its type text). Its own frames of other sites are asked themselves. */
   const farMask = (f, code) => f.executeJavaScript(`(() => { const r = ${code}; ${STATE} const off = (el) => { let x = 0, y = 0, w = el.ownerDocument.defaultView; while (w && w !== window) { const e = w.frameElement; if (!e) break; const b = e.getBoundingClientRect(); x += b.left + e.clientLeft; y += b.top + e.clientTop; w = w.parent; } return [x, y]; };
     for (const el of mine) { const b = el.getBoundingClientRect(), o = off(el); if (b.width > 0 && b.height > 0 && r.mask.boxes.length < 500) r.mask.boxes.push({ x: b.left + o[0], y: b.top + o[1], w: b.width, h: b.height }); } return r; })()`);
-  return { learn, farMask, passwordFocused, guarded, redact, clean, extraBoxes, farFrames, soon, remember };
+  return { learn, farMask, passwordFocused, boxAt, fillBox, guarded, redact, clean, extraBoxes, farFrames, soon, remember };
 };
 module.exports.PASSWORD_BOX = PASSWORD_BOX;

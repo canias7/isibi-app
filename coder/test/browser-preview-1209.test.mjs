@@ -116,7 +116,7 @@ test("BP5 page: the access card's words and choices; the desktop pane answers pr
   assert.match(js, /const BROWSER_CARDS = \['browser_site', 'browser_access',/);
   const pane = read("desktop/browser-pane.js");
   assert.match(pane, /if \(op === "previewStart"\) \{/);
-  assert.match(pane, /desk\.previewStart\(\{ folder, name: c\.name, open: false \}\)/);
+  assert.match(pane, /desk\.previewStart\(\{ folder, name: c\.name, open: false, by \}\)/);
 });
 
 test("BP6 a refused or failed Write or Edit shows its present verb (Write), never Wrote beside the error", () => {

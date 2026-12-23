@@ -1198,6 +1198,7 @@ the account menu, keeps nine choices on the account (`prefsOf`, `prefsChange` in
 - `suggestOff`: prompt suggestions turned off (off, so suggestions are on).
 - `codeMode`: Code Mode, the repl tool for local chats (off by default; `CODER_EXPERIMENTAL_CODE_MODE` on the computer decides over it).
 - `bashEditDiffEnabled`: Claude Code's key of that name, a user setting: the files a command changed show under its step in every mode (off: only in Auto and Bypass permissions; a repository's `false` still turns it off; CODER_BASH_EDIT_DIFF beats it).
+- `ownNetAsk`: "Ask before opening addresses on your own network" (Settings, General; on unless `false`): in Auto, the browser asks before a private, link-local, `.local` or one-word address (2026-12-22).
 - `browserDefault`: "Use the browser by default", Claude Code's Chrome "Enabled by default": the browser tools are sent from the start, not held back for tool_search (2026-11-30). It changes no permission: a new site asks in Manual and Accept edits, not in Auto (2026-12-22).
 
 - (No `askTimeout` since 2026-12-21: question cards stay open until answered, as in Claude Code's desktop app, where its askUserQuestionTimeout doesn't apply; Settings has no "Question auto-continue" any more and an old saved value is ignored.)

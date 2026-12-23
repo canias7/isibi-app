@@ -55,7 +55,7 @@ test("K2: a workflow agent's own background commands and monitors all stop when 
   assert.deepEqual(A.subJobsToStop(started, {}), started, "a foreground helper: everything");
   assert.match(src("../container/coder-agents.mjs"), /background: true, workflow: true, system: o\.s/, "workflow agents are started as such");
   // Its own connectors close at its end too (startSub's finally).
-  assert.match(src("../container/coder-agent.mjs"), /finally \{ if \(inl\) await inl\.close\(\)\.catch\(\(\) => \{\}\); await stopSubJobs\(deps\.bg, subJobsToStop\(subStarted, \{ background: subBg === true, workflow: subWf === true,/);
+  assert.match(src("../container/coder-agent.mjs"), /finally \{ if \(subChrome\) await subChrome\.end\(\); if \(inl\) await inl\.close\(\)\.catch\(\(\) => \{\}\); await stopSubJobs\(deps\.bg, subJobsToStop\(subStarted, \{ background: subBg === true, workflow: subWf === true,/);
 });
 
 test("K3: after /clear, background commands from before keep running and are listed; nothing is stopped", async () => {

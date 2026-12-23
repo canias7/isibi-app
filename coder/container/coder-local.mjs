@@ -390,8 +390,9 @@ export function withUserRules(rules, settings) {
 // (outsideReadsOff, 2026-12-14: Settings, General, "Ask before reading files outside this chat's folders" turned off; on
 // unless the account's page sends that, so a missing or older answer still asks.)
 // (secReview, 2026-12-19: Settings, General, "Security review after each turn", off unless the page sends it on.)
+// (ownNetAskOff, 2026-12-22: Settings, General, "Ask before opening addresses on your own network" turned off; on unless the page sends that.)
 // (chatSendMax, 2026-12-14: Settings, General, "Messages a chat can send to other chats before waiting for you", 1 to 100,000.)
-export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff", "secReview"]);
+export const ACCOUNT_PREFS = Object.freeze(["bashEditDiffEnabled", "instructionFiles", "suggestOff", "checkinMin", "codeMode", "outsideReadsOff", "hookScriptCheckOff", "chatSendMax", "planChecksOff", "secReview", "ownNetAskOff"]);
 export function withAccount(account, { settings = {}, mine = { personal: "", rules: {} }, prefs = null } = {}) {
   const a = account && typeof account === "object" && !Array.isArray(account) ? account : {};
   const text = (x) => (typeof x === "string" ? x.slice(0, 4 * 1024 * 1024) : "");
@@ -705,10 +706,10 @@ export function makePaneHub(ask, { gifTick } = {}) {
   const shotOf = async (lane) => {
     const at = blocked ? await ask("cc", { op: "frameSites" }, lane).catch(() => null) : null, cover = at ? blocked(at.sites) : [];
     const r = await ask("cc", { op: "gifShot", ...(cover.length ? { cover } : {}) }, lane);
-    return r && r.png && !(holds && holds(r.urls, lane)) && !(blocked && blocked(r.pics).length) ? r.png : null;
+    return r && r.png && !(holds && await holds(r.urls, lane)) && !(blocked && blocked(r.pics).length) ? r.png : null;
   };
   const gif = gifRecorder((lane) => shotOf(lane), gifTick === undefined ? {} : { tick: gifTick });
-  return {
+  const hub = {
     act: (a, lane = 0) => ask("act", a || {}, lane),
     cc: async (op, a = {}, lane = 0) => {
       if (op === "closeAll") await gif("gifEndAll");
@@ -724,7 +725,17 @@ export function makePaneHub(ask, { gifTick } = {}) {
     // older desktop app has neither: it answers "not a browser step", and coder-chrome.mjs then works with one tab.
     tabs: () => ask("tabs", {}, 0),
     newTab: () => ask("newTab", {}, 0),
+    // A HELPER'S BROWSER (2026-12-22, O-BR3): the same pane, with tabs of its own (browser-pane.js), and the sites this chat already
+    // allowed (coder-chrome.mjs chromeState). → its hub, whose `end` closes its tabs; null when the app is from before this.
+    forHelper: async (id) => {
+      const own = String(id || "").slice(0, 80);
+      if (!own) return null;
+      const h = makePaneHub((op, a, lane) => ask(op, a, lane, own), { gifTick }), t = await h.tabs().catch(() => null);
+      if (!t || t.helper !== own) return null;
+      return Object.assign(h, { siteOf: hub, forHelper: hub.forHelper, end: () => ask("endHelper", {}, 0, own).catch(() => {}) });
+    },
   };
+  return hub;
 }
 /**
  * THE OTHER CHATS, OVER THIS PROCESS'S IPC CHANNEL (2026-12-11): `ask(op, args)` → the desktop app's answer (desktop/local.js
@@ -747,11 +758,11 @@ export function peerAsker(send, ms = 20_000) {
 export function paneAsker(send, ms = 60_000) {
   const waiting = new Map();
   let n = 0;
-  const ask = (op, args, lane) => new Promise((ok, no) => {
+  const ask = (op, args, lane, helper = "") => new Promise((ok, no) => {
     const id = ++n;
     const t = setTimeout(() => { waiting.delete(id); no(new Error("the Browser pane did not answer")); }, ms);
     waiting.set(id, (m) => { clearTimeout(t); if (m.ok) ok(m.value); else no(new Error(String(m.error || "the Browser pane could not do that"))); });
-    try { send({ type: "browser", id, op, args, lane }); } catch (e) { clearTimeout(t); waiting.delete(id); no(e); }
+    try { send({ type: "browser", id, op, args, lane, ...(helper ? { helper } : {}) }); } catch (e) { clearTimeout(t); waiting.delete(id); no(e); }
   });
   const replies = (m) => { const w = waiting.get(m.id); if (w) { waiting.delete(m.id); w(m); } };
   return { ask, replies };

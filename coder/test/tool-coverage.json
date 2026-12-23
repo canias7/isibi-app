@@ -933,12 +933,41 @@
   "repo": "params-live",
   "repo (wrong type)": "params-live"
  },
+ "preview_list": {
+  "(called)": "browser-ai-live",
+  "(unknown key)": "params-live"
+ },
+ "preview_logs": {
+  "(unknown key)": "params-live",
+  "level": "browser-ai-live",
+  "level (wrong type)": "params-live",
+  "level=(another value)": "params-live",
+  "level=all": "browser-ai-live",
+  "level=error": "browser-ai-live",
+  "lines": "browser-ai-live",
+  "lines (maximum)": "browser-ai-live",
+  "lines (minimum)": "browser-ai-live",
+  "lines (over maximum)": "browser-ai-live",
+  "lines (under minimum)": "params-live",
+  "lines (wrong type)": "params-live",
+  "search": "browser-ai-live",
+  "search (wrong type)": "params-live",
+  "serverId": "browser-ai-live",
+  "serverId (missing)": "params-live",
+  "serverId (wrong type)": "params-live"
+ },
  "preview_start": {
   "(unknown key)": "params-live",
   "name": "browser-ai-live",
   "name (wrong type)": "params-live",
   "url": "browser-ai-live",
   "url (wrong type)": "params-live"
+ },
+ "preview_stop": {
+  "(unknown key)": "params-live",
+  "serverId": "browser-ai-live",
+  "serverId (missing)": "browser-ai-live",
+  "serverId (wrong type)": "params-live"
  },
  "propose_skills": {
   "(unknown key)": "params-live",
@@ -1367,6 +1396,16 @@
   "skills (too many)": "params-live",
   "skills (wrong type)": "params-live",
   "skills[] (wrong type)": "params-live"
+ },
+ "tabs_close_mcp": {
+  "(unknown key)": "params-live",
+  "tabId": "browser-ai-live",
+  "tabId (maximum)": "browser-ai-live",
+  "tabId (minimum)": "browser-ai-live",
+  "tabId (missing)": "browser-ai-live",
+  "tabId (over maximum)": "params-live",
+  "tabId (under minimum)": "params-live",
+  "tabId (wrong type)": "params-live"
  },
  "tabs_context_mcp": {
   "(unknown key)": "params-live",
