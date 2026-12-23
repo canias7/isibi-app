@@ -103,10 +103,10 @@ export async function two({ p, ud, proj, EMAIL2, EMAIL, check, sleep, until, st,
   const made = await st(p, "return await window.gofartherDesktop.scheduled.create({ name: 'Ana task', prompt: 'Ana only', folder: " + JSON.stringify(proj) + ", schedule: { kind: 'manual' } });").catch((e) => ({ error: String(e) }));
   writeFileSync(join(ud, "voice-terms.json"), JSON.stringify({ ana: 1 }));
   const was = await list(p); check("the first account has its chats", was.length > 0, was.join(" | "));
-  const v = await tabOf((x) => /voice\.html/.test(x.url));
-  await v.run("await voiceApp.account.signOut();");
+  const isVoice = (x) => /voice\.html/.test(x.url), out = (pg) => pg.run("setTimeout(() => window.Auth.signOut(), 0);");
+  await out(p); // (as Settings' Sign out does; the voice view then comes with the sign-in card)
   check("signed out: Coder's window goes", await until(async () => !(await targets()).some(isCoder), 20000));
-  const s = await v.run("const a = await voiceApp.account.sendCode(" + JSON.stringify(EMAIL2) + "); const b = a.ok ? await voiceApp.account.verify('123456') : null; return { a, b };");
+  const v = await tabOf(isVoice), s = await v.run("const a = await voiceApp.account.sendCode(" + JSON.stringify(EMAIL2) + "); const b = a.ok ? await voiceApp.account.verify('123456') : null; return { a, b };");
   check("another account signs in", s.b && s.b.ok, JSON.stringify(s).slice(0, 200));
   const q = await tabOf(isCoder), ready = (pg) => until(() => pg.run("return !!(window.CoderView && window.CoderView._state && window.CoderView._state.local && window.CoderView._state.local.info && document.querySelector('#cdSideNew'));"), 60000);
   await ready(q); await sleep(2500);
@@ -115,8 +115,8 @@ export async function two({ p, ud, proj, EMAIL2, EMAIL, check, sleep, until, st,
   check("nor its scheduled tasks", !JSON.stringify(tasks).includes("Ana"), JSON.stringify(tasks).slice(0, 200) + " (made: " + JSON.stringify(made).slice(0, 100) + ")");
   check("the first one's files are put aside, not lost", !(existsSync(join(ud, "voice-terms.json")) && readFileSync(join(ud, "voice-terms.json"), "utf8").includes("ana")) && readdirSync(join(ud, "accounts"), { recursive: true }).some((x) => String(x).endsWith("voice-terms.json")), JSON.stringify([existsSync(join(ud, "voice-terms.json")), readdirSync(join(ud, "accounts"), { recursive: true })]));
   await newChat(q, "Ben's own chat"); check("its own chat runs", await idle(q));
-  const v2 = await tabOf((x) => /voice\.html/.test(x.url)); await v2.run("await voiceApp.account.signOut();"); await until(async () => !(await targets()).some(isCoder), 20000);
-  await v2.run("const a = await voiceApp.account.sendCode(" + JSON.stringify(EMAIL) + "); await voiceApp.account.verify('123456');");
+  await out(q); await until(async () => !(await targets()).some(isCoder), 20000);
+  await (await tabOf(isVoice)).run("const a = await voiceApp.account.sendCode(" + JSON.stringify(EMAIL) + "); await voiceApp.account.verify('123456');");
   const back = await tabOf(isCoder); await ready(back); await sleep(2500);
   const has = await list(back); check("the first account back: its chats, and not the second one's", has.length === was.length && !/Ben/.test(has.join()), has.join(" | "));
   check("and its files are back", existsSync(join(ud, "scheduled-tasks.json")) && JSON.stringify(await st(back, "return await window.gofartherDesktop.scheduled.list();")).includes("Ana only"));

@@ -352,15 +352,16 @@ let was = null, made = null;
 /** Once a person opened a chat, it stays on screen until they press something. */
 async function stay() {
   const seed = Number(process.env.UPD_SEED) || (Date.now() % 1000000); let x = seed; const rnd = (n) => { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor((x / 2147483648) * n); };
-  const t = process.env.UPD_STAY === "old" ? old : now, one = process.env.UPD_LAYOUT === "new", more = one ? { GOFARTHER_ONE_VIEW: "1" } : {}, rounds = Number(process.env.UPD_ROUNDS) || 12;
+  const t = process.env.UPD_STAY === "old" ? old : now, one = t === now && process.env.UPD_LAYOUT !== "old", more = one ? {} : { GOFARTHER_ONE_VIEW: "0" }, rounds = Number(process.env.UPD_ROUNDS) || 12;
   log("  seed " + seed + ", " + rounds + " rounds, " + (one ? "the new layout" : "the look of today") + ", the " + t.name + " app"); SITE = now;
   let { p } = await openApp(t, { more }); await p.run("await window.gofartherDesktop.local.trust(" + JSON.stringify(proj) + ");");
   const ids = []; for (const n of ["Stay one", "Stay two", "Stay three", "Stay four"]) { ids.push(await newChat(p, n)); await idle(p); }
   const bad = [], lost = [];
+  const leave = async () => { if (one) await (await tabOf(isCoder)).run("setTimeout(() => window.Auth.signOut(), 0);"); else await (await tabOf(isVoice)).run("await voiceApp.account.signOut();").catch(() => {}); await until(async () => !(await targets()).some(isCoder), 20000); };
   for (let r = 0; r < rounds; r++) {
     const how = r % 4 === 3 && t === now ? "crash" : ["someone else, then again", "sign in again", "someone else, then again", "reload"][rnd(4)], first = rnd(2500); process.stdout.write("  " + r + " " + how + ", " + first + " ms\n");
-    if (how === "someone else, then again") { for (const who of [BEN, ANA]) { const v = await tabOf(isVoice); await v.run("await voiceApp.account.signOut();").catch(() => {}); await until(async () => one || !(await targets()).some(isCoder), 20000); await signIn(who); if (who === BEN) await coderPage(); } }
-    else if (how === "sign in again") { const v = await tabOf(isVoice); await v.run("await voiceApp.account.signOut();").catch(() => {}); await until(async () => one || !(await targets()).some(isCoder), 20000); await signIn(ANA); }
+    if (how === "someone else, then again") { for (const who of [BEN, ANA]) { await leave(); await signIn(who); if (who === BEN) await coderPage(); } }
+    else if (how === "sign in again") { await leave(); await signIn(ANA); }
     else if (how === "reload") await p.run("location.reload();").catch(() => {});
     else await p.send("Page.crash").catch(() => {});
     await sleep(how === "crash" ? 800 : 300);
@@ -443,10 +444,10 @@ try {
         await p.run("await window.gofartherDesktop.scheduled.runNow('" + name + "');"); const ran = await until(() => asked.slice(n0).some((a) => a.users.some((u) => u.includes(mark))), 60000);
         check("update: the old app's task \"" + name + "\" runs when asked", ran, JSON.stringify((await p.run("return (await window.gofartherDesktop.scheduled.list()).find((t) => t.name === '" + name + "');")).history || "")); await sleep(4000);
       }
-      const v = await tabOf(isVoice); await v.run("await voiceApp.account.signOut();"); await until(async () => !(await targets()).some(isCoder), 20000); await signIn(BEN);
+      const out = (pg) => pg.run("setTimeout(() => window.Auth.signOut(), 0);"); await out(p); await until(async () => !(await targets()).some(isCoder), 20000); await signIn(BEN);
       const q = await coderPage(), hers = await look(q).catch((e) => ({ err: String(e) }));
       check("update: a second person signs in and sees none of the first one's chats, tasks or timers", !hers.err && !Object.keys(hers.titles).length && !hers.tasks.length && !Object.keys(hers.crons).length, JSON.stringify(hers.err || { t: hers.titles, k: hers.tasks, c: hers.crons }));
-      await v.run("0").catch(() => {}); const v2 = await tabOf(isVoice); await v2.run("await voiceApp.account.signOut();"); await until(async () => !(await targets()).some(isCoder), 20000); await signIn(ANA);
+      await out(q); await until(async () => !(await targets()).some(isCoder), 20000); await signIn(ANA);
       const r = await coderPage(); await r.run("const T = window.__trace = [], C = window.CoderView; let last = ''; const t0 = Date.now(); setInterval(() => { const S = C._state, k = [S.project && S.project.id, S.phase, S.openSeq, S.navSeq].join(' '); if (k !== last) { last = k; T.push((Date.now() - t0) + ' ' + k); } }, 20);"); const t1 = Date.now(), seen = await look(r);
       const tr = await r.run("return JSON.stringify(window.__trace || 'a new page');"); if (seen.chat.ask && seen.chat.ask.at !== chats.ask) log("  the page left the chat by itself: " + tr + "\n" + served.filter((x) => x.at > t1 - 8000).map((x) => (x.at - t1) + " " + x.what).join("\n") + JSON.stringify(chats)); compare("update, after the second person", was, seen); for (let i = 2; i <= Number(process.env.UPD_AGAIN || 1); i++) compare("update, looked at again " + i, was, await look(r));
     });

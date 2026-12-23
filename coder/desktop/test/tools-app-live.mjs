@@ -372,7 +372,7 @@ try {
     await setMode(p, "default");
     await type(p, task("SETUP-HELPER", [["agent", { description: "writes two files", prompt: words, run_in_background: true, subagent_type: "general-purpose" }]]));
     const has = (f) => p.run("return [...document.querySelectorAll('.cd-perm')].some((c) => c.innerText.includes(" + JSON.stringify(f) + ") && c.querySelector('[data-perm-choice]:not(:disabled)'));");
-    check("the helper's first card shows in the chat, though Coder's own turn is over", await until(() => has("one.txt"), 90000));
+    check("the helper's first card shows in the chat, though Coder's own turn is over", await until(() => has("one.txt"), 90000), (await p.run("return [...document.querySelectorAll('.cd-perm')].map((c) => c.innerText).join(' | ') + ' :: ' + (document.querySelector('#cdScroll, .cd-log, main') || document.body).innerText.slice(-600);")) + " · mode " + (await st(p, "return S.project && S.project.mode;")));
     await p.shot("helper-card");
     const cardBtn = async (f, c) => { await p.run("for (const x of document.querySelectorAll('[data-tst]')) x.removeAttribute('data-tst'); const c = [...document.querySelectorAll('.cd-perm')].find((c) => c.innerText.includes(" + JSON.stringify(f) + ") && c.querySelector('[data-perm-choice]:not(:disabled)')); const b = c && c.querySelector('[data-perm-choice=\"" + c + "\"]'); if (b) b.setAttribute('data-tst', '1');"); await p.click("[data-tst]"); };
     // (No opens the box for what to do instead; Esc there is a plain No.)

@@ -374,17 +374,17 @@ try {
     await sleep(1500); await p.click("#gfGear");
     const covered = await until(async () => (await told()).slice(before).find((x) => /needs your approval/.test(x.t) && (x.how !== "made" || SHOWN === "made")), 60000);
     check("Settings over the chat: its approval is told by the system", covered && (covered.how === "shown" || covered.how === SHOWN) && covered.tag === id && /mkdir told/.test(covered.b), JSON.stringify(covered || (await told())));
-    // (Put away with its own – button; the voice view knows which way Coder's window is.)
-    const voice = await tabOf((x) => /voice\.html/.test(x.url)), way = () => voice.run("return (window.__cv || {}).state || '';"); await voice.run("voiceApp.onCoder((v) => { window.__cv = v; });");
-    const bar = await tabOf((x) => /coder-bar\.html/.test(x.url)); await bar.run("document.querySelector('[data-act=min]').click();");
-    const away = await until(async () => (await way()) === "min" || null, 8000);
+    // (Put away by going to Screen control, which hides the window; the page knows which of the app's places is in front.)
+    const way = async () => (await p.run("return await window.gofartherDesktop.one.place();")).place, putAway = () => p.click("#gfPlaces [data-place=screen]");
+    await putAway();
+    const away = await until(async () => (await way()) === "screen" || null, 8000);
     await p.run("window.__told.filter((x) => /needs your approval/.test(x.t)).pop().n.onclick();");
     const back = await until(() => p.run("return !document.querySelector('.cd-set-page') && !!document.querySelector('[data-perm-choice=\"yes\"]');"), 20000);
-    check("clicking it brings the put-away window back and shows the chat with its card", away && back && (await until(async () => (await way()) === "open" || null, 8000)), "put away: " + !!away + ", now " + (await way())); await p.shot("told-clicked");
-    const n2 = (await told()).length; await card(); await p.click("#cdSideNew"); await sleep(800); await bar.run("document.querySelector('[data-act=min]').click();");
+    check("clicking it brings the put-away window back and shows the chat with its card", away && back && (await until(async () => (await way()) === "coder" || null, 8000)), "put away: " + !!away + ", now " + (await way())); await p.shot("told-clicked");
+    const n2 = (await told()).length; await card(); await p.click("#cdSideNew"); await sleep(800); await putAway();
     const fin = await until(async () => (await told()).slice(n2).find((x) => /^Coder finished · /.test(x.t) && (x.how !== "made" || SHOWN === "made")), 60000);
     check("the window put away: the finish is told, once", fin && (fin.how === "shown" || fin.how === SHOWN) && (await sleep(2500), (await told()).slice(n2).filter((x) => x.tag === id).length === 1), JSON.stringify((await told()).slice(n2)));
-    writeFileSync(rules, had);
+    writeFileSync(rules, had); await p.run("await window.gofartherDesktop.one.go('coder');"); await until(async () => (await way()) === "coder" || null, 8000);
     // Keep computer awake: what the system itself lists.
     // (Windows files this hold under EXECUTION, not SYSTEM: its documentation for PowerSetRequest says that one implies the
     // other on computers with ordinary sleep.)
