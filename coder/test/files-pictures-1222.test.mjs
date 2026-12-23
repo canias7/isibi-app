@@ -92,6 +92,8 @@ on("FV2 fitted, then full size and back by click and by keyboard, the focus kept
   const at = await p.$eval(".cd-fv-picbox", (x) => [x.scrollLeft + x.clientWidth, x.scrollTop + x.clientHeight, x.scrollWidth]);
   assert.ok(at[0] > 1590 && at[1] > 1190 && at[2] === 1600, "the corner that was clicked: " + at);
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  // Back to fitted, the button is never off for a moment (it was, and a key pressed then was lost).
+  assert.deepEqual(await p.evaluate(() => { const b = document.querySelector(".cd-fv-pic"), o = []; b.click(); o.push(b.disabled); b.click(); o.push(b.disabled); return o; }), [false, false]);
   await p.focus(".cd-fv-pic"); await p.keyboard.press("Enter"); assert.equal((await look()).w, room > 1600 ? 1600 : (await look()).w); assert.ok((await look()).w < 1600);
   await p.keyboard.press("Space"); assert.equal((await look()).w, 1600);
   // Drawn again: the same picture, its place and the keyboard stay.

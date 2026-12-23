@@ -17727,8 +17727,10 @@
     // (Pressing it only does something when the picture is larger than its place.)
     P.fit = () => {
       if (svg) img.style.width = F.full ? W() + 'px' : 'min(' + W() + 'px, calc(max(180px, 100vh - 230px) * ' + W() / H() + '))';
+      // (Fitted first, then measured: at its old full size it counted as small, so the button was off for a moment and lost the keyboard. 2026-12-23.)
+      b.classList.toggle('is-full', !!F.full);
       const small = !F.full && W() > 0 && img.clientWidth > 0 && W() <= img.clientWidth + 1 && H() <= img.clientHeight + 1;
-      b.disabled = small; b.classList.toggle('is-full', !!F.full);
+      b.disabled = small;
       b.setAttribute('aria-label', nm + ', picture' + (P.px ? ', ' + P.px + ' pixels' : '') + (small ? '' : F.full ? '. Fit to the pane' : '. Show full size'));
       if (small) b.removeAttribute('data-tip'); else b.dataset.tip = F.full ? 'Fit to the pane' : 'Full size';
     };

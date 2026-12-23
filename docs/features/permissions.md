@@ -2,7 +2,7 @@
 
 2026-12-22. No paid call: a scripted model, Coder's real local runner, real commands and files, the real page in Chromium.
 
-Tests: `perms-live` = `coder/test/perms-live.mjs` (`npm test` runs it through `perms-live-1222.test.mjs`; on the Mac and Windows
+Tests: `perms-live` = `coder/test/perms-live.mjs` (`npm test` runs it in three parts, `perms-live-1222.test.mjs`, `-1222b` and `-1222c`; on the Mac and Windows
 buttons: suite `modes-dry`, its own "checks:" line), `PM1222…` = `coder/test/permissions-1222.test.mjs`, `PC…` =
 `coder/test/perm-cards-1222.test.mjs` (browser), `TH…` = `coder/desktop/test/trust-home-1222.test.mjs`. "Earlier" = a test that was
 already there.
