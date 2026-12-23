@@ -15,10 +15,10 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   name, takes that one job and disconnects by itself. Left empty, releases are built on GitHub's Macs as before.
 - After the build, the Apple key file it used is always removed from that Mac.
 
-## 2026-12-23: the new layout is on, for the next version
+## 2026-12-23: 0.1.96 is out, with the new layout on
 
 - **The next version of the app opens in the new layout:** three square icons at the top left, Assistant (coming soon), Screen control and Coder. Coder opens first, as a normal window.
-- 0.1.92 keeps the old look. gofarther.dev is updated; the app itself is waiting for a free Mac at GitHub to be built.
+- 0.1.92 keeps the old look. **0.1.96 is out for Mac and Windows with the new layout**, and gofarther.dev is updated. 0.1.93, 0.1.94 and 0.1.95 were never released: GitHub had no free Mac, then the tests unpacked the app's engine several times at once on our own Mac (fixed: it is unpacked once, first).
 - It can be turned off on one computer: "The new layout" in `coder/README.md`.
 - The users' guide tells of the three places and their two voices, and where the settings are now. The website keeps its More menu.
 - Found by its tests and fixed: a helper that works on after Coder's answer and needs a yes showed its question up to 20 seconds late, and in one case not at all. It shows in one or two seconds now.
