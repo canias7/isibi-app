@@ -9,12 +9,6 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-24: screen 4, talking to Coder: the chat's label is whole
-
-- While you talk with Coder, its chat in the sidebar says "Voice chat in progress". It was cut off and too dark. Now it is
-  small and grey, on its own line under the chat's name, in light and dark.
-- **Tests:** `coder/desktop/test/one-view-1222.test.mjs`. Not live yet: it goes out with the new layout.
-
 ## 2026-12-24: Gloopy in the cloud, on your own machine (built, off)
 
 - **Gloopy can have its own computer again**, one for each account, on your own Linux machine instead of rented servers. It
@@ -34,13 +28,6 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Tests:** `gloopy-host-1224`, `gloopy-cloud-1224`, `gloopy-place-1224`, and one whole run by hand (`coder/host/trial.mjs`)
   with a scripted stand-in: no AI call. Not deployed.
 
-## 2026-12-24: the Privacy page says plainly that chats are saved
-
-- It now says that a chat's words and steps are saved on the server (steps can include parts of files Coder read), that the
-  project folder is not copied, how long chats are kept, and that a private chat's words are not saved. Before, it only
-  said "chat lists, settings and items you choose to save".
-- Next: a local chat's history moves to the person's own computer, as Claude Code keeps it. The page changes again then.
-- **Tests:** `coder/test/legal-1213.test.mjs`. Not live yet: it goes out with the next deploy.
 ## 2026-12-24: a chat's history is kept only on the person's computer
 
 - **A local chat's title, messages, steps, goal and side questions are now files on that computer**, in `~/.coder/projects/`, readable
@@ -57,10 +44,25 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Old chats are not brought over.** A computer with the new app starts with an empty list; the test chats from before stay on the
   server until the new button "delete old local chats" is pressed. It lists first, and deletes only with DELETE.
   Press it only once every computer has the new app: an older app still keeps its chats there.
+- Fixed on the way: signing out about 3 seconds after the page loaded could show the voice view over the sign-in card.
 - The Delete account window now says that chats and files on the computer are not touched.
 - Not out yet: it needs the website's update and the next app version. App 0.1.96 and older keep working as they do now.
 - Tested with made-up accounts and storage, in the page and in the real app on Linux. No paid call. Not tried yet: a real Mac or
   Windows computer, and the live site.
+
+## 2026-12-24: screen 4, talking to Coder: the chat's label is whole
+
+- While you talk with Coder, its chat in the sidebar says "Voice chat in progress". It was cut off and too dark. Now it is
+  small and grey, on its own line under the chat's name, in light and dark.
+- **Tests:** `coder/desktop/test/one-view-1222.test.mjs`. Not live yet: it goes out with the new layout.
+
+## 2026-12-24: the Privacy page says plainly that chats are saved
+
+- It now says that a chat's words and steps are saved on the server (steps can include parts of files Coder read), that the
+  project folder is not copied, how long chats are kept, and that a private chat's words are not saved. Before, it only
+  said "chat lists, settings and items you choose to save".
+- Next: a local chat's history moves to the person's own computer, as Claude Code keeps it. The page changes again then.
+- **Tests:** `coder/test/legal-1213.test.mjs`. Not live yet: it goes out with the next deploy.
 
 ## 2026-12-23: signing in is in the normal window again, and the app always starts with Coder
 
