@@ -339,6 +339,7 @@ test("batch 14: Stop pressed just as a job finished keeps the finished job: its 
 
 test("B21e L-ops-09 a lost job says its unsaved changes are gone (2026-12-03: Cloudflare's containers only; no kept disk)", async () => {
   const R2 = await import("../src/coder-routes.mjs");
+  assert.match(R2.lostJobLine({ CODER_CLOUD_ON: "on", GLOOPY_HOST_URL: "https://host.example" }, "Restarted."), /the files it changed are kept/); // (the owner's own host: a kept disk)
   assert.equal(R2.lostJobLine({}, "Coder's machine restarted, so this job ended here."), "Coder's machine restarted, so this job ended here. What it did so far is above; its unsaved changes are gone. Send your message again to carry on.");
   const src = (await import("node:fs")).readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(src, /keptDisk|lostKeepsFiles/);

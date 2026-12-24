@@ -1203,9 +1203,10 @@ async function endLostJob(env, bucket, uid, meta, note) {
     // sessions do the same. Before, the whole round was cut off. Batch 19, 2026-11-19.)
     const { messages: base, cut } = interruptedSteps(kept.whole === true ? kept.messages : [...(Array.isArray(saved) ? saved : []), ...(kept.messages || [])]);
     if (kept.whole === true) meta = { ...meta, marks: marksAfter(meta.marks, { from: 0, to: (Array.isArray(saved) ? saved.length : 0) + 1 }) };
+    const keep = filesKept(env);
     const told = [
-      { role: "user", appNote: true, content: "(Note from Coder's app, not the owner: Coder's machine stopped during the last job, so the job ended there" + (typeof asked === "string" && asked && !(kept.messages && kept.messages.length) ? ". The owner had asked: \"" + asked.slice(0, 2000) + "\"" : "") + (cut.length ? ". It stopped while running " + [...new Set(cut)].slice(0, 5).join(", ") + ": the outcome of " + (cut.length > 1 ? "those steps" : "that step") + " is unknown, so check what " + (cut.length > 1 ? "they" : "it") + " did before running " + (cut.length > 1 ? "them" : "it") + " again" : "") + ". Its steps are kept in the chat, but the changes it made in the files since the last save are gone: the branch has only what was saved before.)" },
-      { role: "assistant", content: "Understood: that job was cut off, and its unsaved changes are gone." },
+      { role: "user", appNote: true, content: "(Note from Coder's app, not the owner: Coder's machine stopped during the last job, so the job ended there" + (typeof asked === "string" && asked && !(kept.messages && kept.messages.length) ? ". The owner had asked: \"" + asked.slice(0, 2000) + "\"" : "") + (cut.length ? ". It stopped while running " + [...new Set(cut)].slice(0, 5).join(", ") + ": the outcome of " + (cut.length > 1 ? "those steps" : "that step") + " is unknown, so check what " + (cut.length > 1 ? "they" : "it") + " did before running " + (cut.length > 1 ? "them" : "it") + " again" : "") + ". Its steps are kept in the chat" + (keep ? ", and the files are as it left them, perhaps half changed: look at them before you go on.)" : ", but the changes it made in the files since the last save are gone: the branch has only what was saved before.)") },
+      { role: "assistant", content: "Understood: that job was cut off, and " + (keep ? "its files are as it left them." : "its unsaved changes are gone.") },
     ];
     await putJson(bucket, keyOf(uid, id, "messages.json"), capHistory([...base, ...told], historyMaxFor(meta)));
   }
@@ -1324,8 +1325,10 @@ export const STALE_MS = 15 * 60 * 1000;
  */
 /** How long a look at a machine in a job's first minute may wait before it counts as still starting (live, 2026-11-16). */
 export const START_LOOK_MS = 1200;
+/** On the owner's own host a chat's files are on its machine's disk, which outlives the machine's restart (2026-12-24). */
+const filesKept = (env) => !!env && env.CODER_CLOUD_ON === "on" && !!env.GLOOPY_HOST_URL;
 /** The owner's line when a job was lost. */
-export const lostJobLine = (env, start) => start + " What it did so far is above; its unsaved changes are gone. Send your message again to carry on.";
+export const lostJobLine = (env, start) => start + " What it did so far is above; " + (filesKept(env) ? "the files it changed are kept" : "its unsaved changes are gone") + ". Send your message again to carry on.";
 export const START_GRACE_MS = 8 * 60 * 1000;
 /**
  * A MESSAGE STILL STARTING (live test, 2026-11-12: after a card's answer, Gloopy's next turn never began; the message came
