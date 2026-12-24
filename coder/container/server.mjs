@@ -7562,7 +7562,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const outDir = join(memRoot, project + ".out");
     // (What of the conversation this job wrote to the chat's transcript so far: writeTranscript. Batch 8.)
     const transcriptState = { n: 0, last: null };
-    let memStart = null;
+    // (Gloopy on this computer: which Gloopy it is, when the page says so, and its own memory, a file beside the shared notes named by the
+    // chat's id. 2026-12-24.)
+    const ownHere = gHere && gHere.self && memOn ? join(memDir, "gloopys", project + ".md") : "";
+    let memStart = null, ownHeld = "";
     try {
       await mkdir(memRoot, { recursive: true, mode: 0o755 });
       await mkdir(memDir, { recursive: true });
@@ -7581,6 +7584,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (memOn && !gloopy && !LOCAL && body.memoryFiles && typeof body.memoryFiles === "object") await writeMemoryFiles(memDir, body.memoryFiles, Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
       // (WHAT THE JOB STARTS WITH, read back as written: at its end only what the job itself changed goes back, so an edit the
       // owner saves on /memory while it runs is kept, the newer one winning. mergeMemoryFiles in the Worker. 2026-12-01.)
+      if (ownHere) ownHeld = (await readMemory(ownHere, RUN_UID, MEMORY_MAX)) ?? "";
       if (memOn && !gloopy) memStart = { index: await readMemory(memFile), files: await readMemoryFiles(memDir), ...(LOCAL ? { load: await readMemory(memFile, RUN_UID, MEMORY_RAW_MAX) } : {}) };
       // The background logs of before go, but not those of its background commands Coder may still read.
       await tidyBg(bgDir, project, { make: true });
@@ -8220,7 +8224,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (Gloopy's context as pieces, for its conversation, not its system message: 2026-11-15, the owner: "yes pls".)
     const gloopyNow = (memoryNow, ownNow = typeof body.ownMemory === "string" ? body.ownMemory : "") => gloopyContextPieces({ ...(self ? { self: { name: self.name, job: self.job, news: self.news === true, memFile: ownFile, memory: ownNow } } : {}), memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
     const hereBrowser = !!(gHere && previewHub);
-    const hereNow = (memoryNow) => gloopyContextPieces({ memFile, memory: memOn ? memoryNow : "", workDir: gHere.folder, machine: "", awayH, browser: hereBrowser, schedules: [], ownerZone: gHere.zone, permissions: gHere.permissions, rules: gHere.browserRules, sites: gHere.sites, pages: [], savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: contactsOf(gHere), webhooks: [], files: [], background: body.background === true });
+    const hereNow = (memoryNow, ownNow = "") => gloopyContextPieces({ ...(ownHere ? { self: { name: gHere.self.name, job: gHere.self.job, memFile: ownHere, memory: ownNow } } : {}), memFile, memory: memOn ? memoryNow : "", workDir: gHere.folder, machine: "", awayH, browser: hereBrowser, schedules: [], ownerZone: gHere.zone, permissions: gHere.permissions, rules: gHere.browserRules, sites: gHere.sites, pages: [], savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: contactsOf(gHere), webhooks: [], files: [], background: body.background === true });
     // A SAVED LOGIN (2026-11-09; src/gloopy-vault.mjs): this service asks Coder's Worker for the one login of the site the
     // browser is on, with this job's own pass, and types it into the page itself; nothing of it reaches the AI.
     const eg = body.egress && typeof body.egress === "object" ? body.egress : null;
@@ -9152,7 +9156,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           } finally { lateCardDrop(project, String(pid)); t.askingAll.delete(String(pid)); t.asking = t.asking === String(pid) ? [...t.askingAll].pop() || "" : t.asking; }
         },
         ...(parkMs > 0 ? { parkMs } : {}),
-        ...(gHere ? { freshContext: async () => hereNow((await readMemory(memFile, RUN_UID, MEMORY_MAX)) ?? "") } : {}),
+        ...(gHere ? { freshContext: async () => hereNow((await readMemory(memFile, RUN_UID, MEMORY_MAX)) ?? "", ownHere ? (await readMemory(ownHere, RUN_UID, MEMORY_MAX)) ?? "" : "") } : {}),
         ...(gloopy ? { freshContext: async () => gloopyNow((await readMemory(memFile)) ?? "", self ? (await readMemory(ownFile)) ?? "" : "") } : {}),
         // The file tools follow the files Coder read or changed (CODER_SEEN_DIR), so a command that changes one says so.
         seen: true,
@@ -9243,7 +9247,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         gloopyHere: { places: gHere.places, home: gHere.home, platform: gHere.platform }, zone: gHere.zone, browserRules: gHere.browserRules, sites: gHere.sites, monitor: false, granted: [], permissions: gHere.permissions,
         savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: gHere.permissions && gHere.permissions.share === "deny" ? [] : contactsOf(gHere),
         helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + join(gHere.folder, "helpers") + " (write makes the folder; give the file tools full paths)." },
-        tools: hereTools({ browser: hereBrowser }), holdBack: HERE_HELD_BACK, nudges: false, who: "Gloopy", github: false, context: hereNow(memStart && typeof memStart.load === "string" ? memStart.load : ""), hooks: [], schedule: null, codeMode: false, suggest: false, goal: null, language: "", outputStyle: null, planClear: null, pluginAgents: [], savedWorkflows: [], personalWorkflows: null, tasksOff: true, denied: [],
+        tools: hereTools({ browser: hereBrowser }), holdBack: HERE_HELD_BACK, nudges: false, who: "Gloopy", github: false, context: hereNow(memStart && typeof memStart.load === "string" ? memStart.load : "", ownHeld), hooks: [], schedule: null, codeMode: false, suggest: false, goal: null, language: "", outputStyle: null, planClear: null, pluginAgents: [], savedWorkflows: [], personalWorkflows: null, tasksOff: true, denied: [],
       } : {};
       // (On a machine with a screen of its own: the screen tool, held back until needed, and when to use it.)
       if (gloopy && onScreen) Object.assign(gloopyOpts, { system: GLOOPY_SYSTEM + SCREEN_RULES, tools: [...GLOOPY_TOOLS, SCREEN_TOOL], holdBack: [...GLOOPY_HELD_BACK, SCREEN_TOOL.function.name] });

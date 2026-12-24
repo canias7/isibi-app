@@ -623,7 +623,7 @@
       const r = await call(path, { ...init, srv: true, body: JSON.stringify({ ...b, keep: 'computer' }) });
       const p = r.status === 200 && r.data && r.data.project;
       if (!p || p.kept !== 'computer') return r;
-      const s = await storeAsk({ op: 'create', id: p.id, project: p });
+      const s = await storeAsk({ op: 'create', id: p.id, project: p, ...(b.gloopy ? { gloopy: b.gloopy } : {}) });
       if (s.ok) { STORE.told.add(p.id); return { ...r, data: { ...r.data, project: s.project } }; }
       storeSrv(p.id, '', { method: 'DELETE' }).catch(() => {});
       return storeFail(s);
@@ -2406,7 +2406,7 @@
   }
 
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
-  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: cleanTitle(m.title || ''), status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.private ? { private: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '', kind: m.kind || '', folder: m.folder || '' } : {}), ...(m.kept ? { kept: m.kept } : {}), empty: emptyOf(m) });
+  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: cleanTitle(m.title || ''), status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.private ? { private: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '', kind: m.kind || '', folder: m.folder || '', ...(m.gloopy ? { gloopy: m.gloopy } : {}) } : {}), ...(m.kept ? { kept: m.kept } : {}), empty: emptyOf(m) });
   // A CHAT JOINS RECENTS AS ITS FIRST MESSAGE IS SENT (2026-12-11), titled from that message unless it already has a title.
   // A SHORT TITLE, NOT THE PROMPT CUT OFF (live test 2026-12-12: "Read the README, tell me in on…"). No model call: the
   // message's first clause, its pasted texts and polite openings left out, at most about 40 characters on a word's end.
@@ -2729,6 +2729,11 @@
           '<select id="cdSetSbxMode" aria-label="Sandbox"' + (off ? ' disabled' : '') + '>' + opt('off', 'Off (default)', mode === 'off') + opt('regular', 'On, ask as usual', mode === 'regular') + opt('auto', SBX_AUTO_NAME, mode === 'auto') + '</select></label>' +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetSbxStrict"' + (strict ? ' checked' : '') + (off || locked ? ' disabled' : '') + '><span><b>Strict sandbox mode</b><br>No retry outside the sandbox: Coder’s commands stay inside it, unless your settings list them to run outside.' + (locked ? ' ' + esc(SBX_CANT_CHANGE) : '') + '</span></label>';
     };
+    // GLOOPY ON THIS COMPUTER (2026-12-24): its own folder, and the ones it always may use, each with Remove. Only while its switch is on.
+    const ghRows = () => !GH.on ? '' : '<div class="cd-set-head" id="cdSetGhHead">Gloopy on this computer</div>' +
+      '<div class="cd-set-row" id="cdSetGhOwn"><span><b>Gloopy’s folder</b><br>' + (GH.folder ? esc(GH.label || GH.folder) + '. It works and saves here freely. Anywhere else, it asks you first.' : 'It could not be made on this computer.') + '</span>' + (GH.folder ? '<button type="button" class="cd-btn-2" id="cdSetGhOpen">Open</button>' : '') + '</div>' +
+      (GH.allowed.length ? GH.allowed.map((f) => '<div class="cd-set-row cd-set-ghdir"><span><b>' + esc(f.label || f.path) + '</b><br>' + (f.missing ? 'This folder is not there now.' : 'Always allowed: Gloopy reads and changes files here without asking.') + '</span><button type="button" class="cd-btn-2" data-gh-remove="' + esc(f.path) + '" aria-label="Remove ' + esc(f.label || f.path) + '">Remove</button></div>').join('')
+        : '<p class="cd-set-fact" id="cdSetGhNone">No other folder is always allowed. When Gloopy asks about one, you can choose to always allow it.</p>');
     const paint = () => {
       // (Where you are stays yours, 2026-12-22: the focus, and what is half typed, were lost each time an answer drew this again.)
       const was = box.contains(document.activeElement) ? document.activeElement : null, wasId = was ? was.id : '';
@@ -2771,7 +2776,7 @@
         '<label class="cd-set-row"><span><b>Warn Coder when memory has less than</b><br>Coder is told once how much is left.</span>' +
           '<select id="cdSetMem" aria-label="Low-memory warning">' + MEM_GIB.map((g) => opt(g, g ? g + ' GB available' : 'Off (default)', prefs.memWarnGib === g)).join('') + '</select></label>' +
         // PERMISSIONS (the owner, 2026-11-10: "yea do all of them"): the reference app's denyInsteadOfPrompting.
-        sbxRows() +
+        sbxRows() + ghRows() +
         // (REFUSE INSTEAD OF ASKING is gone, the owner 2026-12-15: the Permissions page decides what asks. Reading from network
         // drives moved to Permissions, Folders.)
         '<div class="cd-set-head">Permissions</div>' +
@@ -2835,6 +2840,8 @@
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };
       if ($('cdSetBg')) $('cdSetBg').onchange = (e) => save('bgHours', Number(e.currentTarget.value));
       $('cdSetStop').onchange = (e) => save('endDetached', e.currentTarget.checked);
+      if ($('cdSetGhOpen')) $('cdSetGhOpen').onclick = () => { Promise.resolve(DESKTOP_LOCAL.gloopyOpen()).catch(() => null); };
+      box.querySelectorAll('[data-gh-remove]').forEach((b) => { b.onclick = async () => { b.disabled = true; await Promise.resolve(DESKTOP_LOCAL.gloopyRemove(b.dataset.ghRemove)).catch(() => null); await ghLoad(); if (wrap.isConnected) paint(); }; });
       deskAppSetWire(box, paint);
       vmodeSetWire(box, paint);
       rcSettingsWire(box, paint);
@@ -2874,6 +2881,7 @@
     };
     paint();
     if (ghStale()) ghEnsure().then(() => { if (box.isConnected) paint(); });
+    if (ghCan()) { ghLoad().then(() => { if (box.isConnected) paint(); }); if (typeof DESKTOP_LOCAL.onGloopyFolders === 'function') { const off = DESKTOP_LOCAL.onGloopyFolders(() => { if (!box.isConnected) { off(); return; } ghLoad().then(() => { if (box.isConnected) paint(); }); }); } }
     // (General opens at its top, 2026-12-22: the focus went to a row half-way down, a leftover from when this was a small
     // Commands window, so the page opened scrolled past its first sections.)
     // (The page itself takes the focus, without scrolling: left in the chat's box behind it, Esc and typing went there.)
@@ -11002,22 +11010,24 @@
     const off = smName || 'Manual';
     // (A LOCAL CHAT'S THIRD OPTION, AUTO, 2026-12-07: shown unless Settings turn auto mode off, or a scheduled task's own mode
     // is Auto already.)
-    if (isLocalChat()) return localSwitchHTML('cdPlanSw', chatMode(), off, smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan. Auto: a safety check reviews each action and blocks risky ones.' : LOCAL_PLAN_TIP);
+    if (isLocalChat()) return localSwitchHTML('cdPlanSw', chatMode(), off, smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan. Auto: a safety check reviews each action and blocks risky ones.' : isGloopyHere(S.project) ? 'Manual: Gloopy asks before each step that changes something. Auto: it works on its own; the safety checker asks you when it is unsure. (' + MODE_KEY_LABEL + ' switches)' : LOCAL_PLAN_TIP);
     return '<div class="cd-mode-wrap"><button type="button" class="cd-plan-sw' + (on ? ' is-on' : '') + '" id="cdPlanSw" role="switch" aria-checked="' + on + '" data-cur="' + (on ? 'plan' : 'default') + '" aria-label="Mode: ' + off + ' or Plan" data-tip="' + esc(smName ? 'A scheduled task started this chat: it runs in the task’s mode, ' + smName + '. Plan: Coder only looks and makes a plan.' : off === 'Manual' ? LOCAL_PLAN_TIP : PLAN_TIP) + '">' +
       '<span class="cd-seg' + (on ? '' : ' is-cur') + '">' + off + '</span><span class="cd-seg' + (on ? ' is-cur' : '') + '">' + ICON.plan + 'Plan</span></button></div>';
   }
   /** The next mode for Ctrl/Cmd+Shift+M in a local chat: Manual → Plan → Auto → Manual (no Auto when Settings turn it off). */
-  function nextLocalMode(cur) { return cur === 'default' ? 'plan' : cur === 'plan' && !S.autoOff ? 'auto' : 'default'; }
+  function nextLocalMode(cur) { if (isGloopyHere(S.project)) return cur === 'auto' || S.autoOff ? 'default' : 'auto'; return cur === 'default' ? 'plan' : cur === 'plan' && !S.autoOff ? 'auto' : 'default'; }
   // THE MODE DROPDOWN (owner, 2026-12-11; Manual back, the owner 2026-12-15): a small "Auto ▾" button opens upward a menu
   // with Manual, Plan and Auto. Manual ('default') follows the Permissions page's Manual list; Auto ('auto') its Auto list,
   // with the safety checker; Plan uses the Manual list and continues in Auto or Manual when its plan is approved.
   const LOCAL_MODE_ITEMS = [['default', 'Manual', 'Asks before each action your Permissions page sets to Ask'], ['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'], ['auto', 'Auto', 'Works on its own; the safety checker stops risky actions']];
+  // (Gloopy on this computer: Manual and Auto, no Plan.)
+  const localModeItems = () => (isGloopyHere(S.project) && S.phase === 'chat' ? [['default', 'Manual', 'Asks before each step that changes something'], ['auto', 'Auto', 'Works on its own; the safety checker asks you when it is unsure']] : LOCAL_MODE_ITEMS);
   /** The mode dropdown of a local chat (and of the new-chat screen): Manual, Plan or Auto. */
   function localSwitchHTML(id, cur, offName, tip) {
     const c = cur === 'plan' || (cur === 'auto' && !S.autoOff) ? cur : 'default', isPlan = c === 'plan', open = S.mddOpen === id;
     const label = isPlan ? 'Plan' : c === 'auto' ? 'Auto' : offName || 'Manual';
     return '<div class="cd-mode-wrap"><button type="button" class="cd-mdd-btn' + (isPlan ? ' is-plan' : '') + '" id="' + id + '" data-cur="' + c + '" aria-haspopup="menu" aria-expanded="' + open + '" aria-label="Mode: ' + esc(label) + '" data-tip="' + esc(tip) + '"><span>' + esc(label) + '</span>' + NL_CARET + '</button>' +
-      (open ? '<div class="cd-mdd" role="menu" aria-label="Mode">' + LOCAL_MODE_ITEMS.filter(([m]) => !(S.autoOff && m === 'auto')).map(([m, n, d]) => { const on = m === c; return '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" data-sw="' + m + '" data-mdd="' + id + '"><span><b>' + n + '</b><small>' + d + '</small></span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>'; }).join('') + '</div>' : '') +
+      (open ? '<div class="cd-mdd" role="menu" aria-label="Mode">' + localModeItems().filter(([m]) => !(S.autoOff && m === 'auto')).map(([m, n, d]) => { const on = m === c; return '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-mdd-row' + (on ? ' is-on' : '') + '" data-sw="' + m + '" data-mdd="' + id + '"><span><b>' + n + '</b><small>' + d + '</small></span><span class="cd-mdd-ck">' + (on ? '✓' : '') + '</span></button>'; }).join('') + '</div>' : '') +
       '</div>';
   }
   // ONE MODEL AND EFFORT BUTTON (owner, 2026-12-11): "Grok 4.7 · Low ▾" opens upward a small menu, Model then Effort, each
@@ -11076,7 +11086,7 @@
   const ruleShown = (r) => String(r).replace(/^Bash\(([\s\S]*)\)$/, '$1').replace(/^WebFetch\(domain:(.*)\)$/, '$1').replace(/^Read\(\/(\/[\s\S]*)\/\*\*\)$/, (m, d) => 'reading ' + d.replace(/\\(.)/g, '$1') + '/');
   // (web_search's card since it became Coder's own tool, 2026-11-14: its title here; its text is the card's `what`, the reference app's
   // "Coder wants to search the web for: …", shown as any other tool's.)
-  const PERM_TITLE = { bash: 'Bash command', powershell: 'PowerShell command', monitor: 'WebSocket watch', write: 'Write file', edit: 'Edit file', read: 'Read file', grep: 'Search files', glob: 'Find files', lsp: 'Code lookup', web_fetch: 'Fetch', web_search: 'Web search', pull_request: 'GitHub · Create pull request', pr_comments: 'GitHub · Post review comments', auto_fix: 'GitHub · Auto-fix', push_branch: 'GitHub · Push branch', pr_update: 'GitHub · Update pull request', pr_read: 'GitHub · Read pull request', reply_review: 'GitHub · Reply to a review comment', review: 'GitHub · Review', secret_scan: 'Possible secret', undo_last_job: 'Undo', connector: 'Connector' };
+  const PERM_TITLE = { gloopy: 'Gloopy asks', bash: 'Bash command', powershell: 'PowerShell command', monitor: 'WebSocket watch', write: 'Write file', edit: 'Edit file', read: 'Read file', grep: 'Search files', glob: 'Find files', lsp: 'Code lookup', web_fetch: 'Fetch', web_search: 'Web search', pull_request: 'GitHub · Create pull request', pr_comments: 'GitHub · Post review comments', auto_fix: 'GitHub · Auto-fix', push_branch: 'GitHub · Push branch', pr_update: 'GitHub · Update pull request', pr_read: 'GitHub · Read pull request', reply_review: 'GitHub · Reply to a review comment', review: 'GitHub · Review', secret_scan: 'Possible secret', undo_last_job: 'Undo', connector: 'Connector' };
   PERM_TITLE.sandbox_host = 'Allow this site';
   // A CARD'S LINES, ALL OF THEM (audit I31; the reference app's prompts scroll to show everything): the first 40, then "Show all N
   // lines" opens the rest in the same scrolling box. `left` lines the machine could not send (past its cap) are said.
@@ -11110,7 +11120,15 @@
     // (Two buttons, owner 2026-12-11, mockup 41-two: the old "manually approve edits" choice is gone with Manual.)
     return [['acceptEdits', 'Yes, and use Auto'], ['no', 'No, keep planning']];
   }
+  /** A card's choices; Gloopy's on this computer in its name, with the folder it may always use when the app offers one. */
   function permOptions(e) {
+    const o = permOptions0(e), dir = typeof e.allowFolder === 'string' ? e.allowFolder : '';
+    if (dir) o.splice(1, 0, ['allowFolder', 'Always allow ' + esc(homeShort(dir))]);
+    return whoName() === 'Coder' || GLOOPY ? o : o.map(([c, l]) => [c, forWho(l)]);
+  }
+  function permOptions0(e) {
+    // (Gloopy's own cards in a local chat: container/coder-agent.mjs hereCard.)
+    if (e.tool === 'gloopy') return [['yes', { step: 'Yes', saved: 'Yes' }[e.kind] || 'Done'], ['no', e.kind === 'handoff' ? 'I can’t' : e.kind === 'step' ? 'No, and tell Coder what to do differently' : 'No']];
     // (A plan too long to show withholds approval: only "No, keep planning", as the reference app's prompt. The owner, 2026-11-14.)
     if (e.tool === 'plan' && e.withheld) return [['no', 'No, keep planning']];
     // (The Accept edits choice in the reference app's own words, "Yes, auto-accept edits": its program's label for that mode on the plan
@@ -11263,6 +11281,8 @@
     // (A SITE A SANDBOXED COMMAND REACHED THAT IS NOT ON THE LIST: the command waits inside the sandbox for the answer.)
     // (THE REASON ONCE, 2026-12-05: the card said it twice, here and in the runner's own sentence (`why`), with loose dots
     // between the lines. Now two plain lines, one under the other (`stack`), and the runner's stock sentence is not repeated.)
+    // (GLOOPY'S OWN CARDS ON THIS COMPUTER: a step in its browser, signing in, a code, the card, something only the person can do.)
+    if (e.tool === 'gloopy') { const o = e.order && typeof e.order === 'object' ? e.order : null; return { icon: PL_ICON.globe, verb: String(e.what || ''), obj: '', stack: true, detail: [e.warn && e.warn.text ? '⚠ ' + e.warn.text : '', e.site ? 'On ' + e.site : '', why, o ? ['Total ' + (o.total || ''), Array.isArray(o.items) ? o.items.map((x) => (typeof x === 'string' ? x : [x.name, x.price].filter(Boolean).join(' '))).join(', ') : '', o.shipTo ? 'to ' + o.shipTo : '', o.payWith ? 'with ' + o.payWith : ''].filter(Boolean).join(' · ') : '', e.detail ? String(e.detail) : ''].filter(Boolean) }; }
     if (e.tool === 'sandbox_host') { const port = Number(e.port) > 0 && Number(e.port) !== 443 && Number(e.port) !== 80 ? ':' + Number(e.port) : ''; return { icon: PL_ICON.globe, verb: 'Allow this site?', obj: String(e.host || '') + port, stack: true, detail: [e.asker ? 'Asked by the helper: ' + String(e.asker).replace(/\s+/g, ' ').slice(0, 120) : '', e.what ? 'A sandboxed command wants to reach it: ' + String(e.what).replace(/\s+/g, ' ').slice(0, 160) : 'A sandboxed command wants to reach it.', 'It is not on your allowed sites. Allow is for this chat.', /not on your allowed sites/i.test(why) ? '' : why].filter(Boolean) }; }
     // (CODER'S OWN PUSH AND PULL REQUEST, 2026-12-22: where it goes, and for a pull request its title and description, whole.)
     const ghKind = e.kind === 'push' ? (/^mcp__github__(push_branch|pull_request)$/.exec(String(e.hookTool || '')) || [])[1] : '';
@@ -11378,8 +11398,8 @@
       (commits.length ? '<div class="cd-wt-lost"><b>Commits not on another branch</b><ul>' + commits.map((f) => '<li><code>' + esc(f) + '</code></li>').join('') + more(e.moreCommits) + '</ul></div>' : '');
   }
   // The pills' short words; the whole of the reference app's option is each one's title.
-  const BROWSER_CARDS = ['browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'browser_password', 'exit_worktree', 'computer_app', 'connector_file'];
-  const PL_WORDS = { yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
+  const BROWSER_CARDS = ['gloopy', 'browser_site', 'browser_access', 'browser_plan', 'browser_risk', 'browser_password', 'exit_worktree', 'computer_app', 'connector_file'];
+  const PL_WORDS = { allowFolder: 'Always allow this folder', yes: 'Allow', claudeDir: 'Allow settings edits', auto: 'Switch to Auto', acceptEdits: 'Allow all edits', no: 'Deny' };
   // The answer, in one quiet line.
   function permAnswered(e, ans) {
     const c = ans.choice;
@@ -11387,6 +11407,8 @@
     const scope = (e.rules || []).map((r) => '<code>' + esc(ruleShown(r)) + '</code>').join(' and ');
     if (c === 'closed') return '<span class="cd-perm-no">Closed</span> · you sent a new message before answering';
     if (c === 'gone') return '<span class="cd-perm-no">No longer waiting</span> · this card was not answered in time';
+    if (c === 'allowFolder') return '<span class="cd-perm-ok">Always allowed</span> · ' + esc(homeShort(e.allowFolder || '')) + ' (listed in Settings)';
+    if (e.tool === 'gloopy' && c === 'yes') return '<span class="cd-perm-ok">' + (e.kind === 'step' || e.kind === 'saved' ? 'Allowed once' : 'Done') + '</span>' + said;
     if (ans.hook === true) return c === 'yes' ? '<span class="cd-perm-ok">Allowed</span> by your PermissionRequest hook' : c === 'stop' ? '<span class="cd-perm-no">Stopped</span>' : '<span class="cd-perm-no">Denied</span> by your PermissionRequest hook';
     if (e.tool === 'exit_worktree' && e.keepRemove && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-no">Removed</span> · the worktree and its work' : '<span class="cd-perm-ok">Kept</span> · the worktree stays on disk' + said;
     if (e.tool === 'secret_scan' && (c === 'yes' || c === 'no')) return c === 'yes' ? '<span class="cd-perm-ok">Continued once</span> · you said the ' + esc(String(e.action || 'commit')) + ' is fine' + said : '<span class="cd-perm-no cd-perm-rej">Not run · remove it</span>' + said;
@@ -11456,18 +11478,18 @@
     if (!live) return '<div class="cd-perm cd-pl' + fileCls + ' is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + ansHTML + '</div></div>';
     const opts = permOptions(e);
     const pill = ([c, label]) => {
-      const words = c === 'yes' && e.schedMode ? 'Create' : BROWSER_CARDS.includes(e.tool) || e.tool === 'secret_scan' || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
+      const words = c === 'yes' && e.schedMode ? 'Create' : c === 'allowFolder' ? label : BROWSER_CARDS.includes(e.tool) || e.tool === 'secret_scan' || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
       // (The worktree card: Enter keeps, as removing loses work; Esc keeps too.)
       const wtCard = e.tool === 'exit_worktree' && e.keepRemove;
       const key = c === 'yes' && !wtCard ? '<kbd>↵</kbd>' : c === 'no' ? '<kbd>' + (wtCard ? '↵' : 'esc') + '</kbd>' : '';
       const tip = String(label).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
       return '<button type="button" class="cd-perm-opt cd-pl-btn is-' + c + (sent === c ? ' is-sent' : '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '" data-tip="' + esc(tip) + '"' + (sent ? ' disabled' : '') + '><span>' + words + '</span>' + key + '</button>';
     };
-    return '<div class="cd-perm cd-pl' + fileCls + ' is-live' + (e.tool === 'exit_worktree' && e.keepRemove ? ' cd-pl-wt' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1" aria-label="Coder asks: ' + esc(L.verb + (L.obj ? ' ' + L.obj : '')) + '">' + head + detail + more +
+    return '<div class="cd-perm cd-pl' + fileCls + ' is-live' + (e.tool === 'exit_worktree' && e.keepRemove ? ' cd-pl-wt' : '') + '" data-perm="' + esc(e.pid) + '" tabindex="-1" aria-label="' + whoName() + ' asks: ' + esc(L.verb + (L.obj ? ' ' + L.obj : '')) + '">' + head + detail + more +
       schedModeHTML(e, sent) +
       '<div class="cd-perm-opts cd-pl-opts">' + opts.map(pill).join('') + '</div>' +
       // (The No's words, the reference app's "tell Coder what to do differently": typed here, sent with the No.)
-      (S.permTell && S.permTell[e.pid] && !sent ? '<div class="cd-pl-tellwrap">'+'<textarea class="cd-perm-note cd-pl-tell" data-perm-tell="' + esc(e.pid) + '" rows="1" maxlength="2000" autocomplete="off" placeholder="Tell Coder what to do differently (Esc to just say No)" aria-label="Tell Coder what to do differently">' + esc((S.permNotes && S.permNotes[e.pid]) || '') + '</textarea><span class="cd-pl-count" aria-hidden="true"></span></div><div class="cd-pl-tellhint">Enter to send \u00b7 Shift+Enter for a new line</div>' : '') +
+      (S.permTell && S.permTell[e.pid] && !sent ? '<div class="cd-pl-tellwrap">'+'<textarea class="cd-perm-note cd-pl-tell" data-perm-tell="' + esc(e.pid) + '" rows="1" maxlength="2000" autocomplete="off" placeholder="Tell ' + whoName() + ' what to do differently (Esc to just say No)" aria-label="Tell ' + whoName() + ' what to do differently">' + esc((S.permNotes && S.permNotes[e.pid]) || '') + '</textarea><span class="cd-pl-count" aria-hidden="true"></span></div><div class="cd-pl-tellhint">Enter to send \u00b7 Shift+Enter for a new line</div>' : '') +
       (S.permErr && S.permErr.pid === e.pid ? '<p class="cd-secret-err">' + esc(S.permErr.text) + '</p>' : '') +
       '<div class="cd-ask-wait cd-pl-wait">Waiting for your approval</div></div></div>';
   }
@@ -11521,7 +11543,7 @@
     if (e && e.pid && S.permSent && S.permSent[e.pid]) return '';
     // (Drawn by composerHTML just above the message box, not here among the steps: stepsHTML collects it in S.permInline.)
     if (!S.permInline) S.permInline = [];
-    if (!S.permInline.some((x) => x.pid === e.pid)) S.permInline.push({ pid: e.pid, html: '<div class="cd-permin" data-permin="' + esc(e.pid || '') + '" role="group" aria-label="Coder needs your approval">' + h + '</div>' });
+    if (!S.permInline.some((x) => x.pid === e.pid)) S.permInline.push({ pid: e.pid, html: '<div class="cd-permin" data-permin="' + esc(e.pid || '') + '" role="group" aria-label="' + whoName() + ' needs your approval">' + h + '</div>' });
     return '';
   }
   /** Whether an ask was answered No by the person and nothing else in the chat shows it: its tool has no step of its own. */
@@ -12895,7 +12917,7 @@
     const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + styleViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
       turnLineHTML() + permInlineHTML() + (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose' + (cvOn() ? ' is-cvoice' : '') + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
-        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
+        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell ' + whoName() + ' what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : whoName() === 'Gloopy' ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" data-tip="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
         // (The + opens the file picker straight away, in Coder's box as in Gloopy's: Connectors left this menu (owner, 2026-12-13,
@@ -13504,6 +13526,7 @@
       list('Hooks that run commands (on once trusted)', g.hooks) + list('Allowed without asking (off until you tick the box)', g.allow) + list('Extra folders Coder may use (off until you tick the box)', g.dirs) + (g.mode ? list('Starting mode it asks for (a chat here starts in Manual)', [g.mode]) : '') + '</div>' + bad;
   }
   async function loadLocal() {
+    if (ghCan()) await ghLoad().catch(() => null);
     if (!DESKTOP_LOCAL) return;
     S.local = S.local || {};
     try {
@@ -13593,6 +13616,40 @@
   // (A chat kept on its computer in an app from before, which has no store to read it: as one of another computer's. 2026-12-24.)
   const onThisOne = (p) => !!(p && p.where === 'local' && DESKTOP_LOCAL && S.local && S.local.info && S.local.info.computerId && S.local.info.computerId === p.computerId);
   const localHere = (p) => onThisOne(p) && !(p.kept && !storeOn());
+  // GLOOPY ON THIS COMPUTER (2026-12-24; desktop/gloopy-home.js holds the switch, off until it is released): a local chat in Gloopy's own
+  // folder is Gloopy's, and the desktop app, not this page, makes it so. Here: its name in place of Coder's, what its turn is given of
+  // the account's (its permissions, sites and the Vault's names), its cards, and its folders in Settings.
+  const GH = { on: false, folder: '', label: '', allowed: [] };
+  const ghCan = () => !GLOOPY && !!DESKTOP_LOCAL && typeof DESKTOP_LOCAL.gloopy === 'function';
+  async function ghLoad() {
+    if (!ghCan()) return GH;
+    const v = await Promise.resolve().then(() => DESKTOP_LOCAL.gloopy()).catch(() => null);
+    if (v && typeof v === 'object') { const was = GH.folder; Object.assign(GH, { on: v.on === true, folder: v.folder || '', label: v.label || '', allowed: Array.isArray(v.allowed) ? v.allowed : [] }); if (GH.folder !== was && S.root) draw(); }
+    return GH;
+  }
+  /** Whether this local chat is one with Gloopy. */
+  const isGloopyHere = (p) => !!(p && p.where === 'local' && GH.folder && p.folder === GH.folder);
+  /** Who the open chat is with: its name in the box and on its cards. */
+  const whoName = () => (GLOOPY || isGloopyHere(S.project) ? 'Gloopy' : 'Coder');
+  const forWho = (t) => (whoName() === 'Coder' ? t : String(t).replace(/\bCoder\b/g, 'Gloopy'));
+  /** A folder, short: "~/Documents/Taxes". */
+  const homeShort = (d) => { const h = GH.label.startsWith('~') && GH.folder.endsWith(GH.label.slice(1)) ? GH.folder.slice(0, GH.folder.length - GH.label.length + 1) : ''; return h && String(d).startsWith(h) ? '~' + String(d).slice(h.length) : String(d); };
+  /**
+   * A NEW CHAT WITH GLOOPY, for the page's picker (window.CoderView.newGloopyChat): `where` "local" here; the cloud's are Gloopy's own page's.
+   * `name`, `job`, `look`: which Gloopy it is, as the cloud's chats have them (container/gloopy-chats.mjs), kept with the chat on this
+   * computer. → the chat's record, or { error }.
+   */
+  async function newGloopyChat({ where = 'local', name = '', job = '', look = null } = {}) {
+    if (where !== 'local') return { error: 'A cloud chat with Gloopy is started on its own page.' };
+    await ghLoad();
+    if (!GH.on || !GH.folder) return { error: ghCan() ? (GH.on ? 'Gloopy’s folder could not be made on this computer.' : 'Gloopy is turned off on this computer.') : 'Gloopy runs on your computer only in the desktop app.' };
+    if (!S.local || !S.local.info) await loadLocal();
+    if (!S.local || !S.local.info) return { error: 'The desktop app did not answer.' };
+    const p = await startLocalChat({ folder: GH.folder, gloopy: { name: String(name || 'Gloopy').slice(0, 40), job: String(job || '').slice(0, 2000), ...(look && typeof look === 'object' ? { look } : {}) } });
+    return p || { error: (S.local && S.local.error) || 'The chat could not be made.' };
+  }
+  /** What Gloopy's turn on this computer is given (container/coder-local.mjs gloopyTurn). */
+  const ghTurn = (p, st) => (isGloopyHere(p) ? { gloopy: { ...(st.gloopy && typeof st.gloopy === 'object' ? st.gloopy : {}), ...(p.gloopy && p.gloopy.name ? { self: { name: p.gloopy.name, job: p.gloopy.job || '' } } : {}) }, ownerZone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } })() } : {});
   /** A chat whose history is on another computer (or in a newer app): nothing of it can be shown or shared here. */
   const keptAway = (p) => !!(p && p.kept && !localHere(p));
   const livesOnText = (p) => p && p.kept ? (onThisOne(p) ? 'This chat is kept on this computer. Update the desktop app to open it.' : 'This chat is kept on ' + (p.computer || 'another computer') + '. Open it in the desktop app there.') : 'This chat lives on ' + ((p && p.computer) || 'another computer') + '. Open it in the desktop app there to continue.';
@@ -13602,7 +13659,8 @@
   }
   async function startLocalChat(how) {
     const L = S.local || {};
-    if (!DESKTOP_LOCAL || !L.pick || !L.info || S.localStarting) return;
+    const at = (how && how.folder) || L.pick;
+    if (!DESKTOP_LOCAL || !at || !L.info || S.localStarting) return;
     S.localStarting = true; L.error = ''; draw();
     const nav0 = S.navSeq || 0;
     try {
@@ -13612,10 +13670,10 @@
       // (A PRIVATE CHAT, 2026-12-19: its record is made here and kept in this page's memory only; nothing is sent to the server.)
       const priv = !!(how && how.private);
       if (priv) { const meta = privateChatMeta({ folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: L.pickRepo ? 'github' : 'folder', env: how && how.env }); PRIV.set(meta.id, { meta, events: [], messages: [], saves: new Set() }); }
-      const r = priv ? { status: 200, data: { ok: true, project: [...PRIV.values()].pop().meta } } : await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: L.pick, computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: L.pickRepo ? 'github' : 'folder', ...(how && how.env ? { env: how.env } : {}) }) });
+      const r = priv ? { status: 200, data: { ok: true, project: [...PRIV.values()].pop().meta } } : await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: at, ...(how && how.gloopy ? { gloopy: how.gloopy } : {}), computer: L.info.computer || '', computerId: si.computerId || L.info.computerId || '', kind: L.pickRepo && !(how && how.folder) ? 'github' : 'folder', ...(how && how.env ? { env: how.env } : {}) }) });
       if (r.status !== 200 || !r.data || !r.data.project) { L.error = (r.data && r.data.error) || 'The chat could not be made.'; return; }
       L.info.computerId = L.info.computerId || si.computerId;
-      S.local.pick = '';
+      if (!(how && how.folder)) S.local.pick = '';
       // (Its environment goes with the runner's first start; the desktop app remembers it for the chat. `worktree: false`, said
       // outright: the app would otherwise take a saved environment's old Worktree default. 2026-12-05.)
       S.localStartHow = { chat: r.data.project.id, env: (how && how.env) || '', worktree: false };
@@ -15012,8 +15070,9 @@
   const LSETUP_WAITS = [400, 1200];
   async function localSetup(id, query, stopped) {
     let r = null;
+    const at = S.project && S.project.id === id ? S.project : (S.projects || []).find((x) => x.id === id), q = isGloopyHere(at) ? (query ? query + '&' : '?') + 'agent=gloopy' : query || '';
     for (let i = 0; ; i++) {
-      r = await call('/projects/' + encodeURIComponent(id) + '/local-setup' + (query || '')).catch(() => null);
+      r = await call('/projects/' + encodeURIComponent(id) + '/local-setup' + q).catch(() => null);
       if (r && r.status === 200 && r.data) return r;
       const again = !r || !r.status || r.status >= 500 || r.status === 429 || r.status === 408;
       if (!again || i >= LSETUP_WAITS.length || (stopped && stopped())) return r;
@@ -15218,7 +15277,7 @@
     const win = Number.isInteger(p.autoCompactWindow) ? p.autoCompactWindow : Number(st.autoCompactWindow) || 0;
     // (A scheduled task's run: the approvals saved for its task too, its "Always allowed" list. 2026-12-15.)
     const taskAllow = lscAllowedOf(schedTaskOf(p.id));
-    return { ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), prePlanMode: beforePlanOf(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 240), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
+    return { ...ghTurn(p, st), ...(typeof p.cwd === 'string' && p.cwd ? { cwd: p.cwd } : {}), mode: on ? chatMode() : chatPlanKept(p) ? 'plan' : schedModeOf(p) || taskChatMode(p) || closedLocalMode(p), prePlanMode: beforePlanOf(p), modePicked: modePickedFor(p, on), rules: { ...(st.rules || { allow: [] }), ...(taskAllow.length ? { allow: [...((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []), ...taskAllow.filter((x) => !((st.rules && Array.isArray(st.rules.allow)) ? st.rules.allow : []).includes(x))] } : {}), ...(dirs.length ? { dirs: [...((st.rules && Array.isArray(st.rules.dirs)) ? st.rules.dirs : []), ...dirs] } : {}) }, ...(p.goal && typeof p.goal.condition === 'string' ? { goal: { condition: p.goal.condition } } : {}), ...(localAutoMemOff(p.folder) ? { prefs: { autoMemoryOff: true } } : {}), ...(st.account && typeof st.account === 'object' ? { account: st.account } : {}), chatTitle: String(p.title || '').slice(0, 240), ...(win ? { autoCompactWindow: win } : {}), toolsPage: st.toolsPage || null, ...(st.feedbackOff ? { feedbackOff: true } : {}), model: S.pick.model, effort: S.pick.effort, ...namedByHand(on ? S.project : p), schedule: lcSched(p.id), ...more };
   }
   // "ALWAYS ALLOW", SAVED AS IT IS CLICKED (2026-12-04): each rule a card adds goes to Coder's server when its step shows, one
   // request after the other. Before, they were all sent at the same moment when the turn ended, so each wrote over the
@@ -20314,6 +20373,9 @@
       changed: () => { if (!PANE) drawSide(); },
       timers: { map: LCRON, changed: () => lcTimer() },
     },
+    // A new chat with Gloopy on this computer, for the picker: newGloopyChat({ where: 'local', name, job, look }); `gloopyHere()`: whether
+    // the app can (its switch is on).
+    newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!GH.folder; },
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)

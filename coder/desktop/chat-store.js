@@ -117,6 +117,12 @@ function threadsWith(all, row) {
 }
 const scopeOf = (v) => (typeof v === "string" && /^[\w:.-]{1,80}$/.test(v) ? v : "");
 const plainName = (t) => String(typeof t === "string" ? t : "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+/** Which Gloopy a chat is with: { name, job, look } as the cloud's records hold them (container/gloopy-chats.mjs), or null. */
+function whichGloopy(g) {
+  if (!isObj(g)) return null;
+  const word = (v, re, d) => (typeof v === "string" && re.test(v) ? v : d), l = isObj(g.look) ? g.look : {};
+  return { name: [...plainName(g.name)].slice(0, 40).join("") || "Gloopy", job: typeof g.job === "string" ? g.job.trim().slice(0, 2000) : "", look: { shape: word(l.shape, /^[a-z][a-z0-9-]{0,23}$/, "round"), color: word(l.color, /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/, "blue") } };
+}
 /** A chat that is working or waiting on the person is never deleted by age (src/coder-retention.mjs chatBusy). */
 const busyChat = (p) => p.status === "running" || p.status === "starting" || !!p.waiting || Number(p.turnOpen) > 0 || !!p.pending;
 const isEmpty = (p) => !(Number(p.turn) > 0) && !String(p.title || "").trim() && !(Number(p.turnOpen) > 0) && p.status !== "running";
@@ -239,7 +245,7 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
     await writeRec(dir, id, next);
     return { project: next.project };
   }
-  const entry = (p) => ({ id: p.id, name: p.name || "", repo: "", title: p.title || "", status: p.status || "idle", pr: p.pr ? p.pr.number : null, at: p.at, turn: Number(p.turn) || 0, waiting: p.waiting || null, ran: 0, ...(p.archived ? { archived: true } : {}), where: "local", computer: p.computer || "", computerId: p.computerId || "", kind: p.kind || "", folder: p.folder || "", kept: "computer", ...(isEmpty(p) ? { empty: true } : {}), ...(p.goal && typeof p.goal.condition === "string" ? { goal: { condition: p.goal.condition, at: Number(p.goal.at) || 0 } } : {}) });
+  const entry = (p) => ({ id: p.id, name: p.name || "", repo: "", title: p.title || "", status: p.status || "idle", pr: p.pr ? p.pr.number : null, at: p.at, turn: Number(p.turn) || 0, waiting: p.waiting || null, ran: 0, ...(p.archived ? { archived: true } : {}), where: "local", computer: p.computer || "", computerId: p.computerId || "", kind: p.kind || "", folder: p.folder || "", ...(p.gloopy ? { gloopy: p.gloopy } : {}), kept: "computer", ...(isEmpty(p) ? { empty: true } : {}), ...(p.goal && typeof p.goal.condition === "string" ? { goal: { condition: p.goal.condition, at: Number(p.goal.at) || 0 } } : {}) });
   async function make(dir, id, project) {
     await write(file(dir, id, STEPS), lines([]));
     await write(file(dir, id, MSGS), lines([]));
@@ -262,8 +268,10 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
       }
       return { chats: chats.sort((a, b) => (b.at || 0) - (a.at || 0)), damaged: bad };
     },
-    async create({ id, project }) {
-      good(id); const p = project0(project, id), dir = newDir(p.folder);
+    // (`gloopy`: a chat with Gloopy, which of the person's Gloopys it is. Kept in the chat's record here only, never on the server. 2026-12-24.)
+    async create({ id, project, gloopy }) {
+      good(id); const p = project0(project, id), g = whichGloopy(gloopy), dir = newDir(p.folder);
+      if (g) Object.assign(p, { gloopy: g, title: g.name, titleCustom: true });
       if (await dirOf(id)) throw new ChatError("exists", "That chat is already on this computer.");
       await make(dir, id, p);
       return { project: p };
@@ -292,6 +300,16 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
       const t = plainName(title);
       if (!t || [...t].length > 80) throw new ChatError("bad", "a chat's name is 1 to 80 characters");
       return change(id, (p) => ({ project: { ...p, title: t, titleCustom: true } }));
+    },
+    /** A Gloopy's name, job or look, changed. */
+    async gloopy({ id, set }) {
+      return change(id, (p) => {
+        const s = isObj(set) ? set : {};
+        if (!p.gloopy) throw new ChatError("bad", "That chat is not one with Gloopy.");
+        if (s.name !== undefined && !plainName(s.name)) throw new ChatError("bad", "A name is 1 to 40 characters.");
+        const g = whichGloopy({ ...p.gloopy, ...s });
+        return { project: { ...p, gloopy: g, title: g.name, titleCustom: true } };
+      });
     },
     async archive({ id, archived }) {
       return change(id, (p) => { const n = { ...p }; if (archived === true) n.archived = now(); else delete n.archived; return { project: n }; });
@@ -352,7 +370,7 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
   /** The record first: then it is no chat any more, whatever happens to the rest. */
   async function drop(dir, id) {
     place.delete(id); recs.delete(file(dir, id, REC));
-    try { for (const w of [REC, STEPS, MSGS]) for (const p of [file(dir, id, w), file(dir, id, w) + ".part"]) await P.rm(p, { force: true }); } catch (e) { throw new ChatError("write", "This chat's files could not be deleted (" + String(e && e.code) + ")."); }
+    try { for (const w of [REC, STEPS, MSGS]) for (const p of [file(dir, id, w), file(dir, id, w) + ".part"]) await P.rm(p, { force: true }); await P.rm(path.join(dir, "memory", "gloopys", id + ".md"), { force: true }); } catch (e) { throw new ChatError("write", "This chat's files could not be deleted (" + String(e && e.code) + ")."); }
   }
 
   /**

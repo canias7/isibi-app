@@ -887,12 +887,12 @@ export function gloopyTurn(b, { dirs = [], places = [], home = "", platform = pr
     pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: [], connectorSkills: [], failedPlugins: [], skillDirs: [], personalWorkflows: null, userSettings: null,
     personal: "", personalRules: {}, shell: "", agent: undefined, secScan: false, goal: null, allowBypass: false, kind: "",
     prefs: { ...(b.prefs && b.prefs.autoMemoryOff === true ? { autoMemoryOff: true } : {}) },
-    mode: b.mode === "default" ? "default" : "auto",
+    mode: b.mode === "auto" ? "auto" : "default",
     rules: { allow: [], ask: [], deny: [...list(r.deny, 500), ...neverRules(places)], dirs: dirs.slice(), trust: false },
     gloopyHere: {
       places, home, platform, folder, dirs: dirs.slice(),
       permissions: g.permissions && typeof g.permissions === "object" ? g.permissions : null, browserRules: list(g.browserRules, 100), sites: list(g.sites, 200),
-      savedLogins: list(g.savedLogins, 200), savedCards: list(g.savedCards, 20), contacts: list(g.contacts, 20), zone: typeof b.ownerZone === "string" ? b.ownerZone.slice(0, 64) : "",
+      savedLogins: list(g.savedLogins, 200), savedCards: list(g.savedCards, 20), contacts: list(g.contacts, 20), self: g.self && typeof g.self === "object" && typeof g.self.name === "string" && g.self.name ? { name: g.self.name.slice(0, 60), job: typeof g.self.job === "string" ? g.self.job.slice(0, 2000) : "" } : null, zone: typeof b.ownerZone === "string" ? b.ownerZone.slice(0, 64) : "",
     },
     gloopy: undefined,
   };
