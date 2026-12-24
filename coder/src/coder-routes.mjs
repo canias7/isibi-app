@@ -2384,7 +2384,7 @@ export async function handleCoder(request, env, ctx, deps) {
         retention = { keep: r.keep, asked: r.asked, pending: r.pending, deleted: r.deleted, ...(keeps ? { pinned: [...pinned].slice(0, 2000) } : {}) };
       } catch { retention = null; }
     }
-    if (request.method === "GET") return json({ ok: true, projects: index, ...(retention ? { retention } : {}), ...(coderPaused ? { cloudPaused: true } : { cloud: true }) });
+    if (request.method === "GET") return json({ ok: true, projects: index, ...(retention ? { retention } : {}), ...(coderPaused ? { cloudPaused: true } : ccloud ? { cloud: true } : {}) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     // A LOCAL CHAT (2026-11-30, local mode phase 2; src/coder-local.mjs): it runs in a folder on the person's computer, in

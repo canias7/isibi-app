@@ -9,6 +9,29 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: Coder's cloud chats, and the Local or Cloud button (built, off)
+
+- **Coder can work in the cloud again,** on your own Linux machine, the same one as Gloopy's. **It is off:** nothing in a chat on
+  your computer changes, and no cloud chat starts until you set the machine up and turn it on.
+- **One cloud computer for each account:** 16 GB of memory, 4 processors, up to 50 GB of disk, apart from the account's Gloopy
+  computer. One of each fits awake together. When all are in use, a message waits in line and the chat says so.
+- **All of an account's cloud chats share it, each behind walls of its own.** Each has its own folder and its own copy of the
+  project, can't see the others, and two chats can each run a site on the same port. One that takes all the memory is stopped
+  alone; when the disk is full, the chat says to delete one. Deleting a chat deletes its files there.
+- **Where the code comes from:** a GitHub project and a branch, or "Start from scratch" with no GitHub. The work goes back on the
+  chat's own branch. Your GitHub sign-in never goes on that computer.
+- **If the machine stops in the middle,** the steps so far are kept and the chat says it was cut off.
+- **The button:** under the box of a new chat, Local or Cloud. It opens a small menu, "Runs on", with a tick. The app remembers
+  your last choice: Coder starts on Local, Gloopy on Cloud. For a new Gloopy it is in the New Gloopy window.
+- **The website and the phone app show cloud chats only.** On the website, Local has "Open desktop app" beside it. Until cloud
+  chats are on, both say "Cloud chats are not on yet", and in the desktop app Cloud says "Not on yet".
+- **A chat on your computer shows only there.** In the desktop app's list a cloud chat has a small cloud.
+- **Remote Control is hidden everywhere** (nothing of it deleted). A phone that was connected no longer sees your computer's chats.
+- **Privacy, Terms and the guide** say what is kept where, for chats on your computer and in the cloud.
+- **Not tried yet:** your real machine, a real GitHub project, a real Mac, PC or phone, and Grok. All tests used stand-ins.
+- **Tests:** `coder/test/coder-cloud-1224.test.mjs`, `coder-hub-1224.test.mjs`, `runs-on-1224.test.mjs`, and a whole trial run by
+  hand, `coder/host/trial-coder.mjs`.
+
 ## 2026-12-24: Gloopy on your own computer (built, off)
 
 - **Gloopy can run in the desktop app,** on your Mac or PC, the way Coder does. **It is off** until you say to release it.

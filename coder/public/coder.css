@@ -3938,4 +3938,3 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 #gfApp .cd-picks .cd-pick-place svg { flex: none; }
 #gfApp .cd-center #cdOpenApp { margin-top: 14px; }
 @media (max-width: 640px) { #gfApp .cd-nl.is-cloud .cd-nl-left { position: relative; } #gfApp .cd-nl.is-cloud .cd-nl-left > .cd-nl-wrap { position: static; } }
-.cd-picks > .gf-ro { margin-right: auto; }

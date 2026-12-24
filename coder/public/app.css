@@ -295,3 +295,4 @@ button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-ro
 .gf-ro-ck { flex: none; width: 12px; color: #1d6b5f; font-weight: 600; }
 .gf-ro-app { flex: none; border: 1px solid #ddd8cf; background: none; border-radius: 8px; padding: 6px 9px; font: 500 12.5px Inter, system-ui, sans-serif; color: #0d1b2a; cursor: pointer; white-space: nowrap; }
 .gf-ro-app:hover { background: #f3f1ec; }
+.cd-picks > .gf-ro { margin-right: auto; }

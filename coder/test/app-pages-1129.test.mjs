@@ -146,7 +146,7 @@ test("pages: no Repositories in the sidebar (removed 2026-12-11); New chat still
     // NEW CHAT's picker is still the main-area screen, not a page.
     await page.click("#cdSideNew");
     await page.waitForSelector(".cd-center .cd-title");
-    assert.match(await page.textContent(".cd-center .cd-title"), /Open the desktop app to start a chat/); // (the cloud repository picker left 2026-12-04)
+    assert.match(await page.textContent(".cd-center .cd-title"), /Cloud chats are not on yet/); // (what a browser says while they are off: runs-on-1224)
     assert.equal(await page.$(".cd-page"), null);
     assert.equal(at(page), "/");
     assert.deepEqual(errors, []);

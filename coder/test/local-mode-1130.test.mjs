@@ -25,7 +25,7 @@ test("LM2 the switch is on New chat only (the Repositories page left 2026-12-04)
   // the local one, a browser's is the repository list.)
   // (2026-12-04: the browser's cloud repository list is gone too; outside the desktop app the page points to it.)
   assert.doesNotMatch(page, /New chat: pick a repository/);
-  assert.match(page, /return centerHTML\(playFig\(\) \+ '<b class="cd-title">Open the desktop app to start a chat<\/b>/);
+  assert.match(page, /return centerHTML\(playFig\(\) \+ '<b class="cd-title">Cloud chats are not on yet<\/b>/);
   assert.doesNotMatch(page, /playFig\(\) \+ whereHTML\(\) \+ '<b class="cd-title">/);
   assert.match(page, /if \(DESKTOP_LOCAL && !GLOOPY\) \{ if \(!S\.local\) setTimeout\(loadLocal, 0\); return newLocalHTML\(\) \+ trustHTML\(\); \}/);
 });
@@ -135,7 +135,7 @@ test("browser: in a plain browser, New chat has no Cloud | Local switch and a ch
   try {
     const { p, errors } = await site(browser, { desktop: false });
     await p.waitForSelector(".cd-title");
-    assert.equal(await p.textContent(".cd-title"), "Open the desktop app to start a chat");
+    assert.equal(await p.textContent(".cd-title"), "Cloud chats are not on yet");
     assert.equal(await p.$('[data-where="local"]'), null, "no switch");
     await shot(p, "3-no-switch");
     await p.click('.gf-item[data-chat="c1"]');
