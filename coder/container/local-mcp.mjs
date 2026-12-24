@@ -1071,14 +1071,14 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
  * An account plugin skill's folder there was on Coder's old cloud machines, so its folder fields are left out; once the plugin
  * is unpacked on this computer its skills are read from there (local-plugins.mjs withUnpackedSkills).
  */
-export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000 } = {}) {
+export function accountSkills(via, fetchFn = fetch, { timeoutMs = 5000, commands = true } = {}) {
   if (!via || !via.url) return null;
   const url = String(via.url).replace(/\/api\/coder\/model$/, "/api/coder/mcp");
   let last = [];
   return {
     async get() {
       try {
-        const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ skills: true }), signal: AbortSignal.timeout(timeoutMs) });
+        const r = await fetchFn(url, { method: "POST", headers: { ...via.headers, "content-type": "application/json" }, body: JSON.stringify({ skills: true, ...(commands ? {} : { commands: false }) }), signal: AbortSignal.timeout(timeoutMs) });
         if (!r.ok) return last;
         const j = await r.json().catch(() => null);
         if (!j || !Array.isArray(j.skills)) return last;

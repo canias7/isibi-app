@@ -26,12 +26,12 @@ const NEEDS = [
 const DAILY = /\b(?:every|each)\s+(?:day|morning|weekday)\b|\bdaily\b/i, HOUR = /\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\b\d{1,2}:\d{2}\b/i;
 /**
  * The first messages of a new Gloopy: { events, note, last }. `person`: what to call them ("" for nobody); `has(what)`: whether
- * their email or calendar is connected already.
+ * their email or calendar is connected already; `here`: it runs on their own computer, and says how it works there.
  */
-export function hello({ name, job = "", person = "", has = () => false, now = Date.now() }) {
+export function hello({ name, job = "", person = "", has = () => false, now = Date.now(), here = false }) {
   const who = line(person, 40), does = jobSentence(job);
-  const text = "Hi" + (who ? " " + who : "") + "! I'm " + line(name, 40) + " 👋 " + (does || "Tell me what you need, and I'll get on it.");
-  const need = NEEDS.find((n) => n.like.test(job) && !has(n.what)), when = DAILY.test(job) && !HOUR.test(job) ? "What time do you want to hear from me?" : "";
+  const text = "Hi" + (who ? " " + who : "") + "! I'm " + line(name, 40) + " 👋 " + (does || "Tell me what you need, and I'll get on it.") + (here ? " I work on this computer, in my own folder, and I ask before I open anything else." : "");
+  const need = NEEDS.find((n) => n.like.test(job) && !has(n.what)), when = DAILY.test(job) && !HOUR.test(job) ? "What time do you want to hear from me?" + (here ? " Keep this computer on and the app open for it." : "") : "";
   const events = [{ at: now, type: "text", text, hello: true },
     ...(need ? [{ at: now, type: "hello", kind: "connect", what: need.what, title: need.title, text: need.text, yes: need.yes, other: need.other, say: need.say }] : []),
     ...(when ? [{ at: now, type: "hello", kind: "pick", text: when, picks: ["7:00 AM", "8:00 AM", "9:00 AM"] }] : [])];

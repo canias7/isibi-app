@@ -150,7 +150,7 @@
       const run = LT.get(id), p = rows().find((x) => x.id === id);
       if (run && p && (since === 0 || shown.get(id) === run)) {
         shown.set(id, run);
-        return ok({ project: project(p), events: run.evs.slice(since), next: run.evs.length, running: true, ending: !!run.answered, drafting: run.draft || null, queue: queueOf(id) });
+        return ok({ project: project(p), events: run.evs.slice(since), next: run.evs.length, running: true, quick: true, ending: !!run.answered, drafting: run.draft || null, queue: queueOf(id) });
       }
       // (A message that waited goes out as the turn ends: its own turn is waited for, so the chat does not look idle between them.)
       if (queueOf(id).length && !busy(id)) await sleep(60);
@@ -288,6 +288,6 @@
       paint(); X.load().then(() => { if (box.isConnected) paint(); });
     }
 
-    return { list, first, create, adds, edit, remove, api, schedules, jobs, mode, setMode, settings, browser, shut, told, info: X.info, short: (d) => X.short(d) };
+    return { list, open: X.open, first, create, adds, edit, remove, api, schedules, jobs, mode, setMode, settings, browser, shut, told, info: X.info, short: (d) => X.short(d) };
   };
 })();

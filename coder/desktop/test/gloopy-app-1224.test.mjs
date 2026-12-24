@@ -31,18 +31,18 @@ const SCRIPT = [
 ];
 const AGAIN_AT = SCRIPT.length - 1;
 /** Runs the app once, or (`again`) once more over the same home and data, as when it is closed and opened. → what each run saw. */
-export function start({ on = "1", refs = ["e2", "e3"], env = {}, again = false } = {}) {
+export function start({ on = "1", refs = ["e2", "e3"], env = {}, again = false, script = SCRIPT, then = null } = {}) {
   const top = realpathSync(mkdtempSync(join(tmpdir(), "gloopy-app-"))), home = join(top, "home"), ud = join(top, "ud");
   for (const d of [join(home, "Documents", "Taxes"), join(home, ".ssh"), ud]) mkdirSync(d, { recursive: true });
   mkdirSync(join(home, ".config")); writeFileSync(join(home, ".config", "user-dirs.dirs"), 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n');
   writeFileSync(join(home, "Documents", "Taxes", "2025.txt"), "total 41\n"); writeFileSync(join(home, ".ssh", "id_ed25519"), "TOP-SECRET\n");
   const run = (more) => {
-    const e = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), GOFARTHER_GLOOPY_LOCAL: on, GLOOPY_SCRIPT: JSON.stringify(SCRIPT).replace("$U", refs[0]).replace("$P", refs[1]), ...env, ...more }; delete e.ELECTRON_RUN_AS_NODE;
+    const e = { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), GOFARTHER_GLOOPY_LOCAL: on, GLOOPY_SCRIPT: JSON.stringify(script).replace("$U", refs[0]).replace("$P", refs[1]), ...env, ...more }; delete e.ELECTRON_RUN_AS_NODE;
     const r = spawnSync("xvfb-run", ["-a", "-s", "-screen 0 2880x1800x24", "sh", "-c", 'openbox & sleep 1; "$@"; r=$?; kill $!; exit $r', "sh", electron, "--no-sandbox", "--user-data-dir=" + ud, join(here, "fixtures", "gloopy-app-electron.js")], { encoding: "utf8", timeout: 240000, env: e, maxBuffer: 1e8 });
     const line = String(r.stdout || "").split("\n").find((l) => l.startsWith("GLOOPY-RESULT ")); assert.ok(line, "the run said what it saw: " + String(r.stderr || "").slice(-1500));
     return { ...JSON.parse(line.slice(14)), home };
   };
-  try { const one = run({}); return again && !one.error ? { ...one, second: run({ GLOOPY_AGAIN: "1", GLOOPY_STEP: String(AGAIN_AT) }) } : one; } finally { rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+  try { const one = run({}); if (then && !one.error) return { ...one, second: run(then) }; return again && !one.error ? { ...one, second: run({ GLOOPY_AGAIN: "1", GLOOPY_STEP: String(AGAIN_AT) }) } : one; } finally { rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 }
 
 test("GA1 Local Gloopys on Gloopy's own page: made there, greeted, written to, a folder allowed, its browser only on a press, another made by asking, a job in the same chat, changed, deleted, and all there when the app opens again", { skip, timeout: 600000 }, () => {
@@ -59,7 +59,7 @@ test("GA1 Local Gloopys on Gloopy's own page: made there, greeted, written to, a
   // The browser: offered, shown on the press, gone on Close.
   assert.deepEqual(o.hand.buttons, ["Open its browser", "Done", "I can’t"]); assert.deepEqual([o.hand.pane, o.hand.shown, o.hand.hidden], [false, true, [true, false]]);
   // Two of them, each with its own chat.
-  assert.deepEqual(o.names.map((x) => x[0]).sort(), ["Letters", "Money"]); assert.match(o.letters.its[0], /^Hi! I'm Letters/); assert.deepEqual(o.letters2.mine, ["Hello there"]); assert.equal(o.renamed.color, "pink"); assert.match(o.skill, /Three lines, the money first/, "a skill of the account's, read by its name");
+  assert.deepEqual(o.names.map((x) => x[0]).sort(), ["Letters", "Money"]); assert.match(o.letters.its[0], /^Hi! I'm Letters/); assert.deepEqual(o.letters2.mine, ["Hello there"]); assert.equal(o.renamed.color, "pink"); assert.match(o.skill, /Three lines, the money first/, "a skill of the account's, read by its name"); assert.equal(o.noCommands, true, "skills only, no slash commands");
   assert.deepEqual([o.jobs.schedules[0].name, o.jobs.schedules[0].when], ["Check my totals", "every day at 8:00 AM"]); assert.match(o.jobsPage, /Money · Every day at 8:00 AM/);
   assert.deepEqual(o.job.lines, ["Scheduled: check my totals"]); assert.equal(o.job.its.at(-1), "Your total is still 41."); assert.equal(o.job.mine.length, 3, "the job's words are not shown as the person's");
   // Coder's side: none of it.
@@ -76,4 +76,12 @@ test("GA2 with the switch off nothing of it is there: no folder made, no chat, a
 test("GA3 beside Gloopys in the cloud: all in one list, and Local is chosen in New Gloopy", { skip, timeout: 400000 }, () => {
   const o = start({ env: { GLOOPY_CLOUD: "1" } }); assert.equal(o.error, undefined, o.error);
   assert.equal(o.form.cloudOff, false); assert.match(o.hello.side, /Gloopy[\s\S]*Money[\s\S]*Inbox[\s\S]*Travel/); assert.deepEqual([o.hello.under, o.hello.pc], ["Local", false]); assert.deepEqual(o.left.filter((x) => x[1] === "local"), [["Money", "local"]]);
+});
+test("GA4 while it works: a message waits and is read, Stop says so once, a file goes with a message; the app closed in the middle says it was cut off, and the chat goes on", { skip, timeout: 400000 }, () => {
+  const sleep = (n) => ({ call: ["bash", { command: "sleep " + n }] });
+  const o = start({ env: { GLOOPY_FLOW: "busy" }, script: [sleep(4), { text: "Both done." }, sleep(40), { text: "I see bread." }, sleep(41)], then: { GLOOPY_FLOW: "cut", GLOOPY_SCRIPT: JSON.stringify([{ text: "Going on." }]) } }); assert.equal(o.error, undefined, o.error);
+  assert.deepEqual([o.queued.mine, o.queued.queue], [["First", "Second"], 0]);
+  assert.equal((o.stopped.text.match(/Stopped/g) || []).length, 1, o.stopped.text); assert.equal(o.stopped.mine.length, 3);
+  assert.deepEqual([o.sentFile, o.fileSeen], [[200, 200], true]);
+  const s = o.second; assert.equal(s.error, undefined, s.error); assert.equal(s.cut.mine.at(-1), "Fifth"); assert.doesNotMatch(s.cut.head, /Working/); assert.match(s.cut.text, /cut off|closed|stopped/i); assert.equal(s.cut.coder, false); assert.equal(s.after.its.at(-1), "Going on.");
 });

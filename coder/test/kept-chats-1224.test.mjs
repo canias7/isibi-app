@@ -43,7 +43,7 @@ test("KS1 a new chat's record is small: only the fields that are named, no title
 
 test("KS1b a new Gloopy on this computer: the server writes its greeting and keeps none of it, not its name, its job or the person's", async () => {
   const b = mkBucket(), r = await go(b, "POST", "/projects", { ...NEW, gloopy: { name: "Zebrina", job: "Read my zebra emails every morning" }, person: "Zeb" });
-  assert.match(r.data.hello.events[0].text, /^Hi Zeb! I'm Zebrina/); assert.deepEqual(r.data.hello.events.map((e) => e.type), ["text", "hello", "hello"]); assert.match(r.data.hello.note, /not the owner/);
+  assert.match(r.data.hello.events[0].text, /^Hi Zeb! I'm Zebrina/); assert.deepEqual(r.data.hello.events.map((e) => e.type), ["text", "hello", "hello"]); assert.match(r.data.hello.events[0].text, /on this computer, in my own folder, and I ask before/); assert.match(r.data.hello.events[2].text, /Keep this computer on/); assert.match(r.data.hello.note, /not the owner/);
   assert.deepEqual(leaks(b, ["Zeb", "zebra"]), []); assert.equal((await go(b, "POST", "/projects", NEW)).data.hello, undefined);
 });
 

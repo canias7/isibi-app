@@ -47,6 +47,6 @@ test("GP4 made with who it is and whom to greet, up to five by asking and never 
   log.length = 0; await H.remove("local-b"); assert.deepEqual(log.map((x) => x[0]), ["end", "DELETE", "remove"]); assert.ok(!S.projects.some((p) => p.id === "local-b"));
 });
 test("GP5 Coder's lists, search, split view and Schedule page leave a Gloopy out, and opening one goes to Gloopy's page", () => {
-  for (const s of ["live = coderChats().filter(", "kept = coderChats().filter(", "pinned = coderChats().filter(", "const vmChats = () => coderChats()", "const splitAskChats = (self) => coderChats()", "const chatPeerList = (self) => coderChats()", "if (isGloopyChat(id)) return ghOpen(id);", ".filter(lscMine)"]) assert.ok(PAGE.includes(s), s);
+  for (const s of ["live = coderChats().filter(", "kept = coderChats().filter(", "pinned = coderChats().filter(", "const vmChats = () => coderChats()", "const splitAskChats = (self) => coderChats()", "const chatPeerList = (self) => coderChats()", "const openAny = (id) => (isGloopyChat(id) ? ghOpen(id) : openProject(id));", ".filter(lscMine)"]) assert.ok(PAGE.includes(s), s);
   assert.doesNotMatch(PAGE, /gloopyLocalStart|ghRows|ghContacts/);
 });

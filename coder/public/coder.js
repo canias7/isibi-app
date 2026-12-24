@@ -2092,7 +2092,7 @@
         await load();
       });
       on('[data-lsc-sort]', 'click', () => { sortOpen = !sortOpen; paint(); });
-      on('[data-lsc-ct-chat]', 'click', (e) => { e.preventDefault(); const id = e.currentTarget.getAttribute('data-lsc-ct-chat'); PAGE.close(); openProject(id); });
+      on('[data-lsc-ct-chat]', 'click', (e) => { e.preventDefault(); const id = e.currentTarget.getAttribute('data-lsc-ct-chat'); PAGE.close(); openAny(id); });
       on('[data-lsc-ct-stop]', 'click', (e) => { ctAsk = e.currentTarget.getAttribute('data-lsc-ct-stop'); ctErr = ''; paint(); });
       on('[data-lsc-ct-no]', 'click', () => { ctAsk = ''; paint(); });
       on('[data-lsc-ct-yes]', 'click', (e) => { e.currentTarget.disabled = true; ctStop(e.currentTarget.getAttribute('data-lsc-ct-yes')); });
@@ -2657,7 +2657,7 @@
       return '<div class="cd-act-list" role="list"><div class="cd-act-row cd-act-headrow" aria-hidden="true"><span>When</span><span>Chat</span><span>What</span><span>Result</span><span>Who decided</span></div>' + shown.map(rowHTML).join('') + '</div>';
     };
     const paintList = () => { const l = box.querySelector('.cd-act-body'); if (l) l.innerHTML = listHTML(); wireRows(); };
-    const wireRows = () => box.querySelectorAll('[data-act-chat]').forEach((b) => { b.onclick = () => { const id = b.dataset.actChat; if (!id) return; close(); PAGE.close(); openProject(id); }; });
+    const wireRows = () => box.querySelectorAll('[data-act-chat]').forEach((b) => { b.onclick = () => { const id = b.dataset.actChat; if (!id) return; close(); PAGE.close(); openAny(id); }; });
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Activity</div>' +
         '<p class="cd-set-fact cd-act-top">' + esc(can ? 'What Coder did in your chats on this computer, and who decided. Kept on this computer for ' + st.days + (st.days === 1 ? ' day.' : ' days.') + (st.more ? ' All shows the newest ' + st.items.length.toLocaleString('en-US') + '; Blocked and Asked go further back.' : '') : 'What Coder did in your chats on your computer, and who decided.') + '</p>' +
@@ -4011,7 +4011,7 @@
   const GSET_RULE_EXAMPLES = { ask: 'buy anything over $50', allow: 'read pages on news sites', deny: 'delete anything in my email', handoff: 'pay for something', when_asked: 'post on social media' };
   const gsetWhen = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   async function showGloopySettings() {
-    const H = GLS() ? window.gfLocalGloopys : null, here = !!(S.project && S.project.here);
+    const H = typeof GLS === 'function' && GLS() ? window.gfLocalGloopys : null, here = !!(S.project && S.project.here);
     if (!S.project && !H) return;
     const base = '/projects/' + encodeURIComponent(S.project ? S.project.id : 'gloopy-main');
     const [pr, rr, sr, or, gr, cr, kr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins'), call(base + '/cards'), call(base + '/contacts')]);
@@ -4030,7 +4030,7 @@
       contacts: kr.status === 200 && kr.data ? kr.data.contacts || [] : null,
       edit: '', editText: '', editMode: '', ruleText: '', ruleMode: 'ask', siteHost: '', siteMode: 'ask', outHost: '', note: '', busy: false,
       // The open page (the one you had open last, else Permissions) and the add form open on it (a rule's kind, or a site).
-      page: PAGES.some(([k]) => k === S.gsetPage) ? S.gsetPage : PAGES[0][0], ruleOpen: '', siteOpen: false,
+      page: GSET_PAGES.some(([k]) => k === S.gsetPage) ? S.gsetPage : 'perms', ruleOpen: '', siteOpen: false,
       // The Vault (2026-11-12): its search, what is open (`new`, `import`, or a login's id to change), the New item menu,
       // the form's words (never its password: that is read from the box when saved), a removal to confirm, and an
       // export read on this device (its rows, passwords and all, only until they are imported or cancelled).
@@ -4039,6 +4039,7 @@
         // (never a card's number, expiry or security code: those are read from their boxes when saved).
         tab: 'logins', card: { nick: '', hint: '', name: '', postal: '', def: false, forget: false }, ct: {} },
     };
+    if (!PAGES.some(([k]) => k === st.page) || (H && S.gsetPage === 'here')) st.page = PAGES.some(([k]) => k === S.gsetPage) ? S.gsetPage : PAGES[0][0];
     const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-gset-wrap';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-gset'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Gloopy’s settings'); wireVoiceSet(box);
     wrap.append(box); if (window.CoderPage) window.CoderPage.mount(wrap, 'settings', () => close()); else document.body.append(wrap);
@@ -4749,8 +4750,6 @@
   }
   async function openProject(id, own) {
     navMark(own);
-    // (A Gloopy's chat never opens here: its own page does. 2026-12-24.)
-    if (isGloopyChat(id)) return ghOpen(id);
     stopPoll();
     keepDraft(S, id);
     sureCloseAll();
@@ -5100,7 +5099,7 @@
   function quickLook(r) {
     const d = r && r.status === 200 ? r.data : null;
     if (!d) return false;
-    return !!(d.ending || S.ending || (Array.isArray(d.events) && d.events.some((e) => e && (e.type === 'text' || e.type === 'done'))));
+    return !!(d.ending || d.quick || S.ending || (Array.isArray(d.events) && d.events.some((e) => e && (e.type === 'text' || e.type === 'done'))));
   }
   // How long one look at a running chat may wait for its answer (a save in the Worker takes seconds; GitHub at most ~1 minute).
   const POLL_LIMIT_MS = 90000;
@@ -5178,7 +5177,7 @@
     const r = await call('/projects/' + encodeURIComponent(id) + '/state?since=' + S.next + seen + (S.ending ? '&turn=' + (Number(S.project.turn) || 0) : '&early=1'), { limit: POLL_LIMIT_MS });
     if (!S.project || S.project.id !== id) return;
     if (!applyState(r, id)) return;
-    if (S.running) S.poll = setTimeout(tick, quickLook(r) || S.project.here ? QUICK_POLL_MS : POLL_MS);
+    if (S.running) S.poll = setTimeout(tick, quickLook(r) ? QUICK_POLL_MS : POLL_MS);
     else { S.background = undefined; startBgWatch(); bgFinishedNow(); }
   }
 
@@ -13862,7 +13861,7 @@
     gone: (id) => { S.projects = (S.projects || []).filter((x) => x.id !== id); if (S.drafts) delete S.drafts[id]; },
     // (Coder's part of the page may not have shown yet: the model to use is read first.)
     turn: async (id, o) => { if (!S.pick) { S.pick = { model: MODELS[0].id, effort: MODELS[0].effort }; await loadSettings().catch(() => {}); } const si = await DESKTOP_LOCAL.signin(await authPair()).catch(() => null); if (!si || !si.ok) { o.why = 'The desktop app could not be signed in. Sign in again and retry.'; return false; } return ltBgTurn(id, o); },
-    asking: (evs) => !!schedWaiting(evs || []), goingOut: (id) => LQ_OUT.has(id), goOn: (id) => localQueueGo(id), stop: ghStop, cutOff: ghCutOff, autoOff: () => !!S.autoOff,
+    asking: (evs) => !!schedWaiting(evs || []), goingOut: (id) => LQ_OUT.has(id), goOn: (id) => localQueueGo(id), stop: ghStop, cutOff: ghCutOff, open: ghOpen, autoOff: () => !!S.autoOff,
     mode: () => closedLocalMode({ folder: GH.folder }), setMode: (m) => devSet(folderModeKey({ folder: GH.folder }), m),
   }));
   /** One of them stopped, though its chat is not this view's: its last steps kept, its hooks done, "Stopped." once. (localStop0.) */
@@ -13906,6 +13905,8 @@
   /** Gloopy's page, with one of them open: from a notification, a search or a link. */
   function ghOpen(id) { if (window.gfOne && window.gfOne.to) window.gfOne.to('assistant'); else if (window.gfPick) window.gfPick('gloopy'); const V = window.GloopyView; if (V && V.show) V.show(id); }
   const isGloopyChat = (id) => { const x = (S.projects || []).find((y) => y.id === id); return !GLOOPY && !!(x && x.gloopy); };
+  /** A chat named from outside the list: a Gloopy's opens in Gloopy's page, never here. */
+  const openAny = (id) => (isGloopyChat(id) ? ghOpen(id) : openProject(id));
   /** Coder's own chats: a Gloopy's is in Gloopy's page only, whether or not its switch is on. */
   const coderChats = () => (S.projects || []).filter((x) => x && !x.gloopy);
   // A GLOOPY'S JOB, DUE: a message in that Gloopy's conversation, once it is free. Its card is waited on as any scheduled run's is.
@@ -20645,7 +20646,7 @@
       settling: (id) => splitSettling(id),
       settlingAny: () => LT_SENDING.size > 0 || LT_ENDING.size > 0,
       release: (id) => splitRelease(id),
-      open: (id) => openProject(id),
+      open: (id) => openAny(id),
       bgTurn: (id, o) => splitBgTurn(id, o),
       focus: (side) => splitFocus(side),
       close: () => splitClose(),
