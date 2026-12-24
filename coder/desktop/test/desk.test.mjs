@@ -170,7 +170,7 @@ test("DK8 wiring: main.js handles each desk: call for the app's own page only, p
   assert.match(main, /onBrowser: \(o\) => pane\(\)\.forAgent\(o\)/, "Coder's browser steps go to the Browser pane");
   const pane = readFileSync(new URL("../browser-pane.js", import.meta.url), "utf8");
   assert.match(pane, /const PREFS = \{ contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false \};/, "the pane: no bridge");
-  assert.match(pane, /new View\(adopt \|\| \{ webPreferences: \{ \.\.\.PREFS, partition \} \}\)/, "its own cookies");
+  assert.match(pane, /new View\(adopt \|\| \{ webPreferences: \{ \.\.\.PREFS, partition: partitionOf\(s\.folder\) \} \}\)/, "its own cookies");
   assert.match(pane, /\{ webContents: o\.webContents, webPreferences: \{ \.\.\.PREFS \} \}/, "a pop-up the same (its cookies are its opener's)");
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   for (const f of ["desk.js", "browser-pane.js", "term.html", "term.js", "term-preload.js"]) assert.ok(pkg.build.files.includes(f), f);
