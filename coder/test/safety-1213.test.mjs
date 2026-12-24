@@ -11,7 +11,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { normMode, MODES, bashDecision, fetchDecision } from "../container/coder-perms.mjs";
-import { eventTrusted } from "../src/coder-ghlocal.mjs";
+import { eventTrusted } from "../src/coder-ghcloud.mjs";
 
 const require = createRequire(import.meta.url);
 const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
@@ -90,17 +90,12 @@ test("SF2 a GitHub event's text is trusted only when everyone in it can write to
   for (const p of [null, undefined, {}, "x"]) assert.equal(eventTrusted("anything", p, "ana"), false);
 });
 
-test("SF3 source: a clone that is not trusted asks before anything starts; nothing starts by itself in one", () => {
-  const send = fn("nlSend");
-  const iClone = send.indexOf("DESKTOP_LOCAL.clone("), iAsk = send.indexOf("if (f.trusted === false) {"), iPick = send.indexOf("S.local.pick = f.path; S.local.pickRepo = gh.repo;"), iStart = send.indexOf("await startLocalChat(");
-  assert.ok(iClone > 0 && iAsk > iClone && iPick > iAsk && iStart > iPick, "clone, then the question, then the pick and the start");
-  assert.match(send, /const yes = await askTrustClone\(f, gh\.repo\);\s+if \(pend\.stopped \|\| S\.nlPending !== pend\) return;\s+if \(!yes\) \{ nlStop\(\);/);
-  assert.match(fn("askTrustClone"), /S\.local\.trustAsk = \{ \.\.\.f, repo, checking: look, done \}/);
-  assert.match(fn("askTrustClone"), /DESKTOP_LOCAL\.inspect\(f\.path\)/, "what its settings would run is listed");
+test("SF3 source: a chat on this computer clones nothing, and a folder's question lists what its settings would run", () => {
+  assert.doesNotMatch(JS, /DESKTOP_LOCAL\.(clone|branches)\b/);
+  assert.match(fn("askTrustOf"), /S\.local\.trustAsk = \{ \.\.\.f, checking: look, done \}/);
+  assert.match(fn("askTrustOf"), /DESKTOP_LOCAL\.inspect\(f\.path\)/, "what its settings would run is listed");
   assert.match(fn("trustFolder"), /if \(typeof f\.done === 'function'\) \{\s+let ok = false;\s+if \(yes\) \{ try \{ ok = await DESKTOP_LOCAL\.trust\(f\.path\); \}/);
-  assert.match(fn("ghaNewChat"), /if \(f\.trusted === false\) throw new Error\('Trust ' \+ repo \+ ' first/);
-  assert.ok(fn("ghaNewChat").indexOf("f.trusted === false") < fn("ghaNewChat").indexOf("call('/projects'"), "refused before a chat is made");
-  // (The question shows over the cloning view too.)
+  // (The question shows over the first message too.)
   assert.match(JS, /nlPendingHTML\(\) \+ '<\/div><\/div>' \+ nlPendComposerHTML\(\) \+ trustHTML\(\);/);
 });
 

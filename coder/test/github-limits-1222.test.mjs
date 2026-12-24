@@ -1,4 +1,4 @@
-// CODER'S GITHUB TOOLS AND WORKTREES AT EVERY PARAMETER AND LIMIT, NO AI CALL (2026-12-22; docs/tool-by-tool.md, section 18). Runs
+// WORKTREES AND REPORTED FINDINGS AT EVERY PARAMETER AND LIMIT, NO AI CALL (2026-12-22; docs/tool-by-tool.md, section 18). Runs
 // test/github-ai-live.mjs with its scripted model (GITHUBAI_DRY=1): the real runner, Coder's Worker's own handler, a stand-in GitHub
 // and a bare repository on this computer. The checks that fail today are section 18's findings, listed here by their number, so a
 // change to any of them (fixed, or a new failure) shows.
@@ -17,7 +17,7 @@ export const KNOWN = Object.freeze({
 });
 const starts = (name, k) => name.startsWith(k);
 
-test("GH1222: the GitHub tools and worktrees at every parameter and limit (scripted model, a stand-in GitHub)", { timeout: 900_000, skip: process.platform === "win32" ? "the Windows button runs it (suite github-dry)" : false }, async () => {
+test("GH1222: worktrees and report_findings at every parameter and limit, and no GitHub tool in a chat on this computer (scripted model)", { timeout: 900_000, skip: process.platform === "win32" ? "the Windows button runs it (suite github-dry)" : false }, async () => {
   const out = mkdtempSync(join(tmpdir(), "github-dry-"));
   try {
     const p = spawn(process.execPath, [join(HERE, "github-ai-live.mjs")], { cwd: join(HERE, ".."), env: { ...process.env, GITHUBAI_DRY: "1", GITHUBAI_QUIET: "1", GITHUBAI_OUT: out, NODE_TEST_CONTEXT: "" }, stdio: ["ignore", "ignore", "pipe"] });
@@ -30,7 +30,7 @@ test("GH1222: the GitHub tools and worktrees at every parameter and limit (scrip
     const failing = [], fixed = []; let n = 0;
     for (const s of res.results) for (const c of s.checks) { n++; if (!c.pass && !known.some((k) => k.s === s.id && starts(c.name, k.k))) failing.push(s.id + "|" + c.name + " — " + c.detail.slice(0, 200)); }
     for (const k of known) { const c = ((res.results.find((r) => r.id === k.s) || {}).checks || []).filter((x) => starts(x.name, k.k)); if (!c.length || c.every((x) => x.pass)) fixed.push(k.id + " " + k.s + "|" + k.k); }
-    assert.ok(n >= 430, "only " + n + " checks ran");
+    assert.ok(n >= 240, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
     assert.deepEqual(fixed, [], "a finding now passes: take it off KNOWN and out of the docs' list");
   } finally { rmSync(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }

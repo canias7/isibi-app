@@ -31,7 +31,8 @@ export function bucketOf() {
     async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
 }
 export const LINKED = (url) => ({ CODER_CLOUD_ON: "on", GLOOPY_HOST_URL: url, GLOOPY_HOST_SECRET: SECRET, CODER_CLOUD_USERS: "me@x.y, two@x.y" });
-export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "three@x.y" } } = {}) {
+// `remote`: where the machines clone from (a folder of bare repositories); `github`: (path, init) → GitHub's answer.
+export async function rig({ remote, github = null, over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "three@x.y" } } = {}) {
   const r = { seen: [], gates: [], hold: null, answer: () => say("Done."), up: true, skew: 0, driverLog: [], calls: [], dropped: [], turnSays: null };
   const machines = new Map();
   const listen = async (h) => { const s = http.createServer(h); await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); return { s, url: "http://127.0.0.1:" + s.address().port }; };
@@ -39,7 +40,7 @@ export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3
   const machine = async (name, kind) => {
     if (machines.has(name)) return machines.get(name);
     const chats = new Map(), all = [];
-    const service = async (id) => { if (!chats.has(id)) { const t = () => mkdtempSync(join(tmpdir(), "ccl-")); const x = await listen(createApp({ root: t(), gitRoot: t(), memRoot: t(), bgRoot: t(), filesFetch: (u, o) => handleCoder(new Request(u, o), r.env, {}, r.deps), send: async (req) => { if (/most likely send you next/.test(String(req.messages.at(-1).content))) return say("NONE"); r.seen.push({ ...req, chat: id, machine: name }); if (r.hold && r.hold(id)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req, id); } })); chats.set(id, x); all.push(x); } return chats.get(id); };
+    const service = async (id) => { if (!chats.has(id)) { const t = () => mkdtempSync(join(tmpdir(), "ccl-")); const x = await listen(createApp({ ...(remote ? { remote } : {}), root: t(), gitRoot: t(), memRoot: t(), bgRoot: t(), filesFetch: (u, o) => handleCoder(new Request(u, o), r.env, {}, r.deps), send: async (req) => { if (/most likely send you next/.test(String(req.messages.at(-1).content))) return say("NONE"); r.seen.push({ ...req, chat: id, machine: name }); if (r.hold && r.hold(id)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req, id); } })); chats.set(id, x); all.push(x); } return chats.get(id); };
     const front = await listen(async (req, res) => {
       const bits = []; for await (const c of req) bits.push(c); const body = Buffer.concat(bits), out = (st, d) => { res.writeHead(st, { "content-type": "application/json" }); res.end(JSON.stringify(d)); };
       const m = /^\/c\/([a-z0-9-]+)(\/.*)$/.exec(req.url);
@@ -63,7 +64,7 @@ export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3
   r.bucket = bucketOf();
   r.env = { CODER_ON: "on", CODER_USERS: Object.values(users).join(","), CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: r.bucket, ...LINKED(r.url) };
   r.deps = { cloudPaused: true, container: () => ({ fetch: async () => Response.json({ error: "no cloud machine", paused: true }, { status: 503 }) }), dropMachine: async () => {}, authUser: async (req) => { const uid = req.headers.get("x-user") || "u1"; return { id: uid, email: users[uid] }; },
-    fetchFn: async (u, o) => { if (String(u).startsWith(r.url)) { r.calls.push(new URL(String(u)).pathname); if (!r.up) throw new Error("connect ECONNREFUSED"); return fetch(u, o); } return new Response("{}", { status: 404 }); } };
+    fetchFn: async (u, o) => { if (String(u).startsWith(r.url)) { r.calls.push(new URL(String(u)).pathname); if (!r.up) throw new Error("connect ECONNREFUSED"); return fetch(u, o); } if (github && String(u).startsWith("https://api.github.com")) return github(String(u).slice(22), o || {}); return new Response("{}", { status: 404 }); } };
   r.go = (p, { user = "u1", method = "GET", body } = {}) => handleCoder(new Request("https://gofarther.dev/api/coder/" + p, { method, headers: { Authorization: "Bearer ok", "content-type": "application/json", "x-user": user }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), r.env, {}, r.deps);
   r.json = async (...a) => { const res = await r.go(...a); return { status: res.status, ...(await res.json().catch(() => ({}))) }; };
   r.scratch = async (user) => (await r.json("projects", { method: "POST", body: { scratch: true }, user })).project.id;

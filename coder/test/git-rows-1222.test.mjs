@@ -97,10 +97,9 @@ test("GO5 a push that forces, however it says so; a plain push is not one; reset
   assert.notEqual(f("git reset --soft HEAD~1", "Bash(git reset --hard *)"), "deny");
 });
 
-test("GO6 the push card, a GitHub chat's refusals and the secret scan see them too", () => {
+test("GO6 the push card and the secret scan see them too", () => {
   for (const c of ways("push origin x")) {
     assert.ok(LG.aiPushWhy(c), c); assert.equal(LG.plainGitPush(c), true, c); assert.equal(LG.plainGitPush(c + " -f"), false, c);
-    assert.match(LG.aiPushRefusedWhy(c + " --force"), /never force/, c); assert.match(LG.aiPushRefusedWhy(c.replace(/x$/, "main")), /main or master/, c);
     assert.equal(gitActionOf(c).push, true, c);
   }
   assert.equal(gitActionOf("git -C '../my dir' push").dir, "../my dir");

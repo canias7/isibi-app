@@ -2,11 +2,10 @@
 //   GU1  The chat: no GitHub card (Push, Create PR, Pull, the pull request's row with Auto-fix, "GitHub has newer changes"),
 //        no "Pull request #N" in the header, no "#N" in Recents; the Recents kind icons stay.
 //   GU2  Connect and Disconnect GitHub live on the Connectors page only; its row is there when not connected (Connect) and
-//        says "Used in GitHub workspaces."; Repositories and Settings have neither.
+//        says "Used in cloud chats."; Repositories and Settings have neither.
 //   GU3  Repositories in the sidebar is greyed out while GitHub isn't connected; a click opens Connectors.
 //   GU4  Settings > GitHub: Code review and Auto-fix, On/Off per repository (/gh-auto/review, /gh-auto/autofix-repo).
-//   GU5  The Worker: Auto-fix per repository is kept, listed, and a failed check on any branch of that repository queues a fix
-//        (for the chat that has the branch, or for a new chat); off again, nothing is queued.
+//   (GU5, the Worker keeping it and acting on a failed check: gh-cloud-1224.test.mjs.)
 //   GU6-GU8 In Chromium: the Connectors page (Connect when not connected, Disconnect when connected), the greyed
 //        Repositories item, and Settings' per-repository switches.
 import { test } from "node:test";
@@ -15,52 +14,10 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { handleWebhook } from "../src/coder-mentions.mjs";
-import { ghAutoRoute, ghAutoKey, ghQueueKey, repoIndexKey, anyOn, stateOf } from "../src/coder-ghlocal.mjs";
 
 const require = createRequire(import.meta.url);
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-
-function bucket() {
-  const m = new Map();
-  return {
-    m, writes: 0,
-    get: async (k) => (m.has(k) ? { text: async () => m.get(k) } : null),
-    head: async (k) => (m.has(k) ? {} : null),
-    put: async function (k, v) { this.writes++; m.set(k, String(v)); },
-    delete: async (k) => { m.delete(k); },
-    list: async ({ prefix }) => ({ objects: [...m.keys()].filter((k) => k.startsWith(prefix)).sort().map((key) => ({ key })), truncated: false }),
-  };
-}
-const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json" } });
-const REPO = "ana/shop", RID = 77, SECRET = "webhook-test-secret";
-async function sign(body) {
-  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const s = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(body)));
-  return "sha256=" + Array.from(s, (x) => x.toString(16).padStart(2, "0")).join("");
-}
-async function world({ users = "ana@x" } = {}) {
-  const b = bucket();
-  const env = { CODER_BUCKET: b, CODER_USERS: users, CODER_GITHUB_WEBHOOK_SECRET: SECRET, CODER_TOKEN_KEY: "test-only-key-material-not-a-real-secret-0123456789" };
-  await b.put("coder/ana/profile.json", JSON.stringify({ email: "ana@x" }));
-  await b.put("coder/ana/github.json", JSON.stringify({ login: "ana" }));
-  await b.put("coder/ana/local-1/meta.json", JSON.stringify({ where: "local", pr: { number: 5, url: "https://github.com/ana/shop/pull/5" }, prRepo: REPO, prHead: "coder/local-1" }));
-  const calls = [];
-  const fetchFn = async (url, init = {}) => {
-    calls.push({ url: String(url), method: init.method || "GET", body: init.body ? JSON.parse(init.body) : null });
-    if (/\/pulls\/\d+$/.test(url)) return json({ number: 5, head: { ref: "coder/local-1", sha: "abc123", repo: { id: RID } }, base: { ref: "main" } });
-    if (/\/check-runs$/.test(url)) return json({ id: 901 }, 201);
-    return json({ id: 1, html_url: "https://github.com/x" }, 201);
-  };
-  const deps = { cloudPaused: true, fetchFn, installToken: async () => "inst-token", now: 1_000 };
-  const hook = async (event, p) => { const body = JSON.stringify({ installation: { id: 42 }, repository: { id: RID, full_name: REPO }, ...p }); return handleWebhook(new Request("https://gofarther.dev/api/coder/github/webhook", { method: "POST", headers: { "x-github-event": event, "x-hub-signature-256": await sign(body) }, body }), env, null, deps); };
-  const route = (parts, { method = "GET", body, q = "" } = {}) => ghAutoRoute(new Request("https://gofarther.dev/api/coder/" + parts.join("/") + q, { method, ...(body ? { body: JSON.stringify(body) } : {}) }), env, b, "ana", parts, { fetchFn, installToken: async () => "inst-token", json }).then(async (r) => ({ status: r.status, data: await r.json() }));
-  const queue = async () => (JSON.parse(b.m.get(ghQueueKey("ana")) || '{"items":[]}').items);
-  return { b, env, calls, hook, route, queue, deps };
-}
-const failedCheck = (id, sha = "abc123") => ({ action: "completed", check_run: { id, name: "test", conclusion: "failure", head_sha: sha, output: { title: "2 failed" }, pull_requests: [{ number: 5, head: { ref: "coder/local-1", repo: { id: RID } }, base: { repo: { id: RID } } }] } });
-
 
 test("GU1 the chat has no GitHub buttons, pull request link or #N; the kind icons stay", () => {
   for (const gone of ["function lprGitHubHTML", "function lprPrRowHTML", "function lprGh", "function ghaAutofix", 'id="cdLprGh"', 'id="cdGhBehind"', "GitHub has newer changes",
@@ -71,11 +28,11 @@ test("GU1 the chat has no GitHub buttons, pull request link or #N; the kind icon
   assert.match(PAGE, /kindIcon\(x\) \+/);
 });
 
-test("GU2 Connect/Disconnect GitHub only on the Connectors page; its text says Used in GitHub workspaces.", () => {
+test("GU2 Connect/Disconnect GitHub only on the Connectors page; its text says where it is used", () => {
   const conn = PAGE.slice(PAGE.indexOf("  async function showConnectors("), PAGE.indexOf("  async function showConnectors(") + 40000);
   assert.match(conn, /data-act="ghon" id="cxGhConnect"/);
   assert.match(conn, /data-act="ghoff">Disconnect<\/button>/);
-  assert.match(conn, /Used in GitHub workspaces\./);
+  assert.match(conn, /Used in cloud chats\./);
   assert.doesNotMatch(PAGE, /cloud chats, which are paused\. Built in/);
   for (const gone of ['id="cdRpConnect"', 'id="cdRpDisconnect"', 'id="cdSetGhOn"', 'id="cdSetGhOff"']) assert.equal(PAGE.includes(gone), false, gone);
 });
@@ -89,31 +46,6 @@ test("GU4 Settings > GitHub: Code review and Auto-fix per repository", () => {
   assert.match(PAGE, /data-' \+ kind \+ '-repo="/);
   assert.match(PAGE, /set\('review', el\.getAttribute\('data-rv-repo'\)/);
   assert.match(PAGE, /set\('autofix-repo', el\.getAttribute\('data-af-repo'\)/);
-  assert.match(PAGE, /c\.kind === 'fix' && !c\.chat/);
-});
-
-test("GU5 the Worker: Auto-fix per repository listed, queues a fix on any branch, off again queues nothing", async () => {
-  const w = await world();
-  const off = await w.route(["gh-auto", "autofix-repo"], { method: "POST", body: { repo: "nope", on: true } });
-  assert.equal(off.status, 400);
-  await w.b.put(ghAutoKey("ana"), JSON.stringify(stateOf({ autofix: { [REPO]: { on: true } } })));
-  await w.b.put(repoIndexKey(REPO), JSON.stringify({ uids: ["ana"] }));
-  assert.equal(anyOn(stateOf({ autofix: { [REPO]: { on: true } } })), true);
-  const g = await w.route(["gh-auto"]);
-  assert.deepEqual(g.data.autofix, { [REPO]: { on: true } });
-  const check = (id, ref) => ({ action: "completed", check_run: { id, name: "test", conclusion: "failure", head_sha: "abc", output: { title: "1 failed" }, pull_requests: [{ number: 8, head: { ref, repo: { id: RID } }, base: { repo: { id: RID } } }] } });
-  await w.hook("check_run", check(1, "feat/x"));
-  let q = await w.queue();
-  assert.equal(q.length, 1); assert.equal(q[0].kind, "fix"); assert.equal(q[0].chat, ""); assert.equal(q[0].branch, "feat/x"); assert.equal(q[0].pr, 8);
-  // (A chat that owns the branch, as after the new chat's POST own: the fix goes to it.)
-  await w.route(["gh-auto", "own"], { method: "POST", body: { chat: "local-1", repo: REPO, pr: 8, branch: "feat/x" } });
-  await w.hook("check_run", check(2, "feat/x"));
-  q = await w.queue();
-  assert.equal(q.length, 2); assert.equal(q[1].chat, "local-1");
-  const r = await w.route(["gh-auto", "autofix-repo"], { method: "POST", body: { repo: REPO, on: false } });
-  assert.equal(r.status, 200); assert.deepEqual(r.data.autofix, {});
-  await w.hook("check_run", check(3, "feat/y"));
-  assert.equal((await w.queue()).length, 2);
 });
 
 // ── In Chromium ──
@@ -142,6 +74,7 @@ async function site(browser, st) {
       if (u.pathname === "/api/coder/gh-auto" && m === "GET") return j({ ok: true, chats: {}, review: st.review, autofix: st.autofix, events: [], on: false, waiting: [] });
       if (m === "POST" && u.pathname === "/api/coder/gh-auto/autofix-repo") { const b = JSON.parse(req.postData()); if (b.on) st.autofix[b.repo] = { on: true }; else delete st.autofix[b.repo]; st.posts.push(["autofix-repo", b]); return j({ ok: true, autofix: st.autofix }); }
       if (m === "POST" && u.pathname === "/api/coder/gh-auto/review") { const b = JSON.parse(req.postData()); if (b.on) st.review[b.repo] = { on: true }; else delete st.review[b.repo]; st.posts.push(["review", b]); return j({ ok: true, review: st.review }); }
+      if (u.pathname === "/api/coder/projects") return j({ projects: [], cloud: true });
       if (u.pathname === "/api/coder/settings") return j({ prefs: {} });
       return j({});
     }
@@ -164,7 +97,7 @@ test("GU6 browser: not connected, Connectors has GitHub's Connect, which starts 
   const { p, errors } = await site(browser, st);
   await p.goto("https://gofarther.test/plugins/connectors", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cxGhRow #cxGhConnect", { timeout: 10000 });
-  assert.match(await p.textContent("#cxGhRow"), /Used in GitHub workspaces\./);
+  assert.match(await p.textContent("#cxGhRow"), /Used in cloud chats\./);
   await shot(p, "connectors-not-connected");
   await Promise.all([p.waitForURL(/github=connected|\/$/, { timeout: 10000 }), p.click("#cxGhConnect")]);
   assert.equal(st.started, 1);
@@ -179,7 +112,7 @@ test("GU7 browser: connected, Connectors shows GitHub Connected; its page has it
   await p.click("#cxGhRow");
   await p.waitForSelector('.cx-ghpanel [data-act="ghoff"]');
   const text = await p.textContent(".cx-ghpanel");
-  assert.match(text, /Used in GitHub workspaces\./);
+  assert.match(text, /Used in cloud chats that work on a repository\./);
   assert.match(text, /Push branch/);
   await shot(p, "connectors-github");
   await p.click('.cx-ghpanel [data-act="ghoff"]');

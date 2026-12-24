@@ -41,7 +41,7 @@ test("GL1 (2026-11-09) Mate's turn is sent with Mate's own instructions and only
   // tool-search.test.mjs. Gloopy keeps its own ways: no tool_search, no such note.)
   const { DEFERRED_TOOLS } = await import("../container/coder-toolsearch.mjs");
   // (Not grep or glob since batch 5: Claude Code on Linux leaves them out of the chat's tools; Gloopy keeps its own.)
-  assert.deepEqual(c.seen[0].tools.map((t) => t.function.name), [...CODER_TOOLS.map((t) => t.function.name).filter((n) => !DEFERRED_TOOLS.includes(n) && n !== "grep" && n !== "glob" && n !== "pull" && n !== "subagent_handback"), "tool_search"]); // (subagent_handback: helpers only since 2026-12-21, HL3)
+  assert.deepEqual(c.seen[0].tools.map((t) => t.function.name), [...CODER_TOOLS.map((t) => t.function.name).filter((n) => !DEFERRED_TOOLS.includes(n) && n !== "grep" && n !== "glob" && n !== "subagent_handback"), "tool_search"]); // (subagent_handback: helpers only since 2026-12-21, HL3)
   assert.ok(!g.seen[0].tools.some((t) => t.function.name === "tool_search") && !g.seen[0].messages.some((m) => m.toolsAnnounced));
 });
 

@@ -20,7 +20,7 @@ test("RR1 the code: one shared GitHub ask; Repositories, Settings and the picker
   assert.doesNotMatch(PAGE, /function showRepos/);
   // (Settings' own GitHub part was hidden since 2026-12-13 and left the page the same day; Connectors asks the same way.)
   assert.doesNotMatch(PAGE, /id="cdSetGh"/);
-  assert.match(PAGE, /: !ghKnown\(\) \? \(nlAskGh\(\)/);
+  assert.match(PAGE, /= !ghKnown\(\) \? \(nlAskGh\(\)/);
   assert.match(PAGE, /if \(ghStale\(\)\) \{ await ghEnsure\(\); draw\(\); \}/);
 });
 

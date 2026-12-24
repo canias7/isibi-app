@@ -26,7 +26,7 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `container/coder-local.mjs` | The local runner: the desktop app starts it in one trusted folder; it runs the same agent (`server.mjs`) with the cloud-only parts off (`LOCAL_OFF`) and talks to the app over the child process's own channel only |
 | `src/coder-local.mjs` | Local chats on the Worker: the desktop app's per-install credential (refused for anything a web page could send), and the few actions a local chat may ask of the Worker (`LOCAL_ALLOWED`) |
 | `src/coder-remote.mjs` | Remote Control (2026-12-10): a chat running in the desktop app, watched and driven from the phone app; the desktop calls out, nothing listens |
-| `src/coder-ghlocal.mjs` | GitHub automation for local GitHub chats (2026-12-10): Auto-fix, `@coder` on a pull request, code review and tasks started by a GitHub event; GitHub is written to from the Worker, the AI work happens on the computer |
+| `src/coder-ghcloud.mjs` | GitHub automation for cloud chats (2026-12-24): Auto-fix, `@coder`, code review and cloud tasks started by a GitHub event; see "GitHub in cloud chats" |
 | `src/coder-desktop-dl.mjs`, `src/coder-downloads.mjs` | The desktop app's downloads from gofarther.dev (`/download`) |
 | `src/coder-git-source.mjs` | The source of the Git the Windows app carries (`/download/git-source`, list and written offer; files from the release `mingit-source-<version>`; see `docs/licenses.md`) |
 | `make-notices.mjs` | Writes the third-party notices for the desktop apps, the phone apps and the page from the lockfiles (`--check` only checks) |
@@ -1067,7 +1067,7 @@ page loads the saved chat. Only the real service sends (`createApp`'s
 
 **Gloopy's own computers** (2026-12-24, `src/gloopy-cloud.mjs`, `src/gloopy-link.mjs`, `host/`). On only with all of
 `GLOOPY_ON` = `on`, `GLOOPY_HOST_URL`, `GLOOPY_HOST_SECRET` and an email (or `everyone`: all who may use Coder) in `GLOOPY_USERS`; anything else is exactly the
-pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way.
+pause below. Coder's cloud chats have a switch of their own.
 - **The link.** The Worker signs each request to the host (HMAC, two minutes, used once) and checks the host's signed
   answer; the host signs its tick the same way. The host answers at `/v1/gloopy/box/<path>`, `/v1/gloopy/status`,
   `/v1/gloopy/renew` and `/v1/erase` (`gloopy` is the kind of computer).
@@ -1161,7 +1161,7 @@ with the switches above and below; no switch of its own.
   one of them (the page's "Local" and "Cloud" signs). Cloud chats have Bash only, never the PowerShell tool.
 - **The host's tick** does what the every-minute run did for these chats: saves running jobs, moves the line on, deletes the folders of
   deleted chats. The Worker still has no timer.
-- **Reviews on GitHub, `@coder` comments and old cloud tasks stay stopped** either way.
+- **Code review on GitHub, `@coder`, Auto-fix and cloud tasks** run for these accounts since 2026-12-24: "GitHub in cloud chats" below.
 - **The page** (`public/runs-on.js`; `coder.js` `runsCloud`, `CL`, `newLocalHTML`): a new chat's "Local / Cloud" button and its menu
   "Runs on". In Cloud the middle of the screen has "GitHub repository" (search, the person's repositories, any public one, Add
   repositories; Connect GitHub when it isn't connected) and "Start from scratch" (`clPickHTML`); typing with nothing chosen
@@ -4202,43 +4202,25 @@ Code: `container/coder-sandbox-config.mjs` (settings),
 `test/sandbox-page-1205.test.mjs`, and SB1 to SB8 in
 `test/local-safe-1202.test.mjs`.
 
-## Each GitHub chat its own copy (2026-12-11)
+## Local chats and Git (2026-12-24)
 
-Like the reference app's cloud sessions ("start from a fresh clone of your repository", "Each task gets its own session and
-its own branch"). `desktop/folders.js` `clone(repo, branch)`: `~/.coder/repos/<owner>__<repo>` is only a mirror (cloned once,
-then `fetch --prune`; never pulled, never worked in, its branch never changed). Each pick makes a git worktree of its own,
-`~/.coder/worktrees/<owner>__<repo>/<date>-<id>`, detached at GitHub's branch (the default branch unless another was
-picked); the runner puts it on `coder/<chat>` before the first change (`local-git.mjs` `ensureChatBranch`, which no longer
-commits another chat's uncommitted work: an old chat still in the shared copy is refused, with the files named). GitHub
-unreachable: "Couldn't reach GitHub; starting from the copy already on this computer." The token stays in git's environment
-(`githubAuthEnv`). The page: clicking a repository turns the card into its branches (`nlBranchStepHTML`, classes
-`cd-nl-br-*`; `folders.js` `branches`, `git ls-remote`), "Start on <default>", search, Enter picks; the chip under the box
-reads "owner/repo · branch" and opens the step again. `chat-kind.mjs` `clonedRepoOf` counts a worktree as a GitHub chat.
-Cleanup: `local.js` notes the worktree for the chat (`envs.js` `noteWorktree`); `envs.js` `sweep` removes it about 30 days
-after the chat is archived or last opened, whichever is later; removing the chat removes it at once (`removeFor`; the window
-names uncommitted files and commits not on GitHub). Its `coder/<chat>` branch goes too when GitHub has all its commits,
-else it stays in the mirror. A worktree picked and left (no chat claimed it, `folders.js` `claim`) is removed after a day
-when empty (`sweepLoose`). One chat, one repository, one branch: "+ Repository" is gone and a GitHub chat adds no
-other repository or folder (`chat-kind.mjs` `newDirProblem`, the Worker's working-folders route, the page's /add-dir);
-a chat that already has more keeps them (`splitDirs`). Tests: `desktop/test/chat-worktree-1211.test.mjs`, `test/chat-worktree-1211.test.mjs`.
+A local chat works on a folder and nothing else. Coder's GitHub App, and every tool and button made on it (`push_branch`, `pull`,
+`pull_request`, `pr_*`, `review`, `reply_review`, `auto_fix`, Create PR, Auto-fix, `@coder`, code review), belong to cloud chats only: the
+next section but one. What a local chat has is the computer's own git (the Windows app carries MinGit, `desktop/git-path.js`): Coder
+runs `git` in Bash or PowerShell, pushes with the person's own git sign-in when asked, and never gets a token from the Worker.
 
-## GitHub tools in a local GitHub chat (2026-12-10)
+- **The Changes card** stays: `container/local-git.mjs` `/git/changes` and `/git/diff`, read only.
+- **Chats that began on a GitHub repository** (2026-12-10 to 24): their copies, `~/.coder/worktrees/<owner>__<repo>/<id>` made from the
+  mirror `~/.coder/repos/<owner>__<repo>`, stay on disk with their files, branches and commits, and the chats open as normal folder
+  chats: another folder can be added. `desktop/folders.js` still looks after those copies (`worktreeState`, `drop`, `claim`,
+  `sweepLoose`) and `envs.js` still tidies them after the chat, never one with work that isn't on GitHub. Nothing new is cloned.
+- **Scheduled tasks on this computer that started on a GitHub event** stay in the list, say they no longer run here, and can be made cloud
+  tasks. Run now still runs them once.
+- **Older desktop apps and older agents** ask the Worker for what is gone: `POST /api/coder/desktop/git-token` and `git_token` answer
+  `{ none: true }`, `gh_status` says not connected, a pull request call is told to use a cloud chat (400), Remote Control's sync answers
+  `gh: []`, and `/gh-auto`'s old local calls are answered plainly.
 
-A local chat whose folder's `origin` is on github.com gets the cloud's `push_branch` and `pull_request` back
-(`container/coder-agent.mjs` `LOCAL_GH_TOOLS`, `localToolOff`; the runner's deps from `container/server.mjs`
-`localGhDeps`). Its own branch: before the first edit (or a `git commit` of Coder's) the folder moves off the default
-branch onto `coder/<chat id, 12 characters>` with the work (`local-git.mjs` `ensureChatBranch`); a branch the person
-chose is kept. `push_branch` and `pull_request` ask first, in every mode, Auto and Bypass too (`pushGate`, a
-`strict` card), then push only that branch with the person's git (`localPushNow`; the default branch, main and master
-count as protected). `pull_request` then calls Coder's Worker (`/api/coder/environment`, action `pull_request` with
-`localRepo` and `head`, `src/coder-envapi.mjs` `localPrOpen`) with the desktop credential; the Worker opens a pull
-request (`draft` as asked) with the person's sealed GitHub token, refuses a read-only repository, the default branch and a protected head,
-and saves `meta.pr` so Recents shows the number. The chat shows "Pushed to the branch …" and "Pull request #N
-opened …" (or "Draft pull request #N …").
-Normal or a draft (2026-12-22): normal while the person is in the chat (`draft: true` only when asked); a draft in a turn that started by
-itself (`personHere` in `coder-agent.mjs`: the page sends `auto` for schedules, timers, auto-fix, @coder and page comments, `wake` for
-background news), until a message typed in the chat is read in it. A plan without drafts gets a normal one, said (`noDraft`, `openPullRequest`). `gh pr merge` and GitHub's merge API are refused (`aiMergeWhy`). Auto-fix, @coder and review: the next section.
-Tests: `test/gh-tools-local-1210.test.mjs`.
+Tests: `test/local-folders-only-1224.test.mjs`, `desktop/test/folders-only-1224.test.mjs`.
 
 **The git push row decides (2026-12-21, the owner's "B").** Before, every push of Coder's in a local chat (its Bash or
 PowerShell `git push`, and `push_branch`) asked, whatever the Permissions page said. Now the page's **git push** row
@@ -4253,48 +4235,14 @@ repository's settings (`pushHostOf`, `hostOfUrl`): "Pushing to gitlab.com asks f
 unknown. An old Bash row on Always allow, moved over to the command rows, no longer turns git push on. Tests:
 `test/push-row-1221.test.mjs`, BV7 in `test/bash-live-1221.test.mjs`.
 
-**What each tool refuses, says and shows (2026-12-22, `docs/tool-by-tool.md` section 18, GH1 to GH25).**
+**What each tool refuses, says and shows (2026-12-22, `docs/tool-by-tool.md` section 18, GH1 to GH25; cloud chats since 2026-12-24).**
 - *Input* (`coder-inputs.mjs` `GH_TOOL_PARAMS`, before any hook or card): a parameter the tool doesn't have, a missing or mistyped one, a
   `pr` that can't be read (`coder-prref.mjs` `pullRefOf`: 7, `#7`, `owner/name#7`, its address; never the chat's own instead).
-- *Rules* (`ghCommands`): a typed Bash or PowerShell rule on the command a tool stands for holds for it: `git push` (push_branch and
-  pull_request, the git push row's Never too), `gh pr create`, `git pull`, `gh pr view/diff/comment/ready/review`.
-- *Cards*: push_branch and pull_request show one, `pushGate`'s, after the look for keys, in Bypass too. A card for a comment, a review
-  or a pull request carries `post`, the words as they will be sent (`ghWords`, `ghPost`; `ghPostHTML` on the page), and names the pull
-  request (the chat's own asked of the server, action `pr_own`). Turning auto-fix off, and pr_read in Plan, ask nothing.
+- *Rules* (`ghCommands`): a typed Bash rule on the command a tool stands for holds for it: `git push` (push_branch and pull_request, the
+  git push row's Never too), `gh pr create`, `git pull`, `gh pr view/diff/comment/ready/review`.
 - *Lists*: `src/coder-github.mjs` `ghPages` reads every page (comments, files, checks, threads); what is left out or cut is said.
-- *Troubles*: `ghTrouble` names a rate limit, a refused sign-in, single sign-on, GitHub's own error or no connection; git's side is
-  `local-git.mjs` `pushFailed`, `fetchFailed`, `commitFailed`.
-- *Your own work*: `underWay` (a merge, rebase, cherry-pick or revert not finished): pull won't start; a push won't take files in conflict.
-- *A private chat* pushes and pulls, and has no pull requests (`localGh.private`), refused before anything is pushed.
+- *Troubles*: `ghTrouble` names a rate limit, a refused sign-in, single sign-on, GitHub's own error or no connection.
 Tests: `test/github-fixes-1222.test.mjs`, `test/github-limits-1222.test.mjs`.
-
-**Pushing with the GitHub connection made in the app (2026-12-10).** Push and Pull on the Changes card, Create PR,
-`push_branch`, and the card's "GitHub has newer changes" fetch use the person's GitHub connection in Coder, as the old
-cloud chats did, not the computer's own git sign-in. Before each such git command the runner asks the Worker
-(`/api/coder/environment`, action `git_token` with `repo` and `write`; `src/coder-envapi.mjs` `localGitToken`; the same
-checks as every local call: signed in, `CODER_USERS`, the desktop credential, one of their local chats). The Worker answers
-only when the person's connection can see that repository (and push to it, for `write`): an installation token of the
-GitHub App limited to that one repository with Contents read or write (an hour), or, where the App can't make one, the
-person's own connection token; `{ none: true }` when they never connected GitHub. The runner gives the token to that one
-git command through its environment (`GIT_CONFIG_COUNT`: an `http.https://github.com/.extraheader` and an empty
-`credential.helper`, ssh origins sent over https; `container/local-git.mjs` `githubAuthEnv`, `gitAuth`): never on a command
-line, in the remote address, in `.git/config` or on disk, never logged, never in what a tool or the AI sees. With no
-connection, the computer's own git is used, and a refused push says "Connect GitHub in Repositories to push." Every other
-safety stays (asked first, the chat's own branch, never the default branch, no merges). Tests:
-`test/gh-push-token-1210.test.mjs`.
-
-**Cloning with the GitHub connection made in the app (2026-12-10).** Opening a GitHub repository in a local chat (the
-repository rows, + Repository, and @coder's pull request branch) clones it with the same connection, so private
-repositories need no git sign-in on the computer. The page passes only its sign-in (`authPair()`) with `local:clone`; the
-desktop app's main process asks the Worker itself (`desktop/local.js` `gitToken` → `POST /api/coder/desktop/git-token`,
-`src/coder-envapi.mjs` `handleDesktopGitToken`: signed in, `CODER_USERS`, the desktop credential, no Origin; no chat is
-needed since none exists yet) and gets a READ token for that one repository (`localGitToken` with `write` always false).
-The token stays in the main process, never reaches the page, its logs or the AI, and is given to git only through the
-environment (`desktop/folders.js` `githubAuthEnv`, the same keys as the runner's) for the clone, the copy's fetch and
-pull, and a branch's fetch. Main process rather than the page: the page never holds a GitHub token at all. With no
-connection the computer's own git is used (public repositories still clone) and a failed clone says "Connect GitHub in
-Repositories to open private repositories." A copy with uncommitted changes still refuses to switch branch. Needs a new
-desktop build. Tests: `test/gh-clone-token-1210.test.mjs`.
 
 ## Secrets checked before a commit or a push (2026-12-19)
 
@@ -4331,49 +4279,31 @@ scan that holds the command and asks.
 
 Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; the card in the browser).
 
-## GitHub automation for local GitHub chats (2026-12-10)
+## GitHub in cloud chats (2026-12-24)
 
-Create PR, Auto-fix, @coder on a pull request, code review and GitHub-event Schedule tasks are back, for local GitHub
-chats. The webhook and every write to GitHub stay on the Worker (the token never leaves it); the AI work runs on the
-person's computer in a local chat, only while the desktop app is open. `test/gh-auto-1210.test.mjs`.
+`src/coder-ghcloud.mjs`, with `coder-mentions.mjs`, `coder-schedules.mjs` and `coder-cloud.mjs`. Only for accounts Coder's cloud is open to
+(`coderCloudOf`): news for any other account starts nothing and is kept nowhere.
 
-- **Create PR** on the Changes card (`public/coder.js` `lprGitHubHTML`, `lprGh('pr')`): one set with Push (the old
-  "Pull request" button that only opened GitHub's compare page is gone). It always asks first, then the runner's
-  `/git/pr` (`container/coder-local.mjs` `createPr`) pushes the chat's own branch (`localPushNow`) and calls the Worker's
-  `pull_request` with `localRepo` (`src/coder-envapi.mjs` `localPrOpen`), which opens a normal one, or a draft with `draft: true` (Create draft PR). Once the chat has a pull
-  request its row shows instead: the link, the Auto-fix switch, "N waiting for the desktop app", and "stopped after 3 tries".
-- **The Worker** (`src/coder-ghlocal.mjs`): `handleWebhook` (with `cloudPaused`, always) checks the signature, then
-  `localGithubEvent` reads `coder/gh-auto-repos/<owner__repo>.json` (one read; nothing more for a repository nobody switched
-  anything on for), and for each account in it that is in `CODER_USERS` turns the event into commands in
-  `coder/<uid>/gh-queue.json` (at most 30). The switches are `coder/<uid>/gh-auto.json`. Kinds:
-  - `fix`: a failed check (`check_run` completed, failure or timed out), or a review or review comment by the **owner or anyone who can push**
-    (`canPush`: GitHub's `collaborators/<login>/permission`, write or higher, asked when the comment is first seen; can't be read = no), on the
-    branch of a chat with Auto-fix on. Coder's own words (`OWN_MARK`, `isOwnText`), bots' and everybody else's are ignored and never reach the
-    model; a teammate's are marked as their words, about this pull request's code only (`fixText`), and the safety checker never takes them for the
-    owner's. At most `FIXES_PER_HOUR` (6) a pull request and `FIXES_PER_HOUR_ALL` (20) an account; each
-    event once (`seen`, by check, review or comment id); at most `AUTOFIX_MAX` (3) in a row, then `capped` until the person
-    writes in the chat (the page calls `/gh-auto/human`).
-  - `mention`: `@coder` by the owner on a pull request (issue comment, review, review comment). For the chat that owns the
-    pull request or its branch, or (no chat) a new local chat in the repository's clone, cloned if needed and switched to
-    the pull request's branch (`desktop/folders.js` `clone(repo, branch)`, only when the copy has no uncommitted changes).
-    The chat's last answer is posted back on the pull request as the person, marked as Coder's.
-  - `review`: a pull request opened, reopened, ready or pushed to (not drafts, not forks), Re-run on the check, or
-    `@coder review` by the owner, in a repository with Code review on. The Worker queues the Coder Review check at once.
-    The computer reads the diff (`GET /gh-auto/diff`), runs the review in a new local chat in the clone (the answer ends in
-    a JSON block of findings), and posts them through `POST /gh-auto/post`: one COMMENT review with Coder's marker, never
-    an approval or a block; the check ends `neutral`.
-  - `event`: a GitHub-event Schedule task's event in its repository (the desktop tells the Worker its tasks:
-    `POST /gh-auto/events`).
-- **The relay**: the desktop app's Remote Control sync (`src/coder-remote.mjs` `desktopSync`) takes `gh: true` (one read of
-  the queue) and `ghDone` (a write only then) and answers `gh`. While anything is switched on, the page keeps the slow
-  "app open" beat (every 60 s) even with no chat connected (`rcPresence`), so a command is picked up within a minute.
-  "Never allow Remote Control" keeps chats off the phone but still lets these through. A command for a chat that lives on
-  another computer is left for that computer.
-- **On the computer** (`public/coder.js` `ghaApply`): `fix` and `mention` are sent in the chat (queued if it is busy,
-  in the background if it isn't open); `event` goes to `desktop/scheduled.js` `fireEvent`, which starts the task's run with
-  the event's line after its prompt (`{ kind: "github", repo, events }`: never on the clock).
-- **Settings → GitHub → Code review**: a repository picker and an On/Off per repository (no Repositories page on this
-  version). Turning it on needs push access and Coder's app on the repository.
+- **How news becomes work.** `POST /api/coder/github/webhook` checks GitHub's signature, then writes a job down. The host's tick, once a
+  minute, starts it as a message in a cloud chat on the account's machine. The machine full, asleep or out of reach: the job waits, says so,
+  and is tried each minute for at most a day. Each job has a message id of its own and each piece of news is taken once, so neither a
+  repeated webhook nor a repeated start runs anything twice. An account's chats run at most as many at once as its cap allows, jobs included.
+- **Whose words count.** The account's own GitHub login, or somebody GitHub says can push to the repository (`canPush`, asked each time). A
+  stranger's, a bot's and Coder's own words start nothing and never reach the AI.
+- **Auto-fix**: a failed check, a review comment or a merge conflict on a watched pull request is fixed in the chat that has its branch; with a
+  repository's switch on, any pull request there, in a new chat when none has it. At most 6 an hour on one pull request, 20 an hour in all,
+  and 3 in a row until somebody writes in the chat.
+- **`@coder`** in a comment, a review or a new issue; **`@coder review`** and the repository's Code review switch: the review is a cloud chat,
+  posted by the App as comments with a neutral check, never an approval or a block.
+- **Cloud tasks** (`coder-schedules.mjs`): on a clock (cron, or once), on GitHub events, from a web address with a token, and Run now.
+- **On the page**: the Schedule page's cloud list and form (`showOldSchedule`; in the desktop app "Where it runs" picks This computer or Cloud),
+  the two switches per repository under Connectors, GitHub, and one line in a cloud chat on a repository (`cprHTML`): Create PR with Draft,
+  then the pull request, its state and checks, and the Auto-fix switch.
+- **The tools**: `review` takes a pull request's number or address, and `pull` works.
+- Unattended jobs keep the rules of unattended work: what would ask is refused or waits, and nothing is newly allowed.
+
+Tests: `test/gh-cloud-1224.test.mjs`, `test/gh-cloud-tools-1224.test.mjs`, `test/sched-cloud-1224.test.mjs`,
+`test/gh-cloud-page-1224.test.mjs`.
 
 ## The GitHub App
 
@@ -4409,8 +4339,8 @@ any account. To make it again (names only; the values are typed in by the owner)
 Without Pull request events and Checks, comment commands and the review itself
 still work, but automatic reviews and the check run do not.
 
-LOCAL AGAIN (2026-12-10): the webhook no longer drops the event; it goes to `src/coder-ghlocal.mjs` (the section above),
-which never runs anything on the Worker. The rest of this note still holds for the cloud's own code paths.
+IN THE CLOUD (2026-12-24): for accounts with Coder's cloud the webhook starts cloud jobs ("GitHub in cloud chats", above). For everyone else
+the note below still holds.
 
 STOPPED (owner, 2026-12-05; `test/stop-review-1205.test.mjs`): everything from here to the
 end of "Code review" is how it worked while there were cloud machines. The live Worker

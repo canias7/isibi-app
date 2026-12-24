@@ -1,6 +1,7 @@
 // A CLONED REPOSITORY IS NOT TRUSTED BY BEING CLONED (the safety audit, 2026-12-13, finding 2). Before, folders.js clone wrote
 // `trusted: true` and any folder under ~/.coder/worktrees counted as trusted, so a repository's own .coder/settings.json hooks
 // ran on the first message with no "Trust this folder?" question.
+// (Nothing is cloned any more, 2026-12-24; the copies people have keep these rules: fixtures/old-copy.mjs.)
 //   CT1  a first clone is not trusted: no runner starts in it (so none of its hooks load), no terminal, no schedule.
 //   CT2  the question answered yes (trust) trusts that copy and its repository: the next clone of it does not ask again;
 //        another repository still does.
@@ -14,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { oldCopy } from "./fixtures/old-copy.mjs";
 
 const require = createRequire(import.meta.url);
 const { makeFolders } = require("../folders.js");
@@ -24,7 +26,7 @@ const tmp = (n) => { const d = realpathSync.native(mkdtempSync(path.join(tmpdir(
 after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
 const GENV = { ...process.env, GIT_AUTHOR_NAME: "Ana", GIT_AUTHOR_EMAIL: "ana@x.y", GIT_COMMITTER_NAME: "Ana", GIT_COMMITTER_EMAIL: "ana@x.y", GIT_CONFIG_NOSYSTEM: "1" };
 const git = (cwd, ...a) => execFileSync("git", a, { cwd, env: GENV, stdio: ["ignore", "pipe", "pipe"] }).toString().trim();
-const realGit = (args, cwd, extra = null) => new Promise((res, rej) => { try { res(execFileSync("git", args, { cwd, env: { ...GENV, GIT_TERMINAL_PROMPT: "0", ...(extra || {}) }, stdio: ["ignore", "pipe", "pipe"] }).toString()); } catch (e) { rej(e); } });
+const realGit = (args, cwd) => new Promise((res, rej) => { try { res(execFileSync("git", args, { cwd, env: { ...GENV, GIT_TERMINAL_PROMPT: "0" }, stdio: ["ignore", "pipe", "pipe"] }).toString()); } catch (e) { rej(e); } });
 // A "GitHub" with two repositories; ana/shop carries a hook in its own settings.
 function setup() {
   const home = tmp("home"), bares = {};
@@ -37,13 +39,13 @@ function setup() {
     bares[name] = bare;
   }
   const file = path.join(home, "app", "local-folders.json");
-  const mk = () => makeFolders({ file, home, git: realGit, remote: (r) => bares[r] });
+  const mk = () => { const f = makeFolders({ file, home, git: realGit }); f.copy = (repo) => oldCopy({ f, file, home, from: bares[repo], repo }); return f; };
   return { home, file, f: mk(), mk };
 }
 
 test("CT1 a first clone is not trusted: no runner, so none of its hooks; no schedule either", async () => {
   const { f } = setup();
-  const c = await f.clone("ana/shop");
+  const c = f.copy("ana/shop");
   assert.ok(c.path && existsSync(path.join(c.path, ".coder", "settings.json")));
   assert.equal(c.trusted, false);
   assert.equal(f.isTrusted(c.path), false);
@@ -60,20 +62,20 @@ test("CT1 a first clone is not trusted: no runner, so none of its hooks; no sche
 
 test("CT2 the question answered yes trusts the copy and its repository; another repository still asks", async () => {
   const { f, mk } = setup();
-  const c = await f.clone("ana/shop");
+  const c = f.copy("ana/shop");
   assert.equal(f.trust(c.path), true);
   assert.equal(f.isTrusted(c.path), true);
   assert.equal(f.repoTrusted("ana/shop"), true); assert.equal(f.repoTrusted("Ana/Shop"), true);
-  const again = await f.clone("ana/shop");
+  const again = f.copy("ana/shop");
   assert.equal(again.trusted, true, "asked once for a repository, as a picked folder is asked once");
   assert.equal(f.isTrusted(again.path), true);
-  const other = await f.clone("bob/site");
+  const other = f.copy("bob/site");
   assert.equal(other.trusted, false);
   assert.equal(f.isTrusted(other.path), false);
   // (Kept on this computer across restarts of the app.)
   const f2 = mk();
-  assert.equal((await f2.clone("ana/shop")).trusted, true);
-  assert.equal((await f2.clone("bob/site")).trusted, false);
+  assert.equal((f2.copy("ana/shop")).trusted, true);
+  assert.equal((f2.copy("bob/site")).trusted, false);
   // (trust() still refuses a path that is not on the list, such as one the page made up.)
   assert.equal(f.trust(path.join(path.dirname(other.path), "made-up")), false);
   assert.equal(f.repoTrusted("bob/site"), false);
@@ -81,7 +83,7 @@ test("CT2 the question answered yes trusts the copy and its repository; another 
 
 test("CT3 being under ~/.coder/worktrees is not enough once a copy has left the folder list", async () => {
   const { f, file } = setup();
-  const a = await f.clone("ana/shop"), b = await f.clone("bob/site");
+  const a = f.copy("ana/shop"), b = f.copy("bob/site");
   f.trust(a.path);
   writeFileSync(file, "[]");
   assert.equal(f.isTrusted(a.path), true, "a trusted repository's copy");
@@ -90,7 +92,7 @@ test("CT3 being under ~/.coder/worktrees is not enough once a copy has left the 
 
 test("CT4 what was in use before the change keeps working: trusted copies on the list, and copies chats took", async () => {
   const { home, file, f, mk } = setup();
-  const a = await f.clone("ana/shop"), b = await f.clone("bob/site");
+  const a = f.copy("ana/shop"), b = f.copy("bob/site");
   // As the app before 2026-12-13 left things: no local-repos.json, ana's copy on the list as trusted, bob's taken by a chat.
   rmSync(path.join(home, "app", "local-repos.json"), { force: true });
   writeFileSync(file, JSON.stringify([{ path: a.path, trusted: true, at: 1, repo: "ana/shop", worktree: true }]));
@@ -102,14 +104,14 @@ test("CT4 what was in use before the change keeps working: trusted copies on the
   // (Only that once: a copy made later of a repository not in the file is not trusted by being claimed.)
   writeFileSync(path.join(home, "app", "local-repos.json"), "{}");
   const f3 = mk();
-  const c = await f3.clone("bob/site");
+  const c = f3.copy("bob/site");
   f3.claim(c.path, "local-cccc3");
   assert.equal(c.trusted, false); assert.equal(f3.isTrusted(c.path), false);
 });
 
 test("CT5 the question can list the clone's hooks before it is trusted", async () => {
   const { f } = setup();
-  const c = await f.clone("ana/shop");
+  const c = f.copy("ana/shop");
   const g = f.grants(c.path);
   assert.deepEqual(g.hooks, ["SessionStart"]); assert.deepEqual(g.allow, ["Bash(*)"]); assert.deepEqual(g.files, [".coder/settings.json"]);
   assert.equal(f.problem(c.path), "");

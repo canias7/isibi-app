@@ -62,19 +62,17 @@ test("the Changes card counts tracked and untracked files from git diff --numsta
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
-test("NP1 the runner has no Create PR, pull request status or merge: the three paths answer 'not found', gh is never run, the folder stays as it is", async () => {
+test("NP1 the runner has no Create PR, pull request status or merge: the five paths answer 'not found', gh is never run, the folder stays as it is", async () => {
   const { d, w, remote } = repo();
   try {
     writeFileSync(join(w, "a.js"), "one\ntwo!\nthree\n");
     writeFileSync(join(w, "b.js"), "new\n");
     const { env, log } = fakeGh(d);
     const head = git(w, "rev-parse", "HEAD").trim(), status = git(w, "status", "--porcelain");
-    for (const p of ["/git/pr", "/git/prstatus", "/git/merge"]) {
+    for (const p of ["/git/pr", "/git/prstatus", "/git/merge", "/git/push", "/git/pull"]) {
       const r = await G.localGit(p, { title: "Fix login redirect", feedback: true }, { cwd: w, env });
       assert.deepEqual(r, { status: 404, body: { error: "not found" } }, p);
-      // (CREATE PR BACK, owner 2026-12-10: /git/pr is the runner's own again, coder-local.mjs createPr, which pushes the
-      // chat's branch and opens a draft through Coder's server; never gh. gh-auto-1210.test.mjs.)
-      assert.equal(RUN.LOCAL_PATHS.has(p), p === "/git/pr", p);
+      assert.equal(RUN.LOCAL_PATHS.has(p), false, p); // (Push, pull and Create PR went from the runner on 2026-12-24.)
     }
     // The card's own two paths, with gh there: read only, and gh is not asked anything.
     assert.equal((await G.localGit("/git/changes", null, { cwd: w, env })).body.files.length, 2);
@@ -84,8 +82,7 @@ test("NP1 the runner has no Create PR, pull request status or merge: the three p
     assert.equal(git(w, "rev-parse", "HEAD").trim(), head, "no commit made");
     assert.equal(git(w, "status", "--porcelain"), status, "nothing staged");
     assert.equal(git(remote, "branch").trim(), "* main", "nothing pushed");
-    // (Since 2026-12-10, the owner's plan: /git/push and /git/pull too, run only from the person's buttons; gh-flow-1210.)
-    assert.deepEqual(G.GIT_PATHS, ["/git/changes", "/git/diff", "/git/push", "/git/pull"]);
+    assert.deepEqual(G.GIT_PATHS, ["/git/changes", "/git/diff"]);
     for (const gone of ["branchName", "sumChecks", "reviewFeedback"]) assert.equal(gone in G, false, gone);
     const src = readFileSync(join(here, "../container/local-git.mjs"), "utf8");
     assert.doesNotMatch(src, /run\("gh"|"checkout"/, "the module never runs gh or checkout");
@@ -100,12 +97,11 @@ test("the git paths are allowed by the runner and the desktop app, and nothing e
   for (const p of G.GIT_PATHS) assert.ok(RUN.LOCAL_PATHS.has(p), p);
   const { PATHS } = require("../desktop/local.js");
   for (const p of G.GIT_PATHS) assert.ok(PATHS.has(p), p);
-  // (2026-12-05: the app's own list still names the three removed paths until its next build; the runner refuses them.)
   // (The peer paths are the runner's only, asked by the app itself, never the page: /peerinfo and /peerin 2026-12-11, /peerread, /peerrename and /peerstop 2026-12-14.)
   for (const p of RUN.LOCAL_PATHS) if (!/^\/peer/.test(p)) assert.ok(PATHS.has(p), p);
-  assert.deepEqual([...PATHS].filter((p) => !RUN.LOCAL_PATHS.has(p)).sort(), ["/git/merge", "/git/prstatus"]);
+  assert.deepEqual([...PATHS].filter((p) => !RUN.LOCAL_PATHS.has(p)).sort(), []);
   const src = readFileSync(join(here, "../container/coder-local.mjs"), "utf8");
-  assert.match(src, /if \(GIT_PATHS\.includes\(p\)\) return localGit\(p, body, \{ cwd: real, env: cmdEnv, auth: gitTokenFn \}\);/);
+  assert.match(src, /if \(GIT_PATHS\.includes\(p\)\) return localGit\(p, body, \{ cwd: real, env: cmdEnv \}\);/);
   // Never Coder's own GitHub key: the module reaches no server.
   const g = readFileSync(join(here, "../container/local-git.mjs"), "utf8");
   assert.doesNotMatch(g, /fetch\(|GITHUB_TOKEN|installation/);
@@ -116,8 +112,8 @@ test("the page: the card in the details panel and the diff with comments; no Cre
   const css = readFileSync(join(here, "../public/coder.css"), "utf8");
   const dark = readFileSync(join(here, "../public/coder-dark.css"), "utf8");
   // (2026-12-11: no side panel; the card is in the chat, after its messages.)
-  assert.match(js, /'<div class="cd-thread cd-av-on">' \+ stepsHTML\(\) \+ \(GLOOPY \? '' : lprThreadHTML\(\)\) \+ '<\/div>'/);
-  assert.match(js, /const ask = \(\) => localCall\('GET', '\/git\/changes', \{ fetch: true \}\);/);
+  assert.match(js, /'<div class="cd-thread cd-av-on">' \+ stepsHTML\(\) \+ \(GLOOPY \? '' : lprThreadHTML\(\) \+ cprHTML\(\)\) \+ '<\/div>'/);
+  assert.match(js, /const ask = \(\) => localCall\('GET', '\/git\/changes'\);/);
   assert.match(js, /await localRunner\(p\);\n        c = await ask\(\);/);
   assert.match(js, /localCall\('GET', '\/git\/diff'\)/);
   assert.match(js, /if \(e\.metaKey \|\| e\.ctrlKey\) return lprSendComments\(\);/);

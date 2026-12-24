@@ -71,9 +71,9 @@ export async function moveLine(bucket, coder, user) {
 /**
  * Once a minute, from the host. Each tick is taken once: its time must be later than the last one's, in one conditional
  * write, so a request sent again (or two at once) does nothing. Only of accounts on each product's list. `cloud`: Gloopy's
- * host, `coderCloud`: Coder's; the same host, either may be null (its switch is off), and then its part is left alone.
+ * host, `coderCloud`: Coder's (`more`: its way to GitHub, { fetchFn, installToken }); the same host, either may be null (its switch is off), and then its part is left alone.
  */
-export async function hostTick(request, env, bucket, { cloud = null, coderCloud = null }, coder, now = Date.now()) {
+export async function hostTick(request, env, bucket, { cloud = null, coderCloud = null }, coder, now = Date.now(), more = {}) {
   const link = cloud || coderCloud;
   // (Anybody can call this address: no more is read than a tick can have. 2026-12-24.)
   const body = await bodyUpTo(request, 100_000);
@@ -92,7 +92,7 @@ export async function hostTick(request, env, bucket, { cloud = null, coderCloud 
   const out = { ok: true };
   // The accounts that are gone: their computers go too, before anything else (whatever the list says).
   await some(await keysUnder(bucket, ERASE_PREFIX), async ({ key }) => { const uid = key.slice(ERASE_PREFIX.length).replace(/\.json$/, ""); const r = await link.erase(uid); if (r.ok) await bucket.delete(key); });
-  const [g, k] = await Promise.all([cloud ? gloopyTick(env, bucket, cloud, coder, back, now) : {}, coderCloud ? coderTick(env, bucket, coderCloud, coder, now) : null]);
+  const [g, k] = await Promise.all([cloud ? gloopyTick(env, bucket, cloud, coder, back, now) : {}, coderCloud ? coderTick(env, bucket, coderCloud, coder, now, more) : null]);
   // (What Gloopy handed to Coder: after both, so a job that just ended is told in the same minute.)
   if (cloud && coderCloud) out.handed = await handedTick(bucket, coder, { only: (x) => cloud.allowed({ email: x.email }) && coderCloud.allowed({ email: x.email }), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
   return json({ ...out, ...g, ...(k ? { coder: k } : {}) }, 200);

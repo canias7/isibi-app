@@ -112,8 +112,6 @@ import { BUILTIN_RULES, parseRulesFile, checkEdit, editedText, slowRuleNote } fr
 export { globMatch, globAny, expandBraces };
 import { normNetwork, okPattern, netWalled, VAR_DROPPED_RE } from "./coder-secrets.mjs";
 import { secretsIn } from "./coder-secretscan.mjs";
-import { localGithubRepoSync, ensureChatBranch, localPushNow, localPullNow, chatBranchFor, runIn as gitRunIn } from "./local-git.mjs";
-import { chatKind, splitDirs, addProblem } from "./chat-kind.mjs";
 import { isPrivateChat } from "./coder-private.mjs";
 import { chatRows, TITLE_MAX, titleChars, NAME_UNITS } from "./coder-chatmsg.mjs";
 import { voiceNote, VOICE_NAME, makeChatInbox, makeStreak, chatRef, tooBig, resolveChat, peerNote, STREAK_REFUSAL, sendMaxOf, selfLine, chatMentionsOf, chatMentionNote, chatLogFrom, chatLogAdd, readChatText, stoppedByNote, stoppedByChatNote, CHAT_ASK_SID, CHAT_ASK_MS, chatAskValue, chatsWithPage } from "./coder-chatmsg.mjs";
@@ -3168,35 +3166,6 @@ export function shownState(url, obj) {
 }
 /** What a command's environment starts from: the person's own (local), else the cloud machine's presets. */
 export function commandBase(home, dir) { return LOCAL_ENV ? { ...LOCAL_ENV } : cleanEnv(home || dir); }
-/**
- * A LOCAL GITHUB CHAT'S DEPS (2026-12-10): for a folder whose origin is on github.com, `localGh` (its repository, which offers
- * push_branch and pull_request), `beforeChange` (onto the chat's own branch, once) and `pushNow` (local-git.mjs localPushNow).
- * Any other folder: none.
- */
-// (THE WORKSPACE DECIDES HOW GITHUB WORKS, owner 2026-12-11: only a GitHub workspace, a chat started on a repository cloned
-// under ~/.coder/repos (chat-kind.mjs "github"), with GitHub connected in Coder (`connected`), gets the GitHub connector's
-// tools; a folder chat, even a clone of a GitHub repository, has only the computer's own git and gh.)
-export function localGhDeps(dir, chat, env, server = null, { kind = "", connected = false } = {}) {
-  if (kind !== "github" || connected !== true) return {};
-  const repo = localGithubRepoSync(dir, env);
-  if (!repo) return {};
-  const run = gitRunIn(dir, env);
-  let moved = null;
-  // (push_branch's push with the GitHub connection made in the app, 2026-12-10: local-git.mjs gitAuth.)
-  const auth = typeof server === "function" ? (r, write) => server({ action: "git_token", repo: r, write: write === true }) : null;
-  return {
-    // (A private chat's: no pull requests in it, coder-agent.mjs. GH3, 2026-12-22.)
-    localGh: { repo, branch: chatBranchFor(chat), ...(isPrivateChat(chat) ? { private: true } : {}) },
-    beforeChange: () => (moved = moved || ensureChatBranch(run, chat).then((r) => { if (!r.ok) moved = null; return r; })),
-    pushNow: (message) => localPushNow(run, { chat, message, auth }),
-    pullNow: (branch) => localPullNow(run, { branch, auth }),
-  };
-}
-/** Whether the person's GitHub connection is made in Coder (Coder's server, gh_status): false when it can't be told. */
-export async function githubConnected(server) {
-  if (typeof server !== "function") return false;
-  try { const r = await server({ action: "gh_status" }); return !!(r && r.connected === true); } catch { return false; }
-}
 // THE PERSON'S REAL HOME IN A LOCAL CHAT (2026-12-03): where their user-level files are (Claude Code's settings docs: "User
 // settings are defined in ~/.claude/settings.json", ~/.claude/CLAUDE.md and ~/.claude/rules/, ~/.claude/skills/,
 // ~/.claude/agents/), read as the project's files are, and where an @~/ import in an instruction file leads. "" in the cloud,
@@ -4563,6 +4532,42 @@ export async function pushMidTurn({ body, project, root, gitRoot, gitVia, remote
     }
     return extra.length ? { ...main, extra } : main;
   } catch (e) { return { ok: false, pushed: false, why: String((e && e.message) || e).slice(0, 200) }; } finally { go(); }
+}
+/**
+ * PULL, IN A CLOUD CHAT (the agent's `pull` tool; 2026-12-24): GitHub's newer commits into the working copy, fetched with the job's
+ * pass: `branch`, or this chat's own branch on GitHub, else the branch it started from. Fast-forward, else a merge commit; a merge
+ * that conflicts is undone. Never pushes. → { ok: true, from, how: "up-to-date"|"fast-forward"|"merge", head } or { ok: false, why }.
+ */
+export async function pullMidTurn({ body, project, root, gitRoot, gitVia, remote, branch = "", quiet = quietly }) {
+  const want = String(branch || "").trim(), base = String(body.base || "main"), own = String(body.branch || "coder/" + project), repo = String(body.repo || ""), no = (why) => ({ ok: false, why: "error: " + why });
+  if (want && !okBranchName(want)) return no("branch must be a branch name");
+  if (!repo) return no("this chat has no repository");
+  const go = await quiet({ midTurn: true });
+  if (!go) return no(NOT_STOPPED);
+  try {
+    const dir = join(root, project), g = gitFrom(body, { via: gitVia, remote }), o = { gitDir: gitDirFor(dir, gitRoot), root, ...g }, git = (args, timeoutS = 60) => gitIn(dir, args, { ...o, timeoutS });
+    const has = async (rev) => (await git(["rev-parse", "--verify", "-q", rev])).code === 0;
+    const files = async () => String((await git(["-c", "core.quotePath=false", "diff", "--name-only", "--diff-filter=U"])).stdout || "").split("\n").filter(Boolean);
+    if ((await has("MERGE_HEAD")) || (await files()).length) return no("a merge is already under way in this folder, so nothing was pulled. Finish it or undo it first.");
+    const get = (b, more = []) => gitNet(dir, ["fetch", "-q", "--no-tags", ...more, g.remote + repo + ".git", "+refs/heads/" + b + ":refs/remotes/origin/" + b], { ...o, ...GIT_FETCH_O });
+    let from = want || own, f = await get(from);
+    if (f.code !== 0 && !want && /couldn't find remote ref/i.test(f.output)) { from = base; f = await get(from); }
+    if (f.code !== 0) return no(/couldn't find remote ref/i.test(f.output) ? "GitHub has no branch " + from : "GitHub could not be reached, so nothing was pulled: " + String(f.output || "").replace(/\s+/g, " ").trim().slice(-200));
+    const ref = "refs/remotes/origin/" + from, name = "origin/" + from, head = async () => String((await git(["rev-parse", "HEAD"])).stdout).trim();
+    // (A new chat's copy holds the last commits only: with no common one among them, the rest of the history comes first.)
+    if ((await git(["merge-base", ref, "HEAD"])).code !== 0 && String((await git(["rev-parse", "--is-shallow-repository"])).stdout).trim() === "true") await get(from, ["--unshallow"]);
+    const before = await head(), inWay = (t) => /would be overwritten|untracked working tree|local changes/i.test(t);
+    const IN_WAY = "GitHub's changes touch files changed here and not committed, so nothing was pulled. Commit them (or push_branch) first.";
+    const ff = await git(["merge", "--ff-only", ref]);
+    if (ff.code === 0) { const at = await head(); return { ok: true, from: name, how: at === before ? "up-to-date" : "fast-forward", head: at }; }
+    if (inWay(ff.output)) return no(IN_WAY);
+    const m = await git(["merge", "--no-edit", "--no-verify", "-m", "Merge " + from + " from GitHub", ref]);
+    if (m.code === 0) return { ok: true, from: name, how: "merge", head: await head() };
+    const conflict = await files();
+    if (await has("MERGE_HEAD")) await git(["merge", "--abort"]);
+    if (conflict.length) return no(name + " and this copy changed the same lines in " + conflict.slice(0, 10).join(", ") + (conflict.length > 10 ? " and " + (conflict.length - 10) + " more" : "") + ", so the merge was undone and nothing changed. To resolve it here, merge " + name + " with git and fix each conflict, or ask the owner.");
+    return no(inWay(m.output) ? IN_WAY : name + " could not be merged, so nothing was pulled: " + String(m.output || "").replace(/\s+/g, " ").trim().slice(-200));
+  } catch (e) { return no(String((e && e.message) || e).slice(0, 200)); } finally { go(); }
 }
 /**
  * ANY CHANGE LEFT TO COMMIT (2026-11-16): `git status --porcelain` in each folder, after installed packages and caches are put
@@ -8004,21 +8009,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // edits changes files there without asking, a cd there carries over, the read block reads there).
     // (And the repository's own, once trusted: a path in its settings counts from the project's folder. Those only it adds stay
     // out of reach of the write block, as Claude Code's: "A directory that only repository settings add".)
-    // (A GITHUB CHAT ADDS ONLY REPOSITORIES, A FOLDER CHAT ONLY FOLDERS: chat-kind.mjs, owner 2026-12-10. One the chat's kind
-    // refuses is left out with a note.)
-    const chatKindNow = LOCAL && LOCAL.folder && !gHere ? chatKind(body.kind, LOCAL.folder) : "";
-    const kindSplit = chatKindNow ? splitDirs(chatKindNow, (body.rules && body.rules.dirs) || []) : { ok: body.rules && body.rules.dirs, refused: [] };
-    if (kindSplit.refused.length) t.events.push({ at: Date.now(), type: "note", text: addProblem(chatKindNow, kindSplit.refused[0]) + " Left out: " + kindSplit.refused.join(", ").slice(0, 300) + "." });
-    // (Is GitHub connected in Coder? Asked only for a GitHub workspace: its connector tools need it. 2026-12-11.)
-    const ghConnected = LOCAL && body.agent !== "gloopy" && chatKindNow === "github" ? await githubConnected(localServer) : false;
-    const ownAdded = await extraDirsOf(kindSplit.ok, home || DEV_HOME, { seen: t.seen });
+    const ownAdded = await extraDirsOf(body.rules && body.rules.dirs, home || DEV_HOME, { seen: t.seen });
     const repoAdded = await extraDirsOf(repoSet.dirs.map((x) => (x.startsWith("/") || x.startsWith("~") ? x : resolve(dir, x))), home || DEV_HOME, { seen: t.seen });
     addDirs.push(...[...new Set([...ownAdded, ...repoAdded])].filter((d) => !workRoots.includes(d)));
     repoOnlyDirs.push(...repoAdded.filter((d) => !ownAdded.includes(d)));
     // (The folders the person added to this chat, /add-dir or a saved environment's: their skills load too. PS8, 2026-12-22.
     // One a settings file lists under permissions.additionalDirectories gives file access only, but for a trusted folder in
     // the person's own .coder/settings.local.json: listedSkillDirs, coder-listed-dirs.mjs.)
-    const skillAdded = LOCAL && Array.isArray(body.skillDirs) && body.skillDirs.length ? [...await extraDirsOf(chatKindNow ? splitDirs(chatKindNow, body.skillDirs).ok : body.skillDirs, home || DEV_HOME, { seen: t.seen })].filter((d) => d !== dir && ownAdded.includes(d)) : [];
+    const skillAdded = LOCAL && Array.isArray(body.skillDirs) && body.skillDirs.length ? [...await extraDirsOf(body.skillDirs, home || DEV_HOME, { seen: t.seen })].filter((d) => d !== dir && ownAdded.includes(d)) : [];
     if (LOCAL) skillAdded.push(...(await listedSkillDirs({ root: cfgDir, files: repoSettingsFiles(cfgDir), projectTrusted: !!(body.rules && body.rules.trust === true), trusted: localInfo && localInfo.trustedDirs, roots: [dir, ...ownAdded], realDirs: (l) => extraDirsOf(l, home || DEV_HOME, { seen: t.seen }), env: LOCAL_ENV || process.env })).dirs);
     workRoots.push(...addDirs);
     // (The worktrees WorktreeCreate hooks made for this chat, kept in its home's record (coder-hookevents.mjs HOOK_WT_FILE):
@@ -8573,9 +8571,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           if (a && a.op === "sweep") { const removed = []; for (const d of w.dirs) { const r = await worktreeNow({ ...a, ...w, main: d }); if (r && Array.isArray(r.removed)) removed.push(...r.removed); } return { ok: true, removed }; }
           return worktreeNow({ ...a, ...w });
         },
-        // A LOCAL GITHUB CHAT (2026-12-10: a folder cloned from github.com): its own branch from the first change, and
-        // push_branch / pull_request's push, with the person's own git (local-git.mjs; always asked first in coder-agent.mjs).
-        ...(LOCAL && !gloopy ? localGhDeps(dir, project, commandBase(home, dir), typeof localServer === "function" ? localServer : null, { kind: chatKindNow, connected: ghConnected }) : {}),
+        // (THE AGENT'S pull, 2026-12-24: pullMidTurn above. In a read-only chat too: it brings GitHub's commits here and sends none.)
+        ...(body.noRepo === true || LOCAL || !body.repo ? {} : { pullNow: (branch) => pullMidTurn({ body, project, root, gitRoot, gitVia, remote, branch }) }),
         // (Nor for a chat with no repository, from scratch: every answer ended in a failed "Push branch" step. Live, 2026-12-24.)
         ...(body.readOnly === true || body.noRepo === true || LOCAL ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
         // (The admin sandbox could not start on a machine made for one: no command runs. Fix 7.)
@@ -9031,8 +9028,6 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // as the owner's extra folders are (extraDirsOf, where the commands see them), for this job only; the project folder and
         // the chat's other repositories are never removed.
         addWorkdirs: async (paths) => {
-          // (Never across the chat's kind, whoever asks: chat-kind.mjs.)
-          if (chatKindNow) paths = splitDirs(chatKindNow, paths).ok;
           const got = await extraDirsOf(paths, home || DEV_HOME, { seen: t.seen });
           const dirs = got.filter((d) => !workRoots.includes(d));
           for (const d of dirs) { workRoots.push(d); addDirs.push(d); otherRoots.push(d); }

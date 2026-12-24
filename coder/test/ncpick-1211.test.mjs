@@ -87,29 +87,6 @@ test("NCP8 the Repositories page and its sidebar item are gone; rpName stays", a
   assert.ok(!APP_PATHS.includes("/repositories"));
 });
 
-test("NCP9 no push access says so plainly, for a push and a pull request", async () => {
-  const G = await import("../container/local-git.mjs");
-  assert.equal(G.noPushText("a/b"), "You can't push to a/b. It isn't your repository.");
-  assert.ok(G.noPushAccess("remote: Permission to a/b.git denied to someone."));
-  assert.ok(!G.noPushAccess("could not read Username"));
-  const run = async (cmd, args) => {
-    const a = args.join(" ");
-    if (a === "remote get-url origin") return { code: 0, out: "https://github.com/a/b.git", err: "" };
-    if (a.startsWith("push")) return { code: 128, out: "", err: "remote: Permission to a/b.git denied to x.\nfatal: unable to access: The requested URL returned error: 403" };
-    if (a.startsWith("rev-parse --abbrev-ref HEAD") || a === "branch --show-current") return { code: 0, out: "coder/x\n", err: "" };
-    if (a.includes("is-inside-work-tree")) return { code: 0, out: "true\n", err: "" };
-    if (a.startsWith("symbolic-ref")) return { code: 0, out: "origin/main\n", err: "" };
-    return { code: 0, out: "", err: "" };
-  };
-  const r = await G.localPushNow(run, { chat: "x", auth: async () => ({ token: "t" }) });
-  assert.equal(r.ok, false);
-  assert.match(r.why, /You can't push to a\/b\. It isn't your repository\./);
-  const GH = await import("../src/coder-github.mjs");
-  const f = async (url, o) => ({ ok: false, status: o && o.method === "POST" ? 403 : 200, json: async () => (o && o.method === "POST" ? { message: "Resource not accessible by integration" } : []), headers: new Headers() });
-  const p = await GH.openPullRequest("t", "a/b", { head: "coder/x", base: "main", title: "t", body: "" }, f);
-  assert.equal(p.why, "You can't push to a/b. It isn't your repository.");
-});
-
 // ── In the browser: the card never reaches the message box, at 960x600 and 1280x800 (owner, 2026-12-11) ──
 import { createRequire } from "node:module";
 import { existsSync, mkdirSync } from "node:fs";

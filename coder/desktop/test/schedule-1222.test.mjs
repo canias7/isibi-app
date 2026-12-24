@@ -111,11 +111,10 @@ on("SR1 the folder deleted: no chat is made, History says why, said once on scre
   mkdirSync(x.folder); x.n += HOUR; x.s.tick();
   assert.equal(x.runs.length, 1, "back: it runs again by itself");
 });
-on("SR2 the folder no longer trusted: Run now and a GitHub event say so and start nothing", (x) => {
-  x.new(); x.new({ name: "g", schedule: { kind: "github", repo: "a/b", events: ["push"] } });
+on("SR2 the folder no longer trusted: Run now says so and starts nothing", (x) => {
+  x.new();
   x.trusted.clear();
   assert.match(x.s.runNow("a").error, /no longer trusted/);
-  assert.match(x.s.fireEvent({ repo: "a/b", event: "push", text: "x" })[0].error, /no longer trusted/);
   assert.equal(x.runs.length, 0);
 });
 on("SR3 the instructions file deleted or emptied: the run fails and says which file", (x) => {

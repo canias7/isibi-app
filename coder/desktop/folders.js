@@ -6,7 +6,7 @@
 const fs = require("node:fs");
 const { writeWhole, readKept } = require("./keep-file.js");
 const path = require("node:path");
-const { chooseGit, coderGitEnv, missingError, isMissing, gitReason, isRefused, GIT_MISSING } = require("./git-path");
+const { chooseGit, coderGitEnv, missingError } = require("./git-path");
 
 // (50 since 2026-12-02: enough for a month of folders, so the environments made for you see them all.)
 const MAX = 50;
@@ -15,7 +15,7 @@ const MAX = 50;
 // shows; what you answered about a folder is kept far longer.
 const KEEP = 2000;
 
-function makeFolders({ file, home = "", paths = path, git = runGit, remote = (repo) => "https://github.com/" + repo + ".git", isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } } }) {
+function makeFolders({ file, home = "", paths = path, git = runGit, isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } } }) {
   const read = () => (readKept(file, Array.isArray) || []).filter((x) => x && typeof x.path === "string");
   const write = (list) => { try { writeWhole(file, JSON.stringify(list.slice(0, KEEP))); } catch { /* not kept */ } };
   // Shown with ~ for the home folder, in this computer's own separators (~\\projects\\shop on Windows, where C:\\Users\\me
@@ -30,7 +30,7 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
   const writeClaims = (c) => { try { const keys = Object.keys(c); for (const k of keys.slice(0, Math.max(0, keys.length - 2000))) delete c[k]; writeWhole(claimFile, JSON.stringify(c)); } catch { /* not kept */ } };
   // THE REPOSITORIES YOU TRUSTED (the safety audit, 2026-12-13), beside the folder list: userData/local-repos.json. A GitHub
   // repository the app clones used to be trusted with no question, so its own .coder/settings.json hooks ran on the first
-  // message. Now a clone is trusted only once its repository is here, which happens when the page's "Trust this folder?"
+  // message. Now a copy is trusted only once its repository is here, which happens when the page's "Trust this folder?"
   // question is answered yes for one of its copies (trust() below); later chats in the same repository don't ask again, as a
   // picked folder doesn't. STARTED FROM WHAT WAS ALREADY IN USE: the first time this file is read, the repositories of the
   // copies on the folder list and of the copies chats took are put in it, so chats from before keep working.
@@ -48,15 +48,7 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
   };
   const writeRepos = (v) => { try { writeWhole(repoFile, JSON.stringify(v)); } catch { /* not kept */ } };
   const repoTrusted = (r) => !!r && Object.prototype.hasOwnProperty.call(readRepos(), repoKey(r));
-  // The app's GitHub read token for one repository, as git's environment: { env, why }.
-  const authEnv = async (name, auth) => {
-    let a = null;
-    if (typeof auth === "function") { try { a = await auth(name); } catch { a = null; } }
-    return { env: a && typeof a.token === "string" && a.token ? githubAuthEnv(a.token) : null, why: a && typeof a.error === "string" && a.error ? a.error.replace(/^error: /, "") : "" };
-  };
-  // ONE THING AT A TIME IN A REPOSITORY'S COPY (2026-12-22): two chats started together in one repository (split view, Auto-fix) each
-  // cloned it, and the one that failed deleted the copy the other had just begun to use; two fetches together got in each other's way
-  // and said GitHub could not be reached.
+  // (One thing at a time in a repository's copy: two git commands together get in each other's way.)
   const lines = new Map();
   const inTurn = (key, f) => {
     const run = (lines.get(key) || Promise.resolve()).then(f, f), tail = run.then(() => {}, () => {});
@@ -64,8 +56,6 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
     return run;
   };
   const hasCommit = async (d) => { try { return !!String(await git(["rev-list", "-n", "1", "--all"], d) || "").trim(); } catch { return false; } };
-  // (Windows keeps a folder from being renamed for a moment while a virus scanner looks at it.)
-  const moveTo = async (a, b) => { for (let i = 0; ; i++) { try { return fs.renameSync(a, b); } catch (e) { if (i >= 20 || !["EPERM", "EACCES", "EBUSY"].includes(e && e.code)) throw e; await new Promise((ok) => setTimeout(ok, 250)); } } };
   return {
     // The remembered folders, newest first, that still exist.
     recent: () => { const out = []; for (const x of read()) { if (out.length >= MAX) break; if (x.gloopy !== true && isDir(x.path)) out.push(view(x)); } return out; },
@@ -131,106 +121,9 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
       if (!x || x.gloopy !== true || x.trusted !== true) write([{ path: p, trusted: true, at: Date.now(), gloopy: true }, ...list.filter((y) => y.path !== p)]);
       return true;
     },
-    // A GITHUB REPOSITORY, ON THIS COMPUTER (2026-12-10; the owner: "just like we had it, but instead of Cloud, Local").
-    // EACH CHAT ITS OWN COPY (owner, 2026-12-11, as the reference app's cloud sessions: "start from a fresh clone of your
-    // repository", "Each task gets its own session and its own branch"): ~/.coder/repos/<owner>__<repo> is only a mirror,
-    // cloned once and then kept up to date with fetch --prune. No chat works in it, and nothing here changes its files or its
-    // branch (no pull: a copy left on a chat's branch with no upstream made the pull fail, and the page said "its own
-    // changes"). Each pick makes a git worktree of its own from the mirror, ~/.coder/worktrees/<owner>__<repo>/<id>, at
-    // GitHub's `branch` (the branch control under the box; "" = the repository's default branch), detached: the runner puts
-    // it on the chat's coder/<chat> branch before its first change (container/local-git.mjs ensureChatBranch). Paths are
-    // made here, never given by the page. GitHub unreachable: the worktree starts from the copy already here, and says so.
-    // CLONED WITH THE GITHUB CONNECTION MADE IN THE APP (owner, 2026-12-10): `auth(repo)` (main.js: this process asks Coder's
-    // server with the app's own credential, local.js gitToken) gives a short-lived read token for this one repository, used
-    // through git's environment only (githubAuthEnv): never in the remote address, .git/config, a command line or the page.
-    // No GitHub connection in the app (or no answer): the computer's own git, as before; public repositories still clone.
-    async clone(repo, branch = "", { auth = null, now = Date.now(), rand = () => require("node:crypto").randomBytes(4).toString("hex") } = {}) {
-      const name = repoName(repo);
-      const br = branchName(branch);
-      if (branch && !br) return { error: "That isn't a branch name." };
-      if (!name || !home) return { error: "That isn't a GitHub repository name." };
-      const top = paths.join(home, ".coder", "repos");
-      const p = paths.join(top, name.replace("/", "__"));
-      let note = "";
-      try { fs.mkdirSync(top, { recursive: true, mode: 0o700 }); } catch { return { error: "The folder for repositories could not be made." }; }
-      return inTurn(p, async () => {
-      const env = await authEnv(name, auth);
-      const g = (args, cwd) => git(args, cwd, env.env);
-      const cloneNow = async () => {
-        // (MADE BESIDE, THEN PUT IN PLACE, 2026-12-22: a clone the app was closed in the middle of left half a copy, and the repository
-        // could then never be opened.)
-        const half = p + ".new-" + rand();
-        try { await g(["clone", "--", remote(name), half], top); await moveTo(half, p); return null; }
-        catch (e) { try { fs.rmSync(half, { recursive: true, force: true }); } catch { /* nothing made */ } return cloneError(e, env, top); }
-      };
-      if (fs.existsSync(p)) {
-        let link = true; try { link = fs.lstatSync(p).isSymbolicLink(); } catch { /* gone */ }
-        if (link || folderProblem(real(p), { home, paths }) || !isDir(paths.join(p, ".git"))) return { error: "~/.coder/repos/" + paths.basename(p) + " is already there and isn't a copy of this repository. Move it away and try again." };
-        const fetchNow = () => g(["fetch", "--prune", "origin"], p);
-        try { await fetchNow().catch((e) => { if (!isLocked(e) || !oldLocks(paths.join(p, ".git"))) throw e; return fetchNow(); }); }
-        catch (e) {
-          if (isMissing(e, p)) return { error: GIT_MISSING, gitMissing: true };
-          // (Half a copy, from before: nothing was ever in it. Put aside, and cloned again.)
-          if (!(await hasCommit(p))) {
-            const aside = p + ".old-" + rand();
-            try { await moveTo(p, aside); } catch { return cloneError(e, env, p); }
-            const bad = await cloneNow();
-            if (bad) { try { await moveTo(aside, p); } catch { /* cloned again next time */ } return bad; }
-            try { fs.rmSync(aside, { recursive: true, force: true }); } catch { /* left */ }
-          } else note = fetchNote(e, name, env);
-        }
-      } else { const bad = await cloneNow(); if (bad) return bad; }
-      if (!(await hasCommit(p))) return { error: emptyText(name), empty: true };
-      // (The default branch as GitHub says it, when it can be asked: origin/HEAD is set only by the clone.)
-      if (!note && !br) { try { await g(["remote", "set-head", "origin", "--auto"], p); } catch { /* origin/HEAD as it was */ } }
-      let def = "";
-      try { def = String(await git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], p) || "").trim().replace(/^origin\//, ""); } catch { def = ""; }
-      const want = br || def;
-      let from = "";
-      if (want) { try { await git(["rev-parse", "--verify", "-q", "refs/remotes/origin/" + want + "^{commit}"], p); from = "refs/remotes/origin/" + want; } catch { from = ""; } }
-      if (!from && br) return { error: note ? note.replace(/; starting from the copy already on this computer\.$/, "") + ", and the branch " + br + " isn't in the copy on this computer." : "The branch " + br + " isn't on GitHub." };
-      if (!from) from = "HEAD";
-      const wtTop = paths.join(home, ".coder", "worktrees", name.replace("/", "__"));
-      try { fs.mkdirSync(wtTop, { recursive: true, mode: 0o700 }); } catch { return { error: "The folder for this chat's copy could not be made." }; }
-      const wt = paths.join(wtTop, new Date(now).toISOString().slice(0, 10) + "-" + rand());
-      // (With the token too: a repository that keeps big files with Git LFS fetches them here, and a private one was refused. 2026-12-22.)
-      try { await g(["worktree", "add", "--detach", wt, from], p); }
-      catch (e) {
-        try { fs.rmSync(wt, { recursive: true, force: true }); } catch { /* nothing made */ }
-        try { await git(["worktree", "prune"], p); } catch { /* next start */ }
-        const why = gitReason(e);
-        return { error: "This chat's copy of the repository could not be made" + (/No space left|not enough space|disk quota/i.test(String((e && e.stderr) || "")) ? ": this computer's disk is full." : why ? ": " + why.replace(/\.$/, "") + "." : ".") };
-      }
-      const rp = real(wt);
-      if (folderProblem(rp, { home, paths })) return { error: "The repository's folder can't be used." };
-      // (NOT TRUSTED BY BEING CLONED, 2026-12-13: only when its repository was trusted before; otherwise the page asks
-      // "Trust this folder?" for it, listing what its settings would run, exactly as for a folder you pick.)
-      const ok = repoTrusted(name);
-      write([{ path: rp, trusted: ok, at: now, repo: name, worktree: true }, ...read().filter((x) => x.path !== rp)]);
-      return { ...view({ path: rp, trusted: ok }), repo: name, branch: want || "", ...(def ? { defaultBranch: def } : {}), worktree: true, ...(note ? { note } : {}) };
-      });
-    },
-    // THE BRANCH CONTROL'S LIST (2026-12-11): GitHub's branches of the repository (git ls-remote with the same read token), the
-    // default branch first. → { branches, defaultBranch } or { error }.
-    async branches(repo, { auth = null } = {}) {
-      const name = repoName(repo);
-      if (!name) return { error: "That isn't a GitHub repository name." };
-      const env = await authEnv(name, auth);
-      let out = "";
-      try { out = String(await git(["ls-remote", "--symref", "--", remote(name), "HEAD", "refs/heads/*"], home || undefined, env.env) || ""); }
-      catch (e) { return isMissing(e, home || "") ? { error: GIT_MISSING, gitMissing: true } : { error: isRefused(e) ? "GitHub refused access to " + name + ". " + (env.env ? "Check that Coder may still use it on GitHub." : env.why || CONNECT_GITHUB) : "Couldn't reach GitHub to list the branches." }; }
-      let def = "";
-      const list = [];
-      for (const line of out.split("\n")) {
-        const s = /^ref: refs\/heads\/(\S+)\s+HEAD$/.exec(line.trim());
-        if (s) { def = s[1]; continue; }
-        const m = /^[0-9a-f]{40,64}\s+refs\/heads\/(\S+)$/.exec(line.trim());
-        if (m && branchName(m[1])) list.push(m[1]);
-      }
-      const branches = [...new Set(def ? [def, ...list.filter((b) => b !== def).sort()] : list.sort())].slice(0, BRANCHES_MAX);
-      if (!branches.length) return { branches, defaultBranch: "", empty: true, error: emptyText(name) };
-      return { branches, defaultBranch: def };
-    },
+    // (NO REPOSITORY IS CLONED HERE ANY MORE, 2026-12-24: GitHub is the cloud chats', and a chat on this computer works in a folder.
+    // The copies made before stay where they are, ~/.coder/worktrees/<owner>__<repo>/<id> made from ~/.coder/repos/<owner>__<repo>,
+    // and their chats go on in them; what follows looks after those.)
     // A worktree under ~/.coder/worktrees: { path, root (the mirror), repo } or null (any other folder).
     worktreeInfo(p) {
       if (!home || typeof p !== "string") return null;
@@ -318,12 +211,6 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
   };
 }
 
-// A branch name git allows, never an option (no leading "-"), or "". (Git's own rules, `git help check-ref-format`: a name with an accent,
-// #, @ or + was left out of the branch list without a word, and refused when asked for. 2026-12-22.)
-function branchName(b) {
-  const s = String(b || "");
-  return s.length <= 244 && s.length > 0 && s !== "@" && !/[\u0000-\u0020\u007f~^:?*[\\]|\.\.|@\{|\/\/|^[-/]|[./]$/.test(s) && !s.split("/").some((x) => x.startsWith(".") || x.endsWith(".lock")) ? s : "";
-}
 // owner/repo as GitHub allows them, or "" (no "..", no leading "-" or ".", nothing else).
 function repoName(r) {
   const m = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9_][A-Za-z0-9._-]{0,99})$/.exec(typeof r === "string" ? r : "");
@@ -332,8 +219,6 @@ function repoName(r) {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Said when GitHub can't be reached as a repository is picked.
-const OFFLINE = "Couldn't reach GitHub; starting from the copy already on this computer.";
 /** A file's name as git status prints it, with its accents and spaces back ("\303\251t\303\251.txt" in quotes is été.txt). */
 function plainName(s) {
   if (!/^".*"$/.test(s)) return s;
@@ -345,71 +230,14 @@ function plainName(s) {
   }
   return Buffer.from(out).toString("utf8");
 }
-const HERE = "; starting from the copy already on this computer.";
-const BRANCHES_MAX = 20000;
-/** Said for a repository with nothing in it: there is no branch to start from. */
-const emptyText = (name) => name + " has no commits yet, so there is nothing to start from. Add a first file to it on GitHub (a README is enough), then pick it again.";
-const isLocked = (e) => { const s = String((e && e.stderr) || "") + "\n" + String((e && e.message) || ""); return /cannot lock ref|\.lock'|unable to (?:write|create|update)/i.test(s) && !/unable to access/i.test(s); };
-/** Git's lock files left by a git that was killed (ten minutes old): removed, or this copy would never be brought up to date again. → any? */
-function oldLocks(dir, before = Date.now() - 10 * 60 * 1000) {
-  let n = 0;
-  const look = (d, deep) => {
-    let xs = []; try { xs = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
-    for (const x of xs) {
-      const f = path.join(d, x.name);
-      if (x.isDirectory()) { if (deep) look(f, true); continue; }
-      if (x.isFile() && x.name.endsWith(".lock")) try { if (fs.statSync(f).mtimeMs < before) { fs.rmSync(f, { force: true }); n++; } } catch { /* in use */ }
-    }
-  };
-  look(dir, false); look(path.join(dir, "refs"), true);
-  return n > 0;
-}
-/** Why the copy here could not be brought up to date (access taken away or a full disk was said as "couldn't reach GitHub"). */
-function fetchNote(e, name, env) {
-  if (isRefused(e)) return "GitHub refused access to " + name + (env.env || !env.why ? "" : " (" + env.why.replace(/\.$/, "") + ")") + HERE;
-  const s = String((e && e.stderr) || "") + "\n" + String((e && e.message) || "");
-  if (/No space left|not enough space|disk quota/i.test(s)) return "This computer's disk is full, so GitHub's newest changes could not be fetched" + HERE;
-  if (isLocked(e)) return "GitHub's newest changes could not be saved, because another program has Coder's copy open" + HERE;
-  return OFFLINE;
-}
-// Said when a clone fails with no GitHub connection in the app.
-const CONNECT_GITHUB = "Connect GitHub in Repositories to open private repositories.";
-/**
- * WHAT A FAILED CLONE SAYS (2026-12-14: a Windows computer with no git at all was told "Connect GitHub", though GitHub was
- * connected). No git to run: that, plainly. Git ran and GitHub said no: with no GitHub connection in the app, connect it
- * (or the server's reason the app has no token); with the connection, GitHub's refusal. Anything else: git's own reason.
- */
-function cloneError(e, env, cwd) {
-  if (isMissing(e, cwd)) return { error: GIT_MISSING, gitMissing: true };
-  const why = gitReason(e);
-  if (isRefused(e)) {
-    if (!env.env) return { error: "The repository could not be cloned. " + (env.why || CONNECT_GITHUB) };
-    return { error: "The repository could not be cloned: GitHub refused access" + (why ? " (" + why + ")" : "") + "." };
-  }
-  return { error: "The repository could not be cloned" + (why ? ": " + why.replace(/\.$/, "") + "." : ".") };
-}
-/** The environment that gives one git command the app's GitHub token (container/local-git.mjs githubAuthEnv, the same keys):
- * the computer's own credential helpers off, the token as an https header for github.com, ssh addresses over https. */
-function githubAuthEnv(token) {
-  const basic = Buffer.from("x-access-token:" + String(token)).toString("base64");
-  return {
-    GIT_CONFIG_COUNT: "4",
-    GIT_CONFIG_KEY_0: "credential.helper", GIT_CONFIG_VALUE_0: "",
-    GIT_CONFIG_KEY_1: "http.https://github.com/.extraheader", GIT_CONFIG_VALUE_1: "Authorization: Basic " + basic,
-    GIT_CONFIG_KEY_2: "url.https://github.com/.insteadOf", GIT_CONFIG_VALUE_2: "git@github.com:",
-    GIT_CONFIG_KEY_3: "url.https://github.com/.insteadOf", GIT_CONFIG_VALUE_3: "ssh://git@github.com/",
-  };
-}
-
-// git with no prompt (a private repository without a sign-in fails instead of waiting), 10 minutes at most. `extra`: the
-// app's GitHub token for this one command (githubAuthEnv), or null. WHICH git (2026-12-14, git-path.js): the person's own,
-// else the copy the Windows app carries, chosen afresh each time; none at all: an ENOGIT error (said as GIT_MISSING).
-// git's own words (stderr) stay on the error, for the message a failed clone gives.
-function runGit(args, cwd, extra = null, { choose = chooseGit, exec = (...a) => require("node:child_process").execFile(...a) } = {}) {
+// git with no prompt (a private repository without a sign-in fails instead of waiting), 10 minutes at most. WHICH git (2026-12-14, git-path.js): the person's own,
+// else the copy the Windows app carries, chosen afresh each time; none at all: an ENOGIT error.
+// git's own words (stderr) stay on the error.
+function runGit(args, cwd, { choose = chooseGit, exec = (...a) => require("node:child_process").execFile(...a) } = {}) {
   return new Promise((resolve, reject) => {
     const g = choose();
     if (!g || !g.path) { reject(missingError()); return; }
-    exec(g.path, args, { cwd, timeout: 10 * 60 * 1000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...coderGitEnv(extra) } }, (err, out, errOut) => {
+    exec(g.path, args, { cwd, timeout: 10 * 60 * 1000, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", ...coderGitEnv() } }, (err, out, errOut) => {
       if (err) { if (err.stderr == null) err.stderr = String(errOut || ""); reject(err); } else resolve(String(out || ""));
     });
   });
@@ -484,4 +312,4 @@ function folderGrants(p, { paths = path } = {}) {
   return out;
 }
 
-module.exports = { holdsHome, makeFolders, repoName, branchName, OFFLINE, MAX, folderProblem, folderGrants, githubAuthEnv, CONNECT_GITHUB, GIT_MISSING, cloneError, runGit };
+module.exports = { holdsHome, makeFolders, repoName, MAX, folderProblem, folderGrants, runGit };

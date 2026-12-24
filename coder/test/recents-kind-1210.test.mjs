@@ -67,26 +67,23 @@ async function site(browser) {
   return { p, errors };
 }
 
-test("RK2 browser: GitHub rows show their pull request status icon, folder and no-folder rows none (2026-12-11); tooltips name them", skip, async () => {
+test("RK2 browser: chats on this computer show no kind icon, also those that began on a repository (2026-12-24); tooltips name them", skip, async () => {
   const b = await chromium.launch();
   try {
     const { p, errors } = await site(b);
     const kindOf = (id) => p.$eval('.gf-item[data-chat="' + id + '"]', (r) => { const k = r.querySelector(".gf-kind"); return k ? { cls: k.className, tip: k.dataset.tip, svg: !!k.querySelector("svg"), last: [...r.children].filter((c) => getComputedStyle(c).display !== "none").pop() === k, color: getComputedStyle(k).color } : null; });
-    const gh = await kindOf("c1");
-    assert.match(gh.cls, /gf-kind-github/); assert.equal(gh.tip, "ana/shop · No pull request"); // (the pull request status icon in its place, 2026-12-11) assert.ok(gh.svg); assert.ok(gh.last, "at the row's right end");
-    assert.notEqual(gh.color, "rgb(0, 0, 0)");
+    assert.equal(await kindOf("c1"), null, "a chat on this computer that began on a repository is a folder chat (2026-12-24)");
     const fo = await kindOf("c2");
     assert.equal(fo, null, "folder chats show no icon (owner, 2026-12-11)");
     assert.equal(await kindOf("c3"), null, "no-folder chat: no icon");
     // (The icon hides on hover, so the row's tooltip names the repository or folder.)
     const rowTip = (id) => p.getAttribute('.gf-item[data-chat="' + id + '"]', "data-tip");
-    assert.equal(await rowTip("c1"), "Fix the cart · ana/shop");
+    assert.equal(await rowTip("c1"), "Fix the cart · shop");
     assert.equal(await rowTip("c2"), "Tidy my notes · notes");
     assert.equal(await rowTip("c6"), "Scratch chat");
     assert.equal(await kindOf("c6"), null, "no-folder chat in its scratch folder: no icon");
     assert.equal(await kindOf("c7"), null, "older no-folder chat (Windows scratch path): no icon");
-    const oldGh = await kindOf("c4");
-    assert.match(oldGh.cls, /gf-kind-github/); assert.match(oldGh.tip, /^ana\/blog( · [^·]+)? · No pull request$/);
+    assert.equal(await kindOf("c4"), null, "and so is an older one");
     const oldFo = await kindOf("c5");
     assert.equal(oldFo, null, "folder chats show no icon (owner, 2026-12-11)");
     // (The pull request number still shows.)

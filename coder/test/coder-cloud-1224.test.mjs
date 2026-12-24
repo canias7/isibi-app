@@ -109,7 +109,7 @@ test("a deleted chat's files go at once, or later when the machine sleeps; never
     await put(r, k, { ...r.bucket.read(k), at: Date.now() - DROP_WAKE_MS - 1 }); await r.tick(); assert.match(r.dropped[1], new RegExp(":" + b + "$")); assert.deepEqual(r.keys(CLOUD_DROP), []);
   } finally { r.stop(); }
 });
-test("the tick: signed or refused; a job is saved with every tab closed; a chat's scheduled prompt runs, a cloud scheduled task never", async () => {
+test("the tick: signed or refused; a job is saved with every tab closed; a chat's scheduled prompt runs, another account's nothing", async () => {
   const r = await rig();
   try {
     assert.equal((await r.tick({ secret: "another-secret-".repeat(4) })).status, 401);
@@ -117,9 +117,9 @@ test("the tick: signed or refused; a job is saved with every tab closed; a chat'
     assert.equal(r.meta(id).status, "idle"); assert.match(JSON.stringify(r.events(id)), /Done\./);
     const cron = { id: "abcd1234", cron: "* * * * *", prompt: "look again", recurring: false, next: Date.now() - 1000, at: Date.now() - 60000, tz: "UTC" };
     await put(r, "coder/u1/" + id + "/crons.json", { items: [cron] }); await put(r, "coder/cron-due/u1__" + id + ".json", { uid: "u1", email: "me@x.y", chat: id, next: cron.next });
-    await put(r, "coder/cron-due/u3__zzz-1.json", { uid: "u3", email: "three@x.y", chat: "zzz-1", next: 1 }); await put(r, "coder/trigger-due/u1.json", { uid: "u1", email: "me@x.y", next: 1 });
+    await put(r, "coder/cron-due/u3__zzz-1.json", { uid: "u3", email: "three@x.y", chat: "zzz-1", next: 1 }); await put(r, "coder/trigger-due/u3.json", { uid: "u3", email: "three@x.y", next: 1 });
     const t = await r.tick(); assert.equal(t.coder.prompts.started, 1, JSON.stringify(t)); assert.equal(t.coder.prompts.triggers, 0); await r.until(id); assert.match(JSON.stringify(r.seen.at(-1).messages), /look again/);
-    assert.ok(r.bucket.read("coder/trigger-due/u1.json") && r.bucket.read("coder/cron-due/u3__zzz-1.json"), "left as they are");
+    assert.ok(r.bucket.read("coder/trigger-due/u3.json") && r.bucket.read("coder/cron-due/u3__zzz-1.json"), "left as they are");
   } finally { r.stop(); }
 });
 test("an account that is gone: its machines go at the next tick, with Mate's switch off too", async () => {

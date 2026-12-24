@@ -147,7 +147,7 @@ test("RX1 source: the ✕ is a labelled button, clears every part of the pick, a
   assert.match(JS, /nlXHTML\('cdNlGhX', 'Remove repository'\)/);
   assert.match(JS, /nlXHTML\('cdNlFolderX', 'Remove folder'\)/);
   const i = JS.indexOf("function nlClearPick("), f = JS.slice(i, JS.indexOf("\n  }\n", i));
-  assert.match(f, /pickGh = null; S\.local\.pick = ''; S\.local\.pickRepo = ''; S\.local\.pickBranch = ''/);
+  assert.match(f, /S\.local\.pick = '';/);
   assert.match(JS, /on\('#cdNlFolderX', 'click', \(e\) => \{ e\.preventDefault\(\); e\.stopPropagation\(\); nlClearPick\(\); \}\)/);
   for (const l of CSS.split("\n").filter((x) => /cd-nl-x|cd-nl-fwrap/.test(x) && /\{/.test(x))) assert.match(l.trim(), /^#gfApp /, l);
   assert.doesNotMatch(JS.slice(JS.indexOf("const NL_X_IC"), JS.indexOf("const NL_X_IC") + 600), /Claude|Anthropic/);

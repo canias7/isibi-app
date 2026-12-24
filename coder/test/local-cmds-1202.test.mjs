@@ -107,8 +107,7 @@ test("LC3 a real local turn: the write tool's file is snapshotted before it chan
 test("LC4 the paths: the desktop app and the runner allow /checkpoints and /rewind (still the same list)", () => {
   assert.ok(RUN.LOCAL_PATHS.has("/checkpoints") && RUN.LOCAL_PATHS.has("/rewind"));
   assert.ok(PATHS.has("/checkpoints") && PATHS.has("/rewind"));
-  // (2026-12-05: the app's list still names the three removed pull request paths until its next build.)
-  assert.equal(PATHS.size, RUN.LOCAL_PATHS.size + 2 - 5); // (/git/pr is the runner's again, 2026-12-10; /peerinfo and /peerin are the runner's only, asked by the app itself, never the page: 2026-12-11; so are /peerread, /peerrename and /peerstop, 2026-12-14)
+  assert.equal(PATHS.size, RUN.LOCAL_PATHS.size - 5); // (No pull request paths since 2026-12-24; /peerinfo and /peerin are the runner's only, asked by the app itself, never the page: 2026-12-11; so are /peerread, /peerrename and /peerstop, 2026-12-14)
   assert.match(AGENT, /if \(editsFile && checkpoints && typeof deps\.beforeEdit === "function"/, "snapshotted before the tool runs");
 });
 

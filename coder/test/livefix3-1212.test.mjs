@@ -176,9 +176,8 @@ test("MOVE a sent message never moves down while the reply comes in and the turn
 });
 
 // (The send, clone and chat flow in a browser left on 2026-12-24 with the repository list on this computer's new-chat screen.)
-test("B2 source: the first message's stand-in keeps the send's time; the clone is the turn's first step", () => {
+test("B2 source: the first message's stand-in keeps the send's time; a clone step kept in an older chat still folds", () => {
   assert.match(fn("localSend"), /at: nlp \? Number\(nlp\.at\) : Date\.now\(\)/);
-  assert.match(fn("localSend"), /tool: 'clone', verb: 'Cloned'/);
   assert.match(fn("stepFoldWords"), /'cloned ' \+/);
 });
 

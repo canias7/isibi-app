@@ -581,9 +581,6 @@ ipcMain.handle("local:choose", allowed(async () => {
   return r.canceled || !r.filePaths[0] ? null : fold().add(r.filePaths[0]);
 }));
 ipcMain.handle("local:scratch", allowed(() => fold().scratch()));
-// (A GitHub repository cloned on this computer, 2026-12-10: only its owner/repo name comes from the page, with its sign-in;
-// the GitHub token for the clone is asked for here, in this process, and never goes back to the page. local.js gitToken.)
-ipcMain.handle("local:clone", allowed((r, br, a) => fold().clone(String(r || ""), String(br || ""), { auth: (repo) => loc().gitToken({ token: String((a && a.token) || ""), proof: String((a && a.proof) || ""), repo }) })));
 ipcMain.handle("local:trust", allowed((p) => fold().trust(String(p || ""))));
 // (READ ONLY, 2026-12-19: the third answer to "Trust this folder?"; folders.js readOnly.)
 ipcMain.handle("local:readOnly", allowed((p) => fold().readOnly(String(p || ""))));
@@ -745,9 +742,8 @@ ipcMain.handle("local:chatWorktree", allowed((chat) => envList().worktreeOf(Stri
 app.whenReady().then(() => { try { envList().sweep(); } catch { /* next start */ } fold().sweepLoose(envList().paths()).catch(() => 0); });
 // (Private chats' temporary folders left by a quit or a crash: deleted at the start. local.js sweepPrivate.)
 app.whenReady().then(() => { try { sweepPrivate(); } catch { /* next start */ } });
-// (EACH GITHUB CHAT ITS OWN WORKTREE, 2026-12-11, folders.js: the branch control's list of GitHub's branches; a worktree picked
+// (EACH GITHUB CHAT ITS OWN WORKTREE, 2026-12-11, folders.js: a worktree picked
 // and then left, removed when nothing is in it; what a chat's worktree would lose, for the remove window; the chat removed.)
-ipcMain.handle("local:branches", allowed((r, a) => fold().branches(String(r || ""), { auth: (repo) => loc().gitToken({ token: String((a && a.token) || ""), proof: String((a && a.proof) || ""), repo }) })));
 ipcMain.handle("local:dropWorktree", allowed((p) => fold().drop(String(p || ""))));
 ipcMain.handle("local:claimWorktree", allowed((p, chat) => fold().claim(String(p || ""), String(chat || ""))));
 ipcMain.handle("local:worktreeState", allowed((chat) => { const w = envList().worktreeOf(String(chat || "")); return w ? fold().worktreeState(w.path) : null; }));
@@ -933,8 +929,6 @@ let awakeCtl = null;
 const awake = () => awakeCtl || (awakeCtl = makeAwake({ file: path.join(app.getPath("userData"), "keep-awake.json"), blocker: powerSaveBlocker }));
 ipcMain.handle("awake:get", allowed(() => awake().get()));
 ipcMain.handle("awake:set", allowed((on) => awake().set(on === true)));
-// (A GitHub event from the Worker's queue, 2026-12-10: the GitHub-event tasks it names start, scheduled.js fireEvent.)
-ipcMain.handle("sched:event", allowed((o) => sc().fireEvent(o || {})));
 // AUTOMATIC UPDATES (2026-12-03; updater.js): checked on launch, every four hours and from "Check for Updates…". The page
 // reads the state and starts the download; on an unsigned Mac the item opens the download page instead (Squirrel.Mac
 // needs a signed app). Only in the packaged app. Changes go only to gofarther.dev's own page.

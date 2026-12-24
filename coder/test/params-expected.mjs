@@ -113,7 +113,15 @@ export const NOT_IN_A_LOCAL_CHAT = {
   remote_trigger: "scheduled runs in the cloud: paused",
   request_secret: "a cloud machine's keys: paused",
   undo_last_job: "/undo and the page's own undo instead",
-  reply_review: "a job started from a GitHub review: paused",
+  reply_review: "a job started from a GitHub review: cloud chats only",
+  auto_fix: "Coder's GitHub connection: cloud chats only",
+  pr_comments: "Coder's GitHub connection: cloud chats only",
+  pr_read: "Coder's GitHub connection: cloud chats only",
+  pr_update: "Coder's GitHub connection: cloud chats only",
+  push_branch: "Coder's GitHub connection: cloud chats only",
+  pull: "Coder's GitHub connection: cloud chats only",
+  review: "Coder's GitHub connection: cloud chats only",
+  pull_request: "Coder's GitHub connection: cloud chats only",
 };
 /** Tested in the connectors' suite. */
 export const ELSEWHERE = {

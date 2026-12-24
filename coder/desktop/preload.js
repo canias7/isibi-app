@@ -94,7 +94,6 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     recent: () => ipcRenderer.invoke("local:recent"),
     choose: () => ipcRenderer.invoke("local:choose"),
     scratch: () => ipcRenderer.invoke("local:scratch"),
-    clone: (repo, branch, a) => ipcRenderer.invoke("local:clone", String(repo || ""), String(branch || ""), { token: String((a && a.token) || ""), proof: String((a && a.proof) || "") }),
     trust: (p) => ipcRenderer.invoke("local:trust", String(p || "")),
     readOnly: (p) => ipcRenderer.invoke("local:readOnly", String(p || "")),
     forget: (p) => ipcRenderer.invoke("local:forget", String(p || "")),
@@ -145,7 +144,6 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     pluginPrune: () => ipcRenderer.invoke("local:pluginPrune"),
     pluginValidate: (folder) => ipcRenderer.invoke("local:pluginValidate", { folder: String(folder || "") }),
     chatWorktree: (chat) => ipcRenderer.invoke("local:chatWorktree", String(chat || "")),
-    branches: (repo, a) => ipcRenderer.invoke("local:branches", String(repo || ""), { token: String((a && a.token) || ""), proof: String((a && a.proof) || "") }),
     dropWorktree: (p) => ipcRenderer.invoke("local:dropWorktree", String(p || "")),
     claimWorktree: (p, chat) => ipcRenderer.invoke("local:claimWorktree", String(p || ""), String(chat || "")),
     worktreeState: (chat) => ipcRenderer.invoke("local:worktreeState", String(chat || "")),
@@ -271,7 +269,6 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     allow: (o) => ipcRenderer.invoke("sched:allow", { name: String((o && o.name) || ""), rule: String((o && o.rule) || "") }),
     revoke: (o) => ipcRenderer.invoke("sched:revoke", { name: String((o && o.name) || ""), rule: String((o && o.rule) || "") }),
     onChanged: (fn) => { if (typeof fn !== "function") return () => {}; const h = () => fn(); ipcRenderer.on("sched:changed", h); return () => ipcRenderer.removeListener("sched:changed", h); },
-    event: (o) => ipcRenderer.invoke("sched:event", { task: String((o && o.task) || ""), repo: String((o && o.repo) || ""), event: String((o && o.event) || ""), text: String((o && o.text) || "").slice(0, 4000), trusted: !!(o && o.trusted === true) }),
     onRun: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, r) => fn(JSON.parse(JSON.stringify(r))); ipcRenderer.on("sched:due", h); return () => ipcRenderer.removeListener("sched:due", h); },
   },
 });

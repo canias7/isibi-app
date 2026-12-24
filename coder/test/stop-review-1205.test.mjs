@@ -276,10 +276,10 @@ test("SR8 a deploy applies the stop by itself (the timer left the settings later
   assert.ok(tick.indexOf("if (cloudPaused === true) return 0;") > 0 && tick.indexOf("if (cloudPaused === true) return 0;") < tick.indexOf("runReviewJobs("), "the pause comes before code review");
   const men = readFileSync(new URL("../src/coder-mentions.mjs", import.meta.url), "utf8");
   const hook = men.slice(men.indexOf("export async function handleWebhook("), men.indexOf("const allowed = "));
-  // (LOCAL AGAIN, owner 2026-12-10: the stop now hands the event to the local queue, src/coder-ghlocal.mjs, and returns.)
+  // (2026-12-24: with no cloud the event is dropped; with the owner's host set up it goes to the cloud chats, coder-ghcloud.mjs.)
   const stop = hook.indexOf("if (deps && deps.cloudPaused === true) {");
   assert.ok(stop > 0, "the webhook's stop is there");
-  assert.ok(hook.indexOf("localGithubEvent(env, deps, event, p)") > stop && hook.indexOf("return new Response(\"queued for the computer\", { status: 202 });") > stop);
+  assert.ok(hook.indexOf("if (!deps.cloud) return new Response(\"ignored\", { status: 202 });") > stop && hook.indexOf("cloudGithubEvent(env, d, event, p)") > stop);
   for (const later of ["githubTriggerEvent(", "readReviewEvent(", "readAutofix(", "readMention("]) assert.ok(stop < hook.indexOf(later), "before " + later);
   assert.ok(hook.indexOf("verifySignature(") < stop, "after the signature is checked");
   const wr = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");

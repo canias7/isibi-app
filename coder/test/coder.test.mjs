@@ -111,7 +111,7 @@ test("CD4 the loop: Coder writes a file with a heredoc, reads it, runs it, and f
   // Gloopy and agent hooks.)
   // (Not pull either outside a local chat: coder-agent.mjs cloudGhOff, 2026-12-11.)
   // (Nor subagent_handback since 2026-12-21: Claude Code gives it to subagents only, HL3.)
-  assert.deepEqual(s.seen[0].tools.map((t) => t.function.name), [...all.filter((n) => !DEFERRED_TOOLS.includes(n) && n !== "grep" && n !== "glob" && n !== "pull" && n !== "subagent_handback"), "tool_search"]);
+  assert.deepEqual(s.seen[0].tools.map((t) => t.function.name), [...all.filter((n) => !DEFERRED_TOOLS.includes(n) && n !== "grep" && n !== "glob" && n !== "subagent_handback"), "tool_search"]);
   // the command's real result reached the AI on the next round
   assert.match(JSON.stringify(s.seen[2].messages), /hello from coder/);
 });

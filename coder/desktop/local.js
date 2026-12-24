@@ -47,7 +47,7 @@ const START_MS = 120_000;
 // (And /mcp, the chat's MCP servers: coder-local.mjs, 2026-12-02.)
 // (And /files, the folder's files for the @ list, 2026-12-04; the page asks it as /state?files=1, which older builds pass on too.)
 // (And /sandbox and /sandbox/test, the sandbox panel's routes, 2026-12-05; older builds are asked /state?sandbox=1, =save or =test.)
-const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/forknow", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", "/git/changes", "/git/diff", "/git/push", "/git/pull", "/git/pr", "/git/prstatus", "/git/merge"]);
+const PATHS = new Set(["/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/forknow", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", "/git/changes", "/git/diff"]);
 
 /**
  * This install's id: random, kept in the app's data folder. Not a secret (the credential made from it is never kept).
@@ -139,21 +139,6 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     if (!keys || !credential) return { error: "sign in to the app again" };
     const r = await fetchFn(server + "/api/coder/desktop/gloopy-vault", { method: "POST", headers: { authorization: "Bearer " + keys.token, "x-coder-proof": keys.proof, "x-coder-desktop": credential, "content-type": "application/json" }, body: JSON.stringify(body || {}) });
     return (await r.json().catch(() => null)) || { error: "Coder's server did not answer" };
-  }
-  /**
-   * A READ TOKEN FOR CLONING ONE GITHUB REPOSITORY (owner, 2026-12-10): asked by this process (no Origin, the app's credential,
-   * the page's sign-in) from Coder's server (src/coder-envapi.mjs handleDesktopGitToken), for folders.js clone only. The token
-   * stays in this process and is never handed to the page. → { token } | { none: true } | { error } | null (no answer).
-   */
-  async function gitToken({ token, proof, repo }) {
-    if (!token) return null;
-    if (!credential) await signin({ token, proof }).catch(() => null);
-    if (!credential) return null;
-    const r = await fetchFn(server + "/api/coder/desktop/git-token", { method: "POST", headers: { authorization: "Bearer " + token, "x-coder-proof": String(proof || ""), "x-coder-desktop": credential, "content-type": "application/json" }, body: JSON.stringify({ repo: String(repo || "") }) });
-    const j = await r.json().catch(() => null);
-    if (j && typeof j.token === "string" && j.token) return { token: j.token };
-    if (j && j.none === true) return { none: true };
-    return j && typeof j.error === "string" ? { error: j.error } : null;
   }
 
   function start({ chat, folder, token, proof, env, worktree, archived }) {
@@ -433,7 +418,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   const dropAllPrivate = () => { for (const chat of [...runners.keys()]) if (isPrivate(chat)) stop({ chat }); return sweepPrivate({ keep: [...runners.keys()], platform }); };
   // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
   // (`signedOut()`: the credential was the account's that signed out; the next one gets its own. 2026-12-22.)
-  return { signin, signedOut: () => { credential = ""; keys = null; }, gitToken, gloopyVault, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, working, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
+  return { signin, signedOut: () => { credential = ""; keys = null; }, gloopyVault, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, working, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
 module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS, PRIVATE_CHAT, isPrivate, privateDirs, dropPrivate, sweepPrivate };

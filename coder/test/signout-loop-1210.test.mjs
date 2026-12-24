@@ -31,8 +31,11 @@ test("a page opened signed in still goes back to sign-in once when its session e
   assert.equal(inn.reloads(), 1);
 });
 
-test("GitHub automation's first load waits for a sign-in", () => {
+// (Since 2026-12-24 GitHub starts no work on a computer, so the page no longer asks for its events as it loads.)
+test("nothing about GitHub automation is asked as the page loads: only from its settings, with GitHub connected", () => {
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  const line = ui.split("\n").find((l) => l.includes("ghaLoad().then(() => ghaSyncEvents())"));
-  assert.ok(line && /window\.Auth\.isSignedIn\(\)/.test(line), "ghaLoad runs on page load without checking sign-in");
+  assert.doesNotMatch(ui, /ghaSyncEvents/);
+  const calls = ui.split("\n").filter((l) => /\bghaLoad\(\)/.test(l) && !/function ghaLoad/.test(l));
+  assert.deepEqual(calls.map((l) => /^      /.test(l) || /GHA\.rvAsked/.test(l)), calls.map(() => true));
+  assert.match(ui, /if \(!\(S\.github && S\.github\.connected\)\) return;/);
 });
