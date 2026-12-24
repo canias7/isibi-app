@@ -113,7 +113,7 @@ test("BP5 page: the access card's words and choices; the desktop pane answers pr
   const js = read("public/coder.js");
   assert.match(js, /if \(e\.tool === 'browser_access'\) return \[\[e\.scope === 'once' \? 'yes' : e\.keep \? 'forever' : 'always', 'Allow'\], \['no', 'Deny'\]\];/);
   assert.match(js, /verb: 'Allow the browser to use', obj: \(e\.site \|\| ''\) \+ '\?'/);
-  assert.match(js, /const BROWSER_CARDS = \['browser_site', 'browser_access',/);
+  assert.match(js, /const BROWSER_CARDS = \['gloopy', 'browser_site', 'browser_access',/);
   const pane = read("desktop/browser-pane.js");
   assert.match(pane, /if \(op === "previewStart"\) \{/);
   assert.match(pane, /desk\.previewStart\(\{ folder, name: c\.name, open: false, by \}\)/);

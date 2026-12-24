@@ -11086,7 +11086,7 @@
   const ruleShown = (r) => String(r).replace(/^Bash\(([\s\S]*)\)$/, '$1').replace(/^WebFetch\(domain:(.*)\)$/, '$1').replace(/^Read\(\/(\/[\s\S]*)\/\*\*\)$/, (m, d) => 'reading ' + d.replace(/\\(.)/g, '$1') + '/');
   // (web_search's card since it became Coder's own tool, 2026-11-14: its title here; its text is the card's `what`, the reference app's
   // "Coder wants to search the web for: …", shown as any other tool's.)
-  const PERM_TITLE = { gloopy: 'Gloopy asks', bash: 'Bash command', powershell: 'PowerShell command', monitor: 'WebSocket watch', write: 'Write file', edit: 'Edit file', read: 'Read file', grep: 'Search files', glob: 'Find files', lsp: 'Code lookup', web_fetch: 'Fetch', web_search: 'Web search', pull_request: 'GitHub · Create pull request', pr_comments: 'GitHub · Post review comments', auto_fix: 'GitHub · Auto-fix', push_branch: 'GitHub · Push branch', pr_update: 'GitHub · Update pull request', pr_read: 'GitHub · Read pull request', reply_review: 'GitHub · Reply to a review comment', review: 'GitHub · Review', secret_scan: 'Possible secret', undo_last_job: 'Undo', connector: 'Connector' };
+  const PERM_TITLE = { bash: 'Bash command', powershell: 'PowerShell command', monitor: 'WebSocket watch', write: 'Write file', edit: 'Edit file', read: 'Read file', grep: 'Search files', glob: 'Find files', lsp: 'Code lookup', web_fetch: 'Fetch', web_search: 'Web search', pull_request: 'GitHub · Create pull request', pr_comments: 'GitHub · Post review comments', auto_fix: 'GitHub · Auto-fix', push_branch: 'GitHub · Push branch', pr_update: 'GitHub · Update pull request', pr_read: 'GitHub · Read pull request', reply_review: 'GitHub · Reply to a review comment', review: 'GitHub · Review', secret_scan: 'Possible secret', gloopy: 'Gloopy asks', undo_last_job: 'Undo', connector: 'Connector' };
   PERM_TITLE.sandbox_host = 'Allow this site';
   // A CARD'S LINES, ALL OF THEM (audit I31; the reference app's prompts scroll to show everything): the first 40, then "Show all N
   // lines" opens the rest in the same scrolling box. `left` lines the machine could not send (past its cap) are said.
@@ -11121,12 +11121,12 @@
     return [['acceptEdits', 'Yes, and use Auto'], ['no', 'No, keep planning']];
   }
   /** A card's choices; Gloopy's on this computer in its name, with the folder it may always use when the app offers one. */
-  function permOptions(e) {
-    const o = permOptions0(e), dir = typeof e.allowFolder === 'string' ? e.allowFolder : '';
+  function cardChoices(e) {
+    const o = permOptions(e), dir = typeof e.allowFolder === 'string' ? e.allowFolder : '';
     if (dir) o.splice(1, 0, ['allowFolder', 'Always allow ' + esc(homeShort(dir))]);
     return whoName() === 'Coder' || GLOOPY ? o : o.map(([c, l]) => [c, forWho(l)]);
   }
-  function permOptions0(e) {
+  function permOptions(e) {
     // (Gloopy's own cards in a local chat: container/coder-agent.mjs hereCard.)
     if (e.tool === 'gloopy') return [['yes', { step: 'Yes', saved: 'Yes' }[e.kind] || 'Done'], ['no', e.kind === 'handoff' ? 'I can’t' : e.kind === 'step' ? 'No, and tell Coder what to do differently' : 'No']];
     // (A plan too long to show withholds approval: only "No, keep planning", as the reference app's prompt. The owner, 2026-11-14.)
@@ -11476,7 +11476,7 @@
     // Allowed once leaves no card behind: the step below shows what ran (owner 2026-12-04: "it stays there").
     if (!live && ans && ans.choice === 'yes' && ans.hook !== true && !ans.comment && !(e.tool === 'exit_worktree' && e.keepRemove)) return '';
     if (!live) return '<div class="cd-perm cd-pl' + fileCls + ' is-done" data-perm="' + esc(e.pid) + '" tabindex="-1">' + head + detail + more + ansHTML + '</div></div>';
-    const opts = permOptions(e);
+    const opts = cardChoices(e);
     const pill = ([c, label]) => {
       const words = c === 'yes' && e.schedMode ? 'Create' : c === 'allowFolder' ? label : BROWSER_CARDS.includes(e.tool) || e.tool === 'secret_scan' || (typeof isEditCard === 'function' && isEditCard(e)) ? esc(label) : c === 'always' && e.tool === 'web_search' && (e.rules || []).join() === 'WebSearch' ? 'Always in this folder' : c === 'always' ? 'Always for ' + (e.rules || []).map((r) => '<span class="cd-pl-mono">' + esc(ruleShown(r)) + '</span>').join(' and ') : esc(PL_WORDS[c] || c);
       // (The worktree card: Enter keeps, as removing loses work; Esc keeps too.)
@@ -11670,7 +11670,7 @@
       // (A publish that declares capabilities lists each with what it lets the page do: pages round 2.)
       (plan || GLOOPY ? permCapsHTML(e) : '');
     if (!plan && !GLOOPY) return permLineHTML(e, ans, live, sent, body);
-    const opts = permOptions(e);
+    const opts = cardChoices(e);
     const note = (S.permNotes && S.permNotes[e.pid]) || '';
     // (A DISPLAY NAME at the heading's end, round 6, the owner: "do what the reference app does": the reference app sends its cloud page
     // each permission request's `display_name`, for a connector tool made from the tool's own name; how its page draws it is
@@ -16526,7 +16526,7 @@
     const answered = new Set(evs.filter((y) => y && y.type === 'permanswer').map((y) => y.pid));
     return evs.filter((e) => e && e.pid && (live || e.late || (held && e.agent)) && (e.type === 'permission' || e.type === 'question') && !goneCard(e) && !answered.has(e.pid) && !(S.permSent && S.permSent[e.pid])).map((e) => {
       if (e.type === 'question') return { pid: e.pid, kind: 'question', questions: askQuestions(e).map((q) => ({ text: q.text, header: q.header, multi: q.multi, options: q.options.map((o) => o.label) })) };
-      let opts = []; try { opts = permOptions(e).map(([c, label]) => [c, String(label).replace(/<[^>]+>/g, '')]); } catch (er) { opts = [['yes', 'Yes'], ['no', 'No']]; }
+      let opts = []; try { opts = cardChoices(e).map(([c, label]) => [c, String(label).replace(/<[^>]+>/g, '')]); } catch (er) { opts = [['yes', 'Yes'], ['no', 'No']]; }
       return { pid: e.pid, kind: e.tool === 'plan' ? 'plan' : 'permission', tool: e.tool || '', ...(e.agent ? { agent: String(e.agent).slice(0, 120) } : {}), ...(e.desc ? { desc: String(e.desc).slice(0, 300) } : {}), ...(Array.isArray(e.lines) && e.lines.length ? { cmd: e.lines.filter((x) => typeof x === 'string').join(' ').replace(/\s+/g, ' ').trim().slice(0, 400) } : {}), what: String(e.tool === 'secret_scan' ? 'Possible secret in this ' + String(e.action || 'commit') + ':\n' + (Array.isArray(e.hits) ? e.hits : []).map((h) => h && h.file + ':' + h.line + ' · ' + h.kind + ' · ' + h.masked).join('\n') : rcCardWhat(e)).slice(0, 4000), plan: e.tool === 'plan' ? String(e.plan || '').slice(0, 20000) : '', options: opts, ...(e.change && typeof e.change === 'object' && (e.change.add || e.change.del) ? { change: { add: Number(e.change.add) || 0, del: Number(e.change.del) || 0 } } : {}) };
     });
   }
