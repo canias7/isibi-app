@@ -48,12 +48,12 @@ export async function look({ config, driver, env = process.env, run = realRun, f
   await tries("Disk", async () => { const f = freeGb(config.dataDir); if (f < config.diskFloorGb) throw new Error(Math.round(f) + " GB free: under " + config.diskFloorGb + " GB no new computers are made"); return Math.round(f) + " GB free in " + config.dataDir; });
   await tries("Network rules", async () => {
     const got = (() => { try { return readFileSync(join(config.runDir, "net-ready"), "utf8").trim(); } catch { throw new Error("not loaded: start gloopy-net.service"); } })();
-    if (got !== rulesId(rules())) throw new Error("an older version is loaded: sudo gloopy-host net");
+    if (got !== rulesId(rules())) throw new Error("an older version is loaded: sudo gloopy-host net && sudo gloopy-host home");
     return "loaded";
   });
   await tries("Limits on connections", async () => {
     let got = ""; try { got = readFileSync(join(config.runDir, "net-limits"), "utf8").trim(); } catch { /* none */ }
-    if (got !== rulesId(limitRules(config))) throw new Error((got ? "older ones are loaded" : "not loaded") + ": sudo gloopy-host net");
+    if (got !== rulesId(limitRules(config))) throw new Error((got ? "older ones are loaded" : "not loaded") + ": sudo gloopy-host net && sudo gloopy-host home");
     return config.openConnections + " open and " + config.newConnections + " new a second for each computer (0: no limit)";
   });
   // (Only root can read the rules themselves.)

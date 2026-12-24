@@ -170,7 +170,7 @@ deleted by that. Both use the same address and the same secret.
 
 ### Limits for each computer
 
-In `host.json`; `0` is no limit. After changing one of the last two: `sudo gloopy-host net`. After any: `sudo systemctl restart gloopy-host`.
+In `host.json`; `0` is no limit. After changing one of the last two: `sudo gloopy-host net && sudo gloopy-host home`. After any: `sudo systemctl restart gloopy-host`.
 
 | Setting | Default | What it is |
 |---|---|---|
