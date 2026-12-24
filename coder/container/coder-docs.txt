@@ -621,9 +621,19 @@ You don't have to wait for Coder to finish before you write the next message.
 
 ## Working with GitHub
 
-In a chat started on a GitHub project, Coder can push its branch, open pull requests and look after them.
+In a cloud chat started on a GitHub project, Coder can push its branch, open pull requests and look after them.
+
+### Cloud chats and this computer
+
+- Your GitHub connection (Plugins, Connectors, GitHub) is for cloud chats. Everything on this part of the page happens there.
+
+- A chat on this computer works in a folder. It uses the Git on your computer: ask it to commit or push, and it does so with your own Git sign-in. It asks before it pushes.
+
+- Chats on this computer that began on a GitHub project still open, with their files and commits, and work like any other folder.
 
 ### Pull requests
+
+- The line at the end of a cloud chat has Create PR, with a Draft switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the Auto-fix switch.
 
 - Ask for one in the chat: "Open a pull request." Coder shows you its title and description, pushes the chat's branch when you say yes, and opens it. It never merges one; you do that on GitHub.
 
@@ -635,7 +645,7 @@ In a chat started on a GitHub project, Coder can push its branch, open pull requ
 
 ### Auto-fix
 
-- Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. Turn it on for a project in Plugins, Connectors, GitHub, or ask in the chat: "Watch this pull request and fix what fails."
+- Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. Turn it on for a project in Plugins, Connectors, GitHub, with the switch in the chat, or ask: "Watch this pull request and fix what fails." It also fixes a merge conflict.
 
 - It answers review comments by you, and by teammates who can push to the project. Coder asks GitHub about that when it first sees each comment. Comments by anyone else, and by bots, are ignored and Coder never reads them. So is a comment whose writer GitHub can't tell it about.
 
@@ -645,7 +655,15 @@ In a chat started on a GitHub project, Coder can push its branch, open pull requ
 
 - Only review comments count: those on a line, and a review's own text. An approval, or a comment in the pull request's conversation, starts nothing.
 
-- It works while the desktop app is open, and looks every 2 minutes. Comments that were there before you turned it on are left alone.
+- It works in the cloud, with your computer off too. It starts within a minute or so of GitHub's news. When the cloud computer is busy, the work waits and starts by itself.
+
+### @coder and code review
+
+- Write @coder and what you want in a comment on a pull request or an issue. Coder works on it in a cloud chat and answers there. It must be you, or someone who can push to the project.
+
+- @coder review asks for a review of a pull request. With Code review on for a project (Plugins, Connectors, GitHub), each pull request is reviewed when it is opened and when it changes. Coder leaves comments; it never approves or blocks one.
+
+- In a cloud chat, "Review pull request 12" reviews that one.
 
 ## Your own instructions and helpers
 
@@ -875,7 +893,17 @@ Chats are deleted by themselves once they have had no activity for a while. You 
 
 ## Scheduled tasks
 
-The Schedule page's tasks start a new chat in a folder on this computer, on a schedule, once at a set time, or when you click Run now. They run only while the desktop app is open and the computer is awake.
+The Schedule page's tasks start a new chat in a folder on this computer, on a schedule, once at a set time, or when you click Run now. They run only while the desktop app is open and the computer is awake. Cloud tasks run without your computer.
+
+### Cloud tasks
+
+- In the desktop app, a new task's form has Where it runs: This computer or Cloud. On the website and in the phone app every task is a cloud task. A cloud task works on a GitHub project instead of a folder.
+
+- It can start on a schedule, once at a set time, when something happens on GitHub (such as a new pull request), or when another program calls its web address. Run now starts it at once.
+
+- Each run is a cloud chat you can open from the task. When the cloud computer is busy, the run waits and starts by itself.
+
+- Tasks on this computer no longer start on GitHub events. One you made before is still in the list and says so; Make it a cloud task fills in the cloud form for you.
 
 ### Asking Coder
 
