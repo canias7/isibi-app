@@ -206,7 +206,7 @@ function makeRoute(deps = {}) {
       if (again === null) want = null;
       else schedule(again);
     };
-    const guard = later(() => { if (!up) failed("Gloopy's computer didn't answer yet (it may be starting): trying again"); }, LINK_MS);
+    const guard = later(() => { if (!up) failed("Mate's computer didn't answer yet (it may be starting): trying again"); }, LINK_MS);
     sock.onopen = () => {
       clearTimeout(guard);
       if (trying === sock) trying = null;
@@ -215,7 +215,7 @@ function makeRoute(deps = {}) {
       send(frame(ROUTE.HELLO, 0, JSON.stringify({ v: 1, device })));
       if (keep) clearInterval(keep);
       heard = Date.now();
-      keep = setInterval(() => { if (Date.now() - heard > deadMs) return failed("Gloopy's computer stopped answering"); send(frame(ROUTE.KEEP, 0)); }, keepMs);
+      keep = setInterval(() => { if (Date.now() - heard > deadMs) return failed("Mate's computer stopped answering"); send(frame(ROUTE.KEEP, 0)); }, keepMs);
       if (keep.unref) keep.unref();
     };
     sock.onmessage = (m) => {
@@ -236,20 +236,20 @@ function makeRoute(deps = {}) {
     // a refused handshake's status can't be read here): asleep is asked again later; the rest wait for a new ticket.
     sock.onclose = (e) => {
       const code = e && e.code;
-      if (code === 4409) return failed("Gloopy's computer is asleep: the link comes when Gloopy starts work or you take over", retryMs);
-      if (code === 4403) return failed("Sending Gloopy's browser through this computer was turned off", null);
+      if (code === 4409) return failed("Mate's computer is asleep: the link comes when Mate starts work or you take over", retryMs);
+      if (code === 4403) return failed("Sending Mate's browser through this computer was turned off", null);
       if (code === 4401) return failed("The link's ticket ran out; Go Farther gives a new one while it is open", null);
-      if (code === 4404) return failed("There is no Gloopy on this account", null);
-      failed((up ? "the link was cut" : "Gloopy's computer is asleep or out of reach") + (code && code !== 1000 ? " (" + code + (e.reason ? ": " + String(e.reason).slice(0, 80) : "") + ")" : ""));
+      if (code === 4404) return failed("There is no Mate on this account", null);
+      failed((up ? "the link was cut" : "Mate's computer is asleep or out of reach") + (code && code !== 1000 ? " (" + code + (e.reason ? ": " + String(e.reason).slice(0, 80) : "") + ")" : ""));
     };
     // A link that was up says "error" first and then "close" with its code (Node's WebSocket, seen live in the app,
     // 2026-11-11): the close is waited for a moment, so its code is kept. One that never opened says only "error" (D10).
-    sock.onerror = () => { if (up) later(() => failed("the link was cut"), 1000); else failed("Gloopy's computer is asleep or out of reach"); };
+    sock.onerror = () => { if (up) later(() => failed("the link was cut"), 1000); else failed("Mate's computer is asleep or out of reach"); };
   };
   return {
     start: ({ url, ticket } = {}) => {
       if (typeof url !== "string" || !/^wss:\/\/([a-z0-9-]+\.)*gofarther\.dev\/api\/coder\/gloopy-route$/.test(url) || typeof ticket !== "string" || !ticket || ticket.length > 2000) {
-        if (!(deps.anyUrl && typeof url === "string" && typeof ticket === "string")) throw new Error("not a link to Gloopy's computer");
+        if (!(deps.anyUrl && typeof url === "string" && typeof ticket === "string")) throw new Error("not a link to Mate's computer");
       }
       const same = want && want.url === url;
       want = { url, ticket };

@@ -135,7 +135,7 @@ export async function fileViewAddress(env, uid, item, now = Date.now()) {
 }
 /** A FILE, SHOWN (a plain visit with its signed address): a PDF or a picture as its own type, inline; anything wrong is "not found". */
 export async function serveFileView(env, bucket, uid, id, url, now = Date.now()) {
-  const nope = () => new Response("This file could not be shown. Open it again from Gloopy's chat.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+  const nope = () => new Response("This file could not be shown. Open it again from Mate's chat.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
   const until = Number(url.searchParams.get("e"));
   const given = String(url.searchParams.get("t") || "");
   if (!FILE_ID.test(String(id || "")) || !/^[\w-]{1,80}$/.test(String(uid || "")) || !Number.isFinite(until) || until < now || until > now + VIEW_PASS_MS + 60_000 || !given) return nope();

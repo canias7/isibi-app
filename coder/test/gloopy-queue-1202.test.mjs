@@ -43,7 +43,7 @@ async function rig() {
   return r;
 }
 
-test("GQ1 the Worker keeps a message sent while Gloopy works with its chat and hands it to the running job; the machine gives it to Gloopy once its running tool calls finish, in this turn; the queue is empty after", async () => {
+test("GQ1 the Worker keeps a message sent while Mate works with its chat and hands it to the running job; the machine gives it to Mate once its running tool calls finish, in this turn; the queue is empty after", async () => {
   const r = await rig();
   r.steps = [say("", [call("bash", { command: "echo one" }, "b1")]), say("Done, on Tuesday.")];
   r.hold = (k) => k === 0;
@@ -55,7 +55,7 @@ test("GQ1 the Worker keeps a message sent while Gloopy works with its chat and h
     assert.equal(q.status, 200);
     const qj = await q.json();
     assert.equal(qj.queued, true);
-    assert.deepEqual(r.queue().map((x) => x.text), ["make it Tuesday"], "kept with Gloopy's chat on the Worker");
+    assert.deepEqual(r.queue().map((x) => x.text), ["make it Tuesday"], "kept with Mate's chat on the Worker");
     // (A reload: the chat comes with what waits.)
     const open = await (await r.go("projects/" + r.GLOOPY_ID)).json();
     assert.deepEqual(open.queue.map((x) => x.text), ["make it Tuesday"]);
@@ -71,12 +71,12 @@ test("GQ1 the Worker keeps a message sent while Gloopy works with its chat and h
     assert.ok(r.seen[1].messages.some((m) => m.role === "user" && String(m.content).startsWith("The owner sent a new message while you were working:\nmake it Tuesday\n")), "read after the tool call, in the same turn");
     assert.deepEqual(r.queue(), [], "read: it left the line");
     const events = JSON.parse(r.bucket.m.get("coder/u1/" + r.GLOOPY_ID + "/events.json"));
-    assert.ok(events.some((e) => e.type === "user" && e.queued && e.text === "make it Tuesday"), "the chat shows it where Gloopy read it");
+    assert.ok(events.some((e) => e.type === "user" && e.queued && e.text === "make it Tuesday"), "the chat shows it where Mate read it");
     assert.equal(r.seen.length, 2, "no extra turn for it");
   } finally { await r.close(); }
 });
 
-test("GQ2 what Gloopy did not read goes out when its run ends, by the state look alone (as the every-minute look does with the tab closed); ✕ takes one back with its text; Ctrl+Enter's now hands what waits to the job", async () => {
+test("GQ2 what Mate did not read goes out when its run ends, by the state look alone (as the every-minute look does with the tab closed); ✕ takes one back with its text; Ctrl+Enter's now hands what waits to the job", async () => {
   const r = await rig();
   // Turn 1 answers with no tool call: a message queued after the model's last call is never read in that turn.
   r.steps = [say("All set."), say("Tuesday it is.")];
@@ -105,31 +105,31 @@ test("GQ2 what Gloopy did not read goes out when its run ends, by the state look
     await r.waitGate();
     const c = await (await r.post("message", { text: "skip Friday", later: true })).json();
     const now = await r.post("queue", { now: c.qid });
-    assert.notEqual(now.status, 400, "Gloopy has the queue route");
+    assert.notEqual(now.status, 400, "Mate has the queue route");
     r.gates.shift()();
     for (let i = 0; i < 100 && !JSON.stringify(r.seen.map((s) => s.messages)).includes("skip Friday"); i++) { await r.until(); await sleep(50); }
-    assert.ok(JSON.stringify(r.seen.map((s) => s.messages)).includes("skip Friday"), "it reached Gloopy");
+    assert.ok(JSON.stringify(r.seen.map((s) => s.messages)).includes("skip Friday"), "it reached Mate");
     assert.deepEqual(r.queue(), []);
   } finally { await r.close(); }
 });
 
-test("GQ3 the code: Gloopy's page has no queue of its own any more; the Worker queues for Gloopy as for Coder", () => {
+test("GQ3 the code: Mate's page has no queue of its own any more; the Worker queues for Mate as for Coder", () => {
   const UI = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const W = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(UI, /gloopyQueueNext|qid: 'g' \+ Date\.now/);
-  assert.match(UI, /'Runs when ' \+ \(GLOOPY \? 'Gloopy' : 'Coder'\) \+ ' is done'/);
+  assert.match(UI, /'Runs when ' \+ \(GLOOPY \? 'Mate' : 'Coder'\) \+ ' is done'/);
   assert.match(W, /return g\.queueWhileWorking\(\{ meta, said: text, mid/);
-  assert.match(W, /action !== "queue"\) return json\(\{ error: "Gloopy has no "/);
+  assert.match(W, /action !== "queue"\) return json\(\{ error: "Mate has no "/);
 });
 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { chromium = null; }
 
-test("GQ4 in the browser: Gloopy's queued message shows grey 'Queued ✕', still there after a reload (from the server); ✕ asks the server and puts the text back in the box", { skip: !chromium && "playwright not installed" }, async () => {
+test("GQ4 in the browser: Mate's queued message shows grey 'Queued ✕', still there after a reload (from the server); ✕ asks the server and puts the text back in the box", { skip: !chromium && "playwright not installed" }, async () => {
   const PUB = new URL("../public/", import.meta.url).pathname;
   const ORIGIN = "https://gofarther.test", at = Date.now();
   const st = { queue: [], posts: [], queueCalls: [] };
-  const gp = () => ({ id: "g1", title: "Gloopy", agent: "gloopy", kind: "gloopy", status: "running", turn: 1, at });
+  const gp = () => ({ id: "g1", title: "Mate", agent: "gloopy", kind: "gloopy", status: "running", turn: 1, at });
   const api = (m, p, body) => {
     if (m === "POST" && p === "/api/coder/projects/g1/message") { const b = JSON.parse(body || "{}"); st.posts.push(b); st.queue = [...st.queue, { qid: "q" + st.posts.length + "abcdef", text: b.text }]; return { ok: true, queued: true, queue: st.queue, project: gp() }; }
     if (m === "POST" && p === "/api/coder/projects/g1/queue") { const b = JSON.parse(body || "{}"); st.queueCalls.push(b); const it = st.queue.find((q) => q.qid === b.remove); st.queue = st.queue.filter((q) => q.qid !== b.remove); return { ok: true, removed: true, text: it ? it.text : "", queue: st.queue }; }

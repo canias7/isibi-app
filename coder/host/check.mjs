@@ -20,8 +20,8 @@ const secretsIn = (text) => Object.fromEntries(Object.values(SECRETS).map((k) =>
 /** Which computers can be awake at once, in words. */
 export function awakeWords(c) {
   const { gloopy: g, coder: k } = c.machines, out = [];
-  if (g) out.push(fitsAtOnce(c) + " of Gloopy's");
-  if (k) out.push(g && k.memoryMb + g.memoryMb <= c.totalMemoryMb ? "one of Coder's and one of Gloopy's" : fitsAtOnce(c, "coder") + " of Coder's");
+  if (g) out.push(fitsAtOnce(c) + " of Mate's");
+  if (k) out.push(g && k.memoryMb + g.memoryMb <= c.totalMemoryMb ? "one of Coder's and one of Mate's" : fitsAtOnce(c, "coder") + " of Coder's");
   return out.join(", or ") + " awake at once" + (k ? "" : "; none of Coder's: one takes " + gb(DEFAULTS.machines.coder.memoryMb) + " GB");
 }
 export async function look({ config, driver, env = process.env, run = realRun, fetchFn = fetch, now = Date.now, totalMb = totalmem() / 1048576, freeMb = freeMemoryMb, awakeMb = 0, uid = userInfo().uid, secretsText = () => { try { return readFileSync("/etc/gloopy/secrets.env", "utf8"); } catch { return ""; } }, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; } }) {

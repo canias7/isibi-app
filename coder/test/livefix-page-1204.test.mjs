@@ -167,7 +167,7 @@ async function site(browser, { runner, events = null, pages = [], tasks = [], st
       if (/^\/api\/coder\/page-link\//.test(u.pathname)) return j({ ok: true, title: "LIVETEST hi", link: LINK, role: "owner", public: false, content: "/page/AbCdEfGhIjKlMnOpQrStUv/content", viewer: { signedIn: true, name: "ana", initial: "A" }, caps: {}, device: [] });
       if (u.pathname === "/api/coder/tool-choices") return j({ ok: true, rows: SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS, github: [], choices: {} });
       if (u.pathname === "/api/coder/github/repos") return j({ error: "Connect GitHub first." }, 409);
-      if (u.pathname === "/api/coder/gloopy") return j({ error: "Gloopy is paused.", paused: true }, 503);
+      if (u.pathname === "/api/coder/gloopy") return j({ error: "Mate is paused.", paused: true }, 503);
       const API = {
         "GET /api/coder/github": { connected: false },
         "GET /api/coder/projects": { cloudPaused: true, projects: [...chats.values()].filter((x) => x.meta.turn > 0).map((x) => ({ id: x.meta.id, title: x.meta.title, repo: "", where: "local", computer: x.meta.computer, computerId: CID, name: x.meta.name, folder: x.meta.folder, at: x.meta.at })) },
@@ -633,7 +633,7 @@ test("LP7b the Tools page's rows: SendUserFile is not offered (it needs no permi
 });
 
 // ── LP8: CONSOLE NOISE ────────────────────────────────────────────────────────────────────────────────────────────────────
-test("LP8 no console noise: the page card's small preview loads (it was refused by the browser at every redraw), GitHub's repositories are not asked while GitHub is not connected, and Gloopy is not asked again once it is known to be paused", skip, () => withBrowser(async (browser) => {
+test("LP8 no console noise: the page card's small preview loads (it was refused by the browser at every redraw), GitHub's repositories are not asked while GitHub is not connected, and Mate is not asked again once it is known to be paused", skip, () => withBrowser(async (browser) => {
   const R = stubRunner();
   const { p, errors, asked, consoleErrors, failed, corsRefused } = await site(browser, { runner: R.handler, events: PAGE_EVENTS, pages: [PAGE1], scale: SCALE });
   await first(p);
@@ -664,7 +664,7 @@ test("LP8 no console noise: the page card's small preview loads (it was refused 
   assert.ok(asked.filter((x) => x[1].startsWith("/api/coder/page-link/")).length <= 3, "the preview is not loaded anew at every redraw of a working chat");
   assert.deepEqual(errors, []);
 }));
-test("LP8b signed out, Gloopy is not asked at all; and Coder's server answers the mark's question with a plain no while Gloopy is paused, not an error", skip, () => withBrowser(async (browser) => {
+test("LP8b signed out, Mate is not asked at all; and Coder's server answers the mark's question with a plain no while Mate is paused, not an error", skip, () => withBrowser(async (browser) => {
   const R = stubRunner();
   const { p, asked } = await site(browser, { runner: R.handler, signedIn: false });
   await p.waitForFunction(() => !!(window.GloopyView && window.GloopyView.attention));
@@ -672,7 +672,7 @@ test("LP8b signed out, Gloopy is not asked at all; and Coder's server answers th
   await sleep(200);
   assert.equal(asked.filter((x) => x[1].startsWith("/api/coder/gloopy")).length, 0);
 }));
-test("LP8c Coder's server answers the mark's question with a plain no while Gloopy is paused, not an error; Gloopy itself still says it is paused", async () => {
+test("LP8c Coder's server answers the mark's question with a plain no while Mate is paused, not an error; Mate itself still says it is paused", async () => {
   const m = new Map();
   const bucket = { async get(k) { return m.has(k) ? { text: async () => m.get(k), body: m.get(k) } : null; }, async put(k, v) { m.set(k, String(v)); }, async delete(k) { m.delete(k); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
   const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), XAI_API_KEY: "k", CODER_BUCKET: bucket };

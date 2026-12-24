@@ -131,7 +131,7 @@ try {
   t = Date.now(); await api(P + "message", { text: "Write a thank you letter in the editor" }); await until("gloopy-main", 5); must(read("note.txt") === "Dear dentist,\nthank you – à bientôt", "and saved it (" + (Date.now() - t) + " ms, five steps and their checks)");
   must(model.asked.some((r) => /data:image\/jpeg/.test(JSON.stringify(r.input.slice(-3)))), "the picture of the screen went to the model");
   must((await api(P + "permissions", { set: { send: "ask" } })).ok, "(sending set to Ask first)");
-  model.ask = /what Gloopy calls/; model.steps = [screen({ action: "focus", window: "note" }), screen({ action: "click", x: 1000, y: 560, what: "the Send button" })];
+  model.ask = /what Mate calls/; model.steps = [screen({ action: "focus", window: "note" }), screen({ action: "click", x: 1000, y: 560, what: "the Send button" })];
   await api(P + "message", { text: "Send it" }); await until("gloopy-main", 6); const ask = events("gloopy-main").findLast((e) => e.type === "approval"); must(ask && /Send button/.test(ask.step), "a click that would send waits for your OK, on a card with its picture");
   model.ask = null; model.steps = [() => ({ text: "Done." })]; const ok = await api(P + "approve", { id: ask.id, decision: "once" }); must(ok.ok !== false && !/changed since/.test(JSON.stringify(ok)), "allowed: done where you were asked about it " + (ok.error || "")); if (ok.said) { await api(P + "message", { text: ok.said, card: true }); await until("gloopy-main", 7); }
   let look = {}; for (let i = 0; i < 20 && !look.shot; i++) look = await api(P + "screen?view=screen"); must(look.shot && look.w === 1600, "you see the whole screen (" + Math.round(look.shot.length * 0.75 / 1024) + " KB a picture)");

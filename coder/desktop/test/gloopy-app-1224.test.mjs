@@ -12,7 +12,7 @@ const SCRIPT = [
   { call: ["sign_in", { username_ref: "$U", password_ref: "$P", submit_ref: "e4", reason: "to see your order" }] },
   { call: ["bash", { command: "cat ~/.ssh/id_ed25519" }] },
   { call: ["read", { path: "$HOME/Documents/Taxes/2025.txt" }] },
-  { call: ["write", { path: "$HOME/Documents/Gloopy/total.txt", content: "Total for 2025: 41\n" }] },
+  { call: ["write", { path: "$HOME/Documents/Mate/total.txt", content: "Total for 2025: 41\n" }] },
   { text: "Order 1042 is on its way: it arrives Friday. The total from your tax notes, 41, is in total.txt in my folder." },
   { call: ["handoff", { task: "Fill in the last box, then press Send", reason: "The site wants a person." }] },
   { text: "The form is in." },
@@ -37,9 +37,9 @@ export function start({ on = "1", refs = ["e2", "e3"], env = {}, again = false, 
   try { const one = run({}, label); if (one.lastSleep) one.closed = after(one.lastSleep); if (then && !one.error) return { ...one, second: run(then, label + "-2") }; return again && !one.error ? { ...one, second: run({ GLOOPY_AGAIN: "1", GLOOPY_STEP: String(AGAIN_AT) }, label + "-2") } : one; } finally { m.done(); }
 }
 
-test("GA1 Local Gloopys on Gloopy's own page: made there, greeted, written to, a folder allowed, its browser only on a press, another made by asking, a job in the same chat, changed, deleted, and all there when the app opens again", { skip, timeout: 600000 * SLOW }, () => {
+test("GA1 Local Mates on Mate's own page: made there, greeted, written to, a folder allowed, its browser only on a press, another made by asking, a job in the same chat, changed, deleted, and all there when the app opens again", { skip, timeout: 600000 * SLOW }, () => {
   const o = start({ again: true, label: "GA1" }); assert.equal(o.error, undefined, o.error);
-  assert.equal(o.offered, true); assert.match(o.empty, /Make your first Gloopy/); assert.deepEqual([o.form.where, o.form.cloudOff], ["local", true]); assert.equal(o.mark, true);
+  assert.equal(o.offered, true); assert.match(o.empty, /Make your first Mate/); assert.deepEqual([o.form.where, o.form.cloudOff], ["local", true]); assert.equal(o.mark, true);
   // It writes first, in the texting look: nothing of Coder's, no computer icon, no "0 running tasks".
   assert.match(o.hello.its[0], /^Hi Sam! I'm Money 👋 I'll add up your receipts/); assert.deepEqual([o.hello.box, o.hello.under, o.hello.pc, o.hello.bg, o.hello.figure, o.hello.coder], ["Message Money", "Local", false, false, true, false]); assert.match(o.hello.side, /Money[\s\S]*Hi Sam!/);
   // The folder question in its bubble; no browser opens by itself.
@@ -55,19 +55,19 @@ test("GA1 Local Gloopys on Gloopy's own page: made there, greeted, written to, a
   assert.deepEqual([o.jobs.schedules[0].name, o.jobs.schedules[0].when], ["Check my totals", "every day at 8:00 AM"]); assert.match(o.jobsPage, /Money · Every day at 8:00 AM/);
   assert.deepEqual(o.job.lines, ["Scheduled: check my totals"]); assert.equal(o.job.its.at(-1), "Your total is still 41."); assert.equal(o.job.mine.length, 3, "the job's words are not shown as the person's");
   // Coder's side: none of it.
-  assert.equal(o.coder.open, ""); assert.doesNotMatch(o.coderSide, /Money|Letters|Post|Gloopy/); assert.deepEqual(o.recent, []);
-  assert.match(slashes(o.settings), /Manual[\s\S]*~\/Documents\/Gloopy[\s\S]*Taxes[\s\S]*Remove/); assert.equal(o.mode, "auto");
+  assert.equal(o.coder.open, ""); assert.doesNotMatch(o.coderSide, /Money|Letters|Post|Mate/); assert.deepEqual(o.recent, []);
+  assert.match(slashes(o.settings), /Manual[\s\S]*~\/Documents\/Mate[\s\S]*Taxes[\s\S]*Remove/); assert.equal(o.mode, "auto");
   assert.deepEqual([o.removed, o.left, o.files], [{ ok: true }, [["Money", "local"]], [true, []]], "deleted with every file of its chat");
   // The app opened again.
   const s = o.second; assert.equal(s.error, undefined, s.error); assert.deepEqual(s.names, [["Money", "local"]]); assert.deepEqual([s.again.mine, s.again.its, s.again.lines], [o.job.mine, o.job.its, o.job.lines]); assert.equal(s.said.its.at(-1), "It was 41, as before."); assert.equal(s.context, true, "what was said before is in its context");
 });
 test("GA2 with the switch off nothing of it is there: no folder made, no chat, and the page is offered none", { skip, timeout: 200000 * SLOW }, () => {
   const o = start({ on: "0", label: "GA2" }); assert.equal(o.error, undefined, o.error);
-  assert.equal(o.offered, false); assert.deepEqual(o.view, { on: false }); assert.match(o.tried.error, /turned off/); assert.deepEqual(o.docs, ["Taxes"]); assert.equal(o.contacts, false, "nothing for Gloopy's page either"); assert.match(o.assistant, /Gloopy isn’t switched on yet/); assert.deepEqual(o.tab, [true]);
+  assert.equal(o.offered, false); assert.deepEqual(o.view, { on: false }); assert.match(o.tried.error, /turned off/); assert.deepEqual(o.docs, ["Taxes"]); assert.equal(o.contacts, false, "nothing for Mate's page either"); assert.match(o.assistant, /Mate isn’t switched on yet/); assert.deepEqual(o.tab, [true]);
 });
-test("GA3 beside Gloopys in the cloud: all in one list, and Local is chosen in New Gloopy", { skip, timeout: 400000 * SLOW }, () => {
+test("GA3 beside Mates in the cloud: all in one list, and Local is chosen in New Mate", { skip, timeout: 400000 * SLOW }, () => {
   const o = start({ env: { GLOOPY_CLOUD: "1" }, label: "GA3" }); assert.equal(o.error, undefined, o.error);
-  assert.equal(o.form.cloudOff, false); assert.match(o.hello.side, /Gloopy[\s\S]*Money[\s\S]*Inbox[\s\S]*Travel/); assert.deepEqual([o.hello.under, o.hello.pc], ["Local", false]); assert.deepEqual(o.left.filter((x) => x[1] === "local"), [["Money", "local"]]);
+  assert.equal(o.form.cloudOff, false); assert.match(o.hello.side, /Mate[\s\S]*Money[\s\S]*Inbox[\s\S]*Travel/); assert.deepEqual([o.hello.under, o.hello.pc], ["Local", false]); assert.deepEqual(o.left.filter((x) => x[1] === "local"), [["Money", "local"]]);
 });
 test("GA4 while it works: a message waits and is read, Stop says so once, a file goes with a message; the app closed in the middle says it was cut off, and the chat goes on; no command of either runs on", { skip, timeout: 400000 * SLOW }, (t) => {
   const sleep = (n) => ({ call: ["bash", { command: "sleep " + n }] });
@@ -111,7 +111,7 @@ test("GA5 this computer's own shells: a command works in its folder; a saved key
   const o = start({ label: "GA5", env: { GLOOPY_FLOW: "shells" }, script }); assert.equal(o.error, undefined, o.error);
   const outs = Object.values(o.outs); assert.match(outs[1], /Not done/); assert.ok(o.sent.every((x) => x === "ok"), "no key reached the AI"); assert.equal(o.wrote[0], "bash-here"); assert.equal(o.newKey, false);
   if (WIN) { // (No wall on Windows: the names are read in the command's text only.)
-    if (o.passed) return t.diagnostic("Gloopy has no PowerShell tool here: only Git Bash was tried");
+    if (o.passed) return t.diagnostic("Mate has no PowerShell tool here: only Git Bash was tried");
     assert.equal(o.wrote[1], "ps-here"); assert.match(outs[3], /Not done/); return;
   }
   assert.match(o.bare, /TOP-SECRET/, "with no wall the same script reads it");

@@ -29,14 +29,14 @@ export const GAP_MS = 5 * 60 * 1000;
 export function waitWords({ why, place = 0 } = {}) {
   const kept = "Your message is kept";
   return {
-    offline: "Gloopy's computer is off right now. " + kept + ", and goes out by itself when it is back on.",
-    full: "Every computer is busy right now, so Gloopy is waiting for one" + (place > 1 ? " (number " + place + " in line)" : "") + ". " + kept + ", and goes out by itself.",
-    starting: "Gloopy's computer is still starting. " + kept + ", and goes out as soon as it is ready.",
-    elsewhere: "Another of your Gloopys is using the computer. " + kept + ", and goes out when that is done.",
-    disk: "There is no room for Gloopy's computer right now. " + kept + ", and goes out when there is.",
+    offline: "Mate's computer is off right now. " + kept + ", and goes out by itself when it is back on.",
+    full: "Every computer is busy right now, so Mate is waiting for one" + (place > 1 ? " (number " + place + " in line)" : "") + ". " + kept + ", and goes out by itself.",
+    starting: "Mate's computer is still starting. " + kept + ", and goes out as soon as it is ready.",
+    elsewhere: "Another of your Mates is using the computer. " + kept + ", and goes out when that is done.",
+    disk: "There is no room for Mate's computer right now. " + kept + ", and goes out when there is.",
     accounts: "There is no room for another computer right now. " + kept + ", and goes out when there is.",
-    "not-allowed": "Gloopy's computer isn't open to this account yet.",
-  }[why] || "Gloopy's computer could not be started. " + kept + ", and is tried again every minute.";
+    "not-allowed": "Mate's computer isn't open to this account yet.",
+  }[why] || "Mate's computer could not be started. " + kept + ", and is tried again every minute.";
 }
 /** The first sentence alone, for something that can't wait (a card, a picture). */
 export const shortWords = (w) => waitWords(w).split(". Your message")[0].replace(/\.$/, "") + ".";

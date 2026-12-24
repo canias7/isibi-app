@@ -37,7 +37,7 @@ async function run(steps, { envApi, ask, rules = { allow: [], ask: [], deny: [] 
   return { r, events, seen, told: (id) => String((r.messages.find((x) => x.role === "tool" && x.tool_call_id === id) || {}).content || "") };
 }
 
-test("CR1 the four tools: Claude Code's names for hooks and rules, Artifact upfront, the resource tools held back with search hints, never from GitHub or in Gloopy's chats", () => {
+test("CR1 the four tools: Claude Code's names for hooks and rules, Artifact upfront, the resource tools held back with search hints, never from GitHub or in Mate's chats", () => {
   assert.equal(H.ccTool("artifact"), "Artifact");
   assert.equal(H.ccTool("list_mcp_resources"), "ListMcpResourcesTool");
   assert.equal(H.ccTool("read_mcp_resource"), "ReadMcpResourceTool");
@@ -62,7 +62,7 @@ test("CR1 the four tools: Claude Code's names for hooks and rules, Artifact upfr
   assert.match(srv, /CLAUDE_CODE_ENABLE_REFRESH_MCP_TOOLS: "CODER_ENABLE_REFRESH_MCP_TOOLS"/);
   assert.match(srv, /refreshTools: !gloopy && varOn\(rawVars\.CODER_ENABLE_REFRESH_MCP_TOOLS\)/);
   assert.deepEqual(of({ github: true, hasConnectors: true }), []);
-  assert.deepEqual(of({ offered: true, hasConnectors: true }), [], "not Gloopy's");
+  assert.deepEqual(of({ offered: true, hasConnectors: true }), [], "not Mate's");
 });
 
 test("CR2 a Markdown file becomes a plain page (headings, lists, code, tables, links, escaped HTML); only .html and .md files are published", () => {
@@ -141,14 +141,14 @@ test("CR5 the resource tools are offered where the chat can use connectors (held
   assert.equal(waits, 2);
 });
 
-test("CR6 the Worker side: an artifact is kept in its own folder (Gloopy's pages untouched), versioned, opened from a signed address, and its public link works only while public", async () => {
+test("CR6 the Worker side: an artifact is kept in its own folder (Mate's pages untouched), versioned, opened from a signed address, and its public link works only while public", async () => {
   const b = memBucket();
   const meta = { kind: "coder" };
   const one = await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>1</p>", title: "Board" });
   assert.equal(one.ok, true);
   assert.match(one.id, PG.PAGE_ID);
   assert.ok([...b.m.keys()].every((k) => k.startsWith("coder/u1/artifacts/") || /^coder\/page-links\/[A-Za-z0-9]{22}\.json$/.test(k)), "its own folder (and its link's index, 2026-11-30)");
-  assert.deepEqual(await PG.readPages(b, "u1"), [], "Gloopy's list untouched");
+  assert.deepEqual(await PG.readPages(b, "u1"), [], "Mate's list untouched");
   const two = await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>2</p>", title: "Board", id: one.id, public: true });
   assert.equal(two.version, 2);
   assert.match(two.link, /^https:\/\/gofarther\.dev\/api\/coder\/artifact\/u1\//);
@@ -164,7 +164,7 @@ test("CR6 the Worker side: an artifact is kept in its own folder (Gloopy's pages
   assert.match(open.url, /^\/api\/coder\/artifact-page\/u1\//);
   const shown = await PG.servePageFile(KEY, b, "u1", one.id, new URL("https://x" + open.url), Date.now(), "artifacts");
   assert.equal(shown.status, 200);
-  assert.equal((await PG.servePageFile(KEY, b, "u1", one.id, new URL("https://x" + open.url))).status, 404, "a Gloopy page address does not open it");
+  assert.equal((await PG.servePageFile(KEY, b, "u1", one.id, new URL("https://x" + open.url))).status, 404, "a Mate page address does not open it");
   assert.match((await ART.artifactNow(KEY, b, "u1", { jobFromGithub: true }, { html: "x", title: "t" })).error, /not from GitHub/);
   assert.match((await ART.artifactNow(KEY, b, "u1", meta, { html: "x", title: "t", id: "pzzzzzzzzzz" })).error, /no artifact has the url/);
 });
@@ -239,9 +239,9 @@ test("CR10 the source file decoded as Claude Code decodes it: UTF-8, or UTF-16 L
   assert.match(R.artifactPageOf("a.markdown", b64("# x")).error, /only an \.html, \.htm or \.md file/);
 });
 
-test("CR11 the Worker's artifacts: list (newest first, limit, truncated, total, scope and rel), get, read with its versions and labels, icon kept on an update, a stale publish refused with the live page unless forced, delete; Gloopy's pages untouched", async () => {
+test("CR11 the Worker's artifacts: list (newest first, limit, truncated, total, scope and rel), get, read with its versions and labels, icon kept on an update, a stale publish refused with the live page unless forced, delete; Mate's pages untouched", async () => {
   const b = memBucket(), meta = { kind: "coder" };
-  await PG.keepPages(b, "u1", [{ id: "pgloopy0001", title: "Gloopy's", html: "<p>g</p>" }], 1);
+  await PG.keepPages(b, "u1", [{ id: "pgloopy0001", title: "Mate's", html: "<p>g</p>" }], 1);
   const a = await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>a</p>", title: "A", icon: "chart", description: "One.", label: "first" }, { now: 1000, chat: "c1" });
   const z = await ART.artifactNow(KEY, b, "u1", meta, { html: "<p>z</p>", title: "Z" }, { now: 2000, chat: "c1" });
   assert.equal(a.updated, false);
@@ -271,13 +271,13 @@ test("CR11 the Worker's artifacts: list (newest first, limit, truncated, total, 
   assert.match(del.text, /^Deleted the artifact “Z”/);
   assert.match((await ART.artifactNow(KEY, b, "u1", meta, { op: "read", id: z.id })).error, /no artifact has the url/);
   assert.equal(b.m.has("coder/u1/artifacts/pages/" + z.id + ".html"), false);
-  assert.deepEqual((await PG.readPages(b, "u1")).map((p) => p.id), ["pgloopy0001"], "Gloopy's pages untouched");
+  assert.deepEqual((await PG.readPages(b, "u1")).map((p) => p.id), ["pgloopy0001"], "Mate's pages untouched");
   // (The page's own remove and share keep the artifacts' own fields.)
   const req = (body) => new Request("https://x/", { method: "POST", body: JSON.stringify(body) });
   await ART.artifactPages(req({ share: a.id, public: true }), KEY, b, "u1");
   assert.equal((await ART.artifactNow(KEY, b, "u1", meta, { op: "list" })).artifacts[0].icon, "chart");
   assert.match((await ART.artifactNow(KEY, b, "u1", meta, { html: "x".repeat(ART.ARTIFACT_MAX + 1), title: "Big" })).error, /an artifact is at most 32 MiB/);
-  assert.equal((await ART.artifactNow(KEY, b, "u1", meta, { html: "x".repeat(PG.PAGE_MAX + 1), title: "Over Gloopy's" })).ok, true, "over 512 KB is fine for an artifact now");
+  assert.equal((await ART.artifactNow(KEY, b, "u1", meta, { html: "x".repeat(PG.PAGE_MAX + 1), title: "Over Mate's" })).ok, true, "over 512 KB is fine for an artifact now");
 });
 
 test("CR12 the loop: list, read and open need no card (open shows the artifact's card), delete always asks (an allow rule too), a stale publish hands over the live version and the next publish goes through", async () => {

@@ -15,7 +15,7 @@ try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch 
 const SHOTS = process.env.GLOOPY_FLOAT_SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-test("GF1 the code: Gloopy's head has no Browser button; the bubble and window are drawn in Gloopy's tab only, Coder's own bubble untouched", () => {
+test("GF1 the code: Mate's head has no Browser button; the bubble and window are drawn in Mate's tab only, Coder's own bubble untouched", () => {
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   assert.ok(!ui.includes('class="cd-hbtn cd-web-btn" id="cdWeb"'));
   assert.ok(ui.includes("(GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : '')"));
@@ -32,7 +32,7 @@ async function openGloopy(browser, data, viewport = { width: 1280, height: 860 }
     "GET /api/coder/projects": { projects: [project] },
     "GET /api/coder/projects/c1": { project, events: [{ type: "user", text: "Why?", at: now - 9000 }, { type: "done", text: "Because.", at: now - 8000 }], queue: [] },
     "GET /api/coder/gloopy": { gloopy: { id: "g1" }, browser: true, cards: [], logins: [] },
-    "GET /api/coder/projects/g1": { project: { id: "g1", title: "Gloopy", agent: "gloopy", status: "done", turn: 1, at: now }, events: [{ type: "user", text: "Find me a flight", at: now - 9000 }, { type: "done", text: "Here it is.", at: now - 8000 }], queue: [] },
+    "GET /api/coder/projects/g1": { project: { id: "g1", title: "Mate", agent: "gloopy", status: "done", turn: 1, at: now }, events: [{ type: "user", text: "Find me a flight", at: now - 9000 }, { type: "done", text: "Here it is.", at: now - 8000 }], queue: [] },
     "GET /api/coder/connectors": { ok: true, connectors: [], catalog: [], callback: "", later: [] },
     "GET /api/coder/settings": { prefs: {} },
   };
@@ -70,12 +70,12 @@ async function makePic(browser) {
   return pic;
 }
 
-test("GF2 browser: Gloopy's globe button, its floating window with Gloopy's live view, drag, expand, take over and hand back; Coder's tab unaffected", { skip: !chromium && "playwright not installed" }, async () => {
+test("GF2 browser: Mate's globe button, its floating window with Mate's live view, drag, expand, take over and hand back; Coder's tab unaffected", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const data = { control: false, pic: await makePic(browser), looks: 0 };
     const { page, errors, posts } = await openGloopy(browser, data);
-    assert.equal(await page.$("#gfGloopyApp .cd-head #cdWeb"), null, "no Browser button in Gloopy's bar");
+    assert.equal(await page.$("#gfGloopyApp .cd-head #cdWeb"), null, "no Browser button in Mate's bar");
     await page.waitForSelector("#gfGloopyApp .cd-bb");
     assert.deepEqual(await page.evaluate(([s_, a_]) => ((b) => { const c = getComputedStyle(b); return [c.width, c.backgroundColor, c.borderTopColor, c.boxShadow, !!b.querySelector("svg circle")]; })(document.querySelector(s_), a_), ["#gfGloopyApp .cd-bb-c", null]), ["52px", "rgb(255, 255, 255)", "rgb(227, 223, 215)", "rgba(0, 0, 0, 0.14) 0px 5px 16px 0px", true]);
     assert.equal((await page.textContent("#gfGloopyApp .cd-bb-t")).trim(), "Browser");
@@ -98,7 +98,7 @@ test("GF2 browser: Gloopy's globe button, its floating window with Gloopy's live
     assert.match(await page.textContent("#gfGloopyApp .cd-bw-name"), /Browser/);
     assert.match(await page.textContent("#gfGloopyApp .cd-bw .cd-web-st"), /Live/);
     assert.equal(await page.textContent("#cdWebTopTake"), "Take over");
-    assert.equal(await page.locator("#gfGloopyApp .cd-bw .cd-web-tab").count(), 3, "Gloopy's two tabs and its terminal");
+    assert.equal(await page.locator("#gfGloopyApp .cd-bw .cd-web-tab").count(), 3, "Mate's two tabs and its terminal");
     assert.equal(await page.locator("#gfGloopyApp .cd-bw .cd-web-nav button[aria-label='Back']").count(), 1);
     await page.waitForFunction(() => document.querySelector("#gfGloopyApp .cd-bb").classList.contains("is-live"));
     // Dragged by its title bar, kept inside the chat.
@@ -141,7 +141,7 @@ test("GF2 browser: Gloopy's globe button, its floating window with Gloopy's live
   } finally { await browser.close(); }
 });
 
-test("GF3 browser: on a phone Gloopy's window opens filling the chat", { skip: !chromium && "playwright not installed" }, async () => {
+test("GF3 browser: on a phone Mate's window opens filling the chat", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const data = { control: false, pic: await makePic(browser), looks: 0 };

@@ -213,7 +213,7 @@ test("PM5 a notification is sent when an ask comes and the window is not in fron
   } finally { await browser.close(); }
 });
 
-test("PM6 the page: Gloopy keeps its cards; the CSS has no backdrop, cover or blur; no focus trap is left", () => {
+test("PM6 the page: Mate keeps its cards; the CSS has no backdrop, cover or blur; no focus trap is left", () => {
   const js = readFileSync(PUB + "coder.js", "utf8"), css = readFileSync(PUB + "coder.css", "utf8");
   assert.match(js, /if \(GLOOPY \|\| !h\) return h;/);
   assert.doesNotMatch(css, /cd-permmodal/);

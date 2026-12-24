@@ -23,7 +23,7 @@ const bridge = ({ one, gloopy }) => `(() => { const F = [{ path: '/Users/ana/pro
   window.gofartherDesktop = { ${one ? "one: { voice: async () => ({ on: false }), onVoice: () => {}, place: async () => ({ place: 'coder' }), go: async (to) => ({ place: to }), onPlace: () => {}, onQuiet: () => {}, squares: async () => {}, setLook: async () => {} }," : ""}
     remote: { settings: async () => ({ never: false }), list: async () => [{ chat: 'local-shop1', remoteId: 'r1', name: '' }], sync: async (o) => { window.__calls.push(['sync', o]); return { ok: true, poll: 1000, commands: [] }; }, save: async () => ({}), connect: async () => ({ ok: true }), disconnect: async () => ({ ok: true }) },
     local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin', signedIn: true }), recent: async () => F.map((x) => ({ ...x })),
-      ${gloopy ? "gloopy: async () => ({ on: true, folder: '/Users/ana/Documents/Gloopy', label: '~/Documents/Gloopy', allowed: [] })," + (gloopy.id ? "chats: async (o) => (o.op === 'list' ? { ok: true, chats: [" + JSON.stringify(gloopy) + "] } : { ok: false, code: 'none' }),"  : "") : ""}
+      ${gloopy ? "gloopy: async () => ({ on: true, folder: '/Users/ana/Documents/Mate', label: '~/Documents/Mate', allowed: [] })," + (gloopy.id ? "chats: async (o) => (o.op === 'list' ? { ok: true, chats: [" + JSON.stringify(gloopy) + "] } : { ok: false, code: 'none' }),"  : "") : ""}
       choose: async () => null, trust: async () => true, forget: async () => true, scratch: async () => ({ path: '/Users/ana/.coder/chats/x1', trusted: true }),
       inspect: async () => ({ problem: '', grants: { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } }), signin: async () => ({ ok: true, computerId: '${CID}' }),
       start: async (o) => { window.__calls.push(['start', o.chat, o.folder]); return { ok: true }; }, stop: async () => ({ ok: true }), onWake: () => {},
@@ -41,7 +41,7 @@ async function open(b, { where = "web", cloud = true, github = true, one = where
   add("shop-aaaa1", { name: "ana/shop", repo: "ana/shop", title: "Add a gift card page", branch: "coder/shop-aaaa1" }, [{ at: Date.now(), type: "user", text: "Add a gift card page" }, { at: Date.now(), type: "done", text: "Done." }]);
   add("local-shop1", { name: "shop", repo: "", title: "Fix the cart", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: "/Users/ana/projects/shop" }, [{ at: Date.now(), type: "user", text: "Fix the cart" }, { at: Date.now(), type: "done", text: "Fixed." }]);
   for (const x of more) add(x.id, x);
-  const gl = { id: "gloopy-main1", agent: "gloopy", name: "Gloopy", title: "", turn: 0, status: "idle", mode: "auto", at: Date.now() };
+  const gl = { id: "gloopy-main1", agent: "gloopy", name: "Mate", title: "", turn: 0, status: "idle", mode: "auto", at: Date.now() };
   await ctx.route("https://gofarther.test/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method(), p = u.pathname.replace(/^\/api\/coder/, "");
     if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
@@ -71,7 +71,7 @@ async function open(b, { where = "web", cloud = true, github = true, one = where
       if (p === "/github") return j({ ok: true, connected: github, login: github ? "ana" : "", install: "https://github.com/apps/x/installations/new" });
       if (p === "/github/repos") return j({ ok: true, repos: ["ana/shop", "ana/blog", "ana/recipes"].map((repo) => ({ repo })) });
       if (p === "/github/branches") return j({ ok: true, base: "main", branches: ["main", "next", "fix/cart-total"] });
-      if (p === "/gloopy") return gloopyOn ? j({ ok: true, gloopy: gl, ...(many ? { screen: true, chats: [gl] } : {}), cards: [], logins: [] }) : u.search ? j({ ok: true, paused: true, gloopy: null }) : j({ error: "Gloopy is not on yet.", paused: true }, 503);
+      if (p === "/gloopy") return gloopyOn ? j({ ok: true, gloopy: gl, ...(many ? { screen: true, chats: [gl] } : {}), cards: [], logins: [] }) : u.search ? j({ ok: true, paused: true, gloopy: null }) : j({ error: "Mate is not on yet.", paused: true }, 503);
       return j({ "/settings": { prefs: {} }, "/connectors": { connectors: [] }, "/schedules": { ok: true, triggers: [], trigger_max: 10 }, "/pages": { ok: true, pages: [], shared: [], types: [] } }[p] || {});
     }
     const file = path.join(PUB, isAppPath(u.pathname) || u.pathname === "/gloopy" ? "index.html" : u.pathname);
@@ -239,7 +239,7 @@ test("RO6 the desktop app's one list tells a cloud chat by a small cloud, and an
   }
 });
 
-test("RO7 Gloopy: chosen in New Gloopy, Cloud first, remembered apart from Coder's; only on this computer, its page offers the first one, Local, and Cloud can't be picked", { ...skip, timeout: 90000 }, async () => {
+test("RO7 Mate: chosen in New Mate, Cloud first, remembered apart from Coder's; only on this computer, its page offers the first one, Local, and Cloud can't be picked", { ...skip, timeout: 90000 }, async () => {
   for (const dark of [false, true]) {
     const o = await open(await browser(), { where: "desktop", dark, gloopyOn: true, gloopyHere: true }), { p } = o;
     await p.click('[data-place="assistant"]'); await p.waitForSelector("#glsNew"); await p.click("#glsNew"); await p.waitForSelector("#glsName");
@@ -251,7 +251,7 @@ test("RO7 Gloopy: chosen in New Gloopy, Cloud first, remembered apart from Coder
   }
   // Only on this computer: nobody there yet, and Cloud is not on.
   const h = await open(await browser(), { where: "desktop", gloopyOn: false, gloopyHere: true });
-  await h.p.click('[data-place="assistant"]'); await h.p.waitForSelector("[data-gl-new]"); assert.match(await h.p.innerText("#gfGloopyApp"), /Make your first Gloopy/); await h.p.click("[data-gl-new]"); await h.p.waitForSelector("#glsName");
+  await h.p.click('[data-place="assistant"]'); await h.p.waitForSelector("[data-gl-new]"); assert.match(await h.p.innerText("#gfGloopyApp"), /Make your first Mate/); await h.p.click("[data-gl-new]"); await h.p.waitForSelector("#glsName");
   assert.deepEqual(await h.p.$$eval('[name="glsWhere"]', (l) => l.map((r) => [r.value, r.checked, r.disabled])), [["cloud", false, true], ["local", true, false]]);
   assert.deepEqual(h.errors, []); await h.ctx.close();
 });
@@ -269,15 +269,15 @@ test("RO8 Remote Control is parked: no switch, no command, no Settings part, no 
   await f.ctx.close();
 });
 
-test("RO9 several Gloopys: New Gloopy asks where it runs. The app remembers it and lists the ones on this computer; the website offers the app; the phone asks nothing", { ...skip, timeout: 90000 }, async () => {
+test("RO9 several Mates: New Mate asks where it runs. The app remembers it and lists the ones on this computer; the website offers the app; the phone asks nothing", { ...skip, timeout: 90000 }, async () => {
   const to = async (p) => { await p.waitForFunction(() => window.GloopyView); await p.evaluate(() => (document.documentElement.classList.contains("gf-one") ? document.querySelector('.gf-place[data-place="assistant"]').click() : window.gfPick("gloopy"))); await p.waitForSelector("#glsNew", { state: "attached" }); await p.waitForFunction(() => document.querySelector("#gfGloopyApp .cd")); };
-  const here = { id: "local-gl1", name: "Files", repo: "", title: "Files", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: "/Users/ana/Documents/Gloopy", gloopy: { name: "Files", job: "Keep my files tidy.", look: { shape: "round", color: "green" } } };
+  const here = { id: "local-gl1", name: "Files", repo: "", title: "Files", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: "/Users/ana/Documents/Mate", gloopy: { name: "Files", job: "Keep my files tidy.", look: { shape: "round", color: "green" } } };
   for (const dark of [false, true]) {
     const o = await open(await browser(), { where: "desktop", gloopyOn: true, many: true, gloopyHere: here, dark }), { p } = o;
     await to(p); await p.waitForSelector('[data-gl="local-gl1"]');
     assert.equal(await p.locator('[data-gl="local-gl1"]').count(), 1);
     await p.click("#glsNew"); await p.waitForSelector(".gls-seg");
-    assert.equal(await p.$eval('[name="glsWhere"]:checked', (e) => e.value), "cloud", "Gloopy starts on Cloud");
+    assert.equal(await p.$eval('[name="glsWhere"]:checked', (e) => e.value), "cloud", "Mate starts on Cloud");
     await p.click('.gls-seg label:has([value="local"])'); await shot(p, "desktop-gloopy-new-" + (dark ? "dark" : "light"));
     await p.click(".gls-x"); await p.click("#glsNew"); assert.equal(await p.$eval('[name="glsWhere"]:checked', (e) => e.value), "local", "the last choice is kept");
     assert.deepEqual(o.errors, []); await o.ctx.close();

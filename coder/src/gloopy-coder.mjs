@@ -99,7 +99,7 @@ export async function askedOfCoder({ bucket, coder, who, gloopy, args, now = Dat
     await change(bucket, uid, (l) => [...l.filter((x) => x.chat !== had.chat), item]);
   }
   await putJson(bucket, HANDED_PREFIX + uid + ".json", { uid, email: who.email });
-  const d = await deliver(bucket, coder, who, item, String(gm.name || "Gloopy"));
+  const d = await deliver(bucket, coder, who, item, String(gm.name || "Mate"));
   if (d.error) { await patch(bucket, uid, item.chat, { open: false, hold: null }); return { error: d.error }; }
   return { ok: true, chat: item.chat, title: item.title, state: d === "sent" ? "working" : "waiting" };
 }
@@ -131,7 +131,7 @@ export async function handedTick(bucket, coder, { only, free = () => true }, now
       let s = await chatState(bucket, coder, who, x.chat, { hold: x.hold, words: true });
       if (s.state === "deleted") { await gone({}); continue; }
       if (x.hold) {
-        const d = await deliver(bucket, coder, who, x, String(gm.name || "Gloopy"));
+        const d = await deliver(bucket, coder, who, x, String(gm.name || "Mate"));
         if (d === "sent") { out.sent++; continue; }
         if (!d.error && now - Number(x.hold.at) < HOLD_MAX_MS) continue;
         s = { ...s, state: "failed", text: d.error || "There was no computer for it for a day." };

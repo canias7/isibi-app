@@ -145,7 +145,7 @@
     const at = (k) => ' id="' + fid(f, k) + '" data-skf="' + k + '" data-skf-form="' + esc(f.key) + '" aria-describedby="' + (k === 'when' ? '' : fid(f, k + '_hint') + ' ') + fid(f, k + '_err') + '"' + (f.errs[k] ? ' aria-invalid="true"' : '') + (f.busy ? ' readonly' : '') + ' dir="auto"';
     const err = (k) => '<div class="skf-err" id="' + fid(f, k + '_err') + '" data-skf-live="err-' + k + '" role="alert">' + live.err(f, k) + '</div>';
     return '<div class="skf-f"><label for="' + fid(f, 'name') + '">Name</label><div class="skf-hint" id="' + fid(f, 'name_hint') + '" data-skf-live="name">' + live.name(f) + '</div><input type="text" class="skf-in"' + at('name') + ' autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(f.name) + '">' + err('name') + '</div>' +
-      '<div class="skf-f"><label for="' + fid(f, 'when') + '">When should ' + (forGloopy ? 'Gloopy' : 'Coder') + ' use it?</label><input type="text" class="skf-in"' + at('when') + ' autocomplete="off" value="' + esc(f.when) + '">' + err('when') + '</div>' +
+      '<div class="skf-f"><label for="' + fid(f, 'when') + '">When should ' + (forGloopy ? 'Mate' : 'Coder') + ' use it?</label><input type="text" class="skf-in"' + at('when') + ' autocomplete="off" value="' + esc(f.when) + '">' + err('when') + '</div>' +
       '<div class="skf-f"><label for="' + fid(f, 'text') + '">What should it do?</label><textarea class="skf-in skf-text" rows="6"' + at('text') + (f.h ? ' style="height:' + f.h + 'px"' : '') + '>\n' + esc(f.text) + '</textarea>' + err('text') + '<div class="skf-hint skf-notes" id="' + fid(f, 'text_hint') + '" data-skf-live="text">' + live.text(f) + '</div></div>' +
       '<div data-skf-live="all">' + live.all(f) + '</div>' +
       '<div class="skf-foot"><button type="button" class="skf-btn" data-skf-act="cancel" data-skf-form="' + esc(f.key) + '">Cancel</button><button type="submit" class="skf-btn skf-go" data-skf-act="save" data-skf-form="' + esc(f.key) + '"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'Saving\u2026' : 'Save skill') + '</button></div>';
@@ -907,7 +907,7 @@
         (s.source === 'saved' ? '<button type="button" class="cx-btn" data-sk="edit" data-sk-name="' + esc(s.name) + '"' + (v.busy ? ' disabled' : '') + '>' + (v.busy === 'edit' ? 'Opening…' : 'Edit') + '</button><button type="button" class="cx-btn" data-sk="remove" data-sk-name="' + esc(s.name) + '"' + (v.busy ? ' disabled' : '') + '>Delete</button>' : '') + '</div></div>' +
         (v.note ? '<div class="cx-note" role="status">' + esc(v.note) + '</div>' : '') +
         '<p class="cx-desc sk-full">' + esc(String(s.description || 'No description.')) + '</p>' +
-        (forGloopy ? '<div class="cx-ph">How to use it</div><p class="cx-desc sk-how">Ask a Gloopy for it by name' + (s.manual ? '. It is used only when you name it.</p>' : ', or it uses it by itself when a job fits.</p>') : '<div class="cx-ph">How to run it</div><p class="cx-desc sk-how">Type <code>/' + esc(s.name) + '</code> in the message box' + (s.hint ? ', then what it asks for: <code>/' + esc(s.name) + ' ' + esc(s.hint) + '</code>' : '') + (s.manual ? '. It runs only when you type it.</p>' : '. Coder also loads it by itself when a task matches.</p>')) +
+        (forGloopy ? '<div class="cx-ph">How to use it</div><p class="cx-desc sk-how">Ask a Mate for it by name' + (s.manual ? '. It is used only when you name it.</p>' : ', or it uses it by itself when a job fits.</p>') : '<div class="cx-ph">How to run it</div><p class="cx-desc sk-how">Type <code>/' + esc(s.name) + '</code> in the message box' + (s.hint ? ', then what it asks for: <code>/' + esc(s.name) + ' ' + esc(s.hint) + '</code>' : '') + (s.manual ? '. It runs only when you type it.</p>' : '. Coder also loads it by itself when a task matches.</p>')) +
         (where ? '<div class="cx-ph">Where it lives</div><p class="cx-desc sk-where">' + esc(where) + '</p>' : '') +
         '<div class="cx-ph">Its instructions</div>' + (body ? '<pre class="sk-text" tabindex="0" aria-label="The skill’s instructions, read-only">' + esc(body) + (s.cut ? '\n…' : '') + '</pre>' + (s.cut ? '<p class="cx-desc">The first part is shown. The whole text is in its file.</p>' : '')
           : '<p class="cx-desc">' + (t === null || v.fresh === 'asking' ? 'Loading…' : s.source === 'builtin' ? 'One of Coder’s own skills: its text is part of Coder and isn’t shown here.'
@@ -961,7 +961,7 @@
       f.done = async (got) => {
         const was = f.start.name;
         v.form = '';
-        if (got) { delete v.text[low(was)]; delete v.text[low(got.skill.name)]; v.open = was ? got.skill.name : ''; v.q = ''; v.tab = 'yours'; await Promise.all([load(), refresh()]); v.note = '/' + got.skill.name + ' is saved: it is in Yours, and ' + (forGloopy ? 'your Gloopys' : 'Coder') + ' can use it from your next message.'; if (chat && typeof chat.changed === 'function') chat.changed(); }
+        if (got) { delete v.text[low(was)]; delete v.text[low(got.skill.name)]; v.open = was ? got.skill.name : ''; v.q = ''; v.tab = 'yours'; await Promise.all([load(), refresh()]); v.note = '/' + got.skill.name + ' is saved: it is in Yours, and ' + (forGloopy ? 'your Mates' : 'Coder') + ' can use it from your next message.'; if (chat && typeof chat.changed === 'function') chat.changed(); }
         else { v.open = was || ''; v.note = ''; }
         if (!page.isConnected) return;
         if (v.open) { const n = v.note; await openSkill(v.open); v.note = n; paint(); const e = page.querySelector('[data-sk="edit"]'); if (e) e.focus(); return; }
@@ -993,7 +993,7 @@
         v.busy = name; paint();
         const r = await X.call('/owner-skills', { method: 'POST', body: JSON.stringify({ name }) });
         v.busy = '';
-        v.note = r && r.status === 200 ? '/' + name + ' is added: it is in Yours, and ' + (forGloopy ? 'your Gloopys' : 'Coder') + ' can use it from your next message.' : (r && r.data && r.data.error) || '/' + name + ' could not be added.';
+        v.note = r && r.status === 200 ? '/' + name + ' is added: it is in Yours, and ' + (forGloopy ? 'your Mates' : 'Coder') + ' can use it from your next message.' : (r && r.data && r.data.error) || '/' + name + ' could not be added.';
         await Promise.all([load(), refresh()]); return paint();
       }
       if (a === 'remove') {
@@ -1036,9 +1036,9 @@
   // (GLOOPY'S PLUGINS PAGE, 2026-12-24: the same page and the same lists, in Gloopy's words. It uses a plugin's skills and connectors;
   // commands, hooks and helpers are Coder's.)
   const HUB_SUB_G = {
-    skills: 'Skills are recipes your Gloopys follow. Ask for one by name, or a Gloopy uses it when a job fits. The list is the same as Coder’s.',
-    connectors: 'Connectors let your Gloopys use your apps and services. The list is the same as Coder’s.',
-    installed: 'A plugin bundles skills and connectors, and is installed or removed as one, here and in Coder. One marked “For Coder” does nothing for Gloopy.',
+    skills: 'Skills are recipes your Mates follow. Ask for one by name, or a Mate uses it when a job fits. The list is the same as Coder’s.',
+    connectors: 'Connectors let your Mates use your apps and services. The list is the same as Coder’s.',
+    installed: 'A plugin bundles skills and connectors, and is installed or removed as one, here and in Coder. One marked “For Coder” does nothing for Mate.',
   };
   const HUB_SUB = {
     skills: 'Everything that extends Coder, in one place. Skills are recipes Coder follows: type / and a name, or Coder loads one when a task matches.',

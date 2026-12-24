@@ -269,7 +269,7 @@ test("MC9 (2026-11-11, from Claude Code's MCP docs) 403 means sign in too; Check
   }
 });
 
-test("MC10 (2026-11-11, from Claude Code's MCP docs) tool search: many connector tools are sent as names and one connector_search (Gloopy's since 2026-11-14); in Coder's chats, Claude Code's tool search itself, tool_search: what it finds is loaded", async () => {
+test("MC10 (2026-11-11, from Claude Code's MCP docs) tool search: many connector tools are sent as names and one connector_search (Mate's since 2026-11-14); in Coder's chats, Claude Code's tool search itself, tool_search: what it finds is loaded", async () => {
   const { deferConnectors, findConnectorTools, CONNECTOR_UPFRONT_CHARS } = await import("../container/coder-agent.mjs");
   // (Like Claude Code's "auto": no tool count; tools load upfront while their definitions stay under 10% of the context.)
   const pad = "x".repeat(4000);

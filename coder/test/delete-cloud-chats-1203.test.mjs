@@ -66,7 +66,7 @@ test("CP3 a local chat still starts and saves its turns while cloud chats are pa
   assert.ok((await l.json()).projects.some((x) => x.id === p.id && x.where === "local"), "in Recents");
 });
 
-test("CP4 Gloopy's tab says it is paused", async () => {
+test("CP4 Mate's tab says it is paused", async () => {
   const b = memBucket();
   const r = await handleCoder(req("/gloopy"), ENV(b), null, deps);
   assert.equal(r.status, 503);
@@ -195,7 +195,7 @@ test("DC3 (2026-12-18) delete needs CONFIRM=DELETE as delete-accounts does, and 
   const text = out.join("\n");
   assert.doesNotMatch(text, new RegExp(uid), "no full uid");
   assert.doesNotMatch(text, /repo-aaaa1111bbbb/, "no full chat id");
-  assert.match(text, /Cloud chats: 1 \(0 of them Gloopy's\) in 1 accounts/);
+  assert.match(text, /Cloud chats: 1 \(0 of them Mate's\) in 1 accounts/);
   const y = await run(b, "delete", "DELETE", () => {});
   assert.equal(y.deleted, 4);
   assert.equal(removed.length, 4);

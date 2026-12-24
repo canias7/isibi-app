@@ -17,14 +17,14 @@ const MCP = await import("../src/coder-mcp.mjs");
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 
-test("WR1 WebSearch's allowed_domains and blocked_domains take any number of hosts in Coder's chats: Grok gets a list of 5 or fewer, and Coder's own code keeps or leaves out each link by its host (subdomains covered); Gloopy keeps Grok's 5", async () => {
+test("WR1 WebSearch's allowed_domains and blocked_domains take any number of hosts in Coder's chats: Grok gets a list of 5 or fewer, and Coder's own code keeps or leaves out each link by its host (subdomains covered); Mate keeps Grok's 5", async () => {
   const six = ["a.com", "b.com", "c.com", "d.com", "e.com", "nodejs.org"];
   assert.ok(W.checkInput({ query: "node", allowed_domains: six }).args);
   assert.match(W.checkInput({ query: "node", allowed_domains: six }, { searchModes: false }).error, /at most 5 domains/);
   assert.deepEqual(W.searchRequest({ args: { query: "node", allowed_domains: six } }).webSearch, {}, "over 5: not sent to Grok");
   assert.deepEqual(W.searchRequest({ args: { query: "node", allowed_domains: ["nodejs.org"] } }).webSearch, { allowed_domains: ["nodejs.org"] });
   assert.equal(W.WEB_SEARCH_MODE_TOOL.function.parameters.properties.allowed_domains.description, "Only include search results from these domains");
-  assert.match(W.WEB_SEARCH_TOOL.function.parameters.properties.allowed_domains.description, /at most 5/, "Gloopy's as it was");
+  assert.match(W.WEB_SEARCH_TOOL.function.parameters.properties.allowed_domains.description, /at most 5/, "Mate's as it was");
   assert.equal(W.hostCovered("docs.nodejs.org", ["nodejs.org"]), true);
   assert.equal(W.hostCovered("www.nodejs.org", ["https://nodejs.org/"]), true);
   assert.equal(W.hostCovered("evilnodejs.org", ["nodejs.org"]), false);

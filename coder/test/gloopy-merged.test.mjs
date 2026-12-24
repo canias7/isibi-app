@@ -38,7 +38,7 @@ function topNames(src) {
   return top;
 }
 
-test("GM1 no option of the turn (runCoder) or of the machine (createApp) hides one of its module's own names (found in the merge: Gloopy's helper option `ownerSaid` hid main's check of the owner's words, so every protected-file ask in Coder's turns failed with \"ownerSaid is not a function\")", () => {
+test("GM1 no option of the turn (runCoder) or of the machine (createApp) hides one of its module's own names (found in the merge: Mate's helper option `ownerSaid` hid main's check of the owner's words, so every protected-file ask in Coder's turns failed with \"ownerSaid is not a function\")", () => {
   for (const [file, head] of [["container/coder-agent.mjs", "export async function runCoder(deps, {"], ["container/server.mjs", "export function createApp({"]]) {
     const src = read(file);
     const names = optionNames(src, head);
@@ -58,7 +58,7 @@ test("GM1 no option of the turn (runCoder) or of the machine (createApp) hides o
   assert.match(agent, /const browserRules = cleanRules\(rulesIn\);/);
 });
 
-test("GM2 a turn given Gloopy's helper option still asks before a command writes a protected file, as Coder's turns do", async () => {
+test("GM2 a turn given Mate's helper option still asks before a command writes a protected file, as Coder's turns do", async () => {
   const { runCoder } = await import("../container/coder-agent.mjs");
   const ROOT = "/work/shop";
   const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
@@ -85,10 +85,10 @@ test("GM2 a turn given Gloopy's helper option still asks before a command writes
   }
 });
 
-test("GM3 Gloopy's turn on the machine: its own instructions, tools and settings, with none of Coder's hooks, Auto checker or permission rules; its browser rules as browserRules; Coder's turn unchanged", () => {
+test("GM3 Mate's turn on the machine: its own instructions, tools and settings, with none of Coder's hooks, Auto checker or permission rules; its browser rules as browserRules; Coder's turn unchanged", () => {
   const server = read("container/server.mjs");
   const line = server.split("\n").find((l) => l.startsWith("      const gloopyOpts = gloopy ? {"));
-  assert.ok(line, "Gloopy's options, apart");
+  assert.ok(line, "Mate's options, apart");
   assert.match(line, /^      const gloopyOpts = gloopy \? \{ system: GLOOPY_SYSTEM, /);
   assert.match(line, /browserRules: Array\.isArray\(body\.rules\) \? body\.rules : \[\],/);
   assert.match(line, /, hooks: \[\], checker: false, rules: null, sessionRules: null \} : \{\};$/);
@@ -107,7 +107,7 @@ test("GM3 Gloopy's turn on the machine: its own instructions, tools and settings
   assert.match(server, /handle\.sessionEnd = sessionEnd;\n(?:[^\n]*\n){1,3}?\s+handle\.upgrade = upgrade;\n\s+handle\.tunnel = tunnel;\n\s+return handle;/);
 });
 
-test("GM4 one page, two views (Coder's and Gloopy's): the mode and connectors chips and the mode keys are Coder's alone; Settings, Connectors and Notifications open once, in the view that is showing; Gloopy's /compact answer is still shown", () => {
+test("GM4 one page, two views (Coder's and Mate's): the mode and connectors chips and the mode keys are Coder's alone; Settings, Connectors and Notifications open once, in the view that is showing; Mate's /compact answer is still shown", () => {
   const ui = read("public/coder.js");
   assert.match(ui, /window\.CoderView = makeView\('coder'\);\n\s+window\.GloopyView = makeView\('gloopy'\);/);
   assert.match(ui, /\(S\.project && !GLOOPY \? modeHTML\(\) : ''\) \+/);
@@ -131,7 +131,7 @@ test("GM4 one page, two views (Coder's and Gloopy's): the mode and connectors ch
   assert.match(ui, /const m = GLOOPY \? null : \/\(\^\|\\s\)@\(\[\\w\.\/:-\]\*\)\$\/\.exec\(before\);/);
 });
 
-test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; each of Settings, Connectors and Notifications opens once from either tab, in that tab's words", async (t) => {
+test("GM5 in a real browser: Coder's tab keeps its chips, Mate's has neither; each of Settings, Connectors and Notifications opens once from either tab, in that tab's words", async (t) => {
   const { hasBrowser } = await import("../container/gloopy-browser.mjs");
   if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
   const { chromium } = createRequire(import.meta.url)("playwright");
@@ -144,7 +144,7 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
     "GET /api/coder/projects": { projects: [project] },
     "GET /api/coder/projects/c1": { project, events: [{ type: "user", text: "Why?", at: now - 9000 }, { type: "done", text: "Because.", at: now - 8000 }], queue: [] },
     "GET /api/coder/gloopy": { gloopy: { id: "g1" }, browser: true, cards: [], logins: [] },
-    "GET /api/coder/projects/g1": { project: { id: "g1", title: "Gloopy", agent: "gloopy", status: "done", turn: 1, at: now }, events: [{ type: "user", text: "Hi", at: now - 9000 }, { type: "done", text: "Hello.", at: now - 8000 }], queue: [] },
+    "GET /api/coder/projects/g1": { project: { id: "g1", title: "Mate", agent: "gloopy", status: "done", turn: 1, at: now }, events: [{ type: "user", text: "Hi", at: now - 9000 }, { type: "done", text: "Hello.", at: now - 8000 }], queue: [] },
     "GET /api/coder/connectors": { ok: true, connectors: [], catalog: [], callback: "", later: [] },
     "GET /api/coder/settings": { prefs: {} },
     "POST /api/coder/projects/c1/mode": { project: { ...project, mode: "plan", modeAt: Date.now() + 60000 } },
@@ -178,16 +178,16 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
     { const fc = page.waitForEvent("filechooser", { timeout: 5000 }); await page.click("#gfApp #cdAttach"); await fc; } assert.equal(await page.$("#gfApp #cdAttachConn, #gfApp #cdAttachMenu"), null, "the + opens the file picker, no Connectors (owner, 2026-12-13)"); await page.click("#gfApp #cdIn");
     await page.evaluate(() => { document.querySelector('.gf-tab[data-agent="gloopy"]').hidden = false; }); /* the tab is hidden while cloud is off (2026-12-03) */ await page.click('.gf-tab[data-agent="gloopy"]');
     await page.waitForSelector("#gfGloopyApp #cdIn", { timeout: 15000 });
-    assert.equal(await shown("#gfGloopyApp #cdPlanSw"), 0, "no mode chip in Gloopy's chat");
-    assert.equal(await shown("#gfGloopyApp #cdConnChip"), 0, "no connectors chip in Gloopy's chat");
-    assert.equal(await page.getAttribute("#gfGloopyApp #cdIn", "placeholder"), "Ask Gloopy anything");
+    assert.equal(await shown("#gfGloopyApp #cdPlanSw"), 0, "no mode chip in Mate's chat");
+    assert.equal(await shown("#gfGloopyApp #cdConnChip"), 0, "no connectors chip in Mate's chat");
+    assert.equal(await page.getAttribute("#gfGloopyApp #cdIn", "placeholder"), "Ask Mate anything");
     for (const tab of ["gloopy", "coder"]) {
       await page.click('.gf-tab[data-agent="' + tab + '"]');
       await page.waitForTimeout(300);
       await menu("gfSettings");
       // (In Gloopy's tab, Gloopy's own Settings, as its Settings button opens: owner, 2026-11-13, "fix 2".)
       if (tab === "gloopy") {
-        assert.equal(await count(".cd-gset"), 1, "Gloopy's own Settings from Gloopy's tab");
+        assert.equal(await count(".cd-gset"), 1, "Mate's own Settings from Mate's tab");
         assert.equal(await count(".cd-settings"), 0, "not Coder's");
       } else assert.equal(await count(".cd-set-profile"), 1, "Settings (Profile) from " + tab);
       await closeAll();

@@ -246,7 +246,7 @@ test("CD196 the agent shows read's pictures to Grok: the read's answer is its te
   assert.equal(mine[0].images.length, 4, "this message's own stay, whatever the room");
   const theirs = [{ role: "user", content: "ask", images: ["a"] }];
   keepPics(theirs);
-  assert.deepEqual(theirs[0].images, ["a"], "without `owner` (Gloopy's), the owner's pictures are never counted");
+  assert.deepEqual(theirs[0].images, ["a"], "without `owner` (Mate's), the owner's pictures are never counted");
 });
 
 test("CD247 a PDF's pages and a notebook's charts show small under their step, as a picture read's does (the owner, 2026-11-08: \"Do this pls\"): the first STEP_THUMBS of them, as JPEG data URLs; Grok still gets every page whole", { skip: !(MAGICK && POPPLER) && "needs ImageMagick and poppler" }, async () => {

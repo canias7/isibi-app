@@ -181,7 +181,7 @@ test("CTX2 coder-context.mjs: the whole context once; then the chat's state and 
   assert.match(readFileSync(HERE("container/Dockerfile"), "utf8"), /COPY package\.json [^\n]* coder-context\.mjs /);
 });
 
-test("CTX3 the saved chat keeps the context's notes whole (another note of the app is kept to 12,000 characters); the checker is given the context as before, not its notes; a job from GitHub keeps its own note in the system message and gets the context in the conversation; Gloopy keeps its context in its system message, unchanged", async () => {
+test("CTX3 the saved chat keeps the context's notes whole (another note of the app is kept to 12,000 characters); the checker is given the context as before, not its notes; a job from GitHub keeps its own note in the system message and gets the context in the conversation; Mate keeps its context in its system message, unchanged", async () => {
   const big = C.contextNotes([], [C.piece("i:CODER.md", "x".repeat(30_000))])[0];
   assert.equal(A.forSaving(big), big);
   assert.ok(A.forSaving({ role: "user", appNote: true, content: "y".repeat(30_000) }).content.length < 13_000);
@@ -197,7 +197,7 @@ test("CTX3 the saved chat keeps the context's notes whole (another note of the a
   // Gloopy: as before.
   const { GLOOPY_TOOLS, GLOOPY_SYSTEM } = await import("../container/gloopy-agent.mjs");
   const g = [];
-  await A.runCoder({ send: async (q) => { g.push(q); return say("Done."); }, exec: async () => ({ code: 0, output: "" }) }, { text: "hi", tools: GLOOPY_TOOLS, system: GLOOPY_SYSTEM, who: "Gloopy", nudges: false, context: "NOTES" });
+  await A.runCoder({ send: async (q) => { g.push(q); return say("Done."); }, exec: async () => ({ code: 0, output: "" }) }, { text: "hi", tools: GLOOPY_TOOLS, system: GLOOPY_SYSTEM, who: "Mate", nudges: false, context: "NOTES" });
   assert.match(g[0].messages[0].content, /\n\nNOTES$/);
   assert.equal(ctxNotes(g[0]).length, 0);
 });
@@ -276,7 +276,7 @@ test("CTX6 a background command's news that comes with a message of the owner's 
   assert.match(alone, /\nThe owner sent no message: this turn is only to tell you\./);
   // Gloopy as before (the owner: Gloopy stays unchanged): no header with a message of the owner's.
   const { GLOOPY_TOOLS, GLOOPY_SYSTEM } = await import("../container/gloopy-agent.mjs");
-  assert.ok((await run({ text: "and now?", tools: GLOOPY_TOOLS, system: GLOOPY_SYSTEM, who: "Gloopy", nudges: false })).startsWith("(Note from Coder's app, not the owner: a background command ended since your last answer.\n"));
+  assert.ok((await run({ text: "and now?", tools: GLOOPY_TOOLS, system: GLOOPY_SYSTEM, who: "Mate", nudges: false })).startsWith("(Note from Coder's app, not the owner: a background command ended since your last answer.\n"));
 });
 
 test("CTX7 no note of Coder's own for Accept edits (the owner's choice: Claude Code has none for that mode); Claude Code's own notes of the modes stay (auto mode's, plan mode's)", async () => {

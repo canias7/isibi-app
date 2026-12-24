@@ -143,7 +143,7 @@ async function site(browser, { runner, tasks = [], init = "", hold = {}, makeFai
       if (u.pathname === "/api/coder/pages") return j({ ok: true, pages: [], shared: [], types: [] });
       if (u.pathname === "/api/coder/tool-choices") return j({ ok: true, rows: SHOWN_TOOL_ROWS, groups: SHOWN_TOOL_GROUPS, github: [], choices: {} });
       if (u.pathname === "/api/coder/github/repos") return j({ error: "Connect GitHub first." }, 409);
-      if (u.pathname === "/api/coder/gloopy") return j({ error: "Gloopy is paused.", paused: true }, 503);
+      if (u.pathname === "/api/coder/gloopy") return j({ error: "Mate is paused.", paused: true }, 503);
       const API = {
         "GET /api/coder/github": { connected: false },
         "GET /api/coder/projects": { cloudPaused: true, projects: [...chats.values()].filter((x) => x.meta.turn > 0).map((x) => ({ id: x.meta.id, title: x.meta.title, repo: "", where: "local", computer: x.meta.computer, computerId: CID, name: x.meta.name, folder: x.meta.folder, at: x.meta.at, ...(x.meta.archived ? { archived: x.meta.archived } : {}) })) },

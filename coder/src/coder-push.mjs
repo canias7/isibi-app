@@ -165,7 +165,7 @@ export function pushesFor(events, meta, now = Date.now()) {
   const name = String((meta && (meta.title || meta.repo)) || "a chat").slice(0, 80);
   // GLOOPY'S (owner, 2026-11-09): from the Gloopy it is, by its name (2026-12-24: there are several); Coder's are as before.
   const gl = !!meta && meta.kind === "gloopy";
-  const who = gl ? String(meta.name || "Gloopy").slice(0, 60) : "Coder", tail = gl ? "" : " · " + name;
+  const who = gl ? String(meta.name || "Mate").slice(0, 60) : "Coder", tail = gl ? "" : " · " + name;
   const out = [];
   for (const e of Array.isArray(events) ? events : []) {
     if (!e || typeof e !== "object") continue;

@@ -234,7 +234,7 @@ test("PA6 a refused call inside a group is refused in its turn and holds none of
   assert.equal(no.told("r4"), "result of read:b.txt");
   assert.equal(no.told("r1"), "result of read:a.txt");
   assert.equal(no.requests.length, 1);
-  assert.notEqual(NOT_NOW, REJECTED, "NOT_NOW stays Gloopy's");
+  assert.notEqual(NOT_NOW, REJECTED, "NOT_NOW stays Mate's");
 });
 
 test("PA7 (round 5) a PreToolUse hook of the owner's that runs for a call runs at the call's group's start, beside the other calls and their hooks, and the call's run starts after it, as Claude Code runs each call's hooks inside its own run; each hook runs once; PostToolUse hooks run in the order asked, each with its call's own run time", async () => {
@@ -275,7 +275,7 @@ test("PA8 the record of the files Coder read is kept whole when reads run at the
   assert.equal(existsSync(join(seen, "index.lock")), false, "and let go");
 });
 
-test("PA9 Gloopy keeps its own run-ahead (its connectors all at once, its commands that only read in a row), unchanged; the source keeps the take of each early result to its call's own input", async () => {
+test("PA9 Mate keeps its own run-ahead (its connectors all at once, its commands that only read in a row), unchanged; the source keeps the take of each early result to its call's own input", async () => {
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   assert.match(src, /if \(offered && notYet\.filter\(quiet\)\.length > 1\) for \(const c of notYet\.filter\(quiet\)\) mcpEarly\.set\(c\.id, mcpRun\(c\)\);/);
   assert.match(src, /if \(offered && !localGloopy && !ahead\.has\(\(calls\[i\] \|\| \{\}\)\.id\) && i \+ 1 < calls\.length && await okAhead\(calls\[i\]\)/);
@@ -392,7 +392,7 @@ test("PA14 (round 5) a card left open pauses the job: the calls beside it that r
   assert.deepEqual(said("r2"), ["result of read:fast.txt"]);
 });
 
-test("PA15 (round 5) the owner's Stop while the job runs, as Claude Code's executor ends a turn its cloud's Stop aborts (\"remote-cancel\"): a call that returned before the Stop keeps its result, one still running is told its rejection with the \"stopped while running\" correction, one not started its rejection; a card's call stopped while it waited, its rejection; Gloopy keeps its words", async () => {
+test("PA15 (round 5) the owner's Stop while the job runs, as Claude Code's executor ends a turn its cloud's Stop aborts (\"remote-cancel\"): a call that returned before the Stop keeps its result, one still running is told its rejection with the \"stopped while running\" correction, one not started its rejection; a card's call stopped while it waited, its rejection; Mate keeps its words", async () => {
   let stopAt = 0;
   const t0 = Date.now();
   const steps = [say("", [call("read", { path: "slow.txt" }, "r1"), call("read", { path: "fast.txt" }, "r2"), call("grep", { pattern: "x" }, "g1"), call("edit", { path: "y.txt", old_string: "a", new_string: "b" }, "e1")]), say("never")];

@@ -249,7 +249,7 @@ test("M-d-14 the chat keeps a file of any kind for the next message (25 MB each,
   assert.match(pdf.id, A.ATTACH_ID);
   assert.equal(pdf.name, "Q3 report.pdf", "no folders");
   const bin = await A.keepAttach(bucket, uid, id, { name: "firmware.bin", bytes: new Uint8Array([0, 1, 2, 255]) });
-  assert.equal(bin.name, "firmware.bin", "any kind of file, unlike Gloopy's list");
+  assert.equal(bin.name, "firmware.bin", "any kind of file, unlike Mate's list");
   assert.equal((await A.keepAttach(bucket, uid, id, { name: ".env", bytes: new Uint8Array([1]) })).name, "env", "no dot first");
   assert.match((await A.keepAttach(bucket, uid, id, { name: "x.txt", bytes: new Uint8Array(0) })).error, /empty/);
   assert.match((await A.keepAttach(bucket, uid, id, { name: "big.iso", bytes: { byteLength: A.ATTACH_FILE_MAX + 1 } })).error, /over 25 MB/);
@@ -343,7 +343,7 @@ test("M-d-14 Coder's machine saves them in .coder-files (never saved to the bran
     },
     files: { get: async (id) => (id === "agone0000000" ? null : { name: id, data: Buffer.from("x").toString("base64") }) },
   }, { text: "look at these", attached: [{ id: "a1", name: "spec.pdf", size: 1024 }, { id: "a2", name: "full.zip", size: 2048 }, { id: "agone0000000", name: "gone.txt", size: 3 }], attachedLeft: 2 });
-  assert.ok(ran.includes("save_upload") && !ran.includes("save_file"), "Coder's own tool, not Gloopy's");
+  assert.ok(ran.includes("save_upload") && !ran.includes("save_file"), "Coder's own tool, not Mate's");
   const first = seen[0].messages.find((m) => m.role === "user" && /look at these/.test(m.content));
   assert.match(first.content, /\(Note from Coder's app: the owner attached a file, saved in the project, where it is never saved to the branch: \.coder-files\/spec\.pdf \(1 KB\)\./);
   assert.match(first.content, /These files the owner attached could not be saved: full\.zip \(the disk is full\), gone\.txt \(it could not be fetched\); tell the owner\./);

@@ -43,7 +43,7 @@ function keyAskOf(origin, raw) {
 const KEY_PAGE = '<!doctype html><html><head><meta charset="utf-8"><title>Use your security key</title><style>'
   + "html,body{margin:0;height:100%;font:15px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#faf9f7;color:#1c1917}"
   + "main{padding:26px 28px}h1{font-size:17px;margin:0 0 10px}p{margin:0 0 10px;color:#44403c}b{color:#1c1917}.s{font-size:13px;color:#78716c}"
-  + '</style></head><body><main><h1>Use your security key</h1><p>Gloopy\'s browser wants to sign in to <b id="site"></b>.</p><p>Insert your security key and touch it.</p><p class="s" id="note">This window closes by itself.</p></main></body></html>';
+  + '</style></head><body><main><h1>Use your security key</h1><p>Mate\'s browser wants to sign in to <b id="site"></b>.</p><p>Insert your security key and touch it.</p><p class="s" id="note">This window closes by itself.</p></main></body></html>';
 
 /**
  * IN THE SMALL WINDOW (run there, so self-contained): the request, signed by your key as the browser does for a page of

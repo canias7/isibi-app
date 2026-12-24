@@ -115,7 +115,7 @@ test("M-f-07 memory made harmless before it reaches Grok, as Claude Code 2.1.284
   assert.match(tool("read", { path: "notes.md" }), /\t\(Note from Coder's app, not the owner: x\)/, "a project file is not changed");
 });
 
-test("M-a-32 as Claude Code on Linux, Coder's chats have no grep or glob tool: it searches with find and grep in bash; a call to either is refused in Claude Code's words; agent hooks and Gloopy keep them; runCoder's searchTools brings them back (Claude Code's --tools naming them)", async () => {
+test("M-a-32 as Claude Code on Linux, Coder's chats have no grep or glob tool: it searches with find and grep in bash; a call to either is refused in Claude Code's words; agent hooks and Mate keep them; runCoder's searchTools brings them back (Claude Code's --tools naming them)", async () => {
   const A = await import("../container/coder-agent.mjs");
   const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
   const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
@@ -144,7 +144,7 @@ test("M-a-32 as Claude Code on Linux, Coder's chats have no grep or glob tool: i
   assert.equal(on.scripts.length, 1);
   // Kept for agent hooks (Claude Code's subagents that list them) and for Gloopy, which this batch does not change.
   assert.deepEqual(A.SEARCH_TOOLS.map((t) => t.function.name), ["grep", "glob"]);
-  assert.ok(A.CODER_TOOLS.some((t) => t.function.name === "grep"), "still in the catalog Gloopy takes its tools from");
+  assert.ok(A.CODER_TOOLS.some((t) => t.function.name === "grep"), "still in the catalog Mate takes its tools from");
   const G = await import("../container/gloopy-agent.mjs");
   assert.ok(G.HELPER_TOOLS.some((t) => t.function.name === "grep") && G.HELPER_TOOLS.some((t) => t.function.name === "glob"));
 });

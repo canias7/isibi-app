@@ -223,7 +223,7 @@ async function moves(o) {
     // Back with the ✕ (the voice hangs up), then the Assistant.
     await click(v.webContents, "[data-quit]"); await until(() => of().window && !of().voice, "back to Coder"); await wait(600);
     o.back = { ...of(), typed: await js(p, "document.querySelector('#cdIn').value"), open: await js(v.webContents, "document.body.classList.contains('on')") };
-    await click(p, "#gfPlaces [data-place=assistant]"); await until(() => js(p, "!!document.querySelector('#gfGloopyApp #cdForm')"), "Gloopy's screens"); o.soon = await js(p, "document.getElementById('gfGloopyApp').innerText"); o.assistant = of(); await shot("assistant", p);
+    await click(p, "#gfPlaces [data-place=assistant]"); await until(() => js(p, "!!document.querySelector('#gfGloopyApp #cdForm')"), "Mate's screens"); o.soon = await js(p, "document.getElementById('gfGloopyApp').innerText"); o.assistant = of(); await shot("assistant", p);
     // From the Assistant to Screen control and, with Coder's square there, to Coder.
     await click(p, "#gfPlaces [data-place=screen]"); await until(() => of().voice && !of().window, "Screen control again"); await until(() => js(v.webContents, "document.body.classList.contains('on')"), "it drawn"); await wait(300);
     await click(v.webContents, "#places [data-place=coder]"); await until(() => of().window && !of().voice, "Coder again"); await wait(300);

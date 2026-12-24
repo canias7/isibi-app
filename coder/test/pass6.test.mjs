@@ -385,7 +385,7 @@ async function worker({ status = "idle", result = null, events = [] } = {}) {
   return { R, bucket, uid, id, mk, go, toMachine, meta: () => JSON.parse(bucket.m.get(mk)) };
 }
 
-test("CD393 (replaced 2026-11-28: the owner's one Plan switch; Auto and its Settings toggle are gone from Coder's chats) the Worker takes only Plan on or off, a chat saved in Auto or Accept edits works with Plan off, and the machine's Gloopy keeps its own Auto-off way", async () => {
+test("CD393 (replaced 2026-11-28: the owner's one Plan switch; Auto and its Settings toggle are gone from Coder's chats) the Worker takes only Plan on or off, a chat saved in Auto or Accept edits works with Plan off, and the machine's Mate keeps its own Auto-off way", async () => {
   const w = await worker();
   const R = w.R;
   assert.deepEqual([R.noAuto("auto"), R.noAuto("acceptEdits"), R.noAuto("default"), R.noAuto("plan")], ["default", "default", "default", "plan"]);

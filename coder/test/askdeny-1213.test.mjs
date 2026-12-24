@@ -227,7 +227,7 @@ test("AD5 on an ask that is not a file edit the pills read Allow and Deny: told 
   } finally { await browser.close(); }
 });
 
-test("AD6 the page's rule: only a person's No, only when the tool has no step; never Gloopy's cards, never the plan's", () => {
+test("AD6 the page's rule: only a person's No, only when the tool has no step; never Mate's cards, never the plan's", () => {
   const js = readFileSync(PUB + "coder.js", "utf8");
   assert.match(js, /if \(GLOOPY \|\| !h\) return h;\n(?:\s*(?:\/\/|if \(e && e\.tool === 'plan'\))[^\n]*\n)+\s*if \(permNoTrace\(e\) && \/\^<div class="cd-perm\[\^"\]\*\\bis-done\\b\/\.test\(h\)\) return rejLineHTML\(e, ownNo\(e\)\);/);
   assert.match(js, /if \(!ans \|\| ans\.choice !== 'no' \|\| ans\.hook === true\) return false;/);

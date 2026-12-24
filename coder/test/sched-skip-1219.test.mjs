@@ -76,7 +76,7 @@ test("SK3 Skip keeps the safety rules: a deny rule still refuses (not listed as 
   assert.match(t.r.skippedAsks[0], /npm publish/);
 });
 
-test("SK4 the run's turn carries it: the page sends skipAsks with a Skip task's run only, the runner passes it to the loop (never Gloopy's), the History gets the list", () => {
+test("SK4 the run's turn carries it: the page sends skipAsks with a Skip task's run only, the runner passes it to the loop (never Mate's), the History gets the list", () => {
   const ui = read("public/coder.js"), server = read("container/server.mjs");
   assert.match(server, /denyInstead: homeSw\.denyInstead === true, \.\.\.\(!gloopy && body\.skipAsks === true \? \{ skipAsks: true \} : \{\}\),/);
   assert.match(ui, /\.\.\.\(lscOnAskOf\(run\) === 'skip' \? \{ skipAsks: true \} : \{\}\) \};/);
