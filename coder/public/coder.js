@@ -851,7 +851,20 @@
     S.logins = Array.isArray(g.data.logins) ? g.data.logins : [];
     const opened = openProject(g.data.gloopy.id);
     opened.then(() => desktopRouteSync()).catch(() => {});
+    gloopyWaitWatch();
     return opened;
+  }
+  // A MESSAGE THAT WAITS FOR A COMPUTER (2026-12-24: Gloopy's is off, all are in use, or it works in another chat) goes out by
+  // itself: while one waits here the chat is looked at now and then, and loaded once it has gone.
+  function gloopyWaitWatch() {
+    if (S.gloopyWaitT) return;
+    S.gloopyWaitT = setInterval(async () => {
+      if (document.hidden || !S.root || S.root.hidden || !S.project || S.running || S.sending || !(S.queue || []).length) return;
+      const id = S.project.id, turn = Number(S.project.turn) || 0;
+      const r = await call('/projects/' + encodeURIComponent(id) + '/state?since=0');
+      const p = r.status === 200 && r.data ? r.data.project : null;
+      if (p && S.project && S.project.id === id && !S.running && !S.sending && (p.status === 'running' || (Number(p.turn) || 0) > turn)) reloadChat(id);
+    }, 8000);
   }
   // GLOOPY'S BROWSER, THROUGH THIS COMPUTER (the owner, 2026-11-11: "Yes do that"; Grok Bot's "Route traffic through
   // this computer"): only in the Go Farther app (its preload gives the page these four controls). While the switch is
@@ -19981,10 +19994,13 @@
       if (!(window.Auth && typeof window.Auth.isSignedIn === 'function' && window.Auth.isSignedIn()) || S.gloopyPaused) { markGloopy(false); return false; }
       const r = await call('/gloopy?brief=1');
       if (r.data && r.data.paused === true) S.gloopyPaused = true;
+      S.gloopyThere = r.status === 200 && !!(r.data && r.data.gloopy && r.data.gloopy.id);
       const on = r.status === 200 && r.data ? gloopyWaits(r.data.gloopy) : false;
       markGloopy(on);
       return on;
     },
+    // Whether this account's Gloopy is there to open (not paused): asked once if it is not known yet. (one-view.js)
+    there: async () => { if (S.gloopyThere === undefined && !S.gloopyPaused) await window.GloopyView.attention(); return S.gloopyThere === true; },
     // For tests and screenshots only.
     // SPLIT VIEW between the window's page and the second pane's (each page asks the other through this).
     split: {
