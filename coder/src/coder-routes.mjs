@@ -109,8 +109,8 @@ export function savedEffort(saved) {
  * - (`denyInstead`, "Refuse instead of asking", was REMOVED on 2026-12-15 by the owner, the setting and its behaviour: a saved
  *   value is ignored and never sent. A settings file's own permissions.denyInsteadOfPrompting on the computer still counts.)
  * - `autoOff`: Auto mode turned off (Bash docs pass 6; Claude Code's disableAutoMode "disable": "Remove auto mode from the
- *   Shift+Tab cycle. Any session that would otherwise start in auto mode … starts in default instead"): chats start in Accept
- *   edits, Coder's nearest to Claude Code's default mode, and Auto is not offered (cloudMode).
+ *   Shift+Tab cycle. Any session that would otherwise start in auto mode … starts in default instead"): chats start in
+ *   Manual, and Auto is not offered (cloudMode).
  */
 /** How often Coder is reminded of its helpers still running in the background, in minutes (the owner, 2026-12-07: on, every 10 minutes by default, and only how often is chosen; the reference's CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE, off unless set). */
 export const CHECKIN_MIN = Object.freeze([5, 10, 30, 60]);

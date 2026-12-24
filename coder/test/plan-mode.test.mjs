@@ -1209,12 +1209,12 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   assert.match(css, /\.cd-plan \.cd-perm-q \{[^}]*border-top: 1px solid/);
 });
 
-test("Coder has only Auto and Plan (2026-11-29): an approved plan says Auto, the connector and /permissions text name no Accept edits; Gloopy keeps its wording", () => {
+test("Coder has only Auto and Plan (2026-11-29): an approved plan says Auto or Manual, as picked, the connector and /permissions text name no Accept edits; Gloopy keeps its wording", () => {
   const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const grab = (name) => src.slice(src.indexOf("  function " + name + "("), src.indexOf("\n  }\n", src.indexOf("  function " + name + "(")) + 4);
   const make = (gl) => new Function("esc", "ruleShown", "const GLOOPY = " + gl + ";" + grab("permDone") + "return permDone;")((s) => String(s), (r) => r);
   const card = { type: "permission", pid: "p1", tool: "plan" };
-  assert.match(make(false)(card, { choice: "acceptEdits" }), /✓ Approved · Auto</);
+  assert.match(make(false)(card, { choice: "acceptEdits" }), /✓ Approved · Manual</); // (a cloud chat has Manual too, 2026-12-24)
   assert.match(make(false)(card, { choice: "auto" }), /✓ Approved · Auto</);
   assert.match(make(true)(card, { choice: "acceptEdits" }), /✓ Approved · Accept edits</);
   assert.ok(src.includes("'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)'")); // (Manual is gone, 2026-12-11)
