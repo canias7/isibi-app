@@ -37,6 +37,6 @@ test("TO2 hidden rows keep their starting values and the owner's saved choices",
 test("TO3 the Worker sends the page only the shown rows and groups", async () => {
   const src = (await import("node:fs")).readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   // (2026-12-15: with the command, folder and special rows of the Permissions page beside them.)
-  assert.match(src, /const tools = [^\n]*SHOWN_TOOL_ROWS/);
+  assert.match(src, /shownRows = cloud \? PLACED_TOOL_ROWS : SHOWN_TOOL_ROWS;/); assert.match(src, /const tools = [^\n]*shownRows/);
   assert.match(src, /rows: tools, groups: SHOWN_TOOL_GROUPS, commands: CMD_ROWS\.map\(forLists\)/);
 });

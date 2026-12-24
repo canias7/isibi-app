@@ -120,6 +120,7 @@
       '<p class="ce-help" id="ceWhen">' + (f.id ? 'In chats you already have, network and key changes arrive in about a minute, and variables with your next message. A changed setup script runs only in new chats.' : '') + '</p>' +
       '<p class="ce-err" role="alert" id="ceErr" hidden></p><div class="ce-foot" id="ceFoot"></div></div>';
     f.el.onclick = pressed; f.el.onchange = (x) => { if (x.target.id === 'cePkgs') f.pkgs = x.target.checked; };
+    f.el.oninput = (x) => { if (/^ceK/.test(x.target.id) && f.keyErr) { f.keyErr = ''; $('#ceKErr').hidden = true; } else if (!/^ceK/.test(x.target.id)) err(''); };
     netDraw(); keysDraw(); footDraw();
     (f.def ? $('[data-net="' + f.net + '"]') : $('#ceName')).focus();
   }

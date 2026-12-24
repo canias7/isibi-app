@@ -1911,6 +1911,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 @media (max-width: 520px) {
   #gfApp .cd-pm .cd-pm-segb { padding: 6px 16px; }
   #gfApp .cd-pm .cd-pm-was { margin: 2px 0 0; }
+  #gfApp .cd-pm .cd-pm-on { margin: 2px 0 0; }
 }
 @media (--gf-dark) {
   #gfApp .cd-pm .cd-pm-seg, #gfApp .cd-pm .cd-pm-was { background: #3a3936; color: #c9c6bf; }

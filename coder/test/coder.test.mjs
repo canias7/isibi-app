@@ -1364,7 +1364,7 @@ test("CD47 the repo's environment: setup script runs once per machine (not again
   // (The Environment window's routes are gone with the cloud environments, 2026-12-05.)
   for (const [path, method] of [["projects/" + id + "/env", "GET"], ["projects/" + id + "/env", "POST"], ["projects/" + id + "/envchange", "POST"], ["projects/" + id + "/environment", "POST"]]) assert.notEqual((await go(path, { method, ...(method === "POST" ? { body: "{}" } : {}) })).status, 200, method + " " + path);
   await go("projects/" + id + "/message", { method: "POST", body: JSON.stringify({ text: "go" }) });
-  assert.deepEqual(sent[0].setup, { script: "cd shop && echo set up > ready.txt", vars: { API_KEY: "sk-secret-123" }, network: { mode: "trusted", hosts: [], defaults: true } });
+  assert.deepEqual(sent[0].setup, { script: "cd shop && echo set up > ready.txt", vars: { API_KEY: "sk-secret-123" }, network: { mode: "trusted", hosts: [], defaults: true }, env: "default" });
   // THE MACHINE: the script runs once, the variable reaches commands.
   const { remote } = await fakeRemote();
   const r0 = await roots();
@@ -1566,7 +1566,7 @@ test("CD53 GitHub-started jobs get no owner variables; variable values never sta
   const id = (await (await go("projects", { method: "POST", body: JSON.stringify({ repo: "ana/shop" }) })).json()).project.id;
   await seedEnv(env, bucket, "user-sec", id, { script: "npm ci", vars: { DB_URL: "postgres://secret-pass@db" } });
   await go("projects/" + id + "/message", { method: "POST", body: JSON.stringify({ text: "from github", fromGithub: true }) });
-  assert.deepEqual(sent[0].setup, { script: "npm ci", vars: {}, network: { mode: "trusted", hosts: [], defaults: true } });
+  assert.deepEqual(sent[0].setup, { script: "npm ci", vars: {}, network: { mode: "trusted", hosts: [], defaults: true }, env: "default" });
   state = { running: false, result: { status: "done", messages: [], summary: "x" }, events: [{ type: "done", text: "the url is postgres://secret-pass@db" }], next: 1 };
   const got = await (await go("projects/" + id + "/state?since=0")).json();
   const saved = JSON.parse(bucket.m.get("coder/user-sec/" + id + "/events.json"));
@@ -2049,7 +2049,7 @@ test("CD75 (owner 2026-11-06: environment like Claude Code's) network none/limit
   // overlaps (another subdomain) is taken, as Claude Code's are.
   const again = await go("projects/" + id + "/secret", { method: "POST", body: JSON.stringify({ name: "Another", hosts: ["x.com", "API.A.com"], headers: [{ name: "Authorization", prefix: "Bearer", value: "tok_CCCC3333" }] }) });
   assert.equal(again.status, 409);
-  assert.deepEqual(await again.json(), { error: "This environment already has a secret for api.a.com: “Two keys” in Network secrets. To change it, delete it there, then add the new one.", existing: s.secrets[0].id });
+  assert.deepEqual(await again.json(), { error: "This environment already has a key for api.a.com (Two keys). To change it, delete it and add it again.", existing: s.secrets[0].id });
   assert.equal((await go("projects/" + id + "/secret", { method: "POST", body: JSON.stringify({ hosts: ["*.b.com"], headers: [{ name: "Authorization", prefix: "Bearer", value: "tok_CCCC3333" }] }) })).status, 409);
   const other = await (await go("projects/" + id + "/secret", { method: "POST", body: JSON.stringify({ name: "Other", hosts: ["x.b.com"], headers: [{ name: "Authorization", prefix: "Bearer", value: "tok_DDDD4444" }] }) })).json();
   assert.deepEqual(other.secrets.map((x) => x.name), ["Two keys", "Other"]);

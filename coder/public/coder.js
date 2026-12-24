@@ -12222,7 +12222,7 @@
     const cmds = Array.isArray(r.data.commands) ? r.data.commands : [], specials = Array.isArray(r.data.special) ? r.data.special : [], folders = Array.isArray(r.data.folders) ? r.data.folders : [];
     // (LOCAL OR CLOUD, 2026-12-24: a quiet sign beside a row only one of them has; `gh`, the built-in GitHub tools of cloud chats.)
     const cloudToo = r.data.cloud === true, gh = cloudToo && Array.isArray(r.data.cloudGithub) ? r.data.cloudGithub : [];
-    const onHTML = (on) => (cloudToo && (on === 'local' || on === 'cloud') ? '<span class="cd-pm-on" data-tip="' + (on === 'local' ? 'Only in chats on your computer' : 'Only in cloud chats') + '">' + (on === 'local' ? 'Local' : 'Cloud') + '</span>' : '');
+    const onHTML = (on) => (cloudToo && (on === 'local' || on === 'cloud') ? ' <span class="cd-pm-on" data-tip="' + (on === 'local' ? 'Only in chats on your computer' : 'Only in cloud chats') + '">' + (on === 'local' ? 'Local' : 'Cloud') + '</span>' : '');
     let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', saved = '', savedT = 0;
     let list = S.pmList === 'auto' ? 'auto' : 'manual';
     let opened = pmOpenRead(list);

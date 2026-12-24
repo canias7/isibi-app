@@ -29,8 +29,8 @@ const ENV_TOOLS = ["get_environment", "update_environment", "create_environment"
 const uid = "user-1234567890abcdef", me = { id: uid, email: "me@x.y" };
 const mkBucket = () => { const m = new Map(); return { m, async get(k) { return m.has(k) ? { text: async () => m.get(k), body: m.get(k) } : null; }, async put(k, v) { m.set(k, typeof v === "string" ? v : String(v)); }, async delete(k) { m.delete(k); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } }; };
 const mkEnv = (bucket) => ({ CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), XAI_API_KEY: "k", CODER_BUCKET: bucket });
-const coder = (env) => async (p, init = {}) => {
-  const r = await R.handleCoder(new Request("https://gofarther.dev/api/coder/" + p, { ...init, headers: { "content-type": "application/json" } }), env, {}, { fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => me, container: () => ({ fetch: async () => new Response(JSON.stringify({ ok: true })) }) });
+const coder = (env, more = {}) => async (p, init = {}) => {
+  const r = await R.handleCoder(new Request("https://gofarther.dev/api/coder/" + p, { ...init, headers: { "content-type": "application/json" } }), env, {}, { ...more, fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => me, container: () => ({ fetch: async () => new Response(JSON.stringify({ ok: true })) }) });
   return { status: r.status, data: await r.json().catch(() => ({})) };
 };
 const made = [];
@@ -101,7 +101,7 @@ test("NC2 an account without cloud chats has no environment routes, and nobody h
     ["projects/shop-old1/envchange", "POST", { tool: "update_environment", args: { environment_name: "shop", add_allowed_hosts: ["evil.example"] }, shown: {} }],
   ];
   for (const [p, method, body] of asks) {
-    const r = await go(p, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+    const r = await (p.startsWith("environments") ? coder(env, { cloudPaused: true }) : go)(p, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
     assert.ok(r.status >= 400, method + " " + p + " answered " + r.status);
     assert.equal(r.data.environments, undefined, p); assert.equal(r.data.environment, undefined, p);
   }

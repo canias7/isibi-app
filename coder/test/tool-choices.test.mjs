@@ -148,7 +148,7 @@ test("TC8 the Worker keeps the choices per owner (coder/<uid>/tools.json): GET t
   const bucket = { async get(k) { return m.has(k) ? { text: async () => m.get(k) } : null; }, async put(k, v) { m.set(k, typeof v === "string" ? v : String(v)); }, async delete(k) { m.delete(k); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
   const uid = "user-1234567890abcdef";
   const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_PUBLIC_URL: "https://coder.gofarther.dev", CODER_BUCKET: bucket };
-  const deps = { fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => ({ id: uid, email: "me@x.y" }), container: () => ({ fetch: async () => Response.json({ ok: true }) }) };
+  const deps = { cloudPaused: true, fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => ({ id: uid, email: "me@x.y" }), container: () => ({ fetch: async () => Response.json({ ok: true }) }) }; // (An account without cloud chats, as on the live Worker; with them: cloud-env-1224.test.mjs.)
   const go = (method, body) => handleCoder(new Request("https://gofarther.dev/api/coder/tool-choices", { method, headers: { "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }), env, { waitUntil() {} }, deps);
   let r = await go("GET");
   let j = await r.json();
