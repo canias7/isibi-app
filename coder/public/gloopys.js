@@ -146,9 +146,16 @@
     const where = () => '<div class="gls-wh">' + (isLocal(cur()) ? ic('local', 15) + 'Local' : ic('cloud', 15) + 'Cloud') + (S.glOff ? '<span class="gls-off">' + OFF + '</span>' : '') + '</div>';
 
     // ── ITS FIRST MESSAGES ──
+    // ONE FUN LINE UNDER THE NAME in a chat with nothing in it yet (2026-12-24): another each time it is opened, the same
+    // one while it is only drawn again, never the last one twice.
+    const FUN = ['What are we getting into today?', 'I was just about to text you.', 'Two eyes, zero coffee, fully awake.', 'Go on, give me the boring stuff.', 'Your to-do list called. I picked up.', 'I blinked. What did I miss?',
+      'Small shape, big plans.', 'I do my best work while you do nothing.', 'Say the word. Any word.', 'I had a whole nap planned, but sure.', 'Put me in, coach.', 'Be honest, how many tabs are open?'];
+    let fun = '';
+    const funNew = () => { const l = FUN.filter((x) => x !== fun); fun = l[Math.floor(Math.random() * l.length)]; const e = document.querySelector('#gfGloopyApp .gls-fun'); if (e) e.textContent = fun; };
+    funNew();
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-place="assistant"], [data-agent="gloopy"], [data-gl]')) funNew(); }, true);
     const hi = () => '<div class="gls-hi">' + fig(76, shapeOf(S.project)) + '<h2>' + esc(nowName()) + '</h2></div>';
-    const empty = () => !S.project && !S.opening && !list().length ? '<div class="cd-thread gls-first gls-start"><div class="gls-hi">' + fig(96, 'round') + '<h2>Make your first Gloopy</h2><p class="gls-sub">Give it a name and a job, and text it like anyone else.</p><button type="button" class="gls-pill is-main" data-gl-new>New Gloopy</button></div></div>' : '<div class="cd-thread gls-first">' + hi() + '<div class="cd-ai"><p>' + (S.project && S.project.id !== MAIN ? 'Hi! I’m ' + esc(nowName()) + ' 👋 What can I do for you?' : 'Hi! I’m Gloopy 👋 I have my own computer in the cloud, so I keep working when yours is off. I ask you before I send, buy or delete anything.') + '</p></div>' +
-      '<div class="gls-picks">' + X.starts.map((s) => '<button type="button" class="cd-start gls-pill" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>';
+    const empty = () => !S.project && !S.opening && !list().length ? '<div class="cd-thread gls-first gls-start"><div class="gls-hi">' + fig(96, 'round') + '<h2>Make your first Gloopy</h2><p class="gls-sub">Give it a name and a job, and text it like anyone else.</p><button type="button" class="gls-pill is-main" data-gl-new>New Gloopy</button></div></div>' : '<div class="cd-thread gls-first gls-bare">' + hi() + '<p class="gls-fun">' + esc(fun) + '</p></div>';
     /** The setup bubble and the question with its answers (src/gloopy-hello.mjs); no buttons once the person has written. */
     function hello(e, i) {
       const live = !S.running && !S.sending && !S.events.slice(i + 1).some((x) => x.type === 'user');

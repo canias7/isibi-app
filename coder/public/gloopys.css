@@ -61,6 +61,11 @@ body.gls-side .gf-me { border-top: 0; }
 #gfGloopyApp.gls .cd-user > .cd-bubble { max-width: 76%; margin: 0 0 0 auto; padding: 9px 15px; border: 0; border-radius: 19px; background: var(--gl-you); color: var(--gl-yout); font: 15px/1.45 Inter, system-ui, sans-serif; }
 #gfGloopyApp.gls .cd-user > .cd-bubble a { color: inherit; }
 #gfGloopyApp.gls .gls-first { margin: 0 auto; }
+/* A chat with nothing in it yet: its icon, its name and one fun line, in the middle (2026-12-24). */
+#gfGloopyApp.gls .cd-log:has(> .gls-bare) { display: flex; flex-direction: column; }
+#gfGloopyApp.gls .gls-first.gls-bare { margin: auto; }
+.gls-bare .gls-hi { margin: 0; }
+#gfGloopyApp.gls .gls-fun { margin: 6px 0 0; text-align: center; font: 15px/1.45 Inter, system-ui, sans-serif; color: var(--gl-dm); }
 /* Cards (its OK, signing in, a code, a card, a key, a question) are bubbles as its words are. */
 #gfGloopyApp.gls :is(.cd-secret, .cd-ask, .cd-todo, .cd-paused) { box-sizing: border-box; width: fit-content; max-width: min(76%, 520px); min-width: 0; margin: 0; padding: 12px 16px; border: 0; border-radius: 19px; background: var(--gl-it); box-shadow: none; color: var(--gl-tx); font: 15px/1.45 Inter, system-ui, sans-serif; text-align: left; }
 #gfGloopyApp.gls .cd-secret > .cd-secret-icon { display: none; }
