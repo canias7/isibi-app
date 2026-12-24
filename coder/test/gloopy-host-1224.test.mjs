@@ -412,3 +412,15 @@ test("the self-check names what is missing and never shows a secret", async () =
   assert.match(by.Memory.say, /24 GB together.*needs 25\.1 GB free; 8\.8 GB of this machine's 15\.6 GB is free\. NOT ENOUGH/);
   assert.match(by["The clock and the Worker"].say, /(300|301|302) s off/); assert.ok(!JSON.stringify(l).includes(SECRET));
 });
+
+test("what root installs: the program and rules are root's, each slot has its own user, the secrets file is root's alone, and the self-check writes files a computer's user can use", () => {
+  const read = (f) => readFileSync(new URL("../host/" + f, import.meta.url), "utf8"), sh = read("install.sh"), vm = read("systemd/gloopy-vm@.service"), host = read("systemd/gloopy-host.service");
+  assert.match(sh, /umask 077; printf 'GLOOPY_HOST_SECRET=\\nGLOOPY_BACKUP_KEY=\\n'/); assert.match(sh, /chmod 600 \/etc\/gloopy\/secrets\.env/); assert.match(sh, /c\.maxComputers \+ 1/); assert.match(sh, /\+ c\.overheadMb/);
+  assert.match(vm, /User=gloopy-vm%i/); assert.match(vm, /DevicePolicy=closed/); assert.match(vm, /InaccessiblePaths=.*\/etc\/gloopy/); assert.match(vm, /MemorySwapMax=0/);
+  for (const u of [vm, host]) { assert.match(u, /NoNewPrivileges=yes/); assert.match(u, /CapabilityBoundingSet=\n/); assert.match(u, /ProtectSystem=strict/); assert.match(u, /UMask=0007/); }
+  assert.match(read("main.mjs"), /cmd === "check"\) \{\n\s+process\.umask\(0o007\)/);
+  // Every module the machine's service uses is copied into its image.
+  const inBox = (f) => readFileSync(new URL("../container/" + f, import.meta.url), "utf8"), seen = new Set(), go = ["server.mjs"], docker = inBox("Dockerfile");
+  while (go.length) { const f = go.pop(); if (seen.has(f)) continue; seen.add(f); for (const m of inBox(f).matchAll(/(?:from|import\()\s*"\.\/([\w.-]+\.mjs)"/g)) go.push(m[1]); }
+  assert.deepEqual([...seen].filter((f) => !docker.includes(" " + f + " ")), []);
+});

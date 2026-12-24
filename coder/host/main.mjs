@@ -84,6 +84,7 @@ async function main([cmd, ...rest]) {
   }
   if (cmd === "net") { for (const [c, args, input] of setupSteps({ slots: config.maxComputers + 1, driver: config.driver, runDir: config.runDir })) await run(c, args, { input }); return log("network rules loaded"); }
   if (cmd === "check") {
+    process.umask(0o007); // (as the service has it: run by root with 022, the computer's own user could not write its disk)
     const driver = makeDriver(config);
     // (What is awake now holds some of the memory already.)
     const awakeMb = await command(config, "status", {}).then((s) => Number(s.usedMemoryMb) || 0, () => 0);
