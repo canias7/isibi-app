@@ -15,6 +15,8 @@ import { newKey } from "./store.mjs";
 /** Memory this machine can give out now, without swapping (Linux's own estimate). */
 export const freeMemoryMb = (text = readFileSync("/proc/meminfo", "utf8")) => Math.floor(Number(/^MemAvailable:\s+(\d+)/m.exec(text)[1]) / 1024);
 export const gb = (mb) => Math.round(mb / 102.4) / 10;
+/** The two secrets in the service's own file, only to say whether each is set: never printed. */
+const secretsIn = (text) => Object.fromEntries(Object.values(SECRETS).map((k) => [k, (new RegExp("^" + k + "=(.*)$", "m").exec(text) || [])[1]]).filter(([, v]) => v).map(([k, v]) => [k, v.trim().replace(/^(["'])(.*)\1$/, "$2")]));
 /** Which computers can be awake at once, in words. */
 export function awakeWords(c) {
   const { gloopy: g, coder: k } = c.machines, out = [];
@@ -22,11 +24,15 @@ export function awakeWords(c) {
   if (k) out.push(g && k.memoryMb + g.memoryMb <= c.totalMemoryMb ? "one of Coder's and one of Gloopy's" : fitsAtOnce(c, "coder") + " of Coder's");
   return out.join(", or ") + " awake at once" + (k ? "" : "; none of Coder's: one takes " + gb(DEFAULTS.machines.coder.memoryMb) + " GB");
 }
-export async function look({ config, driver, env = process.env, run = realRun, fetchFn = fetch, now = Date.now, totalMb = totalmem() / 1048576, freeMb = freeMemoryMb, awakeMb = 0, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; } }) {
+export async function look({ config, driver, env = process.env, run = realRun, fetchFn = fetch, now = Date.now, totalMb = totalmem() / 1048576, freeMb = freeMemoryMb, awakeMb = 0, uid = userInfo().uid, secretsText = () => { try { return readFileSync("/etc/gloopy/secrets.env", "utf8"); } catch { return ""; } }, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; } }) {
   const out = [], add = (ok, name, say) => out.push({ ok, name, say });
   const tries = async (name, f) => { try { add(true, name, await f()); } catch (e) { add(false, name, String(e.message || e).slice(0, 300)); } };
   add(Number(process.versions.node.split(".")[0]) >= 22, "Node", process.versions.node + " (22 or newer)");
-  add(userInfo().uid !== 0, "No admin rights", userInfo().uid === 0 ? "this runs as root: run the host as its own user (install.sh makes it)" : "runs as " + userInfo().username);
+  // (`sudo gloopy-host check` is root's, for a moment. What counts is the user the service runs as, and the secrets it is given.)
+  if (uid === 0 && config.driver === "microvm") {
+    await tries("No admin rights", async () => { const u = (await run("systemctl", ["show", "-p", "User", "--value", "gloopy-host.service"])).out.trim(); if (!u || u === "root" || u === "0") throw new Error("the host would run as root: run install.sh again"); return "the host runs as " + u; });
+    env = { ...secretsIn(secretsText()), ...env };
+  } else add(uid !== 0, "No admin rights", uid === 0 ? "this runs as root: run the host as its own user (install.sh makes it)" : "runs as " + userInfo().username);
   add(secretOk(env[SECRETS.link]), SECRETS.link, secretOk(env[SECRETS.link]) ? "is set" : "is missing or shorter than 32 characters");
   const bk = String(env[SECRETS.backup] || "").trim().length >= KEY_MIN;
   add(bk || !config.backupDir, SECRETS.backup, bk ? "is set" : config.backupDir ? "is missing or shorter than " + KEY_MIN + " characters" : "is not set: no copies are made");
@@ -91,7 +97,7 @@ async function bootOne({ config, driver, kind, log }) {
       add(two.every((x) => x.ok) && b.chats === 2, "Two chats", two.every((x) => x.ok) ? "each has a service of its own" : "did not start: " + (two.find((x) => !x.ok).error || ""));
       // (Without them the chats are still apart, by user; only their ports are shared.)
       add(b.walls === true, "Walls between its chats", b.walls === true ? "each chat has its own files, programs and network" : "this computer can't make them: chats are apart by user, and share ports");
-      add(b.box === true, "A sandbox for the commands", b.box === true ? "what a chat runs can't change its own service" : "this computer's kernel can't make it: a chat's commands run as a user without rights, behind the chat's walls");
+      add(b.box === true, "A sandbox for the commands", b.box === true ? "what a chat runs can't change its own service" : "it can't be made here: a chat's commands run as a user without rights, behind the chat's walls");
       add(b.limits === true, "Memory for each chat", b.limits === true ? "one chat can't take all of it" : "this computer's kernel can't limit it: one chat may take all of it");
       const d = await ask("POST", "/drop", '{"chat":"check-a"}'); add(d.ok === true, "Deleting a chat", d.ok ? "its files are gone" : String(d.error));
     }

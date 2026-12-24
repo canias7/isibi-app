@@ -442,3 +442,16 @@ test("GH-tmpfiles the folders in /run: none of root's stands inside another user
   for (const [d, who] of own) { const up = own.get(d.replace(/\/[^/]+$/, "")); assert.ok(!up || up === "root" || up === who, d); }
   assert.match(sh, /d \/run\/gloopy 1775 root gloopy -/); // (its group may add the socket, and take away nothing of root's)
 });
+
+test("GH-check run with sudo, as the guide says: the service's own user and its secrets file count, and no secret is shown", async () => {
+  const dir = temp(), config = checkConfig({ dataDir: dir, runDir: dir }), key = "k".repeat(64);
+  const go = async (user, text) => { const l = await look({ config, driver: { ready: async () => {}, image: () => "x" }, env: {}, uid: 0, secretsText: () => text, totalMb: 32000, freeMb: () => 30000, freeGb: () => 500, run: async (c) => ({ out: c === "systemctl" ? user + "\n" : "v1" }), fetchFn: async () => new Response("", { headers: { date: new Date().toUTCString() } }) }); assert.ok(!JSON.stringify(l).includes(SECRET) && !JSON.stringify(l).includes(key)); return Object.fromEntries(l.map((x) => [x.name, x])); };
+  let by = await go("gloopy", "GLOOPY_HOST_SECRET=" + SECRET + "\nGLOOPY_BACKUP_KEY=" + key + "\n");
+  assert.deepEqual([by["No admin rights"].ok, by["No admin rights"].say, by.GLOOPY_HOST_SECRET.ok, by.GLOOPY_BACKUP_KEY.say], [true, "the host runs as gloopy", true, "is set"]);
+  by = await go("", "GLOOPY_HOST_SECRET=\nGLOOPY_BACKUP_KEY=\n"); assert.equal(by["No admin rights"].ok, false); assert.equal(by.GLOOPY_HOST_SECRET.ok, false);
+});
+test("GH-pivot a computer's first program enters its system with pivot_root: inside a chroot Linux makes no user namespace, and Coder's sandbox had none", () => {
+  const sh = readFileSync(new URL("../host/image/guest/init", import.meta.url), "utf8").replace(/^#.*$/gm, "");
+  assert.doesNotMatch(sh, /\bchroot\b/);
+  assert.match(sh, /cd "\$r"; pivot_root \. run\/old\ncd \/; umount -l \/run\/old; rmdir \/run\/old\nexec \/usr\/bin\/env -i /);
+});

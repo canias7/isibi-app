@@ -15,6 +15,10 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **The guide for the cloud computers left out one program** (`docker-buildx`), so the first build on a real PC stopped at step 15 of 54.
   It is in the guide now, and the build says so at its start when it is missing (GH-buildx in `gloopy-host-1224.test.mjs`).
 - **The installer stopped too,** at a folder rule Ubuntu refuses. Its line is corrected, tried with Ubuntu's own tool (GH-tmpfiles).
+- **The cloud computers run on a real PC:** Gloopy's and Coder's both started (12 and 13 seconds), slept and woke (under a second), and
+  could not reach the PC or the home network.
+- **Fixed after that first check:** the sandbox for Coder's commands could not be made, because of how a computer entered its system at
+  the start (GH-pivot). And two lines of the check said NO for nothing when it was run as the guide says (GH-check).
 
 ## 2026-12-24: three delete buttons did not start
 

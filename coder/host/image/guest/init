@@ -44,5 +44,8 @@ host=$(say '.kind // "gloopy"')
 echo "$host" > "$r/proc/sys/kernel/hostname"
 printf '127.0.0.1 localhost %s\n' "$host" > "$r/etc/hosts"
 ip link set lo up
-exec chroot "$r" /usr/bin/env -i PATH=/opt/node22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 \
+# (pivot_root, never chroot: Linux lets nothing inside a chroot make a user namespace, which the sandbox for Coder's commands is made of.)
+mkdir "$r/run/old"; cd "$r"; pivot_root . run/old
+cd /; umount -l /run/old; rmdir /run/old
+exec /usr/bin/env -i PATH=/opt/node22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 \
   /usr/bin/tini -s -- node /opt/gloopy/agent.mjs
