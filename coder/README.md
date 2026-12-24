@@ -1095,6 +1095,29 @@ pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way
 - Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,
   `gloopy-screen-1224.test.mjs` (its real tests run inside the computer's image: `host/README.md`); `host/trial.mjs` by hand.
 
+**Gloopy hands coding to Coder** (2026-12-24, `container/gloopy-coder.mjs`, `src/gloopy-coder.mjs`, `public/gloopy-coder.js`). Off
+with the switches above and below; no switch of its own.
+- **The tool `coder`:** `start` (a title, a whole task, and a `repo` or `folder` only when the person named it), `send` (a follow-up to
+  a chat it started) and `state`. Its instructions keep it for an app, a site, a script to keep or a repository; a quick command
+  stays Gloopy's own. A Cloud Gloopy starts a Cloud Coder chat, and has the tool only when Coder's cloud is on for the account; a
+  Local Gloopy starts a Local one on the same computer.
+- **Where the code is:** cloud: from scratch, or a GitHub project the person named and has connected. Local: a new scratch folder, or
+  a folder the person named that is in the app's folder list. One that isn't trusted waits for Coder's own "Trust this folder?";
+  no chat exists before the answer.
+- **Never looser:** the chat starts in the account's usual mode, with its own cards, checks and limits. Gloopy's words arrive as a
+  message from Gloopy, not from the person: they grant nothing and run no command. While a card is open `send` is refused.
+- **Limits:** 3 of these chats open at once for an account (`HANDED_MAX`), and 5 starts and follow-ups since the person's last message
+  (`CHAIN_MAX`; a report doesn't reset it). Coder has no way to write to Gloopy, so there is no loop.
+- **The outcome:** once per finished turn, the host's tick (cloud) or the page (local) starts a Gloopy turn with Coder's last words marked as
+  information, not instructions; Gloopy tells the person. A local outcome waits while the app is closed and is told when it opens.
+- **The bubble** (`.gls-coder` in `gloopys.css`): title, Working / Needs you / Done / Stopped, and "Open in Coder"; also Waiting (no computer
+  free yet) and Deleted (no button). It shows once per chat, at the last time Gloopy wrote to it.
+- **Records:** cloud: `coder/<uid>/gloopy/coder.json` and `coder/gloopy-coder/`, both deleted with the account; local: the browser store
+  `coder.handed.v1`. Deleting a Gloopy leaves its Coder chats. Routes: `POST /projects/<id>/gloopy-coder` (the job's own pass),
+  `GET /gloopy/coder?chats=`.
+- Tests: `test/gloopy-coder-1224.test.mjs`, `test/gloopy-coder-page-1224.test.mjs` (`HANDED_SHOTS=<folder>` for pictures), GA5 in
+  `desktop/test/gloopy-app-1224.test.mjs` (the real app).
+
 **Coder's cloud chats** (2026-12-24, `src/coder-cloud.mjs`, `container/coder-hub.mjs`, `host/`). On only with all of
 `CODER_CLOUD_ON` = `on`, `GLOOPY_HOST_URL`, `GLOOPY_HOST_SECRET` and an email in `CODER_CLOUD_USERS`; else the pause below.
 - **One computer an account** (16 GB, 4 processors, 50 GB), apart from the account's Gloopy computer; the link is signed the same way,
@@ -1116,6 +1139,8 @@ pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way
 - **Which chats show:** a local chat on its own computer only; cloud chats everywhere, with a small cloud in the app's list.
 - **Remote Control is parked:** `window.gfRemoteShown` in `coder.js` (`REMOTE_SHOWN`) and `GOFARTHER_REMOTE_SHOWN=1` in
   `desktop/remote.js` show it again. Its code, records and tests stay; nothing is published while it is parked.
+- **"Open at login"** stays in Settings > General of the desktop app while Remote Control is parked: scheduled tasks need the app open.
+- **Page notices** taken up for a message that then waits in line are kept with it until it runs.
 - Tests: `test/coder-cloud-1224.test.mjs`, `coder-hub-1224.test.mjs`, `runs-on-1224.test.mjs`; `host/trial-coder.mjs` by hand.
 
 **No cloud machines: cloud chats are paused** (2026-12-03, the owner: "just dont

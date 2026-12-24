@@ -9,6 +9,26 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: Gloopy hands coding work to Coder (built, off)
+
+- **Ask Gloopy for an app, a site or a script to keep, and it gives the work to Coder,** in a Coder chat of its own. A quick
+  command Gloopy still does itself. **It is off,** with the same switches as Gloopy and Coder's cloud chats.
+- **Cloud goes to cloud, local to local.** A Cloud Gloopy starts a Cloud Coder chat, on Coder's own computer. A Local Gloopy starts a
+  Local one on the same computer.
+- **Where the code goes:** a new empty folder, or the GitHub project or folder you named. If you never trusted that folder, Coder
+  asks you first, as always; Gloopy can't answer it.
+- **In Gloopy's chat, a soft bubble** shows the title, how it goes (Working, Needs you, Done or Stopped) and "Open in Coder". It
+  says Waiting when no cloud computer is free, and Deleted when you deleted that chat.
+- **When Coder finishes, Gloopy tells you in a normal message,** also if you were away. On your computer it waits until the app is
+  open. When Coder needs an answer, the bubble says so and Open goes to the question.
+- **Coder is never looser because Gloopy asked:** your usual mode, permission questions and limits.
+- **Limits:** at most 3 of these chats open at once, and 5 requests to Coder until you write again. Coder can't give work back.
+- **Two fixes:** "Open at login" is back in Settings > General (your schedules need the app open), and a page notice picked up for
+  a message that waits in line is no longer lost.
+- **Not tried yet:** a real cloud machine, a real Mac or PC, a phone, and Grok. All tests used stand-ins.
+- **Tests:** `coder/test/gloopy-coder-1224.test.mjs`, `gloopy-coder-page-1224.test.mjs`, and the real app in
+  `coder/desktop/test/gloopy-app-1224.test.mjs`.
+
 ## 2026-12-24: Coder's cloud chats, and the Local or Cloud button (built, off)
 
 - **Coder can work in the cloud again,** on your own Linux machine, the same one as Gloopy's. **It is off:** nothing in a chat on
