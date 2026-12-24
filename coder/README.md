@@ -139,6 +139,9 @@ only protection"), a local chat's history is only on the computer it runs on. Co
   <computer>. Open it in the desktop app there."
 - Tests: `test/kept-chats-1224.test.mjs` (`KEPT_SHOTS=<folder>` saves screenshots), `desktop/test/chat-store-1224.test.mjs`,
   `desktop/test/chat-store-app-1224.test.mjs` (the real app), `test/delete-local-chats-1224.test.mjs`.
+  On a real Mac and Windows: the test buttons' suite `own-dry` runs the two desktop ones and the real app's local Gloopy
+  (`desktop/test/fixtures/real-app.mjs` starts the app; scripted model, no AI call, made-up home; pictures and `runs.log` in the
+  artifact `own-dry-mac` or `own-dry-windows`).
 
 ## Gloopy on the person's own computer (desktop app, 2026-12-24, off)
 
@@ -185,6 +188,8 @@ The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch
   first messages. The oldest Local one has `new_gloopy`; the page makes what it asked for when the turn ends.
 - **Keep chats for** skips them (`chat-store.js sweep`). Deleting one ends its runner, then removes its chat, memory, jobs and other files.
 - Tests: `test/gloopy-local-1224.test.mjs`, `test/gloopy-here-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` (the real app).
+  The last runs on a real Mac and Windows too (suite `own-dry`): on a Mac its GA5 checks that `sandbox-exec` stops a script that reads a
+  key by a path it makes as it goes. Commands that erase are never run by any test, only read as text (GH2).
 
 ## Keep chats for: chats deleted after a time (2026-12-19)
 

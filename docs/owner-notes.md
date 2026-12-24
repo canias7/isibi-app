@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: a test button for kept chats and local Gloopy on a real Mac and Windows
+
+- **A new choice, "own-dry", on the Mac and Windows test buttons.** It opens the real app there with a scripted AI: no paid call, no
+  key, and everything in a made-up home folder.
+- **What it does:** writes a chat, closes the app, opens it again and finds the history; reads the notices about older chats and their
+  timed prompts; makes local Gloopys, talks to them, lets one work in a folder, sign in and be stopped in the middle.
+- **On the Mac** it also checks that the system's own wall keeps Gloopy's commands from reading a made-up secret key, even when the
+  command hides which file it wants. Windows has no such wall: there only what the command says is checked.
+- **Pictures** of the windows are kept with each run.
+- **Tried on Linux only so far.** The two buttons have not been pressed yet.
+- **Tests:** `coder/desktop/test/chat-store-app-1224.test.mjs`, `coder/desktop/test/gloopy-app-1224.test.mjs`.
+
 ## 2026-12-24: chats from before the update are handled plainly
 
 Chats made before history was kept on the computer are not shown in the new version (decided). What happens around them is fixed:
