@@ -86,7 +86,7 @@ test("NC1 Coder has no cloud environment tools: not offered, not handled, not in
   assert.ok(Object.keys(TOOL_SIZES).includes("mcp__claude-code-remote__request_credential"));
 });
 
-test("NC2 the Worker has no environment routes and no environment lookups: listing, making, renaming, archiving, picking and changing one, and an environment card's approval, all answer as a route that is not there; nothing stored changes", async () => {
+test("NC2 an account without cloud chats has no environment routes, and nobody has an environment card or lookups for the AI: listing, making, renaming, archiving, picking and changing one, and an environment card's approval, all are refused; nothing stored changes (the routes for cloud chats: cloud-env-1224.test.mjs)", async () => {
   const bucket = mkBucket(), env = mkEnv(bucket), go = coder(env);
   // What an account from the cloud days has stored: its list, a saved environment (sealed), a cloud chat.
   await ES.writeEnvData(env, bucket, uid, "shop-ab12", { script: "npm ci", vars: { NODE_ENV: "test" }, secrets: [], network: { mode: "custom", hosts: ["api.example.com"], defaults: true } });
@@ -112,9 +112,9 @@ test("NC2 the Worker has no environment routes and no environment lookups: listi
   for (const gone of ["approveEnvChange", "envState", "pushNetwork"]) assert.equal(EA[gone], undefined, gone);
   for (const a of ["get", "list", "check"]) assert.equal(EA.LOCAL_ENV_REFUSED.includes(a), false, a + ": nothing left to refuse by name");
   const routes = src("src/coder-routes.mjs"), envapi = src("src/coder-envapi.mjs");
-  assert.doesNotMatch(routes, /parts\[0\] === "environments"|action === "envchange"|action === "env" &&|action === "environment" &&|envMoved|coder-envtools/);
+  assert.doesNotMatch(routes, /action === "envchange"|action === "env" &&|action === "environment" &&|envMoved|coder-envtools/);
   assert.doesNotMatch(envapi, /envAnswer|envCard|planUpdate|planCreate|planSwitch|coder-envtools/);
-  for (const gone of ["nameHolder", "nameTakenText", "reposFrom", "envRepos", "MAX_ENVS"]) assert.equal(ES[gone], undefined, gone);
+  for (const gone of ["reposFrom", "envRepos"]) assert.equal(ES[gone], undefined, gone);
   // (The store stays: Gloopy's keys, the key card's route and the paused cloud turn read it.)
   for (const kept of ["listEnvs", "readEnvData", "writeEnvData", "envIdOf", "envForRepo", "GLOOPY_ENV"]) assert.ok(ES[kept], kept);
   // The machine's side: no moved-chat handling, no environment name note.

@@ -47,6 +47,7 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `container/coder-toolchoices.mjs` | The Permissions page (Settings, Permissions; it was the Tools page under the sidebar's More from 2026-11-24, and `/tools` still leads there): its rows in groups, each with its "!" explanation, and how the owner's Ask / Always allow / Never choices (kept per owner in `coder/<uid>/tools.json`, route `/api/coder/tool-choices`) become Coder's permission rules after the owner's and the repository's own; rows never changed add nothing. The Read row is locked at Always allow (2026-12-09; typed rules like `Read(.env)` still apply; `test/notebook-1209.test.mjs`). Tests: `test/tool-choices.test.mjs`, `test/tools-page.test.mjs`. The sidebar's Plugins is one item that opens the Plugins page (Skills, Connectors); there is no More menu any more |
 | `test-copy.mjs` | The two test copies' settings (test.gofarther.dev, where Gloopy was built, and jessica.gofarther.dev, where the connectors were: each its own Worker, storage and machines), made from `wrangler.jsonc` for the deploy button's "test" and "jessica" choices |
 | `public/runs-on.js` | The "Runs on" button, Local or Cloud, for Coder and Gloopy (2026-12-24): see "Coder's cloud chats" |
+| `public/cloud-env.js`, `public/cloud-env.css` | A cloud chat's environment: the button beside "Cloud", its menu and its form (2026-12-24) |
 | `src/coder-cloud.mjs`, `src/host-cloud.mjs` | The switch of Coder's cloud chats, their line and their part of the host's tick; and what both products' links share |
 | `container/coder-hub.mjs`, `coder-boxcheck.mjs`, `machine-quiet.mjs` | On Coder's cloud computer: a service for each chat behind its own walls, the check of those walls, and whether the computer may sleep |
 | `host/` | The host (2026-12-24): the program that runs cloud computers for each account (Gloopy's, and Coder's) on the owner's own Linux machine, with its setup guide (`host/README.md`), the computers' system (`host/image/`) and a whole trial run (`host/trial.mjs`) |
@@ -752,7 +753,8 @@ runs on the person's computer. The original three steps (2026-11-05), kept for t
      `mcp__claude-code-remote__request_credential`; the runner's calls to Coder's
      server (`container/coder-servercall.mjs`, `src/coder-envapi.mjs`), which a local
      chat uses to publish a page. An old cloud chat's environment steps show as a
-     plain past line. No stored data was deleted. Tests:
+     plain past line. No stored data was deleted. (The routes and the page's form are back
+     for cloud chats since 2026-12-24, not the AI's tools: "Coder's cloud chats", Environments.) Tests:
      `test/no-cloud-env-1205.test.mjs`.
    - *Cards stay open until answered* (`coder-park.mjs`; Claude Code: "Questions stay
      open until you answer them"): a permission, plan, question or key
@@ -1146,6 +1148,16 @@ with the switches above and below; no switch of its own.
 - **What it works on:** `POST /projects { repo, base, mode, cid }`, or `{ scratch: true, cid }` for an empty folder with no GitHub.
   `cid` makes a repeated press one chat. The work goes to the chat's own branch through `src/coder-git.mjs`, as before the pause.
   `GET /github/branches?repo=owner/name` gives a project's branches (the login stays on the Worker).
+- **Environments** (`src/coder-envroutes.mjs`, `src/coder-environments.mjs`; the page: `public/cloud-env.js`, `cloud-env.css`): per
+  account, `GET/POST /environments`, `GET/POST /environments/<id>`, `POST/DELETE /environments/<id>/secret`, and `envId` in
+  `POST /projects`. Network None, Limited or Full, variables, the setup script, saved keys (sealed, never given back). A change to the
+  network or keys goes to the working chats at once; variables with the next message; the script to new chats only. A record that can't
+  be read counts as no network and is said in the chat. **What a setup script made is kept** two days for the account's next chats
+  (`container/coder-setup-kept.mjs`): a copy the chat's service takes before the AI's first step, moved by the hub to a folder chats
+  see read-only, and copied into each new chat's own layer. **Full without a TUN device** goes through the gate that lets any website
+  through (http and https), and the chat says so. The AI has no tool that changes an environment.
+- **Permissions:** one list for local and cloud chats; `rowPlace` in `container/coder-toolchoices.mjs` says which rows count in only
+  one of them (the page's "Local" and "Cloud" signs). Cloud chats have Bash only, never the PowerShell tool.
 - **The host's tick** does what the every-minute run did for these chats: saves running jobs, moves the line on, deletes the folders of
   deleted chats. The Worker still has no timer.
 - **Reviews on GitHub, `@coder` comments and old cloud tasks stay stopped** either way.
@@ -1159,7 +1171,7 @@ with the switches above and below; no switch of its own.
   `desktop/remote.js` show it again. Its code, records and tests stay; nothing is published while it is parked.
 - **"Open at login"** stays in Settings > General of the desktop app while Remote Control is parked: scheduled tasks need the app open.
 - **Page notices** taken up for a message that then waits in line are kept with it until it runs.
-- Tests: `test/coder-cloud-1224.test.mjs`, `coder-hub-1224.test.mjs`, `runs-on-1224.test.mjs`; `host/trial-coder.mjs` by hand.
+- Tests: `test/coder-cloud-1224.test.mjs`, `coder-hub-1224.test.mjs`, `cloud-env-1224.test.mjs`, `cloud-env-page-1224.test.mjs`, `runs-on-1224.test.mjs`; `host/trial-coder.mjs` by hand.
 
 **No cloud machines: cloud chats are paused** (2026-12-03, the owner: "just dont
 use cloudfare for the vm … live the worker there"). The Worker has no container

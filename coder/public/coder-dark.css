@@ -998,6 +998,7 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-pm .cd-pm-lede { color: #a4a09a }
 #gfApp .cd-pm .cd-pm-sub { color: #e1c187 }
 #gfApp .cd-pm .cd-pm-was { color: #aba69f; background: #33322f }
+#gfApp .cd-pm .cd-pm-on { color: #aba69f; border: 1px solid #53514c }
 #gfApp .cd-pm .cd-pm-risk { color: #d86565; background: #2d2a2a }
 #gfApp .cd-pm .cd-tl-t small.cd-pm-always { color: #aba69f }
 #gfApp .cd-pm .cd-pm-fold { background: #252525; border: 1px solid #404040 }

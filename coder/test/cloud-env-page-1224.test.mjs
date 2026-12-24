@@ -11,7 +11,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { isAppPath } from "../src/coder-page.mjs";
 import { environmentRoutes } from "../src/coder-envroutes.mjs";
-import { bucketOf } from "./fixtures/cloud-rig.mjs";
+import { bucketOf, rig } from "./fixtures/cloud-rig.mjs";
 
 let chromium = null;
 for (const from of [import.meta.url, "/home/user/isibi-app/coder/desktop/package.json"]) if (!chromium) try { chromium = createRequire(from)("playwright").chromium; } catch { chromium = null; }
@@ -25,7 +25,7 @@ let B = null;
 const browser = async () => (B = B || await chromium.launch({ executablePath: existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined, args: ["--no-sandbox"] }));
 test.after(async () => { if (B) await B.close(); });
 
-async function open({ where = "web", dark = false, cloud = true } = {}) {
+async function open({ where = "web", dark = false, cloud = true, tools = null } = {}) {
   const phone = where === "phone", bucket = bucketOf(), env = { CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64") }, posts = [], errors = [], state = { fail: null };
   const chat = { id: "shop-aaaa1", name: "ana/shop", repo: "ana/shop", title: "Add a gift card page", base: "main", branch: "coder/shop-aaaa1", turn: 1, at: Date.now(), status: "idle", mode: "default" };
   await bucket.put("coder/u1/" + chat.id + "/meta.json", JSON.stringify(chat));
@@ -43,6 +43,7 @@ async function open({ where = "web", dark = false, cloud = true } = {}) {
         const r = await environmentRoutes({ request: new Request(u, { method: m, ...(m === "POST" ? { body: q.postData() } : {}) }), url: u, env, bucket, uid: "u1", parts: p.split("/").filter(Boolean), container: () => ({ fetch: async () => Response.json({ ok: true }) }) });
         return j(await r.json(), r.status);
       }
+      if (p === "/tool-choices" && tools) return j(await tools(m, body));
       if (p === "/projects" && m === "GET") return j({ ok: true, projects: [chat], ...(cloud ? { cloud: true } : { cloudPaused: true }) });
       if (p === "/projects") return j({ ok: true, project: { ...chat, id: "chat-new1", name: "Start from scratch", repo: "", scratch: true, title: "", turn: 0, envId: body.envId } });
       if (/^\/projects\//.test(p)) return j({ ok: true, project: p.includes("chat-new1") ? { ...chat, id: "chat-new1", repo: "", scratch: true, title: "Go" } : chat, events: [], messages: [], queue: [], running: false, next: 0, rules: { allow: [] } });
@@ -118,4 +119,24 @@ test("Edit environment in a cloud chat's menu; Default keeps its name; archiving
 test("an account without cloud chats has no such button or menu entry, and a chat on the computer has its own", skip, async () => {
   const o = await open({ cloud: false }); try { await o.p.hover(".gf-item[data-chat]"); await o.p.click("[data-rowmenu]"); assert.equal(await o.p.$("[data-ce-chat]"), null); assert.equal(await o.p.$("[data-ce-btn]"), null); } finally { await o.ctx.close(); }
   const d = await open({ where: "desktop" }); try { await d.newChat(); await d.p.click('[data-ro-btn="coder"]'); await d.p.click('[data-ro-pick="local"]'); await d.p.waitForSelector("#cdNlEnv"); assert.equal(await d.p.$("[data-ce-btn]"), null); assert.match(await d.p.textContent("#cdNlEnv"), /This computer/); } finally { await d.ctx.close(); }
+});
+test("Settings, Permissions: a quiet Local or Cloud beside what only one of them has, GitHub's tools with their choices; without cloud chats, no signs", { ...skip, timeout: 120000 }, async () => {
+  const r = await rig();
+  try {
+    for (const [user, where, dark] of [["u1", "web", false], ["u1", "phone", true], ["u3", "web", false]]) {
+      const o = await open({ where, dark, cloud: user === "u1", tools: (m, body) => r.json("tool-choices", { method: m, user, ...(body ? { body } : {}) }) }), { p } = o;
+      try {
+        await o.newChat();
+        await p.evaluate(() => { for (const l of ["manual", "auto"]) localStorage.setItem("gf_pm_open_" + l, JSON.stringify(["g:Helpers", "g:Other", "g:Running and stopping", "g:Scheduling", "github", "folders", "sbx", "bash:everyday", "ps:everyday", "ps:risky"])); });
+        await p.goto("https://gofarther.test/permissions"); await p.waitForSelector(".cd-pm .cd-tl-row", { state: "attached", timeout: 15000 }); await p.waitForTimeout(400);
+        const signs = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".cd-pm .cd-tl-row")].map((x) => [x.dataset.tool || x.dataset.pmRow || "", (x.querySelector(".cd-pm-on") || { textContent: "" }).textContent])));
+        if (user === "u3") { assert.ok(Object.values(signs).every((x) => !x)); assert.equal(await p.$("#cdPm-github"), null); continue; }
+        for (const [id, on] of Object.entries({ "cmd:powershell:git-commit": "Local", readchat: "Local", opensplitview: "Local", repl: "Local", netReads: "Local", sbxInside: "Local", undo: "Cloud", "github:push_branch": "Cloud", read: "", "folder:outsideRead": "", "cmd:bash:git-push": "", listagents: "" })) assert.equal(signs[id], on, id);
+        await p.selectOption('[data-tool="github:push_branch"] select', "deny"); await p.waitForFunction(() => /Saved: Push branch, Never/.test(document.querySelector(".cd-tl-saved").textContent));
+        const tag = where + (dark ? "-dark" : "");
+        for (const [name, sel] of [["helpers", '[data-tool="readchat"]'], ["ps", '[data-tool="cmd:powershell:git-commit"]'], ["github", "#cdPm-github"]]) { await p.evaluate((x) => document.querySelector(x).scrollIntoView({ block: "center" }), sel); await shot(p, "perms-" + name + "-" + tag); }
+        assert.deepEqual(await fits(p, ".cd-pm-on"), []); assert.deepEqual(o.errors, []);
+      } finally { await o.ctx.close(); }
+    }
+  } finally { r.stop(); }
 });

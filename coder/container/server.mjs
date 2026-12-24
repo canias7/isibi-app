@@ -7739,7 +7739,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // no command starts and the person is told what to install. Mac and Linux: bash, and PowerShell when switched on and found.
     const shells = LOCAL && LOCAL.shells ? LOCAL.shells : null;
     const plan = shells ? shellPlan({ platform: LOCAL.platform, bash: LOCAL.platform === "win32" ? String(shells.bash || "") : "sh", ps: shells.ps || null, usePs: switchOf(rawVars.CODER_USE_POWERSHELL_TOOL), deny: bashDenyOf(withRepoRules(body.rules, repoSet)) }) : null;
-    const psOn = plan ? plan.tools.powershell : psWanted && PWSH_PATHS.some((p) => existsSync(p));
+    // (A CLOUD CHAT HAS BASH ONLY, 2026-12-24: its machine is Linux, and the Permissions page's PowerShell rows are for chats on
+    // the person's computer.)
+    const psOn = plan ? plan.tools.powershell : !!LOCAL && psWanted && PWSH_PATHS.some((p) => existsSync(p));
     t.direct = !!(plan && plan.noBash);
     t.psExe = shells && shells.ps ? shells.ps : null;
     // (ON WINDOWS POWERSHELL IS ALWAYS STARTED DIRECTLY, with Git Bash installed or not: the tool's commands, a hook with
@@ -7773,7 +7775,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (ev) SBX_SAID.set(project, { on: ev.on, said: ev.on && !ev.available ? ev.why : null });
       if (ev && ev.on && ev.available) { const st = sbxCfg(LOCAL_SANDBOX); t.sbxNote = sandboxNote(ev, st && st.cfg, { folder: LOCAL_DIR || "", ps: !!psOn }); }
     }
-    if (psWanted && !psOn && !(plan && LOCAL.platform === "win32")) t.events.push({ at: Date.now(), type: "note", text: (fromRepo("CODER_USE_POWERSHELL_TOOL") ? "This repository's .coder/settings.json turns CLAUDE_CODE_USE_POWERSHELL_TOOL on" : "CODER_USE_POWERSHELL_TOOL is on") + ", but this machine has no PowerShell 7 (pwsh), so Coder has no PowerShell tool here." });
+    if (psWanted && !psOn && !(plan && LOCAL.platform === "win32")) t.events.push({ at: Date.now(), type: "note", text: (fromRepo("CODER_USE_POWERSHELL_TOOL") ? "This repository's .coder/settings.json turns CLAUDE_CODE_USE_POWERSHELL_TOOL on" : "CODER_USE_POWERSHELL_TOOL is on") + (LOCAL ? ", but this machine has no PowerShell 7 (pwsh), so Coder has no PowerShell tool here." : ", but a cloud chat runs on Linux: Coder has Bash here, and no PowerShell tool.") });
     const keepHome = /^(1|true|yes|on)$/i.test(String(rawVars.CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR ?? "").trim());
     // A POWERSHELL COMMAND STARTED DIRECTLY (2026-12-05, Windows without Git Bash): the program that was found (pwsh.exe, else
     // powershell.exe), the reference app's flags, the command in its script (coder-ps.mjs psScript, with Windows' output line),
