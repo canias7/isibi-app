@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import { EventEmitter } from "node:events";
 import { join } from "node:path";
 import { programToStart, npmShim, findWinProgram } from "../container/coder-winprog.mjs";
-import { macTable, macMarked, readMsys, winStop, winEndLine, MSYS_LIST, WIN_STOP_SCRIPT } from "../container/coder-stop.mjs";
+import { macTable, macMarked, readMsys, winStop, winEndLine, winEndAll, MSYS_LIST, WIN_STOP_SCRIPT } from "../container/coder-stop.mjs";
 import * as L from "../container/coder-lsp.mjs";
 import * as A from "../container/coder-agent.mjs";
 import { hookToolInput, toolInputFromHook } from "../container/coder-hooks.mjs";
@@ -212,6 +212,14 @@ test("FC23 what has a session of its own is told from what a shell left with &; 
   assert.ok(line.includes("GOFARTHER_CODER_TASK=0123456789abcdef") && !line.includes("bad ") && /TASK=deadbeef\[0-9a-f\]\{8\}\$/.test(line) && /sid/.test(line));
   assert.equal(winEndLine([], ""), ""); assert.ok(winEndLine(Array.from({ length: 300 }, () => "0123456789abcdef"), "deadbeef").length < 7000, "whole on Git Bash's command line");
   if (!win) assert.equal(spawnSync("bash", ["-n", "-c", line]).status, 0);
+});
+test("FC23 as Coder closes on Windows every command that runs is told to Git Bash by its mark, and its tree is ended before Coder's process is", () => {
+  const did = [], o = { marked: (...a) => did.push(["marks", ...a]), run: (f, a, x) => did.push([f, a, x.timeout]) };
+  assert.equal(winEndAll({ pids: [4000, 4000, 5000, 4, 0, undefined], marks: ["0123456789abcdef"], prefix: "deadbeef", bash: "bash.exe" }, o), 2);
+  assert.deepEqual(did, [["marks", ["0123456789abcdef"], "bash.exe", "deadbeef"], ["taskkill", ["/pid", "4000", "/pid", "5000", "/T", "/F"], 3000]]);
+  did.length = 0; assert.equal(winEndAll({ pids: [], marks: [] }, o), 0); assert.equal(did.length, 1, "no taskkill for nothing");
+  winEndAll({ pids: Array.from({ length: 250 }, (_, i) => 5000 + i) }, o); assert.equal(did.filter((x) => x[0] === "taskkill").length, 3);
+  assert.equal(winEndAll({ pids: [4000] }, { marked() {}, run() { throw new Error("no taskkill"); } }), 1);
 });
 test("FC23 on Windows the app asks its runner to end by closing its channel, ends its tree only if it is still there, and can wait for it", async () => {
   const { killTree } = createRequire(import.meta.url)("../desktop/local.js");

@@ -40,6 +40,7 @@ const USER_DATA = [
   ["scheduled-tasks.json.damaged", "scheduled tasks"],
   ["session-crons.json", "chats' timed prompts"],
   ["waiting-messages.json", "messages that waited"],
+  ["kept-modes.json", "the modes chosen last"],
   ["keep-awake.json", "Keep computer awake"],
   ["computer.json", "computer control settings"],
   ["screen-helper.json", "screen-control settings"],

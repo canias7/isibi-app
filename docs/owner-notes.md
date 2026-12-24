@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: updating tested again, and two faults fixed on the way
+
+- **The update test now follows the decision that chats from before the update are not shown.** It checks that each one, opened by a
+  link, says it is from an earlier version, that it is not in the list, and that nothing of it is changed.
+- **New in it:** chats made in the new version are carried on to the version after it, whole, also when the app is updated or killed in
+  the middle of an answer, or when some of its files are damaged.
+- **Fixed: Plan mode after a crash.** A chat put in Plan shortly before the app was killed came back in Auto, and its next message
+  changed files. Every change of mode is now written down at once.
+- **Fixed on Windows: a command could go on after the app closed.** If Coder or Gloopy was in the middle of a long command when the app
+  was closed or crashed, that command could run on until it finished by itself. The app now ends it. Still to be seen on a real Windows computer:
+  the test button has a check for it.
+- **Tests:** `coder/desktop/test/updating-live.mjs` (suite `updating-dry`), KS3 in `keep-soon-1223.test.mjs`, GA4 in
+  `gloopy-app-1224.test.mjs`, FC23 in `code-fixes-1222.test.mjs`, R8 in `win-real-1205.wintest.mjs`.
+
 ## 2026-12-24: a test button for kept chats and local Gloopy on a real Mac and Windows
 
 - **A new choice, "own-dry", on the Mac and Windows test buttons.** It opens the real app there with a scripted AI: no paid call, no

@@ -12,6 +12,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, existsSync, realpathSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fork } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import * as RUN from "../container/coder-local.mjs";
 import * as S from "../container/server.mjs";
 import * as W from "../container/coder-winshell.mjs";
@@ -259,4 +261,22 @@ test("R7 a command is ended with its tree at its time limit (taskkill)", only, a
     assert.equal(r.timedOut, true, JSON.stringify(r).slice(0, 300));
     assert.ok(Date.now() - t0 < 30000, "answered soon after its limit, not after two minutes");
   } finally { try { rmSync(top, { recursive: true, force: true }); } catch { /* held */ } }
+});
+
+test("R8 the app closes over a command Coder waits for: it ends within seconds, with what it started, in Git Bash and in PowerShell", only, async () => {
+  // (Seen from outside: each command writes a line to a file twice a second for as long as it lives.)
+  const node = process.execPath.replace(/\\/g, "/"), ways = [...(SHELLS.bash ? [["bash", (f) => "sleep 0.1; (while :; do echo x >> '" + f + "'; sleep 0.5; done)"], ["bash", (f) => "'" + node + "' -e \"setInterval(()=>require('fs').appendFileSync('" + f + "','x'),500)\"; echo over"]] : []), ...(SHELLS.ps ? [["powershell", (f) => "& '" + node + "' -e \"setInterval(()=>require('fs').appendFileSync('" + f + "','x'),500)\"; echo over"]] : [])];
+  for (const [tool, make] of ways) {
+    const c = computer(), beat = join(c.top, "beat.txt").replace(/\\/g, "/"), size = () => { try { return readFileSync(beat).length; } catch { return 0; } };
+    const child = fork(join(fileURLToPath(new URL(".", import.meta.url)), "fixtures", "bash-local-runner.mjs"), [], { cwd: c.proj, detached: true, windowsHide: true, stdio: ["ignore", "ignore", "ignore", "ipc"], env: { ...ENV, CODER_LOCAL_RUNNER: "" } });
+    const ended = new Promise((ok) => child.once("exit", ok));
+    try {
+      const ready = new Promise((ok) => child.on("message", (m) => { if (m && m.type === "ready") ok(); }));
+      child.send({ type: "init", folder: c.proj, home: c.home, steps: [callTool(tool, { command: make(beat), timeout: 600000 }, "k1"), say("Done.")] }); await ready;
+      child.send({ type: "turn", body: { project: "local-r8", text: "go", allowBypass: true, rules: { allow: [], trust: true } } });
+      for (let i = 0; i < 240 && size() < 4; i++) await sleep(250);
+      assert.ok(size() >= 4, tool + ": it runs"); child.disconnect(); await ended; await sleep(6000);
+      const was = size(); await sleep(3000); assert.equal(size(), was, tool + ": it went on after the app had closed: " + make("beat.txt"));
+    } finally { try { child.kill(); } catch { /* gone */ } c.done(); }
+  }
 });

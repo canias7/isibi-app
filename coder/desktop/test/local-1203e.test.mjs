@@ -68,3 +68,17 @@ test("LE4 a chat never started still says 'not running' (the page starts it, the
   const r = await local.call({ chat: "local-none1", method: "GET", path: "/state" });
   assert.deepEqual(r, { status: 404, body: { error: "not running", notRunning: true } });
 });
+
+test("LE-out the runner is started on its own on every system, so an app that is killed doesn't take it along before it has ended the chats' commands", async () => {
+  const cp = require("node:child_process"), was = cp.spawn, seen = [], file = require.resolve("../local.js");
+  cp.spawn = (...a) => { seen.push(a[2]); return was(...a); }; delete require.cache[file];
+  try {
+    const d = tmp("desk"), home = tmp("home"), folder = join(home, "ok"); mkdirSync(folder);
+    const folders = makeFolders({ file: join(d, "local-folders.json"), home }); folders.add(folder); folders.trust(folder);
+    for (const platform of ["linux", "win32"]) {
+      const local = require("../local.js").makeLocal({ server: "https://gofarther.dev", script: join(here, "fixtures", "runner-1203e.mjs"), execPath: process.execPath, folders, platform, installFile: join(d, "i.json"), fetchFn: async () => new Response(JSON.stringify({ credential: "c".repeat(40) }), { status: 200 }) });
+      await local.signin({ token: "t" }); await local.start({ chat: "local-out" + platform, folder }); local.stopAll();
+    }
+  } finally { cp.spawn = was; delete require.cache[file]; }
+  assert.deepEqual(seen.filter((o) => o.stdio && o.stdio.includes("ipc")).map((o) => [o.detached, o.windowsHide]), [[true, true], [true, true]]);
+});

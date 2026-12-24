@@ -208,10 +208,14 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     // own git commands find it, and CODER_GIT_BUNDLED tells the runner; a person's own git leaves PATH as it is.)
     // (THE APP'S OWN npm AND uv, 2026-12-14, tool-path.js: their folders told to the runner, which puts them only on a computer
     // connector's PATH, and only when the person has no npx / uvx of their own: coder/container/local-tools.mjs.)
+    // (WINDOWS, 2026-12-24: on its own there too. Windows ends a program's children with it, so when the app was ended at once (a
+    // crash, the Task Manager) its runner went before it could end the chats' commands, and those ran on. Now it lives long enough to
+    // see its channel close, and ends them. It opens no window either way: it is the app's own program.)
     const child = spawn(execPath, [file], {
       cwd: folder,
       // Its own process group (Mac, Linux), so Stop ends every command it started too.
-      detached: platform !== "win32",
+      // (On Windows too, 2026-12-24: above.)
+      detached: true,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe", "ipc"],
       env: runnerEnv({ ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1", ...(scratchFor(chat, platform) ? { CODER_SCRATCH: scratchFor(chat, platform) } : {}), ...(rgPath ? { CODER_RIPGREP_PATH: String(rgPath) } : {}), ...(gitNow.kind === "bundled" ? { CODER_GIT_BUNDLED: "1" } : {}), ...toolsEnv(typeof tools === "function" ? tools() : tools) }, gitNow),

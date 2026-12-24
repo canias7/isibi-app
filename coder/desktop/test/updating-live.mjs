@@ -3,12 +3,17 @@
 // parts open that same folder, one after the other, as it happens on a person's computer:
 //   made     the old app, the old site: everything is made, the app is quit and opened again (what it shows then is the measure)
 //   deploy   the old app, the NEW site: the page, the Worker and the agent's code came over the air, the app is not updated yet
-//   update   the NEW app, the new site; then a second person signs in
+//            (WHAT THE NEW APP DOES WITH THOSE CHATS, 2026-12-24: they are on the site, from before chats were kept on the computer, so
+//            it neither lists nor opens them, and says so; nothing of them is changed. The same chats are then made in the new app
+//            too, and those must last: over a second start, a second person, and the update to the version after, "next".)
+//   update   the NEW app, the new site; the same chats made in it; then a second person signs in
 //   back     the old app again, over what the new one wrote
 //   early    the NEW app while the site is still the old one
-//   live     the site changes while a chat of the old app works and another waits for an answer; then the app is updated mid-turn
-//   kill     the new app killed again and again during its first start
-//   damaged  every file the app keeps cut in half or emptied, then the new app
+//   next     the version AFTER this one (this code with a higher version) over what the new app made: every chat whole
+//   live     the site changes while a chat works and another waits for an answer; then the app is updated mid-turn, quit or killed:
+//            from the old app to the new one, and from the new one to the next
+//   kill     the new app, and the next one, killed again and again during its first start
+//   damaged  every file the app keeps cut in half, then the new app, and the next one; the chats' own files half written or cut
 //   stay     (made by the new app alone) once a chat was opened nothing moves the person to another one: signing in, a reload, a crash,
 //            the voice starting, someone else signing in between, at times taken from a printed seed (UPD_SEED); UPD_ROUNDS rounds. UPD_STAY=old: the old app
 //            (which doesn't come back from a crash, so none there) on the new site
@@ -56,7 +61,9 @@ function tree(name, fill) {
 const fromGit = (ref, name) => (at) => { const f = join(top, name + ".tar"); execFileSync("git", ["-C", REPO, "archive", "--format=tar", "-o", f, ref, "coder"]); execFileSync("tar", ["-xf", WIN ? name + ".tar" : f, "-C", WIN ? name : at], { cwd: top }); };
 const old = tree("old", fromGit(FROM, "old"));
 const now = tree("new", process.env.UPD_NOW ? fromGit(process.env.UPD_NOW, "new") : (at) => cpSync(join(REPO, "coder"), join(at, "coder"), { recursive: true, filter: (f) => !/[\\/](node_modules|mobile|test)$/.test(f) }));
-for (const t of [old, now]) {
+// (THE NEXT VERSION: this code again, with a higher version and an agent of its own.)
+const nxt = tree("next", (at) => { cpSync(now.dir, join(at, "coder"), { recursive: true, filter: (f) => !/[\\/]node_modules$/.test(f) }); const f = join(at, "coder", "desktop", "package.json"), k = JSON.parse(readFileSync(f, "utf8")); k.version = "9.9.9"; writeFileSync(f, JSON.stringify(k, null, 2)); });
+for (const t of [old, now, nxt]) {
   t.worker = (await import(pathToFileURL(join(t.dir, "worker.js")).href)).default;
   t.endpoint = (await import(pathToFileURL(join(t.dir, "container", "coder-model.mjs")).href)).CODER_ENDPOINT;
   const B = await import(pathToFileURL(join(t.dir, "make-agent-bundle.mjs")).href);
@@ -127,7 +134,7 @@ function answer(req) {
   if (/safety checker of Coder's auto mode/.test(String(req.instructions || "") + JSON.stringify(items))) return [say('{"decision":"allow"}')];
   if (!(req.tools || []).length) return [say("ok")];
   let k = -1, s = null;
-  for (let i = items.length - 1; i >= 0 && !s; i--) if (items[i].role === "user") { const t = textOf(items[i].content); s = SCRIPT.find((x) => t.includes(x.mark)) || null; k = i; }
+  for (let i = items.length - 1; i >= 0 && !s; i--) if (items[i].role === "user") { const t = textOf(items[i].content); s = SCRIPT.reduce((b, x) => (t.includes(x.mark) && !(b && b.mark.length >= x.mark.length) ? x : b), null); k = i; }
   if (!s) return [say("ok (dry run)")];
   const step = s.steps[items.slice(k).filter((x) => x.type === "function_call_output").length];
   if (!step) return [say(s.end)];
@@ -143,7 +150,7 @@ globalThis.fetch = async (url, o = {}) => {
     const w = PEOPLE.find((x) => said.includes(x.email) || said.includes(x.refresh)) || ANA;
     return J({ access_token: w.token, refresh_token: w.refresh, expires_in: 864000, expires_at: Math.floor(Date.now() / 1000) + 864000, user: w.user });
   }
-  if (u === old.endpoint || u === now.endpoint) {
+  if ([old, now, nxt].some((t) => u === t.endpoint)) {
     const text = typeof o.body === "string" ? o.body : new TextDecoder().decode(o.body), req = JSON.parse(text), items = Array.isArray(req.input) ? req.input : [];
     if ((req.tools || []).length) asked.push({ at: Date.now(), text, users: items.filter((x) => x && x.role === "user").map((x) => textOf(x.content)), outs: items.filter((x) => x && x.type === "function_call_output").map((x) => (typeof x.output === "string" ? x.output : JSON.stringify(x.output))) });
     return J({ id: "r", status: "completed", output: answer(req), usage: { input_tokens: 10, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } } });
@@ -202,7 +209,7 @@ async function startApp(t, more = {}) {
   const a = app; a.on("exit", () => { a.ended = true; });
   for (const s of [app.stdout, app.stderr]) s.on("data", (d) => { appLog = (appLog + d).slice(-20000); });
 }
-const READY = "return !!(window.CoderView && window.CoderView._state && window.CoderView._state.local && window.CoderView._state.local.info && document.querySelector('#cdSideNew'));";
+const READY = "return !!(window.CoderView && window.CoderView._state && ((window.CoderView._state.local && window.CoderView._state.local.info) || document.querySelector('#cdOpenFail')) && document.querySelector('#cdSideNew'));";
 async function signIn(who) { for (const k of store.keys()) if (k.startsWith("coder/signin")) store.delete(k); // (many sign-ins in one run: the hour's limit is not what is tried here)
   
   if (!existsSync(join(RUNNING.desktop, "account.js"))) { // (before 2026-12-19 the page signed in by itself)
@@ -225,6 +232,7 @@ async function coderPage() {
   if (!(await until(() => p.run(READY), 60000))) throw new Error("Coder's page did not come up: " + (await p.run("return document.body.innerText.slice(0, 400);").catch(String)));
   await sleep(1500); return p;
 }
+// (With a chat at work the new app asks "Quit anyway?" first. Nobody answers here, so after 20 seconds it is killed: what was done last must be on the disk by then.)
 async function quitApp() {
   const a = app; if (!a || a.ended) return;
   try { const v = await (await realFetch("http://127.0.0.1:" + port + "/json/version")).json(); const b = await Tab.open(v.webSocketDebuggerUrl); b.send("Browser.close").catch(() => {}); } catch { /* ended already */ }
@@ -262,8 +270,10 @@ async function attach(p, files) { const d = await p.send("DOM.getDocument", {});
 
 // ── What a person sees and has ──
 const chats = {};
-/** Everything the page and the app show of what is kept, as plain values. */
-async function look(p) {
+/** Is this computer keeping its chats itself: the new app, on a page that has the store? */
+const keeps = () => RUNNING !== old && SITE !== old;
+/** Everything the page and the app show of what is kept, as plain values; `set`: the chats that are opened. */
+async function look(p, set = chats) {
   const v = await st(p, `
     const D = window.gofartherDesktop, tok = await window.Auth.accessToken(), s = D.account ? await D.account.get() : JSON.parse(localStorage.getItem('gf_session_v1'));
     const get = async (x) => { const r = await fetch('/api/coder' + x, { headers: { authorization: 'Bearer ' + tok, 'x-coder-proof': s.proof } }); return r.ok ? r.json() : { status: r.status }; };
@@ -272,11 +282,11 @@ async function look(p) {
     const mem = await Promise.resolve().then(() => D.local.memory({ folder: ${JSON.stringify(proj)} })).catch((e) => String(e)), ins = await Promise.resolve().then(() => D.local.instructions({ folder: ${JSON.stringify(proj)} })).catch((e) => String(e));
     const act = await Promise.resolve().then(() => D.local.activity({ days: 30 })).catch((e) => ({ error: String(e) }));
     const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
-    return { titles: Object.fromEntries((pr.projects || []).map((x) => [x.id, x.title || x.name || ''])), order: (S.projects || []).map((x) => x.id), prefs: set.prefs || set, pick: set.pick || null,
+    return { server: (pr.projects || []).map((x) => x.id), titles: Object.fromEntries((${keeps()} ? S.projects || [] : pr.projects || []).map((x) => [x.id, x.title || x.name || ''])), order: (S.projects || []).map((x) => x.id), prefs: set.prefs || set, pick: set.pick || null,
       envs: list.map((e) => ({ name: e.name, folders: (e.folders || []).map((f) => f.path || f), names: e.varNames || [], net: e.network || null, desc: e.description || '' })), vars, tasks: (await D.scheduled.list()).map((t) => ({ name: t.name, prompt: t.prompt, enabled: t.enabled, allowed: t.allowed || [], schedule: t.schedule })),
       crons: D.local.cronsLoad ? await D.local.cronsLoad() : {}, recent: (await D.local.recent()).map((f) => [f.path, f.trusted === true]), mem: JSON.stringify(mem), ins: JSON.stringify(ins), act: (act.items || []).length, plugins: ((await get('/plugins')).installed || []).map((x) => [x.name, x.enabled !== false, (x.skills || []).length]), skills: ((await get('/owner-skills')).saved || []).map((x) => x.name), voice: D.voice ? await D.voice.settings() : null, look: D.voice && D.voice.look ? await D.voice.look() : null, awake: D.awake ? (await D.awake.get()).on : null, ls, sideText: (document.querySelector('.gf-side, #gfSide, aside') || document.body).innerText };`);
   v.chat = {};
-  for (const [name, id] of Object.entries(chats)) {
+  for (const [name, id] of Object.entries(set)) {
     if (!v.titles[id] && v.titles[id] !== "") { v.chat[name] = null; continue; }
     await open(p, id);
     v.chat[name] = await st(p, `const log = document.querySelector('#cdLog'); const ev = S.events || []; return { at: S.project.id, users: ev.filter((e) => e.type === 'user').map((e) => String(e.text || '').slice(0, 200)), done: ev.filter((e) => e.type === 'done').map((e) => String(e.text || '')), types: ev.map((e) => e.type), text: log ? log.innerText : '', imgs: log ? log.querySelectorAll('img').length : 0, msgs: (S.localMsgs || []).length, error: S.error || '', parked: !!(S.project && S.project.parked), mode: (document.querySelector('#cdPlanSw') || { innerText: '' }).innerText.trim(), folder: S.project.folder, waiting: document.querySelectorAll('[data-perm-choice]:not(:disabled), [data-plan-choice]:not(:disabled)').length };`);
@@ -290,10 +300,13 @@ const PLUGIN = { name: "" }, modeOf = (p) => p.run("return (document.querySelect
 const OLDER = !existsSync(join(old.desktop, "account.js"));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** `now` has everything `was` had. */
-function compare(where, was, is, { skipLs = [] } = {}) {
+function compare(where, was, is, { skipLs = [], old = false } = {}) {
+  // (`old`: chats from before they were kept here, in the new app. They aren't shown, which oldChats checks; their timers are there,
+  // switched off, and the rest is as it was.)
+  if (old) { const plain = (v) => Object.fromEntries(Object.entries(v.crons).map(([k, l]) => [k, l.map(({ held, told, ...x }) => x)])); was = { ...was, titles: {}, chat: {}, crons: plain(was) }; is = { ...is, crons: plain(is) }; }
   if (OLDER) { const cut = (v) => ({ ...v, voice: null, look: null, prefs: { ...v.prefs, computer: null, askTimeout: undefined }, ls: { ...v.ls, gf_session_v1: undefined } }); was = cut(was); is = cut(is); }
   const miss = (o, n) => Object.keys(o).filter((k) => !same(o[k], n[k]));
-  check(where + ": every chat is on the list, under its name", !miss(was.titles, is.titles).length, miss(was.titles, is.titles).map((k) => was.titles[k] + " → " + is.titles[k]).join(" | ") || Object.keys(was.titles).length + " chats");
+  if (!old) check(where + ": every chat is on the list, under its name", !miss(was.titles, is.titles).length, miss(was.titles, is.titles).map((k) => was.titles[k] + " → " + is.titles[k]).join(" | ") || Object.keys(was.titles).length + " chats");
   for (const [n, c] of Object.entries(was.chat)) {
     const x = is.chat[n]; if (!c) continue;
     if (!x) { check(where + ": the chat \"" + n + "\" opens", false); continue; }
@@ -307,13 +320,15 @@ function compare(where, was, is, { skipLs = [] } = {}) {
   for (const w of ["OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT"]) if (was.ins.includes(w) || was.mem.includes(w)) check(where + ": the page still shows " + w, is.ins.includes(w) || is.mem.includes(w));
   check(where + ": the written memory is there, on the disk and on the page", memFiles().length === 1 && /MEMORY-LINE/.test(is.mem), memFiles().join(", ") + " " + is.mem.slice(0, 200));
   check(where + ": Activity has at least as many entries", is.act >= was.act, was.act + " → " + is.act);
-  const gone = Object.keys(was.ls).filter((k) => !skipLs.includes(k) && was.ls[k] !== is.ls[k] && !/^gf_dev$/.test(k)); check(where + ": what the page keeps in the window is as it was", !gone.length, gone.map((k) => k + ": " + String(was.ls[k]).slice(0, 80) + " → " + String(is.ls[k]).slice(0, 80)).join(" | "));
+  // (coder.modesSeq: how many times a mode was changed; it only counts on.)
+  const gone = Object.keys(was.ls).filter((k) => !skipLs.includes(k) && was.ls[k] !== is.ls[k] && !/^(gf_dev|coder\.modesSeq)$/.test(k)); check(where + ": what the page keeps in the window is as it was", !gone.length, gone.map((k) => k + ": " + String(was.ls[k]).slice(0, 80) + " → " + String(is.ls[k]).slice(0, 80)).join(" | "));
 }
-/** The chats go on: a message in an old chat, with what was said before; the person's own files; the connector's key; undoing. */
-async function goOn(where, p, tag, words = ["SETUP-FILES", "OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT", "OWN-RULE-IMPORT", "greet", "checker", "MEMORY-LINE", "STYLE-SHORT", "ACCOUNT-SKILL", ...(PLUGIN.name ? [PLUGIN.name] : [])]) {
-  await open(p, chats.files);
+const WORDS = () => ["SETUP-FILES", "OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT", "OWN-RULE-IMPORT", "greet", "checker", "MEMORY-LINE", "STYLE-SHORT", "ACCOUNT-SKILL", ...(PLUGIN.name ? [PLUGIN.name] : [])];
+/** The chats go on: a message in a chat of before (`set`: whose), with what was said before; the person's own files; the connector's key; undoing. */
+async function goOn(where, p, tag, { words = WORDS(), set = chats } = {}) {
+  await open(p, set.files);
   const mark = "GO-ON-" + tag; task(mark, [["read", { path: "a.txt" }], ["write", { path: "a.txt", content: tag + "\n" }], ["bash", { command: "echo FLAG-$MY_FLAG", description: "The flag" }]], "WENT-ON-" + tag);
-  const t0 = asked.length; check(where + ": an old chat goes on", await turn(p, mark), await st(p, "return S.error || (S.events || []).slice(-3).map((e) => e.type + ':' + String(e.text || '').slice(0, 80)).join(' | ');"));
+  const t0 = asked.length; check(where + ": " + (set === chats ? "an old chat" : "a chat made before") + " goes on", await turn(p, mark), await st(p, "return S.error || (S.events || []).slice(-3).map((e) => e.type + ':' + String(e.text || '').slice(0, 80)).join(' | ') + ' ' + JSON.stringify((S.events || []).at(-1) || null).slice(0, 600);"));
   const mine = asked.slice(t0).find((a) => a.users.some((u) => u.includes(mark)));
   if (mine) writeFileSync(join(OUT, "asked-" + where + ".json"), mine.text);
   check(where + ": Coder is given what was said before, the own instructions, the skills and the helpers", mine && words.every((w) => mine.text.includes(w)), mine ? words.filter((w) => !mine.text.includes(w)).join(", ") : "not asked");
@@ -322,9 +337,9 @@ async function goOn(where, p, tag, words = ["SETUP-FILES", "OWN-RULE-HOME", "OWN
   check(where + ": every rewind point is there", cps && cps.ok && cps.checkpoints.length >= 3 && cps.checkpoints.some((c) => c.code || c.changed), JSON.stringify(cps).slice(0, 300));
   task("CONN-" + tag, [["mcp__conn__who", {}]], "ASKED");
   const n = asked.length; await turn(p, "CONN-" + tag); await answerCards(p);
-  await open(p, chats.inplan); const inPlan = await modeOf(p), k0 = asked.length; task("INPLAN-" + tag, [["write", { path: "not-in-plan.txt", content: "x" }]], "ONLY-PLANNED"); await type(p, "INPLAN-" + tag); const said = await answerCards(p, "no"), pa = asked.slice(k0).find((a) => a.users.some((u) => u.includes("INPLAN-" + tag)));
+  await open(p, set.inplan); const inPlan = await modeOf(p), k0 = asked.length; task("INPLAN-" + tag, [["write", { path: "not-in-plan.txt", content: "x" }]], "ONLY-PLANNED"); await type(p, "INPLAN-" + tag); const said = await answerCards(p, "no"), pa = asked.slice(k0).find((a) => a.users.some((u) => u.includes("INPLAN-" + tag)));
   check(where + ": the chat left in Plan mode still is, and writes nothing", /plan/i.test(inPlan) && pa && /plan mode/i.test(pa.text) && !existsSync(join(proj, "not-in-plan.txt")), inPlan + "; " + (pa ? "asked, plan mode told " + /plan mode/i.test(pa.text) : "not asked") + "; file " + existsSync(join(proj, "not-in-plan.txt")) + "; cards " + said + "; " + asked.slice(k0).flatMap((a) => a.outs).slice(-1).join("").slice(0, 300));
-  await open(p, chats.always); const before = asked.length;
+  await open(p, set.always); const before = asked.length;
   task("RULES-" + tag, [["bash", { command: "npm test --version", description: "The version" }], ["read", { path: "secret/key.txt" }], ["bash", { command: "touch asked.txt", description: "Make it" }]], "DID"); await type(p, "RULES-" + tag);
   const cards = await answerCards(p, "yes", 40000), outs = asked.slice(before).filter((a) => a.users.some((u) => u.includes("RULES-" + tag))).at(-1);
   check(where + ": the settings' own rules hold: the allowed command runs unasked, the denied file isn't read, the other command is asked about", cards === 1 && outs && !JSON.stringify(outs.outs).includes("TOP-SECRET-LINE") && existsSync(join(proj, "asked.txt")), cards + " cards; " + JSON.stringify(outs && outs.outs.slice(-3)).slice(0, 400)); rmSync(join(proj, "asked.txt"), { force: true });
@@ -350,6 +365,97 @@ const saveUd = (name) => { const d = join(top, "save-" + name); rmSync(d, { recu
 const restore = (s) => { for (const [n, at] of [["ud", ud], ["home", home]]) { rmSync(at, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); cpSync(join(s.d, n), at, { recursive: true, verbatimSymlinks: true }); } store.clear(); for (const [k, v] of s.store) store.set(k, v); };
 
 let was = null, made = null;
+/** One chat of every kind, made by hand in the app that is open; `few`: only those goOn writes in. `name(id, title)` renames one. */
+async function makeChats(where, p, set, name, { few = false } = {}) {
+  const n0 = asked.length, had = await st(p, "return (S.projects || []).map((x) => x.id);");
+  const files = async () => {
+    set.files = await newChat(p, task("SETUP-FILES", [["read", { path: "a.txt" }], ["write", { path: "a.txt", content: "second\n" }], ["task_create", { subject: "First job", description: "Do it" }], ["bash", { command: "echo hi > b.txt", description: "Make b" }]], "FILES-ONE")); await answerCards(p); await idle(p);
+    await type(p, "/output-style Short"); check(where + ": an output style is chosen", await until(() => /"outputStyle":\s*"Short"/i.test(readFileSync(join(proj, ".coder", "settings.local.json"), "utf8")), 15000), await st(p, "return ((document.querySelector('#cdLog') || {}).innerText || '').slice(-300);")); await sleep(800);
+    task("SETUP-MORE", [["read", { path: "a.txt" }], ["write", { path: "a.txt", content: "third\n" }]], "FILES-TWO"); await turn(p, "SETUP-MORE");
+  };
+  const inplan = async () => { set.inplan = await newChat(p, "Left in Plan mode", { before: () => p.run("window.CoderView._state.nlPlan = true;") }); await idle(p); check(where + ": a chat is in Plan mode", /plan/i.test(await modeOf(p)), await modeOf(p)); };
+  const always = async () => { set.always = await newChat(p, task("SETUP-ALWAYS", [["bash", { command: "npm test --version", description: "The version" }]], "MADE-IT"), { before: () => p.run("window.CoderView._state.nlMode = 'default';") }); check(where + ": a command the settings allow isn't asked about", (await answerCards(p, "yes", 20000)) === 0 && await idle(p)); };
+  if (few) { await inplan(); await always(); await files(); return; } // (the one in Manual before the one in Auto: a folder keeps the mode picked last)
+  set.words = await newChat(p, task("SETUP-WORDS", [], "Here:\n\n1. one\n   - inner\n2. two\n\n```c++\nint x;\n```\n\n> quoted\n\n*soft* and **bold**")); await idle(p);
+  await files();
+  set.long = await newChat(p, "Long 0"); await idle(p); SCRIPT.push({ mark: "Long ", steps: [], end: "LONG-ANSWER " + "word ".repeat(1500) });
+  for (let i = 1; i <= 25; i++) await turn(p, "Long " + i);
+  writeFileSync(join(top, "pic.png"), png(400, 300)); writeFileSync(join(top, "data.csv"), "a,b\n1,2\n");
+  set.pics = await newChat(p, task("SETUP-PICS", [], "SAW-IT"), { before: () => attach(p, [join(top, "pic.png"), join(top, "data.csv")]) }); await idle(p);
+  set.sent = await newChat(p, task("SETUP-SENT", [["send_user_file", { files: [join(proj, "README.md")], status: "normal", caption: "The file" }], ["cron_create", { cron: "17 4 1 1 *", prompt: "Say FAR-ONE", recurring: true }]], "SENT-IT"), {}); await answerCards(p); await idle(p);
+  set.bare = await newChat(p, "SETUP-BARE", { folder: "", before: () => p.run("const S = window.CoderView._state; const f = await window.gofartherDesktop.local.scratch(); S.local.recent = await window.gofartherDesktop.local.recent(); S.local.pick = f.path; S.local.pickRepo = '';") }).catch((e) => { log("  (no-folder chat: " + e.message + ")"); return ""; }); if (!set.bare) delete set.bare; else await idle(p);
+  set.env = await newChat(p, task("SETUP-ENV", [["bash", { command: "echo url=$API_URL pw=${#DB_PASSWORD}", description: "Look" }]], "ENV-ANSWER"), { before: () => p.run("const S = window.CoderView._state; S.local.envs = [].concat((await window.gofartherDesktop.local.envs()).envs || await window.gofartherDesktop.local.envs()); S.nlEnvId = S.local.envs.find((x) => x.name === 'Work').id;") }); await answerCards(p); await idle(p);
+  check(where + ": the environment's variables reach the chat", asked.slice(n0).some((a) => a.outs.some((o) => /url=http:\/\/localhost pw=16/.test(o))));
+  await p.run("await window.gofartherDesktop.scheduled.runNow((await window.gofartherDesktop.scheduled.list()).find((t) => /tree/i.test(t.name)).name);"); task("SETUP-TREE", [["write", { path: "tree.txt", content: "in the tree\n" }]], "TREE-DONE");
+  set.tree = await until(async () => { const l = await st(p, "return (S.projects || []).map((x) => [x.id, x.title || x.name]);"); const f = l.find((x) => !had.concat(Object.values(set)).includes(x[0]) && /tree/i.test(x[1])); return f && f[0]; }, 60000) || ""; if (!set.tree) { delete set.tree; check(where + ": a scheduled run made its own chat", false); } else await until(() => asked.slice(n0).some((a) => a.outs.length && a.users.some((u) => u.includes("SETUP-TREE"))), 60000);
+  set.job = await newChat(p, task("SETUP-JOB", [["bash", { command: "echo JOB-LINE; sleep 600", description: "A long one", run_in_background: true }]], "JOB-STARTED")); await answerCards(p); await idle(p);
+  set.plan = await newChat(p, "Before the plan"); await idle(p); await type(p, "/plan " + task("SETUP-PLAN", [["exit_plan_mode", { plan: "# The plan\n\n1. Step one" }]], "PLANNED")); await sleep(6000);
+  await inplan();
+  set.yes = await newChat(p, task("SETUP-YES", [["bash", { command: "touch made.txt", description: "Make a file" }]], "TOUCHED")); await sleep(6000);
+  await always();
+  set.ask = await newChat(p, task("SETUP-ASK", [["ask_user", { questions: [{ question: "Which colour?", header: "Colour", options: [{ label: "Red", description: "r" }, { label: "Blue", description: "b" }], multiSelect: false }] }]], "ANSWERED")); await sleep(6000);
+  await name(set.words, "My named chat ünïcode 审查"); await p.run("localStorage.setItem('gf_pinned', JSON.stringify(JSON.parse(localStorage.getItem('gf_pinned') || '[]').concat(" + JSON.stringify(set.words) + ")));");
+  if (set.tree) { const at = await st(p, "return JSON.stringify((S.projects || []).find((x) => x.id === '" + set.tree + "') || null);"), run = asked.slice(n0).filter((a) => a.users.some((u) => u.includes("SETUP-TREE"))); if (!run.some((a) => a.outs.length) || /"empty":true/.test(at) || at === "null") { await open(p, set.tree); const why = JSON.stringify((await p.run("return (await window.gofartherDesktop.scheduled.list()).find((t) => t.name === 'tree-run');") || {}).history || ""); if (WIN && RUNNING === old && FROM === "50e842cf7") log("  (the released app can't start a Worktree run on Windows; the new one can: checked in \"update\")"); else check(where + ": the scheduled run in its own copy worked", false, why + (await st(p, "return JSON.stringify([S.error || '', (S.events || []).map((e) => e.type + ':' + String(e.text || '').slice(0, 120)), ((document.querySelector('#cdLog') || {}).innerText || '').slice(0, 300)]);")) + " " + at + " asked " + run.length + " " + JSON.stringify((run.at(-1) || { outs: [] }).outs) + " " + JSON.stringify(await p.run("return (await window.gofartherDesktop.scheduled.list());")).slice(0, 900) + " " + appLog.slice(-300)); delete set.tree; } }
+}
+
+// ── Chats from before they were kept on this computer, in the new app ──
+const OLDLINE = /This chat is from an earlier version\.[\s\S]*Nothing in it was changed\./;
+/** What this computer has of these chats, but for git's own folder: path → its text. `more`: whole folders beside. */
+function filesOf(ids, more = []) {
+  const out = {}, go = (d, all) => { let l = []; try { l = readdirSync(d, { withFileTypes: true }); } catch { return; } for (const e of l) { const f = join(d, e.name), mine = all || ids.some((id) => e.name.startsWith(id)); if (e.isDirectory()) { if (e.name !== ".git") go(f, mine); } else if (mine && e.isFile()) out[f] = readFileSync(f).toString("base64"); } };
+  go(join(home, ".coder", "projects"), false); for (const d of more) go(d, true); return out;
+}
+const changed = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => a[k] !== b[k]);
+/** The old chats as they stand: what the site has of each, and their files and folders here. */
+const oldSnap = (set = chats) => { const ids = Object.values(set), dirs = [...new Set(Object.values(was.chat).map((c) => c && c.folder).filter(Boolean))]; return { set, ids, dirs, recs: Object.fromEntries([...store].filter(([k]) => ids.some((id) => k.includes(id))).map(([k, x]) => [k, x.e + " " + Buffer.from(x.v).toString("base64")])), files: filesOf(ids, dirs) }; };
+/** The one notice about the old chats' timed prompts: read, and closed with OK. → its words, or "". */
+async function notice(p, ms = 20000) {
+  const t = await until(() => p.run("const e = document.querySelector('.cd-tell-list'); return e ? e.innerText : '';"), ms); if (!t) return "";
+  await p.shot("notice"); await p.click(".cd-tell-list .cd-sure-yes"); await until(() => p.run("return !document.querySelector('.cd-tell-list');"), 5000); await sleep(600); return t;
+}
+/** The first start of the new app over the old one's data: the timed prompt set in an old chat is switched off, kept, and said once. */
+async function firstStart(where, p) {
+  const t = await notice(p), jobs = Object.entries(await p.run("return window.gofartherDesktop.local.cronsLoad();")).filter(([id]) => Object.values(chats).includes(id)).flatMap(([, l]) => l);
+  check(where + ": one notice names the old chats' timed prompt, which is switched off and kept", /These timed prompts are off[\s\S]*FAR-ONE/.test(t) && jobs.length === 1 && jobs[0].held === true && jobs[0].told === true, t.slice(0, 200) + " " + JSON.stringify(jobs).slice(0, 300));
+}
+/** The old chats aren't listed; each, opened, says what it is; and nothing of them is changed, on the site or here. `files`: false once
+ *  other chats have worked in the same folders (then only the chats' own files are compared). */
+async function oldChats(where, p, snap, { files = true } = {}) {
+  const on = await st(p, "return [...(S.projects || []).map((x) => x.id), ...[...document.querySelectorAll('[data-chat]')].map((x) => x.dataset.chat)];"), listed = snap.ids.filter((id) => on.includes(id));
+  check(where + ": no chat from before is on the list", !listed.length, listed.join(", ") || snap.ids.length + " of before, " + new Set(on).size + " listed");
+  const bad = []; for (const [n, id] of Object.entries(snap.set)) { await p.run("window.CoderView.split.open('" + id + "');"); const t = await until(() => st(p, "const e = document.querySelector('#cdOpenFail'); return S.openFailed === '" + id + "' && e ? e.innerText : '';"), 15000); if (!OLDLINE.test(String(t))) bad.push(n + ": " + t); }
+  check(where + ": each of them, opened, says it is from an earlier version", !bad.length, bad.join(" | ") || snap.ids.length + " chats"); await p.shot(where.replace(/\W+/g, "-") + "-old-chat");
+  const at = oldSnap(snap.set), recs = changed(snap.recs, at.recs), f = files ? changed(snap.files, at.files) : changed(...[snap.files, at.files].map((x) => Object.fromEntries(Object.entries(x).filter(([k]) => snap.ids.some((id) => k.includes(id))))));
+  check(where + ": what the site has of them is not touched", Object.keys(snap.recs).length >= snap.ids.length && !recs.length, recs.join(", ") || Object.keys(snap.recs).length + " records");
+  check(where + ": their files" + (files ? " and folders" : "") + " on this computer are not touched", Object.keys(snap.files).length > 0 && !f.length, f.join(", ") || Object.keys(snap.files).length + " files");
+}
+
+// ── Chats made by the new app, which must last ──
+let NEW = null, WAS2 = null, made2 = null;
+/** A chat kept on this computer renamed, as its menu does it, and the list read again. */
+const renamed = (p) => async (id, title) => { const r = await p.run("return window.gofartherDesktop.local.chats(" + JSON.stringify({ op: "rename", id, title }) + ");"); if (!r || !r.ok) throw new Error("not renamed: " + JSON.stringify(r)); };
+/** One chat of every kind made in the new app, over the old one's data; the app opened again, and what it shows then is the measure. */
+async function makeNew(where, p) {
+  // (The folder as the old app's chats found it: the first text in its file, and no output style picked yet.)
+  writeFileSync(join(proj, "a.txt"), "first\n"); { const f = join(proj, ".coder", "settings.local.json"), k = JSON.parse(readFileSync(f, "utf8")); delete k.outputStyle; writeFileSync(f, JSON.stringify(k, null, 2)); }
+  NEW = {}; await makeChats(where, p, NEW, renamed(p)); log("  new chats: " + JSON.stringify(NEW)); await quitApp();
+  ({ p } = await openApp(now)); check(where + ": the notice is not said again", (await notice(p, 4000)) === ""); WAS2 = await look(p, NEW); await p.shot(where + "-made-again"); await quitApp();
+  for (const [n, c] of Object.entries(WAS2.chat)) log("  " + n + ": " + (c ? c.users.length + " messages, " + c.done.length + " answers, reads " + c.msgs + ", pictures " + c.imgs + ", waiting " + c.waiting + ", mode " + c.mode.replace(/\s+/g, " ") + (c.error ? ", error " + c.error : "") : "not on the list"));
+  // (The same kinds as the old app made, with as much in each: nothing that chats did before is missing in the new one.)
+  const less = Object.entries(was.chat).filter(([n, c]) => { const x = WAS2.chat[n]; return c && !(x && !x.error && same(x.users, c.users) && x.done.length >= c.done.length && x.msgs >= c.msgs && x.imgs >= c.imgs && x.mode === c.mode); }).map(([n, c]) => n + " " + JSON.stringify([c.users.length, c.done, c.msgs, c.imgs, c.mode]).slice(0, 200) + " → " + JSON.stringify(WAS2.chat[n] && [WAS2.chat[n].users.length, WAS2.chat[n].done, WAS2.chat[n].msgs, WAS2.chat[n].imgs, WAS2.chat[n].mode, WAS2.chat[n].error]).slice(0, 260));
+  check(where + ": the same chats made in the new app are all there when it opens again, with as much in each", !less.length, less.join(" | ") || Object.keys(NEW).length + " chats");
+  const root = join(home, ".coder", "projects"), files = filesOf(Object.values(NEW)); check(where + ": each is in files on this computer, and the site has none of its words", Object.values(NEW).every((id) => ["chat.json", "steps.jsonl", "messages.jsonl"].every((x) => Object.keys(files).some((f) => f.startsWith(root) && f.endsWith(id + "." + x)))) && ![...store].some(([k, x]) => Object.values(NEW).some((id) => k.includes(id)) && /SETUP-|FILES-ONE|LONG-ANSWER/.test(new TextDecoder().decode(x.v))));
+  made2 = saveUd("made2"); return (await openApp(now)).p;
+}
+/** For a part run alone: the state "update" leaves. */
+async function needNew() { if (made2) return; log("  (first: the new app makes its chats)"); restore(made); SITE = now; const { p } = await openApp(now); await notice(p); await makeNew("new chats", p); await quitApp(); }
+const cutHalf = (names) => { for (const n of names) { const f = join(ud, n), t = readFileSync(f, "utf8"); writeFileSync(f, t.slice(0, Math.floor(t.length / 2))); } };
+const jsons = (s) => readdirSync(s.d + "/ud").filter((n) => n.endsWith(".json"));
+/** The app `t` killed seven times as it starts: early, and once its window is there. */
+async function killedStarts(t) {
+  for (const ms of [250, 900, 2000, 4000]) { await startApp(t); await sleep(ms); killApp(); await sleep(800); }
+  for (const ms of [0, 150, 600]) { await startApp(t); await until(async () => (await targets()).some((x) => isCoder(x) || isVoice(x)), 60000, 100); if (!(await targets()).some(isCoder)) await signIn(ANA); await sleep(ms); killApp(); await sleep(800); }
+}
 /** Once a person opened a chat, it stays on screen until they press something. */
 async function stay() {
   const seed = Number(process.env.UPD_SEED) || (Date.now() % 1000000); let x = seed; const rnd = (n) => { x = (x * 1103515245 + 12345) % 2147483648; return Math.floor((x / 2147483648) * n); };
@@ -404,28 +510,7 @@ try {
     const plug = ((await got("/plugins")).catalog || []).find((x) => (x.skills || []).length); const put = [plug && await post("/plugins", { name: plug.name }), await post("/owner-skills", { name: "account-greet", description: "ACCOUNT-SKILL greets", body: "Say hello." })];
     const inst = await got("/plugins"), sk = await got("/owner-skills"); check("made: the account has a plugin and a skill of its own", plug && inst.installed.some((x) => x.name === plug.name) && sk.saved.some((x) => x.name === "account-greet"), JSON.stringify(put)); if (plug) PLUGIN.name = plug.name;
     log("  settings: " + await post("/settings", { prefs: { keepChats: 90, bgHours: 4 } }));
-    chats.words = await newChat(p, task("SETUP-WORDS", [], "Here:\n\n1. one\n   - inner\n2. two\n\n```c++\nint x;\n```\n\n> quoted\n\n*soft* and **bold**")); await idle(p);
-    chats.files = await newChat(p, task("SETUP-FILES", [["read", { path: "a.txt" }], ["write", { path: "a.txt", content: "second\n" }], ["task_create", { subject: "First job", description: "Do it" }], ["bash", { command: "echo hi > b.txt", description: "Make b" }]], "FILES-ONE")); await answerCards(p); await idle(p);
-    await type(p, "/output-style Short"); check("made: an output style is chosen", await until(() => /"outputStyle":\s*"Short"/i.test(readFileSync(join(proj, ".coder", "settings.local.json"), "utf8")), 15000), await st(p, "return ((document.querySelector('#cdLog') || {}).innerText || '').slice(-300);")); await sleep(800);
-    task("SETUP-MORE", [["read", { path: "a.txt" }], ["write", { path: "a.txt", content: "third\n" }]], "FILES-TWO"); await turn(p, "SETUP-MORE");
-    chats.long = await newChat(p, "Long 0"); await idle(p); SCRIPT.push({ mark: "Long ", steps: [], end: "LONG-ANSWER " + "word ".repeat(1500) });
-    for (let i = 1; i <= 25; i++) await turn(p, "Long " + i);
-    writeFileSync(join(top, "pic.png"), png(400, 300)); writeFileSync(join(top, "data.csv"), "a,b\n1,2\n");
-    chats.pics = await newChat(p, task("SETUP-PICS", [], "SAW-IT"), { before: () => attach(p, [join(top, "pic.png"), join(top, "data.csv")]) }); await idle(p);
-    chats.sent = await newChat(p, task("SETUP-SENT", [["send_user_file", { files: [join(proj, "README.md")], status: "normal", caption: "The file" }], ["cron_create", { cron: "17 4 1 1 *", prompt: "Say FAR-ONE", recurring: true }]], "SENT-IT"), {}); await answerCards(p); await idle(p);
-    chats.bare = await newChat(p, "SETUP-BARE", { folder: "", before: () => p.run("const S = window.CoderView._state; const f = await window.gofartherDesktop.local.scratch(); S.local.recent = await window.gofartherDesktop.local.recent(); S.local.pick = f.path; S.local.pickRepo = '';") }).catch((e) => { log("  (no-folder chat: " + e.message + ")"); return ""; }); if (!chats.bare) delete chats.bare; else await idle(p);
-    chats.env = await newChat(p, task("SETUP-ENV", [["bash", { command: "echo url=$API_URL pw=${#DB_PASSWORD}", description: "Look" }]], "ENV-ANSWER"), { before: () => p.run("const S = window.CoderView._state; S.local.envs = [].concat((await window.gofartherDesktop.local.envs()).envs || await window.gofartherDesktop.local.envs()); S.nlEnvId = S.local.envs.find((x) => x.name === 'Work').id;") }); await answerCards(p); await idle(p);
-    check("made: the environment's variables reach the chat", asked.some((a) => a.outs.some((o) => /url=http:\/\/localhost pw=16/.test(o))));
-    await p.run("await window.gofartherDesktop.scheduled.runNow((await window.gofartherDesktop.scheduled.list()).find((t) => /tree/i.test(t.name)).name);"); task("SETUP-TREE", [["write", { path: "tree.txt", content: "in the tree\n" }]], "TREE-DONE");
-    chats.tree = await until(async () => { const l = await st(p, "return (S.projects || []).map((x) => [x.id, x.title || x.name]);"); const f = l.find((x) => !Object.values(chats).includes(x[0]) && /tree/i.test(x[1])); return f && f[0]; }, 60000) || ""; if (!chats.tree) { delete chats.tree; check("made: a scheduled run made its own chat", false); } else await until(() => asked.some((a) => a.outs.length && a.users.some((u) => u.includes("SETUP-TREE"))), 60000);
-  chats.job = await newChat(p, task("SETUP-JOB", [["bash", { command: "echo JOB-LINE; sleep 600", description: "A long one", run_in_background: true }]], "JOB-STARTED")); await answerCards(p); await idle(p);
-    chats.plan = await newChat(p, "Before the plan"); await idle(p); await type(p, "/plan " + task("SETUP-PLAN", [["exit_plan_mode", { plan: "# The plan\n\n1. Step one" }]], "PLANNED")); await sleep(6000);
-    chats.inplan = await newChat(p, "Left in Plan mode", { before: () => p.run("window.CoderView._state.nlPlan = true;") }); await idle(p); check("made: a chat is in Plan mode", /plan/i.test(await modeOf(p)), await modeOf(p));
-    chats.yes = await newChat(p, task("SETUP-YES", [["bash", { command: "touch made.txt", description: "Make a file" }]], "TOUCHED")); await sleep(6000);
-    chats.always = await newChat(p, task("SETUP-ALWAYS", [["bash", { command: "npm test --version", description: "The version" }]], "MADE-IT"), { before: () => p.run("window.CoderView._state.nlMode = 'default';") }); check("made: a command the settings allow isn't asked about", (await answerCards(p, "yes", 20000)) === 0 && await idle(p));
-    chats.ask = await newChat(p, task("SETUP-ASK", [["ask_user", { questions: [{ question: "Which colour?", header: "Colour", options: [{ label: "Red", description: "r" }, { label: "Blue", description: "b" }], multiSelect: false }] }]], "ANSWERED")); await sleep(6000);
-    await post("/projects/" + chats.words, { title: "My named chat ünïcode 审查" }); await p.run("localStorage.setItem('gf_pinned', JSON.stringify([" + JSON.stringify(chats.words) + "]));");
-    if (chats.tree) { const at = await st(p, "return JSON.stringify((S.projects || []).find((x) => x.id === '" + chats.tree + "') || null);"), run = asked.filter((a) => a.users.some((u) => u.includes("SETUP-TREE"))); if (!run.some((a) => a.outs.length) || /"empty":true/.test(at) || at === "null") { await open(p, chats.tree); const why = JSON.stringify((await p.run("return (await window.gofartherDesktop.scheduled.list()).find((t) => t.name === 'tree-run');") || {}).history || ""); if (WIN && FROM === "50e842cf7") log("  (the released app can't start a Worktree run on Windows; the new one can: checked in \"update\")"); else check("made: the scheduled run in its own copy worked", false, why + (await st(p, "return JSON.stringify([S.error || '', (S.events || []).map((e) => e.type + ':' + String(e.text || '').slice(0, 120)), ((document.querySelector('#cdLog') || {}).innerText || '').slice(0, 300)]);")) + " " + at + " asked " + run.length + " " + JSON.stringify((run.at(-1) || { outs: [] }).outs) + " " + JSON.stringify(await p.run("return (await window.gofartherDesktop.scheduled.list());")).slice(0, 900) + " " + appLog.slice(-300)); delete chats.tree; } }
+    await makeChats("made", p, chats, (id, title) => post("/projects/" + id, { title }));
     log("  chats: " + JSON.stringify(chats)); await p.shot("made"); await quitApp();
     ({ p } = await openApp(old)); was = await look(p); await p.shot("made-again"); await quitApp();
     for (const [n, c] of Object.entries(was.chat)) log("  " + n + ": " + (c ? c.users.length + " messages, " + c.done.length + " answers, reads " + c.msgs + ", pictures " + c.imgs + ", waiting " + c.waiting + ", mode " + c.mode.replace(/\s+/g, " ") + (c.error ? ", error " + c.error : "") : "not on the list"));
@@ -439,64 +524,113 @@ try {
       compare("deploy", was, await look(p)); await p.shot("deploy"); await goOn("deploy", p, "DEPLOY"); await everyPage("deploy", p);
     });
     await part("update", "the NEW app over it all", async () => {
-      if (!wants("deploy")) restore(made); SITE = now; const { p, stayed } = await openApp(now); still("update", stayed);
-      compare("update", was, await look(p)); await p.shot("update"); await goOn("update", p, "UPDATE"); await everyPage("update", p);
+      if (!wants("deploy")) restore(made); SITE = now; const snap = oldSnap(); let { p, stayed } = await openApp(now); still("update", stayed);
+      await firstStart("update", p); compare("update", was, await look(p, {}), { old: true }); await p.shot("update"); await oldChats("update", p, snap);
+      p = await makeNew("update", p); compare("update, its own chats", WAS2, await look(p, NEW)); await goOn("update", p, "UPDATE", { set: NEW }); await everyPage("update", p);
       const n0 = asked.length; for (const [name, mark] of [["nightly", "NIGHTLY"], ["tree-run", "SETUP-TREE"]]) {
         await p.run("await window.gofartherDesktop.scheduled.runNow('" + name + "');"); const ran = await until(() => asked.slice(n0).some((a) => a.users.some((u) => u.includes(mark))), 60000);
         check("update: the old app's task \"" + name + "\" runs when asked", ran, JSON.stringify((await p.run("return (await window.gofartherDesktop.scheduled.list()).find((t) => t.name === '" + name + "');")).history || "")); await sleep(4000);
       }
       const out = (pg) => pg.run("setTimeout(() => window.Auth.signOut(), 0);"); await out(p); await until(() => signedOut({ targets, tabOf }), 20000); await signIn(BEN);
-      const q = await coderPage(), hers = await look(q).catch((e) => ({ err: String(e) }));
-      check("update: a second person signs in and sees none of the first one's chats, tasks or timers", !hers.err && !Object.keys(hers.titles).length && !hers.tasks.length && !Object.keys(hers.crons).length, JSON.stringify(hers.err || { t: hers.titles, k: hers.tasks, c: hers.crons }));
+      const q = await coderPage(), hers = await look(q, {}).catch((e) => ({ err: String(e) }));
+      check("update: a second person signs in and sees none of the first one's chats, tasks or timers", !hers.err && !Object.keys(hers.titles).length && !hers.server.length && !hers.tasks.length && !Object.keys(hers.crons).length, JSON.stringify(hers.err || { t: hers.titles, k: hers.tasks, c: hers.crons }));
+      const theirs = await q.run("return (await Promise.all(" + JSON.stringify(Object.values(NEW)) + ".map((id) => window.gofartherDesktop.local.chats({ op: 'read', id })))).filter((r) => r && r.ok).length;"); check("update: nor can they open one of them", theirs === 0, theirs + " opened");
       await out(q); await until(() => signedOut({ targets, tabOf }), 20000); await signIn(ANA);
-      const r = await coderPage(); await r.run("const T = window.__trace = [], C = window.CoderView; let last = ''; const t0 = Date.now(); setInterval(() => { const S = C._state, k = [S.project && S.project.id, S.phase, S.openSeq, S.navSeq].join(' '); if (k !== last) { last = k; T.push((Date.now() - t0) + ' ' + k); } }, 20);"); const t1 = Date.now(), seen = await look(r);
-      const tr = await r.run("return JSON.stringify(window.__trace || 'a new page');"); if (seen.chat.ask && seen.chat.ask.at !== chats.ask) log("  the page left the chat by itself: " + tr + "\n" + served.filter((x) => x.at > t1 - 8000).map((x) => (x.at - t1) + " " + x.what).join("\n") + JSON.stringify(chats)); compare("update, after the second person", was, seen); for (let i = 2; i <= Number(process.env.UPD_AGAIN || 1); i++) compare("update, looked at again " + i, was, await look(r));
+      const r = await coderPage(); await r.run("const T = window.__trace = [], C = window.CoderView; let last = ''; const t0 = Date.now(); setInterval(() => { const S = C._state, k = [S.project && S.project.id, S.phase, S.openSeq, S.navSeq].join(' '); if (k !== last) { last = k; T.push((Date.now() - t0) + ' ' + k); } }, 20);"); const t1 = Date.now(), seen = await look(r, NEW);
+      const tr = await r.run("return JSON.stringify(window.__trace || 'a new page');"); if (seen.chat.ask && seen.chat.ask.at !== NEW.ask) log("  the page left the chat by itself: " + tr + "\n" + served.filter((x) => x.at > t1 - 8000).map((x) => (x.at - t1) + " " + x.what).join("\n") + JSON.stringify(NEW)); compare("update, after the second person", WAS2, seen); for (let i = 2; i <= Number(process.env.UPD_AGAIN || 1); i++) compare("update, looked at again " + i, WAS2, await look(r, NEW));
+      await oldChats("update, at its end", r, snap, { files: false });
+    });
+    await part("next", "the version after this one, over the chats the new app made", async () => {
+      await needNew(); restore(made2); SITE = nxt; const snap = oldSnap(), { p, stayed } = await openApp(nxt); still("next", stayed);
+      check("next: it is the higher version, with its own agent", (await p.run("return (await window.gofartherDesktop.local.info()).version;")) === "9.9.9" && await until(() => JSON.parse(readFileSync(join(ud, "agent", "current.json"), "utf8")).version === "next-agent", 30000));
+      check("next: the notice about old timed prompts is not said again", (await notice(p, 4000)) === ""); compare("next", WAS2, await look(p, NEW)); await p.shot("next"); await oldChats("next", p, snap); await goOn("next", p, "NEXT", { set: NEW }); await everyPage("next", p);
+      await quitApp(); const q = (await openApp(nxt)).p; compare("next, opened again", WAS2, await look(q, NEW));
     });
     await part("back", "back to the old app, the site still the new one", async () => {
       SITE = now; const { p, stayed } = await openApp(old); still("back", stayed);
-      compare("back", was, await look(p)); await goOn("back", p, "BACK"); await everyPage("back", p);
+      const mine = NEW ? filesOf(Object.values(NEW)) : null;
+      const seen = await look(p); // (The chat pinned in the new app stays pinned: that one more is no loss.)
+      if (NEW && seen.ls.gf_pinned) seen.ls.gf_pinned = JSON.stringify(JSON.parse(seen.ls.gf_pinned).filter((id) => !Object.values(NEW).includes(id)));
+      compare("back", was, seen); await goOn("back", p, "BACK"); await everyPage("back", p);
+      if (mine) check("back: the files of the chats the new app keeps on this computer are not touched", Object.keys(mine).length && !changed(mine, filesOf(Object.values(NEW))).length, changed(mine, filesOf(Object.values(NEW))).join(", ") || Object.keys(mine).length + " files");
     });
     await part("early", "the NEW app while the site is the old one", async () => {
       restore(made); SITE = old; const { p, stayed } = await openApp(now); still("early", stayed);
-      compare("early", was, await look(p)); await p.shot("early"); await goOn("early", p, "EARLY", ["SETUP-FILES", "OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT", "OWN-RULE-IMPORT", "greet"]); // (the older agent doesn't tell the model about own helpers unasked) await everyPage("early", p);
+      compare("early", was, await look(p)); await p.shot("early"); await goOn("early", p, "EARLY", { words: ["SETUP-FILES", "OWN-RULE-HOME", "OWN-RULE-STYLE", "OWN-RULE-PROJECT", "OWN-RULE-IMPORT", "greet"] }); // (the older agent doesn't tell the model about own helpers unasked)
+      await everyPage("early", p);
       check("early: the agent is the site's, not the newer one packed in the app (it stays so until the site is deployed)", !old.agent || JSON.parse(readFileSync(join(ud, "agent", "current.json"), "utf8")).version === "old-agent");
     });
     await part("live", "the site changes under a working chat; the app is updated in the middle of a turn", async () => {
-      restore(made); SITE = old; let { p } = await openApp(old);
-      const w = await newChat(p, task("LIVE-WORK", [["bash", { command: "sleep 12; echo LIVE-ONE", description: "Wait" }], ["bash", { command: "echo LIVE-TWO", description: "Then" }]], "LIVE-DONE")); await sleep(3000);
-      SITE = now; check("live: a turn under way when the site changes finishes", await idle(p, 60000) && await st(p, "return (S.events || []).some((e) => e.type === 'done' && /LIVE-DONE/.test(e.text || ''));"));
-      const c = await newChat(p, task("LIVE-CARD", [["ask_user", { questions: [{ question: "Which one?", header: "One", options: [{ label: "Red", description: "r" }, { label: "Blue", description: "b" }], multiSelect: false }] }]], "CARD-DONE")); await sleep(3000);
-      await p.run("location.reload();").catch(() => {}); await sleep(3000); p = await coderPage(); await open(p, c); // (the new page, over the same running chat)
-      check("live: the new page shows the waiting question, and its answer is taken", await until(() => p.run("return /Which one/.test((document.querySelector('#cdLog') || {}).innerText || '');"), 15000)
-        && (await p.run("const b = [...document.querySelectorAll('#cdLog button, #cdLog label, #cdLog [role=radio]')].find((x) => /^\\s*Blue/.test(x.innerText)); if (b) b.click(); return !!b;"), await sleep(700), await p.run("const b = [...document.querySelectorAll('#cdLog button')].find((x) => /^\\s*Submit/.test(x.innerText)); if (b) b.click();"), await until(() => st(p, "return (S.events || []).some((e) => e.type === 'done' && /CARD-DONE/.test(e.text || ''));"), 30000)));
-      await open(p, w); task("LIVE-CUT", [["bash", { command: "sleep 60", description: "Long" }]], "NEVER"); await type(p, "LIVE-CUT"); await sleep(4000); await quitApp();
-      ({ p } = await openApp(now)); await open(p, w);
-      check("live: updated in the middle of a turn: the chat says it was cut off, nothing before is lost", await st(p, "const t = (document.querySelector('#cdLog') || {}).innerText || ''; return !S.running && /LIVE-DONE/.test(t) && /LIVE-CUT/.test(t) && /cut off|Stopped|stopped/.test(t);"), await st(p, "return ((document.querySelector('#cdLog') || {}).innerText || '').slice(-300);"));
-      task("LIVE-AFTER", [], "AFTER-DONE"); check("live: and goes on", await turn(p, "LIVE-AFTER")); compare("live", was, await look(p));
+      /** App `from` on its own site; the site becomes `to`'s while one chat works and another waits. */
+      const under = async (where, p, to) => {
+        const w = await newChat(p, task("LIVE-WORK", [["bash", { command: "sleep 12; echo LIVE-ONE", description: "Wait" }], ["bash", { command: "echo LIVE-TWO", description: "Then" }]], "LIVE-DONE")); await sleep(3000);
+        SITE = to; check(where + ": a turn under way when the site changes finishes", await idle(p, 60000) && await st(p, "return (S.events || []).some((e) => e.type === 'done' && /LIVE-DONE/.test(e.text || ''));"));
+        const c = await newChat(p, task("LIVE-CARD", [["ask_user", { questions: [{ question: "Which one?", header: "One", options: [{ label: "Red", description: "r" }, { label: "Blue", description: "b" }], multiSelect: false }] }]], "CARD-DONE")); await sleep(3000);
+        const half = "HALF-WRITTEN words", box = "const e = document.querySelector('#cdIn'); ";
+        if (RUNNING !== old) { await open(p, w); await p.run(box + "e.focus(); e.value = " + JSON.stringify(half) + "; e.dispatchEvent(new Event('input', { bubbles: true }));"); await sleep(600); await open(p, c); } // (the released page loses these)
+        await p.run("location.reload();").catch(() => {}); await sleep(3000); p = await coderPage(); await open(p, c); // (the new page, over the same running chat)
+        check(where + ": the new page shows the waiting question, and its answer is taken", await until(() => p.run("return /Which one/.test((document.querySelector('#cdLog') || {}).innerText || '');"), 15000)
+          && (await p.run("const b = [...document.querySelectorAll('#cdLog button, #cdLog label, #cdLog [role=radio]')].find((x) => /^\\s*Blue/.test(x.innerText)); if (b) b.click(); return !!b;"), await sleep(700), await p.run("const b = [...document.querySelectorAll('#cdLog button')].find((x) => /^\\s*Submit/.test(x.innerText)); if (b) b.click();"), await until(() => st(p, "return (S.events || []).some((e) => e.type === 'done' && /CARD-DONE/.test(e.text || ''));"), 30000)));
+        await open(p, w); if (RUNNING !== old) { check(where + ": words typed and not sent are still in their chat's box", await until(() => p.run(box + "return !!e && e.value === " + JSON.stringify(half) + ";"), 10000)); await p.run(box + "e.value = ''; e.dispatchEvent(new Event('input', { bubbles: true }));"); }
+        return { p, w, c };
+      };
+      const cut = async (p, how) => { task("LIVE-CUT", [["bash", { command: "sleep 60", description: "Long" }]], "NEVER"); await type(p, "LIVE-CUT"); await sleep(4000); if (how === "killed") { killApp(); await sleep(1500); } else await quitApp(); };
+      restore(made); SITE = old; let { p } = await openApp(old), w, c;
+      ({ p, w, c } = await under("live", p, now)); await cut(p, "quit");
+      const snap = oldSnap({ ...chats, w, c }); ({ p } = await openApp(now)); await firstStart("live", p); compare("live", was, await look(p, {}), { old: true }); await oldChats("live, updated in the middle of a turn", p, snap);
+      // The same from the new app to the next: here the chat is kept, and must say it was cut off with nothing lost.
+      ({ p, w, c } = await under("live, new to next", p, nxt));
+      for (const how of ["quit", "killed"]) {
+        await cut(p, how); ({ p } = await openApp(nxt)); await open(p, w);
+        check("live, new to next: updated in the middle of a turn (" + how + "): the chat says it was cut off, nothing before is lost", await st(p, "const t = (document.querySelector('#cdLog') || {}).innerText || ''; return !S.running && /LIVE-DONE/.test(t) && (t.match(/LIVE-CUT/g) || []).length >= " + (how === "quit" ? 1 : 2) + " && /cut off|Stopped|stopped/.test(t)" + (how === "quit" ? "" : " && /AFTER-quit/.test(t)") + ";"), await st(p, "return ((document.querySelector('#cdLog') || {}).innerText || '').slice(-300);"));
+        task("LIVE-AFTER-" + how, [], "AFTER-" + how); const n = asked.length; check("live, new to next: and goes on (" + how + "), with what was said before", await turn(p, "LIVE-AFTER-" + how) && asked.slice(n).some((a) => a.text.includes("LIVE-DONE") && a.text.includes("LIVE-CUT")));
+      }
+      await open(p, c); check("live, new to next: the other chat has its question's answer", await st(p, "return (S.events || []).some((e) => e.type === 'done' && /CARD-DONE/.test(e.text || ''));")); compare("live, new to next", was, await look(p, {}), { old: true });
     });
-    await part("kill", "the new app killed during its first start", async () => {
-      restore(made); SITE = now;
-      for (const ms of [250, 900, 2000, 4000]) { await startApp(now); await sleep(ms); killApp(); await sleep(800); }
-      for (const ms of [0, 150, 600]) { await startApp(now); await until(async () => (await targets()).some((x) => isCoder(x) || isVoice(x)), 60000, 100); if (!(await targets()).some(isCoder)) await signIn(ANA); await sleep(ms); killApp(); await sleep(800); }
-      const { p } = await openApp(now); compare("kill", was, await look(p)); await goOn("kill", p, "KILL");
+    await part("kill", "the new app, then the next one, killed during its first start", async () => {
+      restore(made); SITE = now; const snap = oldSnap(), few = {}; await killedStarts(now);
+      let { p } = await openApp(now); await firstStart("kill", p); compare("kill", was, await look(p, {}), { old: true }); await oldChats("kill", p, snap);
+      await makeChats("kill", p, few, renamed(p), { few: true }); await goOn("kill", p, "KILL", { set: few }); await quitApp();
+      await needNew(); restore(made2); SITE = nxt; await killedStarts(nxt);
+      ({ p } = await openApp(nxt)); compare("kill, new to next", WAS2, await look(p, NEW)); await goOn("kill, new to next", p, "NEXTKILL", { set: NEW });
     });
     await part("damaged", "every kept file cut in half, one after the other", async () => {
-      SITE = now; const names = readdirSync(made.d + "/ud").filter((n) => n.endsWith(".json")); log("  " + names.join(", "));
-      restore(made); for (const n of names) { const f = join(ud, n), t = readFileSync(f, "utf8"); writeFileSync(f, t.slice(0, Math.floor(t.length / 2))); }
+      const aside = (where) => { const l = readdirSync(ud).filter((n) => n.endsWith(".damaged")); check(where + ": the folders, tasks and environments that couldn't be read are kept beside the new ones", ["local-folders.json.damaged", "scheduled-tasks.json.damaged", "local-envs.json.damaged"].every((n) => l.includes(n)), l.join(", ")); };
+      const trust = (p) => st(p, "const L = window.gofartherDesktop.local; await L.trust(" + JSON.stringify(proj) + ");");
+      const whole = (is, but = []) => Object.entries(WAS2.chat).filter(([n, c]) => c && !but.includes(n) && !(is.chat[n] && !is.chat[n].error && is.chat[n].msgs >= c.msgs && same(c.users, is.chat[n].users) && same(c.done, is.chat[n].done.slice(0, c.done.length)))).map((x) => x[0]).join(", ");
+      // The old app's files, then the new app.
+      SITE = now; log("  " + jsons(made).join(", ")); restore(made); cutHalf(jsons(made)); let snap = oldSnap();
       { const id = JSON.parse(readFileSync(join(made.d, "ud", "desktop-install.json"), "utf8")); writeFileSync(join(ud, "desktop-install.json.copy"), JSON.stringify(id)); } // (the copy the new app made at an earlier start)
-      let { p } = await openApp(now); await st(p, "const L = window.gofartherDesktop.local; await L.trust(" + JSON.stringify(proj) + ");"); let is = await look(p);
-      check("damaged: with every settings file cut in half the app opens, and every chat is there", Object.entries(was.chat).every(([n, c]) => !c || is.chat[n] && is.chat[n].msgs >= c.msgs && same(c.done, is.chat[n].done.slice(0, c.done.length))), Object.entries(was.chat).filter(([n, c]) => c && !(is.chat[n] && is.chat[n].msgs >= c.msgs)).map((x) => x[0]).join(", "));
-      const aside = readdirSync(ud).filter((n) => n.endsWith(".damaged")); check("damaged: the folders, tasks and environments that couldn't be read are kept beside the new ones", ["local-folders.json.damaged", "scheduled-tasks.json.damaged", "local-envs.json.damaged"].every((n) => aside.includes(n)), aside.join(", ")); await everyPage("damaged", p); await quitApp();
-      // The chats' own files: a line half written at the end, as a computer that stopped leaves it.
-      restore(made); let cut = 0; const walk = (d) => { for (const x of readdirSync(d, { withFileTypes: true })) { const f = join(d, x.name); if (x.isDirectory()) walk(f); else if (/^local-.*\.jsonl?$/.test(x.name)) { appendFileSync(f, x.name.endsWith("l") ? '{"type":"tok' : ""); cut++; } } }; walk(join(home, ".coder", "projects"));
-      ({ p } = await openApp(now)); is = await look(p); check("damaged: a chat whose last line is half written opens with all before it (" + cut + " files)", cut > 0 && Object.entries(was.chat).every(([n, c]) => !c || is.chat[n] && is.chat[n].msgs >= c.msgs && same(c.users, is.chat[n].users)), Object.entries(was.chat).filter(([n, c]) => c && !(is.chat[n] && is.chat[n].msgs >= c.msgs)).map((x) => x[0]).join(", ")); await goOn("damaged", p, "DAMAGED");
+      let { p } = await openApp(now); await trust(p); await oldChats("damaged", p, snap); aside("damaged"); await everyPage("damaged", p); await quitApp();
+      // (The folder chosen again, as the system's window for it does: its list was one of the files cut.)
+      { const f = join(ud, "local-folders.json"); let l = []; try { l = JSON.parse(readFileSync(f, "utf8")); } catch { /* none yet */ } writeFileSync(f, JSON.stringify([{ path: proj, trusted: false, at: Date.now() }, ...l.filter((x) => x.path !== proj)])); } ({ p } = await openApp(now));
+      const few = {}; await makeChats("damaged", p, few, renamed(p), { few: true }); check("damaged: a chat made then has its answers", await (await open(p, few.files), st(p, "return (S.events || []).some((e) => e.type === 'done' && /FILES-TWO/.test(e.text || ''));"))); await quitApp();
+      // The old chats' own files here: a line half written at the end, as a computer that stopped leaves it. Left as they are.
+      restore(made); let cut = 0; const walk = (d) => { for (const x of readdirSync(d, { withFileTypes: true })) { const f = join(d, x.name); if (x.isDirectory()) walk(f); else if (/^local-.*\.jsonl?$/.test(x.name) && !/\.chat\.json$/.test(x.name)) { appendFileSync(f, x.name.endsWith("l") ? '{"type":"tok' : ""); cut++; } } }; walk(join(home, ".coder", "projects"));
+      snap = oldSnap(); ({ p } = await openApp(now)); await firstStart("damaged, half-written files", p); check("damaged: there were half-written files", cut > 0, cut + " files"); await oldChats("damaged, half-written files", p, snap); await quitApp();
+      // The new app's files, then the next one.
+      await needNew(); SITE = nxt; restore(made2); cutHalf(jsons(made2)); ({ p } = await openApp(nxt)); await trust(p); let is = await look(p, NEW);
+      check("damaged, new to next: with every settings file cut in half the app opens, and every chat is there, whole", !whole(is), whole(is)); aside("damaged, new to next"); await everyPage("damaged, new to next", p); await quitApp();
+      // (A chat's file is written whole beside the old one, then takes its place: killed in between, half a file is left beside it.)
+      cut = 0; restore(made2); for (const f of Object.keys(filesOf(Object.values(NEW))).filter((x) => /local-[a-z0-9]+\.(chat\.json|steps\.jsonl|messages\.jsonl)$/.test(x))) { const b = readFileSync(f); writeFileSync(f + ".part", b.subarray(0, Math.floor(b.length / 2))); cut++; }
+      ({ p } = await openApp(nxt)); is = await look(p, NEW);
+      check("damaged, new to next: killed while its files were being written, every chat opens whole (" + cut + " files half written beside them)", cut >= 3 * Object.keys(NEW).length - 3 && !whole(is), whole(is)); await goOn("damaged, new to next", p, "DAMAGED", { set: NEW }); await quitApp();
+      // A chat's own file cut in half, or with half a line at its end: it says so, stays listed, is not written over; every other chat is whole.
+      restore(made2); const file = (n, x) => Object.keys(filesOf([NEW[n]])).find((f) => f.endsWith(NEW[n] + "." + x)), hurt = [["long", "steps.jsonl"], ["pics", "messages.jsonl"], ["env", "chat.json"], ["words", "steps.jsonl"]], left = {};
+      for (const [n, x] of hurt) { const f = file(n, x), b = readFileSync(f); writeFileSync(f, n === "words" ? Buffer.concat([b, Buffer.from('{"type":"tok')]) : b.subarray(0, Math.floor(b.length / 2))); left[f] = readFileSync(f).toString("base64"); }
+      ({ p } = await openApp(nxt)); const names = hurt.map((h) => h[0]), rest = Object.fromEntries(Object.entries(NEW).filter(([n]) => !names.includes(n))); is = await look(p, rest); check("damaged, new to next: with four chats' own files damaged every other chat is whole", !whole(is, names), whole(is, names));
+      const said = []; for (const n of names) { const on = await st(p, "return !!document.querySelector('[data-chat=\"" + NEW[n] + "\"]');"); await p.run("window.CoderView.split.open('" + NEW[n] + "');"); const t = await until(() => st(p, "const e = document.querySelector('#cdOpenFail'); return S.openFailed === '" + NEW[n] + "' && e ? S.error + ' ' + e.innerText : '';"), 15000); if (!on || !/could not be read/.test(String(t))) said.push(n + (on ? "" : " (not listed)") + ": " + t); }
+      check("damaged, new to next: each of the four is listed and says it could not be read", !said.length, said.join(" | ")); await p.shot("damaged-chat");
+      const over = Object.keys(left).filter((f) => !existsSync(f) || readFileSync(f).toString("base64") !== left[f]); check("damaged, new to next: and what is left of its file is not written over", !over.length, over.join(", "));
     });
     await part("layout", "the new layout on for the first time, then off", async () => {
       restore(made); SITE = now; writeFileSync(join(ud, "coder-window.json"), JSON.stringify({ x: 90, y: 60, width: 1120, height: 660, maximized: false, zoomOffset: 0.2 })); // (as Coder's small window leaves it; never wider than the screen)
-      let { p } = await openApp(now, { more: { GOFARTHER_ONE_VIEW: "1" } }); const at = await p.run("return [window.outerWidth, innerWidth, screenX, screenY, screen.availWidth];");
+      const snap = oldSnap(), few = {}; let { p } = await openApp(now, { more: { GOFARTHER_ONE_VIEW: "1" } }); const at = await p.run("return [window.outerWidth, innerWidth, screenX, screenY, screen.availWidth];");
       check("layout: the window opens at Coder's old place and zoom", Math.abs(at[1] * 1.2 - Math.min(1120, at[4])) < 24 && (Math.abs(at[2] - 90) < 24 || (90 + 1120 > at[4] && at[2] >= 0 && at[2] < 90)) && Math.abs(at[3] - 60) < 60, at.join(", ")); check("layout: the new layout is on", await p.run("return !!(window.gofartherDesktop && window.gofartherDesktop.one);"));
-      compare("layout", was, await look(p)); await p.shot("layout"); await goOn("layout", p, "LAYOUT"); await everyPage("layout", p); await quitApp();
-      ({ p } = await openApp(now)); compare("layout, off again", was, await look(p));
+      await firstStart("layout", p); compare("layout", was, await look(p, {}), { old: true }); await p.shot("layout"); await oldChats("layout", p, snap);
+      await makeChats("layout", p, few, renamed(p), { few: true }); const mine = await look(p, few); await goOn("layout", p, "LAYOUT", { set: few }); await everyPage("layout", p); await quitApp();
+      // (The new layout's voice settings also carry its lists of voices and speeds: compared with the old app's again.)
+      ({ p } = await openApp(now, { more: { GOFARTHER_ONE_VIEW: "0" } })); check("layout, off again: it is off", !(await p.run("return !!(window.gofartherDesktop && window.gofartherDesktop.one);"))); compare("layout, off again", { ...mine, voice: was.voice }, await look(p, few)); await oldChats("layout, off again", p, snap, { files: false });
     });
   }
 } finally {

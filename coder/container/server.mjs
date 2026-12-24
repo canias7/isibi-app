@@ -72,7 +72,7 @@ import { startProxy, okHost, firewall, blockedNote } from "./coder-proxy.mjs";
 import { makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRIV } from "./coder-room.mjs";
 import { sandboxBase, makeLower, makeUpper, layerDir, startSandbox, sandboxArgs, sandboxWhy, SBX_BASE, SBX_RANGE } from "./coder-sandbox.mjs";
 import { pauseAI, endOthers, resumeAI, aiProcesses, markOf, TASK_MARK } from "./coder-freeze.mjs";
-import { macTable, macMarked, winStop, winEndMarkedNow } from "./coder-stop.mjs";
+import { macTable, macMarked, winStop, winEndAll } from "./coder-stop.mjs";
 import { globMatch, globAny, expandBraces } from "./coder-globs.mjs";
 import { searchSettingsFrom, setRipgrep, ripgrepChoice } from "./coder-search.mjs";
 import { keeperCommand, keeperDirect, keeperReady, serversFor, LSP_SERVERS } from "./coder-lsp.mjs";
@@ -2734,7 +2734,7 @@ let PAUSED = null;
  * own group, leaves them running: on the person's computer a dev server started in a local chat went on after the desktop app
  * quit (Claude Code cleans its background commands up when it exits). The local runner calls endAllCommands as it ends.
  */
-const SPAWNED = new Map(); // pid → { from, by, end, closed }: started between the two, when its own process ended (0: it runs), its output closed
+const SPAWNED = new Map(); // pid → { from, by, end, closed, mark }: started between the two, when its own process ended (0: it runs), its output closed, its mark
 /** The same for the background commands, by their pid: a later command may be given the number of one whose shell has ended (Windows). */
 const BG_PROCS = new Map();
 /** What winStop is told of a background command's own process. */
@@ -2742,6 +2742,8 @@ const winJob = (j) => { const w = BG_PROCS.get(j.pid); return { pid: j.pid, sinc
 /** Whether a stopped one's output has closed (3 seconds at most): while anything holds it open, something of it still runs. */
 async function winQuiet(j) { const w = BG_PROCS.get(j.pid); for (let i = 0; w && !w.closed && i < 30; i++) await new Promise((ok) => setTimeout(ok, 100)); return !w || w.closed; }
 const pruneSpawned = () => { for (const pid of SPAWNED.keys()) if (!groupAlive(pid)) SPAWNED.delete(pid); };
+/** The trees endAllCommands ended on Windows: it is called again as the runner goes, and asks for none twice. */
+const CLOSED_TREES = new Set();
 /** Ends them all now: every command still running (foreground or background) and the language-server keepers. → how many groups were signalled. */
 export function endAllCommands(signal = "SIGKILL") {
   const groups = new Set(SPAWNED.keys());
@@ -2749,10 +2751,17 @@ export function endAllCommands(signal = "SIGKILL") {
   for (const k of LSP_KEEPERS.values()) if (k && Number.isInteger(k.pid) && k.pid > 1) groups.add(k.pid);
   let n = 0;
   // (On Windows also what a finished command left running with `&`: a Mac has it in SPAWNED, by its group.)
-  if (WIN) winEndMarkedNow([...JOBS.values()].filter((j) => !j.end).map((j) => j.mark), WIN_BASH, WIN_MARKS);
-  for (const pid of groups) { if (!(pid > 1) || (WIN && BG_PROCS.has(pid) && BG_PROCS.get(pid).end)) continue; try { killWhole(pid, signal); n++; } catch { /* already gone */ } }
+  // (And there every tree is ended before this process is, the command Coder waits for too, told by its mark: winEndAll. 2026-12-24.)
+  if (WIN) {
+    const over = (pid) => { const w = SPAWNED.get(pid) || BG_PROCS.get(pid); return CLOSED_TREES.has(pid) || !!(w && w.end); };
+    const pids = [...groups].filter((pid) => pid > 1 && !over(pid)), marks = [...[...SPAWNED.values()].filter((w) => !w.end).map((w) => w.mark), ...[...JOBS.values()].filter((j) => !j.end).map((j) => j.mark)];
+    n = winEndAll({ pids, marks: [...new Set(marks.filter(Boolean))], prefix: WIN_MARKS, bash: WIN_BASH });
+    if (signal === "SIGKILL") { for (const pid of pids) CLOSED_TREES.add(pid); SPAWNED.clear(); }
+    return n;
+  }
+  for (const pid of groups) { if (!(pid > 1)) continue; try { killWhole(pid, signal); n++; } catch { /* already gone */ } }
   // (And what one started in a session of its own, by its mark, where this system can look: endMarked.)
-  if (!WIN) for (const j of JOBS.values()) if (!j.end && typeof j.mark === "string" && j.mark) { try { endMarked(j.mark, signal); } catch { /* none */ } }
+  for (const j of JOBS.values()) if (!j.end && typeof j.mark === "string" && j.mark) { try { endMarked(j.mark, signal); } catch { /* none */ } }
   if (signal === "SIGKILL") SPAWNED.clear();
   return n;
 }
@@ -2892,7 +2901,7 @@ function execNow(dir, command, timeoutS = 120, { uid = RUN_UID, gid = RUN_GID, k
     };
     const from = Date.now();
     const p = direct && typeof direct.file === "string" ? startDirect() : startInShell();
-    const proc = { from, by: Date.now(), end: 0, closed: false };
+    const proc = { from, by: Date.now(), end: 0, closed: false, mark: env && typeof env[TASK_MARK] === "string" ? env[TASK_MARK] : "" };
     if (directIn !== null) { try { closeSync(directIn); } catch { /* closed */ } }
     // Its leader's end, as a shell says it (a background command's notice needs it even when its output stays open).
     let exited = null;

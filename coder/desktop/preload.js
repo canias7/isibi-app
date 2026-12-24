@@ -162,6 +162,9 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // (The messages that wait while Coder works, kept by the app: a crash loses none. 2026-12-23.)
     waitingGet: () => ipcRenderer.invoke("local:waitingGet"),
     waitingSet: (t) => ipcRenderer.invoke("local:waitingSet", String(t || "[]")),
+    // A change of mode, kept by the app at once, with its number: a crash took a chat in Plan back to Auto.
+    modesGet: () => ipcRenderer.invoke("local:modesGet"),
+    modesSet: (k, v, n) => ipcRenderer.invoke("local:modesSet", String(k), String(v || ""), Number(n) || 0),
     archived: (o) => ipcRenderer.invoke("local:archived", { chat: String((o && o.chat) || ""), archived: !!(o && o.archived) }),
     call: (o) => ipcRenderer.invoke("local:call", { chat: String((o && o.chat) || ""), method: (o && o.method) === "POST" ? "POST" : "GET", path: String((o && o.path) || ""), body: o && o.body && typeof o.body === "object" ? JSON.parse(JSON.stringify(o.body)) : null, token: String((o && o.token) || ""), proof: String((o && o.proof) || "") }),
     stop: (o) => ipcRenderer.invoke("local:stop", { chat: String((o && o.chat) || "") }),

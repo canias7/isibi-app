@@ -181,7 +181,7 @@ test("DF5 a press on the sidebar's Plugins, and on a chat's row, with the sideba
 // and was closed a moment later by the first chat opening by itself: back on the chat, the address "/" again. On a slow
 // machine the tests clicked in that gap ("/pages lists the pages": 30 seconds waiting for a list that had been closed).
 test("DF6 the page's source: the app's own first chat (or new-chat screen) leaves a page that is already open", () => {
-  assert.match(PAGE, /S\.keepPageOnce = !!PAGE\.cur;\n    if \(want && S\.projects\.some/);
+  assert.match(PAGE, /S\.keepPageOnce = !!PAGE\.cur;\n(?:    if \(want && isGloopyChat\(want\)\)[^\n]*\n)?    if \(want && S\.projects\.some/);
   assert.equal(PAGE.split("if (PAGE.cur && !S.keepPageOnce) PAGE.close();\n    S.keepPageOnce = false;").length, 3, "in openProject and in showPicker");
 });
 
