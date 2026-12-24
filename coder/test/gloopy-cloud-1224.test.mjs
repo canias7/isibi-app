@@ -1,0 +1,271 @@
+// GLOOPY ON A COMPUTER OF ITS OWN, AND ITS SEVERAL CHATS (2026-12-24): Coder's Worker, the real host door and pool
+// (coder/host), and the real machine service behind them, with a stand-in model that is a list of answers. Only the driver is
+// pretended (every account's "computer" is a machine service in this process).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { signAsk, TO_WORKER, TO_HOST } from "../src/gloopy-link.mjs";
+import { handleCoder, GLOOPY_ID, GLOOPY_CHATS_MAX } from "../src/coder-routes.mjs";
+import { gloopyCloudOf, waitWords, readLine } from "../src/gloopy-cloud.mjs";
+import { RUNS_PREFIX, DUE_PREFIX } from "../src/gloopy-schedules.mjs";
+import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
+import { createApp } from "../container/server.mjs";
+import { makePool } from "../host/pool.mjs";
+import { memoryStore } from "../host/store.mjs";
+import { checkConfig } from "../host/config.mjs";
+import { askBusy } from "../host/main.mjs";
+import { makeServer } from "../host/server.mjs";
+import { TICK_PATH } from "../host/ticker.mjs";
+
+const SECRET = "test-only-secret-".repeat(3);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
+
+/** Storage with versions and conditional writes, as the live one has. */
+function bucketOf() {
+  const m = new Map(); let n = 0;
+  const cond = (o, k) => { const h = o && o.onlyIf instanceof Headers ? o.onlyIf : null, cur = m.get(k); if (!h) return true; if (h.get("if-none-match") === "*") return !cur; const e = h.get("if-match"); return !e || (cur && '"' + cur.etag + '"' === e); };
+  return { m, read: (k) => (m.has(k) ? JSON.parse(m.get(k).text) : null),
+    async get(k) { const o = m.get(k); return o ? { etag: o.etag, httpEtag: '"' + o.etag + '"', size: o.text.length, text: async () => o.text, json: async () => JSON.parse(o.text), arrayBuffer: async () => Buffer.from(o.text) } : null; },
+    async head(k) { return m.has(k) ? { etag: m.get(k).etag } : null; },
+    async put(k, v, o) { if (!cond(o, k)) return null; m.set(k, { text: typeof v === "string" ? v : Buffer.from(v).toString("latin1"), etag: "e" + ++n }); return { etag: "e" + n, httpEtag: '"e' + n + '"' }; },
+    async delete(k) { for (const x of [].concat(k)) m.delete(x); },
+    async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
+}
+
+const LINKED = (url) => ({ GLOOPY_ON: "on", GLOOPY_HOST_URL: url, GLOOPY_HOST_SECRET: SECRET, GLOOPY_USERS: "me@x.y, two@x.y" });
+async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "three@x.y" } } = {}) {
+  const r = { seen: [], gates: [], hold: null, answer: () => say("Done."), up: true, skew: 0, driverLog: [], calls: [] };
+  const machines = new Map(), on = new Set();
+  const machine = async (name) => {
+    if (machines.has(name)) return machines.get(name);
+    const t = () => mkdtempSync(join(tmpdir(), "glc-"));
+    const srv = http.createServer(createApp({ root: t(), gitRoot: t(), memRoot: t(), bgRoot: t(), send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } }));
+    await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+    machines.set(name, { srv, url: "http://127.0.0.1:" + srv.address().port });
+    return machines.get(name);
+  };
+  const driver = { name: "pretend", refuse: () => "", image: () => "s1", async ready() {}, async create(m) { r.driverLog.push("create " + m.account); }, async start(m) { r.driverLog.push("start " + m.account); on.add(m.name); return { url: (await machine(m.name)).url, how: "" }; }, async sleep(m) { r.driverLog.push("sleep " + m.account); on.delete(m.name); }, async kill(m) { on.delete(m.name); }, async alive(m) { return on.has(m.name); }, async address(m) { return machines.get(m.name).url; }, async list() { return []; }, async renew(m, how) { r.driverLog.push(how + " " + m.account); }, async remove(m) { r.driverLog.push("remove " + m.account); } };
+  r.pool = makePool({ config: checkConfig(over), driver, store: memoryStore(), freeDiskGb: async () => 500, now: () => Date.now() + r.skew, askBusy });
+  const door = makeServer({ pool: r.pool, secret: SECRET, started: Date.now() - 5000 });
+  await new Promise((ok) => door.listen(0, "127.0.0.1", ok));
+  r.url = "http://127.0.0.1:" + door.address().port;
+  r.bucket = bucketOf();
+  r.env = { CODER_ON: "on", CODER_USERS: Object.values(users).join(","), CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: r.bucket, ...LINKED(r.url) };
+  r.deps = { cloudPaused: true, container: () => { throw new Error("Coder's cloud is paused: no machine of its own"); }, authUser: async (req) => { const uid = req.headers.get("x-user") || "u1"; return { id: uid, email: users[uid] }; },
+    fetchFn: async (u, o) => { if (String(u).startsWith(r.url)) { r.calls.push(new URL(String(u)).pathname); if (!r.up) throw new Error("connect ECONNREFUSED"); return fetch(u, o); } return new Response("{}", { status: 404 }); } };
+  r.go = (p, { user = "u1", method = "GET", body } = {}) => handleCoder(new Request("https://gofarther.dev/api/coder/" + p, { method, headers: { Authorization: "Bearer ok", "content-type": "application/json", "x-user": user }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), r.env, {}, r.deps);
+  r.json = async (...a) => { const res = await r.go(...a); return { status: res.status, ...(await res.json().catch(() => ({}))) }; };
+  r.send = (id, text, o = {}) => r.json("projects/" + id + "/message", { method: "POST", body: { text, ...o.body }, user: o.user });
+  r.state = (id, user) => r.json("projects/" + id + "/state?since=0", { user });
+  r.until = async (id, user) => { let s; for (let i = 0; i < 300; i++) { s = await r.state(id, user); if (!s.running && s.project && s.project.status !== "running") return s; await sleep(20); } return s; };
+  r.meta = (id, uid = "u1") => r.bucket.read("coder/" + uid + "/" + id + "/meta.json");
+  r.queue = (id, uid = "u1") => r.bucket.read("coder/" + uid + "/" + id + "/queue.json") || [];
+  r.events = (id, uid = "u1") => r.bucket.read("coder/" + uid + "/" + id + "/events.json") || [];
+  // (What each job was asked: the owner's words since the last answer.)
+  r.words = () => r.seen.map((q) => q.messages.slice(q.messages.findLastIndex((m) => m.role === "assistant") + 1).filter((m) => m.role === "user").map((m) => String(m.content)).join("\n"));
+  r.gate = async (n = 1) => { for (let i = 0; i < 300 && r.gates.length < n; i++) await sleep(20); assert.ok(r.gates.length >= n, "the job is working"); };
+  r.open = () => { r.hold = null; for (const g of r.gates.splice(0)) g(); };
+  let at = 0;
+  r.tickAsk = async ({ secret = SECRET, now, body = '{"ready":[]}' } = {}) => { at = Math.max(at + 1, now === undefined ? Date.now() : now); return new Request("https://gofarther.dev" + TICK_PATH, { method: "POST", headers: await signAsk(secret, TO_WORKER, { method: "POST", path: TICK_PATH, account: "", body }, { now: now === undefined ? at : now }), body }); };
+  r.tick = async (o) => { const res = await handleCoder(await r.tickAsk(o), r.env, {}, r.deps); return { status: res.status, ...(await res.json()) }; };
+  // (Ticks until every chat is still, as the host does with every tab closed.)
+  r.settle = async () => { for (let i = 0; i < 100; i++) { await sleep(40); await r.tick(); const busy = [...r.bucket.m.keys()].filter((k) => /\/gloopy-[^/]+\/meta\.json$/.test(k)).some((k) => r.bucket.read(k).status === "running"); if (!busy && ![...r.bucket.m.keys()].some((k) => k.startsWith("coder/gloopy-waiting/"))) return; } throw new Error("never still"); };
+  r.schedule = (uid, over2) => { const s = { id: "s" + Math.random().toString(36).slice(2, 12).padEnd(10, "0"), name: "News", task: "Read the news.", tz: "UTC", every: "day", time: "09:00", next: Date.now() - 1000, at: Date.now() - 86400000, last: 0, runs: 0, ...over2 }; return s; };
+  r.stop = () => { r.open(); door.closeAllConnections(); door.close(); for (const m of machines.values()) { m.srv.closeAllConnections(); m.srv.close(); } };
+  return r;
+}
+
+test("off, half set up, or not on the list: Gloopy is paused exactly as before, nothing is asked of a host, and the tick's address is not there", async () => {
+  const r = await rig();
+  try {
+    const full = r.env, base = { ...full }; for (const k of Object.keys(LINKED(""))) delete base[k];
+    const paths = ["gloopy", "gloopy?brief=1", "gloopy/chats", "projects/" + GLOOPY_ID, "projects/" + GLOOPY_ID + "/state?since=0"];
+    const all = async (user) => { const out = []; for (const p of paths) { const x = await r.go(p, { user }); out.push([p, x.status, await x.text()]); } const t = await handleCoder(await r.tickAsk(), r.env, {}, r.deps); out.push(["tick", t.status]); return out; };
+    r.env = base; const today = await all("u1");
+    assert.match(today[1][2], /"paused":true/);
+    for (const change of [{ GLOOPY_ON: "" }, { GLOOPY_ON: "true" }, { GLOOPY_HOST_SECRET: "" }, { GLOOPY_HOST_SECRET: "short" }, { GLOOPY_HOST_URL: "" }, { GLOOPY_HOST_URL: "http://host.example" }]) { r.env = { ...full, ...change }; assert.deepEqual(await all("u1"), today, JSON.stringify(change)); }
+    r.env = { ...full, GLOOPY_USERS: "" }; assert.deepEqual((await all("u1")).slice(0, -1), today.slice(0, -1), "an empty list is nobody");
+    r.env = full; assert.deepEqual((await all("u3")).slice(0, -1), today.slice(0, -1), "not on the list");
+    assert.deepEqual(r.calls, []);
+    const p = await r.json("gloopy?brief=1"); assert.ok(!p.paused && p.gloopy.id === GLOOPY_ID);
+  } finally { r.stop(); }
+});
+test("on: Coder's own cloud chats stay paused", async () => {
+  const r = await rig();
+  try { r.bucket.m.set("coder/u1/p-cloud1/meta.json", { text: JSON.stringify({ id: "p-cloud1", title: "x", status: "idle", turn: 1, repo: "a/b" }), etag: "z" }); const a = await r.send("p-cloud1", "hello"); assert.ok(a.status >= 400, JSON.stringify(a)); assert.deepEqual(r.calls, []); } finally { r.stop(); }
+});
+test("several chats: made, named by their first message, renamed, listed newest first, deleted; each its own talk, one computer and one memory", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy");
+    const a = (await r.json("gloopy/chats", { method: "POST" })).project;
+    assert.match(a.id, GLOOPY_CHAT_ID); assert.notEqual(a.id, GLOOPY_ID);
+    assert.equal((await r.json("gloopy/chats", { method: "POST" })).project.id, a.id, "the empty one is given back");
+    assert.equal((await r.send(a.id, "Find a   dentist near me")).status, 200); await r.until(a.id);
+    const b = (await r.json("gloopy/chats", { method: "POST" })).project; assert.notEqual(b.id, a.id);
+    await r.send(b.id, "Plan a trip"); await r.until(b.id);
+    let list = (await r.json("gloopy/chats")).chats; assert.deepEqual(list.map((c) => c.title), ["Plan a trip", "Find a dentist near me", "Gloopy"].filter((t) => list.some((c) => c.title === t))); assert.equal(list.length, 3);
+    assert.ok(!r.seen.at(-1).messages.some((m) => /dentist/.test(String(m.content))), "a chat never sees another's talk");
+    assert.deepEqual(r.driverLog, ["create u1", "start u1"], "one computer");
+    assert.equal((await r.json("projects/" + a.id, { method: "POST", body: { title: "Teeth" } })).project.title, "Teeth"); assert.equal((await r.json("projects/" + a.id, { method: "POST", body: { title: " " } })).status, 400);
+    assert.equal((await r.json("projects/" + a.id, { method: "DELETE" })).ok, true);
+    assert.ok(![...r.bucket.m.keys()].some((k) => k.includes(a.id)), "nothing of it left");
+    list = (await r.json("gloopy/chats")).chats; assert.deepEqual(list.map((c) => c.id).sort(), [b.id, GLOOPY_ID].sort());
+    assert.deepEqual((await r.json("gloopy/chats", { user: "u2" })).chats, []);
+    assert.equal((await r.json("projects/" + b.id, { user: "u2" })).status, 404, "nobody else's");
+    assert.ok(!(await r.json("projects")).projects?.some((p) => GLOOPY_CHAT_ID.test(p.id)), "never in Coder's list");
+    for (let i = (await r.json("gloopy/chats")).chats.length; i < GLOOPY_CHATS_MAX; i++) { const id = "gloopy-chat-" + String(i).padStart(12, "0"); await r.bucket.put("coder/u1/" + id + "/meta.json", JSON.stringify({ id, kind: "gloopy", turn: 1 })); }
+    assert.equal((await r.json("gloopy/chats", { method: "POST" })).status, 409);
+  } finally { r.stop(); }
+});
+test("two chats at once: the second waits with its message kept and said, and goes out by itself when the first is done, with every tab closed", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); const b = (await r.json("gloopy/chats", { method: "POST" })).project.id;
+    r.hold = () => true;
+    assert.equal((await r.send(GLOOPY_ID, "first job")).queued, undefined); await r.gate();
+    const w = await r.send(b, "second job", { body: { mid: "mid-second-1" } });
+    assert.equal(w.queued, true); assert.equal(w.project.status, "idle"); assert.deepEqual(r.queue(b).map((q) => q.text), ["second job"]);
+    await r.send(b, "second job", { body: { mid: "mid-second-1" } }); assert.equal(r.queue(b).length, 1, "sent again: once");
+    await r.send(b, "and this too"); assert.equal(r.queue(b).length, 2);
+    const notes = r.events(b).filter((e) => e.type === "note"); assert.equal(notes.length, 1, "said once"); assert.equal(notes[0].text, waitWords({ why: "elsewhere" }));
+    assert.equal(r.seen.length, 1); assert.equal((await r.json("projects/" + b + "/message", { method: "POST", body: { text: "look", images: [{ type: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==" }] } })).status, 409);
+    r.open(); await r.settle(); assert.deepEqual(r.seen.length, 2); assert.match(r.words()[1], /second job\n\nand this too/);
+    assert.deepEqual(r.queue(b), []); assert.deepEqual(await readLine(r.bucket, "u1"), []); assert.equal(r.meta(b).turn, 1);
+  } finally { r.stop(); }
+});
+test("two chats sent at the same instant: one works, the other waits, and both are answered once", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); const b = (await r.json("gloopy/chats", { method: "POST" })).project.id;
+    const [x, y] = await Promise.all([r.send(GLOOPY_ID, "one"), r.send(b, "two")]); assert.ok(x.status === 200 && y.status === 200, JSON.stringify([x, y]));
+    await r.settle(); assert.equal(r.seen.length, 2); assert.deepEqual([r.meta(GLOOPY_ID).turn, r.meta(b).turn], [1, 1]);
+  } finally { r.stop(); }
+});
+test("the machine is off: said plainly, the chat stays readable, messages are kept in order and go out once when it is back; a tick sent again does nothing", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); await r.send(GLOOPY_ID, "before"); await r.until(GLOOPY_ID); const events = r.events(GLOOPY_ID).length;
+    r.up = false;
+    const w = await r.send(GLOOPY_ID, "while off", { body: { mid: "mid-while-off" } }); assert.deepEqual([w.status, w.queued], [200, true]); await r.send(GLOOPY_ID, "and more");
+    assert.match(r.events(GLOOPY_ID).at(-1).text, /computer is off right now\. Your message is kept/); assert.equal(r.events(GLOOPY_ID).length, events + 1);
+    const g = await r.json("gloopy"); assert.equal(g.events.length, events + 1); const s = await r.state(GLOOPY_ID); assert.deepEqual([s.status, s.running, s.reload], [200, false, undefined]);
+    assert.equal((await r.json("projects/" + GLOOPY_ID + "/computer")).computer.state, "offline"); assert.equal(r.seen.length, 1);
+    r.up = true; const ask = await r.tickAsk(), copy = ask.clone(), third = ask.clone();
+    const first = await handleCoder(ask, r.env, {}, r.deps); assert.equal(first.status, 200); assert.equal((await first.json()).sent, 1);
+    assert.equal((await handleCoder(copy, r.env, {}, r.deps)).status, 409); await r.settle(); assert.equal((await handleCoder(third, r.env, {}, r.deps)).status, 409);
+    assert.equal(r.seen.length, 2); assert.match(r.words()[1], /while off\n\nand more/); assert.equal(r.meta(GLOOPY_ID).turn, 2);
+  } finally { r.stop(); }
+});
+test("the machine goes off during a job: said, and its answer is saved when it is back", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); r.hold = () => true; await r.send(GLOOPY_ID, "long job"); await r.gate(); r.up = false;
+    const s = await r.state(GLOOPY_ID); assert.equal(s.status, 502); assert.match(s.error, /can't be reached right now/); assert.equal(r.meta(GLOOPY_ID).status, "running");
+    r.up = true; r.open(); await r.settle(); assert.equal(r.meta(GLOOPY_ID).status, "idle"); assert.ok(r.events(GLOOPY_ID).some((e) => /Done\./.test(String(e.text)))); assert.equal(r.seen.length, 1);
+  } finally { r.stop(); }
+});
+test("every computer in use: the next account waits in line, and goes when one gives way", async () => {
+  const r = await rig({ over: { totalMemoryMb: 8192 } });
+  try {
+    await r.go("gloopy"); await r.go("gloopy", { user: "u2" }); r.hold = () => true; await r.send(GLOOPY_ID, "mine"); await r.gate();
+    const w = await r.send(GLOOPY_ID, "theirs", { user: "u2" }); assert.equal(w.queued, true); assert.equal(r.events(GLOOPY_ID, "u2").at(-1).text, waitWords({ why: "full", place: 1 }));
+    await r.tick(); assert.equal(r.seen.length, 1); assert.deepEqual(r.driverLog, ["create u1", "start u1"]);
+    r.open(); await r.until(GLOOPY_ID); await r.pool.sweep(); r.skew = 61_000; await r.pool.sweep(); assert.ok(r.driverLog.includes("sleep u1"));
+    await r.settle(); assert.equal(r.seen.length, 2); assert.equal(r.meta(GLOOPY_ID, "u2").turn, 1);
+  } finally { r.stop(); }
+});
+
+const setSchedules = async (r, uid, email, items) => { await r.bucket.put("coder/" + uid + "/gloopy/schedules.json", JSON.stringify({ items, day: "", runs: 0, log: [] })); await r.bucket.put(DUE_PREFIX + uid + ".json", JSON.stringify({ uid, email, next: Math.min(...items.map((s) => s.next)) })); };
+const items = (r, uid = "u1") => r.bucket.read("coder/" + uid + "/gloopy/schedules.json").items;
+test("a schedule runs in the chat it was set in, once, however many ticks come at the same time", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); const b = (await r.json("gloopy/chats", { method: "POST" })).project.id; await r.send(b, "hello"); await r.until(b); r.seen.length = 0;
+    const s = r.schedule("u1", { chat: b }); await setSchedules(r, "u1", "me@x.y", [s]);
+    await Promise.all([r.tick(), r.tick(), r.tick()]); await r.settle(); await r.tick();
+    assert.equal(r.seen.length, 1); assert.equal(r.meta(b).turn, 2); assert.equal(r.meta(GLOOPY_ID).turn || 0, 0);
+    const [it] = items(r); assert.equal(it.runs, 1); assert.equal(it.chat, b); assert.ok(it.next > Date.now());
+    assert.equal(r.bucket.read(RUNS_PREFIX + "u1/" + s.id + "-" + s.next + ".json").state, "started");
+    // Its chat deleted: the first chat takes it.
+    await r.go("projects/" + b, { method: "DELETE" }); await setSchedules(r, "u1", "me@x.y", [{ ...it, next: Date.now() - 1 }]); await r.settle(); assert.equal(r.meta(GLOOPY_ID).turn, 1);
+  } finally { r.stop(); }
+});
+test("the start's answer lost and the run tried again: it still runs once", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); const s = r.schedule("u1"); await setSchedules(r, "u1", "me@x.y", [s]);
+    await r.tick(); await r.settle(); assert.equal(r.seen.length, 1);
+    // As if the Worker had been cut off right after the start: the mark says "starting", long ago, and the time was not moved on.
+    await r.bucket.put(RUNS_PREFIX + "u1/" + s.id + "-" + s.next + ".json", JSON.stringify({ at: Date.now() - 3_600_000, state: "starting" })); await setSchedules(r, "u1", "me@x.y", [s]);
+    await r.tick(); await r.settle(); assert.equal(r.seen.length, 1, "the same run, found by its message's own id"); assert.ok(items(r)[0].next > Date.now());
+  } finally { r.stop(); }
+});
+test("off for three days: the schedule runs once when the machine is back, not three times and not skipped; more than a week, it is let go and said", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); await r.tick(); const day = 86_400_000;
+    await setSchedules(r, "u1", "me@x.y", [r.schedule("u1", { next: Date.now() - 3 * day })]);
+    await r.bucket.put("coder/gloopy-host/tick.json", JSON.stringify({ at: Date.now() - 3 * day, back: 1 }));
+    await r.tick(); await r.settle(); await r.tick(); assert.equal(r.seen.length, 1); assert.ok(items(r)[0].next > Date.now());
+    await setSchedules(r, "u1", "me@x.y", [r.schedule("u1", { next: Date.now() - 8 * day })]); await r.bucket.put("coder/gloopy-host/tick.json", JSON.stringify({ at: Date.now() - 8 * day, back: 1 }));
+    await r.tick(); assert.equal(r.seen.length, 1); assert.match(r.events(GLOOPY_ID).at(-1).text, /Skipped “News”.*more than a week/); assert.ok(items(r)[0].next > Date.now());
+  } finally { r.stop(); }
+});
+test("a run waits while Gloopy works in another chat, and a run with no computer waits for one", async () => {
+  const r = await rig({ over: { totalMemoryMb: 8192 } });
+  try {
+    await r.go("gloopy"); await r.go("gloopy", { user: "u2" }); const b = (await r.json("gloopy/chats", { method: "POST" })).project.id;
+    r.hold = () => true; await r.send(b, "working"); await r.gate(); r.hold = null;
+    await setSchedules(r, "u1", "me@x.y", [r.schedule("u1")]); await setSchedules(r, "u2", "two@x.y", [r.schedule("u2", { next: Date.now() - 3_600_000 })]);
+    await r.bucket.put("coder/gloopy-host/tick.json", JSON.stringify({ at: Date.now() - 60_000, back: Date.now() - 3_600_000 }));
+    await r.tick(); assert.equal(r.seen.length, 1); assert.equal(items(r)[0].runs, 0); assert.equal(items(r, "u2")[0].runs, 0); assert.ok(!r.events(GLOOPY_ID, "u2").some((e) => /Skipped/.test(e.text)), "an hour late, and still not skipped");
+    assert.ok(![...r.bucket.m.keys()].some((k) => k.startsWith(RUNS_PREFIX)), "a start that failed leaves no mark");
+    r.open(); await r.settle(); assert.equal(items(r)[0].runs, 1);
+  } finally { r.stop(); }
+});
+test("the tick: with another secret, too old, or meant for the host, refused, and nothing runs; an account taken off the list stops running", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); await setSchedules(r, "u1", "me@x.y", [r.schedule("u1")]);
+    assert.equal((await r.tick({ secret: "another-secret-".repeat(4) })).status, 401); assert.equal((await r.tick({ now: Date.now() - 120_000 })).why, "clock");
+    const wrong = new Request("https://gofarther.dev" + TICK_PATH, { method: "POST", headers: await signAsk(SECRET, TO_HOST, { method: "POST", path: TICK_PATH, account: "", body: "{}" }), body: "{}" }); assert.equal((await handleCoder(wrong, r.env, {}, r.deps)).status, 401);
+    assert.equal((await handleCoder(new Request("https://gofarther.dev" + TICK_PATH, { method: "POST", body: "{}" }), r.env, {}, r.deps)).status, 401);
+    r.env.GLOOPY_USERS = "two@x.y"; await r.tick(); assert.equal(r.seen.length, 0); assert.equal(items(r)[0].runs, 0);
+    r.env.GLOOPY_USERS = "me@x.y"; await r.tick(); await r.settle(); assert.equal(r.seen.length, 1);
+  } finally { r.stop(); }
+});
+test("the tick leaves Coder's own paused jobs' records alone", async () => {
+  const r = await rig();
+  try { await r.bucket.put("coder/running-jobs/u1__p-cloud1__1.json", JSON.stringify({ uid: "u1", email: "me@x.y", id: "p-cloud1", turn: 1, at: 1 })); const before = [...r.bucket.m.entries()].map(([a, b]) => [a, b.text]); await r.tick(); for (const [a, t] of before) assert.equal(r.bucket.m.get(a)?.text, t); } finally { r.stop(); }
+});
+test("a webhook's call runs in the chat it was made in; with the host off it waits as a run and is not lost", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); const b = (await r.json("gloopy/chats", { method: "POST" })).project.id; await r.send(b, "hello"); await r.until(b);
+    const { addWebhook, hookKey } = await import("../src/gloopy-webhooks.mjs"); const w = await addWebhook(r.bucket, "u1", "me@x.y", { id: "h" + "0".repeat(19) + "1", name: "Orders", task: "Read the order." }, Date.now(), b);
+    const key = await hookKey(r.env, w.id), hook = async () => { const x = await handleCoder(new Request("https://gofarther.dev/api/coder/gloopy-hook/" + w.id, { method: "POST", headers: { Authorization: "Bearer " + key, "content-type": "application/json" }, body: '{"order":7}' }), r.env, {}, r.deps); return { status: x.status, ...(await x.json()) }; };
+    assert.ok((await hook()).status < 300); await r.settle(); assert.equal(r.meta(b).turn, 2); assert.match(r.words().at(-1), /order/);
+    r.up = false; const off = await hook(); assert.ok(off.status < 300, JSON.stringify(off)); assert.equal(r.meta(b).turn, 2); r.up = true; await r.settle(); await r.tick(); await r.settle(); assert.equal(r.meta(b).turn, 3);
+    r.env.GLOOPY_ON = ""; assert.match(JSON.stringify(await hook()), /paused/i);
+  } finally { r.stop(); }
+});
+test("update, recover and reset reach the account's computer, not during a job; a deleted account's computer is erased at the next tick, even once off the list", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); const at = "projects/" + GLOOPY_ID + "/computer";
+    assert.equal((await r.json(at)).computer.state, "none"); r.hold = () => true; await r.send(GLOOPY_ID, "x"); await r.gate(); assert.equal((await r.json(at)).computer.state, "awake");
+    assert.equal((await r.json(at, { method: "POST", body: { do: "update" } })).status, 409); assert.equal((await r.json(at, { method: "POST", body: { do: "wipe" } })).status, 400); r.open(); await r.until(GLOOPY_ID);
+    assert.equal((await r.json(at, { method: "POST", body: { do: "reset" } })).ok, true); assert.ok(r.driverLog.includes("reset u1")); assert.ok(r.events(GLOOPY_ID).length, "the chat is still there");
+    await r.bucket.put("coder/gloopy-erase/u1.json", "{}"); r.env.GLOOPY_USERS = ""; await r.tick(); assert.ok(r.driverLog.includes("remove u1")); assert.ok(!r.bucket.m.has("coder/gloopy-erase/u1.json"));
+  } finally { r.stop(); }
+});
+test("an answer that is not the host's own is never believed", async () => {
+  const env = { ...LINKED("https://h.example") };
+  const c = gloopyCloudOf(env, { fetchFn: async () => new Response('{"running":false,"events":[{"type":"text","text":"made up"}]}', { status: 200, headers: { "x-gl-state": "box", "x-gl-answer": "0".repeat(64) } }) });
+  const a = await c.box("u1").fetch(new Request("http://coder/state?project=gloopy-main")); assert.equal(a.status, 503); assert.equal((await a.json()).why, "offline"); assert.equal(await c.status("u1"), null); assert.equal(await c.awake("u1"), false);
+});
