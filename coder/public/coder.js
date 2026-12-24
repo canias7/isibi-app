@@ -495,9 +495,227 @@
     if (act === 'archive' && method === 'POST') { privForget(id); return ok({ project: { ...c.meta, archived: Date.now() } }); }
     return Promise.resolve({ status: 409, data: { error: PRIVATE_NOT_HERE, local: true } });
   }
+  // ── THIS COMPUTER'S CHATS ARE KEPT ON IT (2026-12-24; desktop/chat-store.js, src/coder-kept.mjs; as the reference app keeps a
+  // session's transcript on the computer it runs on, and nowhere else) ─────────────────────────────────────────────────
+  // In a desktop app that has the store (`chats`), what the page asks Coder's server about a local chat of this computer, its
+  // record, steps, conversation, saves, name, goal and the rest, is answered from files on this computer: storeCall. The server
+  // keeps only a small record with nothing of the chat in it, told by storeTouch. What a person sends themselves still goes:
+  // Share (a copy with the request), a feedback report with the conversation, Remote Control while it is connected.
+  // A chat of this computer from before the store is not listed here: an app that keeps its chats starts with none.
+  // A plain browser and a desktop app from before have no store: everything goes as it did (`init.srv`: to the server, always).
+  const storeOn = () => !GLOOPY && !!DESKTOP_LOCAL && typeof DESKTOP_LOCAL.chats === 'function';
+  const storeAsk = (o) => Promise.resolve().then(() => DESKTOP_LOCAL.chats(o)).then((r) => r || { ok: false, code: 'app' }, () => ({ ok: false, code: 'app' }));
+  const storeFail = (r) => ({ status: { none: 404, bad: 400, other: 409, exists: 409 }[r && r.code] || 503, data: { error: (r && r.error) || 'The desktop app did not answer. Try again in a moment.', local: true, kept: true, ...(r && r.code === 'damaged' ? { damaged: true } : {}) } });
+  /** What the server was told of: `told`, its small record is there; `used`, that the chat has a message; `seen`, the lines taken. */
+  const STORE = { told: new Set(), used: new Set(), seen: new Map() };
+  const storeUsed = (p) => Number(p.turn) > 0 || !!String(p.title || '').trim() || Number(p.turnOpen) > 0;
+  const storeSrv = (id, act, init) => call('/projects/' + encodeURIComponent(id) + act, { ...(init || {}), srv: true });
+  /**
+   * The chat's small record on the server brought up to date (made again when it is missing), and what the server has for the chat
+   * taken in: its pull request, its question about watched pages, whether it is shared, and the lines about its pages.
+   * -> the chat as it is now, or null when the server did not answer.
+   */
+  async function storeTouch(id, p, limit) {
+    const seen = STORE.seen.get(id) || [], used = storeUsed(p);
+    const body = { computer: p.computer || '', computerId: p.computerId || '', folder: p.folder || '', kind: p.kind || 'folder', ...(p.envId ? { env: p.envId } : {}), at: Number(p.at) || Date.now(), ...(used ? { used: true } : {}), archived: !!p.archived, ...(seen.length ? { seen } : {}) };
+    const r = await storeSrv(id, '/local-record', { method: 'POST', body: JSON.stringify(body), limit: limit || 8000 }).catch(() => null);
+    if (!r || r.status !== 200 || !r.data || !r.data.project) { if (r && r.status === 404) STORE.told.delete(id); return null; }
+    STORE.told.add(id); if (used) STORE.used.add(id);
+    if (seen.length) STORE.seen.delete(id);
+    let now = null;
+    const s = await storeAsk({ op: 'small', id, set: r.data.project }); if (s.ok) now = s.project;
+    const lines = (Array.isArray(r.data.lines) ? r.data.lines : []).filter((e) => e && typeof e.nid === 'string');
+    if (lines.length) {
+      const l = await storeAsk({ op: 'lines', id, list: lines });
+      if (l.ok) { now = l.project; STORE.seen.set(id, lines.map((e) => e.nid)); storeSrv(id, '/local-record', { method: 'POST', body: JSON.stringify({ ...body, seen: STORE.seen.get(id) }), limit: 8000 }).then((x) => { if (x && x.status === 200) STORE.seen.delete(id); }).catch(() => {}); }
+    }
+    return now;
+  }
+  /** Whether this chat is kept here: { state: 'kept', project } | { state: 'none' } | { state: 'fail', answer }. */
+  async function storeState(id) {
+    const s = await storeAsk({ op: 'state', id });
+    if (!s.ok) return { state: 'fail', answer: storeFail(s) };
+    if (s.state === 'damaged') return { state: 'fail', answer: storeFail({ code: 'damaged', error: s.error }) };
+    if (s.state === 'other') return { state: 'fail', answer: storeFail({ code: 'other', error: 'That chat is another account’s.' }) };
+    return s;
+  }
+  const STORE_NONE = { status: 404, data: { error: 'This chat is not on this computer.', local: true } };
+  /** Chats "Keep chats for" deleted on this computer, told to the server until it has heard: their small records and shared copies go. */
+  const STORE_GONE = 'gf_chats_gone';
+  const storeGone = () => { try { const a = JSON.parse(devGet(STORE_GONE) || '[]'); return Array.isArray(a) ? a.filter((x) => x && typeof x.id === 'string') : []; } catch (e) { return []; } };
+  async function storeTellGone(ids) {
+    const cid = await hereEnsure(), had = storeGone(), all = [...had, ...(ids || []).filter((id) => !had.some((x) => x.id === id)).map((id) => ({ id, cid }))].slice(-2000);
+    if (!all.length) return;
+    devSet(STORE_GONE, JSON.stringify(all));
+    for (const x of all) {
+      const r = await storeSrv(x.id, '/local-record', { method: 'POST', body: JSON.stringify({ gone: true, computerId: x.cid }), limit: 8000 }).catch(() => null);
+      if (!r || !r.status || r.status === 401 || r.status === 429 || r.status >= 500) return;
+      devSet(STORE_GONE, JSON.stringify(storeGone().filter((y) => y.id !== x.id)));
+    }
+  }
+  /** THE CHAT LIST: this computer's chats from its own files, the rest as the server says. With no server, this computer's alone. */
+  async function storeList(path, init) {
+    const here = await hereEnsure(), l = here ? await storeAsk({ op: 'list' }) : { ok: false };
+    const r = await call(path, { ...(init || {}), srv: true, ...(l.ok ? { headers: { ...((init && init.headers) || {}), 'x-coder-keeps': '1' } } : {}) });
+    if (!l.ok) return r;
+    if (r.status !== 200 || !r.data || !Array.isArray(r.data.projects)) {
+      if (!l.chats.length || (r.status > 0 && r.status < 500 && r.status !== 408 && r.status !== 429)) return r;
+      clearTimeout(STORE.again); STORE.again = setTimeout(refreshProjects, 20000);
+      const got = new Set(l.chats.map((x) => x.id));
+      return { status: 200, data: { ok: true, projects: [...l.chats, ...(S.projects || []).filter((x) => !got.has(x.id) && !isPrivateId(x.id))], cloudPaused: S.cloudPaused !== false, offline: true } };
+    }
+    clearTimeout(STORE.again);
+    const kept = new Set(l.chats.map((x) => x.id)), bad = new Set(l.damaged || []), rows = r.data.projects, by = new Map(rows.map((x) => [x.id, x]));
+    const mine = (x) => x.where === 'local' && x.computerId === here;
+    // (Of this computer's, only what is in its files; one whose files can't be read stays listed, and says so when it is opened.)
+    const rest = rows.filter((x) => !kept.has(x.id) && !(mine(x) && !bad.has(x.id)));
+    const chats = l.chats.map((x) => { const s = by.get(x.id); return s && s.pr ? { ...x, pr: s.pr } : x; });
+    for (const x of rows) if (mine(x) && x.kept) { STORE.told.add(x.id); if (!x.empty) STORE.used.add(x.id); }
+    // (One whose small record the server does not have: made again, a few at a time.)
+    const untold = l.chats.filter((x) => !x.empty && !(by.get(x.id) && by.get(x.id).kept)).slice(0, 20);
+    if (!PANE) setTimeout(() => { (async () => { await storeTellGone([]); for (const x of untold) { const s = await storeAsk({ op: 'state', id: x.id }); if (s.ok && s.state === 'kept') await storeTouch(x.id, s.project); } })().catch(() => {}); }, 0);
+    return { ...r, data: { ...r.data, projects: [...chats, ...rest].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0)), known: [...rows.map((x) => x.id), ...kept] } };
+  }
+  /** The conversation a side question is answered from: its newest part, as much as the answer is made from (coder-summary.mjs btwRequest). */
+  function storeForBtw(msgs) {
+    const out = []; let n = 0;
+    for (let i = msgs.length - 1; i >= 0 && n < 400000; i--) {
+      const m = msgs[i]; if (!m || typeof m !== 'object') continue;
+      const text = typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((c) => (c && typeof c.text === 'string' ? c.text : '')).join('\n') : '';
+      const x = { role: m.role, content: m.role === 'tool' ? text.slice(0, 4000) : text, ...(Array.isArray(m.tool_calls) ? { tool_calls: m.tool_calls.map((c) => ({ function: { name: String((c && c.function && c.function.name) || ''), arguments: String((c && c.function && c.function.arguments) || '').slice(0, 2000) } })) } : {}) };
+      n += x.content.length + 200; out.unshift(x);
+    }
+    return out;
+  }
+  /** What a shared chat's link shows (sharedHTML), and only that: messages, answers, and each step's one line, never what it printed. */
+  function storeForShare(events) {
+    const out = [];
+    for (const e of Array.isArray(events) ? events : []) {
+      if (!e || typeof e !== 'object') continue;
+      if ((e.type === 'user' || e.type === 'done' || e.type === 'text') && typeof e.text === 'string') { if (e.quiet !== true) out.push({ type: e.type, at: e.at, text: e.text }); }
+      else if (e.type === 'chatmsg') out.push(e);
+      else if (e.type === 'bash') out.push({ type: 'bash', at: e.at, ...(e.verb ? { verb: e.verb } : {}), command: String(e.command || e.tool || '').split('\n')[0].slice(0, 200) });
+      else if (e.type === 'note' && typeof e.text === 'string' && !e.ctxUsage && !e.cronView && !e.wfView && !e.loopUse) out.push({ type: 'note', at: e.at, text: e.text });
+    }
+    return out;
+  }
+  /** What was said in the chats a feedback report takes with it: this chat, or this folder's of the last day or week. Keys hidden. */
+  async function storeForFeedback(scope) {
+    const p = S.project;
+    if (!storeOn() || !p || p.where !== 'local' || isPrivate(p)) return [];
+    const span = scope === 'day' ? 86400000 : scope === 'week' ? 7 * 86400000 : 0, l = span ? await storeAsk({ op: 'list' }) : null;
+    const ids = [...(l && l.ok ? l.chats.filter((x) => x.id !== p.id && x.folder === p.folder && Date.now() - Number(x.at) <= span).slice(0, 19).map((x) => x.id) : []), p.id], out = [];
+    for (const id of ids) {
+      const g = await storeAsk({ op: 'read', id }); if (!g.ok) continue;
+      out.push({ id, events: g.events.filter((e) => e && ['user', 'done', 'text', 'answer'].includes(e.type) && typeof e.text === 'string' && e.text.trim()).map((e) => ({ type: e.type, text: window.CoderKeys ? window.CoderKeys.hide(e.text.slice(0, 4000)).text : e.text.slice(0, 4000) })) });
+    }
+    return out;
+  }
+  /** What Coder's server would answer about a local chat kept on this computer; null for a call that goes to the server as it is. */
+  async function storeCall(path, init) {
+    if (!storeOn() || (init && init.srv === true)) return null;
+    const method = (init && init.method) || 'GET', q = String(path || '');
+    const body = () => { try { return init && init.body ? JSON.parse(init.body) || {} : {}; } catch (er) { return {}; } };
+    if (q === '/projects' && method === 'GET') return storeList(path, init);
+    if (q === '/projects' && method === 'POST') {
+      const b = body(); if (b.where !== 'local') return null;
+      const r = await call(path, { ...init, srv: true, body: JSON.stringify({ ...b, keep: 'computer' }) });
+      const p = r.status === 200 && r.data && r.data.project;
+      if (!p || p.kept !== 'computer') return r;
+      const s = await storeAsk({ op: 'create', id: p.id, project: p });
+      if (s.ok) { STORE.told.add(p.id); return { ...r, data: { ...r.data, project: s.project } }; }
+      storeSrv(p.id, '', { method: 'DELETE' }).catch(() => {});
+      return storeFail(s);
+    }
+    if (q === '/suggest-cards' && method === 'POST') {
+      const b = body(); if (!b.project || !/^local-/.test(String(b.project))) return null;
+      const st = await storeState(String(b.project)); if (st.state !== 'kept') return null;
+      const { project: _p, card, ...want } = b, s = await storeAsk({ op: 'card', id: String(b.project), card, want });
+      return s.ok ? { status: 200, data: { ok: true, state: s.state } } : storeFail(s);
+    }
+    if (q === '/chat-timers' && method === 'GET') {
+      const [r, l] = await Promise.all([call(path, { ...(init || {}), srv: true }), storeAsk({ op: 'list' })]);
+      const goals = l.ok ? l.chats.filter((x) => x.goal && !x.archived) : [];
+      if (!goals.length || (r.status !== 200 && r.status !== 0 && r.status < 500)) return r;
+      const chats = (r.data && Array.isArray(r.data.chats) ? r.data.chats : []).slice();
+      for (const x of goals) { const i = chats.findIndex((c) => c && c.id === x.id), g = { condition: x.goal.condition.slice(0, 300), at: x.goal.at }; if (i >= 0) chats[i] = { ...chats[i], title: x.title, goal: g }; else chats.push({ id: x.id, title: x.title, where: 'local', folder: x.folder, repo: '', crons: [], wake: null, goal: g, watches: [] }); }
+      return { status: 200, data: { ...(r.data || {}), ok: true, chats } };
+    }
+    const m = /^\/projects\/([^/?]+)(?:\/([^/?]+))?(?:\?(.*))?$/.exec(q);
+    if (!m) return null;
+    const id = decodeURIComponent(m[1]), act = m[2] || '';
+    if (!/^local-/.test(id) || isPrivateId(id) || !['', 'local-save', 'local-setup', 'archive', 'goal', 'autocompact', 'btw', 'share'].includes(act)) return null;
+    const open = !act && method === 'GET', del = !act && method === 'DELETE';
+    const st = await storeState(id);
+    if (st.state === 'fail') { if (!del || !st.answer.data.damaged) return st.answer; }
+    if (st.state === 'none') {
+      // (No files of it here: another computer's, or one of this computer's that is gone or from before the store.)
+      if (del) return null;
+      if (!open) return STORE_NONE;
+      const [g, here] = await Promise.all([call(path, { ...(init || {}), srv: true }), hereEnsure()]), p = g.data && g.data.project;
+      return p && p.where === 'local' && p.computerId === here ? STORE_NONE : g;
+    }
+    const ask = async (o) => { const s = await storeAsk({ id, ...o }); return s.ok ? { status: 200, data: s } : storeFail(s); };
+    const told = (p) => { storeTouch(id, p).catch(() => null); };
+    if (open) {
+      await storeTouch(id, st.project, 1500).catch(() => null);
+      const s = await storeAsk({ op: 'read', id });
+      return s.ok ? { status: 200, data: { ok: true, project: s.project, events: s.events, messages: s.messages, queue: [], suggestCards: s.suggestCards } } : storeFail(s);
+    }
+    if (del) {
+      // (The server's part first: a delete it did not hear of would bring the chat's record back.)
+      const r = await call(path, { ...init, srv: true });
+      if (r.status !== 200 && r.status !== 404) return r;
+      const s = await storeAsk({ op: 'remove', id, ...(st.state === 'fail' ? { damaged: true } : {}) });
+      STORE.told.delete(id); STORE.used.delete(id);
+      return s.ok || s.code === 'none' ? { status: 200, data: { ok: true } } : storeFail(s);
+    }
+    const b = method === 'POST' ? body() : {};
+    if (!act && method === 'POST') return ask({ op: 'rename', title: b.title });
+    if (act === 'archive') { const r = await ask({ op: 'archive', archived: b.archived === true }); if (r.status === 200) told(r.data.project); return r; }
+    if (act === 'goal') return ask({ op: 'goal', condition: b.condition, clear: b.clear === true });
+    if (act === 'autocompact') return ask({ op: 'autocompact', value: b.value });
+    if (act === 'local-save') {
+      const r = await ask({ op: 'save', body: b });
+      if (r.status !== 200) return r;
+      const p = r.data.project;
+      if (b.partial === true || b.after === true || b.note === true) { if (!STORE.used.has(id) && storeUsed(p)) told(p); return r; }
+      // (A turn's end: what the turn did on GitHub or with pages is on the server's record. Waited for a moment only.)
+      const now = await storeTouch(id, p, 4000).catch(() => null);
+      return now ? { status: 200, data: { ok: true, project: now } } : r;
+    }
+    if (act === 'local-setup') {
+      if (!STORE.told.has(id)) await storeTouch(id, st.project).catch(() => null);
+      let r = await call(path, { ...(init || {}), srv: true });
+      if (r.status === 404) { STORE.told.delete(id); if (await storeTouch(id, st.project).catch(() => null)) r = await call(path, { ...(init || {}), srv: true }); }
+      return r.status === 200 && r.data ? { ...r, data: { ...r.data, autoCompactWindow: Number(st.project.autoCompactWindow) || 0 } } : r;
+    }
+    if (act === 'btw') {
+      const helper = b.helper && typeof b.helper === 'object' ? String(b.helper.key || '') : new URLSearchParams(m[3] || '').get('helper') || '';
+      if (method === 'GET') return ask({ op: 'btw', helper });
+      if (!STORE.told.has(id)) await storeTouch(id, st.project).catch(() => null);
+      const g = await storeAsk({ op: 'read', id }); if (!g.ok) return storeFail(g);
+      const r = await call(path, { ...init, srv: true, body: JSON.stringify({ ...b, thread: g.btw, ...(helper ? {} : { messages: storeForBtw(g.messages) }) }) });
+      if (r.status !== 200 || !r.data || !r.data.row) return r;
+      const s = await storeAsk({ op: 'btw', id, helper, row: r.data.row });
+      return { status: 200, data: { ok: true, answer: r.data.answer, thread: s.ok ? s.thread : [r.data.row] } };
+    }
+    if (act === 'share') {
+      let snapshot;
+      if (b.visibility === 'public') { const g = await storeAsk({ op: 'read', id }); if (!g.ok) return storeFail(g); snapshot = { title: g.project.title || g.project.name || '', events: storeForShare(g.events) }; }
+      if (!STORE.told.has(id)) await storeTouch(id, st.project).catch(() => null);
+      const r = await call(path, { ...init, srv: true, body: JSON.stringify({ visibility: b.visibility, ...(snapshot ? { snapshot } : {}) }) });
+      if (r.status !== 200 || !r.data || !r.data.project) return r;
+      const s = await storeAsk({ op: 'small', id, set: r.data.project });
+      return { ...r, data: { ...r.data, project: s.ok ? s.project : st.project } };
+    }
+    return null;
+  }
   async function call(path, init, again, told) {
     // (A PRIVATE CHAT's record, saves, rename and close are this page's: privCall.)
     { const pv = privCall(path, init); if (pv && pv.pass) path = pv.pass; else if (pv) return pv; }
+    // (A LOCAL CHAT KEPT ON THIS COMPUTER is answered from its files: storeCall.)
+    { const sv = await storeCall(path, init); if (sv) return sv; }
     // (A change saved to your plugins, connectors or skills: localAccountChanged, once it went through.)
     if (!told && init && init.method && init.method !== 'GET' && /^\/(plugins|owner-skills|connectors)(?:[/?]|$)/.test(String(path || ''))) {
       const r = await call(path, init, again, true);
@@ -545,7 +763,7 @@
       // (And a GET of its connectors, 2026-12-16: the Suggested connectors card's list, which a local turn's connectors follow
       // too; it was refused here, so the card said "Loading your connectors…" for good.)
       const lget = lp && lp[2] === 'connectors' && (!init || !init.method || init.method === 'GET');
-      const lx = lp && !lget && !/^(local-save|local-setup|share|archive|title|rename|btw|goal|autocompact)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
+      const lx = lp && !lget && !/^(local-save|local-setup|share|archive|title|rename|btw|goal|autocompact|local-record)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
       const lq = lx ? (S.project && S.project.id === lx ? S.project : (S.projects || []).find((x) => x.id === lx)) : null;
       if (lq && lq.where === 'local') return { status: 409, data: { error: localHere(lq) ? 'Not available in a local chat yet.' : livesOnText(lq), local: true } };
     }
@@ -664,20 +882,31 @@
   }
   const KEEP_CHATS_WORDS = { 7: '7 days', 30: '30 days', 90: '90 days', 365: '1 year', forever: 'Forever' };
   function retentionDesktop(ret, all) {
-    if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.retention !== 'function' || !ret) return;
-    Promise.resolve().then(() => DESKTOP_LOCAL.retention({ keep: ret.keep, asked: ret.asked === true, known: Array.isArray(all) ? all.map((x) => x && x.id).filter(Boolean) : undefined, deleted: Array.isArray(ret.deleted) ? ret.deleted : [], pinned: pinnedIds() })).catch(() => null);
+    if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.retention !== 'function' || !ret) return Promise.resolve(null);
+    // (THE CHATS KEPT ON THIS COMPUTER are deleted by the desktop app, with the same setting and protections, 2026-12-24: every
+    // device's pins, from the server, the chat on screen, and one with a turn, an unsaved answer or a timed prompt.)
+    const store = storeOn() && Array.isArray(ret.pinned);
+    const inUse = store ? [...new Set([...(S.project && S.project.where === 'local' ? [S.project.id] : []), ...retentionInUse(), ...LT.keys(), ...LT_SENDING.keys(), ...LT_ENDING.keys(), ...lsMap().keys(), ...RC.on.keys()])] : [];
+    return Promise.resolve().then(() => DESKTOP_LOCAL.retention({ keep: ret.keep, asked: ret.asked === true, known: Array.isArray(all) ? all.map((x) => x && x.id).filter(Boolean) : undefined, deleted: Array.isArray(ret.deleted) ? ret.deleted : [], pinned: store ? [...new Set([...pinnedIds(), ...ret.pinned])] : pinnedIds(), ...(store ? { store: true, inUse } : {}) })).catch(() => null);
   }
   function retentionAfter(data) {
     const ret = data && data.retention;
     if (!ret || GLOOPY) return;
     S.keepChats = ret.keep;
-    retentionDesktop(ret, data.projects);
-    const gone = Array.isArray(ret.deleted) ? ret.deleted : [];
-    if (gone.length) {
+    const drop = (gone) => {
+      if (!gone.length) return;
       S.projects = (S.projects || []).filter((x) => !gone.includes(x.id));
       if (S.project && gone.includes(S.project.id) && !S.running) { stopPoll(); S.project = null; showPicker('new', true); }
-    }
-    if (Number(ret.pending) > 0 && !ret.asked && !S.retentionAsking && !S.retentionLater && !PANE) retentionAsk(ret);
+    };
+    const ask = (n) => { if (n > 0 && !ret.asked && !S.retentionAsking && !S.retentionLater && !PANE) retentionAsk({ ...ret, pending: n }); };
+    const here = retentionDesktop(ret, Array.isArray(data.known) ? data.known.map((id) => ({ id })) : data.projects);
+    drop(Array.isArray(ret.deleted) ? ret.deleted : []);
+    if (!storeOn()) return ask(Number(ret.pending) || 0);
+    here.then((r) => {
+      const gone = r && Array.isArray(r.kept) ? r.kept : [];
+      if (gone.length) { drop(gone); drawSide(); storeTellGone(gone).catch(() => {}); }
+      ask((Number(ret.pending) || 0) + (Number(r && r.pending) || 0));
+    });
   }
   /** The first-time notice: how many chats would go. Nothing is deleted until one of its buttons is clicked. */
   async function retentionAsk(ret) {
@@ -798,8 +1027,13 @@
     const g = await call('/github');
     if (g.status === 404) { S.phase = 'off'; return draw(); }
     if (g.status === 403) { S.phase = 'error'; S.error = 'Coder is not open to this account yet.'; return draw(); }
-    if (g.status !== 200) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Coder could not be reached.'; return draw(); }
-    S.github = g.data; S.ghAt = Date.now(); S.ghFail = false;
+    // (Coder's server can't be reached, but this computer keeps its chats: they open all the same. GitHub's state is asked again
+    // when it is needed, ghEnsure. 2026-12-24.)
+    if (g.status !== 200) {
+      const l = storeOn() && !(g.status > 0 && g.status < 500 && g.status !== 408 && g.status !== 429) ? await storeAsk({ op: 'list' }) : null;
+      if (!l || !l.ok || !l.chats.length) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Coder could not be reached.'; return draw(); }
+      S.ghFail = true;
+    } else { S.github = g.data; S.ghAt = Date.now(); S.ghFail = false; }
     // NO GITHUB WALL (owner, 2026-12-03, with cloud gone): local chats work from a folder, so GitHub is optional (pull requests).
     await S.lcReady; // (the chats' timed prompts, back from the desktop app: retentionInUse names them)
     const [p] = await Promise.all([call('/projects', projectsInit()), hereEnsure()]);
@@ -2158,7 +2392,7 @@
   }
 
   // THE CHAT LIST (each chat its own session): what the sidebar shows.
-  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: cleanTitle(m.title || ''), status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.private ? { private: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '', kind: m.kind || '', folder: m.folder || '' } : {}), empty: emptyOf(m) });
+  const entryOf = (m) => ({ id: m.id, repo: m.repo, title: cleanTitle(m.title || ''), status: m.status || 'idle', pr: m.pr ? (m.pr.number || m.pr) : null, at: m.at, waiting: m.waiting || null, ran: Number(m.ran) || 0, ...(m.archived ? { archived: true } : {}), ...(m.private ? { private: true } : {}), ...(m.where === 'local' ? { where: 'local', computer: m.computer || '', computerId: m.computerId || '', name: m.name || '', kind: m.kind || '', folder: m.folder || '' } : {}), ...(m.kept ? { kept: m.kept } : {}), empty: emptyOf(m) });
   // A CHAT JOINS RECENTS AS ITS FIRST MESSAGE IS SENT (2026-12-11), titled from that message unless it already has a title.
   // A SHORT TITLE, NOT THE PROMPT CUT OFF (live test 2026-12-12: "Read the README, tell me in on…"). No model call: the
   // message's first clause, its pasted texts and polite openings left out, at most about 40 characters on a word's end.
@@ -2199,7 +2433,8 @@
   }
   // AN EMPTY CHAT (owner, 2026-11-29, the reference app's way): no message sent yet, so it stays out of Recents. A list entry says so
   // (`empty`); a whole chat is empty while its turn is 0, it has no title and no job runs.
-  const emptyOf = (m) => (m && 'turn' in m ? !(Number(m.turn) > 0) && !String(m.title || '').trim() && m.status !== 'running' : !!(m && m.empty === true));
+  // (A chat kept on its computer has no title or turns on the server's record: `used`, or the list's own `empty`, says it. 2026-12-24.)
+  const emptyOf = (m) => (m && m.kept && m.used === true ? false : m && m.kept && 'ran' in m ? m.empty === true : m && 'turn' in m ? !(Number(m.turn) > 0) && !String(m.title || '').trim() && m.status !== 'running' : !!(m && m.empty === true));
   function syncEntry() {
     if (!S.project) return;
     const e = entryOf(S.project);
@@ -2217,13 +2452,15 @@
     const wrap = document.createElement('div'); wrap.className = 'cd-sure';
     const box = document.createElement('div'); box.className = 'cd-sure-box cd-share'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Share chat');
     wrap.append(box); document.body.append(wrap);
-    let vis = p.visibility === 'public' ? 'public' : 'private', busy = false, err = '', copied = false;
+    let vis = p.visibility === 'public' ? 'public' : 'private', busy = false, err = '', copied = false, fresh = false;
+    // (Kept on this computer, 2026-12-24: the link shows the copy sent as it is shared; it is brought up to date only when you say so.)
+    const mine = !!p.kept;
     const paint = () => {
       const opt = (v, name, line) => '<button type="button" class="cd-share-opt' + (vis === v ? ' on' : '') + '" data-share-vis="' + v + '" role="radio" aria-checked="' + (vis === v ? 'true' : 'false') + '"' + (busy ? ' disabled' : '') + '><b>' + name + '</b><span>' + line + '</span></button>';
       box.innerHTML = '<div class="cd-sure-title">Share chat</div>' +
         '<div class="cd-share-opts" role="radiogroup" aria-label="Visibility">' + opt('private', 'Private', 'Only you can see this chat.') + opt('public', 'Public', 'Anyone signed in to Coder can open the link.') + '</div>' +
         '<p class="cd-sure-text cd-share-warn">' + esc(SHARE_WARN) + '</p>' +
-        (vis === 'public' ? '<div class="cd-share-link"><input readonly id="cdShareLink" aria-label="Link" value="' + esc(shareLink(id)) + '"><button type="button" id="cdShareCopy">' + (copied ? 'Copied' : 'Copy link') + '</button></div><p class="cd-share-note">People who open the link see the chat as it is then; it doesn’t update as they watch. Your GitHub name shows on it.</p>' : '') +
+        (vis === 'public' ? '<div class="cd-share-link"><input readonly id="cdShareLink" aria-label="Link" value="' + esc(shareLink(id)) + '"><button type="button" id="cdShareCopy">' + (copied ? 'Copied' : 'Copy link') + '</button></div><p class="cd-share-note">' + (mine ? 'People who open the link see the chat as it was when you shared it. What came after is not in it. Your GitHub name shows on it.' : 'People who open the link see the chat as it is then; it doesn’t update as they watch. Your GitHub name shows on it.') + '</p>' + (mine && localHere(p) ? '<button type="button" class="cd-btn-2" id="cdShareAgain"' + (busy ? ' disabled' : '') + '>' + (fresh ? 'Updated' : 'Update the shared copy') + '</button>' : '') : '') +
         (err ? '<p class="cd-errline">' + esc(err) + '</p>' : '') +
         '<div class="cd-sure-row"><button type="button" class="cd-sure-no" id="cdShareDone">Done</button></div>';
     };
@@ -2233,12 +2470,12 @@
       const b = e.target.closest('button'); if (!b) return;
       if (b.id === 'cdShareDone') return end();
       if (b.id === 'cdShareCopy') { try { await navigator.clipboard.writeText(shareLink(id)); copied = true; } catch (x) { const i = box.querySelector('#cdShareLink'); if (i) { i.focus(); i.select(); } } return paint(); }
-      const want = b.getAttribute('data-share-vis');
-      if (!want || want === vis || busy) return;
+      const again = b.id === 'cdShareAgain', want = again ? 'public' : b.getAttribute('data-share-vis');
+      if (!want || (want === vis && !again) || busy) return;
       busy = true; err = ''; paint();
       const r = await call('/projects/' + encodeURIComponent(id) + '/share', { method: 'POST', body: JSON.stringify({ visibility: want }) });
       busy = false;
-      if (r.status === 200 && r.data && r.data.ok) { vis = r.data.visibility; copied = false; if (S.project && S.project.id === id && r.data.project) S.project = r.data.project; }
+      if (r.status === 200 && r.data && r.data.ok) { vis = r.data.visibility; copied = false; fresh = again; if (S.project && S.project.id === id && r.data.project) S.project = r.data.project; }
       else err = (r.data && r.data.error) || 'The chat’s visibility was not changed. Try again.';
       paint();
     });
@@ -4473,7 +4710,7 @@
     // (A message sent while the chat was still loading goes out once it has loaded: sendAfterOpen.)
     const after = S.sendAfterOpen && S.sendAfterOpen.id === id ? S.sendAfterOpen : null;
     if (S.sendAfterOpen && S.sendAfterOpen.id !== id) S.sendAfterOpen = null;
-    if (r.status !== 200) { S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
+    if (r.status !== 200) { S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.openKept = !!(r.data && r.data.kept); S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     // (ANOTHER COMPUTER'S CHAT, opened by its link, a notification or as the last chat in the desktop app (owner, 2026-12-17):
     // not shown here; a new chat instead, as for a chat that doesn't exist. hereEnsure/notHere above.)
     if (DESKTOP_LOCAL && r.data && r.data.project && r.data.project.where === 'local') {
@@ -7773,7 +8010,7 @@
   function headHTML() {
     if (GLOOPY) return gloopyHeadHTML();
     const p = S.project;
-    const title = p ? (cleanTitle(p.title) || 'New chat') : '';
+    const title = p ? (cleanTitle(p.title) || (keptAway(p) && p.name) || 'New chat') : '';
     // (IN SPLIT VIEW, owner-approved 2026-12-15: when the bar has no room, headFit folds the four pane icons into "⋯".)
     return '<div class="cd-head' + headFoldCls(S.headFold) + '">' +
       (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + // (the chat's name as the page's heading, for a screen reader)
@@ -7786,7 +8023,7 @@
         : '<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" data-tip="' + esc(title) + '">' + esc(shortTitle(title)) + '</b>') +
         // SHARE, AN ICON BUTTON right after the chat's name (owner, 2026-12-11): opens the same Share chat window the menu's Share did.
         // (A PRIVATE CHAT, 2026-12-19: a small "Private" chip where Share is; it can't be shared.)
-        (S.renaming ? '' : isPrivate(p) ? '<span class="cd-priv-chip" id="cdPrivChip" data-tip="' + esc(PRIVATE_NOTE) + '">' + LOCK_IC + 'Private</span>' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" data-tip="Share">' + SHARE_IC + '</button>') +
+        (S.renaming ? '' : isPrivate(p) ? '<span class="cd-priv-chip" id="cdPrivChip" data-tip="' + esc(PRIVATE_NOTE) + '">' + LOCK_IC + 'Private</span>' : keptAway(p) && p.visibility !== 'public' ? '' : '<button type="button" class="cd-hbtn cd-share-btn" id="cdShare" aria-label="Share" data-tip="Share">' + SHARE_IC + '</button>') +
         // READ ONLY (owner, 2026-12-19): a small grey label by the name, the environment pill's look; a click explains it and
         // offers "Trust this folder".
         roPillHTML(p) +
@@ -7899,14 +8136,14 @@
   // WHERE IT RUNS, AT THE ROW'S START (the owner's approved flow video, 2026-12-12): a GitHub mark for a repository chat, a
   // folder for every other chat (a folder chat, or a no-folder chat's scratch folder).
   const whereIcon = (x) => { const k = rowKind(x), gh = !!k && k.kind === 'github'; return '<span class="gf-where gf-where-' + (gh ? 'github' : 'folder') + '" aria-hidden="true">' + (gh ? GH_MARK(14) : KIND_FOLDER) + '</span>'; };
-  const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || 'New chat') + (w ? ' · ' + w : ''); };
+  const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || (x.kept && !x.empty && x.name) || 'New chat') + (w ? ' · ' + w : ''); };
   // (A CHAT WAITING FOR YOUR YES, 2026-12-15: its ask shows only while the chat is on screen, so its row says it waits, a
   // blue dot "Waiting for you" in place of the working one: the chat on screen by its own waiting card, any other local
   // chat by what its runner last said, LT's `asking`.)
   const chatWaits = (id, curId) => { if (GLOOPY) return false; if (id === curId) return !!permWaiting(); const run = typeof LT !== 'undefined' ? LT.get(id) : null; return !!(run && run.asking); };
   const row = (x) =>
       '<div class="gf-item' + (x.id === cur || (spl && x.id === spl.shown) ? ' on' : '') + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + ' data-tip="' + esc(rowTip(x)) + '">' + whereIcon(x) +
-        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || 'New chat · ' + String(x.repo || '').split('/').pop()) + (!GLOOPY && VM.voiceChat && x.id === VM.voiceChat ? ' <small class="gf-item-voice">Voice chat in progress</small>' : '') + '</span>') +
+        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<span class="gf-item-t">' + esc(x.title || (x.kept && !x.empty && x.name) || 'New chat · ' + String(x.repo || '').split('/').pop()) + (!GLOOPY && VM.voiceChat && x.id === VM.voiceChat ? ' <small class="gf-item-voice">Voice chat in progress</small>' : '') + '</span>') +
         (x.removing ? '<em class="gf-removing">Removing…</em>' : chatWaits(x.id, cur) ? '<i class="gf-dot is-wait" data-tip="Waiting for you"></i>' : (x.id === cur && !GLOOPY ? S.running || S.sending : spl && x.id === spl.shown ? spl.running : x.status === 'running' || (!GLOOPY && LT.has(x.id)) || (!!spl && spl.held.has(x.id))) ? '<i class="gf-dot" data-tip="Coder is working"></i>' : x.status === 'failed' ? '<i class="gf-failed" data-tip="Coder stopped: auto mode could not check its steps">!</i>' : '') +
         kindIcon(x) +
         (x.archived ? '<button type="button" class="gf-unarch" data-unarchive="' + esc(x.id) + '" aria-label="Unarchive this chat">Unarchive</button>'
@@ -7920,7 +8157,7 @@
     // SEARCH CHATS (2026-12-11): the box at the top of Recents (Ctrl/Cmd+K) keeps the chats whose title has what is typed.
     sideSearch(sd);
     const q = String(S.recentQ || '').trim().toLowerCase();
-    const hit = (x) => !q || String(x.title || 'New chat').toLowerCase().includes(q);
+    const hit = (x) => !q || String(x.title || (x.kept && !x.empty && x.name) || 'New chat').toLowerCase().includes(q);
     const pins = pinnedIds(), pinned = S.projects.filter((x) => !x.archived && !x.empty && hit(x) && pins.includes(x.id));
     const live = S.projects.filter((x) => !x.archived && !x.empty && hit(x) && !pins.includes(x.id)), kept = S.projects.filter((x) => x.archived && hit(x));
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
@@ -8710,7 +8947,7 @@
     if (hid.n && r.data && r.data.ok) r.data.keysHidden = true;
     return { r, ok: r.status === 200 && r.data && r.data.ok, timedOut: r.status === 0 && Date.now() - t0 >= FB_LIMIT - 500 };
   }
-  function fbSentText(r) { return 'Your report was sent' + (r.data.receipt ? ' · receipt ' + r.data.receipt : '') + '.' + (r.data.transcriptDropped ? ' The conversation was too big to send, so the report went without it.' : r.data.transcriptEmpty ? ' No conversation went with it: this chat has none on Coder’s server' + (S.project && String(S.project.id).startsWith('priv-') ? ' (a private chat is never kept there).' : '.') : '') + (r.data.keysHidden ? ' A key in what you wrote was hidden.' : ''); }
+  function fbSentText(r) { return 'Your report was sent' + (r.data.receipt ? ' · receipt ' + r.data.receipt : '') + '.' + (r.data.transcriptDropped ? ' The conversation was too big to send, so the report went without it.' : r.data.transcriptEmpty ? ' No conversation went with it: ' + (S.project && S.project.kept ? 'there is nothing in this chat to send yet.' : 'this chat has none on Coder’s server' + (S.project && String(S.project.id).startsWith('priv-') ? ' (a private chat is never kept there).' : '.')) : '') + (r.data.keysHidden ? ' A key in what you wrote was hidden.' : ''); }
   // /rename: the chat's new name (at most 80 characters), or the name box when none is given.
   async function renameCmd(arg) {
     if (!S.project) return note('Open a chat first.');
@@ -10380,8 +10617,8 @@
   async function answerWatchRoom(drop) {
     const id = S.project && S.project.id; if (!id) return;
     const r = await call('/pages', { method: 'POST', body: JSON.stringify({ watchRoom: id, drop }) });
-    if (r.status === 200 && r.data && r.data.project && S.project && S.project.id === id) S.project = r.data.project;
-    else if (S.project) { S.project = { ...S.project }; delete S.project.watchFull; }
+    if (r.status === 200 && r.data && r.data.project && S.project && S.project.id === id && !S.project.kept) S.project = r.data.project;
+    else if (S.project) { const w = r.data && r.data.project && r.data.project.watchFull; S.project = { ...S.project }; if (w) S.project.watchFull = w; else delete S.project.watchFull; }
     if (!(r.status === 200)) note((r.data && r.data.error) || 'That could not be saved.');
     loadChatSched(id); draw();
   }
@@ -13310,8 +13547,12 @@
   // Start makes the chat's record on the server (where: "local", this computer and the folder), signs the desktop app in for
   // Local (its credential stays in the app), and opens the chat. Each message goes to the runner in the app through the
   // bridge; its steps come back through the bridge into the same chat; at the turn's end they are saved on the server.
-  const localHere = (p) => !!(p && p.where === 'local' && DESKTOP_LOCAL && S.local && S.local.info && S.local.info.computerId && S.local.info.computerId === p.computerId);
-  const livesOnText = (p) => 'This chat lives on ' + ((p && p.computer) || 'another computer') + '. Open it in the desktop app there to continue.';
+  // (A chat kept on its computer in an app from before, which has no store to read it: as one of another computer's. 2026-12-24.)
+  const onThisOne = (p) => !!(p && p.where === 'local' && DESKTOP_LOCAL && S.local && S.local.info && S.local.info.computerId && S.local.info.computerId === p.computerId);
+  const localHere = (p) => onThisOne(p) && !(p.kept && !storeOn());
+  /** A chat whose history is on another computer (or in a newer app): nothing of it can be shown or shared here. */
+  const keptAway = (p) => !!(p && p.kept && !localHere(p));
+  const livesOnText = (p) => p && p.kept ? (onThisOne(p) ? 'This chat is kept on this computer. Update the desktop app to open it.' : 'This chat is kept on ' + (p.computer || 'another computer') + '. Open it in the desktop app there.') : 'This chat lives on ' + ((p && p.computer) || 'another computer') + '. Open it in the desktop app there to continue.';
   async function authPair() {
     const token = window.Auth && typeof window.Auth.accessToken === 'function' ? await window.Auth.accessToken() : '';
     return { token: token || '', proof: window.Auth && typeof window.Auth.proof === 'function' ? window.Auth.proof() || '' : '' };
@@ -13474,7 +13715,7 @@
       box.querySelector('[data-fbw-send]').onclick = async (ev) => {
         if (!v.title.trim() || !v.details.trim()) { err = 'Give a title and the details.'; return paint(); }
         ev.currentTarget.disabled = true;
-        const x = await fbPost('/feedback/write', { title: v.title, area: v.area, details: v.details, transcript: st.transcript === true, ...(st.transcript ? { scope: st.scope } : {}), project: S.project && S.project.id, model: S.pick && S.pick.model });
+        const x = await fbPost('/feedback/write', { title: v.title, area: v.area, details: v.details, transcript: st.transcript === true, ...(st.transcript ? { scope: st.scope, chats: await storeForFeedback(st.scope) } : {}), project: S.project && S.project.id, model: S.pick && S.pick.model });
         if (x.ok) { close(); note(fbSentText(x.r)); }
         else { err = fbFailText(x.r, x.timedOut) + ' What you wrote is still here.'; paint(); }
       };
@@ -13530,7 +13771,7 @@
     if (/^\/(scheduled|crons|routines)$/i.test(t)) { boxEmpty(); showSchedule(); return; }
     if (/^\/autocompact(?:\s|$)/i.test(t)) { boxEmpty(); autoCompactCmd(t.replace(/^\/autocompact\s*/i, '')); return; }
     if (LOCAL_HERE_CMDS.test(t)) {
-      // (2026-12-03: /btw is answered by Coder's server from the saved conversation, as a cloud chat's; /memory shows the
+      // (2026-12-03: /btw is answered by Coder's server, from the conversation sent with the question (storeCall; an app from before: from the saved one); /memory shows the
       // auto memory switch and opens the view-only Memory page; /goal is kept on the chat and checked by each local turn; /add-dir adds a working
       // folder for this chat; /loop repeats a prompt while the app is open.)
       if (/^\/btw(?:\s|$)/i.test(t)) { boxEmpty(); btwAsk(t.replace(/^\/btw\s*/i, '')); return; }
@@ -14767,7 +15008,7 @@
   }
   // A LOCAL TURN IS FOLLOWED BY THE APP, NOT BY THE CHAT ON SCREEN (2026-12-04; before, the open chat's page followed it, and
   // leaving the chat, reloading or closing the window mid-turn lost its steps). Each running turn has a record here by chat
-  // (LT): its steps are read from the runner every 400 ms whether or not the chat is on screen, saved on Coder's server
+  // (LT): its steps are read from the runner every 400 ms whether or not the chat is on screen, saved with the chat (storeCall)
   // every few seconds as they come (local-save `partial`), and at the end with the conversation. A chat opened while its
   // turn runs shows it and goes on (localAttach); after a reload, the turn the runner still holds is taken up the same way
   // (the runners live in the desktop app, not in the page), and a turn that ended while no page watched is saved then.
@@ -14824,7 +15065,7 @@
     LS_CHAIN.set(id, tail);
     return mine;
   }
-  /** Whether the chat's last answer is still on its way to Coder's server: being tried now, or kept to try again. */
+  /** Whether the chat's last answer is still on its way to where the chat is saved: being tried now, or kept to try again. */
   const lsPending = (id) => lsMap().has(id) || LS_CHAIN.has(id);
   async function localSave0(id, body) {
     const old = lsMap().get(id);
@@ -15220,7 +15461,7 @@
   async function localAttach0(id) {
     if (!DESKTOP_LOCAL) return;
     const have = () => new Set(S.events.map(evKey).filter(Boolean));
-    // (A step already saved and shown from Coder's server has no small copies of its pictures: the saved steps never carry
+    // (A step already saved and shown from the saved chat has no small copies of its pictures: the saved steps never carry
     // them. The turn's own record still does while this page is open, so they are put back on the step shown.)
     const thumbsBack = (run) => { for (const e of run.evs) { if (!e || !e.thumbs) continue; const x = evKey(e), o = x && S.events.find((y) => y && !y.thumbs && evKey(y) === x); if (o) o.thumbs = e.thumbs; } };
     // (WHAT WAS JUST SENT, UNTIL THE RUNNER'S OWN COPY OF IT COMES, 2026-12-22: opened again in that time, the chat did not show it.)
@@ -15284,7 +15525,7 @@
     show(run);
   }
   // A TURN IN A CHAT THAT IS NOT ON SCREEN (2026-12-04): a background command or helper that ended there (the wake), a /loop
-  // round, or a message that waited. The chat's conversation is read from Coder's server, its runner started if need be, and
+  // round, or a message that waited. The saved conversation is read (storeCall), its runner started if need be, and
   // the turn followed and saved like any other. -> whether it started.
   // A LOCAL MESSAGE'S RESOURCE MENTIONS (2026-12-09): "@server:protocol://path", at most 5, sent alone to local-setup; what comes
   // back after them (the attached resources) is added to the message, which is shown as typed.
@@ -18198,7 +18439,7 @@
     const pend = !GLOOPY && S.nlPending && !S.events.some((e) => e && e.type === 'user') ? nlPendingHTML() : '';
     // (A CHAT THAT COULD NOT BE OPENED, `openFail`, 2026-12-13: no chat is open, so the empty chat's welcome is not drawn.)
     const openFail = !GLOOPY && !S.project && !S.events.length && !S.running && !pend && !(!!S.opening && !S.error && !S.nlPending);
-    const empty = !S.events.length && !S.running && !pend && !openFail;
+    const empty = !S.events.length && !S.running && !pend && !openFail && !keptAway(S.project);
     // A CHAT STILL LOADING (the frontend audit of 2026-11-24: opening Coder showed an empty "What should we work on?" for a
     // second before the last chat, which read as a new chat made by itself): a neutral loading line until it has come.
     const loadingChat = !GLOOPY && !S.project && !!S.opening && !S.error && !S.nlPending;
@@ -18212,7 +18453,7 @@
         // open here, so nothing is offered to send to: one plain line and Try again. The cloud words are only for a cloud
         // chat that is really open (they are paused, not deleted).
         // (A chat that was deleted, from an old line in Activity or an old link: said so, not "Check your connection". 2026-12-22.)
-        (openFail && S.openGone ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is no longer there.</b><p>It was deleted, or it belongs to another account.</p></div>' : openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>Check your connection, then try again. Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
+        (openFail && S.openGone ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is no longer there.</b><p>It was deleted, or it belongs to another account.</p></div>' : openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>' + (S.openFailed && S.openKept ? '' : 'Check your connection, then try again. ') + 'Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
         '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +

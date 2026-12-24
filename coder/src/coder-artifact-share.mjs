@@ -21,6 +21,7 @@ export const SHARE_MAX = 50, WATCHERS_MAX = 20, NOTICES_MAX = 20;
 
 // (EVERY CHANGE CHECKED AGAINST THE FILE AS IT IS NOW, 2026-12-22, coder-store.mjs updateJson: two invites, or an invite and an
 // invite link, saved at the same moment each wrote the whole file from what they had read, so the later one undid the other.)
+import { isKept, keepPageLine } from "./coder-kept.mjs";
 import { updateJson } from "./coder-store.mjs";
 const TRIES = { tries: 12 };
 const enc = new TextEncoder();
@@ -237,7 +238,9 @@ export async function lineInWatchers(bucket, owner, id, text, now = Date.now()) 
   let n = 0;
   for (const w of await watchersOf(bucket, owner, id)) {
     const meta = await getJson(bucket, ["coder", w.uid, w.chat, "meta.json"].join("/"), null);
-    if (meta && meta.status !== "running") {
+    // (Kept on its computer: the line waits for the desktop app. src/coder-kept.mjs, 2026-12-24.)
+    if (isKept(meta)) await keepPageLine(bucket, w.uid, w.chat, { at: now, type: "note", text: words(text, 600), pageWaiting: true }, now);
+    else if (meta && meta.status !== "running") {
       const key = ["coder", w.uid, w.chat, "events.json"].join("/");
       const ev = await getJson(bucket, key, []);
       await putJson(bucket, key, [...(Array.isArray(ev) ? ev : []), { at: now, type: "note", text: words(text, 600), pageWaiting: true }].slice(-4000));

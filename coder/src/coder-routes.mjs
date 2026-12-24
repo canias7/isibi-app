@@ -293,6 +293,7 @@ import { localChatMeta, saveLocalTurn, localTurnMeta, LOCAL_REFUSED, livesOn } f
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { KEEP_CHATS, keepChatsOf, keepChatsAskedOf, sweepOldChats, chatPins, pinIds } from "./coder-retention.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
+import { isKept, keptView, keptOn, keptMeta, keptRecord, snapshotOf, readSnapshot, saveSnapshot, dropSnapshot, KEPT } from "./coder-kept.mjs";
 import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
 import { handlePluginRoutes, sharedGuide, removeGuide, isGuideId, GUIDE_GONE, ownerSkills, ownerPluginParts, readSuggestCards, autoUpdatePlugins } from "./coder-plugins.mjs";
 import { repoSkillsMenu } from "./coder-repo-skills.mjs";
@@ -962,8 +963,10 @@ async function sharedChat(bucket, id, viewer) {
   const owner = gh && typeof gh.login === "string" && gh.login ? gh.login : "A Coder user";
   // (What the chat shows, as it is now; a card still waiting is shown as one, never answerable here; anything that looks like a
   // key is hidden again.)
-  const events = (await getJson(bucket, keyOf(rec.uid, id, "events.json"), [])).filter((e) => e && typeof e === "object").map((e) => JSON.parse(JSON.stringify(e, (k, v) => (typeof v === "string" ? scrub(v) : v))));
-  return json({ ok: true, shared: { id, title: String(meta.title || meta.name || "").slice(0, 200), repo: meta.repo || "", branch: meta.branch || "", base: meta.base || "", at: Number(meta.at) || 0, owner, mine: rec.uid === viewer }, events });
+  // (A CHAT KEPT ON ITS COMPUTER, 2026-12-24: what the person sent when they shared it.)
+  const snap = isKept(meta) ? (await readSnapshot(bucket, rec.uid, id).catch(() => null)) || { events: [] } : null;
+  const events = (snap ? snap.events || [] : await getJson(bucket, keyOf(rec.uid, id, "events.json"), [])).filter((e) => e && typeof e === "object").map((e) => JSON.parse(JSON.stringify(e, (k, v) => (typeof v === "string" ? scrub(v) : v))));
+  return json({ ok: true, shared: { id, title: String((snap && snap.title) || meta.title || meta.name || "").slice(0, 200), repo: meta.repo || "", branch: meta.branch || "", base: meta.base || "", at: Number(snap ? snap.at : meta.at) || 0, owner, mine: rec.uid === viewer }, events });
 }
 async function getJson(bucket, key, fallback) {
   const o = await bucket.get(key);
@@ -1000,7 +1003,7 @@ export async function dropBranchRecords(bucket, uid, id, meta) {
  */
 export async function dropChatRecords(bucket, uid, id, meta) {
   if (typeof bucket.delete !== "function") throw new Error("no delete");
-  for (const k of ["messages.json", "events.json", "queue.json", "parked.json", "hide.json", "suggest-cards.json"]) await bucket.delete(keyOf(uid, id, k)).catch(() => {});
+  for (const k of ["messages.json", "events.json", "queue.json", "parked.json", "hide.json", "suggest-cards.json", "btw.json", "page-lines.json", "shared.json"]) await bucket.delete(keyOf(uid, id, k)).catch(() => {});
   await dropLive(bucket, uid, id).catch(() => {});
   await dropPics(bucket, uid, id).catch(() => {});
   await dropBranchRecords(bucket, uid, id, meta).catch(() => {});
@@ -1014,13 +1017,15 @@ export async function dropChatRecords(bucket, uid, id, meta) {
 function listEntry(meta) {
   // `waiting`: its last job ended asking the owner something; `ran`: how long that job took (the desktop
   // app's notifications, owner item 8).
-  return { id: meta.id, name: meta.repo, repo: meta.repo, title: meta.title || "", status: meta.status || "idle", pr: meta.pr ? meta.pr.number : null, at: meta.at, waiting: meta.waiting || null, ran: Number(meta.ran) || 0, ...(meta.archived ? { archived: true } : {}), ...(meta.where === "local" ? { where: "local", computer: meta.computer || "", computerId: meta.computerId || "", name: meta.name || "", kind: meta.kind || "", folder: meta.folder || "" } : {}), ...(isEmptyChat(meta) ? { empty: true } : {}) };
+  // (Kept on its computer, 2026-12-24: the title is there too, so the row is named by its folder where the computer's list is not.)
+  return { id: meta.id, name: meta.repo, repo: meta.repo, title: isKept(meta) ? "" : meta.title || "", ...(isKept(meta) ? { kept: KEPT } : {}), status: meta.status || "idle", pr: meta.pr ? meta.pr.number : null, at: meta.at, waiting: meta.waiting || null, ran: Number(meta.ran) || 0, ...(meta.archived ? { archived: true } : {}), ...(meta.where === "local" ? { where: "local", computer: meta.computer || "", computerId: meta.computerId || "", name: meta.name || "", kind: meta.kind || "", folder: meta.folder || "" } : {}), ...(isEmptyChat(meta) ? { empty: true } : {}) };
 }
 /**
  * AN EMPTY CHAT (owner, 2026-11-29, Claude Code's way: a session shows in the list only once its first message is sent): a
  * chat made by New chat with no message sent yet. The page keeps it out of Recents (on every device); it joins once sent.
  */
 export function isEmptyChat(meta) {
+  if (isKept(meta)) return meta.used !== true;
   return !!meta && !(Number(meta.turn) > 0) && !String(meta.title || "").trim() && meta.status !== "running" && !meta.start && !startingOf(meta);
 }
 /** How long an abandoned empty chat is kept before it is cleaned up (its records and its machine). */
@@ -2243,9 +2248,12 @@ export async function handleCoder(request, env, ctx, deps) {
         const saved = await settingsOf(bucket, uid);
         const dev = request.headers.get("x-coder-dev"), pins = request.headers.get("x-coder-pinned");
         const pinned = await chatPins(bucket, uid, { dev: String(dev || ""), ids: pins !== null ? pinIds(pins) : null });
+        // (A chat kept on its computer is deleted there, by the desktop app, with every device's pins: it is told them when it says it keeps
+        // its chats, X-Coder-Keeps. src/coder-retention.mjs, 2026-12-24.)
+        const keeps = request.headers.get("x-coder-keeps") === "1";
         const r = await sweepOldChats(bucket, uid, index, { saved, pinned, readMeta: (id) => getJson(bucket, keyOf(uid, id, "meta.json"), null), drop: (id, meta) => dropChatRecords(bucket, uid, id, meta) });
         index = r.list;
-        retention = { keep: r.keep, asked: r.asked, pending: r.pending, deleted: r.deleted };
+        retention = { keep: r.keep, asked: r.asked, pending: r.pending, deleted: r.deleted, ...(keeps ? { pinned: [...pinned].slice(0, 2000) } : {}) };
       } catch { retention = null; }
     }
     if (request.method === "GET") return json({ ok: true, projects: index, ...(retention ? { retention } : {}), ...(deps.cloudPaused === true ? { cloudPaused: true } : {}) });
@@ -2254,10 +2262,12 @@ export async function handleCoder(request, env, ctx, deps) {
     // A LOCAL CHAT (2026-11-30, local mode phase 2; src/coder-local.mjs): it runs in a folder on the person's computer, in
     // the desktop app; here only its record, marked where: "local", with the computer and the folder. No GitHub needed.
     if (body.where === "local") {
-      const meta = localChatMeta(projectIdFor("local"), body);
+      // (`keep: "computer"`: its history stays on that computer, src/coder-kept.mjs. An app from before has nowhere to keep it.)
+      const keep = body.keep === KEPT;
+      const meta = (keep ? keptMeta : localChatMeta)(projectIdFor("local"), body);
       if (!meta) return json({ error: "pick a folder on this computer" }, 400);
       await saveMeta(bucket, uid, meta);
-      return json({ ok: true, project: meta });
+      return json({ ok: true, project: keep ? keptView(meta) : meta });
     }
     if (deps.cloudPaused === true) return pausedAnswer(false);
     // (NO CAP ON LOCAL CHATS, 2026-12-16, the owner: "No limit, since it is in the user's device"; Claude Code sets no limit
@@ -2341,6 +2351,15 @@ export async function handleCoder(request, env, ctx, deps) {
   }
   // (`let`: a message's start reads the chat again as it goes, 2026-11-13; nothing else changes it.)
   let meta = isPrivateChat(id) ? privateMeta(id, { folder: url.searchParams.get("pfolder") || "", computerId: url.searchParams.get("pcid") || "" }) : await getJson(bucket, metaKey, null);
+  // (A CHAT KEPT ON ITS COMPUTER: its small record made, brought up to date or deleted: coder-kept.mjs, 2026-12-24.)
+  if (parts[2] === "local-record" && parts.length === 3 && !isPrivateChat(id)) {
+    if (request.method !== "POST") return json({ error: "method" }, 405);
+    let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
+    try {
+      const r = await keptRecord(bucket, uid, id, b, { drop: (m) => dropChatRecords(bucket, uid, id, m) });
+      return json(r.data, r.status);
+    } catch (e) { if (e instanceof StoreError) return json({ error: STORE_TROUBLE, retry: true }, 503); throw e; }
+  }
   if (!meta) return json({ error: "no such project" }, 404);
   // GLOOPY'S MACHINE (2026-11-12): its own size, suspended when idle so it is back in under a second (2026-11-12).
   const box = () => deps.container(uid + "-" + id, isGloopy(meta) ? { gloopy: true } : undefined);
@@ -2493,6 +2512,13 @@ export async function handleCoder(request, env, ctx, deps) {
   // and save a turn's steps when the page sends them (local-save); everything that would start or steer a machine says
   // where it lives.
   if (meta.where === "local") {
+    // (KEPT ON ITS COMPUTER, 2026-12-24, src/coder-kept.mjs: no steps, messages, title, goal or the rest is taken or answered here.
+    // Its small record, its sharing, its side questions' answers, its turn's setup and its delete are.)
+    if (isKept(meta)) {
+      if (!action && request.method === "GET") return json({ ok: true, project: keptView(meta), kept: true, events: [], messages: [], queue: [] });
+      const own = (!action && request.method === "DELETE") || action === "local-setup" || action === "connectors" || action === "share" || action === "btw";
+      if (!own) return json({ error: keptOn(meta), local: true, kept: true }, 409);
+    }
     if (action === "local-save" && request.method === "POST") {
       let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
       // (2026-12-13, the audit's data-loss fixes. The steps: a failed read of the stored ones fails this save (503, the page
@@ -3797,22 +3823,25 @@ export async function handleCoder(request, env, ctx, deps) {
     // (/btw ABOUT A HELPER, 2026-12-15: a side question asked with a helper's transcript open goes with that transcript, which
     // the page sends, and has its own thread, marked `h` with the helper's key: "A later /btw from that transcript sees only
     // the side questions you asked from it". The main thread is the ones with no `h`. Each thread keeps its newest BTW_KEEP.)
-    const kept = await getJson(bucket, keyOf(uid, id, "btw.json"), []);
+    // (A CHAT KEPT ON ITS COMPUTER, 2026-12-24: its conversation and side thread come with the question, and nothing is written.)
+    const away = isKept(meta);
+    let body = {}; if (request.method === "POST") { try { body = (await request.json()) || {}; } catch { body = {}; } }
+    const kept = away ? body.thread : await getJson(bucket, keyOf(uid, id, "btw.json"), []);
     const all = Array.isArray(kept) ? kept.filter((x) => x && typeof x.q === "string" && typeof x.a === "string") : [];
     const scopeOf = (v) => (typeof v === "string" && /^[\w:.-]{1,80}$/.test(v) ? v : "");
     const threadOf = (h) => all.filter((x) => (x.h || "") === h).slice(-BTW_KEEP).map(({ h: _h, ...x }) => x);
     if (request.method === "GET") return json({ ok: true, thread: threadOf(scopeOf(new URL(request.url).searchParams.get("helper"))) });
-    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const q = String(body.question || "").trim();
     if (!q) return json({ error: "Type your side question after /btw, like /btw what was that file called?" }, 400);
     if (q.length > BTW_QUESTION_MAX) return json({ error: "The side question is over " + BTW_QUESTION_MAX + " characters." }, 413);
     const helper = body.helper && typeof body.helper === "object" && !Array.isArray(body.helper) && scopeOf(body.helper.key) ? body.helper : null;
     const scope = helper ? scopeOf(helper.key) : "";
     const thread = threadOf(scope);
-    const msgs = helper ? [] : await getJson(bucket, keyOf(uid, id, "messages.json"), []);
+    const msgs = helper ? [] : away ? (Array.isArray(body.messages) ? body.messages : []) : await getJson(bucket, keyOf(uid, id, "messages.json"), []);
     const a = typeof deps.sideAnswer === "function" ? await deps.sideAnswer(msgs, thread, q, helper ? { helper } : undefined) : await sideAnswer(env, msgs, thread, q, { fetchFn, ...(helper ? { helper } : {}) });
     if (!a) return json({ error: "The side question could not be answered. Try again in a minute." }, 502);
     const row = { q: q.slice(0, BTW_QUESTION_MAX), a: a.slice(0, 20000), at: Date.now(), ...(scope ? { h: scope } : {}) };
+    if (away) return json({ ok: true, answer: a, row });
     // (The main thread always, and the helpers' threads asked from most recently, BTW_HELPER_THREADS of them.)
     const rows = [...all, row];
     const helpersNewest = [...new Set(rows.filter((x) => x.h).map((x) => x.h).reverse())].slice(0, BTW_HELPER_THREADS);
@@ -4041,7 +4070,12 @@ export async function handleCoder(request, env, ctx, deps) {
   if (action === "share" && request.method === "POST") {
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     if (body.visibility !== "public" && body.visibility !== "private") return json({ error: "Visibility is Private or Public." }, 400);
-    const now = await getJson(bucket, metaKey, meta);
+    const now = await getJson(bucket, metaKey, meta), away = isKept(now);
+    // (KEPT ON ITS COMPUTER, 2026-12-24: the link shows the copy the person sends with this, and it goes when it is Private again.)
+    const snap = away && body.visibility === "public" ? snapshotOf(body, scrub) : null;
+    if (away && body.visibility === "public" && !snap) return json({ error: keptOn(now), local: true, kept: true }, 409);
+    if (snap) await saveSnapshot(bucket, uid, id, snap);
+    if (away && body.visibility === "private") await dropSnapshot(bucket, uid, id);
     if (body.visibility === "public") {
       const had = await getJson(bucket, sharedKey(id), null);
       if (had && had.uid !== uid) return json({ error: "This chat can't be shared: its link is taken. Start a new chat to share it." }, 409);
@@ -4049,7 +4083,7 @@ export async function handleCoder(request, env, ctx, deps) {
     } else if (typeof bucket.delete === "function") await bucket.delete(sharedKey(id));
     const next = { ...now, visibility: body.visibility };
     await saveMeta(bucket, uid, next);
-    return json({ ok: true, visibility: body.visibility, project: next });
+    return json({ ok: true, visibility: body.visibility, project: away ? keptView(next) : next });
   }
   // /goal (Claude Code's, 2026-11-23; container/coder-goal.mjs): sets the chat's goal (the page then sends the condition as
   // its message, which starts the turn), or clears it. Each job is sent the active goal; its end updates it (goalAfter).
@@ -4274,7 +4308,8 @@ export async function handleCoder(request, env, ctx, deps) {
       if (typeof bucket.delete === "function") await bucket.delete(watchKey(uid, id, meta.turn)).catch(() => {});
     }
     // (And a paused turn's record: coder-park.mjs.)
-    for (const k of ["meta.json", "messages.json", "events.json", "parked.json"]) if (typeof bucket.delete === "function") await bucket.delete(keyOf(uid, id, k));
+    // (And what else is the chat's own: its side questions, cards, waiting lines and shared copy. 2026-12-24.)
+    for (const k of ["meta.json", "messages.json", "events.json", "parked.json", "queue.json", "btw.json", "suggest-cards.json", "page-lines.json", "shared.json"]) if (typeof bucket.delete === "function") await bucket.delete(keyOf(uid, id, k));
     await dropLive(bucket, uid, id).catch(() => {});
     // (And its pictures, kept apart from the saved chat: coder-live.mjs.)
     await dropPics(bucket, uid, id).catch(() => {});

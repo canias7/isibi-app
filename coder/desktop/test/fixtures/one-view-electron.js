@@ -8,6 +8,8 @@ const CASE = process.env.DESK_APP_CASE || "", seen = CASE ? require("./desk-app-
 const { app, protocol, session, BrowserWindow, BaseWindow, webContents, screen } = require("electron");
 const D = path.join(__dirname, "..", ".."), PUB = path.join(D, "..", "public");
 const SHOTS = process.env.ONE_VIEW_SHOTS || "";
+// (The voices' chats are made in this computer's own store: a home of its own, never the person's. 2026-12-24.)
+if (process.env.ONE_VIEW_VOICE) process.env.HOME = fs.mkdtempSync(path.join(require("os").tmpdir(), "one-home-"));
 let said = false;
 const done = (x) => { if (said) return; said = true; process.stdout.write("ONE-RESULT " + JSON.stringify(x) + "\n"); app.exit(0); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -45,6 +47,8 @@ const answer = (req) => {
   if (u.pathname === "/auth.js" && CASE === "signin-old") return new Response(fs.readFileSync(path.join(PUB, "auth.js"), "utf8").replace("typeof ONE.signin === 'function'", "false"), { headers: { "content-type": "text/javascript" } });
   if (u.pathname === "/auth.js" && !OUT) return new Response(AUTH, { headers: { "content-type": "text/javascript" } });
   if (u.pathname.startsWith("/api/")) {
+    if (server.mode === "api-off") return Response.error(); // (the page is there, Coder's server is not)
+    if (seen && seen.asked) seen.asked.push(req.method + " " + u.pathname);
     if (u.pathname === "/api/coder/projects") return json({ projects: chats });
     if (u.pathname === "/api/coder/projects/c1") return json({ project: { ...chats[0], branch: "coder/fix", mode: "default" }, events: [{ type: "user", text: "Fix the login page" }, { type: "text", text: "Fixed." }, { type: "done", text: "Done." }], messages: [], queue: [], running: false });
     const l = LOCAL.find((x) => u.pathname === "/api/coder/projects/" + x.id);
@@ -82,7 +86,10 @@ if (process.env.ONE_VIEW_VOICE || CASE) app.on("browser-window-created", (_e, w)
 async function voices(o) {
   const p = await until(page, "the page"); if (process.env.ONE_VIEW_THEME) await until(() => js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'), true"), "the theme"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
   const now = () => js(over().webContents, "window.__lines.now()"), text = (s) => js(p, "(document.querySelector(" + JSON.stringify(s) + ") || {}).innerText || ''");
-  { const i = await js(p, "window.gofartherDesktop.local.info()"); LOCAL.forEach((c) => { c.computerId = i.computerId; }); p.reload(); await wait(1500); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=local-a]')"), "this computer's chats"); await wait(500); }
+  { const i = await js(p, "window.gofartherDesktop.local.info()"); LOCAL.forEach((c) => { c.computerId = i.computerId; });
+    // (This computer's chats are in its own files, chat-store.js, since 2026-12-24.)
+    for (const c of LOCAL) for (const x of [{ op: "create", id: c.id, project: { ...c, kept: "computer", name: c.title } }, { op: "save", id: c.id, body: { events: [{ type: "user", text: "Hello " + c.title }, { type: "done", text: "Hi." }], messages: [], title: c.title } }]) { const r = await js(p, "window.gofartherDesktop.local.chats(" + JSON.stringify(x) + ")"); if (!r.ok) throw new Error("the store: " + JSON.stringify(r)); }
+    p.reload(); await wait(1500); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=local-a]')"), "this computer's chats"); await wait(500); }
   await click(p, ".gf-item[data-chat=local-a]"); await until(() => js(p, "!!document.querySelector('#cdVoiceMode')"), "the voice button"); await wait(2500);
   // (The box's one line of buttons: the middle of each, empty and with words of several lines.)
   const middles = () => js(p, "[...document.querySelectorAll('.cd-compose > .cd-attach, .cd-compose > .cd-mic, .cd-compose > .cd-vmode, .cd-compose > .cd-send')].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => Math.round(r.top + r.height / 2))"), put = (t) => js(p, "(() => { cdIn.value = " + JSON.stringify(t) + "; cdIn.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()");

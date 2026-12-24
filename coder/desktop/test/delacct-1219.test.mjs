@@ -142,7 +142,7 @@ withPw("DA-5 the box: its words, the field, Cancel and a red Delete enabled only
   const box = p.locator('.rp[data-panel="delacct"]');
   assert.equal(await box.count(), 1);
   const text = (await box.innerText()).replace(/\s+/g, " ");
-  assert.match(text, /^Delete your account\? This removes your chats, settings, memory, connectors and plugins from Go Farther\. Files on your computer aren’t touched\. This can’t be undone\. Type DELETE to confirm/);
+  assert.match(text, /^Delete your account\? This removes what your account has on Go Farther: settings, connectors, plugins, pages and chat records\. Chats, memory and files on your computer aren’t touched\. This can’t be undone\. Type DELETE to confirm/);
   assert.equal(await goOff(p), true, "empty: off");
   for (const [typed, off] of [["delete", true], ["DELET", true], ["DELETE!", true], ["DELETE", false], [" DELETE ", false], ["", true]]) {
     await p.fill("[data-pdel]", typed);

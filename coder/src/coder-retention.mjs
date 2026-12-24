@@ -16,7 +16,7 @@
 // WHAT GOES: a LOCAL chat (where: "local") whose last activity (its record's `at`, set by every save of a turn) is older
 // than the cutoff. Its record, steps and conversation, as the row's Delete removes them.
 // WHAT NEVER GOES: a chat that is running, starting, waiting on a question or an approval (a turn still open, a card
-// parked), a pinned chat (on any device that reported its pins), Gloopy, the paused cloud chats (their own button,
+// parked), a chat whose history is kept on its computer (the desktop app there deletes it, 2026-12-24), a pinned chat (on any device that reported its pins), Gloopy, the paused cloud chats (their own button,
 // delete-cloud-chats, needs the owner's word), and nothing outside a chat's own folder: account settings, memory, rules,
 // connectors, plugins, schedules and pages are never touched.
 // THE FIRST TIME (owner): until the person answers the notice once (`keepChatsAsked`), nothing is deleted. The list's answer
@@ -52,6 +52,8 @@ export function chatIsOld(meta, { keep, now = Date.now(), pinned = new Set() } =
   const cut = chatCutoff(keep, now);
   if (cut === null || !meta || typeof meta.id !== "string") return false;
   if (meta.where !== "local") return false;
+  // (KEPT ON ITS COMPUTER, 2026-12-24, src/coder-kept.mjs: its history and its age are there, so the desktop app there decides.)
+  if (meta.kept) return false;
   if (meta.gloopy === true || meta.id === "gloopy-main") return false;
   if (pinned.has(meta.id)) return false;
   const at = Number(meta.at);

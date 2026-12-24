@@ -41,6 +41,26 @@ async function signinServer(url, o = {}) {
 signinServer.flags = { n: 0, token: "" };
 
 const CASES = {
+  /** This computer's chats (chat-store-app-1224.test): the first start makes one through the page's own bridge; the second only opens it. */
+  async chats(o, h) {
+    const { js, until, wait, click } = h, p = await until(h.page, "the page"), seen = h.seen; seen.asked = [];
+    await until(() => js(p, "!!(window.gofartherDesktop && window.gofartherDesktop.local && window.gofartherDesktop.local.chats)"), "the store");
+    const ask = (x) => js(p, "window.gofartherDesktop.local.chats(" + JSON.stringify(x) + ")"), id = "local-abcd1234";
+    if (process.env.CHATS_FIRST === "1") {
+      const i = await js(p, "window.gofartherDesktop.local.info()");
+      o.empty = await ask({ op: "list" });
+      o.made = await ask({ op: "create", id, project: { id, where: "local", kept: "computer", kind: "folder", folder: process.env.CHATS_FOLDER, name: "shop", computer: i.computer, computerId: i.computerId } });
+      o.saved = await ask({ op: "save", id, body: { events: [{ at: Date.now(), type: "user", text: "Count the ZEBRA files" }, { at: Date.now(), type: "done", text: "There are three." }], messages: [{ role: "user", content: "Count the ZEBRA files" }, { role: "assistant", content: "There are three." }], title: "ZEBRA files", turnAt: Date.now() } });
+      o.bad = [await ask({ op: "read", id: "../../etc/passwd" }), await ask({ op: "save", id: "local-zzzz9999", body: { events: [] } }), await ask({ op: "nothing" })];
+      p.reload(); await wait(1500);
+    }
+    await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=" + id + "]')"), "the chat in the list");
+    await click(p, ".gf-item[data-chat=" + id + "]"); await until(() => js(p, "/There are three/.test((document.querySelector('#cdLog') || {}).innerText || '')"), "the chat's words"); await wait(500);
+    o.text = await js(p, "document.querySelector('#cdLog').innerText"); o.box = await js(p, "!!document.querySelector('#cdIn')"); o.asked = seen.asked;
+    // Keep chats for: too young to go; asked with the page's own words.
+    o.retention = await js(p, "window.gofartherDesktop.local.retention({ keep: 1, asked: true, known: [], deleted: [" + JSON.stringify(id) + "], pinned: [], store: true, inUse: [] })");
+    o.after = (await ask({ op: "list" })).chats.map((c) => c.id);
+  },
   /** The menu: every item, and the ones that act, clicked. */
   async menu(o, h) {
     const { page, js, until, wait, click, win } = h, { Menu } = require("electron");

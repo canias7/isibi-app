@@ -161,7 +161,9 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     stop: (o) => ipcRenderer.invoke("local:stop", { chat: String((o && o.chat) || "") }),
     dropPrivate: () => ipcRenderer.invoke("local:dropPrivate"),
     // (Keep chats for, 2026-12-19: the account's setting and its chats, for this computer's own files of old chats; chat-retention.js.)
-    retention: (o) => { const ids = (k) => (Array.isArray(o && o[k]) ? o[k].slice(0, 20000).map((x) => String(x)) : undefined); return ipcRenderer.invoke("local:retention", { keep: o && (o.keep === "forever" ? "forever" : Number(o.keep)), asked: !!(o && o.asked === true), known: ids("known"), deleted: ids("deleted"), pinned: ids("pinned") }); },
+    retention: (o) => { const ids = (k) => (Array.isArray(o && o[k]) ? o[k].slice(0, 20000).map((x) => String(x)) : undefined); return ipcRenderer.invoke("local:retention", { keep: o && (o.keep === "forever" ? "forever" : Number(o.keep)), asked: !!(o && o.asked === true), known: ids("known"), deleted: ids("deleted"), pinned: ids("pinned"), ...(o && o.store === true ? { store: true, inUse: ids("inUse") || [] } : {}) }); },
+    // (This computer's chats, kept on it: { op, id, … }; chat-store.js. A page that finds this keeps them here. 2026-12-24.)
+    chats: (o) => ipcRenderer.invoke("local:chats", o && typeof o === "object" ? JSON.parse(JSON.stringify(o)) : {}),
     // (A chat's runner has news for an idle chat, a background command or helper that ended: the page starts the turn that
     // tells Coder. 2026-12-03.)
     onWake: (fn) => { if (typeof fn !== "function") return () => {}; const h = (_e, m) => fn({ chat: String((m && m.chat) || "") }); ipcRenderer.on("local:wake", h); return () => ipcRenderer.removeListener("local:wake", h); },
