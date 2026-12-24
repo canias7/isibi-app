@@ -847,7 +847,7 @@
     if (g.data && g.data.paused) { S.phase = 'error'; S.error = g.data.error || 'Gloopy is paused for now.'; return draw(); }
     if (g.status === 403) { S.phase = 'error'; S.error = 'Gloopy is not open to this account yet.'; return draw(); }
     if (g.status !== 200 || !g.data || !g.data.gloopy) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Gloopy could not be reached.'; return draw(); }
-    S.webOK = g.data.browser === true;
+    S.webOK = g.data.browser === true; S.screenOK = g.data.screen === true;
     S.cards = Array.isArray(g.data.cards) ? g.data.cards : [];
     S.logins = Array.isArray(g.data.logins) ? g.data.logins : [];
     const opened = openProject(g.data.gloopy.id);
@@ -7102,6 +7102,8 @@
   // CODER'S LOGO, THE TYPEWRITER (the owner, 2026-11-14: "that will be the logo for Coder"; coder-logo.js): beside its
   // chat's name on top, and bigger in its empty chat, as Gloopy's figure is in Gloopy's.
   const coderFig = (h) => (typeof window.coderLogoHTML === 'function' ? window.coderLogoHTML(h) : '');
+  const PC_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
+  const scrOn = () => !!(S.screenOK && S.web && !S.web.card);
   function gloopyHeadHTML() {
     return '<div class="cd-head">' +
       '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
@@ -7109,6 +7111,8 @@
       // (Its browser is the round globe button and a floating window since 2026-11-30, as Coder's: gloopyBubbleHTML.)
       // WHAT GLOOPY MAY DO (the owner, 2026-11-10: "all of it"): its settings, your rules and your sites, in one place.
       (S.project ? '<button type="button" class="cd-hbtn cd-web-btn" id="cdGset">' + ICON.sliders + 'Settings</button>' : '') +
+      // GLOOPY'S COMPUTER (2026-12-24): a small icon at the far right, as Coder's own; its panel opens only on a click.
+      (S.project && S.screenOK ? '<span class="cd-head-sp" aria-hidden="true"></span><button type="button" class="cd-hbtn cd-term-btn cd-pc-btn' + (scrOn() ? ' is-sel' : '') + '" id="cdPc" aria-label="Gloopy’s computer" data-tip="Gloopy’s computer" aria-pressed="' + scrOn() + '">' + PC_IC + '</button>' : '') +
     '</div>' + (S.view ? viewHTML() : '');
   }
   // A PICTURE SHOWN INLINE UNDER ITS FILE CARD (SendUserFile's display "render", 2026-11-24; the reference app's render opens the file
@@ -7344,6 +7348,28 @@
   function gloopyWinHTML() {
     return '<div class="cd-bw cd-bw-gl' + (GW.big ? ' is-big' : '') + (S.web.control ? ' is-you' : '') + '" id="cdWebWin" role="dialog" aria-label="Gloopy’s browser">' + webHTML() + '</div>';
   }
+  // GLOOPY'S COMPUTER, THE WHOLE SCREEN (2026-12-24, container/gloopy-screen.mjs), where its machine has one: a panel at the
+  // right instead of the round button and its window. Its title, Live, full screen and close at the top; the screen in the
+  // middle; Take control under it. The same view as the browser's below (webTick, webTake, webGive), asked for the screen.
+  const FULL_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+  function scrHTML() {
+    const w = S.web, busy = w.working || S.running, ho = webHandoff();
+    const tag = w.paused ? ['', 'Paused'] : w.control ? ['is-you', 'You have control'] : w.asleep ? ['', 'Asleep'] : w.off || w.none || !w.shot ? ['', w.off || w.none || w.error ? 'Off' : 'Opening…'] : ['is-work', 'Live'];
+    const empty = w.none ? 'Gloopy’s computer has no screen to show.' : w.asleep ? (S.running ? 'Gloopy’s computer is waking up.' : 'Gloopy’s computer is asleep. It wakes when Gloopy works, or when you take control.')
+      : w.off ? 'The screen is off. It comes on when Gloopy uses it, or when you take control.' : !w.shot ? (w.error ? 'The screen could not be shown: ' + w.error : 'Opening…') : '';
+    return '<aside class="cd-scr' + (S.scrFull ? ' is-full' : '') + '" id="cdScr" aria-label="Gloopy’s computer"><div class="cd-scr-top"><b>Gloopy’s computer</b><span class="cd-web-st ' + tag[0] + '"><i></i>' + tag[1] + '</span><span class="cd-scr-sp"></span>' +
+        (w.paused ? '<button type="button" class="cd-web-mini" id="cdWebResume">Refresh</button>' : '') +
+        '<button type="button" class="cd-scr-b" id="cdScrFull" aria-label="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" data-tip="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" aria-pressed="' + !!S.scrFull + '">' + FULL_IC + '</button>' +
+        '<button type="button" class="cd-scr-b" id="cdWebClose" aria-label="Close" data-tip="Close">✕</button></div>' +
+      '<div class="cd-scr-mid"><div class="cd-scr-pic' + (w.control ? ' is-you' : '') + '" id="cdWebScreen"' + (w.control ? ' tabindex="0" aria-label="Gloopy’s screen: click to use it, type to type into it"' : '') + '>' +
+        (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<img id="cdWebImg" src="' + esc(w.shot) + '" alt="Gloopy’s screen" draggable="false">') + '</div>' +
+        (w.control && w.chooser ? '<div class="cd-scr-ask"><span>The page asks for a file.</span><label class="cd-web-pick">Choose a file<input type="file" id="cdWebFile" hidden></label></div>' : '') +
+        (w.control && w.key ? '<div class="cd-scr-ask"><span>The page asks for your security key, to sign in to ' + esc(w.key.site) + '.</span>' + (DESKTOP_KEY ? '<button type="button" class="cd-web-pick" id="cdWebKeyUse">Use my security key</button>' : '<span class="cd-web-keyhow">Your key works from the Go Farther app on your Mac or Windows computer.</span>') + '<button type="button" class="cd-web-pick" id="cdWebKeyNo">Not now</button></div>' : '') +
+        (w.control && ho ? '<p class="cd-scr-msg">' + esc(ho.task) + '</p>' : '') +
+        (w.control ? '<button type="button" class="cd-scr-take" id="cdWebGive">' + (ho ? 'Done, hand it back' : 'Hand it back') + '</button>'
+          : '<button type="button" class="cd-scr-take" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>' + (busy ? 'Stop and take control' : 'Take control') + '</button>') +
+        (w.msg ? '<p class="cd-scr-msg" role="status">' + esc(w.msg) + '</p>' : '') + '</div></aside>';
+  }
   const gbKeep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
   function gbPlace() {
     const b = S.root && S.root.querySelector('#cdWeb.cd-bb');
@@ -7477,6 +7503,7 @@
     if (take) webTake(); else webTick();
   }
   function webClose() {
+    S.scrFull = false;
     if (S.webTimer) clearTimeout(S.webTimer);
     S.webTimer = 0;
     if (S.webAbort) S.webAbort.abort();
@@ -7554,7 +7581,7 @@
     if (!S.root.hidden && document.visibilityState === 'visible') {
       const b = webShape();
       const live = !!w.hash && !w.asleep && !w.off && !w.none && !w.error;
-      const q = [w.hash ? 'since=' + encodeURIComponent(w.hash) : '', live && !w.lane ? 'wait=' + WEB_WAIT_MS : '', w.lane ? 'lane=' + w.lane : ''].filter(Boolean).join('&');
+      const q = [scrOn() ? 'view=screen' : '', w.hash ? 'since=' + encodeURIComponent(w.hash) : '', live && !w.lane ? 'wait=' + WEB_WAIT_MS : '', w.lane ? 'lane=' + w.lane : ''].filter(Boolean).join('&');
       // The look is for one tab; moving to another cancels it (live test, 2026-11-10: a helper's tab waited for Gloopy's
       // page's look, up to 6 seconds, and that look's picture could have shown under the helper's name).
       const asked = w.lane || 0, ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -7582,7 +7609,7 @@
   // that brought nothing is not asked for again on this page.
   async function webStream(w, ctrl) {
     if (typeof TextDecoder !== 'function') return false;
-    const r = await call(webPath() + '?stream=1&since=' + encodeURIComponent(w.hash) + (w.lane ? '&lane=' + w.lane : ''), { signal: ctrl.signal, stream: true });
+    const r = await call(webPath() + '?stream=1&since=' + encodeURIComponent(w.hash) + (scrOn() ? '&view=screen' : '') + (w.lane ? '&lane=' + w.lane : ''), { signal: ctrl.signal, stream: true });
     if (ctrl.signal.aborted) return true;
     if (!r.stream) {
       // A refusal (call() has dealt with it): a look is asked instead. One look's answer (Gloopy's computer asleep, or one
@@ -7641,7 +7668,7 @@
     desktopRouteKick();
     webQuiet(true);
     // (With your device's time zone: the browser a take-over starts is on your clock, so Gloopy's next turn needn't restart it.)
-    const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ take: true, tz: deviceZone() }) });
+    const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ take: true, tz: deviceZone(), ...(scrOn() ? { view: 'screen' } : {}) }) });
     webQuiet(false);
     if (S.web !== w) return;
     w.msg = r.status === 200 && !(r.data && r.data.error) ? '' : (r.data && r.data.error) || 'Gloopy’s browser could not be taken over.';
@@ -7684,7 +7711,7 @@
     S.webQueue = (S.webQueue || Promise.resolve()).then(async () => {
       if (S.web !== w || !w.control) return;
       const b = webShape();
-      const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ input }) });
+      const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ input: scrOn() ? { ...input, view: 'screen' } : input }) });
       if (S.web !== w) return;
       if (r.status === 200 && !(r.data && r.data.error)) { w.msg = ''; webTake_(r.data); }
       else { w.msg = (r.data && r.data.error) || 'That did not reach Gloopy’s browser.'; if (r.status === 409) w.control = false; }
@@ -7710,7 +7737,7 @@
     const w = S.web;
     if (!w || !w.control) return;
     const flush = () => { if (S.webTyped) { const t = S.webTyped; S.webTyped = ''; webInput({ kind: 'type', text: t }); } };
-    if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key)) { e.preventDefault(); flush(); return webInput({ kind: 'key', key: (e.ctrlKey ? 'Control+' : 'Meta+') + e.key.toUpperCase() }); }
+    if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key)) { e.preventDefault(); flush(); return webInput({ kind: 'key', key: (e.ctrlKey || scrOn() ? 'Control+' : 'Meta+') + e.key.toUpperCase() }); }
     if (WEB_KEYS.has(e.key)) { e.preventDefault(); flush(); return webInput({ kind: 'key', key: e.key }); }
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
@@ -18433,8 +18460,8 @@
     // or question card being typed in) are left out of it.
     const lbKeep = document.getElementById('cdBrowser') || (S.deskBrEl || null);
     const kept = [spKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept, GLOOPY ? null : keyHintKept(root)].filter(Boolean);
-    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
-      (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
+    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() ? ' scr-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
+      (GLOOPY && S.screenOK && S.project ? (scrOn() ? scrHTML() : '') : GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
     if (GLOOPY) { gbPlace(); gwPlace(); }
     // (An open page stays over the chat when the chat is drawn again under it.)
@@ -19017,6 +19044,26 @@
       cardAnswer(e.currentTarget.dataset.handoffSkip, 'handoff', { skip: true }, 'Your answer could not be sent.');
     });
     // GLOOPY'S BROWSER, LIVE: open or close the view; take over and hand back; your clicks, typing, keys and scrolling.
+    on('#cdPc', 'click', () => { if (scrOn()) return webClose(); if (S.web) webClose(); webOpen(false); });
+    on('#cdScrFull', 'click', () => { S.scrFull = !S.scrFull; draw(); });
+    // (The whole screen, while you have control: a click, a double or right click, a drag. A single click waits a moment, so
+    // the first half of a double click is not sent as a click of its own.)
+    const scrAt = (e, img) => { const r = img.getBoundingClientRect(), pt = (v, a, n, full) => Math.max(0, Math.min(full - 1, Math.floor(((v - a) / n) * full))); return { x: pt(e.clientX, r.left, r.width, img.naturalWidth), y: pt(e.clientY, r.top, r.height, img.naturalHeight) }; };
+    const scrUse = (img) => scrOn() && S.web.control && img.naturalWidth > 0;
+    on('#cdScr #cdWebImg', 'contextmenu', (e) => { if (scrUse(e.currentTarget)) { e.preventDefault(); webInput({ kind: 'click', ...scrAt(e, e.currentTarget), button: 3 }); } });
+    on('#cdScr #cdWebImg', 'pointerdown', (e) => {
+      const img = e.currentTarget; if (e.button !== 0 || !scrUse(img)) return;
+      e.preventDefault(); const sc = root.querySelector('#cdWebScreen'); if (sc) sc.focus();
+      const a = scrAt(e, img), sx = e.clientX, sy = e.clientY;
+      const up = (ev) => {
+        window.removeEventListener('pointerup', up);
+        if (!scrUse(img)) return;
+        if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 6) { const b = scrAt(ev, img); return webInput({ kind: 'drag', ...a, x2: b.x, y2: b.y }); }
+        if (S.scrTap) { clearTimeout(S.scrTap); S.scrTap = 0; return webInput({ kind: 'click', ...a, double: true }); }
+        S.scrTap = setTimeout(() => { S.scrTap = 0; webInput({ kind: 'click', ...a }); }, 230);
+      };
+      window.addEventListener('pointerup', up);
+    });
     on('#cdWeb', 'click', () => (GW.moved ? (GW.moved = false) : S.web && S.web.card ? (S.web.card = false, S.web.touched = Date.now(), GW.pos = null, GW.big = bwPhone(), draw()) : S.web ? webClose() : webOpen(false)));
     // (The globe button drags anywhere, a drag is not a click; the window drags by its title bar inside the chat. 2026-11-30.)
     on('#cdWeb', 'pointerdown', (e) => {
@@ -19074,7 +19121,7 @@
     on('#cdWebGive', 'click', webGive);
     on('#cdWebImg', 'click', (e) => {
       const w = S.web, img = e.currentTarget;
-      if (!w || !w.control || w.marking || !img.naturalWidth) return;
+      if (!w || !w.control || w.marking || !img.naturalWidth || scrOn()) return;
       const r = img.getBoundingClientRect();
       const x = Math.floor(((e.clientX - r.left) / r.width) * img.naturalWidth), y = Math.floor(((e.clientY - r.top) / r.height) * img.naturalHeight);
       const sc = root.querySelector('#cdWebScreen'); if (sc) sc.focus();
@@ -19085,8 +19132,9 @@
       if (!S.web || !S.web.control) return;
       e.preventDefault();
       S.webWheel = (S.webWheel || 0) + e.deltaY;
+      const im = scrOn() && root.querySelector('#cdWebImg'); if (im) S.webAt = scrAt(e, im);
       if (S.webWheelTimer) return;
-      S.webWheelTimer = setTimeout(() => { const dy = Math.round(S.webWheel); S.webWheel = 0; S.webWheelTimer = 0; if (dy) webInput({ kind: 'scroll', dy }); }, 200);
+      S.webWheelTimer = setTimeout(() => { const dy = Math.round(S.webWheel); S.webWheel = 0; S.webWheelTimer = 0; if (dy) webInput({ kind: 'scroll', dy, ...(S.webAt || {}) }); S.webAt = null; }, 200);
     });
     const webTypeBox = () => { const box = root.querySelector('#cdWebType'); const t = box ? box.value : ''; if (!t) return; box.value = ''; S.webBox = ''; webInput({ kind: 'type', text: t.slice(0, 1000) }); };
     on('#cdWebType', 'input', (e) => { S.webBox = e.currentTarget.value; });

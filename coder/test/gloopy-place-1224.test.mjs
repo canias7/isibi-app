@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { deflateSync, crc32 } from "node:zlib";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { oneSite } from "./fixtures/one-site.mjs";
@@ -57,4 +58,45 @@ test("GP3 a message that waits for a computer: said in the chat, and its answer 
   assert.match(await p.innerText("#gfGloopyApp"), /Book the closest one/);
   g.go(); await p.waitForFunction(() => /Booked for Tuesday/.test(document.getElementById("gfGloopyApp").innerText), null, { timeout: 25_000 });
   const n = g.looks; await p.waitForTimeout(9000); assert.equal(g.looks, n, "nothing waits: no more looks"); assert.deepEqual(errors, []); await ctx.close();
+});
+// GLOOPY'S COMPUTER ON THE PAGE (2026-12-24): the small icon and its panel, against a stand-in for the computer.
+const PIC = (() => { // (a plain 1600 by 1000 picture)
+  const part = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(d.length); c.writeUInt32BE(crc32(b)); return Buffer.concat([n, b, c]); };
+  const h = Buffer.alloc(13); h.writeUInt32BE(1600, 0); h.writeUInt32BE(1000, 4); h[8] = 8;
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), part("IHDR", h), part("IDAT", deflateSync(Buffer.alloc(1601 * 1000, 120).map((x, k) => (k % 1601 ? x : 0)))), part("IEND", Buffer.alloc(0))]).toString("base64");
+})();
+test("GP4 the computer icon: closed until clicked; the whole screen at the right with Live, full screen, close and Take control; your click, double and right click, drag, keys and wheel land on it; handed back when closed", { skip }, async () => {
+  for (const dark of [false, true]) {
+    const g = gloopy(), posts = [], looks = []; let control = false;
+    g.api["/gloopy"] = ((was) => (m, u) => ({ ...was(m, u), browser: true, screen: true }))(g.api["/gloopy"]);
+    const { p, ctx, errors } = await site({ dark, gloopy: g.api });
+    await p.route("**/projects/" + ID + "/screen*", async (r) => {
+      const q = r.request(), u = new URL(q.url());
+      if (q.method() === "GET") { looks.push(u.search); if (u.searchParams.get("since")) await new Promise((ok) => setTimeout(ok, 300)); return r.fulfill({ json: { ok: true, view: "screen", hash: "a1", ...(u.searchParams.get("since") ? { same: true } : { shot: PIC }), w: 1600, h: 1000, control, working: false } }).catch(() => {}); }
+      const b = q.postDataJSON(); posts.push(b); if (typeof b.take === "boolean") control = b.take;
+      return r.fulfill({ json: { ok: true, view: "screen", control, working: false } });
+    });
+    await p.click(sq("assistant")); await p.waitForSelector("#cdPc"); await p.waitForTimeout(500);
+    assert.equal(await p.locator("#cdScr").count(), 0, "closed by itself"); assert.equal(looks.length, 0, "and nothing is asked of the computer"); assert.equal(await p.locator("#cdWeb").count(), 0, "no round button beside it");
+    const icon = await p.locator("#cdPc").boundingBox(); assert.ok(icon.x > 1440 - 70 && icon.y < 50, "at the top right"); assert.equal(icon.width, 30);
+    await p.click("#cdPc"); await p.waitForSelector("#cdScr #cdWebImg"); await p.waitForFunction(() => document.getElementById("cdWebImg").naturalWidth === 1600);
+    assert.match(looks[0], /view=screen/); assert.match(await p.innerText("#cdScr"), /^Gloopy’s computer\s+Live[\s\S]*Take control$/);
+    const panel = await p.locator("#cdScr").boundingBox(), pic = await p.locator(".cd-scr-pic").boundingBox(), take = await p.locator("#cdWebTake").boundingBox();
+    assert.deepEqual([panel.y, panel.height, Math.round(panel.x + panel.width)], [0, 900, 1440]); assert.ok(Math.abs(pic.width / pic.height - 1.6) < 0.02);
+    assert.ok(Math.abs(pic.y + pic.height / 2 - 450) < 60, "in the middle"); assert.ok(take.y > pic.y + pic.height && Math.abs(take.x + take.width / 2 - (pic.x + pic.width / 2)) < 2, "Take control centred under it");
+    const box = await p.locator("#gfGloopyApp #cdForm").boundingBox(); assert.ok(box.x + box.width <= panel.x, "the chat makes room");
+    await p.mouse.click(pic.x + 50, pic.y + 50); await p.waitForTimeout(400); assert.deepEqual(posts, [], "watching sends nothing");
+    await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive"); assert.equal(posts[0].take, true); assert.equal(posts[0].view, "screen"); posts.length = 0;
+    const at = await p.locator("#cdWebImg").boundingBox(), X = (n) => at.x + (n / 1600) * at.width, Y = (n) => at.y + (n / 1000) * at.height, near = (a, b) => Math.abs(a - b) <= 4;
+    const sent = async (n) => { for (let i = 0; i < 60 && posts.length < n; i++) await p.waitForTimeout(50); assert.equal(posts.length, n, JSON.stringify(posts)); return posts[n - 1].input; };
+    await p.mouse.click(X(800), Y(500)); let i = await sent(1); assert.ok(i.kind === "click" && i.view === "screen" && !i.double && near(i.x, 800) && near(i.y, 500), JSON.stringify(i));
+    await p.mouse.dblclick(X(400), Y(300)); await p.waitForTimeout(400); i = await sent(2); assert.ok(i.double === true && near(i.x, 400));
+    await p.mouse.click(X(200), Y(200), { button: "right" }); i = await sent(3); assert.equal(i.button, 3);
+    await p.mouse.move(X(100), Y(100)); await p.mouse.down(); await p.mouse.move(X(600), Y(400), { steps: 4 }); await p.mouse.up(); i = await sent(4); assert.ok(i.kind === "drag" && near(i.x, 100) && near(i.x2, 600) && near(i.y2, 400));
+    await p.keyboard.type("hi"); i = await sent(5); assert.equal(i.text, "hi"); await p.keyboard.press("Meta+c"); i = await sent(6); assert.equal(i.key, "Control+C");
+    await p.mouse.move(X(800), Y(500)); await p.mouse.wheel(0, 300); i = await sent(7); assert.ok(i.kind === "scroll" && i.dy === 300 && near(i.x, 800));
+    await p.click("#cdScrFull"); assert.deepEqual(await p.locator("#cdScr").boundingBox(), { x: 0, y: 0, width: 1440, height: 900 }); await p.click("#cdScrFull");
+    await p.click("#cdWebClose"); assert.equal(await p.locator("#cdScr").count(), 0); await sent(8); assert.equal(posts[7].take, false, "closing hands it back");
+    const n = looks.length; await p.waitForTimeout(1500); assert.ok(looks.length <= n + 1, "nothing is asked once closed"); assert.deepEqual(errors, []); await ctx.close();
+  }
 });

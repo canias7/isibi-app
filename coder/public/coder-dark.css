@@ -1256,7 +1256,7 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-mention-ag em { color: #a4a09a }
 #gfApp .cd-mention-ag span { color: #a4a09a }
 #gfApp .cd-hl-sum { color: #a4a09a }
-#gfApp .cd-mic, #gfGloopyApp .cd-mic { color: #a1a09e }
+#gfGloopyApp .cd-mic, #gfApp .cd-mic { color: #a1a09e }
 #gfApp .cd-mic:hover, #gfGloopyApp .cd-mic:hover { background: #302f2d; color: #ecebeb }
 #gfApp .cd-mic:focus-visible, #gfGloopyApp .cd-mic:focus-visible { outline: 2px solid #e1e3e6 }
 #gfApp .cd-mic.is-rec, #gfGloopyApp .cd-mic.is-rec { background: #2e2b2a; color: #da746c }
@@ -1830,6 +1830,16 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 @media (max-height: 560px) {
 #gfApp .cd-nl > .cd-nl-form { box-shadow: 0 0 0 12px #3b3935, 0 1px 2px rgba(25, 27, 30, 0.04), 0 4px 16px rgba(25, 27, 30, 0.04) }
 }
+#gfGloopyApp .cd-head .cd-pc-btn { color: #abb1ba }
+#gfGloopyApp .cd-head .cd-pc-btn:hover { background: #32312f; color: #ebedef }
+#gfGloopyApp .cd-head .cd-pc-btn.is-sel { background: #393835; color: #eeedeb }
+.cd-scr { background: #2b2a27; color: #ecebeb; border-left: 1px solid #504d48 }
+.cd-scr-top { border-bottom: 1px solid #494642 }
+.cd-scr-b { color: #abb1ba }
+.cd-scr-b:hover { background: #32312f; color: #ebedef }
+.cd-scr-pic { border: 1px solid #57554f; background: #32312e }
+.cd-scr-take { border: 1px solid #e2e1e0; background: #e1e0df; color: #212121 }
+.cd-scr-msg { color: #a1a09e }
 #gfApp .cpx-head b { color: #edeceb }
 #gfApp .cpx-sub, #gfApp .cpx-why { color: #a9a59f }
 #gfApp .cpx-ic, .cpx-modal .cpx-ic { background: #302f2d; color: #c8c5c0 }
