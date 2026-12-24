@@ -5829,7 +5829,7 @@ test("GL116 (2026-11-11) live test: a secure site refused for its certificate wh
   // Coder's service tells the hub when the browser's connections go through the link, and neither Gloopy's error nor
   // the live view's cuts the note off.
   const server = await readFile(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(server, /makeBrowserHub\(\{ dir: browserRoot \|\| \(data \? join\(data, "browser"\) : "\/srv\/gloopy-browser"\), uid: webUid, gid: webGid, env, routed: \(\) => routeWanted && !!routeProxy && tunnel\.connected \}\)/);
+  assert.match(server, /makeBrowserHub\(\{ dir: browserRoot \|\| \(data \? join\(data, "browser"\) : "\/srv\/gloopy-browser"\), uid: webUid, gid: webGid, env, routed: \(\) => routeWanted && !!routeProxy && tunnel\.connected, screen: onScreen \? screenHub\(\) : null \}\)/);
   assert.match(server, /send\(200, \{ \.\.\.\(await browserHub\(\)\.input\(body\)\), control: true, working: false \}\); \}\n\s+catch \(e\) \{ return send\(200, \{ error: String\(\(e && e\.message\) \|\| e\)\.slice\(0, 700\), control: true \}\); \}/);
   assert.ok((CERT + ROUTE_CERT_NOTE).length < 700);
   const agent = await readFile(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
