@@ -71,43 +71,6 @@ test("SG1 a list of repositories that can't be read says why, with Try again; a 
   });
 });
 
-test("SG2 branches with #, @, + and accents are there and start; of 1,500 the first 200 show, said, and search finds the rest", skip, async () => {
-  const o = origin(["fix#12", "dependabot/npm/@types/node-20", "été/plage"], 1500);
-  await withGithub(o, async ({ p, D }) => {
-    await p.click('[data-clone="ana/shop"]'); await p.waitForSelector("#cdNlBrQ");
-    assert.equal(await p.locator("[data-nl-br]").count(), 200);
-    assert.match(await p.textContent("#cdNlBrMore"), /200 of 1,504 branches shown/);
-    for (const b of ["b1499", "@types", "été"]) { await p.fill("#cdNlBrQ", b); await p.waitForFunction(() => document.querySelectorAll("[data-nl-br]").length === 1); }
-    assert.equal(await p.locator("#cdNlBrMore").count(), 0);
-    await p.fill("#cdNlBrQ", "fix#12"); await p.waitForFunction(() => document.querySelectorAll("[data-nl-br]").length === 1);
-    await p.click("[data-nl-br]"); await p.waitForSelector("#cdNlGhPicked");
-    await ask(p, "Look around"); await seesText(p, "Done.");
-    assert.equal(D.turns.length, 1);
-  });
-});
-
-test("SG3 a repository with nothing in it says so, and offers no start that can't work", skip, async () => {
-  const o = origin();
-  await withGithub(o, async ({ p }) => {
-    await p.click('[data-clone="ana/new"]'); await seesText(p, "ana/new has no commits yet");
-    assert.equal(await p.locator("[data-nl-br]").count(), 0);
-  });
-});
-
-test("SG4 GitHub away or refusing: the chat starts from the copy here, and says it is old; kept after a reload", skip, async () => {
-  const o = origin();
-  await withGithub(o, async ({ p, F, chats }) => {
-    await F.clone("ana/shop");
-    await p.click('[data-clone="ana/shop"]'); await p.waitForSelector("[data-nl-br]"); await p.click('[data-nl-br="main"]');
-    renameSync(o.bare, o.bare + "-gone");
-    await ask(p, "Look around"); await seesText(p, "Done."); await idle(p);
-    assert.match(await chatText(p), /starting from the copy already on this computer/);
-    const x = [...chats.values()].find((c) => /^local-run/.test(c.meta.id));
-    assert.deepEqual(x.events.filter((e) => e.type === "note").length, 1, "saved with the chat, once");
-    assert.ok(x.events.findIndex((e) => e.type === "note") < x.events.findIndex((e) => e.type === "user"));
-  });
-});
-
 test("SG5 Enter twice fast with no folder: one folder, one chat, one message, no error", skip, async () => {
   const o = origin();
   await withGithub(o, async ({ p, st, state, D }) => {

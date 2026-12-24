@@ -1,4 +1,4 @@
-// CODER'S GITHUB TOOLS AND WORKTREES AT EVERY PARAMETER AND LIMIT, NO AI CALL (2026-12-22; docs/tool-by-tool.md, section 18). Runs
+// WORKTREES AND REPORTED FINDINGS AT EVERY PARAMETER AND LIMIT, NO AI CALL (2026-12-22; docs/tool-by-tool.md, section 18). Runs
 // test/github-ai-live.mjs with its scripted model (GITHUBAI_DRY=1): the real runner, Coder's Worker's own handler, a stand-in GitHub
 // and a bare repository on this computer. The checks that fail today are section 18's findings, listed here by their number, so a
 // change to any of them (fixed, or a new failure) shows.
@@ -17,7 +17,7 @@ export const KNOWN = Object.freeze({
 });
 const starts = (name, k) => name.startsWith(k);
 
-test("GH1222: the GitHub tools and worktrees at every parameter and limit (scripted model, a stand-in GitHub)", { timeout: 900_000, skip: process.platform === "win32" ? "the Windows button runs it (suite github-dry)" : false }, async () => {
+test("GH1222: worktrees and report_findings at every parameter and limit, and no GitHub tool in a chat on this computer (scripted model)", { timeout: 900_000, skip: process.platform === "win32" ? "the Windows button runs it (suite github-dry)" : false }, async () => {
   const out = mkdtempSync(join(tmpdir(), "github-dry-"));
   try {
     const p = spawn(process.execPath, [join(HERE, "github-ai-live.mjs")], { cwd: join(HERE, ".."), env: { ...process.env, GITHUBAI_DRY: "1", GITHUBAI_QUIET: "1", GITHUBAI_OUT: out, NODE_TEST_CONTEXT: "" }, stdio: ["ignore", "ignore", "pipe"] });

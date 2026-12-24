@@ -10,7 +10,7 @@ import { readFileSync, existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { isAppPath } from "../src/coder-page.mjs";
-import { clonedRepoOf, chatKind, addProblem } from "../container/chat-kind.mjs";
+import { clonedRepoOf, chatKind } from "../container/chat-kind.mjs";
 
 const PAGE = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const MAIN = readFileSync(new URL("../desktop/main.js", import.meta.url), "utf8");
@@ -23,13 +23,12 @@ test("CWP1 a chat's own worktree is a GitHub chat; nothing else under .coder cou
   assert.equal(clonedRepoOf("/Users/ana/.coder/repos/ana__shop"), "ana/shop");
   for (const p of ["/Users/ana/.coder/worktrees/ana__shop", "/Users/ana/.coder/worktrees/ana__shop/..", "/Users/ana/.coder/repos/ana__shop/sub", "/Users/ana/shop"]) assert.equal(clonedRepoOf(p), "", p);
   assert.equal(chatKind("", "/Users/ana/.coder/worktrees/ana__shop/x1"), "github");
-  assert.equal(addProblem("github", "/Users/ana/.coder/worktrees/ana__blog/x2"), "");
   // (The page reads folders the same way.)
   const f = PAGE.slice(PAGE.indexOf("  function copyRepoOf(x) {"), PAGE.indexOf("  const NL_CARET = "));
   const copyRepoOf = new Function(f + "; return copyRepoOf;")();
   assert.equal(copyRepoOf("/Users/ana/.coder/worktrees/ana__shop/x1"), "ana/shop");
   assert.equal(copyRepoOf("/Users/ana/.coder/repos/ana__shop/sub"), "");
-  assert.match(PAGE, /const clonedRepoOf = \(x\) => copyRepoOf\(x\);/);
+  assert.match(PAGE, /function copyRepoOf\(x\)/);
 });
 
 test("CWP2 the branch step inside the repository card; no chip under the box; the repo row opens it again", () => {
@@ -41,7 +40,6 @@ test("CWP2 the branch step inside the repository card; no chip under the box; th
   assert.match(PAGE, /DESKTOP_LOCAL\.branches\(repo, await authPair\(\)\)/);
   assert.match(PAGE, /nlBranchStep\(b\.getAttribute\('data-clone'\)\)/);
   assert.doesNotMatch(PAGE, /id="cdNlFolder"/); // (no chip under the box while picking, owner 2026-12-11; the repo row opens the step again)
-  assert.match(PAGE, /DESKTOP_LOCAL\.clone\(repo, branch \|\| '', await authPair\(\)\)/);
   // (Owner, 2026-12-12: a branch pick only remembers; the copy is made once, on send, so there is none to drop.)
   assert.doesNotMatch(PAGE.slice(PAGE.indexOf("function nlPickGh("), PAGE.indexOf("function newLocalHTML(")), /DESKTOP_LOCAL\.clone/);
   assert.match(PAGE, /DESKTOP_LOCAL\.claimWorktree\(p, S\.project\.id\)/);
@@ -49,12 +47,11 @@ test("CWP2 the branch step inside the repository card; no chip under the box; th
 });
 
 test("CWP3 the app's calls and the sweep as it starts", () => {
-  for (const ch of ["branches", "dropWorktree", "claimWorktree", "worktreeState", "removeWorktree"]) {
+  for (const ch of ["dropWorktree", "claimWorktree", "worktreeState", "removeWorktree"]) {
     assert.match(MAIN, new RegExp('ipcMain\\.handle\\("local:' + ch + '", allowed\\('), ch);
     assert.match(PRELOAD, new RegExp(ch + ': \\(.*ipcRenderer\\.invoke\\("local:' + ch + '"'), ch);
   }
   assert.match(MAIN, /fold\(\)\.sweepLoose\(envList\(\)\.paths\(\)\)/);
-  assert.match(MAIN, /local:branches", allowed\(\(r, a\) => fold\(\)\.branches\(String\(r \|\| ""\), \{ auth: \(repo\) => loc\(\)\.gitToken\(/);
 });
 
 test("CWP4 removing a chat removes its worktree and says what would be lost; local.js notes the chat's worktree", () => {

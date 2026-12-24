@@ -1,9 +1,9 @@
-// CODER'S GITHUB TOOLS AND WORKTREES AT THEIR FULL PARAMETERS AND LIMITS (2026-12-22; the tool-by-tool group "GitHub": pull,
-// push_branch, pull_request, pr_comments, pr_read, pr_update, review, reply_review, report_findings, auto_fix, enter_worktree,
-// exit_worktree). Testing only: what differs is recorded as a finding (docs/tool-by-tool.md, section 18, ids GH…), not fixed here.
+// WORKTREES AND REPORTED FINDINGS AT THEIR FULL PARAMETERS AND LIMITS, IN A CHAT ON THIS COMPUTER (2026-12-22; docs/tool-by-tool.md, section 18).
+// The nine GitHub tools were tried here too until 2026-12-24, when they became the cloud chats' alone (gh-cloud-*.test.mjs); what is left of
+// them is that no chat on a computer is offered one.
 //
 // NOTHING REACHES GITHUB. The chat runs in the real runner (coder-local.mjs) in temp folders with its own home; Coder's server is
-// the Worker's own handler for local chats (src/coder-envapi.mjs handleLocalEnv, src/coder-ghlocal.mjs) on storage in memory; GitHub's
+// the Worker's own handler for local chats (src/coder-envapi.mjs handleLocalEnv) on storage in memory; GitHub's
 // API is a stand-in in this file that follows GitHub's published REST rules (paging, statuses, rate limit headers); and git's
 // remote, whose address reads https://github.com/ana/shop.git, is a bare repository on the disk, reached through a git remote
 // helper of the test's own (git-remote-standin), so a push or a fetch never opens a connection. Any other address is refused.
@@ -30,7 +30,6 @@ const { modelCallBody, cacheKeyFor } = await import("../src/coder-model-gate.mjs
 const L = await import("../src/coder-local.mjs");
 const ROUTES = await import("../src/coder-routes.mjs");
 const E = await import("../src/coder-envapi.mjs");
-const GHL = await import("../src/coder-ghlocal.mjs");
 const { saveConnection } = await import("../src/coder-github.mjs");
 
 const DRY = process.env.GITHUBAI_DRY === "1";
@@ -281,9 +280,7 @@ async function worker(chat, folder, g, connected) {
     if (u.hostname === "gofarther.dev" && u.pathname === E.ENV_PATH) return E.handleLocalEnv(new Request(u.href, { method: init.method || "POST", headers: init.headers, body: init.body }), env, deps);
     throw new Error("the test reaches no " + u.hostname);
   };
-  const auto = async () => JSON.parse((bucket.m.get(GHL.ghAutoKey(UID))) || "{\"chats\":{}}");
-  const route = async (what, body) => (await GHL.ghAutoRoute(new Request("https://gofarther.dev/api/coder/gh-auto/" + what, { method: "POST", body: JSON.stringify(body) }), env, bucket, UID, ["gh-auto", what], { fetchFn: g.fetch, json: (b, status = 200) => Response.json(b, { status }) })).json();
-  return { env, bucket, credential, fetchFn, chat, meta: () => JSON.parse(bucket.m.get(metaKey) || "null"), setMeta: (x) => bucket.put(metaKey, JSON.stringify({ ...JSON.parse(bucket.m.get(metaKey)), ...x })), auto, route, poll: () => route("poll", { chat }), human: () => route("human", { chat }), hourLater: async () => { const k = "coder/" + UID + "/gh-auto.json", s = JSON.parse(bucket.m.get(k)); s.fixes = (s.fixes || []).map((x) => ({ ...x, at: x.at - 3_600_001 })); await bucket.put(k, JSON.stringify(s)); }, connect: () => saveConnection(env, bucket, UID, { access: TOKEN }, "ana"), expire: () => saveConnection(env, bucket, UID, { access: TOKEN, expires: Date.now() - 1000, refresh: "old", refreshExpires: 0 }, "ana"), disconnect: () => bucket.delete("coder/" + UID + "/github.json") };
+  return { env, bucket, credential, fetchFn, chat, meta: () => JSON.parse(bucket.m.get(metaKey) || "null"), setMeta: (x) => bucket.put(metaKey, JSON.stringify({ ...JSON.parse(bucket.m.get(metaKey)), ...x })) };
 }
 
 // ── A person's computer in a temp folder ──

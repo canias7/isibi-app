@@ -2179,7 +2179,7 @@
         sel = r.task.name; form = null; await load();
       });
     };
-    const load = async () => { try { tasks = ((await DESKTOP_SCHED.list()) || []).filter(lscMine); lscCacheAll(tasks); } catch (er) { tasks = []; err = 'The desktop app did not answer.'; } if ((!sel || !shown().some((t) => t.name === sel)) && shown()[0]) sel = shown()[0].name; paint(); ghaSyncEvents().then(() => { if (GHA.refused && GHA.refused.length && body.isConnected && !form) paint(); }).catch(() => {}); };
+    const load = async () => { try { tasks = ((await DESKTOP_SCHED.list()) || []).filter(lscMine); lscCacheAll(tasks); } catch (er) { tasks = []; err = 'The desktop app did not answer.'; } if ((!sel || !shown().some((t) => t.name === sel)) && shown()[0]) sel = shown()[0].name; paint(); };
     // (The look that keeps it up to date. While the form is open the tasks are read but the page is not drawn again.)
     const fresh = async () => {
       if (!body.isConnected) { if (lscRefresh === fresh) lscRefresh = null; clearInterval(every); return; }
@@ -3693,7 +3693,7 @@
       const ghIn = !!(S.github && S.github.connected);
       // ONE LIST (owner-approved mockup, 2026-12-14): GitHub, the account's web connectors and this computer's connectors for
       // the open local chat, in one table: Connector | Type (Web or Local) | Status, each with its button.
-      const ghRow = st.tab === 'yours' && ghKnown() && match({ name: 'GitHub', url: 'github built in' }) ? '<div class="cx-row' + (ghOn() ? ' cx-click' : '') + ' cx-gh" id="cxGhRow"' + (ghOn() ? ' data-row="github" tabindex="0"' : '') + '><div class="cx-name"><span class="cx-badge cx-ghmark">' + GH_MARK(26) + '</span><span><span>GitHub</span><span class="cx-about">Used in GitHub workspaces.</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol cx-ghstat' + (hub ? ' pgx-scol' : '') + '">' +
+      const ghRow = st.tab === 'yours' && ghKnown() && match({ name: 'GitHub', url: 'github built in' }) ? '<div class="cx-row' + (ghOn() ? ' cx-click' : '') + ' cx-gh" id="cxGhRow"' + (ghOn() ? ' data-row="github" tabindex="0"' : '') + '><div class="cx-name"><span class="cx-badge cx-ghmark">' + GH_MARK(26) + '</span><span><span>GitHub</span><span class="cx-about">Used in cloud chats.</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol cx-ghstat' + (hub ? ' pgx-scol' : '') + '">' +
         (ghIn ? '<span class="cx-conn' + (hub ? ' pgx-st pgx-ok' : '') + '">Connected</span><span class="cx-about cx-as">as ' + esc(S.github.login || '') + '</span>' + (ghOn() ? '<button type="button" class="cx-btn" data-act="ghopen">Manage</button>' : '') : '<button type="button" class="cx-btn cx-btn-dark" data-act="ghon" id="cxGhConnect"' + (st.busy === 'github' ? ' disabled' : '') + '>' + (st.busy === 'github' ? 'Connecting…' : 'Connect') + '</button>') + '</div></div>' : '';
       const lrows = st.tab === 'yours' ? lmRows().map((x, i) => [x, i]).filter(([x]) => match({ name: x.name, url: x.shown || '' })).map(([x, i]) => '<div class="cx-row cx-click cx-lrow" data-lrow="' + i + '" tabindex="0"><div class="cx-name">' + cxBadge(x.name) + '<span><span>' + esc(x.name) + '</span><span class="cx-about">' + esc(lmWhere(x)) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Local</span></div><div class="cx-scol' + (hub ? ' pgx-scol' : '') + '">' + lmStatus(x, i) + '</div></div>').join('') : '';
       const lnote = st.tab === 'yours' && st.lm.p ? (st.lm.err ? '<div class="cx-empty cx-lmnote">' + esc(st.lm.err) + '</div>' : !st.lm.servers ? '<div class="cx-empty cx-lmnote">Reading this computer’s connectors…</div>' : '') : '';
@@ -8434,7 +8434,7 @@
     const kind = x.where !== 'local' && repo ? 'github' : f ? 'folder' : '';
     if (kind === 'github') return { kind, tip: repo || 'GitHub' };
     // (A no-folder chat runs in a scratch folder of its own under ~/.coder/chats/ and still has no icon: live test 2026-12-10.)
-    if (kind === 'folder' && f && !/[\\/]\.coder[\\/]chats[\\/][^\\/]+[\\/]*$/.test(f)) return { kind, tip: f.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || f };
+    if (kind === 'folder' && f && !/[\\/]\.coder[\\/]chats[\\/][^\\/]+[\\/]*$/.test(f)) return { kind, tip: m ? m.split('/').pop() : f.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || f };
     return null;
   };
   // (2026-12-11: a GitHub chat shows its branch's pull request status instead of the GitHub icon; other chats show nothing.)
@@ -14906,7 +14906,7 @@
   function dirChipHTML() {
     if (!isLocalChat() || !S.project.folder || !DESKTOP_LOCAL) return '';
     const f = S.project.folder, n = localDirs(S.project.id).length;
-    const name = String(f).split(/[\\/]/).filter(Boolean).pop() || f;
+    const name = filesRootName({ folder: f }) || f; // (An older repository chat's own copy: the repository's name, not the copy's.)
     return '<div class="cd-dir-wrap"><button type="button" class="cd-dir-chip cd-dirline" id="cdDirChip" aria-haspopup="menu" aria-expanded="' + !!S.dirMenu + '" data-tip="' + esc(f) + '">' + FOLDER_IC + ellSpan(name, n ? ' +' + n : '') + '</button>' +
       (S.dirMenu ? '<div class="cd-attach-menu cd-dir-menu" id="cdDirMenu" role="menu">' +
         // (THE ADDED FOLDERS, each with ✕, moved here from the side panel when it was removed, 2026-12-11.)

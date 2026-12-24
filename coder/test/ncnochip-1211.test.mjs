@@ -47,7 +47,7 @@ const BRIDGE = `(() => { window.__calls = []; let ev = [], n = 0;
       return { status: 200, body: { ok: true } }; } } }; })();`;
 const PROJ = { id: "local-cw1", name: "w2", repo: "ana/shop", title: "", base: "main", branch: "main", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: WT + "w2", kind: "github", mode: "default", turn: 0, at: Date.now(), status: "idle" };
 
-test("NCN2 in the page: a picked repo shows only in the picker; after the first message the chat shows the ghLine", skip, async () => {
+test("NCN2 in the page: a picked repo shows only in the picker; the chat on this computer is a folder chat, with no repository line", skip, async () => {
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
@@ -91,8 +91,8 @@ test("NCN2 in the page: a picked repo shows only in the picker; after the first 
     if (process.env.NCN_SHOT) await p.screenshot({ path: process.env.NCN_SHOT });
     await p.fill("#cdNlIn", "HEY");
     await p.press("#cdNlIn", "Enter");
-    await p.waitForSelector("#cdGhLine", { timeout: 15000 });
-    assert.match(await p.textContent("#cdGhLine"), /ana\/shop/);
+    await p.waitForFunction(() => !document.querySelector("#cdNlForm"), null, { timeout: 15000 });
+    assert.equal(await p.$("#cdGhLine"), null);
     if (process.env.NCN_SHOT2) await p.screenshot({ path: process.env.NCN_SHOT2 });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }

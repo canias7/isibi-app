@@ -11,7 +11,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { normMode, MODES, bashDecision, fetchDecision } from "../container/coder-perms.mjs";
-import { eventTrusted } from "../src/coder-ghlocal.mjs";
+import { eventTrusted } from "../src/coder-ghcloud.mjs";
 
 const require = createRequire(import.meta.url);
 const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
@@ -98,8 +98,6 @@ test("SF3 source: a clone that is not trusted asks before anything starts; nothi
   assert.match(fn("askTrustClone"), /S\.local\.trustAsk = \{ \.\.\.f, repo, checking: look, done \}/);
   assert.match(fn("askTrustClone"), /DESKTOP_LOCAL\.inspect\(f\.path\)/, "what its settings would run is listed");
   assert.match(fn("trustFolder"), /if \(typeof f\.done === 'function'\) \{\s+let ok = false;\s+if \(yes\) \{ try \{ ok = await DESKTOP_LOCAL\.trust\(f\.path\); \}/);
-  assert.match(fn("ghaNewChat"), /if \(f\.trusted === false\) throw new Error\('Trust ' \+ repo \+ ' first/);
-  assert.ok(fn("ghaNewChat").indexOf("f.trusted === false") < fn("ghaNewChat").indexOf("call('/projects'"), "refused before a chat is made");
   // (The question shows over the cloning view too.)
   assert.match(JS, /nlPendingHTML\(\) \+ '<\/div><\/div>' \+ nlPendComposerHTML\(\) \+ trustHTML\(\);/);
 });
@@ -184,7 +182,7 @@ test("SF4 browser: a first clone asks Trust this folder? before the chat; Cancel
     await p.waitForSelector("#cdTrustWrap");
     await p.waitForFunction(() => { const b = document.querySelector("#cdTrustYes"); return b && !b.disabled; });
     await p.click("#cdTrustYes");
-    await p.waitForSelector("#cdGhLine", { timeout: 10000 });
+    await p.waitForFunction(() => window.__trusts.length > 0 && !document.querySelector("#cdNlForm"), null, { timeout: 10000 });
     assert.deepEqual(await p.evaluate(() => window.__trusts), [WT]);
     assert.equal(posts(), 1);
     assert.equal(await p.$("#cdTrustWrap"), null);

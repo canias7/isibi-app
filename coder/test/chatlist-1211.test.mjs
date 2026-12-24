@@ -67,14 +67,14 @@ test("CL4 search chats filters Recents by title, Ctrl/Cmd+K focuses it", () => {
   assert.match(CSS, /\.gf-search \{/);
 });
 
-test("CL5 the GitHub icon only for GitHub-workspace chats", () => {
+test("CL5 the GitHub icon only for cloud chats on a repository; every chat on this computer is a folder chat", () => {
   const src = grab("  const rowKind = (x) => {", "  const kindIcon");
   const helper = grab("  function copyRepoOf(x) {", "  const NL_CARET = ");
   const rowKind = new Function(helper + src + "; return rowKind;")();
   assert.equal(rowKind({ where: "local", repo: "ana/shop", folder: "/Users/ana/shop" }).kind, "folder");
   assert.equal(rowKind({ where: "local", kind: "folder", repo: "ana/shop", folder: "/Users/ana/shop" }).kind, "folder");
-  assert.equal(rowKind({ where: "local", kind: "github", repo: "ana/shop", folder: "/x" }).kind, "github");
-  assert.equal(rowKind({ where: "local", folder: "/Users/ana/.coder/repos/ana__shop" }).kind, "github");
+  assert.equal(rowKind({ where: "local", kind: "github", repo: "ana/shop", folder: "/x" }).kind, "folder");
+  assert.equal(rowKind({ where: "local", folder: "/Users/ana/.coder/repos/ana__shop" }).kind, "folder");
   assert.equal(rowKind({ repo: "ana/shop" }).kind, "github");
   assert.equal(rowKind({ where: "local", folder: "/Users/ana/.coder/chats/abc" }), null);
 });
