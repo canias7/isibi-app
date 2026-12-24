@@ -367,7 +367,8 @@ test("the container driver: only for the owner's accounts, few rights, its key n
   const a = createArgs(m, config).join(" ");
   assert.ok(!a.includes(m.key)); for (const x of ["--cap-drop ALL", "no-new-privileges", "--memory 8192m --memory-swap 8192m", "--cpus 4", "--publish 127.0.0.1::8080", "--pids-limit", "--dns 1.1.1.1"]) assert.ok(a.includes(x), x);
   for (const x of ["--privileged", "docker.sock", "--network host", "--pid host", "SYS_ADMIN", "NET_ADMIN"]) assert.ok(!a.includes(x), x);
-  assert.ok(!CAPS.some((c) => /SYS|NET/.test(c))); assert.ok(asked.every(([, args]) => !args.join(" ").includes(m.key)));
+  // (The exact list. SYS_PTRACE reads the machine's own processes, to know the screen's programs from a turn's: coder-freeze.mjs; nothing outside its box.)
+  assert.deepEqual([...CAPS], ["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SETGID", "SETUID", "SYS_PTRACE"]); assert.ok(asked.every(([, args]) => !args.join(" ").includes(m.key)));
 });
 function vmRig(over = {}) {
   const dataDir = temp(), runDir = temp(), calls = [], ctl = []; let active = false;

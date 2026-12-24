@@ -660,11 +660,12 @@ export function withPluginVars(p, text) {
  * ("plugin:skill", the manifest's name first). `{ off: true }`: the skills of the plugins switched off instead (a repository's
  * enabledPlugins can turn one back on for its chats).
  */
-export async function ownerSkills(bucket, uid, { off = false } = {}) {
+// (`commands: false`: without the plugins' commands, which are made for a repository: Gloopy's. 2026-12-24.)
+export async function ownerSkills(bucket, uid, { off = false, commands = true } = {}) {
   const out = off ? [] : (await readSavedSkills(bucket, uid)).map((s) => ({ name: s.name, description: s.description, body: s.body, ...(s.asks ? { asks: s.asks } : {}), source: "saved" }));
   for (const p of loadOrder(await readPlugins(bucket, uid))) {
     if (p.notLoaded || isEnabled(p) === off) continue;
-    for (const s of [...(p.skills || []), ...(p.commands || [])]) {
+    for (const s of [...(p.skills || []), ...(commands ? p.commands || [] : [])]) {
       const c = cleanSkill({ ...s, body: withPluginVars(p, s.body) });
       if (!c) continue;
       const name = nsOf(p) + ":" + c.name;
@@ -1026,7 +1027,8 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
   }
   if (parts.length === 1 && m === "GET") {
     const saved = await readSavedSkills(bucket, uid), have = new Set(saved.map((s) => s.name.toLowerCase()));
-    const plugin = (await ownerSkills(bucket, uid)).filter((s) => s.source !== "saved").map(({ body: _b, ...s }) => s);
+    const own = new Set((await ownerSkills(bucket, uid, { commands: false })).map((s) => s.name));
+    const plugin = (await ownerSkills(bucket, uid)).filter((s) => s.source !== "saved").map(({ body: _b, ...s }) => ({ ...s, ...(own.has(s.name) ? {} : { command: true }) }));
     // (A plugin that failed to load: its skills named, with why, so the Skills page says so. 2026-12-09.)
     const failed = (loadOrder(await readPlugins(bucket, uid))).filter((p) => p.notLoaded).map((p) => ({ plugin: pluginId(p), reason: String(p.notLoaded), skills: [...(p.skills || []), ...(p.commands || [])].map((s) => nsOf(p) + ":" + s.name) }));
     return json({ ok: true, saved: saved.map(({ body: _b, ...s }) => s), plugin, ...(failed.length ? { failed } : {}), catalog: SKILL_CATALOG.map((s) => ({ name: s.name, description: s.description, saved: have.has(s.name) })) });
