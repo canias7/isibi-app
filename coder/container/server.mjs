@@ -7052,7 +7052,8 @@ export async function quietly({ keep = true, midTurn = false, uid = RUN_UID, gid
   checkJobs();
   const live = keep ? [...JOBS.values()].filter((j) => !j.end && !j.stopping) : [];
   // What stopped commands left running when the owner chose that (Settings): kept like a running command's own processes.
-  const kept = keep ? [...(PREFS.endDetached === false ? KEPT_MARKS : []), ...SCREEN_MARKS] : [];
+  const kept = keep && PREFS.endDetached === false ? [...KEPT_MARKS] : [];
+  if (keep) kept.push(...SCREEN_MARKS);
   // The chats' language-server keepers (LSP_KEEPERS): kept by their process group, as a running background command is.
   const keepers = keep ? [...LSP_KEEPERS.keys()].filter((k) => keeperAlive(k)).map((k) => LSP_KEEPERS.get(k)) : [];
   const endAll = (why) => {
