@@ -119,7 +119,7 @@ test("SC9 a click that would send, buy or delete waits for the owner's card, wit
   for (const v of [{ kind: "send", decision: "ask", why: "This sends the letter." }, { rubbish: 1 }]) {
     const t = turn([say("", [call({ action: "click", x: 10, y: 10, what: "the Send button" }, "c1"), call({ action: "key", key: "Enter" }, "c2")]), say("never asked")], [v]);
     const out = await t.go("look at my letter"); assert.deepEqual(t.acted, []); assert.equal(t.seen.length, 1, "the turn ended on the card");
-    const card = t.events.find((e) => e.type === "approval"); assert.match(card.step, /Send button/); assert.equal(out.approvalRequest.kind2, "screen"); assert.deepEqual([out.approvalRequest.id, out.approvalRequest.expect.id], [card.id, 7]);
+    const card = t.events.find((e) => e.type === "approval"); assert.match(card.step, /Send button/); assert.equal(card.screen, true); assert.equal(out.approvalRequest.kind2, "screen"); assert.deepEqual([out.approvalRequest.id, out.approvalRequest.expect.id], [card.id, 7]);
     assert.deepEqual(t.events.find((e) => e.type === "result" && e.id === "c1").thumbs, ["data:image/jpeg;base64,CROP"]); assert.equal(out.messages.find((m) => m.tool_call_id === "c2").content, "not run: you asked the owner first");
   }
   // An OK given for the same words before is not kept: another place may be there now.
@@ -133,6 +133,7 @@ test("SC10 the last way, and only where there is a screen: the order in its inst
   assert.match(SCREEN_RULES, /never a way around/); assert.doesNotMatch(GLOOPY_SYSTEM, /screen tool/); assert.ok(!GLOOPY_TOOLS.some((t) => t.function.name === "screen"));
   const t = turn([say("", [call({ action: "look" }, "c1")]), say("ok")]); const out = await t.go("x", { tools: GLOOPY_TOOLS, system: GLOOPY_SYSTEM, holdBack: GLOOPY_HELD_BACK }); assert.match(out.messages.find((m) => m.tool_call_id === "c1").content, /no such tool: screen/); assert.deepEqual(t.acted, []);
   const none = turn([say("", [call({ action: "look" }, "c1")]), say("ok")]); assert.match((await none.go("x", {}, { screen: undefined })).messages.find((m) => m.tool_call_id === "c1").content, /there is no screen/);
+  assert.match(src("container/server.mjs"), /const onScreen = !LOCAL_DIR && hasScreen\(env\);/, "never in a local chat"); assert.doesNotMatch(src("container/coder-local.mjs"), /GLOOPY_SCREEN/);
   assert.equal(hasScreen({}), false); assert.match(src("host/image/Dockerfile"), /GLOOPY_SCREEN=on/); assert.doesNotMatch(src("container/Dockerfile"), /GLOOPY_SCREEN/, "the paused cloud machine's image is as it was"); assert.match(src("container/Dockerfile"), /gloopy-screen\.mjs/);
 });
 
@@ -150,6 +151,19 @@ test("SC11 the Worker passes the whole screen's view and the owner's hands on, f
   asked.length = 0; await go(P, { take: true, view: "screen" }); assert.equal(asked[0][1].view, "screen"); asked.length = 0;
   await go(P, { input: { view: "screen", kind: "drag", x: 1, y: 2, x2: 3, y2: 4, button: 9, double: "yes", more: "x" } }); assert.deepEqual(asked[0], ["/gloopy/input", { project: GLOOPY_ID, kind: "drag", x: 1, y: 2, view: "screen", x2: 3, y2: 4 }]);
   asked.length = 0; await go(P, { input: { kind: "click", x: 1, y: 2, x2: 3, button: 3, double: true } }); assert.deepEqual(asked[0][1], { project: GLOOPY_ID, kind: "click", x: 1, y: 2 }, "the browser's own view is as it was");
+});
+
+test("SC13 the owner's answer to a screen step's card: done once, never made a rule even by \"always\"; what could not be done is said; no is no", async () => {
+  const m = new Map(), bucket = { async get(k) { return m.has(k) ? { text: async () => m.get(k) } : null; }, async put(k, v) { m.set(k, String(v)); return {}; }, async delete(k) { m.delete(k); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
+  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket }, asked = []; let answer = { done: true, did: "Click" };
+  const deps = { fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => ({ id: "u1", email: "me@x.y" }), awake: async () => true, container: () => ({ fetch: async (req) => { asked.push(await req.json()); return Response.json(answer); } }) };
+  const go = async (path, body) => (await handleCoder(new Request("https://coder.example/api/coder/" + path, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer ok", "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }), env, {}, deps)).json();
+  await go("gloopy"); const KEY = "coder/u1/" + GLOOPY_ID + "/meta.json", card = () => m.set(KEY, JSON.stringify({ ...JSON.parse(m.get(KEY)), pending: { kind: "approval", id: "ap1", step: "Click on “Send” in “Mail”", site: "", screen: true, at: Date.now() } }));
+  const kept = () => [...m].filter(([k]) => !/meta\.json$/.test(k)).map(([, v]) => v).join("");
+  card(); let r = await go("projects/" + GLOOPY_ID + "/approve", { id: "ap1", decision: "always" }); assert.equal(r.ok, true); assert.deepEqual(asked.at(-1), { project: GLOOPY_ID, id: "ap1", allow: true }); assert.match(r.project.note, /this once: Click on “Send” in “Mail”\. It was done/); assert.doesNotMatch(kept(), /Send/, "no rule"); assert.equal(r.project.pending, null);
+  card(); answer = { done: false, why: SCREEN_MOVED }; r = await go("projects/" + GLOOPY_ID + "/approve", { id: "ap1", decision: "once" }); assert.match(r.project.note, /not done \(the screen has changed/); assert.match(r.project.note, /asked again/); assert.ok(!r.project.grant);
+  card(); r = await go("projects/" + GLOOPY_ID + "/approve", { id: "ap1", decision: "deny" }); assert.equal(asked.at(-1).allow, false); assert.match(r.project.note, /said no/); assert.deepEqual(r.project.denied, ["Click on “Send” in “Mail”"]);
+  assert.match(src("public/coder.js"), /const ruleOffered = !\(e\.screen === true/, "no Always button on such a card");
 });
 
 // ── FOR REAL, where the computer's image is ──
@@ -172,7 +186,8 @@ test("SC12 for real: a person takes control of the whole screen, types a passwor
     assert.deepEqual(forms, ["u=sam&p=only-the-owner-knows"]);
     await h.forget(); await b.hand(false, await h.browserTitle()); const d = await b.describe(""); assert.equal(d.title, "Inside"); assert.doesNotMatch(JSON.stringify(d), /only-the-owner/);
     // The editor: its click described, done where it was described, and not once it moved.
-    await h.act({ action: "open", app: "editor", path: "note.txt" }, { cwd: "/home/dev" }); await h.act({ action: "key", key: "Control+End" }); const ed = (await h.windows()).find((w) => w.kind === "app");
+    await h.act({ action: "open", app: "editor", path: "note.txt" }, { cwd: "/home/dev" }); await h.act({ action: "key", key: "Control+End" }); for (let i = 0; i < 3; i++) await h.act({ action: "key", key: "ArrowDown" }); await pause(500); // (at the end already: it beeps, which X refuses it; it must stay open)
+    const ed = (await h.windows()).find((w) => w.kind === "app");
     await h.act({ action: "type", text: "first\nsecond" }); await h.act({ action: "key", key: "Control+S" }); await pause(500); assert.equal(readFileSync("/home/dev/note.txt", "utf8").trimEnd(), "Notes: first\nsecond");
     const click = { action: "click", x: Math.round((ed.x + ed.w / 2) * 0.8), y: Math.round((ed.y + ed.h - 30) * 0.8), what: "the text" }, about = await h.describe(click); assert.ok(about.crop.length > 500); await h.act(click, { expect: about.expect });
     await h.hand({ kind: "drag", x: ed.x + 200, y: ed.y + 12, x2: ed.x + 320, y2: ed.y + 62 }); await pause(500); await assert.rejects(h.act(click, { expect: about.expect }), { message: SCREEN_MOVED });
@@ -180,4 +195,12 @@ test("SC12 for real: a person takes control of the whole screen, types a passwor
     await b.act({ action: "open", url: URL0 }); const look = await b.act({ action: "look" }), ref = /button "Pop" \[ref=([a-z0-9]+)\]/.exec(look.text)[1]; await b.act({ action: "click", ref }); await pause(800); assert.ok(((await b.where()).tabs || []).length >= 2, "a pop-up is a tab of its own: " + JSON.stringify(await b.where()));
     assert.equal(existsSync("/run/t-screen/cookie"), true);
   } finally { await b.quit().catch(() => {}); h.stop(); shop.close(); shop.closeAllConnections(); }
+});
+test("SC14 for real: a screen cut off (its lock left behind) starts again; one whose place another program took is not used", { skip: real, timeout: 60_000 }, async () => {
+  const o = { display: 8, dir: "/run/t8", appDir: "/run/t8-app", web: { uid: 1002, gid: 1002 }, dev: { uid: 1001, gid: 1001 } }, h = makeScreenHub(o); await h.act({ action: "look" });
+  const cut = async () => { process.kill(Number(readFileSync("/run/t8/x.pid", "utf8")), "SIGKILL"); for (let i = 0; i < 40 && h.running(); i++) await pause(50); assert.equal(h.running(), false); };
+  await cut(); assert.equal(existsSync("/tmp/.X8-lock"), true); await h.act({ action: "look" }); assert.equal(h.running(), true); await cut();
+  const { spawn } = await import("node:child_process"), thief = spawn(process.execPath, ["-e", 'require("net").createServer(() => {}).listen("\\0/tmp/.X11-unix/X8", () => console.log("on"))'], { uid: 1001, gid: 1001, stdio: ["ignore", "pipe", "ignore"] });
+  try { await new Promise((ok) => thief.stdout.once("data", ok)); await assert.rejects(h.act({ action: "look" }), /taken the screen's place|could not be started/); assert.equal(h.running(), false); } finally { thief.kill(); }
+  await pause(200); await h.act({ action: "look" }); await cut();
 });

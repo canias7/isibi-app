@@ -6730,7 +6730,7 @@
         // webhook, a change to one): "Allow" only. A warning by what the step does (the docs, 2026-11-10).
         // (A connector tool's card, 2026-11-13: Always allow sets that tool to Always allow on the Connectors page; none for a
         // tool its server asks about every time.)
-        const ruleOffered = !(e.kind === 'schedule' || e.kind === 'webhook' || (e.kind === 'connector' && e.every === true));
+        const ruleOffered = !(e.screen === true || e.kind === 'schedule' || e.kind === 'webhook' || (e.kind === 'connector' && e.every === true));
         const yes = e.byRule || !ruleOffered ? 'Allow' : 'Allow once', nay = e.byRule ? 'Not now' : 'Deny';
         out.push('<div class="cd-secret cd-approve"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Gloopy wants to ' + esc(step.charAt(0).toLowerCase() + step.slice(1)) + '</b>' +
           (e.site ? '<p class="cd-secret-how">On <code>' + esc(e.site) + '</code></p>' : '') +
@@ -7577,12 +7577,14 @@
   const GW_W = 480, GW_H = 420;
   const GW = { at: null, pos: null, big: false, moved: false };
   function gloopyBubbleHTML() {
+    if (S.screenOK) return ''; // (its computer's own icon and panel instead: scrHTML)
     const w = S.web, open = !!(w && !w.card);
     const live = S.running || !!(w && (w.working || w.control || (w.shot && !w.asleep && !w.off)));
     return '<button type="button" class="cd-bb' + (live ? ' is-live' : '') + (open ? ' is-open' : '') + '" id="cdWeb" aria-label="Gloopy’s browser" aria-pressed="' + (open ? 'true' : 'false') + '">' +
       '<span class="cd-bb-c">' + SIDE_ICON.globe.replace('width="18" height="18"', 'width="26" height="26"').replace('stroke-width="2"', 'stroke-width="1.6"') + '<i class="cd-bb-dot"></i></span><span class="cd-bb-t">Browser</span></button>';
   }
   function gloopyWinHTML() {
+    if (S.screenOK) return '';
     return '<div class="cd-bw cd-bw-gl' + (GW.big ? ' is-big' : '') + (S.web.control ? ' is-you' : '') + '" id="cdWebWin" role="dialog" aria-label="Gloopy’s browser">' + webHTML() + '</div>';
   }
   // GLOOPY'S COMPUTER, THE WHOLE SCREEN (2026-12-24, container/gloopy-screen.mjs), where its machine has one: a panel at the
@@ -7740,10 +7742,10 @@
     if (take) webTake(); else webTick();
   }
   function webClose() {
-    S.scrFull = false;
     if (S.webTimer) clearTimeout(S.webTimer);
     S.webTimer = 0;
     if (S.webAbort) S.webAbort.abort();
+    S.scrFull = false;
     // Closing the view while you have control hands the browser back.
     if (S.web && S.web.control && S.project) call(webPath(), { method: 'POST', body: JSON.stringify({ take: false }) });
     S.web = null; S.webBox = ''; draw();
@@ -7758,7 +7760,7 @@
     w.working = d.working === true;
     if (typeof d.url === 'string') w.url = d.url;
     if (typeof d.title === 'string') w.title = d.title;
-    if (d.shot) { w.shot = 'data:image/jpeg;base64,' + d.shot; w.hash = d.hash || ''; }
+    if (d.shot && (!scrOn() || d.view === 'screen')) { w.shot = 'data:image/jpeg;base64,' + d.shot; w.hash = d.hash || ''; }
     if (Number(d.w) > 0 && Number(d.h) > 0) { w.w = Number(d.w); w.h = Number(d.h); }
     // Gloopy's last step (its words, and where on the page), and a page asking you for a file.
     w.last = d.last && typeof d.last.did === 'string' ? { did: d.last.did.slice(0, 200), box: d.last.box && Number.isFinite(d.last.box.x) ? d.last.box : null } : null;
@@ -7818,7 +7820,7 @@
     if (!S.root.hidden && document.visibilityState === 'visible') {
       const b = webShape();
       const live = !!w.hash && !w.asleep && !w.off && !w.none && !w.error;
-      const q = [scrOn() ? 'view=screen' : '', w.hash ? 'since=' + encodeURIComponent(w.hash) : '', live && !w.lane ? 'wait=' + WEB_WAIT_MS : '', w.lane ? 'lane=' + w.lane : ''].filter(Boolean).join('&');
+      const q = [w.hash ? 'since=' + encodeURIComponent(w.hash) : '', live && !w.lane ? 'wait=' + WEB_WAIT_MS : '', w.lane ? 'lane=' + w.lane : ''].filter(Boolean).concat(scrOn() ? ['view=screen'] : []).join('&');
       // The look is for one tab; moving to another cancels it (live test, 2026-11-10: a helper's tab waited for Gloopy's
       // page's look, up to 6 seconds, and that look's picture could have shown under the helper's name).
       const asked = w.lane || 0, ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -7905,7 +7907,7 @@
     desktopRouteKick();
     webQuiet(true);
     // (With your device's time zone: the browser a take-over starts is on your clock, so Gloopy's next turn needn't restart it.)
-    const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ take: true, tz: deviceZone(), ...(scrOn() ? { view: 'screen' } : {}) }) });
+    const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ take: true, tz: deviceZone() }) });
     webQuiet(false);
     if (S.web !== w) return;
     w.msg = r.status === 200 && !(r.data && r.data.error) ? '' : (r.data && r.data.error) || 'Gloopy’s browser could not be taken over.';
@@ -18702,7 +18704,7 @@
     const lbKeep = document.getElementById('cdBrowser') || (S.deskBrEl || null);
     const kept = [spKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept, GLOOPY ? null : keyHintKept(root)].filter(Boolean);
     morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() ? ' scr-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
-      (GLOOPY && S.screenOK && S.project ? (scrOn() ? scrHTML() : '') : GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
+      (scrOn() && S.project ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
     if (GLOOPY) { gbPlace(); gwPlace(); }
     // (An open page stays over the chat when the chat is drawn again under it.)
@@ -19362,7 +19364,8 @@
     on('#cdWebGive', 'click', webGive);
     on('#cdWebImg', 'click', (e) => {
       const w = S.web, img = e.currentTarget;
-      if (!w || !w.control || w.marking || !img.naturalWidth || scrOn()) return;
+      if (!w || !w.control || w.marking || !img.naturalWidth) return;
+      if (scrOn()) return; // (the whole screen has its own: scrAt)
       const r = img.getBoundingClientRect();
       const x = Math.floor(((e.clientX - r.left) / r.width) * img.naturalWidth), y = Math.floor(((e.clientY - r.top) / r.height) * img.naturalHeight);
       const sc = root.querySelector('#cdWebScreen'); if (sc) sc.focus();

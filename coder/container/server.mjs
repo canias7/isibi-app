@@ -62,7 +62,7 @@ import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
 import { previewNote } from "./coder-preview.mjs";
 import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
-import { placeOf, BROWSER_MOVED } from "./gloopy-chats.mjs";
+import { placeOf, OWN_MEMORY_FILE, BROWSER_MOVED } from "./gloopy-chats.mjs";
 import { coderSend, coderModel, pickModel, coAuthorLine, CODER_MODELS } from "./coder-model.mjs";
 import { CLOUD_AUTOCOMPACT_PCT } from "./coder-compact.mjs";
 import { cleanEnv, PROJECT_ID, PROJECT_ROOT, APT_NAME_RE, DEV_HOME, SETUP_SCRIPT_MAX, scrub, PROC_WRAPPERS, ccDuration, movedSoFar, utf8Partial, secretVar, setHiddenValues, hidesValues, hideValues, hideForPage, mapStrings, HIDDEN_VALUES_NOTE } from "./coder-checks.mjs";
@@ -7204,7 +7204,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   let screens = null;
   const screenMark = newMark();
   const screenHub = () => (screens ||= makeScreenHub({ web: { uid: webUid, gid: webGid }, dev: { uid: RUN_UID, gid: RUN_GID }, home: home || DEV_HOME, mark: { [TASK_MARK]: screenMark }, onApps: () => SCREEN_MARKS.add(screenMark), browser: () => browserHub().wake() }));
-  const onScreen = hasScreen(env);
+  // (The cloud computer's only: never in a local chat, on a person's own computer.)
+  const onScreen = !LOCAL_DIR && hasScreen(env);
   // The owner's hands off the whole screen: what they copied is gone, and Gloopy's page is the tab they left in front.
   let handing = Promise.resolve();
   const handBack = async () => { if (!onScreen || !screenHub().running()) return; const title = await screenHub().browserTitle(); await screenHub().forget(); await browserHub().hand(false, title).catch(() => {}); };
@@ -7545,6 +7546,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // runner's memRoot is already that folder's own lasting place, so its memory is memRoot/memory. 2026-12-03.)
     const memDir = LOCAL ? localMemDir || join(memRoot, "memory") : join(memRoot, (!gloopy && memoryFolderName(body.repo)) || placeOf(project));
     const memFile = join(memDir, "MEMORY.md");
+    // (WHICH OF THE ACCOUNT'S GLOOPYS: its own memory beside the shared notes, written afresh for each job. gloopy-chats.mjs.)
+    const self = gloopy && body.self && typeof body.self === "object" ? body.self : null, ownFile = join(memDir, OWN_MEMORY_FILE);
     // ("Saved N memories" / "Recalled N memories" in the chat: memoryNotices, Coder's chat with its memory on.)
     const memNotices = !gloopy && memOn ? memoryNotices(memFile) : null;
     // THE FILES CODER READ OR CHANGED, each with its time, size and fingerprint (the `changed` tool: a command that changes
@@ -7569,6 +7572,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // Claude Code's ~/.claude/projects/<project>/memory/, so the page's copy never overwrites it, nor removes a topic file;
       // a new chat sent nothing and wiped the index. Only a missing MEMORY.md is made, empty.)
       if (memOn && !LOCAL) await writeMemory(memFile, typeof body.memory === "string" ? body.memory : "", Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
+      if (self) await writeMemory(ownFile, typeof body.ownMemory === "string" ? body.ownMemory : "", Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
       if (memOn && LOCAL && !existsSync(memFile)) await writeMemory(memFile, "", null);
       // (Its topic files too, Coder's only: Gloopy keeps its one notes file. Sent by a Worker that keeps them: audit M-f-17.)
       if (memOn && !gloopy && !LOCAL && body.memoryFiles && typeof body.memoryFiles === "object") await writeMemoryFiles(memDir, body.memoryFiles, Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: RUN_GID ?? RUN_UID } : null);
@@ -8211,7 +8215,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     let hookBase = "/api/coder/gloopy-hook/";
     try { if (body.egress && typeof body.egress.url === "string" && /^https?:\/\//.test(body.egress.url)) hookBase = new URL(body.egress.url).origin + "/api/coder/gloopy-hook/"; } catch { /* the relative address */ }
     // (Gloopy's context as pieces, for its conversation, not its system message: 2026-11-15, the owner: "yes pls".)
-    const gloopyNow = (memoryNow) => gloopyContextPieces({ memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
+    const gloopyNow = (memoryNow, ownNow = typeof body.ownMemory === "string" ? body.ownMemory : "") => gloopyContextPieces({ ...(self ? { self: { name: self.name, job: self.job, news: self.news === true, memFile: ownFile, memory: ownNow } } : {}), memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
     // A SAVED LOGIN (2026-11-09; src/gloopy-vault.mjs): this service asks Coder's Worker for the one login of the site the
     // browser is on, with this job's own pass, and types it into the page itself; nothing of it reaches the AI.
     const eg = body.egress && typeof body.egress === "object" ? body.egress : null;
@@ -9140,7 +9144,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           } finally { lateCardDrop(project, String(pid)); t.askingAll.delete(String(pid)); t.asking = t.asking === String(pid) ? [...t.askingAll].pop() || "" : t.asking; }
         },
         ...(parkMs > 0 ? { parkMs } : {}),
-        ...(gloopy ? { freshContext: async () => gloopyNow((await readMemory(memFile)) ?? "") } : {}),
+        ...(gloopy ? { freshContext: async () => gloopyNow((await readMemory(memFile)) ?? "", self ? (await readMemory(ownFile)) ?? "" : "") } : {}),
         // The file tools follow the files Coder read or changed (CODER_SEEN_DIR), so a command that changes one says so.
         seen: true,
         afterFile: async ({ tool, args }) => {
@@ -9247,7 +9251,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         .finally(() => { t.settling = true; return asksSettled(t).then(() => { t.over = true; }); })
         // The last steps are sent BEFORE the end is handed out, so the Worker never saves the job while some are on their way.
         // Gloopy's copy is brought up to date first too, while this job's pass still holds (at most 30 seconds).
-        .then(async (r) => { const memory = memOn ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
+        .then(async (r) => { const memory = memOn ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(self ? { ownMemory: await readMemory(ownFile) } : {}), ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
         .catch((e) => crashed(e, false))
         .then(async (result) => {
           let dirty = true;
@@ -9836,7 +9840,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           try { await screenHub().hand(body); return send(200, { control: true, working: false, view: "screen" }); }
           catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300), control: true }); }
         }
-        try { return send(200, { ...(await browserHub().input(body)), ...(body.view === "screen" ? { shot: undefined, hash: undefined, w: undefined, h: undefined, view: "screen" } : {}), control: true, working: false }); }
+        if (body.view === "screen") {
+          try { return send(200, { ...(await browserHub().input(body)), shot: undefined, hash: undefined, w: undefined, h: undefined, view: "screen", control: true, working: false }); }
+          catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 700), control: true }); }
+        }
+        try { return send(200, { ...(await browserHub().input(body)), control: true, working: false }); }
         catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 700), control: true }); }
       }
       // A COMMAND OF THE OWNER'S, in Gloopy's terminal while they have control (owner, 2026-11-12: "yes build all four";
