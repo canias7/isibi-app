@@ -15,6 +15,25 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   small and grey, on its own line under the chat's name, in light and dark.
 - **Tests:** `coder/desktop/test/one-view-1222.test.mjs`. Not live yet: it goes out with the new layout.
 
+## 2026-12-24: Gloopy in the cloud, on your own machine (built, off)
+
+- **Gloopy can have its own computer again**, one for each account, on your own Linux machine instead of rented servers. It
+  works while the laptop is closed. **It is off:** nothing changes on gofarther.dev until you set it up and turn it on.
+- **Each computer:** 4 processors, 8 GB of memory, up to 50 GB of disk. All together use at most 24 GB, so one of 16 GB
+  (Coder's, later) and one of 8 GB fit at once. The program checks at its start that the PC really has that much free.
+- **It sleeps after 10 quiet minutes** and wakes on a message, a schedule or a webhook. When all are in use, people wait in
+  line and see so.
+- **When the PC is off,** chats can be read, and messages and schedules are kept and go out when it is back, never twice.
+- **Several chats, one computer:** files, sign-ins, the Vault and memory are shared. One chat works at a time, the others wait.
+  The list of chats in the sidebar is not drawn yet: that comes with your design.
+- The computers can't reach the PC, your home network or each other. Only the accounts on a list can use Gloopy.
+- **The Assistant's icon** opens Gloopy's chat when it is on, and says "Coming soon" when it is off. Fixed there: some buttons
+  under Gloopy's box had no style, and its Settings opened inside Coder's settings menu.
+- **Your steps** are in `coder/host/README.md`. The real virtual machines could not be tried here; step 5 there tries them on
+  your PC. Until it is all ok, only you should use it.
+- **Tests:** `gloopy-host-1224`, `gloopy-cloud-1224`, `gloopy-place-1224`, and one whole run by hand (`coder/host/trial.mjs`)
+  with a scripted stand-in: no AI call. Not deployed.
+
 ## 2026-12-24: the Privacy page says plainly that chats are saved
 
 - It now says that a chat's words and steps are saved on the server (steps can include parts of files Coder read), that the

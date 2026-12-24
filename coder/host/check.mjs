@@ -1,0 +1,83 @@
+// GLOOPY'S HOST: THE SELF-CHECK (2026-12-24): `gloopy-host check` looks at this machine and says what is right and what is not.
+// `gloopy-host check --boot` also makes a real computer, tries every wall from the inside, puts it to sleep, wakes it, says
+// how long each took, and removes it again. Nothing secret is shown: only whether each secret is there.
+import net from "node:net";
+import { networkInterfaces, totalmem, userInfo } from "node:os";
+import { accessSync, constants, existsSync, readFileSync, statfsSync } from "node:fs";
+import { join } from "node:path";
+import { run as realRun } from "./run.mjs";
+import { SECRETS, fitsAtOnce, memoryNeeded, memoryWeHave } from "./config.mjs";
+import { secretOk } from "../src/gloopy-link.mjs";
+import { KEY_MIN } from "./backup.mjs";
+import { rules, rulesId } from "./net.mjs";
+import { newKey } from "./store.mjs";
+
+/** Memory this machine can give out now, without swapping (Linux's own estimate). */
+export const freeMemoryMb = (text = readFileSync("/proc/meminfo", "utf8")) => Math.floor(Number(/^MemAvailable:\s+(\d+)/m.exec(text)[1]) / 1024);
+export const gb = (mb) => Math.round(mb / 102.4) / 10;
+export async function look({ config, driver, env = process.env, run = realRun, fetchFn = fetch, now = Date.now, totalMb = totalmem() / 1048576, freeMb = freeMemoryMb, awakeMb = 0, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; } }) {
+  const out = [], add = (ok, name, say) => out.push({ ok, name, say });
+  const tries = async (name, f) => { try { add(true, name, await f()); } catch (e) { add(false, name, String(e.message || e).slice(0, 300)); } };
+  add(Number(process.versions.node.split(".")[0]) >= 22, "Node", process.versions.node + " (22 or newer)");
+  add(userInfo().uid !== 0, "No admin rights", userInfo().uid === 0 ? "this runs as root: run the host as its own user (install.sh makes it)" : "runs as " + userInfo().username);
+  add(secretOk(env[SECRETS.link]), SECRETS.link, secretOk(env[SECRETS.link]) ? "is set" : "is missing or shorter than 32 characters");
+  const bk = String(env[SECRETS.backup] || "").trim().length >= KEY_MIN;
+  add(bk || !config.backupDir, SECRETS.backup, bk ? "is set" : config.backupDir ? "is missing or shorter than " + KEY_MIN + " characters" : "is not set: no copies are made");
+  // (Each computer's extra is on top of the total, so 16 GB and 8 GB fit in 24 GB together.)
+  const need = memoryNeeded(config), free = freeMb() + awakeMb;
+  add(free >= need, "Memory", "the computers may use " + gb(config.totalMemoryMb) + " GB together (" + fitsAtOnce(config) + " of Gloopy's awake at once), which needs " + gb(need) + " GB free; " + gb(free) + " GB of this machine's " + gb(totalMb) + " GB is free" + (free >= need ? "" : ". NOT ENOUGH: give it more (on WSL: memory= in .wslconfig) or lower totalMemoryMb; until then they get " + gb(memoryWeHave(config, free)) + " GB"));
+  await tries("Disk", async () => { const f = freeGb(config.dataDir); if (f < config.diskFloorGb) throw new Error(Math.round(f) + " GB free: under " + config.diskFloorGb + " GB no new computers are made"); return Math.round(f) + " GB free in " + config.dataDir; });
+  await tries("Network rules", async () => {
+    const got = (() => { try { return readFileSync(join(config.runDir, "net-ready"), "utf8").trim(); } catch { throw new Error("not loaded: start gloopy-net.service"); } })();
+    if (got !== rulesId(rules())) throw new Error("an older version is loaded: restart gloopy-net.service");
+    return "loaded";
+  });
+  if (config.driver === "microvm") {
+    await tries("KVM", async () => { if (!existsSync("/dev/kvm")) throw new Error("there is no /dev/kvm: turn on virtualization in the BIOS (and nestedVirtualization in .wslconfig on WSL 2)"); accessSync("/dev/kvm", constants.F_OK); return "/dev/kvm is there"; });
+    await tries("Firecracker", async () => (await run("firecracker", ["--version"])).out.split("\n")[0]);
+    await tries("Starting units", async () => { await run("systemctl", ["cat", "gloopy-vm@1.service"]); return "gloopy-vm@.service is installed"; });
+  } else {
+    await tries("Docker", async () => (await run("docker", ["version", "--format", "{{.Server.Version}}"])).out.trim());
+    add(config.ownerAccounts.length > 0, "Owner's accounts", config.ownerAccounts.length ? config.ownerAccounts.length + " may use containers; everybody else is refused" : "ownerAccounts is empty: nobody can use a container");
+  }
+  await tries("The computers' system", async () => { await driver.ready(); return driver.image().slice(0, 40); });
+  await tries("The clock and the Worker", async () => {
+    const r = await fetchFn(config.workerUrl + "/health", { signal: AbortSignal.timeout(10_000) });
+    const off = Math.abs(now() - Date.parse(r.headers.get("date") || "")) / 1000;
+    if (!(off < 45)) throw new Error("this machine's clock is " + Math.round(off) + " s off (a minute off and every request is refused): sudo hwclock -s, or turn on time sync");
+    return "reached; the clock agrees to " + Math.round(off) + " s";
+  });
+  return out;
+}
+
+/** The walls and the sleep, tried for real with one computer in the spare slot. */
+export async function bootCheck({ config, driver, log = () => {} }) {
+  const out = [], add = (ok, name, say) => out.push({ ok, name, say });
+  const m = { name: "gl-selfcheck", slot: config.maxComputers + 1, key: newKey(), ...config.machines.gloopy, diskGb: 5, account: "self-check" };
+  const listener = net.createServer((s) => s.end()); // (a service of this machine's, open on every address)
+  await new Promise((ok) => listener.listen(0, "0.0.0.0", ok));
+  const port = listener.address().port;
+  try {
+    let t = Date.now();
+    await driver.create(m);
+    const one = await driver.start(m);
+    m.image = driver.image();
+    add(true, "Start", "a new computer in " + (Date.now() - t) + " ms"); log("started");
+    const mine = Object.values(networkInterfaces()).flat().filter((a) => a && a.family === "IPv4" && !a.internal).map((a) => a.address);
+    let gateway = ""; try { gateway = /default via (\S+)/.exec((await realRun("ip", ["route"])).out)[1]; } catch { /* none */ }
+    const shut = [...mine.map((a) => [a, port]), ...mine.map((a) => [a, config.port]), ...(gateway ? [[gateway, 80], [gateway, 443], [gateway, 53]] : []), ["169.254.169.254", 80], ["192.168.1.1", 80], ["10.0.0.1", 80]];
+    const r = await driver.probe(m, [...shut, ["1.1.1.1", 443]]);
+    const holes = shut.filter((_, i) => r[i]).map((x) => x.join(":"));
+    add(!holes.length, "Walls", holes.length ? "OPEN FROM INSIDE: " + holes.join(", ") : "this machine, the home network and private addresses can't be reached from inside (" + shut.length + " tried)");
+    add(r.at(-1) === true, "Internet", r.at(-1) ? "reached from inside" : "not reached from inside");
+    const refused = await fetch(one.url + "/busy").then((x) => x.status, () => 0);
+    add(refused === 403, "Its own lock", refused === 403 ? "refuses a request without its key" : "answered " + refused);
+    t = Date.now(); await driver.sleep(m); add(!(await driver.alive(m)), "Sleep", Date.now() - t + " ms");
+    t = Date.now(); const two = await driver.start(m); add(true, "Wake", Date.now() - t + " ms, " + (two.how || ""));
+    const well = await fetch(two.url + "/busy", { headers: { "x-coder-key": m.key } }).then((x) => x.status, () => 0);
+    add(well === 200, "After waking", well === 200 ? "answers" : "answered " + well);
+  } catch (e) { add(false, "A real computer", String(e.message || e).slice(0, 400)); }
+  finally { listener.close(); await driver.kill(m).catch(() => {}); await driver.remove(m).catch((e) => add(false, "Tidying up", e.message)); }
+  return out;
+}
+export const printed = (list) => list.map((x) => (x.ok ? "  ok   " : "  NO   ") + x.name + ": " + x.say).join("\n");
