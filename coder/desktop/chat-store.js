@@ -121,7 +121,7 @@ const plainName = (t) => String(typeof t === "string" ? t : "").replace(/[\u0000
 function whichGloopy(g) {
   if (!isObj(g)) return null;
   const word = (v, re, d) => (typeof v === "string" && re.test(v) ? v : d), l = isObj(g.look) ? g.look : {};
-  return { name: [...plainName(g.name)].slice(0, 40).join("") || "Gloopy", job: typeof g.job === "string" ? g.job.trim().slice(0, 2000) : "", look: { shape: word(l.shape, /^[a-z][a-z0-9-]{0,23}$/, "round"), color: word(l.color, /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/, "blue") }, ...(Number(g.made) > 0 ? { made: Number(g.made) } : {}) };
+  return { name: [...plainName(g.name)].slice(0, 40).join("") || "Gloopy", job: typeof g.job === "string" ? g.job.trim().slice(0, 2000) : "", look: { shape: word(l.shape, /^[a-z][a-z0-9-]{0,23}$/, "drip"), color: word(l.color, /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/, "blue") }, ...(Number(g.made) > 0 ? { made: Number(g.made) } : {}) };
 }
 /** A chat that is working or waiting on the person is never deleted by age (src/coder-retention.mjs chatBusy). */
 const GLOOPY_LINE = 120;

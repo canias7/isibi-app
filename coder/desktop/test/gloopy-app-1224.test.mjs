@@ -16,7 +16,7 @@ const SCRIPT = [
   { text: "Order 1042 is on its way: it arrives Friday. The total from your tax notes, 41, is in total.txt in my folder." },
   { call: ["handoff", { task: "Fill in the last box, then press Send", reason: "The site wants a person." }] },
   { text: "The form is in." },
-  { call: ["new_gloopy", { name: "Letters", job: "Watch my tax letters.", shape: "flower" }] },
+  { call: ["new_gloopy", { name: "Letters", job: "Watch my tax letters.", shape: "bunny" }] },
   { text: "Done: Letters is in your list." },
   { call: ["skill", { skill: "weekly-report" }] },
   { text: "Hello from Letters." },
