@@ -64,7 +64,7 @@ test("VF-title2 old titles with the footnote's fragment are shown clean: the lis
   assert.equal(page, PAGE_FNS.firstTitle(REQ));
   assert.equal(PAGE_FNS.cleanTitle("Fix the (login) page"), "Fix the (login) page", "other titles are left as they are");
   assert.match(PAGE, /const entryOf = \(m\) => \(\{ id: m\.id, repo: m\.repo, title: cleanTitle\(m\.title \|\| ''\),/);
-  assert.match(PAGE, /const title = p \? \(cleanTitle\(p\.title\) \|\| 'New chat'\) : '';/);
+  assert.match(PAGE, /const title = p \? \(cleanTitle\(p\.title\) \|\| \(keptAway\(p\) && p\.name\) \|\| 'New chat'\) : '';/);
   assert.match(PAGE, /title: String\(cleanTitle\(p\.title\) \|\| p\.name \|\| 'Untitled chat'\)/);
   // The voice's side.
   assert.equal(L.cleanTitle(old), "Create a file called notes.txt that contains the text \"buy milk\"");

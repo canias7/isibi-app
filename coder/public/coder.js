@@ -763,7 +763,7 @@
       // (And a GET of its connectors, 2026-12-16: the Suggested connectors card's list, which a local turn's connectors follow
       // too; it was refused here, so the card said "Loading your connectors…" for good.)
       const lget = lp && lp[2] === 'connectors' && (!init || !init.method || init.method === 'GET');
-      const lx = lp && !lget && !/^(local-save|local-setup|local-record|share|archive|title|rename|btw|goal|autocompact)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
+      const lx = lp && !lget && !/^(local-save|local-setup|share|archive|title|rename|btw|goal|autocompact|local-record)$/.test(lp[2]) ? decodeURIComponent(lp[1]) : '';
       const lq = lx ? (S.project && S.project.id === lx ? S.project : (S.projects || []).find((x) => x.id === lx)) : null;
       if (lq && lq.where === 'local') return { status: 409, data: { error: localHere(lq) ? 'Not available in a local chat yet.' : livesOnText(lq), local: true } };
     }
@@ -18439,7 +18439,7 @@
     const pend = !GLOOPY && S.nlPending && !S.events.some((e) => e && e.type === 'user') ? nlPendingHTML() : '';
     // (A CHAT THAT COULD NOT BE OPENED, `openFail`, 2026-12-13: no chat is open, so the empty chat's welcome is not drawn.)
     const openFail = !GLOOPY && !S.project && !S.events.length && !S.running && !pend && !(!!S.opening && !S.error && !S.nlPending);
-    const empty = !S.events.length && !S.running && !pend && !openFail;
+    const empty = !S.events.length && !S.running && !pend && !openFail && !keptAway(S.project);
     // A CHAT STILL LOADING (the frontend audit of 2026-11-24: opening Coder showed an empty "What should we work on?" for a
     // second before the last chat, which read as a new chat made by itself): a neutral loading line until it has come.
     const loadingChat = !GLOOPY && !S.project && !!S.opening && !S.error && !S.nlPending;
@@ -18454,7 +18454,7 @@
         // chat that is really open (they are paused, not deleted).
         // (A chat that was deleted, from an old line in Activity or an old link: said so, not "Check your connection". 2026-12-22.)
         (openFail && S.openGone ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is no longer there.</b><p>It was deleted, or it belongs to another account.</p></div>' : openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>' + (S.openFailed && S.openKept ? '' : 'Check your connection, then try again. ') + 'Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
-        (empty && !GLOOPY && !loadingChat && !keptAway(S.project) ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
+        (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
         '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +
       '</div>' +
