@@ -13,6 +13,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - **Each has limits** on its connections and on how much of the home's line and disk it may use, so one can't slow or stop the others.
 - **The walls around them are tighter**, and requests that aren't the website's are turned away sooner. Known malware sites are not looked up.
+- **The program that runs them, Firecracker, is now 1.19.0**, checked by its checksum, with the one before kept to go back to.
 - To count, this needs a website deploy and one update of the host (`install.sh` and a restart; `coder/host/README.md`, "Limits for each
   computer"). Tests: `host-hardening-1224`.
 

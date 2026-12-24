@@ -253,13 +253,20 @@ each have a computer for the same account.
 - Requests between the website and the host are signed, last two minutes and work once. So are the answers.
 - The host runs as its own user without admin rights, and each computer as another. Only the network rules are loaded by root.
 
+**An update of the walls and Firecracker alone** (no new system for the computers), in `isibi-app/coder/host` after `git pull`:
+
+1. `sudo ./install.sh`
+2. `sudo ./image/firecracker.sh` (keeps the one before; `sudo ./image/firecracker.sh --back` puts it back)
+3. In PowerShell `wsl --shutdown`, then open Ubuntu again. What runs in the computers stops; their files stay.
+4. `sudo gloopy-host check --boot`: every line must say ok. A computer that slept starts afresh from its disk the next time.
+
 **Known limits**
 
 - The computers' kernel is Linux 6.1 from kernel.org with the Firecracker project's guest settings and a few more
   (`image/kernel/gofarther.config`): the TUN device, which a chat's Full internet and Docker need, and the packet rules Docker
   uses. It is built on this machine by `image/build-kernel.sh`, from a source with a fixed checksum. Firecracker's own ready-made
-  test kernel has no TUN device: with it, Full internet reaches websites only. Firecracker is version 1.12.0. Look for newer ones
-  before other people use it (both scripts hold the versions and checksums).
+  test kernel has no TUN device: with it, Full internet reaches websites only. Firecracker is version 1.19.0,
+  supported until June 2027 (`image/firecracker.sh` holds the version and its checksums; look for a newer one before then).
   **From an older install**, in `isibi-app/coder/host` after `git pull` (`check` says "The computers' kernel: NO" until then):
   1. `sudo ./image/build.sh`
   2. `sudo ./image/build-rootfs.sh` (builds the kernel too, once: about 10 minutes on 8 cores)

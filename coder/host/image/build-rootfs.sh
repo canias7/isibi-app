@@ -7,19 +7,10 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run this with sudo" >&2; exit 1; }
 image=${GLOOPY_IMAGE:-gloopy-computer:latest}
 to=${GLOOPY_DATA:-/var/lib/gloopy}/system
-ci=https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/v1.13/x86_64
 [ "$(uname -m)" = x86_64 ] || { echo "only for x86_64 processors (the checksums below are for it)" >&2; exit 1; }
 mkdir -p "$to"
 "$(cd "$(dirname "$0")" && pwd)/build-kernel.sh" "$to/vmlinux"
-# Firecracker, from the Firecracker project's own test bucket, taken only when it is exactly this one.
-fetch() { # address sha256 file mode
-  if ! echo "$2  $3" | sha256sum -c --status 2>/dev/null; then
-    curl -fsSL "$1" -o "$3.new"; echo "$2  $3.new" | sha256sum -c --status || { rm -f "$3.new"; echo "$1 is not the file expected: stopped" >&2; exit 1; }
-    mv "$3.new" "$3"
-  fi
-  chmod "$4" "$3"
-}
-fetch "$ci/firecracker/firecracker-v1.12.0" 6ba205fa2f1ccad95848515deaee59e7750d38b7a0a49c5c805cd3097ab9f368 /usr/local/bin/firecracker 755
+"$(cd "$(dirname "$0")" && pwd)/firecracker.sh"
 id=$(docker image inspect --format '{{.Id}}' "$image" | sed 's/^sha256://' | cut -c1-16)
 [ -n "$id" ] || { echo "$image is not built yet: run build.sh" >&2; exit 1; }
 if [ ! -s "$to/$id.ext4" ]; then

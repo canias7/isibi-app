@@ -163,3 +163,18 @@ test("the website reads no more of a stranger's tick than a tick can have", asyn
   assert.equal(await bodyUpTo(new Request("https://x/", { method: "POST", body: "abc", headers: { "content-length": "999999" } }), 5000), null);
   assert.equal(new TextDecoder().decode(await bodyUpTo(new Request("https://x/", { method: "POST", body: "abc" }), 5000)), "abc");
 });
+
+test("HH14 Firecracker comes from its project's release, checked by its checksums before it is put in place, and the one before is kept", async () => {
+  const { spawnSync } = await import("node:child_process"), { mkdtempSync, writeFileSync, readFileSync, chmodSync, existsSync } = await import("node:fs"), { join } = await import("node:path"), { tmpdir } = await import("node:os");
+  const file = new URL("../host/image/firecracker.sh", import.meta.url).pathname, sh = readFileSync(file, "utf8");
+  assert.match(sh, /^version=1\.(19|[2-9]\d)\.\d+ /m); assert.equal((sh.match(/=[0-9a-f]{64}$/gm) || []).length, 2);
+  assert.match(readFileSync(new URL("../host/image/build-rootfs.sh", import.meta.url), "utf8"), /\/firecracker\.sh"/);
+  // (A curl that brings something else: nothing changes. No internet needed.)
+  const d = mkdtempSync(join(tmpdir(), "fc-")), at = join(d, "firecracker");
+  writeFileSync(at, "#!/bin/sh\necho old\n"); chmodSync(at, 0o755); writeFileSync(join(d, "curl"), "#!/bin/sh\nfor a; do last=$a; done; echo other > \"$last\"\n"); chmodSync(join(d, "curl"), 0o755);
+  const go = (...a) => spawnSync("bash", [file, ...a], { env: { ...process.env, PATH: d + ":" + process.env.PATH, FIRECRACKER_AT: at }, encoding: "utf8" });
+  const r = go(); assert.equal(r.status, 1); assert.match(r.stderr, /not the file expected/); assert.match(readFileSync(at, "utf8"), /old/); assert.equal(existsSync(at + ".before"), false);
+  assert.equal(go("--back").status, 1, "nothing to go back to");
+  writeFileSync(at + ".before", "#!/bin/sh\necho earlier\n"); chmodSync(at + ".before", 0o755);
+  const b = go("--back"); assert.equal(b.status, 0); assert.equal(b.stdout.trim(), "earlier");
+});
