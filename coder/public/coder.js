@@ -10755,7 +10755,7 @@
     const list = bgOnce([...live, ...fin]);
     const running = bgTree(list.filter((b) => !b.ended));
     // (THE LINK IS ALWAYS THERE IN A CHAT, owner 2026-12-15: "0 running tasks" too; it counts only what runs in this chat.)
-    let h = S.project && (running.length || !GLS()) ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
+    let h = S.project && (running.length || !S.many) ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
     if (S.bgPanel) {
       const inner = S.bgPanel.tr ? bgTrHTML() : bgWinHTML(list);
       // (It slides up on a phone only as it opens, not at each redraw.)

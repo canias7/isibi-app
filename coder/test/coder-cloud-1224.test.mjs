@@ -205,7 +205,7 @@ test("a project's branches for the page: only while cloud chats are on, only wit
   const { saveConnection } = await import("../src/coder-github.mjs");
   const r = await rig(), asked = [], KEY = Buffer.alloc(32, 7).toString("base64"), bucket = bucketOf();
   const ask = async (uid, q, over = {}) => {
-    const env = { CODER_ON: "on", CODER_USERS: "me@x.y,two@x.y,three@x.y", CODER_TOKEN_KEY: KEY, GITHUB_APP_CLIENT_ID: "practice", GITHUB_APP_CLIENT_SECRET: "practice", CODER_BUCKET: bucket, ...LINKED("http://127.0.0.1:1"), ...over };
+    const env = { CODER_ON: "on", CODER_USERS: "me@x.y,two@x.y,three@x.y", CODER_TOKEN_KEY: KEY, GITHUB_APP_CLIENT_ID: "practice", GITHUB_APP_CLIENT_SECRET: "practice", CODER_PUBLIC_URL: "https://gofarther.dev", CODER_BUCKET: bucket, ...LINKED("http://127.0.0.1:1"), ...over };
     const fetchFn = async (url, init) => {
       asked.push([String(url), new Headers(init && init.headers).get("authorization")]);
       if (/\/branches/.test(url)) return Response.json([{ name: "next" }, { name: "main" }, { name: "coder/shop-1" }, { name: "bad name;rm" }]);
