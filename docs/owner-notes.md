@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: the Windows app comes out first
+
+- **Windows no longer waits for a Mac.** A new app for Windows is published as soon as it is built. The Mac app joins the same release when a Mac was free to build it; until then Macs keep the version they have and every download link works.
+- **No Mac free?** "Re-run failed jobs" builds only the Mac app again.
+- **Before the next release** the site must be updated once, so the download page knows each system's own version (DD8, DD9).
+
 ## 2026-12-24: Gloopy's screens show in the app, still switched off
 
 - **The first place in the desktop app** shows Gloopy's real screens instead of "Coming soon": the sidebar, its chat, New Gloopy, Schedule and Plugins. Each can be opened and looked at.
