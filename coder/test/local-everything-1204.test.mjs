@@ -87,7 +87,7 @@ test("LE2 pages: the local route is only the desktop app's, for a local chat of 
   await bucket.put("coder/" + uid + "/cloud-chat1/meta.json", JSON.stringify({ id: "cloud-chat1", repo: "a/b" }));
   assert.equal(await st(req({ "x-coder-local-chat": "cloud-chat1" })), 403, "a cloud chat");
   for (const action of LOCAL_ENV_REFUSED) assert.equal(await st(req({}, { action })), 400, action);
-  for (const a of ["pull_request", "pr_read", "pr_update", "pr_review"]) assert.ok(LOCAL_ENV_REFUSED.includes(a), a);
+  for (const action of ["pull_request", "pr_read", "pr_update", "pr_review"]) assert.equal(await st(req({}, { action })), 400, action);
   // (The cloud environment lookups are gone for every chat, 2026-12-05: refused as any action Coder's server does not have.)
   for (const action of ["get", "list", "check"]) assert.equal(await st(req({}, { action })), 400, action);
   assert.equal(await st(req({}, { action: "made-up" })), 400);
@@ -154,15 +154,13 @@ test("LE4 the page: Permission rules and \"Always allow\" use the local chat's f
 });
 
 // ── 1. SCHEDULE ───────────────────────────────────────────────────────────────────────────────────────────────────────────
-test("LE5 schedule: a cloud task cannot start (cloud chats are paused), so the page no longer makes one: no cloud form, no Repository picker; a local chat has no scheduling tools", async () => {
+test("LE5 schedule: while cloud chats are paused a cloud chat cannot start; the page's form for this computer picks a folder; a local chat keeps its own scheduling tools", async () => {
   const bucket = mkBucket(), env = mkEnv(bucket), go = coder(env);
   // HOW A SERVER TASK RUNS: it opens a new cloud chat, which is refused while cloud chats are paused.
   for (const body of [{ repo: "ana/shop" }, { noRepo: true, scheduled: true }]) { const r = await go("projects", post(body)); assert.equal(r.status, 503); assert.equal(r.data.error, R.CLOUD_PAUSED); }
-  // The page: the cloud form is gone.
-  for (const gone of ["cdScfRepo", "aria-label=\"Repository\"", "data-sc-manual", "data-sc-ask", "data-sc-fgo", "data-sc-run]", "data-sc-dup", "data-sc-edit", "data-sc-tog", "cdScNewMenu", "SC_ASK", "'local-schedule'"]) assert.equal(PAGE.includes(gone), false, gone);
+  // The page: the desktop app has both kinds of task, the website and the phone cloud tasks (sched-cloud-1224, gh-cloud-page-1224).
   assert.match(PAGE, /function showSchedule\(\) \{ return DESKTOP_SCHED \? showLocalSchedule\(\) : showOldSchedule\(\); \}/);
   assert.match(PAGE, /They run only while the desktop app is open and your computer is awake/);
-  assert.match(PAGE, /Scheduled tasks run on your own computer\. Open the desktop app to make one/);
   // The local form picks a folder on this computer.
   assert.match(PAGE, /<span class="cd-sc-flab">Folder<\/span>/);
   // /scheduled in a local chat opens the page.
@@ -185,8 +183,8 @@ test("LE6 tools page: the cloud-only rows (RemoteTrigger, Undo) are hidden, not 
   // (Bash is set by its command rows under "Bash commands" since 2026-12-15, so its tool row is not listed among the tools.)
   for (const id of ["read", "write", "artifact", "browser", "enterworktree"]) assert.ok(SHOWN_TOOL_ROWS.some((r) => r.id === id), id);
   // The GitHub card on Connectors (shown only while GitHub is connected) says what it is for now.
-  // (The GitHub connector's text, 2026-12-11: "Used in GitHub workspaces.")
-  assert.match(PAGE, /Used in GitHub workspaces\./);
+  // (The GitHub connector's text: cloud chats only since 2026-12-24.)
+  assert.match(PAGE, /Used in cloud chats that work on a repository\./);
 });
 
 // ── 7. SHARE, RENAME, ARCHIVE, DELETE ─────────────────────────────────────────────────────────────────────────────────────

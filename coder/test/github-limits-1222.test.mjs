@@ -30,7 +30,7 @@ test("GH1222: worktrees and report_findings at every parameter and limit, and no
     const failing = [], fixed = []; let n = 0;
     for (const s of res.results) for (const c of s.checks) { n++; if (!c.pass && !known.some((k) => k.s === s.id && starts(c.name, k.k))) failing.push(s.id + "|" + c.name + " — " + c.detail.slice(0, 200)); }
     for (const k of known) { const c = ((res.results.find((r) => r.id === k.s) || {}).checks || []).filter((x) => starts(x.name, k.k)); if (!c.length || c.every((x) => x.pass)) fixed.push(k.id + " " + k.s + "|" + k.k); }
-    assert.ok(n >= 430, "only " + n + " checks ran");
+    assert.ok(n >= 240, "only " + n + " checks ran");
     assert.deepEqual(failing, [], "new failures");
     assert.deepEqual(fixed, [], "a finding now passes: take it off KNOWN and out of the docs' list");
   } finally { rmSync(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }

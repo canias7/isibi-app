@@ -97,10 +97,9 @@ test("the git paths are allowed by the runner and the desktop app, and nothing e
   for (const p of G.GIT_PATHS) assert.ok(RUN.LOCAL_PATHS.has(p), p);
   const { PATHS } = require("../desktop/local.js");
   for (const p of G.GIT_PATHS) assert.ok(PATHS.has(p), p);
-  // (2026-12-05: the app's own list still names the removed paths; the runner refuses them.)
   // (The peer paths are the runner's only, asked by the app itself, never the page: /peerinfo and /peerin 2026-12-11, /peerread, /peerrename and /peerstop 2026-12-14.)
   for (const p of RUN.LOCAL_PATHS) if (!/^\/peer/.test(p)) assert.ok(PATHS.has(p), p);
-  assert.deepEqual([...PATHS].filter((p) => !RUN.LOCAL_PATHS.has(p)).sort(), ["/git/merge", "/git/pr", "/git/prstatus", "/git/pull", "/git/push"]);
+  assert.deepEqual([...PATHS].filter((p) => !RUN.LOCAL_PATHS.has(p)).sort(), []);
   const src = readFileSync(join(here, "../container/coder-local.mjs"), "utf8");
   assert.match(src, /if \(GIT_PATHS\.includes\(p\)\) return localGit\(p, body, \{ cwd: real, env: cmdEnv \}\);/);
   // Never Coder's own GitHub key: the module reaches no server.
