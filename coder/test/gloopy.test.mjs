@@ -1335,7 +1335,7 @@ test("GL34 (2026-11-09) wiring: the every-minute run starts Mate's schedules; th
   // (Coder's background-commands run comes between them since the merge with main, 2026-11-13.)
   // CLOUD CHATS PAUSED (2026-12-03): this every-minute job ran on a cloud machine, so the Worker no longer starts it.
   assert.doesNotMatch(worker, /job\(runGloopySchedules\(/);
-  assert.match(worker, /CLOUD CHATS PAUSED, 2026-12-03: [^\n]*Mate's schedules/);
+  assert.match(worker, /CLOUD CHATS PAUSED, 2026-12-03: [^\n]*Gloopy's schedules/);
   assert.match(docker, / gloopy-check\.mjs gloopy-schedule\.mjs /);
   assert.match(ui, /: e\.detail \? '<p class="cd-secret-p">' \+ esc\(e\.detail\) \+ '<\/p>' : ''\)/);
   assert.match(ui, /const ruleOffered = !\(e\.screen === true \|\| e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| \(e\.kind === 'connector' && e\.every === true\)\);/);
@@ -7764,7 +7764,7 @@ test("GL142 (2026-11-13) found in the live test of paying with a saved card (own
   assert.equal(kindOf(R)({ id: "x", tool: "browser" }), "browser");
   assert.equal(kindOf(R)({ id: "x" }), "");
   // The order card shows what the check said, under Gloopy's reason, in a quieter line.
-  assert.ok(ui.includes("(o.reason ? '<p class=\"cd-secret-why\">' + esc(o.reason) + '</p>' : '') +\n          // What the check said of placing it (live test, 2026-11-13: Mate was told it and the card didn't show it).\n          (e.why ? '<p class=\"cd-secret-why cd-order-check\">' + esc(e.why) + '</p>' : '') + orderBits(o) +"));
+  assert.ok(ui.includes("(o.reason ? '<p class=\"cd-secret-why\">' + esc(o.reason) + '</p>' : '') +\n          // What the check said of placing it (live test, 2026-11-13: Gloopy was told it and the card didn't show it).\n          (e.why ? '<p class=\"cd-secret-why cd-order-check\">' + esc(e.why) + '</p>' : '') + orderBits(o) +"));
   assert.ok(css.includes(".cd-order .cd-order-check{font-size:13px;color:#6b6a66;margin-top:-2px}"));
   // The receipt is said once: not again under the order card that already shows it. Each order on its own (live test,
   // 2026-11-13: a cancelled order's card hid the next order's own line, and showed that order's "Not paid").
