@@ -88,7 +88,7 @@ test("WA6 every delete button deletes only when pressed on main", () => {
 
 test("build-desktop: our own Mac only when its label is given, no label in the file, and the key's file is always removed", () => {
   const y = read(".github/workflows/build-desktop.yml"), b = job(y, "build-windows");
-  assert.match(b, /- os: \$\{\{ inputs\.mac_runner \|\| 'macos-latest' \}\}\n/);
+  assert.match(job(y, "build-mac"), /- os: \$\{\{ inputs\.mac_runner \|\| 'macos-latest' \}\}\n/);
   assert.match(y, /mac_runner:\n[^\n]*\n        type: string\n        default: ""\n/);
   assert.doesNotMatch(y, /self-hosted/);
   assert.match(b, /if: \$\{\{ always\(\) && matrix\.name == 'mac' \}\}\n        shell: bash\n        working-directory: \$\{\{ runner\.temp \}\}\n        run: rm -rf \.\/keys/);
