@@ -65,9 +65,22 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   }
 
   // ── ASLEEP ──
+  /** Which code it runs (container/coder-hub.mjs codeNow), for status(); a change is told in the log. */
+  function noteCode(rec, c) {
+    if (!c || typeof c !== "object") return;
+    const word = (x) => String(x || "").replace(/[^\w .,:;()'-]/g, " ").slice(0, 300);
+    const now = { version: word(c.version), image: word(c.image), ...(c.note ? { note: word(c.note) } : {}) }, was = rec.code || {};
+    const running = Object.fromEntries(Object.entries(c.running && typeof c.running === "object" ? c.running : {}).slice(0, 5).map(([k, n]) => [word(k), Number(n) || 0]));
+    if (was.version !== now.version) log(rec.name + " runs the code " + now.version + (now.version === now.image ? " (its image's own)" : ""));
+    if (now.note && was.note !== now.note) log(rec.name + ": " + now.note);
+    const changed = was.version !== now.version || was.image !== now.image || was.note !== now.note;
+    rec.code = { ...now, running };
+    if (changed) save();
+  }
   async function busyOf(id, live) {
     const rec = data.machines[id];
     const st = await within(Promise.resolve(askBusy({ url: live.url, key: rec.key })).catch(() => null), BUSY_MS, null);
+    noteCode(rec, st && st.code);
     if (st && st.unsaved > 0) { try { onEnded(id); } catch { /* the tick */ } }
     return st;
   }
@@ -286,6 +299,8 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     get limitMb() { return limit; },
     /** Who may start right now (kept places, and those awake): told to the Worker with each tick. */
     ready: () => [...new Set([...kept().map((x) => x.id), ...[...lives].filter(([, l]) => l.state === "awake").map(([a]) => a)])],
-    status: () => ({ totalMemoryMb: limit, ...(limit < config.totalMemoryMb ? { wantedMemoryMb: config.totalMemoryMb } : {}), usedMemoryMb: usedMb(), awake: [...lives.values()].filter((l) => l.state === "awake").length, waiting: data.line.filter((x) => !x.until).length, computers: Object.values(data.machines).map((m) => ({ name: m.name, id: m.id, kind: m.kind, memoryMb: m.memoryMb, state: lives.has(m.id) ? lives.get(m.id).state : "asleep" })) }),
+    status: () => ({ totalMemoryMb: limit, ...(limit < config.totalMemoryMb ? { wantedMemoryMb: config.totalMemoryMb } : {}), usedMemoryMb: usedMb(), awake: [...lives.values()].filter((l) => l.state === "awake").length, waiting: data.line.filter((x) => !x.until).length, computers: Object.values(data.machines).map((m) => ({ name: m.name, id: m.id, kind: m.kind, memoryMb: m.memoryMb, state: lives.has(m.id) ? lives.get(m.id).state : "asleep",
+      // (`image`: the system it last started with, and whether a newer one waits for its next start. `code`: see noteCode; as it was last seen, when asleep.)
+      image: String(m.image || "").replace(/^sha256:/, "").slice(0, 16) || "none yet", ...(m.image && m.image !== driver.image() ? { newerImage: true } : {}), ...(m.code ? { code: lives.has(m.id) ? m.code : { ...m.code, running: undefined } } : {}) })) }),
   };
 }

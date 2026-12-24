@@ -174,8 +174,38 @@ deleted by that. Both use the same address and the same secret.
 night (seven are kept). Then let the program write there: `sudo systemctl edit gloopy-host`, and add `[Service]` and
 `ReadWritePaths=/mnt/d/gloopy-backups`. A copy on the same disk doesn't help when that disk breaks.
 
-**A new version:** `git pull`, then step 3 again and `sudo systemctl restart gloopy-host`. Computers take the new system the
-next time they start.
+### New versions
+
+**Coder's code comes by itself.** Each deploy of the website also publishes Coder's code, signed. Coder's computers look for it when they
+start, soon after they wake, and once an hour, and check the signature with the public key in their image. One practice start later, the next jobs
+use it. A job that runs is never cut short: its chat moves to the new code once it is idle. Code that is tampered with, older, or
+doesn't start is not used, and the code that works stays. `sudo gloopy-host status` shows for each computer:
+
+- `image`: the system it last started with; `newerImage` when a newer one waits for its next start;
+- `code.version`: what the next job runs; `code.image`: the code its image came with; `code.running`: how many chats run which;
+- `code.note`: why the website's newest is not used, when it isn't. The host's log says it too.
+
+**To get this, once.** The code you build from must have a signing key in it (`AGENT_PUBLIC_KEY` in
+`coder/desktop/agent-signing-key.js` is not empty; `coder/README.md`, "Signed agent updates", says how it is made). **Without it the
+computers take nothing**, and `build.sh` says so at its end. Then:
+
+```
+cd isibi-app && git pull && cd coder/host
+sudo ./image/build.sh
+sudo ./image/build-rootfs.sh
+sudo ./install.sh
+sudo systemctl restart gloopy-host
+sudo gloopy-host status                    # each computer's "id": Coder's ends in :coder
+sudo gloopy-host update <account>:coder    # only for one that is awake; the others take it when they next start
+```
+
+`update` answers `busy` while a job runs: do it again later. Each chat keeps its project, its git and its memory. Programs that were
+installed with `apt` inside a chat are not kept over a new image.
+
+**What still needs these commands again:** the system's own programs (`container/Dockerfile`, `image/Dockerfile`), how a computer starts
+(`image/guest/`), the program that starts each chat (`container/coder-hub.mjs`), the signing key, Gloopy's computers, and this host
+program itself (for that alone: `git pull`, `install.sh` and the restart). When new code needs a newer image, `code.note` says to
+build it again.
 
 ## Later: Linux on its own disk
 
@@ -191,6 +221,8 @@ each have a computer for the same account.
   starts.
 - No account key, AI key or Vault secret is kept in a computer. A job gets passes that end with it. A password or card the
   person approves goes straight into the page's field.
+- Newer code is checked by the image's own programs, which newer code never replaces. It belongs to the computer's root, and a chat's commands
+  can't write it.
 - Requests between the website and the host are signed, last two minutes and work once. So are the answers.
 - The host runs as its own user without admin rights, and each computer as another. Only the network rules are loaded by root.
 
@@ -209,7 +241,7 @@ each have a computer for the same account.
 
 `main.mjs` the commands · `config.mjs` settings · `pool.mjs` who is awake and who waits · `store.mjs` records ·
 `server.mjs` the signed door · `ticker.mjs` the every-minute tick · `net.mjs` the network rules · `backup.mjs` ·
-`check.mjs` the self-check · `driver-microvm.mjs`, `driver-container.mjs` · `image/` the computer's system · `systemd/`.
+`check.mjs` the self-check · `driver-microvm.mjs`, `driver-container.mjs` · `image/` the computer's system (`image/guest/code-updates.mjs`: Coder's newest code) · `systemd/`.
 
 Two trials without any AI call, run from `coder/` after `image/build.sh`:
 
@@ -223,10 +255,10 @@ docker run --rm --shm-size=1g -v "$PWD":/src:ro gloopy-computer:latest bash -c '
 An account may have computers of several kinds (`machines` in the settings), each with its own size, disk and link: `gloopy` and `coder`. Inside Coder's, `container/coder-hub.mjs` starts a service for each chat behind its
 walls and `container/coder-boxcheck.mjs` tries them.
 
-`node host/trial-coder.mjs` is Coder's whole run: a practice GitHub, two chats at once, sleep, delete. With `--here` it needs no
+`node host/trial-coder.mjs` is Coder's whole run: a practice GitHub, two chats at once, sleep, newer code, delete. With `--here` it needs no
 Docker (as root, on a computer you can throw away).
 
 Tests: `test/gloopy-host-1224.test.mjs`, `test/gloopy-cloud-1224.test.mjs`, `test/coder-hub-1224.test.mjs`,
-`test/coder-cloud-1224.test.mjs`. A whole run with a real container and a
+`test/coder-cloud-1224.test.mjs`, `test/cloud-code-updates-1224.test.mjs`. A whole run with a real container and a
 scripted stand-in for the model (needs Docker and the image): `node trial.mjs --measure`; `TRIAL_MEMORY_MB=4096` on a small
 machine.

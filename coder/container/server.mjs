@@ -7194,7 +7194,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     if (!lowerOk) { lowerOk = null; return noBox(sandboxWhy() || "no base for its system"); }
     const up = makeUpper({ data, image, tools });
     if (!up) return noBox(sandboxWhy() || "no layer of its own on the kept disk");
-    const binds = [{ src: root, mode: "rw", mine: true }, ...(home ? [{ src: home, mode: "rw", mine: true }] : []), { src: memRoot, mode: "rw", mine: true }, { src: gitRoot, mode: "ro" }, { src: bgRoot, mode: "ro" }, { src: proxyDir, mode: "ro" }];
+    const binds = [{ src: root, mode: "rw", mine: true }, ...(home ? [{ src: home, mode: "rw", mine: true }] : []), { src: memRoot, mode: "rw", mine: true }, { src: gitRoot, mode: "ro" }, { src: bgRoot, mode: "ro" }, { src: proxyDir, mode: "ro" },
+      // (Newer code than the image's, on a cloud machine: the sandbox's system is the image, which doesn't have it, and Coder's file tools run in the sandbox.)
+      ...(process.env.CODER_CODE_AT ? [{ src: process.env.CODER_CODE_AT, mode: "ro" }] : [])];
     return (await startSandbox({ ...up, binds })) || noBox(sandboxWhy());
   };
   // GLOOPY'S BROWSER (owner, 2026-11-09: "Ok do that": approvals and the private sign-in form; gloopy-browser.mjs): run by

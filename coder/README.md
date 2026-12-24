@@ -4946,6 +4946,13 @@ short-lived token you make for it:
 5. Delete the secret `AGENT_KEY_WRITER`, and the token itself (step 1's page).
 6. The next desktop build carries the key. Apps from before it keep installing updates the old way until they update.
 
+**The cloud machines take the same bundle** (2026-12-24; `host/image/guest/code-updates.mjs`, in the machines' image, with this same
+`desktop/agent-ota.js` and public key beside it). They are stricter: with no key in the image they take nothing, an older bundle is
+refused (`made`, the time of the deploy, is inside the signed bundle), and new code must start once before a chat gets it. When
+`container/server.mjs` comes to need something that older images don't have, raise `MACHINE_LEVEL` in `container/coder-hub.mjs`: older
+machines then keep their code and say that their image must be built again. A new key means a new image too. See "New versions" in
+`host/README.md`. Tests: `test/cloud-code-updates-1224.test.mjs`.
+
 The run refuses to replace a key that is already there unless its box says REPLACE (apps with the old public key would
 refuse every update until they get the new one). Tests: `desktop/test/agent-signing.test.mjs` (SIG1-SIG9).
 
