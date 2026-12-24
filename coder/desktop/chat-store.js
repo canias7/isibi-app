@@ -199,27 +199,32 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
   async function writeRec(dir, id, rec) { recs.delete(file(dir, id, REC)); await write(file(dir, id, REC), JSON.stringify(rec) + "\n"); }
 
   // ── WHERE A CHAT IS ──
-  /** Every chat with a record here → Map(id → its project folder). */
+  /** Every chat with a record here → Map(id → its project folder). A folder that can't be opened is passed over, and named in `unread`. */
+  let unread = [];
   async function scan() {
     let dirs;
     try { dirs = await P.readdir(root, { withFileTypes: true }); } catch (e) { if (missing(e)) return new Map(); throw new ChatError("read", "This computer's chats could not be read (" + String(e && e.code) + ")."); }
-    const records = new Map();
+    const records = new Map(), shut = [];
     for (const d of dirs) {
       if (!d.isDirectory()) continue;
       const dir = path.join(root, d.name);
-      let names; try { names = await P.readdir(dir); } catch (e) { if (missing(e)) continue; throw new ChatError("read", "This computer's chats could not be read (" + String(e && e.code) + ")."); }
+      let names; try { names = await P.readdir(dir); } catch (e) { if (!missing(e)) { shut.push(d.name); if (!unread.includes(d.name)) console.log("chats: " + d.name + " could not be read (" + String(e && e.code) + ")"); } continue; }
       for (const n of names) {
         const m = /^([a-z0-9][a-z0-9-]{2,40})\.chat\.json$/.exec(n);
         if (m && !PRIVATE.test(m[1]) && !records.has(m[1])) records.set(m[1], dir);
       }
     }
+    unread = shut.sort();
     place.clear(); for (const [id, dir] of records) place.set(id, dir);
     return records;
   }
   async function dirOf(id) {
     const dir = place.get(id);
     if (dir) { try { await P.lstat(file(dir, id, REC)); return dir; } catch (e) { if (!missing(e)) throw damaged(dir); } }
-    return (await scan()).get(id) || "";
+    const at = (await scan()).get(id) || "";
+    // (It may be in a folder that can't be opened: never said to be gone.)
+    if (!at && unread.length) throw new ChatError("read", "A folder of this computer's chats could not be read: " + path.join(root, unread[0]) + ".");
+    return at;
   }
   /** The chat's folder and record, for the account signed in now. */
   async function own(id) {
@@ -273,7 +278,7 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
       for (const [id, dir] of records) {
         try { const rec = await readRec(dir, id); if (!rec) continue; if (rec.owner === me) chats.push(entry(rec.project)); } catch { bad.push(id); }
       }
-      return { chats: chats.sort((a, b) => (b.at || 0) - (a.at || 0)), damaged: bad };
+      return { chats: chats.sort((a, b) => (b.at || 0) - (a.at || 0)), damaged: bad, ...(unread.length ? { unread } : {}) };
     },
     // (`gloopy`: a chat with Gloopy, which of the person's Gloopys it is. Kept in the chat's record here only, never on the server. 2026-12-24.)
     // (`events`, `messages`: its first words, and the note that tells Gloopy they were said: src/gloopy-hello.mjs.)
@@ -281,7 +286,7 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
       good(id); const p = project0(project, id), g = whichGloopy(gloopy), dir = newDir(p.folder);
       const first = (l, ok) => (g && Array.isArray(l) ? plain(l.filter((x) => isObj(x) && typeof x[ok] === "string").slice(0, 10)) : []), said = first(events, "type");
       if (g) Object.assign(p, { gloopy: { ...g, made: now() }, title: g.name, titleCustom: true, last: gloopyLast(said) });
-      if (await dirOf(id)) throw new ChatError("exists", "That chat is already on this computer.");
+      if ((await scan()).get(id)) throw new ChatError("exists", "That chat is already on this computer.");
       await make(dir, id, p, said, first(messages, "role"));
       return { project: p };
     },

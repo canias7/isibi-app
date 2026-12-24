@@ -66,9 +66,9 @@ function pageCron({ now = Date.now(), desk = null } = {}) {
     const ltBgTurn = async (id, o) => { env.bg.push({ id, ...o }); return env.bgOk; };
     const note = (t) => env.notes.push(t);
     const esc = (s) => String(s); const draw = () => {};
-    const setInterval = () => 1, clearInterval = () => {};
+    const setInterval = () => 1, clearInterval = () => {}, tellList = async (...a) => { (env.told = env.told || []).push(a); };
     ${PAGE.slice(from, to)}
-    return { LCRON, lcNext, lcJitter, lcParse, lcSched, lcApply, lcTick, lcRows, lcStop, lcLoopOff, lcEscWake, lcWords, lcRestore };`);
+    return { LCRON, lcNext, lcJitter, lcParse, lcSched, lcApply, lcTick, lcRows, lcStop, lcLoopOff, lcEscWake, lcWords, lcRestore, lcHold, chatTimerGroups };`);
   return { ...fn(env, clock), env, clock };
 }
 
@@ -349,4 +349,21 @@ test("SL4 daylight saving: the runner, the page and the Schedule page on the spr
   assert.deepEqual(o.gapAll, ["2026-03-08T07:00:00.000Z", "2026-03-09T06:00:00.000Z", "2026-03-09T06:00:00.000Z", "2026-03-09T06:00:00.000Z"], "four times in the gap: one run at 03:00, then the next day's 02:00");
   // Fall back (01:00-01:59 twice): every one runs :30 once in the repeated hour, never twice (Claude Code fixed double runs).
   for (const k of ["fallRunner", "fallPage", "fallDesktop"]) assert.deepEqual(o[k], ["2026-11-01T05:30:00.000Z", "2026-11-01T07:30:00.000Z", "2026-11-01T08:30:00.000Z"], k);
+});
+
+test("SL2 a chat from before chats were kept on the computer (2026-12-24): its timed prompts are switched off as they fire, never erased, said once, shown off on the Schedule page, and Stop there removes one", async () => {
+  const { makeSessionCrons } = createRequire(import.meta.url)("../desktop/session-crons.js"), top = mkdtempSync(join(tmpdir(), "sl2-held-")), tick = () => new Promise((ok) => setImmediate(ok));
+  try {
+    const store = makeSessionCrons({ file: join(top, "s.json") }), desk = { cronsSave: async (o) => store.save(o.chat, o.jobs), cronsLoad: async () => store.load() }, t0 = new Date(2026, 11, 21, 10, 0, 5).getTime();
+    const P = pageCron({ now: t0, desk }), soon = new Date(t0 + 6 * MIN);
+    P.lcApply("local-old00001", { cronAdds: [{ id: "aaaaaaa1", cron: "7 * * * *", prompt: "hourly", recurring: true, expires: t0 + DAY }, { id: "aaaaaaa2", cron: soon.getMinutes() + " 10 21 12 *", prompt: "one time", recurring: false }] }, "");
+    // It fires, its chat turns out to be one from before (ltBgTurn), and the prompt is put back and switched off.
+    P.env.bgOk = false; P.clock.t = t0 + 7 * MIN; P.lcTick(); assert.equal(P.env.bg.length, 1); await tick(); P.lcHold("local-old00001"); await tick(); await tick();
+    assert.equal(P.env.told.length, 1); assert.equal(P.env.told[0][2].length, 2); assert.match(P.env.told[0][2].join("|"), /one time/);
+    // Forty days later, past every one's time: all still there, nothing runs, nothing is said again.
+    const Q = pageCron({ now: t0 + 40 * DAY, desk }); await tick(); await tick();
+    assert.deepEqual(Q.LCRON.get("local-old00001").crons.map((c) => c.id).sort(), ["aaaaaaa1", "aaaaaaa2"]); Q.lcTick(); assert.equal(Q.env.bg.length, 0); assert.equal(Q.env.told, undefined);
+    const g = Q.chatTimerGroups([], [], Q.clock.t); assert.equal(g[0].title, "A chat from an earlier version"); assert.ok(g[0].rows.every((r) => / · off$/.test(r.when) && !/next/.test(r.when)));
+    Q.lcStop("local-old00001", { sched: "cron", cronId: "aaaaaaa1" }, true); await tick(); assert.deepEqual(store.load()["local-old00001"].map((c) => c.id), ["aaaaaaa2"]);
+  } finally { rmSync(top, { recursive: true, force: true }); }
 });

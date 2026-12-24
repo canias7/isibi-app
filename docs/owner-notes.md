@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: chats from before the update are handled plainly
+
+Chats made before history was kept on the computer are not shown in the new version (decided). What happens around them is fixed:
+
+- **Opening one by a link** says it is from before chats were kept on this computer and isn't shown in this version. It used to say
+  that it was deleted or someone else's.
+- **"Keep chats for" leaves them alone.** The first-time question counts only chats you can see, and nothing you can't see is
+  deleted. A browser and the phone no longer delete chats either. The older app, 0.1.96, works as it did.
+- **Their timed prompts are switched off, not erased.** One notice names them, so you can set them up again in a new chat. They stay
+  on the Schedule page, marked off, until you stop them.
+- **One folder that can't be opened** no longer empties the whole chat list. The other chats are listed, and Coder says once which
+  folder it was.
+- **Gloopy's Vault on the server** is now closed to the desktop app while Gloopy is off.
+- **Tests:** `coder/test/kept-chats-1224.test.mjs`, `coder/test/sched-limits-1221.test.mjs`, `coder/test/gloopy-local-1224.test.mjs`,
+  `coder/desktop/test/chat-store-1224.test.mjs`. Not tried on a real Mac or Windows PC.
+
 ## 2026-12-24: Coder's cloud chats, and the Local or Cloud button (built, off)
 
 - **Coder can work in the cloud again,** on your own Linux machine, the same one as Gloopy's. **It is off:** nothing in a chat on

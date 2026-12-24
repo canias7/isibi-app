@@ -253,6 +253,9 @@ test("GH17 the desktop app's own question to the Vault: only the app, only what 
   const reg = await L.handleDesktopRegister(new Request("https://gofarther.dev" + L.DESKTOP_PATH, { method: "POST", headers: { authorization: "Bearer t", "x-coder-desktop-app": "1", "content-type": "application/json" }, body: JSON.stringify({ install: "0123456789abcdef0123456789abcdef", computer: "Mac" }) }), env, deps), credential = (await reg.json()).credential; assert.ok(credential);
   await V.saveLogin(env, bucket, me.id, { site: "shop.example.com", username: "ana", password: "Zebra-1-pass" });
   const ask = async (b, h = {}) => { const r = await D.handleDesktopVault(new Request("https://gofarther.dev" + D.DESKTOP_VAULT_PATH, { method: "POST", headers: { authorization: "Bearer t", "x-coder-desktop": credential, "content-type": "application/json", ...h }, body: JSON.stringify(b) }), env, deps); return [r.status, await r.json()]; };
+  // (The server's switch, off unless it says "on": no such address, whoever asks.)
+  for (const v of [undefined, "", "1", "off"]) { env.GLOOPY_LOCAL = v; assert.deepEqual(await ask({ site: "shop.example.com" }), [404, { error: "not found" }]); }
+  env.GLOOPY_LOCAL = "on";
   assert.deepEqual(await ask({ site: "shop.example.com" }), [200, { ok: true, username: "ana", password: "Zebra-1-pass" }]);
   for (const h of [{ origin: "https://gofarther.dev" }, { "x-coder-desktop": "other" }, { authorization: "Bearer no" }]) { const [st, b] = await ask({ site: "shop.example.com" }, h); assert.ok(st === 401 || st === 403, JSON.stringify([h, st])); assert.doesNotMatch(JSON.stringify(b), /Zebra/); }
   P.login = "ask"; assert.equal((await ask({ site: "shop.example.com" }))[0], 403); assert.equal((await ask({ site: "shop.example.com", asked: true }))[0], 200);

@@ -129,7 +129,12 @@ only protection"), a local chat's history is only on the computer it runs on. Co
   Private or the chat), a feedback report with the conversation, and Remote Control while it is connected. `/btw` sends the
   conversation with the question to be answered and none of it is saved.
 - **An app from before** has no `chats` in its bridge: its page asks for no `keep`, and its chats are saved on the server as they
-  were. Those are not brought over: an app with the store lists only what is in it.
+  were. Those are not brought over: an app with the store lists only what is in it. Opened by a link, one says that it is from
+  before (`before: true`), not that it was deleted. The server's age sweep neither counts nor deletes chats for a page that doesn't
+  list them (`X-Coder-Keeps`: `1` from an app with the store, `0` from a browser or the phone; an app from before sends none).
+  Its timed prompts are switched off, never erased (`held` in `session-crons.json`), named in one notice, and stay on the Schedule
+  page marked off (`coder.js lcCome`, `lcHold`).
+- **A project folder that can't be opened** is passed over: the list names it (`unread`), the page says so once.
 - **Elsewhere** (a browser, the phone, an older app) such a chat shows by its folder's name, with one line: "This chat is kept on
   <computer>. Open it in the desktop app there."
 - Tests: `test/kept-chats-1224.test.mjs` (`KEPT_SHOTS=<folder>` saves screenshots), `desktop/test/chat-store-1224.test.mjs`,
@@ -139,6 +144,8 @@ only protection"), a local chat's history is only on the computer it runs on. Co
 
 A chat with Gloopy that runs on the same local runner as Coder's chats. Off until it is released: `GOFARTHER_GLOOPY_LOCAL=1` (or
 `0`, which wins), or `gloopy-local.json` `{"on": true}` in the app's data folder (`desktop/gloopy-home.js isOn`).
+The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch of its own on the server: 404 unless the Worker's
+`GLOOPY_LOCAL` is `on`. It is not set, and nothing needs it until Gloopy is released; set both then.
 
 - **Whose chat it is:** a local chat whose folder is Gloopy's own folder. The app's main process decides (`gloopy-home.js is`), never
   the page, and tells the runner in its first message (`init.gloopy`). A runner that does not answer `gloopy: true` is stopped,

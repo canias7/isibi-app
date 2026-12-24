@@ -216,3 +216,20 @@ test("CS10 the old files' sweep (chat-retention.js) never deletes a chat kept he
   assert.ok(fs.existsSync(own)); assert.equal((await w.s.run({ op: "read", id })).ok, true);
   assert.ok(fs.existsSync(path.join(mem, "MEMORY.md")));
 });
+
+test("a folder of chats that can't be opened is passed over: the rest are listed, it is named, a chat not found is never called gone, new chats are made; opened again, all is as before", async () => {
+  const w = room(), id = "local-aaaa0001", other = "local-aaaa0002"; await w.new(id);
+  const folder2 = path.join(w.home, "books"); fs.mkdirSync(folder2);
+  assert.equal((await w.s.run({ op: "create", id: other, project: { ...w.meta(other), folder: folder2 } })).ok, true);
+  const root = path.join(w.home, ".coder", "projects"), shut = fs.readdirSync(root).find((d) => fs.existsSync(path.join(root, d, other + ".chat.json")));
+  for (const code of ["EACCES", "EPERM", "EIO"]) {
+    let on = true;
+    const s = w.store({ fsx: { ...fs, promises: { ...fs.promises, readdir: async (d, o) => { if (on && String(d) === path.join(root, shut)) throw Object.assign(new Error(code), { code }); return fs.promises.readdir(d, o); } } } });
+    const l = await s.run({ op: "list" });
+    assert.deepEqual([l.ok, l.chats.map((c) => c.id), l.unread, l.damaged], [true, [id], [shut], []], code);
+    const st = await s.run({ op: "state", id: other }); assert.equal(st.ok, false); assert.equal(st.code, "read"); assert.match(st.error, /could not be read/);
+    assert.equal((await s.run({ op: "state", id })).state, "kept");
+    const made = "local-" + code.toLowerCase().padEnd(8, "0"); assert.equal((await s.run({ op: "create", id: made, project: w.meta(made) })).ok, true); await s.run({ op: "remove", id: made });
+    on = false; const again = await s.run({ op: "list" }); assert.equal(again.chats.length, 2); assert.equal(again.unread, undefined); assert.equal((await s.run({ op: "state", id: "local-none0000" })).state, "none");
+  }
+});
