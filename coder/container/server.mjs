@@ -9835,7 +9835,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           try { await screenHub().hand(body); return send(200, { control: true, working: false, view: "screen" }); }
           catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300), control: true }); }
         }
-        try { return send(200, { ...(await browserHub().input(body)), ...(body.view === "screen" ? { shot: undefined, hash: undefined, w: undefined, h: undefined, view: "screen" } : {}), control: true, working: false }); }
+        if (body.view === "screen") {
+          try { return send(200, { ...(await browserHub().input(body)), shot: undefined, hash: undefined, w: undefined, h: undefined, view: "screen", control: true, working: false }); }
+          catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 700), control: true }); }
+        }
+        try { return send(200, { ...(await browserHub().input(body)), control: true, working: false }); }
         catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 700), control: true }); }
       }
       // A COMMAND OF THE OWNER'S, in Gloopy's terminal while they have control (owner, 2026-11-12: "yes build all four";

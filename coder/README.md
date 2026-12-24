@@ -980,9 +980,21 @@ pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way
   written before it starts, so none runs twice. A missed one runs once when the host is back (not after a week off).
 - **Deleting an account** erases its computer too (`coder/gloopy-erase/<uid>.json` until the host has done it).
 - Not there yet: Gloopy's browser through your own computer's internet (it answers so).
-- **The page:** the Assistant's place opens Gloopy's chat when its switch is on, else "Coming soon". The list of several chats
+- **Its whole screen** (`container/gloopy-screen.mjs`; on with `GLOOPY_SCREEN=on`, which only the host's image sets; never in a
+  local chat). Xvfb at 1280×800 with a window manager and panel, and the browser as a normal window, all run as the browser's
+  user. Other programs run as `dev` with an untrusted X cookie, so they can't read or type into the browser's window. The `screen` tool is
+  the last option in Gloopy's instructions. It refuses the browser's window (grey in its pictures: the browser tool sees pages,
+  with its covers), and its steps go through the same check and permissions as the browser's. A card for a screen step is good
+  for that step once, never "always". What X refuses a program must not end it: `host/image/guest/x-quiet.c`.
+- **Watching and taking control.** `GET /gloopy/screen?view=screen` streams the whole screen (made only while somebody
+  watches), `/gloopy/control` with `view: "screen"` takes the owner's mouse and keys. While they have control Gloopy waits and
+  gets no picture. One screen for the account, one working chat on it: the browser's sign-ins can be open on one screen only.
+- **App connections** are one list per account for Gloopy and Coder (`connectors/<uid>.json`), kept on the Worker. Not shared:
+  the computer, the browser's sign-ins, the Vault.
+- **The page:** a computer icon in the chat's header opens "Gloopy's computer" at the right (`scrHTML`). The Assistant's place opens Gloopy's chat when its switch is on, else "Coming soon". The list of several chats
   is not drawn yet.
-- Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`; `host/trial.mjs` by hand.
+- Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,
+  `gloopy-screen-1224.test.mjs` (its real tests run inside the computer's image: `host/README.md`); `host/trial.mjs` by hand.
 
 **No cloud machines: cloud chats are paused** (2026-12-03, the owner: "just dont
 use cloudfare for the vm … live the worker there"). The Worker has no container

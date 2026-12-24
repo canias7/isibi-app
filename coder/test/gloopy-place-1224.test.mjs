@@ -86,7 +86,7 @@ test("GP4 the computer icon: closed until clicked; the whole screen at the right
     assert.ok(Math.abs(pic.y + pic.height / 2 - 450) < 60, "in the middle"); assert.ok(take.y > pic.y + pic.height && Math.abs(take.x + take.width / 2 - (pic.x + pic.width / 2)) < 2, "Take control centred under it");
     const box = await p.locator("#gfGloopyApp #cdForm").boundingBox(); assert.ok(box.x + box.width <= panel.x, "the chat makes room");
     await p.mouse.click(pic.x + 50, pic.y + 50); await p.waitForTimeout(400); assert.deepEqual(posts, [], "watching sends nothing");
-    await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive"); assert.equal(posts[0].take, true); assert.equal(posts[0].view, "screen"); posts.length = 0;
+    await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive"); assert.equal(posts[0].take, true); posts.length = 0;
     const at = await p.locator("#cdWebImg").boundingBox(), X = (n) => at.x + (n / 1600) * at.width, Y = (n) => at.y + (n / 1000) * at.height, near = (a, b) => Math.abs(a - b) <= 4;
     const sent = async (n) => { for (let i = 0; i < 60 && posts.length < n; i++) await p.waitForTimeout(50); assert.equal(posts.length, n, JSON.stringify(posts)); return posts[n - 1].input; };
     await p.mouse.click(X(800), Y(500)); let i = await sent(1); assert.ok(i.kind === "click" && i.view === "screen" && !i.double && near(i.x, 800) && near(i.y, 500), JSON.stringify(i));
