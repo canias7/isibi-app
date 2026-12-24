@@ -3,7 +3,8 @@
 //
 //   node trial-coder.mjs          with a real machine, as a container: needs Docker and the image (image/build.sh)
 //   node trial-coder.mjs --here   without Docker: the machine's program runs on this computer, each chat behind its walls (as root,
-//                                 on a Linux computer you can throw away: it makes the empty folders /data and /srv)
+//                                 on a Linux computer you can throw away: it makes the empty folders /data and /srv);
+//                                 with TRIAL_NO_TUN=1, as on a kernel that has no TUN device
 //
 // Coder's Worker runs in this process with a scripted stand-in for the model and a practice GitHub (a real git repository in a
 // temporary folder): no AI call, no account, nothing leaves this computer. What it proves: a project is cloned, changed, and its
@@ -29,6 +30,8 @@ import { serve } from "./main.mjs";
 const HERE = process.argv.includes("--here"), PORT = Number(process.env.TRIAL_PORT) || 18890, SAFE = PORT + 2;
 const IP = HERE ? "127.0.0.1" : boxNet(1).subnet.replace("0/24", "1"), SECRET = "trial-only-secret-".repeat(3), TOKEN = "practice-token-never-on-the-machine";
 if (HERE && !process.env.TRIAL_INSIDE) { const c = spawn("unshare", ["--mount", "--propagation", "private", process.execPath, ...process.argv.slice(1)], { stdio: "inherit", env: { ...process.env, TRIAL_INSIDE: "1" } }); for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => c.kill(s)); process.exit(await new Promise((ok) => c.on("exit", (n) => ok(n ?? 1)))); }
+// (TRIAL_NO_TUN=1, with --here: as on a kernel without a TUN device.)
+const NO_TUN = HERE && process.env.TRIAL_NO_TUN === "1"; if (NO_TUN) execFileSync("mount", ["--bind", "/dev/null", "/dev/net/tun"]);
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const must = (ok, what) => { if (!ok) throw new Error("FAILED: " + what); console.log("  ok   " + what); };
 for (const k of Object.keys(process.env)) if (/_proxy$/i.test(k)) delete process.env[k];
@@ -152,7 +155,24 @@ try {
   console.log("4. A machine lost in the middle of a job");
   script["CHARLIE"] = [run("echo half > half.txt; sleep 60")]; await api("projects/" + c.id + "/message", { text: "Go on" }); await pause(4000); await host.pool.renew("me:coder", "recover"); const s = await until(c.id, 2); must(s.project.status !== "running", "the chat is freed"); must(events(c.id).some((e) => e.type === "error" && e.text), "and says so: " + String((events(c.id).findLast((e) => e.type === "error") || {}).text));
   script["CHARLIE"] = [run("cat half.txt"), saw(/half/, "what it had written is there")]; await api("projects/" + c.id + "/message", { text: "And now?" }); await until(c.id, 3);
-  console.log("5. A deleted chat");
+  console.log("5. Environments: a setup script's result is shared, never changed by a chat; variables; the network's levels");
+  const made = await api("environments", { name: "Tools", network: { mode: "none" }, varsText: "SHOP=blue", script: "sudo mkdir -p /opt/tools\ncat /proc/sys/kernel/random/uuid | sudo tee /opt/tools/mark\necho \"saw[$SHOP]\" > ~/from-setup" }), tools = made.environment.id;
+  const LOOK = "cat /opt/tools/mark ~/from-setup; echo shop=$SHOP; ls /run/setup-kept /data/setup-kept 2>&1 | head -2; curl -sS -m 8 -o /dev/null https://example.com 2>&1 | tail -1; echo mine | sudo tee /opt/tools/mark; sudo rm -f ~/from-setup";
+  const inEnv = async (word, envId, command, check) => { const id = (await api("projects", { scratch: true, envId })).project.id; ids.push(id); await allow(id); script[word] = [run(command), check]; await api("projects/" + id + "/message", { text: word + ": look" }); await until(id, 1); return { id, setup: events(id).filter((e) => e.tool === "setup").length, notes: events(id).filter((e) => e.type === "note" || e.type === "error").map((e) => e.text).join(" | ") }; };
+  let first = ""; const uuid = /[0-9a-f]{8}-[0-9a-f-]{27}/;
+  const d1 = await inEnv("DELTA", tools, LOOK, (input) => { first = (uuid.exec(input) || [])[0] || ""; return saw(/saw\[\][^]*shop=blue[^]*(CONNECT tunnel failed|blocked|403)/, "the setup ran, without the variables; commands have them; no internet")(input); });
+  must(d1.setup === 1 && first, "the script ran in the first chat");
+  const d2 = await inEnv("ECHO", tools, LOOK, (input) => saw(new RegExp(first + "[^]*saw\\[\\]"), "the second chat has what the first one's setup made, as it was made")(input));
+  must(d2.setup === 0 && /did not run again/.test(d2.notes), "without running it again");
+  const d3 = await inEnv("FOXTROT", tools, LOOK, (input) => saw(new RegExp(first + "[^]*saw\\[\\]"), "and what a chat changed never reaches the next one")(input)); must(d3.setup === 0, "kept still");
+  await api("environments/" + tools, { script: "echo other | sudo tee /opt/changed" });
+  const d4 = await inEnv("GOLF", tools, "cat /opt/changed; ls /opt/tools 2>&1", saw(/other[^]*No such file/, "a changed script starts from a clean system")); must(d4.setup === 1, "and runs");
+  await api("environments/" + tools, { script: "echo no; exit 3" });
+  for (const w of ["HOTEL", "INDIA"]) must((await inEnv(w, tools, "echo fine", saw(/fine/, "a script that fails doesn't stop the chat"))).setup === 1, "and is not kept");
+  await api("environments/" + tools, { script: "", network: { mode: "full" } });
+  const full = await inEnv("JULIET", tools, "ip -o link | cut -d: -f2 | tr -d '\\n'; echo; echo fine", saw(NO_TUN ? /^(?![^]*tap0)[^]*fine/ : /tap0[^]*fine/, NO_TUN ? "without a TUN device, Full internet still runs commands" : "Full internet has a link of its own"));
+  must(NO_TUN ? /no direct internet link/.test(full.notes) : !full.notes, NO_TUN ? "and the chat says that only websites can be reached" : "with nothing to say");
+  console.log("6. A deleted chat");
   must(filesOf().includes(b.id), "its folder is on the machine"); must((await api("projects/" + b.id, undefined, "DELETE")).ok, "deleted"); must(!filesOf().includes(b.id) && filesOf().includes(a.id), "its folder is gone, the others' are there");
   console.log("All of it worked. The stand-in was asked " + asked.length + " times; no AI was called.");
 } catch (e) { console.error(e.message); process.exitCode = 1; for (const id of ids) console.error(id + ": " + JSON.stringify(events(id).filter((x) => !["skills", "startup"].includes(x.type)).slice(-8)).slice(0, 2500)); }

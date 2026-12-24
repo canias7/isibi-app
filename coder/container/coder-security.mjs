@@ -26,7 +26,7 @@ export const BUILTIN_RULES = [
   { rule_name: "inner_html", regex: /\.(inner|outer)HTML\s*\+?=(?!=)|\binsertAdjacentHTML\s*\(/, reminder: "DOM injection: setting innerHTML/outerHTML (or insertAdjacentHTML) with anything from outside runs its scripts. Use textContent, or build the elements." },
   { rule_name: "document_write", regex: /\bdocument\.write(ln)?\s*\(/, reminder: "DOM injection: document.write puts raw HTML on the page. Build the elements instead." },
   { rule_name: "sql_from_text", regex: /\.(execute|executemany|query|raw)\s*\(\s*(f["']|["'][^"'\n]*["']\s*(\+|%)|`[^`]*\$\{)/, reminder: "Injection: a database query built by joining text. Use the driver's placeholders (?, %s, $1) and pass the values separately." },
-  { rule_name: "private_key", regex: /-----BEGIN (RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/, reminder: "A private key written into a file. Keys belong in Environment's saved keys, never in the repository." },
+  { rule_name: "private_key", regex: /-----BEGIN (RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/, reminder: "A private key written into a file. Keys belong in the environment's saved keys, never in the repository." },
   { rule_name: "workflow_file", paths: [".github/workflows/**"], reminder: "A GitHub workflow file: it can give the repository's tokens and secrets to whatever it runs. Keep `permissions:` small, never put ${{ github.event.* }} text straight into a `run:` line (pass it through env), and avoid pull_request_target with the pull request's code." },
 ];
 
