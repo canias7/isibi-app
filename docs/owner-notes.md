@@ -62,8 +62,10 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Never, whatever the settings or the answer:** saved passwords and keys (browsers, the system's password stores, SSH and cloud
   keys, the app's own sign-in), and commands that erase a disk or your home folder. On a Mac or Linux a wall around its commands
   also hides those places from programs it runs. Windows has no such wall: there the check reads the command only.
-- **Manual and Auto,** no Plan: one choice for all your Local Gloopys, in Gloopy's Settings, "This computer". In Auto the safety checker decides, and asks you when it is unsure.
-- **Its own browser.** It never opens on your screen by itself: when you are needed there, the message has "Open its browser". It has sign-ins that stay from chat to chat. It never opens your own browser's files.
+- **Manual and Auto,** no Plan: one choice for all your Local Gloopys, in Gloopy's Settings, "This computer". In Auto the
+  safety checker decides, and asks you when it is unsure.
+- **Its own browser.** It never opens on your screen by itself: when you are needed there, the message has "Open its browser". Its
+  sign-ins stay from chat to chat. It never opens your own browser's files.
 - **The Vault, signing in, paying and handing over work there.** The app types a saved login or card into the page itself; the AI
   never sees it. With nothing saved, you type it into the page and press Done.
 - **Not there:** your mouse, keyboard and screen; webhooks (they need a cloud chat); the "Gloopy's computer" icon. Schedules run
@@ -72,13 +74,15 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   about you is kept apart from the cloud's notes for now.
 - **A Local one lives on Gloopy's own page,** a contact beside the cloud ones: its figure and colour, the texting look, and a small
   "Local" under the box. Coder's list and search don't show it. Make one with New Gloopy, Local.
-- **It writes first,** its questions come as a bubble with buttons, and your saved skills work there too. Ask your first one for
-  another Gloopy and it makes it.
+- **It writes first,** and says it works on this computer, in its own folder, and asks before opening
+  anything else. Its questions come as a bubble with buttons, and your saved skills work there too. Ask your first one for another
+  Gloopy and it makes it.
 - **Its scheduled jobs** come into the same conversation and are on Gloopy's Schedule page, not Coder's.
 - **"Keep chats for" never deletes one.** It stays until you delete it; then its jobs and its chat's files go too, and the files it
   made for you stay.
 - **Not tried yet:** a real Mac, a real Windows PC, and Grok itself. All tests used a scripted AI.
-- **Tests:** `coder/test/gloopy-local-1224.test.mjs`, `coder/test/gloopy-here-1224.test.mjs`, `coder/desktop/test/gloopy-home-1224.test.mjs`, and the real app in
+- **Tests:** `coder/test/gloopy-local-1224.test.mjs`, `coder/test/gloopy-here-1224.test.mjs`, `coder/desktop/test/gloopy-home-1224.test.mjs`,
+  and the real app in
   `coder/desktop/test/gloopy-app-1224.test.mjs`.
 
 ## 2026-12-24: Gloopy in the cloud, on your own machine (built, off)
