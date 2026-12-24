@@ -188,7 +188,8 @@
       }
       P.appendNext = false;
       if (hash === 'tools') hash = 'permissions';
-      if (isSet(hash)) return P.mountSet(wrap, hash, close);
+      // (Gloopy's own settings are its window's: Coder's settings menu beside them listed pages that aren't Gloopy's. 2026-12-24.)
+      if (isSet(hash) && !wrap.classList.contains('cd-gset-wrap')) return P.mountSet(wrap, hash, close);
       P.close(true);
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
       page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat</button></div>';
@@ -1070,6 +1071,22 @@
     return showPicker('new', true);
   }
 
+  // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => openProject(id), getFile: (b) => getFile(b), waits: gloopyWaits, scrOn: () => scrOn(), starts: ['Introduce yourself and ask me about my work', 'Research something for me, with sources', 'Help me plan my week'],
+    plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
+  const GLS = () => !!(GL && S.many);
+  /** Saves one of Gloopy's files on this computer: the button names it (the chat's file card, and Settings' Files). */
+  async function getFile(b) {
+    const id = b.dataset.fileGet, name = b.dataset.fileName || 'file';
+    if (!S.project) return;
+    b.disabled = true;
+    const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/files/' + encodeURIComponent(id), { file: name });
+    b.disabled = false;
+    if (!r.blob) { note((r.data && r.data.error) || 'That file could not be downloaded.'); return; }
+    const href = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '')); fr.onerror = () => ok(''); fr.readAsDataURL(r.blob); });
+    if (!href) { note('That file could not be saved.'); return; }
+    const a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
   // GLOOPY'S TAB (owner, 2026-11-09): your one Gloopy, made the first time it is asked for; its chat opens at once.
   async function loadGloopy() {
     loadSettings().then(() => draw());
@@ -1080,12 +1097,27 @@
     if (g.data && g.data.paused) { S.phase = 'error'; S.error = g.data.error || 'Gloopy is paused for now.'; return draw(); }
     if (g.status === 403) { S.phase = 'error'; S.error = 'Gloopy is not open to this account yet.'; return draw(); }
     if (g.status !== 200 || !g.data || !g.data.gloopy) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Gloopy could not be reached.'; return draw(); }
-    S.webOK = g.data.browser === true;
+    S.webOK = g.data.browser === true; S.screenOK = g.data.screen === true; S.many = !!GL && S.screenOK;
+    // (Among several Gloopys, its Files and what it remembers are in Settings, not in the sidebar. 2026-12-24.)
+    if (S.many && !GSET_PAGES.some(([k]) => k === 'files')) GSET_PAGES.push(['files', 'Files', GSET_ICON('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')], ['memory', 'Memory', GSET_ICON('<path d="M6 3h12v18l-6-4-6 4z"/>')]);
     S.cards = Array.isArray(g.data.cards) ? g.data.cards : [];
     S.logins = Array.isArray(g.data.logins) ? g.data.logins : [];
-    const opened = openProject(g.data.gloopy.id);
+    const opened = openProject(S.many ? await GL.load(g.data) : g.data.gloopy.id);
     opened.then(() => desktopRouteSync()).catch(() => {});
+    gloopyWaitWatch();
     return opened;
+  }
+  // A MESSAGE THAT WAITS FOR A COMPUTER (2026-12-24: Gloopy's is off, all are in use, or it works in another chat) goes out by
+  // itself: while one waits here the chat is looked at now and then, and loaded once it has gone.
+  function gloopyWaitWatch() {
+    if (S.gloopyWaitT) return;
+    S.gloopyWaitT = setInterval(async () => {
+      if (document.hidden || !S.root || S.root.hidden || !S.project || S.running || S.sending || !(S.queue || []).length) return;
+      const id = S.project.id, turn = Number(S.project.turn) || 0;
+      const r = await call('/projects/' + encodeURIComponent(id) + '/state?since=0');
+      const p = r.status === 200 && r.data ? r.data.project : null;
+      if (p && S.project && S.project.id === id && !S.running && !S.sending && (p.status === 'running' || (Number(p.turn) || 0) > turn)) reloadChat(id);
+    }, 8000);
   }
   // GLOOPY'S BROWSER, THROUGH THIS COMPUTER (the owner, 2026-11-11: "Yes do that"; Grok Bot's "Route traffic through
   // this computer"): only in the Go Farther app (its preload gives the page these four controls). While the switch is
@@ -4129,10 +4161,12 @@
       const pageHTML = st.page === 'sites' ? '<h2 class="cd-gset-pt">Sites</h2>' + sec.sites()
         : st.page === 'vault' ? vaultHTML()
         : st.page === 'computer' ? '<h2 class="cd-gset-pt">Computer</h2>' + sec.browser() + voiceSetHTML()
+        : st.page === 'files' || st.page === 'memory' ? '<h2 class="cd-gset-pt">' + (st.page === 'files' ? 'Files' : 'Memory') + '</h2><div class="gls-set"></div>'
         : '<h2 class="cd-gset-pt">Permissions</h2>' + sec.watch() + sec.perms() + sec.rules();
       box.innerHTML = '<nav class="cd-gset-nav" aria-label="Gloopy’s settings">' + GSET_PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + '</nav>' +
         '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>' +
         '<button type="button" class="cd-gset-x" data-gs="close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+      { const own = box.querySelector('.gls-set'); if (own) GL[st.page](own, st); }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
       for (const [k, val] of typed) { const n = box.querySelector('#' + k); if (n && val) n.value = val; }
       if (focused === 'gsVaultQ') { const q = box.querySelector('#gsVaultQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
@@ -4713,7 +4747,7 @@
     if (r.status !== 200) { S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.openKept = !!(r.data && r.data.kept); S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     // (ANOTHER COMPUTER'S CHAT, opened by its link, a notification or as the last chat in the desktop app (owner, 2026-12-17):
     // not shown here; a new chat instead, as for a chat that doesn't exist. hereEnsure/notHere above.)
-    if (DESKTOP_LOCAL && r.data && r.data.project && r.data.project.where === 'local') {
+    if (DESKTOP_LOCAL && !GLOOPY && r.data && r.data.project && r.data.project.where === 'local') {
       await hereEnsure();
       if (seq !== S.openSeq) return;
       if (notHere(r.data.project)) { S.sendAfterOpen = null; S.openFailed = ''; S.error = ''; S.projects = (S.projects || []).filter((x) => x.id !== id); S.mru = (S.mru || []).filter((x) => x !== id); return showPicker('new'); }
@@ -6572,6 +6606,7 @@
       if (!GLOOPY && e.type === 'note' && e.wfView && typeof e.wfView === 'object' && wfLinked.has(String(e.wfView.runId || ''))) return;
       if (!GLOOPY && (e.type === 'user' || e.type === 'text' || e.type === 'done')) closeTurn();
       flush();
+      if (GLS()) { if (i === 0 && e.hello) out.push(GL.hi()); const t = GL.timeLine(e, i, from); if (t) out.push(t); if (e.type === 'hello') return out.push(GL.hello(e, i)); }
       const mark = e.type === 'user' && !S.running && S.project && Array.isArray(S.project.marks) ? S.project.marks.find((m) => markEv(m) === i) : null;
       if (e.type === 'user' && i === lastUser) todoAt = out.length + 1;
       let ups = null;
@@ -6716,7 +6751,7 @@
         // webhook, a change to one): "Allow" only. A warning by what the step does (the docs, 2026-11-10).
         // (A connector tool's card, 2026-11-13: Always allow sets that tool to Always allow on the Connectors page; none for a
         // tool its server asks about every time.)
-        const ruleOffered = !(e.kind === 'schedule' || e.kind === 'webhook' || (e.kind === 'connector' && e.every === true));
+        const ruleOffered = !(e.screen === true || e.kind === 'schedule' || e.kind === 'webhook' || (e.kind === 'connector' && e.every === true));
         const yes = e.byRule || !ruleOffered ? 'Allow' : 'Allow once', nay = e.byRule ? 'Not now' : 'Deny';
         out.push('<div class="cd-secret cd-approve"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Gloopy wants to ' + esc(step.charAt(0).toLowerCase() + step.slice(1)) + '</b>' +
           (e.site ? '<p class="cd-secret-how">On <code>' + esc(e.site) + '</code></p>' : '') +
@@ -6730,6 +6765,7 @@
           // EXPIRED, IT CAN STILL BECOME A RULE (Grok Bot's "Always allow next time").
           (!live && ruleOffered && !e.byRule && e.kind !== 'connector' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user') ? (S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time Gloopy goes ahead.</p>' : '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button></div>') : '') +
           (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" data-tip="' + (e.kind === 'connector' ? 'Set this tool to Always allow, on the Connectors page' : 'Allow steps like this from now on (a rule Gloopy’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
+        if (GLS()) out.push(GL.card(out.pop(), step));
       }
       else if (e.type === 'key') {
         // YOUR SECURITY KEY FOR GLOOPY'S BROWSER (2026-11-11; Grok Bot's "Use hardware security keys"): a page there asks to
@@ -7009,6 +7045,7 @@
     return art ? '<div class="cd-aav' + (GLOOPY ? ' cd-aav-g' : '') + (live ? ' is-live' : '') + '" aria-hidden="true">' + art + '</div>' : '';
   }
   function chatAvatars(out) {
+    if (GLS()) return out;
     const me = meAvatarHTML(), res = [];
     let after = false, lastAt = -1;
     for (const h of out) {
@@ -7325,13 +7362,18 @@
   // CODER'S LOGO, THE TYPEWRITER (the owner, 2026-11-14: "that will be the logo for Coder"; coder-logo.js): beside its
   // chat's name on top, and bigger in its empty chat, as Gloopy's figure is in Gloopy's.
   const coderFig = (h) => (typeof window.coderLogoHTML === 'function' ? window.coderLogoHTML(h) : '');
+  const PC_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
+  const scrOn = () => !!(S.screenOK && S.web && !S.web.card);
   function gloopyHeadHTML() {
+    if (GLS()) return GL.head() + (S.view ? viewHTML() : '');
     return '<div class="cd-head">' +
       '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
       '<span class="cd-gl-av" aria-hidden="true">' + gloopyFig(26) + '</span><b class="cd-title-bar">' + esc((S.project && S.project.title) || 'Gloopy') + '</b>' +
       // (Its browser is the round globe button and a floating window since 2026-11-30, as Coder's: gloopyBubbleHTML.)
       // WHAT GLOOPY MAY DO (the owner, 2026-11-10: "all of it"): its settings, your rules and your sites, in one place.
       (S.project ? '<button type="button" class="cd-hbtn cd-web-btn" id="cdGset">' + ICON.sliders + 'Settings</button>' : '') +
+      // GLOOPY'S COMPUTER (2026-12-24): a small icon at the far right, as Coder's own; its panel opens only on a click.
+      (S.project && S.screenOK ? '<span class="cd-head-sp" aria-hidden="true"></span><button type="button" class="cd-hbtn cd-term-btn cd-pc-btn' + (scrOn() ? ' is-sel' : '') + '" id="cdPc" aria-label="Gloopy’s computer" data-tip="Gloopy’s computer" aria-pressed="' + scrOn() + '">' + PC_IC + '</button>' : '') +
     '</div>' + (S.view ? viewHTML() : '');
   }
   // A PICTURE SHOWN INLINE UNDER ITS FILE CARD (SendUserFile's display "render", 2026-11-24; the reference app's render opens the file
@@ -7559,13 +7601,37 @@
   const GW_W = 480, GW_H = 420;
   const GW = { at: null, pos: null, big: false, moved: false };
   function gloopyBubbleHTML() {
+    if (S.screenOK) return ''; // (its computer's own icon and panel instead: scrHTML)
     const w = S.web, open = !!(w && !w.card);
     const live = S.running || !!(w && (w.working || w.control || (w.shot && !w.asleep && !w.off)));
     return '<button type="button" class="cd-bb' + (live ? ' is-live' : '') + (open ? ' is-open' : '') + '" id="cdWeb" aria-label="Gloopy’s browser" aria-pressed="' + (open ? 'true' : 'false') + '">' +
       '<span class="cd-bb-c">' + SIDE_ICON.globe.replace('width="18" height="18"', 'width="26" height="26"').replace('stroke-width="2"', 'stroke-width="1.6"') + '<i class="cd-bb-dot"></i></span><span class="cd-bb-t">Browser</span></button>';
   }
   function gloopyWinHTML() {
+    if (S.screenOK) return '';
     return '<div class="cd-bw cd-bw-gl' + (GW.big ? ' is-big' : '') + (S.web.control ? ' is-you' : '') + '" id="cdWebWin" role="dialog" aria-label="Gloopy’s browser">' + webHTML() + '</div>';
+  }
+  // GLOOPY'S COMPUTER, THE WHOLE SCREEN (2026-12-24, container/gloopy-screen.mjs), where its machine has one: a panel at the
+  // right instead of the round button and its window. Its title, Live, full screen and close at the top; the screen in the
+  // middle; Take control under it. The same view as the browser's below (webTick, webTake, webGive), asked for the screen.
+  const FULL_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+  function scrHTML() {
+    const w = S.web, busy = w.working || S.running, ho = webHandoff();
+    const tag = w.paused ? ['', 'Paused'] : w.control ? ['is-you', 'You have control'] : w.asleep ? ['', 'Asleep'] : w.off || w.none || !w.shot ? ['', w.off || w.none || w.error ? 'Off' : 'Opening…'] : ['is-work', 'Live'];
+    const empty = w.none ? 'Gloopy’s computer has no screen to show.' : w.asleep ? (S.running ? 'Gloopy’s computer is waking up.' : 'Gloopy’s computer is asleep. It wakes when Gloopy works, or when you take control.')
+      : w.off ? 'The screen is off. It comes on when Gloopy uses it, or when you take control.' : !w.shot ? (w.error ? 'The screen could not be shown: ' + w.error : 'Opening…') : '';
+    return '<aside class="cd-scr' + (S.scrFull ? ' is-full' : '') + '" id="cdScr" aria-label="' + (GLS() ? esc(GL.name()) + '’s screen' : 'Gloopy’s computer') + '"><div class="cd-scr-top"><b>' + (GLS() ? esc(GL.name()) + '’s screen' : 'Gloopy’s computer') + '</b><span class="cd-web-st ' + tag[0] + '"><i></i>' + tag[1] + '</span><span class="cd-scr-sp"></span>' +
+        (w.paused ? '<button type="button" class="cd-web-mini" id="cdWebResume">Refresh</button>' : '') +
+        '<button type="button" class="cd-scr-b" id="cdScrFull" aria-label="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" data-tip="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" aria-pressed="' + !!S.scrFull + '">' + FULL_IC + '</button>' +
+        '<button type="button" class="cd-scr-b" id="cdWebClose" aria-label="Close" data-tip="Close">✕</button></div>' +
+      '<div class="cd-scr-mid"><div class="cd-scr-pic' + (w.control ? ' is-you' : '') + '" id="cdWebScreen"' + (w.control ? ' tabindex="0" aria-label="Gloopy’s screen: click to use it, type to type into it"' : '') + '>' +
+        (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<img id="cdWebImg" src="' + esc(w.shot) + '" alt="Gloopy’s screen" draggable="false">') + '</div>' +
+        (w.control && w.chooser ? '<div class="cd-scr-ask"><span>The page asks for a file.</span><label class="cd-web-pick">Choose a file<input type="file" id="cdWebFile" hidden></label></div>' : '') +
+        (w.control && w.key ? '<div class="cd-scr-ask"><span>The page asks for your security key, to sign in to ' + esc(w.key.site) + '.</span>' + (DESKTOP_KEY ? '<button type="button" class="cd-web-pick" id="cdWebKeyUse">Use my security key</button>' : '<span class="cd-web-keyhow">Your key works from the Go Farther app on your Mac or Windows computer.</span>') + '<button type="button" class="cd-web-pick" id="cdWebKeyNo">Not now</button></div>' : '') +
+        (w.control && ho ? '<p class="cd-scr-msg">' + esc(ho.task) + '</p>' : '') +
+        (w.control ? '<button type="button" class="cd-scr-take" id="cdWebGive">' + (ho ? 'Done, hand it back' : 'Hand it back') + '</button>'
+          : '<button type="button" class="cd-scr-take" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>' + (busy ? 'Stop and take control' : 'Take control') + '</button>') +
+        (w.msg ? '<p class="cd-scr-msg" role="status">' + esc(w.msg) + '</p>' : '') + '</div></aside>';
   }
   const gbKeep = (p) => ({ x: Math.max(0, Math.min(window.innerWidth - BB_SIZE, p.x)), y: Math.max(0, Math.min(window.innerHeight - BB_H, p.y)) });
   function gbPlace() {
@@ -7703,6 +7769,7 @@
     if (S.webTimer) clearTimeout(S.webTimer);
     S.webTimer = 0;
     if (S.webAbort) S.webAbort.abort();
+    S.scrFull = false;
     // Closing the view while you have control hands the browser back.
     if (S.web && S.web.control && S.project) call(webPath(), { method: 'POST', body: JSON.stringify({ take: false }) });
     S.web = null; S.webBox = ''; draw();
@@ -7717,7 +7784,7 @@
     w.working = d.working === true;
     if (typeof d.url === 'string') w.url = d.url;
     if (typeof d.title === 'string') w.title = d.title;
-    if (d.shot) { w.shot = 'data:image/jpeg;base64,' + d.shot; w.hash = d.hash || ''; }
+    if (d.shot && (!scrOn() || d.view === 'screen')) { w.shot = 'data:image/jpeg;base64,' + d.shot; w.hash = d.hash || ''; }
     if (Number(d.w) > 0 && Number(d.h) > 0) { w.w = Number(d.w); w.h = Number(d.h); }
     // Gloopy's last step (its words, and where on the page), and a page asking you for a file.
     w.last = d.last && typeof d.last.did === 'string' ? { did: d.last.did.slice(0, 200), box: d.last.box && Number.isFinite(d.last.box.x) ? d.last.box : null } : null;
@@ -7777,7 +7844,7 @@
     if (!S.root.hidden && document.visibilityState === 'visible') {
       const b = webShape();
       const live = !!w.hash && !w.asleep && !w.off && !w.none && !w.error;
-      const q = [w.hash ? 'since=' + encodeURIComponent(w.hash) : '', live && !w.lane ? 'wait=' + WEB_WAIT_MS : '', w.lane ? 'lane=' + w.lane : ''].filter(Boolean).join('&');
+      const q = [w.hash ? 'since=' + encodeURIComponent(w.hash) : '', live && !w.lane ? 'wait=' + WEB_WAIT_MS : '', w.lane ? 'lane=' + w.lane : ''].filter(Boolean).concat(scrOn() ? ['view=screen'] : []).join('&');
       // The look is for one tab; moving to another cancels it (live test, 2026-11-10: a helper's tab waited for Gloopy's
       // page's look, up to 6 seconds, and that look's picture could have shown under the helper's name).
       const asked = w.lane || 0, ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -7805,7 +7872,7 @@
   // that brought nothing is not asked for again on this page.
   async function webStream(w, ctrl) {
     if (typeof TextDecoder !== 'function') return false;
-    const r = await call(webPath() + '?stream=1&since=' + encodeURIComponent(w.hash) + (w.lane ? '&lane=' + w.lane : ''), { signal: ctrl.signal, stream: true });
+    const r = await call(webPath() + '?stream=1&since=' + encodeURIComponent(w.hash) + (scrOn() ? '&view=screen' : '') + (w.lane ? '&lane=' + w.lane : ''), { signal: ctrl.signal, stream: true });
     if (ctrl.signal.aborted) return true;
     if (!r.stream) {
       // A refusal (call() has dealt with it): a look is asked instead. One look's answer (Gloopy's computer asleep, or one
@@ -7907,7 +7974,7 @@
     S.webQueue = (S.webQueue || Promise.resolve()).then(async () => {
       if (S.web !== w || !w.control) return;
       const b = webShape();
-      const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ input }) });
+      const r = await call(webPath(), { method: 'POST', body: JSON.stringify({ input: scrOn() ? { ...input, view: 'screen' } : input }) });
       if (S.web !== w) return;
       if (r.status === 200 && !(r.data && r.data.error)) { w.msg = ''; webTake_(r.data); }
       else { w.msg = (r.data && r.data.error) || 'That did not reach Gloopy’s browser.'; if (r.status === 409) w.control = false; }
@@ -7933,7 +8000,7 @@
     const w = S.web;
     if (!w || !w.control) return;
     const flush = () => { if (S.webTyped) { const t = S.webTyped; S.webTyped = ''; webInput({ kind: 'type', text: t }); } };
-    if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key)) { e.preventDefault(); flush(); return webInput({ kind: 'key', key: (e.ctrlKey ? 'Control+' : 'Meta+') + e.key.toUpperCase() }); }
+    if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key)) { e.preventDefault(); flush(); return webInput({ kind: 'key', key: (e.ctrlKey || scrOn() ? 'Control+' : 'Meta+') + e.key.toUpperCase() }); }
     if (WEB_KEYS.has(e.key)) { e.preventDefault(); flush(); return webInput({ kind: 'key', key: e.key }); }
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
@@ -7943,12 +8010,14 @@
     }
   }
   function gloopySide(sd) {
+    if (GLS()) return GL.side(sd);
     if (!sd || !sd.tools || !sd.tools.isConnected) return;
     sd.tools.innerHTML = ''; sd.tools._gfHtml = null; sd.recents._gfHtml = null;
     sd.recents.innerHTML = '<div class="gf-item on" data-tip="Your chat with Gloopy"><span class="gf-item-t">Your chat with Gloopy</span>' + (S.running ? '<i class="gf-dot" data-tip="Gloopy is working"></i>' : '') + '</div>';
   }
   const GLOOPY_STARTS = ['Introduce yourself and ask me about my work', 'Research something for me, with sources', 'Help me plan my week'];
   function gloopyEmptyHTML() {
+    if (GLS()) return GL.empty();
     return '<div class="cd-empty cd-gl-empty"><div class="cd-gl-fig" aria-hidden="true">' + gloopyFig(120) + '</div>' +
       '<b>Hi, I’m Gloopy</b><p>Your own assistant, with my own computer in the cloud. I look things up, keep track of what you hand me, and remember what matters to you. I never see your passwords or card numbers, and when I work on my own, I ask before I send, buy or delete anything.</p>' +
       '<div class="cd-starts">' + GLOOPY_STARTS.map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>';
@@ -8078,6 +8147,7 @@
     const sd = S.side;
     // Only the tab that is showing draws the side (the other may still be following a job).
     if (!S.root || S.root.hidden) return;
+    document.body.classList.toggle('gls-side', GLS());
     if (GLOOPY) return gloopySide(sd);
     if (!sd || !sd.tools || !sd.tools.isConnected) return;
     // (Signed in is enough: Coder is local, GitHub is optional. Owner 2026-12-04: the sidebar greyed out after Disconnect GitHub.)
@@ -8793,6 +8863,8 @@
   // THE SKILLS PAGE'S LIST (2026-12-05): the chat's skills as the machine names them (with where each comes from), or the
   // built-in ones before it has; the folder's name for the folder's own skills' tag.
   function skillsPage() {
+    // (Gloopy's: the account's saved skills and its plugins', which the page reads itself; Coder's built-in ones are for code. 2026-12-24.)
+    if (GLS()) return { skills: [], folder: '', builtin: [], noChat: false, refresh: null, issues: () => [], changed: () => {}, gloopy: true };
     const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
     const ok = (x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name);
     const list = (ev ? ev.list : BUILTIN_SKILLS.map((x) => ({ ...x, source: 'builtin' }))).filter(ok).slice(0, 1000);
@@ -12852,7 +12924,7 @@
     const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + styleViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
       turnLineHTML() + permInlineHTML() + (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose' + (cvOn() ? ' is-cvoice' : '') + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
-        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
+        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell Coder what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLS() ? 'Message ' + esc(GL.name()) : GLOOPY ? 'Gloopy is working… you can close this tab' : 'Queue another message…') : GLS() ? 'Message ' + esc(GL.name()) : GLOOPY ? 'Ask Gloopy anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" data-tip="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
         // (The + opens the file picker straight away, in Coder's box as in Gloopy's: Connectors left this menu (owner, 2026-12-13,
@@ -12874,7 +12946,7 @@
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
       '<div class="cd-shellhint" role="note">Shell mode: runs this command on this computer, then Coder answers what it printed · Tab completes</div>' +
-      '<div class="cd-picks">' +
+      '<div class="cd-picks">' + (GLS() ? GL.where() : '') +
         // (While a message is on its way or Coder works, the chat's branch and environment stay shown, read only: before, they
         // vanished on a reload. The frontend audit of 2026-11-24.)
         // (A LOCAL GITHUB CHAT, owner 2026-12-11: on the left, the repository, then the branch its copy is on now with its pull
@@ -18660,10 +18732,10 @@
     // or question card being typed in) are left out of it.
     const lbKeep = document.getElementById('cdBrowser') || (S.deskBrEl || null);
     const kept = [spKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept, GLOOPY ? null : keyHintKept(root)].filter(Boolean);
-    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
-      (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
+    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() ? ' scr-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
+      (scrOn() && S.project ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
-    if (GLOOPY) { gbPlace(); gwPlace(); }
+    if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); }
     // (An open page stays over the chat when the chat is drawn again under it.)
     { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }
     drawBubble(root);
@@ -19244,6 +19316,26 @@
       cardAnswer(e.currentTarget.dataset.handoffSkip, 'handoff', { skip: true }, 'Your answer could not be sent.');
     });
     // GLOOPY'S BROWSER, LIVE: open or close the view; take over and hand back; your clicks, typing, keys and scrolling.
+    on('#cdPc', 'click', () => { if (scrOn()) return webClose(); if (S.web) webClose(); webOpen(false); });
+    on('#cdScrFull', 'click', () => { S.scrFull = !S.scrFull; draw(); });
+    // (The whole screen, while you have control: a click, a double or right click, a drag. A single click waits a moment, so
+    // the first half of a double click is not sent as a click of its own.)
+    const scrAt = (e, img) => { const r = img.getBoundingClientRect(), pt = (v, a, n, full) => Math.max(0, Math.min(full - 1, Math.floor(((v - a) / n) * full))); return { x: pt(e.clientX, r.left, r.width, img.naturalWidth), y: pt(e.clientY, r.top, r.height, img.naturalHeight) }; };
+    const scrUse = (img) => scrOn() && S.web.control && img.naturalWidth > 0;
+    on('#cdScr #cdWebImg', 'contextmenu', (e) => { if (scrUse(e.currentTarget)) { e.preventDefault(); webInput({ kind: 'click', ...scrAt(e, e.currentTarget), button: 3 }); } });
+    on('#cdScr #cdWebImg', 'pointerdown', (e) => {
+      const img = e.currentTarget; if (e.button !== 0 || !scrUse(img)) return;
+      e.preventDefault(); const sc = root.querySelector('#cdWebScreen'); if (sc) sc.focus();
+      const a = scrAt(e, img), sx = e.clientX, sy = e.clientY;
+      const up = (ev) => {
+        window.removeEventListener('pointerup', up);
+        if (!scrUse(img)) return;
+        if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 6) { const b = scrAt(ev, img); return webInput({ kind: 'drag', ...a, x2: b.x, y2: b.y }); }
+        if (S.scrTap) { clearTimeout(S.scrTap); S.scrTap = 0; return webInput({ kind: 'click', ...a, double: true }); }
+        S.scrTap = setTimeout(() => { S.scrTap = 0; webInput({ kind: 'click', ...a }); }, 230);
+      };
+      window.addEventListener('pointerup', up);
+    });
     on('#cdWeb', 'click', () => (GW.moved ? (GW.moved = false) : S.web && S.web.card ? (S.web.card = false, S.web.touched = Date.now(), GW.pos = null, GW.big = bwPhone(), draw()) : S.web ? webClose() : webOpen(false)));
     // (The globe button drags anywhere, a drag is not a click; the window drags by its title bar inside the chat. 2026-11-30.)
     on('#cdWeb', 'pointerdown', (e) => {
@@ -19302,6 +19394,7 @@
     on('#cdWebImg', 'click', (e) => {
       const w = S.web, img = e.currentTarget;
       if (!w || !w.control || w.marking || !img.naturalWidth) return;
+      if (scrOn()) return; // (the whole screen has its own: scrAt)
       const r = img.getBoundingClientRect();
       const x = Math.floor(((e.clientX - r.left) / r.width) * img.naturalWidth), y = Math.floor(((e.clientY - r.top) / r.height) * img.naturalHeight);
       const sc = root.querySelector('#cdWebScreen'); if (sc) sc.focus();
@@ -19312,8 +19405,9 @@
       if (!S.web || !S.web.control) return;
       e.preventDefault();
       S.webWheel = (S.webWheel || 0) + e.deltaY;
+      const im = scrOn() && root.querySelector('#cdWebImg'); if (im) S.webAt = scrAt(e, im);
       if (S.webWheelTimer) return;
-      S.webWheelTimer = setTimeout(() => { const dy = Math.round(S.webWheel); S.webWheel = 0; S.webWheelTimer = 0; if (dy) webInput({ kind: 'scroll', dy }); }, 200);
+      S.webWheelTimer = setTimeout(() => { const dy = Math.round(S.webWheel); S.webWheel = 0; S.webWheelTimer = 0; if (dy) webInput({ kind: 'scroll', dy, ...(S.webAt || {}) }); S.webAt = null; }, 200);
     });
     const webTypeBox = () => { const box = root.querySelector('#cdWebType'); const t = box ? box.value : ''; if (!t) return; box.value = ''; S.webBox = ''; webInput({ kind: 'type', text: t.slice(0, 1000) }); };
     on('#cdWebType', 'input', (e) => { S.webBox = e.currentTarget.value; });
@@ -19570,17 +19664,7 @@
     on('[data-upeek-file]', 'click', (e) => { const d = e.currentTarget.dataset; const f = { name: d.upeekFile, size: Number(d.upeekSize) || 0, pages: Number(d.upeekPages) || 0 }; if (!PEEKS.has(peekKey(f)) && d.fileGet) return; e.stopImmediatePropagation(); peekFile(f); });
     on('[data-unattach]', 'click', (e) => { e.stopPropagation(); S.attach.splice(Number(e.currentTarget.dataset.unattach), 1); draw(); });
     // A FILE TO SAVE (Gloopy's, or one the owner attached): fetched signed in, saved as a data: address (the page's rules block blob: ones).
-    on('[data-file-get]', 'click', async (e) => {
-      const b = e.currentTarget, id = b.dataset.fileGet, name = b.dataset.fileName || 'file';
-      if (!S.project) return;
-      b.disabled = true;
-      const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/files/' + encodeURIComponent(id), { file: name });
-      b.disabled = false;
-      if (!r.blob) { note((r.data && r.data.error) || 'That file could not be downloaded.'); return; }
-      const href = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '')); fr.onerror = () => ok(''); fr.readAsDataURL(r.blob); });
-      if (!href) { note('That file could not be saved.'); return; }
-      const a = document.createElement('a'); a.href = href; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    });
+    on('[data-file-get]', 'click', (e) => getFile(e.currentTarget));
     on('[data-slash]', 'mousedown', (e) => { e.preventDefault(); pickSlash(e.currentTarget.dataset.slash); });
     on('[data-btw-close]', 'click', () => { S.btw = null; draw(); });
     on('[data-agv-close]', 'click', () => { S.agentsView = false; draw(); });
@@ -19794,7 +19878,7 @@
   // (Each page by its address: the sidebar's pages, opened again on reload and on back or forward.)
   function routeTo(h) {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
-    const R = GLOOPY ? { settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
+    const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
       profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule, activity: () => showActivity(),
@@ -20222,10 +20306,15 @@
       if (!(window.Auth && typeof window.Auth.isSignedIn === 'function' && window.Auth.isSignedIn()) || S.gloopyPaused) { markGloopy(false); return false; }
       const r = await call('/gloopy?brief=1');
       if (r.data && r.data.paused === true) S.gloopyPaused = true;
+      S.gloopyThere = r.status === 200 && !!(r.data && r.data.gloopy && r.data.gloopy.id);
+      // (Its tab on the website and the phone, hidden until the account's Gloopy is there. 2026-12-24.)
+      { const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); if (t && S.gloopyThere) t.hidden = false; }
       const on = r.status === 200 && r.data ? gloopyWaits(r.data.gloopy) : false;
       markGloopy(on);
       return on;
     },
+    // Whether this account's Gloopy is there to open (not paused): asked once if it is not known yet. (one-view.js)
+    there: async () => { if (S.gloopyThere === undefined && !S.gloopyPaused) await window.GloopyView.attention(); return S.gloopyThere === true; },
     // For tests and screenshots only.
     // SPLIT VIEW between the window's page and the second pane's (each page asks the other through this).
     split: {

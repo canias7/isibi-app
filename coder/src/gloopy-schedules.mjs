@@ -18,12 +18,19 @@
 
 import { cleanSchedule, nextRun, whenWords, whenLocal, SCHEDULES_MAX, RUNS_PER_DAY, WAKEUPS_MAX } from "../container/gloopy-schedule.mjs";
 export { LOG_MAX } from "../container/gloopy-schedule.mjs";
+import { updateJson } from "./coder-store.mjs";
 import { LOG_MAX } from "../container/gloopy-schedule.mjs";
 import { cleanPermissions } from "../container/gloopy-permissions.mjs";
 import { eventText, HOOK_QUEUE_MAX, HOOK_TEXT_MAX } from "./gloopy-webhooks.mjs";
 
-/** Gloopy's chat (src/coder-routes.mjs GLOOPY_ID). */
-export const GLOOPY_CHAT = "gloopy-main";
+import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
+
+/** Gloopy's first chat; a schedule set in another one carries `chat` and runs there (2026-12-24). */
+export const GLOOPY_CHAT = GLOOPY_ID;
+/** The marks of runs being started: coder/gloopy-runs/<uid>/<schedule>-<its time>.json. One is made once, so a run can't start twice. */
+export const RUNS_PREFIX = "coder/gloopy-runs/";
+/** While there is no computer for it (the host off, or all in use), a run waits this long; past WEEK_MS it is let go. */
+const NO_COMPUTER_MS = 24 * 60 * 60 * 1000, WEEK_MS = 7 * NO_COMPUTER_MS, CLAIM_MS = 10 * 60 * 1000;
 export const DUE_PREFIX = "coder/gloopy-due/";
 /** A run that has not started this long after its time is skipped. */
 export const LATE_MS = 30 * 60 * 1000;
@@ -31,7 +38,8 @@ const MAX_EVENTS = 4000;
 
 export const schedulesKey = (uid) => ["coder", uid, "gloopy", "schedules.json"].join("/");
 const dueKey = (uid) => DUE_PREFIX + uid + ".json";
-const chatKey = (uid, file) => ["coder", uid, GLOOPY_CHAT, file].join("/");
+const chatKey = (uid, file, chat = GLOOPY_CHAT) => ["coder", uid, chat, file].join("/");
+export const chatOf = (x) => (x && GLOOPY_CHAT_ID.test(String(x.chat || "")) ? x.chat : GLOOPY_CHAT);
 const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 async function getJson(bucket, key, fallback) {
@@ -48,7 +56,7 @@ export async function readSchedules(bucket, uid) {
     const s = cleanSchedule(x);
     // A webhook call waiting while Gloopy was busy (2026-11-09) is a one-time item carrying what the call brought.
     const ev = Number.isFinite(s && s.once) && x.event && typeof x.event === "object" && typeof x.event.data === "string" ? { event: { hook: String(x.event.hook || "").slice(0, 30), data: x.event.data.slice(0, HOOK_TEXT_MAX + 2000), at: Number(x.event.at) || 0 } } : {};
-    return s && typeof x.id === "string" && /^s[a-z0-9]{4,20}$/.test(x.id) ? { id: x.id, ...s, next: Number.isFinite(x.next) ? x.next : null, last: Number(x.last) || 0, runs: Number(x.runs) || 0, at: Number(x.at) || 0, ...(x.self === true && Number.isFinite(s.once) ? { self: true } : {}), ...(x.paused === true && !ev.event ? { paused: true } : {}), ...ev } : null;
+    return s && typeof x.id === "string" && /^s[a-z0-9]{4,20}$/.test(x.id) ? { id: x.id, ...s, next: Number.isFinite(x.next) ? x.next : null, last: Number(x.last) || 0, runs: Number(x.runs) || 0, at: Number(x.at) || 0, ...(chatOf(x) !== GLOOPY_CHAT ? { chat: x.chat } : {}), ...(x.self === true && Number.isFinite(s.once) ? { self: true } : {}), ...(x.paused === true && !ev.event ? { paused: true } : {}), ...ev } : null;
   }).filter((x) => x && x.next !== null).slice(0, SCHEDULES_MAX + HOOK_QUEUE_MAX);
   const plain = (t, max) => String(t == null ? "" : t).replace(/\s+/g, " ").replace(/[\p{Cf}\p{Cc}]/gu, "").trim().slice(0, max);
   const log = (d && Array.isArray(d.log) ? d.log : []).filter((e) => e && Number.isFinite(e.at) && ["ran", "skipped", "test"].includes(e.result)).map((e) => ({ at: e.at, id: plain(e.id, 30), name: plain(e.name, 60), kind: ["schedule", "wake", "event"].includes(e.kind) ? e.kind : "schedule", result: e.result, ...(OUTCOMES.includes(e.outcome) ? { outcome: e.outcome } : {}), ...(e.why ? { why: plain(e.why, 200) } : {}) })).slice(-LOG_MAX);
@@ -217,9 +225,9 @@ export function runsLeft(data, now = Date.now()) {
  * A WEBHOOK CALL WAITING WHILE GLOOPY IS BUSY (2026-11-09): kept as a one-time item due now, which the every-minute
  * check starts once Gloopy is free (or skips, saying so, after LATE_MS). At most HOOK_QUEUE_MAX wait; false when full.
  */
-export function queueEvent(data, { hook, name, task, data: said, at }) {
+export function queueEvent(data, { hook, name, task, data: said, at, chat = "" }) {
   if (data.items.filter((x) => x.event).length >= HOOK_QUEUE_MAX) return false;
-  data.items.push({ id: "s" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), name, task, tz: "UTC", once: at, next: at, last: 0, runs: 0, at, event: { hook, data: said, at } });
+  data.items.push({ id: "s" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), name, task, tz: "UTC", once: at, next: at, last: 0, runs: 0, at, ...(chat && chat !== GLOOPY_CHAT ? { chat } : {}), event: { hook, data: said, at } });
   return true;
 }
 
@@ -230,16 +238,18 @@ export function scheduledText(s, now = Date.now()) {
 }
 
 /** A line in Gloopy's chat, from Coder's app (a run skipped). */
-async function noteInChat(bucket, uid, text, now) {
-  const ev = await getJson(bucket, chatKey(uid, "events.json"), []);
-  await putJson(bucket, chatKey(uid, "events.json"), [...(Array.isArray(ev) ? ev : []), { at: now, type: "note", text }].slice(-MAX_EVENTS));
+async function noteInChat(bucket, uid, text, now, chat) {
+  const ev = await getJson(bucket, chatKey(uid, "events.json", chat), []);
+  await putJson(bucket, chatKey(uid, "events.json", chat), [...(Array.isArray(ev) ? ev : []), { at: now, type: "note", text }].slice(-MAX_EVENTS));
 }
 
 /**
  * EVERY MINUTE (worker.js): for each person with a run due, the earliest due one is started, as a message for Gloopy
  * sent through Coder's own API as that person (deps.coder, like the watch list's). One run per person per minute.
+ * From Gloopy's host's tick (2026-12-24): `only(rec)`: these people's; `back`: when the host came back after being off (what
+ * was due meanwhile is late from then on, not before); `once`: each run is marked before it starts, so two ticks can't both.
  */
-export async function runGloopySchedules(env, deps, now = Date.now()) {
+export async function runGloopySchedules(env, deps, now = Date.now(), opts = {}) {
   const bucket = env.CODER_BUCKET;
   const keys = [];
   let cursor;
@@ -253,38 +263,69 @@ export async function runGloopySchedules(env, deps, now = Date.now()) {
     const rec = await getJson(bucket, key, null);
     if (!rec || typeof rec.uid !== "string" || !rec.uid) { await bucket.delete(key); continue; }
     if (!(Number(rec.next) <= now)) continue;
+    if (typeof opts.only === "function" && !opts.only(rec)) continue;
     out.checked++;
-    const r = await runDue(bucket, deps, rec, now).catch(() => "error");
+    const r = await runDue(bucket, deps, rec, now, opts).catch(() => "error");
     if (r === "started") out.started++; else if (r === "waiting") out.waiting++; else if (r === "skipped") out.skipped++;
   }
   return out;
 }
 
-async function runDue(bucket, deps, rec, now) {
+async function runDue(bucket, deps, rec, now, { back = 0, once = false } = {}) {
   const data = await readSchedules(bucket, rec.uid);
-  const due = data.paused ? null : data.items.filter((s) => !s.paused && s.next <= now).sort((a, b) => a.next - b.next)[0];
-  if (!due) { await writeSchedules(bucket, rec.uid, rec.email, data); return "none"; }
+  const ready = data.paused ? [] : data.items.filter((s) => !s.paused && s.next <= now).sort((a, b) => a.next - b.next);
+  if (!ready.length) { await writeSchedules(bucket, rec.uid, rec.email, data); return "none"; }
   if (data.day !== utcDay(now)) { data.day = utcDay(now); data.runs = 0; }
+  const chats = new Map();
+  const metaOf = async (chat) => { if (!chats.has(chat)) chats.set(chat, await getJson(bucket, chatKey(rec.uid, "meta.json", chat), null)); return chats.get(chat); };
+  // (Each in its own chat; the first chat when that one is gone.)
+  const target = async (s) => (chatOf(s) !== GLOOPY_CHAT && !(await metaOf(chatOf(s))) ? GLOOPY_CHAT : chatOf(s));
+  // (One whose chat waits for the person's answer on a card lets the next one go.)
+  let due = ready[0], chat = await target(due);
+  for (const s of ready) { const c = await target(s); if (!cardHolds(await metaOf(c), now)) { due = s; chat = c; break; } }
   // Its next time (a run that was once is then gone).
-  const onward = () => { due.next = nextRun(due, Math.max(now, due.next)); if (due.next === null) data.items = data.items.filter((x) => x !== due); };
-  const skip = async (why) => { logRun(data, due, "skipped", why, now); onward(); await noteInChat(bucket, rec.uid, "Skipped “" + due.name + "” (" + whenLocal(now, due.tz) + "): " + why, now); await writeSchedules(bucket, rec.uid, rec.email, data); return "skipped"; };
+  const time = due.next, onward = () => { due.next = nextRun(due, Math.max(now, due.next)); if (due.next === null) data.items = data.items.filter((x) => x !== due); };
+  const skip = async (why) => { logRun(data, due, "skipped", why, now); onward(); await noteInChat(bucket, rec.uid, "Skipped “" + due.name + "” (" + whenLocal(now, due.tz) + "): " + why, now, chat); await writeSchedules(bucket, rec.uid, rec.email, data); return "skipped"; };
   if (data.runs >= RUNS_PER_DAY) return skip("Gloopy already ran " + RUNS_PER_DAY + " scheduled tasks today, the most it runs in a day.");
-  const late = now - due.next > LATE_MS;
-  const meta = await getJson(bucket, chatKey(rec.uid, "meta.json"), null);
+  if (now - time > WEEK_MS && back) return skip("Gloopy's computer was off for more than a week.");
+  const late = now - Math.max(time, back) > LATE_MS;
+  const meta = await metaOf(chat);
   if (meta && meta.status === "running") return late ? skip("Gloopy was busy with another message for 30 minutes.") : "waiting";
   // A CARD STILL WAITING FOR THE OWNER (the audit, 2026-11-10): the run waits for their answer, up to 30 minutes from the
   // card (then the run goes ahead and the card is over: a card from a run they did not start has expired by then).
-  const card = meta && meta.pending && typeof meta.pending === "object" ? meta.pending : null;
-  if (card && now - Number(card.at || meta.at || 0) < LATE_MS && !(Number(card.expires) > 0 && now > Number(card.expires))) return late ? skip("Gloopy was waiting for your answer on a card.") : "waiting";
+  if (cardHolds(meta, now)) return late ? skip("Gloopy was waiting for your answer on a card.") : "waiting";
+  // MARKED BEFORE IT STARTS (2026-12-24). A mark whose start was cut off half-way is taken over after CLAIM_MS; the
+  // message's own id (`mid`) then finds a run that had started after all.
+  const mark = RUNS_PREFIX + rec.uid + "/" + due.id + "-" + time + ".json";
+  if (once) {
+    let was = null, mine = false;
+    await updateJson(bucket, mark, (d) => { was = d; mine = !d || (d.state !== "started" && now - Number(d.at) > CLAIM_MS); return mine ? { at: now, state: "starting" } : undefined; });
+    if (!mine && was && was.state === "started") { onward(); await writeSchedules(bucket, rec.uid, rec.email, data); return "none"; }
+    if (!mine) return "waiting";
+  }
   const text = due.event ? eventText(due.name, due.task, due.event.data, due.event.at || due.once, true) : scheduledText(due, now);
-  const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + GLOOPY_CHAT + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, scheduled: due.event ? { id: due.event.hook, name: due.name, when: "a call to its web address", event: true } : { id: due.id, name: due.name, when: whenWords(due), ...(due.self ? { wake: true } : {}) } }) }), { id: rec.uid, email: rec.email }).catch(() => null);
+  const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + chat + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, ...(once ? { mid: ("run-" + due.id + "-" + time).slice(0, 64) } : {}), scheduled: due.event ? { id: due.event.hook, name: due.name, when: "a call to its web address", event: true } : { id: due.id, name: due.name, when: whenWords(due), ...(due.self ? { wake: true } : {}) } }) }), { id: rec.uid, email: rec.email });
   if (res && res.status === 200) {
-    due.last = now; due.runs++; data.runs++;
-    logRun(data, due, "ran", "", now);
-    onward();
-    await writeSchedules(bucket, rec.uid, rec.email, data);
+    if (once) await putJson(bucket, mark, { at: now, state: "started" });
+    // (Read again: the start can take a while, and the person may have changed their schedules meanwhile.)
+    const fresh = once ? await readSchedules(bucket, rec.uid) : data;
+    const it = once ? fresh.items.find((x) => x.id === due.id && x.next === time) : due;
+    if (fresh.day !== utcDay(now)) { fresh.day = utcDay(now); fresh.runs = 0; }
+    fresh.runs++;
+    logRun(fresh, it || due, "ran", "", now);
+    if (it) { it.last = now; it.runs++; it.next = nextRun(it, Math.max(now, time)); if (it.next === null) fresh.items = fresh.items.filter((x) => x !== it); }
+    await writeSchedules(bucket, rec.uid, rec.email, fresh);
     return "started";
   }
+  if (once) await bucket.delete(mark).catch(() => {});
+  // No computer for it now: it waits a day at most, never skipped for being half an hour late.
+  const said = res && res.status === 503 ? await res.json().catch(() => ({})) : {};
+  if (said.waiting === true && said.why !== "elsewhere") return now - Math.max(time, back) > NO_COMPUTER_MS ? skip("there was no computer for it for a day.") : "waiting";
   // Not started (Gloopy busy, or its computer not starting): tried again next minute, until it is too late.
-  return late ? skip("Gloopy's computer could not start it.") : "waiting";
+  return late ? skip(said.why === "elsewhere" ? "Another Gloopy was using the computer for 30 minutes." : "Gloopy's computer could not start it.") : "waiting";
+}
+/** Whether a chat waits for the person's answer on a card (30 minutes at most). */
+function cardHolds(meta, now) {
+  const card = meta && meta.status !== "running" && meta.pending && typeof meta.pending === "object" ? meta.pending : null;
+  return !!card && now - Number(card.at || meta.at || 0) < LATE_MS && !(Number(card.expires) > 0 && now > Number(card.expires));
 }

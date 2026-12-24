@@ -1,0 +1,14 @@
+# The network rules and each computer's link, before anything can start (../net.mjs).
+[Unit]
+Description=Gloopy's network rules
+After=network-pre.target docker.service
+Before=gloopy-host.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/bin/systemd-tmpfiles --create /etc/tmpfiles.d/gloopy.conf
+ExecStart=/usr/bin/env node /opt/gloopy/coder/host/main.mjs net
+
+[Install]
+WantedBy=multi-user.target

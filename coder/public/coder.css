@@ -1610,6 +1610,118 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-init-list b { font-weight: 500; font-variant-numeric: tabular-nums; color: #676d78; }
 @media (prefers-reduced-motion: reduce) { #gfApp .cd-boot-w { animation: none; } }
 
+/* GLOOPY'S CHAT, DRAWN BY THE SAME CODE (2026-12-24): its own copy of the rules further down that name #gfApp alone. */
+#gfGloopyApp .cd-mdd-btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #e5e3dd; background: #fff; border-radius: 8px; padding: 3px 9px; font: 500 12.5px Inter, system-ui, sans-serif; color: #0d1b2a; cursor: pointer; white-space: nowrap; }
+#gfGloopyApp .cd-mdd-btn.is-plan { color: #2f5d8a; }
+#gfGloopyApp .cd-mdd-btn:hover { border-color: #d6d3cc; }
+#gfGloopyApp .cd-mdd { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 30; width: 290px; padding: 6px; background: #fff; border: 1px solid #e5e3dd; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+#gfGloopyApp .cd-mdd-row { width: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; text-align: left; font: 13px Inter, system-ui, sans-serif; color: #0d1b2a; }
+#gfGloopyApp .cd-mdd-row:hover, #gfGloopyApp .cd-mdd-row.is-on { background: #f1f0ec; }
+#gfGloopyApp .cd-mdd-row small { display: block; margin-top: 2px; color: #6b7280; font-size: 12px; }
+#gfGloopyApp .cd-mdd-row .cd-mdd-ck { margin-left: auto; }
+#gfGloopyApp .cd-mdd-me { width: 220px; }
+#gfGloopyApp .cd-mdd-h { padding: 6px 10px 2px; color: #676d78; font: 600 11.5px Inter, system-ui, sans-serif; }
+#gfGloopyApp .cd-mdd-sep { height: 1px; margin: 4px 6px; background: #e5e3dd; }
+#gfGloopyApp .cd-bglink { border: 0; background: none; padding: 0; color: #2457a6; font: inherit; cursor: pointer; }
+#gfGloopyApp .cd-bglink:hover { text-decoration: underline; }
+#gfGloopyApp .cd-bgw-err { margin: 0 0 8px; }
+#gfGloopyApp .cd-bgp.cd-bgw { width: 760px; }
+#gfGloopyApp .cd-bgp.cd-bgw-win { height: min(560px, 80vh); }
+#gfGloopyApp .cd-bgw-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); border-top: 1px solid #ebe7df; margin-top: 8px; }
+#gfGloopyApp .cd-bgw-nav { padding: 10px 10px 14px; border-right: 1px solid #ebe7df; overflow: auto; }
+#gfGloopyApp .cd-bgw-kind { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; border: 0; background: none; border-radius: 10px; padding: 8px 12px; margin: 0 0 2px; font: 14px Inter, system-ui, sans-serif; color: #4b5563; cursor: pointer; text-align: left; }
+#gfGloopyApp .cd-bgw-kind:hover { background: #f0eee8; }
+#gfGloopyApp .cd-bgw-kind:focus-visible { outline: 2px solid #2457a6; outline-offset: -2px; }
+#gfGloopyApp .cd-bgw-kind.on { background: #e8e5dd; color: #111827; font-weight: 600; }
+#gfGloopyApp .cd-bgw-n { min-width: 22px; text-align: right; color: #706c65; font-variant-numeric: tabular-nums; font-weight: 400; }
+#gfGloopyApp .cd-bgw-n.some { color: #1f2937; font-weight: 600; }
+#gfGloopyApp .cd-bgw-list { overflow: auto; padding: 0 16px 16px; min-width: 0; display: flex; flex-direction: column; }
+#gfGloopyApp .cd-bgw-bar { display: flex; align-items: center; gap: 12px; padding: 12px 0 10px; flex: none; }
+#gfGloopyApp .cd-bgw-bar .cd-bgp-all { position: static; }
+#gfGloopyApp .cd-bgw-dd { position: relative; margin-left: auto; }
+#gfGloopyApp .cd-bgw-showb { border: 1px solid #e3dfd7; background: #fff; border-radius: 999px; padding: 5px 12px; font: 13.5px Inter, system-ui, sans-serif; color: #6b7280; cursor: pointer; }
+#gfGloopyApp .cd-bgw-showb b { color: #111827; font-weight: 600; }
+#gfGloopyApp .cd-bgw-showb.open, #gfGloopyApp .cd-bgw-showb:hover { border-color: #b9b3a8; }
+#gfGloopyApp .cd-bgw-car { font-size: 11px; color: #6b7280; margin-left: 2px; }
+#gfGloopyApp .cd-bgw-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 3; min-width: 170px; background: #fff; border: 1px solid #ebe7df; border-radius: 12px; box-shadow: 0 10px 28px rgba(0, 0, 0, .14); padding: 5px; }
+#gfGloopyApp .cd-bgw-mi { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 8px; padding: 8px 10px; font: 14px Inter, system-ui, sans-serif; color: #1f2937; cursor: pointer; }
+#gfGloopyApp .cd-bgw-mi:hover, #gfGloopyApp .cd-bgw-mi:focus-visible { background: #f5f3ee; outline: none; }
+#gfGloopyApp .cd-bgw-mi.on { background: #f0eee8; font-weight: 600; }
+#gfGloopyApp .cd-bgw-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
+#gfGloopyApp .cd-bgw-empty-t { color: #6b7280; font-size: 14.5px; }
+#gfGloopyApp .cd-bgw-empty-h { color: #706c65; font-size: 13px; margin-top: 6px; max-width: 320px; line-height: 1.45; }
+@media (max-width: 640px) {
+  #gfGloopyApp .cd-bgp.cd-bgw { width: auto; }
+  #gfGloopyApp .cd-bgp.cd-bgw-win { height: 82vh; max-height: 82vh; }
+  #gfGloopyApp .cd-bgw-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  #gfGloopyApp .cd-bgw-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid #ebe7df; }
+  #gfGloopyApp .cd-bgw-kind { width: auto; margin: 0; padding: 6px 10px; border-radius: 999px; background: #f0eee8; font-size: 13.5px; justify-content: flex-start; }
+  #gfGloopyApp .cd-bgw-kind.on { background: #0d1b2a; color: #fff; }
+  #gfGloopyApp .cd-bgw-kind .cd-bgw-n { min-width: 0; }
+  #gfGloopyApp .cd-bgw-kind.on .cd-bgw-n { color: #fff; }
+  #gfGloopyApp .cd-bgw-list { padding: 0 14px 16px; }
+}
+#gfGloopyApp .cd-mic { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: #6b6a68; display: grid; place-items: center; cursor: pointer; flex: none; margin-right: 4px; padding: 0; }
+#gfGloopyApp .cd-mic:hover { background: #f3f1ec; color: #1f1e1d; }
+#gfGloopyApp .cd-mic:focus-visible { outline: 2px solid #0d1b2a; outline-offset: 1px; }
+#gfGloopyApp .cd-mic.is-rec { background: #fdecea; color: #b42318; }
+#gfGloopyApp .cd-mic.is-busy { opacity: .55; cursor: default; }
+#gfGloopyApp .cd-vbtn, #gfGloopyApp .cd-vmode { width: 32px; height: 32px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer; flex: none; padding: 0; margin: 0 0 0 6px; }
+#gfGloopyApp .cd-compose .cd-mic.cd-vbtn { background: #f1efeb; color: #1f1e1c; margin-right: 0; }
+#gfGloopyApp .cd-compose .cd-mic.cd-vbtn:hover { background: #e7e4de; }
+#gfGloopyApp .cd-vmode { background: #1f1e1c; color: #ffffff; }
+#gfGloopyApp .cd-compose.has-text .cd-vmode { background: #f1efeb; color: #1f1e1c; }
+#gfGloopyApp .cd-vmode-tip { position: absolute; right: 8px; bottom: calc(100% + 6px); background: #1f1e1c; color: #ffffff; font: 12px Inter, system-ui, sans-serif; padding: 5px 9px; border-radius: 8px; white-space: nowrap; pointer-events: none; }
+#gfGloopyApp .cd-vrow { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+#gfGloopyApp .cd-vrow .cd-vbtn { margin: 0; background: #f1efeb; color: #1f1e1c; }
+#gfGloopyApp .cd-vrow .cd-vbtn:hover { background: #e7e4de; }
+#gfGloopyApp .cd-vrow .cd-send { margin: 0; }
+#gfGloopyApp .cx-addmenu .cd-mdd-row { padding: 9px 10px; }
+#gfGloopyApp .cx-addmenu .cd-mdd-row b { font-weight: 500; font-size: 13.5px; }
+#gfGloopyApp .cx-addmenu .cd-mdd-row:focus-visible { outline: none; background: #f1f0ec; }
+#gfGloopyApp .cx-addmenu .cd-mdd-row[disabled] { cursor: default; opacity: .55; }
+#gfGloopyApp .cx-addmenu .cd-mdd-row[disabled]:hover { background: transparent; }
+#gfGloopyApp .cd-bgwait { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: 13px; color: #6b6a68; }
+#gfGloopyApp .cd-bgwait-dot { width: 7px; height: 7px; border-radius: 50%; background: #c96442; animation: cdBgWait 1.4s ease-in-out infinite; }
+#gfGloopyApp .cd-bgwait.is-done { color: #706c65; }
+#gfGloopyApp .cd-av-on > .cd-peer { margin-left: -42px; padding-right: 42px; }
+@media (max-width: 640px) {
+  #gfGloopyApp .cd-av-on > .cd-peer { margin-left: -32px; padding-right: 32px; }
+}
+#gfGloopyApp .cd-nl-form > .cd-mic { position: absolute; right: 48px; bottom: 10px; margin: 0; }
+#gfGloopyApp .cd-av-on { padding-left: 42px; }
+#gfGloopyApp .cd-av-on > .cd-user { margin-left: -42px; padding-right: 42px; position: relative; }
+#gfGloopyApp .cd-uav { position: absolute; right: 0; top: 4px; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; background: #e4e0d9; color: #1f1e1d; display: grid; place-items: center; font: 600 13px Inter, system-ui, sans-serif; }
+#gfGloopyApp .cd-uav img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@media (max-width: 640px) {
+  #gfGloopyApp .cd-av-on { padding-left: 32px; }
+  #gfGloopyApp .cd-av-on > .cd-user { margin-left: -32px; padding-right: 32px; }
+  #gfGloopyApp .cd-uav { width: 24px; height: 24px; font-size: 11px; }
+}
+/* GLOOPY'S COMPUTER (2026-12-24): the small icon at the far right of its chat's bar, as Coder's own icons, and the panel it
+   opens: the full height at the right, the screen in the middle, Take control under it. */
+#gfGloopyApp .cd-head > .cd-head-sp { flex: 1 1 auto; min-width: 8px; }
+#gfGloopyApp .cd-head .cd-pc-btn { width: 30px; height: 30px; padding: 0; border-radius: 8px; border-color: transparent; background: transparent; color: #4b5563; display: inline-flex; align-items: center; justify-content: center; }
+#gfGloopyApp .cd-head .cd-pc-btn:hover { background: #f1eee8; color: #0d1b2a; }
+#gfGloopyApp .cd-head .cd-pc-btn.is-sel { background: #e6e3de; color: #1f1d1a; border-color: transparent; }
+#gfGloopyApp .cd.scr-open { margin-right: clamp(380px, 46%, 860px); }
+.cd-scr { position: absolute; top: 0; right: 0; bottom: 0; width: clamp(380px, 46%, 860px); z-index: 30; box-sizing: border-box; display: flex; flex-direction: column; background: #faf9f7; color: #1f1e1d; border-left: 1px solid #e3dfd8; font: 14px/1.5 Inter, system-ui, sans-serif; }
+.cd-scr.is-full { position: fixed; left: 0; width: auto; z-index: 90; border-left: 0; }
+.cd-scr-top { display: flex; align-items: center; gap: 12px; min-height: 55px; box-sizing: border-box; padding: 8px 12px 8px 18px; border-bottom: 1px solid #ece8e1; }
+.cd-scr-top b { font-weight: 600; white-space: nowrap; }
+.cd-scr-sp { flex: 1; }
+.cd-scr-b { width: 30px; height: 30px; flex: none; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #4b5563; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.cd-scr-b:hover { background: #f1eee8; color: #0d1b2a; }
+.cd-scr-mid { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 18px; }
+.cd-scr-pic { width: 100%; max-width: calc((100vh - 220px) * 1.6); aspect-ratio: 16 / 10; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1px solid #d9d6cf; border-radius: 10px; background: #f0eeea; outline: none; }
+.cd-scr-pic img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; }
+.cd-scr-pic.is-you { box-shadow: 0 0 0 3px #e8590c; }
+.cd-scr-pic.is-you img { touch-action: none; }
+.cd-scr-take { border: 1px solid #1f1e1d; background: #1f1e1d; color: #fff; border-radius: 999px; padding: 9px 20px; font: 600 14px Inter, system-ui, sans-serif; cursor: pointer; }
+.cd-scr-take:disabled { opacity: .5; cursor: default; }
+.cd-scr-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.cd-scr-msg { margin: 0; text-align: center; color: #6b6a68; }
+@media (max-width: 1000px) { #gfGloopyApp .cd.scr-open { margin-right: 0; } .cd-scr { width: 100%; border-left: 0; } }
 /* THE CHANGED-FILES BOX UNDER CODER'S ANSWER, LIKE THE REFERENCE APP ON THE WEB (2026-11-16). */
 #gfApp .cd-fbox { margin: 8px 0 4px; border: 1px solid rgba(0,0,0,.12); border-radius: 10px; overflow: hidden; max-width: 520px; font-size: 13.5px; }
 #gfApp .cd-fbox-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; font-weight: 600; }

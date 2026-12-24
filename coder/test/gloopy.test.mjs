@@ -192,7 +192,7 @@ test("GL8 (2026-11-09) Gloopy's notifications say Gloopy and open its tab; Coder
   const ev = [{ type: "question", text: "Which day?" }, { type: "notify", text: "The flights are cheaper on Friday." }];
   assert.deepEqual(pushesFor(ev, { kind: "gloopy", title: "Gloopy", at: Date.now() }).map((p) => p.title), ["Gloopy needs your answer", "Gloopy"]);
   assert.deepEqual(pushesFor(ev, { title: "Fix the tests", repo: "ana/shop", at: Date.now() }).map((p) => p.title), ["Coder needs your answer · Fix the tests", "Coder · Fix the tests"]);
-  assert.match(readFileSync(new URL("../src/coder-push.mjs", import.meta.url), "utf8"), /url: chat === "gloopy-main" \? "\/gloopy" : chat \? "\/\?chat=" \+ encodeURIComponent\(chat\) : "\/"/);
+  assert.match(readFileSync(new URL("../src/coder-push.mjs", import.meta.url), "utf8"), /url: GLOOPY_CHAT_ID\.test\(chat\) \? "\/gloopy" : chat \? "\/\?chat=" \+ encodeURIComponent\(chat\) : "\/"/);
 });
 
 // ── GLOOPY'S TAB ON THE PAGE ────────────────────────────────────────────────
@@ -742,7 +742,7 @@ test("GL20 (2026-11-09) the cards in the chat: Deny, Always allow and Allow once
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"), css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /else if \(e\.type === 'approval'\) \{[\s\S]{0,1600}<b class="cd-secret-t">Gloopy wants to ' \+ esc\(step\.charAt\(0\)\.toLowerCase\(\) \+ step\.slice\(1\)\) \+ '<\/b>'/);
   // (Since 2026-11-10, the docs: a card one of the owner's rules asked for says "Not now" and "Allow", as Grok Bot's.)
-  assert.match(ui, /const ruleOffered = !\(e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| \(e\.kind === 'connector' && e\.every === true\)\);/);
+  assert.match(ui, /const ruleOffered = !\(e\.screen === true \|\| e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| \(e\.kind === 'connector' && e\.every === true\)\);/);
   assert.match(ui, /const yes = e\.byRule \|\| !ruleOffered \? 'Allow' : 'Allow once', nay = e\.byRule \? 'Not now' : 'Deny';/);
   assert.match(ui, /<button type="button" class="cd-card-no" data-approve="deny" data-card="' \+ esc\(e\.id\) \+ '">' \+ nay \+ '<\/button>' \+ \(!ruleOffered \|\| e\.byRule \? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' \+ esc\(e\.id\) \+ '"[^>]*>Always allow<\/button>'\) \+ '<button type="button" class="cd-card-yes" data-approve="once" data-card="' \+ esc\(e\.id\) \+ '">' \+ yes \+ '<\/button>/);
   // (Since 2026-11-12, GL131: a field the owner's own browser leaves alone, with an eye; "saved to your Vault".)
@@ -1338,7 +1338,7 @@ test("GL34 (2026-11-09) wiring: the every-minute run starts Gloopy's schedules; 
   assert.match(worker, /CLOUD CHATS PAUSED, 2026-12-03: [^\n]*Gloopy's schedules/);
   assert.match(docker, / gloopy-check\.mjs gloopy-schedule\.mjs /);
   assert.match(ui, /: e\.detail \? '<p class="cd-secret-p">' \+ esc\(e\.detail\) \+ '<\/p>' : ''\)/);
-  assert.match(ui, /const ruleOffered = !\(e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| \(e\.kind === 'connector' && e\.every === true\)\);/);
+  assert.match(ui, /const ruleOffered = !\(e\.screen === true \|\| e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| \(e\.kind === 'connector' && e\.every === true\)\);/);
   assert.match(ui, /\(!ruleOffered \|\| e\.byRule \? '' : '<button type="button" class="cd-card-no" data-approve="always"/);
   assert.match(ui, / schedule: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2',/);
 });
@@ -2604,7 +2604,7 @@ test("GL58 (2026-11-09) on the page: a webhook's card shows its address, and its
   assert.match(block, /\(key \? '<code class="cd-hook-v">' \+ esc\(key\) \+ '<\/code>' : '<button type="button" class="cd-card-no cd-hook-show" data-hook-key="' \+ esc\(e\.id\) \+ '">Show key<\/button>'\)/);
   assert.match(block, /Send the key as the header <code>Authorization: Bearer &lt;key&gt;<\/code>\. For a GitHub webhook: the address as the Payload URL, content type application\/json, and the key as the Secret\./);
   assert.match(ui, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/webhooks', \{ method: 'POST', body: JSON\.stringify\(\{ reveal: id \}\) \}\)/);
-  assert.match(ui, /const ruleOffered = !\(e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| \(e\.kind === 'connector' && e\.every === true\)\);[\s\S]{0,4000}\(!ruleOffered \|\| e\.byRule \? '' : '<button type="button" class="cd-card-no" data-approve="always"/);
+  assert.match(ui, /const ruleOffered = !\(e\.screen === true \|\| e\.kind === 'schedule' \|\| e\.kind === 'webhook' \|\| \(e\.kind === 'connector' && e\.every === true\)\);[\s\S]{0,4000}\(!ruleOffered \|\| e\.byRule \? '' : '<button type="button" class="cd-card-no" data-approve="always"/);
   const { pushesFor } = await import("../src/coder-push.mjs");
   assert.deepEqual(pushesFor([{ type: "hook", id: "h1", name: "x" }], { kind: "gloopy", title: "Gloopy", at: Date.now() }), [], "no notification for a card that needs nothing");
 });
@@ -4706,7 +4706,7 @@ test("GL93 (2026-11-10) Gloopy's work folder over the size kept for a new comput
   assert.equal(workLeftNote(r.left), "your work folder is bigger than the 25 MB kept for a new computer, so the copy kept leaves out files/big [1].bin (5.0 MB), files/mid.bin (2.0 MB). They are still on this computer. Delete what you no longer need, or tell the owner if it matters.");
   // Wiring: the copy is made this way, and Gloopy is told once for each set.
   const src = await readFile(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(src, /const \{ pack, left \} = await packWorkFit\(dir\);\n\s+if \(pack\) await send\("work", pack, "application\/gzip"\);\n[^\n]*\n\s+if \(left\.length\) workLeft\.set\(project, left\.slice\(0, 20\)\); else workLeft\.delete\(project\);/);
+  assert.match(src, /const \{ pack, left \} = await packWorkFit\(dir\);\n\s+if \(pack\) await send\("work", pack, "application\/gzip"\);\n[^\n]*\n\s+if \(left\.length\) workLeft\.set\(placeOf\(project\), left\.slice\(0, 20\)\); else workLeft\.delete\(placeOf\(project\)\);/);
   assert.match(src, /if \(workTold\.get\(project\) === sig\) return "";/);
   assert.match(src, /workNote: workNoteFor\(project\)/);
 });
@@ -5452,7 +5452,7 @@ test("GL110 (2026-11-10) live test: the live view is a stream: one request carri
   assert.deepEqual(await r.json(), { ok: true, url: "https://a.example/", hash: "a1", shot: "AAAA", control: false, working: false });
   // THE PAGE: the stream first, with the sign-in proof as every call; read as it comes; a look where it can't be had.
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, /const r = await call\(webPath\(\) \+ '\?stream=1&since=' \+ encodeURIComponent\(w\.hash\) \+ \(w\.lane \? '&lane=' \+ w\.lane : ''\), \{ signal: ctrl\.signal, stream: true \}\);/, "through call(), the page's only fetch");
+  assert.match(ui, /const r = await call\(webPath\(\) \+ '\?stream=1&since=' \+ encodeURIComponent\(w\.hash\) \+ \(scrOn\(\) \? '&view=screen' : ''\) \+ \(w\.lane \? '&lane=' \+ w\.lane : ''\), \{ signal: ctrl\.signal, stream: true \}\);/, "through call(), the page's only fetch");
   assert.match(ui, /if \(r\.ok && \(init \|\| \{\}\)\.stream === true && \/\^text\\\/event-stream\/\.test\(r\.headers\.get\('content-type'\) \|\| ''\)\) return \{ status: r\.status, data: \{\}, stream: r \};/);
   assert.match(ui, /const rd = r\.stream\.body\.getReader\(\), dec = new TextDecoder\(\);/);
   assert.match(ui, /const b = webShape\(\); webTake_\(d\); webPaint\(b\);\n\s+if \(!webKeep\(w\)\) \{ ctrl\.abort\(\); return true; \}/, "each picture as it comes; stopped when the view no longer wants it");
@@ -5607,7 +5607,7 @@ test("GL113 (2026-11-11) Gloopy's browser through the owner's own computer, on i
     assert.deepEqual(straight, ["site.test:80"]);
     // The owner's computer links: new connections go through it.
     route.start({ url: "ws://127.0.0.1:" + M + "/api/coder/gloopy-route", ticket: "t" });
-    for (let i = 0; i < 60 && !tunnel.connected; i++) await new Promise((ok) => setTimeout(ok, 50));
+    for (let i = 0; i < 60 && !tunnel.status().device; i++) await new Promise((ok) => setTimeout(ok, 50));
     assert.deepEqual([tunnel.status().connected, tunnel.status().device], [true, "test-mac"]);
     [st, body] = await get("http://site.test/b");
     assert.deepEqual([st, body.toString()], [200, "<title>Site</title>hello /b"]);

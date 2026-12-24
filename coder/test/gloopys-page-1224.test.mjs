@@ -1,0 +1,125 @@
+// SEVERAL GLOOPYS ON THE PAGE (2026-12-24; public/gloopys.js, gloopys.css), in a real browser against made-up answers: the sidebar,
+// the chat as texting, New Gloopy, change and delete, Schedule, Local, the phone; no network, no model.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { oneSite } from "./fixtures/one-site.mjs";
+import { gloopys, MAIN, PLUGINS } from "./fixtures/gloopys-site.mjs";
+const here = dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url);
+const pw = (() => { for (const p of [join(here, ".."), "/opt/node22/lib/node_modules", "/opt/node-tools/node_modules"]) { try { return require.resolve("playwright", { paths: [p] }); } catch { /* next */ } } return ""; })();
+const skip = pw ? false : "no browser here";
+let browser = null;
+test.after(async () => { if (browser) await browser.close(); });
+const IN = "gloopy-chat-inbox0000001", TR = "gloopy-chat-travel000001", MO = "gloopy-chat-money0000001";
+async function open(o = {}, g = gloopys(o.g)) {
+  browser = browser || await require(pw).chromium.launch();
+  const x = await oneSite(browser, { dark: false, gloopy: {}, ...o }), { p } = x;
+  p.setDefaultTimeout(10_000);
+  if (o.init) await p.evaluate(o.init);
+  await g.route(p); await p.evaluate(() => window.GloopyView.attention());
+  if (o.on === false) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
+  await p.waitForSelector("#gfGloopyApp.gls #cdForm");
+  const names = () => p.$$eval("#gfRecents .gls-who b", (l) => l.map((e) => e.textContent)), pick = async (id) => { await p.$eval('[data-gl="' + id + '"]', (e) => e.click()); await p.waitForSelector('[data-gl="' + id + '"][aria-current]', { state: "attached" }); await p.waitForSelector(".gls-me"); };
+  return { ...x, g, names, pick, end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
+}
+const box = (p, s) => p.locator(s).first().boundingBox();
+
+test("GS1 the sidebar from top to bottom: search with +, Schedule, Plugins, the first Gloopy large and yellow, the others newest first, the person's name; no Files, Vault or Memory; Coder's comes back", { skip }, async () => {
+  const { p, names, end } = await open();
+  const y = []; for (const s of ["#glsQ", "#glsSched", "#glsPlug", ".gls-top", ".gls-bot", ".gf-me"]) y.push((await box(p, s)).y);
+  assert.deepEqual([...y].sort((a, b) => a - b), y); assert.deepEqual(await names(), ["Inbox", "Travel", "Money", "Shopping", "Research"]);
+  const plus = await box(p, "#glsNew"), q = await box(p, "#glsQ"); assert.ok(plus.x > q.x + q.width - 1 && Math.abs(plus.y + plus.height / 2 - q.y - q.height / 2) < 3);
+  assert.equal(await p.$eval(".gls-top .gls-g", (e) => e.style.filter), "none"); assert.equal(await p.getAttribute(".gls-top", "aria-current"), "true");
+  const side = await p.innerText("#gfSideWrap"); assert.doesNotMatch(side, /Files|Vault|Memory|Recents|Search chats|New chat/); assert.match(side, /Inbox\s+(?:now|\d+:\d\d)\s+3 emails need you today/); assert.match(side, /Money\s+(?:Yest\.|\d+:\d\d)/);
+  await p.fill("#glsQ", "jacket"); assert.deepEqual(await names(), ["Shopping"]); await p.fill("#glsQ", "zzz"); assert.match(await p.innerText("#gfRecents"), /Nothing found/); await p.keyboard.press("Escape"); assert.equal((await names()).length, 5);
+  await p.click('.gf-place[data-place="coder"]'); assert.match(await p.innerText("#gfSideWrap"), /New chat[\s\S]*Fix login page/); assert.equal(await p.locator("#glsQ").count(), 0); assert.equal(await p.evaluate(() => document.body.classList.contains("gls-side")), false);
+  await end();
+});
+test("GS2 a chat reads like texting: bubbles on both sides, the time, a bubble that asks with two buttons (nothing is a white card), the box with +, mic and voice, Cloud under it; the bar's name and state", { skip }, async () => {
+  for (const dark of [false, true]) {
+    const { p, g, pick, end } = await open({ dark }); await pick(TR);
+    assert.equal(await p.innerText(".gls-me b"), "Travel"); assert.equal(await p.innerText(".gls-head small"), "Waiting for you"); assert.match(await p.innerText(".gls-time"), /^Today /);
+    const you = await box(p, "#gfGloopyApp .cd-user > .cd-bubble"), its = await box(p, "#gfGloopyApp .cd-ai"), form = await box(p, "#gfGloopyApp #cdForm");
+    assert.ok(Math.abs(you.x + you.width - form.x - form.width) < 3 && Math.abs(its.x - form.x) < 3, "the bubbles line up with the box");
+    const bg = (s) => p.$eval(s, (e) => getComputedStyle(e).backgroundColor); assert.equal(await bg("#gfGloopyApp .cd-bubble"), dark ? "rgb(236, 236, 234)" : "rgb(31, 30, 28)"); assert.equal(await bg("#gfGloopyApp .cd-ai"), dark ? "rgb(58, 56, 51)" : "rgb(239, 236, 230)"); assert.equal(await bg("#gfGloopyApp .cd-approve"), await bg("#gfGloopyApp .cd-ai"));
+    assert.equal(await p.$eval("#gfGloopyApp .cd-approve", (e) => getComputedStyle(e).borderTopWidth + getComputedStyle(e).boxShadow), "0pxnone");
+    assert.match(await p.innerText("#gfGloopyApp .cd-approve"), /^Needs your OK\s+Book this flight\?\s+\$218 · card ending 4242/); assert.deepEqual((await p.$$eval("#gfGloopyApp .cd-approve button", (l) => l.map((b) => [b.textContent, b.getBoundingClientRect().x]))).sort((a, b) => a[1] - b[1]).map((b) => b[0]), ["Allow", "Not now"]);
+    assert.equal(await p.getAttribute("#gfGloopyApp #cdIn", "placeholder"), "Message Travel"); assert.equal(await p.innerText(".gls-wh"), "Cloud"); assert.ok((await box(p, ".gls-wh")).y > form.y + form.height - 1);
+    const X = async (s) => (await box(p, "#gfGloopyApp " + s)).x; assert.ok((await X("#cdAttach")) < (await X("#cdIn")) && (await X("#cdIn")) < (await X("#cdMic")) && (await X("#cdMic")) < (await X("#cdVoiceMode")));
+    assert.equal(await p.isVisible("#gfGloopyApp .cd-main-send"), false); await p.fill("#gfGloopyApp #cdIn", "Yes"); assert.equal(await p.isVisible("#gfGloopyApp .cd-main-send"), true); assert.equal(await p.isVisible("#gfGloopyApp #cdVoiceMode"), false);
+    await p.click('[data-approve="once"]'); await p.waitForFunction(() => true); assert.ok(g.posts.some(([m, path]) => m === "POST" && path.includes(TR)), "the answer goes to Travel's chat");
+    await end();
+  }
+});
+test("GS3 New Gloopy: a colour, a name, a job; made, opened, and it greets first from its job, asks for the email and the time; a time pressed is the answer. Empty name, a refusal, Escape", { skip }, async () => {
+  const { p, g, names, end } = await open();
+  await p.click("#glsNew"); const d = ".gls-dlg"; assert.equal(await p.locator(d + ' [name="glsColor"]').count(), 6); assert.equal(await p.locator(d + ' [name="glsWhere"]').count(), 0, "only the cloud here: nothing to choose"); assert.equal(await p.evaluate(() => document.activeElement.id), "glsName");
+  await p.click(d + ' [type="submit"]'); assert.equal(await p.innerText(".gls-err"), "Give it a name."); assert.equal(g.posts.length, 0);
+  await p.keyboard.press("Escape"); assert.equal(await p.locator(d).count(), 0); assert.equal(await p.evaluate(() => document.activeElement.id), "glsNew");
+  await p.keyboard.press("Enter"); for (let i = 0; i < 12; i++) { await p.keyboard.press("Tab"); assert.equal(await p.evaluate(() => !!document.activeElement.closest(".gls-dlg")), true, "Tab stays inside"); }
+  await p.fill("#glsName", "Mail"); await p.fill("#glsJob", "Read my email every morning and tell me what matters"); await p.focus('[name="glsColor"]:checked'); await p.keyboard.press("ArrowRight"); const color = await p.$eval('[name="glsColor"]:checked', (e) => e.value);
+  g.answer = (m, path) => (m === "POST" && path === "/gloopy/chats" ? { status: 409, body: { error: "You have 20 Gloopys already: delete one first." } } : null); await p.click(d + ' [type="submit"]'); await p.waitForFunction(() => /delete one first/.test(document.querySelector(".gls-err").textContent)); assert.equal(await p.inputValue("#glsName"), "Mail");
+  g.answer = null; g.posts.length = 0; await p.click(d + ' [type="submit"]'); await p.waitForSelector("[data-gl-connect]"); assert.deepEqual(g.posts[0], ["POST", "/gloopy/chats", { name: "Mail", job: "Read my email every morning and tell me what matters", look: { color }, person: "Sam" }]);
+  assert.equal((await names())[0], "Mail"); const t = await p.innerText("#gfGloopyApp"); assert.match(t, /Hi Sam! I'm Mail 👋 I'll read your email every morning and tell you what matters\./); assert.match(t, /To start, I need your email[\s\S]*Connect Gmail\s+Other email[\s\S]*What time do you want to hear from me\?\s+7:00 AM\s+8:00 AM\s+9:00 AM/); assert.equal(await p.innerText(".gls-hi h2"), "Mail"); assert.equal(await p.locator(".gls-time").count(), 0);
+  g.posts.length = 0; await p.click('.gls-picks >> text="8:00 AM"'); for (let i = 0; i < 40 && !g.posts.length; i++) await p.waitForTimeout(50); assert.match(JSON.stringify(g.posts[0]), /gloopy-chat-made[\s\S]*8:00 AM/);
+  await end();
+});
+test("GS4 its name opens the same window: renamed, recoloured, a new job; Delete asks first; a right click on a contact too. The first one: its chat cleared, never gone. A long name is cut, not the page", { skip }, async () => {
+  const { p, g, names, pick, end } = await open(); await pick(TR);
+  await p.click("[data-gl-edit]"); assert.equal(await p.inputValue("#glsName"), "Travel"); assert.equal(await p.inputValue("#glsJob"), "Find me good flights");
+  const long = "Extraordinarily long travel name to cut."; await p.fill("#glsName", long); await p.$eval('[name="glsColor"][value="pink"]', (e) => e.click()); await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction((n) => document.querySelector(".gls-me b")?.textContent === n, long);
+  assert.deepEqual(g.posts[0], ["POST", "/gloopy/chats/" + TR, { name: long, job: "Find me good flights", look: { color: "pink" } }]); await p.waitForFunction((n) => [...document.querySelectorAll(".gls-who b")].some((e) => e.textContent === n), long);
+  assert.ok(await p.$$eval(".gls-bot", (l) => l.every((e) => e.scrollWidth <= e.clientWidth))); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 1440);
+  await p.click('[data-gl="' + IN + '"]', { button: "right" }); assert.equal(await p.inputValue("#glsName"), "Inbox"); await p.click(".gls-del"); assert.match(await p.innerText(".gls-dlg.is-small"), /Delete Inbox\?[\s\S]*its schedules go away for good/);
+  await p.keyboard.press("Escape"); assert.equal(await p.locator(".gls-dlg").count(), 1, "one Escape, one window"); assert.ok(!g.posts.some((x) => x[0] === "DELETE")); await p.click(".gls-del"); await p.click(".is-bad"); await p.waitForFunction(() => !document.querySelector(".gls-dlg")); await p.waitForFunction(() => ![...document.querySelectorAll(".gls-who b")].some((e) => e.textContent === "Inbox")); assert.equal((await names()).length, 4); assert.equal(await p.innerText(".gls-me b"), long, "the open chat stays");
+  await pick(TR); await p.click("[data-gl-edit]"); await p.click(".gls-del"); await p.click(".is-bad"); await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Gloopy"); await p.click("[data-gl-edit]"); assert.equal(await p.innerText(".gls-del"), "Clear this chat");
+  await end();
+});
+test("GS5 Schedule: every Gloopy's with its figure and name, soonest first, a sliding switch, New, change, Delete with a yes; Coder's page is not this one", { skip }, async () => {
+  const S = [{ id: "a", name: "News", task: "News", when: "every weekday at 7:00 AM", every: "weekday", time: "07:00", paused: true, chat: MAIN }, { id: "b", name: "Prices", task: "Check prices", when: "every Monday at 9:00 AM", every: "week", days: ["mon"], time: "09:00", next: Date.now() + 9e7, chat: TR }, { id: "c", name: "Morning email", task: "Read it", when: "every day at 8:00 AM", every: "day", time: "08:00", next: Date.now() + 6e6, chat: IN }];
+  const { p, g, end } = await open({ g: { schedules: S } }), last = async (n) => { for (let i = 0; i < 40 && g.posts.length < n; i++) await p.waitForTimeout(50); return g.posts[n - 1]; };
+  await p.click("#glsSched"); await p.waitForSelector(".gls-list li"); assert.deepEqual(await p.$$eval(".gls-list li b", (l) => l.map((e) => e.textContent)), ["Morning email", "Prices", "News"]);
+  const t = await p.innerText(".gls-page"); assert.match(t, /Inbox · Every day at 8:00 AM\s+Next: /); assert.match(t, /Gloopy · Every weekday at 7:00 AM\s+Off/); assert.match(t, /They run with your computer off\./); assert.doesNotMatch(t, /Local|folder|branch|mode|GitHub/i);
+  await p.click('.gls-list [data-id="a"] .cd-switch'); assert.deepEqual((await last(1))[2], { resume: "a" }); await p.waitForFunction(() => document.querySelector('.gls-list [data-id="a"] .cd-switch').checked); assert.equal(await p.getAttribute('[data-id="a"] .cd-switch', "role"), "switch");
+  await p.click("#glsAdd"); await p.click('.gls-dlg [type="submit"]'); assert.equal(await p.innerText(".gls-err"), "Say what it should do."); await p.selectOption("#glsWho", TR); await p.fill("#glsTask", "Look for flights"); await p.selectOption("#glsEvery", "week"); await p.fill("#glsTime", "18:30"); await p.click('.gls-days label:has([value="fri"])'); await p.click('.gls-dlg [type="submit"]');
+  const zone = await p.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone); assert.deepEqual((await last(2))[2], { add: { chat: TR, task: "Look for flights", every: "week", time: "18:30", days: ["mon", "fri"], time_zone: zone } }); await p.waitForFunction(() => document.querySelectorAll(".gls-list li").length === 4);
+  await p.click('[data-id="c"] [data-edit]'); await p.fill("#glsTask", "Read all of it"); await p.click('.gls-dlg [type="submit"]'); assert.deepEqual((await last(3))[2], { edit: { id: "c", chat: IN, task: "Read all of it" } }, "its time is left as it was"); await p.waitForFunction(() => !document.querySelector(".gls-dlg"));
+  await p.click('[data-id="c"] [data-del]'); await p.click(".is-bad"); assert.deepEqual((await last(4))[2], { remove: "c" }); await p.waitForFunction(() => document.querySelectorAll(".gls-list li").length === 3);
+  await p.click("#gfGloopyApp .cd-page-back"); assert.equal(await p.isVisible(".gls-me"), true); await p.click("#glsPlug"); await p.waitForSelector("#gfGloopyApp .pgx-tabs"); await p.click('[data-gl="' + TR + '"]'); assert.equal(await p.locator(".pgx-tabs").count(), 0);
+  await end();
+});
+test("GS6 a Local one: Local under its box, no computer icon; the choice in New Gloopy only when the desktop app can; Schedule says when a Local one runs", { skip }, async () => {
+  const { p, g, pick, end } = await open({ g: { local: true }, init: "window.gfLocalGloopys = { list: () => [], create: async (o) => { window.__made = o; return { error: 'Gloopy is off on this computer.' }; } }" });
+  assert.equal(await p.locator("#cdPc").count(), 1); await p.evaluate(() => { delete window.gfLocalGloopys.open; window.gfLocalGloopys.open = (id) => { window.__opened = id; }; }); await p.$eval('[data-gl="' + MO + '"]', (e) => e.click()); assert.equal(await p.evaluate(() => window.__opened), MO, "the app's side opens it");
+  await p.click("#glsNew"); assert.deepEqual(await p.$$eval(".gls-seg label", (l) => l.map((e) => e.textContent)), ["Cloud", "Local"]); await p.fill("#glsName", "Files"); await p.click('.gls-seg label:has([value="local"])'); await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction(() => /off on this computer/.test(document.querySelector(".gls-err").textContent)); assert.equal((await p.evaluate(() => window.__made)).name, "Files"); assert.equal(g.posts.length, 0); await p.keyboard.press("Escape");
+  await p.click("#glsSched"); await p.waitForFunction(() => /A Local one runs only while this computer is on and the app is open\./.test(document.querySelector(".gls-page").innerText)); await p.click("#gfGloopyApp .cd-page-back");
+  await p.evaluate(() => { delete window.gfLocalGloopys; }); await pick(MO); await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Money"); assert.equal(await p.innerText(".gls-wh"), "Local"); assert.equal(await p.locator("#cdPc").count(), 0); assert.equal(await p.innerText(".gls-head small"), "Ready");
+  await end();
+});
+test("GS7 no other Gloopys: the first one's hello and a word on +; a narrow window and a phone: nothing past the edge, the sidebar slides in and away, the screen covers the chat", { skip }, async () => {
+  { const { p, end } = await open({ g: { empty: true } }); assert.match(await p.innerText("#gfRecents"), /Press \+ to make another/); assert.match(await p.innerText("#gfGloopyApp"), /Hi! I’m Gloopy[\s\S]*Help me plan my week/); await end(); }
+  { const { p, pick, end } = await open({ width: 960, height: 640 }); await pick(TR); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 960); await p.click("#cdPc"); const s = await box(p, "#cdScr"); assert.equal(Math.round(s.x + s.width), 960); assert.equal(s.y, 55); await p.click("#cdPc"); assert.equal(await p.locator("#cdScr").count(), 0, "the icon closes it too"); await end(); }
+  { const { p, pick, end } = await open({ width: 390, height: 844, on: false }); await p.click("#gfGloopyApp #cdMenu"); await p.waitForTimeout(400); const s = await box(p, "#gfSideWrap"); assert.ok(s.x >= -1); await p.click('[data-gl="' + TR + '"]'); await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Travel"); assert.equal(await p.evaluate(() => document.body.classList.contains("gf-side-open")), false); await p.waitForTimeout(400);
+    assert.ok(await p.evaluate(() => [...document.querySelectorAll("#gfGloopyApp *")].every((e) => { const r = e.getBoundingClientRect(); return !r.width || r.right <= 391; })), "nothing past the edge"); await pick(TR); await p.evaluate(() => document.querySelector("#glsNew").click()); const d = await box(p, ".gls-dlg"); assert.ok(d.x >= 0 && d.x + d.width <= 390); await end(); }
+});
+test("GS8 Files and Memory are in Settings: a file saved here or deleted after a yes; what this one remembers and what all know, changed and kept, a refusal said", { skip }, async () => {
+  const { p, g, pick, end } = await open({ g: { files: [{ id: "f1", name: "receipts.xlsx", size: 20480, dir: "out" }, { id: "f2", name: "photo.png", size: 3145728, dir: "in" }] } }); await pick(TR);
+  await p.click("#gfGear"); await p.waitForSelector(".cd-gset-nav"); assert.deepEqual(await p.$$eval(".cd-gset-navb", (l) => l.map((e) => e.textContent)), ["Permissions", "Sites", "Vault", "Computer", "Files", "Memory"]);
+  await p.click('[data-gs-page="files"]'); await p.waitForSelector(".gls-set li"); assert.match(await p.innerText(".gls-set"), /receipts\.xlsx\s+20 KB[\s\S]*photo\.png\s+3\.0 MB/);
+  const [d] = await Promise.all([p.waitForEvent("download"), p.click('[data-file-get="f1"]')]); assert.equal(d.suggestedFilename(), "receipts.xlsx");
+  await p.click('[data-rm="f2"]'); assert.ok(!g.posts.length); await p.click(".is-bad"); await p.waitForFunction(() => document.querySelectorAll(".gls-set li").length === 1); assert.deepEqual(g.posts[0][2], { remove: "f2" });
+  await p.click('[data-gs-page="memory"]'); await p.waitForSelector("#gls-memory"); assert.match(await p.innerText(".gls-set"), /What Travel remembers[\s\S]*What all your Gloopys know about you/); assert.equal(await p.inputValue("#gls-notes"), "Lives in Austin.");
+  await p.fill("#gls-memory", "No red-eyes."); await p.click('[data-kind="memory"] button'); await p.waitForFunction(() => document.querySelector('[data-kind="memory"] [role="status"]').textContent === "Saved"); assert.equal(g.own[TR], "No red-eyes.");
+  g.answer = (m, path) => (path === "/gloopy/notes" ? { status: 409, body: { error: "Gloopy is working. Try again when it is done." } } : null); await p.fill("#gls-notes", "Lives in Dallas."); await p.click('[data-kind="notes"] button'); await p.waitForFunction(() => /is working/.test(document.querySelector('[data-kind="notes"] [role="status"]').textContent)); assert.equal(await p.inputValue("#gls-notes"), "Lives in Dallas."); assert.equal(g.notes, "Lives in Austin.");
+  await end();
+});
+test("GS9 Plugins in Gloopy: the same page and lists as Coder's, in Gloopy's words; Coder's built-in skills and plugins' commands not listed; a plugin with nothing for Gloopy says For Coder; in Coder it says what it always did", { skip }, async () => {
+  const { p, end } = await open({ g: { plugins: PLUGINS } }); await p.click("#glsPlug"); await p.waitForSelector("#gfGloopyApp .sk-row");
+  assert.deepEqual(await p.$$eval("#gfGloopyApp .sk-row .sk-n", (l) => l.map((e) => e.textContent)), ["/weekly-report", "/office:minutes"]); assert.match(await p.innerText(".pgx-sub"), /recipes your Gloopys follow/);
+  await p.click("[data-sk-open=\"office:minutes\"]"); assert.match(await p.innerText(".sk-how"), /Ask a Gloopy for it by name, or it uses it by itself/); await p.click('[data-sk="back"]');
+  await p.click('[data-hub-tab="installed"]'); await p.waitForSelector('[data-pp-row="lint-guard"]'); assert.deepEqual(await p.$$eval("#gfGloopyApp [data-for=coder]", (l) => l.map((e) => e.closest("[data-pp-row]").dataset.ppRow)), ["lint-guard"]);
+  await p.click('.gf-place[data-place="coder"]'); await p.evaluate(() => window.CoderPluginsUI.hub({ skills: [], builtin: [] }, "installed")); await p.waitForSelector('[data-pp-row="lint-guard"]'); assert.equal(await p.locator("[data-for=coder]").count(), 0); assert.match(await p.innerText(".pgx-sub"), /plugin:skill/);
+  await end();
+});

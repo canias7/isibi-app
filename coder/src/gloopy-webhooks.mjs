@@ -9,6 +9,7 @@
 // or by signing its body with it (GitHub's X-Hub-Signature-256: sha256=<HMAC-SHA256 in hex>).
 
 import { cleanWebhook, WEBHOOKS_MAX, HOOK_ID } from "../container/gloopy-schedule.mjs";
+import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 
 export const HOOK_PREFIX = "coder/gloopy-hooks/";
 /** The most a call may carry, and the most of it Gloopy is shown. */
@@ -33,18 +34,18 @@ const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMet
 /** A person's webhooks: [{ id, name, task, at, calls, last }]. */
 export async function readWebhooks(bucket, uid) {
   const l = await getJson(bucket, listKey(uid), []);
-  return (Array.isArray(l) ? l : []).map((x) => { const w = cleanWebhook(x); return w && HOOK_ID.test(String(x.id || "")) ? { id: x.id, ...w, at: Number(x.at) || 0, calls: Number(x.calls) || 0, last: Number(x.last) || 0 } : null; }).filter(Boolean).slice(0, WEBHOOKS_MAX);
+  return (Array.isArray(l) ? l : []).map((x) => { const w = cleanWebhook(x); return w && HOOK_ID.test(String(x.id || "")) ? { id: x.id, ...w, at: Number(x.at) || 0, calls: Number(x.calls) || 0, last: Number(x.last) || 0, ...(GLOOPY_CHAT_ID.test(String(x.chat || "")) && x.chat !== GLOOPY_ID ? { chat: x.chat } : {}) } : null; }).filter(Boolean).slice(0, WEBHOOKS_MAX);
 }
 export const writeWebhooks = (bucket, uid, list) => putJson(bucket, listKey(uid), list.slice(0, WEBHOOKS_MAX));
 
 /** A webhook kept (checked again here), with the record of whose it is; null past WEBHOOKS_MAX or when its id is taken. */
-export async function addWebhook(bucket, uid, email, spec, now = Date.now()) {
+export async function addWebhook(bucket, uid, email, spec, now = Date.now(), chat = "") {
   const w = cleanWebhook(spec);
   const id = String((spec && spec.id) || "");
   if (!w || !HOOK_ID.test(id)) return null;
   const list = await readWebhooks(bucket, uid);
   if (list.length >= WEBHOOKS_MAX || list.some((x) => x.id === id) || (await bucket.get(HOOK_PREFIX + id + ".json"))) return null;
-  const item = { id, ...w, at: now, calls: 0, last: 0 };
+  const item = { id, ...w, at: now, calls: 0, last: 0, ...(chat && chat !== GLOOPY_ID ? { chat } : {}) };
   await putJson(bucket, HOOK_PREFIX + id + ".json", { uid, email: String(email || ""), at: now });
   await writeWebhooks(bucket, uid, [...list, item]);
   return item;

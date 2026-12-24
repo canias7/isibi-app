@@ -6,6 +6,7 @@
 // Coder's Worker, signed with Coder's own key (VAPID, RFC 8292), each message encrypted for its device
 // (RFC 8291); the page's service worker (public/sw.js) shows it, and a tap opens the chat.
 
+import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 
@@ -134,7 +135,7 @@ export async function notifyOwner(env, uid, { kind, title, body, chat = "" }, { 
   }
   const vapid = await vapidKeys(env, bucket);
   // Gloopy's chat (GLOOPY_ID in coder-routes.mjs) opens in its own tab, /gloopy.
-  const data = { title: String(title || "Coder").slice(0, 120), body: String(body || "").replace(/\s+/g, " ").trim().slice(0, 240), tag: chat || "coder", url: chat === "gloopy-main" ? "/gloopy" : chat ? "/?chat=" + encodeURIComponent(chat) : "/" };
+  const data = { title: String(title || "Coder").slice(0, 120), body: String(body || "").replace(/\s+/g, " ").trim().slice(0, 240), tag: chat || "coder", url: GLOOPY_CHAT_ID.test(chat) ? "/gloopy" : chat ? "/?chat=" + encodeURIComponent(chat) : "/" };
   let sent = 0;
   const gone = [];
   for (const s of cfg.subs) {
@@ -162,9 +163,9 @@ export function permissionLine(e) {
  */
 export function pushesFor(events, meta, now = Date.now()) {
   const name = String((meta && (meta.title || meta.repo)) || "a chat").slice(0, 80);
-  // GLOOPY'S (owner, 2026-11-09): from Gloopy, with no chat name after it (it has one chat); Coder's are as before.
+  // GLOOPY'S (owner, 2026-11-09): from the Gloopy it is, by its name (2026-12-24: there are several); Coder's are as before.
   const gl = !!meta && meta.kind === "gloopy";
-  const who = gl ? "Gloopy" : "Coder", tail = gl ? "" : " · " + name;
+  const who = gl ? String(meta.name || "Gloopy").slice(0, 60) : "Coder", tail = gl ? "" : " · " + name;
   const out = [];
   for (const e of Array.isArray(events) ? events : []) {
     if (!e || typeof e !== "object") continue;

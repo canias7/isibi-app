@@ -22,6 +22,10 @@
     { id: 'coder', name: 'Coder', side: true, icon: '<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M30 34L14 50l16 16"/><path d="M42 70l16-40"/><path d="M66 70h20"/></svg>' },
   ];
   const known = (id) => PLACES.find((p) => p.id === id);
+  // THE ASSISTANT IS GLOOPY (2026-12-24) once it has a computer for this account: its chat and the sidebar show, as Coder's do.
+  // Until then (its switch is off) the place says Coming soon.
+  let gloopy = false;
+  const sided = (p) => !!p.side || (p.id === 'assistant' && gloopy);
   let now = 'coder';
 
   const wrap = document.getElementById('gfSideWrap'), app = document.getElementById('gfApp');
@@ -38,9 +42,9 @@
     root.dataset.place = now;
     nav.querySelectorAll('[data-place]').forEach((b) => { if (b.dataset.place === now) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     // (Coder's page is only hidden, never closed: its chats keep running and its place is kept.)
-    root.classList.toggle('gf-one-away', !p.side);
-    soon.hidden = !!p.side;
-    soon.innerHTML = p.side ? '' : '<h1>' + esc(p.name) + '</h1><p>' + esc(p.soon) + '</p>';
+    root.classList.toggle('gf-one-away', !sided(p));
+    soon.hidden = sided(p);
+    soon.innerHTML = sided(p) ? '' : '<h1>' + esc(p.name) + '</h1><p>' + esc(p.soon) + '</p>';
     tellSquares();
   }
   const shutPage = () => { if (window.CoderPage && window.CoderPage.cur) { if (window.CoderPage.cur.set) window.CoderPage.back(); else window.CoderPage.close(); } };
@@ -48,8 +52,16 @@
   function show(id) {
     const p = known(id); if (!p || p.away) return;
     if (id === now) return;
-    if (!p.side) shutPage(); // (a page or Settings open over Coder closes, as going to another chat does)
+    if (!sided(p) || gloopy) shutPage(); // (a page or Settings open over Coder closes, as going to another chat does)
     now = id; draw();
+    if (gloopy) window.gfPick(id === 'assistant' ? 'gloopy' : 'coder'); else if (id === 'assistant') gloopyLook();
+  }
+  /** Gloopy's own figure on its square, once it is there. */
+  function mine() { const b = nav.querySelector('[data-place="assistant"]'); if (b && typeof window.gloopyHTML === 'function') b.innerHTML = '<span class="gf-place-g" aria-hidden="true">' + window.gloopyHTML(26) + '</span>'; }
+  function gloopyLook() {
+    const G = window.GloopyView;
+    if (!G || !G.there || !window.gfPick) return;
+    Promise.resolve(G.there()).then((yes) => { if (!yes || gloopy) return; gloopy = true; mine(); if (now === 'assistant') { draw(); window.gfPick('gloopy'); } }).catch(() => {});
   }
   let picked = '';
   function to(id) {
@@ -57,7 +69,7 @@
     picked = id;
     const quiet = id !== 'coder' ? quietDictation() : null;
     if (id === now) { if (document.body.classList.contains('cd-set-open')) shutPage(); return; }
-    if (!known(now).side && document.body.classList.contains('cd-set-open')) shutPage(); // (Settings opened from the Assistant)
+    if (!sided(known(now)) && document.body.classList.contains('cd-set-open')) shutPage(); // (Settings opened from the Assistant)
     show(id);
     // (Screen control's voice opens the microphone: only once a dictation has let go of it. Another place picked meanwhile wins.)
     if (id !== 'screen') { Promise.resolve(one.go(id)).catch(() => {}); return; }
@@ -78,7 +90,7 @@
   if (one.onQuiet) one.onQuiet(() => quietDictation()); // (the window closed, the computer asleep or locked)
   Promise.resolve(one.place()).then((r) => { if (r) { inset(r.top); show(r.place); } }, () => {});
   // (Coder's keys, Esc that stops a job say, do nothing while another side shows.)
-  window.addEventListener('keydown', (e) => { if (!known(now).side && !nav.contains(e.target) && !document.body.classList.contains('cd-set-open') && !(e.target.closest && e.target.closest('.gf-me'))) e.stopImmediatePropagation(); }, true);
+  window.addEventListener('keydown', (e) => { if (!sided(known(now)) && !nav.contains(e.target) && !document.body.classList.contains('cd-set-open') && !(e.target.closest && e.target.closest('.gf-me'))) e.stopImmediatePropagation(); }, true);
 
   // ── CODER'S VOICE, IN THE MESSAGE BOX ── the app runs it (desktop/main.js coderVoiceStart: the voice view's own engine, its window
   // never shown) and sends what to draw; coder.js puts these pieces in its box and draws again when it starts or ends.

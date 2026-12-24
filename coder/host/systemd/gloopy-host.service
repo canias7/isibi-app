@@ -1,0 +1,34 @@
+# Gloopy's host. Runs as its own user, with no admin rights; it may start and stop only gloopy-vm@ units (50-gloopy.rules).
+[Unit]
+Description=Gloopy's computers
+After=network-online.target gloopy-net.service
+Wants=network-online.target
+Requires=gloopy-net.service
+
+[Service]
+User=gloopy
+Group=gloopy
+ExecStart=/usr/bin/env node /opt/gloopy/coder/host/main.mjs serve
+# The secrets, typed in by hand: a file only root reads (systemd gives them to this program alone).
+EnvironmentFile=/etc/gloopy/secrets.env
+UMask=0007
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/gloopy /run/gloopy
+# (A folder for copies on another disk: add ReadWritePaths=/that/folder with `systemctl edit gloopy-host`.)
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

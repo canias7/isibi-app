@@ -1,0 +1,8 @@
+# /etc/cloudflared/config.yml: the only way in, from Cloudflare to the host on this same machine. No port is opened on the router.
+tunnel: TUNNEL-ID
+credentials-file: /etc/cloudflared/TUNNEL-ID.json
+ingress:
+  - hostname: gloopy-host.example.com
+    service: http://127.0.0.1:8790
+    originRequest: { connectTimeout: 10s, keepAliveTimeout: 100s }
+  - service: http_status:404
