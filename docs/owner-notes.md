@@ -14,6 +14,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **All tests passed on Mac and Windows,** the site was updated, and the 0.1.97 app was sent to be built and published.
 - **The guide for the cloud computers left out one program** (`docker-buildx`), so the first build on a real PC stopped at step 15 of 54.
   It is in the guide now, and the build says so at its start when it is missing (GH-buildx in `gloopy-host-1224.test.mjs`).
+- **The installer stopped too,** at a folder rule Ubuntu refuses. Its line is corrected, tried with Ubuntu's own tool (GH-tmpfiles).
 
 ## 2026-12-24: three delete buttons did not start
 

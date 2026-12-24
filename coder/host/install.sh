@@ -28,7 +28,8 @@ read -r slots memory cpus <<< "$(node --input-type=module -e 'import { loadConfi
 install -d -m 755 -o gloopy -g gloopy /var/lib/gloopy /var/lib/gloopy/system
 install -d -m 755 -o root -g root /var/lib/gloopy/vm
 # (/dev/kvm for the kvm group: on WSL it is root's alone.)
-{ echo "z /dev/kvm 0660 root kvm -"; echo "d /run/gloopy 0755 gloopy gloopy -"; echo "d /run/gloopy/vm 0755 root root -"; } > /etc/tmpfiles.d/gloopy.conf
+# (/run/gloopy is root's, and the host's group may add its socket there: systemd refuses to make root's folder inside another user's.)
+{ echo "z /dev/kvm 0660 root kvm -"; echo "d /run/gloopy 1775 root gloopy -"; echo "d /run/gloopy/vm 0755 root root -"; } > /etc/tmpfiles.d/gloopy.conf
 for n in $(seq 1 "$slots"); do
   id "gloopy-vm$n" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "gloopy-vm$n"
   usermod -aG "gloopy-vm$n" gloopy

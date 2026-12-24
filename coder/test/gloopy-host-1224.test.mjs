@@ -435,3 +435,10 @@ test("GH-buildx the build stops at its start, and names the program, when Docker
   assert.equal(run(true).status, 0); assert.equal(readFileSync(log, "utf8"), "buildx\nbuild\nbuild\n");
   assert.match(readFileSync(new URL("../host/README.md", import.meta.url), "utf8"), /apt install -y .*docker\.io docker-buildx/);
 });
+
+test("GH-tmpfiles the folders in /run: none of root's stands inside another user's, which systemd refuses (the first real install stopped there)", () => {
+  const sh = readFileSync(new URL("../host/install.sh", import.meta.url), "utf8"), own = new Map([...sh.matchAll(/echo "d (\S+) \d+ (\S+) \S+ -"/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual([...own.keys()], ["/run/gloopy", "/run/gloopy/vm", "/run/gloopy/vm/$n"]);
+  for (const [d, who] of own) { const up = own.get(d.replace(/\/[^/]+$/, "")); assert.ok(!up || up === "root" || up === who, d); }
+  assert.match(sh, /d \/run\/gloopy 1775 root gloopy -/); // (its group may add the socket, and take away nothing of root's)
+});
