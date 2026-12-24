@@ -7197,7 +7197,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   // javascript_tool are this hub's only (Gloopy's hub is made as before).
   let coderHub = null;
   const coderBrowserHub = () => (coderHub ||= makeBrowserHub({ dir: (browserRoot ? browserRoot + "-coder" : data ? join(data, "coder-browser") : "/srv/coder-browser"), uid: webUid, gid: webGid, env, uploadMax: 10 * 1024 * 1024, allowEval: true }));
-  const browserHub = () => (hub ||= makeBrowserHub({ dir: browserRoot || (data ? join(data, "browser") : "/srv/gloopy-browser"), uid: webUid, gid: webGid, env, routed: () => routeWanted && !!routeProxy && tunnel.connected, screen: onScreen ? screenHub() : null }));
+  const browserHub = () => (hub ||= makeBrowserHub({ dir: browserRoot || (data ? join(data, "browser") : "/srv/gloopy-browser"), uid: webUid, gid: webGid, env, routed: () => routeWanted && !!routeProxy && tunnel.connected }).setScreen(onScreen ? screenHub() : null));
   // ITS WHOLE SCREEN (2026-12-24, gloopy-screen.mjs), on a machine made with one: Gloopy's browser is a window on it.
   let screens = null;
   const screenMark = newMark();
@@ -7331,10 +7331,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // first answer was lost on the way (it is then sent once more); the turn already running is that start's own.
     const start = typeof body.start === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(body.start) ? body.start : "";
     if (cur && cur.running) return start && cur.start === start ? [200, { ok: true, again: true }] : [409, { error: "busy" }];
-    // (One of Gloopy's chats at a time: `elsewhere`, and the message waits its turn. 2026-12-24.)
-    if (gloopy && gloopyWorks()) return [409, { error: "busy", elsewhere: true }];
     // (The last turn's suggestion still on its way: dropped, its request cut, so it never delays this turn or shows after it.)
     suggestDrop(cur);
+    // (One of Gloopy's chats at a time: `elsewhere`, and the message waits its turn. 2026-12-24.)
+    if (gloopy && gloopyWorks()) return [409, { error: "busy", elsewhere: true }];
     // (A paused turn taken up again: its record and the owner's answer must be one Coder can take up. coder-park.mjs.)
     const takeUp = body.resume === undefined ? null : resumeFrom(body.resume);
     if (body.resume !== undefined && !takeUp) return [400, { error: "bad resume" }];
