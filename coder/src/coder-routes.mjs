@@ -330,6 +330,7 @@ import { rememberPerson, takeNotices, peekNotices } from "./coder-artifact-share
 import { idleHoursOf, WATCH_IDLE_HOURS, deliverToChat, takeInbox, sweepIdle, watchesOf, chatRepliesStopped } from "./coder-page-watch.mjs";
 import { servePublicArtifact, serveArtifactDb } from "./gloopy-pages.mjs";
 import { scanCard } from "./gloopy-cardscan.mjs";
+import { vaultAnswer, gloopyLocalSetup } from "./gloopy-desktop.mjs";
 import { readLogins, saveLogin, editLogin, importLogins, removeLogin, loginList, loginFor, loginSite, LOGINS_MAX, readCards, saveCard, editCard, removeCard, cardList, cardLabel, cardBrand, checkCard, cardFor, cardsForTurn, CARDS_MAX, readContacts, saveContact, editContact, removeContact, contactList, CONTACTS_MAX } from "./gloopy-vault.mjs";
 import { cleanSchedule, checkSchedule, whenLocal, whenWords, cleanWebhook, HOOK_ID, okZone } from "../container/gloopy-schedule.mjs";
 import { summarize, compactHistory, marksAfter, COMPACT_HISTORY_AT, CODER_COMPACT_SAFETY, sideAnswer, BTW_KEEP, BTW_QUESTION_MAX } from "./coder-summary.mjs";
@@ -911,7 +912,7 @@ const gloopyNotesKey = (uid) => ["coder", uid, "gloopy", GLOOPY_ID + ".md"].join
 const gloopyPermsKey = (uid) => ["coder", uid, "gloopy", "permissions.json"].join("/");
 /** What the owner changed in Gloopy's settings since its last message (changedNote), kept apart from the chat's own record so a run ending at the same moment is never written over. */
 const gloopyChangedKey = (uid) => ["coder", uid, "gloopy", "changed.json"].join("/");
-const readPermissions = async (bucket, uid) => cleanPermissions(await getJson(bucket, gloopyPermsKey(uid), {}));
+export const readPermissions = async (bucket, uid) => cleanPermissions(await getJson(bucket, gloopyPermsKey(uid), {}));
 /** THE OWNER'S CUSTOM RULES FOR GLOOPY (2026-11-09: Always allow, Ask first or Never, in their own words), kept here. */
 const gloopyRulesKey = (uid) => ["coder", uid, "gloopy", "rules.json"].join("/");
 const newRuleId = () => "r" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
@@ -2618,7 +2619,9 @@ export async function handleCoder(request, env, ctx, deps) {
       const notices = isPrivateChat(id) ? null : await peekNotices(bucket, uid, id).catch(() => null);
       const pausedAll = !isPrivateChat(id) && (await readPause(bucket, uid).catch(() => ({ all: 0 }))).all > 0;
       // (feedbackOff: always, since 2026-12-22. Coder drafts no feedback; this is for an installed app whose agent still has that tool.)
-      return json({ ok: true, ...(notices ? { pageNotices: notices } : {}), ...(pausedAll ? { repliesPaused: true } : {}), toolsPage: await toolsPageFor(bucket, uid, false), feedbackOff: true, rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}), ...(turn.secScan ? { secScan: true } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
+      // (A CHAT WITH GLOOPY ON THIS COMPUTER, 2026-12-24: the owner's own settings for Gloopy go with its turns too.)
+      const gl = url.searchParams.get("agent") === "gloopy" ? { gloopy: await gloopyLocalSetup(env, bucket, uid, { permissions: await readPermissions(bucket, uid), browserRules: await readRules(bucket, uid), sites: await readSites(bucket, uid) }) } : {};
+      return json({ ok: true, ...gl, ...(notices ? { pageNotices: notices } : {}), ...(pausedAll ? { repliesPaused: true } : {}), toolsPage: await toolsPageFor(bucket, uid, false), feedbackOff: true, rules: await rulesOf(bucket, uid, await rulesScope(meta)), mode: meta.mode || "default", account, autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, ...(turn ? { turn: { label: turn.label, text: turn.text, ...(turn.review ? { review: true } : {}), ...(turn.level ? { level: turn.level } : {}), ...(turn.secScan ? { secScan: true } : {}) } } : {}), ...(loop ? { loop } : {}), ...(ref ? { mention: ref.error ? { error: ref.error } : { text: ref.text } } : {}) });
     }
     // (A GET of its connectors is answered, 2026-12-16: the Suggested connectors card's list and its query's matches; a local
     // turn's connectors are the account's, as this chat's record has them. Refused, the card waited for good.)
@@ -5633,62 +5636,8 @@ async function gloopyVaultAsk(request, env, bucket) {
   const uid = await gloopyJob(request, env, bucket);
   if (!uid) return no();
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-  const perms = await readPermissions(bucket, uid);
-  // A PASSWORD GLOOPY'S COMPUTER MADE FOR A NEW ACCOUNT (owner, 2026-11-12: "do all 5"; Grok Bot's "Vault generates the
-  // password and saves the login, and the Bot never sees it"): kept before it is typed in, so it is never lost; not while
-  // the owner's settings say never to sign up.
-  if (body.save === true) {
-    if (perms.signup === "deny") return no();
-    const item = await saveLogin(env, bucket, uid, { site: body.site, username: body.username, password: body.password, made: true });
-    return item ? json({ ok: true, id: item.id }) : json({ error: "that login could not be kept" }, 400);
-  }
-  // A LOGIN'S NICKNAME OR HINTS, CHANGED BY GLOOPY WHEN THE OWNER ASKS (owner, 2026-11-12: "yes do 1 and 2"; Grok Bot's
-  // "A Bot can change ... an entry's nickname and hints, when you ask. Passwords, usernames, websites ... change only in
-  // Settings → Vault"): only those two, of the one login of that site (and username) it names; never a password back.
-  if (body.edit && typeof body.edit === "object") {
-    const e = body.edit;
-    const list = await readLogins(env, bucket, uid), s0 = loginSite(e.site);
-    const mine = s0 ? list.filter((x) => loginSite(x.site) === s0) : [];
-    const want = typeof e.username === "string" ? e.username.trim() : "";
-    const it = want ? mine.find((x) => x.username === want) : mine.length === 1 ? mine[0] : null;
-    if (!it) return json({ error: !mine.length ? "the owner has no saved login for " + (s0 || "that site") : want ? "no saved login for " + s0 + " has that username" : "the owner saved " + mine.length + " logins for " + s0 + ": give the username of the one to change" }, 404);
-    if (e.nickname === undefined && e.hint === undefined) return json({ error: "give a new nickname or hint" }, 400);
-    const r = await editLogin(env, bucket, uid, it.id, { ...(e.nickname !== undefined ? { nickname: String(e.nickname) } : {}), ...(e.hint !== undefined ? { hint: String(e.hint) } : {}) });
-    return r.error ? json({ error: r.error }, 400) : json({ ok: true, login: loginList([r.item])[0] });
-  }
-  // A SAVED CARD FOR THE CHECKOUT GLOOPY IS AT (owner, 2026-11-13: "yes if dots and bot have it do it pls"; Grok Bot's "A
-  // card saved in Vault fills in at checkout without asking you each time", "Default payment method, which Grok Bot pays
-  // with first"): the one Gloopy named, else the default card, else the only one; to this job's machine's service only
-  // (never the AI), and never while the owner's settings say never to buy or pay.
-  if (body.card && typeof body.card === "object") {
-    if (perms.buy === "deny") return no();
-    const it = cardFor(await readCards(env, bucket, uid), typeof body.card.id === "string" ? body.card.id : "");
-    if (!it) return json({ error: "no saved card fits" }, 404);
-    return json({ ok: true, id: it.id, label: cardLabel(it), number: it.number, month: it.month, year: it.year, cvc: it.cvc || "", name: it.name || "", postal: it.postal || "" });
-  }
-  // CONTACT INFO GLOOPY KEEPS OR CHANGES (owner, 2026-11-13; Grok Bot: "when you give a Bot a name, address, phone number,
-  // or email, it saves it as contact info once the task is done and tells you what it saved"; "A Bot can change contact
-  // info, and an entry's nickname and hints, when you ask"). A card's nickname or hints too; never its number or code.
-  if (body.contact && typeof body.contact === "object") {
-    const c = body.contact;
-    if (typeof c.id === "string" && c.id) {
-      const r = await editContact(env, bucket, uid, c.id, c.change && typeof c.change === "object" ? c.change : {});
-      return r.error ? json({ error: r.error }, 400) : json({ ok: true, contact: r.item });
-    }
-    if ((await readContacts(env, bucket, uid)).length >= CONTACTS_MAX) return json({ error: "the owner's Vault holds " + CONTACTS_MAX + " contact entries: they remove one in Settings first" }, 400);
-    const r = await saveContact(env, bucket, uid, c.add && typeof c.add === "object" ? c.add : {});
-    return r.error ? json({ error: r.error }, 400) : json({ ok: true, contact: r.item });
-  }
-  if (body.cardEdit && typeof body.cardEdit === "object" && typeof body.cardEdit.id === "string") {
-    const e = body.cardEdit;
-    if (e.nickname === undefined && e.hint === undefined) return json({ error: "give a new nickname or hint" }, 400);
-    const r = await editCard(env, bucket, uid, e.id, { ...(e.nickname !== undefined ? { nickname: String(e.nickname) } : {}), ...(e.hint !== undefined ? { hint: String(e.hint) } : {}) });
-    return r.error ? json({ error: r.error }, 400) : json({ ok: true, card: cardsForTurn([r.item])[0] });
-  }
-  if (perms.login !== "allow") return no();
-  const pick = typeof body.id === "string" && body.id ? { id: body.id } : typeof body.username === "string" && body.username ? { username: body.username } : {};
-  const it = loginFor(await readLogins(env, bucket, uid), body.site, pick);
-  return it ? json({ ok: true, username: it.username, password: it.password }) : json({ error: "no login is saved for that site" }, 404);
+  const r = await vaultAnswer(env, bucket, uid, body, { perms: await readPermissions(bucket, uid) });
+  return json(r.body, r.status);
 }
 
 /**
