@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { timingSafeEqual } from "node:crypto";
 
 const conf = JSON.parse(readFileSync("/dev/vdc", "utf8").replace(/\0+$/, ""));
-const env = { PATH: process.env.PATH, HOME: "/root", LANG: "C.UTF-8", NODE_ENV: "production", CODER_IMAGE: "full", CHROME_PATH: "/usr/bin/google-chrome", CODER_RUN_UID: "1001", CODER_RUN_GID: "1001", GLOOPY_WEB_UID: "1002", GLOOPY_WEB_GID: "1002", CODER_DATA: "/data", CODER_CONTROL_KEY: conf.key, CODER_IMAGE_REF: conf.system };
+const env = { PATH: process.env.PATH, HOME: "/root", LANG: "C.UTF-8", NODE_ENV: "production", CODER_IMAGE: "full", GLOOPY_SCREEN: "on", CHROME_PATH: "/usr/bin/google-chrome", CODER_RUN_UID: "1001", CODER_RUN_GID: "1001", GLOOPY_WEB_UID: "1002", GLOOPY_WEB_GID: "1002", CODER_DATA: "/data", CODER_CONTROL_KEY: conf.key, CODER_IMAGE_REF: conf.system };
 let child = null, ending = false, quick = 0;
 function up() {
   const at = Date.now();

@@ -312,7 +312,10 @@ export async function serve(dir) {
   // folder of its own by a second hub, with Claude in Chrome's upload size (GLOOPY_UPLOAD_MAX) and its javascript_tool
   // (GLOOPY_EVAL). Gloopy's hub sets neither, so Gloopy's browser is as it was.
   const upMax = uploadMaxOf(process.env.GLOOPY_UPLOAD_MAX), bodyMax = Math.max(BODY_MAX, Math.ceil((upMax * 4) / 3) + 65536), evalOn = process.env.GLOOPY_EVAL === "1";
-  const ctx = await chromium.launchPersistentContext(join(dir, "profile"), { headless: true, viewport: VIEW, acceptDownloads: true, downloadsPath: dlDir, ...(zone ? { timezoneId: zone } : {}), ...(proxy ? { proxy } : {}), ...(name ? { userAgent: name.userAgent, extraHTTPHeaders: { "sec-ch-ua": name.secChUa } } : {}) });
+  // ON GLOOPY'S SCREEN (2026-12-24, gloopy-screen.mjs): on a machine with one, it is an ordinary window there; the page keeps the
+  // same size, and everything here goes on driving it by its page, never by the window.
+  const headed = process.env.GLOOPY_HEADED === "1";
+  const ctx = await chromium.launchPersistentContext(join(dir, "profile"), { headless: !headed, ...(headed ? { args: ["--window-position=150,10", "--no-first-run", "--disable-gpu"] } : {}), viewport: VIEW, acceptDownloads: true, downloadsPath: dlDir, ...(zone ? { timezoneId: zone } : {}), ...(proxy ? { proxy } : {}), ...(name ? { userAgent: name.userAgent, extraHTTPHeaders: { "sec-ch-ua": name.secChUa } } : {}) });
   // A new tab's first page runs before its brands can be set (see watch): there, and only while they still say
   // "HeadlessChrome", the page reads Chrome's own list too.
   if (name) await ctx.addInitScript(([brands, full]) => {
@@ -337,7 +340,8 @@ export async function serve(dir) {
   // (beforeunload) are answered OK only for a step asked with confirm: true (`armed`, checked first) or the owner's own
   // input while they have control (`ownerHand`: their own click), else Cancel; a question that wants typed text (prompt)
   // is always cancelled. Each is said in the step's answer.
-  let ownerHand = false;
+  // (`held`: all the while they have control of the whole screen, where their clicks don't come through here.)
+  let ownerHand = false, held = false;
   // GLOOPY'S HELPERS' OWN TABS (the owner, 2026-11-10: "all of it"; several browsers at once): a lane is a tab with its own
   // page and step-by-step state (the page's questions, a step armed to answer OK, a file being given, a page asking for a
   // file, its downloads, its queue). Lane 0 is Gloopy's own page, the one the owner watches and takes over; a helper's
@@ -1361,12 +1365,22 @@ export async function serve(dir) {
     if (chooser && Date.now() - chooser.at > CHOOSER_MS) chooser = null;
     const tabs = await tabsNow();
     const where = { url: page.url(), title: await page.title().catch(() => ""), ...(tabs ? { tabs } : {}), ...(last ? { last } : {}), ...(chooser ? { chooser: { multiple: chooser.multiple } } : {}), ...keyNow(), ...(teach ? { teaching: { steps: teach.steps.length, full: !!teach.full } } : {}), ...(others.length ? { lanes: others } : {}) };
+    if (x && x.bare === true) return where; // (the whole screen's view has its own picture)
     if (wait && newest.from === "cast" && newest.page === page && newest.hash) return x.since === newest.hash ? { ...where, same: true, hash: newest.hash } : { ...where, hash: newest.hash, shot: newest.shot, w: viewNow.width, h: viewNow.height };
     const shot = await page.screenshot({ type: "jpeg", quality: 60, timeout: 5000 }).catch(() => null);
     if (!shot) return { ...where, same: true };
     const hash = createHash("sha1").update(shot).digest("hex").slice(0, 16);
     if (wait) newest = { hash, shot: shot.toString("base64"), from: "shot", page };
     return x && x.since === hash ? { ...where, same: true, hash } : { ...where, hash, shot: shot.toString("base64"), w: viewNow.width, h: viewNow.height };
+  };
+  // THE OWNER HAS THE WHOLE SCREEN (2026-12-24): from here until they give it back, a page's questions and file requests are
+  // theirs to answer. Given back, Gloopy's page is the tab they left in front (`title`: the browser window's).
+  const hand = async (x) => {
+    held = ownerHand = x.on === true;
+    if (held || !x.title) return { ok: true };
+    const inFront = async (p) => { const t = await p.title().catch(() => ""); return !!t && x.title.startsWith(t); };
+    if (!(await inFront(page))) for (const p of mainTabs()) if (await inFront(p)) { page = p; break; }
+    return { ok: true };
   };
   // THE OWNER'S OWN CLICKS, TYPING, KEYS, SCROLLING AND BACK, while they have control; then the page as it is. A page's
   // "Are you sure?" after their own click is answered OK (their click is their own decision; the live view cannot show
@@ -1410,7 +1424,7 @@ export async function serve(dir) {
       }
       await page.waitForLoadState("domcontentloaded", { timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(350);
-    } finally { ownerHand = false; }
+    } finally { ownerHand = held; }
     const said = L0.dialogs.splice(0).map((g) => (g.type === "prompt" ? "The page asked for text and it was cancelled" : g.type === "beforeunload" ? "The page asked whether to leave it, and it was left" : g.type === "alert" ? "The page showed a message" : "The page asked to confirm, and it was answered OK") + (g.message ? ": " + quote(g.message, 200) : "") + ".").join(" ");
     return { ...(await screen({})), ...(said ? { said } : {}) };
   };
@@ -1491,6 +1505,7 @@ export async function serve(dir) {
           else if (x.action === "area") out = await area(x);
           else if (x.action === "teach") out = await teachOnOff(x);
           else if (x.action === "keyAnswer") out = await keyAnswer(x);
+          else if (x.action === "hand") out = await hand(x);
           else if (x.action === "collect") out = await handOver(false);
           else if (x.action === "closeLanes") out = await lanesClose();
           else if (x.action === "cc") out = await cc(x);
@@ -1718,6 +1733,7 @@ export function browserEnv(dir, env = process.env) {
  * service's own. Each answers what the browser said, or throws with what went wrong.
  */
 export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS, startMs = START_MS, env = process.env, zone = "", routed = () => false, uploadMax = 0, allowEval = false } = {}) {
+  let screen = null;
   const sock = join(dir, "ctl.sock");
   // The owner's time zone the browser is started with (fix 7).
   let want = okZone(zone) ? zone : "";
@@ -1728,11 +1744,13 @@ export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS
   let reopen = "";
   const start = async () => {
     if (!hasBrowser()) throw new Error(NO_BROWSER);
+    // (Its screen first, on a machine with one: gloopy-screen.mjs.)
+    const shown = screen ? (await screen.ensure(), screen.env) : {};
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     if (uid !== null) chownSync(dir, uid, gid ?? uid);
     chmodSync(dir, 0o700);
     const log = openSync(join(dir, "browser.log"), "a", 0o600);
-    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "serve", dir], { detached: true, stdio: ["ignore", log, log], env: { ...browserEnv(dir, env), ...(want ? { GLOOPY_TZ: want } : {}), ...(wantRoute ? { GLOOPY_PROXY: JSON.stringify(wantRoute) } : {}), ...(uploadMax > 0 ? { GLOOPY_UPLOAD_MAX: String(uploadMax) } : {}), ...(allowEval === true ? { GLOOPY_EVAL: "1" } : {}) }, ...(uid !== null ? { uid, gid: gid ?? uid } : {}) });
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "serve", dir], { detached: true, stdio: ["ignore", log, log], env: { ...browserEnv(dir, env), ...shown, ...(want ? { GLOOPY_TZ: want } : {}), ...(wantRoute ? { GLOOPY_PROXY: JSON.stringify(wantRoute) } : {}), ...(uploadMax > 0 ? { GLOOPY_UPLOAD_MAX: String(uploadMax) } : {}), ...(allowEval === true ? { GLOOPY_EVAL: "1" } : {}) }, ...(uid !== null ? { uid, gid: gid ?? uid } : {}) });
     child.unref();
     closeSync(log);
     const until = Date.now() + startMs;
@@ -1808,6 +1826,7 @@ export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS
     // taken away (the owner signs Gloopy out of it).
     state: () => call({ action: "state" }),
     signOut: ({ site = "" }) => call({ action: "signOut", site }),
+    setScreen: (s) => { screen = s; },
     // CLOSED WELL (2026-12-24), before its computer goes to sleep or is updated: what it must keep is written down.
     quit: async () => { if (!(await ask(sock, "/ping", {}, 1000)).ok) return; await ask(sock, "/quit", {}, 5000); for (let i = 0; i < 25 && (await ask(sock, "/ping", {}, 500)).ok; i++) await new Promise((ok) => setTimeout(ok, 200)); },
     // Only when it is running already (no browser is started to be told nothing).
@@ -1817,6 +1836,10 @@ export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS
     screen: async ({ since = "", wait = 0, lane = 0 } = {}) => { const w = Math.max(0, Math.min(CAST_WAIT_MS, Number(wait) || 0)); const r = await ask(sock, "/screen", { since: String(since || "").slice(0, 40), ...(w ? { wait: w } : {}), ...(Number.isInteger(lane) && lane > 0 && lane <= LANES_MAX ? { lane } : {}) }, 10_000 + w); if (r && r.down) return { off: true }; if (r && r.error) throw new Error(r.error); return r; },
     // THE OWNER TAKES OVER: the browser started if it is not running, then the page as it is.
     wake: async () => { const p = await ask(sock, "/ping", {}, 2000); if (!p || !p.ok) await start(); const r = await ask(sock, "/screen", {}, 10_000); if (r && (r.down || r.error)) throw new Error(r.error || "the browser stopped answering"); return r; },
+    // While the owner has the whole screen (gloopy-screen.mjs), and which tab they left in front when they give it back; and
+    // what the view says about the page, without its picture. Neither starts a browser.
+    hand: async (on, title = "") => { if ((await ask(sock, "/ping", {}, 2000)).ok) await call({ action: "hand", on: on === true, title: String(title).slice(0, 500) }); },
+    where: async () => { const r = await ask(sock, "/screen", { bare: true }, 5000); return r && !r.down && !r.error ? r : {}; },
     // The owner's own click, typing, key, scroll or Back; then the page as it is.
     input: (x) => call({ action: "input", ...checkInput(x) }),
     // What is inside a box the owner marked on the page (dots' annotations): { x, y, w, h } in the screenshot's pixels.

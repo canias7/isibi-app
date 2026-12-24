@@ -13,8 +13,15 @@ RUN set -eu; if ! [ -d /opt/pw-browsers ]; then \
       npm install -g --no-fund --no-audit playwright && npm cache clean --force; \
       PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers playwright install --with-deps chromium; rm -rf /var/lib/apt/lists/*; \
     fi
+# ITS DESKTOP (2026-12-24, /app/gloopy-screen.mjs): a virtual screen, a light window manager and panel, and the everyday
+# programs: files, terminal, text editor, Writer, Calc and Impress, a PDF viewer and a picture viewer. ffmpeg makes the screen's pictures.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      xvfb xauth x11-utils x11-xserver-utils xdotool wmctrl xsel openbox tint2 ffmpeg \
+      pcmanfm lxterminal mousepad mupdf gpicview adwaita-icon-theme fonts-dejavu-core fonts-liberation \
+      libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-gtk3 \
+    && rm -rf /var/lib/apt/lists/*
 # ("full" here means: this machine has a browser. The machine's code asks nothing else of it.)
-ENV CODER_IMAGE=full NODE_ENV=production
+ENV CODER_IMAGE=full GLOOPY_SCREEN=on NODE_ENV=production
 COPY --chmod=0755 guest/init /sbin/gloopy-init
 COPY guest/agent.mjs /opt/gloopy/agent.mjs
 # (Firecracker's kernels know the older iptables only.)
