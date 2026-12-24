@@ -14,7 +14,7 @@
 //
 // THE TICK: the host calls POST /api/coder/gloopy-host every minute, and at once when a computer gets free. The Worker has no
 // timer of its own for this, so with the host off nothing runs, and nothing is lost: what waits, waits.
-import { hostLink, waitingLine, flushChat, openTo, reply as json, readJson, keysUnder, some } from "./host-cloud.mjs";
+import { hostLink, waitingLine, flushChat, openTo, bodyUpTo, reply as json, readJson, keysUnder, some } from "./host-cloud.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { handedTick } from "./gloopy-coder.mjs";
 import { coderTick } from "./coder-cloud.mjs";
@@ -75,8 +75,9 @@ export async function moveLine(bucket, coder, user) {
  */
 export async function hostTick(request, env, bucket, { cloud = null, coderCloud = null }, coder, now = Date.now()) {
   const link = cloud || coderCloud;
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.length > 100_000) return json({ error: "too large" }, 413);
+  // (Anybody can call this address: no more is read than a tick can have. 2026-12-24.)
+  const body = await bodyUpTo(request, 100_000);
+  if (!body) return json({ error: "too large" }, 413);
   const c = await link.check(request, body);
   if (!c.ok) return json({ error: "not allowed", why: c.why === "clock" ? "clock" : "signature" }, 401);
   let taken = false, back = 0;

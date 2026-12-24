@@ -57,20 +57,31 @@ export async function signAsk(secret, dir, { method = "GET", path, account = "",
   return { "x-gl-account": account, "x-gl-at": at, "x-gl-nonce": nonce, "x-gl-hash": hash, "x-gl-sig": await sign(secret, dir, askParts(dir, { method: method.toUpperCase(), path, account, at, nonce, hash })) };
 }
 /**
- * A request checked: { ok, account, nonce, at } or { ok: false, why }. `seen`: noncesSeen() for a side that can remember;
- * `notBefore`: nothing made before this is taken (the host's start).
+ * A request's headers alone, before any of its body is read (2026-12-24): what is signed holds the body's hash, so a stranger's
+ * request is refused without keeping a byte of it. { ok, account, nonce, at, hash } or { ok: false, why }. Not enough by
+ * itself: checkAsk also looks at the body, the clock and the number used once.
  */
-export async function checkAsk(secret, dir, { method = "GET", path, headers, body = null }, { now = Date.now(), seen = null, notBefore = 0 } = {}) {
+export async function checkAskHead(secret, dir, { method = "GET", path, headers }) {
   const no = (why) => ({ ok: false, why });
   if (!secretOk(secret)) return no("secret");
   const account = get(headers, "x-gl-account"), at = get(headers, "x-gl-at"), nonce = get(headers, "x-gl-nonce"), hash = get(headers, "x-gl-hash");
   if (!/^\d{10,16}$/.test(at) || !/^[0-9a-f]{32}$/.test(nonce) || !/^[0-9a-f]{64}$/.test(hash) || (account && !ACCOUNT_RE.test(account))) return no("signature");
   // (The signature first: a stranger learns nothing about the clock or what was seen.)
   if (!(await check(secret, dir, askParts(dir, { method: method.toUpperCase(), path, account, at, nonce, hash }), get(headers, "x-gl-sig")))) return no("signature");
-  if ((await bodyHash(body)) !== hash) return no("signature");
-  if (Math.abs(now - Number(at)) > LINK_WINDOW_MS || Number(at) < notBefore) return no("clock");
-  if (seen && !seen.first(nonce, now)) return no("repeated");
-  return { ok: true, account, nonce, at: Number(at) };
+  return { ok: true, account, nonce, at: Number(at), hash };
+}
+/**
+ * A request checked: { ok, account, nonce, at } or { ok: false, why }. `seen`: noncesSeen() for a side that can remember;
+ * `notBefore`: nothing made before this is taken (the host's start).
+ */
+export async function checkAsk(secret, dir, { method = "GET", path, headers, body = null }, { now = Date.now(), seen = null, notBefore = 0 } = {}) {
+  const no = (why) => ({ ok: false, why });
+  const h = await checkAskHead(secret, dir, { method, path, headers });
+  if (!h.ok) return h;
+  if ((await bodyHash(body)) !== h.hash) return no("signature");
+  if (Math.abs(now - h.at) > LINK_WINDOW_MS || h.at < notBefore) return no("clock");
+  if (seen && !seen.first(h.nonce, now)) return no("repeated");
+  return { ok: true, account: h.account, nonce: h.nonce, at: h.at };
 }
 
 const STREAM = "stream";
