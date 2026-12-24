@@ -1128,7 +1128,7 @@
   }
 
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), waits: gloopyWaits, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(), starts: ['Introduce yourself and ask me about my work', 'Research something for me, with sources', 'Help me plan my week'],
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), waits: gloopyWaits, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   const GLS = () => !!(GL && S.many);
   const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '' };

@@ -35,7 +35,7 @@ test("OF1 the place shows Gloopy's own screens: the sidebar, its hello, the box 
     const { p, end } = await open(o);
     assert.equal(await p.isVisible("#gfSoon"), false); assert.equal(await p.getAttribute(sq("assistant"), "aria-label"), "Assistant"); assert.equal(await p.locator(".gf-place-g").count(), 0, "its square as it was");
     for (const s of ["#cdAttach", "#cdMic", "#cdVoiceMode", "#cdPc"]) assert.equal(await p.isVisible(G + s), true, s);
-    assert.match(await p.innerText(G + ".cd-ai"), /Hi! I’m Gloopy/); assert.equal(await p.innerText(G + ".gls-wh"), "Cloud\n" + SAID); assert.equal(await p.innerText(G + ".gls-head small"), "", "not Ready");
+    assert.equal(await p.innerText(G + ".gls-hi"), "Gloopy"); assert.ok(await p.innerText(G + ".gls-fun")); assert.equal(await p.locator(G + ".cd-ai, " + G + ".cd-start").count(), 0); assert.equal(await p.innerText(G + ".gls-wh"), "Cloud\n" + SAID); assert.equal(await p.innerText(G + ".gls-head small"), "", "not Ready");
     assert.equal(await p.locator("[data-gl]").count(), 1); assert.equal(await p.locator(".gls-bot").count(), 0); assert.equal(await p.getAttribute(".gls-top svg", "data-shape"), "round");
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const bar = await p.locator(G + ".gls-head").boundingBox(), squares = await p.locator(sq("coder")).boundingBox();
@@ -45,13 +45,13 @@ test("OF1 the place shows Gloopy's own screens: the sidebar, its hello, the box 
     await end();
   }
 });
-test("OF2 sending, a ready question, +, a pasted file, the mic, the voice and the computer each say so beside what was pressed; the words stay, also after a visit to Coder", { skip }, async () => {
+test("OF2 sending, +, a pasted file, the mic, the voice and the computer each say so beside what was pressed; the words stay, also after a visit to Coder", { skip }, async () => {
   const { p, tip, end } = await open(), at = (s) => p.locator(G + s).first().boundingBox();
   await p.fill(G + "#cdIn", "Find me a dentist"); await p.click(G + ".cd-main-send"); assert.ok(near(await tip(), await at(".cd-main-send"))); assert.equal(await p.inputValue(G + "#cdIn"), "Find me a dentist");
   await p.locator(G + "#cdIn").press("Enter"); await tip(); assert.equal(await p.inputValue(G + "#cdIn"), "Find me a dentist"); assert.equal(await p.locator(G + ".cd-user").count(), 0, "nothing shown as sent");
   await p.click(sq("coder")); await p.click(sq("assistant")); assert.equal(await p.inputValue(G + "#cdIn"), "Find me a dentist"); assert.equal(await p.locator(".gls-tip").count(), 0);
   await p.fill(G + "#cdIn", ""); let picker = 0; p.on("filechooser", () => { picker++; });
-  for (const s of ["#cdAttach", "#cdMic", "#cdVoiceMode", ".cd-start", "#cdPc"]) { await p.click(G + s); assert.ok(near(await tip(), await at(s)), s); }
+  for (const s of ["#cdAttach", "#cdMic", "#cdVoiceMode", "#cdPc"]) { await p.click(G + s); assert.ok(near(await tip(), await at(s)), s); }
   assert.equal(picker, 0); assert.equal(await p.locator("#cdScr").count(), 0); assert.equal(await p.locator(".cd-vrow").count(), 0);
   await p.$eval(G + "#cdIn", (e) => { const d = new DataTransfer(); d.items.add(new File(["x"], "a.png", { type: "image/png" })); e.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }); await tip(); assert.equal(await p.locator(G + ".cd-boxatt").count(), 0);
   await p.waitForSelector(".gls-tip", { state: "detached" });
