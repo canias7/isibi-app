@@ -1,0 +1,52 @@
+// THE GLOOPYS ON THIS COMPUTER IN GLOOPY'S PAGE (2026-12-24, public/gloopy-here.js), without a browser: its question as a bubble, a job's
+// times, Gloopy's Schedule page with the cloud's jobs and this computer's, and what Coder's own lists leave out. The whole of it in the
+// real app: desktop/test/gloopy-app-1224.test.mjs.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import { readFileSync } from "node:fs";
+
+const read = (f) => readFileSync(new URL("../public/" + f, import.meta.url), "utf8"), PAGE = read("coder.js");
+const w = { }; vm.runInNewContext(read("gloopy-here.js"), { window: w, document: { addEventListener() {} }, setTimeout, clearTimeout, setInterval, clearInterval, URLSearchParams, encodeURIComponent, decodeURIComponent, console });
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const same = (a, b, m) => assert.deepEqual(JSON.parse(JSON.stringify(a)), b, m);
+
+test("GP1 its question: a folder with Always allow, a command shown whole, the browser offered for a step only the person can do; answered, one short line", () => {
+  const short = (d) => d.replace("/home/ana", "~"), ask = (e, o) => w.gloopyHereAsk(e, { esc, short, line: { verb: "Run", obj: "ls", detail: ["Coder wants to run it"] }, live: true, ...o });
+  let h = ask({ pid: "p1", tool: "read", path: "/home/ana/Taxes/2025.txt", allowFolder: "/home/ana/Taxes" }); assert.match(h, /Open ~\/Taxes\?/); assert.match(h, /To read 2025\.txt\./); assert.match(h, /data-perm-choice="allowFolder">Always allow ~\/Taxes</); assert.doesNotMatch(h, /Coder/);
+  h = ask({ pid: "p2", tool: "bash", lines: ["echo one", "rm <old>"], more: 2 }); assert.match(h, /Run this command\?/); assert.match(h, /echo one\nrm &lt;old&gt;\n<i>and 2 more lines/); assert.match(h, /Gloopy wants to run it/); assert.doesNotMatch(h, /allowFolder/);
+  h = ask({ pid: "p3", tool: "gloopy", kind: "handoff" }, { line: { verb: "Press Send", obj: "", detail: [] } }); assert.match(h, /data-here-browser>Open its browser<[\s\S]*data-perm-choice="yes">Done<[\s\S]*I can’t/);
+  for (const [choice, says] of [["yes", "Allowed"], ["allowFolder", "Always allowed"], ["no", "You said no"], ["stop", "No longer waiting"]]) { h = ask({ pid: "p1", tool: "read", allowFolder: "/x" }, { live: false, ans: { choice } }); assert.match(h, new RegExp(says)); assert.doesNotMatch(h, /<button/); }
+});
+test("GP2 a job's times, there and back: every day, weekdays, some days, a day of the month, some hours, once", () => {
+  const { schedOf, wordsOf } = w.gloopyHereTimes, there = (o) => { const x = wordsOf(schedOf(o)); delete x.when; return x; };
+  for (const o of [{ every: "day", time: "08:05" }, { every: "weekday", time: "17:30" }, { every: "week", time: "09:00", days: ["mon"] }, { every: "week", time: "09:00", days: ["mon", "thu"] }, { every: "month", time: "07:00", day: 3 }, { every: "hours", hours: 3 }, { every: "hours", hours: 1 }]) same(there(o), o);
+  same(schedOf({ every: "week", time: "09:00", days: ["thu", "mon"] }), { kind: "custom", cron: "0 9 * * 1,4" }); assert.equal(schedOf({ every: "week", days: [] }), null); assert.equal(schedOf({ at: "nonsense" }), null); assert.equal(schedOf({ at: "2027-01-02 09:30" }).at, new Date("2027-01-02T09:30").getTime());
+  assert.match(wordsOf({ kind: "custom", cron: "5 4 1-7 * 1" }).when, /its own times/);
+});
+const here = ({ tasks = [], projects = [] } = {}) => {
+  const log = [], S = { projects, localQ: [] }, SCHED = { list: async () => tasks, create: async (o) => { log.push(["create", o]); tasks.push({ enabled: true, ...o }); return {}; }, edit: async (o) => { log.push(["edit", o]); return {}; }, remove: async (n) => { log.push(["remove", n]); return {}; }, setEnabled: async (o) => { log.push(["on", o]); return {}; } };
+  const H = w.makeGloopyHere({ S, LT: new Map(), ENDING: new Map(), GH: { on: true, folder: "/g", allowed: [] }, SCHED, load: async () => {}, asking: () => false, goingOut: () => false, known: (...l) => { S.projects = [...S.projects, ...l]; }, end: async (id) => log.push(["end", id]), gone: (id) => { S.projects = S.projects.filter((p) => p.id !== id); }, info: async () => ({ computer: "Mac", computerId: "c1" }), signin: async () => ({ ok: true }), call: async (p, i) => { log.push([i && i.method, p, i && i.body && JSON.parse(i.body)]); return { status: 200, data: { project: { id: "local-new" + log.length, gloopy: i && i.body ? JSON.parse(i.body).gloopy : {} } } }; } });
+  return { H, log, S, tasks };
+};
+const G = (id, name, made) => ({ id, where: "local", folder: "/g", gloopy: { name, job: "", look: { color: "blue" }, made } });
+test("GP3 the Schedule page: both kinds in one list, each changed where it lives; the cloud away, this computer's still show", async () => {
+  const { H, log } = here({ projects: [G("local-a", "Money", 1)], tasks: [{ name: "check-mail", prompt: "Look", folder: "/g", enabled: true, schedule: { kind: "daily", time: "08:00" }, gloopy: "local-a" }, { name: "build", prompt: "x", folder: "/shop", enabled: true, schedule: { kind: "daily", time: "08:00" } }] });
+  const asked = [], srv = async (p, i) => { asked.push([p, i && i.method]); return { status: 200, data: { ok: true, schedules: [{ id: "s1", chat: "gloopy-main" }] } }; }, at = "/projects/gloopy-main/schedules", post = (b, s = srv) => H.schedules(at, { method: "POST", body: JSON.stringify(b) }, s);
+  let r = await H.schedules(at, undefined, srv); assert.deepEqual([...r.data.schedules].map((x) => x.id), ["s1", "here:check-mail"], "Coder's own task is not here"); assert.equal(r.data.schedules[1].chat, "local-a");
+  await post({ pause: "here:check-mail" }); assert.deepEqual(JSON.parse(JSON.stringify(log.at(-1))), ["on", { name: "check-mail", on: false }]); assert.equal(asked.at(-1)[1], undefined, "not sent to the server");
+  await post({ pause: "s1" }); assert.equal(asked.at(-1)[1], "POST");
+  await post({ add: { chat: "local-a", task: "Check mail!", every: "day", time: "07:00" } }); assert.equal(log.at(-1)[1].name, "check-mail-2"); assert.equal(log.at(-1)[1].gloopy, "local-a");
+  r = await post({ edit: { id: "here:check-mail", chat: "gloopy-main", task: "x" } }); assert.equal(r.status, 400); assert.match(r.data.error, /stays where it was made/);
+  r = await H.schedules(at, undefined, async () => ({ status: 503, data: {} })); assert.equal(r.status, 200); assert.equal(r.data.schedules.length, 2);
+});
+test("GP4 made with who it is and whom to greet, up to five by asking and never a name twice; deleted: its runner ends first, its jobs go with it; the oldest one makes others", async () => {
+  const { H, log, S } = here({ projects: [G("local-b", "Post", 2), G("local-a", "Money", 1)], tasks: [{ name: "post", folder: "/g", gloopy: "local-b", schedule: {}, enabled: true }] });
+  assert.equal(H.first().id, "local-a"); const r = await H.create({ name: "Rosa", job: "Orders", look: { color: "pink" }, person: "Sam" }); assert.ok(r.id); const b = log.find((x) => x[0] === "POST")[2]; assert.deepEqual([b.where, b.folder, b.gloopy.name, b.person], ["local", "/g", "Rosa", "Sam"]);
+  const n = S.projects.length; await H.adds([{ name: "money", job: "x" }, ...["A", "B", "C", "D", "E", "F"].map((x) => ({ name: x, job: "x" }))]); assert.equal(S.projects.length, n + 4);
+  log.length = 0; await H.remove("local-b"); assert.deepEqual(log.map((x) => x[0]), ["end", "DELETE", "remove"]); assert.ok(!S.projects.some((p) => p.id === "local-b"));
+});
+test("GP5 Coder's lists, search, split view and Schedule page leave a Gloopy out, and opening one goes to Gloopy's page", () => {
+  for (const s of ["live = coderChats().filter(", "kept = coderChats().filter(", "pinned = coderChats().filter(", "const vmChats = () => coderChats()", "const splitAskChats = (self) => coderChats()", "const chatPeerList = (self) => coderChats()", "const openAny = (id) => (isGloopyChat(id) ? ghOpen(id) : openProject(id));", ".filter(lscMine)"]) assert.ok(PAGE.includes(s), s);
+  assert.doesNotMatch(PAGE, /gloopyLocalStart|ghRows|ghContacts/);
+});

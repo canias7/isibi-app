@@ -15,23 +15,30 @@ repository on 2026-11-05. The full old tree is in git history (the commit before
 
 ## What Coder is now
 
-Coder is **local only** (since 2026-12-03): a chat runs on the person's own
-computer, in a folder they trust, inside the desktop app for Mac and Windows.
-gofarther.dev is the same page, but a browser alone cannot run a chat. The
-Worker serves the page, signs people in, passes the AI calls on to Grok and
-keeps account data. Cloud chats and Gloopy are **paused, not deleted**: their
-code stays in the repository on purpose (owner, 2026-12-13: "Dont delete gooopy
-code tho").
+In the released app Coder is **local** (since 2026-12-03): a chat runs on the
+person's own computer, in a folder they trust, inside the desktop app for Mac
+and Windows, and its history is kept only on that computer (since 2026-12-24).
+The Worker serves the page, signs people in, passes the AI calls on to Grok and
+keeps account data.
+
+**Built, and switched off until the owner's own computer is set up as the host**
+(2026-12-24): cloud chats for Coder and for Gloopy, each account with one
+machine for Coder and another for Gloopy (`coder/host/`). The desktop app
+offers Local and Cloud; the website and the phone app offer cloud chats only.
+Gloopy on the person's own computer is built too, behind its own switch, off.
+Remote Control is hidden, not deleted. Keep Gloopy's code (owner, 2026-12-13:
+"Dont delete gooopy code tho").
 
 ## What is here
 
 | Path | What it is |
 |---|---|
 | `coder/worker.js` | Coder's Cloudflare Worker (`gofarther-coder`): the page and `/api/coder/*` |
-| `coder/public/` | The page: sign-in (`auth.js`, `app.js`), then Coder's chat (`coder.js`, `coder.css`; `coder-dark.css` is made from `coder.css` by `coder/make-dark-css.mjs`). The sidebar has Pages, Schedule, Plugins (Skills and Connectors, `coder-plugins.js`) and Memory; Settings has Profile, General and Permissions. Gloopy's tab is drawn by the same code but hidden while Gloopy is paused; its several Gloopys' look is `gloopys.js` and `gloopys.css`. `docs.html` is the users' guide at /docs |
+| `coder/public/` | The page: sign-in (`auth.js`, `app.js`), then Coder's chat (`coder.js`, `coder.css`; `coder-dark.css` is made from `coder.css` by `coder/make-dark-css.mjs`). The sidebar has Pages, Schedule, Plugins (Skills and Connectors, `coder-plugins.js`) and Memory; Settings has Profile, General and Permissions. Gloopy's tab is drawn by the same code but hidden while Gloopy is paused; its several Gloopys' look is `gloopys.js` and `gloopys.css` (those on this computer: `gloopy-here.js`). `docs.html` is the users' guide at /docs |
 | `coder/src/` | Routes, local chats' records and the desktop app's credential (`coder-local.mjs`), Remote Control from the phone (`coder-remote.mjs`), GitHub (App sign-in, encrypted tokens, pull requests; automation for local chats in `coder-ghlocal.mjs`), Supabase sign-in, connectors (MCP), pages (`coder-artifact*.mjs`, `coder-page-*.mjs`), plugins and the marketplace, the desktop app's downloads (`coder-desktop-dl.mjs`), the Privacy and Terms pages (`coder-legal.mjs`), Gloopy's Worker side (`gloopy-*.mjs`, paused), the page's headers |
-| `coder/container/` | The agent's code, run by the desktop app's Local mode through `coder-local.mjs` (no cloud machines since 2026-12-03: cloud chats and Gloopy are paused, the Worker has no container; each deploy also sends this code to installed apps, `coder/make-agent-bundle.mjs`). It reads only Coder's own names (`.coder/`, `~/.coder/`, `CODER.md`): the agent loop (Grok, with its tools; it finishes by answering in words), safety checks, git, the sealed room and the admin sandbox, and the optional sandbox for a local chat's commands (`/sandbox`, off by default; `coder-local-sandbox.mjs`, `coder-sandbox-config.mjs`; see "The sandbox" in `coder/README.md`); Gloopy runs on the same loop with its own instructions, tools, browser and checks (`gloopy-*.mjs`) |
+| `coder/container/` | The agent's code, run by the desktop app's Local mode through `coder-local.mjs` (and, once switched on, by the cloud machines in `coder/host/`; each deploy also sends this code to installed apps, `coder/make-agent-bundle.mjs`). It reads only Coder's own names (`.coder/`, `~/.coder/`, `CODER.md`): the agent loop (Grok, with its tools; it finishes by answering in words), safety checks, git, the sealed room and the admin sandbox, and the optional sandbox for a local chat's commands (`/sandbox`, off by default; `coder-local-sandbox.mjs`, `coder-sandbox-config.mjs`; see "The sandbox" in `coder/README.md`); Gloopy runs on the same loop with its own instructions, tools, browser and checks (`gloopy-*.mjs`) |
 | `coder/host/` | Gloopy's host (2026-12-24): the program that runs Gloopy's computers, one for each account, on the owner's own Linux machine; its setup guide is `coder/host/README.md`. Off until `GLOOPY_ON` and its companions are set on the Worker (`coder/src/gloopy-cloud.mjs`) |
+| `coder/host/` | The program for the owner's own computer that runs the cloud machines: one microVM per account for Coder and one for Gloopy, their sizes, sleep, backups and network rules. Set-up steps: `coder/host/README.md`. Off until that computer is set up |
 | `coder/test/` | `npm test` from `coder/` |
 | `coder/desktop/` | The desktop app for Mac and Windows (Electron): gofarther.dev in its own window, and where every chat runs (`local.js` starts the agent, `agent-ota.js` fetches its newest code, `remote.js` is Remote Control, `scheduled.js` the Schedule page's tasks, `updater.js` app updates; `gloopy-home.js` Gloopy on the person's own computer, off by default; `one-view.js` the switch for the new three-place layout, off by default); `npm test` from `coder/desktop/` |
 | `coder/mobile/` | The phone app for iPhone and Android (Capacitor): gofarther.dev in its own app; `npm test` from `coder/mobile/` |

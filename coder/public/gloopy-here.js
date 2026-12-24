@@ -1,0 +1,293 @@
+// GLOOPYS ON THIS COMPUTER, IN GLOOPY'S OWN PAGE (2026-12-24). A Local Gloopy is a contact like any other: its conversation opens in
+// Gloopy's page, in the same look. What runs it is what runs every chat on this computer, Coder's part of the page (coder.js); this
+// file stands between the two. Gloopy's page asks the same things it asks Coder's server about a cloud Gloopy (its chat, what is
+// new, a message, an answer, stop), and for one whose id starts with "local-" the answers come from here. So its chat is
+// followed in one place, whichever page shows, and a Local Gloopy never opens in Coder's.
+// Made once, by coder.js, and there (window.gfLocalGloopys) only while the desktop app's switch for it is on.
+(function () {
+  const MAIN = 'gloopy-main', HERE = 'here:';
+  const pad = (n) => String(n).padStart(2, '0');
+  const DOW = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'], DAYNAME = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+  // ── A JOB'S TIMES: the Schedule page's words ↔ the desktop app's ──
+  /** The page's `every`, `time`, `days`, `day`, `hours` or `at` → the app's schedule, or null when it names no time. */
+  function schedOf(o) {
+    if (o.at) { const t = new Date(String(o.at).replace(' ', 'T')).getTime(); return Number.isFinite(t) ? { kind: 'once', at: t } : null; }
+    const [h, m] = String(o.time || '08:00').split(':').map(Number), time = pad(h) + ':' + pad(m);
+    if (o.every === 'day') return { kind: 'daily', time };
+    if (o.every === 'weekday') return { kind: 'weekdays', time };
+    if (o.every === 'week') { const d = (o.days || []).map((x) => DOW.indexOf(x)).filter((x) => x >= 0).sort(); return d.length === 1 ? { kind: 'weekly', time, day: d[0] } : d.length ? { kind: 'custom', cron: m + ' ' + h + ' * * ' + d.join(',') } : null; }
+    if (o.every === 'month') return { kind: 'custom', cron: m + ' ' + h + ' ' + (Number(o.day) || 1) + ' * *' };
+    if (o.every === 'hours') return Number(o.hours) > 1 ? { kind: 'custom', cron: '0 */' + Number(o.hours) + ' * * *' } : { kind: 'hourly', minute: 0 };
+    return null;
+  }
+  const clock = (time) => { const [h, m] = String(time).split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+  /** The app's schedule → the page's fields and its words. */
+  function wordsOf(s) {
+    if (s.kind === 'once') return { once: true, when: 'once' };
+    if (s.kind === 'daily') return { every: 'day', time: s.time, when: 'every day at ' + clock(s.time) };
+    if (s.kind === 'weekdays') return { every: 'weekday', time: s.time, when: 'every weekday at ' + clock(s.time) };
+    if (s.kind === 'weekly') return { every: 'week', time: s.time, days: [DOW[s.day]], when: 'every ' + DAYNAME[s.day] + ' at ' + clock(s.time) };
+    if (s.kind === 'hourly') return { every: 'hours', hours: 1, when: 'every hour' };
+    if (s.kind === 'custom') {
+      const f = String(s.cron).split(/\s+/), n = (x) => /^\d+$/.test(x), time = n(f[0]) && n(f[1]) ? pad(f[1]) + ':' + pad(f[0]) : '';
+      if (time && f[2] === '*' && f[3] === '*' && f[4] === '*') return { every: 'day', time, when: 'every day at ' + clock(time) };
+      if (time && f[2] === '*' && f[3] === '*' && f[4] === '1-5') return { every: 'weekday', time, when: 'every weekday at ' + clock(time) };
+      if (time && f[2] === '*' && f[3] === '*' && /^[0-6](,[0-6])*$/.test(f[4])) { const d = f[4].split(',').map(Number); return { every: 'week', time, days: d.map((x) => DOW[x]), when: 'every ' + d.map((x) => DAYNAME[x]).join(', ') + ' at ' + clock(time) }; }
+      if (time && n(f[2]) && f[3] === '*' && f[4] === '*') return { every: 'month', time, day: Number(f[2]), when: 'every month on day ' + f[2] + ' at ' + clock(time) };
+      const h = /^\*\/(\d+)$/.exec(f[1]); if (n(f[0]) && h && f.slice(2).every((x) => x === '*')) return { every: 'hours', hours: Number(h[1]), when: 'every ' + h[1] + ' hours' };
+      return { when: 'at its own times' };
+    }
+    return { when: 'only when asked' };
+  }
+
+  // ── ITS OK, ON THIS COMPUTER: the soft bubble with its buttons ──
+  const HAND = ['signin', 'code', 'card', 'handoff'];
+  /**
+   * A question of a Local Gloopy's as a bubble. `line`: what it asks, as coder.js words it (permLine); `live`: whether it can still be
+   * answered; `ans`: the answer it got; `short(folder)`; `err`: why the last answer did not go through.
+   */
+  function askHTML(e, { esc, line, live, ans, short, err, see = esc }) {
+    const hand = e.tool === 'gloopy' && HAND.includes(e.kind), dir = typeof e.allowFolder === 'string' ? e.allowFolder : '';
+    const forIt = (t) => String(t || '').replace(/\bCoder\b/g, 'Gloopy').replace(/\bthis chat’s folders?\b|\bthis chat's folders?\b/g, 'its own folder');
+    const obj = String(line.obj || ''), cmd = e.tool === 'bash' || e.tool === 'powershell', file = String(e.path || '').split(/[\\/]/).filter(Boolean).pop() || '';
+    const cut = (t) => (t.length > 160 ? t.slice(0, 159) + '…' : t), what = cmd ? 'Run this command' : (forIt(line.verb) + (obj ? ' ' + cut(obj) : '')).trim();
+    const head = dir ? 'Open ' + short(dir) + '?' : /[?.!]$/.test(what) ? what : what + (hand ? '' : '?');
+    // (A folder's question says in a few words what it is for; a command is shown whole, and a file's change line by line.)
+    const forWhat = !dir ? '' : cmd ? 'To run this:' : (/write|edit/.test(String(e.tool)) ? 'To save ' : 'To read ') + (file || obj || 'what is in it') + '.';
+    const more = [...(dir ? [forWhat] : (line.detail || []).map(forIt))].filter((x, i, l) => x && x !== head && l.indexOf(x) === i);
+    const rows = cmd ? (e.lines || []) : e.change && Array.isArray(e.change.lines) ? e.change.lines : [], text = rows.filter((l) => typeof l === 'string'), rest = Number(e.more) || 0;
+    const pre = text.length ? '<pre tabindex="0">' + text.map((l) => see(l)).join('\n') + (rest > 0 ? '\n<i>and ' + rest + ' more line' + (rest === 1 ? '' : 's') + '</i>' : '') + '</pre>' : '';
+    if (!live) {
+      const c = ans ? ans.choice : '';
+      return '<div class="cd-secret cd-approve gls-ok is-done"><b class="cd-secret-t">' + esc(head) + '</b><small>' + (c === 'allowFolder' ? 'Always allowed' : c === 'no' ? 'You said no' : c === 'stop' || c === 'gone' || !c ? 'No longer waiting' : hand ? 'Done' : 'Allowed') + '</small></div>';
+    }
+    const b = (c, label, cls) => '<button type="button" class="' + (cls || '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>';
+    return '<div class="cd-secret cd-approve gls-ok" role="group" aria-label="Gloopy needs your OK"><small>' + (hand ? 'Needs you' : 'Needs your OK') + '</small><b class="cd-secret-t">' + esc(head) + '</b>' + more.map((t) => '<p>' + esc(t) + '</p>').join('') + pre +
+      (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + (hand ? '<button type="button" class="cd-card-yes" data-here-browser>Open its browser</button>' + b('yes', 'Done') : b('yes', 'Allow', 'cd-card-yes')) + (dir ? b('allowFolder', 'Always allow ' + esc(short(dir))) : '') + b('no', e.kind === 'handoff' ? 'I can’t' : 'Not now', 'cd-card-no') + '</div></div>';
+  }
+  window.gloopyHereAsk = askHTML;
+  // (Its browser shows only when the person presses for it: signing in, a code, a card, something only they can do.)
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-here-browser]'), H = window.gfLocalGloopys, p = b && H && window.GloopyView && window.GloopyView._state.project; if (p) H.browser(p.id, p.name || 'Gloopy'); });
+  window.gloopyHereTimes = { schedOf, wordsOf };
+
+  /** `X`: what this needs of coder.js's Coder view (coder.js, where it is made). */
+  window.makeGloopyHere = function (X) {
+    const { S, LT, ENDING, GH, call } = X;
+    const uri = encodeURIComponent, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+    const files = new Map(), shown = new Map();
+    const ok = (data) => ({ status: 200, data: { ok: true, ...data } }), bad = (status, error) => ({ status, data: { error } });
+    const running = (id) => LT.has(id), busy = (id) => LT.has(id) || ENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id));
+    const rows = () => (S.projects || []).filter((p) => p && p.gloopy && !p.archived);
+    const entry = (p) => ({ id: p.id, name: p.gloopy.name, title: p.gloopy.name, job: p.gloopy.job || '', look: p.gloopy.look, last: p.last || '', at: Number(p.at) || 0, made: Number(p.gloopy.made) || 0, status: running(p.id) ? 'running' : 'idle', asking: running(p.id) && X.asking(LT.get(p.id).evs), where: 'local' });
+    // (Not `where: "local"` in the open chat: Gloopy's page treats it as it does a cloud one, and only its line under the box differs.)
+    const project = (p) => { const { where: _w, ...rest } = entry(p); return { ...rest, here: true, turn: Number(p.turn) || 0, saved: Number(p.turn) || 0 }; };
+    const keyOf = (q) => q.qid || q.qidNow || q.lid, readIn = (id, k) => { const run = LT.get(id); return !!run && run.evs.some((e) => e && e.type === 'user' && e.qid === k); };
+    const queueOf = (id) => (S.localQ || []).filter((q) => q.id === id && !readIn(id, keyOf(q))).map((q) => ({ qid: keyOf(q), text: q.text }));
+
+    async function list() {
+      await X.load(); if (!GH.on) return [];
+      const r = await X.ask({ op: 'list' });
+      if (!r || !r.ok) return rows().map(entry);
+      const l = (r.chats || []).filter((x) => x.gloopy && !x.archived); X.known(...l);
+      return l.map(entry);
+    }
+    /** The one that stands for the main Gloopy here, and may make others: the oldest. */
+    const first = () => rows().sort((a, b) => (Number(a.gloopy.made) || 0) - (Number(b.gloopy.made) || 0))[0] || null;
+
+    // ── MADE, CHANGED, REMOVED ──
+    async function create({ name = '', job = '', look = null, person = '' } = {}) {
+      await X.load();
+      if (!GH.on || !GH.folder) return { error: GH.on ? 'Gloopy’s folder could not be made on this computer.' : 'Gloopy is turned off on this computer.' };
+      const info = await X.info(), si = info ? await X.signin() : null;
+      if (!info) return { error: 'The desktop app did not answer.' };
+      if (!si || !si.ok) return { error: 'The desktop app could not be signed in. Sign in again and retry.' };
+      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: GH.folder, gloopy: { name: String(name || 'Gloopy').slice(0, 40), job: String(job || '').slice(0, 2000), ...(look && typeof look === 'object' ? { look } : {}) }, person: String(person || '').slice(0, 40), computer: info.computer || '', computerId: si.computerId || info.computerId || '', kind: 'folder' }) });
+      const p = r.status === 200 && r.data ? r.data.project : null;
+      if (!p) return { error: (r.data && r.data.error) || 'It could not be made.' };
+      X.known(p);
+      return { id: p.id };
+    }
+    /** The ones the first Gloopy was asked to make in its turn (its `new_gloopy` tool): each made and greeted, none opened. */
+    async function adds(xs) {
+      for (const x of (Array.isArray(xs) ? xs : []).slice(0, 5)) if (x && x.name && !rows().some((p) => p.gloopy.name.toLowerCase() === String(x.name).toLowerCase())) await create({ name: x.name, job: x.job, look: { color: x.color || 'blue' } });
+      told();
+    }
+    async function edit(id, o) {
+      const r = await X.ask({ op: 'gloopy', id, set: o || {} });
+      if (!r.ok) return { error: r.error || 'That could not be saved.' };
+      X.known(r.project); return { ok: true };
+    }
+    async function remove(id) {
+      // (Its runner ends first: still going, it would write the chat's files again after they are removed.)
+      await X.end(id);
+      const r = await call('/projects/' + uri(id), { method: 'DELETE' });
+      if (r.status !== 200) return { error: (r.data && r.data.error) || 'It could not be removed.' };
+      for (const t of await tasks()) if (t.gloopy === id) await Promise.resolve().then(() => X.SCHED.remove(t.name)).catch(() => null);
+      X.gone(id); S.localQ = (S.localQ || []).filter((q) => q.id !== id); shut(id);
+      return { ok: true };
+    }
+    /** Gloopy's page is told its list changed. */
+    const told = (id) => { const V = window.GloopyView; if (V && V.heard) V.heard(id); };
+
+    // ── ITS CHAT, as the server gives a cloud one's ──
+    async function read(id) {
+      if (ENDING.has(id)) await ENDING.get(id).catch(() => {});
+      const info = await X.info();
+      if (info && info.computerId) await X.reattach(id, info.computerId).catch(() => {});
+      const r = await call('/projects/' + uri(id));
+      if (r.status !== 200 || !r.data || !r.data.project) return r;
+      const p = r.data.project;
+      if (!p.gloopy) return bad(404, 'That Gloopy is not on this computer.');
+      let events = r.data.events || [];
+      if (p.turnOpen && !busy(id) && !X.saving(id)) events = await X.cutOff(id, events, r.data.messages || []);
+      shown.set(id, LT.get(id) || null);
+      if (queueOf(id).length && !busy(id) && !X.goingOut(id)) X.goOn(id);
+      return ok({ project: project(p), events, queue: queueOf(id) });
+    }
+    /** What is new since `since`. A turn that ended, or another one begun meanwhile, has the page read the chat again. */
+    async function state(id, since) {
+      const run = LT.get(id), p = rows().find((x) => x.id === id);
+      if (run && p && (since === 0 || shown.get(id) === run)) {
+        shown.set(id, run);
+        return ok({ project: project(p), events: run.evs.slice(since), next: run.evs.length, running: true, quick: true, ending: !!run.answered, drafting: run.draft || null, queue: queueOf(id) });
+      }
+      // (A message that waited goes out as the turn ends: its own turn is waited for, so the chat does not look idle between them.)
+      if (queueOf(id).length && !busy(id)) await sleep(60);
+      for (let i = 0; i < 300 && !running(id) && (busy(id) || X.goingOut(id)); i++) await sleep(50);
+      return p ? ok({ project: project(p), running: false, reload: true }) : bad(404, 'That Gloopy was deleted.');
+    }
+    async function message(id, b) {
+      const p = rows().find((x) => x.id === id); if (!p) return bad(404, 'That Gloopy was deleted.');
+      const pics = (Array.isArray(b.images) ? b.images : []).slice(0, 4), att = (Array.isArray(b.files) ? b.files : []).map((k) => files.get(k)).filter(Boolean);
+      const text = String(b.text || '').trim() || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture' + (pics.length > 1 ? 's' : '') + ')' : '');
+      if (!text) return bad(400, 'Write a message first.');
+      if (busy(id) || queueOf(id).length) {
+        const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), it = { id, qid: '', qidNow: qid, lid: X.lid(), text, ...(pics.length || att.length ? { pics, att } : {}) };
+        S.localQ = [...(S.localQ || []), it];
+        if (running(id) && !it.pics) { const r = await X.ltCall(id, 'POST', '/queue', { qid, text }).catch(() => null); if (r && r.body && r.body.ok) it.qid = qid; }
+        if (!busy(id)) X.goOn(id);
+        return ok({ queued: true, queue: queueOf(id) });
+      }
+      const o = { text, items: [{ text, ...(pics.length || att.length ? { pics, att } : {}) }] };
+      if (!(await X.turn(id, o))) return bad(503, String(o.why || 'Your message could not be sent to Gloopy on this computer. Try again.').replace(/\bCoder\b/g, 'Gloopy'));
+      for (const k of Array.isArray(b.files) ? b.files : []) files.delete(k);
+      shown.set(id, LT.get(id) || null);
+      return ok({ project: { ...project(p), status: 'running' } });
+    }
+    async function queue(id, b) {
+      const k = b.remove || b.now, it = (S.localQ || []).find((q) => q.id === id && keyOf(q) === k);
+      if (it && b.remove) { S.localQ = S.localQ.filter((q) => q !== it); if (it.qid) await X.ltCall(id, 'POST', '/unqueue', { qid: it.qid }).catch(() => null); }
+      return ok({ queue: queueOf(id) });
+    }
+    async function stop(id) {
+      for (let i = 0; i < 100 && !running(id) && S.ltBusy && S.ltBusy.has(id); i++) await sleep(100);
+      if (running(id)) await X.stop(id);
+      const p = rows().find((x) => x.id === id);
+      return ok({ reload: true, ...(p ? { project: project(p) } : {}) });
+    }
+    async function put(raw) {
+      if (!raw || raw.size > 25 * 1048576) return bad(413, 'That file is over 25 MB.');
+      const data = await X.readB64(raw); if (data === null) return bad(400, 'That file could not be read.');
+      const id = 'here' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), f = { name: raw.name || 'file', size: raw.size, data };
+      if (files.size > 40) files.delete(files.keys().next().value);
+      files.set(id, f);
+      return ok({ file: { id, name: f.name, size: f.size } });
+    }
+    /** What Gloopy's page asks about one of them. `srv`: its own way to the server, for what belongs to the account (the Vault, its rules). */
+    async function api(path, init, srv) {
+      const m = /^\/projects\/([^/?]+)(?:\/([^?]*))?(?:\?(.*))?$/.exec(String(path)), id = decodeURIComponent(m[1]), act = m[2] || '', q = new URLSearchParams(m[3] || ''), post = !!(init && init.method === 'POST');
+      let b = {}; try { b = init && typeof init.body === 'string' ? JSON.parse(init.body) || {} : {}; } catch (e) { b = {}; }
+      if (!act) return init && init.method === 'DELETE' ? remove(id).then((r) => (r.ok ? ok({}) : bad(500, r.error))) : read(id);
+      if (act === 'state') return state(id, Number(q.get('since')) || 0);
+      if (act === 'message' && post) return message(id, b);
+      if (act === 'queue') return queue(id, b);
+      if (act === 'stop') return stop(id);
+      if (act === 'files' && init && init.method === 'PUT') return put(init.raw);
+      if (act === 'answer' || act === 'mode') { const r = await X.ltCall(id, 'POST', '/' + act, b).catch(() => null); return r ? { status: r.status, data: r.body || {} } : bad(503, 'The desktop app did not answer.'); }
+      if (/^(permissions|rules|sites|options|signins|logins|cards|contacts|vault)(\/|$)/.test(act)) return srv('/projects/' + MAIN + '/' + act + (m[3] ? '?' + m[3] : ''), init);
+      return post ? bad(409, 'That is not for a Gloopy on this computer.') : ok({});
+    }
+
+    // ── ITS JOBS: messages it gets at their time, in the same conversation ──
+    const tasks = async () => { const l = X.SCHED ? await Promise.resolve().then(() => X.SCHED.list()).catch(() => []) : []; return (Array.isArray(l) ? l : []).filter((t) => t && (t.gloopy || (GH.folder && t.folder === GH.folder))); };
+    const named = (t) => { const s = String(t.name).replace(/-/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+    const jobs = async () => { const f = first(); return (await tasks()).filter((t) => !t.completed).map((t) => ({ id: HERE + t.name, here: true, name: named(t), chat: t.gloopy || (f && f.id) || '', task: t.prompt, next: t.nextRunAt || 0, paused: !t.enabled, ...wordsOf(t.schedule) })); };
+    async function change(b) {
+      const S2 = X.SCHED, name = (x) => String(x).slice(HERE.length), run = (f) => Promise.resolve().then(f).then((r) => (r && r.error ? { error: r.error } : { ok: true }), () => ({ error: 'The desktop app did not answer.' }));
+      if (!S2) return { error: 'The desktop app did not answer.' };
+      if (b.pause) return run(() => S2.setEnabled({ name: name(b.pause), on: false }));
+      if (b.resume) return run(() => S2.setEnabled({ name: name(b.resume), on: true }));
+      if (b.remove) return run(() => S2.remove(name(b.remove)));
+      const o = b.add || b.edit, task = String(o.task || '').trim();
+      if (b.add) {
+        const words = task.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').slice(0, 6).join('-').slice(0, 40) || 'job', have = new Set(((await Promise.resolve().then(() => S2.list()).catch(() => [])) || []).map((t) => t.name));
+        let n = words; for (let i = 2; have.has(n); i++) n = words + '-' + i;
+        return run(() => S2.create({ name: n, description: task.slice(0, 300), prompt: task, folder: GH.folder, schedule: schedOf(o), mode: 'default', gloopy: o.chat }));
+      }
+      const t = (await tasks()).find((x) => x.name === name(o.id)); if (!t) return { error: 'That schedule is gone.' };
+      return run(() => S2.edit({ name: t.name, description: task.slice(0, 300), prompt: task, folder: t.folder, schedule: schedOf(o) || t.schedule, mode: t.mode, model: t.model, effort: t.effort, gloopy: o.chat }));
+    }
+    /** Gloopy's Schedule page: the cloud's jobs (`srv`, its own way to the server) and the ones on this computer, in one list. */
+    async function schedules(path, init, srv) {
+      let b = null; try { b = init && init.method === 'POST' ? JSON.parse(init.body) || {} : null; } catch (e) { b = {}; }
+      const id = b ? b.pause || b.resume || b.remove || (b.edit && b.edit.id) || '' : '', to = b && (b.add || b.edit) ? (b.add || b.edit).chat : '';
+      const mine = b && (String(id).startsWith(HERE) || (b.add && /^local-/.test(to)));
+      if (b && b.edit && String(id).startsWith(HERE) !== /^local-/.test(to)) return bad(400, 'A job stays where it was made, in the cloud or on this computer. Make a new one for this Gloopy.');
+      if (mine) { const r = await change(b); if (r.error) return bad(400, r.error); }
+      const r = await srv(path, mine ? undefined : init);
+      if (b && !mine && r.status !== 200) return r;
+      const d = r.status === 200 && r.data ? r.data : { ok: true, schedules: [] };
+      return { status: 200, data: { ...d, schedules: [...(d.schedules || []), ...(await jobs())] } };
+    }
+
+    // ── ITS BROWSER, shown only when the person presses for it ──
+    let pane = null;
+    function browser(id, name) {
+      const p = rows().find((x) => x.id === id), D = X.DESK; if (!p || !D || pane) return;
+      const el = document.createElement('aside'); el.className = 'gls-brw'; el.setAttribute('aria-label', name + '’s browser');
+      el.innerHTML = '<div class="gls-brw-h"><button type="button" class="gls-ib" data-back aria-label="Back" data-tip="Back"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span role="status"></span><button type="button" class="gls-ib" data-x aria-label="Close its browser" data-tip="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="gls-brw-v"></div>';
+      const from = document.activeElement, view = el.querySelector('.gls-brw-v'), root = document.getElementById('gfGloopyApp');
+      let was = '', off = null;
+      const words = (m) => { el.querySelector('[role="status"]').textContent = (m && (m.title || m.url)) || name + '’s browser'; };
+      // (The page inside is the app's own view, drawn over this one: it hides while a window or another place covers it.)
+      const place = () => {
+        const V = window.GloopyView, cur = V && V._state.project;
+        if (!cur || cur.id !== id) return pane && pane.close();
+        const r = view.getBoundingClientRect(), covered = root.hidden || !el.isConnected || !!document.querySelector('.gls-veil, .cd-sure') || document.body.classList.contains('cd-set-open') || document.documentElement.classList.contains('gf-one-away');
+        const at = covered ? { folder: '' } : { folder: p.folder, chat: id, x: r.left, y: r.top, width: r.width, height: r.height }, key = JSON.stringify(at);
+        el.hidden = root.hidden || document.documentElement.classList.contains('gf-one-away');
+        if (key !== was) { was = key; Promise.resolve(D.paneBounds(at)).then((x) => { if (x && x.url) words(x); }).catch(() => null); }
+      };
+      const timer = setInterval(place, 150);
+      const close = () => { if (!pane) return; pane = null; clearInterval(timer); removeEventListener('resize', place); if (off) off(); el.remove(); root.classList.remove('has-brw'); Promise.resolve(D.paneBounds({ folder: '' })).catch(() => null); const b = root.querySelector('[data-here-browser]') || (from && from.isConnected ? from : null); if (b) b.focus(); };
+      pane = { id, close };
+      el.querySelector('[data-x]').onclick = close;
+      el.querySelector('[data-back]').onclick = () => { Promise.resolve(D.paneNav({ folder: p.folder, chat: id, action: 'back' })).catch(() => null); };
+      off = D.onBrowser((m) => { if (m.chat === id && m.folder === p.folder) words(m); });
+      document.body.append(el); root.classList.add('has-brw'); addEventListener('resize', place); words(null); place(); el.querySelector('[data-x]').focus();
+      const last = [...root.querySelectorAll('.gls-ok')].pop(); if (last) requestAnimationFrame(() => last.scrollIntoView({ block: 'center' }));
+    }
+    const shut = (id) => { if (pane && (!id || pane.id === id)) pane.close(); };
+
+    // ── GLOOPY'S SETTINGS, "This computer": Manual or Auto, its folder, the ones it always may use ──
+    const mode = () => X.mode() === 'auto' ? 'auto' : 'default';
+    function setMode(m) { X.setMode(m === 'auto' ? 'auto' : 'default'); for (const p of rows()) if (running(p.id)) X.ltCall(p.id, 'POST', '/mode', { mode: mode() }).catch(() => null); }
+    function settings(box) {
+      const esc = X.esc, row = (b, small, end) => '<div class="cd-gset-row"><span class="cd-gset-what"><b>' + esc(b) + '</b><small>' + esc(small) + '</small></span>' + end + '</div>';
+      const paint = () => {
+        const m = mode();
+        box.innerHTML = '<section><div class="cd-gset-card">' + row('Before it does something', m === 'auto' ? 'A safety check looks at each step. It asks you when it is not sure.' : 'It asks you before each step that changes something.', '<select class="cd-gset-dd" id="glsMode" aria-label="Before it does something"><option value="default"' + (m === 'default' ? ' selected' : '') + '>Manual</option>' + (X.autoOff() ? '' : '<option value="auto"' + (m === 'auto' ? ' selected' : '') + '>Auto</option>') + '</select>') + '</div></section>' +
+          '<section><h3 class="cd-gset-sl">Its folders</h3><div class="cd-gset-card">' + (GH.folder ? row(GH.label || GH.folder, 'Its own. It works and saves here freely; anywhere else, it asks you first.', '<button type="button" class="cd-gset-pill" id="glsOwn">Open</button>') : '<p class="cd-gset-none">Its folder could not be made on this computer.</p>') +
+          GH.allowed.map((f) => row(f.label || f.path, f.missing ? 'This folder is not there now.' : 'Always allowed. It reads and changes files here without asking.', '<button type="button" class="cd-gset-pill" data-off="' + esc(f.path) + '" aria-label="Remove ' + esc(f.label || f.path) + '">Remove</button>')).join('') +
+          (GH.allowed.length ? '' : '<p class="cd-gset-none">No other folder yet. Choose “Always allow” when it asks for one.</p>') + '</div></section>';
+        box.querySelector('#glsMode').onchange = (e) => { setMode(e.target.value); paint(); box.querySelector('#glsMode').focus(); };
+        const own = box.querySelector('#glsOwn'); if (own) own.onclick = () => { Promise.resolve(X.LOCAL.gloopyOpen()).catch(() => null); };
+        box.querySelectorAll('[data-off]').forEach((b) => { b.onclick = async () => { b.disabled = true; await Promise.resolve(X.LOCAL.gloopyRemove(b.dataset.off)).catch(() => null); await X.load(); if (box.isConnected) paint(); }; });
+      };
+      paint(); X.load().then(() => { if (box.isConnected) paint(); });
+    }
+
+    return { list, open: X.open, first, create, adds, edit, remove, api, schedules, jobs, mode, setMode, settings, browser, shut, told, info: X.info, short: (d) => X.short(d) };
+  };
+})();

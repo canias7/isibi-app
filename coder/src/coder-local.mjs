@@ -260,7 +260,7 @@ export async function handleLocalMcp(request, env, deps, { fetchFn = fetch, now 
   // out of the chat. 2026-12-22.)
   // (THE ACCOUNT'S SKILLS, 2026-12-06: saved "Yours" skills and the account plugins' skills, as the cloud route sent them with
   // each turn (ownerSkills). No model call. Live check: a skill added from Discover was "Unknown command" in a local chat.)
-  if (body && body.skills === true) { try { return json({ ok: true, skills: await ownerSkills(bucket, uid) }); } catch { return err(STORE_TROUBLE, 503); } }
+  if (body && body.skills === true) { try { return json({ ok: true, skills: await ownerSkills(bucket, uid, body.commands === false ? { commands: false } : {}) }); } catch { return err(STORE_TROUBLE, 503); } }
   return mcpCallFor(env, bucket, uid, chat, LOCAL_MCP_TURN, meta, body, { fetchFn, now });
 }
 

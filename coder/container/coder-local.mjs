@@ -876,7 +876,7 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 }
 
 /**
- * A TURN OF GLOOPY'S ON THIS COMPUTER (2026-12-24): what is changed in what the page sent. Its plugins, hooks, skills, instructions,
+ * A TURN OF GLOOPY'S ON THIS COMPUTER (2026-12-24): what is changed in what the page sent. Its plugins, hooks, instructions,
  * personal settings and allow rules are Coder's, so they stay out; a Never of the person's own stays. Its folder's settings are
  * never trusted, as it can write them itself. Manual or Auto, no other mode.
  */
@@ -884,7 +884,7 @@ export function gloopyTurn(b, { dirs = [], places = [], home = "", platform = pr
   const r = b.rules && typeof b.rules === "object" ? b.rules : {}, g = b.gloopy && typeof b.gloopy === "object" ? b.gloopy : {};
   const list = (x, n) => (Array.isArray(x) ? x : []).slice(0, n);
   return {
-    pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: [], connectorSkills: [], failedPlugins: [], skillDirs: [], personalWorkflows: null, userSettings: null,
+    pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: Array.isArray(b.ownerSkills) ? b.ownerSkills : [], connectorSkills: [], failedPlugins: [], skillDirs: [], personalWorkflows: null, userSettings: null,
     personal: "", personalRules: {}, shell: "", agent: undefined, secScan: false, goal: null, allowBypass: false, kind: "",
     prefs: { ...(b.prefs && b.prefs.autoMemoryOff === true ? { autoMemoryOff: true } : {}) },
     mode: b.mode === "auto" ? "auto" : "default",
@@ -893,6 +893,8 @@ export function gloopyTurn(b, { dirs = [], places = [], home = "", platform = pr
       places, home, platform, folder, dirs: dirs.slice(),
       permissions: g.permissions && typeof g.permissions === "object" ? g.permissions : null, browserRules: list(g.browserRules, 100), sites: list(g.sites, 200),
       savedLogins: list(g.savedLogins, 200), savedCards: list(g.savedCards, 20), contacts: list(g.contacts, 20), self: g.self && typeof g.self === "object" && typeof g.self.name === "string" && g.self.name ? { name: g.self.name.slice(0, 60), job: typeof g.self.job === "string" ? g.self.job.slice(0, 2000) : "" } : null, zone: typeof b.ownerZone === "string" ? b.ownerZone.slice(0, 64) : "",
+      // (The other Gloopys on this computer, for the first one: it makes another when asked, container/gloopy-agent.mjs new_gloopy.)
+      others: g.self && typeof g.self === "object" && Array.isArray(g.self.others) ? list(g.self.others, 100).filter((x) => typeof x === "string").map((x) => x.slice(0, 60)) : null,
     },
     gloopy: undefined,
   };
@@ -1003,7 +1005,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => [...plugins.plugins, ...synced.plugins], platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }), extra: () => { const sy = pluginSyncFor(realHome); return sy.all === false ? { syncedOff: "all" } : sy.off.length ? { syncedOff: sy.off } : {}; } }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null, bundled: { node: String(env.CODER_BUNDLED_NODE_BIN || ""), uv: String(env.CODER_BUNDLED_UV_BIN || "") }, clientDocUrl: localClientDocUrl(via), accountOnly: !!gl });
   // (THE ACCOUNT'S SKILLS, 2026-12-06: "Yours" and the account plugins', fetched for each turn and for the Skills page's list,
   // then put after this computer's own plugin skills: withLocalOwnerSkills. Live check: /explain-code was "Unknown command".)
-  const acctSkills = via ? accountSkills(via, fetchFn) : null;
+  const acctSkills = via ? accountSkills(via, fetchFn, gloopy ? { commands: false } : {}) : null; // (Gloopy's: skills only, not a plugin's slash commands.)
   let skillsKept = null;
   const ownerSkillsNow = async (fresh = true) => withLocalOwnerSkills(plugins.ownerSkills, withUnpackedSkills(syncedSkills(acctSkills ? (fresh || !skillsKept ? (skillsKept = await acctSkills.get()) : skillsKept) : [], pluginSyncFor(realHome), localNames()), syncedRead, realHome));
   // THE ACCOUNT'S PLUGINS, CONNECTORS AND SKILLS, LOADED ONCE AND KEPT (2026-12-14; measured in the real app: the three Worker

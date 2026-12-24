@@ -158,19 +158,26 @@ A chat with Gloopy that runs on the same local runner as Coder's chats. Off unti
   Everywhere: a password that the system or another program hands over when asked in a way the list does not know.
 - **Modes:** Manual (`default`) and Auto. A safety-check "no" in Auto becomes a question. Commands have no "don't ask again".
 - **The turn** (`server.mjs gHere`, `coder-agent.mjs localGloopy`): Gloopy's instructions (`localGloopySystem`) and tools
-  (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills. No screen, webhook, cloud file, page or
+  (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills; the account's skills are read by name (`skill`). No screen, webhook, cloud file, page or
   request-key tool: a call says why. Its cards wait in the turn (`hereCard`), as every card of a local chat.
 - **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`.
 - **The Vault:** the app's main process asks `POST /api/coder/desktop/gloopy-vault` (`src/gloopy-desktop.mjs`) and types the value into the
   box itself, after checking the site, https and the kind of box twice. The runner and the AI get only whether it worked. A box the
   person types in is marked first, so it never shows in a look at the page.
-- **Schedules** are the app's own tasks, locked to Gloopy's folder; Coder's chats neither see nor change them.
+- **Schedules** are the app's own tasks, locked to Gloopy's folder, each with its Gloopy (`gloopy`: the chat's id). A run is a message in
+  that same chat (`coder.js ghScheduled`), drawn as "Scheduled: …"; another Gloopy and Coder's chats neither see nor change it.
 - **Several Gloopys:** `gloopy: { name, job, look }` on the chat's record in `desktop/chat-store.js` (only on the computer), changed with the
   op `gloopy`. Its own memory is `mine-<chat>.md` beside the shared notes in the folder's memory; apart from the cloud's notes.
-- **For the page:** `window.CoderView.gloopyHere()` and `newGloopyChat({ where: 'local', name, job, look })`.
-  For Gloopy's own page (`gloopys.js`): `window.gfLocalGloopys` (`list`, `create`, `open`, `edit`, `remove`), there only while the switch
-  is on. A local Gloopy's conversation opens in Coder's place, where this computer's chats run.
-- Tests: `test/gloopy-local-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` (the real app).
+- **On Gloopy's own page** (`public/gloopy-here.js`, `window.gfLocalGloopys`, there only while the switch is on). Gloopy's page asks about
+  a chat whose id starts with `local-` as it asks the server about a cloud one, and this file answers in the server's shape
+  (`api`; first lines of `coder.js call`). The chat itself runs in Coder's view, which follows it but never shows it: Coder's
+  Recents, search, split view, other-chat tools and Schedule page leave it out (`coderChats`), and opening one goes to Gloopy's page
+  (`ghOpen`). Also there: the question bubble (`gloopyHereAsk`), its browser beside the chat (only on a press), both kinds of jobs in
+  one list (`schedules`), and Settings, "This computer" (Manual or Auto for all of them, the folders).
+- **It greets first:** `POST /projects` with `gloopy` answers `hello` (`src/gloopy-hello.mjs`) and stores none of it; the app keeps it as the chat's
+  first messages. The oldest Local one has `new_gloopy`; the page makes what it asked for when the turn ends.
+- **Keep chats for** skips them (`chat-store.js sweep`). Deleting one ends its runner, then removes its chat, memory, jobs and other files.
+- Tests: `test/gloopy-local-1224.test.mjs`, `test/gloopy-here-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` (the real app).
 
 ## Keep chats for: chats deleted after a time (2026-12-19)
 

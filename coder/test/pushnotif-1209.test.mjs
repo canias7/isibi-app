@@ -95,7 +95,7 @@ test("PN4 the page: the verdict's order, and each notify answered to the runner,
 
 test("PN9 a chat covered by another screen is not being looked at: New chat, Pages, Schedule, Settings (2026-12-22: its notifications were kept back there, a waiting card's too)", () => {
   const at = PAGE.indexOf("const chatOnScreen = "), src = PAGE.slice(at, PAGE.indexOf("\n", PAGE.indexOf("const ltViewing = ", at)));
-  const make = (phase, cur, focus = true, vis = "visible") => new Function("S", "PAGE", "ltOn", "document", src + "; return { ltViewing, chatOnScreen };")({ phase, project: { id: "a", where: "local" } }, { cur }, (id) => id === "a", { visibilityState: vis, hasFocus: () => focus });
+  const make = (phase, cur, focus = true, vis = "visible") => new Function("S", "PAGE", "ltOn", "document", "const isGloopyChat = () => false; " + src + "; return { ltViewing, chatOnScreen };")({ phase, project: { id: "a", where: "local" } }, { cur }, (id) => id === "a", { visibilityState: vis, hasFocus: () => focus });
   assert.equal(make("chat", null).ltViewing("a"), true, "the chat itself, in front");
   assert.equal(make("chat", null).ltViewing("b"), false, "another chat");
   assert.equal(make("pick", null).ltViewing("a"), false, "New chat is open");

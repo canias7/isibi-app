@@ -283,7 +283,7 @@ test("PC7 the page: the switch is a switch, off by default, with its one-line no
   assert.match(PAGE, /'<span class="cd-priv-chip" id="cdPrivChip"/);
   assert.match(PAGE, /localHere\(p\) && !isPrivate\(p\) \? '<label class="cd-rc-sw-wrap"/, "no Remote Control switch on it");
   assert.match(PAGE, /if \(want && isPrivateId\(id\)\) \{ note\('Remote Control is not available in a private chat/);
-  assert.match(PAGE, /const vmChats = \(\) => \(S\.projects \|\| \[\]\)\.filter\(\(x\) => x && x\.where === 'local' && !x\.archived && !isPrivateId\(x\.id\)\);/);
+  assert.match(PAGE, /const vmChats = \(\) => coderChats\(\)\.filter\(\(x\) => x && x\.where === 'local' && !x\.archived && !isPrivateId\(x\.id\)\);/);
   for (const c of [".cd-nl-private {", ".cd-priv-chip {"]) assert.ok(CSS.includes(c), c);
   // (No white card: neither has a border or a white background.)
   for (const line of CSS.split("\n").filter((l) => /\.cd-nl-private \{|\.cd-priv-chip \{/.test(l))) assert.doesNotMatch(line, /border:|background: #fff/);

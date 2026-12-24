@@ -279,3 +279,12 @@ test("GH19 the same for a command left running, a watch and a helper: no key com
     x = await run(c, [call("helpers", { tasks: [{ name: "Look", task: "Read the file" }] }), call("read", { path: key }, "h1"), say("Reported."), say("ok")]); assert.doesNotMatch(JSON.stringify(x.sent), /KEY-MATERIAL/); assert.ok(x.sent.length >= 3, "the helper ran");
   } finally { c.done(); }
 });
+test("GH20 the first one makes another when asked, never one with a name taken; the others can't", async () => {
+  const c = computer();
+  try {
+    let x = await run(c, [call("new_gloopy", { name: "money", job: "x" }, "c2"), call("new_gloopy", { name: "Letters", job: "Watch my letters", color: "pink" }, "c3"), say("ok")], { gloopy: { self: { name: "Money", job: "", others: ["Money"] } } });
+    assert.match(x.tools[0], /there is a Gloopy named/i); assert.match(x.tools[1], /made .Letters/);
+    assert.deepEqual(x.st.result.gloopyAdds.map((a) => [a.name, a.job, a.color]), [["Letters", "Watch my letters", "pink"]]);
+    x = await run(c, [call("new_gloopy", { name: "Letters", job: "x" }), say("ok")], { gloopy: { self: { name: "Post", job: "" } } }); assert.ok(!x.names.includes("new_gloopy")); assert.ok(!(x.st.result.gloopyAdds || []).length);
+  } finally { c.done(); }
+});

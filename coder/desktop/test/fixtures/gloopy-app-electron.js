@@ -18,12 +18,15 @@ const account = new Proxy({ signedIn: () => true, view: () => ({ signedIn: true,
 const real = require(path.join(D, "account.js")); require.cache[require.resolve(path.join(D, "account.js"))].exports = { ...real, makeAccount: () => account };
 
 // ── THE SCRIPTED AI AND CODER'S SERVER, on this machine ──
+const CLOUD = process.env.GLOOPY_CLOUD === "1";
 const PASSWORD = "Zebra-88-stripes", script = JSON.parse(process.env.GLOOPY_SCRIPT || "[]");
-let step = 0;
+let step = Number(process.env.GLOOPY_STEP || 0);
 const reply = (body) => {
   const all = JSON.stringify(body);
   if (!(body.tools || []).length) return { text: '{"decision":"allow","kind":"none","why":"","real":"yes"}' };
   out.sent.push(all.includes(PASSWORD) || all.includes("TOP-SECRET") ? "LEAK" : "ok"); out.system = out.system || String(body.instructions || "").slice(0, 200); out.outputs = (body.input || []).filter((x) => x.type === "function_call_output").map((x) => String(typeof x.output === "string" ? x.output : JSON.stringify(x.output)).slice(0, 700));
+  out.tools = (body.tools || []).map((t) => t.name).filter((x) => /gloopy|^skill$/.test(x || "")); out.lastInput = JSON.stringify(body.input || []).includes("arrives Friday");
+  if (all.includes("list.txt")) out.gotFile = true;
   return script[Math.min(step++, script.length - 1)] || { text: "Done." };
 };
 const srv = http.createServer((q, r) => {
@@ -32,6 +35,7 @@ const srv = http.createServer((q, r) => {
     const json = (x) => { r.setHeader("content-type", "application/json"); r.end(JSON.stringify(x)); };
     if (q.url === "/api/coder/desktop/register") return json({ credential: "cred" });
     if (q.url === "/api/coder/desktop/gloopy-vault") { out.vault.push(Object.keys(b)); return json({ ok: true, username: "sam@example.com", password: PASSWORD }); }
+    if (b.skills === true) { out.noCommands = b.commands === false; } if (b.skills === true) return json({ ok: true, skills: [{ name: "weekly-report", description: "How I like my weekly report", body: "Three lines, the money first.", source: "saved" }] });
     if (q.url !== "/api/coder/model") return json({});
     const s = reply(b), items = [...(s.text ? [{ type: "message", id: "m" + step, role: "assistant", status: "completed", content: [{ type: "output_text", text: s.text, annotations: [] }] }] : []), ...(s.call ? [{ type: "function_call", id: "f" + step, call_id: "c" + step, name: s.call[0], arguments: JSON.stringify(s.call[1]).split("$HOME").join(HOME), status: "completed" }] : [])];
     const full = { id: "r" + step, object: "response", status: "completed", model: "scripted", output: items, usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 } };
@@ -52,14 +56,19 @@ process.env.CODER_LOCAL_TEST = "1"; process.env.CODER_ENABLE_PROMPT_SUGGESTION =
 const AUTH = "window.Auth = { inApp: true, ready: Promise.resolve(), isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'sam@example.com', userId: () => 'u1', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {} };";
 const T = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 let n = 0;
+// (With GLOOPY_CLOUD=1: Gloopys in the cloud beside the ones here.)
+const OTHERS = [["gloopy-main", "Gloopy", "yellow", "", 0], ["gloopy-chat-inbox0000001", "Inbox", "blue", "3 emails need you today", 9e5], ["gloopy-chat-travel000001", "Travel", "orange", "Found a nonstop for $218", 24e5]].map(([id, name, color, last, ago]) => ({ id, kind: "gloopy", name, title: name, look: { shape: "round", color }, job: "", last, at: Date.now() - ago, where: "cloud", status: "idle", turn: 1 }));
 const answer = async (req) => {
   const u = new URL(req.url), json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
   if (u.hostname !== "gofarther.dev") return json({}, 503);
   if (u.pathname === "/auth.js") return new Response(AUTH, { headers: { "content-type": "text/javascript" } });
   if (u.pathname.startsWith("/api/")) {
     out.asked.push(req.method + " " + u.pathname + u.search);
-    if (u.pathname === "/api/coder/projects" && req.method === "POST") { const b = await req.json(); out.posted = b; return json({ ok: true, project: { id: "local-gloopy" + String(++n).padStart(3, "0"), where: "local", kept: "computer", name: "Gloopy", title: "", turn: 0, status: "idle", at: Date.now(), noRepo: true, mode: "default", computer: b.computer, computerId: b.computerId, folder: b.folder, kind: "folder" } }); }
+    if (u.pathname === "/api/coder/projects" && req.method === "POST") { const b = await req.json(); out.posted = b; return json({ ok: true, project: { id: "local-gloopy" + (process.env.GLOOPY_AGAIN ? "b" : "a") + String(++n).padStart(3, "0"), where: "local", kept: "computer", name: "Gloopy", title: "", turn: 0, status: "idle", at: Date.now(), noRepo: true, mode: "default", computer: b.computer, computerId: b.computerId, folder: b.folder, kind: "folder" }, ...(b.gloopy ? { hello: (await import("../../../src/gloopy-hello.mjs")).hello({ name: b.gloopy.name, job: b.gloopy.job, person: b.person, here: true }) } : {}) }); }
     if (u.pathname === "/api/coder/projects") return json({ projects: [] });
+    if (u.pathname === "/api/coder/gloopy") return CLOUD ? json({ ok: true, gloopy: OTHERS[0], chats: OTHERS, events: [], browser: true, screen: true }) : json({ paused: true, error: "Gloopy is paused." }, 503);
+    if (u.pathname === "/api/coder/gloopy/chats") return CLOUD ? json({ ok: true, chats: OTHERS }) : json({ error: "paused" }, 503);
+    if (CLOUD && u.pathname.startsWith("/api/coder/projects/gloopy-main")) return json(u.pathname.endsWith("/schedules") ? { ok: true, schedules: [], log: [] } : { ok: true, project: OTHERS[0], events: [], messages: [], queue: [], running: false });
     if (u.pathname.endsWith("/local-setup")) return json({ ok: true, rules: { allow: [] }, gloopy: { permissions: null, browserRules: [], sites: [], savedLogins: [{ id: "L1", site: "shop.example.com", username: "sam@example.com" }], savedCards: [], contacts: [] } });
     if (u.pathname.endsWith("/local-record")) { const b = await req.json(); return json({ ok: true, project: { id: u.pathname.split("/")[4], where: "local", kept: "computer", computer: b.computer, computerId: b.computerId, folder: b.folder, kind: "folder", at: Date.now() }, lines: [] }); }
     return json({ "/api/coder/github": { connected: false }, "/api/coder/settings": { prefs: {} } }[u.pathname] || {});
@@ -76,13 +85,22 @@ app.on("session-created", (s) => { try { if (s !== session.defaultSession && Str
 
 const page = () => webContents.getAllWebContents().find((w) => w.getURL().startsWith("https://gofarther.dev"));
 const js = (s) => Promise.race([page().executeJavaScript(s), new Promise((_, no) => setTimeout(() => no(new Error("no answer: " + s.slice(0, 80))), 20000))]);
-const until = async (f, what, ms = 40000) => { const t = Date.now(); for (;;) { let v = null; try { v = await f(); } catch { v = null; } if (v) return v; if (Date.now() - t > ms) throw new Error("waited for " + what + " " + JSON.stringify(await js("document.querySelector('#gfApp').innerText.slice(-600)").catch(() => ""))); await wait(100); } };
+const until = async (f, what, ms = 40000) => { const t = Date.now(); for (;;) { let v = null; try { v = await f(); } catch { v = null; } if (v) return v; if (Date.now() - t > ms) throw new Error("waited for " + what + " " + JSON.stringify(await js("(document.querySelector('#gfGloopyApp').innerText + document.querySelector('#gfApp').innerText).slice(-900)").catch(() => ""))); await wait(100); } };
 const press = (sel) => js("(() => { const b = document.querySelector(" + JSON.stringify(sel) + "); if (!b) return false; b.click(); return true; })()");
 // (The whole window as the person sees it: the page, and the browser pane's own view where it stands.)
 const shot = async (name) => { if (!SHOTS) return; await wait(900); fs.writeFileSync(path.join(SHOTS, name + "-" + THEME + ".png"), (await page().capturePage()).toPNG()); const v = webContents.getAllWebContents().find((w) => w.getURL().startsWith("https://shop.")); if (v) { const i = await v.capturePage(); if (!i.isEmpty()) { fs.writeFileSync(path.join(SHOTS, name + "-view-" + THEME + ".png"), i.toPNG()); out.viewAt = BaseWindow.getAllWindows().flatMap((w) => (w.contentView ? w.contentView.children : [])).map((c) => c.getBounds()); } } };
-const send = async (t) => { await until(() => js("!!document.querySelector('#cdIn') && !document.querySelector('#cdIn').disabled"), "the box"); await js("(() => { const i = document.querySelector('#cdIn'); i.value = " + JSON.stringify(t) + "; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#cdForm').requestSubmit(); return true; })()"); };
-const card = () => until(() => js("(() => { const c = document.querySelector('.cd-permin'); return c ? { text: c.innerText, buttons: [...c.querySelectorAll('[data-perm-choice]')].map((b) => b.dataset.permChoice + ':' + b.innerText.trim()), bg: getComputedStyle(c.firstElementChild).backgroundColor } : null; })()"), "a card");
-const idle = (words) => until(() => js("!window.CoderView._state.running && !window.CoderView._state.sending && document.querySelector('#gfApp').innerText.includes(" + JSON.stringify(words) + ")"), words);
+const read = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } };
+const ROOT = "document.querySelector('#gfGloopyApp')";
+const send = async (t) => { await until(() => js("!!" + ROOT + ".querySelector('#cdIn') && !" + ROOT + ".querySelector('#cdIn').disabled"), "the box"); await js("(() => { const i = " + ROOT + ".querySelector('#cdIn'); i.value = " + JSON.stringify(t) + "; i.dispatchEvent(new Event('input', { bubbles: true })); " + ROOT + ".querySelector('#cdForm').requestSubmit(); return true; })()"); };
+const card = () => until(() => js("(() => { const c = [...document.querySelectorAll('#gfGloopyApp .gls-ok:not(.is-done)')].pop(); return c && c.querySelector('[data-perm-choice]') ? { text: c.innerText, buttons: [...c.querySelectorAll('button')].map((b) => b.innerText.trim()) } : null; })()"), "a card");
+const idle = (words) => until(() => js("!window.GloopyView._state.running && !window.GloopyView._state.sending && !window.CoderView._state.ltBusy?.size && " + ROOT + ".innerText.includes(" + JSON.stringify(words) + ")"), words);
+/** What Gloopy's page shows: its bar, its words, the line under the box, and what must not be there. */
+const look = () => js("(() => { const r = " + ROOT + ", t = (s) => (r.querySelector(s) || {}).innerText || ''; return { head: t('.gls-head'), text: r.innerText, under: t('.gls-wh'), box: (r.querySelector('#cdIn') || {}).placeholder, pc: !!r.querySelector('#cdPc'), bg: !!r.querySelector('.cd-bgline'), figure: !!r.querySelector('.gls-me svg'), mine: [...r.querySelectorAll('.cd-me, .cd-user')].map((x) => x.innerText.trim()), its: [...r.querySelectorAll('.cd-ai')].map((x) => x.innerText.trim()), lines: [...r.querySelectorAll('.gls-time')].map((x) => x.innerText.trim()), coder: /Coder/.test(r.innerText), side: document.querySelector('#gfRecents').innerText }; })()");
+const gloopyPage = async () => { await until(() => js("!!window.gfLocalGloopys"), "Gloopy here"); await js("(window.gfOne && window.gfOne.to ? window.gfOne.to('assistant') : window.gfPick('gloopy')), true"); await until(() => js("!!window.GloopyView._state.many && window.GloopyView._state.phase === 'chat'"), "Gloopy's page"); };
+const coderPage = () => js("(window.gfOne && window.gfOne.coder ? window.gfOne.coder() : window.gfPick('coder')), true");
+/** Whether the browser's own view shows, and how wide. */
+const under = (v) => (v.children || []).flatMap((c) => [c, ...under(c)]);
+const views = () => BaseWindow.getAllWindows().flatMap((w) => (w.contentView ? under(w.contentView) : [])).filter((c) => c.webContents && c.webContents.getURL().startsWith("https://shop.") && (!c.getVisible || c.getVisible())).map((c) => c.getBounds().x).filter((x) => x > 0 && x < 1280).length > 0;
 
 (async () => {
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
@@ -91,29 +109,80 @@ const idle = (words) => until(() => js("!window.CoderView._state.running && !win
     await until(() => js("!!(window.CoderView && window.CoderView._state && document.querySelector('.gf-item, #cdNlIn, #cdIn'))"), "the page");
     await js("window.gfTheme.set('" + THEME + "'), true");
     out.offered = await js("window.CoderView.gloopyHere()");
-    if (OFF) { out.view = await js("window.gofartherDesktop.local.gloopy()"); out.tried = await js("window.CoderView.newGloopyChat({ where: 'local' })"); out.contacts = await js("!!window.gfLocalGloopys"); out.docs = fs.readdirSync(path.join(HOME, "Documents")); return done(out); }
-    out.chat = await js("window.CoderView.newGloopyChat({ where: 'local', name: 'Rosa', job: 'Looks after my orders.' }).then((p) => ({ id: p.id, title: p.title, gloopy: p.gloopy, folder: p.folder, error: p.error }))");
+    if (OFF) { out.view = await js("window.gofartherDesktop.local.gloopy()"); out.tried = await js("window.CoderView.newGloopyChat({ where: 'local' })"); out.contacts = await js("!!window.gfLocalGloopys"); out.assistant = await js("(window.gfOne && window.gfOne.to('assistant'), new Promise((ok) => setTimeout(() => ok((document.querySelector('#gfSoon') || {}).innerText || ''), 600)))"); out.tab = await js("[...document.querySelectorAll('.gf-tab[data-agent=\"gloopy\"]')].map((t) => t.hidden)"); out.docs = fs.readdirSync(path.join(HOME, "Documents")); return done(out); }
+    // ── GLOOPY'S PAGE ── (`GLOOPY_AGAIN`: the app opened again on the same data.)
+    await gloopyPage();
+    const names = () => js("(window.GloopyView._state.gloopys || []).map((g) => [g.name, g.where])");
+    const AGAIN = process.env.GLOOPY_AGAIN === "1";
+    if (AGAIN) {
+      await until(() => js("!!window.GloopyView._state.project && document.querySelectorAll('#gfGloopyApp .cd-ai').length > 0"), "the chat again");
+      out.again = await look(); out.names = await names(); await shot("again");
+      // It still answers, with what was said before in the AI's context.
+      await send("Thanks. What was the total?"); await idle("41, as before"); out.said = await look(); out.context = out.lastInput;
+      return done(out);
+    }
+    // (`GLOOPY_FLOW=busy`: a message sent while it works, Stop, a file, and the app closed in the middle.)
+    if (process.env.GLOOPY_FLOW === "cut") { await until(() => js("document.querySelectorAll('#gfGloopyApp .cd-ai').length > 0"), "the chat"); await wait(600); out.cut = await look(); await send("Go on"); await idle("Going on"); out.after = await look(); return done(out); }
+    await shot("first"); out.empty = CLOUD ? "" : await js("(document.querySelector('.gls-start') || {}).innerText || ''");
+    // NEW GLOOPY > LOCAL
+    const make = async (name, job, color, pic) => {
+      await press(CLOUD || (await names()).length ? '.gls-sr button' : '[data-gl-new]'); await until(() => js("!!document.querySelector('#glsName')"), "the form");
+      await js("(() => { const l = document.querySelector('[name=\"glsWhere\"][value=\"local\"]'); l.click(); const c = document.querySelector('[name=\"glsColor\"][value=\"" + color + "\"]'); c.click(); for (const [id, v] of [['glsName', " + JSON.stringify(name) + "], ['glsJob', " + JSON.stringify(job) + "]]) { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } return true; })()");
+      if (pic) { out.form = await js("(() => { const f = document.querySelector('.gls-dlg'); return { text: f.innerText, where: f.querySelector('[name=\"glsWhere\"]:checked').value, cloudOff: f.querySelector('[value=\"cloud\"]').disabled }; })()"); await shot(pic); }
+      await press('.gls-dlg [type="submit"]'); await until(() => js("!document.querySelector('.gls-dlg') && window.GloopyView._state.project && window.GloopyView._state.project.name === " + JSON.stringify(name)), "the new chat: " + name);
+      return js("window.GloopyView._state.project.id");
+    };
+    const money = await make("Money", "Add up my receipts and keep my totals.", "green", "new-local");
     out.mark = fs.existsSync(path.join(HOME, "Documents", "Gloopy", ".gloopy-folder"));
+    await until(() => js("document.querySelectorAll('#gfGloopyApp .cd-ai').length > 0"), "its greeting"); out.hello = await look(); await shot("hello");
+    if (process.env.GLOOPY_FLOW === "busy") {
+      const works = () => until(() => js("window.GloopyView._state.running && window.GloopyView._state.events.some((e) => e.type === 'bash' && !window.GloopyView._state.events.some((r) => r.type === 'result' && r.id === e.id))"), "it works");
+      await send("First"); await works(); await send("Second"); await until(() => js("(window.GloopyView._state.queue || []).length === 1"), "the one that waits"); await idle("Both done"); await wait(600); out.queued = { ...(await look()), queue: await js("window.GloopyView._state.queue.length") };
+      await send("Third"); await works(); await js("document.querySelector('#gfGloopyApp #cdStop').click(), true"); await until(() => js("!window.GloopyView._state.running"), "stopped"); await wait(600); out.stopped = await look();
+      out.sentFile = await js("(async () => { const L = window.gfLocalGloopys, at = '/projects/" + money + "'; const f = await L.api(at + '/files', { method: 'PUT', raw: new File(['bread 3'], 'list.txt', { type: 'text/plain' }) }); const m = await L.api(at + '/message', { method: 'POST', body: JSON.stringify({ text: 'Fourth', files: [f.data.file.id] }) }); L.told('" + money + "'); return [f.status, m.status]; })()"); await idle("I see bread"); out.fileSeen = out.gotFile === true;
+      await send("Fifth"); await works(); return done(out);
+    }
     await send("Is my order on its way? Then put this year's total from my tax notes in a file.");
-    // The first card: a file outside its folder.
-    out.card = await card(); await shot("question-folder");
-    await press('.cd-permin [data-perm-choice="allowFolder"]');
-    await idle("arrives Friday");
-    out.text = await js("document.querySelector('#gfApp').innerText"); out.signed = signed;
-    out.names = await js("document.querySelector('#cdIn').placeholder"); out.icon = await js("!!document.querySelector('#cdPc')");
-    out.made = fs.existsSync(path.join(HOME, "Documents", "Gloopy", "total.txt")) ? fs.readFileSync(path.join(HOME, "Documents", "Gloopy", "total.txt"), "utf8") : "";
-    await shot("chat");
-    await press("#cdPlanSw"); await wait(200); out.modes = await js("[...document.querySelectorAll('.cd-mdd [data-sw]')].map((b) => b.dataset.sw)"); await press("#cdPlanSw");
-    out.view = await js("window.gofartherDesktop.local.gloopy()");
-    await js("window.dispatchEvent(new CustomEvent('gf:route', { detail: 'settings' })), true");
-    await until(() => js("!!document.querySelector('#cdSetGhHead')"), "Gloopy's part of Settings");
-    await js("document.querySelector('#cdSetGhHead').scrollIntoView({ block: 'center' }), true"); out.settings = await js("[document.querySelector('#cdSetGhOwn').innerText, ...[...document.querySelectorAll('.cd-set-ghdir')].map((x) => x.innerText)]"); await shot("settings-folders");
-    out.contacts = await js("(async () => { const L = window.gfLocalGloopys; if (!L) return null; const first = await L.list(); const e = await L.edit(first[0].id, { name: 'Rosa Two', job: 'Orders only.' }); const then = await L.list(); return { first, e, then }; })()");
-    await press("[data-gh-remove]"); await until(() => js("!!document.querySelector('#cdSetGhNone')"), "the folder gone"); out.after = await js("window.gofartherDesktop.local.gloopy().then((v) => v.allowed)");
-    const root = path.join(HOME, ".coder", "projects"); out.files = fs.readdirSync(root).flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => f));
+    // (A file outside its folder: the bubble with its buttons.)
+    out.card = await card(); out.pane = await js("!!document.querySelector('.gls-brw')"); await shot("question");
+    await press('.gls-ok [data-perm-choice="allowFolder"]');
+    await idle("arrives Friday"); out.chat = await look(); out.signed = signed; await shot("chat");
+    out.made = read(path.join(HOME, "Documents", "Gloopy", "total.txt")); out.view = await js("window.gofartherDesktop.local.gloopy()");
+    // It hands the browser to the person: offered in the bubble, shown only on the press, gone on Close.
+    await send("Now finish the form with me."); const c2 = await card(); out.hand = { ...c2, pane: await js("!!document.querySelector('.gls-brw')") }; await shot("hand");
+    await press("[data-here-browser]"); await until(() => js("!!document.querySelector('.gls-brw')"), "its browser"); await wait(700); out.hand.shown = views(); await shot("browser");
+    await press(".gls-brw [data-x]"); await wait(500); out.hand.hidden = [await js("!document.querySelector('.gls-brw')"), views()];
+    await press('.gls-ok [data-perm-choice="yes"]'); await idle("The form is in"); 
+    // A second one, made by asking the first.
+    await send("Make me one that watches my tax letters."); await idle("Letters is in your list"); await until(async () => (await names()).some((x) => x[0] === "Letters"), "the one it made"); out.names = await names();
+    out.others = out.tools;
+    // Two at once: one works while the other is written to; each keeps to its own chat.
+    await js("window.GloopyView.show((window.GloopyView._state.gloopys.find((g) => g.name === 'Letters')).id), true"); await until(() => js("window.GloopyView._state.project && window.GloopyView._state.project.name === 'Letters' && document.querySelector('#gfGloopyApp').innerText.includes('Letters')"), "Letters open"); await wait(400);
+    out.letters = await look(); await send("Hello there"); await idle("Hello from Letters"); out.letters2 = await look(); out.skill = out.outputs.at(-1);
+    const letters = await js("window.GloopyView._state.project.id");
+    // RENAMED AND RECOLOURED
+    await press("[data-gl-edit]"); await until(() => js("!!document.querySelector('#glsName')"), "the change window"); await js("(() => { document.querySelector('[name=\"glsColor\"][value=\"pink\"]').click(); document.querySelector('#glsName').value = 'Post'; document.querySelector('.gls-dlg [type=\"submit\"]').click(); return true; })()");
+    await until(async () => (await names()).some((x) => x[0] === "Post"), "the new name"); out.renamed = await js("(window.GloopyView._state.gloopys.find((g) => g.name === 'Post') || {}).look");
+    // A JOB AT ITS TIME, on Gloopy's Schedule page and in its own conversation
+    await js("document.querySelector('.gls-nv button').click(), true"); await until(() => js("/Schedule/.test((document.querySelector('.gls-page') || {}).innerText || '')"), "its Schedule page");
+    const api = (b) => js("window.gfLocalGloopys.schedules('/projects/gloopy-main/schedules', " + (b ? "{ method: 'POST', body: " + JSON.stringify(JSON.stringify(b)) + " }" : "undefined") + ", async () => ({ status: 503, data: {} })).then((r) => r.data)");
+    out.jobs = await api({ add: { chat: money, task: "Check my totals", every: "day", time: "08:00" } });
+    await js("window.CoderPage.close(true), true"); await wait(200); await press('.gls-nv button'); await until(() => js("/Check my totals/.test((document.querySelector('.gls-page') || {}).innerText || '')"), "the job in the list"); out.jobsPage = await js("document.querySelector('.gls-page').innerText"); await shot("schedule"); await js("window.CoderPage.close(true), true");
+    await js("window.GloopyView.show('" + money + "'), true"); await until(() => js("window.GloopyView._state.project && window.GloopyView._state.project.id === '" + money + "'"), "Money again"); await wait(400);
+    await js("window.gofartherDesktop.scheduled.runNow('check-my-totals'), true"); await idle("Your total is still 41"); await wait(500); out.job = await look(); await shot("job");
+    out.coder = await js("(async () => { const S = window.CoderView._state; return { open: (S.project || {}).id || '', chats: (S.projects || []).map((p) => !!p.gloopy) }; })()");
+    // SETTINGS: Manual or Auto, and its folders
+    await js("window.dispatchEvent(new CustomEvent('gf:settings')), true"); await until(() => js("!!document.querySelector('.cd-gset-nav')"), "Settings"); await js("[...document.querySelectorAll('.cd-gset-nav button')].find((b) => /This computer/.test(b.innerText)).click(), true"); await until(() => js("!!document.querySelector('#glsMode')"), "This computer");
+    out.settings = await js("document.querySelector('.gls-set').innerText"); await shot("settings"); await js("(() => { const m = document.querySelector('#glsMode'); m.value = 'auto'; m.dispatchEvent(new Event('change')); return true; })()"); out.mode = await js("window.gfLocalGloopys.mode()"); await js("(() => { const m = document.querySelector('#glsMode'); m.value = 'default'; m.dispatchEvent(new Event('change')); return true; })()");
+    await press(".gls-set [data-off]"); await until(async () => !(await js("window.gofartherDesktop.local.gloopy()")).allowed.length, "the folder gone"); out.after = [];
+    await js("(() => { const x = document.querySelector('.cd-gset [aria-label=\"Close\"], .cd-gset-x, [data-gset-close]'); if (x) x.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()"); await wait(400);
+    // CODER'S SIDE knows nothing of them
+    await coderPage(); await wait(500); out.coderSide = await js("[document.querySelector('#gfRecents').innerText, document.querySelector('#gfApp').innerText].join('\\n')"); await shot("coder"); await gloopyPage(); await wait(400);
+    // DELETED
+    if (process.env.GLOOPY_KEEP !== "2") { out.removed = await js("window.gfLocalGloopys.remove('" + letters + "')"); await js("window.GloopyView.heard(), true"); await wait(400); out.left = await names(); }
+    const root = path.join(HOME, ".coder", "projects"), kept = fs.readdirSync(root).flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => path.join(root, d, f)));
+    out.files = [kept.some((f) => f.includes(money)), kept.filter((f) => f.includes(letters)).map((f) => path.basename(f))]; out.disk = kept.filter((f) => /\.(json|jsonl)$/.test(f)).map((f) => fs.readFileSync(f, "utf8")).join("\n").includes(PASSWORD);
     out.recent = await js("window.gofartherDesktop.local.recent()");
-    out.disk = fs.readdirSync(root).flatMap((d) => fs.readdirSync(path.join(root, d)).filter((f) => /\.(json|jsonl)$/.test(f)).map((f) => fs.readFileSync(path.join(root, d, f), "utf8"))).join("\n").includes(PASSWORD);
-    out.removed = await js("(async () => { const L = window.gfLocalGloopys, r = await L.remove('" + out.chat.id + "'); return [r, (await L.list()).length]; })()"); out.removed.push(fs.existsSync(path.join(HOME, "Documents", "Gloopy", "total.txt")));
     done(out);
   } catch (e) { try { await shot("error"); } catch { /* none */ } done({ ...out, error: String((e && e.stack) || e).slice(0, 1500) }); }
 })();

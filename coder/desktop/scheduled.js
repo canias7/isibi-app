@@ -364,7 +364,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     return n === null ? null : n + jitterMs(t.name);
   };
   // (`completed`: a one-time task that already ran, hidden from the page's list until "Include completed" is ticked. 2026-12-15.)
-  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), onAsk: onAskOf(t), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "", worktree: t.worktree === true, git: isGit(t.folder), allowed: allowedOf(t).slice(), allowedFolder: t.folder, completed: !!(t.schedule && t.schedule.kind === "once" && t.fired && !t.enabled), ...(t.byChat ? { byChat: true } : {}) });
+  const view = (t) => ({ name: t.name, description: t.description, prompt: promptOf(t), folder: t.folder, schedule: t.schedule, cron: cronOf(t.schedule), mode: t.mode, model: t.model, effort: t.effort || "", enabled: t.enabled, createdAt: t.createdAt, nextRunAt: next(t), running: isRunning(t.name), onAsk: onAskOf(t), history: t.history || [], jitterMs: jitterMs(t.name), file: skillFile(t.name), ended: t.ended || "", worktree: t.worktree === true, git: isGit(t.folder), allowed: allowedOf(t).slice(), allowedFolder: t.folder, completed: !!(t.schedule && t.schedule.kind === "once" && t.fired && !t.enabled), ...(t.byChat ? { byChat: true } : {}), ...(t.gloopy ? { gloopy: t.gloopy } : {}) });
+  // (A GLOOPY'S JOB, 2026-12-24: `gloopy`, the chat of the Gloopy whose it is. Its runs are messages in that conversation, not new chats.)
+  const gloopyOf = (o) => (o && typeof o.gloopy === "string" && /^local-[\w-]{1,80}$/.test(o.gloopy) ? o.gloopy : "");
 
   function fields(o, old = null) {
     const description = String((o && o.description) || (old && old.description) || "").trim().slice(0, 300);
@@ -404,7 +406,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       if (find(name)) return { error: "A task named " + name + " already exists. Names must be unique." };
       const f = fields(o);
       if (f.error) return f;
-      const t = { name, description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, enabled: true, createdAt: now(), lastFor: now(), history: [], ...(f.worktree ? { worktree: true } : {}), ...(f.onAsk === "skip" ? { onAsk: "skip" } : {}), ...(o && o.byChat === true ? { byChat: true } : {}) };
+      const t = { name, description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, enabled: true, createdAt: now(), lastFor: now(), history: [], ...(f.worktree ? { worktree: true } : {}), ...(f.onAsk === "skip" ? { onAsk: "skip" } : {}), ...(o && o.byChat === true ? { byChat: true } : {}), ...(gloopyOf(o) ? { gloopy: gloopyOf(o) } : {}) };
       try { writeSkill(t, f.prompt); } catch (e) { return { error: "The task's file could not be written: " + String((e && e.message) || e).slice(0, 120) }; }
       tasks.push(t); save(); changed();
       return { ok: true, task: view(t) };
@@ -418,6 +420,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       try { writeSkill({ name: t.name, description: f.description }, f.prompt); } catch (e) { return { error: "The task's file could not be written: " + String((e && e.message) || e).slice(0, 120) }; }
       Object.assign(t, { description: f.description, folder: f.folder, schedule: f.schedule, mode: f.mode, model: f.model, effort: f.effort, worktree: f.worktree });
       if (f.onAsk === "skip") t.onAsk = "skip"; else delete t.onAsk;
+      if (gloopyOf(o)) t.gloopy = gloopyOf(o);
       if (moved) { t.lastFor = now(); t.fired = false; t.ended = ""; if (t.schedule.kind === "once") t.enabled = true; }
       save(); changed();
       return { ok: true, task: view(t) };
@@ -456,8 +459,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
      */
     // (GLOOPY'S CHATS, 2026-12-24: `only`, a chat with Gloopy, whose tasks are the ones of its own folder and stay there; `gloopy(folder)`, so
     // a chat of Coder's neither puts a task in Gloopy's folder nor changes one there.)
-    fromChat({ op = "", folder = "", args = {}, only = false, gloopy = () => false } = {}) {
-      const mine = (t) => (gloopy(t.folder) === true) === only;
+    fromChat({ op = "", folder = "", args = {}, only = false, gloopy = () => false, chat = "" } = {}) {
+      // (Each Gloopy sees its own jobs. One made before they had an owner is anybody's, and the first to change it takes it.)
+      const own = only ? gloopyOf({ gloopy: chat }) : "", mine = (t) => (gloopy(t.folder) === true) === only && (!only || !t.gloopy || t.gloopy === own);
       if (op === "list") return { ok: true, text: chatListText(tasks.filter(mine).map(view)) };
       const asked = args && typeof args === "object" ? { ...args } : {};
       if (only) { delete asked.folder; delete asked.worktree; if (String(asked.mode || "").trim().toLowerCase() === "plan") asked.mode = "manual"; }
@@ -465,14 +469,15 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       if (a.error) return { error: a.error };
       if (!only && gloopy(String((a.create || a.edit || {}).folder || "")) === true) return { error: "That folder is Gloopy's: ask Gloopy for a task there." };
       if (op === "create") {
-        const r = api.create(a.create);
+        if (own && find(a.create.name) && !mine(find(a.create.name))) return { error: "Another Gloopy has a task named " + a.create.name + ". Choose another taskId." };
+        const r = api.create({ ...a.create, ...(own ? { gloopy: own } : {}) });
         return r.error ? { error: r.error } : { ok: true, task: r.task, text: "Created the scheduled task " + r.task.name + ". " + chatListText([r.task]).replace(/^- /, "") };
       }
       const t = find(a.name);
       if (!t || !mine(t)) return { error: "No scheduled task is named " + a.name + ". list_scheduled_tasks shows them." };
       // (What the chat doesn't name stays as it is: the mode, model and effort the page set too. A once-run's time is kept as
       // it was, past or not, unless the chat gives a new one.)
-      if (a.edit) { const r = api.edit(t.name, { description: t.description, folder: t.folder, schedule: t.schedule, mode: t.mode, model: t.model, effort: t.effort || "", ...a.edit, byCoder: true }); if (r.error) return { error: r.error }; }
+      if (a.edit) { const r = api.edit(t.name, { description: t.description, folder: t.folder, schedule: t.schedule, mode: t.mode, model: t.model, effort: t.effort || "", ...a.edit, byCoder: true, ...(own ? { gloopy: own } : {}) }); if (r.error) return { error: r.error }; }
       if (typeof a.enabled === "boolean") { const r = api.setEnabled(t.name, a.enabled); if (r.error) return { error: r.error.replace("Press Edit and give it", "Give it") }; }
       const v = view(t);
       return { ok: true, task: v, text: "Updated the scheduled task " + v.name + ". " + chatListText([v]).replace(/^- /, "") };
@@ -549,7 +554,7 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
     const prompt = prompt0 + (extra ? "\n\n" + fenceEvent(extra, stranger) : "");
     const id = crypto.randomBytes(8).toString("hex");
     // (Its saved approvals go with it, but never to a run a stranger's text started: that one asks first, whatever was saved.)
-    const run = { id, name: t.name, prompt, folder: t.folder, mode, model: t.model, effort: t.effort || "", onAsk: onAskOf(t), catchUp, via, scheduledFor, worktree: t.worktree === true && isGit(t.folder), allowed: !stranger ? allowedOf(t).slice() : [] };
+    const run = { id, name: t.name, prompt, folder: t.folder, mode, model: t.model, effort: t.effort || "", onAsk: onAskOf(t), catchUp, via, scheduledFor, worktree: t.worktree === true && isGit(t.folder), allowed: !stranger ? allowedOf(t).slice() : [], ...(t.gloopy ? { gloopy: t.gloopy } : {}) };
     running.set(t.name, { id, chat: "", at: now() });
     log(t, { id, status: "starting", open: true, scheduledFor, via, ...(catchUp ? { catchUp: true } : {}), ...(mode !== t.mode ? { why: STRANGER_WHY } : {}) });
     let took = false;

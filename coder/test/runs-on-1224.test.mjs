@@ -237,35 +237,21 @@ test("RO6 the desktop app's one list tells a cloud chat by a small cloud, and an
   }
 });
 
-test("RO7 Gloopy: chosen where a new Gloopy is made and not under later messages; Cloud first; on this computer its chat opens there", { ...skip, timeout: 90000 }, async () => {
+test("RO7 Gloopy: chosen in New Gloopy, Cloud first, remembered apart from Coder's; only on this computer, its page offers the first one, Local, and Cloud can't be picked", { ...skip, timeout: 90000 }, async () => {
   for (const dark of [false, true]) {
     const o = await open(await browser(), { where: "desktop", dark, gloopyOn: true, gloopyHere: true }), { p } = o;
-    await p.click('[data-place="assistant"]'); await p.waitForSelector('#gfGloopyApp [data-ro="gloopy"]');
-    assert.equal((await ro(p, "gloopy")).on, "Cloud");
-    await p.click('[data-ro-btn="gloopy"]');
-    assert.deepEqual((await ro(p, "gloopy")).rows.map((r) => r.slice(0, 3)), [["Local", "false", false], ["Cloud", "true", false]]);
-    assert.deepEqual(await inside(p), []);
-    await shot(p, "desktop-gloopy-picker-" + (dark ? "dark" : "light"));
-    await p.click('[data-ro-pick="local"]'); assert.equal((await ro(p, "gloopy")).on, "Local");
+    await p.click('[data-place="assistant"]'); await p.waitForSelector("#glsNew"); await p.click("#glsNew"); await p.waitForSelector("#glsName");
+    const at = () => p.$$eval('[name="glsWhere"]', (l) => l.map((r) => [r.value, r.checked, r.disabled]));
+    assert.deepEqual(await at(), [["cloud", true, false], ["local", false, false]]); assert.deepEqual(await inside(p), []);
+    await p.click('.gls-seg label:has([value="local"])'); assert.equal((await at())[1][1], true);
     assert.equal(await p.evaluate(() => localStorage.getItem("gf_runs_on")), '{"gloopy":"local"}', "each product has its own");
-    await p.fill("#gfGloopyApp #cdIn", "Plan my week"); await p.press("#gfGloopyApp #cdIn", "Enter");
-    await p.waitForFunction(() => window.__calls.some((c) => c[1] === "/turn"), null, { timeout: 15000 });
-    assert.deepEqual(await p.evaluate(() => [window.__calls.find((c) => c[0] === "start")[2], window.__calls.find((c) => c[1] === "/turn")[2]]), ["/Users/ana/Documents/Gloopy", "Plan my week"]);
-    assert.equal(o.asked.some(([m, u]) => m === "POST" && /gloopy-main1\/message/.test(u)), false, "nothing went to the cloud one");
-    assert.equal(await p.evaluate(() => document.documentElement.dataset.place), "coder", "its chat shows");
     assert.deepEqual(o.errors, []); await o.ctx.close();
   }
-  // Only on this computer: its page opens on Local, and Cloud is not on yet.
+  // Only on this computer: nobody there yet, and Cloud is not on.
   const h = await open(await browser(), { where: "desktop", gloopyOn: false, gloopyHere: true });
-  await h.p.click('[data-place="assistant"]'); await h.p.waitForSelector('#gfGloopyApp [data-ro="gloopy"]');
-  assert.equal((await ro(h.p, "gloopy")).on, "Local"); await h.p.click('[data-ro-btn="gloopy"]'); assert.deepEqual((await ro(h.p, "gloopy")).rows[1].slice(2, 4), [true, "Not on yet"]);
+  await h.p.click('[data-place="assistant"]'); await h.p.waitForSelector("[data-gl-new]"); assert.match(await h.p.innerText("#gfGloopyApp"), /Make your first Gloopy/); await h.p.click("[data-gl-new]"); await h.p.waitForSelector("#glsName");
+  assert.deepEqual(await h.p.$$eval('[name="glsWhere"]', (l) => l.map((r) => [r.value, r.checked, r.disabled])), [["cloud", false, true], ["local", true, false]]);
   assert.deepEqual(h.errors, []); await h.ctx.close();
-  // On the website it is a cloud chat, and once a message has gone the button leaves.
-  const w = await open(await browser(), { where: "web", gloopyOn: true, path: "/gloopy" });
-  await w.p.waitForSelector('#gfGloopyApp [data-ro="gloopy"]'); await w.p.click('[data-ro-btn="gloopy"]'); assert.equal((await ro(w.p, "gloopy")).rows[0][4], "Open desktop app"); await w.p.keyboard.press("Escape");
-  await shot(w.p, "website-gloopy");
-  await w.p.fill("#gfGloopyApp #cdIn", "Hello"); await w.p.press("#gfGloopyApp #cdIn", "Enter"); await w.p.waitForFunction(() => !document.querySelector('#gfGloopyApp [data-ro="gloopy"]'));
-  assert.deepEqual(w.errors, []); await w.ctx.close();
 });
 
 test("RO8 Remote Control is parked: no switch, no command, no Settings part, no list on the phone, and nothing of a chat is sent for it", { ...skip, timeout: 60000 }, async () => {

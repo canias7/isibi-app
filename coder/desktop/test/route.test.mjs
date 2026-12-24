@@ -92,7 +92,7 @@ test("D9 the page may ask the app only this: start, stop or nudge the link and r
   assert.match(main, /const fromApp = \(e\) => fromAppFrame\(e, win\);/); // (2026-11-30: the top frame of the app's window only, local.test.mjs LD5)
   assert.match(main, /const allowed = \(f\) => guardIpc\(fromApp, f\);/);
   for (const k of ["start", "stop", "kick", "status"]) assert.match(main, new RegExp('ipcMain\\.handle\\("route:' + k + '", allowed\\('));
-  assert.match(main, /ipcMain\.handle\("local:chats", allowed\(\(o\) => chatStore\(\)\.run\(o\)\)\);/, "this computer's chats, only for the app's own pages (2026-12-24)");
+  assert.match(main, /ipcMain\.handle\("local:chats", allowed\(async \(o\) => \{ const r = await chatStore\(\)\.run\(o\);/, "this computer's chats, only for the app's own pages (2026-12-24)");
   for (const k of ["connectorSecrets", "setConnectorSecrets"]) assert.match(main, new RegExp('ipcMain\\.handle\\("local:' + k + '", allowed\\(')); // (2026-12-19)
   assert.match(main, /ipcMain\.handle\("key:get", allowed\(\(o\) => keys\.get\(o\)\)\);/, "your key, only for the app's own pages too");
   const { isAppPage } = require("../links.js");

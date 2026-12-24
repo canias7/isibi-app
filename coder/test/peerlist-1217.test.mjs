@@ -216,7 +216,7 @@ test("a real turn: list_agents asks the page that follows it, and /answer brings
 
 test("the page answers the runner's questions only for the same person's local chats on this computer", () => {
   assert.match(page, /for \(const e of fresh\) if \(e && e\.type === 'chatpeer' && e\.sid\) chatPeerAnswer\(run, e\);/);
-  assert.match(page, /const chatPeerList = \(self\) => \(S\.projects \|\| \[\]\)\.filter\(\(x\) => x && x\.id && x\.id !== self && x\.where === 'local' && !x\.archived && !isPrivateId\(x\.id\) && localHere\(x\)\)\.slice\(0, 200\)/, "never a private chat (OC1, 2026-12-21)");
+  assert.match(page, /const chatPeerList = \(self\) => coderChats\(\)\.filter\(\(x\) => x && x\.id && x\.id !== self && x\.where === 'local' && !x\.archived && !isPrivateId\(x\.id\) && localHere\(x\)\)\.slice\(0, 200\)/, "never a private chat (OC1, 2026-12-21)");
   assert.match(page, /if \(!p \|\| p\.id !== id \|\| p\.where !== 'local' \|\| p\.archived \|\| !localHere\(p\)\) return null;/);
   // Started as opening it does, then its title and saved conversation; no turn (the delivered message wakes it).
   assert.match(page, /await DESKTOP_LOCAL\.start\(\{ chat: id, folder: one\.p\.folder, \.\.\.\(await authPair\(\)\) \}\);[\s\S]{0,200}peerMetaGive\(one\.p, one\.msgs\);/);
