@@ -262,7 +262,7 @@ export const NO_CLOUD_FILES = "error: in a chat on this computer there is nothin
  * here: `secret` gets back only whether it worked.
  */
 export function makeGloopyBrowser(ask) {
-  const describe = async (ref, lane = 0) => { const d = (await ask("describe", { ref: String(ref || ""), full: true }, lane)) || {}; return { ...d, host: String(d.host || ""), frameHost: String(d.frameHost || d.host || ""), element: d.element || null, fields: Array.isArray(d.fields) ? d.fields : [] }; };
+  const describe = async (ref, lane = 0) => { const d = (await ask("describeFull", { ref: String(ref || "") }, lane)) || {}; return { ...d, host: String(d.host || ""), frameHost: String(d.frameHost || d.host || ""), element: d.element || null, fields: Array.isArray(d.fields) ? d.fields : [] }; };
   const act = async (a, lane = 0) => { const { keep: _keep, ...rest } = a || {}; return (await ask("act", rest, lane)) || {}; };
   const secret = (what, x) => ask("vault", { ...(x || {}), what }, 0).then((r) => r || { ok: false, why: "the app did not answer" }, (e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 300) }));
   const lanes = new Set();
