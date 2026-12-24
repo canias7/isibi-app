@@ -23,8 +23,9 @@
   ];
   const known = (id) => PLACES.find((p) => p.id === id);
   // THE ASSISTANT IS GLOOPY (2026-12-24) once it has a computer for this account: its chat and the sidebar show, as Coder's do.
-  // Until then (its switch is off) the place says Coming soon.
-  let gloopy = false;
+  // While the server says it is paused, its place shows the same screens, which say so (`off`; gloopys.js). Coming soon is only for
+  // when the server has not said.
+  let gloopy = false, off = false;
   const sided = (p) => !!p.side || (p.id === 'assistant' && gloopy);
   let now = 'coder';
 
@@ -53,7 +54,7 @@
     const p = known(id); if (!p || p.away) return;
     if (id === now) return;
     if (!sided(p) || gloopy) shutPage(); // (a page or Settings open over Coder closes, as going to another chat does)
-    now = id; draw();
+    now = id; lent = false; draw();
     if (gloopy) window.gfPick(id === 'assistant' ? 'gloopy' : 'coder'); else if (id === 'assistant') gloopyLook();
   }
   /** Gloopy's own figure on its square, once it is there. */
@@ -61,8 +62,19 @@
   function gloopyLook() {
     const G = window.GloopyView;
     if (!G || !G.there || !window.gfPick) return;
-    Promise.resolve(G.there()).then((yes) => { if (!yes || gloopy) return; gloopy = true; mine(); if (now === 'assistant') { draw(); window.gfPick('gloopy'); } }).catch(() => {});
+    Promise.resolve(G.there()).then((yes) => { if (gloopy || (!yes && !(G.paused && G.paused()))) return; gloopy = true; off = !yes; if (yes) mine(); if (now === 'assistant') { draw(); window.gfPick('gloopy'); } }).catch(() => {});
   }
+  // THE APP'S SETTINGS FROM GLOOPY'S PLACE WHILE IT IS OFF: the whole app's, as from Coder (Gloopy's own have nothing to set yet).
+  // They are drawn in Coder's part of the page, which is lent for as long as they are open; then Gloopy's shows again.
+  let lent = false, seen = false;
+  const giveBack = () => { if (!lent) return; lent = false; if (now === 'assistant') { draw(); window.gfPick('gloopy'); } };
+  function lend(e) {
+    if (!off || lent || now !== 'assistant' || !(e.type === 'gf:settings' || (window.CoderPage && window.CoderPage.setKeys[e.detail]))) return;
+    lent = true; seen = false; shutPage(); root.classList.add('gf-one-away'); window.gfPick('coder');
+    setTimeout(() => { if (!seen) giveBack(); }, 10000); // (they did not open)
+  }
+  window.addEventListener('gf:settings', lend); window.addEventListener('gf:route', lend); // (before Coder's own, which open them)
+  new MutationObserver(() => { if (document.body.classList.contains('cd-set-open')) seen = true; else if (seen) giveBack(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   let picked = '';
   function to(id) {
     if (!known(id)) return;

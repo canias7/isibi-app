@@ -1098,8 +1098,9 @@ pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way
 - **The page** (`public/gloopys.js` with `gloopys.css`, called by `coder.js` as `GL`; only when the server answers `screen: true`,
   else the older look): the sidebar (search, +, Schedule, Plugins, the first Gloopy, the others as contacts), the chat as texting,
   New Gloopy and Change, the Schedule page of all the Gloopys, and Settings' Files and Memory. A computer icon in the header opens
-  the live screen at the right (`scrHTML`); a Local Gloopy has none. The Assistant's place opens Gloopy when it is there, else
-  "Coming soon"; on the website and the phone its tab shows. A new Gloopy's hello is written by `src/gloopy-hello.mjs`, no model.
+  the live screen at the right (`scrHTML`); a Local Gloopy has none. The Assistant's place opens Gloopy when it is there. While
+  the server answers `paused` it shows the same screens to look at (`off`, `offSay`, `refuse`): nothing is asked of the server, and what
+  would need Gloopy says "Gloopy isn't switched on yet". "Coming soon" is left for when the server has not said; on the website and the phone its tab shows. A new Gloopy's hello is written by `src/gloopy-hello.mjs`, no model.
   `window.gfLocalGloopys` ({ list, create, open, edit, remove }) is where the desktop app adds the Local ones; "Runs on" is asked
   only when it is there. The first Gloopy has a `new_gloopy` tool.
 - **Schedules on the page:** `GET`/`POST /projects/<id>/schedules` gives every Gloopy's with its `chat` and `next`; POST `add`, `edit`,

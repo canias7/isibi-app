@@ -172,7 +172,7 @@ async function shells() {
     await js("window.gfTheme.set('" + THEME + "'), true");
     out.offered = await js("window.CoderView.gloopyHere()");
     if (/^coder/.test(process.env.GLOOPY_FLOW || "")) { await coderChats(); return done(out); }
-    if (OFF) { out.view = await js("window.gofartherDesktop.local.gloopy()"); out.tried = await js("window.CoderView.newGloopyChat({ where: 'local' })"); out.contacts = await js("!!window.gfLocalGloopys"); out.assistant = await js("(window.gfOne && window.gfOne.to('assistant'), new Promise((ok) => setTimeout(() => ok((document.querySelector('#gfSoon') || {}).innerText || ''), 600)))"); out.tab = await js("[...document.querySelectorAll('.gf-tab[data-agent=\"gloopy\"]')].map((t) => t.hidden)"); out.docs = fs.readdirSync(path.join(HOME, "Documents")); return done(out); }
+    if (OFF) { out.view = await js("window.gofartherDesktop.local.gloopy()"); out.tried = await js("window.CoderView.newGloopyChat({ where: 'local' })"); out.contacts = await js("!!window.gfLocalGloopys"); out.assistant = await js("(window.gfOne && window.gfOne.to('assistant'), new Promise((ok) => setTimeout(() => ok(document.querySelector('#gfGloopyApp').innerText || ''), 600)))"); out.tab = await js("[...document.querySelectorAll('.gf-tab[data-agent=\"gloopy\"]')].map((t) => t.hidden)"); out.docs = fs.readdirSync(path.join(HOME, "Documents")); return done(out); }
     // ── GLOOPY'S PAGE ── (`GLOOPY_AGAIN`: the app opened again on the same data.)
     await gloopyPage();
     const names = () => js("(window.GloopyView._state.gloopys || []).map((g) => [g.name, g.where])");
