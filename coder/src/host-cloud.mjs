@@ -12,6 +12,14 @@ import { updateJson } from "./coder-store.mjs";
 const ASK_MS = 95_000;
 const AT_ONCE = 5;
 export const emailsOf = (raw) => String(raw || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+/**
+ * Whom a product's cloud is open to: the emails on its list. The word "everyone" on it (2026-12-24) is everyone Coder itself is
+ * open to (CODER_USERS), so nobody is added twice. Never wider than that, and an empty list is still nobody.
+ */
+export function openTo(list, env) {
+  const on = emailsOf(list), all = on.includes("everyone") ? emailsOf(env && env.CODER_USERS) : [];
+  return (user) => { const e = String((user && user.email) || "").trim().toLowerCase(); return !!e && e !== "everyone" && (on.includes(e) || all.includes(e)); };
+}
 export const reply = (o, status) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const read = (r) => { try { return JSON.parse(new TextDecoder().decode(r.body)); } catch { return {}; } };
 

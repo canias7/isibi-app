@@ -151,9 +151,9 @@ as type **Secret** (a deploy keeps secrets and removes plain variables added the
 |---|---|
 | `GLOOPY_HOST_URL` | `https://gloopy-host.YOUR-DOMAIN` |
 | `GLOOPY_HOST_SECRET` | the same value as on the PC |
-| `GLOOPY_USERS` | the emails that may use it, with commas. Start with only yours |
+| `GLOOPY_USERS` | the emails that may use it, with commas. `everyone`: all who may use Coder |
 | `GLOOPY_ON` | `on`. Any other value, or none: Gloopy is off, as today |
-| `CODER_CLOUD_USERS` | the emails that may use Coder's cloud chats, with commas |
+| `CODER_CLOUD_USERS` | the emails that may use Coder's cloud chats, with commas. `everyone`: all who may use Coder |
 | `CODER_CLOUD_ON` | `on`. Any other value, or none: Coder's cloud chats are off, as today |
 
 The newest website must have been deployed first. To turn Gloopy off, delete `GLOOPY_ON`; for Coder's cloud chats, `CODER_CLOUD_ON`. Nothing is

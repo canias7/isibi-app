@@ -3,7 +3,7 @@
 // (container/coder-hub.mjs). Off unless everything it needs is set, and then only for the accounts on its list:
 //
 //   CODER_CLOUD_ON      "on"
-//   CODER_CLOUD_USERS   emails, comma-separated; an empty list is nobody
+//   CODER_CLOUD_USERS   emails, comma-separated; `everyone`: all who may use Coder; an empty list is nobody
 //   GLOOPY_HOST_URL, GLOOPY_HOST_SECRET   the host, the same one as Gloopy's (host-cloud.mjs)
 //
 // With it off, every cloud chat says it is paused, as before. What stays stopped either way: the cloud scheduled tasks, the
@@ -15,7 +15,7 @@
 //
 // A DELETED CHAT'S FILES are deleted on the machine at once when it is awake. Asleep or away, what to delete is written down
 // (coder/cloud-drop/<uid>__<chat>.json) and done at a tick; after an hour the machine is woken for it.
-import { hostLink, waitingLine, flushChat, emailsOf, readJson, keysUnder, some } from "./host-cloud.mjs";
+import { hostLink, waitingLine, flushChat, openTo, readJson, keysUnder, some } from "./host-cloud.mjs";
 import { putJson } from "./coder-store.mjs";
 import { runWatchedJobs, runBackgroundJobs } from "./coder-watch.mjs";
 import { runCoderCrons } from "./coder-schedules.mjs";
@@ -47,10 +47,9 @@ export function coderCloudOf(env, { fetchFn = fetch, now = Date.now } = {}) {
   if (!env || env.CODER_CLOUD_ON !== "on") return null;
   const link = hostLink(env, "coder", { fetchFn, now, shortWords: cloudShortWords });
   if (!link) return null;
-  const users = emailsOf(env.CODER_CLOUD_USERS);
   return {
     ...link,
-    allowed: (user) => !!user && users.includes(String(user.email || "").trim().toLowerCase()),
+    allowed: openTo(env.CODER_CLOUD_USERS, env),
     /** One chat's own service on the account's machine. */
     chat: (uid, id) => { if (!CHAT.test(String(id))) throw new Error("not a chat"); return link.box(uid, "/c/" + id); },
     /** A deleted chat's folder: { ok }, or { ok: false } when the machine is asleep or can't be reached (`wake`: woken for it). */

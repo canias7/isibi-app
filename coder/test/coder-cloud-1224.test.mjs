@@ -157,3 +157,14 @@ test("a project's branches for the page: only while cloud chats are on, only wit
     assert.equal((await ask("u1", "me/other")).status, 404);
   } finally { r.stop(); }
 });
+
+test("CC-everyone: the word `everyone` opens the cloud to all who may use Coder, and to nobody else", async () => {
+  const { openTo } = await import("../src/host-cloud.mjs"), env = { CODER_USERS: "Ann@x.y, bob@x.y" }, ok = (list, email) => openTo(list, env)({ email });
+  assert.deepEqual([ok("everyone", "ann@x.y"), ok("Everyone", " BOB@x.y "), ok("cat@x.y,everyone", "bob@x.y"), ok("cat@x.y,everyone", "cat@x.y")], [true, true, true, true]);
+  assert.deepEqual([ok("everyone", "eve@x.y"), ok("everyone", "everyone"), ok("everyone", ""), ok("", "ann@x.y"), ok("ann@x.y", "bob@x.y"), openTo("everyone", env)(null), openTo("everyone", {})({ email: "ann@x.y" })], Array(7).fill(false));
+  const r = await rig();
+  try {
+    r.env.CODER_CLOUD_USERS = "everyone"; assert.equal((await r.json("projects")).cloud, true);
+    r.env.CODER_CLOUD_USERS = ""; assert.equal((await r.json("projects")).cloudPaused, true);
+  } finally { r.stop(); }
+});

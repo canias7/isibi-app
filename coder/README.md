@@ -1064,7 +1064,7 @@ page loads the saved chat. Only the real service sends (`createApp`'s
 `liveFetch`, given by its entry point); a machine made in a test never does.
 
 **Gloopy's own computers** (2026-12-24, `src/gloopy-cloud.mjs`, `src/gloopy-link.mjs`, `host/`). On only with all of
-`GLOOPY_ON` = `on`, `GLOOPY_HOST_URL`, `GLOOPY_HOST_SECRET` and an email in `GLOOPY_USERS`; anything else is exactly the
+`GLOOPY_ON` = `on`, `GLOOPY_HOST_URL`, `GLOOPY_HOST_SECRET` and an email (or `everyone`: all who may use Coder) in `GLOOPY_USERS`; anything else is exactly the
 pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way.
 - **The link.** The Worker signs each request to the host (HMAC, two minutes, used once) and checks the host's signed
   answer; the host signs its tick the same way. The host answers at `/v1/gloopy/box/<path>`, `/v1/gloopy/status`,
@@ -1137,7 +1137,7 @@ with the switches above and below; no switch of its own.
   `desktop/test/gloopy-app-1224.test.mjs` (the real app).
 
 **Coder's cloud chats** (2026-12-24, `src/coder-cloud.mjs`, `container/coder-hub.mjs`, `host/`). On only with all of
-`CODER_CLOUD_ON` = `on`, `GLOOPY_HOST_URL`, `GLOOPY_HOST_SECRET` and an email in `CODER_CLOUD_USERS`; else the pause below.
+`CODER_CLOUD_ON` = `on`, `GLOOPY_HOST_URL`, `GLOOPY_HOST_SECRET` and an email (or `everyone`) in `CODER_CLOUD_USERS`; else the pause below.
 - **One computer an account** (16 GB, 4 processors, 50 GB), apart from the account's Gloopy computer; the link is signed the same way,
   at `/v1/coder/box/c/<chat>/<path>`. The Worker names the account; the page never sees the host.
 - **Each chat** has its folder, its own copy and its own service, started by `coder-hub.mjs` in namespaces of its own (mounts,

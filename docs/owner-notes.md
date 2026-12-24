@@ -21,6 +21,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   the start (GH-pivot). And two lines of the check said NO for nothing when it was run as the guide says (GH-check).
 - **Connected:** after that fix every wall and sandbox line of the check passed, and the host's tunnel answers from the internet, refusing
   whoever is not the website. The guide now names the right answer. The switches on the website are still off.
+- **Cloud for everybody, set once:** the word `everyone` in the cloud's two lists opens it to all who may use Coder, so nobody is added
+  twice (CC-everyone). Who may use Coder itself is unchanged.
 
 ## 2026-12-24: three delete buttons did not start
 

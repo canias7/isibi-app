@@ -3,7 +3,7 @@
 //
 //   GLOOPY_ON           "on"
 //   GLOOPY_HOST_URL     the host's address (its Cloudflare tunnel), https
-//   GLOOPY_USERS        emails, comma-separated; an empty list is nobody
+//   GLOOPY_USERS        emails, comma-separated; `everyone`: all who may use Coder; an empty list is nobody
 //   GLOOPY_HOST_SECRET  a secret, typed in by hand here and on the host: the same on both
 //
 // Coder's cloud chats have a switch and a list of their own (coder-cloud.mjs).
@@ -14,7 +14,7 @@
 //
 // THE TICK: the host calls POST /api/coder/gloopy-host every minute, and at once when a computer gets free. The Worker has no
 // timer of its own for this, so with the host off nothing runs, and nothing is lost: what waits, waits.
-import { hostLink, waitingLine, flushChat, emailsOf, reply as json, readJson, keysUnder, some } from "./host-cloud.mjs";
+import { hostLink, waitingLine, flushChat, openTo, reply as json, readJson, keysUnder, some } from "./host-cloud.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { handedTick } from "./gloopy-coder.mjs";
 import { coderTick } from "./coder-cloud.mjs";
@@ -46,8 +46,7 @@ export function gloopyCloudOf(env, { fetchFn = fetch, now = Date.now } = {}) {
   if (!env || env.GLOOPY_ON !== "on") return null;
   const link = hostLink(env, "gloopy", { fetchFn, now, shortWords });
   if (!link) return null;
-  const users = emailsOf(env.GLOOPY_USERS);
-  return { ...link, allowed: (user) => !!user && users.includes(String(user.email || "").trim().toLowerCase()) };
+  return { ...link, allowed: openTo(env.GLOOPY_USERS, env) };
 }
 
 // ── THE LINE ──
