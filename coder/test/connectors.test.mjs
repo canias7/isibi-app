@@ -485,7 +485,7 @@ test("MC15 (2026-11-11, Claude Code's MCP docs) prompts as /connector:prompt, re
   assert.equal(calls, 2);
   // The routes: a prompt or resource in the owner's own message is expanded (never from GitHub).
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(routes, /const ref = shell === null && !review && !wake && body\.fromGithub !== true && [^\n]*expandConnectorRefs\(env, bucket, uid, said, \{ fetchFn \}\) : null;\n\s+if \(ref && ref\.error\) return json\(\{ error: ref\.error \}, 400\);/);
+  assert.match(routes, /const ref = shell === null && !review && !wake && !byGloopy && body\.fromGithub !== true && [^\n]*expandConnectorRefs\(env, bucket, uid, said, \{ fetchFn \}\) : null;\n\s+if \(ref && ref\.error\) return json\(\{ error: ref\.error \}, 400\);/);
   // On Coder's machine: two read-only tools start together; a slow one moves to the background and its answer comes later.
   const tools = connectorTools([
     { name: "mcp__x__a", label: "X: a", perm: "allow", readOnly: true, parameters: { type: "object", properties: {} } },
