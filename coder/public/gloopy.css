@@ -1,8 +1,15 @@
-/* GLOOPY'S FIGURE (2026-12-24; gloopy.js): black in both themes, with a thin light edge on dark, as Coder's logo has. */
+/* GLOOPY'S FIGURE (2026-12-24; gloopy.js): black in both themes, with a thin light edge on dark, as Coder's logo has.
+   Its eyes look at the pointer (--ex, --ey: squares), glance about by themselves when it is still, and blink; the critter
+   under the pointer gives a small hop. */
 svg.st-gloopy{display:block;overflow:visible}
-.gg-body{fill:#1f1e1c}
+.gg-body,.gg-pupil{fill:#1f1e1c}
 .gg-white{fill:#faf9f7}
-.gg-eyes{animation:gg-blink 4.6s steps(1) infinite}
+.gg-eyes{animation:gg-glance 9s steps(1) infinite;transition:transform .12s ease-out}
+.is-looking .gg-eyes{animation:none;transform:translate(var(--ex,0),var(--ey,0))}
+.gg-lid{animation:gg-blink 4.6s steps(1) infinite}
 html[data-theme="dark"] .gg-body{stroke:#8d8a83;stroke-width:.5;paint-order:stroke}
+@media (hover:hover){:is(button,label,li,.gls-hi,.gls-big):hover>svg.st-gloopy,:is(button,label,li,.gls-hi,.gls-big):hover>:is(.gls-g,span)>svg.st-gloopy,:is(label,.gls-big):hover .gls-g>svg.st-gloopy{animation:gg-hop .36s steps(4) 1}}
 @keyframes gg-blink{0%,96%{opacity:1}97%,99%{opacity:0}100%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.gg-eyes{animation:none}}
+@keyframes gg-glance{0%,40%{transform:none}41%,52%{transform:translate(.9px,0)}53%,70%{transform:none}71%,82%{transform:translate(-.9px,0)}83%,100%{transform:none}}
+@keyframes gg-hop{0%,100%{transform:none}50%{transform:translateY(-12%)}}
+@media (prefers-reduced-motion:reduce){.gg-eyes,.gg-lid,svg.st-gloopy{animation:none!important;transition:none}}

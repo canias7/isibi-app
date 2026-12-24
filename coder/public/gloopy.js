@@ -1,6 +1,6 @@
 // GLOOPY'S FIGURE (2026-12-24, instead of the yellow one): a small black pixel critter, our own drawings. Every Gloopy is
-// black; which critter it is tells it from the others. Twelve rows of twelve squares: # is black, * is an eye (white;
-// it blinks), o is white that stays (a nose, a mouth, spots). The colours and the blink are in gloopy.css.
+// black; which critter it is tells it from the others. Twelve rows of twelve squares: # is black, * is an eye (white),
+// @ is an eye that is black on white, o is white that stays (a nose, a mouth, spots). The eyes look at the pointer. The colours and the blink are in gloopy.css.
 (function () {
 'use strict';
 const CRITTERS = {
@@ -12,8 +12,8 @@ const CRITTERS = {
   fox: '#..........#/##........##/###......###/############/############/##*######*##/##*######*##/#oo######oo#/.#oo####oo#./..#oo##oo#../...######.../....####....',
   mouse: '.###....###./#####..#####/#ooo#..#ooo#/#ooo####ooo#/############/.##########./.##*####*##./.##*####*##./.##########./..###oo###../...######.../....####....',
   pig: '##........##/############/############/##*######*##/##*######*##/############/###oooooo###/###o#oo#o###/###oooooo###/############/.##########./.##......##.',
-  frog: '.###....###./#***#..#***#/#*#*#..#*#*#/#***####***#/############/############/##oooooooo##/############/.##########./############/##.######.##/##..####..##',
-  owl: '#..........#/##.######.##/############/#***####***#/#*#*####*#*#/#***#oo#***#/#####oo#####/############/###o#oo#o###/##.######.##/.##########./...##..##...',
+  frog: '.###....###./#ooo#..#ooo#/#o@o#..#o@o#/#ooo####ooo#/############/############/##oooooooo##/############/.##########./############/##.######.##/##..####..##',
+  owl: '#..........#/##.######.##/############/#ooo####ooo#/#o@o####o@o#/#ooo#oo#ooo#/#####oo#####/############/###o#oo#o###/##.######.##/.##########./...##..##...',
   penguin: '...######.../..########../..#*####*#../..#*####*#../..###oo###../..##oooo##../.##oooooo##./#.#oooooo#.#/#.#oooooo#.#/..#oooooo#../..########../.###....###.',
   chick: '.....##...../....####..../..########../.##########./.#**####**#./.#**####**#./.####oo####./#####oo#####/############/.##########./..########../...#....#...',
   bat: '#..........#/#...#..#...#/##..####..##/###.####.###/############/####*##*####/####*##*####/############/#.########.#/#..######..#/....####..../.....##.....',
@@ -31,9 +31,9 @@ const CRITTERS = {
   mushroom: '...######.../..########../.#oo####oo#./##oo####oo##/#####oo#####/#####oo#####/############/..########../..#*####*#../..#*####*#../..########../..########..',
   cactus: '....####..../...######.../...######.##/.#.#*##*#.##/##.#*##*#.##/##.#########/##.########./######oo##../.########.../...######.../...######.../..########..',
   pumpkin: '......##..../.....##...../..########../.##########./###*####*###/##**####**##/############/#o#o#oo#o#o#/##oooooooo##/###o#oo#o###/.##########./..########..',
-  snowman: '...######.../...######.../.##########./...######.../..#*####*#../..########../...##oo##.../.##########./#####oo#####/############/.####oo####./..########..',
+  snowman: '...######.../...######.../.##########./...######.../..##*##*##../..########../...##oo##.../.##########./#####oo#####/############/.####oo####./..########..',
   mug: '..#..#..#.../...#..#...../..#..#..#.../............/#########.../###########./##**#**##.##/##**#**##..#/#########.##/###ooo#####./#########.../.#######....',
-  computer: '############/#oooooooooo#/#oooooooooo#/#oo#oooo#oo#/#oo#oooo#oo#/#oooooooooo#/#oo######oo#/#oooooooooo#/############/....####..../..########../############',
+  computer: '############/#oooooooooo#/#oooooooooo#/#oo@oooo@oo#/#oo@oooo@oo#/#oooooooooo#/#oo######oo#/#oooooooooo#/############/....####..../..########../############',
 };
 // Their names, in the order New Gloopy shows them.
 window.gloopyCritters = Object.keys(CRITTERS);
@@ -42,6 +42,28 @@ window.gloopyCritters = Object.keys(CRITTERS);
 const squares = (rows, ch) => rows.map((r, y) => [...r.matchAll(new RegExp(ch + '+', 'g'))].map((m) => 'M' + m.index + ' ' + y + 'h' + m[0].length + 'v1.03h-' + m[0].length + 'z').join('')).join('');
 window.gloopyHTML = function (h, kind) {
   const k = Object.prototype.hasOwnProperty.call(CRITTERS, kind) ? kind : 'drip', rows = CRITTERS[k].split('/');
-  return '<svg class="st-gloopy" data-shape="' + k + '" viewBox="-.5 -.5 13 13" width="' + h + '" height="' + h + '" aria-hidden="true" focusable="false"><path class="gg-body" d="' + squares(rows, '[#o*]') + '"/><path class="gg-white" d="' + squares(rows, 'o') + '"/><path class="gg-white gg-eyes" d="' + squares(rows, '[*]') + '"/></svg>';
+  return '<svg class="st-gloopy" data-shape="' + k + '" viewBox="-.5 -.5 13 13" width="' + h + '" height="' + h + '" aria-hidden="true" focusable="false"><path class="gg-body" d="' + squares(rows, '[#o*@]') + '"/><path class="gg-white" d="' + squares(rows, '[o@]') + '"/><g class="gg-eyes"><path class="gg-white gg-lid" d="' + squares(rows, '[*]') + '"/><path class="gg-pupil" d="' + squares(rows, '@') + '"/></g></svg>';
 };
+// THE EYES LOOK AT THE POINTER (2026-12-24): up to a square's width toward it, back to their own slow glances once it has
+// been still a while, or where there is no mouse, or gone from the window. Not when the person asked for less motion.
+(function look() {
+  if (typeof document === 'undefined' || !document.addEventListener || !window.matchMedia) return;
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let at = null, asked = false, rest = 0;
+  const clear = () => { at = null; for (const g of document.querySelectorAll('svg.st-gloopy.is-looking')) { g.classList.remove('is-looking'); g.style.removeProperty('--ex'); g.style.removeProperty('--ey'); } };
+  function turn() {
+    asked = false; if (!at) return;
+    for (const g of document.querySelectorAll('svg.st-gloopy')) {
+      const r = g.getBoundingClientRect(); if (!r.width) continue;
+      const dx = at[0] - r.left - r.width / 2, dy = at[1] - r.top - r.height / 2, d = Math.hypot(dx, dy) || 1, k = 0.95 * Math.min(1, d / (r.width * 0.8));
+      g.style.setProperty('--ex', (dx / d * k).toFixed(2) + 'px'); g.style.setProperty('--ey', (dy / d * k).toFixed(2) + 'px'); g.classList.add('is-looking');
+    }
+  }
+  document.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' || calm.matches) return;
+    at = [e.clientX, e.clientY]; clearTimeout(rest); rest = setTimeout(clear, 4000);
+    if (!asked) { asked = true; requestAnimationFrame(turn); }
+  }, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => { clearTimeout(rest); clear(); });
+})();
 })();
