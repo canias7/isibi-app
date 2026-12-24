@@ -134,7 +134,7 @@ test("VCP8 the runner: voice: true on a turn or a queued message marks it as the
   assert.match(js, /\.\.\.\(o\.voice === true \? \{ voice: true \} : \{\}\), (?:\.\.\.\(o\.skipAsks === true \? \{ skipAsks: true \} : \{\}\), )?messages: msgs, (?:\.\.\.noticesFor\([^)]*\), )?cpUsers:/);
   assert.match(js, /\.\.\.\(opts && opts\.voice === true \? \{ voice: true \} : \{\}\)(?:, \.\.\.noticesFor\([^)]*\))? \}\);/);
   // What was asked, for the voice's retelling and its history: the voice's message counts.
-  assert.match(js, /function vmAsked\(x\) \{ return !!x && \(x\.type === 'user' \|\| \(x\.type === 'chatmsg' && x\.kind === 'voice'\)\); \}/);
+  assert.match(js, /function vmAsked\(x\) \{ return !!x && \(x\.type === 'user' \|\| \(x\.type === 'chatmsg' && (?:x\.kind === 'voice'|\(x\.kind === 'voice' \|\| x\.kind === 'gloopy'\)|\['voice', 'gloopy'\]\.includes\(x\.kind\))\)\); \}/);
 });
 
 test("VCP9 the chat draws it as another chat's message is drawn: the purple bubble on the right, named Voice, the voice's badge, no link", () => {

@@ -220,7 +220,7 @@ const desktopBridge = (syncOk) => `(() => { window.__rc = []; window.__calls = [
 const LOCALP = { id: "local-rc1", name: "shop-front", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "vm", computerId: INST, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 
 async function site(browser, { init = "", phone = false, remote = null, projects = null, command = null, shown = true, start = "/" } = {}) {
-  const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 800 } : { width: 1280, height: 820 }, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 800 } : { width: 1280, height: 820 }, serviceWorkers: "block", deviceScaleFactor: process.env.RUNS_SHOTS ? 2 : 1 });
   if (shown) await ctx.addInitScript(() => { window.gfRemoteShown = true; }); // (Remote Control is parked since 2026-12-24: shown here, for its own tests)
   if (init) await ctx.addInitScript(init);
   const errors = [], posted = [], renames = [];
@@ -317,11 +317,11 @@ test("RC12b browser (desktop): Open at login is in Settings, General, on its own
     assert.equal(await p.$eval("#cdSetRcLogin", (e) => e.type + " " + e.getAttribute("role") + " " + e.className), "checkbox switch cd-switch");
     await p.click("#cdSetRcLogin"); await p.waitForFunction(() => document.querySelector("#cdSetRcLogin").checked);
     assert.deepEqual(await p.evaluate(() => window.__rc.filter((x) => x[0] === "set")), [["set", { openAtLogin: true }]]);
-    if (process.env.RUNS_SHOTS) await p.screenshot({ path: process.env.RUNS_SHOTS + "/open-at-login.png" });
     await p.click("#cdSetRcLogin"); await p.waitForFunction(() => !document.querySelector("#cdSetRcLogin").checked);
     const web = await site(browser, { shown: false, start: "/settings/general" }); await web.p.waitForSelector(".cd-set-page");
     assert.equal(await web.p.locator("#cdSetRcLogin").count(), 0);
     assert.deepEqual([...errors, ...web.errors], []);
+    if (process.env.RUNS_SHOTS) for (const c of ["light", "dark"]) { await p.evaluate((d) => localStorage.setItem("gf_theme", d), c); await p.reload(); await p.waitForSelector("#cdSetRcLogin"); await p.locator("#cdSetRcLogin").scrollIntoViewIfNeeded(); await p.waitForTimeout(400); await p.screenshot({ path: process.env.RUNS_SHOTS + "/open-at-login-" + c + ".png" }); }
   } finally { await browser.close(); }
 });
 
