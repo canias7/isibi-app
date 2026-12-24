@@ -1081,9 +1081,8 @@ pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way
   context, loaded by name with its own `skill` tool. Words only: hooks, !`commands`, model and tool settings, a plugin's helpers
   and commands do nothing; a skill with `disable-model-invocation` loads only when the person's message names it; what a skill
   says to do still goes through Gloopy's permissions and checks. The Plugins page is Coder's, with one list for both.
-- **Local Gloopys in this look:** `CoderView.gloopys` becomes `window.gfLocalGloopys` when the app can run Gloopy; they are contacts
-  here and open at Coder's place, whose view draws them. "Runs on" keeps the last choice (`runs-on.js`); a website shows its button
-  with "Open desktop app", the phone nothing.
+- **"Runs on" in New Gloopy** keeps the last choice (`runs-on.js`); on the website it is that button, with "Open desktop app"
+  beside Local; the phone shows none.
 - Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,
   `gloopy-screen-1224.test.mjs` (its real tests run inside the computer's image: `host/README.md`); `host/trial.mjs` by hand.
 
