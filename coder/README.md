@@ -1115,7 +1115,7 @@ with the switches above and below; no switch of its own.
 - **Records:** cloud: `coder/<uid>/gloopy/coder.json` and `coder/gloopy-coder/`, both deleted with the account; local: the browser store
   `coder.handed.v1`. Deleting a Gloopy leaves its Coder chats. Routes: `POST /projects/<id>/gloopy-coder` (the job's own pass),
   `GET /gloopy/coder?chats=`.
-- Tests: `test/gloopy-coder-1224.test.mjs`, `test/gloopy-coder-page-1224.test.mjs` (`HANDED_SHOTS=<folder>` for pictures), GA5 in
+- Tests: `test/gloopy-coder-1224.test.mjs`, `test/gloopy-coder-here-1224.test.mjs`, `test/gloopy-coder-page-1224.test.mjs` (`HANDED_SHOTS=<folder>` for pictures), GA5 in
   `desktop/test/gloopy-app-1224.test.mjs` (the real app).
 
 **Coder's cloud chats** (2026-12-24, `src/coder-cloud.mjs`, `container/coder-hub.mjs`, `host/`). On only with all of

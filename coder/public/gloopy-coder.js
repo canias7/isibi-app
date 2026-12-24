@@ -68,6 +68,7 @@
     /** How one of them is doing: { state, title, kind?, text? }. */
     async function stateOf(x) {
       if (x.folder && x.wait) return { state: 'needs', kind: 'trust', title: x.title };
+      if (x.no) return { state: 'stopped', title: x.title, text: 'The owner did not trust the folder, so Coder did not start.' };
       if (!busy(x.chat)) await X.reattach(x.chat).catch(() => {});
       const waits = () => X.waiting(x.chat);
       if (busy(x.chat)) return { state: waits() ? 'needs' : 'working', title: x.title };
@@ -110,6 +111,7 @@
       if ((read().chain[gid] || 0) >= CHAIN_MAX) return { error: 'you have asked Coder ' + CHAIN_MAX + ' times since the owner last wrote: say where things stand and wait for them' };
       const s = x ? await stateOf(x) : null;
       if (s && s.state === 'deleted') return { error: 'the owner deleted that chat: start a new one if it is still wanted' };
+      if (x && x.no) return { error: 'the owner did not trust that folder, so Coder never started there. Only they can change that: Open in Coder asks them again' };
       if (s && s.state === 'needs') return { error: 'Coder waits for the owner’s own answer in that chat, and only they can give it. Tell them to open it in Coder' };
       if (!s || !OPEN(s.state)) { const on = []; for (const y of mine().filter((z) => z.open && z !== x)) if (OPEN((await stateOf(y)).state)) on.push(y.title); if (on.length >= HANDED_MAX) return { error: 'Coder has ' + HANDED_MAX + ' of these open already (' + on.map((t) => '“' + t + '”').join(', ') + '): wait until one is done, or tell the owner' }; }
       let it;
@@ -129,17 +131,19 @@
     /** The person wrote to that Gloopy, or a job they set ran: what it asked for counts from here. */
     function person(gid) { const d = read(); if (d.chain[gid]) { delete d.chain[gid]; write(d); } }
 
-    // THE FOLDER'S QUESTION: Coder's own "Trust this folder?", answered by the person; yes starts the chat, no gives it up.
+    // THE FOLDER'S QUESTION: Coder's own "Trust this folder?", answered by the person. Yes starts the chat. No ends it, and
+    // Gloopy is told; "Open in Coder" asks again.
     let trusting = false;
     async function trust(id) {
       const x = find(id); if (!x) return;
-      if (!x.wait) return open(x.chat);
+      if (!x.wait && !x.no) return open(x.chat);
       if (trusting) return; trusting = true;
       try {
         const f = await X.folder(x.folder); if (!f) return;
-        const yes = f.trusted || (await X.askTrust(f)); if (!yes || !find(id)) return;
+        const yes = f.trusted || (await X.askTrust(f)); if (!find(id)) return;
+        if (!yes) { if (x.wait) patch(id, { wait: false, no: true }); wake(); return; }
         const made = await make(f.path, x.title); if (made.error) return;
-        patch(id, { chat: made, wait: false }); const now = find(made); await deliver(now); open(made); wake();
+        patch(id, { chat: made, wait: false, no: false, open: true }); const now = find(made); await deliver(now); open(made); wake();
       } finally { trusting = false; }
     }
 
@@ -152,6 +156,7 @@
           const s = await stateOf(x);
           if (s.state === 'waiting') { await deliver(x); continue; }
           // (Trusted meanwhile, on Coder's own page: it starts.)
+          if (x.wait && Date.now() - x.at > TELL_MAX_MS) { patch(x.chat, { open: false }); continue; }
           if (x.wait) { const f = trusting ? null : await X.folder(x.folder); if (f && f.trusted) await begin(x, f); continue; }
           if (OPEN(s.state)) continue;
           if (s.state === 'deleted' || Date.now() - x.at > TELL_MAX_MS) { patch(x.chat, { open: false, hold: null }); continue; }
