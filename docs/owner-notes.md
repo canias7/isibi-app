@@ -40,6 +40,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Fixed on Windows: a command could go on after the app closed.** If Coder or Gloopy was in the middle of a long command when the app
   was closed or crashed, that command could run on until it finished by itself. The app now ends it. Still to be seen on a real Windows computer:
   the test button has a check for it.
+- **Fixed: Local Gloopy's "always allow" and the home folder.** When Windows named the home folder by its short name, or it was reached by
+  a link, it could be allowed for good with everything in it. It is refused now, as it always was by its usual name (GF3b in
+  `gloopy-home-1224.test.mjs`).
 - **Tests:** `coder/desktop/test/updating-live.mjs` (suite `updating-dry`), KS3 in `keep-soon-1223.test.mjs`, GA4 in
   `gloopy-app-1224.test.mjs`, FC23 in `code-fixes-1222.test.mjs`, R8 in `win-real-1205.wintest.mjs`.
 

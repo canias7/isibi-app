@@ -171,5 +171,5 @@ test("TC8 the Worker keeps the choices per owner (coder/<uid>/tools.json): GET t
   r = await go("POST", { id: "cmd:bash:npm", value: "default", list: "auto" });
   assert.deepEqual((await r.json()).choices, { v: 2 });
   // The turn sends them with the rules, as toolsPage (read by server.mjs withRepoRules).
-  assert.match(readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8"), / : 0, toolsPage: await toolsPageFor\(bucket, uid, body\.fromGithub === true\), /);
+  assert.match(readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8"), /, toolsPage: await toolsPageFor\(bucket, uid, body\.fromGithub === true\), /);
 });

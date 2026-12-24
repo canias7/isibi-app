@@ -27,11 +27,14 @@ const NAME = "Gloopy", MARK = ".gloopy-folder", MOST = 200;
  * `file`: where the folder and the allowed ones are remembered (userData/gloopy-folders.json). `documents()`: the system's Documents
  * folder (on Windows the one OneDrive may have moved), or "". `check(dir)`: false for a folder that must never be allowed for good.
  */
-function makeGloopyHome({ file, on = true, documents = () => "", home = "", paths = pathReal, fs = fsReal, check = async () => true }) {
+function makeGloopyHome({ file, on = true, documents = () => "", home: homeSaid = "", paths = pathReal, fs = fsReal, check = async () => true }) {
   const win = paths.sep === "\\";
   const same = (p) => { const s = paths.normalize(String(p || "")); const t = s.length > 3 ? s.replace(/[\\/]+$/, "") : s; return win ? t.toLowerCase() : t; };
   const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
   const real = (p) => { try { return fs.realpathSync.native ? fs.realpathSync.native(p) : fs.realpathSync(p); } catch { return p; } };
+  // (The home folder by its real name: told by a short name (Windows' RUNNER~1) or a link, it was not known again below, and could be
+  // allowed for good with everything in it. 2026-12-24.)
+  const home = homeSaid ? real(homeSaid) : "";
   const read = () => { const v = readKept(file, (x) => x && typeof x === "object" && !Array.isArray(x)) || {}; return { folder: typeof v.folder === "string" ? v.folder : "", allowed: (Array.isArray(v.allowed) ? v.allowed : []).filter((x) => typeof x === "string" && paths.isAbsolute(x)).slice(0, MOST) }; };
   const write = (v) => writeWhole(file, JSON.stringify(v));
   const marked = (p) => { try { return fs.statSync(paths.join(p, MARK)).isFile(); } catch { return false; } };

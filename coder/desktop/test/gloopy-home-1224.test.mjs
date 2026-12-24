@@ -10,7 +10,7 @@ import { localChatMeta } from "../../src/coder-local.mjs";
 
 const require = createRequire(import.meta.url);
 const { isOn, makeGloopyHome, MARK } = require("../gloopy-home.js"), { makeScheduled } = require("../scheduled.js"), { makeChatStore } = require("../chat-store.js"), { newPassword } = require("../gloopy-pane.js");
-const room = () => { const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gl-home-"))), docs = path.join(home, "Documents"); fs.mkdirSync(docs); return { home, docs, file: path.join(home, "gloopy-folders.json"), done: () => fs.rmSync(home, { recursive: true, force: true }) }; };
+const room = () => { const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "gl-home-"))), docs = path.join(home, "Documents"); fs.mkdirSync(docs); return { home, docs, file: path.join(home, "gloopy-folders.json"), done: () => fs.rmSync(home, { recursive: true, force: true }) }; };
 const make = (r, more = {}) => makeGloopyHome({ file: r.file, home: r.home, documents: () => r.docs, ...more });
 
 test("GF1 off unless turned on: the variable wins over the file, and a broken file is off", () => {
@@ -42,6 +42,14 @@ test("GF3 allowed for good: never a disk, the home folder or one refused by the 
     fs.rmSync(t, { recursive: true }); assert.deepEqual(g.allowed(), []); assert.deepEqual(g.view().allowed.map((x) => [x.label, x.missing]), [["~" + path.sep + path.join("Documents", "Taxes"), true]]);
     assert.equal(g.remove(t), true); assert.deepEqual(g.view().allowed, []);
   } finally { r.done(); }
+});
+test("GF3b the home folder told by another name (a link, a short name) is refused all the same, and so is what holds it", async () => {
+  const r = room(), link = r.home + "-link"; fs.symlinkSync(r.home, link, "junction");
+  try {
+    const g = make(r, { home: link });
+    for (const d of [link, r.home, path.dirname(r.home)]) assert.equal(await g.allow(d), false, d);
+    assert.equal(await g.allow(r.docs), true); assert.equal(g.view().allowed[0].label, "~" + path.sep + "Documents");
+  } finally { fs.unlinkSync(link); r.done(); }
 });
 test("GF4 Windows: letters' case and a slash at the end make no second folder; a disk and the home folder are refused", async () => {
   const dirs = new Set(["c:\\", "c:\\users", "c:\\users\\ana", "d:\\", "d:\\onedrive\\documents", "d:\\photos"]), files = new Map(), k = (p) => (String(p).length > 3 ? String(p).replace(/\\+$/, "") : String(p)).toLowerCase(), miss = () => Object.assign(new Error("x"), { code: "ENOENT" });
