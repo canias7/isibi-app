@@ -10717,7 +10717,7 @@
     const list = bgOnce([...live, ...fin]);
     const running = bgTree(list.filter((b) => !b.ended));
     // (THE LINK IS ALWAYS THERE IN A CHAT, owner 2026-12-15: "0 running tasks" too; it counts only what runs in this chat.)
-    let h = S.project && (running.length || !GLS()) ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
+    let h = S.project ? '<div class="cd-bgline"><button type="button" class="cd-bglink" data-bg-panel="1">' + running.length + ' running task' + (running.length === 1 ? '' : 's') + '</button></div>' : '';
     if (S.bgPanel) {
       const inner = S.bgPanel.tr ? bgTrHTML() : bgWinHTML(list);
       // (It slides up on a phone only as it opens, not at each redraw.)
@@ -12968,7 +12968,7 @@
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
       '<div class="cd-shellhint" role="note">Shell mode: runs this command on this computer, then Coder answers what it printed · Tab completes</div>' +
-      (GLS() ? GL.where() + '<div class="cd-picks" hidden>' : '<div class="cd-picks">') +
+      '<div class="cd-picks">' + (GLS() ? GL.where() : '') +
         // (While a message is on its way or Coder works, the chat's branch and environment stay shown, read only: before, they
         // vanished on a reload. The frontend audit of 2026-11-24.)
         // (A LOCAL GITHUB CHAT, owner 2026-12-11: on the left, the repository, then the branch its copy is on now with its pull

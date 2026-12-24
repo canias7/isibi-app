@@ -7053,7 +7053,8 @@ export async function quietly({ keep = true, midTurn = false, uid = RUN_UID, gid
   checkJobs();
   const live = keep ? [...JOBS.values()].filter((j) => !j.end && !j.stopping) : [];
   // What stopped commands left running when the owner chose that (Settings): kept like a running command's own processes.
-  const kept = keep ? [...(PREFS.endDetached === false ? KEPT_MARKS : []), ...SCREEN_MARKS] : [];
+  const kept = keep && PREFS.endDetached === false ? [...KEPT_MARKS] : [];
+  if (keep) kept.push(...SCREEN_MARKS);
   // The chats' language-server keepers (LSP_KEEPERS): kept by their process group, as a running background command is.
   const keepers = keep ? [...LSP_KEEPERS.keys()].filter((k) => keeperAlive(k)).map((k) => LSP_KEEPERS.get(k)) : [];
   const endAll = (why) => {
@@ -7197,8 +7198,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   // javascript_tool are this hub's only (Gloopy's hub is made as before).
   let coderHub = null;
   const coderBrowserHub = () => (coderHub ||= makeBrowserHub({ dir: (browserRoot ? browserRoot + "-coder" : data ? join(data, "coder-browser") : "/srv/coder-browser"), uid: webUid, gid: webGid, env, uploadMax: 10 * 1024 * 1024, allowEval: true }));
-  const newHub = () => makeBrowserHub({ dir: browserRoot || (data ? join(data, "browser") : "/srv/gloopy-browser"), uid: webUid, gid: webGid, env, routed: () => routeWanted && !!routeProxy && tunnel.connected });
-  const browserHub = () => { if (!hub) { hub = newHub(); if (onScreen) hub.setScreen(screenHub()); } return hub; };
+  const browserHub = () => (hub ||= makeBrowserHub({ dir: browserRoot || (data ? join(data, "browser") : "/srv/gloopy-browser"), uid: webUid, gid: webGid, env, routed: () => routeWanted && !!routeProxy && tunnel.connected, screen: onScreen ? screenHub() : null }));
   // ITS WHOLE SCREEN (2026-12-24, gloopy-screen.mjs), on a machine made with one: Gloopy's browser is a window on it.
   let screens = null;
   const screenMark = newMark();
@@ -9281,7 +9281,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         .finally(() => { t.settling = true; return asksSettled(t).then(() => { t.over = true; }); })
         // The last steps are sent BEFORE the end is handed out, so the Worker never saves the job while some are on their way.
         // Gloopy's copy is brought up to date first too, while this job's pass still holds (at most 30 seconds).
-        .then(async (r) => { const memory = memOn ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(self ? { ownMemory: await readMemory(ownFile) } : {}), ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
+        .then(async (r) => { const memory = memOn ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
+        // (Its own memory, among several Gloopys: 2026-12-24.)
+        .then(async (r) => (self ? { ...r, ownMemory: await readMemory(ownFile) } : r))
         .catch((e) => crashed(e, false))
         .then(async (result) => {
           let dirty = true;

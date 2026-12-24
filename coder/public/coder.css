@@ -1620,6 +1620,30 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-fbox-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-fbox-all { display: block; width: 100%; text-align: left; padding: 7px 12px; border: 0; border-top: 1px solid rgba(0,0,0,.08); background: transparent; font: inherit; color: inherit; opacity: .75; cursor: pointer; }
 #gfApp .cd-fbox-all:hover { opacity: 1; background: rgba(0,0,0,.03); }
+/* GLOOPY'S COMPUTER (2026-12-24): the small icon at the far right of its chat's bar, as Coder's own icons, and the panel it
+   opens: the full height at the right, the screen in the middle, Take control under it. */
+#gfGloopyApp .cd-head > .cd-head-sp { flex: 1 1 auto; min-width: 8px; }
+#gfGloopyApp .cd-head .cd-pc-btn { width: 30px; height: 30px; padding: 0; border-radius: 8px; border-color: transparent; background: transparent; color: #4b5563; display: inline-flex; align-items: center; justify-content: center; }
+#gfGloopyApp .cd-head .cd-pc-btn:hover { background: #f1eee8; color: #0d1b2a; }
+#gfGloopyApp .cd-head .cd-pc-btn.is-sel { background: #e6e3de; color: #1f1d1a; border-color: transparent; }
+#gfGloopyApp .cd.scr-open { margin-right: clamp(380px, 46%, 860px); }
+.cd-scr { position: absolute; top: 0; right: 0; bottom: 0; width: clamp(380px, 46%, 860px); z-index: 30; box-sizing: border-box; display: flex; flex-direction: column; background: #faf9f7; color: #1f1e1d; border-left: 1px solid #e3dfd8; font: 14px/1.5 Inter, system-ui, sans-serif; }
+.cd-scr.is-full { position: fixed; left: 0; width: auto; z-index: 90; border-left: 0; }
+.cd-scr-top { display: flex; align-items: center; gap: 12px; min-height: 55px; box-sizing: border-box; padding: 8px 12px 8px 18px; border-bottom: 1px solid #ece8e1; }
+.cd-scr-top b { font-weight: 600; white-space: nowrap; }
+.cd-scr-sp { flex: 1; }
+.cd-scr-b { width: 30px; height: 30px; flex: none; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #4b5563; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.cd-scr-b:hover { background: #f1eee8; color: #0d1b2a; }
+.cd-scr-mid { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 18px; }
+.cd-scr-pic { width: 100%; max-width: calc((100vh - 220px) * 1.6); aspect-ratio: 16 / 10; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1px solid #d9d6cf; border-radius: 10px; background: #f0eeea; outline: none; }
+.cd-scr-pic img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; }
+.cd-scr-pic.is-you { box-shadow: 0 0 0 3px #e8590c; }
+.cd-scr-pic.is-you img { touch-action: none; }
+.cd-scr-take { border: 1px solid #1f1e1d; background: #1f1e1d; color: #fff; border-radius: 999px; padding: 9px 20px; font: 600 14px Inter, system-ui, sans-serif; cursor: pointer; }
+.cd-scr-take:disabled { opacity: .5; cursor: default; }
+.cd-scr-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.cd-scr-msg { margin: 0; text-align: center; color: #6b6a68; }
+@media (max-width: 1000px) { #gfGloopyApp .cd.scr-open { margin-right: 0; } .cd-scr { width: 100%; border-left: 0; } }
 /* the reference app's "Suggested connectors" card (2026-11-16) */
 /* Floating in the chat, no white card (owner, 2026-12-16: "INSTEAD OF WHITE CARD THERE PLS JUST FLOATING"). */
 #gfApp .cd-sg { margin: 6px 0; padding: 0; max-width: 560px; }
@@ -3902,28 +3926,3 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
   #gfApp .cd-del, #gfApp .cd-sf-rh .cd-del, #gfApp .cd-sf-sum .cd-del, #gfApp .cd-sf-file .cd-del, #gfApp .cd-sf-files .cd-del, #gfApp .cd-sp .cd-del { color: #e3857d; }
   #gfApp .cd-finding.is-important .cd-sev { color: #e3857d; }
 }
-
-/* GLOOPY'S COMPUTER (2026-12-24): the small icon at the far right of its chat's bar, as Coder's own icons, and the panel it
-   opens: the full height at the right, the screen in the middle, Take control under it. */
-#gfGloopyApp .cd-head > .cd-head-sp { flex: 1 1 auto; min-width: 8px; }
-#gfGloopyApp .cd-head .cd-pc-btn { width: 30px; height: 30px; padding: 0; border-radius: 8px; border-color: transparent; background: transparent; color: #4b5563; display: inline-flex; align-items: center; justify-content: center; }
-#gfGloopyApp .cd-head .cd-pc-btn:hover { background: #f1eee8; color: #0d1b2a; }
-#gfGloopyApp .cd-head .cd-pc-btn.is-sel { background: #e6e3de; color: #1f1d1a; border-color: transparent; }
-#gfGloopyApp .cd.scr-open { margin-right: clamp(380px, 46%, 860px); }
-.cd-scr { position: absolute; top: 0; right: 0; bottom: 0; width: clamp(380px, 46%, 860px); z-index: 30; box-sizing: border-box; display: flex; flex-direction: column; background: #faf9f7; color: #1f1e1d; border-left: 1px solid #e3dfd8; font: 14px/1.5 Inter, system-ui, sans-serif; }
-.cd-scr.is-full { position: fixed; left: 0; width: auto; z-index: 90; border-left: 0; }
-.cd-scr-top { display: flex; align-items: center; gap: 12px; min-height: 55px; box-sizing: border-box; padding: 8px 12px 8px 18px; border-bottom: 1px solid #ece8e1; }
-.cd-scr-top b { font-weight: 600; white-space: nowrap; }
-.cd-scr-sp { flex: 1; }
-.cd-scr-b { width: 30px; height: 30px; flex: none; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #4b5563; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.cd-scr-b:hover { background: #f1eee8; color: #0d1b2a; }
-.cd-scr-mid { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 18px; }
-.cd-scr-pic { width: 100%; max-width: calc((100vh - 220px) * 1.6); aspect-ratio: 16 / 10; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; border: 1px solid #d9d6cf; border-radius: 10px; background: #f0eeea; outline: none; }
-.cd-scr-pic img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; }
-.cd-scr-pic.is-you { box-shadow: 0 0 0 3px #e8590c; }
-.cd-scr-pic.is-you img { touch-action: none; }
-.cd-scr-take { border: 1px solid #1f1e1d; background: #1f1e1d; color: #fff; border-radius: 999px; padding: 9px 20px; font: 600 14px Inter, system-ui, sans-serif; cursor: pointer; }
-.cd-scr-take:disabled { opacity: .5; cursor: default; }
-.cd-scr-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
-.cd-scr-msg { margin: 0; text-align: center; color: #6b6a68; }
-@media (max-width: 1000px) { #gfGloopyApp .cd.scr-open { margin-right: 0; } .cd-scr { width: 100%; border-left: 0; } }

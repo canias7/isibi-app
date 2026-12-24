@@ -94,6 +94,8 @@ body.gls-side .gf-me { border-top: 0; }
 #gfGloopyApp.gls .cd-compose > :is(.cd-vmode, .cd-send) { border-radius: 50%; background: var(--gl-you); color: var(--gl-yout); }
 /* (One round button: the voice while the box is empty, Send once there are words or a file.) */
 #gfGloopyApp.gls .cd-compose:not(.has-text, :has(> .cd-boxatt)):has(> .cd-vmode) > .cd-main-send, #gfGloopyApp.gls .cd-compose:is(.has-text, :has(> .cd-boxatt)) > .cd-vmode { display: none; }
+#gfGloopyApp.gls .cd-picks { display: block; padding: 0; margin: 0; border: 0; }
+#gfGloopyApp.gls .cd-picks > :not(.gls-wh) { display: none; }
 .gls-wh { display: flex; align-items: center; gap: 7px; padding: 9px 0 0 18px; font: 13px/1.45 Inter, system-ui, sans-serif; color: var(--gl-dm); }
 
 /* ── Its screen: under the bar, at the right ── */

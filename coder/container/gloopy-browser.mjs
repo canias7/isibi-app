@@ -1732,8 +1732,8 @@ export function browserEnv(dir, env = process.env) {
  * `gloopyweb`), in `dir` (made here, only that user's). `act`: one of the AI's actions; `describe` and `fill`: the
  * service's own. Each answers what the browser said, or throws with what went wrong.
  */
-export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS, startMs = START_MS, env = process.env, zone = "", routed = () => false, uploadMax = 0, allowEval = false } = {}) {
-  let screen = null;
+export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS, startMs = START_MS, env = process.env, zone = "", routed = () => false, uploadMax = 0, allowEval = false, screen: itsScreen = null } = {}) {
+  let screen = itsScreen;
   const sock = join(dir, "ctl.sock");
   // The owner's time zone the browser is started with (fix 7).
   let want = okZone(zone) ? zone : "";
