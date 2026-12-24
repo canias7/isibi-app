@@ -153,10 +153,10 @@
     let fun = '';
     const funNew = () => { const l = FUN.filter((x) => x !== fun); fun = l[Math.floor(Math.random() * l.length)]; const e = document.querySelector('#gfGloopyApp .gls-fun'); if (e) e.textContent = fun; };
     funNew();
-    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-place="assistant"], [data-agent="gloopy"], [data-gl]')) funNew(); }, true);
+    document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.gf-place[data-place="assistant"], .gf-tab[data-agent="gloopy"], [data-gl]')) funNew(); }, true);
     // THE MAIN GLOOPY is opened by its icon: pressed again while its place shows (another Gloopy's chat, or a page such as Schedule).
     document.addEventListener('click', (e) => {
-      const b = e.target.closest && e.target.closest('[data-place="assistant"][aria-current], .gf-tab.on[data-agent="gloopy"]');
+      const b = e.target.closest && e.target.closest('.gf-place[data-place="assistant"][aria-current], .gf-tab.on[data-agent="gloopy"]');
       if (b && S.many && list().some((g) => g.id === MAIN)) setTimeout(() => openOne(MAIN), 0);
     }, true);
     const hi = () => '<div class="gls-hi">' + fig(76, shapeOf(S.project)) + '<h2>' + esc(nowName()) + '</h2></div>';
