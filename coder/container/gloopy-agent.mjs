@@ -3,7 +3,7 @@
 // engine (runCoder in coder-agent.mjs: Grok in a loop with tools, on its own machine), with its own instructions, its
 // own tools and its own notes about the owner. This first piece: Gloopy chats, remembers, searches the web, and works on
 // its own computer. Its browser you can watch, schedules and approvals come next.
-import { COLORS } from "./gloopy-chats.mjs";
+import { SHAPES } from "./gloopy-chats.mjs";
 import { CODER_TOOLS } from "./coder-agent.mjs";
 import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES } from "./coder-schedtasks.mjs";
 import { BROWSER_ACTIONS } from "./gloopy-browser.mjs";
@@ -299,7 +299,7 @@ export const HERE_HELD_BACK = Object.freeze([...GLOOPY_HELD_BACK.filter((n) => !
 export const NEW_GLOOPY_TOOL = Object.freeze(gloopyFn("new_gloopy", "Make the owner another Gloopy: a new contact in their list with its own name, job, conversation and memory, on this same computer. Only when the owner asks for one (\"make me one for my email\"), never on your own idea and never to pass work on. It is made when your turn ends, and greets them itself in its own conversation. Afterwards tell them its name and that it is in their list.", {
   name: { type: "string", description: "Its name, short, as the owner said it or what it does, e.g. Inbox (up to 40 characters)" },
   job: { type: "string", description: "What it does, as instructions in the owner's own words from their side, e.g. \"Read my email every morning and tell me what matters\"" },
-  color: { type: "string", enum: [...COLORS], description: "Its colour, when the owner says one" },
+  shape: { type: "string", enum: [...SHAPES], description: "The shape of its icon, when the owner says one (every icon is black)" },
 }, ["name", "job"]));
 
 /**

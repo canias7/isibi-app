@@ -39,7 +39,7 @@ import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
 import { coderCloudOf, dropCloudChat, readCloudLine, joinCloudLine, leaveCloudLine, cloudWaitWords, cloudShortWords, DISK_FULL } from "./coder-cloud.mjs";
 import { gloopyCloudOf, hostTick, joinLine, leaveLine, readLine, moveLine, waitWords, shortWords, ERASE_PREFIX } from "./gloopy-cloud.mjs";
-import { GLOOPY_ID, GLOOPY_CHAT_ID, newGloopyChatId, gloopyFields, cleanLook, lastLine, COLORS, MAIN_LOOK, DEFAULT_LOOK } from "../container/gloopy-chats.mjs";
+import { GLOOPY_ID, GLOOPY_CHAT_ID, newGloopyChatId, gloopyFields, cleanLook, lastLine, SHAPES, nextShape, MAIN_LOOK, DEFAULT_LOOK } from "../container/gloopy-chats.mjs";
 import { reviewMdScope } from "../container/coder-reviewmd.mjs";
 import { profileRoute } from "./coder-profile.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
@@ -5102,7 +5102,7 @@ async function gloopyState(g) {
     // (The other Gloopys the owner asked the first one to make: its `new_gloopy` tool.)
     if (id === GLOOPY_ID && Array.isArray(s.result.gloopyAdds) && s.result.gloopyAdds.length) {
       let n = (await gloopyChats(bucket, uid)).length;
-      for (const x of s.result.gloopyAdds.slice(0, 5)) { const f = gloopyFields({ name: x && x.name, job: (x && x.job) || "", look: { color: COLORS.includes(x && x.color) ? x.color : DEFAULT_LOOK.color } }); if (!f.error && f.set.name && n++ < GLOOPY_CHATS_MAX) await makeGloopy(bucket, uid, f.set); }
+      for (const x of s.result.gloopyAdds.slice(0, 5)) { const f = gloopyFields({ name: x && x.name, job: (x && x.job) || "", look: { shape: SHAPES.includes(x && x.shape) ? x.shape : nextShape(n - 1) } }); if (!f.error && f.set.name && n++ < GLOOPY_CHATS_MAX) await makeGloopy(bucket, uid, f.set); }
     }
     await unwatch();
     await dropLive(bucket, uid, id).catch(() => {});

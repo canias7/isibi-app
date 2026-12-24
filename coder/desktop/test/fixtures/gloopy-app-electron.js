@@ -69,7 +69,7 @@ const T = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", 
 let n = 0;
 const OLD = "local-old00001";
 // (With GLOOPY_CLOUD=1: Gloopys in the cloud beside the ones here.)
-const OTHERS = [["gloopy-main", "Gloopy", "yellow", "", 0], ["gloopy-chat-inbox0000001", "Inbox", "blue", "3 emails need you today", 9e5], ["gloopy-chat-travel000001", "Travel", "orange", "Found a nonstop for $218", 24e5]].map(([id, name, color, last, ago]) => ({ id, kind: "gloopy", name, title: name, look: { shape: "round", color }, job: "", last, at: Date.now() - ago, where: "cloud", status: "idle", turn: 1 }));
+const OTHERS = [["gloopy-main", "Gloopy", "round", "", 0], ["gloopy-chat-inbox0000001", "Inbox", "square", "3 emails need you today", 9e5], ["gloopy-chat-travel000001", "Travel", "flower", "Found a nonstop for $218", 24e5]].map(([id, name, shape, last, ago]) => ({ id, kind: "gloopy", name, title: name, look: { shape }, job: "", last, at: Date.now() - ago, where: "cloud", status: "idle", turn: 1 }));
 const answer = async (req) => {
   const u = new URL(req.url), json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
   if (u.hostname !== "gofarther.dev") return json({}, 503);
@@ -189,14 +189,14 @@ async function shells() {
     if (process.env.GLOOPY_FLOW === "handed-again") { await until(() => js("document.querySelectorAll('#gfGloopyApp .cd-ai').length > 0"), "the chat"); await idle("The game was cut off"); out.again = await look(); out.bubbles = await js("[...document.querySelectorAll('#gfGloopyApp .gls-coder')].map((x) => x.innerText)"); await shot("coder-stopped"); return done(out); }
     await shot("first"); out.empty = CLOUD ? "" : await js("(document.querySelector('.gls-start') || {}).innerText || ''");
     // NEW GLOOPY > LOCAL
-    const make = async (name, job, color, pic) => {
+    const make = async (name, job, shape, pic) => {
       await press(CLOUD || (await names()).length ? '.gls-sr button' : '[data-gl-new]'); await until(() => js("!!document.querySelector('#glsName')"), "the form");
-      await js("(() => { const l = document.querySelector('[name=\"glsWhere\"][value=\"local\"]'); l.click(); const c = document.querySelector('[name=\"glsColor\"][value=\"" + color + "\"]'); c.click(); for (const [id, v] of [['glsName', " + JSON.stringify(name) + "], ['glsJob', " + JSON.stringify(job) + "]]) { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } return true; })()");
+      await js("(() => { const l = document.querySelector('[name=\"glsWhere\"][value=\"local\"]'); l.click(); const c = document.querySelector('[name=\"glsShape\"][value=\"" + shape + "\"]'); c.click(); for (const [id, v] of [['glsName', " + JSON.stringify(name) + "], ['glsJob', " + JSON.stringify(job) + "]]) { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } return true; })()");
       if (pic) { out.form = await js("(() => { const f = document.querySelector('.gls-dlg'); return { text: f.innerText, where: f.querySelector('[name=\"glsWhere\"]:checked').value, cloudOff: f.querySelector('[value=\"cloud\"]').disabled }; })()"); await shot(pic); }
       await press('.gls-dlg [type="submit"]'); await until(() => js("!document.querySelector('.gls-dlg') && window.GloopyView._state.project && window.GloopyView._state.project.name === " + JSON.stringify(name)), "the new chat: " + name);
       return js("window.GloopyView._state.project.id");
     };
-    const money = await make("Money", "Add up my receipts and keep my totals.", "green", "new-local");
+    const money = await make("Money", "Add up my receipts and keep my totals.", "hexagon", "new-local");
     out.mark = fs.existsSync(path.join(HOME, "Documents", "Gloopy", ".gloopy-folder"));
     await until(() => js("document.querySelectorAll('#gfGloopyApp .cd-ai').length > 0"), "its greeting"); out.hello = await look(); await shot("hello");
     if (process.env.GLOOPY_FLOW === "handed") {
@@ -253,7 +253,7 @@ async function shells() {
     out.letters = await look(); await send("Hello there"); await idle("Hello from Letters"); out.letters2 = await look(); out.skill = out.outputs.at(-1);
     const letters = await js("window.GloopyView._state.project.id");
     // RENAMED AND RECOLOURED
-    await press("[data-gl-edit]"); await until(() => js("!!document.querySelector('#glsName')"), "the change window"); await js("(() => { document.querySelector('[name=\"glsColor\"][value=\"pink\"]').click(); document.querySelector('#glsName').value = 'Post'; document.querySelector('.gls-dlg [type=\"submit\"]').click(); return true; })()");
+    await press("[data-gl-edit]"); await until(() => js("!!document.querySelector('#glsName')"), "the change window"); await js("(() => { document.querySelector('[name=\"glsShape\"][value=\"drop\"]').click(); document.querySelector('#glsName').value = 'Post'; document.querySelector('.gls-dlg [type=\"submit\"]').click(); return true; })()");
     await until(async () => (await names()).some((x) => x[0] === "Post"), "the new name"); out.renamed = await js("(window.GloopyView._state.gloopys.find((g) => g.name === 'Post') || {}).look");
     // A JOB AT ITS TIME, on Gloopy's Schedule page and in its own conversation
     await js("document.querySelector('.gls-nv button').click(), true"); await until(() => js("/Schedule/.test((document.querySelector('.gls-page') || {}).innerText || '')"), "its Schedule page");

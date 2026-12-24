@@ -163,9 +163,9 @@ test("the first Gloopy makes another when asked in the chat: there at the end of
   const r = await rig();
   try {
     await r.go("gloopy"); const call = (args) => say("", [{ id: "g1", type: "function", function: { name: "new_gloopy", arguments: JSON.stringify(args) } }]);
-    r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("Made it.") : call({ name: "Travel", job: "Find me cheap flights", color: "orange" }));
+    r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("Made it.") : call({ name: "Travel", job: "Find me cheap flights", shape: "drop" }));
     await r.send(GLOOPY_ID, "make me one for flights"); await r.until(GLOOPY_ID);
-    let list = (await r.json("gloopy/chats")).chats; const t = list.find((c) => c.name === "Travel"); assert.ok(t); assert.equal(t.look.color, "orange"); assert.equal(t.job, "Find me cheap flights");
+    let list = (await r.json("gloopy/chats")).chats; const t = list.find((c) => c.name === "Travel"); assert.ok(t); assert.equal(t.look.shape, "drop"); assert.equal(t.job, "Find me cheap flights");
     assert.equal(r.events(t.id)[0].text, "Hi! I'm Travel 👋 I'll find you cheap flights."); assert.ok(r.events(GLOOPY_ID).some((e) => e.label === "Made “Travel”"));
     await r.send(GLOOPY_ID, "again"); await r.until(GLOOPY_ID); assert.equal((await r.json("gloopy/chats")).chats.length, 2, "not twice with one name"); assert.match(JSON.stringify(r.events(GLOOPY_ID)), /There is a Gloopy named Travel already/);
     r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("I can't.") : call({ name: "Other", job: "Spam" })); await r.send(t.id, "make one"); await r.until(t.id);

@@ -10415,7 +10415,7 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
         const taken = f.set && [...gloopys, ...gloopyAdds.map((x) => x.name)].some((x) => x.toLowerCase() === f.set.name.toLowerCase());
         const bad = f.error || (!f.set.name ? "Give name." : !f.set.job ? "Give job: what it does." : taken ? "There is a Gloopy named " + f.set.name + " already: tell the owner, or use another name." : gloopyAdds.length >= 5 ? "At most 5 in one message." : "");
         emit({ type: "bash", id: c.id, tool: "new_gloopy", verb: "Made a Gloopy", command: plain(String((c.args && c.args.name) || "")).slice(0, 60) });
-        if (!bad) gloopyAdds.push({ ...f.set, color: String((c.args && c.args.color) || "") });
+        if (!bad) gloopyAdds.push({ ...f.set, shape: String((c.args && c.args.shape) || "") });
         emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: bad ? "error: " + bad : "Made “" + f.set.name + "”.", ...(bad ? {} : { label: "Made “" + f.set.name + "”" }) });
         reply(bad ? "error: " + bad : "made “" + f.set.name + "”: it is in the owner's list when your turn ends, and greets them there itself.");
         continue;

@@ -129,7 +129,7 @@ html[data-theme="dark"] .gls-veil { background: #00000070; }
 .gls-x { margin-right: -8px; }
 .gls-x:hover, .gls-ib:hover { background: var(--gl-on); }
 .gls-ib { color: var(--gl-dm); }
-.gls-big { text-align: center; margin: 12px 0 8px; min-height: 120px; }
+.gls-big { text-align: center; margin: 12px 0 8px; min-height: 96px; }
 .gls-cols, .gls-seg, .gls-days { border: 0; margin: 0; padding: 0; min-width: 0; }
 .gls-cols { display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; }
 .gls-cols label, .gls-seg label, .gls-days label { position: relative; cursor: pointer; }
