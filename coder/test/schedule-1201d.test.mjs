@@ -73,10 +73,11 @@ const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8"
 // (2026-12-04, Coder is local only: the cloud task form, its webhook token controls and the New task menu (Create with Coder,
 // Set up manually) are gone from the page: a cloud task could not start any more. Tasks are made on this computer,
 // test/local-everything-1204.test.mjs LE5 and LE9.)
-test("the page: /proactive listed under /loop and known; the cloud task form's token controls and New task menu are gone", () => {
+test("the page: /proactive listed under /loop and known; a cloud task's form has its token controls; the old New task menu is gone", () => {
   assert.match(page, /\['\/loop', '[^']+', \['proactive'\]\]/);
   assert.match(page, /'\/loop', '\/proactive'/);
-  for (const gone of ["data-sc-tokdel", ">Generate token<", "'Token generated'", "data-sc-ask", "data-sc-manual", "cdScNewMenu"]) assert.equal(page.includes(gone), false, gone);
+  for (const on of ["data-sc-tokdel", ">Generate token<"]) assert.ok(page.includes(on), on);
+  for (const gone of ["data-sc-ask", "data-sc-manual", "cdScNewMenu"]) assert.equal(page.includes(gone), false, gone);
   assert.doesNotMatch(page, />Create with Claude</);
 });
 

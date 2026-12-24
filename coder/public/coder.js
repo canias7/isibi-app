@@ -2350,7 +2350,7 @@
         esc(t.type === 'github' ? scGhText(t) : t.type === 'webhook' ? 'Web address: ' + (t.url || '') + (t.hasToken ? ' (token made)' : ' (no token yet)') : t.text) + '</span>' +
         // A webhook's token controls (routines.md, API trigger: "Generate token"; "Turn off API access: click Delete token, the
         // trash icon next to Regenerate"; "Rotate the token: click Regenerate"; both "take effect immediately").
-        (t.type === 'webhook' ? (t.hasToken ? '<button type="button" class="cd-list-btn" data-sc-tok>Regenerate</button><button type="button" class="cd-sc-more" data-sc-tokdel aria-label="Delete token" data-tip="Delete token">🗑</button>' : '<button type="button" class="cd-list-btn" data-sc-tok>Generate token</button>') : '') +
+        (t.type === 'webhook' ? (t.hasToken ? '<button type="button" class="cd-list-btn" data-sc-tok>Regenerate</button><button type="button" class="cd-list-btn" data-sc-tokdel>Delete token</button>' : '<button type="button" class="cd-list-btn" data-sc-tok>Generate token</button>') : '') +
         (t.type === 'webhook' && t.hasToken ? '' : '<button type="button" class="cd-sc-more" data-sc-tdel aria-label="Remove this trigger">✕</button>') + '</div>';
       const types = [['schedule', 'Schedule'], ['github', 'GitHub event'], ['webhook', 'Web address']].filter(([k]) => k !== 'schedule' || t.type === 'schedule' || !form.trigs.some((x) => x.type === 'schedule' || x.type === 'once'));
       return '<div class="cd-sc-trig" data-sc-ti="' + i + '"><span class="cd-sc-tic">' + (t.type === 'schedule' ? SIDE_ICON.clock : t.type === 'github' ? ICON.gh : ICON.hook) + '</span>' + sel1('data-sc-ttype aria-label="Trigger"', types, t.type) +
