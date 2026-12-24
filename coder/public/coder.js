@@ -188,7 +188,8 @@
       }
       P.appendNext = false;
       if (hash === 'tools') hash = 'permissions';
-      if (isSet(hash)) return P.mountSet(wrap, hash, close);
+      // (Gloopy's own settings are its window's: Coder's settings menu beside them listed pages that aren't Gloopy's. 2026-12-24.)
+      if (isSet(hash) && !wrap.classList.contains('cd-gset-wrap')) return P.mountSet(wrap, hash, close);
       P.close(true);
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
       page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat</button></div>';
