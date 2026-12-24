@@ -87,7 +87,8 @@ const EMAIL = "ana@example.com", UID = "11111111-1111-4111-8111-111111111111";
 const b64 = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
 const TOKEN = b64({ alg: "none" }) + "." + b64({ sub: UID, session_id: "session-1", exp: Math.floor(Date.now() / 1000) + 86400 }) + ".x";
 const USER = { id: UID, email: EMAIL, user_metadata: { name: "Ana" } };
-const env = { CODER_ON: "on", CODER_USERS: EMAIL, CODER_MODEL: "default", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, ASSETS, SUPABASE_URL: "https://auth.test.invalid", SUPABASE_ANON_KEY: "anon", APP_ORIGIN: "https://gofarther.dev", CODER_PUBLIC_URL: "https://gofarther.dev", GITHUB_APP_CLIENT_ID: "made-up", GITHUB_APP_CLIENT_SECRET: "made-up", XAI_API_KEY: DRY ? "none" : KEY };
+const env = { CODER_ON: "on", CODER_USERS: EMAIL, CODER_MODEL: "default", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, ASSETS, SUPABASE_URL: "https://auth.test.invalid", SUPABASE_ANON_KEY: "anon", APP_ORIGIN: "https://gofarther.dev", CODER_PUBLIC_URL: "https://gofarther.dev", GITHUB_APP_CLIENT_ID: "made-up", GITHUB_APP_CLIENT_SECRET: "made-up", XAI_API_KEY: DRY ? "none" : KEY,
+  ...(DRY ? { CODER_LOCAL_CALLS_DAY: "100000" } : {}) }; // (a dry run's calls are made up: many turns in a row would meet the day's 1,500, which local-mode tests check)
 
 // ── What is outside: the sign-in service (made up) and the model ──
 const usage = { calls: 0, ticks: 0 }; const usd = () => usage.ticks / 1e10;

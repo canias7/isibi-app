@@ -255,22 +255,36 @@ export default async function heavyParts(T) {
     // Many short turns in one new chat: what is held must level off.
     const id2 = await newChat(p(), task("SETUP-SOAK", [])); await idle(p());
     SCRIPT.push({ mark: "SOAK-", steps: [["bash", { command: "echo soak; for i in 1 2 3 4 5 6 7 8 9; do echo line $i; done", description: "Soak" }], ["write", (all) => ({ path: "soak.txt", content: "soak " + all.length + "\n" })]], end: "SOAKED" });
-    const turns = Number(process.env.TOOLSAPP_TURNS) || 60, marks = [], each = [];
+    const turns = Number(process.env.TOOLSAPP_TURNS) || 60, quarter = Math.ceil(turns / 4), half = quarter * 2, marks = [], each = [];
     await setModeAuto();
     const soak = async (i) => { await type(p(), "SOAK-" + i); await until(() => st(p(), "return !S.running && (S.events || []).filter((e) => e.type === 'done').length > " + i + ";"), 30000, 100); };
-    const mark = async (i) => { await p().send("HeapProfiler.collectGarbage").catch(() => {}); marks.push({ turn: i, ...held(), ...(await page()) }); log("  " + JSON.stringify(marks.at(-1))); each.push(held.each); };
+    // (EVERY PROGRAM TIDIES UP FIRST, as the page did already, 2026-12-24: what one has let go of but not tidied up yet comes and goes, by up to
+    // 90 MB in one agent, so two readings differed by chance. What is never let go of can't be tidied up, and still counts.)
+    const tidyOne = async (pid) => {
+      if (await realFetch("http://127.0.0.1:9229/json/list").then(() => true, () => false)) return "the port is taken";
+      process.kill(pid, "SIGUSR1");
+      const at = await until(() => realFetch("http://127.0.0.1:9229/json/list").then((r) => r.json()).then((l) => l[0].webSocketDebuggerUrl).catch(() => null), 5000, 50); if (!at) return "no answer";
+      const t = await Tab.open(at);
+      for (let k = 0; k < 2; k++) await t.send("HeapProfiler.collectGarbage");
+      await t.send("Runtime.evaluate", { expression: "setTimeout(() => process.getBuiltinModule('inspector').close(), 50), 1" });
+      try { t.ws.close(); } catch { /* closed */ }
+      return (await until(() => realFetch("http://127.0.0.1:9229/json/list").then(() => false, () => true), 5000, 50)) ? "" : "stayed open";
+    };
+    const mark = async (i) => {
+      await p().send("HeapProfiler.collectGarbage").catch(() => {});
+      const not = []; if (PROC) { held(); for (const [id, x] of held.each) if (!/^--/.test(x.what)) { const why = await tidyOne(id).catch((e) => String(e.message || e)); if (why) not.push(x.what + ": " + why); } await sleep(1000); }
+      marks.push({ turn: i, ...held(), ...(await page()), ...(not.length ? { not } : {}) }); each.push(held.each); log("  " + JSON.stringify(marks.at(-1)));
+    };
     for (let i = 1; i <= turns; i++) {
       const t1 = Date.now(); await soak(i);
       if (i < 4) { log("  turn " + i + ": " + (Date.now() - t1) + " ms"); await p().shot("soak-" + i); }
-      if (i % Math.ceil(turns / 4) === 0) await mark(i);
+      if (i % quarter === 0) await mark(i);
     }
     check(turns + " turns in a row are all done and kept", (JSON.parse(await until(async () => { const t = await chatText(id2); return (t.match(/"type":"done"/g) || []).length > turns ? t : null; }, 15000) || "[]")).filter((e) => e.type === "done").length === turns + 1, ((k) => k && k.length + " steps, " + k.filter((e) => e.type === "done").length + " ends" + (k[0].trimmed ? ", the first ones gone" : ""))((T.keptChat(id2) || {}).steps));
-    // (OVER THE LIMIT: more turns, up to four times as many. What a program has let go of but not tidied up yet goes up and down, by tens of
-    // MB at times; what it never lets go of only goes up, and fails here all the same. 300 turns on 2026-12-24: 394 MB, 541, then 295.)
-    const a = marks[1]; for (let i = turns + 1; a.programs && marks.at(-1).mb - a.mb >= 60 && i <= turns * 5; i++) { await soak(i); if (i % Math.ceil(turns / 4) === 0) await mark(i); }
-    const z = marks.at(-1);
+    const a = marks.find((x) => x.turn === half), z = marks.at(-1);
     if (a.programs) check("programs and open files stay level from the half to the end", z.programs <= a.programs + 1 && z.fds <= a.fds + 6, JSON.stringify([a, z]));
-    if (a.programs) check("memory stays level (under 60 MB more)", z.mb - a.mb < 60, a.mb + " -> " + z.mb + " MB, most in " + [...each.at(-1)].map(([id, x]) => [x.what, x.mb - ((each[1].get(id) || {}).mb || 0), each.map((e) => (e.get(id) || {}).mb).join(" ")]).sort((x, y) => y[1] - x[1]).slice(0, 3).map((x) => x[0] + " +" + x[1] + " (" + x[2] + ")").join(", ") + "; page " + a.heap + " -> " + z.heap + " MB");
+    if (a.programs) { const was = each[marks.indexOf(a)], grew = [...each.at(-1)].map(([id, x]) => [x.what, x.mb - ((was.get(id) || {}).mb || 0), each.map((e) => (e.get(id) || {}).mb).join(" ")]).sort((x, y) => y[1] - x[1]);
+      check("memory stays level (under 60 MB more)", z.mb - a.mb < 60, a.mb + " -> " + z.mb + " MB, most in " + grew.slice(0, 3).map((x) => x[0] + " +" + x[1] + " (" + x[2] + ")").join(", ") + "; page " + a.heap + " -> " + z.heap + " MB"); }
   });
   async function setModeAuto() { await T.setMode(p(), "auto").catch(() => {}); }
 

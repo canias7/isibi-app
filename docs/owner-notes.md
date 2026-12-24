@@ -23,6 +23,10 @@ The big real-app test failed 11 checks on Windows after chats moved onto the com
   own that names the press if the list ever opens by itself.
 - **One real fault found on Linux and fixed: a full disk.** A new chat could not start at all when the computer's disk was full.
   Now it works, a line says the last answer is not saved yet, and the whole chat is saved once there is room.
+- **Memory stays level:** 300 messages in a row in one chat took 299 MB halfway and 306 MB at the end. The test now makes every program
+  tidy up before it measures (only the page did), because the numbers used to go up and down by chance. A leak put in on purpose is caught.
+- **Seen, not changed:** when a day's 1,500 local AI calls are used up, the app takes it for a passing fault and keeps trying, so the
+  turn seems to hang instead of saying so at once.
 - **Tests:** `coder/test/kept-chats-1224.test.mjs` (KP12), `coder/desktop/test/chat-store-1224.test.mjs` (CS2), and the real-app
   suite `tools-app-dry`.
 
