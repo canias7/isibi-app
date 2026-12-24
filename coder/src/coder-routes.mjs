@@ -952,9 +952,14 @@ export async function gloopyChats(bucket, uid) {
   return (await Promise.all(keys.map((k) => getJson(bucket, k, null)))).filter(isGloopy).sort((a, b) => (b.at || 0) - (a.at || 0));
 }
 const gloopyEntry = (m) => ({ id: m.id, name: m.name || "Gloopy", title: m.title || "Gloopy", look: cleanLook(m.look, m.id === GLOOPY_ID ? MAIN_LOOK : DEFAULT_LOOK), job: m.job || "", where: m.where === "local" ? "local" : "cloud", last: m.last || "", status: m.status || "idle", at: m.at || 0, turn: Number(m.turn) || 0, waiting: m.waiting || null, pending: m.pending ? { kind: m.pending.kind } : null });
+/** Whether the account's email or calendar is connected: has("email"). */
+async function hasOf(bucket, uid) {
+  const conns = await readConnectors(bucket, uid).catch(() => []);
+  return (what) => conns.some((c) => (what === "email" ? /mail|outlook/i : /calendar|outlook/i).test(String((c && c.name) || "") + " " + String((c && c.url) || "")));
+}
 /** A new Gloopy made and greeted: its record, its first messages, and what Gloopy is told of them. Answers its record. */
 async function makeGloopy(bucket, uid, set, person = "") {
-  const conns = await readConnectors(bucket, uid).catch(() => []), has = (what) => conns.some((c) => (what === "email" ? /mail|outlook/i : /calendar|outlook/i).test(String((c && c.name) || "") + " " + String((c && c.url) || "")));
+  const has = await hasOf(bucket, uid);
   const made = { ...newGloopy(), id: newGloopyChatId(), name: "New Gloopy", title: "New Gloopy", look: { ...DEFAULT_LOOK }, ...set };
   const h = hello({ name: made.name, job: made.job, person, has });
   Object.assign(made, { note: h.note, last: lastLine(h.last) });
@@ -2395,7 +2400,10 @@ export async function handleCoder(request, env, ctx, deps) {
       const meta = (keep ? keptMeta : localChatMeta)(projectIdFor("local"), body);
       if (!meta) return json({ error: "pick a folder on this computer" }, 400);
       await saveMeta(bucket, uid, meta);
-      return json({ ok: true, project: keep ? keptView(meta) : meta });
+      // (A NEW GLOOPY ON THE COMPUTER GREETS FIRST TOO, 2026-12-24: its first words, made here as the cloud's are, with no AI call. The
+      // computer keeps them with the chat; nothing of them, nor which Gloopy it is, is kept here.)
+      const g = keep && body.gloopy && typeof body.gloopy === "object" ? body.gloopy : null;
+      return json({ ok: true, project: keep ? keptView(meta) : meta, ...(g ? { hello: hello({ name: String(g.name || "Gloopy").slice(0, 60), job: String(g.job || "").slice(0, 2000), person: body.person, has: await hasOf(bucket, uid) }) } : {}) });
     }
     if (coderPaused) return pausedAnswer(false);
     // (NO CAP ON LOCAL CHATS, 2026-12-16, the owner: "No limit, since it is in the user's device"; Claude Code sets no limit

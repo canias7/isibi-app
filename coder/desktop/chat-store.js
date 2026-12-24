@@ -121,9 +121,16 @@ const plainName = (t) => String(typeof t === "string" ? t : "").replace(/[\u0000
 function whichGloopy(g) {
   if (!isObj(g)) return null;
   const word = (v, re, d) => (typeof v === "string" && re.test(v) ? v : d), l = isObj(g.look) ? g.look : {};
-  return { name: [...plainName(g.name)].slice(0, 40).join("") || "Gloopy", job: typeof g.job === "string" ? g.job.trim().slice(0, 2000) : "", look: { shape: word(l.shape, /^[a-z][a-z0-9-]{0,23}$/, "round"), color: word(l.color, /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/, "blue") } };
+  return { name: [...plainName(g.name)].slice(0, 40).join("") || "Gloopy", job: typeof g.job === "string" ? g.job.trim().slice(0, 2000) : "", look: { shape: word(l.shape, /^[a-z][a-z0-9-]{0,23}$/, "round"), color: word(l.color, /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/, "blue") }, ...(Number(g.made) > 0 ? { made: Number(g.made) } : {}) };
 }
 /** A chat that is working or waiting on the person is never deleted by age (src/coder-retention.mjs chatBusy). */
+const GLOOPY_LINE = 120;
+/** The last thing Gloopy said, as one short plain line for its row in the sidebar (container/gloopy-chats.mjs lastLine). */
+function gloopyLast(events) {
+  const e = [...events].reverse().find((x) => x && (x.type === "text" || x.type === "done") && !x.agent && typeof x.text === "string" && x.text.trim());
+  const s = e ? [...plainName(e.text.slice(0, 2000).replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, "").replace(/[*_`~|]+/g, ""))] : [];
+  return s.length > GLOOPY_LINE ? s.slice(0, GLOOPY_LINE - 1).join("").trimEnd() + "…" : s.join("");
+}
 const busyChat = (p) => p.status === "running" || p.status === "starting" || !!p.waiting || Number(p.turnOpen) > 0 || !!p.pending;
 const isEmpty = (p) => !(Number(p.turn) > 0) && !String(p.title || "").trim() && !(Number(p.turnOpen) > 0) && p.status !== "running";
 
@@ -245,10 +252,10 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
     await writeRec(dir, id, next);
     return { project: next.project };
   }
-  const entry = (p) => ({ id: p.id, name: p.name || "", repo: "", title: p.title || "", status: p.status || "idle", pr: p.pr ? p.pr.number : null, at: p.at, turn: Number(p.turn) || 0, waiting: p.waiting || null, ran: 0, ...(p.archived ? { archived: true } : {}), where: "local", computer: p.computer || "", computerId: p.computerId || "", kind: p.kind || "", folder: p.folder || "", ...(p.gloopy ? { gloopy: p.gloopy } : {}), kept: "computer", ...(isEmpty(p) ? { empty: true } : {}), ...(p.goal && typeof p.goal.condition === "string" ? { goal: { condition: p.goal.condition, at: Number(p.goal.at) || 0 } } : {}) });
-  async function make(dir, id, project) {
-    await write(file(dir, id, STEPS), lines([]));
-    await write(file(dir, id, MSGS), lines([]));
+  const entry = (p) => ({ id: p.id, name: p.name || "", repo: "", title: p.title || "", status: p.status || "idle", pr: p.pr ? p.pr.number : null, at: p.at, turn: Number(p.turn) || 0, waiting: p.waiting || null, ran: 0, ...(p.archived ? { archived: true } : {}), where: "local", computer: p.computer || "", computerId: p.computerId || "", kind: p.kind || "", folder: p.folder || "", ...(p.gloopy ? { gloopy: p.gloopy, last: p.last || "" } : {}), kept: "computer", ...(isEmpty(p) ? { empty: true } : {}), ...(p.goal && typeof p.goal.condition === "string" ? { goal: { condition: p.goal.condition, at: Number(p.goal.at) || 0 } } : {}) });
+  async function make(dir, id, project, events = [], messages = []) {
+    await write(file(dir, id, STEPS), lines(events));
+    await write(file(dir, id, MSGS), lines(messages));
     await writeRec(dir, id, { v: 1, owner: ownerNow(), project, btw: [], cards: {} });
     place.set(id, dir);
   }
@@ -269,11 +276,13 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
       return { chats: chats.sort((a, b) => (b.at || 0) - (a.at || 0)), damaged: bad };
     },
     // (`gloopy`: a chat with Gloopy, which of the person's Gloopys it is. Kept in the chat's record here only, never on the server. 2026-12-24.)
-    async create({ id, project, gloopy }) {
+    // (`events`, `messages`: its first words, and the note that tells Gloopy they were said: src/gloopy-hello.mjs.)
+    async create({ id, project, gloopy, events, messages }) {
       good(id); const p = project0(project, id), g = whichGloopy(gloopy), dir = newDir(p.folder);
-      if (g) Object.assign(p, { gloopy: g, title: g.name, titleCustom: true });
+      const first = (l, ok) => (g && Array.isArray(l) ? plain(l.filter((x) => isObj(x) && typeof x[ok] === "string").slice(0, 10)) : []), said = first(events, "type");
+      if (g) Object.assign(p, { gloopy: { ...g, made: now() }, title: g.name, titleCustom: true, last: gloopyLast(said) });
       if (await dirOf(id)) throw new ChatError("exists", "That chat is already on this computer.");
-      await make(dir, id, p);
+      await make(dir, id, p, said, first(messages, "role"));
       return { project: p };
     },
     async read({ id }) {
@@ -294,7 +303,7 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
       else { const more = b.again === true ? notYetStored(old, add) : add; if (more.length) await write(file(dir, id, STEPS), lines(keptSteps(old, more))); }
       const short = !replace && (b.after === true || b.partial === true);
       if (!short && Array.isArray(b.messages)) await write(file(dir, id, MSGS), lines(plain(keptMessages(b.messages))));
-      return change(id, (p) => { const next = turnMeta(p, b, at); return next === p && !(b.after === true && add.length) ? undefined : { project: next }; });
+      return change(id, (p0) => { const last = p0.gloopy ? gloopyLast(add) : "", p = last && last !== p0.last ? { ...p0, last } : p0, next = turnMeta(p, b, at); if (p !== p0 && next === p) return { project: next }; return next === p && !(b.after === true && add.length) ? undefined : { project: next }; });
     },
     async rename({ id, title }) {
       const t = plainName(title);
@@ -362,9 +371,9 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
     },
     // (`damaged`: the person deletes a chat whose files here can't be read. Never another account's that can.)
     async remove({ id, damaged: broken }) {
-      let dir; try { dir = (await own(id)).dir; } catch (e) { if (!(broken === true && e.code === "damaged")) throw e; dir = await dirOf(id); }
+      let dir, gloopy = false; try { const o = await own(id); dir = o.dir; gloopy = !!o.rec.project.gloopy; } catch (e) { if (!(broken === true && e.code === "damaged")) throw e; dir = await dirOf(id); }
       await drop(dir, id);
-      return {};
+      return gloopy ? { gloopy } : {};
     },
   };
   /** The record first: then it is no chat any more, whatever happens to the rest. */
@@ -384,7 +393,8 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
     let l; try { l = await ops.list(); } catch { return out; }
     const safe = new Set([...pinned, ...inUse, ...running].map(String)), cut = KEEP_DAYS.includes(keep) ? now() - keep * DAY_MS : null;
     for (const c of l.chats) {
-      if (safe.has(c.id)) continue;
+      // (A GLOOPY IS NOT A CHAT THAT GROWS OLD, 2026-12-24: it stays until the person deletes it.)
+      if (safe.has(c.id) || c.gloopy) continue;
       const old = cut !== null && Number(c.at) > 0 && Number(c.at) < cut, unused = c.empty === true && !c.archived && Number(c.at) > 0 && Number(c.at) < now() - HOUR_MS;
       if (!old && !unused) continue;
       await inTurn(c.id, async () => {

@@ -8220,7 +8220,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // address they are called at (the Worker's own, as its egress says).
     const webhooks = gloopy && Array.isArray(body.webhooks) ? body.webhooks.filter((x) => x && typeof x === "object").slice(0, 10) : [];
     // (Its owner's skills, saved and from plugins: their words, loaded by name. 2026-12-24.)
-    const skillsOf = gloopy ? gloopySkills(withOwnerSkills([], body.ownerSkills)) : [];
+    const skillsOf = gloopy || gHere ? gloopySkills(withOwnerSkills([], body.ownerSkills)) : [];
     // The files kept for Gloopy (2026-11-09): the owner's attachments and the ones it sent, newest first.
     const fileList = gloopy && Array.isArray(body.files) ? body.files.filter((x) => x && typeof x.id === "string").slice(0, 30) : [];
     let hookBase = "/api/coder/gloopy-hook/";
@@ -8228,7 +8228,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (Gloopy's context as pieces, for its conversation, not its system message: 2026-11-15, the owner: "yes pls".)
     const gloopyNow = (memoryNow, ownNow = typeof body.ownMemory === "string" ? body.ownMemory : "") => gloopyContextPieces({ skills: skillsOf, ...(self ? { self: { name: self.name, job: self.job, news: self.news === true, memFile: ownFile, memory: ownNow } } : {}), memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
     const hereBrowser = !!(gHere && previewHub);
-    const hereNow = (memoryNow, ownNow = "") => gloopyContextPieces({ ...(ownHere ? { self: { name: gHere.self.name, job: gHere.self.job, memFile: ownHere, memory: ownNow } } : {}), memFile, memory: memOn ? memoryNow : "", workDir: gHere.folder, machine: "", awayH, browser: hereBrowser, schedules: [], ownerZone: gHere.zone, permissions: gHere.permissions, rules: gHere.browserRules, sites: gHere.sites, pages: [], savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: contactsOf(gHere), webhooks: [], files: [], background: body.background === true });
+    const hereNow = (memoryNow, ownNow = "") => gloopyContextPieces({ skills: skillsOf, ...(ownHere ? { self: { name: gHere.self.name, job: gHere.self.job, memFile: ownHere, memory: ownNow } } : {}), memFile, memory: memOn ? memoryNow : "", workDir: gHere.folder, machine: "", awayH, browser: hereBrowser, schedules: [], ownerZone: gHere.zone, permissions: gHere.permissions, rules: gHere.browserRules, sites: gHere.sites, pages: [], savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: contactsOf(gHere), webhooks: [], files: [], background: body.background === true });
     // A SAVED LOGIN (2026-11-09; src/gloopy-vault.mjs): this service asks Coder's Worker for the one login of the site the
     // browser is on, with this job's own pass, and types it into the page itself; nothing of it reaches the AI.
     const eg = body.egress && typeof body.egress === "object" ? body.egress : null;
@@ -9257,6 +9257,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (gloopy && onScreen) Object.assign(gloopyOpts, { system: GLOOPY_SYSTEM + SCREEN_RULES, tools: [...GLOOPY_TOOLS, SCREEN_TOOL], holdBack: [...GLOOPY_HELD_BACK, SCREEN_TOOL.function.name] });
       // (The first Gloopy can make another when the owner asks: the Worker sends the names of those there are.)
       if (gloopy && body.self && Array.isArray(body.self.others)) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...gloopyOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: body.self.others.filter((x) => typeof x === "string").slice(0, 100) });
+      // (THE FIRST GLOOPY ON THIS COMPUTER MAKES ANOTHER WHEN ASKED, and the account's skills are its own there too. 2026-12-24.)
+      if (gHere && gHere.others) Object.assign(hereOpts, { tools: [...hereOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...hereOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: gHere.others });
+      if (gHere && skillsOf.length) Object.assign(hereOpts, { tools: [...hereOpts.tools, GLOOPY_SKILL_TOOL], ownSkills: (name, args, asked) => gloopySkillText(skillsOf, name, args, asked) });
       if (gloopy && skillsOf.length) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, GLOOPY_SKILL_TOOL], ownSkills: (name, args, asked) => gloopySkillText(skillsOf, name, args, asked) });
       // (The saved chat's pictures put back first, and the job's sent to the Worker at its end: picsIn, picsOut. 2026-11-14.)
       const picsTo = { live, fetchFn: liveFetch, project, known: new Set() };

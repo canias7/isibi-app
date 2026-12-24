@@ -73,13 +73,33 @@ test("GF6 which Gloopy a kept chat is with: cleaned, changed later, and its own 
   try {
     const s = makeChatStore({ home: r.home, owner: () => "a".repeat(24) }), meta = { ...localChatMeta("local-g1", { folder: g, computer: "Mac", computerId: "c".repeat(32) }), kept: "computer" };
     let x = await s.run({ op: "create", id: "local-g1", project: meta, gloopy: { name: " Rosa\n", job: "Orders", look: { shape: "<b>", color: "red" }, extra: 1 } });
-    assert.deepEqual(x.project.gloopy, { name: "Rosa", job: "Orders", look: { shape: "round", color: "red" } }); assert.equal(x.project.title, "Rosa");
+    { const { made, ...g1 } = x.project.gloopy; assert.ok(made > 0); assert.deepEqual(g1, { name: "Rosa", job: "Orders", look: { shape: "round", color: "red" } }); } assert.equal(x.project.title, "Rosa");
     x = await s.run({ op: "gloopy", id: "local-g1", set: { name: "Max" } }); assert.deepEqual([x.project.title, x.project.gloopy.job], ["Max", "Orders"]);
     assert.equal((await s.run({ op: "gloopy", id: "local-g1", set: { name: " " } })).ok, false);
     x = await s.run({ op: "list" }); assert.equal(x.chats[0].gloopy.name, "Max");
     const root = path.join(r.home, ".coder", "projects"), own = path.join(root, fs.readdirSync(root)[0], "memory", "mine-local-g1.md"); fs.mkdirSync(path.dirname(own), { recursive: true }); fs.writeFileSync(own, "- likes tea");
-    assert.equal((await s.run({ op: "remove", id: "local-g1" })).ok, true); assert.equal(fs.existsSync(own), false);
+    { const gone = await s.run({ op: "remove", id: "local-g1" }); assert.deepEqual([gone.ok, gone.gloopy], [true, true], "the app removes the rest of its files at once"); } assert.equal(fs.existsSync(own), false);
     await s.run({ op: "create", id: "local-c1", project: { ...meta, id: "local-c1" } }); assert.equal((await s.run({ op: "gloopy", id: "local-c1", set: { name: "A" } })).ok, false);
+  } finally { r.done(); }
+});
+test("GF8 it greets first: its first messages are kept with it from the start, the last one is its line in the list, and Keep chats for never takes it", async () => {
+  const r = room(), g = path.join(r.docs, "Gloopy"); fs.mkdirSync(g);
+  try {
+    let t = 1e12; const s = makeChatStore({ home: r.home, owner: () => "a".repeat(24), now: () => t }), meta = (id) => ({ ...localChatMeta(id, { folder: g, computer: "Mac", computerId: "c".repeat(32) }), kept: "computer", at: t });
+    let x = await s.run({ op: "create", id: "local-g1", project: meta("local-g1"), gloopy: { name: "Money" }, events: [{ at: t, type: "text", text: "Hi! I'm **Money**", hello: true }, { no: "type" }], messages: [{ role: "user", appNote: true, content: "(Note)" }, { content: "x" }] }); assert.equal(x.ok, true, x.error);
+    x = await s.run({ op: "read", id: "local-g1" }); assert.deepEqual([x.events.map((e) => e.type), x.messages.map((m) => m.role)], [["text"], ["user"]]);
+    x = await s.run({ op: "list" }); assert.match(x.chats[0].last, /Hi! I'm/);
+    await s.run({ op: "create", id: "local-c1", project: meta("local-c1") }); t += 400 * 864e5;
+    await s.sweep({ keep: 7, asked: true }); assert.deepEqual((await s.run({ op: "list" })).chats.map((c) => c.id), ["local-g1"]);
+  } finally { r.done(); }
+});
+test("GF9 a scheduled job belongs to one Gloopy: the run names its chat, another Gloopy neither sees nor changes it, and Coder's chats never do", () => {
+  const r = room(), g = path.join(r.docs, "Gloopy"); fs.mkdirSync(g);
+  try {
+    const runs = [], s = makeScheduled({ dataFile: path.join(r.home, "tasks.json"), home: r.home, deliver: (x) => { runs.push(x); return true; } }), is = (f) => f === g, ask = (chat, op, args) => s.fromChat({ op, folder: g, args, only: true, gloopy: is, chat });
+    assert.ok(!s.create({ name: "mail", description: "Mail", prompt: "Look at my mail", folder: g, schedule: { kind: "daily", time: "08:00" }, gloopy: "local-money" }).error);
+    assert.equal(s.list()[0].gloopy, "local-money"); assert.match(ask("local-money", "list").text, /mail/i); assert.doesNotMatch(ask("local-other", "list").text, /mail/i); assert.ok(ask("local-other", "update", { taskId: "mail", prompt: "x" }).error);
+    s.runNow("mail"); assert.equal(runs[0] && runs[0].gloopy, "local-money"); assert.ok(!ask("local-other", "create", { taskId: "post", prompt: "Look", cronExpression: "0 9 * * *" }).error); assert.equal(s.list().find((t) => t.name === "post").gloopy, "local-other");
   } finally { r.done(); }
 });
 test("GF7 a new account's password is strong and new each time", () => {

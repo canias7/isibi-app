@@ -44,10 +44,10 @@ test("OC1221: read_chat, stop_chat, rename_peer_chat and open_in_split_view at e
 
 test("OC1 (the page's part, fixed 2026-12-21): the list the page hands the other-chat tools and split view leaves private chats out, and a private chat's record is never read for them", () => {
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  const list = /const chatPeerList = \(self\) => \(S\.projects \|\| \[\]\)\.filter\(\(x\) => ([^\n]*)\)\.slice\(0, 200\)/.exec(page);
+  const list = /const chatPeerList = \(self\) => coderChats\(\)\.filter\(\(x\) => ([^\n]*)\)\.slice\(0, 200\)/.exec(page);
   assert.ok(list, "chatPeerList is where it was");
   assert.match(list[1], /!isPrivateId\(x\.id\)/);
-  assert.match(page, /const splitAskChats = \(self\) => \(S\.projects \|\| \[\]\)\.filter\(\(x\) => [^\n]*!isPrivateId\(x\.id\)/);
+  assert.match(page, /const splitAskChats = \(self\) => coderChats\(\)\.filter\(\(x\) => [^\n]*!isPrivateId\(x\.id\)/);
   assert.match(page, /async function chatPeerOne\(self, id\) \{\n    if \(!id \|\| id === self \|\| isPrivateId\(id\)\) return null;/);
   // (The page's own memory still answers the private chat's own window: privCall, unchanged.)
   assert.match(page, /if \(!act && method === 'GET'\) return ok\(\{ project: c\.meta, events: c\.events, messages: c\.messages, queue: \[\] \}\);/);

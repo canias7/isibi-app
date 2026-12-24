@@ -792,7 +792,7 @@ const retain = () => retainCtl || (retainCtl = require("./chat-retention.js").ma
 // never on Coder's server. The account is the one signed in here, asked of the app itself, never of the page.
 let chatStoreCtl = null;
 const chatStore = () => chatStoreCtl || (chatStoreCtl = require("./chat-store.js").makeChatStore({ home: os.homedir(), owner: () => { const s = account().pageSession(), uid = s && s.user && s.user.id; return uid ? require("./account-data.js").nameOf(uid) : ""; } }));
-ipcMain.handle("local:chats", allowed((o) => chatStore().run(o)));
+ipcMain.handle("local:chats", allowed(async (o) => { const r = await chatStore().run(o); /* A Gloopy deleted: the rest of its chat's files on this computer go now, not at the next sweep. */ if (r && r.ok && r.gloopy === true && o.op === "remove") retain().forgetOne(String(o.id)); return r; }));
 // (`store`: the page keeps its chats here, so the old ones here go by the same setting and the same first-time question.)
 ipcMain.handle("local:retention", allowed(async (o) => {
   const v = o && typeof o === "object" ? o : {}, r = retain().apply(v);
