@@ -508,7 +508,7 @@
   const storeAsk = (o) => Promise.resolve().then(() => DESKTOP_LOCAL.chats(o)).then((r) => r || { ok: false, code: 'app' }, () => ({ ok: false, code: 'app' }));
   const storeFail = (r) => ({ status: { none: 404, bad: 400, other: 409, exists: 409 }[r && r.code] || 503, data: { error: (r && r.error) || 'The desktop app did not answer. Try again in a moment.', local: true, kept: true, ...(r && r.code === 'damaged' ? { damaged: true } : {}) } });
   /** What the server was told of: `told`, its small record is there; `used`, that the chat has a message; `seen`, the lines taken. */
-  const STORE = { told: new Set(), used: new Set(), seen: new Map() };
+  const STORE = { told: new Set(), used: new Set(), seen: new Map(), unmade: new Map() };
   const storeUsed = (p) => Number(p.turn) > 0 || !!String(p.title || '').trim() || Number(p.turnOpen) > 0;
   const storeSrv = (id, act, init) => call('/projects/' + encodeURIComponent(id) + act, { ...(init || {}), srv: true });
   /**
@@ -531,6 +531,14 @@
       if (l.ok) { now = l.project; STORE.seen.set(id, lines.map((e) => e.nid)); storeSrv(id, '/local-record', { method: 'POST', body: JSON.stringify({ ...body, seen: STORE.seen.get(id) }), limit: 8000 }).then((x) => { if (x && x.status === 200) STORE.seen.delete(id); }).catch(() => {}); }
     }
     return now;
+  }
+  // A CHAT WHOSE FILES COULD NOT BE MADE (a full disk, 2026-12-24): it works all the same, from what this page holds (`unmade`: its id ->
+  // { p: its record, last: the save that holds all its steps }). Every call about it tries to make its files again; until then its saves fail, so the line over the box says the last
+  // answer is not saved yet and it is tried again (lsMap), and nothing of it is lost once there is room.
+  async function storeMake(id) {
+    const s = await storeAsk({ op: 'create', id, project: STORE.unmade.get(id).p }), ok = s.ok || s.code === 'exists';
+    if (ok) STORE.unmade.delete(id);
+    return ok ? null : s;
   }
   /** Whether this chat is kept here: { state: 'kept', project } | { state: 'none' } | { state: 'fail', answer }. */
   async function storeState(id) {
@@ -569,6 +577,7 @@
   /** THE CHAT LIST: this computer's chats from its own files, the rest as the server says. With no server, this computer's alone. */
   async function storeList(path, init) {
     const here = await hereEnsure(), l = here ? await storeAsk({ op: 'list' }) : { ok: false };
+    if (l.ok) l.chats = [...(S.projects || []).filter((x) => STORE.unmade.has(x.id) && !l.chats.some((y) => y.id === x.id)), ...l.chats];
     const r = await call(path, { ...(init || {}), srv: true, headers: { ...((init && init.headers) || {}), 'x-coder-keeps': '1' } });
     if (!l.ok) return r;
     if (r.status !== 200 || !r.data || !Array.isArray(r.data.projects)) {
@@ -638,6 +647,7 @@
       if (!p || p.kept !== 'computer') return r;
       const h = r.data.hello, s = await storeAsk({ op: 'create', id: p.id, project: p, ...(b.gloopy ? { gloopy: b.gloopy, ...(h && Array.isArray(h.events) ? { events: h.events, messages: h.note ? [{ role: 'user', appNote: true, content: h.note }] : [] } : {}) } : {}) });
       if (s.ok) { STORE.told.add(p.id); return { ...r, data: { ...r.data, project: s.project } }; }
+      if (s.code === 'write' && !b.gloopy) { STORE.told.add(p.id); STORE.unmade.set(p.id, { p, last: null }); return r; }
       storeSrv(p.id, '', { method: 'DELETE' }).catch(() => {});
       return storeFail(s);
     }
@@ -660,7 +670,14 @@
     const id = decodeURIComponent(m[1]), act = m[2] || '';
     if (!/^local-/.test(id) || isPrivateId(id) || !['', 'local-save', 'local-setup', 'archive', 'goal', 'autocompact', 'btw', 'share'].includes(act)) return null;
     const open = !act && method === 'GET', del = !act && method === 'DELETE';
-    const st = await storeState(id);
+    const no = STORE.unmade.has(id) ? await storeMake(id) : null;
+    if (no && del) { const r = await call(path, { ...init, srv: true }); if (r.status === 200 || r.status === 404) STORE.unmade.delete(id); return r; }
+    const u = no ? STORE.unmade.get(id) || { p: { id }, last: null } : null;
+    if (no && open) return { status: 200, data: { ok: true, project: u.p, events: (u.last && u.last.events) || [], messages: (u.last && u.last.messages) || [], queue: [], suggestCards: {} } };
+    // (A turn's last save carries the ones before it that failed, localSave0: it is the whole chat.)
+    if (no && act === 'local-save') { const b = body(); if (b.partial !== true && Array.isArray(b.messages)) u.last = b; }
+    if (no && act !== 'local-setup') return storeFail(no);
+    const st = no ? { state: 'kept', project: u.p } : await storeState(id);
     if (st.state === 'fail') { if (!del || !st.answer.data.damaged) return st.answer; }
     if (st.state === 'none') {
       // (No files of it here: another computer's, or one of this computer's that is gone or from before the store.)
@@ -15525,7 +15542,7 @@
   async function localSave0(id, body) {
     const old = lsMap().get(id);
     // (A step saved after its turn, `after`, joined to a waiting save of a whole turn: that save's kind wins. 2026-12-19.)
-    if (old) { lsMap().delete(id); const after = body.after === true && old.body.after === true; body = { ...old.body, ...body, events: [...(old.body.events || []), ...(body.events || [])] }; delete body.saveId; if (!after) delete body.after; }
+    if (old) { lsMap().delete(id); const after = body.after === true && old.body.after === true; body = { ...old.body, ...body, ...(old.body.title ? { title: old.body.title } : {}), events: [...(old.body.events || []), ...(body.events || [])] }; delete body.saveId; if (!after) delete body.after; }
     body = { ...body, saveId: lsNewId() };
     // (The line stays while what was not saved yet goes again with this save.)
     if (old) (S.lsTrying = S.lsTrying || new Set()).add(id);

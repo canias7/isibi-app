@@ -5,12 +5,13 @@
 //           not one of its words on the server; offline; an app from before; a browser; the chats from before; Keep chats for.
 //   KS7, KP7-KP11 the chats from before, which an app that keeps its chats doesn't show: said plainly, never counted or deleted for
 //           it, their timed prompts off and named; and an app like 0.1.96, for which nothing of this changes.
+//   KP12 a full disk: a new chat works, and is kept whole once there is room.
 // KEPT_SHOTS=<folder> saves screenshots. No model, no network, no account.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { readdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import fs, { readdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import * as R from "../src/coder-routes.mjs";
 import * as K from "../src/coder-kept.mjs";
 import * as W from "../src/coder-page-watch.mjs";
@@ -136,7 +137,9 @@ async function real(answer, f, { store = true, seed = null, wire = null } = {}) 
   if (seed) await seed(b);
   await withChat(answer, async (x) => {
     const w = { fail: null, store: null, calls: [], now: 0 };
-    const S = () => (w.store ||= makeChatStore({ home: x.c.home, owner: () => ME, now: () => w.now || Date.now() }));
+    // (`full`: this computer's disk is full; the store's own files can't be written.)
+    const fsx = { ...fs, promises: { ...fs.promises, open: (...a) => (w.full ? Promise.reject(Object.assign(new Error("no space"), { code: "ENOSPC" })) : fs.promises.open(...a)) } };
+    const S = () => (w.store ||= makeChatStore({ fsx, home: x.c.home, owner: () => ME, now: () => w.now || Date.now() }));
     const old = makeChatRetention({ file: join(x.c.top, "ret.json"), home: x.c.home, scratchRoot: "" });
     await x.ctx.exposeBinding("__chats", async (_s, o) => { w.calls.push(o.op); const r = await S().run(o); return o.op === "list" && w.shut ? { ...r, unread: w.shut } : r; });
     await x.ctx.exposeBinding("__ret", async (_s, o) => { const r = old.apply(o); if (!o.store) return r; const k = await S().sweep({ ...o, running: [] }); return { ...r, store: true, pending: k.pending, forgot: k.forgot, kept: k.forgot }; });
@@ -363,5 +366,28 @@ test("KP11 a folder of chats that can't be opened: the others are listed, and it
     w.shut = ["-Users-ana-locked"]; await reload(); await p.waitForSelector(TOLD); assert.match(await p.textContent(TOLD), /Some chats could not be read[\s\S]*this folder[\s\S]*~\/\.coder\/projects\/-Users-ana-locked/); await shot(p, "9-folder");
     await p.click(TOLD + " .cd-sure-yes"); assert.equal((await rows(p)).length, 1);
     await reload(); await sleep(800); assert.equal(await p.locator(TOLD).count(), 0);
+  });
+});
+
+test("KP12 the disk is full: a new chat works all the same, says its answer is not saved, opens again from what the page has, and is kept whole once there is room", skip, async () => {
+  const answer = async (req) => { const l = JSON.stringify(req.messages); return say("Answer OKAPI " + (l.includes("TAPIR") ? 3 : l.includes("ZEBRA") ? 2 : 1) + "."); };
+  await real(answer, async ({ p, b, w, S, reload, D, errors }) => {
+    await newChat(p, "Kept before"); await seesText(p, "Answer OKAPI 1."); await idle(p); await waitFor(async () => (await S().run({ op: "list" })).chats[0]?.turn === 1);
+    w.full = true; await newChat(p, "Count the ZEBRA files"); await seesText(p, "Answer OKAPI 2."); await idle(p);
+    assert.doesNotMatch(await p.textContent("body"), /Your message is back in the box/);
+    await seesText(p, "The last answer in this chat is not saved yet."); await shot(p, "12-full-disk");
+    assert.equal((await S().run({ op: "list" })).chats.length, 1); assert.equal((await rows(p)).length, 2, "it is in the list");
+    const id = await p.evaluate(() => window.CoderView._state.project.id), other = (await rows(p)).find((x) => x[0] !== id)[0];
+    // (Another chat and back: still there, and Coder still knows it.)
+    await open(p, other, "Answer OKAPI 1."); await open(p, id, "Answer OKAPI 2."); assert.match(await chatText(p), /Count the ZEBRA files/);
+    const was = D.seen.length; await send(p, "And TAPIR?"); await waitFor(() => D.seen.length > was); await seesText(p, "Answer OKAPI 3."); await idle(p);
+    assert.match(JSON.stringify(D.seen.at(-1).req.messages), /ZEBRA[\s\S]*TAPIR/);
+    // (Room again: the next try keeps all of it, each step once.)
+    w.full = false; await seesText(p, "not saved yet"); await p.click("#cdSaveRetry");
+    await waitFor(async () => (await S().run({ op: "read", id })).ok); await waitFor(async () => !/not saved yet/.test(await p.textContent("body")));
+    const k = await S().run({ op: "read", id }), said = (t) => k.events.filter((e) => e.type === t).map((e) => e.text);
+    assert.deepEqual(said("user"), ["Count the ZEBRA files", "And TAPIR?"]); assert.deepEqual(said("done"), ["Answer OKAPI 2.", "Answer OKAPI 3."]); assert.match(JSON.stringify(k.messages), /ZEBRA[\s\S]*TAPIR/);
+    await reload(); assert.equal((await rows(p)).length, 2); assert.match((await rows(p)).find((x) => x[0] === id)[1], /ZEBRA/); await open(p, id, "Answer OKAPI 3.");
+    assert.deepEqual(leaks(b, WORDS), []); assert.deepEqual(errors, []);
   });
 });

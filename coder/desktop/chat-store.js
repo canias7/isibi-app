@@ -159,6 +159,7 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
     if (!st.isFile()) throw damaged(path.dirname(p));
     try { return await P.readFile(p, "utf8"); } catch { throw damaged(path.dirname(p)); }
   }
+  const noWrite = (e) => new ChatError("write", "This chat could not be saved on this computer" + (e && e.code === "ENOSPC" ? ": its disk is full." : " (" + String((e && e.code) || "it could not be written") + ")."));
   async function write(p, body) {
     const part = p + ".part";
     try {
@@ -171,7 +172,7 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
       }
     } catch (e) {
       await P.rm(part, { force: true }).catch(() => {});
-      throw new ChatError("write", "This chat could not be saved on this computer" + (e && e.code === "ENOSPC" ? ": its disk is full." : " (" + String((e && e.code) || "it could not be written") + ")."));
+      throw noWrite(e);
     }
   }
   const lines = (list) => [JSON.stringify({ v: 1, count: list.length }), ...list.map((x) => JSON.stringify(x))].join("\n") + "\n";
@@ -237,8 +238,8 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
   function newDir(folder) {
     if (typeof folder !== "string" || !folder || folder.length > 1000 || folder.includes("\0")) throw new ChatError("bad", "That chat has no folder.");
     let real = folder; try { real = fsx.realpathSync(folder); } catch { /* its folder is gone: by its name */ }
-    const dir = projectBase(home, mainCheckout(real), { claim: true }).base;
-    fsx.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    let dir;
+    try { dir = projectBase(home, mainCheckout(real), { claim: true }).base; fsx.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch (e) { throw noWrite(e); } // (a full disk is said as one, not as chats that can't be read)
     if (!fsx.lstatSync(dir).isDirectory() || path.dirname(dir) !== root) throw new ChatError("bad", "That chat's folder can't be used.");
     return dir;
   }

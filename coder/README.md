@@ -120,6 +120,9 @@ only protection"), a local chat's history is only on the computer it runs on. Co
 - **The bridge**: `window.gofartherDesktop.local.chats({ op, id, ... })` (`local:chats` in `main.js`, for the app's own page only).
   In `public/coder.js`, `storeCall` answers from it what the page would ask the server for: the list, open, `local-save`,
   rename, archive, goal, autocompact, `/btw`, cards, delete. With no server, the list and the chats still open.
+- **A full disk**: a new chat whose files can't be made still works, from what the page holds (`STORE.unmade`, `storeMake`). Its saves
+  fail, so the line over the box says the last answer is not saved yet; every later call about it, and every retry of the save, tries
+  to make the files again, and the save that then goes through holds the whole chat.
 - **What the server keeps** (`src/coder-kept.mjs` `RECORD_FIELDS`, `kept: "computer"`): the chat's id, computer, folder, kind,
   environment, times, whether it was used, archived or shared, its permission mode, and its repository, branch and pull requests.
   The model, connector and env routes, pull requests, auto-fix, pages and permission rules find the chat by it. No title, no

@@ -9,7 +9,7 @@ import { join } from "node:path";
 export const PARTS = ["q-moments", "q-cards", "q-end", "q-stop", "q-twice", "q-many", "q-commands", "q-back", "q-new", "q-switch", "q-two", "q-files", "q-scroll", "q-reload", "q-kill", "q-net", "q-wake", "q-private", "q-pictures"];
 
 export default async function queueParts(T) {
-  const { check, log, sleep, until, proj, MODEL, asked, saved, newChat, idle, st, setMode, textOf, NET, OUT, ONLY, OPTS } = T;
+  const { check, log, sleep, until, proj, MODEL, asked, keptChat, newChat, idle, st, setMode, textOf, NET, OUT, ONLY, OPTS } = T;
   const p = () => T.p(), run = (code) => p().run(code);
   const all = ONLY.includes("q-all"), part = (id, what, fn) => (all && !ONLY.includes(id) ? (ONLY.push(id), T.part(id, what, fn)) : T.part(id, what, fn));
   const SEED = Number(OPTS.seed) || Math.floor(Math.random() * 1e9), TIMES = Number(OPTS.times) || 6;
@@ -110,7 +110,8 @@ export default async function queueParts(T) {
     if (pg.stop) bad.push("Stop still shown");
     if (o.box !== undefined && pg.box !== o.box) bad.push("box is " + JSON.stringify(String(pg.box).slice(0, 80)) + " not " + JSON.stringify(o.box));
     if (o.noSaved !== true) {
-      const get = async () => { const s = await run("const r = await fetch('/api/coder/projects/' + " + JSON.stringify(chat) + ", { headers: { Authorization: 'Bearer ' + await window.Auth.accessToken(), 'x-coder-proof': window.Auth.proof() } }); return { status: r.status, data: await r.json() };"); return (((s.data || {}).events || []).filter((e) => e && e.type === "user").map((e) => e.text).join("\n").match(MARK) || []).filter((m) => out.includes(m)); };
+      // (From the chat's own files on this computer; the server has none of its words. A private chat asks nothing here: `noSaved`.)
+      const get = async () => { const s = keptChat(chat); return ((s ? s.steps : []).filter((e) => e && e.type === "user").map((e) => e.text).join("\n").match(MARK) || []).filter((m) => out.includes(m)); };
       const ok = await until(async () => { const x = await get(); return x.join() === out.join() || (o.order === false && [...x].sort().join() === [...out].sort().join()) ? x : null; }, 6000, 200);
       if (!ok) bad.push("saved: " + (await get()).join(" "));
     }
@@ -137,7 +138,7 @@ export default async function queueParts(T) {
   const rounds = async (n, fn) => { const out = []; for (let i = 0; i < n; i++) { try { out.push(await fn(i)); } catch (e) { out.push(["threw " + ((e && e.message) || e)]); log("    " + ((e && e.stack) || e)); } } return out; };
   const allowAll = () => writeFileSync(join(proj, ".coder", "settings.local.json"), JSON.stringify({ permissions: { allow: ["Bash(sleep *)", "Bash(echo *)", "Write", "Edit"] } }));
   allowAll();
-  const api = { T, p, run, check, log, sleep, until, rnd, between, scenes, calls, gate, watch, frames, faults, brief, focus, enter, typeIn, send, boxNow, quiet, settled, tally, marksOf, chatFor, rounds, TIMES, asked, st, saved, proj, NET, OUT, idle, setMode, newChat, part, MARK, textOf, unanswered };
+  const api = { T, p, run, check, log, sleep, until, rnd, between, scenes, calls, gate, watch, frames, faults, brief, focus, enter, typeIn, send, boxNow, quiet, settled, tally, marksOf, chatFor, rounds, TIMES, asked, st, proj, NET, OUT, idle, setMode, newChat, part, MARK, textOf, unanswered };
 
   // ── 1. Every moment of a turn ──
   const MOMENTS = {

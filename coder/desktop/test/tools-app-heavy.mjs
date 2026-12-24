@@ -1,7 +1,7 @@
 // THE BROWSER PANE, THE FILES PANE AND HEAVY USE IN THE REAL DESKTOP APP (docs/features/heavy-server-browser.md, 2026-12-22): parts
 // "pane", "files", "many" and "long" of tools-app-live.mjs, which gives them its app, page and scripted model. Free: dry runs only.
 import { createServer } from "node:http";
-import { writeFileSync, mkdirSync, readFileSync, readdirSync, readlinkSync, existsSync, rmSync } from "node:fs";
+import { writeFileSync, mkdirSync, readFileSync, readdirSync, readlinkSync, existsSync, rmSync, copyFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { createServer as tcpServer } from "node:net";
@@ -24,8 +24,10 @@ export default async function heavyParts(T) {
 
   await part("pane", "the Browser pane as a person uses it: addresses, a server that is slow, dies or moves, pop-ups, a crash, its data", async () => {
     await newChat(p(), task("SETUP-PANE", [])); await idle(p());
+    await p().run("window.__press = []; if (!window.__pressOn) { window.__pressOn = 1; document.addEventListener('click', (e) => { window.__press.push([Math.round(e.clientX), Math.round(e.clientY), (e.target.closest('[id]') || {}).id].join(' ')); }, true); }");
     if (!(await p().run("const b = document.querySelector('#cdBrowser'); return !!b && !b.hidden;"))) await p().click("#cdBrBtn");
     let hits = [];
+    const menuOpen = async () => { if (!(await p().run("return !!document.querySelector('[data-desk=\"pv-clear\"]');"))) await p().click("#cdBrwMore"); };
     const page = (q, s) => {
       hits.push(q.url);
       if (q.url === "/slow") return void setTimeout(() => { s.setHeader("content-type", "text/html"); s.end(html("Slow page", "")); }, 4000);
@@ -38,6 +40,7 @@ export default async function heavyParts(T) {
     await go(at);
     let v = await until(async () => { const x = await paneNow(); return x.url === "http://" + at + "/" && x.tabs.join() === "Shop" ? x : null; }, 10000) || await paneNow();
     check("an address typed as localhost:port opens over http", v.url === "http://" + at + "/" && v.tabs.join() === "Shop", JSON.stringify(v));
+    check("the list of dev servers is shut: nobody opened it", v.menu === "", v.menu + " | presses: " + (await p().run("return window.__press.join(', ');")));
     await go("127.0.0.1:" + s.port + "/a?b=c"); v = await until(async () => { const x = await paneNow(); return /^http.*\/a\?b=c$/.test(x.url) ? x : null; }, 6000) || await paneNow();
     check("127.0.0.1:port/path too", v.url === "http://127.0.0.1:" + s.port + "/a?b=c", JSON.stringify(v));
     await go("http://" + at + "/slow"); v = await until(async () => { const x = await paneNow(); return x.tabs.join() === "Slow page" ? x : null; }, 12000) || await paneNow();
@@ -85,7 +88,7 @@ export default async function heavyParts(T) {
     v = await until(async () => { const x = await paneNow(); return x.tabs.length === 1 && x.st === "Live" ? x : null; }, 5000) || await paneNow();
     check("closed again, the first page is back", v.tabs.join() === "Shop" && v.st === "Live", JSON.stringify(v));
     // Clear browsing data (with no tab open yet: heavy-pane-1222.test.mjs).
-    await p().click("#cdBrwMore"); await p().click('[data-desk="pv-clear"]'); await sleep(800);
+    await menuOpen(); await p().click('[data-desk="pv-clear"]'); await sleep(800);
     hits = []; await go(at + "/after"); const t2 = await viewOf(/\/after$/);
     const words = t2 ? await (await Tab.open(t2.webSocketDebuggerUrl)).run("return document.body.innerText;") : "";
     check("Clear browsing data: the site has no cookie any more", /cookie: none/.test(words), words);
@@ -94,7 +97,6 @@ export default async function heavyParts(T) {
     mkdirSync(join(proj, ".coder"), { recursive: true });
     writeFileSync(join(proj, "dev.js"), "const p = process.env.PORT; setTimeout(() => require('http').createServer((q, s) => { if (q.url === '/die') process.exit(3); s.setHeader('content-type', 'text/html'); s.end('<title>Dev on ' + p + '</title>dev'); }).listen(p), 3000);\n");
     writeFileSync(join(proj, ".coder", "launch.json"), JSON.stringify({ version: "0.0.1", configurations: [{ name: "dev", runtimeExecutable: "node", runtimeArgs: ["dev.js"], port: want, autoPort: true }, { name: "broken", runtimeExecutable: "node", runtimeArgs: ["-e", "console.error('no such module: shop'); process.exit(1)"], port: want + 1 }] }));
-    const menuOpen = async () => { if (!(await p().run("return !!document.querySelector('[data-desk=\"pv-clear\"]');"))) await p().click("#cdBrwMore"); };
     await menuOpen(); await p().click('[data-desk="pv-start"][data-desk-name="dev"]');
     v = await until(async () => { const x = await paneNow(); return /^Dev on/.test(x.tabs[0] || "") ? x : null; }, 25000) || await paneNow();
     const port2 = Number((/Dev on (\d+)/.exec(v.tabs[0] || "") || [])[1]);
@@ -180,8 +182,8 @@ export default async function heavyParts(T) {
     check("deleted while open: said", await until(async () => /There is no file/.test(await box(p(), ".cd-fv")) || null, 6000), await box(p(), ".cd-fv"));
   });
 
-  /** What the server keeps of a chat, as text. */
-  const chatText = async (id) => { for (const [k, x] of T.store) if (k.endsWith("/" + id + "/events.json")) return new TextDecoder().decode(x.v); return ""; };
+  /** What this computer keeps of a chat's steps, as text (its files, written by the app's chat-store.js); "" while there are none. */
+  const chatText = async (id) => { const c = T.keptChat(id); return c ? JSON.stringify(c.steps) : ""; };
 
   // ── HEAVY USE ── (what the app and everything it started hold: programs, memory, open files. Linux only, from /proc.)
   const PROC = existsSync("/proc/self/status");
@@ -193,6 +195,7 @@ export default async function heavyParts(T) {
     let mb = 0, run = 0, runMb = 0, fds = 0;
     for (const id of mine) { const r = rows.get(id); if (!r) continue; mb += r.kb / 1024; if (/coder-local\.mjs/.test(r.cmd)) { run++; runMb += r.kb / 1024; } }
     try { fds = readdirSync("/proc/" + T.app().pid + "/fd").length; } catch { /* gone */ }
+    held.each = new Map([...mine].filter((id) => rows.get(id)).map((id) => { const r = rows.get(id); return [id, { mb: Math.round(r.kb / 1024), what: (/coder-local\.mjs/.test(r.cmd) ? "a chat's agent" : (/--type=[\w-]+/.exec(r.cmd) || ["the app"])[0]) }]; }));
     return { programs: mine.size, mb: Math.round(mb), runners: run, runnerMb: run ? Math.round(runMb / run) : 0, fds };
   }
   const page = () => p().run("return { heap: Math.round((performance.memory ? performance.memory.usedJSHeapSize : 0) / 1048576), nodes: document.getElementsByTagName('*').length };");
@@ -215,6 +218,7 @@ export default async function heavyParts(T) {
       const all = await until(async () => { const r = await Promise.all(ids.map((id) => chatText(id))); return r.every((x) => /ALL-DONE/.test(x)) ? r : null; }, 180000, 1000);
       check(n + " chats at once: every one finishes", !!all, Math.round((Date.now() - t0) / 1000) + " s, at the busiest " + JSON.stringify(h) + " page " + JSON.stringify(pg) + " worst wait of the page " + l + " ms, turns the page follows " + busy);
       if (all) check(n + " chats at once: each has its own four results, none another's", all.every((t, i) => [0, 1, 2, 3].every((k) => t.includes(i + " step " + k)) && !ids.some((_, j) => j !== i && new RegExp("\\b" + j + " step 0").test(t))));
+      check(n + " chats at once: not a word of them on Coder's server", !T.onServer(mark).length, T.onServer(mark).join(" "));
       check(n + " chats at once: the page never stops answering for a second", l < 1000, l + " ms");
       log("  after: " + JSON.stringify(held()) + " " + JSON.stringify(await page()));
     }
@@ -227,43 +231,58 @@ export default async function heavyParts(T) {
   await part("long", "a chat of 4,000 steps: opened, typed in, scrolled, gone on with; then many turns, with what is held counted", async () => {
     allowAll();
     const id = await newChat(p(), task("SETUP-LONG", [])); await idle(p()); await sleep(1500);
-    const base = metaKey(id).replace(/meta\.json$/, ""), evs = [];
+    const evs = [];
     for (let i = 0; evs.length < 4000; i++) evs.push({ at: 1e12 + i * 10, type: "user", text: "Question " + i }, { at: 1e12 + i * 10 + 1, type: "bash", id: "b" + i, tool: "bash", command: "echo " + i }, { at: 1e12 + i * 10 + 2, type: "result", id: "b" + i, output: "out " + i + "\n".repeat(3), code: 0 }, { at: 1e12 + i * 10 + 4, type: "done", text: "Answer " + i + " with **bold** and `code`.\n\n- one\n- two" });
-    put(base + "events.json", evs); put(base + "messages.json", evs.filter((e) => e.type === "user" || e.type === "done").map((e) => ({ role: e.type === "user" ? "user" : "assistant", content: e.text })));
+    // (Written by the app's own store, as a long chat's saves would leave it: the most steps it keeps, and just under the 6,000 parts of conversation.)
+    const talk = evs.filter((e) => e.type === "user" || e.type === "done").map((e) => ({ role: e.type === "user" ? "user" : "assistant", content: e.text })), early = Array.from({ length: 3998 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "Early " + i }));
+    const put0 = await p().run("const r = await window.gofartherDesktop.local.chats(" + JSON.stringify({ op: "save", id, body: { replace: true, events: evs, messages: [...early, ...talk] } }) + "); return r.ok ? '' : r.error;"), had = T.keptChat(id);
+    check("the store takes 4,000 steps and 5,998 parts of conversation whole", put0 === "" && had.steps.length === 4000 && had.steps[0].text === "Question 0" && had.messages.length === 5998, put0 + " " + had.steps.length + " " + had.messages.length);
     await p().run("location.reload();").catch(() => {}); await sleep(3000);
     await until(() => p().run("return !!(window.CoderView && window.CoderView._state && window.CoderView._state.local && window.CoderView._state.local.info && document.querySelector('#cdSideNew'));"), 60000);
     if (!(await st(p(), "return !!S.project && S.project.id === " + JSON.stringify(id) + ";"))) await openChat(id);
     const n = await until(() => st(p(), "return (S.events || []).length > 3900 ? S.events.length : 0;"), 30000);
     check("a chat of 4,000 steps opens", n > 3900 && (await said(/Answer 999 with bold/)), n + " " + JSON.stringify(await page()));
+    const other = await st(p(), "return (S.projects.find((x) => x.id !== " + JSON.stringify(id) + " && x.where === 'local') || {}).id || '';"), away = other ? await openChat(other) : null, back = away === null ? null : await openChat(id);
+    if (other) check("opened from another chat: there within 5 seconds", back !== null && back < 5000 && (await said(/Answer 999 with bold/)), back + " ms");
     const slow = await p().run("const i = document.querySelector('#cdIn'); i.focus(); let worst = 0; for (let k = 0; k < 20; k++) { const t = performance.now(); document.execCommand('insertText', false, 'a'); await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); worst = Math.max(worst, performance.now() - t); } i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); return Math.round(worst);");
     check("typing in it: a letter shows within a third of a second", slow < 350, slow + " ms the slowest");
     SCRIPT.push({ mark: "LONG-GO", steps: [["bash", { command: "echo going on", description: "Go" }]], end: "LONG-END" });
     await type(p(), "LONG-GO"); check("it goes on", await said(/LONG-END/, 60000)); await idle(p()); await sleep(3000);
-    const kept = JSON.parse(await chatText(id)); check("past 4,000 steps: the last ones are kept, with a word at the top that the first are gone", kept.length === 4000 && kept.at(-1).type === "done" && kept[0].trimmed === true, kept.length + " " + JSON.stringify(kept[0]).slice(0, 160));
+    const now = T.keptChat(id), kept = now.steps;
+    check("past 6,000 parts of conversation: the last ones are kept, from a message of yours on", now.messages.length > 5900 && now.messages.length <= 6000 && now.messages[0].role === "user" && now.messages[0].content !== "Early 0" && /LONG-END/.test(JSON.stringify(now.messages.at(-1))), now.messages.length + " " + JSON.stringify(now.messages[0]).slice(0, 100));
+    check("past 4,000 steps: the last ones are kept, with a word at the top that the first are gone", kept.length === 4000 && kept.at(-1).type === "done" && kept[0].trimmed === true, kept.length + " " + JSON.stringify(kept[0]).slice(0, 160));
     await p().shot("long");
     // Many short turns in one new chat: what is held must level off.
     const id2 = await newChat(p(), task("SETUP-SOAK", [])); await idle(p());
     SCRIPT.push({ mark: "SOAK-", steps: [["bash", { command: "echo soak; for i in 1 2 3 4 5 6 7 8 9; do echo line $i; done", description: "Soak" }], ["write", (all) => ({ path: "soak.txt", content: "soak " + all.length + "\n" })]], end: "SOAKED" });
-    const turns = Number(process.env.TOOLSAPP_TURNS) || 60, marks = [];
+    const turns = Number(process.env.TOOLSAPP_TURNS) || 60, marks = [], each = [];
     await setModeAuto();
+    const soak = async (i) => { await type(p(), "SOAK-" + i); await until(() => st(p(), "return !S.running && (S.events || []).filter((e) => e.type === 'done').length > " + i + ";"), 30000, 100); };
+    const mark = async (i) => { await p().send("HeapProfiler.collectGarbage").catch(() => {}); marks.push({ turn: i, ...held(), ...(await page()) }); log("  " + JSON.stringify(marks.at(-1))); each.push(held.each); };
     for (let i = 1; i <= turns; i++) {
-      const t1 = Date.now(); await type(p(), "SOAK-" + i); const was = i;
-      await until(() => st(p(), "return !S.running && (S.events || []).filter((e) => e.type === 'done').length > " + was + ";"), 30000, 100);
+      const t1 = Date.now(); await soak(i);
       if (i < 4) { log("  turn " + i + ": " + (Date.now() - t1) + " ms"); await p().shot("soak-" + i); }
-      if (i % Math.ceil(turns / 4) === 0) { await p().send("HeapProfiler.collectGarbage").catch(() => {}); marks.push({ turn: i, ...held(), ...(await page()) }); log("  " + JSON.stringify(marks.at(-1))); }
+      if (i % Math.ceil(turns / 4) === 0) await mark(i);
     }
-    const a = marks[1], z = marks.at(-1);
-    check(turns + " turns in a row are all done and kept", (JSON.parse(await until(async () => { const t = await chatText(id2); return (t.match(/"type":"done"/g) || []).length > turns ? t : null; }, 15000) || "[]")).filter((e) => e.type === "done").length === turns + 1);
+    check(turns + " turns in a row are all done and kept", (JSON.parse(await until(async () => { const t = await chatText(id2); return (t.match(/"type":"done"/g) || []).length > turns ? t : null; }, 15000) || "[]")).filter((e) => e.type === "done").length === turns + 1, ((k) => k && k.length + " steps, " + k.filter((e) => e.type === "done").length + " ends" + (k[0].trimmed ? ", the first ones gone" : ""))((T.keptChat(id2) || {}).steps));
+    // (OVER THE LIMIT: more turns, up to four times as many. What a program has let go of but not tidied up yet goes up and down, by tens of
+    // MB at times; what it never lets go of only goes up, and fails here all the same. 300 turns on 2026-12-24: 394 MB, 541, then 295.)
+    const a = marks[1]; for (let i = turns + 1; a.programs && marks.at(-1).mb - a.mb >= 60 && i <= turns * 5; i++) { await soak(i); if (i % Math.ceil(turns / 4) === 0) await mark(i); }
+    const z = marks.at(-1);
     if (a.programs) check("programs and open files stay level from the half to the end", z.programs <= a.programs + 1 && z.fds <= a.fds + 6, JSON.stringify([a, z]));
-    if (a.programs) check("memory stays level (under 60 MB more)", z.mb - a.mb < 60, a.mb + " -> " + z.mb + " MB; page " + a.heap + " -> " + z.heap + " MB");
+    if (a.programs) check("memory stays level (under 60 MB more)", z.mb - a.mb < 60, a.mb + " -> " + z.mb + " MB, most in " + [...each.at(-1)].map(([id, x]) => [x.what, x.mb - ((each[1].get(id) || {}).mb || 0), each.map((e) => (e.get(id) || {}).mb).join(" ")]).sort((x, y) => y[1] - x[1]).slice(0, 3).map((x) => x[0] + " +" + x[1] + " (" + x[2] + ")").join(", ") + "; page " + a.heap + " -> " + z.heap + " MB");
   });
   async function setModeAuto() { await T.setMode(p(), "auto").catch(() => {}); }
 
   await part("list", "600 chats in the list", async () => {
     const id = await newChat(p(), task("SETUP-LIST", [])); await idle(p()); await sleep(1500);
-    const k = metaKey(id), m = JSON.parse(new TextDecoder().decode(T.store.get(k).v)), evs = JSON.parse(await chatText(id)), hex = (i) => i.toString(16).padStart(32 - 8, "0");
-    const nid = (i) => { const h = hex(i).padStart(32, "a"); return id.includes("-") ? h.slice(0, 8) + "-" + h.slice(8, 12) + "-4" + h.slice(13, 16) + "-8" + h.slice(17, 20) + "-" + h.slice(20) : h.slice(0, id.length); };
-    for (let i = 0; i < 600; i++) { put(k.replace(id, nid(i)), { ...m, id: nid(i), title: "Old chat " + i, at: Date.now() - (i + 1) * 3600e3 }); put(k.replace(id, nid(i)).replace("meta.json", "events.json"), evs); }
+    const k = metaKey(id), m = JSON.parse(new TextDecoder().decode(T.store.get(k).v)), own = T.keptChat(id), nid = (i) => "local-" + i.toString(36).padStart(8, "0");
+    for (let i = 0; i < 600; i++) {
+      const at = Date.now() - (i + 1) * 3600e3, f = join(own.dir, nid(i));
+      put(k.replace(id, nid(i)), { ...m, id: nid(i), at }); // (the server's small record: no name)
+      for (const w of [".steps.jsonl", ".messages.jsonl"]) copyFileSync(join(own.dir, id + w), f + w);
+      writeFileSync(f + ".chat.json", JSON.stringify({ ...own.record, project: { ...own.record.project, id: nid(i), title: "Old chat " + i, at } }) + "\n");
+    }
     const t0 = Date.now(); await p().run("location.reload();").catch(() => {}); await sleep(1000);
     const shown = await until(() => p().run("return /Old chat 0/.test(document.body.innerText);"), 30000), t1 = Date.now() - t0, count = await st(p(), "return (S.projects || []).length;");
     check("601 chats: the list comes, and knows them all", shown && count >= 601, count + " in " + t1 + " ms, " + JSON.stringify(await page()));
@@ -273,20 +292,24 @@ export default async function heavyParts(T) {
   });
 
   await part("network", "a slow network and one that comes and goes, in the middle of a turn", async () => {
-    allowAll();
+    allowAll(); const ids = {}; let mid = "";
     for (const [name, steps, act] of [
-      ["GONE", 5, async () => { await sleep(2500); T.NET.down = true; await sleep(8000); T.NET.down = false; }],
+      ["GONE", 5, async (id) => { await sleep(2500); T.NET.down = true; await sleep(8000); mid = await chatText(id); T.NET.down = false; }],
       ["FLAP", 6, async () => { for (let i = 0; i < 8; i++) { T.NET.down = !T.NET.down; await sleep(1300); } T.NET.down = false; }],
       ["SLOW", 3, async () => { T.NET.slow = 1500; await sleep(12000); T.NET.slow = 0; }]]) {
       const mark = "NET-" + name; SCRIPT.push({ mark, steps: Array.from({ length: steps }, (_, i) => ["bash", { command: "sleep 1; echo " + name + "-step-" + i, description: "Step" }]), end: name + "-ALLDONE" });
-      const id = await newChat(p(), mark + " go"); await act();
+      const id = ids[name] = await newChat(p(), mark + " go"); await act(id);
       const ok = await said(new RegExp(name + "-ALLDONE"), 120000), err = ok ? "" : (await p().run("return document.body.innerText.slice(-600);"));
       check("network " + name.toLowerCase() + ": the turn ends well", ok, err);
+      if (name === "GONE") check("network gone: what was done so far is on this computer while it is gone", /NET-GONE go/.test(mid) && /GONE-step-0/.test(mid), mid.slice(0, 200));
       const kept = await until(async () => { const t = await chatText(id); return t.includes(name + "-ALLDONE") ? JSON.parse(t) : null; }, 40000) || [];
       const outs = kept.filter((e) => e.type === "result").map((e) => String(e.output || "").trim());
       check("network " + name.toLowerCase() + ": every step is kept, each once, your message once", outs.filter((x) => x.includes(name + "-step-")).length === steps && kept.filter((e) => e.type === "user").length === 1 && kept.filter((e) => e.type === "done").length === 1, outs.join(" ").replace(/\s+/g, " ") + " | " + kept.map((e) => e.type).join(","));
       await p().shot("network-" + name.toLowerCase());
     }
+    // (No server at all: the chats are this computer's, so another one opens whole.)
+    T.NET.down = true;
+    try { const ms = await openChat(ids.GONE); check("no network: another chat opens with its history", ms !== null && await said(/GONE-ALLDONE/, 10000) && await said(/NET-GONE go/, 1000), ms + " ms"); await p().shot("network-none"); } finally { T.NET.down = false; }
   });
 
   await part("kills", "the agent, then the app, ended in the middle of a turn", async () => {
