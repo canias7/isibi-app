@@ -12,7 +12,7 @@ try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch 
 
 test("TR1 the repo / branch line, and the folder chip use ellSpan", () => {
   assert.match(JS, /var ellSpan = \(name, extra\) =>[^\n]*<= 10 \? 'cd-ell-short' : 'cd-ell-10'/);
-  assert.match(JS, /ICON\.gh \+ ellSpan\(repo\)[^\n]*prIcon\(repo, br\) \+ ellSpan\(br\)/);
+  assert.match(JS, /ICON\.gh \+ ellSpan\(repo\)[^\n]*prIcon\(repo, br\) : ICON\.branch\) \+ ellSpan\(br\)/);
   assert.match(JS, /FOLDER_IC \+ ellSpan\(name, n \? ' \+' \+ n : ''\)/);
   assert.doesNotMatch(JS, /id="cdNlFolder"/); // (no chip under the box on the new-chat page, owner 2026-12-11)
   assert.match(CSS, /\.cd-ell-10[^{]*\{[^}]*min-width: 11ch/);

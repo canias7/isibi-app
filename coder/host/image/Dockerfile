@@ -28,9 +28,15 @@ RUN set -eu; had=1; command -v gcc >/dev/null || { had=0; apt-get update; apt-ge
 # ("full" here means: this machine has a browser. The machine's code asks nothing else of it.)
 ENV CODER_IMAGE=full GLOOPY_SCREEN=on NODE_ENV=production
 COPY --chmod=0755 guest/init /sbin/gloopy-init
-COPY guest/agent.mjs /opt/gloopy/agent.mjs
+COPY guest/agent.mjs guest/code-updates.mjs /opt/gloopy/
+# WHAT CHECKS NEWER CODE (code-updates.mjs) with the desktop app's own checks and the public key it carries: root's, and only ever from here.
+COPY --from=desktop agent-ota.js agent-signing-key.js /opt/gloopy/
 # (Firecracker's kernels know the older iptables only.)
 RUN mkdir -p /data && update-alternatives --set iptables /usr/sbin/iptables-legacy && update-alternatives --set ip6tables /usr/sbin/ip6tables-legacy
+# Which code this image has, and its date: newer code from the website must be later than it.
+ARG CODE_VERSION=unknown
+ARG CODE_MADE=0
+RUN printf '{"version":"%s","made":%s}\n' "$CODE_VERSION" "$CODE_MADE" > /opt/gloopy/code.json && chown -R root:root /opt/gloopy && chmod -R u=rwX,go=rX /opt/gloopy
 # As a container (the owner's own trials) it runs the machine's code directly; as a microVM, /sbin/gloopy-init starts it.
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "/app/server.mjs"]

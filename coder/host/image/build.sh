@@ -9,5 +9,11 @@ image=${GLOOPY_IMAGE:-gloopy-computer:latest}
 # (Ubuntu's docker.io comes without it, and the build stopped half way, at the first COPY --chmod.)
 docker buildx version >/dev/null 2>&1 || { echo "Docker's builder is missing: sudo apt install -y docker-buildx" >&2; exit 1; }
 docker build --build-arg CODER_IMAGE="$base" -t gofarther-computer-base:latest "$here/../../container"
-docker build --build-arg BASE=gofarther-computer-base:latest -t "$image" "$here"
-echo "Built $image ($kind)."
+# (The commit of this code and its date, in ms. Under sudo the folder is another user's, which git refuses unless told.)
+code() { git -c safe.directory='*' -C "$here" log -1 --abbrev=12 --format="$1" 2>/dev/null || true; }
+version=$(code %h); made=$(code %ct)
+docker build --build-arg BASE=gofarther-computer-base:latest --build-arg CODE_VERSION="${version:-unknown}" --build-arg CODE_MADE="${made:-0}000" \
+  --build-context desktop="$here/../../desktop" -t "$image" "$here"
+echo "Built $image ($kind), with the code ${version:-unknown}."
+grep -q '^const AGENT_PUBLIC_KEY = ""' "$here/../../desktop/agent-signing-key.js" && echo "NOTE: there is no signing key in this code yet, so its computers will not take newer code by themselves (coder/README.md, \"Signed agent updates\"). Build again once it is there."
+exit 0

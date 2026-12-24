@@ -817,9 +817,9 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 ### What a cloud chat works on
 
-- A GitHub project: choose it, and the branch to start from, under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.
+- A GitHub repository: choose it in the middle of the screen (search yours, or open any public one), and the branch to start from under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.
 
-- Start from scratch: an empty folder. GitHub isn't needed. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.
+- Start from scratch: an empty folder. GitHub isn't needed, and it is what you get when you just start typing. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.
 
 - Each cloud chat has its own folder, so two chats never change each other's files.
 
@@ -849,7 +849,9 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - Deleting a cloud chat deletes its folder there. A branch on GitHub stays.
 
-- Auto mode and private chats are for local chats only.
+- Manual, Plan and Auto work as in a local chat, with the same lists on the Permissions page. In Auto the safety checker looks at Coder's actions there too.
+
+- Private chats are for local chats only.
 
 - Your connectors are one list for your account, used by local and cloud chats alike. Connectors that run on your own computer work in local chats only.
 
@@ -983,7 +985,7 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 ## The app's three places, and the voice
 
-Three square icons at the top left of the desktop app switch between its places: the Assistant (coming soon), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
+Three square icons at the top left of the desktop app switch between its places: the Assistant (Gloopy, not switched on yet), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
 
 ### The three places
 
@@ -991,7 +993,7 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Screen control is a voice over your whole screen that works in your other apps. Clicking its icon turns it on. Leaving it, with another icon or the ✕ at the top right, turns it off and stops what it was doing. The icons stay in the same spot on the screen when you switch.
 
-- Assistant is coming soon.
+- Assistant is Gloopy, your own assistant. It isn’t switched on yet: you can open its screens and look around, and anything that would need it says so.
 
 - Your name and picture at the bottom left open your profile, and the gear opens Settings.
 

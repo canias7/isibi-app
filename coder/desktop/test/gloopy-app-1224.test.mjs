@@ -63,7 +63,7 @@ test("GA1 Local Gloopys on Gloopy's own page: made there, greeted, written to, a
 });
 test("GA2 with the switch off nothing of it is there: no folder made, no chat, and the page is offered none", { skip, timeout: 200000 * SLOW }, () => {
   const o = start({ on: "0", label: "GA2" }); assert.equal(o.error, undefined, o.error);
-  assert.equal(o.offered, false); assert.deepEqual(o.view, { on: false }); assert.match(o.tried.error, /turned off/); assert.deepEqual(o.docs, ["Taxes"]); assert.equal(o.contacts, false, "nothing for Gloopy's page either"); assert.match(o.assistant, /Coming soon/); assert.deepEqual(o.tab, [true]);
+  assert.equal(o.offered, false); assert.deepEqual(o.view, { on: false }); assert.match(o.tried.error, /turned off/); assert.deepEqual(o.docs, ["Taxes"]); assert.equal(o.contacts, false, "nothing for Gloopy's page either"); assert.match(o.assistant, /Gloopy isn’t switched on yet/); assert.deepEqual(o.tab, [true]);
 });
 test("GA3 beside Gloopys in the cloud: all in one list, and Local is chosen in New Gloopy", { skip, timeout: 400000 * SLOW }, () => {
   const o = start({ env: { GLOOPY_CLOUD: "1" }, label: "GA3" }); assert.equal(o.error, undefined, o.error);

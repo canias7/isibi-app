@@ -4,8 +4,8 @@ gofarther.dev. A developer agent that works on the code in a folder on **the per
 inside the desktop app for Mac and Windows.
 
 **As it is now (2026-12-13).** Coder is local only (since 2026-12-03). A chat is a trusted folder on the person's
-computer (a folder they pick, a GitHub repository cloned onto the computer, or a fresh scratch folder under
-`~/.coder/chats/` when nothing is picked). The desktop app (`desktop/`) opens gofarther.dev in its own window and
+computer (a folder they pick, or a fresh scratch folder under `~/.coder/chats/` when nothing is picked; until
+2026-12-24 also a GitHub repository cloned onto the computer, and such chats still open). The desktop app (`desktop/`) opens gofarther.dev in its own window and
 starts the agent (`container/`, through `container/coder-local.mjs`) as a child process for each open chat; nothing
 on the computer listens on the network. The agent's AI calls go to this Worker (`/api/coder/model`), which passes
 them to Grok; the Grok key never reaches the computer. Each deploy also sends the agent's newest code to installed
@@ -236,8 +236,8 @@ Like Claude Code's `cleanupPeriodDays` (transcripts deleted after 30 days by def
 Now (local only, since 2026-12-03):
 
 1. The person installs the desktop app and signs in.
-2. They start a chat from a folder on their computer, from a GitHub repository (connected through GitHub's own
-   sign-in and cloned onto the computer), or from nothing (a fresh scratch folder).
+2. They start a chat from a folder on their computer, or from nothing (a fresh scratch folder). (GitHub repositories are
+   for cloud chats: "Coder's cloud chats" below.)
 3. Each message: the desktop app's runner works in that folder with Coder's tools (read, edit, write, grep, glob,
    bash, web_search and the rest: `CODER_TOOLS` in `container/coder-agent.mjs`), asks first where Settings,
    Permissions says to, and finishes by answering in words.
@@ -1100,8 +1100,9 @@ pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way
 - **The page** (`public/gloopys.js` with `gloopys.css`, called by `coder.js` as `GL`; only when the server answers `screen: true`,
   else the older look): the sidebar (search, +, Schedule, Plugins, the first Gloopy, the others as contacts), the chat as texting,
   New Gloopy and Change, the Schedule page of all the Gloopys, and Settings' Files and Memory. A computer icon in the header opens
-  the live screen at the right (`scrHTML`); a Local Gloopy has none. The Assistant's place opens Gloopy when it is there, else
-  "Coming soon"; on the website and the phone its tab shows. A new Gloopy's hello is written by `src/gloopy-hello.mjs`, no model.
+  the live screen at the right (`scrHTML`); a Local Gloopy has none. The Assistant's place opens Gloopy when it is there. While
+  the server answers `paused` it shows the same screens to look at (`off`, `offSay`, `refuse`): nothing is asked of the server, and what
+  would need Gloopy says "Gloopy isn't switched on yet". "Coming soon" is left for when the server has not said; on the website and the phone its tab shows. A new Gloopy's hello is written by `src/gloopy-hello.mjs`, no model.
   `window.gfLocalGloopys` ({ list, create, open, edit, remove }) is where the desktop app adds the Local ones; "Runs on" is asked
   only when it is there. The first Gloopy has a `new_gloopy` tool.
 - **Schedules on the page:** `GET`/`POST /projects/<id>/schedules` gives every Gloopy's with its `chat` and `next`; POST `add`, `edit`,
@@ -1162,10 +1163,19 @@ with the switches above and below; no switch of its own.
   deleted chats. The Worker still has no timer.
 - **Reviews on GitHub, `@coder` comments and old cloud tasks stay stopped** either way.
 - **The page** (`public/runs-on.js`; `coder.js` `runsCloud`, `CL`, `newLocalHTML`): a new chat's "Local / Cloud" button and its menu
-  "Runs on"; for Cloud the GitHub project or "Start from scratch", and the branch. `GET /projects` says `cloud: true` or
+  "Runs on". In Cloud the middle of the screen has "GitHub repository" (search, the person's repositories, any public one, Add
+  repositories; Connect GitHub when it isn't connected) and "Start from scratch" (`clPickHTML`); typing with nothing chosen
+  starts from scratch. The chosen one's branch is under the box (`clBranchHTML`), after the place kept for an environment
+  selector (`cloudEnvControlHTML`, empty for now). In Local the middle is the folder alone (`nlPickHTML`). The message box is at
+  one height in both. An open cloud chat on a repository shows it and its branch under the box (`ghLineHTML`), not in the bar. `GET /projects` says `cloud: true` or
   `cloudPaused: true`. The choice is kept per product in the browser (`gf_runs_on`): Coder starts on Local, Gloopy on Cloud. The
   website has Cloud only, with "Open desktop app" beside Local; the phone app (`GoFartherApp/`) has no Local. While the switch is
   off, Cloud says "Not on yet" and can't be chosen, and the website and phone show "Cloud chats are not on yet".
+- **Manual, Plan and Auto** as in a local chat (`cloudMode`, `chatModesOf` in `coder-routes.mjs`; the agent's `cloudModes`, sent by
+  `server.mjs` only for Coder's own chats): the same dropdown, words, key and Settings switch that turns Auto off. Auto sends
+  each action to the same safety checker, with the Permissions page's Auto list; a helper is checked too. There is no Accept
+  edits in the cloud: it is Manual there. Gloopy's chats and jobs started from GitHub keep the modes they had. A machine whose
+  agent is older treats Auto as Manual. Tests: `test/cloud-modes-1224.test.mjs`, `test/runs-on-1224.test.mjs`.
 - **Which chats show:** a local chat on its own computer only; cloud chats everywhere, with a small cloud in the app's list.
 - **Remote Control is parked:** `window.gfRemoteShown` in `coder.js` (`REMOTE_SHOWN`) and `GOFARTHER_REMOTE_SHOWN=1` in
   `desktop/remote.js` show it again. Its code, records and tests stay; nothing is published while it is parked.
@@ -4957,6 +4967,13 @@ short-lived token you make for it:
    `desktop/agent-signing-key.js`. From the next deploy on, the agent's code is signed.
 5. Delete the secret `AGENT_KEY_WRITER`, and the token itself (step 1's page).
 6. The next desktop build carries the key. Apps from before it keep installing updates the old way until they update.
+
+**The cloud machines take the same bundle** (2026-12-24; `host/image/guest/code-updates.mjs`, in the machines' image, with this same
+`desktop/agent-ota.js` and public key beside it). They are stricter: with no key in the image they take nothing, an older bundle is
+refused (`made`, the time of the deploy, is inside the signed bundle), and new code must start once before a chat gets it. When
+`container/server.mjs` comes to need something that older images don't have, raise `MACHINE_LEVEL` in `container/coder-hub.mjs`: older
+machines then keep their code and say that their image must be built again. A new key means a new image too. See "New versions" in
+`host/README.md`. Tests: `test/cloud-code-updates-1224.test.mjs`.
 
 The run refuses to replace a key that is already there unless its box says REPLACE (apps with the old public key would
 refuse every update until they get the new one). Tests: `desktop/test/agent-signing.test.mjs` (SIG1-SIG9).

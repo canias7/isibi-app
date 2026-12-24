@@ -25,7 +25,7 @@ html.gf-one body .gf-sidewrap .gf-col { width: auto; flex: 1; padding-top: 10px;
 html.gf-one body.cd-set-open .gf-places { z-index: 61; }
 html.gf-one #gfApp .cd-set-page .cd-set-nav { width: var(--o-w); margin-top: var(--o-top); border-top: 1px solid var(--o-line); border-radius: 0 20px 0 0; }
 
-/* The Assistant's side: a sidebar with only the profile and Settings, which are the whole app's, "Coming soon" at the right.
+/* The Assistant's side: a sidebar with only the profile and Settings, which are the whole app's, "Coming soon" at the right (until the server has said whether Gloopy is on).
    Coder's page stays laid out, only not shown (Settings, which is drawn in it, is). */
 html.gf-one.gf-one-away .gf-col, html.gf-one.gf-one-away body:not(.cd-set-open) #gfApp, html.gf-one.gf-one-away #gfSplit, html.gf-one[data-place="assistant"] #gfSplit { visibility: hidden; }
 html.gf-one.gf-one-away .gf-col .gf-me { visibility: visible; }
@@ -98,9 +98,9 @@ html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b:hover, html[data-theme="dark"] #
 
 /* A small window (or the page zoomed in): the sidebar slides in over the chat, under the squares, which stay. */
 @media (max-width: 760px) {
-  html.gf-one #gfApp { padding-top: var(--o-top); box-sizing: border-box; }
+  html.gf-one :is(#gfApp, #gfGloopyApp) { padding-top: var(--o-top); box-sizing: border-box; }
   html.gf-one #gfApp .cd-set-page .cd-set-nav { width: auto; margin-top: 0; border-radius: 0; }
-  html.gf-one #gfApp .cd-page { top: var(--o-top); }
+  html.gf-one :is(#gfApp, #gfGloopyApp) .cd-page { top: var(--o-top); }
   html.gf-one .gf-soon { left: 0; }
   html.gf-one.gf-one-away body .gf-sidewrap { top: auto; margin: 0; transform: none; border: 0; border-radius: 0; background: none; box-shadow: none; transition: none; z-index: 3; }
   html.gf-one.gf-one-away body .gf-sidewrap .gf-col > :not(.gf-me) { display: none; }

@@ -53,6 +53,7 @@ export async function oneSite(browser, { on = true, dark = true, width = 1440, h
       // (`gloopy`: what Gloopy's own addresses answer, by path after /api/coder; without it Gloopy is paused, as it is today.)
       const gl = gloopy && Object.entries(gloopy).find(([k]) => u.pathname === "/api/coder" + k);
       if (gl) return j(typeof gl[1] === "function" ? gl[1](m, u) : gl[1]);
+      if (!gloopy && u.pathname === "/api/coder/gloopy") return u.searchParams.get("brief") === "1" ? j({ ok: true, paused: true, gloopy: null }) : j({ error: "Gloopy is not on yet.", paused: true }, 503);
       const one = /^\/api\/coder\/projects\/([^/]+)$/.exec(u.pathname), c = one && CHATS.find((x) => x.id === one[1]);
       if (c && m === "GET") return j({ project: { ...c, branch: "coder/fix", mode: "default" }, events: EVENTS, messages: [], queue: [], running: false });
       return j({ "/api/coder/github": { connected: true, login: "sam" }, "/api/coder/github/repos": { repos: [{ repo: "sam/my-shop" }, { repo: "sam/recipes" }] }, "/api/coder/projects": { projects: CHATS }, "/api/coder/settings": { prefs: {} }, "/api/coder/connectors": { connectors: [] }, "/api/coder/push": { key: "", decides: true, actions: true, devices: 0 } }[u.pathname] || {});

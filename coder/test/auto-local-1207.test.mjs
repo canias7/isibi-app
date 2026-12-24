@@ -122,7 +122,7 @@ test("AU6 Manual and Plan: no checker call for a helper (Plan's behaviour unchan
 
 test("AU7 the page (2026-12-15, Manual back): the dropdown offers Manual, Plan and Auto, and Ctrl/Cmd+Shift+M switches them", () => {
   const js = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(js, /setChatMode\(isLocalChat\(\) \? nextLocalMode\(chatMode\(\)\)/);
+  assert.match(js, /setChatMode\(nextLocalMode\(chatMode\(\)\)\)/);
   assert.equal(/Claude|Anthropic/.test(js), false, "no vendor names on the page");
 });
 

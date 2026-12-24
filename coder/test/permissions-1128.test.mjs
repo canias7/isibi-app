@@ -154,9 +154,9 @@ test("PM Bash's row decides for commands: Edit's or Read's Ask does not make a c
   assert.equal((await once(call("bash", { command: "echo x > a.txt" }), "default", w)).card, true);
 });
 
-test("PM the Worker accepts only Plan on and off", async () => {
-  const { CHAT_MODES, noAuto } = await import("../src/coder-routes.mjs");
-  assert.deepEqual([...CHAT_MODES], ["default", "plan"]);
-  for (const m of ["auto", "acceptEdits", "default", "x", undefined]) assert.equal(noAuto(m), "default");
-  assert.equal(noAuto("plan"), "plan");
+test("PM the Worker accepts Manual, Plan and Auto (2026-12-24; before, only Plan on and off)", async () => {
+  const { CHAT_MODES, cloudMode } = await import("../src/coder-routes.mjs");
+  assert.deepEqual([...CHAT_MODES], ["default", "plan", "auto"]);
+  for (const m of ["acceptEdits", "bypassPermissions", "default", "x", undefined]) assert.equal(cloudMode(m), "default");
+  assert.equal(cloudMode("plan"), "plan"); assert.equal(cloudMode("auto"), "auto");
 });
