@@ -187,7 +187,7 @@ test("CU10 the real server starts from the real bundle, away from the image", ()
 }));
 
 // ── THE IMAGE AND THE HOST ──
-test("CU11 the checks come from the image only, are root's, and know the image's own code; Gloopy's machines ask for nothing", () => {
+test("CU11 the checks come from the image only, are root's, and know the image's own code; Mate's machines ask for nothing", () => {
   const df = file("../host/image/Dockerfile"), sh = file("../host/image/build.sh"), hub = file("../container/coder-hub.mjs"), agent = file("../host/image/guest/agent.mjs");
   assert.match(df, /COPY guest\/agent\.mjs guest\/code-updates\.mjs \/opt\/gloopy\//); assert.match(df, /COPY --from=desktop agent-ota\.js agent-signing-key\.js \/opt\/gloopy\//);
   assert.match(df, /chown -R root:root \/opt\/gloopy && chmod -R u=rwX,go=rX \/opt\/gloopy/); assert.match(sh, /--build-context desktop="\$here\/\.\.\/\.\.\/desktop"/);

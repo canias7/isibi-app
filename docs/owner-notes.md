@@ -9,6 +9,38 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: Mate's Permissions page
+
+- **Permissions is in Mate's sidebar**, under Plugins: every tool, then the steps that matter (buying, sending, deleting…), each
+  Always allow, Ask or Never. Mate has no Manual or Plan in the cloud: it goes by this page. Everything starts on Always allow.
+- **Ask shows a card before anything runs.** For a command or a file change the OK is for that one; for the browser, search and
+  reading files it lasts until the job ends. Never refuses the tool. Helpers follow the same choices.
+- The cloud machines need the next host update before they follow the tools' choices. Tests: `mate-perms-1224`.
+
+## 2026-12-24: cloud environments, the cloud computers' kernel, Local and Cloud signs
+
+- **A new cloud chat has an environment button** beside "Cloud": pick one, edit it with the pencil, or make a new one. An
+  environment holds the network access (None, Limited, Full), variables, a setup script and saved keys. "Edit environment"
+  is also in a cloud chat's menu. What a setup script installs is kept for two days, so the next chats start with it.
+- **The cloud computers get a kernel of our own** with a network part the old one lacked. The host must be rebuilt once for it
+  (steps in `coder/host/README.md`); not yet tried on the real host.
+- **Settings, Permissions** shows a small "Local" or "Cloud" beside what only one of them has. PowerShell is never offered in
+  cloud chats. Tests: `cloud-env-1224`, `cloud-env-page-1224`.
+
+## 2026-12-24: Gloopy is called Mate now
+
+- Everywhere people read it: the app, the messages, the settings, the guide at /docs, and what it calls itself. New ones are
+  "Mates". The code, its addresses and its saved records keep the name gloopy, so nothing is lost.
+- The name is for now; changing it again is one pass over the texts.
+
+## 2026-12-24: Gloopy is a small black pixel critter now, not the yellow figure
+
+- **The yellow figure is gone** everywhere, with its drawing and its movements. Gloopy is a small black drip of goo made of pixels, with eyes that follow your mouse, glance around by themselves when it is still, and blink. The body is never still either: it breathes, bobs or sways, jumps now and then, and leans toward your mouse. The main Gloopy is no longer in the sidebar: Schedule and Plugins on top, then only the chats. Its icon at the top left opens it. A critter gives a small hop when the mouse is over it. The drawings are our own.
+- **Every Gloopy is black.** Each is its own critter instead of a colour. There are 30: the drip, animals (cat, dog, fox, owl, whale…) and things (robot, UFO, cactus, pumpkin, mug, computer…). You pick it in New Gloopy, or by pressing its name.
+- **In dark mode** they stay black, with a thin light edge so they can be seen.
+- **An empty chat** shows the icon, the name and one short fun line, in the middle; the line changes each time you open it. The hello message and the three ready questions under it are gone.
+- One made by asking Gloopy in the chat gets a critter too. Gloopy itself is still off.
+
 ## 2026-12-24: GitHub is for cloud chats, folders are for local ones; cloud chats have Manual, Plan and Auto
 
 - **A new cloud chat** shows your GitHub repositories in the middle of the screen: search yours, open any public one, or add repositories on GitHub. "Start from scratch" is beside them, and is also what you get by just typing. The branch is picked under the box.

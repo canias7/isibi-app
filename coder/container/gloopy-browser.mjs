@@ -563,7 +563,7 @@ export async function serve(dir) {
     const shot = await page.screenshot({ type: "jpeg", quality: 55, timeout: 10000, mask: cardMasks(hide.cards, L, hide.typed), maskColor: "#9ca3af" }).catch(() => null);
     const said = asked(L).map((x) => "\n" + x).join("") + (L.fileAsked ? "\nThe page asked for a file: to give it one from your work folder, use upload (path, and ref: its file field or upload button)." : "")
       + (L.key ? "\nThe page asks for a security key, to sign in to " + L.key.site + ". It waits for the owner: their key is plugged into their own computer." : "")
-      + (L.keyNote ? "\nThe page asked for a security key (" + L.keyNote + "): a helper can't use the owner's key. Say so in your answer, and Gloopy will do it." : "");
+      + (L.keyNote ? "\nThe page asked for a security key (" + L.keyNote + "): a helper can't use the owner's key. Say so in your answer, and Mate will do it." : "");
     L.fileAsked = false; L.keyNote = "";
     const gate = evalOn ? await gateOf(page) : "";
     // ITS OTHER TABS (live test, 2026-11-12: asked what was open, Gloopy saw only its own tab and said "one tab"): the
@@ -1478,7 +1478,7 @@ export async function serve(dir) {
             if (x.action === "describe") out = await describe(x, L);
             else if (x.action === "evaluate") out = await evaluate(x, L);
             else if (x.action === "cc") out = await cc(x, L);
-            else { ask = checkAsk(x); if (ask.action === "upload") throw new Error("a helper's tab can't upload files: say in your answer what should go where, and Gloopy will do it"); out = await run(ask, L); }
+            else { ask = checkAsk(x); if (ask.action === "upload") throw new Error("a helper's tab can't upload files: say in your answer what should go where, and Mate will do it"); out = await run(ask, L); }
           } catch (e) { out = { error: e && [PASSWORD_REFUSED, CARD_REFUSED].includes(e.message) ? e.message : plainError(e, ask || {}) }; }
           L.last = last = Date.now();
           res.writeHead(200, { "content-type": "application/json" });
@@ -1616,7 +1616,7 @@ export function thumbOf(b64) {
  * programs do, and Gloopy's browser rightly refuses it; ordinary Chrome sent the same way is refused the same): said
  * so, with what to do, to Gloopy and to the owner in the live view. `routed`: the connection went through the link.
  */
-export const ROUTE_CERT_NOTE = " Gloopy's browser goes through the owner's computer right now. If every secure site says this, that computer's network is checking secure connections with its own certificate (some office networks and security programs do), and Gloopy's browser won't accept that. Turning off \"Through your own computer\" in Settings → Computer sends it straight out again.";
+export const ROUTE_CERT_NOTE = " Mate's browser goes through the owner's computer right now. If every secure site says this, that computer's network is checking secure connections with its own certificate (some office networks and security programs do), and Mate's browser won't accept that. Turning off \"Through your own computer\" in Settings → Computer sends it straight out again.";
 export const routeCertNote = (msg, routed) => (routed && /net::ERR_CERT_/.test(String(msg)) ? String(msg) + ROUTE_CERT_NOTE : String(msg));
 
 /**

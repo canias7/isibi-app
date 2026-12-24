@@ -146,7 +146,7 @@ const said = (t, n = 80) => "“" + String(t || "").replace(/\s+/g, " ").replace
 
 /** The step in words, for the check, the owner's card and the chat. `what`: Gloopy's own words for what is there, said to be its. */
 export function screenWords(a, win = null) {
-  const where = win ? " in " + (win.title ? said(win.title) : "a window") : "", what = a.what ? " on what Gloopy calls " + said(a.what) : "";
+  const where = win ? " in " + (win.title ? said(win.title) : "a window") : "", what = a.what ? " on what Mate calls " + said(a.what) : "";
   if (a.action === "click") return "Click" + what + where;
   if (a.action === "double_click") return "Double-click" + what + where;
   if (a.action === "right_click") return "Right-click" + what + where;

@@ -17,12 +17,10 @@ body.gls-side .gf-me { border-top: 0; }
 .gls-sr input { flex: 1; min-width: 0; width: 100%; height: 33px; border: 0; padding: 0; background: none; outline: 0; font: 14px Inter, system-ui, sans-serif; color: var(--gl-tx); appearance: none; -webkit-appearance: none; }
 .gls-sr input::placeholder { color: var(--gl-dm); opacity: 1; }
 .gls-sr label:focus-within { box-shadow: 0 0 0 2px var(--gl-tx); }
-.gls-sr button, .gls-nv button, .gls-top, .gls-bot { font: inherit; border: 0; background: none; color: var(--gl-tx); cursor: pointer; }
+.gls-sr button, .gls-nv button, .gls-bot { font: inherit; border: 0; background: none; color: var(--gl-tx); cursor: pointer; }
 .gls-sr button { width: 34px; border-radius: 10px; display: grid; place-items: center; padding: 0; }
 .gls-nv { display: flex; flex-direction: column; margin-bottom: 8px; }
 .gls-nv button { display: flex; align-items: center; gap: 12px; padding: 7px 14px; border-radius: 10px; font: 15px/1.45 Inter, system-ui, sans-serif; text-align: left; }
-.gls-top { align-self: center; flex: none; width: 104px; box-sizing: border-box; border-radius: 16px; padding: 8px 4px; margin: 4px 0 12px; text-align: center; font: 600 13.5px/1.45 Inter, system-ui, sans-serif; }
-.gls-top b { display: block; margin-top: 2px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gls-bot { flex: none; display: flex; gap: 11px; align-items: center; padding: 9px 10px; border-radius: 12px; text-align: left; font: 15px/1.45 Inter, system-ui, sans-serif; }
 .gls-bot > .gls-g { width: 42px; }
 .gls-who { flex: 1; min-width: 0; }
@@ -31,11 +29,11 @@ body.gls-side .gf-me { border-top: 0; }
 .gls-who b { font-weight: 600; min-width: 0; }
 .gls-who small { flex: none; font-size: 12px; color: var(--gl-dm); }
 .gls-who em { display: block; font-style: normal; font-size: 13.5px; color: var(--gl-dm); }
-.gls-sr button:hover, .gls-nv button:hover, .gls-top:hover, .gls-bot:hover { background: color-mix(in srgb, var(--gl-on) 55%, transparent); }
-.gls-top[aria-current], .gls-bot[aria-current] { background: var(--gl-on); }
+.gls-sr button:hover, .gls-nv button:hover, .gls-bot:hover { background: color-mix(in srgb, var(--gl-on) 55%, transparent); }
+.gls-bot[aria-current] { background: var(--gl-on); }
 .gls-none { margin: 4px 14px; font: 13.5px/1.45 Inter, system-ui, sans-serif; color: var(--gl-dm); }
 .gf-recents > .gls-none { text-align: center; }
-.gls-sr button:focus-visible, .gls-nv button:focus-visible, .gls-top:focus-visible, .gls-bot:focus-visible, .gls-me:focus-visible, .gls-pc:focus-visible, .gls-x:focus-visible, .gls-pill:focus-visible, .gls-ib:focus-visible, .gls-link:focus-visible, .gls-del:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: -1px; }
+.gls-sr button:focus-visible, .gls-nv button:focus-visible, .gls-bot:focus-visible, .gls-me:focus-visible, .gls-pc:focus-visible, .gls-x:focus-visible, .gls-pill:focus-visible, .gls-ib:focus-visible, .gls-link:focus-visible, .gls-del:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: -1px; }
 .gls-pill:focus-visible { outline-offset: 2px; }
 
 /* ── The chat ── */
@@ -61,6 +59,11 @@ body.gls-side .gf-me { border-top: 0; }
 #gfGloopyApp.gls .cd-user > .cd-bubble { max-width: 76%; margin: 0 0 0 auto; padding: 9px 15px; border: 0; border-radius: 19px; background: var(--gl-you); color: var(--gl-yout); font: 15px/1.45 Inter, system-ui, sans-serif; }
 #gfGloopyApp.gls .cd-user > .cd-bubble a { color: inherit; }
 #gfGloopyApp.gls .gls-first { margin: 0 auto; }
+/* A chat with nothing in it yet: its icon, its name and one fun line, in the middle (2026-12-24). */
+#gfGloopyApp.gls .cd-log:has(> .gls-bare) { display: flex; flex-direction: column; }
+#gfGloopyApp.gls .gls-first.gls-bare { margin: auto; }
+.gls-bare .gls-hi { margin: 0; }
+#gfGloopyApp.gls .gls-fun { margin: 6px 0 0; text-align: center; font: 15px/1.45 Inter, system-ui, sans-serif; color: var(--gl-dm); }
 /* Cards (its OK, signing in, a code, a card, a key, a question) are bubbles as its words are. */
 #gfGloopyApp.gls :is(.cd-secret, .cd-ask, .cd-todo, .cd-paused) { box-sizing: border-box; width: fit-content; max-width: min(76%, 520px); min-width: 0; margin: 0; padding: 12px 16px; border: 0; border-radius: 19px; background: var(--gl-it); box-shadow: none; color: var(--gl-tx); font: 15px/1.45 Inter, system-ui, sans-serif; text-align: left; }
 #gfGloopyApp.gls .cd-secret > .cd-secret-icon { display: none; }
@@ -129,12 +132,12 @@ html[data-theme="dark"] .gls-veil { background: #00000070; }
 .gls-x { margin-right: -8px; }
 .gls-x:hover, .gls-ib:hover { background: var(--gl-on); }
 .gls-ib { color: var(--gl-dm); }
-.gls-big { text-align: center; margin: 12px 0 8px; min-height: 120px; }
+.gls-big { text-align: center; margin: 12px 0 8px; min-height: 96px; }
 .gls-cols, .gls-seg, .gls-days { border: 0; margin: 0; padding: 0; min-width: 0; }
-.gls-cols { display: flex; justify-content: center; gap: 8px; margin-bottom: 12px; }
+.gls-cols { display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; margin-bottom: 12px; }
 .gls-cols label, .gls-seg label, .gls-days label { position: relative; cursor: pointer; }
 .gls-cols input, .gls-seg input, .gls-days input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.gls-cols label > span { width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; }
+.gls-cols label > span { height: 38px; border-radius: 10px; display: grid; place-items: center; }
 .gls-cols input:checked + span { background: var(--gl-on); }
 .gls-cols input:focus-visible + span, .gls-seg input:focus-visible + span, .gls-days input:focus-visible + span { outline: 2px solid var(--gl-tx); outline-offset: 1px; }
 .gls-l { display: block; padding: 0; font-size: 13px; color: var(--gl-dm); margin: 13px 0 5px; }
@@ -184,6 +187,14 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-list li > div > span { font-size: 13.5px; color: var(--gl-dm); }
 .gls-list li small { font-size: 12.5px; color: var(--gl-dm); }
 .gls-list li.is-off > .gls-g { opacity: .5; }
+/* The Permissions page: each row's three choices on its right. */
+.gls-h2 { margin: 28px 0 0; font-size: 15px; font-weight: 600; } .gls-h2 + .gls-list { margin-top: 4px; }
+.gls-perm { flex: none; display: flex; margin: 0; padding: 3px; border: 0; border-radius: 11px; background: var(--gl-on); font-size: 13px; }
+.gls-perm label { position: relative; cursor: pointer; } .gls-perm input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.gls-list li:has(.gls-perm) small { white-space: normal; }
+.gls-list li .gls-perm label > span { display: block; padding: 5px 11px; border-radius: 8px; color: var(--gl-dm); }
+.gls-list li .gls-perm input:checked + span { background: var(--gl-bx); color: var(--gl-tx); font-weight: 600; }
+.gls-perm input:focus-visible + span { outline: 2px solid var(--gl-tx); outline-offset: 1px; } .gls-perm:disabled { opacity: .6; }
 
 @media (max-width: 1100px) { #gfGloopyApp.gls .cd.scr-open { padding-right: 0; } #gfGloopyApp.gls .cd.scr-open > .cd-head { margin-right: 0; } #gfGloopyApp.gls .cd-scr:not(.is-full) { width: 100%; border-left: 0; } }
 @media (max-width: 640px) {
@@ -191,9 +202,9 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
   #gfGloopyApp.gls :is(.cd-ai, .cd-secret, .cd-ask, .cd-todo, .cd-paused), #gfGloopyApp.gls .cd-user > .cd-bubble { max-width: 88%; }
   #gfGloopyApp.gls .cd-compose > textarea { font-size: 16px; }
   .gls-dlg { padding: 16px 18px 20px; }
-  .gls-cols { gap: 4px; } .gls-when { flex-wrap: wrap; } .gls-when > * { flex: 1 1 130px; }
+  .gls-cols { grid-template-columns: repeat(6, 1fr); } .gls-when { flex-wrap: wrap; } .gls-when > * { flex: 1 1 130px; }
   .gls-in { font-size: 16px; }
-  .gls-page { padding: 8px 16px 32px; } .gls-list li { gap: 8px; }
+  .gls-page { padding: 8px 16px 32px; } .gls-list li { gap: 8px; } .gls-list li:has(.gls-perm) { display: block; } .gls-perm { margin-top: 9px; } .gls-perm label { flex: 1; text-align: center; }
 }
 @media (prefers-reduced-motion: no-preference) { .gls-veil > .gls-dlg { animation: gls-in .14s ease-out; } @keyframes gls-in { from { opacity: 0; transform: translateY(6px); } } }
 

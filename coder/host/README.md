@@ -86,7 +86,7 @@ root. Use `sudo`.
 ```
 git clone https://github.com/canias7/isibi-app && cd isibi-app/coder/host
 sudo ./image/build.sh           # about 7 GB and half an hour the first time
-sudo ./image/build-rootfs.sh    # the computers' disk, their kernel and Firecracker, each checked by its checksum
+sudo ./image/build-rootfs.sh    # the computers' disk, Firecracker and their kernel (built from kernel.org's source, the first time)
 sudo ./install.sh               # users, folders and services; starts nothing
 ```
 
@@ -228,10 +228,18 @@ each have a computer for the same account.
 
 **Known limits**
 
-- The kernel used by the computers is the Firecracker project's test kernel, and Firecracker is version 1.12.0. Look for
-  newer ones before other people use it (`image/build-rootfs.sh` holds the addresses and checksums).
-- The walls between one account's chats need parts of the kernel (user and network namespaces, cgroups) that this test kernel may
-  lack. `check --boot` tries them. The walls between accounts don't need them: each account has a computer of its own.
+- The computers' kernel is Linux 6.1 from kernel.org with the Firecracker project's guest settings and a few more
+  (`image/kernel/gofarther.config`): the TUN device, which a chat's Full internet and Docker need, and the packet rules Docker
+  uses. It is built on this machine by `image/build-kernel.sh`, from a source with a fixed checksum. Firecracker's own ready-made
+  test kernel has no TUN device: with it, Full internet reaches websites only. Firecracker is version 1.12.0. Look for newer ones
+  before other people use it (both scripts hold the versions and checksums).
+  **From an older install**, in `isibi-app/coder/host` after `git pull` (`check` says "The computers' kernel: NO" until then):
+  1. `sudo ./image/build.sh`
+  2. `sudo ./image/build-rootfs.sh` (builds the kernel too, once: about 10 minutes on 8 cores)
+  3. `sudo ./install.sh && sudo systemctl restart gloopy-host`
+  4. `sudo gloopy-host update <account>` for each account, else a sleeping computer may wake with the kernel it had
+  5. `sudo gloopy-host check --boot`
+- The walls between one account's chats need parts of the kernel (user and network namespaces, cgroups). `check --boot` tries them. The walls between accounts don't need them: each account has a computer of its own.
 - A sleeping computer's memory is saved on this disk, unencrypted, readable only by root and that computer's user. Encrypt
   the disk (BitLocker, or LUKS on Linux).
 - Nested virtualization in WSL is slower than Linux on its own disk.

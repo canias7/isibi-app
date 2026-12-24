@@ -51,7 +51,7 @@ test("KC1 the cutoff: N days before now; Forever has none; the default is 30 day
   assert.equal(R.prefsChange({ keepChats: 7, keepChatsAsked: true }, { suggestOff: true }).prefs.keepChatsAsked, true);
 });
 
-test("KC2 what is old: quiet since before the cutoff, local; running, starting, waiting, a turn open, a parked card, pinned, Gloopy and cloud chats are kept", () => {
+test("KC2 what is old: quiet since before the cutoff, local; running, starting, waiting, a turn open, a parked card, pinned, Mate and cloud chats are kept", () => {
   const o = { keep: 30, now: NOW };
   const old = NOW - 31 * DAY;
   assert.equal(K.chatIsOld(local("local-a1", old), o), true);
@@ -67,7 +67,7 @@ test("KC2 what is old: quiet since before the cutoff, local; running, starting, 
   }
   assert.equal(K.chatIsOld(local("local-a1", old), { ...o, pinned: new Set(["local-a1"]) }), false, "pinned");
   assert.equal(K.chatIsOld({ id: "cloud-1", repo: "a/b", at: old, status: "idle" }, o), false, "a paused cloud chat");
-  assert.equal(K.chatIsOld({ ...local("gloopy-main", old), gloopy: true }, o), false, "Gloopy");
+  assert.equal(K.chatIsOld({ ...local("gloopy-main", old), gloopy: true }, o), false, "Mate");
   assert.equal(K.chatIsOld(local("local-a1", old), { keep: "forever", now: NOW }), false, "Forever");
 });
 

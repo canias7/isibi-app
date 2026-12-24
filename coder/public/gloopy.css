@@ -1,20 +1,25 @@
-
-/* ── GLOOPY'S MOTION (owner-approved, 2026-11-02): the figure's own keyframes,
-   prefixed gg- so no other rule can clash. The defs are in index.html. */
-.gg-bob{animation:gg-bob 2.2s ease-in-out infinite;rotate:var(--tilt,0deg);transition:rotate .25s ease-out;transform-box:view-box;transform-origin:100px 219px}
-.gg-ant{animation:gg-sway 2.6s ease-in-out infinite;transform-box:view-box;transform-origin:99.2px 59px}
-.gg-hd{transform-box:view-box;transform-origin:100px 150px;rotate:var(--ht,0deg);translate:var(--hx,0px) var(--hy,0px);transition:rotate .3s ease-out,translate .3s ease-out}
-/* THE WAVE IS ON A CLICK (owner, 2026-11-02): no wave of its own; a click on
-   Gloopy sets --wv to gg-wave for 2.2 s (chat.js, gloopyFollow). */
-.gg-wave{animation:var(--wv,none) .35s ease-in-out 6 alternate;transform-box:view-box;transform-origin:45.6px 139.2px}
-.gg-eyes{animation:gg-blink 3.8s infinite;translate:var(--ex,0px) var(--ey,0px);transition:translate .2s ease-out;transform-box:view-box;transform-origin:99px 93px}
-.gg-pup{animation:var(--lk,gg-look) 5s ease-in-out infinite;translate:var(--px,0px) var(--py,0px);transition:translate .12s linear}
-.gg-hl{transform-box:fill-box;transform-origin:center;transform:scale(var(--hl,1))}
-svg.st-gloopy{cursor:pointer}
-@keyframes gg-bob{0%,100%{transform:none}50%{transform:translateY(-3px) scale(1.012,.988)}}
-@keyframes gg-sway{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
-@keyframes gg-wave{from{transform:rotate(-14deg)}to{transform:rotate(16deg)}}
-@keyframes gg-blink{0%,92%,100%{transform:scaleY(1)}95.5%{transform:scaleY(.06)}}
-@keyframes gg-look{0%,35%,100%{transform:none}50%,80%{transform:translate(2.2px,.6px)}}
-@media (prefers-reduced-motion:reduce){.gg-bob,.gg-ant,.gg-wave,.gg-eyes,.gg-pup{animation:none}}
-svg.st-gloopy{cursor:pointer;display:block;overflow:visible}
+/* GLOOPY'S FIGURE (2026-12-24; gloopy.js): black in both themes, with a thin light edge on dark, as Coder's logo has.
+   Its eyes look at the pointer (--ex, --ey: squares), glance about by themselves when it is still, and blink, each in its own
+   time (--gg); the critter
+   under the pointer gives a small hop. It is never still: it bobs, sways or squashes (one of three, by critter), jumps now and
+   then, and leans toward the pointer. */
+svg.st-gloopy{display:block;overflow:visible}
+.gg-body,.gg-pupil{fill:#1f1e1c}
+.gg-white{fill:#faf9f7}
+.gg-eyes{animation:gg-glance 9s steps(1) var(--gg,0s) infinite;transition:transform .12s ease-out}
+.is-looking .gg-eyes{animation:none;transform:translate(var(--ex,0),var(--ey,0))}
+.gg-idle{transform-box:view-box;transform-origin:50% 96%;animation:2.6s ease-in-out var(--gg,0s) infinite}
+.gg-idle-0{animation-name:gg-squash}.gg-idle-1{animation-name:gg-bob;animation-duration:2.2s}.gg-idle-2{animation-name:gg-sway;animation-duration:3s}
+.gg-jump{animation:gg-jump 11s ease-out var(--gg,0s) infinite;transition:translate .25s ease-out}
+.is-looking .gg-jump{translate:calc(var(--ex,0px)*.55) calc(var(--ey,0px)*.35)}
+.gg-lid{animation:gg-blink 4.6s steps(1) var(--gg,0s) infinite}
+html[data-theme="dark"] .gg-body{stroke:#8d8a83;stroke-width:.5;paint-order:stroke}
+@media (hover:hover){:is(button,label,li,.gls-hi,.gls-big):hover>svg.st-gloopy,:is(button,label,li,.gls-hi,.gls-big):hover>:is(.gls-g,span)>svg.st-gloopy,:is(label,.gls-big):hover .gls-g>svg.st-gloopy{animation:gg-hop .36s steps(4) 1}}
+@keyframes gg-blink{0%,96%{opacity:1}97%,99%{opacity:0}100%{opacity:1}}
+@keyframes gg-glance{0%,40%{transform:none}41%,52%{transform:translate(.9px,0)}53%,70%{transform:none}71%,82%{transform:translate(-.9px,0)}83%,100%{transform:none}}
+@keyframes gg-squash{0%,100%{transform:scale(1.05,.93)}50%{transform:scale(.96,1.06)}}
+@keyframes gg-bob{0%,100%{transform:none}50%{transform:translateY(-.8px) scale(.98,1.03)}}
+@keyframes gg-sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+@keyframes gg-jump{0%,92%,100%{transform:none}94%{transform:translateY(-2px)}96%{transform:none}98%{transform:translateY(-.9px)}}
+@keyframes gg-hop{0%,100%{transform:none}50%{transform:translateY(-12%)}}
+@media (prefers-reduced-motion:reduce){.gg-eyes,.gg-lid,.gg-idle,.gg-jump,svg.st-gloopy{animation:none!important;transition:none}}

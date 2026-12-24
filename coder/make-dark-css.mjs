@@ -10,7 +10,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 const PUB = new URL("./public/", import.meta.url).pathname;
-export const SOURCES = ["app.css", "coder.css", "gloopy.css", "coder-logo.css", "coder-plugins.css"];
+// (gloopy.css has its own dark rule: the critters stay black in both.)
+export const SOURCES = ["app.css", "coder.css", "coder-logo.css", "coder-plugins.css"];
 // The hand-made dark rules in the light sheets sit in "@media (--gf-dark)", which never matches by itself (owner, 2026-12-11:
 // Light is the default, even when the computer is set to dark); they are copied here, and this sheet is on only for Dark.
 const DARK_MEDIA = /^@media\s*\(\s*(?:--gf-dark|prefers-color-scheme\s*:\s*dark)\s*\)\s*$/i;

@@ -21,7 +21,7 @@ function isOn({ env = {}, file = "" } = {}, fsx = fsReal) {
 }
 
 /** The folder's name, and the small file in it that says it is Gloopy's own, so a folder of yours with that name is left alone. */
-const NAME = "Gloopy", MARK = ".gloopy-folder", MOST = 200;
+const NAME = "Mate", MARK = ".gloopy-folder", MOST = 200;
 
 /**
  * `file`: where the folder and the allowed ones are remembered (userData/gloopy-folders.json). `documents()`: the system's Documents
@@ -38,7 +38,7 @@ function makeGloopyHome({ file, on = true, documents = () => "", home: homeSaid 
   const read = () => { const v = readKept(file, (x) => x && typeof x === "object" && !Array.isArray(x)) || {}; return { folder: typeof v.folder === "string" ? v.folder : "", allowed: (Array.isArray(v.allowed) ? v.allowed : []).filter((x) => typeof x === "string" && paths.isAbsolute(x)).slice(0, MOST) }; };
   const write = (v) => writeWhole(file, JSON.stringify(v));
   const marked = (p) => { try { return fs.statSync(paths.join(p, MARK)).isFile(); } catch { return false; } };
-  const mark = (p) => { try { fs.writeFileSync(paths.join(p, MARK), "This is Gloopy's folder. What Gloopy makes on this computer is saved here.\n", { flag: "wx" }); } catch (e) { if (!e || e.code !== "EEXIST") throw e; } };
+  const mark = (p) => { try { fs.writeFileSync(paths.join(p, MARK), "This is Mate's folder. What Mate makes on this computer is saved here.\n", { flag: "wx" }); } catch (e) { if (!e || e.code !== "EEXIST") throw e; } };
   const show = (p) => (home && (same(p) === same(home) || same(p).startsWith(same(home) + paths.sep)) ? "~" + p.slice(home.length) : p);
   /** Gloopy's folder, made when it isn't there: in Documents, or in the home folder when there is none. "" when neither can be written. */
   function ensure() {

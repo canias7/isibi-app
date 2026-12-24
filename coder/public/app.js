@@ -60,7 +60,7 @@
     document.querySelectorAll('.gf-tab').forEach((t) => t.classList.toggle('on', t.dataset.agent === agent));
     $('gfApp').hidden = agent !== 'coder';
     $('gfGloopyApp').hidden = agent !== 'gloopy';
-    $('gfAgentName').textContent = agent === 'gloopy' ? 'Gloopy' : 'Coder';
+    $('gfAgentName').textContent = agent === 'gloopy' ? 'Mate' : 'Coder';
     if (agent === 'coder') {
       if (!coderMounted) { coderMounted = true; window.CoderView.mount($('gfApp'), { tools: $('gfColTools'), recents: $('gfRecents') }); }
       else window.CoderView.drawSide();

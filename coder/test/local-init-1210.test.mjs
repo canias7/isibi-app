@@ -10,7 +10,7 @@ test("local chat: only the runner's first message is cold", () => {
   assert.equal(coldStart({ firstSeen: false, local: true, hasGit: false }), false);
   assert.equal(coldStart({ firstSeen: false, local: true, hasGit: true }), false);
 });
-test("cloud machine: no project on disk is still cold; Gloopy never", () => {
+test("cloud machine: no project on disk is still cold; Mate never", () => {
   assert.equal(coldStart({ firstSeen: false, local: false, hasGit: false }), true);
   assert.equal(coldStart({ firstSeen: false, local: false, hasGit: true }), false);
   assert.equal(coldStart({ gloopy: true, firstSeen: true }), false);

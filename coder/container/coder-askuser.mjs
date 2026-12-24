@@ -193,7 +193,7 @@ const fewOptions = (input) => isObj(input) && Array.isArray(input.questions) && 
  * no line for the tool's call). Gloopy's own ask_user is not Claude Code's: it is taken as it is.
  */
 export function checkAskUserInput(args, ctx = {}) {
-  if (ctx && ctx.who === "Gloopy") return { args };
+  if (ctx && ctx.who === "Mate") return { args };
   const r = readAskUser(args);
   if (r.issues.length) {
     const text = schemaText("AskUserQuestion", r.issues);

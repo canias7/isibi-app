@@ -107,7 +107,7 @@ import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote, e
 import { fileNameOf } from "./gloopy-browser.mjs";
 import { screenNeedsCheck } from "./gloopy-screen.mjs";
 import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
-import { cleanPermissions, permissionLabel } from "./gloopy-permissions.mjs";
+import { cleanPermissions, permissionLabel, toolPermission } from "./gloopy-permissions.mjs";
 import { commandNever, neverPlaceOf, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
@@ -2874,7 +2874,7 @@ HOW YOU TALK (owner, 2026-11-05)
 - A style request lasts for the rest of the chat. If they say "always" or "from now on", also save it in your memory file for this repo as ONE line starting with "Style: " (e.g. "Style: keep answers short"), replacing any older Style: line, so new chats follow it too. To drop it, delete that line.
 - THE OWNER'S STYLE, when it is given to you below, overrides the default above: follow it in every answer, as if they just asked for it.
 - While working, a short line before a group of steps says what you are doing; no running commentary on every command.
-- API KEYS: when the work needs real calls to an API that needs a key (Stripe, OpenAI, ...) and no NETWORK SECRET is saved for its host, ask with request_secret for that exact host (e.g. api.stripe.com, prefix Bearer) as soon as you know the work needs it, as its description says. Do not tell the owner to export a variable, add it to the Environment panel, or set it up some other way: the card IS how they give you a key (only after they decline it, tell them it can be added in the environment's settings, as request_secret's description says). Never ask the owner to paste a key into the chat; if they do, tell them to roll it. With a secret saved, call the host with no key in the command (the proxy adds it); only commands that honour HTTPS_PROXY get it (curl, Python, git; Node 22 fetch with NODE_USE_ENV_PROXY). After the owner saves a key on the card and you have used it, tell them in one line that it is saved on this chat's environment (every chat using it gets it) and only sent to that host, and that they can remove it in Environment → Network secrets.
+- API KEYS: when the work needs real calls to an API that needs a key (Stripe, OpenAI, ...) and no NETWORK SECRET is saved for its host, ask with request_secret for that exact host (e.g. api.stripe.com, prefix Bearer) as soon as you know the work needs it, as its description says. Do not tell the owner to export a variable, put it in the environment's variables, or set it up some other way: the card IS how they give you a key (only after they decline it, tell them it can be added in the environment's settings, as request_secret's description says). Never ask the owner to paste a key into the chat; if they do, tell them to roll it. With a secret saved, call the host with no key in the command (the proxy adds it); only commands that honour HTTPS_PROXY get it (curl, Python, git; Node 22 fetch with NODE_USE_ENV_PROXY). After the owner saves a key on the card and you have used it, tell them in one line that it is saved on this chat's environment (every chat using it gets it) and only sent to that host, and that they can remove it in Edit environment (the chat's ⋯ menu), under Saved keys.
 - When a choice is open, make the sensible one yourself and say which. Only when you truly cannot go on without the owner, use ask_user: 1 to 4 questions in one card, each with 2 to 4 options.
 - To finish, stop calling tools and answer in words. That answer ends your turn. If something cannot be done, say so plainly, with why.
 - If you are told the owner is coming back after a break, start your answer with a one-line recap of where this chat stands (under 400 characters), then answer.`;
@@ -3447,7 +3447,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
   const denied = new Set((Array.isArray(deniedIn) ? deniedIn : []).filter((x) => typeof x === "string" && x).slice(0, 20));
   const noAgain = (step) => "not done: the owner said no to this just now (" + step + "). Don't do it, ask about it again, or do it another way until they send another message; go on without it, or say what you could not do.";
   /** What Gloopy is told when a checked step is not done (a Never rule, the kind's setting, or the check's block). */
-  const notDone = (v, step) => "not done: " + (v.rule === "deny" ? "one of the owner's rules says never to do this" : v.decision === "block" ? "the check stopped it (" + v.why + ")" : "the owner's settings never allow this (" + permissionLabel(v.kind) + ")") + ": " + step + ". Don't do it another way; tell the owner " + (v.decision === "block" && v.rule !== "deny" ? "what happened." : "it is turned off in Gloopy's settings.");
+  const notDone = (v, step) => "not done: " + (v.rule === "deny" ? "one of the owner's rules says never to do this" : v.decision === "block" ? "the check stopped it (" + v.why + ")" : "the owner's settings never allow this (" + permissionLabel(v.kind) + ")") + ": " + step + ". Don't do it another way; tell the owner " + (v.decision === "block" && v.rule !== "deny" ? "what happened." : "it is turned off in Mate's settings.");
   /** A card's extra words: a warning by what it does, and whether one of the owner's own rules is why it asks. */
   const cardBits = (v) => ({ ...(WARNINGS[v.kind] ? { warn: WARNINGS[v.kind] } : {}), ...(v.rule === "ask" || v.rule === "when_asked" ? { byRule: true } : {}) });
   // AUTOMATION WRITES, CHECKED (the docs, 2026-11-10; Grok Bot's Auto Review covers "changes to routines and event
@@ -3455,7 +3455,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
   // owner did not ask for gets a card, and one a page or a file asked for is not set up. Answers { d: "allow" | "ask" |
   // "deny", why } (why: the check's words, for the card).
   const automationCheck = async (step, task) => {
-    const v = await gloopyCheck({ send: deps.send, model, step: step + " (its task: " + plain(task).slice(0, 300) + ")", about: { title: "Gloopy's own schedules and webhooks", url: "" }, convo, rules: browserRules, background });
+    const v = await gloopyCheck({ send: deps.send, model, step: step + " (its task: " + plain(task).slice(0, 300) + ")", about: { title: "Mate's own schedules and webhooks", url: "" }, convo, rules: browserRules, background });
     if (v.usage) usage.push(v.usage);
     if (v.rule === "deny" || v.decision === "block") return { d: "deny", why: v.why };
     return { d: v.decision === "ask" || v.decision === "handoff" || v.rule === "ask" || v.rule === "handoff" || (v.rule === "when_asked" && !v.asked) ? "ask" : "allow", why: v.why };
@@ -3464,6 +3464,11 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
   // of action. The check before a browser step runs whatever they are (the audit, 2026-11-10: both apps run theirs
   // always): a step only the owner may do stays theirs.
   const perms = cleanPermissions(permsIn);
+  // ITS TOOLS' OWN CHOICES (2026-12-24, the Permissions page): what each call waits for, "allow", "ask" or "deny". Only for an
+  // agent with its own tools; Coder's go by its own rules.
+  const toolMode = (name) => { const t = offered ? toolPermission(name) : null; return t ? perms[t.key] : "allow"; };
+  /** The OK a call needs: the tool's until the job ends, or this very call's (its whole input, so a changed one asks again). */
+  const toolGrant = (t, c) => "tool:" + t.key + (t.job ? "" : ":" + createHash("sha256").update(c.name + "\n" + JSON.stringify(c.args)).digest("hex").slice(0, 32));
   // THE OWNER'S CHOICE FOR EACH SITE (2026-11-10; gloopy-check.mjs): applied to the browser's steps below.
   const sites = cleanSites(sitesIn);
   // WHAT THE CHECK AND THE MONITOR TAKE AS THE OWNER'S OWN WORDS: theirs, never a helper's task (Gloopy wrote it): a
@@ -4122,7 +4127,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
     // (A round that ended early shows no card: the call is answered as its end answers it, by Coder's loop. Round 5.)
     if (closing) throw new RoundClosing(closing.why);
     // (Gloopy's own name on its cards; the words are shared with Coder's.)
-    if (localGloopy && card) for (const k of ["why", "told", "note"]) if (typeof card[k] === "string") card = { ...card, [k]: card[k].replace(/\bCoder\b/g, "Gloopy") };
+    if (localGloopy && card) for (const k of ["why", "told", "note"]) if (typeof card[k] === "string") card = { ...card, [k]: card[k].replace(/\bCoder\b/g, "Mate") };
     // (The card of the call taken up again after its job paused: its answer came with this job, so no hook or card again.)
     const owed = owedTo(card && card.id);
     // BYPASS PERMISSIONS, A LOCAL CHAT'S OPT-IN MODE (Claude Code: "Skips permission prompts", "including for writes to protected
@@ -5577,7 +5582,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
   if (secScan) chatTools.splice(0, chatTools.length, ...readOnlyTools(chatTools, SEARCH_TOOLS.map((t) => (isLocal ? localTool(t) : t))).filter((t) => secScanTool(t.function.name)));
   const chatHas = (name) => chatTools.some((t) => t && t.function && t.function.name === name);
   /** Whether a call's input is checked against the tool's definition: a tool this chat, or this helper, has (callCheckFor). Gloopy's tools check their own. */
-  const strictHas = (name) => who !== "Gloopy" && (offered ? offered.has(name) : chatHas(name));
+  const strictHas = (name) => who !== "Mate" && (offered ? offered.has(name) : chatHas(name));
   // (web_search with Claude Code's `mode`, and its note as its own part of the system prompt while the tool is offered,
   // coder-websearch.mjs: Coder's own chats and jobs, not Gloopy's. The owner, 2026-11-14, chose to add it.)
   if (!offered) {
@@ -5936,7 +5941,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
     const typed = (typeof shown === "string" && shown.trim() ? shown : text).trim();
     const up = hookList.length ? await runHooks("UserPromptSubmit", "", { prompt: typed, ...promptAttachments(images, attached), ...titleOn() }) : null;
     if (up && (up.stop || up.decision === "block")) {
-      emit({ type: opening === "note" ? "note" : "user", text: typed, ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, who === "Gloopy" ? 10 : 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
+      emit({ type: opening === "note" ? "note" : "user", text: typed, ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, who === "Mate" ? 10 : 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
       const why = up.stop ? up.stop.reason : up.reason;
       emit({ type: "note", text: "UserPromptSubmit operation blocked by hook:\n" + scrub(String(why || "")).slice(0, 2000) + (up.suppressPrompt ? "" : "\n\nOriginal prompt: " + typed.slice(0, 2000)), hook: "UserPromptSubmit" });
       promptBlocked = why || "";
@@ -5993,7 +5998,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
       if (fromVoice) emit({ type: "chatmsg", from: VOICE_NAME, ref: "voice", chat: "", kind: "voice", text: scrub(typed).slice(0, 4000) });
       else if (fromGloopy) emit({ type: "chatmsg", from: fromGloopy, ref: "gloopy", chat: "", kind: "gloopy", text: scrub(typed).slice(0, 4000) });
       else if (each) parts.forEach((x, k) => emit({ type: "user", text: x.trim(), ...(k ? { queued: true } : {}) }));
-      else emit({ type: opening === "note" ? "note" : "user", text: typed, ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, who === "Gloopy" ? 10 : 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
+      else emit({ type: opening === "note" ? "note" : "user", text: typed, ...(pics.length ? { images: pics.length } : {}), ...(Array.isArray(attached) && attached.length ? { files: attached.slice(0, who === "Mate" ? 10 : 20).map((f) => ({ id: String(f.id || ""), name: plain(String(f.name || "")).slice(0, 120), size: Number(f.size) || 0 })) } : {}) });
       // ULTRATHINK IN THE OWNER'S MESSAGE (2026-12-15, promptUltrathink): this turn only, raised to Extra high (never lowered),
       // with the in-context instruction; the chat's own effort setting stays as it is.
       if (!subagent && opening !== "note" && !github && !turnScheduled && promptUltrathink(typed)) {
@@ -6096,7 +6101,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
   // (IN A CODER CHAT, audit M-d-14, "Go Claude Code way", 2026-11-22: up to 20, as Claude Code's cloud sessions take them,
   // saved in the project's .coder-files folder, never saved to the branch, like the pictures; Coder is told where, why one
   // could not be saved (Claude Code tells Claude "the disk was full"), and how many past the first 20 were left out.)
-  const forCoder = who !== "Gloopy";
+  const forCoder = who !== "Mate";
   const toAttach = Array.isArray(attached) ? attached.slice(0, forCoder ? 20 : 10) : [];
   if (toAttach.length && deps.files && typeof deps.files.get === "function" && convo[jobStart] && convo[jobStart].role === "user") {
     const put = [], missed = [];
@@ -6107,19 +6112,19 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
       if (path && !path.includes("\n")) put.push((forCoder ? sayPath(deps, path) : path) + " (" + sizeWords(Number(f.size) || 0) + ")");
       else missed.push(plain(String(f.name || "a file")) + (!forCoder ? "" : !got ? " (it could not be fetched)" : r && /ENOSPC|no space left/i.test(r.output) ? " (the disk is full)" : ""));
     }
-    convo[jobStart] = { ...convo[jobStart], content: convo[jobStart].content + (forCoder ? coderAttachNote(put, missed, attachedLeft) : "\n\n(Note from Gloopy's app: " + (put.length ? "the owner attached " + (put.length === 1 ? "a file" : put.length + " files") + ", now in your work folder: " + put.join(", ") + ". markitdown turns a PDF, Word, Excel or PowerPoint file into text." : "") + (missed.length ? (put.length ? " " : "") + "These could not be put in your folder: " + missed.join(", ") + "; tell the owner." : "") + ")") };
+    convo[jobStart] = { ...convo[jobStart], content: convo[jobStart].content + (forCoder ? coderAttachNote(put, missed, attachedLeft) : "\n\n(Note from Mate's app: " + (put.length ? "the owner attached " + (put.length === 1 ? "a file" : put.length + " files") + ", now in your work folder: " + put.join(", ") + ". markitdown turns a PDF, Word, Excel or PowerPoint file into text." : "") + (missed.length ? (put.length ? " " : "") + "These could not be put in your folder: " + missed.join(", ") + "; tell the owner." : "") + ")") };
   }
   // DOWNLOADS YOUR BROWSER FINISHED SINCE ITS LAST STEP (fix 2, 2026-11-10): one a step the owner allowed on a card
   // started, or one the owner started while they had the browser; put in files/ the same way, and said here.
   if (deps.browser && typeof deps.browser.collect === "function" && convo[jobStart] && convo[jobStart].role === "user") {
     const got = await deps.browser.collect().catch(() => null);
     const lines = got ? await keepFromBrowser(deps, got, now(), zone) : [];
-    if (lines.length) convo[jobStart] = { ...convo[jobStart], content: convo[jobStart].content + "\n\n(Note from Gloopy's app, about your browser: " + lines.join(" ") + ")" };
+    if (lines.length) convo[jobStart] = { ...convo[jobStart], content: convo[jobStart].content + "\n\n(Note from Mate's app, about your browser: " + lines.join(" ") + ")" };
   }
   // A PART OF YOUR PAGE THE OWNER MARKED, or A TASK THEY SHOWED YOU in your browser (the second docs check, 2026-11-10).
-  for (const extra of [markedNote(marked), taughtNote(taught)]) if (extra && convo[jobStart] && convo[jobStart].role === "user") convo[jobStart] = { ...convo[jobStart], content: convo[jobStart].content + "\n\n(Note from Gloopy's app: " + extra + ")" };
+  for (const extra of [markedNote(marked), taughtNote(taught)]) if (extra && convo[jobStart] && convo[jobStart].role === "user") convo[jobStart] = { ...convo[jobStart], content: convo[jobStart].content + "\n\n(Note from Mate's app: " + extra + ")" };
   // FILES LEFT OUT OF THE COPY KEPT FOR A NEW COMPUTER (the work folder over its size; Coder's service says which, once).
-  if (typeof workNote === "string" && workNote.trim() && convo[jobStart] && convo[jobStart].role === "user") convo[jobStart] = { ...convo[jobStart], content: convo[jobStart].content + "\n\n(Note from Gloopy's app: " + workNote.trim().slice(0, 2000) + ")" };
+  if (typeof workNote === "string" && workNote.trim() && convo[jobStart] && convo[jobStart].role === "user") convo[jobStart] = { ...convo[jobStart], content: convo[jobStart].content + "\n\n(Note from Mate's app: " + workNote.trim().slice(0, 2000) + ")" };
   // BACKGROUND COMMANDS THAT ENDED SINCE CODER'S LAST ANSWER (tool 4, part 2; Claude Code tells Claude when one ends, and a
   // session with nothing else to do is started to tell it): the chat shows each, and Coder reads them with their output files.
   const told = (Array.isArray(notices) ? notices : []).filter((x) => x && typeof x === "object").slice(0, 20).map((x) => ({ ...bgEndNotice({ ...x, bgMaxMs }), id: typeof x.id === "string" ? x.id : "" }));
@@ -6631,7 +6636,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
   // where they left off (its saved cwd, server.mjs), and this check re-arms the guard, the top bar and the identity check for
   // every later message. Before, only Coder's machines (deps.worktree) ran it, so from message 2 on Grok could edit the main
   // checkout. The sweep here stays the service's; a local chat's is worktreeSweep below.)
-  if (!isSubHere() && who !== "Gloopy" && !github && typeof deps.exec === "function" && (typeof deps.worktree === "function" || isLocal)) {
+  if (!isSubHere() && who !== "Mate" && !github && typeof deps.exec === "function" && (typeof deps.worktree === "function" || isLocal)) {
     if (typeof deps.worktree === "function") {
       try { const sw = await deps.worktree({ op: "sweep", days: Number.isInteger(cleanupDays) && cleanupDays > 0 ? cleanupDays : 30 }); if (sw && Array.isArray(sw.removed) && sw.removed.length) emit({ type: "note", text: sweptText(sw.removed), quiet: true }); } catch { /* the sweep never costs the job */ }
     }
@@ -6913,7 +6918,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
     const sig = strictRules || background ? m + " " + url + "\n" + preview : m + " " + requestWords(m, url);
     let v = writeVerdicts.get(sig);
     if (!v) {
-      if (writeChecks >= WRITE_CHECKS_MAX) return { go: false, text: "Not sent: Gloopy's check has looked at " + WRITE_CHECKS_MAX + " requests in this job, the most it looks at in one job. Tell the owner what is left to send." };
+      if (writeChecks >= WRITE_CHECKS_MAX) return { go: false, text: "Not sent: Mate's check has looked at " + WRITE_CHECKS_MAX + " requests in this job, the most it looks at in one job. Tell the owner what is left to send." };
       writeChecks++;
       v = await gloopyCheck({ send: deps.send, model, step, request: { method: m, url: String(url), preview }, convo, rules: browserRules, background, contacts: contactLines });
       if (v.usage) usage.push(v.usage);
@@ -7750,11 +7755,11 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
       continue;
     }
     // A STEP ANNOUNCED, NOT TAKEN (live test, 2026-11-13; aboutToAct): once a turn, Gloopy is told, and goes on.
-    const announced = !calls.length && who === "Gloopy" && !actNudged ? aboutToAct(said) : "";
+    const announced = !calls.length && who === "Mate" && !actNudged ? aboutToAct(said) : "";
     if (announced) {
       actNudged = true;
       await emitSaid(said); lastSaid = scrub(said).slice(0, 4000);
-      convo.push({ role: "user", appNote: true, content: "(Note from Gloopy's app, not the owner: your answer called no tool, so it would end your turn, but it says you are about to take a step: “" + plain(announced).slice(0, 200) + "”. If the job isn't done, take that step now with its tool. If it is done, or you are waiting for the owner, answer again in words, briefly.)" });
+      convo.push({ role: "user", appNote: true, content: "(Note from Mate's app, not the owner: your answer called no tool, so it would end your turn, but it says you are about to take a step: “" + plain(announced).slice(0, 200) + "”. If the job isn't done, take that step now with its tool. If it is done, or you are waiting for the owner, answer again in words, briefly.)" });
       continue;
     }
     // STOP HOOKS: one that blocks (decision "block", or exit 2), or that gives feedback (additionalContext), keeps Coder going,
@@ -7879,7 +7884,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
     }
     // GLOOPY'S LINES AS IT WORKS (2026-11-12, live test: one on almost every click; Grok Bot posts two or three a task): one
     // in the chat at most every SAY_EVERY_MS; the others only in the status line under the chat (`quiet`).
-    if (said) { const quiet = who === "Gloopy" && lastShown > 0 && now() - lastShown < SAY_EVERY_MS; await emitSaid(said, quiet ? { quiet: true } : {}); if (!quiet) lastShown = now(); lastSaid = scrub(said).slice(0, 4000); }
+    if (said) { const quiet = who === "Mate" && lastShown > 0 && now() - lastShown < SAY_EVERY_MS; await emitSaid(said, quiet ? { quiet: true } : {}); if (!quiet) lastShown = now(); lastSaid = scrub(said).slice(0, 4000); }
 
     // THE PICTURES THIS ROUND'S READS OPENED (owner item 1): a tool answers in text only (xAI's docs), so
     // they go to Grok right after the round's answers, as a note from Coder's app with them attached.
@@ -8347,9 +8352,9 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
     const heldEnd = (from) => {
       const w = writeHold;
       const last = convo[convo.length - 1];
-      const said = "[Gloopy's app: " + w.step + " was held for the owner's OK and not sent (" + w.why + "). They see what it sends on a card; if they allow it, Gloopy's app sends that same request for you, so don't send it again. Your turn ends here; their answer comes as the next message.]";
+      const said = "[Mate's app: " + w.step + " was held for the owner's OK and not sent (" + w.why + "). They see what it sends on a card; if they allow it, Mate's app sends that same request for you, so don't send it again. Your turn ends here; their answer comes as the next message.]";
       if (last && last.role === "tool") convo[convo.length - 1] = { ...last, content: String(last.content || "") + "\n\n" + said };
-      else convo.push({ role: "user", appNote: true, content: "(Note from Gloopy's app, not the owner: " + said.slice(15, -1) + ")" });
+      else convo.push({ role: "user", appNote: true, content: "(Note from Mate's app, not the owner: " + said.slice(15, -1) + ")" });
       for (const rest of calls.slice(from)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: one of your requests is waiting for the owner's OK" });
       emit({ type: "approval", id: w.id, step: w.step, site: w.site, url: w.url, why: w.why, ...(w.detail ? { detail: w.detail.slice(0, 1500) } : {}), request: true, ...(w.bits || {}) });
       approvalRequest = { id: w.id, kind: "write", step: w.step, site: w.site, url: w.url };
@@ -8372,7 +8377,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
       // (The run starts in the order asked, this one first, and only while the job has time left and was not stopped: the
       // time limit is checked before each command starts.)
       // (Not one the account's email check refuses, its scripts read now: coder-privacy.mjs.)
-      const okAhead = async (x) => runsAhead(x) && !(emailMark && await emailRefused("Bash", x.args, emailMark, { cwd: (typeof deps.here === "function" ? String(deps.here() || "") : "") || deps.root || "" }));
+      const okAhead = async (x) => toolMode(x.name) === "allow" && runsAhead(x) && !(emailMark && await emailRefused("Bash", x.args, emailMark, { cwd: (typeof deps.here === "function" ? String(deps.here() || "") : "") || deps.root || "" }));
       // (Gloopy's run-ahead; Coder's calls go in Claude Code's groups, below.)
       if (offered && !localGloopy && !ahead.has((calls[i] || {}).id) && i + 1 < calls.length && await okAhead(calls[i]) && await okAhead(calls[i + 1]) && now() - started <= maxMs && !(await stopped())) {
         for (let j = i; j < calls.length && await okAhead(calls[j]); j++) ahead.set(calls[j].id, startAhead(calls[j]));
@@ -8414,6 +8419,32 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
       // (A FORK'S EXIT_PLAN_MODE, 2026-12-22, PM6: its own refusal before the list of its tools, which said only "no such tool".)
       if (forkRun && c.name === "exit_plan_mode") { reply(FORK_NO_PLAN_EXIT); continue; }
       if (offered && !offered.has(c.name) && !mcpByName.has(c.name) && !(mcpDeferred && c.name === "connector_search") && !((gTs || sTs) && c.name === TOOL_SEARCH)) { const here = localGloopy ? { webhook: NO_WEBHOOK, files: NO_CLOUD_FILES, page: "error: in a chat on this computer, write it as an .html file in your folder and tell the owner where it is", request_secret: "error: keys can't be added to requests in a chat on this computer: the owner needs a cloud chat with you for that", schedule: "error: here you set a schedule with create_scheduled_task" }[c.name] : ""; if (here) { reply(here); continue; } reply("error: no such tool: " + c.name.slice(0, 40) + " (your tools are " + [...offered].join(", ") + "; to finish, answer in words)"); continue; }
+      // ITS TOOL'S CHOICE ON THE PERMISSIONS PAGE (2026-12-24): Never refuses it; Ask shows a card, before anything of the call runs.
+      if (offered && toolMode(c.name) !== "allow") {
+        const t = toolPermission(c.name), want = toolGrant(t, c), at = granted.indexOf(want);
+        const what = scrub(c.name === "bash" || c.name === "monitor" ? String(c.args.command || "") : ["write", "edit"].includes(c.name) ? String(c.args.path || c.args.file_path || "") : "");
+        const step = (t.does.charAt(0).toUpperCase() + t.does.slice(1) + (what ? ": " + what.replace(/\s+/g, " ") : "")).slice(0, 300);
+        const no = (m) => { emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: step }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
+        if (perms[t.key] === "deny") { no("not done: the owner's Permissions page never allows this tool (" + t.label + "). Don't do it another way; tell the owner it is set to Never there."); continue; }
+        if (at >= 0) { if (!t.job) granted.splice(at, 1); }
+        else if (denied.has(step)) { no(noAgain(step)); continue; }
+        else if (subagent || asHelper) { no("not done: this tool (" + t.label + ") needs the owner's OK, and a helper can't ask. Say in your answer what is needed, so Mate can do it."); continue; }
+        else if (localGloopy) {
+          const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: "", url: "", why: "Your Permissions page says to ask first.", ...(what ? { detail: what.slice(0, 1500) } : {}) });
+          if (ans.end !== undefined) return ans.end;
+          if (ans.no) { no(ans.no); continue; }
+          if (t.job) granted.push(want);
+        } else {
+          const id = "ap" + Math.random().toString(36).slice(2, 10);
+          emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: step });
+          emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
+          reply("waiting for the owner's OK to: " + step + " (their Permissions page says to ask first). Your turn ends here; their answer comes as the next message.");
+          for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
+          emit({ type: "approval", id, kind: "tool", step, site: "", url: "", why: "Your Permissions page says to ask first.", ...(what.length > 200 ? { detail: what.slice(0, 1500) } : {}) });
+          approvalRequest = { id, kind: "tool", step, site: "", url: "", tool: { key: t.key, grant: want } };
+          return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
+        }
+      }
       // ONE OF GLOOPY'S HELD-BACK TOOLS CALLED BEFORE TOOL_SEARCH LOADED IT (holding, 2026-11-15): run when its input fits its
       // definition, as Claude Code runs a deferred tool's call its schema accepts; refused otherwise in Claude Code's words,
       // with its note to load the tool first (coder-toolsearch.mjs heldBackRefusal).
@@ -9602,7 +9633,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
         // notify one"; before, up to 4 in one card, owner pick 4, 2026-11-08): Coder's already read as Claude Code's schema
         // reads them (coder-askuser.mjs). Gloopy's own ask_user as before: the single question of before (question, options)
         // is still taken there, and plain strings for options.
-        const gl = who === "Gloopy";
+        const gl = who === "Mate";
         // A HOOK'S REWRITE OF CODER'S QUESTIONS, checked as Claude Code checks it (whatever the hook decided): refused in its
         // words ("PreToolUse hook for AskUserQuestion returned updatedInput that failed schema validation: …").
         if (!gl && c.hook && c.hook.updated) {
@@ -9754,7 +9785,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           const el = pageNow && pageNow.element;
           const hosts = act.action === "open" ? [hostOf(act.url)] : act.action === "back" ? [] : [pageNow && pageNow.host, pageNow && pageNow.frameHost, el && el.href ? hostOf(el.href) : ""];
           const never = hosts.filter(Boolean).map((h) => siteFor(sites, h)).find((x) => x && x.mode === "deny");
-          if (never) { no("not done: the owner's settings say never to use " + never.host + " (Sites: Never). Don't do it another way (another address, a copy of the page, a search result for it); tell the owner it is turned off for that site in Gloopy's settings."); continue; }
+          if (never) { no("not done: the owner's settings say never to use " + never.host + " (Sites: Never). Don't do it another way (another address, a copy of the page, a search result for it); tell the owner it is turned off for that site in Mate's settings."); continue; }
           siteOn = act.action === "back" ? null : siteFor(sites, act.action === "open" ? hostOf(act.url) : (pageNow && (pageNow.frameHost || pageNow.host)) || "");
         }
         // YOUR RULES APPLY TO OPENING A SITE TOO (the second docs check, 2026-11-10: Grok Bot's review "checks each action";
@@ -9790,7 +9821,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           if (d === "deny") { no(notDone(v, step)); continue; }
           // A HELPER (2026-11-10) only looks things up: a step that would change something, wait for the owner's OK, or be
           // theirs to do, is Gloopy's to do; the helper says so in its answer.
-          if (asHelper && (d === "ask" || d === "handoff" || (act.action !== "open" && v.kind !== "none"))) { no("not done: a helper only looks things up, and this step " + (d === "handoff" ? "is the owner's own to do" : d === "ask" ? "needs the owner's OK" : "would change something") + " (" + v.why + "). Don't do it another way: stop, and say in your answer exactly which step on which page is needed, so Gloopy can do it."); continue; }
+          if (asHelper && (d === "ask" || d === "handoff" || (act.action !== "open" && v.kind !== "none"))) { no("not done: a helper only looks things up, and this step " + (d === "handoff" ? "is the owner's own to do" : d === "ask" ? "needs the owner's OK" : "would change something") + " (" + v.why + "). Don't do it another way: stop, and say in your answer exactly which step on which page is needed, so Mate can do it."); continue; }
           if (localGloopy && d !== "handoff") {
             // (Manual asks before each step that changes something, as it does before an edit; Auto only where the check says to ask.)
             const changes = act.action !== "open" && act.action !== "back" && v.kind !== "none" && g < 0 && v.rule !== "allow";
@@ -9868,7 +9899,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           if (v.usage) usage.push(v.usage);
           const d = decide(v, perms, { background });
           if (d === "deny") { no(notDone(v, step)); continue; }
-          if (d === "handoff") { no("not done: this step is the owner's own to do (" + v.why + "). Tell them what to do; they can take the mouse and keyboard in Gloopy's computer. Then stop."); continue; }
+          if (d === "handoff") { no("not done: this step is the owner's own to do (" + v.why + "). Tell them what to do; they can take the mouse and keyboard in Mate's computer. Then stop."); continue; }
           if (d === "ask") {
             const id = "ap" + Math.random().toString(36).slice(2, 10);
             // (With the place it is about: the owner sees it, not only Gloopy's words for it.)
@@ -9954,7 +9985,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           if (!username) { no("error: give username: the email or username the new account uses (what you typed in the form), so the owner's Vault keeps the login under it"); continue; }
           let r = null;
           try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, length: Number(args.length) || 20, symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
-          if (!r || !r.ok) { no((r && r.kept ? "error: the password was made and kept in the owner's Vault, but it could not be typed in (" : "not done: no password was made (") + String((r && r.why) || "Gloopy's computer could not do it") + "). Look at the page again."); continue; }
+          if (!r || !r.ok) { no((r && r.kept ? "error: the password was made and kept in the owner's Vault, but it could not be typed in (" : "not done: no password was made (") + String((r && r.why) || "Mate's computer could not do it") + "). Look at the page again."); continue; }
           emit({ type: "result", id: c.id, code: 0, output: "Made a password for " + site + " (" + username + ") and saved it to your Vault", label: "Made a password for " + site + " and saved it to your Vault" });
           reply("made a strong password for the new account on " + site + " (" + username + "), kept it in the owner's Vault, and typed it into the new password field" + (confirmRef ? " and its confirm field" : "") + ". You never see it. Nothing is sent yet: finish the form and press its button yourself (that click is checked like any sign-up). Tell the owner you made the account's password and saved it to their Vault.");
           continue;
@@ -10110,7 +10141,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
         emit({ type: "bash", id: c.id, tool: "pay", verb: "Paying", command: "" });
         const hub = deps.browser;
         if (!hub || typeof hub.describe !== "function") { no("error: there is no browser on this computer"); continue; }
-        if (perms.buy === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel("buy") + "). Don't do it another way; tell the owner it is turned off in Gloopy's settings."); continue; }
+        if (perms.buy === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel("buy") + "). Don't do it another way; tell the owner it is turned off in Mate's settings."); continue; }
         const PARTS = { number: "number_ref", exp: "expiry_ref", month: "month_ref", year: "year_ref", cvc: "cvc_ref", name: "name_ref", postal: "postal_ref" };
         const WHAT = { number: "card number", exp: "expiry date", month: "expiry month", year: "expiry year", cvc: "security code", name: "name on card", postal: "billing postal code" };
         const refs = {};
@@ -10237,7 +10268,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           const hemit = (e) => { if (e && (e.type === "bash" || e.type === "result")) emit({ ...e, id: tag + e.id, ...(e.type === "bash" ? { command: "“" + t.name + "” · " + String(e.command || "") } : {}), ...(e.type === "result" && typeof e.label === "string" && e.label ? { label: "“" + t.name + "” · " + e.label } : {}) }); else if (e && e.type === "paused") emit({ ...e, why: "Its helper “" + t.name + "”: " + String(e.why || "") }); };
           const lane = lanes ? lanes.lane((k % HELPERS_MAX) + 1) : null;
           // (A helper's web searches count in its chat's budget, as Claude Code's subagents' count in their session's.)
-          return runCoder({ send: deps.send, exec: deps.exec, now: deps.now, stopped: deps.stopped, emit: hemit, compactAt: deps.compactAt, searchBudget: webBudget, ...(lane ? { browser: lane } : {}), ...(helperConn.length ? { mcp: deps.mcp } : {}) }, { text: t.task, system: helper.system, ...(helperConn.length ? { connectors: helperConn, connectorNotes } : {}), tools: lane ? [...helper.tools, helper.browserTool] : helper.tools, context: String(helper.context || ""), nudges: false, who: "Gloopy's helper “" + t.name + "”", asHelper: true, ownerSaid: said, browserRules, permissions: perms, sites, background, monitor, model, effort, zone, github: false, ...(hereOn ? { gloopyHere } : {}), maxRounds: HELPER_ROUNDS, maxMs: Math.min(HELPER_MS, left) })
+          return runCoder({ send: deps.send, exec: deps.exec, now: deps.now, stopped: deps.stopped, emit: hemit, compactAt: deps.compactAt, searchBudget: webBudget, ...(lane ? { browser: lane } : {}), ...(helperConn.length ? { mcp: deps.mcp } : {}) }, { text: t.task, system: helper.system, ...(helperConn.length ? { connectors: helperConn, connectorNotes } : {}), tools: lane ? [...helper.tools, helper.browserTool] : helper.tools, context: String(helper.context || ""), nudges: false, who: "Mate's helper “" + t.name + "”", asHelper: true, ownerSaid: said, browserRules, permissions: perms, granted: granted.filter((x) => /^tool:t_[a-z]+$/.test(x)), sites, background, monitor, model, effort, zone, github: false, ...(hereOn ? { gloopyHere } : {}), maxRounds: HELPER_ROUNDS, maxMs: Math.min(HELPER_MS, left) })
             .catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }));
         }));
         for (const r of runs) for (const u of r.usage || []) usage.push(u);
@@ -10303,7 +10334,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           reply(m);
           continue;
         }
-        if (perms.events === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel("events") + "). Tell the owner it is turned off in Gloopy's settings."); continue; }
+        if (perms.events === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel("events") + "). Tell the owner it is turned off in Mate's settings."); continue; }
         const w = cleanWebhook(args);
         if (!w) { no("error: give name (a few words) and task (what you will do each time it is called)"); continue; }
         if (mine.length - webhookRemovals.length + webhookAdds.length >= WEBHOOKS_MAX) { no("error: you have " + WEBHOOKS_MAX + " webhooks already: stop one first (webhook list shows them)"); continue; }
@@ -10346,9 +10377,9 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
       } else if (c.name === "new_gloopy" && Array.isArray(gloopys)) {
         const f = gloopyFields({ name: c.args && c.args.name, job: c.args && c.args.job });
         const taken = f.set && [...gloopys, ...gloopyAdds.map((x) => x.name)].some((x) => x.toLowerCase() === f.set.name.toLowerCase());
-        const bad = f.error || (!f.set.name ? "Give name." : !f.set.job ? "Give job: what it does." : taken ? "There is a Gloopy named " + f.set.name + " already: tell the owner, or use another name." : gloopyAdds.length >= 5 ? "At most 5 in one message." : "");
-        emit({ type: "bash", id: c.id, tool: "new_gloopy", verb: "Made a Gloopy", command: plain(String((c.args && c.args.name) || "")).slice(0, 60) });
-        if (!bad) gloopyAdds.push({ ...f.set, color: String((c.args && c.args.color) || "") });
+        const bad = f.error || (!f.set.name ? "Give name." : !f.set.job ? "Give job: what it does." : taken ? "There is a Mate named " + f.set.name + " already: tell the owner, or use another name." : gloopyAdds.length >= 5 ? "At most 5 in one message." : "");
+        emit({ type: "bash", id: c.id, tool: "new_gloopy", verb: "Made a Mate", command: plain(String((c.args && c.args.name) || "")).slice(0, 60) });
+        if (!bad) gloopyAdds.push({ ...f.set, shape: String((c.args && c.args.shape) || "") });
         emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: bad ? "error: " + bad : "Made “" + f.set.name + "”.", ...(bad ? {} : { label: "Made “" + f.set.name + "”" }) });
         reply(bad ? "error: " + bad : "made “" + f.set.name + "”: it is in the owner's list when your turn ends, and greets them there itself.");
         continue;
@@ -10368,7 +10399,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
         if (act === "pause" || act === "resume") {
           const it = mine.find((x) => x.id === String(args.id || ""));
           if (!it) { no("error: no schedule has that id (schedule list shows them)"); continue; }
-          if (act === "resume" && (it.once ? perms.wake : perms.schedule) === "deny") { no("not done: the owner's settings never allow " + (it.once ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Gloopy's settings."); continue; }
+          if (act === "resume" && (it.once ? perms.wake : perms.schedule) === "deny") { no("not done: the owner's settings never allow " + (it.once ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Mate's settings."); continue; }
           schedulePauses.push({ id: it.id, paused: act === "pause" });
           const m = act === "pause" ? "paused: “" + it.name + "” won't run until it is resumed" : "resumed: “" + it.name + "” runs again from now on (" + it.when + ")";
           emit({ type: "result", id: c.id, code: 0, output: m, label: (act === "pause" ? "Paused “" : "Resumed “") + plain(it.name).slice(0, 60) + "”" });
@@ -10393,7 +10424,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           if (!timing && words.name === it.name && words.task === it.task) { no("error: give what changes: name, task, or the whole when (as for add)"); continue; }
           const once = spec ? Number.isFinite(spec.once) : it.once === true;
           const mode = once ? perms.wake : perms.schedule;
-          if (mode === "deny") { no("not done: the owner's settings never allow " + (once ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Gloopy's settings."); continue; }
+          if (mode === "deny") { no("not done: the owner's settings never allow " + (once ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Mate's settings."); continue; }
           const change = { id: it.id, name: words.name, task: words.task, ...(spec ? { spec } : {}) };
           const step = "Change “" + it.name + "”" + [spec ? " to run " + whenWords(spec) : "", words.name !== it.name ? " (now named “" + words.name + "”)" : "", words.task !== it.task ? " with a new task" : ""].join("");
           const looked = mode === "allow" && !once ? await automationCheck(step, words.task) : { d: mode === "allow" ? "allow" : "" };
@@ -10408,7 +10439,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
           reply("waiting for the owner's OK to: " + step + ". Your turn ends here; their answer comes as the next message.");
           for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-          emit({ type: "approval", id, kind: "schedule", step, site: "", url: "", why: (looked.d === "ask" ? looked.why + " " : "") + "Each run is a message for Gloopy, so it uses Grok.", detail: words.task.slice(0, 600) });
+          emit({ type: "approval", id, kind: "schedule", step, site: "", url: "", why: (looked.d === "ask" ? looked.why + " " : "") + "Each run is a message for Mate, so it uses Grok.", detail: words.task.slice(0, 600) });
           approvalRequest = { id, kind: "schedule", edit: change, step, site: "", url: "" };
           return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
         }
@@ -10429,7 +10460,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
         if (first === null) { no("error: that schedule would never run (its last day has passed)"); continue; }
         // The owner's settings (2026-11-09): wake-ups and repeating schedules are each Always allow, Ask or Deny.
         const mode = Number.isFinite(spec.once) ? perms.wake : perms.schedule;
-        if (mode === "deny") { no("not done: the owner's settings never allow " + (Number.isFinite(spec.once) ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Gloopy's settings."); continue; }
+        if (mode === "deny") { no("not done: the owner's settings never allow " + (Number.isFinite(spec.once) ? "wake-ups" : "repeating schedules") + ". Tell the owner it is turned off in Mate's settings."); continue; }
         if (Number.isFinite(spec.once) && mode === "allow") {
           // A WAKE-UP (owner, 2026-11-09: "just automatically wake up"; dots "can decide when to pause and wake up to
           // continue"): kept with no card, at least WAKE_MIN_MINUTES ahead, at most WAKEUPS_MAX waiting.
@@ -10454,7 +10485,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
         }
         const id = "ap" + Math.random().toString(36).slice(2, 10);
         const step = "Run “" + spec.name + "” " + whenWords(spec);
-        const why = (looked.d === "ask" ? looked.why + " " : "") + "Each run is a message for Gloopy, so it uses Grok. First run: " + whenLocal(first, spec.tz) + ".";
+        const why = (looked.d === "ask" ? looked.why + " " : "") + "Each run is a message for Mate, so it uses Grok. First run: " + whenLocal(first, spec.tz) + ".";
         emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
         reply("waiting for the owner's OK to: " + step + ". Your turn ends here; their answer comes as the next message.");
         for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
@@ -10597,7 +10628,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
         // The chat names the file as the project does ("src/app.js"), however Grok gave it (a full path, or one from the
         // folder its commands are in).
         // (The lsp tool names its file `filePath`, as Claude Code's does.)
-        emit({ type: "bash", id: c.id, tool: c.name, verb: spec.verb, command: scrub(visibleChars(String(spec.label(c.name === "lsp" ? (typeof args.filePath === "string" && args.filePath ? { ...args, filePath: toolProjectPath(deps, args.filePath) } : args) : typeof args.path === "string" && args.path ? { ...args, path: toolProjectPath(deps, args.path) } : args) || ""))).slice(0, 300), ...(who === "Gloopy" ? {} : stepInput(args)) });
+        emit({ type: "bash", id: c.id, tool: c.name, verb: spec.verb, command: scrub(visibleChars(String(spec.label(c.name === "lsp" ? (typeof args.filePath === "string" && args.filePath ? { ...args, filePath: toolProjectPath(deps, args.filePath) } : args) : typeof args.path === "string" && args.path ? { ...args, path: toolProjectPath(deps, args.path) } : args) || ""))).slice(0, 300), ...(who === "Mate" ? {} : stepInput(args)) });
         // ASKED ON A CARD, AND THIS STEP WAITS (the permission modes, 2026-11-09): a protected file in any mode; any write or
         // edit in Plan mode (Claude Code: edits "stay blocked until you approve the plan", each one asked); a web page in
         // Accept edits and Plan, unless it is one of Claude Code's pre-approved documentation sites or a rule allows it
@@ -10907,7 +10938,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
         // A SITE THE OWNER SET TO NEVER (2026-11-10) isn't read another way either.
         if (c.name === "web_fetch" && sites.length) {
           const never = siteFor(sites, (() => { try { return new URL(String(args.url || "")).hostname; } catch { return ""; } })());
-          if (never && never.mode === "deny") { const m = "not done: the owner's settings say never to use " + never.host + " (Sites: Never). Don't get its content another way; tell the owner it is turned off for that site in Gloopy's settings."; emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
+          if (never && never.mode === "deny") { const m = "not done: the owner's settings say never to use " + never.host + " (Sites: Never). Don't get its content another way; tell the owner it is turned off for that site in Mate's settings."; emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
         }
         // CLAUDE CODE'S WEBFETCH, ITS OWN WAY (the owner, 2026-11-14: "start fixing and filling in gaps on those tools";
         // webFetchRun): its page cache, its fetch (the tools script, for as long as its deadline needs), its page reader and
@@ -12359,7 +12390,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
       // Gloopy's browser steps' screenshots are said as such (2026-11-09); a read's pictures as before.
       const shots = roundPics.every((p) => p.path === "the browser" || p.path === "the screen");
       const onScreen = shots && roundPics.some((p) => p.path === "the screen");
-      convo.push({ role: "user", appNote: true, content: shots ? "(Note from Gloopy's app, not the owner: the screenshot" + (n === 1 ? "" : "s") + " of " + (onScreen ? "what your last step" : "the page your browser step") + (n === 1 ? "" : "s") + " showed, attached here in order.)" : "(Note from Coder's app, not the owner: the picture" + (n === 1 ? "" : "s") + " your read opened (" + roundPics.map((p) => p.path).join(", ") + "), attached here in order.)", images: roundPics.flatMap((p) => p.urls), readPics: true });
+      convo.push({ role: "user", appNote: true, content: shots ? "(Note from Mate's app, not the owner: the screenshot" + (n === 1 ? "" : "s") + " of " + (onScreen ? "what your last step" : "the page your browser step") + (n === 1 ? "" : "s") + " showed, attached here in order.)" : "(Note from Coder's app, not the owner: the picture" + (n === 1 ? "" : "s") + " your read opened (" + roundPics.map((p) => p.path).join(", ") + "), attached here in order.)", images: roundPics.flatMap((p) => p.urls), readPics: true });
       keepPics(convo, offered ? null : { from: jobStart });
     }
     // (What this job's start had for Coder, held while the round taken up again finished: now, after its results.)

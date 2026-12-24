@@ -113,7 +113,7 @@ export async function run(b, mode, confirm, log = console.log, bucket = "") {
   log((bucket ? bucket + ": " : "") + keys.length + " keys under coder/ and coder-shared/");
   const p = await plan(keys, (k) => b.readJson(k));
   const sample = (l) => l.slice(0, 5).map((k) => "    " + maskKey(k)).join("\n") || "    (none)";
-  log("Cloud chats: " + p.chats.length + " (" + p.chats.filter((c) => c.kind === "gloopy").length + " of them Gloopy's) in " + new Set(p.chats.map((c) => c.uid)).size + " accounts");
+  log("Cloud chats: " + p.chats.length + " (" + p.chats.filter((c) => c.kind === "gloopy").length + " of them Mate's) in " + new Set(p.chats.map((c) => c.uid)).size + " accounts");
   log("  their files: " + p.chatKeys.length + "\n" + sample(p.chatKeys));
   log("  their share links and job watches: " + p.linked.length + "\n" + sample(p.linked));
   log("Fly-only records (machines, locks, spares, setup copies): " + p.fly.length + "\n" + sample(p.fly));

@@ -33,6 +33,7 @@ import { totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHAT_PATH, quietOf } from "./machine-quiet.mjs";
+import { takeKept, pruneKept } from "./coder-setup-kept.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CHAT = /^[a-z0-9][a-z0-9-]{2,40}$/;
@@ -92,15 +93,19 @@ const UNSHARE = ["--mount", "--pid", "--ipc", "--fork", "--kill-child=SIGKILL", 
 /**
  * What the chat's first process does before it becomes its service: into its share of the memory (HUB_CG), its
  * newer code, if it has any, made read-only (CODER_CODE_AT), then its own folders (HUB_AT) in place of the machine's. (/data
- * last: it hides the folder the others come from.)
+ * last: it hides the folder the others come from.) What the account's setup scripts made (HUB_KEPT, coder-setup-kept.mjs)
+ * is shown read-only, to the service: its commands' own sandbox has none of it.
  */
-export const WALLS = 'set -eu; if [ -n "${HUB_CG:-}" ]; then echo 0 > "$HUB_CG/cgroup.procs" || true; fi; if [ -n "${CODER_CODE_AT:-}" ]; then mount --bind "$CODER_CODE_AT" "$CODER_CODE_AT"; mount -o remount,bind,ro "$CODER_CODE_AT"; fi; mount --bind "$HUB_AT/srv" /srv; mount --bind "$HUB_AT/tmp" /tmp; mount -t tmpfs -o mode=0755,size=64m run /run; mount --bind "$HUB_AT/data" /data; unset HUB_AT HUB_CG; cd /app 2>/dev/null || cd /; exec "$@"';
+export const WALLS = 'set -eu; if [ -n "${HUB_CG:-}" ]; then echo 0 > "$HUB_CG/cgroup.procs" || true; fi; if [ -n "${CODER_CODE_AT:-}" ]; then mount --bind "$CODER_CODE_AT" "$CODER_CODE_AT"; mount -o remount,bind,ro "$CODER_CODE_AT"; fi; mount --bind "$HUB_AT/srv" /srv; mount --bind "$HUB_AT/tmp" /tmp; mount -t tmpfs -o mode=0755,size=64m run /run; if [ -n "${HUB_KEPT:-}" ]; then mkdir -m 0700 /run/setup-kept; mount --bind "$HUB_KEPT" /run/setup-kept; mount -o remount,bind,ro /run/setup-kept; fi; mount --bind "$HUB_AT/data" /data; unset HUB_AT HUB_CG HUB_KEPT; cd /app 2>/dev/null || cd /; exec "$@"';
 /** The first process of a chat's own process space must take in what its commands leave behind. */
 const TINI = ["/usr/bin/tini", "/sbin/tini"].find((f) => existsSync(f)) || "";
 
 export function makeHub({ key, base = "/data", walls = false, box = true, env = process.env, node = process.execPath, server = join(HERE, "server.mjs"), spawnFn = spawn, now = Date.now, log = () => {}, startMs = 60_000, idleMs = IDLE_MS, runningMax = RUNNING_MAX, firstPort = FIRST_PORT, root = typeof process.getuid === "function" && process.getuid() === 0, passwd = "/etc/passwd", cgroups = "/sys/fs/cgroup", memory = totalmem(), diskFree = () => { const s = statfsSync(base); return { free: s.bavail * s.bsize, total: s.blocks * s.bsize }; }, fetchFn = fetch, code = null } = {}) {
   const chats = join(base, "chats"), recFile = join(base, ".hub.json");
   mkdirSync(chats, { recursive: true, mode: 0o711 }); chmodSync(chats, 0o711);
+  // (Kept results of setup scripts: only where each chat has walls and its commands a sandbox.)
+  const kept = walls && box ? join(base, "setup-kept") : "";
+  if (kept) { mkdirSync(kept, { recursive: true, mode: 0o700 }); chmodSync(kept, 0o700); }
   let rec = { uids: {} };
   try { const j = JSON.parse(readFileSync(recFile, "utf8")); if (j && j.uids && typeof j.uids === "object") rec = { uids: j.uids }; } catch { /* a new machine */ }
   const save = () => { try { writeFileSync(recFile, JSON.stringify(rec), { mode: 0o600 }); } catch (e) { log("records not saved: " + e.message); } };
@@ -160,7 +165,7 @@ export function makeHub({ key, base = "/data", walls = false, box = true, env = 
     delete e.GLOOPY_SCREEN;
     let cmd = node, args = [main];
     if (walls) {
-      Object.assign(e, { CODER_DATA: "/data", HUB_AT: at, HUB_CG: group, ...(box ? {} : { GLOOPY_PLAIN_COMMANDS: "1" }) });
+      Object.assign(e, { CODER_DATA: "/data", HUB_AT: at, HUB_CG: group, HUB_KEPT: kept, ...(box ? {} : { GLOOPY_PLAIN_COMMANDS: "1" }) });
       args = [...UNSHARE, "sh", "-c", WALLS, "sh", ...(TINI ? [TINI, "--"] : []), node, main]; cmd = "unshare";
     } else {
       Object.assign(e, { CODER_DATA: join(at, "data"), CODER_STATE: join(at, "srv"), CODER_AGENT_DIR: join(at, "tmp", "coder-agents"), GLOOPY_PLAIN_COMMANDS: "1", PORT: String(3000 + (port - firstPort)) });
@@ -253,6 +258,7 @@ export function makeHub({ key, base = "/data", walls = false, box = true, env = 
   }
   /** The regular look: services with nothing to do are ended, those on older code a little sooner. */
   async function sweep() {
+    if (kept) { for (const c of live.keys()) takeKept(join(chats, c, "data"), kept, { now }); pruneKept(kept, { now }); }
     for (const [c, l] of [...live]) {
       const wait = code && !l.practice && !passed.has(c) && (l.code || code.image) !== code.version ? Math.min(idleMs, OLD_IDLE_MS) : idleMs;
       if (now() - l.usedAt >= wait && (await asleep(c, l)) && now() - l.usedAt >= wait) await end(c, l);
@@ -305,7 +311,7 @@ export function makeHub({ key, base = "/data", walls = false, box = true, env = 
         res.writeHead(r.status, { "content-type": r.headers.get("content-type") || "application/octet-stream", "x-coder-machine": "1" });
         if (r.body) for await (const part of r.body) if (!res.write(part)) await new Promise((ok) => { res.once("drain", ok); res.once("close", ok); });
         return res.end();
-      } finally { l.inflight--; if (!quiet) l.usedAt = now(); }
+      } finally { l.inflight--; if (!quiet) l.usedAt = now(); if (kept) takeKept(join(chats, chat, "data"), kept, { now }); }
     } catch (e) { log("a request failed: " + String((e && e.message) || e).slice(0, 200)); return say(500, { error: "the computer had a problem" }); }
   }
   const stop = () => Promise.all([...live].map(([c, l]) => end(c, l, false, 15_000)));

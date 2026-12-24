@@ -138,7 +138,7 @@ export async function pageAddress(env, uid, id, now = Date.now(), ns = "gloopy")
  * (PAGE_CSP), never kept by a browser's cache; anything wrong is a plain "not found".
  */
 export async function servePageFile(env, bucket, uid, id, url, now = Date.now(), ns = "gloopy") {
-  const nope = () => new Response("This page could not be opened. Open it again from " + (nsOf(ns) === "gloopy" ? "Gloopy's chat" : "the chat") + ".", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+  const nope = () => new Response("This page could not be opened. Open it again from " + (nsOf(ns) === "gloopy" ? "Mate's chat" : "the chat") + ".", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   const until = Number(url.searchParams.get("e"));
   const given = String(url.searchParams.get("t") || "");
   if (!PAGE_ID.test(id) || !uid || !/^[\w-]{1,80}$/.test(uid) || !Number.isFinite(until) || until < now || until > now + PAGE_PASS_MS + 60_000 || !given) return nope();

@@ -385,7 +385,7 @@ async function worker({ status = "idle", result = null, events = [] } = {}) {
   return { R, bucket, uid, id, mk, go, toMachine, meta: () => JSON.parse(bucket.m.get(mk)) };
 }
 
-test("CD393 (replaced 2026-12-24: a cloud chat has Manual, Plan and Auto) the Worker takes the three, a chat saved in Accept edits works in Manual, one in Auto goes to the machine in Auto, or in Manual while Settings turn Auto off, and the machine's Gloopy keeps its own Auto-off way", async () => {
+test("CD393 (replaced 2026-12-24: a cloud chat has Manual, Plan and Auto) the Worker takes the three, a chat saved in Accept edits works in Manual, one in Auto goes to the machine in Auto, or in Manual while Settings turn Auto off, and the machine's Mate keeps its own Auto-off way", async () => {
   const w = await worker();
   const R = w.R;
   assert.deepEqual([R.cloudMode("auto"), R.cloudMode("acceptEdits"), R.cloudMode("default"), R.cloudMode("plan")], ["auto", "default", "default", "plan"]);
@@ -443,7 +443,7 @@ test("CD394 an environment's blocked sites (Claude Code's sandbox.network.denied
   // The machine: Full with blocked sites is walled like a limited setting, and Coder is told which.
   const { readFileSync } = await import("node:fs");
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.equal((server.match(/const net = \{ \.\.\.nn, limited: netWalled\(nn\) \};/g) || []).length, 2);
+  assert.equal((server.match(/const net = \{ \.\.\.nn, limited: (?:gateOnly|\(await noLink\(nn\)\)) \|\| netWalled\(nn\) \};/g) || []).length, 2);
   assert.match(server, /NETWORK: FULL, but for the environment's blocked sites: /);
   // The Worker keeps the list (checked); the page edits it under Network access.
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
@@ -698,7 +698,7 @@ test("CD397 the PowerShell tool (Claude Code's, opt-in on Linux: CODER_USE_POWER
   const { readFileSync } = await import("node:fs");
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   // (2026-12-05: a local chat's comes from what the runner found on the computer, coder-winshell.mjs shellPlan; the cloud's as before.)
-  assert.match(server, /const psOn = plan \? plan\.tools\.powershell : psWanted && PWSH_PATHS\.some\(\(p\) => existsSync\(p\)\);/);
+  assert.match(server, /const psOn = plan \? plan\.tools\.powershell : !!LOCAL && psWanted && PWSH_PATHS\.some\(\(p\) => existsSync\(p\)\);/);
   assert.match(server, /powershell: psOn \? \{ bypass: !varOn\(rawVars\.CODER_POWERSHELL_RESPECT_EXECUTION_POLICY\), defaultShell: String\(rawVars\.CODER_DEFAULT_SHELL \|\| ""\)\.trim\(\)\.toLowerCase\(\) === "powershell", parseMs: Number\(rawVars\.CODER_PWSH_PARSE_TIMEOUT_MS\) > 0 \? Math\.min\(Number\(rawVars\.CODER_PWSH_PARSE_TIMEOUT_MS\), 60000\) : 0 \} : null, /);
   const docker = readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8");
   assert.match(docker, /apt-get install -y --no-install-recommends powershell; /);

@@ -21,7 +21,7 @@ test("AY1: notify's input as Claude Code's PushNotification takes it", () => {
   assert.equal(checkNotifyInput({ message: 42 }).error, "error: InputValidationError: PushNotification failed due to the following issue:\nThe parameter `message` type is expected as `string` but provided as `number`");
   assert.equal(checkNotifyInput({}).error, "error: InputValidationError: PushNotification failed due to the following issue:\nThe required parameter `message` is missing");
   // (Gloopy's own notify is not Claude Code's.)
-  assert.deepEqual(checkNotifyInput({ message: "x", title: "t" }, { who: "Gloopy" }), { args: { message: "x", title: "t" } });
+  assert.deepEqual(checkNotifyInput({ message: "x", title: "t" }, { who: "Mate" }), { args: { message: "x", title: "t" } });
 });
 
 test("AY2: send_user_file's input as Claude Code's SendUserFile takes it", () => {

@@ -135,7 +135,7 @@ const SKILL_TOOL_CHECKS = Object.fromEntries(Object.keys(SKILL_TOOL_PARAMS).map(
  */
 export const NOTIFY_SCHEMA = z.object({ message: z.string(), status: opt(z.enum(["proactive"])) }, "strict");
 export function checkNotifyInput(args, ctx = {}) {
-  if (ctx && ctx.who === "Gloopy") return { args };
+  if (ctx && ctx.who === "Mate") return { args };
   const issues = zodIssues(NOTIFY_SCHEMA, args);
   return issues.length ? { error: inputErrorText("PushNotification", issues), quiet: true } : { args };
 }

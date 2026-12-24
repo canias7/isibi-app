@@ -24,8 +24,8 @@ test("off, half set up, or not on the list: exactly as before, and no host is as
     r.env = full; assert.deepEqual(await all("u3"), today, "not on the list");
     assert.deepEqual(r.calls, []);
     const p = await r.json("projects"); assert.ok(p.cloud === true && !p.cloudPaused);
-    assert.equal((await r.json("gloopy")).paused, true, "Gloopy has its own switch");
-    r.env = { ...full, CODER_CLOUD_ON: "", GLOOPY_ON: "on", GLOOPY_USERS: "me@x.y" }; assert.equal((await r.json("projects")).cloudPaused, true, "and Gloopy's opens nothing for Coder");
+    assert.equal((await r.json("gloopy")).paused, true, "Mate has its own switch");
+    r.env = { ...full, CODER_CLOUD_ON: "", GLOOPY_ON: "on", GLOOPY_USERS: "me@x.y" }; assert.equal((await r.json("projects")).cloudPaused, true, "and Mate's opens nothing for Coder");
   } finally { r.stop(); }
 });
 test("from scratch: no GitHub, a chat of its own with its files kept between messages; asked for twice, made once", async () => {
@@ -122,7 +122,7 @@ test("the tick: signed or refused; a job is saved with every tab closed; a chat'
     assert.ok(r.bucket.read("coder/trigger-due/u3.json") && r.bucket.read("coder/cron-due/u3__zzz-1.json"), "left as they are");
   } finally { r.stop(); }
 });
-test("an account that is gone: its machines go at the next tick, with Gloopy's switch off too", async () => {
+test("an account that is gone: its machines go at the next tick, with Mate's switch off too", async () => {
   const r = await rig();
   try { const id = await r.scratch(); await r.send(id, "hi"); await r.until(id); await put(r, "coder/gloopy-erase/u1.json", { at: 1 }); await r.tick(); assert.ok(r.driverLog.includes("remove u1 coder"), r.driverLog.join()); assert.deepEqual(r.keys("gloopy-erase"), []); } finally { r.stop(); }
 });

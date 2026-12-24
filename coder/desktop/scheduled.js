@@ -453,9 +453,9 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
       if (only) { delete asked.folder; delete asked.worktree; if (String(asked.mode || "").trim().toLowerCase() === "plan") asked.mode = "manual"; }
       const a = fromChatArgs(op, asked, { folder, now: now() });
       if (a.error) return { error: a.error };
-      if (!only && gloopy(String((a.create || a.edit || {}).folder || "")) === true) return { error: "That folder is Gloopy's: ask Gloopy for a task there." };
+      if (!only && gloopy(String((a.create || a.edit || {}).folder || "")) === true) return { error: "That folder is Mate's: ask Mate for a task there." };
       if (op === "create") {
-        if (own && find(a.create.name) && !mine(find(a.create.name))) return { error: "Another Gloopy has a task named " + a.create.name + ". Choose another taskId." };
+        if (own && find(a.create.name) && !mine(find(a.create.name))) return { error: "Another Mate has a task named " + a.create.name + ". Choose another taskId." };
         const r = api.create({ ...a.create, ...(own ? { gloopy: own } : {}) });
         return r.error ? { error: r.error } : { ok: true, task: r.task, text: "Created the scheduled task " + r.task.name + ". " + chatListText([r.task]).replace(/^- /, "") };
       }

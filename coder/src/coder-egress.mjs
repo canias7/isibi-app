@@ -241,7 +241,7 @@ export async function handleEgress(request, env, { fetchFn = fetch } = {}) {
     try { step = dec.decode(Uint8Array.from(atob(String(h.get("x-coder-step") || "").replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0))).replace(/[\p{Cc}\p{Cf}]/gu, "").slice(0, 300); } catch { step = ""; }
     let b = ""; if (body) { for (let i = 0; i < body.length; i += 0x8000) b += String.fromCharCode(...body.subarray(i, i + 0x8000)); }
     await bucket.put(heldKey(uid, id), JSON.stringify({ id: hold, turn: Number(turn), at: Date.now(), method, url: target.toString(), headers, body: body ? btoa(b) : "", step }), { httpMetadata: { contentType: "application/json" } });
-    return new Response("Held for the owner's OK, not sent: " + method + " " + host + target.pathname.slice(0, 150) + ". Gloopy's app shows the owner what it sends on a card; if they allow it, it sends this same request.", { status: 202, headers: { "content-type": "text/plain", "cache-control": "no-store", "x-coder-held": hold } });
+    return new Response("Held for the owner's OK, not sent: " + method + " " + host + target.pathname.slice(0, 150) + ". Mate's app shows the owner what it sends on a card; if they allow it, it sends this same request.", { status: 202, headers: { "content-type": "text/plain", "cache-control": "no-store", "x-coder-held": hold } });
   }
   const sent = await sendWithKey(s, { method, host, path, target, headers, body }, { fetchFn });
   if (sent.error) return sent.error;

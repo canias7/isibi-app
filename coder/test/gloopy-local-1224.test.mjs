@@ -17,7 +17,7 @@ const call = (name, args, id = "c1") => ({ message: { role: "assistant", content
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 function computer() {
-  const top = realpathSync(mkdtempSync(join(tmpdir(), "gh1224-"))), home = join(top, "home"), dir = join(home, "Documents", "Gloopy");
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "gh1224-"))), home = join(top, "home"), dir = join(home, "Documents", "Mate");
   for (const d of [dir, join(home, "Documents", "Taxes"), join(home, ".ssh"), join(home, ".config", "google-chrome", "Default"), join(home, "app-data")]) mkdirSync(d, { recursive: true });
   writeFileSync(join(home, ".ssh", "id_ed25519"), "KEY-MATERIAL\n");
   writeFileSync(join(home, ".config", "google-chrome", "Default", "Login Data"), "SAVED-PASSWORDS\n");
@@ -57,13 +57,13 @@ async function run(c, steps, { mode = "auto", answers = () => ({ choice: "yes" }
   } finally { await r.close(); }
 }
 
-test("GH4 its turn: Gloopy's instructions and tools on this computer, none of Coder's, and nothing the cloud alone has", async () => {
+test("GH4 its turn: Mate's instructions and tools on this computer, none of Coder's, and nothing the cloud alone has", async () => {
   const c = computer();
   writeFileSync(join(c.dir, "CODER.md"), "PROJECT-INSTRUCTIONS-HERE\n");
   try {
     const x = await run(c, [say("Hello.")], { gloopy: { contacts: [], savedLogins: [{ id: "a", site: "shop.example.com", username: "ana@x.y" }] } });
     assert.equal(x.st.result.status, "done", JSON.stringify(x.events));
-    assert.match(x.system, /You are Gloopy/); assert.match(x.system, /THE OWNER'S OWN COMPUTER/); assert.match(x.system, /shop\.example\.com/);
+    assert.match(x.system, /You are Mate/); assert.match(x.system, /THE OWNER'S OWN COMPUTER/); assert.match(x.system, /shop\.example\.com/);
     assert.doesNotMatch(x.system, /PROJECT-INSTRUCTIONS-HERE|in the cloud:|You are Coder/);
     for (const n of ["bash", "read", "write", "edit", "grep", "glob", "helpers", "ask_user"]) assert.ok(x.names.includes(n), n + " in " + x.names);
     for (const n of ["webhook", "schedule", "page", "files", "screen", "request_secret", "agent", "computer_batch", "browser"]) assert.ok(!x.names.includes(n), n);
@@ -136,11 +136,11 @@ test("GH1 a path's odd spellings on Mac and Windows all lead to the same place; 
   const w = G.neverPlaces({ ...WIN }), m = G.neverPlaces({ ...MAC });
   for (const p of ["C:\\Users\\Ana\\.ssh\\id_rsa", "c:/users/ana/.SSH", "/c/Users/Ana/.ssh/x", "/cygdrive/c/Users/Ana/.ssh", "\\\\?\\C:\\Users\\Ana\\.ssh\\id_rsa", "C:\\Users\\Ana\\.ssh.\\id_rsa", "C:\\Users\\Ana\\.ssh \\id_rsa", "C:\\Users\\Ana\\Documents\\..\\.ssh\\id_rsa", "C:\\Users\\Ana\\.netrc::$DATA", "C:\\Users\\Ana\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Login Data"]) assert.ok(G.neverPlaceOf(p, w, "win32"), p);
   for (const p of ["/Users/ana/library/KEYCHAINS/login.keychain-db", "/Users/ana/Documents/../.ssh/id_rsa", "/Users/ana//.aws/credentials", "/Users/ana/Library/Application Support/Google/Chrome/Default/Cookies"]) assert.ok(G.neverPlaceOf(p, m, "darwin"), p);
-  for (const p of ["C:\\Users\\Ana\\Documents\\Gloopy\\a.txt", "C:\\Users\\Ana\\.sshx\\a"]) assert.equal(G.neverPlaceOf(p, w, "win32"), "", p);
-  for (const p of ["/Users/ana/Documents/Gloopy/a.txt", "/Users/ana/.ssh-notes", "/Users/ana"]) assert.equal(G.neverPlaceOf(p, m, "darwin"), "", p);
+  for (const p of ["C:\\Users\\Ana\\Documents\\Mate\\a.txt", "C:\\Users\\Ana\\.sshx\\a"]) assert.equal(G.neverPlaceOf(p, w, "win32"), "", p);
+  for (const p of ["/Users/ana/Documents/Mate/a.txt", "/Users/ana/.ssh-notes", "/Users/ana"]) assert.equal(G.neverPlaceOf(p, m, "darwin"), "", p);
   // (And as Coder's own deny rules, for a file inside.)
   const hit = (o, p, root) => fileRuleHit(G.neverRules(G.neverPlaces(o)), "Read", p, "deny", { root, cwd: root, home: o.home, roots: [] });
-  assert.ok(hit(MAC, "/Users/ana/.ssh/id_rsa", "/Users/ana/Documents/Gloopy")); assert.ok(hit(WIN, "C:\\Users\\Ana\\.ssh\\id_rsa", "C:\\Users\\Ana\\Documents\\Gloopy")); assert.ok(!hit(MAC, "/Users/ana/Documents/a.txt", "/Users/ana/Documents/Gloopy"));
+  assert.ok(hit(MAC, "/Users/ana/.ssh/id_rsa", "/Users/ana/Documents/Mate")); assert.ok(hit(WIN, "C:\\Users\\Ana\\.ssh\\id_rsa", "C:\\Users\\Ana\\Documents\\Mate")); assert.ok(!hit(MAC, "/Users/ana/Documents/a.txt", "/Users/ana/Documents/Mate"));
 });
 test("GH2 a command read as text: passwords, erasing a disk or a home folder, and the person's own mouse, screen or browser are refused; ordinary ones are not", () => {
   // (Nothing here is run.)
@@ -149,8 +149,8 @@ test("GH2 a command read as text: passwords, erasing a disk or a home folder, an
   const hands = ["osascript -e 'tell application \"System Events\" to keystroke \"a\"'", "screencapture x.png", "cliclick c:1,1", "\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" --remote-debugging-port=9222"];
   for (const x of [...wipes, ...keys, ...hands]) assert.notEqual(never(MAC, x), "", x);
   for (const x of [...winWipes, ...winKeys]) assert.notEqual(never(WIN, x), "", x);
-  for (const x of ["ls -la", "rm -rf build", "rm ./old.txt", "python3 make.py", "npm install", "git status", "grep -rn total .", "cp a.txt b.txt", "echo 'keep your ssh keys safe'", "npm run format", "open report.html"]) assert.equal(never(MAC, x, ["/Users/ana/Documents/Gloopy"].filter(() => false)), "", x);
-  for (const x of ["dir", "Remove-Item .\\old.txt", "Get-ChildItem", "Remove-Item C:\\Users\\Ana\\Documents\\Gloopy\\old.txt"]) assert.equal(never(WIN, x), "", x);
+  for (const x of ["ls -la", "rm -rf build", "rm ./old.txt", "python3 make.py", "npm install", "git status", "grep -rn total .", "cp a.txt b.txt", "echo 'keep your ssh keys safe'", "npm run format", "open report.html"]) assert.equal(never(MAC, x, ["/Users/ana/Documents/Mate"].filter(() => false)), "", x);
+  for (const x of ["dir", "Remove-Item .\\old.txt", "Get-ChildItem", "Remove-Item C:\\Users\\Ana\\Documents\\Mate\\old.txt"]) assert.equal(never(WIN, x), "", x);
 });
 test("GH3 always allow this folder: never a disk, the home folder, or one with a password place in it", () => {
   const f = (o, p, dir) => G.folderToAllow(p, { ...o, places: G.neverPlaces(o), isDir: (x) => x === dir, exists: () => true });
@@ -217,7 +217,7 @@ test("GH13 pay, handoff and the Vault's names: on the page in the pane, with the
     const v = T.log.find((y) => y[0] === "vault"); assert.ok(v, x.tools[0]); assert.equal(v[1].what, "edit"); assert.equal(v[1].edit.nickname, "Work");
   } finally { c.done(); }
 });
-test("GH14 the pane's answers in Gloopy's shape: frames shown, a download kept and told, a new tab followed, helpers in tabs of their own", async () => {
+test("GH14 the pane's answers in Mate's shape: frames shown, a download kept and told, a new tab followed, helpers in tabs of their own", async () => {
   const T = pane({ act: (a, lane) => (lane === 1 ? { text: "Did: Looked\nPage: Bill\nAddress: https://b.example/\n\n- heading" } : { text: "Did: Clicked e1\nPage: Shop\nAddress: https://shop.example.com/\n\nOUTLINE", frames: [{ id: "f2", host: "pay.example", text: "- textbox [ref=f2e1]" }], downloads: [{ id: "d1", file: "bill.pdf", size: 3 }], opened: T.tabs.includes(2) ? [2] : [] }) });
   const B = G.makeGloopyBrowser(T.ask);
   let r = await B.act({ action: "click", ref: "e1" }); assert.match(r.text, /f2e1/); assert.match(r.text, /bill\.pdf" is saved: \/g\/Downloads\/d1\.pdf/); assert.equal(r.downloads, undefined);
@@ -236,7 +236,7 @@ test("GH15 what a chat here can't do is said plainly, and its schedules are the 
     const t = hereTools().find((y) => y.function.name === "create_scheduled_task"); assert.equal(t.function.parameters.properties.folder, undefined); assert.doesNotMatch(JSON.stringify(hereTools()), /cron_create|work folder.*25 MB/);
   } finally { c.done(); }
 });
-test("GH16 which Gloopy it is: its name, its job and a memory of its own beside the shared notes; without one, neither", async () => {
+test("GH16 which Mate it is: its name, its job and a memory of its own beside the shared notes; without one, neither", async () => {
   const c = computer();
   try {
     let x = await run(c, [say("ok")], { gloopy: { self: { name: "Rosa", job: "Looks after orders." } } });
@@ -286,9 +286,9 @@ test("GH19 the same for a command left running, a watch and a helper: no key com
 test("GH20 the first one makes another when asked, never one with a name taken; the others can't", async () => {
   const c = computer();
   try {
-    let x = await run(c, [call("new_gloopy", { name: "money", job: "x" }, "c2"), call("new_gloopy", { name: "Letters", job: "Watch my letters", color: "pink" }, "c3"), say("ok")], { gloopy: { self: { name: "Money", job: "", others: ["Money"] } } });
-    assert.match(x.tools[0], /there is a Gloopy named/i); assert.match(x.tools[1], /made .Letters/);
-    assert.deepEqual(x.st.result.gloopyAdds.map((a) => [a.name, a.job, a.color]), [["Letters", "Watch my letters", "pink"]]);
+    let x = await run(c, [call("new_gloopy", { name: "money", job: "x" }, "c2"), call("new_gloopy", { name: "Letters", job: "Watch my letters", shape: "mushroom" }, "c3"), say("ok")], { gloopy: { self: { name: "Money", job: "", others: ["Money"] } } });
+    assert.match(x.tools[0], /there is a Mate named/i); assert.match(x.tools[1], /made .Letters/);
+    assert.deepEqual(x.st.result.gloopyAdds.map((a) => [a.name, a.job, a.shape]), [["Letters", "Watch my letters", "mushroom"]]);
     x = await run(c, [call("new_gloopy", { name: "Letters", job: "x" }), say("ok")], { gloopy: { self: { name: "Post", job: "" } } }); assert.ok(!x.names.includes("new_gloopy")); assert.ok(!(x.st.result.gloopyAdds || []).length);
   } finally { c.done(); }
 });

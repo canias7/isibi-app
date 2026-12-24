@@ -14,7 +14,7 @@ const { makeRoute, isClosedAddress, okHost } = require("../route.js");
 const listen = (srv) => new Promise((ok) => srv.listen(0, "127.0.0.1", () => ok(srv.address().port)));
 const until = async (f, ms = 3000) => { for (const t0 = Date.now(); Date.now() - t0 < ms; ) { if (f()) return true; await new Promise((ok) => setTimeout(ok, 25)); } return f(); };
 
-test("D7 this computer's private and VPN addresses are never opened for Gloopy; only names a site can have", () => {
+test("D7 this computer's private and VPN addresses are never opened for Mate; only names a site can have", () => {
   for (const a of ["10.1.2.3", "192.168.1.10", "172.16.0.1", "172.31.255.255", "127.0.0.1", "169.254.169.254", "100.64.0.1", "100.100.100.100", "0.0.0.0", "224.0.0.1", "255.255.255.255", "198.18.0.1", "::1", "::", "fd12:3456::1", "fc00::1", "fe80::1", "ff02::1", "::ffff:10.0.0.1", "::ffff:192.168.0.1", "64:ff9b::10.0.0.1", "2001:db8::1", "not an address"])
     assert.equal(isClosedAddress(a), true, a);
   for (const a of ["93.184.216.34", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700::6810:85e5", "::ffff:93.184.216.34", "1.1.1.1"])
@@ -23,11 +23,11 @@ test("D7 this computer's private and VPN addresses are never opened for Gloopy; 
   for (const h of ["", "a b", "x".repeat(254), "exa mple.com", "http://x", "a/b", 5]) assert.equal(okHost(h), false, String(h));
 });
 
-test("D8 the link: only to Go Farther's own address; each connection Gloopy's browser asks for is opened from this computer (or through the office's proxy, when this computer has one); a private address is refused and counted; stopping closes it all", async () => {
+test("D8 the link: only to Go Farther's own address; each connection Mate's browser asks for is opened from this computer (or through the office's proxy, when this computer has one); a private address is refused and counted; stopping closes it all", async () => {
   // Only a link to Go Farther.
   const r0 = makeRoute({ WebSocket: function () { throw new Error("not called"); } });
   for (const url of ["wss://evil.example/api/coder/gloopy-route", "ws://gofarther.dev/api/coder/gloopy-route", "wss://gofarther.dev.evil.com/api/coder/gloopy-route", "wss://gofarther.dev/other"])
-    assert.throws(() => r0.start({ url, ticket: "t" }), /not a link to Gloopy's computer/, url);
+    assert.throws(() => r0.start({ url, ticket: "t" }), /not a link to Mate's computer/, url);
   assert.throws(() => r0.start({ url: "wss://gofarther.dev/api/coder/gloopy-route", ticket: "" }), /not a link/);
   // The machine's end (Gloopy's computer), from its own module.
   const { makeTunnel, makeRouteProxy, wsAccept } = await import("../../container/gloopy-route.mjs");
@@ -107,7 +107,7 @@ test("D9 the page may ask the app only this: start, stop or nudge the link and r
   for (const f of ["main.js", "links.js", "route.js", "preload.js", "key.js"]) assert.ok(pkg.build.files.includes(f), f);
 });
 
-test("D10 live test (2026-11-11): a link refused while Gloopy's computer is asleep is asked for again, though Node's WebSocket then says only \"error\" and never \"close\"", async () => {
+test("D10 live test (2026-11-11): a link refused while Mate's computer is asleep is asked for again, though Node's WebSocket then says only \"error\" and never \"close\"", async () => {
   const made = [];
   class FakeWS {
     constructor(url) { this.url = url; made.push(this); const first = made.length === 1; setTimeout(() => (first ? this.onerror && this.onerror({}) : this.onopen && this.onopen()), 10); }
@@ -156,7 +156,7 @@ test("D11 live test (2026-11-11): when the link closes, the close's own code is 
   } finally { r.stop(); }
 });
 
-test("D12 live test (2026-11-11): nothing at all from Gloopy's computer for a while (this computer slept, or its network changed: no goodbye comes) ends the link, and a new one is asked for; a link that hears from it stays", async () => {
+test("D12 live test (2026-11-11): nothing at all from Mate's computer for a while (this computer slept, or its network changed: no goodbye comes) ends the link, and a new one is asked for; a link that hears from it stays", async () => {
   const made = [];
   class FakeWS {
     constructor(url) { this.url = url; this.sent = 0; made.push(this); setTimeout(() => this.onopen && this.onopen(), 5); }
@@ -172,17 +172,17 @@ test("D12 live test (2026-11-11): nothing at all from Gloopy's computer for a wh
     const beat = setInterval(() => made[0].onmessage && made[0].onmessage({ data: keep.buffer.slice(keep.byteOffset, keep.byteOffset + 5) }), 25);
     await new Promise((ok) => setTimeout(ok, 400));
     clearInterval(beat);
-    assert.equal(r.status().connected, true, "a link that hears from Gloopy's computer stays");
+    assert.equal(r.status().connected, true, "a link that hears from Mate's computer stays");
     assert.ok(made[0].sent >= 5, "and sends its own keepalives");
     // Nothing more from it: given up, and asked for again.
     assert.ok(await until(() => !r.status().connected, 2000), "a quiet link is given up");
-    assert.equal(r.status().error, "Gloopy's computer stopped answering");
+    assert.equal(r.status().error, "Mate's computer stopped answering");
     assert.equal(made[0].closed, true);
     assert.ok(await until(() => made.length === 2 && r.status().connected, 5000), "a new link is asked for");
   } finally { r.stop(); }
 });
 
-test("D13 live test (2026-11-11): a link Go Farther refuses says why (its own close codes, since a refused handshake's status can't be read): asleep is asked again later; turned off, a ticket run out or no Gloopy stop asking until the page gives a new ticket", async () => {
+test("D13 live test (2026-11-11): a link Go Farther refuses says why (its own close codes, since a refused handshake's status can't be read): asleep is asked again later; turned off, a ticket run out or no Mate stop asking until the page gives a new ticket", async () => {
   const run = async (code) => {
     const made = [];
     class FakeWS {
@@ -203,8 +203,8 @@ test("D13 live test (2026-11-11): a link Go Farther refuses says why (its own cl
   const asleep = await run(4409);
   assert.ok(asleep.tries >= 2, "asleep: asked again later");
   assert.equal(asleep.on, true);
-  assert.equal(asleep.error, "Gloopy's computer is asleep: the link comes when Gloopy starts work or you take over");
-  for (const [code, words] of [[4403, "Sending Gloopy's browser through this computer was turned off"], [4401, "The link's ticket ran out; Go Farther gives a new one while it is open"], [4404, "There is no Gloopy on this account"]]) {
+  assert.equal(asleep.error, "Mate's computer is asleep: the link comes when Mate starts work or you take over");
+  for (const [code, words] of [[4403, "Sending Mate's browser through this computer was turned off"], [4401, "The link's ticket ran out; Go Farther gives a new one while it is open"], [4404, "There is no Mate on this account"]]) {
     const x = await run(code);
     assert.deepEqual([x.tries, x.on, x.error], [1, false, words], String(code));
   }
@@ -212,7 +212,7 @@ test("D13 live test (2026-11-11): a link Go Farther refuses says why (its own cl
   const src = readFileSync(new URL("../route.js", import.meta.url), "utf8");
   assert.match(src, /const RETRY_MS = 20_000, CONNECT_MS = 15_000;/);
   assert.match(src, /const LINK_MS = 45_000;/);
-  assert.match(src, /const guard = later\(\(\) => \{ if \(!up\) failed\("Gloopy's computer didn't answer yet \(it may be starting\): trying again"\); \}, LINK_MS\);/, "said for what it most likely is (live test: a start took 80 seconds)");
+  assert.match(src, /const guard = later\(\(\) => \{ if \(!up\) failed\("Mate's computer didn't answer yet \(it may be starting\): trying again"\); \}, LINK_MS\);/, "said for what it most likely is (live test: a start took 80 seconds)");
   // A new ticket from the page starts it again.
   const made = [];
   class OkWS { constructor(url) { this.url = url; made.push(this); setTimeout(() => this.onopen && this.onopen(), 5); } send() {} close() {} }
@@ -222,7 +222,7 @@ test("D13 live test (2026-11-11): a link Go Farther refuses says why (its own cl
   r.stop();
 });
 
-test("D14 your security key for Gloopy's browser (2026-11-11; Grok Bot's \"Use hardware security keys\"): only a sign-in, only for a site with a name over https and only its own domain; a small window of the app at the site's own address, whose page the app makes (nothing is fetched from the site), asks your key to sign that very request; one at a time; the window and its session go after", async () => {
+test("D14 your security key for Mate's browser (2026-11-11; Grok Bot's \"Use hardware security keys\"): only a sign-in, only for a site with a name over https and only its own domain; a small window of the app at the site's own address, whose page the app makes (nothing is fetched from the site), asks your key to sign that very request; one at a time; the window and its session go after", async () => {
   const { makeKeys, keyAskOf, KEY_PATH, KEY_PAGE } = require("../key.js");
   const ch = Buffer.alloc(32, 3).toString("base64url");
   assert.deepEqual(keyAskOf("https://github.com", { challenge: ch, allowCredentials: [{ id: "abc", transports: ["usb", "x"] }], userVerification: "required", timeout: 9e9 }),
@@ -257,7 +257,7 @@ test("D14 your security key for Gloopy's browser (2026-11-11; Grok Bot's \"Use h
   const page = await handler({ url: "https://github.com" + KEY_PATH });
   assert.equal(await page.text(), KEY_PAGE);
   assert.equal((await handler({ url: "https://github.com/login" })).status, 404);
-  assert.match(KEY_PAGE, /Gloopy's browser wants to sign in to <b id="site"><\/b>\./);
+  assert.match(KEY_PAGE, /Mate's browser wants to sign in to <b id="site"><\/b>\./);
   // Not a sign-in it may do: nothing is opened.
   assert.deepEqual(await keys.get({ origin: "https://github.com", request: { challenge: ch, rpId: "evil.com" } }), { error: "SecurityError", message: "not a sign-in for this site" });
   assert.equal(seen.loaded.length, 1);
@@ -273,7 +273,7 @@ test("D14 your security key for Gloopy's browser (2026-11-11; Grok Bot's \"Use h
   assert.deepEqual(await first, { error: "NotAllowedError", message: "" });
 });
 
-test("D15 live test (2026-11-11): a link is said to be up only once it has lasted a moment or heard from Gloopy's computer, so a refused one (opened and closed again at once) never shows as linked", async () => {
+test("D15 live test (2026-11-11): a link is said to be up only once it has lasted a moment or heard from Mate's computer, so a refused one (opened and closed again at once) never shows as linked", async () => {
   const made = [];
   class FakeWS { constructor(url) { this.url = url; made.push(this); setTimeout(() => this.onopen && this.onopen(), 5); } send() {} close() {} }
   const r = makeRoute({ WebSocket: FakeWS, anyUrl: true, sureMs: 300, device: "Test Mac" });

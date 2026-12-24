@@ -21,17 +21,17 @@ test("GF1 off unless turned on: the variable wins over the file, and a broken fi
     assert.equal(make(r, { on: false }).ensure(), ""); assert.deepEqual(fs.readdirSync(r.docs), []);
   } finally { r.done(); }
 });
-test("GF2 a folder named Gloopy that is already there is left alone; its own is made again where it was, and kept when Documents is gone", () => {
+test("GF2 a folder named Mate that is already there is left alone; its own is made again where it was, and kept when Documents is gone", () => {
   const r = room();
   try {
-    fs.mkdirSync(path.join(r.docs, "Gloopy")); fs.writeFileSync(path.join(r.docs, "Gloopy", "mine.txt"), "x");
+    fs.mkdirSync(path.join(r.docs, "Mate")); fs.writeFileSync(path.join(r.docs, "Mate", "mine.txt"), "x");
     const g = make(r), f = g.ensure();
-    assert.equal(f, path.join(r.docs, "Gloopy 2")); assert.ok(fs.existsSync(path.join(f, MARK))); assert.deepEqual(fs.readdirSync(path.join(r.docs, "Gloopy")), ["mine.txt"]);
-    assert.equal(make(r).ensure(), f, "the same one at the next start"); assert.equal(g.is(f), true); assert.equal(g.is(path.join(r.docs, "Gloopy")), false); assert.equal(g.is(path.join(f, "sub")), false);
+    assert.equal(f, path.join(r.docs, "Mate 2")); assert.ok(fs.existsSync(path.join(f, MARK))); assert.deepEqual(fs.readdirSync(path.join(r.docs, "Mate")), ["mine.txt"]);
+    assert.equal(make(r).ensure(), f, "the same one at the next start"); assert.equal(g.is(f), true); assert.equal(g.is(path.join(r.docs, "Mate")), false); assert.equal(g.is(path.join(f, "sub")), false);
     fs.rmSync(f, { recursive: true }); assert.equal(g.ensure(), f);
     fs.rmSync(f, { recursive: true }); assert.equal(make(r, { documents: () => "" }).ensure(), f, "where it was, first");
   } finally { r.done(); }
-  const n = room(); try { assert.equal(make(n, { documents: () => "" }).ensure(), path.join(n.home, "Gloopy")); } finally { n.done(); }
+  const n = room(); try { assert.equal(make(n, { documents: () => "" }).ensure(), path.join(n.home, "Mate")); } finally { n.done(); }
 });
 test("GF3 allowed for good: never a disk, the home folder or one refused by the check; listed, kept, and taken back, also when it is gone", async () => {
   const r = room(), t = path.join(r.docs, "Taxes"), no = path.join(r.home, "secret"); fs.mkdirSync(t); fs.mkdirSync(no);
@@ -58,13 +58,13 @@ test("GF4 Windows: letters' case and a slash at the end make no second folder; a
   const fake = { ...fs, statSync: st, lstatSync: st, realpathSync: (p) => p, mkdirSync: (p) => { if (dirs.has(k(p))) throw Object.assign(new Error("x"), { code: "EEXIST" }); dirs.add(k(p)); }, writeFileSync: (p, t) => { files.set(k(p), t); } };
   try {
     const g = makeGloopyHome({ file: r.file, home: "C:\\Users\\Ana", documents: () => "D:\\OneDrive\\Documents", paths: path.win32, fs: fake }), f = g.ensure();
-    assert.equal(f, "D:\\OneDrive\\Documents\\Gloopy"); assert.ok(g.is("d:\\onedrive\\documents\\GLOOPY\\"));
+    assert.equal(f, "D:\\OneDrive\\Documents\\Mate"); assert.ok(g.is("d:\\onedrive\\documents\\MATE\\"));
     assert.equal(await g.allow("D:\\Photos"), true); assert.equal(await g.allow("d:\\photos\\"), true); assert.equal(g.view().allowed.length, 1);
     for (const d of ["D:\\", "C:\\Users\\Ana", "c:\\users\\ANA\\", "C:\\Users"]) assert.equal(await g.allow(d), false, d);
   } finally { r.done(); }
 });
 test("GF5 its scheduled tasks stay in its folder and are its own; Coder's chats neither see, change nor make one there", () => {
-  const r = room(), g = path.join(r.docs, "Gloopy"), shop = path.join(r.docs, "shop"); fs.mkdirSync(g); fs.mkdirSync(shop);
+  const r = room(), g = path.join(r.docs, "Mate"), shop = path.join(r.docs, "shop"); fs.mkdirSync(g); fs.mkdirSync(shop);
   try {
     const s = makeScheduled({ dataFile: path.join(r.home, "tasks.json"), home: r.home }), is = (f) => f === g;
     const ask = (only, op, args) => s.fromChat({ op, folder: only ? g : shop, args, only, gloopy: is });
@@ -73,15 +73,15 @@ test("GF5 its scheduled tasks stay in its folder and are its own; Coder's chats 
     a = ask(false, "create", { taskId: "build", prompt: "Build", cronExpression: "0 9 * * *" }); assert.ok(!a.error, a.error);
     assert.match(ask(true, "list").text, /mail/); assert.doesNotMatch(ask(true, "list").text, /build/i); assert.doesNotMatch(ask(false, "list").text, /mail/);
     assert.match(ask(false, "update", { taskId: "mail", prompt: "Other" }).error, /No scheduled task/); assert.match(ask(true, "update", { taskId: "build", prompt: "Other" }).error, /No scheduled task/);
-    assert.match(ask(false, "create", { taskId: "x", prompt: "x", cronExpression: "0 9 * * *", folder: g }).error, /Gloopy's/); assert.ok(ask(false, "update", { taskId: "build", folder: g }).error);
+    assert.match(ask(false, "create", { taskId: "x", prompt: "x", cronExpression: "0 9 * * *", folder: g }).error, /Mate's/); assert.ok(ask(false, "update", { taskId: "build", folder: g }).error);
   } finally { r.done(); }
 });
-test("GF6 which Gloopy a kept chat is with: cleaned, changed later, and its own memory goes with it", async () => {
-  const r = room(), g = path.join(r.docs, "Gloopy"); fs.mkdirSync(g);
+test("GF6 which Mate a kept chat is with: cleaned, changed later, and its own memory goes with it", async () => {
+  const r = room(), g = path.join(r.docs, "Mate"); fs.mkdirSync(g);
   try {
     const s = makeChatStore({ home: r.home, owner: () => "a".repeat(24) }), meta = { ...localChatMeta("local-g1", { folder: g, computer: "Mac", computerId: "c".repeat(32) }), kept: "computer" };
     let x = await s.run({ op: "create", id: "local-g1", project: meta, gloopy: { name: " Rosa\n", job: "Orders", look: { shape: "<b>", color: "red" }, extra: 1 } });
-    { const { made, ...g1 } = x.project.gloopy; assert.ok(made > 0); assert.deepEqual(g1, { name: "Rosa", job: "Orders", look: { shape: "round", color: "red" } }); } assert.equal(x.project.title, "Rosa");
+    { const { made, ...g1 } = x.project.gloopy; assert.ok(made > 0); assert.deepEqual(g1, { name: "Rosa", job: "Orders", look: { shape: "drip", color: "red" } }); } assert.equal(x.project.title, "Rosa");
     x = await s.run({ op: "gloopy", id: "local-g1", set: { name: "Max" } }); assert.deepEqual([x.project.title, x.project.gloopy.job], ["Max", "Orders"]);
     assert.equal((await s.run({ op: "gloopy", id: "local-g1", set: { name: " " } })).ok, false);
     x = await s.run({ op: "list" }); assert.equal(x.chats[0].gloopy.name, "Max");
@@ -91,7 +91,7 @@ test("GF6 which Gloopy a kept chat is with: cleaned, changed later, and its own 
   } finally { r.done(); }
 });
 test("GF8 it greets first: its first messages are kept with it from the start, the last one is its line in the list, and Keep chats for never takes it", async () => {
-  const r = room(), g = path.join(r.docs, "Gloopy"); fs.mkdirSync(g);
+  const r = room(), g = path.join(r.docs, "Mate"); fs.mkdirSync(g);
   try {
     let t = 1e12; const s = makeChatStore({ home: r.home, owner: () => "a".repeat(24), now: () => t }), meta = (id) => ({ ...localChatMeta(id, { folder: g, computer: "Mac", computerId: "c".repeat(32) }), kept: "computer", at: t });
     let x = await s.run({ op: "create", id: "local-g1", project: meta("local-g1"), gloopy: { name: "Money" }, events: [{ at: t, type: "text", text: "Hi! I'm **Money**", hello: true }, { no: "type" }], messages: [{ role: "user", appNote: true, content: "(Note)" }, { content: "x" }] }); assert.equal(x.ok, true, x.error);
@@ -101,8 +101,8 @@ test("GF8 it greets first: its first messages are kept with it from the start, t
     await s.sweep({ keep: 7, asked: true }); assert.deepEqual((await s.run({ op: "list" })).chats.map((c) => c.id), ["local-g1"]);
   } finally { r.done(); }
 });
-test("GF9 a scheduled job belongs to one Gloopy: the run names its chat, another Gloopy neither sees nor changes it, and Coder's chats never do", () => {
-  const r = room(), g = path.join(r.docs, "Gloopy"); fs.mkdirSync(g);
+test("GF9 a scheduled job belongs to one Mate: the run names its chat, another Mate neither sees nor changes it, and Coder's chats never do", () => {
+  const r = room(), g = path.join(r.docs, "Mate"); fs.mkdirSync(g);
   try {
     const runs = [], s = makeScheduled({ dataFile: path.join(r.home, "tasks.json"), home: r.home, deliver: (x) => { runs.push(x); return true; } }), is = (f) => f === g, ask = (chat, op, args) => s.fromChat({ op, folder: g, args, only: true, gloopy: is, chat });
     assert.ok(!s.create({ name: "mail", description: "Mail", prompt: "Look at my mail", folder: g, schedule: { kind: "daily", time: "08:00" }, gloopy: "local-money" }).error);

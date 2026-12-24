@@ -171,7 +171,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     if (readOnly) wt = false;
     // (A CHAT WITH GLOOPY, 2026-12-24: in its own folder, no worktree. Turned off, a chat there does not run as one of Coder's.)
     const gl = !!gloopy && gloopy.is(folder) === true;
-    if (gl) { if (gloopy.on() !== true) throw new Error("Gloopy is turned off on this computer."); wt = false; gloopy.ready(folder); }
+    if (gl) { if (gloopy.on() !== true) throw new Error("Mate is turned off on this computer."); wt = false; gloopy.ready(folder); }
     if (!readOnly && !folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used.");
     for (const x of extra) if (!folders.isTrusted(x)) throw new Error("Only a trusted folder can be used.");
     if (!credential) throw new Error("Sign in to the desktop app first.");
@@ -226,7 +226,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       // (A runner whose code can't keep a chat read only (an older copy) never runs one: said, and ended. 2026-12-19.)
       else if (m.type === "ready" && readOnly && m.readOnly !== true) { started(); const why = "This copy of Coder can't keep a chat read only. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
       // (A runner whose code doesn't know Gloopy's checks here (an older copy) never runs a chat of its. 2026-12-24.)
-      else if (m.type === "ready" && gl && m.gloopy !== true) { started(); const why = "This copy of the app can't run Gloopy on this computer yet. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
+      else if (m.type === "ready" && gl && m.gloopy !== true) { started(); const why = "This copy of the app can't run Mate on this computer yet. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
       // ("Always allow this folder", answered on one of Gloopy's cards: kept by this app, for its next messages too.)
       else if (m.type === "gloopyAllow" && gl) { Promise.resolve().then(() => gloopy.allow(String(m.dir || ""))).catch(() => false); }
       else if (m.type === "ready") { started(); if (envs && m.worktree) envs.noteWorktree(chat, m.worktree); r.ok(m); }

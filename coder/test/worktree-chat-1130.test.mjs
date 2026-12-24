@@ -165,7 +165,7 @@ test("WC7 Coder's service sweeps as root on Coder's layout; the job's start swee
   { const { at: _at, ...w0 } = events.find((e) => e.type === "worktree"); assert.deepEqual(w0, W.worktreeEvent()); }
   // (A subagent's loop and Gloopy's never sweep.)
   const a2 = [];
-  await runCoder({ send: scripted([say("Done.")]).send, exec: st.exec, emit: () => {}, worktree: async (a) => { a2.push(a); return { ok: true, removed: [] }; } }, { text: "hi", who: "Gloopy" });
+  await runCoder({ send: scripted([say("Done.")]).send, exec: st.exec, emit: () => {}, worktree: async (a) => { a2.push(a); return { ok: true, removed: [] }; } }, { text: "hi", who: "Mate" });
   assert.deepEqual(a2, []);
 });
 

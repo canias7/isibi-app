@@ -32,7 +32,7 @@ async function onePage() {
   return { bucket, env };
 }
 
-test("GL1 a Gloopy page gets its own link once, kept with it and through a new version; the index says it is Gloopy's", async () => {
+test("GL1 a Mate page gets its own link once, kept with it and through a new version; the index says it is Mate's", async () => {
   const { bucket } = await onePage();
   assert.equal((await readPages(bucket, "u1"))[0].link, undefined, "none until asked");
   const l = await ensureGloopyLink(bucket, "u1", "pgloopy0001");
@@ -49,7 +49,7 @@ test("GL1 a Gloopy page gets its own link once, kept with it and through a new v
   assert.equal((await findLink(bucket, l, { gloopy: true })).ns, "gloopy");
 });
 
-test("GL2 the link's info and content: private, only its signed-in owner; the content under Gloopy's sandboxed rules", async () => {
+test("GL2 the link's info and content: private, only its signed-in owner; the content under Mate's sandboxed rules", async () => {
   const { bucket, env } = await onePage();
   const l = await ensureGloopyLink(bucket, "u1", "pgloopy0001");
   for (const who of [nobody, other]) { const r = await pageLinkInfo(env, bucket, l, who); assert.equal(r.status, 404); assert.deepEqual(await r.json(), { error: NOT_THERE }); }
@@ -66,7 +66,7 @@ test("GL2 the link's info and content: private, only its signed-in owner; the co
   assert.equal(bucket.m.has(pageListKey("u1", "artifacts")), false);
 });
 
-test("GL3 through the Worker routes: Gloopy's pages { link } answers the link; /api/coder/page-link and sharing work as Coder's", async () => {
+test("GL3 through the Worker routes: Mate's pages { link } answers the link; /api/coder/page-link and sharing work as Coder's", async () => {
   const { bucket, env } = await onePage();
   const as = (user) => ({ authUser: async () => user });
   const go = (p, init = {}, user = { id: "u1", email: "ana@test.dev" }) => handleCoder(new Request("https://gofarther.dev/api/coder/" + p, { ...init, headers: { authorization: "Bearer t", "content-type": "application/json" } }), env, {}, as(user));
@@ -110,7 +110,7 @@ async function openGloopy(browser, opts) {
     "GET /api/coder/projects": { projects: [project] },
     "GET /api/coder/projects/c1": { project, events: [{ type: "user", text: "Hi", at: now - 9000 }, { type: "done", text: "Hello.", at: now - 8000 }], queue: [] },
     "GET /api/coder/gloopy": { gloopy: { id: "g1" }, browser: false, cards: [], logins: [] },
-    "GET /api/coder/projects/g1": { project: { id: "g1", title: "Gloopy", agent: "gloopy", status: "done", turn: 1, at: now }, events: [{ type: "user", text: "Make me a page of flights to Paris", at: now - 9000 }, { type: "page", id: "pgloopy0001", title: "Flights to Paris", version: 1 }, { type: "done", text: "Here it is.", at: now - 8000 }], queue: [] },
+    "GET /api/coder/projects/g1": { project: { id: "g1", title: "Mate", agent: "gloopy", status: "done", turn: 1, at: now }, events: [{ type: "user", text: "Make me a page of flights to Paris", at: now - 9000 }, { type: "page", id: "pgloopy0001", title: "Flights to Paris", version: 1 }, { type: "done", text: "Here it is.", at: now - 8000 }], queue: [] },
     "GET /api/coder/connectors": { ok: true, connectors: [], catalog: [], callback: "", later: [] },
     "GET /api/coder/settings": { prefs: {} },
   };
@@ -136,7 +136,7 @@ async function openGloopy(browser, opts) {
   return { page, errors, asked };
 }
 
-test("GL4 in Chromium, Gloopy's tab: Copy link and Open in chat; the window shows the page's link, drags, ⤢ expands, Escape closes", { skip: !chromium && "playwright not installed" }, async () => {
+test("GL4 in Chromium, Mate's tab: Copy link and Open in chat; the window shows the page's link, drags, ⤢ expands, Escape closes", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errors, asked } = await openGloopy(browser, { viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
@@ -145,9 +145,9 @@ test("GL4 in Chromium, Gloopy's tab: Copy link and Open in chat; the window show
     if (process.env.PWIN_SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, "page-window-1130-gloopy-card.png") }); }
     await page.click(C + " [data-page-winid]");
     await page.waitForSelector("#cdPageWinHost #cdPageWin .cd-pwin-frame");
-    assert.deepEqual(asked, [{ link: "pgloopy0001" }], "the link asked from Gloopy's own pages route");
+    assert.deepEqual(asked, [{ link: "pgloopy0001" }], "the link asked from Mate's own pages route");
     assert.equal(await page.getAttribute("#cdPageWin .cd-pwin-frame", "src"), LINK);
-    assert.ok(await page.isVisible("#cdPageWin"), "seen in Gloopy's tab");
+    assert.ok(await page.isVisible("#cdPageWin"), "seen in Mate's tab");
     assert.equal(await page.textContent("#cdPageWin .cd-pwin-t"), "Flights to Paris");
     await page.waitForTimeout(500);
     if (process.env.PWIN_SHOTS) await page.screenshot({ path: path.join(SHOTS, "page-window-1130-gloopy-normal.png") });

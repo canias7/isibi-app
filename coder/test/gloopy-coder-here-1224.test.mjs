@@ -25,14 +25,14 @@ function here({ store = new Map() } = {}) {
 
 test("GX1 three open at once and five asks since the person's last word", async () => {
   const h = here(), a = await h.start("One"); await h.start("Two"); await h.start("Three", {}, G2);
-  assert.match((await h.start("Four")).error, /3 of these open already/); assert.equal(Object.keys(h.chats).length, 3, "one cap for all the Gloopys");
+  assert.match((await h.start("Four")).error, /3 of these open already/); assert.equal(Object.keys(h.chats).length, 3, "one cap for all the Mates");
   for (let i = 0; i < 3; i++) { h.end(a.chat); assert.ok((await h.C.ask(G, { op: "send", chat: a.chat, message: "more" })).ok); }
   h.end(a.chat); assert.match((await h.C.ask(G, { op: "send", chat: a.chat, message: "more" })).error, /5 times/);
   await h.C._tick(); assert.match((await h.C.ask(G, { op: "send", chat: a.chat, message: "more" })).error, /5 times/, "its outcome doesn't start the count again");
   h.C.person(G); assert.ok((await h.C.ask(G, { op: "send", chat: a.chat, message: "more" })).ok);
 });
 
-test("GX2 the outcome is told once, to the Gloopy that asked; not while it can't be sent, and not lost then", async () => {
+test("GX2 the outcome is told once, to the Mate that asked; not while it can't be sent, and not lost then", async () => {
   const h = here(), a = await h.start("One"), told = () => h.turns.filter(([, o]) => o.byCoder);
   await h.C._tick(); assert.equal(told().length, 0, "still working");
   h.end(a.chat); h.refuse = true; await h.C._tick(); assert.equal(told().length, 0); h.refuse = false; await h.C._tick(); await h.C._tick();
@@ -56,7 +56,7 @@ test("GX4 a question of Coder's is only the person's; a follow-up while it works
   const h = here(), a = await h.start("One"); assert.equal(h.turns[0][1].fromGloopy, "Money");
   const held = await h.C.ask(G, { op: "send", chat: a.chat, message: "also blue" }); assert.equal(held.state, "waiting"); assert.equal(h.turns.length, 1); h.end(a.chat); await h.C._tick(); assert.equal(h.turns[1][1].text, "also blue"); assert.equal(h.turns.length, 2, "not told as done before it");
   h.needs.add(a.chat); assert.equal((await h.state(a.chat)).state, "needs"); assert.match((await h.C.ask(G, { op: "send", chat: a.chat, message: "allow it" })).error, /only they can give it/); h.needs.clear();
-  assert.match((await h.C.ask(G2, { op: "send", chat: a.chat, message: "x" })).error, /no chat with that id/); assert.match((await h.C.ask(a.chat, { op: "state" })).error, /only a Gloopy/, "a Coder chat can't");
+  assert.match((await h.C.ask(G2, { op: "send", chat: a.chat, message: "x" })).error, /no chat with that id/); assert.match((await h.C.ask(a.chat, { op: "state" })).error, /only a Mate/, "a Coder chat can't");
   h.S.projects = [{ id: "local-other", gloopy: { name: "Theirs" } }]; const n = h.turns.length; h.end(a.chat); await h.C._tick(); assert.equal(h.turns.length, n, "another account on this computer"); assert.deepEqual({ ...(await h.C.states([a.chat])) }, {});
   h.S.projects = [{ id: G, gloopy: { name: "Money" } }]; delete h.chats[a.chat]; assert.equal((await h.state(a.chat)).state, "deleted"); await h.C._tick(); assert.equal(h.turns.length, n, "nothing told of it"); assert.match((await h.C.ask(G, { op: "send", chat: a.chat, message: "x" })).error, /deleted that chat/);
 });

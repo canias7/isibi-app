@@ -28,6 +28,34 @@ export const PERMISSIONS = Object.freeze([
   { key: "events", label: "Start on events", hint: "Web addresses (webhooks) that start a task when a service calls them (each run uses Grok)" },
 ].map((p) => Object.freeze(p)));
 export const PERMISSION_KEYS = Object.freeze(PERMISSIONS.map((p) => p.key));
+/**
+ * ITS TOOLS, EACH WITH THE SAME THREE CHOICES (2026-12-24, the Permissions page in the sidebar). `tools`: the names it covers.
+ * `job`: one OK covers that tool until the job ends (a card for every click in the browser would be no use); without it, each
+ * call asks. Tools whose choice is one of the kinds above (pay, sign_in, schedule, webhook) are not here twice. Asking the owner,
+ * its checklist and handing over the browser need no choice: they do nothing on their own.
+ */
+export const TOOL_PERMISSIONS = Object.freeze([
+  { key: "t_browser", label: "Browser", hint: "Opens sites, clicks, types and fills in forms", tools: ["browser"], does: "use its browser for this job", job: true },
+  { key: "t_search", label: "Web search", hint: "Looks things up on the web", tools: ["web_search"], does: "search the web for this job", job: true },
+  { key: "t_fetch", label: "Read web pages", hint: "Reads a page from its address", tools: ["web_fetch"], does: "read web pages for this job", job: true },
+  { key: "t_bash", label: "Commands", hint: "Runs programs on its computer", tools: ["bash", "monitor"], does: "run a command" },
+  { key: "t_screen", label: "Mouse and keyboard", hint: "Controls the whole screen of its computer", tools: ["screen"], does: "use its computer’s mouse and keyboard for this job", job: true },
+  { key: "t_read", label: "Read files", hint: "Opens and searches the files on its computer", tools: ["read", "grep", "glob"], does: "read files on its computer for this job", job: true },
+  { key: "t_write", label: "Create and change files", hint: "Writes files on its computer", tools: ["write", "edit"], does: "change a file" },
+  { key: "t_files", label: "Send you files", hint: "Puts a file it made in the chat", tools: ["files"], does: "send you a file" },
+  { key: "t_page", label: "Pages", hint: "Makes a page to read and keep, like a report", tools: ["page"], does: "make a page" },
+  { key: "t_notify", label: "Notifications", hint: "Tells you when something is done", tools: ["notify"], does: "send you a notification" },
+  { key: "t_vault", label: "Vault", hint: "Adds and changes the logins and details you saved", tools: ["vault"], does: "change your Vault" },
+  { key: "t_keys", label: "API keys", hint: "Asks you for a key a job needs", tools: ["request_secret"], does: "ask you for an API key" },
+  { key: "t_helpers", label: "Helpers", hint: "Splits a big job between up to 4 helpers", tools: ["helpers"], does: "start helpers" },
+  { key: "t_coder", label: "Coder", hint: "Hands coding work to Coder", tools: ["coder"], does: "give a job to Coder" },
+  { key: "t_new", label: "Make another Mate", hint: "A new one in your list, when you ask for it", tools: ["new_gloopy"], does: "make another Mate" },
+].map((p) => Object.freeze({ ...p, tools: Object.freeze(p.tools) })));
+/** Every choice the owner has: the kinds of step, then the tools. */
+export const ALL_PERMISSIONS = Object.freeze([...PERMISSIONS, ...TOOL_PERMISSIONS]);
+export const ALL_KEYS = Object.freeze(ALL_PERMISSIONS.map((p) => p.key));
+/** The entry a tool's name falls under, or null (it has no choice of its own). */
+export const toolPermission = (name) => TOOL_PERMISSIONS.find((p) => p.tools.includes(name)) || null;
 /** Ask: a card each time. Allow: always, without asking. Deny: never. */
 export const MODES = Object.freeze(["ask", "allow", "deny"]);
 /** While the owner tests Gloopy (owner, 2026-11-09): everything is allowed. Set to false when testing is over. */
@@ -35,25 +63,25 @@ export const TESTING = true;
 /** Each kind's setting once testing is over, until the owner picks their own: what could cost money, reach other people, delete or change things, or share their details asks first. */
 export const AFTER_TESTING = Object.freeze({ buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
 /** The setting of a kind the owner has not picked. */
-export const defaultFor = (k) => (TESTING ? "allow" : AFTER_TESTING[k] || "ask");
+export const defaultFor = (k) => (TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
 /** The default as one word, for the settings screen ("allow" while testing; "mixed" after it: see `defaults`). */
 export const DEFAULT_MODE = TESTING ? "allow" : "mixed";
 /** Every kind's default, for the settings screen. */
-export const DEFAULTS = Object.freeze(Object.fromEntries(PERMISSION_KEYS.map((k) => [k, defaultFor(k)])));
+export const DEFAULTS = Object.freeze(Object.fromEntries(ALL_KEYS.map((k) => [k, defaultFor(k)])));
 
 /** The owner's choices, checked: one mode for every kind, the default for any not chosen. */
 export function cleanPermissions(raw) {
   const x = raw && typeof raw === "object" ? raw : {};
   const out = {};
-  for (const k of PERMISSION_KEYS) out[k] = MODES.includes(x[k]) ? x[k] : defaultFor(k);
+  for (const k of ALL_KEYS) out[k] = MODES.includes(x[k]) ? x[k] : defaultFor(k);
   return out;
 }
 
 /** Whether everything is allowed. */
-export const allAllowed = (perms) => PERMISSION_KEYS.every((k) => cleanPermissions(perms)[k] === "allow");
+export const allAllowed = (perms) => ALL_KEYS.every((k) => cleanPermissions(perms)[k] === "allow");
 
 /** The label of a kind, for the cards and Gloopy ("Buy or pay"), or "" for none. */
-export const permissionLabel = (k) => (PERMISSIONS.find((p) => p.key === k) || {}).label || "";
+export const permissionLabel = (k) => (ALL_PERMISSIONS.find((p) => p.key === k) || {}).label || "";
 
 /** The owner's settings in Gloopy's context, one line each. */
 export function permissionLines(perms) {
@@ -61,5 +89,6 @@ export function permissionLines(perms) {
   // NEVER, SAID BEFORE STARTING (live test, 2026-11-13: with Buy or pay on Never, Gloopy opened the shop and typed the
   // owner's address in, and only learned it couldn't pay at the card): the owner hears it first, and decides.
   const word = { allow: "always allowed: go ahead, then say what you did", ask: "ask first", deny: "never: don't do it, not even another way. If a task needs it, say so before you start, and do the rest only if the owner still wants it" };
-  return PERMISSIONS.map((x) => "- " + x.label + " (" + x.hint.toLowerCase() + "): " + word[p[x.key]]).join("\n");
+  const tools = TOOL_PERMISSIONS.filter((x) => p[x.key] !== "allow").map((x) => "- The tool " + x.tools.join(", ") + " (" + x.label + "): " + (p[x.key] === "deny" ? word.deny : "just use it: the owner is asked on a card by the app"));
+  return [...PERMISSIONS.map((x) => "- " + x.label + " (" + x.hint.toLowerCase() + "): " + word[p[x.key]]), ...tools].join("\n");
 }

@@ -79,7 +79,7 @@ async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "thre
   return r;
 }
 
-test("off, half set up, or not on the list: Gloopy is paused exactly as before, nothing is asked of a host, and the tick's address is not there", async () => {
+test("off, half set up, or not on the list: Mate is paused exactly as before, nothing is asked of a host, and the tick's address is not there", async () => {
   const r = await rig();
   try {
     const full = r.env, base = { ...full }; for (const k of Object.keys(LINKED(""))) delete base[k];
@@ -98,12 +98,12 @@ test("on: Coder's own cloud chats stay paused", async () => {
   const r = await rig();
   try { r.bucket.m.set("coder/u1/p-cloud1/meta.json", { text: JSON.stringify({ id: "p-cloud1", title: "x", status: "idle", turn: 1, repo: "a/b" }), etag: "z" }); const a = await r.send("p-cloud1", "hello"); assert.ok(a.status >= 400, JSON.stringify(a)); assert.deepEqual(r.calls, []); } finally { r.stop(); }
 });
-test("several Gloopys: made with a name, a look and a job, changed, listed the last used first, deleted; each its own talk and memory, one computer and one set of notes about the person", async () => {
+test("several Mates: made with a name, a look and a job, changed, listed the last used first, deleted; each its own talk and memory, one computer and one set of notes about the person", async () => {
   const r = await rig();
   try {
     const mine = (p, id) => r.json("gloopy/chats/" + id, p), post = (body) => ({ method: "POST", body });
-    const first = (await r.json("gloopy")).gloopy; assert.equal(first.name, "Gloopy"); assert.deepEqual(first.look, { shape: "round", color: "yellow" });
-    const plain = (await r.json("gloopy/chats", post({}))).project; assert.match(plain.id, GLOOPY_CHAT_ID); assert.equal(plain.name, "New Gloopy");
+    const first = (await r.json("gloopy")).gloopy; assert.equal(first.name, "Mate"); assert.deepEqual(first.look, { shape: "drip", color: "yellow" });
+    const plain = (await r.json("gloopy/chats", post({}))).project; assert.match(plain.id, GLOOPY_CHAT_ID); assert.equal(plain.name, "New Mate");
     assert.equal((await r.json("gloopy/chats", post({}))).project.id, plain.id, "the unused one is given back");
     const a = (await r.json("gloopy/chats", post({ name: " Tooth\n fairy ", look: { shape: "star", color: "#ffaa00" }, job: "Look after my dentist visits." }))).project;
     assert.notEqual(a.id, plain.id); assert.equal(a.name, "Tooth fairy"); assert.equal(a.title, "Tooth fairy");
@@ -117,9 +117,9 @@ test("several Gloopys: made with a name, a look and a job, changed, listed the l
     assert.equal(r.bucket.m.get("coder/u1/gloopy/" + GLOOPY_ID + ".md").text.trim(), "Name: Ana", "shared");
     assert.ok(!r.seen.slice(n0).some((q) => JSON.stringify(q.messages).includes("4 May") || JSON.stringify(q.messages).includes("dentist")), "another's memory, job and talk are never seen");
     r.answer = () => say("Hi."); let n = r.seen.length; await r.send(a.id, "Hello again"); await r.until(a.id);
-    assert.match(JSON.stringify(r.seen.slice(n)), /THE SHARED NOTES about the owner were changed by another Gloopy/);
+    assert.match(JSON.stringify(r.seen.slice(n)), /THE SHARED NOTES about the owner were changed by another Mate/);
     assert.ok(JSON.stringify(r.seen.slice(n)).includes("Remember my visit"), "one long conversation");
-    n = r.seen.length; await r.send(a.id, "And again"); await r.until(a.id); assert.equal(JSON.stringify(r.seen.at(-1).messages).split("were changed by another Gloopy").length, 2, "said once");
+    n = r.seen.length; await r.send(a.id, "And again"); await r.until(a.id); assert.equal(JSON.stringify(r.seen.at(-1).messages).split("were changed by another Mate").length, 2, "said once");
     // The person reads and changes both.
     let d = await mine({}, a.id); assert.equal(d.memory.trim(), "Next visit: 4 May"); assert.equal(d.notes.trim(), "Name: Ana"); assert.equal(d.gloopy.job, "Look after my dentist visits.");
     assert.equal((await r.json("gloopy/chats/" + a.id + "/memory", post({ memory: "" }))).ok, true); assert.equal((await mine({}, a.id)).memory, "");
@@ -128,7 +128,7 @@ test("several Gloopys: made with a name, a look and a job, changed, listed the l
     d = await mine(post({ look: { color: "green" } }), a.id); assert.deepEqual(d.project.look, { shape: "star", color: "green" }); assert.equal(d.project.name, "Tooth fairy");
     assert.equal((await mine(post({}), a.id)).status, 400);
     r.hold = () => true; await r.send(a.id, "Work"); await r.gate(); assert.equal((await r.json("gloopy/chats/" + a.id + "/memory", post({ memory: "x" }))).status, 409); assert.equal((await r.json("gloopy/notes", post({ notes: "x" }))).status, 409); r.open(); await r.until(a.id);
-    let list = (await r.json("gloopy/chats")).chats; assert.deepEqual(list.map((c) => c.name).slice(0, 2), ["Tooth fairy", "New Gloopy"]); assert.equal(list.length, 3);
+    let list = (await r.json("gloopy/chats")).chats; assert.deepEqual(list.map((c) => c.name).slice(0, 2), ["Tooth fairy", "New Mate"]); assert.equal(list.length, 3);
     assert.deepEqual(r.driverLog, ["create u1", "start u1"], "one computer");
     assert.equal((await r.json("projects/" + a.id, { method: "POST", body: { title: "Teeth" } })).project.name, "Teeth", "the chat's own rename is its name"); assert.equal((await r.json("projects/" + a.id, { method: "POST", body: { title: " " } })).status, 400);
     for (const [p, o] of [["gloopy/chats/" + a.id, {}], ["gloopy/chats/" + a.id, { method: "POST", body: { name: "x" } }], ["gloopy/chats/" + a.id + "/memory", { method: "POST", body: { memory: "x" } }], ["projects/" + a.id, {}]]) assert.equal((await r.json(p, { ...o, user: "u2" })).status, 404, "nobody else's");
@@ -141,7 +141,7 @@ test("several Gloopys: made with a name, a look and a job, changed, listed the l
     assert.equal((await r.json("gloopy/chats", { method: "POST" })).status, 409);
   } finally { r.stop(); }
 });
-test("a new Gloopy greets first, with no AI call, from its job; the first message tells it so; the list shows the last thing said, a card's step while one waits", async () => {
+test("a new Mate greets first, with no AI call, from its job; the first message tells it so; the list shows the last thing said, a card's step while one waits", async () => {
   const r = await rig();
   try {
     await r.go("gloopy"); const post = (body) => ({ method: "POST", body });
@@ -159,20 +159,20 @@ test("a new Gloopy greets first, with no AI call, from its job; the first messag
     const c = (await r.json("gloopy/chats", post({ name: "Rae" }))).project.id; assert.equal(r.events(c)[0].text, "Hi! I'm Rae 👋 Tell me what you need, and I'll get on it.");
   } finally { r.stop(); }
 });
-test("the first Gloopy makes another when asked in the chat: there at the end of the turn, greeted; the others have no such tool", async () => {
+test("the first Mate makes another when asked in the chat: there at the end of the turn, greeted; the others have no such tool", async () => {
   const r = await rig();
   try {
     await r.go("gloopy"); const call = (args) => say("", [{ id: "g1", type: "function", function: { name: "new_gloopy", arguments: JSON.stringify(args) } }]);
-    r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("Made it.") : call({ name: "Travel", job: "Find me cheap flights", color: "orange" }));
+    r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("Made it.") : call({ name: "Travel", job: "Find me cheap flights", shape: "mushroom" }));
     await r.send(GLOOPY_ID, "make me one for flights"); await r.until(GLOOPY_ID);
-    let list = (await r.json("gloopy/chats")).chats; const t = list.find((c) => c.name === "Travel"); assert.ok(t); assert.equal(t.look.color, "orange"); assert.equal(t.job, "Find me cheap flights");
+    let list = (await r.json("gloopy/chats")).chats; const t = list.find((c) => c.name === "Travel"); assert.ok(t); assert.equal(t.look.shape, "mushroom"); assert.equal(t.job, "Find me cheap flights");
     assert.equal(r.events(t.id)[0].text, "Hi! I'm Travel 👋 I'll find you cheap flights."); assert.ok(r.events(GLOOPY_ID).some((e) => e.label === "Made “Travel”"));
-    await r.send(GLOOPY_ID, "again"); await r.until(GLOOPY_ID); assert.equal((await r.json("gloopy/chats")).chats.length, 2, "not twice with one name"); assert.match(JSON.stringify(r.events(GLOOPY_ID)), /There is a Gloopy named Travel already/);
+    await r.send(GLOOPY_ID, "again"); await r.until(GLOOPY_ID); assert.equal((await r.json("gloopy/chats")).chats.length, 2, "not twice with one name"); assert.match(JSON.stringify(r.events(GLOOPY_ID)), /There is a Mate named Travel already/);
     r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("I can't.") : call({ name: "Other", job: "Spam" })); await r.send(t.id, "make one"); await r.until(t.id);
     assert.equal((await r.json("gloopy/chats")).chats.length, 2, "only the first one can");
   } finally { r.stop(); }
 });
-test("the Schedule page: all the Gloopys' schedules with whose each is; one made there, moved, changed, switched off; gone with its Gloopy", async () => {
+test("the Schedule page: all the Mates' schedules with whose each is; one made there, moved, changed, switched off; gone with its Mate", async () => {
   const r = await rig();
   try {
     await r.go("gloopy"); const post = (body) => ({ method: "POST", body }), S = "projects/" + GLOOPY_ID + "/schedules";
@@ -184,7 +184,7 @@ test("the Schedule page: all the Gloopys' schedules with whose each is; one made
     d = await r.json(S, post({ edit: { id: one.id, chat: GLOOPY_ID, task: "Read it all" } })); assert.equal(d.schedules[0].chat, GLOOPY_ID); assert.equal(d.schedules[0].task, "Read it all"); assert.equal(d.schedules[0].time, "08:00");
     d = await r.json(S, post({ edit: { id: one.id, chat: a } })); assert.equal(d.schedules[0].chat, a);
     d = await r.json(S, post({ pause: one.id })); assert.equal(d.schedules[0].paused, true); d = await r.json(S, post({ resume: one.id })); assert.equal(d.schedules[0].paused, undefined);
-    assert.equal((await r.json("projects/" + a, { method: "DELETE" })).ok, true); d = await r.json(S); assert.deepEqual(d.schedules.map((x) => x.name), ["News"], "gone with its Gloopy, not passed to another");
+    assert.equal((await r.json("projects/" + a, { method: "DELETE" })).ok, true); d = await r.json(S); assert.deepEqual(d.schedules.map((x) => x.name), ["News"], "gone with its Mate, not passed to another");
   } finally { r.stop(); }
 });
 test("two chats at once: the second waits with its message kept and said, and goes out by itself when the first is done, with every tab closed", async () => {
@@ -281,7 +281,7 @@ test("off for three days: the schedule runs once when the machine is back, not t
     await r.tick(); assert.equal(r.seen.length, 1); assert.match(r.events(GLOOPY_ID).at(-1).text, /Skipped “News”.*more than a week/); assert.ok(items(r)[0].next > Date.now());
   } finally { r.stop(); }
 });
-test("a run waits while Gloopy works in another chat, and a run with no computer waits for one", async () => {
+test("a run waits while Mate works in another chat, and a run with no computer waits for one", async () => {
   const r = await rig({ over: { totalMemoryMb: 8192 } });
   try {
     await r.go("gloopy"); await r.go("gloopy", { user: "u2" }); const b = (await r.json("gloopy/chats", { method: "POST" })).project.id;
@@ -344,7 +344,7 @@ test("signed in stays signed in when the browser stops: also a site whose sign-i
     assert.match((await hub.act({ action: "open", url: at + "/" })).text, /member=yes; visit=now/); assert.equal(existsSync(join(dir, "restore.json")), false);
   } finally { await hub.quit(); site.closeAllConnections(); site.close(); }
 });
-test("the account's skills: saved ones and plugins' named to every Gloopy and loaded by name; a plugin's hooks, helpers, commands and !`commands` do nothing; one only the owner starts waits for its name; removed, gone", async () => {
+test("the account's skills: saved ones and plugins' named to every Mate and loaded by name; a plugin's hooks, helpers, commands and !`commands` do nothing; one only the owner starts waits for its name; removed, gone", async () => {
   const r = await rig();
   try {
     await r.go("gloopy"); const post = (body) => ({ method: "POST", body }), one = (skill, args) => say("", [{ id: "k1", type: "function", function: { name: "skill", arguments: JSON.stringify({ skill, ...(args ? { args } : {}) }) } }]);

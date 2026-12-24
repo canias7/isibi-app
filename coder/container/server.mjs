@@ -71,6 +71,7 @@ import { cleanEnv, PROJECT_ID, PROJECT_ROOT, APT_NAME_RE, DEV_HOME, SETUP_SCRIPT
 import { bashEndBytes } from "./coder-checks.mjs";
 import { startProxy, okHost, firewall, blockedNote } from "./coder-proxy.mjs";
 import { makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRIV } from "./coder-room.mjs";
+import { SHOWN_AT, keptKey, keptAt, useKept, startMark, keepSetup } from "./coder-setup-kept.mjs";
 import { sandboxBase, makeLower, makeUpper, layerDir, startSandbox, sandboxArgs, sandboxWhy, SBX_BASE, SBX_RANGE } from "./coder-sandbox.mjs";
 import { pauseAI, endOthers, resumeAI, aiProcesses, markOf, TASK_MARK } from "./coder-freeze.mjs";
 import { macTable, macMarked, winStop, winEndAll } from "./coder-stop.mjs";
@@ -7184,6 +7185,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (Limited: the open link is cut FIRST, so a pipe to the gate that fails never leaves it up. L-machine-21.)
     try { if (limited && !(await roomInternet(false))) return false; return (!px || await roomGate(px.port)) && await roomInternet(!limited); } catch { return false; }
   };
+  // FULL INTERNET ON A MACHINE THAT CAN'T GIVE THE ROOM A LINK OF ITS OWN (2026-12-24: its kernel has no TUN device, so
+  // slirp4netns can't start; every command was refused). True: the room's only way out stays the gate, which lets any website
+  // through, so commands work for http and https, behind the same walls, and the chat is told once.
+  let linkSaid = false;
+  const NO_LINK = "This chat's machine has no direct internet link, so commands reach any website (http and https), but nothing else, like other kinds of servers.";
+  const noLink = async (nn) => {
+    if (LOCAL || !room || !Number.isInteger(RUN_UID) || netWalled(nn) || !makeRoom()) return false;
+    try { return !(await roomInternet(true)); } catch { return true; }
+  };
   // THE JOB'S ADMIN SANDBOX (owner, 2026-11-07: "finish this"; coder-sandbox.mjs), in the room: the
   // machine image under its own layer on the chat's kept disk (`data`, one per tools image `tools`, else per Coder version `image`),
   // with the chat's files and dev's home as dev's, and, read-only, the git folders, the background logs
@@ -7335,7 +7345,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const fromVoice = body.voice === true && typeof body.text === "string" && !!body.text.trim() && body.agent !== "gloopy";
     if (fromVoice) { body = { ...body, shown: (typeof body.shown === "string" && body.shown.trim() ? body.shown : body.text).trim(), text: voiceNote(body.text.trim()), images: [], localFiles: [], shell: "" }; }
     // GLOOPY'S MESSAGE (2026-12-24, gloopy-coder.mjs): the same way, as Gloopy's own.
-    const fromGloopy = typeof body.fromGloopy === "string" && typeof body.text === "string" && !!body.text.trim() && body.agent !== "gloopy" && !body.gloopyHere ? body.fromGloopy.trim().slice(0, 40) || "Gloopy" : "";
+    const fromGloopy = typeof body.fromGloopy === "string" && typeof body.text === "string" && !!body.text.trim() && body.agent !== "gloopy" && !body.gloopyHere ? body.fromGloopy.trim().slice(0, 40) || "Mate" : "";
     if (fromGloopy) { body = { ...body, shown: body.text.trim(), text: fromGloopyNote(fromGloopy, body.text.trim()), images: [], localFiles: [], shell: "" }; }
     // (And Coder's outcome for a Gloopy on this computer, as the page gives it: gloopy-coder.js.)
     if (body.gloopyHere && body.byCoder && typeof body.byCoder === "object") body = { ...body, text: coderReport({ chat: String(body.byCoder.chat || ""), title: body.byCoder.title, state: String(body.byCoder.state || ""), text: body.byCoder.text }), images: [], localFiles: [], shell: "" };
@@ -7351,7 +7361,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // runner alone, coder-local.mjs gloopyTurn; `gloopy` stays the cloud's.)
     const gHere = LOCAL && !gloopy && body.gloopyHere && typeof body.gloopyHere === "object" ? body.gloopyHere : null;
     if (gloopy) {
-      if (body.repo) return [400, { error: "Gloopy works without a repository" }];
+      if (body.repo) return [400, { error: "Mate works without a repository" }];
       // Its keys (2026-11-09): only where they apply, for the proxy; their values stay on Coder's Worker (egress).
       body = { ...body, setup: { script: "", vars: {}, network: { mode: "full" } }, extra: [], secrets: Array.isArray(body.secrets) ? body.secrets : [] };
     }
@@ -7736,7 +7746,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // no command starts and the person is told what to install. Mac and Linux: bash, and PowerShell when switched on and found.
     const shells = LOCAL && LOCAL.shells ? LOCAL.shells : null;
     const plan = shells ? shellPlan({ platform: LOCAL.platform, bash: LOCAL.platform === "win32" ? String(shells.bash || "") : "sh", ps: shells.ps || null, usePs: switchOf(rawVars.CODER_USE_POWERSHELL_TOOL), deny: bashDenyOf(withRepoRules(body.rules, repoSet)) }) : null;
-    const psOn = plan ? plan.tools.powershell : psWanted && PWSH_PATHS.some((p) => existsSync(p));
+    // (A CLOUD CHAT HAS BASH ONLY, 2026-12-24: its machine is Linux, and the Permissions page's PowerShell rows are for chats on
+    // the person's computer.)
+    const psOn = plan ? plan.tools.powershell : !!LOCAL && psWanted && PWSH_PATHS.some((p) => existsSync(p));
     t.direct = !!(plan && plan.noBash);
     t.psExe = shells && shells.ps ? shells.ps : null;
     // (ON WINDOWS POWERSHELL IS ALWAYS STARTED DIRECTLY, with Git Bash installed or not: the tool's commands, a hook with
@@ -7770,7 +7782,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (ev) SBX_SAID.set(project, { on: ev.on, said: ev.on && !ev.available ? ev.why : null });
       if (ev && ev.on && ev.available) { const st = sbxCfg(LOCAL_SANDBOX); t.sbxNote = sandboxNote(ev, st && st.cfg, { folder: LOCAL_DIR || "", ps: !!psOn }); }
     }
-    if (psWanted && !psOn && !(plan && LOCAL.platform === "win32")) t.events.push({ at: Date.now(), type: "note", text: (fromRepo("CODER_USE_POWERSHELL_TOOL") ? "This repository's .coder/settings.json turns CLAUDE_CODE_USE_POWERSHELL_TOOL on" : "CODER_USE_POWERSHELL_TOOL is on") + ", but this machine has no PowerShell 7 (pwsh), so Coder has no PowerShell tool here." });
+    if (psWanted && !psOn && !(plan && LOCAL.platform === "win32")) t.events.push({ at: Date.now(), type: "note", text: (fromRepo("CODER_USE_POWERSHELL_TOOL") ? "This repository's .coder/settings.json turns CLAUDE_CODE_USE_POWERSHELL_TOOL on" : "CODER_USE_POWERSHELL_TOOL is on") + (LOCAL ? ", but this machine has no PowerShell 7 (pwsh), so Coder has no PowerShell tool here." : ", but a cloud chat runs on Linux: Coder has Bash here, and no PowerShell tool.") });
     const keepHome = /^(1|true|yes|on)$/i.test(String(rawVars.CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR ?? "").trim());
     // A POWERSHELL COMMAND STARTED DIRECTLY (2026-12-05, Windows without Git Bash): the program that was found (pwsh.exe, else
     // powershell.exe), the reference app's flags, the command in its script (coder-ps.mjs psScript, with Windows' output line),
@@ -7895,7 +7907,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // NETWORK line for Coder. 2026-12-03.)
     const nn = LOCAL ? normNetwork({ limited: false }) : normNetwork(body.setup && body.setup.network);
     // (Full with blocked sites goes through the gate too, which lets anything else through: netWalled.)
-    const net = { ...nn, limited: netWalled(nn) };
+    const gateOnly = await noLink(nn);
+    const net = { ...nn, limited: gateOnly || netWalled(nn) };
+    if (gateOnly && !linkSaid) { linkSaid = true; t.events.push({ at: Date.now(), type: "note", text: NO_LINK }); }
+    // (Settings that can't be opened any more: no internet, and why. Never a guess at what they allowed. 2026-12-24.)
+    if (body.setup && body.setup.unreadable === true) t.events.push({ at: Date.now(), type: "error", text: "This chat's environment settings can't be read, so commands have no internet and none of its variables. Open Edit environment in the chat's ⋯ menu and fill them in again." });
     // (What the job starts with: a mid-job /network with the same settings says nothing. 2026-11-16.)
     t.netSig = netSigOf(nn, secretList);
     let secretHosts = [], proxyEnv = {}, px = null, netNote = "", walled = false;
@@ -7913,7 +7929,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (typeof px.setRepos === "function") px.setRepos([body.repo, ...extras.map((x) => x && x.repo)].filter((x) => typeof x === "string" && x));
         // GLOOPY'S REQUESTS WITH THE OWNER'S SAVED KEYS (the audit, 2026-11-10): each one but a read is checked by its
         // turn (runCoder's checkWrites) before it goes on to the Worker; none goes on while no turn of Gloopy's checks it.
-        px.setWriteCheck(gloopy ? (w) => (t.writes && typeof t.writes.check === "function" ? t.writes.check(w) : { go: false, text: "Not sent: Gloopy's check for requests with saved keys is not running." }) : null);
+        px.setWriteCheck(gloopy ? (w) => (t.writes && typeof t.writes.check === "function" ? t.writes.check(w) : { go: false, text: "Not sent: Mate's check for requests with saved keys is not running." }) : null);
         // web_fetch follows the list too: Claude Code's docs name only GitHub,
         // connectors, sites with a saved secret and its own API as skipping it.
         proxyEnv = { ...px.env(), ...(net.limited ? { CODER_NET_LIMITED: "1" } : {}) };
@@ -7922,7 +7938,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           fwOn = firewall(true, RUN_UID);
           // A WALL, NOT A GUARD (step 3): in the sealed room the gate is the only way out.
           t.room = walled = await enterRoom(px, true);
-          netNote = (net.mode === "full"
+          netNote = (gateOnly
+            ? "\n\nNETWORK: FULL, WEBSITES ONLY. This chat's environment allows any site on the internet, but this machine can only carry web requests (http and https, through HTTPS_PROXY): other connections, like a database's own port, ssh or ping, do not get out. Don't retry those; say so if the task needs one."
+            : net.mode === "full"
             ? "\n\nNETWORK: FULL, but for the environment's blocked sites: " + (net.denied || []).join(", ") + ". Any other site on the internet works; a request to a blocked one fails with \"Blocked: … is on this environment's blocked sites\" (curl: \"CONNECT tunnel failed, response 403\"), whatever else allows it. Don't retry those; only the owner can change that list."
             : net.mode === "none"
             ? "\n\nNETWORK: NONE. The owner turned internet access off in this chat's environment: every request to the internet fails (package installs too). Work offline; if the task truly needs a host, tell the owner which host it needs."
@@ -7944,7 +7962,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // FULL ACCESS is said too (live test, 2026-11-08: asked which network setting its environment has, Coder
     // could not tell: only the limited ones were described).
     if (LOCAL) netNote = "";
-    else if (!net.limited) netNote = "\n\nNETWORK: FULL. This chat's environment allows any site on the internet (the owner can limit it in Environment, Network access).";
+    else if (!net.limited) netNote = "\n\nNETWORK: FULL. This chat's environment allows any site on the internet (the owner can limit it with Edit environment in the chat's ⋯ menu, Network access).";
     // THE COMMANDS' TIMEOUTS, when the environment's variables change them (Claude Code: BASH_DEFAULT_TIMEOUT_MS, BASH_MAX_TIMEOUT_MS).
     if (t.tmo.defaultMs !== 120_000 || t.tmo.maxMs !== 600_000 || (!t.bgForever && t.tmo.bgDefaultMs !== BG_LIMIT_MS)) netNote += "\n\nCOMMAND TIMEOUTS (" + (fromRepo("BASH_DEFAULT_TIMEOUT_MS") || fromRepo("BASH_MAX_TIMEOUT_MS") ? "this repository's .coder/settings.json" : (LOCAL ? "the owner's settings" : "this chat's environment")) + " sets BASH_DEFAULT_TIMEOUT_MS or BASH_MAX_TIMEOUT_MS): a command's timeout is " + t.tmo.defaultMs + " ms by default, at most " + t.tmo.maxMs + " ms" + (t.bgForever ? "." : "; a background command's time limit is " + Math.round(t.tmo.bgDefaultMs / 60000) + " minutes by default, at most " + Math.round(t.tmo.bgMaxMs / 60000) + " minutes.");
     // BACKGROUND COMMANDS OFF, AND OUTPUT SIZES, when the environment sets them (see bashOutputLimits and t.noBg).
@@ -7960,6 +7978,19 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // THE JOB'S ADMIN SANDBOX (owner, 2026-11-07: "finish this"), in the room; without the room, none.
     // One kept from the last message (a background command still runs in it) is used again.
     t.timing.room = Date.now();
+    // WHAT ITS SETUP SCRIPT ALREADY MADE FOR ANOTHER CHAT (coder-setup-kept.mjs, 2026-12-24): a chat's first job here, with a
+    // script that is due, starts from a copy of that in its own fresh layer, before its sandbox starts, and the script does not
+    // run. Only where the hub shows the kept ones; anything else, and the script runs as before.
+    const setupText = body.setup && typeof body.setup.script === "string" ? body.setup.script.trim().slice(0, SETUP_SCRIPT_MAX) : "";
+    const keepAs = sandbox && data && !gloopy && setupText && typeof body.setup.env === "string" && body.setup.env && existsSync(SHOWN_AT) ? keptKey({ env: body.setup.env, script: setupText, scriptIn: body.setup.scriptIn, net: nn, repos: [body.repo, ...extras.map((x) => x && x.repo)].filter((x) => typeof x === "string" && x), image, tools }) : "";
+    let keptFrom = 0;
+    if (keepAs && t.room && !BOX && keptAt(keepAs)) {
+      const marks = await setupMarksDir({ sandbox, data, image, tools, setupRoot, gitRoot });
+      if (!existsSync(join(marks, project + ".setup-last")) || existsSync(join(marks, project + ".setup-due"))) {
+        const at = keptAt(keepAs), up = makeUpper({ data, image, tools });
+        if (up && (await useKept({ key: keepAs, upper: up.upper, home }))) keptFrom = at;
+      }
+    }
     if (t.room && !BOX) BOX = await openBox();
     t.box = t.room ? BOX : null;
     t.timing.box = Date.now();
@@ -8030,7 +8061,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     }
     // ROOT IS DONE PREPARING: the background commands of before go on.
     if (t.resume) { t.resume(); t.resume = null; }
-    const script = body.setup && typeof body.setup.script === "string" ? body.setup.script.trim().slice(0, SETUP_SCRIPT_MAX) : "";
+    const script = setupText;
     let setupFailed = null, setupRan = false;
     // WHERE THE SETUP SCRIPT STARTS (E7 of recheck 2, 2026-11-14): in the folder that holds the repository checkouts, as Claude
     // Code's, each of the chat's repositories by its name there (repoLinks); a script saved before then still starts inside
@@ -8063,11 +8094,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // still due (".setup-due").
     const mark = join(marksRoot, project + ".setup-done"); // root-owned folder: never a link the AI made
     const dueFile = join(marksRoot, project + ".setup-due");
+    // (A kept one was put in this chat's layer above: as if it had run here, when it did.)
+    if (keptFrom) {
+      await writeFile(mark, setupSha(script, net) + " " + keptFrom + " ok " + createHash("sha256").update(script).digest("hex")).catch(() => {});
+      await rm(dueFile, { force: true }).catch(() => {});
+      t.events.push({ at: Date.now(), type: "note", text: "Setup: started from what this environment's setup script made earlier, so it did not run again." });
+    }
     // What ran here: "<setupSha> <when> <ok|failed> <the script's own sha>" (a mark from before: its first two).
     const [doneSha = "", , doneHow = "", doneScript = ""] = (await readFile(mark, "utf8").catch(() => "")).trim().split(" ");
     const scriptSha = createHash("sha256").update(script).digest("hex");
     const ranHere = !!script && (doneScript ? doneScript === scriptSha : doneSha === setupSha(script, net));
-    const due = !!script && (!lastEnv || existsSync(dueFile));
+    const due = !!script && !keptFrom && (!lastEnv || existsSync(dueFile));
     const setupMark = (how, at = Date.now()) => writeFile(mark, setupSha(script, net) + " " + at + " " + how + " " + scriptSha).then(() => rm(dueFile, { force: true })).catch(() => {});
     if (script) {
       // (Not without the admin sandbox, where it would run on a machine made for one: fix 7. The chat says why already, and
@@ -8094,6 +8131,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         for (const d of setupDirs) untrackedBefore.set(d, await untrackedNow(d, gitRoot, remote, root).catch(() => null));
         const t0 = Date.now();
         let r = { code: 0, output: "" };
+        let since = ""; if (keepAs && t.box) { try { since = startMark(data); } catch { since = ""; } }
         // IN THE ADMIN SANDBOX (like Claude Code, where the whole script runs as admin): all of it, as
         // dev with sudo for anything (apt-get, apt and service need no sudo), below with the rest.
         if (r.code === 0 && !r.timedOut && userPart) {
@@ -8108,6 +8146,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         t.events.push({ at: Date.now(), type: "result", id, code: r.code, output: String(r.output || "").slice(-8000), ...(r.timedOut ? { timedOut: true } : {}) });
         if (!(r.code === 0 && !r.timedOut)) setupFailed = { code: r.code, timedOut: !!r.timedOut, output: String(r.output || "").slice(-1500) };
         await setupMark(setupFailed ? "failed" : "ok");
+        // (Kept for this environment's next chats, before the AI does anything here: coder-setup-kept.mjs.)
+        if (since && !setupFailed && t.box) { const no = await keepSetup({ data, key: keepAs, upper: join(layerDir({ data, image, tools }), "upper"), home, mine: [root], since }); if (no) console.log("coder: the setup is not kept for other chats: " + no); }
         // WHAT SETUP MADE IS NEVER SAVED TO THE BRANCH (live test, 2026-11-05: an
         // `npm ci` would have committed node_modules): new files from the setup go
         // in the git folder's own ignore list (root's folder, not the repo). (Each of the chat's repositories': the script starts
@@ -8125,7 +8165,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       const netChanged = JSON.stringify(lastEnv.net || null) !== JSON.stringify(netNow);
       if (scriptChanged || netChanged) {
         const what = [scriptChanged ? (script ? "the setup script" : "the setup script (it was removed)") : "", netChanged ? "the network setting (now " + net.mode + ")" : ""].filter(Boolean).join(" and ");
-        envNote = "(Note from Coder's app, not the owner: since the last message, the owner changed " + what + " in Environment." +
+        envNote = "(Note from Coder's app, not the owner: since the last message, the owner changed " + what + " in this chat's environment (Edit environment)." +
           (script && scriptChanged ? " The setup script now is:\n" + script.slice(0, 2000) + "\n" + (setupRan ? (setupFailed ? "It ran before this message and FAILED (see THE SETUP SCRIPT FAILED)." : "It ran before this message and worked (exit code 0).") : ranHere ? "It already ran on this machine." : setupHere === "pending" ? "It has not run on this machine yet: Coder's admin sandbox could not start here." : "It did not run on this machine: a change to the setup script reaches a chat only on a fresh machine (new chats run it), so what it adds is not here unless you install it.") : "") +
           " Go by this, not by what the chat said before.)\n\n";
       }
@@ -8343,7 +8383,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (r && r.ok) {
           const buf = Buffer.from(await r.arrayBuffer());
           const u = await unpackWork(dir, buf);
-          if (u.ok) { backups.set(placeOf(project) + ":work", createHash("sha256").update(buf).digest("hex")); t.events.push({ at: Date.now(), type: "note", text: "Gloopy's work folder was put back on this new computer." }); }
+          if (u.ok) { backups.set(placeOf(project) + ":work", createHash("sha256").update(buf).digest("hex")); t.events.push({ at: Date.now(), type: "note", text: "Mate's work folder was put back on this new computer." }); }
         }
       }
       if (hasBrowser && !existsSync(join(browserDir, "profile"))) {
@@ -9256,7 +9296,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // GLOOPY'S TURN (merged with main, 2026-11-13): its own instructions, tools, cards and settings on the same engine.
       // Coder's own hooks and Auto checker are Coder's, so not used for it (Gloopy has its own permissions, checks and
       // monitor), and its browser rules go as `browserRules`, apart from Coder's permission rules.
-      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: typeof body.grant === "string" && body.grant ? [body.grant.slice(0, 300)] : [], schedules, permissions, pages, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 10) : [], files: fileList, helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + home0 + "/helpers/ (write makes the folder; give the file tools full paths)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Gloopy", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
+      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: typeof body.grant === "string" && body.grant ? [body.grant.slice(0, 300)] : [], schedules, permissions, pages, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 10) : [], files: fileList, helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + home0 + "/helpers/ (write makes the folder; give the file tools full paths)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
       // GLOOPY ON THE PERSON'S OWN COMPUTER (2026-12-24, gloopy-local.mjs): the same, over an ordinary local turn, whose checker, rules and
       // mode stay. No screen, webhook, cloud file or page tool; its schedules are the app's own tasks.
       const hereOpts = gHere ? {
@@ -9264,7 +9304,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         gloopyHere: { places: gHere.places, home: gHere.home, platform: gHere.platform }, zone: gHere.zone, browserRules: gHere.browserRules, sites: gHere.sites, monitor: false, granted: [], permissions: gHere.permissions,
         savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: gHere.permissions && gHere.permissions.share === "deny" ? [] : contactsOf(gHere),
         helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + join(gHere.folder, "helpers") + " (write makes the folder; give the file tools full paths)." },
-        tools: hereTools({ browser: hereBrowser }), holdBack: HERE_HELD_BACK, nudges: false, who: "Gloopy", github: false, context: hereNow(memStart && typeof memStart.load === "string" ? memStart.load : "", ownHeld), hooks: [], schedule: null, codeMode: false, suggest: false, goal: null, language: "", outputStyle: null, planClear: null, pluginAgents: [], savedWorkflows: [], personalWorkflows: null, tasksOff: true, denied: [],
+        tools: hereTools({ browser: hereBrowser }), holdBack: HERE_HELD_BACK, nudges: false, who: "Mate", github: false, context: hereNow(memStart && typeof memStart.load === "string" ? memStart.load : "", ownHeld), hooks: [], schedule: null, codeMode: false, suggest: false, goal: null, language: "", outputStyle: null, planClear: null, pluginAgents: [], savedWorkflows: [], personalWorkflows: null, tasksOff: true, denied: [],
       } : {};
       // (On a machine with a screen of its own: the screen tool, held back until needed, and when to use it.)
       if (gloopy && onScreen) Object.assign(gloopyOpts, { system: GLOOPY_SYSTEM + SCREEN_RULES, tools: [...GLOOPY_TOOLS, SCREEN_TOOL], holdBack: [...GLOOPY_HELD_BACK, SCREEN_TOOL.function.name] });
@@ -9524,7 +9564,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (!t || (!t.running && !bgRunning)) return send(200, { ok: true, applied: false });
         const list = (Array.isArray(body.secrets) ? body.secrets : []).filter((s) => s && ((Array.isArray(s.hosts) && s.hosts.some(okPattern)) || okHost(s.host))).slice(0, 20);
         const nn = normNetwork(body.setup && body.setup.network);
-        const net = { ...nn, limited: netWalled(nn) };
+        const net = { ...nn, limited: (await noLink(nn)) || netWalled(nn) };
         if (t) t.netMode = nn.mode;
         try {
           // (The test switch holds for the whole message: a change needing the gate fails as the gate would.)
@@ -9802,7 +9842,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // sign-in from the private form, typed into the page here and never kept or said. Only what this chat's last turn
       // asked for, and once.
       // (Not while another of Gloopy's chats works in the browser: the card stays as it is.)
-      if (["/gloopy/approve", "/gloopy/signin", "/gloopy/key", "/gloopy/card"].includes(url.pathname) && req.method === "POST" && gloopyWorks()) return send(409, { error: "Gloopy is working in another chat. Answer this card when it is done.", elsewhere: true });
+      if (["/gloopy/approve", "/gloopy/signin", "/gloopy/key", "/gloopy/card"].includes(url.pathname) && req.method === "POST" && gloopyWorks()) return send(409, { error: "Mate is working in another chat. Answer this card when it is done.", elsewhere: true });
       if (url.pathname === "/gloopy/approve" && req.method === "POST") {
         const project = String(body.project || ""), p = pending.get(project);
         if (!p || p.kind !== "approval" || p.id !== body.id) return send(409, { error: "nothing is waiting for an OK" });
@@ -9875,7 +9915,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           try { if (await browserHub().running()) { const d = await browserHub().describe(""); where = { url: String(d.url || ""), title: String(d.title || "") }; } } catch { where = {}; }
           return send(200, { control: false, had, ...where });
         }
-        if (working) return send(409, { error: "Gloopy is working in its browser. Stop it first, then take over." });
+        if (working) return send(409, { error: "Mate is working in its browser. Stop it first, then take over." });
         try { await browserZone(body); await browserRoute(body.route === true); const r = await browserHub().wake(); ownerControl = { since: Date.now() }; if (onScreen) await browserHub().hand(true).catch(() => {}); browserBy = String(body.project || "") || browserBy; return send(200, { ...r, ...(body.view === "screen" ? { shot: undefined, hash: undefined, w: undefined, h: undefined } : {}), control: true, working: false, ...routeNow() }); }
         catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300), control: false }); }
       }
@@ -9883,7 +9923,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // browser is not started for it.
       if (url.pathname === "/gloopy/area" && req.method === "POST") {
         try {
-          if (!(await browserHub().running())) return send(409, { error: "Gloopy’s browser is closed." });
+          if (!(await browserHub().running())) return send(409, { error: "Mate’s browser is closed." });
           return send(200, await browserHub().area({ x: body.x, y: body.y, w: body.w, h: body.h }));
         } catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300) }); }
       }
@@ -9895,7 +9935,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       }
       if (url.pathname === "/gloopy/input" && req.method === "POST") {
         if (!ownerControl) return send(409, { error: "Take over first." });
-        if (working) { ownerControl = null; return send(409, { error: "Gloopy is working in its browser." }); }
+        if (working) { ownerControl = null; return send(409, { error: "Mate is working in its browser." }); }
         // (On the whole screen: the mouse and keyboard there; an address, a tab and a file stay the browser's own.)
         if (body.view === "screen" && HAND_KINDS.includes(body.kind)) {
           if (!onScreen) return send(200, { none: true });
@@ -9914,12 +9954,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // its home), ended after TERM_S seconds; the end of its output, as a terminal shows it. Kept for Gloopy to be told.
       if (url.pathname === "/gloopy/run" && req.method === "POST") {
         if (!ownerControl) return send(409, { error: "Take over first." });
-        if (working) return send(409, { error: "Gloopy is working. Stop it first." });
+        if (working) return send(409, { error: "Mate is working. Stop it first." });
         const project = String(body.project || "");
         const command = typeof body.command === "string" ? body.command.trim() : "";
         if (!PROJECT_ID.test(project) || !command || command.length > 2000) return send(400, { error: "a command of up to 2000 characters" });
         const dir = projectDir(project);
-        if (!existsSync(dir)) return send(409, { error: "Gloopy's folder isn't on this computer yet: send Gloopy a message first." });
+        if (!existsSync(dir)) return send(409, { error: "Mate's folder isn't on this computer yet: send Mate a message first." });
         const r = await execIn(dir, command, TERM_S, { kill: true, home, bgDir: join(bgRoot, project), outMax: 200_000 });
         ownerControl.ran = [...(ownerControl.ran || []), command.slice(0, 300)].slice(-20);
         return send(200, { code: r.code, output: String(r.output || "").slice(-20_000), ...(r.timedOut ? { timedOut: true } : {}), control: true });
@@ -9961,7 +10001,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // Gloopy's browser; not while Gloopy works in it.
       if (url.pathname === "/gloopy/signout" && req.method === "POST") {
         if (env.CODER_IMAGE !== "full") return send(200, { none: true });
-        if (working) return send(409, { error: "Gloopy is working. Stop it first, or try again when it is done." });
+        if (working) return send(409, { error: "Mate is working. Stop it first, or try again when it is done." });
         try { return send(200, await browserHub().signOut({ site: String(body.site || "") })); }
         catch (e) { return send(200, { ok: false, why: String((e && e.message) || e).slice(0, 300) }); }
       }

@@ -34,7 +34,7 @@ const asCoder = (s) => s
   .replace(/\bthe user\b/g, "the owner").replace(/\bthe user's\b/g, "the owner's").replace(/\bThe user\b/g, "The owner")
   .replace(/\bsessions\b/g, "chats").replace(/\bsession's\b/g, "chat's").replace(/\bsession\b/g, "chat");
 
-test("RS1 what Coder is told: Claude Code's request_credential description and inputs word for word, with Coder's names; Gloopy keeps its own words", async () => {
+test("RS1 what Coder is told: Claude Code's request_credential description and inputs word for word, with Coder's names; Mate keeps its own words", async () => {
   const tool = A.CODER_TOOLS.find((t) => t.function.name === "request_secret");
   assert.equal(tool.function.description, asCoder(CC_DESCRIPTION));
   assert.equal(tool.function.description, A.SECRET_WORDS);
@@ -218,16 +218,16 @@ test("RS6 no card for a bad input (an error, and Coder goes on), for a host that
   assert.equal(g.asked.length, 0);
 });
 
-test("RS7 Gloopy's card keeps its own way (Grok Bot's): the turn ends on it and the owner's next message says whether the key was saved; the same inputs and rules", async () => {
+test("RS7 Mate's card keeps its own way (Grok Bot's): the turn ends on it and the owner's next message says whether the key was saved; the same inputs and rules", async () => {
   const { GLOOPY_SYSTEM, GLOOPY_TOOLS } = await import("../container/gloopy-agent.mjs");
-  const t = await loop([say("", [call("request_secret", { host: "api.openweathermap.org", reason: "To get today's weather.", display_name: "Weather", header_name: "X-Api-Key" }, "k1"), call("bash", { command: "echo never" }, "b1")]), say("Done.")], { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Gloopy" });
+  const t = await loop([say("", [call("request_secret", { host: "api.openweathermap.org", reason: "To get today's weather.", display_name: "Weather", header_name: "X-Api-Key" }, "k1"), call("bash", { command: "echo never" }, "b1")]), say("Done.")], { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate" });
   assert.equal(t.r.status, "done");
   assert.equal(t.asked.length, 0, "no wait in the turn");
   const { at, ...card } = t.events.find((e) => e.type === "secret");
   assert.deepEqual(card, { type: "secret", host: "api.openweathermap.org", reason: "To get today's weather.", name: "Weather", header: "X-Api-Key", prefix: "", kind: "bearer" });
   assert.equal(t.r.messages.find((m) => m.tool_call_id === "k1").content, "asked the owner for a key for api.openweathermap.org; the next message says whether it was saved");
   assert.equal(t.r.messages.find((m) => m.tool_call_id === "b1").content, "not run: you asked the owner for a key first");
-  const bad = await loop([say("", [call("request_secret", { host: "*.openweathermap.org", reason: "x" }, "k1")]), say("Done.")], { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Gloopy" });
+  const bad = await loop([say("", [call("request_secret", { host: "*.openweathermap.org", reason: "x" }, "k1")]), say("Done.")], { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate" });
   assert.equal(bad.r.messages.find((m) => m.tool_call_id === "k1").content, A.SECRET_ERRORS.host);
 });
 
@@ -285,9 +285,9 @@ test("RS8 the Worker keeps the card's key as Claude Code's form would: a token i
   assert.equal(X.headerValue(all[3].headers[0]), "Basic " + Buffer.from("api:key-123").toString("base64"));
   // A host that already has a secret: refused, pointing to it (the one saved stays).
   r = await save({ host: "api.stripe.com", value: "sk_test_NEW" });
-  assert.deepEqual([r.status, r.data.error], [409, "This environment already has a secret for api.stripe.com. To change it, delete it in Environment → Network secrets, then save this one again."]);
+  assert.deepEqual([r.status, r.data.error], [409, "This environment already has a key for api.stripe.com. To change it, delete it under Edit environment, Saved keys, and add it again."]);
   r = await save({ host: "api.okta.example", value: "00NEW" });
-  assert.match(r.data.error, /already has a secret for api\.okta\.example \(Okta\)\./);
+  assert.match(r.data.error, /already has a key for api\.okta\.example \(Okta\)\./);
   assert.equal((await keys()).find((k) => k.hosts[0] === "api.stripe.com").headers[0].value, "sk_test_ABC");
   // Deleted, it can be saved again.
   await w.go("projects/" + w.id + "/secret?host=api.stripe.com", { method: "DELETE" });
@@ -382,7 +382,7 @@ function cardOf(GLOOPY, S) {
   return new Function("GLOOPY", "S", "esc", "ICON", ui.slice(from, to) + "\nreturn { keyCardHTML, keySentAs, KEY_ID };")(GLOOPY, S, esc, { lock: "<svg></svg>" });
 }
 
-test("RS12 the card, as Claude Code's form: the name, the secret type (Token, or Username and password), the header and the word before the key can be changed; Coder's card is live while its step waits, Gloopy's until the owner's next message", () => {
+test("RS12 the card, as Claude Code's form: the name, the secret type (Token, or Username and password), the header and the word before the key can be changed; Coder's card is live while its step waits, Mate's until the owner's next message", () => {
   const ev = { type: "secret", pid: "p1abc123", host: "api.stripe.com", reason: "The balance check got 401.", name: "Stripe test key", header: "Authorization", prefix: "Bearer", kind: "bearer" };
   const S = { running: true, events: [{ type: "user", text: "go" }, ev] };
   const C = cardOf(false, S);
@@ -424,7 +424,7 @@ test("RS12 the card, as Claude Code's form: the name, the secret type (Token, or
   h = G.keyCardHTML(g, 0);
   assert.equal(G.KEY_ID, "glKey");
   assert.match(h, /^<div class="cd-secret cd-secret-key is-live">/);
-  assert.match(h, /Gloopy needs a key for api\.weather\.example/);
+  assert.match(h, /Mate needs a key for api\.weather\.example/);
   assert.match(h, /id="glKeyIn"/);
   assert.match(h, /data-secret-no="api\.weather\.example">Decline<\/button>/);
   assert.doesNotMatch(cardOf(true, { running: false, events: [g, { type: "user", text: "x" }] }).keyCardHTML(g, 0), /<input/);
@@ -433,7 +433,7 @@ test("RS12 the card, as Claude Code's form: the name, the secret type (Token, or
   assert.equal(C.keySentAs(false, "", ""), "Authorization: <your key>");
 });
 
-test("RS13 the card's buttons and the page's redraws: Save keeps the key, then tells the waiting step \"saved\" (again alone if that failed); Decline tells it no; Gloopy's say so in a message; the live card keeps its fields through a redraw", () => {
+test("RS13 the card's buttons and the page's redraws: Save keeps the key, then tells the waiting step \"saved\" (again alone if that failed); Decline tells it no; Mate's say so in a message; the live card keeps its fields through a redraw", () => {
   const css = readFileSync(HERE("public/coder.css"), "utf8");
   // Save: the key first (the card's own fields, never another view's), then the answer with its host.
   assert.match(ui, /const keyVal = \(card, k\) => \{ const x = card\.querySelector\('#' \+ KEY_ID \+ k\); return x \? String\(x\.value \|\| ''\) : ''; \};/);

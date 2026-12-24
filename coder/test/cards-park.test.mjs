@@ -122,7 +122,7 @@ test("CP2 a card waits in its job while the owner is there (an answer within the
   assert.equal(late.r.status, "time");
   // Gloopy's cards wait to the job's time limit, as before (its turn ends on its own cards): no pause.
   const { GLOOPY_TOOLS, GLOOPY_SYSTEM } = await import("../container/gloopy-agent.mjs");
-  const g = await loop([say("", [call("write", { path: "/work/shop/.git/hooks/pre-commit", content: "x" }, "w1")]), say("ok")], { tools: GLOOPY_TOOLS, system: GLOOPY_SYSTEM, who: "Gloopy", nudges: false }, { ask: async () => null, deps: { now: () => clock.t } });
+  const g = await loop([say("", [call("write", { path: "/work/shop/.git/hooks/pre-commit", content: "x" }, "w1")]), say("ok")], { tools: GLOOPY_TOOLS, system: GLOOPY_SYSTEM, who: "Mate", nudges: false }, { ask: async () => null, deps: { now: () => clock.t } });
   assert.ok(g.asked.every((x) => x.o.park === undefined && x.o.until > 0), JSON.stringify(g.asked.map((x) => x.o)));
   assert.notEqual(g.r.status, "parked");
 });
@@ -519,7 +519,7 @@ test("CP12 fix round 3 (T1): the owner's next message to a paused permission or 
   assert.deepEqual(live.toMachine.filter((x) => x.p === "/queue").map((x) => x.body.text), ["and then deploy"]);
 });
 
-test("CP13 fix round 3 (T3): the owner's words with a Yes go to Grok exactly as typed, as their own text after the round's results (Claude Code 2.1.325: a Yes's \"acceptFeedback\" is a text of its own after the call's result, and its API takes a message's results first, its texts after them); kept with the call's result in the chat, never wrapped in a sentence; Gloopy's keep their own", async () => {
+test("CP13 fix round 3 (T3): the owner's words with a Yes go to Grok exactly as typed, as their own text after the round's results (Claude Code 2.1.325: a Yes's \"acceptFeedback\" is a text of its own after the call's result, and its API takes a message's results first, its texts after them); kept with the call's result in the chat, never wrapped in a sentence; Mate's keep their own", async () => {
   const round = [{ role: "user", content: "go" }, { role: "assistant", content: "", tool_calls: [{ id: "b1" }, { id: "b2" }] }, { role: "tool", tool_call_id: "b1", content: "ran 1", words: "only the cart ones" }, { role: "tool", tool_call_id: "b2", content: "ran 2", words: "" }, { role: "user", appNote: true, content: "(Note from Coder's app, not the owner: x)" }];
   assert.deepEqual(P.wordsAfterResults(round), [round[0], round[1], { role: "tool", tool_call_id: "b1", content: "ran 1" }, { role: "tool", tool_call_id: "b2", content: "ran 2" }, { role: "user", content: "only the cart ones" }, round[4]]);
   const plain = [{ role: "user", content: "go" }];

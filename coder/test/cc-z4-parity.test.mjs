@@ -23,9 +23,9 @@ const KEY = { CODER_TOKEN_KEY: "k".repeat(40) };
 
 // ── ARTIFACT ──
 // (32 MiB since 2026-12-21, PG1 of docs/tool-by-tool.md section 14: Claude Code 2.1.352 takes pages up to 32 MiB.)
-test("Z4-1 Artifact: pages up to 32 MiB (Claude Code's limit), Gloopy keeps 512 KB; the machine reads a file up to 32 MiB", async () => {
+test("Z4-1 Artifact: pages up to 32 MiB (Claude Code's limit), Mate keeps 512 KB; the machine reads a file up to 32 MiB", async () => {
   assert.equal(ART.ARTIFACT_MAX, 32 * 1024 * 1024);
-  assert.equal(PG.PAGE_MAX, 512 * 1024, "Gloopy's pages unchanged");
+  assert.equal(PG.PAGE_MAX, 512 * 1024, "Mate's pages unchanged");
   const b = memBucket();
   const big = await ART.artifactNow(KEY, b, "u1", { kind: "coder" }, { html: "<p>" + "x".repeat(2 * 1024 * 1024) + "</p>", title: "Big" });
   assert.equal(big.ok, true);

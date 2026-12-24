@@ -31,7 +31,7 @@ test("PS1 Permissions is out of Settings' menu, has /permissions, is in the side
   assert.doesNotMatch(menu.replace(/\/\/.*$/gm, "").replace(/\.\.\.\(typeof window[^\n]*?window\.gfOne \? [^:]* : \[\]\)/, ""), /'permissions'/, "Settings keeps Profile and General only");
   assert.match(menu, /\['profile', 'Profile', 'profile'\]/);
   assert.match(menu, /\['settings', 'General', 'general'\]/);
-  assert.match(JS, /permissions: '\/permissions' \}/, "its own address");
+  assert.match(JS, /permissions: '\/permissions', 'mate-permissions': '\/permissions' \}/, "its own address");
   assert.match(JS, /'\/settings\/permissions': 'permissions'/, "the old Settings address opens it");
   for (const old of ["/tools", "/permission-rules", "/settings/tools"]) assert.ok(JS.includes("'" + old + "': 'permissions'"), old);
   assert.match(JS, /const SIDE_MORE = \[\['permissions', 'Permissions', 'shield', \(\) => showSetTools\(\)\]\];/);

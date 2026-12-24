@@ -131,3 +131,21 @@ test("TI5 undo_last_job (not a local chat's: /undo there): confirmed true, false
   }
   for (const args of [{}, { confirmed: true }, { confirmed: false }]) assert.equal((await run(args, true))[0], true, JSON.stringify(args));
 });
+
+// (Chats on a computer have no GitHub tools since 2026-12-24, so their parameters are tried in a cloud chat's loop.)
+test("TI6 the GitHub tools, in a cloud chat: every parameter given wrong is refused, and nothing is asked of GitHub", async () => {
+  const A2 = await import("../container/coder-agent.mjs"), { wrongCalls } = await import("./tool-facets.mjs"), X = await import("./params-expected.mjs");
+  let tried = 0; const bad = [];
+  for (const name of ["auto_fix", "pr_comments", "pr_read", "pr_update", "push_branch", "review"]) {
+    const def = A2.CODER_TOOLS.find((t) => t.function.name === name).function;
+    for (const w of wrongCalls([def.parameters], X.GOOD[name], X.GOOD_FOR[name])) {
+      if (w.optionalNull) continue;
+      let n = 0, asked = 0, out = "";
+      const r = await A2.runCoder({ send: async (q) => { if (n++) { out = String((q.messages.filter((m) => m.role === "tool").pop() || {}).content); return { message: { role: "assistant", content: "Done." } }; } return { message: { role: "assistant", content: "", tool_calls: [{ id: "g1", type: "function", function: { name, arguments: JSON.stringify(w.args) } }] } }; }, exec: async () => ({ code: 0, output: "" }), pr: async () => { asked++; return { ok: true }; } }, { text: "go" });
+      const takes = (X.TAKES[name] || []).find((t) => t.at.test(w.what)); tried++;
+      if (takes && /same thing/.test(takes.why)) continue;
+      if (!/^(error|InputValidationError)/i.test(out) || asked || r.prRequest) bad.push(name + " | " + w.what + " | " + out.slice(0, 120));
+    }
+  }
+  assert.ok(tried > 25, tried + " calls"); assert.deepEqual(bad, []);
+});

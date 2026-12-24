@@ -37,15 +37,15 @@ const PRIVACY = page("Privacy Policy", `
 <h2>Chats on your computer</h2>
 <p>A chat that runs on your computer works in the desktop app, and your project folder stays there: we don't copy the whole folder. That chat's history (its title, messages and steps) is kept only on your own computer, in plain files in your user folder. It is copied to us only when you share the chat, add the conversation to a feedback report, or while Remote Control is on for it. Chats from desktop app 0.1.96 and older are stored with your account.</p>
 <h2>Cloud chats</h2>
-<p>Cloud chats are turned on account by account; if yours doesn't have them yet, nothing here applies to you. A cloud chat runs on a computer we run for your account, separate from other accounts' computers. The files it works on, a copy of the GitHub project you chose or files made in the chat, are kept on that computer until you delete the chat. Its history is stored with your account, so you can open it on the website, in the phone app and in the desktop app. What Gloopy remembers, its files and its schedules are kept the same way when it runs in the cloud.</p>
+<p>Cloud chats are turned on account by account; if yours doesn't have them yet, nothing here applies to you. A cloud chat runs on a computer we run for your account, separate from other accounts' computers. The files it works on, a copy of the GitHub project you chose or files made in the chat, are kept on that computer until you delete the chat. Its history is stored with your account, so you can open it on the website, in the phone app and in the desktop app. What Mate remembers, its files and its schedules are kept the same way when it runs in the cloud.</p>
 <h2>Connectors</h2>
-<p>Your connectors' sign-ins are kept with your account, encrypted. The questions Coder and Gloopy send to a connector, and its answers, pass through our server, for chats on your computer and in the cloud. A connector you set up to run on your own computer talks to its service from there.</p>
+<p>Your connectors' sign-ins are kept with your account, encrypted. The questions Coder and Mate send to a connector, and its answers, pass through our server, for chats on your computer and in the cloud. A connector you set up to run on your own computer talks to its service from there.</p>
 <h2>How long we keep chats</h2>
 <p>You choose in Settings, General, Keep chats for. It starts at 30 days without activity. Older chats are deleted when you open the app, once you have answered the question it asks the first time. You can also delete a chat yourself at any time. A private chat's words and steps are not saved on our servers.</p>
 <h2>Feedback reports</h2>
 <p>A feedback report is sent only when you press Send. We then store what you wrote, your account id, the time, your app version, system and AI model, and the conversation if you chose to add it; the Go Farther team may also get the report by email, without the conversation. Deleting your account deletes the stored report, but not an email already sent.</p>
 <h2>The AI model</h2>
-<p>What you type to Coder or Gloopy, and the files and context they need, are sent through our server to a third-party AI model provider to produce answers.</p>
+<p>What you type to Coder or Mate, and the files and context they need, are sent through our server to a third-party AI model provider to produce answers.</p>
 <h2>GitHub</h2>
 <p>Coder reaches your GitHub account only if you choose to connect it, and only to do what you ask, such as reading a repository or opening a pull request. In a cloud chat your GitHub sign-in stays on our server and is never put on the computer the chat runs on. You can disconnect it at any time.</p>
 <h2>What we don't do</h2>
@@ -60,7 +60,7 @@ const TERMS = page("Terms of Service", `
 <h2>Access</h2>
 <p>Go Farther is in testing. Access may be limited to invited accounts, and we may limit or remove access at any time.</p>
 <h2>Use at your own risk</h2>
-<p>Coder and Gloopy are AI tools. They can make mistakes, and their answers and code may be wrong or incomplete. Check their work before you rely on it.</p>
+<p>Coder and Mate are AI tools. They can make mistakes, and their answers and code may be wrong or incomplete. Check their work before you rely on it.</p>
 <h2>Your code and your changes</h2>
 <p>You are responsible for the code changes Coder makes for you, for reviewing them, and for what you run, commit, push or deploy. Keep backups of anything important.</p>
 <h2>Cloud chats</h2>

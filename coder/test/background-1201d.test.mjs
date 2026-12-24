@@ -117,7 +117,7 @@ test("BG1201d-h kept on disk with the chat: saved at a turn's end, read after a 
     assert.deepEqual(readEarlier(file, "proj1").map((x) => x.id), ["earlier-1"]);
     assert.deepEqual(readEarlier(earlierFileOf(dir, "proj2"), "proj2"), [], "only the file, for a chat this machine has no map of");
     const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
-    assert.match(server, /runCoder\(turnDeps, \{ (?:parts: LOCAL \? body\.parts : null, )?earlier: earlierBox,/);
+    assert.match(server, /runCoder\(turnDeps, \{ (?:cloudModes: [^,]+, )?(?:parts: LOCAL \? body\.parts : null, )?earlier: earlierBox,/);
     assert.match(server, /if \(earlierBox\) await saveEarlier\(earlierFileOf\(memRoot, project\), project, earlierBox\)/);
     assert.match(server, /earlier: earlierView\(readEarlier\(earlierFileOf\(memRoot, project\), project\)\)/);
   } finally { rmSync(dir, { recursive: true, force: true }); }

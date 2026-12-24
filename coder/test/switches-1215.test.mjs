@@ -139,8 +139,8 @@ const shot = async (p, n, el) => { if (!SHOT) return; mkdirSync(SHOT, { recursiv
 // the settings"): the answers you pick in a question are choices, not settings. Since the same afternoon they are drawn as
 // round markers like the single-answer card (owner: "bro like this"), still checkboxes underneath (SW1b).
 const TICK_BOXES = [
-  [/id="cdSignSave"/, "Gloopy's sign-in card: save this sign-in to the Vault, a one-off confirmation (paused)"],
-  [/id="cdPaySave"/, "Gloopy's payment card: save this card to the Vault, a one-off confirmation (paused)"],
+  [/id="cdSignSave"/, "Mate's sign-in card: save this sign-in to the Vault, a one-off confirmation (paused)"],
+  [/id="cdPaySave"/, "Mate's payment card: save this card to the Vault, a one-off confirmation (paused)"],
   [/name = 'cdq' \+ i/, "Coder's question card with several answers: choices you pick in an answer, not a setting"],
   [/name="rcq' \+ k/, "Remote Control's copy of the question card with several answers: choices, not a setting"],
   [/class="cd-el-pick"><input type="checkbox"/, "a connector's question with several answers: choices, not a setting"],

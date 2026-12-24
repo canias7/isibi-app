@@ -13,7 +13,7 @@ function fakeBucket() {
     async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
 }
 
-test("RN1 rename_chat: offered to Coder (not from GitHub, not to Gloopy), named in CODER_SYSTEM, its title checked, a 'renamed' step, and the title in the turn's result", async () => {
+test("RN1 rename_chat: offered to Coder (not from GitHub, not to Mate), named in CODER_SYSTEM, its title checked, a 'renamed' step, and the title in the turn's result", async () => {
   const A = await import("../container/coder-agent.mjs");
   assert.ok(A.CODER_TOOLS.some((t) => t.function.name === "rename_chat"));
   assert.ok(!A.GITHUB_TOOLS.some((t) => t.function.name === "rename_chat"));

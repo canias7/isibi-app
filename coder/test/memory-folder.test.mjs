@@ -94,7 +94,7 @@ test("MF5 the machine: topic files written into the memory folder and read back 
   } finally { rmSync(mem, { recursive: true, force: true }); }
 });
 
-test("MF6 the Worker keeps the topic files per repository beside the index: sent with each job (none to a job from GitHub), saved back only when changed and never from a GitHub job; the machine's turn writes them for Coder, not Gloopy; the prompt tells Coder Claude Code's way", () => {
+test("MF6 the Worker keeps the topic files per repository beside the index: sent with each job (none to a job from GitHub), saved back only when changed and never from a GitHub job; the machine's turn writes them for Coder, not Mate; the prompt tells Coder Claude Code's way", () => {
   const routes = readFileSync(HERE("src/coder-routes.mjs"), "utf8");
   assert.match(routes, /export const memoryFilesKey = \(uid, repo\) => memoryKey\(uid, repo\)\.replace\(\/\\\.md\$\/, "\.files\.json"\);/);
   assert.match(routes, /const memoryFilesP = soon\(async \(\) => \(body\.fromGithub === true \? \{\} : cleanMemoryFiles\(await getJson\(bucket, memoryFilesKey\(uid, chatScope\(meta\)\), \{\}\)\)\)\);/);

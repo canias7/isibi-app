@@ -117,7 +117,7 @@ test("WF2 Claude Code's three settings under Coder's names (a repository's CLAUD
   assert.match(src, /\n\s+webFetch: webFetchSettings\(rawVars, \(n\) => \(fromRepo\(n\) \? REPO_OWN_FROM\[n\] : n\)\),\n/);
 });
 
-test("WF3 the tool as Grok sees it: Claude Code's short description and parameters (offset included), Coder's tool names; Gloopy and its helpers get the same tool", async () => {
+test("WF3 the tool as Grok sees it: Claude Code's short description and parameters (offset included), Coder's tool names; Mate and its helpers get the same tool", async () => {
   const wf = A.CODER_TOOLS.find((t) => t.function.name === "web_fetch").function;
   assert.equal(wf.description, "Fetches a URL, converts the page to markdown, and answers `prompt` against it using a separate model.\n\n- Fails on authenticated/private URLs — use an authenticated MCP tool or `gh` for those instead.\n- Fails on localhost and other hostnames without a dot; for a local server, use curl via bash.\n- HTTP is upgraded to HTTPS. Cross-host redirects are returned to you rather than followed; call again with the redirect URL.\n- Responses are cached for 15 minutes per URL.");
   assert.deepEqual(wf.parameters.properties, {

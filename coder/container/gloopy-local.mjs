@@ -133,7 +133,7 @@ const STORES = [
   /get-(?:stored)?credential\b|protecteddata\]?::unprotect|cryptunprotectdata|passwordvault|convertfrom-securestring|secretmanagement|get-secret\b/i, rx("reg(?:\\.exe)?\\s+save\\s+hklm[/\\s]*(?:sam|system|security)\\b"),
 ];
 /** Whether a command asks a password store or a signed-in program for what it keeps. */
-export const storeWhy = (command) => (has(command, STORES) ? "It asks for saved passwords or keys, which Gloopy never opens on this computer." : "");
+export const storeWhy = (command) => (has(command, STORES) ? "It asks for saved passwords or keys, which Mate never opens on this computer." : "");
 
 const HOME_WORD = "(?:~|\\$\\{?home\\}?|\\$\\{?env:(?:userprofile|home|systemdrive|homedrive)\\}?(?:/)?|%userprofile%|%homepath%|%systemdrive%|/(?:users|home)(?:/[^/\\s]+)?|(?:/?[a-z]:)?/(?:users)(?:/[^/\\s]+)?|/?[a-z]:/?|/root|/)/?\\*{0,2}(?:\\.\\*)?";
 const WIPES = [
@@ -148,7 +148,7 @@ const WIPES = [
   /shutil\.rmtree\(\s*(?:os\.path\.expanduser\(\s*)?(?:~|\/|\/users(?:\/\w+)?|path\.home\(\)|[a-z]:\/?)\s*[),]/i, /\.rm(?:sync)?\(\s*(?:os\.homedir\(\)|homedir\(\)|process\.env\.home|\/)\s*,/i,
 ];
 /** Whether a command would erase a disk, or a whole home folder. */
-export const wipeWhy = (command) => (has(command, WIPES) ? "It would erase a disk or a whole home folder, which Gloopy never does on this computer." : "");
+export const wipeWhy = (command) => (has(command, WIPES) ? "It would erase a disk or a whole home folder, which Mate never does on this computer." : "");
 
 const BROWSERS = "(?:google chrome|chrome|chromium|brave browser|brave|microsoft edge|msedge|edge|safari|firefox|arc|vivaldi|opera|dia|comet|orion)";
 const HANDS = [
@@ -157,14 +157,14 @@ const HANDS = [
   new RegExp("\\bapplication(?: process)? " + BROWSERS + "\\b|\\bapplication\\(" + BROWSERS + "\\)", "i"), new RegExp(BROWSERS + "(?:\\.exe|\\.app)?\\b[^\\n;|&]*(?:--remote-debugging|--user-data-dir|--profile-directory|-p(?:rofile)?\\s)", "i"), /--remote-debugging-(?:port|pipe)/i,
 ];
 /** Whether a command would move the person's mouse, type for them, take a picture of their screen, or drive their own browser. */
-export const handsWhy = (command) => (has(command, HANDS) ? "It would use your mouse, keyboard, screen or own browser. Gloopy works only in its own browser on this computer." : "");
+export const handsWhy = (command) => (has(command, HANDS) ? "It would use your mouse, keyboard, screen or own browser. Mate works only in its own browser on this computer." : "");
 
 // (What goes through a whole folder: with a password place somewhere under it, that is opened too.)
 const WHOLE = /(?:^|[\s;|&(])(?:(?:e|f)?grep|rg|ag|ack|cp|rsync|tar|bsdtar|zip|7z|7za|ditto|scp|sftp|robocopy|xcopy|copy-item|copy|select-string|compress-archive|restic|borg|curl|chmod|chown|mv)(?:\.exe)?\s|(?:^|[\s;|&(])find\s[^\n;|&]*-exec|get-childitem\b[^\n]*\|/i;
 export const goesThroughAll = (command) => readings(command).some((t) => WHOLE.test(t));
 
 /** What Gloopy is told, and the chat shows, when one of these is refused. No answer and no mode opens them. */
-export const neverSaid = (what) => "Not done: " + (what || "that place") + " holds saved passwords, keys or sign-ins, and Gloopy never opens those on this computer, whatever the settings. Don't look for another way to it. Tell the owner, and go on without it.";
+export const neverSaid = (what) => "Not done: " + (what || "that place") + " holds saved passwords, keys or sign-ins, and Mate never opens those on this computer, whatever the settings. Don't look for another way to it. Tell the owner, and go on without it.";
 export const refusedSaid = (why) => "Not done. " + why + " Don't look for another way to do it. Tell the owner, who can do it themselves.";
 
 /**
@@ -250,10 +250,10 @@ ${browser ? "- Your browser is your own, apart from theirs, with its own sign-in
 }
 
 /** The cards' words for a browser that belongs to the chat, with the pane beside it. */
-export const SIGN_IN_HERE = (site) => "Sign in to " + site + " in the Browser pane beside this chat. Type your username and password into the page yourself. Gloopy doesn't see them.";
-export const CODE_HERE = (site) => "Type the code from " + site + " into the page, in the Browser pane beside this chat. Gloopy doesn't see it.";
-export const CARD_HERE = (site) => "Type your card into the page on " + site + ", in the Browser pane beside this chat. Gloopy doesn't see it. Don't place the order yourself: Gloopy checks the page first.";
-export const NO_WEBHOOK = "not done: a webhook needs a cloud chat with Gloopy, because this computer can't be reached from outside. Tell the owner: they can ask for it in a cloud chat. Don't try another way.";
+export const SIGN_IN_HERE = (site) => "Sign in to " + site + " in the Browser pane beside this chat. Type your username and password into the page yourself. Mate doesn't see them.";
+export const CODE_HERE = (site) => "Type the code from " + site + " into the page, in the Browser pane beside this chat. Mate doesn't see it.";
+export const CARD_HERE = (site) => "Type your card into the page on " + site + ", in the Browser pane beside this chat. Mate doesn't see it. Don't place the order yourself: Mate checks the page first.";
+export const NO_WEBHOOK = "not done: a webhook needs a cloud chat with Mate, because this computer can't be reached from outside. Tell the owner: they can ask for it in a cloud chat. Don't try another way.";
 export const NO_CLOUD_FILES = "error: in a chat on this computer there is nothing to send: what you make is already here. Keep it in your folder and tell the owner its name and where it is.";
 
 /**

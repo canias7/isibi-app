@@ -278,7 +278,7 @@ test("BG5 real browser: console and network capture, every computer action, resi
   }
 });
 
-test("BG6 Gloopy's hub is as it was: no console, network or other new steps", { skip: !hasBrowser() && "no Playwright Chromium on this machine" }, async () => {
+test("BG6 Mate's hub is as it was: no console, network or other new steps", { skip: !hasBrowser() && "no Playwright Chromium on this machine" }, async () => {
   const dir = path.join(mkdtempSync(path.join(tmpdir(), "bg-ghub-")), "browser");
   const ghub = makeBrowserHub({ dir });
   try {

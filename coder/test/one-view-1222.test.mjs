@@ -52,7 +52,7 @@ test("O2 the squares: Assistant, Screen control, Coder; icons only, named, with 
   await ctx.close();
 });
 
-test("O3 the Assistant before the server has said whether Gloopy is on: an empty sidebar and Coming soon; Coder's chat stays as it was; the keys don't reach it", { skip }, async () => {
+test("O3 the Assistant before the server has said whether Mate is on: an empty sidebar and Coming soon; Coder's chat stays as it was; the keys don't reach it", { skip }, async () => {
   for (const dark of [false, true]) {
     const { p, ctx, errors } = await site({ open: "c1", dark, gloopy: {} });
     await p.fill("#cdIn", "half a mess"); const foot = await box(p, ".gf-me");

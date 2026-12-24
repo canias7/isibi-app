@@ -160,7 +160,7 @@ test("OS5 the prompt cache: the style is in the prompt a chat starts with; a swi
   assert.equal(r5.messages.filter((m) => m.styleNow !== undefined).length, 0);
 });
 
-test("OS6 helpers, GitHub jobs and Gloopy are not styled (the reference: the style is the main conversation's)", async () => {
+test("OS6 helpers, GitHub jobs and Mate are not styled (the reference: the style is the main conversation's)", async () => {
   const ex = OS.styleForTurn({ style: OS.readOutputStyles({}).find((s) => s.name === "Explanatory") });
   const seen = [];
   await A.runCoder(deps(seen), { text: "hi", mode: "acceptEdits", noBg: true, outputStyle: ex, github: true });

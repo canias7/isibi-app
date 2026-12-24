@@ -14,7 +14,7 @@ try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch 
 const UI = readFileSync(PUB + "coder.js", "utf8");
 const at = Date.now();
 
-test("QU1 the code: 'Queued' with ✕ only, one button picked by has-text, a short placeholder, Gloopy's own queue", () => {
+test("QU1 the code: 'Queued' with ✕ only, one button picked by has-text, a short placeholder, Mate's own queue", () => {
   assert.match(UI, /: 'Queued'\) : 'Not sent yet'/);
   assert.doesNotMatch(UI, /data-sendnow|'Waiting for Coder'|'Queued for later'|Ctrl\+Enter to queue for later/);
   assert.match(UI, /'Queue another message…'/);

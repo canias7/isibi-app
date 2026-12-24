@@ -141,7 +141,7 @@ export function pauseAll(data, paused, now = Date.now()) {
   for (const it of [...data.items]) {
     if (it.paused || it.next > now) continue;
     skipped.push(it.name);
-    logRun(data, it, "skipped", "Gloopy was paused", now);
+    logRun(data, it, "skipped", "Mate was paused", now);
     const n = Number.isFinite(it.once) ? null : nextRun(it, now);
     if (n === null) data.items = data.items.filter((x) => x !== it); else it.next = n;
   }
@@ -174,7 +174,7 @@ export function testText(s, now = Date.now()) {
 export function addSchedule(data, spec, now = Date.now()) {
   const s = cleanSchedule(spec);
   if (!s) throw new Error("that schedule could not be read");
-  if (own(data).length >= SCHEDULES_MAX) throw new Error("Gloopy has " + SCHEDULES_MAX + " schedules already: ask it to stop one first");
+  if (own(data).length >= SCHEDULES_MAX) throw new Error("Mate has " + SCHEDULES_MAX + " schedules already: ask it to stop one first");
   const next = nextRun(s, now);
   if (next === null) throw new Error("that schedule's time has passed");
   const item = { id: "s" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), ...s, next, last: 0, runs: 0, at: now };
@@ -286,14 +286,14 @@ async function runDue(bucket, deps, rec, now, { back = 0, once = false } = {}) {
   // Its next time (a run that was once is then gone).
   const time = due.next, onward = () => { due.next = nextRun(due, Math.max(now, due.next)); if (due.next === null) data.items = data.items.filter((x) => x !== due); };
   const skip = async (why) => { logRun(data, due, "skipped", why, now); onward(); await noteInChat(bucket, rec.uid, "Skipped “" + due.name + "” (" + whenLocal(now, due.tz) + "): " + why, now, chat); await writeSchedules(bucket, rec.uid, rec.email, data); return "skipped"; };
-  if (data.runs >= RUNS_PER_DAY) return skip("Gloopy already ran " + RUNS_PER_DAY + " scheduled tasks today, the most it runs in a day.");
-  if (now - time > WEEK_MS && back) return skip("Gloopy's computer was off for more than a week.");
+  if (data.runs >= RUNS_PER_DAY) return skip("Mate already ran " + RUNS_PER_DAY + " scheduled tasks today, the most it runs in a day.");
+  if (now - time > WEEK_MS && back) return skip("Mate's computer was off for more than a week.");
   const late = now - Math.max(time, back) > LATE_MS;
   const meta = await metaOf(chat);
-  if (meta && meta.status === "running") return late ? skip("Gloopy was busy with another message for 30 minutes.") : "waiting";
+  if (meta && meta.status === "running") return late ? skip("Mate was busy with another message for 30 minutes.") : "waiting";
   // A CARD STILL WAITING FOR THE OWNER (the audit, 2026-11-10): the run waits for their answer, up to 30 minutes from the
   // card (then the run goes ahead and the card is over: a card from a run they did not start has expired by then).
-  if (cardHolds(meta, now)) return late ? skip("Gloopy was waiting for your answer on a card.") : "waiting";
+  if (cardHolds(meta, now)) return late ? skip("Mate was waiting for your answer on a card.") : "waiting";
   // MARKED BEFORE IT STARTS (2026-12-24). A mark whose start was cut off half-way is taken over after CLAIM_MS; the
   // message's own id (`mid`) then finds a run that had started after all.
   const mark = RUNS_PREFIX + rec.uid + "/" + due.id + "-" + time + ".json";
@@ -322,7 +322,7 @@ async function runDue(bucket, deps, rec, now, { back = 0, once = false } = {}) {
   const said = res && res.status === 503 ? await res.json().catch(() => ({})) : {};
   if (said.waiting === true && said.why !== "elsewhere") return now - Math.max(time, back) > NO_COMPUTER_MS ? skip("there was no computer for it for a day.") : "waiting";
   // Not started (Gloopy busy, or its computer not starting): tried again next minute, until it is too late.
-  return late ? skip(said.why === "elsewhere" ? "Another Gloopy was using the computer for 30 minutes." : "Gloopy's computer could not start it.") : "waiting";
+  return late ? skip(said.why === "elsewhere" ? "Another Mate was using the computer for 30 minutes." : "Mate's computer could not start it.") : "waiting";
 }
 /** Whether a chat waits for the person's answer on a card (30 minutes at most). */
 export function cardHolds(meta, now) {

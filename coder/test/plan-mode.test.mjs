@@ -1177,7 +1177,7 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   const grab = (name) => src.slice(src.indexOf("  function " + name + "("), src.indexOf("\n  }\n", src.indexOf("  function " + name + "(")) + 4);
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   const prose = new Function("esc", grab("noColor") + grab("inline") + grab("blocks") + grab("prose") + "return prose;")(esc);
-  const make = (gloopy) => new Function("S", "esc", "prose", "ICON", "PERM_TITLE", "blockLeft", "ruleShown", "const GLOOPY = " + gloopy + "; const CARD_FIRST = 40; const whoName = () => (GLOOPY ? 'Gloopy' : 'Coder'), forWho = (t) => t; const planClearOn = () => false, planCtxPct = () => 0, MODE_KEY_LABEL = 'Ctrl+Shift+M', isLocalChat = () => true, planOffName = () => 'Manual';" + grab("cardShown") + grab("cardMore") + grab("planOptions") + "const cardChoices = (e) => permOptions(e);" + grab("permOptions") + grab("permDone") + grab("permNoTrace") + grab("ownNo") + grab("planRejHTML") + grab("permHTML") + grab("permCardHTML") + "return permHTML;");
+  const make = (gloopy) => new Function("S", "esc", "prose", "ICON", "PERM_TITLE", "blockLeft", "ruleShown", "const GLOOPY = " + gloopy + "; const CARD_FIRST = 40; const whoName = () => (GLOOPY ? 'Mate' : 'Coder'), forWho = (t) => t; const planClearOn = () => false, planCtxPct = () => 0, MODE_KEY_LABEL = 'Ctrl+Shift+M', isLocalChat = () => true, planOffName = () => 'Manual';" + grab("cardShown") + grab("cardMore") + grab("planOptions") + "const cardChoices = (e) => permOptions(e);" + grab("permOptions") + grab("permDone") + grab("permNoTrace") + grab("ownNo") + grab("planRejHTML") + grab("permHTML") + grab("permCardHTML") + "return permHTML;");
   const S = { events: [], running: true };
   const card = { type: "permission", pid: "p1", tool: "plan", plan: "# Fix the cart\n\n## Context\nUse `cartTotal()`.\n" };
   S.events = [card];
@@ -1197,7 +1197,7 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   assert.match(h, /placeholder="Tell Coder what to change"/);
   assert.match(h, /<code>cartTotal\(\)<\/code>/);
   const g = make(true)(S, esc, prose, { plan: "P", term: "T" }, {}, () => "", (r) => r)(card);
-  assert.match(g, /<span>Yes, auto-accept edits<\/span>/, "Gloopy's three keep their words");
+  assert.match(g, /<span>Yes, auto-accept edits<\/span>/, "Mate's three keep their words");
   const css = read("public/coder.css");
   // (The ask waiting above the message box, .cd-permin, overrides with !important on purpose since 2026-12-15; the plan's own
   // card there keeps its box over that, floatcards-1216.)
@@ -1209,7 +1209,7 @@ test("PM-A1 the plan card, design A \"Clean document\" (the owner, 2026-11-29): 
   assert.match(css, /\.cd-plan \.cd-perm-q \{[^}]*border-top: 1px solid/);
 });
 
-test("Coder has only Auto and Plan (2026-11-29): an approved plan says Auto or Manual, as picked, the connector and /permissions text name no Accept edits; Gloopy keeps its wording", () => {
+test("Coder has only Auto and Plan (2026-11-29): an approved plan says Auto or Manual, as picked, the connector and /permissions text name no Accept edits; Mate keeps its wording", () => {
   const src = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const grab = (name) => src.slice(src.indexOf("  function " + name + "("), src.indexOf("\n  }\n", src.indexOf("  function " + name + "(")) + 4);
   const make = (gl) => new Function("esc", "ruleShown", "const GLOOPY = " + gl + ";" + grab("permDone") + "return permDone;")((s) => String(s), (r) => r);

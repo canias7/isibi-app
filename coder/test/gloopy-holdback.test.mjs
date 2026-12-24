@@ -13,7 +13,7 @@ const call = (name, args, id) => ({ id, type: "function", function: { name, argu
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 const scripted = (steps) => { let i = 0; const seen = []; return { seen, send: async (req) => { seen.push(JSON.parse(JSON.stringify(req))); return steps[Math.min(i++, steps.length - 1)]; } }; };
 // Gloopy's turn as its machine starts it (server.mjs, gloopyOpts), with the list it now gives.
-const GLOOPY = { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Gloopy", github: false, hooks: [], checker: false, rules: null, sessionRules: null };
+const GLOOPY = { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null };
 const names = (req) => req.tools.map((t) => t.function.name);
 const ALL = GLOOPY_TOOLS.map((t) => t.function.name);
 const KEPT = ALL.filter((n) => !GLOOPY_HELD_BACK.includes(n));
@@ -27,10 +27,10 @@ async function turn(steps, extra = {}) {
   return { out, seen: g.seen, events, cmds, reply };
 }
 
-test("GH1 (2026-11-15) Gloopy's first request leaves out the 7 held-back tools, adds tool_search after the rest, and a note names the 7; about 3,600 tokens lighter", async () => {
+test("GH1 (2026-11-15) Mate's first request leaves out the 7 held-back tools, adds tool_search after the rest, and a note names the 7; about 3,600 tokens lighter", async () => {
   assert.deepEqual([...GLOOPY_HELD_BACK], ["pay", "vault", "schedule", "webhook", "monitor", "stop_job", "request_secret"]);
   const t = await turn([say("Hi.")]);
-  assert.deepEqual(names(t.seen[0]), [...KEPT, TOOL_SEARCH], "Gloopy's other tools in their order, then tool_search");
+  assert.deepEqual(names(t.seen[0]), [...KEPT, TOOL_SEARCH], "Mate's other tools in their order, then tool_search");
   const n = notes(t.seen[0]);
   assert.equal(n.length, 1, "one note");
   const listed = n[0].content.slice(n[0].content.indexOf(DEFERRED_NOW) + DEFERRED_NOW.length).replace(/\)$/, "").trim().split("\n");
@@ -45,7 +45,7 @@ test("GH2 tool_search loads one: Claude Code's answer, the chat's record, and fr
   assert.equal(t.reply("s1"), LOADED_NOW + "\nschedule");
   assert.deepEqual(t.out.messages.find((m) => m.role === "tool" && m.tool_call_id === "s1").toolsLoaded, ["schedule"]);
   assert.deepEqual(names(t.seen[1]), [...KEPT, TOOL_SEARCH, "schedule"]);
-  assert.deepEqual(t.seen[1].tools.at(-1), def("schedule"), "Gloopy's own definition, as it was");
+  assert.deepEqual(t.seen[1].tools.at(-1), def("schedule"), "Mate's own definition, as it was");
   assert.equal(notes(t.seen[1]).length, 1, "the note is not said again");
 });
 
@@ -88,7 +88,7 @@ test("GH6 the next message: a loaded tool stays in the request without loading i
   assert.doesNotMatch(r.reply("v1") || "", /schema was not sent/, "a loaded tool's call is not checked as one held back");
 });
 
-test("GH7 Gloopy's one long chat switches at its next message (a chat that ran before keeps no tool upfront), and a summary keeps what was loaded", async () => {
+test("GH7 Mate's one long chat switches at its next message (a chat that ran before keeps no tool upfront), and a summary keeps what was loaded", async () => {
   const g = scripted([say("Hi again.")]);
   await runCoder({ send: g.send, exec: async () => ({ code: 0, output: "" }), emit: () => {} }, { ...GLOOPY, text: "next", messages: [{ role: "user", content: "hello" }, { role: "assistant", content: "Hi!" }] });
   assert.deepEqual(names(g.seen[0]), [...KEPT, TOOL_SEARCH]);
@@ -98,26 +98,26 @@ test("GH7 Gloopy's one long chat switches at its next message (a chat that ran b
   assert.deepEqual(names(s.seen[0]), [...KEPT, TOOL_SEARCH, "webhook"]);
 });
 
-test("GH8 without the list (a helper, or as before): every tool sent, no tool_search, no note; a tool_search call is no tool of Gloopy's", async () => {
+test("GH8 without the list (a helper, or as before): every tool sent, no tool_search, no note; a tool_search call is no tool of Mate's", async () => {
   const t = await turn([say("", [call(TOOL_SEARCH, { query: "select:pay" }, "s1")]), say("ok")], { holdBack: null });
   assert.deepEqual(names(t.seen[0]), ALL);
   assert.equal(notes(t.seen[0]).length, 0);
   assert.match(t.reply("s1"), /^error: no such tool: tool_search/);
 });
 
-test("GH9 a tool Gloopy is not offered is not held back nor named (no browser on the machine: no pay)", async () => {
+test("GH9 a tool Mate is not offered is not held back nor named (no browser on the machine: no pay)", async () => {
   const t = await turn([say("Hi.")], { tools: GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)) });
   assert.ok(!names(t.seen[0]).includes("pay"));
   assert.doesNotMatch(notes(t.seen[0])[0].content, /\npay\b/);
   assert.match(notes(t.seen[0])[0].content, /\nschedule\b/);
 });
 
-test("GH10 the machine gives the list with Gloopy's own jobs only, not with its helpers'", () => {
+test("GH10 the machine gives the list with Mate's own jobs only, not with its helpers'", () => {
   const server = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.equal((server.match(/holdBack: GLOOPY_HELD_BACK/g) || []).length, 1);
   assert.match(server, /tools: hasBrowser \? GLOOPY_TOOLS : GLOOPY_TOOLS\.filter\(\(x\) => !BROWSER_TOOL_NAMES\.includes\(x\.function\.name\)\), holdBack: GLOOPY_HELD_BACK,/);
   const agent = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  const helperLine = agent.split("\n").find((l) => l.includes("who: \"Gloopy's helper “\""));
+  const helperLine = agent.split("\n").find((l) => l.includes("who: \"Mate's helper “\""));
   assert.ok(helperLine && !helperLine.includes("holdBack"), "a helper's job has no held-back tools");
 });
 

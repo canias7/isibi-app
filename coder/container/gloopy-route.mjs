@@ -293,7 +293,7 @@ export function makeRouteProxy({ tunnel, direct = null, uid = null, uidOf = peer
     if (!u || u.protocol !== "http:") { res.writeHead(400, { "Content-Length": "0" }); return res.end(); }
     const port = Number(u.port) || 80, host = u.hostname.replace(/^\[|\]$/g, "");
     let sock;
-    try { sock = await connect(host, port); } catch (e) { if (!res.headersSent) { res.writeHead(502, { "Content-Type": "text/plain" }); res.end("Gloopy's browser could not reach " + host + ": " + String((e && e.message) || e).slice(0, 200)); } return; }
+    try { sock = await connect(host, port); } catch (e) { if (!res.headersSent) { res.writeHead(502, { "Content-Type": "text/plain" }); res.end("Mate's browser could not reach " + host + ": " + String((e && e.message) || e).slice(0, 200)); } return; }
     const headers = { ...req.headers };
     delete headers["proxy-authorization"]; delete headers["proxy-connection"];
     headers.connection = "close";
