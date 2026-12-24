@@ -1268,7 +1268,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // (A MESSAGE THAT IS ONE OF THIS COMPUTER'S SERVERS' PROMPTS, /<server>:<prompt> or /mcp__<server>__<prompt>: the
         // prompt's messages are the turn's words, the person's own shown, as the account's connectors' prompts are. 2026-12-09.)
         // (Not for voice mode's message, `voice: true`: a slash command in it is only text. 2026-12-17.)
-        if (!ro && body.voice !== true && !body.fromGloopy && typeof body.text === "string" && body.text.trim().startsWith("/") && typeof mcp.runPrompt === "function") {
+        if (!ro && body.voice !== true && typeof body.text === "string" && body.text.trim().startsWith("/") && !body.fromGloopy && typeof mcp.runPrompt === "function") {
           const pr = await mcp.runPrompt(body.text).catch((e) => ({ error: String((e && e.message) || e).slice(0, 200) }));
           if (pr && pr.error) return { status: 400, body: { ok: false, error: pr.error } };
           if (pr && pr.text) { b.shown = typeof body.shown === "string" && body.shown ? body.shown : body.text; b.text = pr.text; }

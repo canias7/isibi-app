@@ -171,7 +171,7 @@ test("CD190 Coder's notify tool (no limit a job since 2026-12-09, as Claude Code
   assert.match(ui, /reg\.pushManager\.subscribe\(\{ userVisibleOnly: true, applicationServerKey: keyBytes\(info\.key\) \}\)/);
   assert.match(ui, /navigator\.serviceWorker\.register\('\/sw\.js'\)/);
   assert.match(ui, /const seen = document\.visibilityState === 'visible' && document\.hasFocus\(\) \? '&seen=1' : '';/);
-  assert.match(ui, /if \(want && S\.projects\.some\(\(x\) => x\.id === want\)\) return openProject\(want, true\);/);
+  assert.match(ui, /if \(want && S\.projects\.some\(\(x\) => x\.id === want\)\) (?:\{ if \(isGloopyChat\(want\)\) [^\n]*?)?return openProject\(want, true\);/);
   assert.equal((ui.match(/\bfetch\(/g) || []).length, 1, "still one door for every request");
   // THE SERVICE WORKER: shows a push; a tap opens (or focuses) the chat, on this site only; nothing cached.
   const sw = readFileSync(HERE("public/sw.js"), "utf8");
