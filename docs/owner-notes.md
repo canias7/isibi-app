@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: the cloud computers are harder to misuse
+
+- **Each has limits** on its connections and on how much of the home's line and disk it may use, so one can't slow or stop the others.
+- **The walls around them are tighter**, and requests that aren't the website's are turned away sooner. Known malware sites are not looked up.
+- To count, this needs a website deploy and one update of the host (`install.sh` and a restart; `coder/host/README.md`, "Limits for each
+  computer"). Tests: `host-hardening-1224`.
+
 ## 2026-12-24: Mate's Permissions page
 
 - **Permissions is in Mate's sidebar**, under Plugins: every tool, then the steps that matter (buying, sending, deleting…), each
