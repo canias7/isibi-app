@@ -172,6 +172,9 @@ test("H4 in a local chat: /help opens the window with exactly the / list's comma
     await p.waitForSelector(".cd-help[role=dialog]");
     await p.waitForFunction(() => document.activeElement && document.activeElement.id === "cdHelpQ", null, { timeout: 2000 }).catch(() => {});
     assert.equal(await p.evaluate(() => document.activeElement.id), "cdHelpQ", "the search box has the keyboard");
+    // (A redraw takes the window off the page and it is put back: the keyboard stays in it.)
+    await p.evaluate(() => new Promise((ok) => { const w = document.querySelector(".cd-help").parentElement; w.remove(); setTimeout(ok, 100); }));
+    assert.equal(await p.evaluate(() => document.activeElement.id), "cdHelpQ", "still, after a redraw");
     assert.deepEqual(sorted(await helpRows(p)), sorted(menu), "the same list as the / menu");
     await azOnly(p, true);
     const skills = await p.$$eval(".cd-help [data-help-sec=Skills] [data-help-cmd]", (l) => l.map((x) => x.dataset.helpCmd));
