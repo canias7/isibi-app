@@ -51,7 +51,7 @@ test("GA1 Local Mates on Mate's own page: made there, greeted, written to, a fol
   // The browser: offered, shown on the press, gone on Close.
   assert.deepEqual(o.hand.buttons, ["Open its browser", "Done", "I can’t"]); assert.deepEqual([o.hand.pane, o.hand.shown, o.hand.hidden], [false, true, [true, false]]);
   // Two of them, each with its own chat.
-  assert.deepEqual(o.names.map((x) => x[0]).sort(), ["Letters", "Money"]); assert.match(o.letters.its[0], /^Hi! I'm Letters/); assert.deepEqual(o.letters2.mine, ["Hello there"]); assert.equal(o.renamed.color, "pink"); assert.match(o.skill, /Three lines, the money first/, "a skill of the account's, read by its name"); assert.equal(o.noCommands, true, "skills only, no slash commands");
+  assert.deepEqual(o.names.map((x) => x[0]).sort(), ["Letters", "Money"]); assert.match(o.letters.its[0], /^Hi! I'm Letters/); assert.deepEqual(o.letters2.mine, ["Hello there"]); assert.equal(o.renamed.shape, "mushroom"); assert.match(o.skill, /Three lines, the money first/, "a skill of the account's, read by its name"); assert.equal(o.noCommands, true, "skills only, no slash commands");
   assert.deepEqual([o.jobs.schedules[0].name, o.jobs.schedules[0].when], ["Check my totals", "every day at 8:00 AM"]); assert.match(o.jobsPage, /Money · Every day at 8:00 AM/);
   assert.deepEqual(o.job.lines, ["Scheduled: check my totals"]); assert.equal(o.job.its.at(-1), "Your total is still 41."); assert.equal(o.job.mine.length, 3, "the job's words are not shown as the person's");
   // Coder's side: none of it.
@@ -67,7 +67,7 @@ test("GA2 with the switch off nothing of it is there: no folder made, no chat, a
 });
 test("GA3 beside Mates in the cloud: all in one list, and Local is chosen in New Mate", { skip, timeout: 400000 * SLOW }, () => {
   const o = start({ env: { GLOOPY_CLOUD: "1" }, label: "GA3" }); assert.equal(o.error, undefined, o.error);
-  assert.equal(o.form.cloudOff, false); assert.match(o.hello.side, /Mate[\s\S]*Money[\s\S]*Inbox[\s\S]*Travel/); assert.deepEqual([o.hello.under, o.hello.pc], ["Local", false]); assert.deepEqual(o.left.filter((x) => x[1] === "local"), [["Money", "local"]]);
+  assert.equal(o.form.cloudOff, false); assert.match(o.hello.side, /^Money[\s\S]*Inbox[\s\S]*Travel/); assert.deepEqual([o.hello.under, o.hello.pc], ["Local", false]); assert.deepEqual(o.left.filter((x) => x[1] === "local"), [["Money", "local"]]);
 });
 test("GA4 while it works: a message waits and is read, Stop says so once, a file goes with a message; the app closed in the middle says it was cut off, and the chat goes on; no command of either runs on", { skip, timeout: 400000 * SLOW }, (t) => {
   const sleep = (n) => ({ call: ["bash", { command: "sleep " + n }] });
