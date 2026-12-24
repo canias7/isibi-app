@@ -2301,16 +2301,16 @@ test("CD83 (recorded browser test, 2026-11-06) when the owner changes the setup 
     // (Since 2026-11-14 a changed script does not run on this machine: Claude Code's "a change to the script reaches an
     // existing session only when its VM was reclaimed and is rebuilt".)
     await m.run({ setup: { script: "echo two", network: { mode: "full" } } });
-    assert.match(userMsg(), /^\(Note from Coder's app, not the owner: since the last message, the owner changed the setup script in Environment\. The setup script now is:\necho two\nIt did not run on this machine: a change to the setup script reaches a chat only on a fresh machine \(new chats run it\), so what it adds is not here unless you install it\. Go by this, not by what the chat said before\.\)\n\ngo$/);
+    assert.match(userMsg(), /^\(Note from Coder's app, not the owner: since the last message, the owner changed the setup script in this chat's environment \(Edit environment\)\. The setup script now is:\necho two\nIt did not run on this machine: a change to the setup script reaches a chat only on a fresh machine \(new chats run it\), so what it adds is not here unless you install it\. Go by this, not by what the chat said before\.\)\n\ngo$/);
     await m.run({ setup: { script: "echo two\nnope-cmd-xyz", network: { mode: "full" } } });
     assert.match(userMsg(), /The setup script now is:\necho two\nnope-cmd-xyz\nIt did not run on this machine: /);
     // Back to the one that ran here: said so.
     await m.run({ setup: { script: "echo one", network: { mode: "full" } } });
     assert.match(userMsg(), /The setup script now is:\necho one\nIt already ran on this machine\. Go by this/);
     await m.run({ setup: { script: "", network: { mode: "full" } } });
-    assert.match(userMsg(), /the owner changed the setup script \(it was removed\) in Environment\. Go by this/);
+    assert.match(userMsg(), /the owner changed the setup script \(it was removed\) in this chat's environment \(Edit environment\)\. Go by this/);
     const s = await m.run({ setup: { script: "", network: { mode: "trusted" } } });
-    assert.match(userMsg(), /the owner changed the network setting \(now trusted\) in Environment\./);
+    assert.match(userMsg(), /the owner changed the network setting \(now trusted\) in this chat's environment \(Edit environment\)\./);
     // The chat itself shows only the owner's words.
     assert.equal(s.events.find((e) => e.type === "user").text, "go");
   } finally { await m.close(); }
@@ -2376,7 +2376,7 @@ test("CD84 (owner '2', '3', '4', like Claude Code) the question card has explana
   u = await undo(null, {}, [say("", [call("undo_last_job", {})])]);
   assert.equal(u.r.undoRequest, true);
   // 4. After a key is saved on the card and used: where it is saved and how to remove it.
-  assert.match(CODER_SYSTEM, /After the owner saves a key on the card and you have used it, tell them in one line that it is saved on this chat's environment \(every chat using it gets it\) and only sent to that host, and that they can remove it in Environment → Network secrets\./);
+  assert.match(CODER_SYSTEM, /After the owner saves a key on the card and you have used it, tell them in one line that it is saved on this chat's environment \(every chat using it gets it\) and only sent to that host, and that they can remove it in Edit environment \(the chat's ⋯ menu\), under Saved keys\./);
 });
 
 test("CD85 the cloud settings store that is left (2026-12-05: the environment routes, tools and cards are deleted): Default made for you, an old repo's settings move into one, a chat keeps its own, its turn gets them; no route lists, makes or changes one", async () => {
@@ -2420,10 +2420,11 @@ test("CD85 the cloud settings store that is left (2026-12-05: the environment ro
   // NO ROUTE lists, makes, renames, archives, picks or changes an environment any more, and nothing was written by asking.
   const before = JSON.stringify([...bucket.m.entries()].filter(([k]) => /environments/.test(k)));
   for (const [path, method, body] of [["environments", "GET"], ["environments", "POST", { name: "testing2" }], ["environments/" + a.envId, "POST", { archive: true }], ["projects/" + b.id + "/env", "GET"], ["projects/" + b.id + "/env", "POST", { script: "x" }], ["projects/" + b.id + "/environment", "POST", { envId: "default" }], ["projects/" + b.id + "/envchange", "POST", { tool: "update_environment", args: {} }]]) {
+    deps.cloudPaused = path.startsWith("environments"); // (An account without cloud chats; with them: cloud-env-1224.test.mjs.)
     const r = await go(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
     assert.ok(r.status >= 400, method + " " + path + " → " + r.status);
   }
-  assert.equal(JSON.stringify([...bucket.m.entries()].filter(([k]) => /environments/.test(k))), before, "the stored environments are as they were");
+  assert.equal(JSON.stringify([...bucket.m.entries()].filter(([k]) => /environments/.test(k))), before, "the stored environments are as they were"); deps.cloudPaused = false;
   // CODER: no environment tools, no environment lines in its instructions.
   const server = await import("../container/server.mjs");
   assert.equal(server.envNameNote, undefined);
