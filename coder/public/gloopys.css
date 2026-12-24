@@ -97,6 +97,9 @@ body.gls-side .gf-me { border-top: 0; }
 #gfGloopyApp.gls .cd-picks { display: block; padding: 0; margin: 0; border: 0; }
 #gfGloopyApp.gls .cd-picks > :not(.gls-wh) { display: none; }
 .gls-wh { display: flex; align-items: center; gap: 7px; padding: 9px 0 0 18px; font: 13px/1.45 Inter, system-ui, sans-serif; color: var(--gl-dm); }
+/* (Not switched on yet: said there, and beside what was pressed.) */
+.gls-off::before { content: '·'; margin-right: 7px; }
+.gls-tip { position: fixed; z-index: 210; box-sizing: border-box; max-width: calc(100vw - 16px); padding: 6px 11px; border-radius: 9px; background: var(--gl-you); color: var(--gl-yout); font: 13px/1.4 Inter, system-ui, sans-serif; pointer-events: none; }
 
 /* ── Its screen: under the bar, at the right ── */
 #gfGloopyApp.gls .cd.scr-open { margin-right: 0; padding-right: 430px; }

@@ -743,6 +743,8 @@
     return null;
   }
   async function call(path, init, again, told) {
+    // (GLOOPY SHOWN BEFORE IT IS SWITCHED ON, 2026-12-24: what its place would ask or change is answered on the page, unsent. gloopys.js refuse.)
+    { const V = typeof GLOOPY !== 'undefined' && typeof window !== 'undefined' && window.GloopyView, no = V && V.refuse ? V.refuse(GLOOPY, path, init) : null; if (no) return no; }
     // (A GLOOPY ON THIS COMPUTER, asked about by Gloopy's page: gloopy-here.js answers in the server's place. 2026-12-24.)
     if (typeof GLOOPY !== 'undefined' && GLOOPY && !(init && init.srv)) {
       const H = window.gfLocalGloopys, m = H && H.api ? /^\/projects\/(local-|gloopy-main\/schedules\?here=1$)/.exec(String(path || '')) : null;
@@ -859,6 +861,7 @@
     return false;
   }
   async function disconnectGithub() {
+    if (window.GloopyView && window.GloopyView.off && window.GloopyView.off()) return window.GloopyView.offSay();
     if (!(await askSure('Disconnect GitHub?', GH_OFF_TEXT, 'Disconnect'))) return;
     const r = await call('/github/disconnect', { method: 'POST' });
     if (r.status !== 200) { S.error = (r.data && r.data.error) || 'GitHub was not disconnected.'; return draw(); }
@@ -1125,7 +1128,7 @@
   }
 
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => openProject(id), getFile: (b) => getFile(b), waits: gloopyWaits, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(), starts: ['Introduce yourself and ask me about my work', 'Research something for me, with sources', 'Help me plan my week'],
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), waits: gloopyWaits, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(), starts: ['Introduce yourself and ask me about my work', 'Research something for me, with sources', 'Help me plan my week'],
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   const GLS = () => !!(GL && S.many);
   const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '' };
@@ -1145,6 +1148,8 @@
   async function loadGloopy() {
     loadSettings().then(() => draw());
     S.phase = 'loading'; draw();
+    // (NOT SWITCHED ON YET, IN THE DESKTOP APP'S OWN PLACE FOR IT, 2026-12-24: its real screens, and nothing is asked of the server. gloopys.js off.)
+    if (S.gloopyPaused && GL && window.gfOne && !(await window.CoderView.gloopyHere().catch(() => false))) return GL.off();
     const g = await call('/gloopy');
     if (g.status === 404) { S.phase = 'off'; return draw(); }
     // GLOOPY PAUSED (2026-12-03): it ran on a cloud computer, and cloud chats are paused; the tab says so.
@@ -4902,6 +4907,7 @@
   }
   document.addEventListener('click', (e) => { if (S.error === BANG_EMPTY && !(e.target && e.target.closest && e.target.closest('#cdForm'))) bangHintGone(); }, true);
   async function send(text, opts) {
+    if (S.glOff) return GL.offSay();
     text = String(text || '').trim();
     if (askLockPid()) return;
     bangHintGone();
@@ -7855,6 +7861,7 @@
     return ' style="left:' + pc(b.x, W) + ';top:' + pc(b.y, H) + ';width:' + pc(b.w, W) + ';height:' + pc(b.h, H) + '"';
   }
   function webOpen(take, card) {
+    if (S.glOff) return GL.offSay();
     if (!S.project) return;
     S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take };
     GW.pos = null; GW.big = bwPhone();
@@ -8198,14 +8205,15 @@
         // (No ▾ menu by the title any more, owner 2026-12-11: Rename is the click on the title, Share and Remote Control are in the bar.)
         // (A local GitHub chat's repository moved under the chat box, owner 2026-12-11.)
         // (A local folder chat's folder moved under the chat box too, owner 2026-12-11: a chat is a repository OR a folder.)
-        (p.where === 'local' ? ''
+        // (A cloud chat started from scratch has neither a repository nor a branch: their icons stood alone. Live, 2026-12-24.)
+        (p.where === 'local' || !p.repo ? ''
           : '<span class="cd-repo-bar" data-tip="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
         '' /* no Cloud/Local badge (owner, 2026-12-03: nothing from the cloud) */ : '') +
       // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like the reference app's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" data-tip="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
-        : p && p.where !== 'local' ? '<span class="cd-branch" data-tip="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
+        : p && p.where !== 'local' && p.branch ? '<span class="cd-branch" data-tip="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
       // (THE RIGHT-HAND GROUP AT THE FAR RIGHT, whatever comes first in it, the owner's approved flow video, 2026-12-12: a
       // spacer takes the room between, so >_, Changes, the globe, the folder and Open in stay right even with no Remote
       // Control switch. Only Share sits by the title.)
@@ -8746,6 +8754,7 @@
     return 'Unable to resize image. The image exceeds the size limit and compression failed. Please resize the image manually or use a smaller image.';
   }
   async function addPics(files) {
+    if (S.glOff) return GL.offSay();
     S.pics = S.pics || [];
     // (ANY FILE IN CODER'S CHAT TOO, as the reference app's cloud sessions take them, its less common pictures "as regular files":
     // audit M-d-14. Only PNG, JPEG, WebP and GIF are shown to Coder as pictures.)
@@ -12885,6 +12894,7 @@
   /** Starts a recording: `via` is hold, tap or button. */
   async function voiceStart(via) {
     if (!VOICE || voiceActive() || cvAny()) return;
+    if (S.glOff) { S.voice.line = ''; voicePaint(); return GL.offSay(); }
     if (VF.paused(Date.now())) { S.voice.err = 'Voice input is failing repeatedly and has been paused'; return voicePaint(); }
     const i = voiceBox();
     const at = i ? [i.selectionStart, i.selectionEnd] : [String(S.draft || '').length, String(S.draft || '').length];
@@ -20091,7 +20101,7 @@
     });
     // (A click away saves; a redraw that replaces the box, e.g. while Coder works, is not a click away: the old box is gone then.)
     on('#cdTitleIn', 'blur', (e) => { const el = e.currentTarget; setTimeout(() => { if (el.isConnected && document.activeElement !== el) saveTitle(el.value); }, 0); });
-    const pickFile = () => { const f = root.querySelector('#cdFile'); if (f) f.click(); };
+    const pickFile = () => { if (S.glOff) return GL.offSay(); const f = root.querySelector('#cdFile'); if (f) f.click(); };
     on('#cdAttach', 'click', () => pickFile());
     on('#cdDirChip', 'click', (e) => {
       e.stopPropagation(); S.dirMenu = !S.dirMenu; draw();
@@ -20101,14 +20111,14 @@
     on('[data-rmdir]', 'click', (e) => localRemoveDir(e.currentTarget.dataset.rmdir));
     // (The mic button: click to start, click again to stop; the words go in at the cursor, unsent.)
     on('#cdMic', 'mousedown', (e) => e.preventDefault());
-    on('#cdMic', 'click', () => { if (S.voice.phase === 'rec') voiceStop({}); else if (S.voice.phase === 'idle') voiceStart('button'); });
+    on('#cdMic', 'click', (e) => { if (S.glOff) return GL.offSay(e.currentTarget); if (S.voice.phase === 'rec') voiceStop({}); else if (S.voice.phase === 'idle') voiceStart('button'); });
     on('#cdVoiceX', 'mousedown', (e) => e.preventDefault());
     on('#cdVoiceX', 'click', () => voiceCancel());
     on('#cdVoiceSend', 'mousedown', (e) => e.preventDefault());
     on('#cdVoiceSend', 'click', () => voiceStop({ send: true }));
     // (Voice mode, talking back and forth, comes later: for now its button only says so. No model call.)
     on('#cdVoiceMode', 'mousedown', (e) => { if (window.gfOne) e.preventDefault(); });
-    on('#cdVoiceMode', 'click', (e) => { if (window.gfOne && !GLOOPY) { window.gfOne.voice.start(); return; } const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = PANE && document.documentElement.classList.contains('gf-pane') && window.parent.gfOne ? 'Voice mode works in the chat on the left' : 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
+    on('#cdVoiceMode', 'click', (e) => { if (S.glOff) return GL.offSay(e.currentTarget); if (window.gfOne && !GLOOPY) { window.gfOne.voice.start(); return; } const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = PANE && document.documentElement.classList.contains('gf-pane') && window.parent.gfOne ? 'Voice mode works in the chat on the left' : 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
     on('#cdFile', 'change', (e) => { addPics(e.target.files); e.target.value = ''; });
     on('[data-unpic]', 'click', (e) => { e.stopPropagation(); S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
     on('[data-unpaste]', 'click', (e) => { e.stopPropagation(); S.pastes.splice(Number(e.currentTarget.dataset.unpaste), 1); draw(); });
@@ -20771,6 +20781,9 @@
     },
     // Whether this account's Gloopy is there to open (not paused): asked once if it is not known yet. (one-view.js)
     there: async () => { if (S.gloopyThere === undefined && !S.gloopyPaused) await window.GloopyView.attention(); return S.gloopyThere === true || !!(window.gfRunsOn && window.gfRunsOn.desktop && await window.CoderView.gloopyHere().catch(() => false)); },
+    // Not switched on yet: `paused` as the server said, `off` while its screens show so (2026-12-24; gloopys.js).
+    paused: () => S.gloopyPaused === true, off: () => S.glOff === true && !!S.root && !S.root.hidden, offSay: () => (GL ? GL.offSay() : undefined),
+    refuse: (own, path, init) => (S.glOff && GL && (own || !S.root.hidden) ? GL.refuse(own, path, init) : null),
     // For tests and screenshots only.
     // SPLIT VIEW between the window's page and the second pane's (each page asks the other through this).
     split: {

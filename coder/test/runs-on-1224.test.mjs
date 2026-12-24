@@ -140,6 +140,7 @@ test("RO2 a cloud chat's first message: the chat is made with its project and br
   assert.equal(msg[2].text, "Add a gift card page"); assert.deepEqual(msg[2].files, ["f1"]);
   assert.equal(o.asked.filter(([m, u]) => m === "PUT" && /files$/.test(u))[0][3], "hello");
   assert.equal(o.posts().length, 2);
+  assert.match((await p.$$eval(".cd-repo-bar, .cd-branch", (x) => x.map((y) => y.innerText.trim()))).join(" "), /^ana\/shop coder\/shop-new\d+$/);
   assert.deepEqual(o.errors, []); await o.ctx.close();
 
   const n = await open(await browser(), { where: "web", github: false });
@@ -148,6 +149,7 @@ test("RO2 a cloud chat's first message: the chat is made with its project and br
   await n.p.fill("#cdNlIn", "Make a small game"); await n.p.press("#cdNlIn", "Enter");
   await n.p.waitForFunction(() => /All set\./.test(document.querySelector("#gfApp").innerText), null, { timeout: 20000 });
   assert.equal(n.posts()[0][2].scratch, true); assert.equal(n.posts()[0][2].repo, undefined);
+  assert.equal(await n.p.$$eval(".cd-repo-bar, .cd-branch", (x) => x.length), 0, "no empty GitHub and branch icons by its title"); await shot(n.p, "scratch-title");
   assert.deepEqual(n.errors, []); await n.ctx.close();
 });
 

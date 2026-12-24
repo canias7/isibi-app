@@ -965,7 +965,7 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 ## The app's three places, and the voice
 
-Three square icons at the top left of the desktop app switch between its places: the Assistant (coming soon), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
+Three square icons at the top left of the desktop app switch between its places: the Assistant (Gloopy, not switched on yet), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
 
 ### The three places
 
@@ -973,7 +973,7 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Screen control is a voice over your whole screen that works in your other apps. Clicking its icon turns it on. Leaving it, with another icon or the ✕ at the top right, turns it off and stops what it was doing. The icons stay in the same spot on the screen when you switch.
 
-- Assistant is coming soon.
+- Assistant is Gloopy, your own assistant. It isn’t switched on yet: you can open its screens and look around, and anything that would need it says so.
 
 - Your name and picture at the bottom left open your profile, and the gear opens Settings.
 

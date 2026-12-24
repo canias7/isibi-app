@@ -8534,7 +8534,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // A LOCAL GITHUB CHAT (2026-12-10: a folder cloned from github.com): its own branch from the first change, and
         // push_branch / pull_request's push, with the person's own git (local-git.mjs; always asked first in coder-agent.mjs).
         ...(LOCAL && !gloopy ? localGhDeps(dir, project, commandBase(home, dir), typeof localServer === "function" ? localServer : null, { kind: chatKindNow, connected: ghConnected }) : {}),
-        ...(body.readOnly === true || LOCAL ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
+        // (Nor for a chat with no repository, from scratch: every answer ended in a failed "Push branch" step. Live, 2026-12-24.)
+        ...(body.readOnly === true || body.noRepo === true || LOCAL ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
         // (The admin sandbox could not start on a machine made for one: no command runs. Fix 7.)
         boxDown: t.boxDown || "",
         // A LOCAL CHAT'S SANDBOX, FOR THE AGENT (piece C, 2026-12-05): where a command will run, asked before its permission
