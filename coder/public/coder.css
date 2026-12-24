@@ -2542,6 +2542,12 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sc-ifoot .cd-sc-pick { border-color: transparent; background: transparent; color: #55534f; }
 #gfApp .cd-sc-frow { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin-top: 14px; padding: 0; font: 14px Inter, system-ui, sans-serif; color: #1f1e1d; background: none; border: 0; text-align: left; }
 #gfApp .cd-sc-ftrig { align-items: flex-start; }
+#gfApp .cd-sc-ftrig .cd-sc-flab { padding-top: 6px; }
+#gfApp .cd-sc-trigs { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+#gfApp .cd-sc-trig { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#gfApp .cd-sc-tic { display: inline-flex; color: #6b6a68; }
+#gfApp .cd-sc-env { color: #55534f; background: #faf9f5; }
+#gfApp .cd-sc-adv { cursor: pointer; padding: 10px 0 0; border-top: 1px solid #ece9e3; }
 #gfApp .cd-sc-flab { display: flex; flex-direction: column; font-weight: 500; flex: none; }
 #gfApp .cd-sc-flab small { font-weight: 400; color: #706c65; font-size: 12px; }
 #gfApp .cd-sc-cron { width: 170px; }
@@ -3813,6 +3819,21 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 @media (--gf-dark) {
   #gfApp .cd-permin > .cd-perm.cd-plan { background: #30302e !important; border-color: #4a4945 !important; box-shadow: 0 6px 24px rgba(0, 0, 0, .45) !important; }
 }
+/* A CLOUD CHAT'S PULL REQUEST (2026-12-24): one floating line, no card: it starts where Coder's words do, and its switch or button
+   ends on the chat's right edge. */
+#gfApp .cd-cpr { display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 10px 0 0; font: 13.5px/1.5 Inter, system-ui, sans-serif; color: #6b6a68; }
+#gfApp .cd-cpr > svg { flex: none; }
+#gfApp .cd-cpr-t { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-width: 0; }
+#gfApp .cd-cpr-t a { color: #1f1e1d; text-decoration: none; }
+#gfApp .cd-cpr-t a:hover { text-decoration: underline; }
+#gfApp .cd-cpr-ok { color: #2f7d4a; }
+#gfApp .cd-cpr-bad { color: #b3382c; }
+#gfApp .cd-cpr-r { flex: none; display: inline-flex; align-items: center; gap: 14px; margin-left: auto; }
+#gfApp .cd-cpr-sw { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+#gfApp .cd-cpr-go { font: 500 13.5px Inter, system-ui, sans-serif; color: #fff; background: #1f1e1d; border: 0; border-radius: 9px; padding: 6px 12px; cursor: pointer; }
+#gfApp .cd-cpr-go:disabled { opacity: .45; cursor: default; }
+#gfApp .cd-cpr-note, #gfApp .cd-cpr-err { margin: 2px 0 0; font: 13px/1.5 Inter, system-ui, sans-serif; color: #6b6a68; }
+#gfApp .cd-cpr-err { color: #b3382c; }
 /* CHAT AVATARS (owner-approved look, 2026-12-12): your round picture right of your message; Coder's round </_ logo once per
    turn on the left, the rest of the turn lined up after it. */
 #gfApp .cd-av-on { padding-left: 42px; }

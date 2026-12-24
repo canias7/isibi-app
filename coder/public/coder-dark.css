@@ -1305,6 +1305,9 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-sc-ifoot .cd-sc-idot { color: #a4a09a }
 #gfApp .cd-sc-ifoot .cd-sc-pick { color: #bab8b5 }
 #gfApp .cd-sc-frow { color: #ecebeb }
+#gfApp .cd-sc-tic { color: #a1a09e }
+#gfApp .cd-sc-env { color: #bab8b5; background: #2b2b28 }
+#gfApp .cd-sc-adv { border-top: 1px solid #484641 }
 #gfApp .cd-sc-flab small { color: #a4a09a }
 #gfApp .cd-sc-h2 { color: #ecebeb }
 #gfApp .cd-sc-active { color: #a4a09a }
@@ -1841,6 +1844,13 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-nl-x:focus-visible { outline: 2px solid #7f848c; color: #d3d1cd }
 #gfApp .cd-sf-live.cd-nl-clonestep { color: #a4a09a }
 #gfApp .cd-permin > .cd-perm.cd-plan { border: 1px solid #514e49 !important; background: #252525 !important; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.09) !important }
+#gfApp .cd-cpr { color: #a1a09e }
+#gfApp .cd-cpr-t a { color: #ecebeb }
+#gfApp .cd-cpr-ok { color: #91d6a9 }
+#gfApp .cd-cpr-bad { color: #d86e64 }
+#gfApp .cd-cpr-go { color: #212121; background: #e1e0df }
+#gfApp .cd-cpr-note, #gfApp .cd-cpr-err { color: #a1a09e }
+#gfApp .cd-cpr-err { color: #d86e64 }
 #gfApp .cd-uav { background: #3b3a37; color: #ecebeb }
 #gfApp .cd-set-link { color: #ecebeb }
 #gfApp .cd-set-link:disabled { color: #8d887f }
