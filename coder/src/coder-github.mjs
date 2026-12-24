@@ -580,6 +580,22 @@ export const prFiles = (token, repo, n, fetchFn = fetch) => ghPages(token, "/rep
  * EACH BRANCH'S PULL REQUEST STATUS (owner, 2026-12-11: an icon wherever a branch shows): the repository's latest 100 pull
  * requests, newest first, one per head branch. → [{ branch, number, state: "open" | "draft" | "merged" | "closed" }]
  */
+/**
+ * ONE PULL REQUEST AS A CLOUD CHAT'S LINE SHOWS IT (2026-12-24): { number, url, state: "open"|"draft"|"merged"|"closed", title,
+ * conflict, checks: { passed, failed, running, total } } (the newest commit's check runs and older statuses), or null.
+ */
+export async function prLine(token, repo, number, fetchFn = fetch) {
+  const r = await gh(token, "/repos/" + repo + "/pulls/" + Number(number), { fetchFn }).catch(() => null), d = r && r.ok ? r.data : null;
+  if (!d) return null;
+  const state = d.merged_at || d.merged ? "merged" : d.state === "closed" ? "closed" : d.draft ? "draft" : "open", sha = String((d.head && d.head.sha) || ""), checks = { passed: 0, failed: 0, running: 0, total: 0 };
+  if (sha && (state === "open" || state === "draft")) {
+    const [runs, st] = await Promise.all([ghPages(token, "/repos/" + repo + "/commits/" + sha + "/check-runs", { fetchFn, pages: 3, pick: (x) => x && x.check_runs }), gh(token, "/repos/" + repo + "/commits/" + sha + "/status", { fetchFn }).catch(() => null)]);
+    const add = (k) => { checks[k]++; checks.total++; };
+    for (const c of runs.data) if (c) add(c.status !== "completed" ? "running" : ["failure", "timed_out", "cancelled", "action_required", "startup_failure"].includes(c.conclusion) ? "failed" : "passed");
+    for (const c of (st && st.ok && st.data && Array.isArray(st.data.statuses) ? st.data.statuses : [])) add(c.state === "pending" ? "running" : c.state === "success" ? "passed" : "failed");
+  }
+  return { number: Number(d.number), url: String(d.html_url || ""), state, title: String(d.title || "").slice(0, 200), conflict: d.mergeable === false, checks };
+}
 export async function prStatuses(token, repo, fetchFn = fetch) {
   const r = await gh(token, "/repos/" + repo + "/pulls?state=all&per_page=100&sort=updated&direction=desc", { fetchFn });
   if (!r.ok || !Array.isArray(r.data)) return null;

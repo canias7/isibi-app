@@ -98,6 +98,8 @@ export async function handleEnvApi(request, env, { now = Date.now() } = {}) {
   // CODER'S pr_update and pr_comments, NOW (2026-11-17, like Claude Code: ready, draft, resolve, reply and comments posted at once).
   if (body.action === "pr_update") return answer(await prUpdateNow(env, bucket, uid, meta, body));
   if (body.action === "pr_review") return answer(await prReviewNow(env, bucket, uid, meta, body));
+  // (THE REVIEW OF A PULL REQUEST BY ITS NUMBER, 2026-12-24: its diff, read here as pr_read's comments are.)
+  if (body.action === "pr_diff") return answer(await prRead(env, bucket, uid, meta, body, { read: readPullRequestDiff }));
   // CODER'S artifact, list_mcp_resources, read_mcp_resource AND wait_for_mcp_servers (2026-11-23, Claude Code's Artifact,
   // ListMcpResourcesTool, ReadMcpResourceTool and WaitForMcpServers): kept or asked now; never from GitHub.
   if (body.action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id }));
@@ -185,9 +187,9 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
 
 /**
  * pr_read's answer: `body.pr` (a number, or a pull request's address) or this chat's own pull request, in `body.repo` (one of
- * this chat's repositories) or the chat's own. Not in a job started from GitHub. → { text } or { error }.
+ * this chat's repositories) or the chat's own. `read`: what is read of it (its diff, for a review), else its comments. Not in a job started from GitHub. → { text } or { error }.
  */
-export async function prRead(env, bucket, uid, meta, body, { fetchFn = fetch } = {}) {
+export async function prRead(env, bucket, uid, meta, body, { fetchFn = fetch, read = null } = {}) {
   if (meta.jobFromGithub === true || meta.kind === "gloopy") return { error: "error: pull requests are read from a chat on gofarther.dev, not in a job started from GitHub" };
   const repos = chatRepos(meta);
   let repo = typeof body.repo === "string" ? body.repo.trim() : "";
@@ -203,7 +205,7 @@ export async function prRead(env, bucket, uid, meta, body, { fetchFn = fetch } =
   if (!(Number.isInteger(n) && n > 0)) return { error: "error: this chat has no pull request yet; give its number" };
   const t = await userToken(env, bucket, uid, { fetchFn });
   if (!t) return { error: "error: the owner's GitHub connection has ended; they sign in to GitHub again on gofarther.dev" };
-  try { return await readPullRequestComments(t.token, known, n, { fetchFn }); } catch { return { error: "error: GitHub could not be reached" }; }
+  try { return read ? await read(t.token, known, n, fetchFn) : await readPullRequestComments(t.token, known, n, { fetchFn }); } catch { return { error: "error: GitHub could not be reached" }; }
 }
 
 /** The pull request a pr_* call means, for writing: one of the chat's repositories it may write to, and a number. */

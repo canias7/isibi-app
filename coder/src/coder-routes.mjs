@@ -307,7 +307,7 @@ import { repoSkillsMenu } from "./coder-repo-skills.mjs";
 export { secretVar };
 import { okHost, okPattern, HEADER_RE, KEY_RE, PREFIXES, PATH_RE, headerValue, normSecret, normNetwork, normConfig, configSecrets, SECRET_KINDS, notSentWhy } from "../container/coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, hostMatches } from "../container/coder-secrets.mjs";
-import { ghAutoRoute } from "./coder-ghlocal.mjs";
+import { ghAutoRoute, seesRepo } from "./coder-ghcloud.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix } from "./coder-mentions.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
 import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES } from "./coder-push.mjs";
@@ -316,7 +316,7 @@ import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, 
 import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.mjs";
 // CODER'S SCHEDULED PROMPTS AND CLOUD SCHEDULED TASKS (2026-11-23; Claude Code's CronCreate … RemoteTrigger).
 import { chatTimers } from "./coder-chat-timers.mjs";
-import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRoute, allSchedules, cloudTasksStopped } from "./coder-schedules.mjs";
+import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRoute, allSchedules, cloudTasksStopped, openTriggers } from "./coder-schedules.mjs";
 import { hello } from "./gloopy-hello.mjs";
 import { readSchedules, writeSchedules, schedulesForTurn, addSchedule, addFromTurn, runsLeft, queueEvent, setPaused, pauseAll, editSchedule, logRun, endRun, testText, chatOf, LATE_MS } from "./gloopy-schedules.mjs";
 import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile, fileOf, filesForTurn, fileDownload, fileViewAddress, serveFileView, PREVIEW_TYPES, extOf, canPreview } from "./gloopy-files.mjs";
@@ -347,11 +347,16 @@ import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, 
 import { gitAccess } from "./coder-git.mjs";
 import { chatKind, newDirProblem } from "../container/chat-kind.mjs";
 import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, catalogEntryOf, logoOf, addConnector, removeConnector, finishSignIn, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
-import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
+import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
 
 /** The paused cloud chats only: a person's local chats have no cap (2026-12-16). */
 const MAX_PROJECTS = 50;
+/** The chats a scheduled task, a review or a fix opened by itself, at most (2026-12-24): counted apart from the person's own. */
+export const MAX_AUTO_PROJECTS = 200;
+const AUTO_KINDS = ["schedule", "review", "fix"];
 const MAX_TEXT = 20000;
+/** A job from GitHub that carries a pull request's diff or a failed run's log (src/coder-ghcloud.mjs). */
+const MAX_JOB_TEXT = 260_000;
 /** A connector's answer given to Gloopy after the owner allowed its call on a card: at most this many characters (2026-11-13). */
 const CONNECTOR_NOTE_MAX = 20_000;
 /**
@@ -1059,7 +1064,7 @@ function listEntry(meta) {
   // `waiting`: its last job ended asking the owner something; `ran`: how long that job took (the desktop
   // app's notifications, owner item 8).
   // (Kept on its computer, 2026-12-24: the title is there too, so the row is named by its folder where the computer's list is not.)
-  return { id: meta.id, name: meta.repo, repo: meta.repo, title: isKept(meta) ? "" : meta.title || "", ...(isKept(meta) ? { kept: KEPT } : {}), status: meta.status || "idle", pr: meta.pr ? meta.pr.number : null, at: meta.at, waiting: meta.waiting || null, ran: Number(meta.ran) || 0, ...(meta.archived ? { archived: true } : {}), ...(meta.where === "local" ? { where: "local", computer: meta.computer || "", computerId: meta.computerId || "", name: meta.name || "", kind: meta.kind || "", folder: meta.folder || "" } : {}), ...(isEmptyChat(meta) ? { empty: true } : {}) };
+  return { id: meta.id, name: meta.repo, repo: meta.repo, title: isKept(meta) ? "" : meta.title || "", ...(isKept(meta) ? { kept: KEPT } : {}), status: meta.status || "idle", pr: meta.pr ? meta.pr.number : null, at: meta.at, waiting: meta.waiting || null, ran: Number(meta.ran) || 0, ...(meta.archived ? { archived: true } : {}), ...(meta.auto ? { auto: meta.auto } : {}), ...(meta.where === "local" ? { where: "local", computer: meta.computer || "", computerId: meta.computerId || "", name: meta.name || "", kind: meta.kind || "", folder: meta.folder || "" } : {}), ...(isEmptyChat(meta) ? { empty: true } : {}) };
 }
 /**
  * AN EMPTY CHAT (owner, 2026-11-29, Claude Code's way: a session shows in the list only once its first message is sent): a
@@ -1816,6 +1821,8 @@ export const pausedAnswer = (gloopy = false) => new Response(JSON.stringify({ er
 
 /** A message that @-mentions a connector's resource ("@server:protocol://path"). */
 export const MENTION_RE = /@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i;
+/** What work that starts by itself needs on the owner's host (src/coder-schedules.mjs, src/coder-ghcloud.mjs), or nothing. */
+const cloudWork = (cloud) => (cloud ? { cloud } : {});
 export async function handleCoder(request, env, ctx, deps) {
   if (!coderOn(env)) return json({ error: "Coder is not switched on yet." }, 404);
   const bucket = env.CODER_BUCKET;
@@ -1828,7 +1835,7 @@ export async function handleCoder(request, env, ctx, deps) {
   const gloopyHost = deps.gloopyCloud !== undefined ? deps.gloopyCloud : gloopyCloudOf(env, { fetchFn });
   // CODER'S CLOUD CHATS ON THE SAME HOST (2026-12-24, coder-cloud.mjs): the same way, with a switch and a list of their own.
   const coderHost = deps.coderCloud !== undefined ? deps.coderCloud : coderCloudOf(env, { fetchFn });
-  if ((gloopyHost || coderHost) && parts[0] === "gloopy-host" && parts.length === 1 && request.method === "POST") return hostTick(request, env, bucket, { cloud: gloopyHost, coderCloud: coderHost }, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }));
+  if ((gloopyHost || coderHost) && parts[0] === "gloopy-host" && parts.length === 1 && request.method === "POST") return hostTick(request, env, bucket, { cloud: gloopyHost, coderCloud: coderHost }, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), Date.now(), { fetchFn, installToken: deps.installToken });
 
   // ── ONE OF GLOOPY'S PAGES, SHOWN (2026-11-09; src/gloopy-pages.mjs): a plain visit from the page's frame, with no
   // sign-in header; its signed address says whose page it is, for 10 minutes. ──
@@ -1898,8 +1905,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // src/coder-schedules.mjs): with the token the owner made on the page; it starts one run, within the same caps. ──
   // (STOPPED, owner 2026-12-05: "stop them". With no cloud machines a call is refused before anything is read or written;
   // before, each call tried to open a cloud chat, failed, and wrote a failed run into the task's stored record.)
-  if (parts[0] === "trigger-hook" && parts.length === 2 && request.method === "POST" && deps.cloudPaused === true) return cloudTasksStopped();
-  if (parts[0] === "trigger-hook" && parts.length === 2 && request.method === "POST") return triggerHookCall(request, env, { coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) }, parts[1]);
+  if (parts[0] === "trigger-hook" && parts.length === 2 && request.method === "POST" && deps.cloudPaused === true) { if (!coderHost) return cloudTasksStopped(); }
+  if (parts[0] === "trigger-hook" && parts.length === 2 && request.method === "POST") return triggerHookCall(request, env, { ...cloudWork(coderHost), coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) }, parts[1]);
   // ── THE LINK FROM THE OWNER'S DESKTOP APP (2026-11-11): a WebSocket, with the ticket the app was given, to Gloopy's
   // computer only while it is awake (a link never wakes it); Gloopy's browser then goes through the owner's computer. ──
   if (parts[0] === "gloopy-route" && parts.length === 1 && request.method === "GET") return gloopyRouteLink(request, env, deps, bucket, url);
@@ -1953,7 +1960,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── @CODER IN GITHUB COMMENTS: GitHub's signed notification (coder-mentions.mjs).
   // The job then runs as the person who connected that GitHub account. ──
   if (parts[0] === "github" && parts[1] === "webhook" && request.method === "POST") {
-    return handleWebhook(request, env, ctx, { fetchFn, cloudPaused: deps.cloudPaused === true, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
+    return handleWebhook(request, env, ctx, { fetchFn, cloud: coderHost, installToken: deps.installToken, cloudPaused: deps.cloudPaused === true, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
   }
 
   const user = await deps.authUser(request);
@@ -2008,7 +2015,7 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // CODER'S SCHEDULES ON THE PAGE (2026-11-23; src/coder-schedules.mjs): a chat's crons and wake-up and the owner's cloud
   // scheduled tasks, to see and cancel; a task's web address token is made here and shown once.
-  if (parts[0] === "schedules" && parts.length === 1) return schedulesRoute(request, env, uid, user.email, url, Date.now(), { cloudPaused: deps.cloudPaused === true, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
+  if (parts[0] === "schedules" && parts.length === 1) return schedulesRoute(request, env, uid, user.email, url, Date.now(), { cloudPaused: coderPaused, ...cloudWork(ccloud), fetchFn, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
   // THE SIDEBAR'S SCHEDULE AND PAGES (owner, 2026-11-30): every chat's scheduled tasks and the cloud ones, on one page; and the
   // owner's pages (Coder's artifacts), listed, opened and deleted outside a chat.
   if (parts[0] === "schedules" && parts[1] === "all" && parts.length === 2 && request.method === "GET") return json(await allSchedules(bucket, uid, await listChats(bucket, uid)));
@@ -2127,7 +2134,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // Coder's app is installed (its reviews are posted as the app). Off: no record.
   // GITHUB AUTOMATION FOR LOCAL GITHUB CHATS (owner, 2026-12-10; src/coder-ghlocal.mjs): the switches, the waiting commands,
   // and what the computer's work posts on GitHub (through here: the token never leaves the Worker).
-  if (parts[0] === "gh-auto") return ghAutoRoute(request, env, bucket, uid, parts, { fetchFn, installToken: deps.installToken || null, json });
+  if (parts[0] === "gh-auto") return ghAutoRoute(request, env, bucket, uid, parts, { fetchFn, cloud: !coderPaused, json });
   if (parts[0] === "review" && parts[1] === "settings") {
     if (request.method === "GET") return json({ ok: true, repos: await reviewSettingsOf(bucket, uid) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -2416,7 +2423,9 @@ export async function handleCoder(request, env, ctx, deps) {
     // (NO CAP ON LOCAL CHATS, 2026-12-16, the owner: "No limit, since it is in the user's device"; Claude Code sets no limit
     // on sessions. The cap of 50 is kept only for the paused cloud chats, which ran on Coder's machines; local chats never
     // count toward it.)
-    if (index.filter((x) => x && x.where !== "local").length >= MAX_PROJECTS) return json({ error: "at most " + MAX_PROJECTS + " projects" }, 409);
+    // (A chat a scheduled task, a review or a fix opens by itself, `auto`, is counted apart: they never use up the person's own.)
+    const auto = AUTO_KINDS.includes(body.auto) ? body.auto : "", autoOn = auto ? { auto } : {}, most = auto ? MAX_AUTO_PROJECTS : MAX_PROJECTS;
+    if (index.filter((x) => x && x.where !== "local" && !!x.auto === !!auto).length >= most) return json({ error: auto ? "At most " + most + " chats started by tasks, reviews and fixes: delete the ones you no longer need." : "at most " + most + " projects" }, 409);
     const repo = String(body.repo || "").trim();
     // THE SAME NEW CHAT ASKED FOR TWICE (the frontend audit of 2026-11-24: a double click on a repository, or a request the
     // browser sent again, made two chats): the page names each new chat it asks for (`cid`), and a second request with the
@@ -2440,7 +2449,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // that case and add only a schedule trigger, you create a scheduled task for claude.ai chat"): an empty work folder, the
     // connectors and web tools, no GitHub tools and no branch. Only a scheduled task's run asks for one (startTrigger).
     if (!repo && body.noRepo === true && body.scheduled === true) {
-      const meta = noRepoChatMeta(projectIdFor("chat"), { mode: noAuto(body.mode) });
+      const meta = { ...noRepoChatMeta(projectIdFor("chat"), { mode: noAuto(body.mode) }), ...autoOn };
       // (Its scheduled task's cloud environment, when it picked one: routines.md, "pick a cloud environment for the task".)
       if (typeof body.envId === "string" && (await listEnvs(bucket, uid)).some((e) => e.id === body.envId && !e.archived)) meta.envId = body.envId;
       await saveMeta(bucket, uid, meta);
@@ -2473,8 +2482,16 @@ export async function handleCoder(request, env, ctx, deps) {
     // runs"): the one picked on the new chat's page, else the account's last pick (never Plan, which is for one chat).
     const picks = await settingsOf(bucket, uid);
     const mode = noAuto(body.mode);
-    const meta = { id, name: repo, repo, title: "", base, branch: "coder/" + id, turn: 0, saved: 0, status: "idle", pr: null, at: Date.now(), envId, mode, ...(r.readOnly ? { readOnly: true } : {}) };
+    let meta = { id, name: repo, repo, title: "", base, branch: "coder/" + id, turn: 0, saved: 0, status: "idle", pr: null, at: Date.now(), envId, mode, ...autoOn, ...(r.readOnly ? { readOnly: true } : {}) };
+    // FOR A PULL REQUEST THAT IS THERE (`pr`, 2026-12-24, src/coder-ghcloud.mjs): the chat works on its branch, with Auto-fix on, as
+    // when the person asks for that in a chat (autofixFor). Refused (a fork's, closed, another chat's): no chat is made.
+    if (Number.isInteger(body.pr) && body.pr > 0) {
+      const af = await autofixFor(env, bucket, uid, meta, { pr: String(body.pr) }, t.token, fetchFn);
+      if (!af.meta) return json({ error: af.note }, 409);
+      meta = { ...meta, ...af.meta };
+    }
     await saveMeta(bucket, uid, meta);
+    if (meta.autofix === true) await watchAutofix(bucket, uid, meta).catch(() => {});
     // ITS / MENU FROM THE START (2026-11-28, src/coder-repo-skills.mjs): the repository's skills, read from GitHub now, as the
     // chat's first `skills` step, so a brand-new chat lists them before its first message, as Claude Code's / menu does.
     try {
@@ -2962,7 +2979,8 @@ export async function handleCoder(request, env, ctx, deps) {
       const attachedOn = att.files.length ? { attached: att.files.map((f) => ({ id: f.id, name: f.name, size: f.size })), ...(att.left ? { attachedLeft: att.left } : {}) } : {};
       const blankText = att.files.length ? "(see the attached file" + (att.files.length > 1 ? "s" : "") + ")" : "(see the picture)";
       if (!text && !pics.images.length && !att.files.length && !wake && !takeUp) return json({ error: "write something first" }, 400);
-      if (text.length > MAX_TEXT) return json({ error: "the message is over " + MAX_TEXT + " characters" }, 413);
+      const maxText = body.fromGithub === true && body.long === true ? MAX_JOB_TEXT : MAX_TEXT;
+      if (text.length > maxText) return json({ error: "the message is over " + maxText + " characters" }, 413);
       if (shell && body.fromQueue !== true) await rememberShell(bucket, uid, meta.repo, shell).catch(() => {});
       // (The chat as it is now: another message may have started while this one was read.)
       meta = (await getJson(bucket, metaKey, null)) || meta;
@@ -3201,7 +3219,8 @@ export async function handleCoder(request, env, ctx, deps) {
       // one. coder-hookfacts.mjs; 2026-11-27.)
       const hookNow = hookFactsFor(meta, { model: pick.model, via: body.modelVia, prefsAt: Number(saved.prefsAt) || 0, dirs: (await rulesOf(bucket, uid, chatScope(meta))).dirs, auth: await authNotesOf(bucket, uid).catch(() => []) });
       Object.assign(next, hookNow.seen);
-      const scheduleOn = { schedule: { ...(await cronTurnOn(env, bucket, uid, id, ownTz).catch(() => ({}))), repo: meta.repo, ...(deps.cloudPaused === true ? { noTriggers: true } : {}) } };
+      if (ccloud) await openTriggers(bucket, uid, user.email).catch(() => {});
+      const scheduleOn = { schedule: { ...(await cronTurnOn(env, bucket, uid, id, ownTz).catch(() => ({}))), repo: meta.repo, ...(coderPaused ? { noTriggers: true } : {}) } };
       const wakeOn = wake ? { wake: true } : {}, shellOn = shell ? { shell } : {}, compactOn = compactJob ? { compact: compactJob } : {};
       // (The first job after a /clear: its clear hooks run on the machine. Batch 6, MISS-61.)
       const clearOn = meta.sessionClear ? { cleared: true } : {};
@@ -3771,10 +3790,10 @@ export async function handleCoder(request, env, ctx, deps) {
       // WHAT cron_create, cron_delete, schedule_wakeup AND remote_trigger CHANGED (src/coder-schedules.mjs): kept, checked again
       // within the caps; a remote_trigger "run" starts its new chat now, in the background.
       if (s.result.cronAdds || s.result.cronRemovals || s.result.wakeup !== undefined || s.result.triggerOps) {
-        const cr = await applyCronTurn(env, bucket, uid, user.email, id, s.result, meta.repo).catch(() => null);
+        const cr = await applyCronTurn(env, bucket, uid, user.email, id, s.result, meta.repo, Date.now(), ccloud ? { repoOk: (r) => seesRepo(env, bucket, uid, r, fetchFn) } : {}).catch(() => null);
         if (cr && cr.runs.length) {
           const coder = (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who });
-          const going = runTriggersNow(env, bucket, { coder }, uid, user.email, cr.runs).catch(() => {});
+          const going = runTriggersNow(env, bucket, { ...cloudWork(ccloud), coder }, uid, user.email, cr.runs).catch(() => {});
           if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(going); else await going;
         }
       }
@@ -3805,10 +3824,10 @@ export async function handleCoder(request, env, ctx, deps) {
       if ((Number(meta.unpushed) || 0) !== ended.unpushed) await markUnpushed(ended.unpushed);
       // (The check already failing when auto-fix was turned on: its fix starts now the chat is saved, the way a new failure's does.)
       if (afPending && ended.autofix === true) {
-        const go = startAutofix(env, { fetchFn, cloudPaused: deps.cloudPaused === true, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) }, afPending).catch((e) => console.log("coder: auto-fix at start " + id + ": " + String((e && e.message) || e).slice(0, 200)));
+        const go = startAutofix(env, { fetchFn, cloudPaused: coderPaused, ...(ccloud ? { cloud: ccloud, installToken: deps.installToken, allowed: (email) => coderAllowed(env, { email }) && ccloud.allowed({ email }) } : {}), coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) }, afPending).catch((e) => console.log("coder: auto-fix at start " + id + ": " + String((e && e.message) || e).slice(0, 200)));
         if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(go); else await go;
       }
-      // AUTO-FIX TURNED ON OR OFF IN THE CHAT: the pull request is watched every minute, or no longer (pollAutofix).
+      // AUTO-FIX TURNED ON OR OFF IN THE CHAT: the pull request is watched every minute, or no longer (autofixLooks).
       if (Object.prototype.hasOwnProperty.call(afMeta, "autofix")) await watchAutofix(bucket, uid, ended).catch(() => {});
       // AFTER "SAVED", NOTHING THE PAGE WAITS FOR (2026-11-16): the watch list, the live sendings and the pictures are tidied in
       // the background (in this order, after the save is written).
@@ -4010,9 +4029,25 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // WHAT CODER CHANGED (the "See changes" button): its branch against the main
   // branch, as GitHub has it (what the pull request holds). No AI.
+  // THE CHAT'S PULL REQUEST LINE (2026-12-24): its state and its checks on GitHub now, asked by the open chat's page. One a person
+  // opened on GitHub from the chat's branch is found by the branch, and kept.
+  if (action === "pr" && request.method === "GET") {
+    if (!meta.repo || meta.where === "local") return json({ ok: true, pr: null });
+    const t = await userToken(env, bucket, uid, { fetchFn });
+    if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
+    let n = meta.pr ? Number(meta.pr.number) : 0;
+    if (!n && meta.pushed && meta.branch) { const hit = ((await prStatuses(t.token, meta.repo, fetchFn).catch(() => null)) || []).find((x) => x.branch === meta.branch); n = hit ? hit.number : 0; }
+    if (!n) return json({ ok: true, pr: null });
+    const pr = await prLine(t.token, meta.repo, n, fetchFn);
+    if (!pr) return json({ error: "GitHub did not show the pull request" }, 502);
+    if (!meta.pr) await updateJson(bucket, metaKey, (m) => (m && !m.pr ? { ...m, pr: { number: pr.number, url: pr.url } } : undefined)).catch(() => {});
+    return json({ ok: true, pr });
+  }
   // CREATE PULL REQUEST (the user's button): the open one when there is one,
   // else a fresh one from Coder's branch.
   if (action === "pr" && request.method === "POST") {
+    // (`draft`: opened as a draft, from the arrow by the button.)
+    const ask = (await request.json().catch(() => null)) || {};
     if (meta.readOnly) return json({ error: noPrNote(meta.repo) }, 409);
     if (meta.status === "running") return json({ error: "Coder is still working. Try again when it is done." }, 409);
     const t = await userToken(env, bucket, uid, { fetchFn });
@@ -4026,7 +4061,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!meta.pushed) return json({ error: "Coder has not saved any changes to GitHub yet." }, 400);
     let pr = meta.pr ? await prStillOpen(t.token, meta.repo, meta.pr, fetchFn) : null;
     let made = null;
-    if (!pr) { made = await openPullRequest(t.token, meta.repo, { head: meta.branch, base: meta.base, title: "Coder: " + commitTitle(meta.summary || meta.title || "changes"), body: String(meta.summary || "").slice(0, 4000) + madeWith(await chatLinkFor(env, bucket, uid, meta, id), meta.attribution) }, fetchFn).catch(() => null); pr = made && made.number ? made : null; }
+    if (!pr) { made = await openPullRequest(t.token, meta.repo, { head: meta.branch, base: meta.base, title: "Coder: " + commitTitle(meta.summary || meta.title || "changes"), body: String(meta.summary || "").slice(0, 4000) + madeWith(await chatLinkFor(env, bucket, uid, meta, id), meta.attribution), draft: ask.draft === true }, fetchFn).catch(() => null); pr = made && made.number ? made : null; }
     if (!pr) return json({ error: "GitHub would not open the pull request: " + prFailNote(meta.repo, meta.base, meta.branch, made, "there may be nothing new on the branch compared with " + meta.base) }, 502);
     const next = { ...meta, pr, at: Date.now() };
     await saveMeta(bucket, uid, next);
@@ -4236,7 +4271,7 @@ export async function handleCoder(request, env, ctx, deps) {
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     const next = { ...meta, autofix: body.on !== false, autofixTries: 0 };
     await saveMeta(bucket, uid, next);
-    // Watched every minute from now on (or no longer): new review comments, reviews and failed checks (pollAutofix).
+    // Watched every minute from now on (or no longer): new review comments, reviews and failed checks (autofixLooks).
     await watchAutofix(bucket, uid, next).catch(() => {});
     return json({ ok: true, project: next });
   }

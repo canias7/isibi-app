@@ -6,8 +6,8 @@
 //   CODER_CLOUD_USERS   emails, comma-separated; `everyone`: all who may use Coder; an empty list is nobody
 //   GLOOPY_HOST_URL, GLOOPY_HOST_SECRET   the host, the same one as Gloopy's (host-cloud.mjs)
 //
-// With it off, every cloud chat says it is paused, as before. What stays stopped either way: the cloud scheduled tasks, the
-// jobs GitHub's news starts (@coder, code review) and anything Cloudflare's own machines did (`cloudPaused`).
+// With it off, every cloud chat says it is paused, as before. With it on, those accounts' scheduled tasks run too, and
+// GitHub's news starts work in their chats (coder-ghcloud.mjs). Anything Cloudflare's own machines did stays stopped (`cloudPaused`).
 //
 // NO MACHINE NOW (the host is off, every machine is in use, or it is still starting): a typed message is kept in its chat's
 // queue and the chat joins the account's line, coder/cloud-waiting/<uid>.json. Several of Coder's chats may work at once, so
@@ -19,6 +19,9 @@ import { hostLink, waitingLine, flushChat, openTo, readJson, keysUnder, some } f
 import { putJson } from "./coder-store.mjs";
 import { runWatchedJobs, runBackgroundJobs } from "./coder-watch.mjs";
 import { runCoderCrons } from "./coder-schedules.mjs";
+import { runMentionJobs } from "./coder-mentions.mjs";
+import { autofixLooks, dropOldOnce } from "./coder-ghcloud.mjs";
+import { openToEmail } from "./coder-open.mjs";
 import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 
 export const CLOUD_WAITING = "coder/cloud-waiting/", CLOUD_DROP = "coder/cloud-drop/";
@@ -89,10 +92,11 @@ export async function moveCloudLine(bucket, coder, user) {
 
 /**
  * CODER'S PART OF THE HOST'S TICK, once a minute: the files of deleted chats go, the jobs that ended are saved (tab open or
- * not), what background commands said is told, what waited goes out, and the chats' own scheduled prompts that are due run.
- * Only of accounts on the list; never a local chat, Gloopy, a cloud scheduled task or a job from GitHub.
+ * not), what background commands said is told, what waited goes out, the chats' own scheduled prompts and the cloud scheduled
+ * tasks that are due run, watched pull requests are looked at, and the jobs written down (a task's run, a fix, a review, an
+ * @coder comment) start or are told on GitHub. Only of accounts on the list; never a local chat or Gloopy.
  */
-export async function coderTick(env, bucket, cloud, coder, now = Date.now()) {
+export async function coderTick(env, bucket, cloud, coder, now = Date.now(), { fetchFn = fetch, installToken } = {}) {
   const mine = (x) => !!x && typeof x.uid === "string" && cloud.allowed({ email: x.email });
   const out = {};
   await some(await keysUnder(bucket, CLOUD_DROP), async ({ key }) => {
@@ -104,6 +108,12 @@ export async function coderTick(env, bucket, cloud, coder, now = Date.now()) {
   let sent = 0;
   await some(await keysUnder(bucket, CLOUD_WAITING), async ({ key }) => { const d = await readJson(bucket, key); if (mine(d)) sent += await moveCloudLine(bucket, coder, { id: d.uid, email: d.email }); });
   out.sent = sent;
-  out.prompts = await runCoderCrons(env, { coder, only: mine, triggers: false }, now);
+  out.prompts = await runCoderCrons(env, { coder, only: mine, cloud, fetchFn }, now);
+  // (GITHUB'S JOBS, 2026-12-24. Each part by itself: GitHub away must not hold back the rest of the minute.)
+  const gh = { coder, only: mine, cloud, fetchFn, installToken, allowed: (email) => openToEmail(env, email) && cloud.allowed({ email }) };
+  const part = async (name, f) => { try { out[name] = await f(); } catch (e) { console.log("coder tick " + name + " failed: " + String((e && e.message) || e).slice(0, 200)); } };
+  await part("looks", () => autofixLooks(env, gh, now));
+  await part("github", () => runMentionJobs(env, gh, now));
+  await dropOldOnce(bucket, now).catch(() => {});
   return out;
 }
