@@ -7,7 +7,7 @@ ARG BASE=gofarther-computer-base:latest
 FROM ${BASE}
 USER root
 # tini: the first process of the microVM. The rest: its disk, its network and a clean end.
-RUN apt-get update && apt-get install -y --no-install-recommends tini e2fsprogs iproute2 util-linux uidmap && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends tini e2fsprogs iproute2 util-linux uidmap slirp4netns && rm -rf /var/lib/apt/lists/*
 # The browser, when the base has none (small).
 RUN set -eu; if ! [ -d /opt/pw-browsers ]; then \
       npm install -g --no-fund --no-audit playwright && npm cache clean --force; \

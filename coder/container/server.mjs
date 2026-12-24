@@ -6291,7 +6291,7 @@ export function gitNote(body) {
 /** Where git goes for this request: the Worker's address with the job's pass (the real service), or as before (a test's machine, or an older Worker that still sends a token). */
 export function gitFrom(body, { via = false, remote = DEFAULT_REMOTE } = {}) {
   const g = body && body.git;
-  if (via && g && typeof g.remote === "string" && /^https:\/\/[a-z0-9.-]+\/api\/coder\/git\/$/.test(g.remote) && Array.isArray(g.headers) && g.headers.length >= 1 && g.headers.length <= 6
+  if (via && g && typeof g.remote === "string" && /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?\/api\/coder\/git\/$/.test(g.remote) && Array.isArray(g.headers) && g.headers.length >= 1 && g.headers.length <= 6
     && g.headers.every((x) => typeof x === "string" && /^X-Coder-[A-Za-z]+: [\w/.=-]{1,200}$/.test(x))) return { remote: g.remote, headers: g.headers, token: "" };
   return { remote, headers: [], token: String((body && body.token) || "") };
 }
