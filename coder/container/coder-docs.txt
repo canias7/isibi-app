@@ -327,7 +327,7 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 ## Connectors
 
-Connectors let Coder use your other services, such as Linear, Notion or Stripe, through their MCP servers. Add one once, and it works in every chat, for Coder and Gloopy.
+Connectors let Coder use your other services, such as Linear, Notion or Stripe, through their MCP servers. Add one once, and it works in every chat, for Coder and Mate.
 
 ### Adding one
 
@@ -377,11 +377,11 @@ Connectors let Coder use your other services, such as Linear, Notion or Stripe, 
 
 - A step shows as Used DeepWiki: Read Wiki Structure, with the answer under it.
 
-### In Gloopy's chat
+### In Mate's chat
 
-- Always allow tools run right away. A Needs approval tool asks on Gloopy's card, with what it would send: Allow once, Always allow (which sets that tool to Always allow) or Deny. After a Deny, Gloopy doesn't ask about it again until your next message.
+- Always allow tools run right away. A Needs approval tool asks on Mate's card, with what it would send: Allow once, Always allow (which sets that tool to Always allow) or Deny. After a Deny, Mate doesn't ask about it again until your next message.
 
-- Gloopy's helpers get only the Always allow tools, as they can't ask you.
+- Mate's helpers get only the Always allow tools, as they can't ask you.
 
 ### Prompts, resources and big answers
 
@@ -841,7 +841,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 ### The computer it runs on
 
-- All your cloud chats with Coder share one computer, with 16 GB of memory and up to 50 GB of storage. Nobody else's chats are on it. Gloopy has another one.
+- All your cloud chats with Coder share one computer, with 16 GB of memory and up to 50 GB of storage. Nobody else's chats are on it. Mate has another one.
 
 - It sleeps when nothing is running and wakes with your next message. Files stay; a server a chat was running has to be started again.
 
@@ -985,7 +985,7 @@ When you open a folder for the first time, Coder asks whether to trust it. Read 
 
 ## The app's three places, and the voice
 
-Three square icons at the top left of the desktop app switch between its places: the Assistant (Gloopy, not switched on yet), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
+Three square icons at the top left of the desktop app switch between its places: the Assistant (Mate, not switched on yet), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
 
 ### The three places
 
@@ -993,7 +993,7 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Screen control is a voice over your whole screen that works in your other apps. Clicking its icon turns it on. Leaving it, with another icon or the ✕ at the top right, turns it off and stops what it was doing. The icons stay in the same spot on the screen when you switch.
 
-- Assistant is Gloopy, your own assistant. It isn’t switched on yet: you can open its screens and look around, and anything that would need it says so.
+- Assistant is Mate, your own assistant. It isn’t switched on yet: you can open its screens and look around, and anything that would need it says so.
 
 - Your name and picture at the bottom left open your profile, and the gear opens Settings.
 
