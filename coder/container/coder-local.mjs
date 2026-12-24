@@ -898,7 +898,7 @@ export function gloopyTurn(b, { dirs = [], places = [], home = "", platform = pr
   };
 }
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, readOnly = false, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere, tmp = tmpdir(), gloopy = null, gloopyAllow = null } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, readOnly = false, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere, gloopy = null, gloopyAllow = null, tmp = tmpdir() } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");

@@ -64,7 +64,7 @@ test("CK3 the Worker: a GitHub chat refuses a folder, a folder chat refuses a re
 
 test("CK4 the runner: a job's working folders and a hook's addDirectories keep to the chat's kind", () => {
   assert.match(SERVER, /import \{ chatKind, splitDirs, addProblem \} from "\.\/chat-kind\.mjs";/);
-  assert.match(SERVER, /const chatKindNow = LOCAL && LOCAL\.folder \? chatKind\(body\.kind, LOCAL\.folder\) : "";/);
+  assert.match(SERVER, /const chatKindNow = LOCAL && LOCAL\.folder && !gHere \? chatKind\(body\.kind, LOCAL\.folder\) : "";/);
   assert.match(SERVER, /const ownAdded = await extraDirsOf\(kindSplit\.ok,/);
   const a = SERVER.indexOf("addWorkdirs: async (paths) => {"), b = SERVER.indexOf("extraDirsOf(paths", a);
   assert.ok(a > 0 && b > a && SERVER.slice(a, b).includes("splitDirs(chatKindNow, paths).ok"));
@@ -72,7 +72,7 @@ test("CK4 the runner: a job's working folders and a hook's addDirectories keep t
 });
 
 test("CK5 the page: the chat is made with its kind; no + Repository (one chat, one repository, 2026-12-11); /add-dir and Add folder refuse across kinds", () => {
-  assert.match(PAGE, /kind: L\.pickRepo \? 'github' : 'folder', \.\.\.\(how && how\.env \? \{ env: how\.env \} : \{\}\) \}\)/);
+  assert.match(PAGE, /kind: L\.pickRepo && !\(how && how\.folder\) \? 'github' : 'folder', \.\.\.\(how && how\.env \? \{ env: how\.env \} : \{\}\) \}\)/);
   assert.doesNotMatch(PAGE, /id="cdNlAddRepo"/);
   assert.ok(PAGE.includes("'" + K.ONE_REPO + "'"), "a GitHub chat adds no other repository");
   assert.match(PAGE, /if \(kindAddProblem\(p, dir\)\) return note\(kindAddProblem\(p, dir\)\);/);

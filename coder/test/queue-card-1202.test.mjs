@@ -17,7 +17,7 @@ const BASH = { type: "permission", pid: "pbash", tool: "bash", lines: ["npm inst
 
 test("QC1 the code: a reply denies the card only when Coder's job is not running (a paused job's card)", () => {
   assert.match(UI, /const w = !GLOOPY && !S\.running && text && [^\n]*permWaiting\(\)/);
-  assert.match(UI, /permWaiting\(\) && !S\.running \? 'Tell Coder what to do instead'/);
+  assert.match(UI, /permWaiting\(\) && !S\.running \? 'Tell ' \+ whoName\(\) \+ ' what to do instead'/);
   assert.match(UI, /permWaiting\(\) && !S\.running \? '<div class="cd-permhint"/);
 });
 

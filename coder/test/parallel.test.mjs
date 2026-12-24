@@ -278,7 +278,7 @@ test("PA8 the record of the files Coder read is kept whole when reads run at the
 test("PA9 Gloopy keeps its own run-ahead (its connectors all at once, its commands that only read in a row), unchanged; the source keeps the take of each early result to its call's own input", async () => {
   const src = readFileSync(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   assert.match(src, /if \(offered && notYet\.filter\(quiet\)\.length > 1\) for \(const c of notYet\.filter\(quiet\)\) mcpEarly\.set\(c\.id, mcpRun\(c\)\);/);
-  assert.match(src, /if \(offered && !ahead\.has\(\(calls\[i\] \|\| \{\}\)\.id\) && i \+ 1 < calls\.length && await okAhead\(calls\[i\]\)/);
+  assert.match(src, /if \(offered && !localGloopy && !ahead\.has\(\(calls\[i\] \|\| \{\}\)\.id\) && i \+ 1 < calls\.length && await okAhead\(calls\[i\]\)/);
   assert.match(src, /if \(!offered && !closing && i >= groupTo\) await startGroup\(i\);/);
   assert.match(src, /r = \(await early\.take\(c\.id, JSON\.stringify\(req\)\)\) \|\| await toolRun\(c, req, args\);/);
   assert.match(src, /await early\.take\(c\.id, "web_fetch\\n" \+ JSON\.stringify\(args\)\)\) \|\| await fetchRun\(args\)/);

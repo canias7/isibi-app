@@ -132,6 +132,9 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === DESKTOP_INSTALLS_PATH) {
       // THE ACCOUNT'S DESKTOP SIGN-INS (2026-12-18): listed, and one ended (the app's own sign-out ends its own).
       res = await handleDesktopInstalls(request, env, { authUser: (r) => authUser(r, env), coderAllowed });
+    } else if (url.pathname === DESKTOP_VAULT_PATH) {
+      // A SAVED LOGIN OR CARD FOR GLOOPY ON THE PERSON'S COMPUTER (2026-12-24): the desktop app's main process only, as above.
+      res = await handleDesktopVault(request, env, { authUser: (r) => authUser(r, env), coderAllowed, readPermissions });
     } else if (url.pathname === EGRESS_PATH) {
       // KEYS ADDED HERE, never on the machine (2026-11-06, like Claude Code): a job's pass, not a user.
       res = await handleEgress(request, env);
@@ -145,9 +148,6 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === DESKTOP_GIT_PATH) {
       // A READ TOKEN FOR CLONING ONE REPOSITORY (2026-12-10): the desktop app's main process only (no Origin, its credential).
       res = await handleDesktopGitToken(request, env, { authUser: (r) => authUser(r, env), coderAllowed });
-    } else if (url.pathname === DESKTOP_VAULT_PATH) {
-      // A SAVED LOGIN OR CARD FOR GLOOPY ON THE PERSON'S COMPUTER (2026-12-24): the desktop app's main process only, as above.
-      res = await handleDesktopVault(request, env, { authUser: (r) => authUser(r, env), coderAllowed, readPermissions });
     } else if (url.pathname === DESKTOP_PATH) {
       // THE DESKTOP APP'S OWN CREDENTIAL (2026-11-30): only its main process can ask (no Origin), never a page.
       res = await handleDesktopRegister(request, env, { authUser: (r) => authUser(r, env), coderAllowed });
