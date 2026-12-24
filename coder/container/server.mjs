@@ -187,7 +187,9 @@ const PLUGIN_BINS = [];
 // "background tasks"): a command still running at its time limit is not
 // stopped; it keeps running, its further output goes to a log file, and the AI
 // is told where, so it can read it with tail later.
-export const BG_DIR = "/srv/coder-bg";
+// (CODER_STATE: this service's own folder instead of /srv, when several run on one machine, one for each chat: coder-hub.mjs.)
+const STATE_ROOT = /^\/[\w-]+(\/[\w-]+)*$/.test(process.env.CODER_STATE || "") ? process.env.CODER_STATE : "/srv";
+export const BG_DIR = STATE_ROOT + "/coder-bg";
 // EARLIER IN THIS SESSION (background-1201d): a chat's finished agents, kept on the kept disk beside its memory
 // (<memRoot>/<project>.earlier.json) so send_message reaches one in a later message, after a restart too. A job's agent map
 // stays here after its turn (background agents can still end), and the next job's list is worked out from it.
@@ -6368,7 +6370,7 @@ export function unpackWork(dir, buf, { uid = RUN_UID, gid = RUN_GID } = {}) {
  * of its own, is looked at every SCREEN_LANE_MS.
  */
 export const SCREEN_STREAM_MS = 25_000, SCREEN_BEAT_MS = 5000, SCREEN_LANE_MS = 700;
-export const SETUP_ROOT = "/srv/coder-setup";
+export const SETUP_ROOT = STATE_ROOT + "/coder-setup";
 export function dataDirs(data, { setupRoot = SETUP_ROOT, owner = 0, dev = DEV } = {}) {
   if (typeof data !== "string" || !/^\/[\w-]+(\/[\w-]+)*$/.test(data)) return {};
   const d = { root: join(data, "work"), gitRoot: join(data, "git"), memRoot: join(data, "memory"), setupRoot, home: join(data, "home") };
@@ -10076,11 +10078,15 @@ if (import.meta.url === "file://" + process.argv[1]) {
   // Given a disk of its own (CODER_DATA), the chat's files live there, the AI's home too; else its home is /home/dev.
   // Git goes through the Worker with each job's pass (your GitHub login never comes here).
   // Its commands run as admin in a sandbox of their own (coder-sandbox.mjs), where the machine allows one.
-  const app = createApp({ kept: bootKept(), gitVia: true, modelVia: true, room: true, sandbox: true, data: process.env.CODER_DATA || null, image: process.env.CODER_IMAGE_REF || imageId(), liveFetch: (url, init) => fetch(url, init), home: DEV_HOME, ...dataDirs(process.env.CODER_DATA), checker: true });
+  if (STATE_ROOT !== "/srv") { mkdirSync(BG_DIR, { recursive: true, mode: 0o755 }); setAgentDirs(process.env.CODER_AGENT_DIR); }
+  const app = createApp({ kept: bootKept(), gitVia: true, modelVia: true, room: true, sandbox: true, data: process.env.CODER_DATA || null, image: process.env.CODER_IMAGE_REF || imageId(), ...(STATE_ROOT === "/srv" ? {} : { proxyDir: STATE_ROOT + "/coder-proxy" }), liveFetch: (url, init) => fetch(url, init), home: DEV_HOME, ...dataDirs(process.env.CODER_DATA), checker: true });
   // The link from the owner's computer (a WebSocket) comes as an upgrade.
   const srv = http.createServer(app);
   srv.on("upgrade", app.upgrade);
-  srv.listen(8080, () => console.log("coder: listening on 8080"));
+  // (One of several on this machine, coder-hub.mjs: its own port, which only the hub calls.)
+  const own = Number(process.env.CODER_PORT);
+  if (Number.isInteger(own) && own > 1023 && own < 65536) srv.listen(own, "127.0.0.1", () => console.log("coder: listening on " + own));
+  else srv.listen(8080, () => console.log("coder: listening on 8080"));
   // WHEN THIS MACHINE IS STOPPED (its stop signal): the chats' SessionEnd hooks first, within their budget, then the end.
   let ending = false;
   const stopNow = (sig) => {

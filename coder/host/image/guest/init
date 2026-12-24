@@ -21,7 +21,9 @@ renew=$(say '.renew'); keep=$(say '.keep'); system=$(say '.system')
 if [ "$renew" != "$(cat /run/disk/.renewed 2>/dev/null || echo none)" ] || [ "$system" != "$(cat /run/disk/.system 2>/dev/null || echo none)" ]; then
   rm -rf /run/disk/system
   if [ "$keep" = files ] && [ "$renew" != "$(cat /run/disk/.renewed 2>/dev/null || echo none)" ]; then
-    find /run/disk/data -mindepth 1 -maxdepth 1 ! -name work ! -name browser -exec rm -rf {} + 2>/dev/null || true
+    find /run/disk/data -mindepth 1 -maxdepth 1 ! -name work ! -name browser ! -name chats ! -name .hub.json -exec rm -rf {} + 2>/dev/null || true
+    # (Coder's: of each chat, its project, its git and its memory stay.)
+    for d in /run/disk/data/chats/*/; do [ -d "$d" ] || continue; rm -rf "$d/srv" "$d/tmp"; find "$d/data" -mindepth 1 -maxdepth 1 ! -name work ! -name git ! -name memory -exec rm -rf {} + 2>/dev/null || true; done
   fi
   printf '%s' "$renew" > /run/disk/.renewed; printf '%s' "$system" > /run/disk/.system; sync
 fi
@@ -38,8 +40,9 @@ mount -t tmpfs -o mode=0755 run "$r/run"
 mount -t tmpfs -o mode=1777,size=25% tmp "$r/tmp"
 mount -t cgroup2 cg "$r/sys/fs/cgroup" 2>"$nul" || true
 say '.dns[]' | sed 's/^/nameserver /' > "$r/etc/resolv.conf"
-echo gloopy > "$r/proc/sys/kernel/hostname"
-printf '127.0.0.1 localhost gloopy\n' > "$r/etc/hosts"
+host=$(say '.kind // "gloopy"')
+echo "$host" > "$r/proc/sys/kernel/hostname"
+printf '127.0.0.1 localhost %s\n' "$host" > "$r/etc/hosts"
 ip link set lo up
 exec chroot "$r" /usr/bin/env -i PATH=/opt/node22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 \
   /usr/bin/tini -s -- node /opt/gloopy/agent.mjs

@@ -53,7 +53,7 @@ export function bootCalls(m, { kernel, system, dir }) {
 }
 /** The page of settings its own root reads. */
 export function settingsPage(m, { system, dns }) {
-  const s = JSON.stringify({ key: m.key, system, dns, renew: m.renewId || "none", keep: m.renewKeep || "all", check: m.check === true });
+  const s = JSON.stringify({ key: m.key, ...(m.kind && m.kind !== "gloopy" ? { kind: m.kind } : {}), system, dns, renew: m.renewId || "none", keep: m.renewKeep || "all", check: m.check === true });
   if (Buffer.byteLength(s) > SETTINGS_BYTES) throw new Error("the computer's settings are too long");
   return Buffer.concat([Buffer.from(s), Buffer.alloc(SETTINGS_BYTES - Buffer.byteLength(s))]);
 }

@@ -2,30 +2,19 @@
 // Every request must carry the Worker's signature (src/gloopy-link.mjs); one that does not is answered 401 and nothing
 // else happens. What it can be asked:
 //
-//   any  /v1/gloopy/box/<path>   passed to the account's computer (its own key is added here), which is woken for it
-//   GET  /v1/gloopy/status       whether that computer is awake, asleep or in line; never wakes it
-//   POST /v1/gloopy/renew        { do: "update" | "recover" | "reset" }
+//   any  /v1/<kind>/box/<path>   passed to the account's computer (its own key is added here), which is woken for it
+//   GET  /v1/<kind>/status       whether that computer is awake, asleep or in line; never wakes it
+//   POST /v1/<kind>/renew        { do: "update" | "recover" | "reset" }
 //   POST /v1/erase               the account is gone: its computers, of every kind, and their disks go too
 //
-// ("gloopy" is the kind of computer: config.machines.)
+// (<kind>: "gloopy" or "coder", config.machines. In a Coder computer's paths the chat comes first: /c/<chat>/state.)
 //
-// A look never wakes a computer: QUIET below is answered from here when it sleeps.
+// A look never wakes a computer: what container/machine-quiet.mjs lists is answered from here when it sleeps.
 import http from "node:http";
+import { quietOf } from "../container/machine-quiet.mjs";
 import { checkAsk, signAnswer, noncesSeen, TO_HOST } from "../src/gloopy-link.mjs";
 
 export const BODY_MAX = 48 * 1024 * 1024;
-/** What is asked often, or only to look: when the computer sleeps, this is the answer; it stays asleep. */
-export const QUIET = Object.freeze({
-  "GET /state": (u) => ({ running: false, events: [], next: Math.max(0, Number(u.searchParams.get("since")) || 0), asleep: true }),
-  "GET /busy": () => ({ busy: false, working: 0, unsaved: 0, asleep: true }),
-  "GET /bgstate": () => ({ running: false, background: [], asleep: true }),
-  "GET /gloopy/screen": () => ({ asleep: true }),
-  "POST /stop": () => ({ ok: true, running: false, asleep: true }),
-  "POST /claim": () => ({ ok: false, asleep: true }),
-  "POST /queue": () => ({ ok: false, asleep: true }),
-  "POST /network": () => ({ ok: true, applied: false, asleep: true }),
-  "POST /gloopy/route": () => ({ ok: true, route: false, asleep: true }),
-});
 /** What the Worker is told when a computer can't be had now. (It has its own words for people.) */
 const WAITING = { full: "every computer is in use", starting: "the computer is starting", disk: "the host's disk is nearly full", accounts: "the host keeps no more computers", "not-allowed": "the host does not serve this account", error: "the computer did not start" };
 
@@ -58,7 +47,7 @@ export function makeServer({ pool, secret, now = Date.now, started = Date.now(),
       if (at[2] === "renew" && req.method === "POST") { const how = String((JSON.parse(body.toString() || "{}") || {}).do || ""); log(how + " asked for a computer"); const r = await pool.renew(id, how); return await say(r.ok ? 200 : 409, r); }
       if (at[2] !== "box") return await say(404, { error: "not found" });
 
-      const path = at[3], quiet = QUIET[req.method + " " + path];
+      const path = at[3], quiet = quietOf(req.method, path);
       let box = quiet ? pool.peek(id) : await pool.get(id);
       if (quiet && !box) return await say(200, quiet(u), "asleep");
       if (!quiet && !box.ok) { if (box.say) log("a computer could not be given: " + box.say); return await say(503, { waiting: true, why: box.why, ...(box.place ? { place: box.place } : {}), error: WAITING[box.why] || "no computer" }, "waiting"); }

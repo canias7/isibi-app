@@ -53,7 +53,7 @@ function rig(over = {}, { driver = pretend(), store = memoryStore(), free = 500 
 
 test("the sizes are the ones chosen: 4 processors, 8 GB, 50 GB at most, 24 GB for all, so 3 awake at once", () => {
   const g = DEFAULTS.machines.gloopy; assert.deepEqual([g.cpus, g.memoryMb, g.diskGb, DEFAULTS.totalMemoryMb, DEFAULTS.idleMinutes], [4, 8192, 50, 24576, 10]);
-  assert.deepEqual(Object.keys(DEFAULTS.machines), ["gloopy"], "no other kind is made today");
+  assert.deepEqual(DEFAULTS.machines.coder, { cpus: 4, memoryMb: 16384, diskGb: 50 }); assert.deepEqual(Object.keys(checkConfig({ totalMemoryMb: 8192 }).machines), ["gloopy"], "a small host has no Coder computers"); assert.deepEqual(Object.keys(checkConfig({ machines: { gloopy: false } }).machines), ["coder"]); assert.throws(() => checkConfig({ totalMemoryMb: 8192, machines: { coder: {} } }), /none could ever start/);
   assert.equal(fitsAtOnce(checkConfig()), 3);
   assert.equal(checkConfig().driver, "microvm");
 });
@@ -114,7 +114,7 @@ test("machines of different sizes: one of 16 GB and one of 8 GB run at once in 2
   assert.deepEqual([a.kind, a.account, a.memoryMb, a.diskGb], ["coder", "ann", 16384, 100]); assert.deepEqual([b.kind, b.account, b.memoryMb, b.diskGb], ["gloopy", "ann", 8192, 50]);
   assert.notEqual(a.slot, b.slot, "a link and a disk of its own"); assert.notEqual(a.name, b.name);
   assert.deepEqual(await r.use("bob"), { ok: false, why: "full", place: 1 }); assert.deepEqual(r.pool.idsOf("ann").sort(), ["ann", "ann:coder"]);
-  assert.equal((await rig().use("ann:coder")).why, "not-allowed", "a kind that is not in the settings");
+  assert.equal((await rig().use("ann:robot")).why, "not-allowed", "a kind that is not in the settings");
   assert.equal((await r.pool.renew("ann", "reset")).ok, true); assert.equal(r.pool.look("ann:coder").state, "awake", "the other one goes on");
 });
 test("a big one first in line is not passed for ever by small ones; idle ones make way until it fits", async () => {
