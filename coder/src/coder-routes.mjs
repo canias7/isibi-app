@@ -328,7 +328,7 @@ import { inviteRoute } from "./coder-artifact-invite.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
-import { rememberPerson, takeNotices, peekNotices } from "./coder-artifact-share.mjs";
+import { rememberPerson, peekNotices, dropNotices } from "./coder-artifact-share.mjs";
 import { idleHoursOf, WATCH_IDLE_HOURS, deliverToChat, takeInbox, sweepIdle, watchesOf, chatRepliesStopped } from "./coder-page-watch.mjs";
 import { servePublicArtifact, serveArtifactDb } from "./gloopy-pages.mjs";
 import { scanCard } from "./gloopy-cardscan.mjs";
@@ -2900,11 +2900,15 @@ export async function handleCoder(request, env, ctx, deps) {
       // A WATCHED PAGE'S NOTICES, IN A TURN OF THEIR OWN (pages round 2, 2026-11-30; src/coder-page-wakes.mjs): only when the
       // chat is idle and has notices; one short turn on Low. A running chat keeps them for its next message.
       const fromNotice = body.pageNotice === true;
+      // (READ HERE, TAKEN OFF ONCE THE TURN HAS STARTED, 2026-12-24: a message that waits in line, or whose start failed, had
+      // taken them with it and nobody was told. `noticesUpto`: the newest one this turn carries.)
+      let noticesUpto = 0;
       if (body.pageNotice === true) {
         if (meta.status === "running") return json({ ok: true, held: true });
-        const notes = await takeNotices(bucket, uid, id).catch(() => "");
-        if (!notes) return json({ ok: true, none: true });
-        body = { text: notes, effort: "low" };
+        const got = await peekNotices(bucket, uid, id).catch(() => null);
+        if (!got) return json({ ok: true, none: true });
+        noticesUpto = got.upto;
+        body = { text: got.text, effort: "low" };
       }
       const said = review ? review.label : wake ? "" : String(body.text || "").trim();
       // THE OWNER'S OWN COMMAND (tool 4, part 3; Claude Code's shell mode: "! npm test" runs it directly, its output goes into
@@ -2921,7 +2925,9 @@ export async function handleCoder(request, env, ctx, deps) {
       // (Notices on pages this chat watches, group B 2026-11-30: handed to Coder with the message, as data.)
       // (A message of the owner's own resumes paused page replies: "Replies start again after you send your next message"; src/coder-page-pause.mjs.)
       if (said && !wake && !review && !fromNotice && body.fromGithub !== true && !/^\[Page comment sent to Coder\]/.test(said)) await resumeAllOnMessage(bucket, uid).catch(() => false);
-      const pageNotices = !wake && !review && shell === null && body.fromGithub !== true && meta.status !== "running" ? await takeNotices(bucket, uid, id).catch(() => "") : "";
+      const waitingNotices = !wake && !review && !fromNotice && shell === null && body.fromGithub !== true && meta.status !== "running" ? await peekNotices(bucket, uid, id).catch(() => null) : null;
+      const pageNotices = waitingNotices ? waitingNotices.text : "";
+      if (waitingNotices) noticesUpto = waitingNotices.upto;
       const text0 = notes ? notes + (asked ? "\n\n" + asked : "") : asked;
       const text = pageNotices && text0 ? pageNotices + "\n\n" + text0 : text0;
       const pics = checkImages(body.images);
@@ -3248,6 +3254,7 @@ export async function handleCoder(request, env, ctx, deps) {
       }
       // Coder's machine has the turn now: nothing undoes this start any more.
       claim = null;
+      if (noticesUpto) await dropNotices(bucket, uid, id, noticesUpto).catch(() => false);
       // (The paused turn is taken up: its record goes. coder-park.mjs.)
       if (takeUp && typeof bucket.delete === "function") await bucket.delete(keyOf(uid, id, "parked.json")).catch(() => {});
       // THE MACHINE HAS THE JOB (its clone and setup are done): when, for the step times. (2026-11-15: no longer held for the

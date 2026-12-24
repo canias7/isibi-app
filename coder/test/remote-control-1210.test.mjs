@@ -219,9 +219,9 @@ const desktopBridge = (syncOk) => `(() => { window.__rc = []; window.__calls = [
       call: async (q) => { window.__calls.push([q.method, q.path.split('?')[0], q.body]); if (q.path.startsWith('/state')) return { status: 200, body: { running: false, events: [], next: 0 } }; if (q.path.startsWith('/bgstate')) return { status: 200, body: { ok: true, background: [], finished: [], running: false } }; return { status: 200, body: { ok: true } }; } } }; })();`;
 const LOCALP = { id: "local-rc1", name: "shop-front", repo: "", title: "Fix the cart", base: "", branch: "", where: "local", computer: "vm", computerId: INST, folder: FOLDER, mode: "default", turn: 1, at: Date.now(), status: "idle" };
 
-async function site(browser, { init = "", phone = false, remote = null, projects = null, command = null } = {}) {
+async function site(browser, { init = "", phone = false, remote = null, projects = null, command = null, shown = true, start = "/" } = {}) {
   const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 800 } : { width: 1280, height: 820 }, serviceWorkers: "block" });
-  await ctx.addInitScript(() => { window.gfRemoteShown = true; }); // (Remote Control is parked since 2026-12-24: shown here, for its own tests)
+  if (shown) await ctx.addInitScript(() => { window.gfRemoteShown = true; }); // (Remote Control is parked since 2026-12-24: shown here, for its own tests)
   if (init) await ctx.addInitScript(init);
   const errors = [], posted = [], renames = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -253,7 +253,7 @@ async function site(browser, { init = "", phone = false, remote = null, projects
   await ctx.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String(e))));
   const p = await ctx.newPage();
-  await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
+  await p.goto("https://gofarther.test" + start, { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
   return { p, errors, posted, renames };
 }
@@ -303,6 +303,25 @@ test("RC12 browser (desktop): a failed connection shows its reason in red on the
     assert.equal(await p.textContent("#cdRcPill"), "Remote failed: Signed out on the computer");
     assert.equal(await p.$eval("#cdRcPill", (b) => getComputedStyle(b).color), "rgb(185, 28, 28)");
     assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+});
+
+test("RC12b browser (desktop): Open at login is in Settings, General, on its own while Remote Control is hidden, and is saved; not in a plain browser", skip, async () => {
+  const browser = await chromium.launch();
+  try {
+    const kept = desktopBridge(true) + ";(() => { let st = { never: false, openAtLogin: false }; const d = window.gofartherDesktop; d.remote.settings = async () => st; d.remote.save = async (o) => { window.__rc.push(['set', o]); st = { ...st, ...o }; return st; }; d.awake = { get: async () => ({ on: false }), set: async (on) => ({ on, holding: on, saved: true }) }; })();";
+    const { p, errors } = await site(browser, { init: kept, shown: false, start: "/settings/general" });
+    await p.waitForSelector("#cdSetRcLogin");
+    assert.deepEqual(await p.$$eval("#cdSetRc, #cdSetRcNever, #cdSetRcKeep, #cdSetRcLauncher", (l) => l.length), 0);
+    assert.equal(await p.$eval("#cdSetRcLogin", (e) => e.closest("label").innerText.replace(/\s+/g, " ").trim()), "Open at login Starts the app hidden when you sign in to this computer.");
+    assert.equal(await p.$eval("#cdSetRcLogin", (e) => e.type + " " + e.getAttribute("role") + " " + e.className), "checkbox switch cd-switch");
+    await p.click("#cdSetRcLogin"); await p.waitForFunction(() => document.querySelector("#cdSetRcLogin").checked);
+    assert.deepEqual(await p.evaluate(() => window.__rc.filter((x) => x[0] === "set")), [["set", { openAtLogin: true }]]);
+    if (process.env.RUNS_SHOTS) await p.screenshot({ path: process.env.RUNS_SHOTS + "/open-at-login.png" });
+    await p.click("#cdSetRcLogin"); await p.waitForFunction(() => !document.querySelector("#cdSetRcLogin").checked);
+    const web = await site(browser, { shown: false, start: "/settings/general" }); await web.p.waitForSelector(".cd-set-page");
+    assert.equal(await web.p.locator("#cdSetRcLogin").count(), 0);
+    assert.deepEqual([...errors, ...web.errors], []);
   } finally { await browser.close(); }
 });
 

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { signAsk, TO_WORKER } from "../src/gloopy-link.mjs";
 import { handleCoder, chatScope, SCRATCH_NAME } from "../src/coder-routes.mjs";
 import { coderCloudOf, cloudWaitWords, readCloudLine, CLOUD_DROP, DROP_WAKE_MS, DISK_FULL } from "../src/coder-cloud.mjs";
+import { noticeChat, peekNotices } from "../src/coder-artifact-share.mjs";
 import { createApp } from "../container/server.mjs";
 import { makePool } from "../host/pool.mjs";
 import { memoryStore } from "../host/store.mjs";
@@ -148,6 +149,19 @@ test("the host is off: the message is kept and said once, the chat shows in the 
     const pic = await r.send(await r.scratch(), "look", { body: { images: [{ type: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==" }] } }); assert.equal(pic.status, 503); assert.match(pic.error, /can't wait/);
     await r.tick(); assert.equal(r.queue(id).length, 2); r.up = true; await r.settle();
     assert.equal(r.seen.length, 1); assert.match(JSON.stringify(r.seen[0].messages), /build a shop\\n\\nwith a cart/); assert.deepEqual(r.queue(id), []); assert.deepEqual(await readCloudLine(r.bucket, "u1"), []); assert.equal(r.meta(id).turn, 1);
+  } finally { r.stop(); }
+});
+test("a watched page's news is kept while a message waits in line, or doesn't start, and goes with it once", async () => {
+  const r = await rig();
+  try {
+    const id = await r.scratch(); await noticeChat(r.bucket, "u1", id, "The page Plan has a new version."); r.up = false;
+    assert.equal((await r.send(id, "carry on")).queued, true); assert.ok(await peekNotices(r.bucket, "u1", id), "still there");
+    assert.notEqual((await r.json("projects/" + id + "/message", { method: "POST", body: { pageNotice: true } })).status, 200); assert.ok(await peekNotices(r.bucket, "u1", id));
+    r.up = true; r.turnSays = [500, { error: "no" }]; await r.tick(); assert.ok(await peekNotices(r.bucket, "u1", id), "a start that failed took nothing");
+    r.turnSays = null; await r.settle(); assert.match(JSON.stringify(r.seen[0].messages), /Plan has a new version[^]*carry on/); assert.equal(await peekNotices(r.bucket, "u1", id), null);
+    await r.send(id, "and now"); await r.until(id); const times = (words) => JSON.stringify(r.seen.at(-1).messages).split(words).length - 1; assert.equal(times("Plan has a new version"), 1, "told once");
+    await noticeChat(r.bucket, "u1", id, "The page Plan has a comment."); await r.json("projects/" + id + "/message", { method: "POST", body: { pageNotice: true } }); await r.until(id);
+    assert.equal(times("Plan has a comment"), 1, "its own turn says it once"); assert.equal(await peekNotices(r.bucket, "u1", id), null);
   } finally { r.stop(); }
 });
 test("every machine in use: the next account waits, told its place, and starts by itself when one is free", async () => {

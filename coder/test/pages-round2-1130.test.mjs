@@ -118,9 +118,9 @@ test("R2-4 the message route takes a page notice: held while running, nothing wh
   assert.ok(at > 0);
   const part = src.slice(at, at + 500);
   assert.match(part, /meta\.status === "running"[^\n]*held: true/);
-  assert.match(part, /takeNotices\(bucket, uid, id\)/);
+  assert.match(part, /peekNotices\(bucket, uid, id\)/);
   assert.match(part, /none: true/);
-  assert.match(part, /body = \{ text: notes, effort: "low" \}/);
+  assert.match(part, /body = \{ text: got\.text, effort: "low" \}/);
   const w = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   // CLOUD CHATS PAUSED (2026-12-03): this every-minute job ran on a cloud machine, so the Worker no longer starts it.
   assert.doesNotMatch(w, /job\(runPageWakes\(/);

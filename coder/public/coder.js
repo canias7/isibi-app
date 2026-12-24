@@ -16256,9 +16256,12 @@
   const AWAKE = { on: false, loaded: false, err: '' };
   // (On, but the computer did not take it, or the choice could not be written down: said, not shown as plain on. 2026-12-22.)
   const awakeErr = (v) => (v && v.on && v.holding === false ? 'This computer did not take it, so it can still go to sleep. Turn it off and on to try again.' : v && v.saved === false ? 'It was not saved: it lasts until you quit the app.' : '');
+  // (OPEN AT LOGIN, 2026-12-24, in this section: this computer's scheduled tasks need the app open, Remote Control shown or not.
+  // Read, saved and wired as before, with Remote Control's own: rcSettingsWire.)
+  const loginSetHTML = () => (DESKTOP_REMOTE ? '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetRcLogin"' + (RC.settings && RC.settings.openAtLogin ? ' checked' : '') + '><span><b>Open at login</b><br>Starts the app hidden when you sign in to this computer.' + (REMOTE_SHOWN ? ' Chats with Remote Control on start in Auto.' : '') + '</span></label>' : '');
   function deskAppSetHTML() {
     if (GLOOPY || !DESKTOP_AWAKE) return '';
-    return '<div class="cd-set-head" id="cdSetDesk">Desktop app</div>' +
+    return '<div class="cd-set-head" id="cdSetDesk">Desktop app</div>' + loginSetHTML() +
       '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetAwake"' + (AWAKE.on ? ' checked' : '') + '><span><b>Keep computer awake</b><br>While the app is open, this computer doesn’t go to sleep when it is idle, so scheduled tasks run on time. The screen can still turn off, and closing the laptop lid still puts it to sleep.</span></label>' +
       (AWAKE.err ? '<p class="cd-set-err" role="alert">' + esc(AWAKE.err) + '</p>' : '');
   }
@@ -16280,7 +16283,6 @@
     return '<div class="cd-set-head" id="cdSetRc">Remote Control</div>' +
       row('cdSetRcNever', s.never, 'Never allow Remote Control on this computer', 'No chat on this computer can be connected to the phone app. Turning this on disconnects every chat.') +
       row('cdSetRcKeep', s.keepRunning, 'Keep running when window is closed', 'While a chat has Remote Control on, closing the window keeps the app running in the tray or menu bar. Only Quit stops it.') +
-      row('cdSetRcLogin', s.openAtLogin, 'Open at login', 'Starts the app hidden when you sign in to this computer. Chats with Remote Control on start in Auto.') +
       (DESKTOP_REMOTE.launcher ? row('cdSetRcLauncher', s.launcher, 'Let my phone open the app', 'Installs a tiny helper that starts with this computer. When the app is closed, the phone app can open it (hidden, chats in Auto). The helper can only open the app, nothing else.') +
         (RC.launcherErr ? '<p class="cd-set-err" role="alert">' + esc(RC.launcherErr) + '</p>' : '') : '');
   }

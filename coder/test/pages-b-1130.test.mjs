@@ -154,7 +154,7 @@ test("B4 watching: a publish says the chat watches it (liveSubscription); a repu
   assert.match(await takeNotices(fx.bucket, "u1", "chat-two"), /New comment on the page “Plan” by bo/);
   // Through the message route: the notice goes in front of the owner's message, as data.
   const src = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(src, /takeNotices\(bucket, uid, id\)/);
+  assert.match(src, /waitingNotices = [^\n]*peekNotices\(bucket, uid, id\)/);
   // The container: liveSubscription from the server's watched.
   const res = readFileSync(new URL("../container/coder-resources.mjs", import.meta.url), "utf8");
   assert.match(res, /liveSubscription: r\.watched === true/);
