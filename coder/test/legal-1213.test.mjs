@@ -17,7 +17,7 @@ for (const [path, title, sections] of [
     const html = await res.text();
     assert.match(html, new RegExp(`<h1>${title}</h1>`));
     for (const s of sections) assert.ok(html.includes(`<h2>${s.replace("'", "'")}</h2>`), s);
-    assert.match(html, path === "/privacy" ? /Last updated: 2026-12-23/ : /Last updated: 2026-12-13/);
+    assert.match(html, path === "/privacy" ? /Last updated: 2026-12-24/ : /Last updated: 2026-12-13/);
     assert.match(html, /Contact: see the support email on gofarther\.dev/);
     assert.match(html, /href="https:\/\/gofarther\.dev\/"/);
     assert.doesNotMatch(html, /<script|Claude|Anthropic|@[a-z0-9-]+\.[a-z]/i);
@@ -26,7 +26,7 @@ for (const [path, title, sections] of [
 
 test("privacy names the facts", async () => {
   const html = await (await call("/privacy")).text();
-  for (const s of ["Supabase", "Google, Apple or GitHub", "name, email address and profile picture", "Cloudflare R2", "locally on your own computer", "a third-party AI model provider", "only if you choose to connect it", "do not sell", "ads"]) assert.ok(html.includes(s), s);
+  for (const s of ["Supabase", "Google, Apple or GitHub", "name, email address and profile picture", "Cloudflare R2", "on your own computer", "what you and Coder wrote", "parts of the files Coder read or changed", "technically able to open it", "Keep chats for", "A private chat", "a third-party AI model provider", "only if you choose to connect it", "do not sell", "ads"]) assert.ok(html.includes(s), s);
 });
 
 test("what happens to a feedback report: the Privacy page and the guide say the same", async () => {

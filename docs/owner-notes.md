@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: the Privacy page says plainly that chats are saved
+
+- It now says that a chat's words and steps are saved on the server (steps can include parts of files Coder read), that the
+  project folder is not copied, how long chats are kept, and that a private chat's words are not saved. Before, it only
+  said "chat lists, settings and items you choose to save".
+- Next: a local chat's history moves to the person's own computer, as Claude Code keeps it. The page changes again then.
+- **Tests:** `coder/test/legal-1213.test.mjs`. Not live yet: it goes out with the next deploy.
+
 ## 2026-12-23: signing in is in the normal window again, and the app always starts with Coder
 
 - **The sign-in card is the plain one again** (light or dark, as the theme is), in the app's normal window: Google, GitHub (and

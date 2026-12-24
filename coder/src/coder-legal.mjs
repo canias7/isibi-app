@@ -6,7 +6,7 @@ export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "ter
 export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
 
 /** When each page last changed (the Privacy Policy on 2026-12-23: feedback reports). */
-const UPDATED = { privacy: "Last updated: 2026-12-23", terms: "Last updated: 2026-12-13" };
+const UPDATED = { privacy: "Last updated: 2026-12-24", terms: "Last updated: 2026-12-13" };
 const CONTACT = "Contact: see the support email on gofarther.dev";
 
 function page(title, body, updated) {
@@ -29,8 +29,10 @@ const PRIVACY = page("Privacy Policy", `
 <h2>Signing in</h2>
 <p>You sign in with an emailed code, or with Google, Apple or GitHub. Sign-in is handled by Supabase. From your account we get your name, email address and profile picture. We use them only to sign you in and show your account.</p>
 <h2>What we store</h2>
-<ul><li>Your account settings and profile.</li><li>Data related to your chats, such as chat lists, settings and items you choose to save or share.</li></ul>
-<p>This is stored in Cloudflare R2 storage. Chats run locally on your own computer in the desktop app.</p>
+<ul><li>Your account settings and profile.</li><li>Your chats: their titles, what you and Coder wrote, and the steps Coder took. The steps can include commands, their results, and parts of the files Coder read or changed.</li><li>Memory, connectors, plugins, pages and other items you save or share.</li></ul>
+<p>This is stored in Cloudflare R2 storage. Coder does its work on your own computer, in the desktop app, and your project folder stays there: we don't copy the whole folder. But the saved chat is on our servers, so the Go Farther team is technically able to open it.</p>
+<h2>How long we keep chats</h2>
+<p>You choose in Settings, General, Keep chats for. It starts at 30 days without activity. Older chats are deleted when you open the app, once you have answered the question it asks the first time. You can also delete a chat yourself at any time. A private chat's words and steps are not saved on our servers.</p>
 <h2>Feedback reports</h2>
 <p>A feedback report is sent only when you press Send. We then store what you wrote, your account id, the time, your app version, system and AI model, and the conversation if you chose to add it; the Go Farther team may also get the report by email, without the conversation. Deleting your account deletes the stored report, but not an email already sent.</p>
 <h2>The AI model</h2>
