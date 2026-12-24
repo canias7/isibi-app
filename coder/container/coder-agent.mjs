@@ -43,7 +43,6 @@ import { okHost, HEADER_RE, PREFIXES, listProblem } from "./coder-secrets.mjs";
 import { credentialHost, credentialHeader, credentialPrefix, neverKeyWhy } from "./coder-secrets.mjs";
 import { inputCheckFor, strictCheck, STRICT_TOOLS, STRICT_ROWS } from "./coder-inputs.mjs";
 import { pullRefOf, prShown, GH_WHAT, ghWords, ghPost, ghCommands, cutNote } from "./coder-prref.mjs";
-import { PRIVATE_NOT_KEPT } from "./coder-private.mjs";
 import { worktreeCommandCheck, protectedCheckouts, sessionIsolationCheck, reenterCheckScript, notReenteredText, shq as wtShq } from "./coder-worktree.mjs";
 import { samePlace, placeIn, EDIT_TOOL_NAMES, WORKTREE_DIR, boundHereScript, goneExitScript, NOT_GIT, EXIT_OPEN_WINDOWS, leftOverText, worktreeGoneText, worktreeRootOf } from "./coder-worktree.mjs";
 import { notMadeHereText, otherChatText, changedSinceAskedText, branchOfScript } from "./coder-worktree.mjs";
@@ -140,7 +139,7 @@ import { ARTIFACT_COMMENTS, ARTIFACT_COMMENTS_CC, ARTIFACT_COMMENTS_TOOL, artifa
 RESOURCE_CC_TOOL[ARTIFACT_COMMENTS] = ARTIFACT_COMMENTS_CC;
 // (Claude Code's ArtifactData, round 2 2026-11-30: coder-artifact-data.mjs.)
 import { ARTIFACT_DATA, ARTIFACT_DATA_CC, ARTIFACT_DATA_TOOL, artifactDataCall } from "./coder-artifact-data.mjs";
-import { aiPushWhy, aiMergeWhy, aiPushRefusedWhy, plainGitPush, pushHostOf, pushWhy, gitAliasAt } from "./local-git.mjs";
+import { aiPushWhy, plainGitPush, pushHostOf, gitAliasAt } from "./local-git.mjs";
 import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { gloopyFields } from "./gloopy-chats.mjs";
@@ -2513,17 +2512,9 @@ export const NO_REPO_NOTE = "\n\nNO REPOSITORY: this chat was started by a sched
 export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !== "enter_worktree" && n !== "exit_worktree" && n !== "share_onboarding_guide"), "request_secret", "remote_trigger", WAIT_SERVERS]);
 // (share_onboarding_guide is a local chat's since 2026-12-22, FO1: it was taken over from the no-repository list by mistake, and
 // /team-onboarding ended by asking for a tool no chat had. It shares the ONBOARDING.md in the chat's folder.)
-// (A LOCAL GITHUB CHAT'S OWN TOOLS, 2026-12-10: a folder cloned from github.com gets push_branch and pull_request back, the
-// cloud's, through the runner's push (local-git.mjs localPushNow) and Coder's server (src/coder-envapi.mjs localPrOpen).)
-// (A GITHUB WORKSPACE'S CONNECTOR TOOLS, owner 2026-12-11, "the workspace decides how GitHub works": a local chat started on a
-// repository (~/.coder/repos/<owner>__<repo>, chat-kind.mjs) with GitHub connected in Coder gets these, through Coder's GitHub
-// App; a folder chat never does (it has the computer's own git and gh). The cloud-only ones (pr_comments, reply_review,
-// auto_fix, review) stay off. `pull` is a local GitHub workspace's only: never offered on a cloud machine.)
-// (And the cloud-only three, owner 2026-12-11, "make them work" (the Connectors page still listed them): review, pr_comments and
-// auto_fix, through Coder's server and the open desktop app. reply_review stays the cloud's.)
-export const LOCAL_GH_TOOLS = Object.freeze(["push_branch", "pull_request", "pull", "pr_read", "pr_update", "review", "pr_comments", "auto_fix"]);
+// (GITHUB'S TOOLS ARE A CLOUD CHAT'S ONLY, 2026-12-24: a local chat works on its folder, with the computer's own git and gh.)
 // (wait_for_mcp_servers is a local chat's when its runner can answer it, deps.connectorsSettled: CN14, 2026-12-22.)
-export const localToolOff = (name, deps) => LOCAL_OFF_TOOLS.includes(name) && !(name === WAIT_SERVERS && deps && typeof deps.connectorsSettled === "function") && !(deps && deps.localGh && LOCAL_GH_TOOLS.includes(name));
+export const localToolOff = (name, deps) => LOCAL_OFF_TOOLS.includes(name) && !(name === WAIT_SERVERS && deps && typeof deps.connectorsSettled === "function");
 /** Whether a tool is off on a cloud machine. */
 // (open_in_split_view too, 2026-12-15: only a local chat in the desktop app has a window to open a chat in.)
 export const cloudGhOff = (name, isLocal) => !isLocal && name === SPLIT_TOOL_NAME;
@@ -2696,13 +2687,10 @@ export function localSystem(system, local, model = "") {
     "\n\nGIT: the folder is the owner's own " + (l.git ? "git checkout" : "folder") + ", and git is theirs. Look with git status, git diff and git log as you need. Only create a commit when the owner asks you to; never push unless they ask; never change the git config, and never run destructive git commands (push --force, reset --hard, checkout ., clean -f, branch -D) unless they ask for exactly that. Nothing is committed or pushed for you when you finish. There are no pull request tools here: GitHub work goes through the owner's own gh with bash (gh pr create, gh pr view, gh api), when they ask for it." +
     // (Left out with the owner's switch for the git instructions, as the reference app leaves its commit and pull request
     // steps out with it: server.mjs gitInstructionsOff.)
-    (l.noGitSteps === true ? "" : localGitRecipes(l.credit, model)) +
-    (l.githubWorkspace === true ? LOCAL_GH_NOTE : "");
+    (l.noGitSteps === true ? "" : localGitRecipes(l.credit, model));
 }
 const AUTOFIX_MIDRUN = "\n\n(This came from auto-fix while you were working; the owner did not type it. Finish what the owner asked first, then do this.)";
 const isAutofixText = (t) => /^\s*AUTO-FIX for pull request/.test(String(t || ""));
-/** A GITHUB WORKSPACE'S NOTE (owner, 2026-12-11: "the workspace decides how GitHub works"). */
-export const LOCAL_GH_NOTE = "\n\nGITHUB WORKSPACE: this chat was started on a GitHub repository, and GitHub goes through Coder's GitHub connector, not the computer's own sign-in. For GitHub work use its tools: push_branch (commit and push this chat's own coder/... branch), pull_request (open or update a pull request; draft true for a draft, only when asked), pull (bring GitHub's newer commits into this copy), pr_read (read a pull request's reviews and comments), pr_update (ready, draft, resolve, reply, comment), review with pr (review a pull request's diff from GitHub), pr_comments (post your review findings as comments on a pull request's lines) and auto_fix (watch a pull request's checks and the review comments of the owner and of teammates who can push, and fix them in this chat while the desktop app is open). Use them instead of git push, git pull and gh pr; they only run when the owner asks for that work. Coder never pushes to the default branch, main or master, never force-pushes, never merges a pull request and never deletes a branch or tag.";
 /**
  * THIS CHAT'S TOOL LIST, bash as its environment sets it: with background commands off (CODER_DISABLE_BACKGROUND_TASKS,
  * Claude Code's CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "remove the `run_in_background` parameter from the Bash … tools";
@@ -3320,10 +3308,7 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
     return hit ? cmdRemovalDenied(hit) : "";
   };
   if (isLocal && deps && !deps.localOf) deps = { ...deps, localOf: local };
-  // (EACH CHAT ITS OWN BRANCH, 2026-12-11: a GitHub workspace's shared copy is put on this chat's coder/<chat> branch before
-  // anything is read or changed; local-git.mjs ensureChatBranch.)
-  if (isLocal && deps && deps.localGh && typeof deps.beforeChange === "function") { try { await deps.beforeChange(); } catch { /* said when it changes something */ } }
-  if (isLocal && !gloopyHere) system = localSystem(system, deps && deps.localGh ? { ...(local && typeof local === "object" ? local : {}), githubWorkspace: true } : local, model);
+  if (isLocal && !gloopyHere) system = localSystem(system, local, model);
   else if (deps && deps.localChat === true && !github) system = localHelperText(system);
   // (No time limit on a local turn, 2026-12-04, as Claude Code on the owner's computer has none: the 45 minutes were for
   // Coder's cloud machines. A card answered an hour later goes on.)
@@ -3442,7 +3427,7 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
   // RUN YOUR CHECKS BEFORE EACH COMMIT (Claude Code's skills docs, 2026-12-03): a project or personal skill named verify or
   // simplify, there when the chat's turn starts and Coder may invoke it, puts a line in the commit instructions.
   { const pc = !subagent && !github && !offered ? preCommitSkills(skillList) : []; if (pc.length) system = system + "\n" + preCommitNote(pc); }
-  // (A TURN AUTO-FIX STARTED, src/coder-ghlocal.mjs fixText: pr_read shows it only the comments of those who can push. 2026-12-22.)
+  // (A TURN AUTO-FIX STARTED, src/coder-ghcloud.mjs fixText: pr_read shows it only the comments of those who can push. 2026-12-22.)
   let autofixTurn = isAutofixText(text);
   // WHETHER THE PERSON IS IN THE CHAT (the owner's decision, 2026-12-22): a pull request asked for here is a normal one; in a turn that
   // started by itself (a schedule, a timer, auto-fix, @coder on GitHub, a page's comment, background news: `autoTurn`) it is a draft,
@@ -6451,57 +6436,10 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
   // answer go through the same: a deny rule refuses, an ask rule asks on a card, and in Auto the checker judges the command.
   // (Without a rule, a push to the chat's own branch goes as Claude Code's cloud session's does, with no card.)
   // → { go: true } or { go: false, why, shown?, outcome?, a? }.
-  const pushCommandOf = (kind, title) => (kind === "pull_request" ? "gh pr create --title " + JSON.stringify(String(title || "").slice(0, 200)) : "git push origin " + String((checkWhere && checkWhere.branch) || (deps.localGh && deps.localGh.branch) || "HEAD"));
+  const pushCommandOf = (kind, title) => (kind === "pull_request" ? "gh pr create --title " + JSON.stringify(String(title || "").slice(0, 200)) : "git push origin " + String((checkWhere && checkWhere.branch) || "HEAD"));
   const pushGate = async (id, kind, title = "", c = null, post = null) => {
     // (Its card and hooks are the GitHub tool's, mcp__github__<tool>, never Bash's. 2026-11-27.)
     const ghTool = githubMcpName(kind) || kind;
-    // (A LOCAL CHAT'S push_branch AND pull_request, 2026-12-10: asked about first every time, in every mode, Auto and bypass
-    // too, as the AI's own git push is (local-git.mjs aiPushWhy); since 2026-12-21 push_branch skips the card when its own row
-    // or the git push row is Always allow (below). With no one to ask: not run.)
-    if (isLocal && !github) {
-      // (SECRETS IN WHAT IT WOULD PUSH, owner-approved 2026-12-19: what the machine will commit and the unpushed commits are
-      // scanned first; a hit asks on the secret card in place of the push card, in every mode, and "It's fine, continue" is
-      // this push's Yes. coder-commitscan.mjs.)
-      // (Always, 2026-12-22: with the tool's row on Ask, its default, the row's own card came first and this look was skipped.)
-      {
-        const sc = await secretScan("", true);
-        if (sc && sc.hits.length) { const g = await secretGate(id, sc, pushCommandOf(kind, title), "push"); if (g.go) { if (c) c.ghAsked = true; return { go: true }; } return g; }
-      }
-      // (THE TOOLS PAGE'S CHOICE, owner 2026-12-11: Ask by default; a card already answered for this call (its row's Ask) is
-      // not shown again, and Always allow on its row, or an allow rule on the whole tool, lets it go. Never refused it above.)
-      if (c && c.ghAsked === true) return { go: true };
-      // (push_branch FOLLOWS THE GIT PUSH ROW too, the owner 2026-12-21, "B": its Never refuses it, whatever push_branch's own
-      // row says; its Always allow lets it go with no card, the safety checker looking first where it looks at an Always allow
-      // command (Auto; Manual and Plan with "Check every Always allow command" on). A pull request keeps its card.)
-      const pushRow = kind === "push_branch" ? pushRowOf("Bash") : "ask";
-      if (pushRow === "deny") return { go: false, why: "Not run: \"git push\" is set to Never on the Permissions page." };
-      if (pickedFor(picked.allow, kind) || wholeRule(ownRules, "allow", ghTool) || wholeRule(ownRules, "allow", kind)) return { go: true };
-      if (pushRow === "allow") {
-        const m = modeNow();
-        if (checker && (modeChecks(m) || (guardEvery(m) && guardAllOn()))) {
-          const command = pushCommandOf(kind, title);
-          const v = await checkAction(deps, { model, convo, skipId: id, context, notes: checkerNotes, action: actionShown("bash", { command }), mode: m === "plan" ? "plan" : "auto", repo: (checkWhere && checkWhere.repo) || "", branch: (checkWhere && checkWhere.branch) || "", workdir: deps.root || "", auto: autoMode });
-          if (v && v.usage) usage.push(v.usage);
-          const askWhy = v && v.error ? "The safety checker could not decide about this push." : v && v.decision === "block" && checkerAsks() ? checkerAskWhy(v.rule, v.reason) : "";
-          if (v && !v.error && v.decision === "block" && !askWhy) { const why0 = "[" + v.rule + "]" + (v.reason ? " " + v.reason : ""); const more = c ? await deniedHooks(c, why0) : ""; return { go: false, why: autoDenied(why0) + more, shown: blockedShown(v.rule, v.reason) }; }
-          if (askWhy) {
-            if (!canAsk()) return { go: false, why: "Not run: " + askWhy.charAt(0).toLowerCase() + askWhy.slice(1) + " No one could be asked." };
-            const a = await askOwner({ tool: "bash", hookTool: ghTool, id, what: scrub(command).slice(0, 300), why: askWhy, kind: "push", strict: true });
-            const o = a ? answerOutcome(a) : "no";
-            if (o !== "go") return { go: false, outcome: o, a, why: o === "said" ? saidReply(a) : REJECTED };
-          }
-        }
-        return { go: true };
-      }
-      const why = kind === "pull_request" ? aiPushWhy("gh pr create") : pushWhy(pushHostOf("git push", deps.root || ""));
-      // (A pull request's title and description, whole, on the card: they are posted in the owner's name. GH25, 2026-12-22.)
-      const card = { tool: "bash", hookTool: ghTool, id, what: scrub(pushCommandOf(kind, title)).slice(0, 300), lines: [scrub(pushCommandOf(kind, title)).slice(0, 300)], why, kind: "push", strict: true, ...(post && post.length ? { post } : {}) };
-      if (!canAsk()) return { go: false, why: "Not run: " + why.charAt(0).toLowerCase() + why.slice(1) + " No one could be asked." };
-      const a = await askOwner(card);
-      const o = a ? answerOutcome(a) : "no";
-      if (o === "go") return { go: true };
-      return { go: false, outcome: o, a, why: o === "said" ? saidReply(a) : REJECTED };
-    }
     if (github || offered) return { go: true };
     const command = pushCommandOf(kind, title);
     const m = modeNow();
@@ -6559,7 +6497,7 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
   /** The rule of the person's that holds for a GitHub tool by the command it stands for (GH12): { verdict, rule, command }, or null. */
   const ghCommandRule = (name, args) => {
     let ask = null;
-    for (const command of ghCommands(name, args, { branch: String((checkWhere && checkWhere.branch) || (deps.localGh && deps.localGh.branch) || "") })) {
+    for (const command of ghCommands(name, args, { branch: String((checkWhere && checkWhere.branch) || "") })) {
       for (const shell of ["Bash", "PowerShell"]) {
         let d = null;
         try { d = shell === "Bash" ? bashDecision(command, { mode: modeNow(), rules: ownRules, cwd: deps.root || "/", workdirs: [deps.root || "/"], home: deps.home || "" }) : psDecision(command, { mode: modeNow(), rules: ownRules, cwd: deps.root || "/", home: deps.home || "" }); } catch { d = null; }
@@ -6582,11 +6520,6 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
    */
   const ghCard = async (c) => {
     if (!["pull_request", "pr_update", "pr_comments"].includes(c.name) || !c.args) return {};
-    if (c.name !== "pull_request" && isLocal && deps.localGh && pullRefOf(c.args.pr).none && typeof deps.envApi === "function") {
-      let r; try { r = (await deps.envApi({ action: "pr_own", localRepo: deps.localGh.repo })) || {}; } catch { r = {}; }
-      if (r.ok && /^\d{1,9}$/.test(String(r.text || ""))) c.args = { ...c.args, pr: String(r.text) };
-      else if (typeof r.error === "string" && /no pull request yet/.test(r.error)) return { error: r.error };
-    }
     const post = ghPost(c.name, ghWords(c.name, c.args, scrub).args);
     return post.length ? { post } : {};
   };
@@ -8679,10 +8612,6 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
         // Claude Code's, mcp__claude-code-remote__…, and by Coder's: coder-perms.mjs wholeRule. E1 of recheck 2, 2026-11-14.)
         const cc = REMOTE_TOOLS[c.name] ? c.name : ccTool(c.name);
         if (toolDenied(c.name)) { const m = pageNever(c.name) ? toolChoiceDenied(cc) : "Permission to use " + cc + " has been denied."; emit({ type: "note", text: m, warn: true }); reply(m); continue; }
-        // (A PRIVATE CHAT HAS NO PULL REQUESTS, as they are kept with the chat: said before any card, and before pull_request pushed
-        // the branch and only then was refused. Push and pull work: they are between this computer and the person's own GitHub.
-        // GH3, 2026-12-22.)
-        if (isLocal && deps.localGh && deps.localGh.private === true && (["pull_request", "pr_read", "pr_update", "pr_comments", "auto_fix"].includes(c.name) || (c.name === "review" && !pullRefOf(c.args && c.args.pr).none))) { const m = "error: that is not available in a private chat: pull requests are kept with the chat. " + PRIVATE_NOT_KEPT + " Nothing was pushed or posted."; emit({ type: "note", text: m.slice(7), warn: true }); reply(m); continue; }
         // (A TYPED RULE ON THE COMMAND A GITHUB TOOL STANDS FOR, Bash(git push *) for push_branch: GH12, 2026-12-22. The git push row's
         // Never is such a rule too; "Never stops every push", a pull request's as well.)
         const ghRule = GITHUB_CONNECTOR_TOOLS.includes(c.name) ? ghCommandRule(c.name, c.args) : null;
@@ -9101,10 +9030,6 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
         // (A LOCAL CHAT'S PUSH OR PULL REQUEST, 2026-12-10, the owner's plan D: asked about first, Auto too, and no other rule
         // or earlier word skips it; local-git.mjs aiPushWhy. Its card's Yes runs it once. Since 2026-12-21 a plain push skips it
         // when the git push row is Always allow: below.)
-        // (A LOCAL GITHUB CHAT NEVER MERGES, 2026-12-10, as the cloud never did: gh pr merge and GitHub's merge API are refused.)
-        if (onLocal && deps.localGh) { const mw = aiMergeWhy(command) || aiPushRefusedWhy(command); if (mw) { refuse("error: " + mw); continue; } }
-        // (And a commit of Coder's own is made on the chat's branch, never on the default one.)
-        if (onLocal && deps.localGh && typeof deps.beforeChange === "function" && /(^|[^\w.\/-])git\b[^\n;|&]*\scommit\b/.test(command)) { try { await deps.beforeChange(); } catch { /* the command still goes to its check */ } }
         // (Since 2026-12-21, the owner's "B": only while the git push row is on Ask; on Always allow a plain push goes on to the
         // row's rule and the checker as any Always allow command does. A force push and a pull request still ask. The card names
         // the remote's host, not always GitHub.)
@@ -9628,11 +9553,11 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
         // (A PULL REQUEST'S REVIEW BY ITS NUMBER, owner 2026-12-11, in cloud chats since 2026-12-24: its diff from GitHub, like
         // Claude Code's /review of a pull request; the chat's own branch is still reviewed with git when no pr is given.)
         const rpr = String((c.args && c.args.pr) ?? "").trim().slice(0, 300);
-        if (rpr && (!isLocal || deps.localGh)) {
+        if (rpr) {
           if (typeof deps.envApi !== "function") { reply("error: Coder's server could not be reached"); continue; }
           emit({ type: "bash", id: c.id, tool: "review", verb: kind === "security" ? "Security review" : "Reviewed", command: "pull request " + prShown(rpr) });
           let r;
-          try { r = (await deps.envApi({ action: "pr_diff", pr: rpr, ...(isLocal ? { localRepo: deps.localGh.repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
+          try { r = (await deps.envApi({ action: "pr_diff", pr: rpr })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
           // (Its text checked for instructions meant for an AI, as pr_read's is: only GitHub's words go between the marks. GH21, 2026-12-22.)
           const text = typeof r.text === "string" ? markUntrusted(capOutput(scrub(r.text)), "GitHub content").text : typeof r.error === "string" ? r.error : "error: Coder's server did not answer";
           emit({ type: "result", id: c.id, code: typeof r.text === "string" ? 0 : 1, output: text.slice(0, 4000) });
@@ -11043,9 +10968,6 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
         ranAt.set(c.id, now());
         // (A LOCAL CHAT'S CHECKPOINT, 2026-12-02: the file as it was before this tool changes it, kept on the person's computer
         // for /rewind's "Restore code"; container/local-checkpoints.mjs. Checkpoints off: nothing is kept.)
-        // (A LOCAL GITHUB CHAT'S OWN BRANCH, 2026-12-10: before its first change the folder moves off GitHub's default branch onto
-        // coder/<chat>, carrying any work with it; local-git.mjs ensureChatBranch. The runner does it once a chat.)
-        if (editsFile && typeof deps.beforeChange === "function") { try { await deps.beforeChange(); } catch { /* the edit still runs */ } }
         if (editsFile && checkpoints && typeof deps.beforeEdit === "function" && typeof args.path === "string") { try { await deps.beforeEdit(toolProjectPath(deps, args.path)); } catch { /* the edit still runs */ } }
         try { r = (await early.take(c.id, JSON.stringify(req))) || await toolRun(c, req, args); }
         catch (e) { r = { code: -1, output: "the tool could not be run: " + String((e && e.message) || e).slice(0, 200) }; }
@@ -11307,7 +11229,7 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
         const pr = String((c.args && c.args.pr) ?? "").trim().slice(0, 300), repo = String((c.args && c.args.repo) || "").trim().slice(0, 200);
         emit({ type: "bash", id: c.id, tool: "pr_comments", verb: "Post", command: list.length + " review comment" + (list.length > 1 ? "s" : "") + " on " + (pullRefOf(pr).n ? "pull request " : "") + prShown(pr, repo) });
         let r;
-        try { r = (await deps.envApi({ action: "pr_review", summary, comments: list, ...(pr ? { pr } : {}), ...(repo ? { repo } : {}), ...(isLocal && deps.localGh ? { localRepo: deps.localGh.repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
+        try { r = (await deps.envApi({ action: "pr_review", summary, comments: list, ...(pr ? { pr } : {}), ...(repo ? { repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
         const text = typeof r.text === "string" ? r.text : typeof r.error === "string" ? r.error : "error: Coder's server did not answer";
         emit({ type: "result", id: c.id, code: r.ok ? 0 : 1, output: text.slice(0, 2000) });
         reply(r.ok ? "ok: " + text + ". Finish by telling the owner what you found." + cutNote(gw.cut) : text);
@@ -11317,12 +11239,12 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
         const pr = String((c.args && c.args.pr) ?? "").trim().slice(0, 300), repo = String((c.args && c.args.repo) || "").trim().slice(0, 200);
         emit({ type: "bash", id: c.id, tool: "pr_read", verb: "Read", command: pullRefOf(pr).n ? "pull request " + prShown(pr, repo) : "this chat's pull request" });
         let r;
-        try { r = (await deps.envApi({ action: "pr_read", ...(autofixTurn ? { pushersOnly: true } : {}), ...(pr ? { pr } : {}), ...(repo ? { repo } : {}), ...(isLocal && deps.localGh ? { localRepo: deps.localGh.repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
+        try { r = (await deps.envApi({ action: "pr_read", ...(autofixTurn ? { pushersOnly: true } : {}), ...(pr ? { pr } : {}), ...(repo ? { repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
         const text = typeof r.text === "string" ? scrub(r.text) : typeof r.error === "string" ? r.error : "error: Coder's server did not answer";
         emit({ type: "result", id: c.id, code: typeof r.text === "string" ? 0 : 1, output: text.slice(0, 2000) });
         reply(text);
       } else if (c.name === "pull") {
-        // (A GITHUB WORKSPACE'S PULL, 2026-12-11: deps.pullNow, server.mjs localGhDeps; the Tools page's row was checked above.)
+        // (deps.pullNow: server.mjs pullMidTurn; the Tools page's row was checked above.)
         if (typeof deps.pullNow !== "function") { reply("error: pull is not available in this chat"); continue; }
         const branch = typeof (c.args && c.args.branch) === "string" ? c.args.branch.trim().slice(0, 200) : "";
         emit({ type: "bash", id: c.id, tool: "pull", verb: "Pull", command: "git pull (" + (branch || "this branch") + ")" });
@@ -11342,7 +11264,7 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
         const what = { ready: "Mark ready for review", draft: "Convert to draft", resolve: "Resolve thread", reply: "Reply on", comment: "Comment on" }[op];
         emit({ type: "bash", id: c.id, tool: "pr_update", verb: what, command: (pullRefOf(pr).n ? "pull request " : "") + prShown(pr, repo) + (cid > 0 ? " · comment " + cid : "") });
         let r;
-        try { r = (await deps.envApi({ action: "pr_update", op, ...(pr ? { pr } : {}), ...(repo ? { repo } : {}), ...(cid > 0 ? { comment_id: cid } : {}), ...(body ? { body } : {}), ...(isLocal && deps.localGh ? { localRepo: deps.localGh.repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
+        try { r = (await deps.envApi({ action: "pr_update", op, ...(pr ? { pr } : {}), ...(repo ? { repo } : {}), ...(cid > 0 ? { comment_id: cid } : {}), ...(body ? { body } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
         const text = typeof r.text === "string" ? r.text : typeof r.error === "string" ? r.error : "error: Coder's server did not answer";
         emit({ type: "result", id: c.id, code: r.ok ? 0 : 1, output: text.slice(0, 2000) });
         reply(r.ok ? text + cutNote(gw.cut) : text);
@@ -11885,21 +11807,6 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
         if (readOnly && readOnly.main === true && c.args.on !== false) { reply("error: the owner can read this repository but not push to it, so Coder could not push a fix; tell the owner"); continue; }
         const pr = String(c.args.pr || "").trim().slice(0, 300);
         if (!pr) { reply("error: give the pull request's address or number"); continue; }
-        // (A GITHUB WORKSPACE'S AUTO-FIX, owner 2026-12-11: turned on now through the GitHub connector; the open desktop app then
-        // looks at the pull request's checks and the review comments of the owner and of those who can push, and wakes this chat to fix them: src/coder-ghlocal.mjs
-        // pollChat. Its fixes still push with push_branch, under its guards and the Connectors page's setting.)
-        if (isLocal && deps.localGh) {
-          if (typeof deps.envApi !== "function") { reply("error: Coder's server could not be reached"); continue; }
-          const on = c.args.on !== false;
-          if (!askedByRule) emit({ type: "bash", id: c.id, ...autofixStep(c.args) });
-          let r;
-          try { r = (await deps.envApi({ action: "autofix", pr, on, localRepo: deps.localGh.repo })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
-          const text = typeof r.text === "string" ? r.text : typeof r.error === "string" ? r.error : "error: Coder's server did not answer";
-          emit({ type: "result", id: c.id, code: r.ok ? 0 : 1, output: text.slice(0, 2000) });
-          if (r.ok) emit({ type: "pr", text: "Auto-fix " + (on ? "on" : "off") + " for " + pr });
-          reply(r.ok ? "ok: " + text + " Finish by telling the owner." : text);
-          continue;
-        }
         autofixRequest = { pr, on: c.args.on !== false };
         // (Its step, "GitHub · Auto-fix", as Claude Code shows its subscribe_pr_activity call; drawn already when a card asked.)
         if (!askedByRule) emit({ type: "bash", id: c.id, ...autofixStep(c.args) });
@@ -11923,9 +11830,6 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
           if (!g.go) { if (g.outcome === "stop") return stopNow(reply); if (g.outcome === "no") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); } pushRefused(c.id, "push_branch", g, reply); continue; }
         }
         const now = github ? null : await pushNowStep(c.id, String((c.args && c.args.message) || ""));
-        // (A LOCAL GITHUB CHAT, 2026-12-10: the chat's line, as the cloud's save wrote it; a failed push is said, never queued.)
-        if (now && now.ok && isLocal) { if (now.branch) emit({ type: "github", text: now.pushed ? "Pushed to the branch " + now.branch : "Nothing new to push on the branch " + now.branch }); reply(now.text.replace(/\.$/, "") + (now.branch ? " (branch " + now.branch + ")." : ".")); continue; }
-        if (isLocal) { reply(now ? now.why : "error: pushing is not available in this chat"); continue; }
         if (now && now.ok) { reply(now.text); continue; }
         pushRequest = true;
         emit({ type: "pr", text: "Push the branch to GitHub" });
@@ -11937,12 +11841,9 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
         // (The base and branch asked for, live 2026-11-25: checked as branch names; the server honours them.)
         const bOk = (v) => (typeof v === "string" && /^[A-Za-z0-9._\/-]{1,200}$/.test(v.trim()) ? v.trim() : "");
         if ((c.args.base && !bOk(c.args.base)) || (c.args.branch && !bOk(c.args.branch))) { reply("error: base and branch must be branch names"); continue; }
-        // (A LOCAL CHAT'S: normal while the person is in the chat, a draft when they are not. `personHere`.)
-        const alone = isLocal && !github && !personHere; if (alone) gw.args.draft = true;
-        const one = { title, body, ...(c.args.draft === true || alone ? { draft: true } : {}), ...(bOk(c.args.base) ? { base: bOk(c.args.base) } : {}), ...(bOk(c.args.branch) ? { branch: bOk(c.args.branch) } : {}) };
+        const one = { title, body, ...(c.args.draft === true ? { draft: true } : {}), ...(bOk(c.args.base) ? { base: bOk(c.args.base) } : {}), ...(bOk(c.args.branch) ? { branch: bOk(c.args.branch) } : {}) };
         // One of the chat's other repositories (2026-11-06): its own pull request.
         const repo = typeof c.args.repo === "string" && /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(c.args.repo.trim()) ? c.args.repo.trim() : "";
-        if (isLocal && repo) { reply("error: a local chat opens pull requests only in its own folder's repository"); continue; }
         // A REPOSITORY THE OWNER CAN ONLY READ (owner item 5): no pull request can be opened there.
         if (readOnly && (repo ? Array.isArray(readOnly.extra) && readOnly.extra.includes(repo.toLowerCase()) : readOnly.main === true)) { reply("error: the owner can read " + (repo || "this repository") + " but not push to it, so no pull request can be opened; your changes stay on this machine (the owner sees them with See changes). Tell the owner."); continue; }
         // OPENED NOW (2026-11-16, like Claude Code's cloud session: its pull request exists mid-turn, and its comments can be
@@ -11951,11 +11852,9 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
           const g = await pushGate(c.id, "pull_request", one.title, c, ghPost("pull_request", gw.args));
           if (!g.go) { if (g.outcome === "stop") return stopNow(reply); if (g.outcome === "no") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); } pushRefused(c.id, "pull_request", g, reply); continue; }
           const p = (await pushNowStep(c.id, one.title, "pull_request", repo ? "" : one.branch || "")) || { ok: false };
-          // (Why the push failed, told as the page shows it: it was only "no pull request could be opened from this chat". GH9.)
-          if (!p.ok && isLocal) { reply(/^error: /.test(String(p.why || "")) ? p.why + " No pull request was opened." : "error: " + (p.why || "the push didn't go through") + " No pull request was opened."); continue; }
           if (p.ok) {
             let r;
-            try { r = (await deps.envApi({ action: "pull_request", ...one, ...(repo ? { repo } : {}), ...(isLocal && deps.localGh ? { localRepo: deps.localGh.repo, head: p.branch || "" } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
+            try { r = (await deps.envApi({ action: "pull_request", ...one, ...(repo ? { repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
             const pushed = p.text.replace(/^ok: /, "");
             if (Number.isInteger(r.number) && r.number > 0) {
               const into = !r.existed && r.base ? " into " + r.base + (r.head ? " from " + r.head : "") : "";
@@ -11970,22 +11869,17 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
               emit({ type: "bash", id: c.id, tool: "pull_request", verb: r.existed ? "Update pull request" : "Create pull request", command: prStepDetail(r, repo, /^ok: pushed/.test(p.text)) });
               emit({ type: "result", id: c.id, code: 0, output: (said + "\n" + pushed).slice(0, 2000) });
               emit({ type: "pr", text: said });
-              // (A local chat's lines, 2026-12-10: the push and the pull request, as the cloud's save wrote them; the number shows
-              // next to the chat in Recents from the chat's record, saved by Coder's server.)
-              if (isLocal) { if (p.branch && p.pushed) emit({ type: "github", text: "Pushed to the branch " + p.branch }); emit({ type: "github", text: said }); }
               // (THE OFFER TO WATCH IT, CLAUDE CODE'S WAY: its instructions say "After creating a PR, ask the user if they'd like
               // you to watch it". Live, group 3, 2026-11-18: Grok missed the line in the instructions, so it is said here too.)
-              reply("ok: " + said + "." + (r.draft && alone && c.args.draft !== true ? " It is a draft because this turn started by itself; the owner can mark it ready." : "") + (r.noDraft === true ? " Tell the owner it is not a draft, and why." : "") + " It exists on GitHub now: pr_read with pr " + r.number + (repo ? " and repo " + repo : "") + " reads its reviews and comments." + (r.existed || github ? "" : " When you have finished, end your answer by asking the owner whether you should watch it for new comments, reviews and CI results (auto_fix turns that on, only once they say yes).") + cutNote(gw.cut));
+              reply("ok: " + said + "." + (r.noDraft === true ? " Tell the owner it is not a draft, and why." : "") + " It exists on GitHub now: pr_read with pr " + r.number + (repo ? " and repo " + repo : "") + " reads its reviews and comments." + (r.existed || github ? "" : " When you have finished, end your answer by asking the owner whether you should watch it for new comments, reviews and CI results (auto_fix turns that on, only once they say yes).") + cutNote(gw.cut));
               continue;
             }
             // (Only GitHub's or the server's own refusal is said; when the server could not be reached or gave no answer, the
             // pull request is queued for the turn's end, which opens it.)
             if (typeof r.error === "string" && !/could not be reached|did not answer|could not read that/.test(r.error)) { emit({ type: "result", id: c.id, code: 1, output: (r.error + "\n" + pushed).slice(0, 2000) }); reply(r.error); continue; }
-            if (isLocal) { const why = String(r.error || "error: Coder's server did not open the pull request").slice(0, 400); emit({ type: "result", id: c.id, code: 1, output: (why + "\n" + pushed).slice(0, 2000) }); reply(why); continue; }
             emit({ type: "result", id: c.id, code: 0, output: (pushed + " The pull request is opened or updated when the turn ends.").slice(0, 2000) });
           }
         }
-        if (isLocal) { reply("error: no pull request could be opened from this chat"); continue; }
         if (repo) prExtra = [...prExtra.filter((x) => x.repo !== repo), { ...one, repo }].slice(-3); else prRequest = one;
         emit({ type: "pr", text: (repo ? repo + ": " : "") + one.title });
         reply("ok: the pull request opens when your turn ends, after your changes are pushed. Finish by telling the owner.");

@@ -345,7 +345,6 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { chatKind, newDirProblem } from "../container/chat-kind.mjs";
 import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, catalogEntryOf, logoOf, addConnector, removeConnector, finishSignIn, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
 
@@ -2132,8 +2131,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // CODE REVIEW, PER REPOSITORY (owner item 11, like Claude Code's "Review runs" and review level): set by an
   // owner who may push to the repository (Claude Code: "Adding a repository needs write access to it"), where
   // Coder's app is installed (its reviews are posted as the app). Off: no record.
-  // GITHUB AUTOMATION FOR LOCAL GITHUB CHATS (owner, 2026-12-10; src/coder-ghlocal.mjs): the switches, the waiting commands,
-  // and what the computer's work posts on GitHub (through here: the token never leaves the Worker).
+  // GITHUB AUTOMATION FOR CLOUD CHATS (2026-12-24; src/coder-ghcloud.mjs): the switches per repository, and plain answers to what an
+  // older page or app still asks for a chat on the computer.
   if (parts[0] === "gh-auto") return ghAutoRoute(request, env, bucket, uid, parts, { fetchFn, cloud: !coderPaused, json });
   if (parts[0] === "review" && parts[1] === "settings") {
     if (request.method === "GET") return json({ ok: true, repos: await reviewSettingsOf(bucket, uid) });
@@ -2251,7 +2250,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const scopeOf = async (repoName, chat) => {
       if (!chat) return { name: REPO.test(repoName) ? repoName : "", local: false };
       const m = PROJECT_ID.test(chat) ? await getJson(bucket, keyOf(uid, chat, "meta.json"), null) : null;
-      return { name: m ? await rulesScope(m) : "", local: !!(m && m.where === "local"), kind: m && m.where === "local" ? chatKind(m.kind, m.folder) : "" };
+      return { name: m ? await rulesScope(m) : "", local: !!(m && m.where === "local") };
     };
     const repo = request.method === "GET" ? (await scopeOf(String(url.searchParams.get("repo") || ""), String(url.searchParams.get("chat") || ""))).name : "";
     // A CHANGE WHILE A JOB RUNS (Bash docs pass 8; Claude Code: rule changes take effect at the next tool call): each running
@@ -2287,9 +2286,6 @@ export async function handleCoder(request, env, ctx, deps) {
     if (kind === "dirs") {
       const d = String(body.add ?? body.remove ?? "").trim();
       if (body.add !== undefined && dirProblem(d, sc)) return json({ error: dirProblem(d, sc) }, 400);
-      // (A GitHub chat adds only repositories, a folder chat only folders: chat-kind.mjs, owner 2026-12-10.)
-      // (One chat, one repository, one branch: a GitHub chat adds nothing more. Owner, 2026-12-11.)
-      if (body.add !== undefined && sc.kind && newDirProblem(sc.kind, d)) return json({ error: newDirProblem(sc.kind, d) }, 400);
       const rules = await changeRules(bucket, uid, r, "dirs", [d], { remove: body.remove !== undefined });
       // (A folder added while Coder works counts from its next step, as Claude Code's /add-dir does: audit M-r2-40.)
       await tellRunning(r, rules);

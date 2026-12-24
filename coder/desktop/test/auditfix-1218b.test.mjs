@@ -41,7 +41,7 @@ test("AD2 main.js uses the guard, and the handlers that take several arguments g
     for (; i < PRELOAD.length; i++) { const c = PRELOAD[i]; if (c === "(" || c === "{" || c === "[") depth++; if (c === ")" || c === "}" || c === "]") { if (depth === 0) break; depth--; } s += c; }
     return count(s.replace(/^\s*,/, ""));
   };
-  for (const [ch, n] of [["local:clone", 3], ["local:branches", 2], ["local:claimWorktree", 2]]) {
+  for (const [ch, n] of [["local:claimWorktree", 2]]) {
     const m = MAIN.match(new RegExp('ipcMain\\.handle\\("' + ch + '", allowed\\(\\(([^)]*)\\)'));
     assert.ok(m, ch);
     assert.equal(m[1].split(",").length, n, ch + " in main.js");

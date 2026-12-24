@@ -140,21 +140,6 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     const r = await fetchFn(server + "/api/coder/desktop/gloopy-vault", { method: "POST", headers: { authorization: "Bearer " + keys.token, "x-coder-proof": keys.proof, "x-coder-desktop": credential, "content-type": "application/json" }, body: JSON.stringify(body || {}) });
     return (await r.json().catch(() => null)) || { error: "Coder's server did not answer" };
   }
-  /**
-   * A READ TOKEN FOR CLONING ONE GITHUB REPOSITORY (owner, 2026-12-10): asked by this process (no Origin, the app's credential,
-   * the page's sign-in) from Coder's server (src/coder-envapi.mjs handleDesktopGitToken), for folders.js clone only. The token
-   * stays in this process and is never handed to the page. → { token } | { none: true } | { error } | null (no answer).
-   */
-  async function gitToken({ token, proof, repo }) {
-    if (!token) return null;
-    if (!credential) await signin({ token, proof }).catch(() => null);
-    if (!credential) return null;
-    const r = await fetchFn(server + "/api/coder/desktop/git-token", { method: "POST", headers: { authorization: "Bearer " + token, "x-coder-proof": String(proof || ""), "x-coder-desktop": credential, "content-type": "application/json" }, body: JSON.stringify({ repo: String(repo || "") }) });
-    const j = await r.json().catch(() => null);
-    if (j && typeof j.token === "string" && j.token) return { token: j.token };
-    if (j && j.none === true) return { none: true };
-    return j && typeof j.error === "string" ? { error: j.error } : null;
-  }
 
   function start({ chat, folder, token, proof, env, worktree, archived }) {
     chat = String(chat || ""); folder = String(folder || "");
@@ -433,7 +418,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   const dropAllPrivate = () => { for (const chat of [...runners.keys()]) if (isPrivate(chat)) stop({ chat }); return sweepPrivate({ keep: [...runners.keys()], platform }); };
   // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
   // (`signedOut()`: the credential was the account's that signed out; the next one gets its own. 2026-12-22.)
-  return { signin, signedOut: () => { credential = ""; keys = null; }, gitToken, gloopyVault, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, working, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
+  return { signin, signedOut: () => { credential = ""; keys = null; }, gloopyVault, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, working, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
 module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS, PRIVATE_CHAT, isPrivate, privateDirs, dropPrivate, sweepPrivate };

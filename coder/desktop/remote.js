@@ -100,10 +100,10 @@ function makeRemote({ server, file, local, computer = "", version = "", fetchFn 
    * and, on quit or sign-out, `bye`. -> `{ ok, commands, poll }` or `{ ok: false, reason }`.
    */
   let lastAuth = null;
-  async function sync({ token, proof, chats, gone, done, bye, app, gh, ghDone } = {}) {
+  async function sync({ token, proof, chats, gone, done, bye, app } = {}) {
     // ("Never allow Remote Control" keeps chats off the phone; GitHub's commands for the account still come, 2026-12-10.)
     const never = read().settings.never;
-    if (never && !(app === true && (gh === true || (Array.isArray(ghDone) && ghDone.length)))) return { ok: false, reason: "never", commands: [] };
+    if (never) return { ok: false, reason: "never", commands: [] };
     if (token && !bye) lastAuth = { token, proof }; // (memory only: for the quit's `bye`, below)
     const cred = local && typeof local.credential === "function" ? local.credential() : "";
     if (!cred || !token) return { ok: false, reason: (lastReason = "signedout"), commands: [] };
@@ -115,8 +115,6 @@ function makeRemote({ server, file, local, computer = "", version = "", fetchFn 
       done: [...new Set([...(Array.isArray(done) ? done : []).map(String), ...stale])].slice(0, 200),
       ...(bye ? { bye: String(bye) } : {}),
       ...(app === true ? { app: true } : {}),
-      ...(gh === true ? { gh: true } : {}),
-      ...(Array.isArray(ghDone) && ghDone.length ? { ghDone: ghDone.map(String).slice(0, 50) } : {}),
     };
     let r, j = {};
     try {
@@ -130,7 +128,7 @@ function makeRemote({ server, file, local, computer = "", version = "", fetchFn 
     const all = Array.isArray(j.commands) ? j.commands : [];
     for (const c of all) if (c && !on.has(c.chat) && c.id) stale.add(String(c.id));
     const commands = all.filter((c) => c && on.has(c.chat));
-    return { ok: true, commands, gh: Array.isArray(j.gh) ? j.gh : [], poll: Number(j.poll) || 3000, at: now() };
+    return { ok: true, commands, poll: Number(j.poll) || 3000, at: now() };
   }
   /** ON QUIT: "closed" at once (the phone then offers to open it), with the sign-in of the last beat; at most `ms` waited. */
   async function bye(ms = 1500) {

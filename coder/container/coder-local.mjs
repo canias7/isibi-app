@@ -30,7 +30,7 @@ import { EventEmitter } from "node:events";
 import { coderSend } from "./coder-model.mjs";
 import { envCaller } from "./coder-servercall.mjs";
 import { readOutputStyles, findStyle, saveOutputStyle, outputStylesView, activeOutputStyle, styleForTurn } from "./coder-output-styles.mjs";
-import { GIT_PATHS, localGit, localPushNow, runIn as gitRunIn } from "./local-git.mjs";
+import { GIT_PATHS, localGit } from "./local-git.mjs";
 import { makeLocalSandbox, protectedPaths } from "./coder-local-sandbox.mjs";
 import { setEnvNet, envNet, sandboxLockedSaid } from "./coder-envnet.mjs";
 import { setReadOnlyChat } from "./coder-readonly.mjs";
@@ -78,10 +78,10 @@ export function withinMs(p, ms) {
 }
 // (/peerread, /peerrename and /peerstop, 2026-12-14: read_chat, rename_peer_chat and stop_chat, asked by the desktop app only.)
 /** READ ONLY (2026-12-19): the runner's routes that change the folder or reach out, refused in a read-only chat. */
-export const READ_ONLY_REFUSED_PATHS = Object.freeze(["/git/push", "/git/pull", "/git/pr", "/git/merge", "/wfsave", "/sandbox", "/sandbox/test"]);
+export const READ_ONLY_REFUSED_PATHS = Object.freeze(["/wfsave", "/sandbox", "/sandbox/test"]);
 const READ_ONLY_TRUST = "Trust the folder to turn it on (the Read only label at the top of the chat).";
 const READ_ONLY_WHY = "This folder is open read only. " + READ_ONLY_TRUST;
-export const LOCAL_PATHS = new Set(["/peerinfo", "/peerin", "/peerread", "/peerrename", "/peerstop", "/git/pr", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/forknow", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
+export const LOCAL_PATHS = new Set(["/peerinfo", "/peerin", "/peerread", "/peerrename", "/peerstop", "/turn", "/state", "/stop", "/answer", "/mode", "/queue", "/unqueue", "/rules", "/go", "/bgstate", "/bgout", "/bgstop", "/wfctl", "/bgmove", "/forknow", "/wfsave", "/checkpoints", "/rewind", "/memory", "/mcp", "/files", "/sandbox", "/sandbox/test", "/plan", ...GIT_PATHS]);
 /**
  * THE SANDBOX PANEL'S ROUTES (2026-12-05, piece C of the sandbox job; the page's /sandbox panel calls them):
  *   GET  /sandbox       -> { ok, status, check, cfg, sources, problems, protected: [paths], platform, folder }
@@ -1064,20 +1064,6 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!cps.has(chat)) { try { cps.set(chat, makeCheckpoints({ root: work.memRoot, folder: real, chat, platform, own: (full) => leftByUndo(full, { memDir: [work.memDir, roots.memDir], bases: [work.memRoot, roots.memRoot] }) })); } catch { return null; } }
     return cps.get(chat);
   };
-  // (THE GITHUB CONNECTION MADE IN THE APP, for this folder's push, pull and fetch, 2026-12-10: a short-lived token for the
-  // one repository from Coder's server, per git command; local-git.mjs gitAuth.)
-  const gitTokenFn = via ? (repo, write) => envCaller(via, fetchFn)({ action: "git_token", repo, write: write === true }) : null;
-  async function createPr(body) {
-    if (!via) return { ok: false, error: "Sign in again in the desktop app, then try again." };
-    // (A private chat has no pull requests: refused before its branch is pushed. GH3, 2026-12-22.)
-    if (priv) return { ok: false, error: "A private chat can't open a pull request, since it is kept with the chat. Push the branch instead, or use an ordinary chat." };
-    const title = String((body && body.title) || "").trim().slice(0, 256) || "Changes from Coder";
-    const pushed = await localPushNow(gitRunIn(real, cmdEnv), { chat, message: title, auth: gitTokenFn }).catch(() => ({ ok: false, why: "error: the push didn't go through" }));
-    if (!pushed.ok) return { ok: false, error: String(pushed.why || "The push didn't go through.").replace(/^error: /, ""), branch: pushed.branch || "" };
-    const r = await envCaller(via, fetchFn)({ action: "pull_request", localRepo: pushed.repo, head: pushed.branch, title, body: String((body && body.body) || "").slice(0, 65_000), draft: !!body && body.draft === true }).catch(() => ({ error: "error: Coder's server could not be reached" }));
-    if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
-    return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true, draft: r.draft === true, ...(r.noDraft === true ? { noDraft: true } : {}) };
-  }
   const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...(gl && typeof gloopyAllow === "function" ? { gloopyAllow } : {}), ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, work, private: priv, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full", readOnly: ro,
@@ -1098,7 +1084,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     async call(method, path, body) {
       const p = String(path || "").split("?")[0];
       if (!LOCAL_PATHS.has(p)) return { status: 403, body: { error: "not allowed" } };
-      // READ ONLY (2026-12-19): no server of the folder's starts (/mcp lists none), nothing is pushed, pulled, merged or saved
+      // READ ONLY (2026-12-19): no server of the folder's starts (/mcp lists none), nothing is saved
       // to the folder, the person's own ! commands don't run, and Bypass permissions is refused (Claude Code's --restricted).
       if (ro) {
         if (p === "/mcp") return { status: 200, body: { servers: [], readOnly: true } };
@@ -1107,12 +1093,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         if (p === "/mode" && body && body.mode === "bypassPermissions") return { status: 400, body: { ok: false, why: "Bypass permissions is not allowed in a read-only folder" } };
       }
       // (The Changes card and its diff: the person's own git in the folder, read only, local-git.mjs. 2026-12-02.)
-      if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv, auth: gitTokenFn });
-      // CREATE PR ON THE CHANGES CARD (owner, 2026-12-10, back as it was): the person's own click, after the page asked
-      // first. The work goes onto the chat's own branch and is pushed (local-git.mjs localPushNow, never the default
-      // branch), then Coder's server opens a pull request (Create draft PR: `draft: true`) with the person's GitHub sign-in (src/coder-envapi.mjs
-      // localPrOpen): no token comes to this computer.
-      if (p === "/git/pr") return { status: 200, body: await createPr(body) };
+      if (GIT_PATHS.includes(p)) return localGit(p, body, { cwd: real, env: cmdEnv });
       // (REWIND'S CHECKPOINTS, 2026-12-02: the list, and Restore code; the conversation itself is the page's.)
       if (CHECKPOINT_PATHS.includes(p)) return checkpointCall(cpOf, p, method, path, body);
       // (A workflow saved to the personal location: ~/.claude/workflows/<name>.js on this computer, the reference's place;

@@ -77,40 +77,23 @@ function runnerEnv(env, choice) {
  * Credential Manager as the credential helper, which can open a login window over the app while a clone runs in the
  * background. So each of Coder's own git commands runs with no terminal prompt (GIT_TERMINAL_PROMPT=0) and Credential
  * Manager told never to ask (GCM_INTERACTIVE=never: a sign-in it already keeps still works, silently; one it would have to
- * ask for fails instead, and the clone says so). `extra`: one command's own settings. With the app's GitHub token
- * (folders.js githubAuthEnv) those also turn the credential helpers off altogether (credential.helper set to nothing, as
- * `-c credential.helper=` does, through git's GIT_CONFIG_* variables), so no helper runs at all for a token call.
+ * ask for fails instead, and the clone says so). `extra`: one command's own settings.
  */
 function coderGitEnv(extra = null) {
   const own = extra && typeof extra === "object" ? extra : {};
   return { GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", ...own };
 }
-/** Does this environment keep Credential Manager from asking, and (`token`) turn every credential helper off? (tests) */
-function noLoginWindow(env, { token = false } = {}) {
-  if (!env || env.GIT_TERMINAL_PROMPT !== "0" || env.GCM_INTERACTIVE !== "never") return false;
-  if (!token) return true;
-  const n = Number(env.GIT_CONFIG_COUNT) || 0;
-  for (let i = 0; i < n; i++) if (env["GIT_CONFIG_KEY_" + i] === "credential.helper" && env["GIT_CONFIG_VALUE_" + i] === "") return true;
-  return false;
-}
+/** Does this environment keep Credential Manager from asking? (tests) */
+function noLoginWindow(env) { return !!env && env.GIT_TERMINAL_PROMPT === "0" && env.GCM_INTERACTIVE === "never"; }
 
-/** Said when there is no git to run (instead of "Connect GitHub", which was wrong: 2026-12-14). */
-const GIT_MISSING = "Git isn't installed on this computer, so Coder can't get the repository. Install Git from https://git-scm.com/downloads, then try again.";
+/** Said when there is no git to run. */
+const GIT_MISSING = "Git isn't installed on this computer. Install Git from https://git-scm.com/downloads, then try again.";
 
 /** An error a git command gives when there is no git to run. */
 function missingError() {
   const e = new Error(GIT_MISSING);
   e.code = "ENOGIT";
   return e;
-}
-
-/** Did this git command fail because git itself isn't there (rather than git running and saying no)? */
-function isMissing(err, cwd = "") {
-  if (!err) return false;
-  if (err.code === "ENOGIT") return true;
-  // (execFile says ENOENT when the program is missing, and also when the folder it runs in is: only the first counts.)
-  if (err.code === "ENOENT") { if (!cwd) return true; try { return fs.statSync(cwd).isDirectory(); } catch { return false; } }
-  return false;
 }
 
 /** git's own reason for a failure, one or two plain lines, trimmed ("" when it gave none). */
@@ -122,9 +105,4 @@ function gitReason(err) {
   return s.length > 300 ? s.slice(0, 297) + "…" : s;
 }
 
-/** Did git run and GitHub refuse it (no sign-in, no access, no such repository)? */
-function isRefused(err) {
-  return /could not read Username|terminal prompts disabled|Authentication failed|Repository not found|repository '[^']*' (?:not found|does not exist)|returned error: 40[134]|Invalid username or password|Permission denied \(publickey|Permission to \S+ denied|Write access to repository not granted/i.test(String((err && err.stderr) || "") + "\n" + String((err && err.message) || ""));
-}
-
-module.exports = { MINGIT_VERSION, MINGIT_TAG, MINGIT_FILE, MINGIT_SHA256, bundledGit, chooseGit, runnerEnv, coderGitEnv, noLoginWindow, GIT_MISSING, missingError, isMissing, gitReason, isRefused };
+module.exports = { MINGIT_VERSION, MINGIT_TAG, MINGIT_FILE, MINGIT_SHA256, bundledGit, chooseGit, runnerEnv, coderGitEnv, noLoginWindow, GIT_MISSING, missingError, gitReason };
