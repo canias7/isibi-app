@@ -815,9 +815,9 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 ### What a cloud chat works on
 
-- A GitHub project: choose it, and the branch to start from, under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.
+- A GitHub repository: choose it in the middle of the screen (search yours, or open any public one), and the branch to start from under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.
 
-- Start from scratch: an empty folder. GitHub isn't needed. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.
+- Start from scratch: an empty folder. GitHub isn't needed, and it is what you get when you just start typing. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.
 
 - Each cloud chat has its own folder, so two chats never change each other's files.
 
@@ -831,7 +831,9 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - Deleting a cloud chat deletes its folder there. A branch on GitHub stays.
 
-- Auto mode and private chats are for local chats only.
+- Manual, Plan and Auto work as in a local chat, with the same lists on the Permissions page. In Auto the safety checker looks at Coder's actions there too.
+
+- Private chats are for local chats only.
 
 - Your connectors are one list for your account, used by local and cloud chats alike. Connectors that run on your own computer work in local chats only.
 

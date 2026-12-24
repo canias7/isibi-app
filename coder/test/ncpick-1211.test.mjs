@@ -7,26 +7,22 @@ const JS = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
 const CSS = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
 const fn = (name) => { const i = JS.indexOf("function " + name + "("); assert.ok(i > 0, name); return JS.slice(i, JS.indexOf("\n  }\n", i)); };
 
-test("NCP1 picker: a GitHub repository tab and a small folder box that opens the folder picker", () => {
-  const h = fn("nlPickHTML");
-  // (The tab reads "owner/repo · branch" once picked, 2026-12-12; "GitHub repository" before.)
-  assert.match(h, /cd-nl-ptab is-cur[^\n]*ICON\.gh \+ \(sum \|\| '<span>GitHub repository<\/span>'\)/);
-  assert.match(h, /id="cdNlOpenFolder"[^>]*aria-label="Open a folder on this computer"/);
-  assert.match(h, /cd-nl-pplus/);
-  assert.doesNotMatch(h, /Select folder to work in/);
+// (2026-12-24: the repositories are Cloud's picker, clPickHTML; a chat on this computer has the folder alone, nlPickHTML.)
+test("NCP1 picker: on this computer one folder button that opens the folder picker, and no GitHub; in Cloud two tabs", () => {
+  const l = fn("nlPickHTML"), h = fn("clPickHTML");
+  assert.match(l, /id="cdNlOpenFolder"/); assert.doesNotMatch(l, /GitHub|repositor/i);
   assert.match(JS, /on\('#cdNlOpenFolder', 'click', \(\) => \{.*chooseFolder\(\)/);
+  assert.match(h, /tab\('cdNlGhTab'/); assert.match(h, /tab\('cdNlScratch'/); assert.match(h, /'GitHub repository'/); assert.match(h, /Start from scratch/);
 });
 
-test("NCP2 picker: one card with Search repositories and thin rows; not connected shows the Connect GitHub card", () => {
-  const h = fn("nlPickHTML");
+test("NCP2 Cloud's picker: one card with Search repositories and thin rows; not connected shows the Connect GitHub card", () => {
+  const h = fn("clPickHTML");
   assert.match(h, /cd-nl-pcard/);
   assert.match(h, /placeholder="Search your repositories"/);
-  assert.match(h, /data-clone=/);
+  assert.match(h, /data-cl-repo=/);
   assert.match(h, /Connect your GitHub account/);
   assert.match(CSS, /\.cd-nl-prow \{[^}]*height: 36px/);
   assert.match(CSS, /\.cd-nl-pcard \{[^}]*width: 520px[^}]*border: 1px solid[^}]*border-radius: 14px/);
-  assert.match(CSS, /\.cd-nl-pfold \{[^}]*width: 96px/);
-  assert.match(CSS, /\.cd-nl-pfold svg \{[^}]*width: 34px/);
 });
 
 test("NCP3 mode: a dropdown with Manual, Plan and Auto (Manual back, the owner 2026-12-15)", () => {
@@ -44,7 +40,7 @@ test("NCP4 Manual, Plan and Auto (the owner 2026-12-15): an old Accept edits cha
   assert.match(fn("localChatMode"), /if \(m === 'acceptEdits'\) m = 'default';/);
   assert.match(fn("nextLocalMode"), /cur === 'default' \? 'plan' : cur === 'plan' && !S\.autoOff \? 'auto' : 'default'/);
   assert.match(JS, /await setChatMode\(plan \? 'plan' : nlMode\);/);
-  assert.match(JS, /localSwitchHTML\('cdNlPlan', nlm, 'Manual', cloud \? CLOUD_PLAN_TIP : LOCAL_PLAN_TIP\)/);
+  assert.match(JS, /localSwitchHTML\('cdNlPlan', nlm, 'Manual', LOCAL_PLAN_TIP\)/);
 });
 
 test("NCP5 one model and effort button opens a Model / Effort menu; no old selects", () => {
@@ -66,20 +62,20 @@ test("NCP5 one model and effort button opens a Model / Effort menu; no old selec
 });
 
 test("NCP6 public repository: its own band under the list with an input and Open; the search only filters your own", () => {
-  const h = fn("nlPickHTML");
+  const h = fn("clPickHTML");
   assert.match(h, /placeholder="Search your repositories"/);
   assert.match(h, /class="cd-nl-ppub" id="cdNlPubForm"><label for="cdNlPubIn">Or open any public repository/);
   assert.match(h, /placeholder="owner\/name or GitHub link"/);
   assert.match(h, />Open<\/button>/);
   assert.doesNotMatch(JS, /None of your repositories match|nlTypedRepo/);
-  assert.match(JS, /on\('#cdNlPubForm', 'submit'[^\n]*rpName\(S\.nlPubQ\)[^\n]*Write it as owner\/name, or paste its GitHub link\.[^\n]*nlBranchStep\(r\)/);
+  assert.match(JS, /on\('#cdNlPubForm', 'submit'[^\n]*rpName\(S\.nlPubQ\)[^\n]*Write it as owner\/name, or paste its GitHub link\.[^\n]*clPick\(r\)/);
   assert.match(fn("nlRepoList"), /includes\(q\)/);
   assert.match(CSS, /\.cd-nl-ppub \{[^}]*background: #faf9f7; border-top: 1px solid/);
   assert.match(CSS, /\.cd-nl-plist \{[^}]*max-height: clamp\(/);
 });
 
 test("NCP7 footer: Don't see a repository? and Add repositories on GitHub, only with an install link", () => {
-  const h = fn("nlPickHTML");
+  const h = fn("clPickHTML");
   assert.match(h, /S\.github && S\.github\.install \? '<div class="cd-nl-pfoot"><span>Don’t see a repository\?<\/span><a href="' \+ esc\(S\.github\.install\) \+ '" target="_blank"/);
   assert.match(h, /Add repositories on GitHub ↗/);
 });
@@ -131,6 +127,7 @@ const REPOS = Array.from({ length: 12 }, (_, i) => ({ repo: "ana/repo-" + i }));
 async function newChat(browser, w, h) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, serviceWorkers: "block", deviceScaleFactor: 2 });
   await ctx.addInitScript(DESK);
+  await ctx.addInitScript(() => { try { localStorage.setItem("gf_runs_on", '{"coder":"cloud"}'); } catch (e) {} });
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
     const u = new URL(route.request().url());
@@ -139,6 +136,7 @@ async function newChat(browser, w, h) {
       const j = (b) => route.fulfill({ contentType: "application/json", body: JSON.stringify(b) });
       if (u.pathname === "/api/coder/github") return j({ ok: true, connected: true, login: "ana" });
       if (u.pathname === "/api/coder/github/repos") return j({ repos: REPOS, install: "https://github.com/apps/x/installations/new" });
+      if (u.pathname === "/api/coder/projects") return j({ projects: [], cloud: true });
       if (u.pathname === "/api/coder/settings") return j({ prefs: {} });
       return j({});
     }
@@ -162,12 +160,11 @@ for (const [w, h] of [[960, 600], [1280, 800]]) {
       assert.ok(r.card <= r.box, "card bottom " + r.card + " above box top " + r.box);
       assert.ok(r.scrolls && r.foot && r.pub);
       if (SHOT) { mkdirSync(SHOT, { recursive: true }); await p.screenshot({ path: join(SHOT, "ncpick-" + w + "x" + h + ".png") }); }
-      // A name that can't be read says so; a good one goes to the branch step.
+      // A name that can't be read says so; a good one is chosen.
       await p.fill("#cdNlPubIn", "not a repo"); await p.press("#cdNlPubIn", "Enter");
       await p.waitForSelector("#cdNlPubErr");
       await p.fill("#cdNlPubIn", "https://github.com/octo/hello"); await p.click("#cdNlPubOpen");
-      await p.waitForFunction(() => /octo\/hello/.test(((document.querySelector("#cdNlBr") || document.querySelector("#cdNlGhPicked")) || {}).textContent || "") || (window.__clones || []).includes("octo/hello"), null, { timeout: 10000 });
-      if (SHOT) { await p.click("#cdNlBrBack").catch(() => {}); await p.click("#cdPlanSw").catch(() => {}); }
+      await p.waitForFunction(() => /octo\/hello/.test((document.querySelector("#cdNlGhPicked") || {}).textContent || ""), null, { timeout: 10000 });
       assert.deepEqual(errors, []);
     } finally { await browser.close(); }
   });
@@ -175,11 +172,11 @@ for (const [w, h] of [[960, 600], [1280, 800]]) {
 
 test("NCP11 an open GitHub chat: repository and branch under the box as plain text, no folder chip, none in the top bar", () => {
   const h = fn("ghLineHTML");
-  assert.match(h, /id="cdGhLine">' \+ ICON\.gh \+ ellSpan\(repo\)/);
+  assert.match(h, /id="cdGhLine"/); assert.match(h, /ICON\.gh \+ ellSpan\(repo\)/);
   assert.match(h, /prIcon\(repo, br\)/);
   assert.doesNotMatch(h, /cd-pick|<button|▾/);
   assert.match(JS, /S\.project && !GLOOPY && !localGhRepo\(S\.project\) \? dirChipHTML\(\)/);
-  assert.match(JS, /\(p\.where === 'local' \|\| !p\.repo \? ''\n\s*: '<span class="cd-repo-bar"/);
+  assert.doesNotMatch(JS, /class="cd-repo-bar"/);
   assert.match(JS, /var chatBranchNow = \(p\) => \(p && S\.lpr && S\.lpr\.id === p\.id && S\.lpr\.changes && S\.lpr\.changes\.branch\)/);
   assert.doesNotMatch(CSS, /\.cd-ghline-br \{[^}]*(border|background)/);
 });

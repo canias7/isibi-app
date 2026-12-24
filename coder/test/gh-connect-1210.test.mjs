@@ -48,6 +48,7 @@ const DESK = "window.gofartherDesktop = { local: { info: async () => ({ computer
 async function site(browser, st) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block" });
   await ctx.addInitScript(DESK);
+  await ctx.addInitScript(() => { try { localStorage.setItem("gf_runs_on", '{"coder":"cloud"}'); } catch (e) {} });
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
     const req = route.request(), u = new URL(req.url()), m = req.method();
@@ -58,6 +59,7 @@ async function site(browser, st) {
       if (m === "POST" && u.pathname === "/api/coder/github/disconnect") { st.connected = false; return j({ ok: true }); }
       if (u.pathname === "/api/coder/github") return j(st.connected ? { ok: true, connected: true, login: "ana" } : { ok: true, connected: false });
       if (u.pathname === "/api/coder/github/repos") return j({ repos: [{ repo: "ana/shop" }] });
+      if (u.pathname === "/api/coder/projects") return j({ projects: [], cloud: true });
       if (u.pathname === "/api/coder/settings") return j({ prefs: {} });
       return j({});
     }
@@ -88,7 +90,7 @@ test("GC3 browser: Settings has no GitHub; its old route opens the Connectors pa
   } finally { await browser.close(); }
 });
 
-test("GC4 browser: the local repository picker, not connected, shows the Connect GitHub card; a click starts the sign-in (2026-12-11)", skip, async () => {
+test("GC4 browser: a new cloud chat's repository picker, not connected, shows the Connect GitHub card; a click starts the sign-in (2026-12-11)", skip, async () => {
   const browser = await chromium.launch();
   try {
     const st = { connected: false, started: 0 };

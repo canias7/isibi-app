@@ -25,7 +25,7 @@ test("NC1 the new-chat screen's parts are in the page: box first, the chips, bot
   assert.doesNotMatch(PAGE, /cd-nl-paused/); // (2026-12-03: the Cloud group was deleted)
   assert.match(PAGE, /id="cdNlNewEnv"><b aria-hidden="true">\+<\/b><span>New environment<\/span>/);
   assert.doesNotMatch(PAGE, /id="cdNlNoFolder"/);
-  assert.match(PAGE, /id="cdNlOpenFolder" data-tip="' \+ esc\(folderOn \? L\.pick : 'Open a folder on this computer'\) \+ '" aria-label="Open a folder on this computer"/); // (the + folder box beside GitHub repository: picker 2026-12-11)
+  assert.match(PAGE, /id="cdNlOpenFolder" data-tip="' \+ esc\(on \? L\.pick : 'Open a folder on this computer'\) \+ '"/); // (one button in the middle, 2026-12-24)
   assert.equal(/cd-nl[^\n]*SSH/.test(PAGE), false, "no SSH entry");
   assert.equal(/cd-nl-foldmenu[^\n]*Recent/.test(PAGE), false, "no Recent in the folder menu");
   assert.match(PAGE, /if \(DESKTOP_LOCAL && !GLOOPY\) \{ if \(!S\.local\) setTimeout\(loadLocal, 0\); return newLocalHTML\(\) \+ trustHTML\(\); \}/);
@@ -151,14 +151,14 @@ test("NC3 the environment menu: search, This computer ✓, no Cloud group, New e
   } finally { await browser.close(); }
 });
 
-test("NC4 what to work on: one folder box (+ and a folder) beside GitHub repository (2026-12-11); a folder asks to trust, then shows as chosen", skip, async () => {
+test("NC4 what to work on: one folder button, no GitHub (2026-12-24); a folder asks to trust, then shows as chosen", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser);
     await p.waitForSelector("#cdNlPick");
     assert.equal(await p.textContent(".cd-nl-ptitle"), "What do you want to work on?");
-    assert.equal(await p.$("#cdNlRepoList"), null, "no repositories in an app that can't clone");
-    assert.equal(await p.getAttribute("#cdNlOpenFolder", "aria-label"), "Open a folder on this computer"); // (the picker of 2026-12-11)
+    assert.equal(await p.$("#cdNlRepoList"), null, "no repositories in a chat on this computer");
+    assert.match(await p.innerText("#cdNlOpenFolder"), /^Open folder/);
     assert.equal(await p.$("#cdNlNoFolder"), null);
     assert.equal((await p.textContent("#cdNlPick")).includes("Recent"), false);
     await shot(p, "03-folder-menu");
@@ -238,11 +238,11 @@ test("NC8 dark mode: the menus are dark", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { dark: true });
-    await p.waitForSelector(".cd-nl-ptab");
+    await p.waitForSelector("#cdNlOpenFolder");
     // (Read in the page, from the element that is there now: the page redraws while it loads, and a handle taken a moment
     // earlier is of an element already replaced, whose colour reads as "". The deploy's runner, 2026-12-04.)
     const bg = (sel) => p.waitForFunction((q) => { const e = document.querySelector(q); const c = e && e.isConnected ? getComputedStyle(e).backgroundColor : ""; return c === "rgb(38, 38, 36)" ? c : false; }, sel, { timeout: 15000 }).then((h) => h.jsonValue(), () => p.evaluate((q) => { const e = document.querySelector(q); return e ? getComputedStyle(e).backgroundColor : "(none)"; }, sel));
-    assert.equal(await p.$eval(".cd-nl-ptab", (e) => getComputedStyle(e).backgroundColor), "rgb(37, 37, 37)"); // (the GitHub repository tab: picker of 2026-12-11)
+    assert.equal(await p.$eval("#cdNlOpenFolder", (e) => getComputedStyle(e).backgroundColor), "rgb(37, 37, 37)"); // (the folder button)
     await p.click("#cdNlEnv");
     assert.equal(await bg("#cdNlEnvMenu"), "rgb(38, 38, 36)");
     await shot(p, "06-dark-environment-menu");

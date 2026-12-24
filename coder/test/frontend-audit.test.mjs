@@ -158,8 +158,8 @@ test("FA6 a reload while Coder sets up: your bubble, the timer from when it was 
     await page.waitForSelector(".cd-boot-s, .cd-wait .cd-boot-s");
     const secs = Number((await page.textContent(".cd-boot-s")).replace(/\D/g, ""));
     assert.ok(secs >= 40, "timer from when it was sent, got " + secs);
-    await page.waitForSelector(".cd-pick-ro.cd-pick-branch");
-    assert.match(await page.textContent(".cd-pick-ro.cd-pick-branch"), /coder\/c1/);
+    await page.waitForSelector("#cdGhLine");
+    assert.match(await page.textContent("#cdGhLine"), /ana\/shop\s*coder\/c1/);
     assert.equal(await page.$(".cd-pick-env"), null, "no environment chip (deleted with the cloud, 2026-12-03)");
     await shot(page, "C-after-reload-running.png");
     assert.deepEqual(errors, []);
