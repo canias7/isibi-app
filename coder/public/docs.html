@@ -105,6 +105,7 @@
       <a href="#pages">Pages</a>
       <a class="dc-sub" href="#pages-find">Finding a page</a>
       <a href="#keep-chats">Keeping chats</a>
+      <a class="dc-sub" href="#keep-where">Where your chats are kept</a>
       <a class="dc-sub" href="#keep-what">What is deleted, and what never is</a>
       <a class="dc-sub" href="#keep-first">The first time</a>
       <a href="#scheduled">Scheduled tasks</a>
@@ -818,9 +819,20 @@
         <h2>Keeping chats</h2>
         <p class="dc-lead">Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, General, <b>Keep chats for</b>: 7 days, 30 days (the default), 90 days, 1 year or Forever.</p>
 
+        <h3 id="keep-where">Where your chats are kept</h3>
+        <ul>
+          <li>A chat's history, its title, messages, steps, goal and side questions, is kept only on the computer the chat runs on, in plain files in <code>~/.coder/projects/</code> that only your user account on that computer can open. They are not encrypted, so anyone who can use your account there can read them.</li>
+          <li>Go Farther's server keeps a small record of each chat, with none of what was said: which computer and folder it runs in, when it was last used, and what pull requests, connectors and pages need to work.</li>
+          <li>So a chat opens without a connection, and it opens only on its own computer. Your other computers can't open it; the website shows it by its folder's name and says which computer it is on.</li>
+          <li>What Coder works on still goes to the AI (xAI) through Go Farther's servers to get answers, and so does a <code>/btw</code> question with the part of the chat it is about. Go Farther's server doesn't save it.</li>
+          <li>A chat is copied to Go Farther only when you ask: when you <b>share</b> it (the link shows the chat as it was then; <b>Update the shared copy</b> sends it again, and Private deletes the copy), when you send a report and <b>add the conversation</b>, and while <b>Remote Control</b> is on for it.</li>
+          <li>There is no copy of your chats anywhere else. If the computer is lost or its files are deleted, they can't be brought back.</li>
+          <li>This needs the newest desktop app. An older one still saves its chats on your Go Farther account, and those are not carried over when you update.</li>
+        </ul>
+
         <h3 id="keep-what">What is deleted, and what never is</h3>
         <ul>
-          <li>A chat whose last message or step is older than your choice is deleted: its messages and steps on your Coder account, and its own files on your computer (its plans, its checkpoints for rewinding, its background output and helpers' records, in <code>~/.coder/projects/</code>). It is the same as deleting it from its menu.</li>
+          <li>A chat whose last message or step is older than your choice is deleted from your computer: its history and its other files (its plans, its checkpoints for rewinding, its background output and helpers' records, in <code>~/.coder/projects/</code>). Its small record on Go Farther's server goes too, and its shared copy if there is one. It is the same as deleting it from its menu.</li>
           <li>The check runs each time Coder opens or your chat list is loaded again, and in the desktop app as it starts.</li>
           <li>Never deleted: a chat that is working, or waiting for your answer or approval; a pinned chat (pinned on any of your devices); the chat you have open; a chat with a timed prompt still to come; your settings, memory, rules, connectors, plugins, schedules and pages; and the files in a chat's folder, which are yours.</li>
           <li><b>Forever</b> never deletes a chat. You can change the setting at any time; a shorter time asks you first, says how many chats on this computer it would delete, and applies at once.</li>
@@ -930,7 +942,7 @@
         <ul>
           <li>You sign in to Go Farther once, for everything in it. Signed out, the app's window shows a sign-in card: type your email, press <b>Continue with email</b>, and type the 6-digit code we email you (pasting it works too). <b>Send a new code</b> sends another; <b>Use another email</b> goes back. Once you're in, Coder opens.</li>
           <li><b>Two-factor authentication</b> (optional, with an authenticator app such as Google Authenticator, 1Password or Authy): turn it on in Settings, <b>Profile</b>, <b>Two-factor</b>. It shows a QR code: scan it with your authenticator app (or type the key shown under <b>Can't scan?</b> into the app), type the 6-digit code the app shows, and press <b>Turn on</b>. Turning it on signs you out on your other computers and browsers. From then on, after Google, GitHub or the email code, the card asks for the 6-digit code from your authenticator app (it goes as soon as the sixth digit is typed; pasting works). The voice and Coder don't start until it's right. <b>Trust this computer for 30 days</b> (on unless you switch it off) skips the code on this computer for 30 days: the trust is tied to a key that only this computer holds, sealed with its own keychain, so it does nothing on any other computer. <b>Cancel and sign out</b> goes back to the start. To turn two-factor off, press <b>Turn off</b> there, and type a current code. There are no text-message codes and no recovery codes: if you lose your phone, use <b>Contact us</b> on the card. The website asks for the same code after you sign in there.</li>
-          <li>Settings, <b>Profile</b> has your name and photo, how you signed in, GitHub, your plan, <b>Sign out</b>, <b>Two-factor</b>, <b>Delete data on this computer</b> and <b>Delete account</b>. Delete account asks first: type DELETE and press Delete. It removes your chats, settings, connectors and plugins from Go Farther, signs you out everywhere, and the account can't be signed in to again. Files and chat folders on your computer aren't touched, and nor is what Coder remembers about your projects, which is kept on your computer.</li>
+          <li>Settings, <b>Profile</b> has your name and photo, how you signed in, GitHub, your plan, <b>Sign out</b>, <b>Two-factor</b>, <b>Delete data on this computer</b> and <b>Delete account</b>. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages and the chats' records), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use <b>Delete data on this computer</b> for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.</li>
           <li>Signing out signs you out everywhere, and the sign-in card comes back. Go Farther keeps you signed in between starts, sealed with your computer's own keychain.</li>
         </ul>
 
@@ -1063,7 +1075,7 @@
         <h3 id="ld-what">What is deleted</h3>
         <ul>
           <li>Type DELETE in the box to turn on Delete. Go Farther then restarts and deletes before anything else starts, so no chat or task is running while it does.</li>
-          <li>Coder's chats on this computer: each project's memory, undo snapshots, plans, task lists and background output (in ~/.coder/projects), and the chats' debug logs (~/.coder/debug).</li>
+          <li>Coder's chats on this computer: their history, each project's memory, undo snapshots, plans, task lists and background output (in ~/.coder/projects), and the chats' debug logs (~/.coder/debug).</li>
           <li>The app's saved settings: the folders and repositories you trusted, saved environments, scheduled tasks (and their prompts in ~/.coder/scheduled-tasks), Keep computer awake, computer control and screen-control settings, the files chats sent, the window's place, the activity log and the app's logs.</li>
           <li>The voice's settings, its talk and past talks, and the words it learned to hear.</li>
           <li>After the restart the app says what it deleted. Anything it couldn't delete, such as a folder that is a link to somewhere else, is listed with where it is, so you can delete it yourself. It never deletes through a link.</li>

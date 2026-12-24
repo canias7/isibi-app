@@ -10,6 +10,7 @@
  * those itself. Only chats with something to list are answered. -> { ok, chats: [{ id, title, where, crons, wake, goal, watches }] }
  */
 import { readCrons } from "./coder-schedules.mjs";
+import { isKept } from "./coder-kept.mjs";
 import { readPause } from "./coder-page-pause.mjs";
 import { readWatchIndex } from "./coder-page-watch.mjs";
 import { cronJob } from "../container/coder-schedule.mjs";
@@ -29,14 +30,15 @@ export async function chatTimers(bucket, uid, chats, now = Date.now()) {
   for (const c of Array.isArray(chats) ? chats : []) {
     if (!c || !CHAT.test(String(c.id || ""))) continue;
     const [meta, cr] = await Promise.all([getJson(bucket, metaKey(uid, c.id), null), readCrons(bucket, uid, c.id)]);
-    const g = meta && meta.goal && typeof meta.goal.condition === "string" && meta.goal.condition.trim() ? { condition: clip(meta.goal.condition, 300), at: Number(meta.goal.at) || 0 } : null;
+    // (A chat kept on its computer has its goal there: the page adds it. 2026-12-24.)
+    const g = !isKept(meta) && meta && meta.goal && typeof meta.goal.condition === "string" && meta.goal.condition.trim() ? { condition: clip(meta.goal.condition, 300), at: Number(meta.goal.at) || 0 } : null;
     const stopped = !!ix.stopped[c.id];
     const watches = (Array.isArray(ix.chats[c.id]) ? ix.chats[c.id] : []).filter((w) => w && w.id).slice().sort((a, b) => Number(b.at) - Number(a.at))
       .map((w) => ({ id: String(w.id), title: clip(w.title, 120) || "Page", ...(pause.all > 0 || pause.pages[w.id] || stopped ? { paused: true } : {}) }));
     const crons = cr.items.map((x) => { const j = cronJob(x, now); return { id: String(j.id), prompt: clip(j.prompt, 300), when: String(j.humanSchedule || ""), next: Number(j.nextFireAt) || null, recurring: j.recurring !== false }; });
     const wake = cr.wake ? { at: Number(cr.wake.at) || 0, reason: clip(cr.wake.reason, 200) } : null;
     if (!g && !watches.length && !crons.length && !wake) continue;
-    out.push({ id: c.id, title: clip(c.title || (meta && meta.title) || "", 120), where: c.where === "local" ? "local" : "", folder: clip(c.folder || "", 300), repo: clip(c.repo || "", 200), crons, wake, goal: g, watches });
+    out.push({ id: c.id, title: clip(c.title || (!isKept(meta) && meta && meta.title) || "", 120), where: c.where === "local" ? "local" : "", folder: clip(c.folder || "", 300), repo: clip(c.repo || "", 200), crons, wake, goal: g, watches });
   }
   return { ok: true, chats: out };
 }

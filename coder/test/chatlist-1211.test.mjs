@@ -58,8 +58,9 @@ test("CL3 archiving the open chat goes to a new chat, with no confirm", () => {
 });
 
 test("CL4 search chats filters Recents by title, Ctrl/Cmd+K focuses it", () => {
+  // (A chat kept on another computer has no title here: it shows, and is found, by its folder's name. 2026-12-24.)
   assert.match(PAGE, /placeholder="Search chats"/);
-  assert.match(PAGE, /const hit = \(x\) => !q \|\| String\(x\.title \|\| 'New chat'\)\.toLowerCase\(\)\.includes\(q\);/);
+  assert.match(PAGE, /const hit = \(x\) => !q \|\| String\(x\.title \|\| \(x\.kept && !x\.empty && x\.name\) \|\| 'New chat'\)\.toLowerCase\(\)\.includes\(q\);/);
   assert.match(PAGE, /filter\(\(x\) => !x\.archived && !x\.empty && hit\(x\) && !pins\.includes\(x\.id\)\)/);
   assert.match(PAGE, /No chats match “/);
   assert.match(PAGE, /\(e\.metaKey \|\| e\.ctrlKey\)[^\n]*'k'/);

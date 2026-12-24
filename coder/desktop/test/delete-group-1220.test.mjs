@@ -127,7 +127,7 @@ withPw("DG-3 each tab opens its own confirm box beside the column, unchanged; De
     { tab: "wipe", field: "[data-pwipe]", go: "[data-pwipego]", no: "[data-pwipeno]", title: "Delete all Go Farther data on this computer?", log: "wipe",
       text: "This deletes Coder’s chats, undo snapshots, memory, activity, saved settings and logs on this computer, and the voice’s saved words and screen-control settings. Your project files and your account are not touched. This can’t be undone." },
     { tab: "delacct", field: "[data-pdel]", go: "[data-pdelgo]", no: "[data-pdelno]", title: "Delete your account?", log: "delete",
-      text: "This removes your chats, settings, memory, connectors and plugins from Go Farther. Files on your computer aren’t touched. This can’t be undone." },
+      text: "This removes what your account has on Go Farther: settings, connectors, plugins, pages and chat records. Chats, memory and files on your computer aren’t touched. This can’t be undone." },
   ];
   for (const c of CASES) {
     // Pointing at the tab opens its box; only that one.

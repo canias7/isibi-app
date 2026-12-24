@@ -805,9 +805,25 @@ The Pages screen, in the sidebar, lists the pages Coder published for you from y
 
 Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, General, Keep chats for: 7 days, 30 days (the default), 90 days, 1 year or Forever.
 
+### Where your chats are kept
+
+- A chat's history, its title, messages, steps, goal and side questions, is kept only on the computer the chat runs on, in plain files in ~/.coder/projects/ that only your user account on that computer can open. They are not encrypted, so anyone who can use your account there can read them.
+
+- Go Farther's server keeps a small record of each chat, with none of what was said: which computer and folder it runs in, when it was last used, and what pull requests, connectors and pages need to work.
+
+- So a chat opens without a connection, and it opens only on its own computer. Your other computers can't open it; the website shows it by its folder's name and says which computer it is on.
+
+- What Coder works on still goes to the AI (xAI) through Go Farther's servers to get answers, and so does a /btw question with the part of the chat it is about. Go Farther's server doesn't save it.
+
+- A chat is copied to Go Farther only when you ask: when you share it (the link shows the chat as it was then; Update the shared copy sends it again, and Private deletes the copy), when you send a report and add the conversation, and while Remote Control is on for it.
+
+- There is no copy of your chats anywhere else. If the computer is lost or its files are deleted, they can't be brought back.
+
+- This needs the newest desktop app. An older one still saves its chats on your Go Farther account, and those are not carried over when you update.
+
 ### What is deleted, and what never is
 
-- A chat whose last message or step is older than your choice is deleted: its messages and steps on your Coder account, and its own files on your computer (its plans, its checkpoints for rewinding, its background output and helpers' records, in ~/.coder/projects/). It is the same as deleting it from its menu.
+- A chat whose last message or step is older than your choice is deleted from your computer: its history and its other files (its plans, its checkpoints for rewinding, its background output and helpers' records, in ~/.coder/projects/). Its small record on Go Farther's server goes too, and its shared copy if there is one. It is the same as deleting it from its menu.
 
 - The check runs each time Coder opens or your chat list is loaded again, and in the desktop app as it starts.
 
@@ -933,11 +949,11 @@ Three square icons at the top left of the desktop app switch between its places:
 
 ### Signing in, and your profile
 
-- You sign in to Go Farther once, for everything in it. Signed out, a card shows in the middle of the screen: Continue with Google or Continue with GitHub (your browser opens; the card waits until you're done, or press Cancel), or type your email, press Continue with email, and type the 6-digit code we email you (pasting it works too). Send a new code sends another; Use another email goes back. Once you're in, Coder opens.
+- You sign in to Go Farther once, for everything in it. Signed out, the app's window shows a sign-in card: type your email, press Continue with email, and type the 6-digit code we email you (pasting it works too). Send a new code sends another; Use another email goes back. Once you're in, Coder opens.
 
 - Two-factor authentication (optional, with an authenticator app such as Google Authenticator, 1Password or Authy): turn it on in Settings, Profile, Two-factor. It shows a QR code: scan it with your authenticator app (or type the key shown under Can't scan? into the app), type the 6-digit code the app shows, and press Turn on. Turning it on signs you out on your other computers and browsers. From then on, after Google, GitHub or the email code, the card asks for the 6-digit code from your authenticator app (it goes as soon as the sixth digit is typed; pasting works). The voice and Coder don't start until it's right. Trust this computer for 30 days (on unless you switch it off) skips the code on this computer for 30 days: the trust is tied to a key that only this computer holds, sealed with its own keychain, so it does nothing on any other computer. Cancel and sign out goes back to the start. To turn two-factor off, press Turn off there, and type a current code. There are no text-message codes and no recovery codes: if you lose your phone, use Contact us on the card. The website asks for the same code after you sign in there.
 
-- Settings, Profile has your name and photo, how you signed in, GitHub, your plan, Sign out, Two-factor, Delete data on this computer and Delete account. Delete account asks first: type DELETE and press Delete. It removes your chats, settings, connectors and plugins from Go Farther, signs you out everywhere, and the account can't be signed in to again. Files and chat folders on your computer aren't touched, and nor is what Coder remembers about your projects, which is kept on your computer.
+- Settings, Profile has your name and photo, how you signed in, GitHub, your plan, Sign out, Two-factor, Delete data on this computer and Delete account. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages and the chats' records), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use Delete data on this computer for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.
 
 - Signing out signs you out everywhere, and the sign-in card comes back. Go Farther keeps you signed in between starts, sealed with your computer's own keychain.
 
@@ -963,7 +979,7 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - A wave shows at the bottom of the screen. The round buttons left of it are Transcript and the microphone; right of it are the screen helper's model (Grok 4.7) and effort (Low, Medium, High or Extra high).
 
-- The menu on the left holds, from the top, the eye, Voice, Screen control, Settings (the theme and language) and your profile. Point at an icon to see its options, click it to keep them, and Esc closes them. Grab the menu to drag it anywhere. The eye hides everything but itself while you keep talking; click it to bring everything back.
+- The menu on the left holds, from the top, the eye, Voice and Screen control. Your profile, the theme and the language are in Coder’s Settings. Point at an icon to see its options, click it to keep them, and Esc closes them. Grab the menu to drag it anywhere. The eye hides everything but itself while you keep talking; click it to bring everything back.
 
 - In that menu, Screen control has App access, three switches, only one on: None, Limited (the default: only the apps on its list; others are asked about first) or Full (any app except the never-these ones). Point at Limited or Full to see that list as a row of app icons: scroll it with the mouse wheel, point at an icon to see its name and a ✕ to remove it, and press + to add one of the apps on your computer (search them, the open ones first) or Choose from the Applications folder… (on Windows, Choose a program…). Permissions shows what your Mac lets Go Farther use (Screen Recording, Accessibility, Microphone), each with Open System Settings; on Windows, the microphone. Every change is saved at once.
 
@@ -1089,7 +1105,7 @@ In the desktop app, Settings, Profile has Delete data on this computer, above De
 
 - Type DELETE in the box to turn on Delete. Go Farther then restarts and deletes before anything else starts, so no chat or task is running while it does.
 
-- Coder's chats on this computer: each project's memory, undo snapshots, plans, task lists and background output (in ~/.coder/projects), and the chats' debug logs (~/.coder/debug).
+- Coder's chats on this computer: their history, each project's memory, undo snapshots, plans, task lists and background output (in ~/.coder/projects), and the chats' debug logs (~/.coder/debug).
 
 - The app's saved settings: the folders and repositories you trusted, saved environments, scheduled tasks (and their prompts in ~/.coder/scheduled-tasks), Keep computer awake, computer control and screen-control settings, the files chats sent, the window's place, the activity log and the app's logs.
 

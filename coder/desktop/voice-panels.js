@@ -43,7 +43,7 @@
   const PHOTO_MAX = 8 * 1024 * 1024;
   /** Delete account's box (owner, 2026-12-19). */
   const DEL_WORD = "DELETE";
-  const DEL_TEXT = "This removes your chats, settings, memory, connectors and plugins from Go Farther. Files on your computer aren\u2019t touched. This can\u2019t be undone.";
+  const DEL_TEXT = "This removes what your account has on Go Farther: settings, connectors, plugins, pages and chat records. Chats, memory and files on your computer aren\u2019t touched. This can\u2019t be undone.";
   /** Delete data on this computer's box (owner, 2026-12-20): the same words as Coder's Settings had. */
   const WIPE_TEXT = "This deletes Coder\u2019s chats, undo snapshots, memory, activity, saved settings and logs on this computer, and the voice\u2019s saved words and screen-control settings. Your project files and your account are not touched. This can\u2019t be undone.";
   const WIPE_RESTART = "Go Farther is restarting to delete its data on this computer.";

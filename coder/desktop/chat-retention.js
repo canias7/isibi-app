@@ -4,6 +4,8 @@
 // ~/.coder/projects/<project>/ (container/coder-local.mjs localDataRoots):
 //   <chat>.earlier.json, <chat>.agents/, <chat>.out/, <chat>.seen/, <chat>.plans/, <chat>.plan.json,
 //   checkpoints/<chat>/, background/<chat>/, git/<chat>.<anything>
+//   <chat>.transcript/, and the files of a chat whose making or delete was cut off (<chat>.steps.jsonl, <chat>.messages.jsonl
+//   with no <chat>.chat.json)
 // and /tmp/coder-scratch/<chat>/ (Mac and Linux). Those are what go, and nothing else: never memory/, project.json,
 // worktree-chats.json, ~/.coder/settings.json, CODER.md, rules, plugins, skills, the chat's own folder or a worktree with work in it.
 //
@@ -11,6 +13,9 @@
 // on the list may be the other account's, so only a chat this account was once seen to have goes; account-data.js keeps each
 // account's own record. A record from the released version (no `ever`) can't say whether a second account used this computer, so
 // a chat it doesn't name is left too, `old`; 2026-12-22, docs/features/updating.md.)
+//
+// (A CHAT WHOSE HISTORY IS KEPT HERE, 2026-12-24, chat-store.js: while its <chat>.chat.json is there it is never "off the
+// account", whatever the server's list says: only that store's own sweep deletes it, and forgetOne then takes the rest.)
 //
 // The page gives this the account's setting (`keep`, `asked`) and the account's chats as the list said (`known`, every id the
 // server still has), the chats the server just deleted (`deleted`) and this device's pins. A chat's files go:
@@ -28,9 +33,10 @@ const { writeWhole } = require("./keep-file.js");
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const KEEP = [7, 30, 90, 365, "forever"];
 const DAY_MS = 86_400_000;
+const HISTORY = [".steps.jsonl", ".messages.jsonl"], RECORD = ".chat.json";
 /** A chat's own entries in a project's lasting folder: [folder under the project ("" for the project itself), name test]. */
 const OWN = (chat) => [
-  ["", (n) => n === chat + ".earlier.json" || n === chat + ".agents" || n === chat + ".out" || n === chat + ".seen" || n === chat + ".plans" || n === chat + ".plan.json"],
+  ["", (n) => n === chat + ".earlier.json" || n === chat + ".agents" || n === chat + ".out" || n === chat + ".seen" || n === chat + ".plans" || n === chat + ".plan.json" || n === chat + ".transcript" || HISTORY.some((x) => n === chat + x || n === chat + x + ".part")],
   ["checkpoints", (n) => n === chat],
   ["background", (n) => n === chat],
   ["git", (n) => n === chat || n.startsWith(chat + ".")],
@@ -39,7 +45,7 @@ const OWN = (chat) => [
 function chatsIn(dir, fsx = fs) {
   const ids = new Set();
   const names = (d) => { try { return fsx.readdirSync(d); } catch { return []; } };
-  for (const n of names(dir)) { const m = /^([a-z0-9][a-z0-9-]{2,40})\.(earlier\.json|agents|out|seen|plans|plan\.json)$/.exec(n); if (m) ids.add(m[1]); }
+  for (const n of names(dir)) { const m = /^([a-z0-9][a-z0-9-]{2,40})\.(earlier\.json|agents|out|seen|plans|plan\.json|transcript|(?:steps|messages)\.jsonl(?:\.part)?)$/.exec(n); if (m) ids.add(m[1]); }
   for (const n of names(path.join(dir, "checkpoints"))) if (CHAT_ID.test(n)) ids.add(n);
   for (const n of names(path.join(dir, "background"))) if (CHAT_ID.test(n)) ids.add(n);
   for (const n of names(path.join(dir, "git"))) { const id = n.split(".")[0]; if (CHAT_ID.test(id)) ids.add(id); }
@@ -78,6 +84,8 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
     if (scratchRoot) { const s = path.join(scratchRoot, chat); if (lst(s)) rm(s); }
     return n;
   }
+  /** Whether the chat's history is kept on this computer: its record is there (one that can't be looked at counts as there). */
+  const keptHere = (chat) => projectDirs().some((d) => { try { fsx.lstatSync(path.join(d, chat + RECORD)); return true; } catch (e) { return !(e && (e.code === "ENOENT" || e.code === "ENOTDIR")); } });
   const busy = () => new Set((typeof running === "function" ? running() : []) || []);
 
   /**
@@ -101,7 +109,7 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
     write(s);
     const forgot = [];
     const open = busy(), pins = new Set(s.pinned);
-    for (const id of ids(o.deleted).slice(0, 20000)) if (!open.has(id) && !pins.has(id) && forgetOne(id) > 0) forgot.push(id);
+    for (const id of ids(o.deleted).slice(0, 20000)) if (!open.has(id) && !pins.has(id) && !keptHere(id) && forgetOne(id) > 0) forgot.push(id);
     forgot.push(...sweep().forgot);
     return { keep, asked, forgot };
   }
@@ -116,7 +124,7 @@ function makeChatRetention({ file, home, running = () => [], scratchRoot = proce
     const all = new Map();
     for (const dir of projectDirs()) for (const id of chatsIn(dir, fsx)) { const t = Math.max(...entriesOf(dir, id).map(lastOf), 0); all.set(id, Math.max(all.get(id) || 0, t)); }
     for (const [id, last] of all) {
-      if (known.has(id) || pins.has(id) || open.has(id) || (many && !ever.has(id))) continue;
+      if (known.has(id) || pins.has(id) || open.has(id) || keptHere(id) || (many && !ever.has(id))) continue;
       if (!last || last >= cutoff || (start && Number(s.at) > 0 && last > Number(s.at))) continue;
       if (forgetOne(id) > 0) forgot.push(id);
     }

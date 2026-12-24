@@ -18,7 +18,7 @@ test("WA1 the desktop publish runs only from main: the job's own condition and a
 });
 
 test("WA2 least access: read only at the top of each changed workflow; write only on the job that makes the release", () => {
-  for (const f of ["build-desktop", "deploy-coder", "list-old-stuff", "delete-accounts", "delete-cloud-chats", "delete-cloud-memory"]) {
+  for (const f of ["build-desktop", "deploy-coder", "list-old-stuff", "delete-accounts", "delete-cloud-chats", "delete-cloud-memory", "delete-local-chats"]) {
     const y = read(".github/workflows/" + f + ".yml");
     const top = y.slice(0, y.indexOf("\njobs:\n"));
     assert.match(top, /\npermissions:\n  contents: read\n/, f);
@@ -75,7 +75,7 @@ test("WA5 the test copies can have keys of their own: a separate token seed and 
 });
 
 test("WA6 every delete button deletes only when pressed on main", () => {
-  for (const f of ["delete-accounts", "delete-cloud-chats", "delete-cloud-memory"]) {
+  for (const f of ["delete-accounts", "delete-cloud-chats", "delete-cloud-memory", "delete-local-chats"]) {
     const y = read(".github/workflows/" + f + ".yml");
     assert.match(y, /- name: "Delete runs only from main"\n\s+if: github\.event\.inputs\.mode == 'delete' && github\.ref != 'refs\/heads\/main'\n[\s\S]*?exit 1\n/, f);
     assert.match(y, /- name: "Delete it"\n\s+if: github\.event\.inputs\.mode == 'delete' && github\.event\.inputs\.confirm == 'DELETE' && github\.ref == 'refs\/heads\/main'\n\s+env:\n\s+CONFIRM: \$\{\{ github\.event\.inputs\.confirm \}\}\n/, f);

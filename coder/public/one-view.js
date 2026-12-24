@@ -198,7 +198,7 @@
   // the app does them. showProfile (coder.js) puts this under its own rows, and puts it back when it draws again.
   const T = { tf: null, setup: null, open: '', busy: '', err: '' };
   const WIPE_TEXT = 'This deletes Coder’s chats, undo snapshots, memory, activity, saved settings and logs on this computer, and the voice’s saved words and screen-control settings. Your project files and your account are not touched. This can’t be undone.';
-  const DEL_TEXT = 'This removes your chats, settings, memory, connectors and plugins from Go Farther. Files on your computer aren’t touched. This can’t be undone.';
+  const DEL_TEXT = 'This removes what your account has on Go Farther: settings, connectors, plugins, pages and chat records. Chats, memory and files on your computer aren’t touched. This can’t be undone.';
   const box = document.createElement('div'); box.className = 'gf-one-prof';
   const row = (k, name, val, btn) => '<div class="cd-set-kv"><span>' + name + (val ? ' <b>' + val + '</b>' : '') + '</span><button type="button" class="cd-set-mini" data-op="' + k + '" aria-expanded="' + (T.open === k) + '">' + btn + '</button></div>';
   const code = (label) => '<input type="text" class="gf-one-in" id="gfOneCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="' + label + '">';

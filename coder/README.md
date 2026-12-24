@@ -31,6 +31,7 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `src/coder-artifact*.mjs`, `src/coder-page-*.mjs`, `src/coder-page-types/` | Pages (artifacts): stored, shared, their data, comments and types |
 | `src/coder-marketplace.mjs`, `src/coder-plugins.mjs` | Plugins, saved skills and plugin marketplaces |
 | `src/coder-routes.mjs` | `/api/coder/...`: settings, chats' records, GitHub, pages, schedule, and the cloud chats' and Gloopy's actions (paused: they answer "paused") |
+| `src/coder-kept.mjs` | The small record of a local chat whose history is kept on its computer, and the copy a shared link shows; see "Where a local chat's history is kept" |
 | `src/coder-git.mjs` | Cloud chats only (paused). Coder's git address: the machine's git goes through it with its chat's pass, and the Worker adds the GitHub login (the login never enters the machine) |
 | `src/coder-control.mjs` | Cloud chats only (paused). The key that locks a machine's control panel (made from `CODER_TOKEN_KEY`) |
 | `src/coder-live.mjs` | Cloud chats only (paused). The chat saved as it goes: the machine sends each job's steps here every few seconds; kept sealed until the job is saved, put back in the chat if the machine is lost |
@@ -47,6 +48,7 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `container/` | The agent, run on the person's computer by the desktop app: the agent loop and its tools (`coder-agent.mjs`), the AI call (Grok 4.7 with an effort level), the safety checks and permissions, and the service that runs commands and file tools (`server.mjs`). `Dockerfile`, `coder-sandbox-init.sh` and `container/tools/` are the paused cloud machine's image (Ubuntu 24.04) and its helpers |
 | `container/gloopy-*.mjs` | Gloopy (paused, kept on purpose; `gloopy-browser.mjs`, `gloopy-check.mjs`, `gloopy-permissions.mjs` and `gloopy-schedule.mjs` are in use by Coder's own browser and the Worker). Gloopy on its machine: its instructions and tools (`gloopy-agent.mjs`), its own browser (`gloopy-browser.mjs`, Playwright's Chromium), the check before a step that could change something (`gloopy-check.mjs`), what it may do on its own (`gloopy-permissions.mjs`), its browser through the owner's computer (`gloopy-route.mjs`) and its schedules' times (`gloopy-schedule.mjs`) |
 | `delete-cloud-chats.mjs` | The "delete cloud chats" button's work (`.github/workflows/delete-cloud-chats.yml`): lists, or deletes on DELETE, the cloud chats' records and the Fly-only records in the bucket |
+| `delete-local-chats.mjs` | The "delete old local chats" button's work (`.github/workflows/delete-local-chats.yml`): lists, or deletes on DELETE, what local chats saved in the bucket before their history was kept on the computer; never a small record (`kept`) |
 | `make-agent-bundle.mjs`, `make-dark-css.mjs`, `make-docs-text.mjs`, `make-tool-sizes.mjs` | Helper scripts: the agent's code for installed apps (made on each deploy), `public/coder-dark.css` from `public/coder.css` (`node make-dark-css.mjs`, from this folder), the guide as text for the agent, the tools' sizes for the Permissions page |
 | `test/` | `npm test` from this folder. The tests that open the real page need Playwright; without it they pass without running |
 
@@ -98,6 +100,34 @@ What moved out, and where the old addresses lead (`OLD` in `public/coder.js`):
 The sidebar: New chat, the chats, Pages, Schedule, Plugins (one item; its page has two tabs, Skills and Connectors,
 `HUB_TABS` in `public/coder-plugins.js`) and Memory. Tests: `test/settings-screen-1211.test.mjs`.
 
+## Where a local chat's history is kept: on its computer (2026-12-24)
+
+As Claude Code keeps a session ("transcripts projects/<project>/<session>.jsonl", plain text, "OS file permissions are the
+only protection"), a local chat's history is only on the computer it runs on. Coder's server has none of its words.
+
+- **The files** (`desktop/chat-store.js`), in `~/.coder/projects/<project>/`, 0600, folders 0700: `<chat>.chat.json` (the record:
+  whose it is, title, goal, times, side questions, cards), `<chat>.steps.jsonl` (what the chat shows) and
+  `<chat>.messages.jsonl` (what Coder reads). Each is written whole and then takes the old one's place. A file that can't be
+  read, or was cut short, is an error the chat shows; it is never taken for empty and never written over. A chat of another
+  account that signs in on the same computer is not listed or read.
+- **The bridge**: `window.gofartherDesktop.local.chats({ op, id, ... })` (`local:chats` in `main.js`, for the app's own page only).
+  In `public/coder.js`, `storeCall` answers from it what the page would ask the server for: the list, open, `local-save`,
+  rename, archive, goal, autocompact, `/btw`, cards, delete. With no server, the list and the chats still open.
+- **What the server keeps** (`src/coder-kept.mjs` `RECORD_FIELDS`, `kept: "computer"`): the chat's id, computer, folder, kind,
+  environment, times, whether it was used, archived or shared, its permission mode, and its repository, branch and pull requests.
+  The model, connector and env routes, pull requests, auto-fix, pages and permission rules find the chat by it. No title, no
+  steps, no messages, no goal. `POST /projects/<id>/local-record` makes it, keeps it fresh and, with `gone`, removes it.
+  A line about the chat's pages (comments waiting) is kept in `page-lines.json` (20 at most) until the app takes it.
+- **What goes only when the person sends it**: Share (`shared.json`, the copy sent with the request, keys hidden, gone with
+  Private or the chat), a feedback report with the conversation, and Remote Control while it is connected. `/btw` sends the
+  conversation with the question to be answered and none of it is saved.
+- **An app from before** has no `chats` in its bridge: its page asks for no `keep`, and its chats are saved on the server as they
+  were. Those are not brought over: an app with the store lists only what is in it.
+- **Elsewhere** (a browser, the phone, an older app) such a chat shows by its folder's name, with one line: "This chat is kept on
+  <computer>. Open it in the desktop app there."
+- Tests: `test/kept-chats-1224.test.mjs` (`KEPT_SHOTS=<folder>` saves screenshots), `desktop/test/chat-store-1224.test.mjs`,
+  `desktop/test/chat-store-app-1224.test.mjs` (the real app), `test/delete-local-chats-1224.test.mjs`.
+
 ## Keep chats for: chats deleted after a time (2026-12-19)
 
 Like Claude Code's `cleanupPeriodDays` (transcripts deleted after 30 days by default, memory never). Settings, General,
@@ -119,6 +149,9 @@ Like Claude Code's `cleanupPeriodDays` (transcripts deleted after 30 days by def
 - **The first time.** Until the person answers once (`keepChatsAsked`), nothing is deleted: the list's `retention.pending`
   says how many chats would go and the page shows "Delete old chats?" with **Delete them** or **Keep them (set to
   Forever)**. Closing it answers nothing.
+- **A chat kept on its computer** (2026-12-24): the Worker never sweeps it. The page passes `store: true` and what is in use, and
+  the app applies the same setting, first-time question and protections to its own files (`chat-store.js` `sweep`); the page then
+  tells the Worker which small records go (`storeTellGone`, repeated until heard). The notice's number is both counts together.
 - **On the computer.** The page gives the desktop app the setting and the account's list after each list
   (`local:retention`, `desktop/chat-retention.js`). The app removes a deleted chat's own files in `~/.coder/projects/<project>/`
   (`<chat>.earlier.json`, `.agents/`, `.out/`, `.seen/`, `.plans/`, `.plan.json`, `checkpoints/<chat>/`, `background/<chat>/`,
@@ -2648,7 +2681,7 @@ Claude Code's auto-compact, `/compact` and Rewind's summaries:
 `container/coder-compact.mjs`, `src/coder-summary.mjs`). Coder's own model
 writes each summary from a plain-text copy of that part of the conversation
 (tool answers cut short; no secrets kept); it stands in for those messages in
-what Coder reads (`messages.json`), while the chat (`events.json`) keeps every
+what Coder reads (`messages.json`; on the computer, `<chat>.messages.jsonl`), while the chat (`events.json`; `<chat>.steps.jsonl`) keeps every
 message, with a note where the summary stands. In Gloopy's chats (Coder's
 since 2026-11-14 below), before a job, a saved
 conversation past 300 KB has its older jobs summarized (the owner's newest
