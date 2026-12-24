@@ -18,8 +18,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **It sleeps after 10 quiet minutes** and wakes on a message, a schedule or a webhook. When all are in use, people wait in
   line and see so.
 - **When the PC is off,** chats can be read, and messages and schedules are kept and go out when it is back, never twice.
-- **Several chats, one computer:** files, sign-ins, the Vault and memory are shared. One chat works at a time, the others wait.
-  The list of chats in the sidebar is not drawn yet: that comes with your design.
+- **Several Gloopys, one computer:** like contacts you text with. Each has a name, a look (shape and colour), a job, one long
+  conversation and a memory of its own. Files, sign-ins, the Vault, app connections and the notes about you are shared. One
+  works at a time, the others wait. The list in the sidebar is not drawn yet: that comes with your design.
 - The computers can't reach the PC, your home network or each other. Only the accounts on a list can use Gloopy.
 - **Gloopy has a whole screen, not only a browser:** a small desktop with files, a terminal, a text editor, office programs, a
   PDF viewer and a picture viewer. Its browser is a window on that screen, with its sign-ins kept.

@@ -970,8 +970,13 @@ pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way
 - **The link.** The Worker signs each request to the host (HMAC, two minutes, used once) and checks the host's signed
   answer; the host signs its tick the same way. The host answers at `/v1/gloopy/box/<path>`, `/v1/gloopy/status`,
   `/v1/gloopy/renew` and `/v1/erase` (`gloopy` is the kind of computer).
-- **Several chats, one computer.** `GET/POST /api/coder/gloopy/chats`; the first is still `gloopy-main`, the others
-  `gloopy-<id>` (`container/gloopy-chats.mjs`). Files, sign-ins, the Vault and memory are the account's. One chat works at a
+- **Several Gloopys, one computer** (`container/gloopy-chats.mjs`). Each is one chat's record with a `name`, a `look` ({ shape,
+  color }: short words, the page says which there are), a `job`, one long conversation and a memory of its own
+  (`coder/<uid>/<id>/memory.md`, `MINE.md` on the computer). Files, sign-ins, the Vault, settings and the notes about the
+  person (`coder/<uid>/gloopy/gloopy-main.md`, `MEMORY.md`) are shared. When another Gloopy changed those notes, the next job is
+  told to read them again. Routes: `/api/coder/gloopy/chats` (GET lists, POST makes), `/gloopy/chats/<id>` (GET, POST changes),
+  `/gloopy/chats/<id>/memory` (POST), `/gloopy/notes` (GET, POST); deleting is `DELETE /projects/<id>`. The first is still
+  `gloopy-main`, the others `gloopy-chat-<id>`; up to 50. One works at a
   time (the machine itself decides, 409 `elsewhere`); the others' messages wait in `coder/gloopy-waiting/<uid>.json`, first asked
   first. A schedule or webhook goes to the chat it was made in. A card is not carried out on a page another chat has moved.
 - **No computer now** (the PC is off, all are in use, it is starting): the message stays in the chat's queue, the chat says why,
@@ -991,7 +996,7 @@ pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way
   gets no picture. One screen for the account, one working chat on it: the browser's sign-ins can be open on one screen only.
 - **App connections** are one list per account for Gloopy and Coder (`connectors/<uid>.json`), kept on the Worker. Not shared:
   the computer, the browser's sign-ins, the Vault.
-- **The page:** a computer icon in the chat's header opens "Gloopy's computer" at the right (`scrHTML`). The Assistant's place opens Gloopy's chat when its switch is on, else "Coming soon". The list of several chats
+- **The page:** a computer icon in the chat's header opens "Gloopy's computer" at the right (`scrHTML`). The Assistant's place opens Gloopy's chat when its switch is on, else "Coming soon". The list of several Gloopys
   is not drawn yet.
 - Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,
   `gloopy-screen-1224.test.mjs` (its real tests run inside the computer's image: `host/README.md`); `host/trial.mjs` by hand.

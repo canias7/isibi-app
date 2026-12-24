@@ -35,7 +35,7 @@ export function waitWords({ why, place = 0 } = {}) {
     offline: "Gloopy's computer is off right now. " + kept + ", and goes out by itself when it is back on.",
     full: "Every computer is busy right now, so Gloopy is waiting for one" + (place > 1 ? " (number " + place + " in line)" : "") + ". " + kept + ", and goes out by itself.",
     starting: "Gloopy's computer is still starting. " + kept + ", and goes out as soon as it is ready.",
-    elsewhere: "Gloopy is working in another of your chats. " + kept + ", and goes out when that is done.",
+    elsewhere: "Another of your Gloopys is using the computer. " + kept + ", and goes out when that is done.",
     disk: "There is no room for Gloopy's computer right now. " + kept + ", and goes out when there is.",
     accounts: "There is no room for another computer right now. " + kept + ", and goes out when there is.",
     "not-allowed": "Gloopy's computer isn't open to this account yet.",

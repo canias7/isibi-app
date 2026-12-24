@@ -18,7 +18,7 @@ person's laptop is closed. It is off until you do the steps below. gofarther.dev
 - **The line.** When all are in use, the next person sees "waiting for a computer" and their message is kept. First come,
   first served. An idle computer makes way after a minute.
 - **Sleep** after 10 idle minutes, never during a job. A message, a schedule or a webhook wakes it.
-- **Several chats, one computer.** One chat works at a time; the others wait their turn, first asked first.
+- **Several Gloopys, one computer.** One works at a time; the others wait their turn, first asked first.
 - **A whole screen.** Each computer has a small desktop: files, terminal, text editor, office programs, viewers, and Gloopy's
   browser as a window on it. You can watch it live and take control from Gloopy's chat.
 - **Schedules** need no timer in the cloud: the host asks the website every minute what is due. If the PC was off, a missed
