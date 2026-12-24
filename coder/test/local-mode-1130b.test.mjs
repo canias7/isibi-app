@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import * as L from "../src/coder-local.mjs";
 import * as R from "../src/coder-routes.mjs";
 import * as RUN from "../container/coder-local.mjs";
+import { coderSend, apiErrorText } from "../container/coder-model.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -75,6 +76,13 @@ test("LM2 /api/coder/model for a local chat: sign-in, CODER_USERS, the desktop c
   const over = await go(modelReq(cred, chat));
   assert.equal(over.status, 429, "the day's limit");
   assert.equal((await over.text()).includes(KEY), false);
+  // The agent takes it as it is: one call, no retry, and the line in the chat says why (2026-12-24: the turn seemed to hang).
+  let calls = 0; const waits = [];
+  const send = coderSend({}, { via: { url: "https://gofarther.dev/api/coder/model", headers: {} }, wait: async (ms) => { waits.push(ms); }, fetchFn: async () => { calls++; return go(modelReq(cred, chat)); } });
+  const failed = await send({ model: "grok-4.5", messages: [{ role: "user", content: "hi" }], tools: [], onRetry: () => {} }).then(() => null, (e) => e);
+  assert.equal(calls, 1); assert.deepEqual(waits, []);
+  assert.equal(apiErrorText(failed), "You have used today's local AI calls. Try again tomorrow.");
+  assert.match(apiErrorText(Object.assign(new Error("AI call failed: 429 slow down"), { status: 429 })), /temporary capacity issue/, "any other 429 as before");
 });
 
 test("LM3 a local chat's record on the server: made where: local in Manual, listed with its computer, saved after a turn, and nothing of Coder's machine for it", async () => {

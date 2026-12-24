@@ -48,6 +48,7 @@ export const DESKTOP_PATH = "/api/coder/desktop/register";
 export const DESKTOP_HEADER = "x-coder-desktop";
 export const INSTALL_ID = /^[a-f0-9]{32}$/;
 export const LOCAL_CALLS_DAY = 1500;
+const DAY_USED = "You have used today's local AI calls. Try again tomorrow.";
 export const MAX_INSTALLS = 10;
 const installsKey = (uid) => "coder/" + uid + "/desktop-installs.json";
 const callsKey = (uid, day) => "coder/" + uid + "/local-calls/" + day + ".json";
@@ -196,7 +197,8 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   if (made.error) return err(made.error, made.status);
   let left;
   try { left = await takeCall(env, bucket, uid, now); } catch (e) { return storageDown(e); }
-  if (!left) return err("You have used today's local AI calls. Try again tomorrow.", 429);
+  // (Trying again can't help before tomorrow: marked so, else the runner took it for a busy moment and the turn seemed to hang. 2026-12-24.)
+  if (!left) { const no = err(DAY_USED, 429); no.headers.set("x-should-retry", "false"); return no; }
   let r;
   try { r = await fetchFn(CODER_ENDPOINT, { method: "POST", body: made.bytes, headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
   catch { return err("xAI could not be reached", 502); }

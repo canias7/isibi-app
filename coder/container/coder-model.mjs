@@ -145,6 +145,9 @@ export function apiErrorText(e, clean = (x) => x) {
   if (e && (e.noResponse || e.streamIdle)) return msg;
   if (status === 529 || (status >= 500 && /overloaded/i.test(text))) return "API Error: Repeated 529 Overloaded errors. The API is at capacity \u2014 this is usually temporary. Try again in a moment.";
   if (status >= 500) return "API Error: " + status + (text ? " " + text : "") + ". This is a server-side issue, usually temporary \u2014 try again in a moment.";
+  // (The day's calls used up, coder-local.mjs: said as it is, not as a busy moment.)
+  const day = status === 429 && /You have used today's local AI calls\. Try again tomorrow\./.exec(text);
+  if (day) return day[0];
   if (status === 429) return "API Error: Request rejected (429) \u00b7 this may be a temporary capacity issue.";
   if (status >= 400) return "API Error: " + status + (text ? " " + text : "");
   return "The AI could not be reached: " + msg.slice(0, 220);

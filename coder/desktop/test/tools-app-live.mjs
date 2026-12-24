@@ -87,7 +87,8 @@ const EMAIL = "ana@example.com", UID = "11111111-1111-4111-8111-111111111111";
 const b64 = (x) => Buffer.from(JSON.stringify(x)).toString("base64url");
 const TOKEN = b64({ alg: "none" }) + "." + b64({ sub: UID, session_id: "session-1", exp: Math.floor(Date.now() / 1000) + 86400 }) + ".x";
 const USER = { id: UID, email: EMAIL, user_metadata: { name: "Ana" } };
-const env = { CODER_ON: "on", CODER_USERS: EMAIL, CODER_MODEL: "default", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, ASSETS, SUPABASE_URL: "https://auth.test.invalid", SUPABASE_ANON_KEY: "anon", APP_ORIGIN: "https://gofarther.dev", CODER_PUBLIC_URL: "https://gofarther.dev", GITHUB_APP_CLIENT_ID: "made-up", GITHUB_APP_CLIENT_SECRET: "made-up", XAI_API_KEY: DRY ? "none" : KEY };
+const env = { CODER_ON: "on", CODER_USERS: EMAIL, CODER_MODEL: "default", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, ASSETS, SUPABASE_URL: "https://auth.test.invalid", SUPABASE_ANON_KEY: "anon", APP_ORIGIN: "https://gofarther.dev", CODER_PUBLIC_URL: "https://gofarther.dev", GITHUB_APP_CLIENT_ID: "made-up", GITHUB_APP_CLIENT_SECRET: "made-up", XAI_API_KEY: DRY ? "none" : KEY,
+  ...(DRY ? { CODER_LOCAL_CALLS_DAY: "100000" } : {}) }; // (a dry run's calls are made up: many turns in a row would meet the day's 1,500, which local-mode tests check)
 
 // ── What is outside: the sign-in service (made up) and the model ──
 const usage = { calls: 0, ticks: 0 }; const usd = () => usage.ticks / 1e10;
@@ -183,9 +184,16 @@ class Tab {
   static open(url) { return new Promise((ok, no) => { const ws = new WebSocket(url); ws.onopen = () => ok(new Tab(ws)); ws.onerror = () => no(new Error("cdp")); }); }
   send(method, params = {}) { return new Promise((ok, no) => { const id = ++this.n; this.w.set(id, [ok, no]); this.ws.send(JSON.stringify({ id, method, params })); }); }
   async run(code) { const r = await this.send("Runtime.evaluate", { expression: "(async () => { " + code + " })()", awaitPromise: true, returnByValue: true, userGesture: true }); if (r.exceptionDetails) throw new Error(String((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text).slice(0, 400)); return r.result.value; }
-  /** A real click at the middle of the element. */
+  /**
+   * A real click at the middle of the element, once it holds still and is what a press there would hit. (A pane that has just opened moves
+   * as its tabs and buttons come in, so a press could land on its neighbour. Something always drawn over it: pressed all the same after 2 s.)
+   */
   async click(sel) {
-    const at = await until(() => this.run("const e = document.querySelector(" + JSON.stringify(sel) + "); if (!e || e.disabled) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return r.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;"), 20000);
+    const t0 = Date.now();
+    const at = await until(async () => {
+      const r = await this.run("const f = () => { const e = document.querySelector(" + JSON.stringify(sel) + "); if (!e || e.disabled) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); if (!r.width) return null; const x = r.x + r.width / 2, y = r.y + r.height / 2, h = document.elementFromPoint(x, y); return { x, y, hit: !!h && (e.contains(h) || h.contains(e)) }; }; const a = f(); if (!a) return null; await new Promise((ok) => setTimeout(ok, 40)); const b = f(); return b && { ...b, still: a.x === b.x && a.y === b.y };");
+      return r && ((r.hit && r.still) || Date.now() - t0 > 2000) ? r : null;
+    }, 20000, 50);
     if (!at) throw new Error("nothing to click: " + sel);
     for (const type of ["mousePressed", "mouseReleased"]) await this.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
   }
@@ -260,6 +268,18 @@ const idle = (p, ms = 120000) => until(() => st(p, "return S.project && !S.runni
 /** How many of the model's conversations were started with these words, and when: a timer that fired. */
 const firesOf = (mark, since = 0) => { const seen = []; for (const a of asked) if (a.at >= since && a.users.length && a.users.at(-1).includes(mark) && !a.users.at(-1).includes("SETUP-")) { const n = a.users.filter((u) => u.includes(mark)).length; const last = seen.at(-1); if (!last || last.n !== n || last.first !== a.users[0]) seen.push({ at: a.at, n, first: a.users[0] }); } return seen; };
 const filesWith = (dir, needle) => { const out = [], b = Buffer.from(needle); const walk = (d) => { let l = []; try { l = readdirSync(d, { withFileTypes: true }); } catch { return; } for (const x of l) { const f = join(d, x.name); if (x.isDirectory()) walk(f); else if (x.isFile()) { try { if (readFileSync(f).includes(b)) out.push(f.slice(top.length)); } catch { /* in use */ } } } }; walk(dir); return out; };
+/**
+ * WHAT THIS COMPUTER KEEPS OF A CHAT (chat-store.js; on the server there is only a small record since 2026-12-24): { dir, record, steps,
+ * messages }, read from its files as they are; null when it has none. A file with another number of lines than it says throws.
+ */
+function keptChat(id) {
+  const root = join(home, ".coder", "projects"), dir = (existsSync(root) ? readdirSync(root) : []).map((d) => join(root, d)).find((d) => existsSync(join(d, id + ".chat.json")));
+  if (!dir) return null;
+  const list = (what) => { const rows = readFileSync(join(dir, id + "." + what + ".jsonl"), "utf8").split("\n"), end = rows.pop(), head = JSON.parse(rows.shift()); if (end !== "" || head.count !== rows.length) throw new Error(id + "." + what + ".jsonl is cut short"); return rows.map((r) => JSON.parse(r)); };
+  return { dir, record: JSON.parse(readFileSync(join(dir, id + ".chat.json"), "utf8")), steps: list("steps"), messages: list("messages") };
+}
+/** The things on Coder's server that hold these words: none may hold a word of a chat. */
+const onServer = (words) => [...store.entries()].filter(([, x]) => Buffer.from(x.v).includes(words)).map(([k]) => k);
 const kept = () => { try { return JSON.parse(readFileSync(join(ud, "session-crons.json"), "utf8")).chats || {}; } catch { return {}; } };
 const keptPrompts = () => Object.values(kept()).flat().map((j) => j.prompt);
 const say = (name, args) => name + " " + JSON.stringify(args);
@@ -524,7 +544,7 @@ try {
     check("the chat's commands have the variables", (outsOf("SETUP-ENV")[0] || "").includes("url=http://localhost:3000 len=" + PW.length), outsOf("SETUP-ENV")[0]);
     await bgWin("running"); await p.click("[data-bg-out]"); check("the secret value is hidden in the Background window, the plain one shows", await until(async () => /pw=\[hidden\][\s\S]*url=http/.test(await winText()), 10000), await winText()); await p.shot("env-background");
     await p.key("Escape", "Escape", 27);
-    const inStore = [...store.entries()].filter(([, x]) => Buffer.from(x.v).includes(PW)).map(([k]) => k);
+    const inStore = onServer(PW);
     check("the value never reached Coder's server", !inStore.length, inStore.join(" "));
     const held = [...filesWith(ud, PW), ...filesWith(join(home, ".coder"), PW)].filter((f) => !/\.log$|\.txt$/.test(f) && !(!WIN && !MAC && /local-envs\.json$/.test(f)) && !/IndexedDB|Cache|Local Storage|Session Storage/.test(f));
     check("nor the activity log or the settings files (its own file is encrypted where there is a keychain)", !held.length, held.join(" "));
@@ -608,15 +628,17 @@ try {
     await type(p, "SEC-VALUE print it"); await answerCards(p, "yes", 15000); await ended("VALUE-END"); await sleep(2500); await p.shot("security-hidden-value");
     const vals = (asked.findLast((a) => a.users.some((u) => u.includes("SEC-VALUE"))) || { outs: [] }).outs;
     check("the environment's password: the model gets its mark, never the value", vals.some((o) => /it is \[hidden:DB_PASSWORD\]/.test(o)) && !JSON.stringify(asked).includes("plainword-horse"), vals.slice(-3).join(" | "));
-    check("the chat shows [hidden], and nothing saved on the server has the value", (await log2("\\[hidden\\]")) >= 1 && !(await log2("plainword-horse")) && ![...store.values()].some((x) => Buffer.from(x.v).includes("plainword-horse")));
+    check("the chat shows [hidden], and nothing saved on the server has the value", (await log2("\\[hidden\\]")) >= 1 && !(await log2("plainword-horse")) && !onServer("plainword-horse").length);
+    const hid = keptChat(await st(p, "return S.project.id;")), onDisk = filesWith(join(home, ".coder", "projects"), "plainword-horse").filter((f) => /\.(chat\.json|jsonl)$/.test(f)); // (undo's copy of the file itself has it, as the file does)
+    check("nor has the chat's history on this computer", !!hid && JSON.stringify(hid.steps).includes("[hidden") && !onDisk.length, onDisk.join(" "));
     check("the file Coder changed keeps the real value", readFileSync(join(proj, "db.env"), "utf8").replace(/\r/g, "") === "DB_PASSWORD=plainword-horse\nDB_USER=ana\n", readFileSync(join(proj, "db.env"), "utf8"));
     const left = readdirSync(tmpdir()).filter((x) => /^coder-secreview-/.test(x)); await sleep(500);
     check("no snapshot folder is left", left.length === 0 || readdirSync(tmpdir()).filter((x) => /^coder-secreview-/.test(x)).length === 0, left.join(" "));
   });
   // The Browser pane, the Files pane and heavy use (tools-app-heavy.mjs; dry only).
-  if (DRY) await (await import("./tools-app-heavy.mjs")).default({ part, check, log, sleep, until, proj, home, ud, SCRIPT, asked, store, served, newChat, type, idle, st, box, setMode, answerCards, task, outsOf, tabOf, targets, realFetch, Tab, openApp, quitApp, OUT, NET, EXE, p: () => p, setP: (x) => { p = x; }, app: () => app, wants, ONLY });
+  if (DRY) await (await import("./tools-app-heavy.mjs")).default({ part, check, log, sleep, until, proj, home, ud, SCRIPT, asked, store, onServer, keptChat, served, newChat, type, idle, st, box, setMode, answerCards, task, outsOf, tabOf, targets, realFetch, Tab, openApp, quitApp, OUT, NET, EXE, p: () => p, setP: (x) => { p = x; }, app: () => app, wants, ONLY });
   // Messages sent and queued while Coder works (tools-app-queue.mjs; dry only, and only when one of its parts is asked for).
-  if (DRY && ONLY.some((x) => x.startsWith("q-"))) await (await import("./tools-app-queue.mjs")).default({ part, check, log, sleep, until, proj, home, ud, MODEL, asked, store, served, newChat, idle, st, setMode, textOf, openApp, quitApp, OUT, NET, TOKEN, saved: async (id) => { const r = await WORKER.fetch(new Request("https://gofarther.dev/api/coder/projects/" + id, { headers: { authorization: "Bearer " + TOKEN } }), env, { waitUntil() {}, passThroughOnException() {} }); return { status: r.status, data: await r.json().catch(() => null) }; }, p: () => p, setP: (x) => { p = x; }, app: () => app, ONLY, OPTS, WIN, MAC });
+  if (DRY && ONLY.some((x) => x.startsWith("q-"))) await (await import("./tools-app-queue.mjs")).default({ part, check, log, sleep, until, proj, home, ud, MODEL, asked, store, served, newChat, idle, st, setMode, textOf, openApp, quitApp, OUT, NET, TOKEN, keptChat, p: () => p, setP: (x) => { p = x; }, app: () => app, ONLY, OPTS, WIN, MAC });
   if (DRY && (!ONLY.length || ONLY.includes("planmode"))) await (await import("./tools-app-planmode.mjs")).default({ part, check, sleep, until, proj, newChat, type, idle, st, setMode, MODEL, p: () => p });
   // The real model, used as a person does, on video (tools-app-real.mjs; only when one of its parts is named).
   if (ONLY.some((x) => x.startsWith("r-"))) await (await import("./tools-app-real.mjs")).default({ part, check, log, sleep, until, proj, home, store, newChat, type, idle, st, setMode, usd, p: () => p });

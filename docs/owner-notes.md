@@ -43,6 +43,27 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Tests:** `coder/desktop/test/updating-live.mjs` (suite `updating-dry`), KS3 in `keep-soon-1223.test.mjs`, GA4 in
   `gloopy-app-1224.test.mjs`, FC23 in `code-fixes-1222.test.mjs`, R8 in `win-real-1205.wintest.mjs`.
 
+## 2026-12-24: kept chats under heavy use, checked in the real app
+
+The big real-app test failed 11 checks on Windows after chats moved onto the computer. Each one was checked:
+
+- **Ten of them were the test looking in the old place** (Coder's server, which no longer has a chat's words). It now reads the chat's
+  own files on the computer. Nothing was lost: 20 chats at once, 60 messages in a row, 601 chats in the list and a network that drops,
+  flickers or crawls all keep every step once.
+- **Very long chats are cut as before:** the last 4,000 steps, with a line at the top that says so, and the last 6,000 parts of the
+  conversation.
+- **The Browser pane's button** was there. The list it sits in was already open, so the test's own press closed it. What opened the
+  list that one time is not known: it did not happen again here. The test now presses only what holds still, and has a check of its
+  own that names the press if the list ever opens by itself.
+- **One real fault found on Linux and fixed: a full disk.** A new chat could not start at all when the computer's disk was full.
+  Now it works, a line says the last answer is not saved yet, and the whole chat is saved once there is room.
+- **Memory stays level:** 300 messages in a row in one chat took 299 MB halfway and 306 MB at the end. The test now makes every program
+  tidy up before it measures (only the page did), because the numbers used to go up and down by chance. A leak put in on purpose is caught.
+- **Fixed: a day's 1,500 local AI calls used up.** The app took it for a passing fault and kept trying, so the turn seemed to hang.
+  Now the turn ends at once and says to try again tomorrow (`coder/test/local-mode-1130b.test.mjs`).
+- **Tests:** `coder/test/kept-chats-1224.test.mjs` (KP12), `coder/desktop/test/chat-store-1224.test.mjs` (CS2), and the real-app
+  suite `tools-app-dry`.
+
 ## 2026-12-24: a test button for kept chats and local Gloopy on a real Mac and Windows
 
 - **A new choice, "own-dry", on the Mac and Windows test buttons.** It opens the real app there with a scripted AI: no paid call, no

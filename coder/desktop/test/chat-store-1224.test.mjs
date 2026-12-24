@@ -56,6 +56,9 @@ test("CS2 a save cut off between its files, or at the rename, leaves the old fil
     assert.equal(fs.readFileSync(w.f(id, "steps.jsonl"), "utf8"), before, code + ": the old file stays whole");
     assert.deepEqual(fs.readdirSync(w.dir()).filter((n) => n.endsWith(".part")), []);
   }
+  // (A new folder's chat on a full disk: its folder can't be made, and that is said as what it is.)
+  const full = room({ fsx: { ...fs, mkdirSync: () => { throw Object.assign(new Error("x"), { code: "ENOSPC" }); } } }), r0 = await full.s.run({ op: "create", id, project: full.meta(id) });
+  assert.deepEqual([r0.ok, r0.code, r0.error], [false, "write", "This chat could not be saved on this computer: its disk is full."]);
   // (Killed after the steps were written, before the record: the same save again adds nothing twice.)
   let n = 0;
   const cut = w.store({ fsx: { ...fs, promises: { ...fs.promises, rename: async (a, b) => { if (++n > 1) throw Object.assign(new Error("x"), { code: "EIO" }); return fs.promises.rename(a, b); } } } });
