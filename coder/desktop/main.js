@@ -673,7 +673,22 @@ onQuitting((e) => {
 
 app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
 ipcMain.handle("local:agentVersion", allowed(() => { const s = ota().script(); return { version: s.version, from: s.from }; }));
-const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), onBrowser: (o) => pane().forAgent(o), onComputer: (o) => computerForChat(o), onSched: (o) => sc().fromChat(o), onSent: (o) => sentFiles().add(o.chat, o.paths), installFile: path.join(app.getPath("userData"), "desktop-install.json"), rgPath: bundledRipgrep({ packaged: app.isPackaged }), tools: () => bundledTools({ packaged: app.isPackaged }), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
+// GLOOPY ON THIS COMPUTER (2026-12-24; gloopy-home.js): the switch (off until it is released), its folder, the folders always allowed.
+const GH = require("./gloopy-home.js");
+const GLOOPY_LOCAL = GH.isOn({ env: process.env, file: path.join(app.getPath("userData"), "gloopy-local.json") });
+let gloopyCtl = null;
+const gloopyGuard = () => [app.getPath("userData")];
+const gloopyHome = () => gloopyCtl || (gloopyCtl = GH.makeGloopyHome({ on: GLOOPY_LOCAL, file: path.join(app.getPath("userData"), "gloopy-folders.json"), home: os.homedir(), documents: () => { try { return app.getPath("documents"); } catch { return ""; } },
+  // (Not a folder that is, or holds, one of the places Gloopy never opens: container/gloopy-local.mjs, asked here too.)
+  check: async (d) => { const m = await import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "gloopy-local.mjs")).href); return m.folderToAllow(d, { home: os.homedir(), places: m.neverPlaces({ home: os.homedir(), guard: gloopyGuard() }) }) !== ""; } }));
+const gloopyForLocal = { on: () => GLOOPY_LOCAL, is: (f) => gloopyHome().is(f), ready: (f) => fold().gloopy(f), allowed: () => gloopyHome().allowed(), allow: async (d) => { const ok = await gloopyHome().allow(d); if (ok && win && !win.isDestroyed()) win.webContents.send("local:gloopyFolders"); return ok; }, guard: gloopyGuard };
+/** Its browser's profile: this account's own, so another account signed in on this computer never finds its sign-ins. */
+const gloopyProfile = () => { const s = account().pageSession(), uid = s && s.user && s.user.id; return "persist:gloopy" + (uid ? "-" + require("./account-data.js").nameOf(uid) : ""); };
+const gloopyView = () => { const h = gloopyHome(), v = h.view(); if (v.folder) fold().gloopy(v.folder); return v; };
+ipcMain.handle("local:gloopy", allowed(() => (GLOOPY_LOCAL ? gloopyView() : { on: false })));
+ipcMain.handle("local:gloopyRemove", allowed((d) => { if (!GLOOPY_LOCAL) return { on: false }; gloopyHome().remove(String(d || "")); return gloopyView(); }));
+ipcMain.handle("local:gloopyOpen", allowed(async () => { const f = GLOOPY_LOCAL ? gloopyHome().ensure() : ""; return f ? { ok: !(await shell.openPath(f)) } : { ok: false }; }));
+const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), gloopy: gloopyForLocal, onBrowser: (o) => pane().forAgent(o), onComputer: (o) => computerForChat(o), onSched: (o) => sc().fromChat({ ...o, only: gloopyHome().is(o.folder), gloopy: (f) => gloopyHome().is(f) }), onSent: (o) => sentFiles().add(o.chat, o.paths), installFile: path.join(app.getPath("userData"), "desktop-install.json"), rgPath: bundledRipgrep({ packaged: app.isPackaged }), tools: () => bundledTools({ packaged: app.isPackaged }), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
 // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): listed (the first time, up to eight made from the folders used most in the
 // last month), created or edited, deleted. On this computer only.
 let envStore = null;
@@ -804,7 +819,7 @@ const sendPage = (ch, m) => {
   if (ch === "desk:term" && m && termWins.has(m.id)) { const w = termWins.get(m.id); if (!w.isDestroyed()) w.webContents.send("termwin:data", m); if (typeof m.exit !== "number") return; } // (its end is told to the page too: the tab docks back as ended)
   if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send(ch, m);
 };
-const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win.paneHost : null), desk: desk(), send: sendPage, downloadsDir: () => app.getPath("downloads"), askSite: (h) => askOpen(h) }));
+const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win.paneHost : null), desk: desk(), send: sendPage, downloadsDir: () => app.getPath("downloads"), gloopy: { is: (f) => gloopyHome().is(f), partition: gloopyProfile, vault: (b) => loc().gloopyVault(b) }, askSite: (h) => askOpen(h) }));
 const desk = () => deskTools || (deskTools = makeDesk({ folders: fold(), openPath: (f) => shell.openPath(f), send: sendPage,
   openWindow: async (url, folder) => { await pane().load(folder, url); },
   confirmSite: async (host) => (await msgBox({ type: "question", message: "Open " + host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0 }));

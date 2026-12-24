@@ -68,9 +68,9 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
   const moveTo = async (a, b) => { for (let i = 0; ; i++) { try { return fs.renameSync(a, b); } catch (e) { if (i >= 20 || !["EPERM", "EACCES", "EBUSY"].includes(e && e.code)) throw e; await new Promise((ok) => setTimeout(ok, 250)); } } };
   return {
     // The remembered folders, newest first, that still exist.
-    recent: () => { const out = []; for (const x of read()) { if (out.length >= MAX) break; if (isDir(x.path)) out.push(view(x)); } return out; },
+    recent: () => { const out = []; for (const x of read()) { if (out.length >= MAX) break; if (x.gloopy !== true && isDir(x.path)) out.push(view(x)); } return out; },
     // Every folder trusted, for the runner (local.js): not only the ones shown.
-    trusted: () => read().filter((x) => x.trusted === true && !holdsHome(x.path, home, paths) && isDir(x.path)).map((x) => x.path),
+    trusted: () => read().filter((x) => x.trusted === true && x.gloopy !== true && !holdsHome(x.path, home, paths) && isDir(x.path)).map((x) => x.path),
     // A folder the system dialog gave: to the top of the list (kept trusted if it was).
     add(p) {
       if (typeof p !== "string" || !paths.isAbsolute(p) || !isDir(p)) return null;
@@ -122,6 +122,14 @@ function makeFolders({ file, home = "", paths = path, git = runGit, remote = (re
       if (folderProblem(p, { home, paths })) return null;
       write([{ path: p, trusted: true, at: now, scratch: true }, ...read().filter((x) => x.path !== p)]);
       return view({ path: p, trusted: true });
+    },
+    // GLOOPY'S OWN FOLDER (2026-12-24; gloopy-home.js made it): trusted for its panes and its tasks, and never on the lists Coder's chats
+    // choose from.
+    gloopy(p) {
+      if (typeof p !== "string" || !paths.isAbsolute(p) || !isDir(p)) return false;
+      const list = read(), x = list.find((y) => y.path === p);
+      if (!x || x.gloopy !== true || x.trusted !== true) write([{ path: p, trusted: true, at: Date.now(), gloopy: true }, ...list.filter((y) => y.path !== p)]);
+      return true;
     },
     // A GITHUB REPOSITORY, ON THIS COMPUTER (2026-12-10; the owner: "just like we had it, but instead of Cloud, Local").
     // EACH CHAT ITS OWN COPY (owner, 2026-12-11, as the reference app's cloud sessions: "start from a fresh clone of your

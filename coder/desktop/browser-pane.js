@@ -444,6 +444,7 @@ function sideSize(content) {
 // Tab ids are 1 to TABS_MAX, the lowest free one, as Coder's tabId takes them. A chat has at most TABS_MAX tabs.
 const TABS_MAX = 10;
 // (backgroundThrottling off: a parked page's timers run as a shown one's, so a page Coder works in keeps up.)
+const { makeGloopyPane } = require("./gloopy-pane.js");
 const PREFS = { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
 // A HELPER'S OWN TABS (2026-12-22, tool-by-tool O-BR3): each of a chat's helpers has a set of tabs of its own, so none of the others'
 // can be seen, used or closed by it, nor its by them; never on screen, so the person's place and focus stay theirs. They go when it ends.
@@ -490,10 +491,14 @@ function guardSession(ses) {
   return true;
 }
 
-function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", sessionOf = (p) => { try { const s = require("electron").session; return s && s.fromPartition ? s.fromPartition(p) : null; } catch { return null; } }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads"), downloadsDir = () => path.join(os.homedir(), "Downloads"), isMac = process.platform === "darwin", askSite = async () => true }) {
+function makePane({ View, win, desk, send = () => {}, partition = "persist:preview", gloopy = null, sessionOf = (p) => { try { const s = require("electron").session; return s && s.fromPartition ? s.fromPartition(p) : null; } catch { return null; } }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), upDir = path.join(os.tmpdir(), "coder-pane-uploads"), downloadsDir = () => path.join(os.homedir(), "Downloads"), isMac = process.platform === "darwin", askSite = async () => true }) {
   // Each chat's tabs (by its chat id; a caller that names no chat, by its folder): key → { key, folder, chat, tabs: Map(id →
   // { id, view, wc, console, network, win }), sel }.
   const sets = new Map();
+  // (GLOOPY'S CHATS, 2026-12-24: `gloopy` { is(folder), partition(), vault(chat, body) }: their tabs have a profile of their own, whose
+  // sign-ins stay from chat to chat, apart from the previews' and from the person's own browser. gloopy-pane.js.)
+  const isGloopy = (folder) => { try { return !!gloopy && gloopy.is(String(folder || "")) === true; } catch { return false; } };
+  const partitionOf = (folder) => (isGloopy(folder) ? gloopy.partition() : partition);
   const SEC = makeSecrets({ cardFields: CARD_FIELDS });
   let shown = "", bounds = null, size = null; // size: the pane's last width and height, kept while it is closed
   const contentOf = (w) => { try { const c = w.getContentSize(); if (Array.isArray(c) && c[0] > 0 && c[1] > 0) return c; } catch { /* a test's window */ } return [1280, 800]; };
@@ -539,7 +544,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     let id = 1;
     while (s.tabs.has(id)) id++;
     // (adopt: a pop-up's own page, made by the page that opened it, which keeps its window: see POP-UPS.)
-    const view = new View(adopt || { webPreferences: { ...PREFS, partition } });
+    const view = new View(adopt || { webPreferences: { ...PREFS, partition: partitionOf(s.folder) } });
     const wc = view.webContents;
     // (hand: who used the page last, "coder" or "person"; busy: Coder's steps running in it; news: what to tell Coder of with
     //  its next result; dialog: the page's open alert or question; held: files offered during Coder's steps, waiting for a Yes.)
@@ -767,9 +772,11 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   /** Clear browsing data: the cookies, storage and saved files of every site, whether or not a tab is open now (2026-12-22: with none open
    *  since the app started, nothing was cleared, though the pane said it was). */
   async function clearData() {
+    // (The profile of the chat on screen: Gloopy's own, or the previews'.)
+    const on = sets.get(shown), mine = isGloopy(on && on.folder);
     let ses = null;
-    for (const s of sets.values()) for (const t of s.tabs.values()) if (!ses) ses = t.wc.session;
-    ses = ses || sessionOf(partition);
+    for (const s of sets.values()) if (isGloopy(s.folder) === mine) for (const t of s.tabs.values()) if (!ses) ses = t.wc.session;
+    ses = ses || sessionOf(mine ? gloopy.partition() : partition);
     if (!ses) throw new Error("The browsing data could not be cleared.");
     await ses.clearStorageData();
     for (const f of ["clearCache", "clearAuthCache"]) if (typeof ses[f] === "function") await ses[f]();
@@ -812,8 +819,9 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const d = t.dialog;
     if (!d) return;
     t.dialog = null;
-    const ok = d.type === "alert";
-    note(t, ok ? "The page showed an alert: " + JSON.stringify(d.message) + ". It was closed." : "The page asked a question (" + d.type + "): " + JSON.stringify(d.message) + ". It was answered Cancel: Coder never says yes to a page's question. If the owner wants OK, ask them to do that step in the Browser pane.", d.from, "A page on " + (hostOf(d.from) || "another site") + " showed " + (ok ? "an alert. It was closed." : "a question. It was answered Cancel.") + " Its words are not given: the tab is not on that site now.");
+    const yes = d.type !== "alert" && t.sayYes === true && t.busy > 0, ok = yes || d.type === "alert";
+    if (yes) t.sayYes = false;
+    note(t, yes ? "The page asked: " + JSON.stringify(d.message) + ". It was answered OK." : ok ? "The page showed an alert: " + JSON.stringify(d.message) + ". It was closed." : "The page asked a question (" + d.type + "): " + JSON.stringify(d.message) + ". It was answered Cancel: Coder never says yes to a page's question. If the owner wants OK, ask them to do that step in the Browser pane.", d.from, "A page on " + (hostOf(d.from) || "another site") + " showed " + (ok ? "an alert. It was closed." : "a question. It was answered Cancel.") + " Its words are not given: the tab is not on that site now.");
     cdp(t.wc, "Page.handleJavaScriptDialog", { accept: ok }).catch(() => {});
     // (Electron's own box for it, if it is already up, goes too: otherwise it stays over the app's window.)
     setTimeout(() => { try { t.wc.emit("-cancel-dialogs"); } catch { /* gone */ } }, 0);
@@ -1042,7 +1050,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     t.held = t.held.filter((x) => x !== h);
     const save = async () => {
       if (h.state !== "completed") { try { fs.rmSync(h.dir, { recursive: true, force: true }); } catch { /* gone */ } throw new Error("the file " + JSON.stringify(h.file) + " did not finish downloading (" + (h.state || "stopped") + ")"); }
-      const dir = String(downloadsDir()), ext = path.extname(h.file), base = h.file.slice(0, h.file.length - ext.length);
+      // (Gloopy's go in its own folder, which it saves in freely.)
+      const dir = isGloopy(t.set.folder) ? path.join(t.set.folder, "Downloads") : String(downloadsDir()), ext = path.extname(h.file), base = h.file.slice(0, h.file.length - ext.length);
       fs.mkdirSync(dir, { recursive: true });
       for (let i = 0; i < 1000; i++) {
         const to = path.join(dir, i ? base + " (" + i + ")" + ext : h.file);
@@ -1055,7 +1064,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     };
     try { if (!h.state) h.item.resume(); } catch { /* done */ }
     const st = await within(h.done, DOWNLOAD_WAIT_MS, NO_ANSWER);
-    if (st === NO_ANSWER) { h.done.then(save).then((r) => note(t, "The file " + JSON.stringify(h.file) + " finished downloading: " + r.path + "."), (e) => note(t, String(e.message || e))); return { going: true, dir: String(downloadsDir()) }; }
+    if (st === NO_ANSWER) { h.done.then(save).then((r) => note(t, "The file " + JSON.stringify(h.file) + " finished downloading: " + r.path + "."), (e) => note(t, String(e.message || e))); return { going: true, dir: isGloopy(t.set.folder) ? path.join(t.set.folder, "Downloads") : String(downloadsDir()) }; }
     return save();
   }
   // SCREENSHOTS IN THE PAGE'S OWN PIXELS (2026-12-17): on a high-density screen capturePage gives two pixels (or more) for
@@ -1526,7 +1535,10 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         const v = tabFor(lane), kind = String((a && a.action) || "");
         showMe();
         // (Opening a page may first start its server, 30 seconds at most: it has nearly the whole minute the agent waits.)
-        return drive(v, () => act(v, a || {}), { leaving: kind === "open" || kind === "back", ...(kind === "open" ? { ms: 57000 } : {}) });
+        // (Gloopy's step with `confirm`: checked first, on a card where it says so, and only that step's question is answered OK.)
+        const sayYes = !!(a && a.confirm === true) && isGloopy(folder);
+        if (sayYes) v.sayYes = true;
+        return drive(v, () => act(v, a || {}), { leaving: kind === "open" || kind === "back", ...(kind === "open" ? { ms: 57000 } : {}) }).finally(() => { v.sayYes = false; });
       },
       async cc(op, a = {}, lane = 0) {
         const v = NO_PAGE.includes(op) ? null : tabFor(lane);
@@ -1604,6 +1616,14 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   /** One of Coder's browser steps for a chat in `folder` (local.js onBrowser). */
   // (Every answer passes here: the sites it may hold something of go with it (sitesOf), and a password or card number that a box on the
   // page holds, or held, is taken out of its words: browser-secrets.js. 2026-12-22, BR1 and BR12.)
+  const GP = makeGloopyPane({ inRef, frameOfRef, hostOf, passwordBox, passwordType, remember: (v, texts) => SEC.remember(v, { secretValues: texts }), press: (v, key) => press(v.wc, key), click: async (v, ref) => { const p = await point(v, ref); await mouse(v.wc, p.x, p.y); }, settle: async (v) => { await wait(400); await settle(v.wc); await wait(200); } }, { vault: (body) => Promise.resolve().then(() => gloopy.vault(body)), secretFields: MASK_FIELDS });
+  const GLOOPY_OPS = ["describeFull", "hideBox", "vault"];
+  async function gloopyOp(s, op, a, lane) {
+    const v = !(Number(lane) || 0) && !s.tabs.has(1) ? tabOf(s, 0) : tabOf(s, (Number(lane) || 0) + 1);
+    if (op === "vault") return GP.vault(v, a);
+    if (v.dialog) throw new Error("the page is showing a message of its own that has to be answered first");
+    return within(op === "hideBox" ? GP.hide(v, String(a.ref || "")) : GP.describe(v, String(a.ref || "")), ALIVE_MS, new Error(FROZEN));
+  }
   async function forAgent({ chat, folder, op, args, lane, helper = "" }) {
     if (op === "endHelper" || op === "endHelpers") return endHelpers(chat, folder, op === "endHelper" ? String(helper || " ") : "");
     helper = String(helper || "");
@@ -1615,8 +1635,9 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     if (t0) t0.step = sites;
     if (t0 && op !== "stage" && op !== "tabs" && op !== "newTab" && op !== "running") await SEC.learn(t0);
     let value;
+    if (GLOOPY_OPS.includes(op) && (!isGloopy(folder) || (op === "vault" && helper))) throw new Error("not a browser step");
     // (A step that failed too: a script may throw the page's own text, "the script threw: <a password the page repeats>".)
-    try { value = await stepOf(h, op, args, lane); } catch (e) {
+    try { value = GLOOPY_OPS.includes(op) ? await gloopyOp(s, op, args && typeof args === "object" ? args : {}, lane) : await stepOf(h, op, args, lane); } catch (e) {
       const t = tab();
       if (!t || !e || typeof e.message !== "string") throw e;
       await SEC.learn(t);

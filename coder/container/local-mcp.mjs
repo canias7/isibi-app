@@ -321,7 +321,7 @@ export function localClientDocUrl(via) {
   return LOCAL_CLIENT_DOC_DEFAULT;
 }
 
-export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now(), addWaitMs = ADD_WAIT_MS, bundled = null, exists = undefined, clientDocUrl = LOCAL_CLIENT_DOC_DEFAULT } = {}) {
+export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "", plugins = () => [], platform = process.platform, spawn = nodeSpawn, fetchFn = fetch, account = null, wsCtor = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), accountHook = null, auth = null, signIn = startSignIn, trusted = false, runHelper = runHelperDefault, now = () => Date.now(), addWaitMs = ADD_WAIT_MS, bundled = null, exists = undefined, clientDocUrl = LOCAL_CLIENT_DOC_DEFAULT, accountOnly = false } = {}) {
   const live = new Map(); // key -> { sig, session, row, error, tools, at }
   let rows = [];
   // (Sign-ins to web servers, ~/.coder/mcp-auth.json, local-mcp-oauth.mjs; the tools' choices from the Connectors page. 2026-12-09.)
@@ -628,7 +628,7 @@ export function makeLocalMcp({ home = "", folder = "", env = {}, choicesFile = "
       const pl = typeof plugins === "function" ? plugins() : plugins;
       const ch = choices();
       perms = ch.tools || {};
-      rows = readServers({ home, folder, env, plugins: pl, choices: ch, trusted: trust });
+      rows = accountOnly ? [] : readServers({ home, folder, env, plugins: pl, choices: ch, trusted: trust });
       const want = new Set(rows.filter((r) => r.status === "ready").map((r) => r.key));
       for (const k of [...live.keys()]) if (!want.has(k)) await closeKey(k);
       await Promise.all(rows.filter((r) => r.status === "ready").map((r) => connect(r)));

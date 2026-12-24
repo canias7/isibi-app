@@ -14,6 +14,7 @@
 // is on), the person's user-level files are read from their real home (~/.claude/settings.json, CLAUDE.md, rules, skills,
 // agents), and a chat's memory, plans and background output are kept in a lasting folder for the project
 // (~/.coder/projects/<project>, Coder's name for ~/.claude/projects/<project>).
+import { neverPlaces, neverRules, makeGloopyBrowser } from "./gloopy-local.mjs";
 import { realpathSync, statSync, lstatSync, readFileSync, readdirSync, mkdirSync, existsSync, copyFileSync, writeFileSync, unlinkSync, rmSync, constants } from "node:fs";
 import { saveWorkflowScript, agentsView } from "./coder-agents.mjs";
 import { gifRecorder } from "./coder-gif.mjs";
@@ -874,18 +875,46 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
   return { path: realpathSync(dir), branch, root, made: true };
 }
 
+/**
+ * A TURN OF GLOOPY'S ON THIS COMPUTER (2026-12-24): what is changed in what the page sent. Its plugins, hooks, skills, instructions,
+ * personal settings and allow rules are Coder's, so they stay out; a Never of the person's own stays. Its folder's settings are
+ * never trusted, as it can write them itself. Manual or Auto, no other mode.
+ */
+export function gloopyTurn(b, { dirs = [], places = [], home = "", platform = process.platform, folder = "" } = {}) {
+  const r = b.rules && typeof b.rules === "object" ? b.rules : {}, g = b.gloopy && typeof b.gloopy === "object" ? b.gloopy : {};
+  const list = (x, n) => (Array.isArray(x) ? x : []).slice(0, n);
+  return {
+    pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: [], connectorSkills: [], failedPlugins: [], skillDirs: [], personalWorkflows: null, userSettings: null,
+    personal: "", personalRules: {}, shell: "", agent: undefined, secScan: false, goal: null, allowBypass: false, kind: "",
+    prefs: { ...(b.prefs && b.prefs.autoMemoryOff === true ? { autoMemoryOff: true } : {}) },
+    mode: b.mode === "auto" ? "auto" : "default",
+    rules: { allow: [], ask: [], deny: [...list(r.deny, 500), ...neverRules(places)], dirs: dirs.slice(), trust: false },
+    gloopyHere: {
+      places, home, platform, folder, dirs: dirs.slice(),
+      permissions: g.permissions && typeof g.permissions === "object" ? g.permissions : null, browserRules: list(g.browserRules, 100), sites: list(g.sites, 200),
+      savedLogins: list(g.savedLogins, 200), savedCards: list(g.savedCards, 20), contacts: list(g.contacts, 20), self: g.self && typeof g.self === "object" && typeof g.self.name === "string" && g.self.name ? { name: g.self.name.slice(0, 60), job: typeof g.self.job === "string" ? g.self.job.slice(0, 2000) : "" } : null, zone: typeof b.ownerZone === "string" ? b.ownerZone.slice(0, 64) : "",
+    },
+    gloopy: undefined,
+  };
+}
 /** The runner: `start({ folder, model, send })` makes the agent for the folder; `call` answers the app's requests. */
-export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, readOnly = false, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere, tmp = tmpdir() } = {}) {
+export async function makeLocalRunner({ folder, extra = [], vars = null, worktree = false, worktreeLocation = "", branchPrefix = "", network = null, readOnly = false, chat = "", model = null, send = null, env = process.env, memRoot, gitRoot, bgRoot, home = "", login = null, platform = process.platform, wake = null, wakeMs = LOCAL_WAKE_MS, fetchFn = fetch, spawn = undefined, browser = null, peer = null, sent = null, parkMs = 0, shells = null, fileExists = fileThere, tmp = tmpdir(), gloopy = null, gloopyAllow = null } = {}) {
   if (typeof folder !== "string" || !isAbsolute(folder)) throw new Error("not a folder");
   const main = realpathSync(folder);
   if (!statSync(main).isDirectory()) throw new Error("not a folder");
   // (A saved environment's other folders: extra folders Coder may use, like additionalDirectories.)
   const extraDirs = (Array.isArray(extra) ? extra : []).filter((x) => typeof x === "string" && isAbsolute(x)).map((x) => { try { const r = realpathSync(x); return statSync(r).isDirectory() ? r : ""; } catch { return ""; } }).filter(Boolean).slice(0, 20);
+  // (GLOOPY'S CHAT ON THIS COMPUTER, 2026-12-24, gloopy-local.mjs: the desktop app says so when it starts this runner, never the page. The
+  // folder is Gloopy's own; `dirs` the folders the person always allows it, `guard` the app's own data folder.)
+  const gl = gloopy && typeof gloopy === "object" ? { dirs: [], guard: Array.isArray(gloopy.guard) ? gloopy.guard.filter((x) => typeof x === "string") : [] } : null;
+  const glDirs = (list) => { if (gl) gl.dirs = (Array.isArray(list) ? list : []).filter((x) => typeof x === "string" && isAbsolute(x)).slice(0, 50); };
+  if (gl) glDirs(gloopy.dirs);
   const via = model ? localVia(model) : null;
   if (!send && !via) throw new Error("no way to reach Coder's model");
   // THE PERSON'S REAL HOME (2026-12-03): theirs, never the project folder.
   const realHome = home && isAbsolute(home) ? home : homedir();
   const settings = userSettings(realHome);
+  const glPlaces = gl ? neverPlaces({ home: realHome, platform, guard: gl.guard, aliases: [(() => { try { return realpathSync(realHome); } catch { return ""; } })()] }) : [];
   // (Their login shell's variables, read once: `login` is given by a test; null reads them.)
   const loginVars = login && typeof login === "object" ? login : loginShellEnv({ shell: env.SHELL || "", platform, home: realHome, env });
   // (`fileExists`: how the shells are looked for, the real disk unless a test hides part of it.)
@@ -971,7 +1000,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
   // (list_plugins in this chat: this computer's plugins, on and off, and its switches for the account's.)
   setLocalPluginList(() => ({ local: localPluginRows(realHome, real), sync: pluginSyncFor(realHome), loaded: synced.names }));
   const { connectorCaller, connectorHookCaller } = await import("./coder-agent.mjs");
-  const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => [...plugins.plugins, ...synced.plugins], platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }), extra: () => { const sy = pluginSyncFor(realHome); return sy.all === false ? { syncedOff: "all" } : sy.off.length ? { syncedOff: sy.off } : {}; } }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null, bundled: { node: String(env.CODER_BUNDLED_NODE_BIN || ""), uv: String(env.CODER_BUNDLED_UV_BIN || "") }, clientDocUrl: localClientDocUrl(via) });
+  const mcp = makeLocalMcp({ home: realHome, folder: real, env: cmdEnv, choicesFile: join(roots.memRoot, "mcp-choices.json"), plugins: () => [...plugins.plugins, ...synced.plugins], platform, fetchFn, ...(spawn ? { spawn } : {}), account: via ? accountConnectors(via, fetchFn, { caller: connectorCaller(via, fetchFn, { roots: [real] }), extra: () => { const sy = pluginSyncFor(realHome); return sy.all === false ? { syncedOff: "all" } : sy.off.length ? { syncedOff: sy.off } : {}; } }) : null, accountHook: via ? connectorHookCaller(via, fetchFn) : null, bundled: { node: String(env.CODER_BUNDLED_NODE_BIN || ""), uv: String(env.CODER_BUNDLED_UV_BIN || "") }, clientDocUrl: localClientDocUrl(via), accountOnly: !!gl });
   // (THE ACCOUNT'S SKILLS, 2026-12-06: "Yours" and the account plugins', fetched for each turn and for the Skills page's list,
   // then put after this computer's own plugin skills: withLocalOwnerSkills. Live check: /explain-code was "Unknown command".)
   const acctSkills = via ? accountSkills(via, fetchFn) : null;
@@ -1047,7 +1076,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     if (!r || r.error || !(r.number > 0)) return { ok: false, pushed: true, branch: pushed.branch, error: "Pushed " + pushed.branch + ", but the pull request didn't open: " + String((r && r.error) || "no answer").replace(/^error: /, "") };
     return { ok: true, branch: pushed.branch, repo: pushed.repo, number: r.number, url: r.url, existed: r.existed === true, draft: r.draft === true, ...(r.noDraft === true ? { noDraft: true } : {}) };
   }
-  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
+  const app = createApp({ ...LOCAL_OFF, ...LOCAL_ON, root: dirname(real), localDir: real, localCheckpoints: cpOf, localMcp: ro ? null : mcp, home: realHome, env: runEnv, localEnv: cmdEnv, localLaunch: launchNames, localInfo: info, ...(gl && typeof gloopyAllow === "function" ? { gloopyAllow } : {}), ...work, send: send || coderSend(runEnv, { via }), ...(via ? { localServer: envCaller(via, fetchFn) } : {}), previewHub: browser, ...(parkMs > 0 ? { parkMs } : {}), onTurnEnd: () => { if (acctLoaded) loadAccount().catch(() => null); } });
   return {
     folder: real, main, worktree: wt, extra: extraDirs, shell: sh.shell, home: realHome, roots, work, private: priv, env: cmdEnv, mcp, sandbox: box, net: net ? net.mode : "full", readOnly: ro,
     close() { if (wakeTimer) clearInterval(wakeTimer); wakeTimer = null; box.close(); return Promise.resolve(mcp.close()).finally(() => { if (privDir) dropPrivateDir(privDir); }); },
@@ -1059,6 +1088,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
     sessionEnd(reason = "other") { return typeof app.sessionEnd === "function" ? app.sessionEnd(reason) : Promise.resolve(0); },
     sessionEndMs() { try { return typeof app.sessionEndMs === "function" ? app.sessionEndMs() : 0; } catch { return 0; } },
     /** The folders the person trusted on this computer, as the app says them before each message (coder-listed-dirs.mjs). */
+    gloopyDirs(list) { glDirs(list); },
+    gloopy: !!gl,
     trustedDirs(list) { info.trustedDirs = (Array.isArray(list) ? list : []).filter((x) => typeof x === "string").slice(0, 200); },
     // A fresh sign-in token from the page (they last an hour): the same address, new headers, in memory.
     renew(m) { const v = localVia(m); if (!v || !via || v.url !== via.url) return false; Object.assign(via.headers, v.headers); return true; },
@@ -1226,8 +1257,12 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         // (READ ONLY, 2026-12-19: nothing of the plugins, the account's hooks or the folder's settings that would run goes with
         // the turn, and the folder's settings are not trusted. The agent keeps only the read tools: coder-readonly.mjs.)
         if (ro) Object.assign(b, { pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: [], connectorSkills: [], connectorNotes: [], connectorsFailed: [], connectorsWaiting: [], connectorsLeftOut: [], connectorsWithResources: [], allowBypass: false, rules: { ...(b.rules && typeof b.rules === "object" ? b.rules : {}), trust: false }, shell: "" });
+        // (GLOOPY HERE: none of what is Coder's, or this computer's own servers and settings; its own go with the turn, and what it may
+        // never open is refused by Coder's own rules, whatever the settings. Whatever the page said about any of it is dropped.)
+        delete b.gloopyHere;
+        if (gl) Object.assign(b, gloopyTurn(b, { ...gl, places: glPlaces, home: realHome, platform, folder: real }));
         // (THE CHAT'S OUTPUT STYLE, read from this computer's files each turn: coder-output-styles.mjs, 2026-12-15. Default sends none.)
-        try { b.outputStyle = styleForTurn(activeOutputStyle({ folder: real, home: realHome, plugins: [...plugins.pluginFiles, ...synced.pluginFiles] })); } catch { b.outputStyle = null; }
+        try { b.outputStyle = gl ? null : styleForTurn(activeOutputStyle({ folder: real, home: realHome, plugins: [...plugins.pluginFiles, ...synced.pluginFiles] })); } catch { b.outputStyle = null; }
         // (A MESSAGE THAT IS ONE OF THIS COMPUTER'S SERVERS' PROMPTS, /<server>:<prompt> or /mcp__<server>__<prompt>: the
         // prompt's messages are the turn's words, the person's own shown, as the account's connectors' prompts are. 2026-12-09.)
         // (Not for voice mode's message, `voice: true`: a slash command in it is only text. 2026-12-17.)
@@ -1278,6 +1313,9 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         }
         if (typeof wake === "function" && CHAT_ID.test(String(body.project || ""))) S.noteWake(String(body.project), { url: LOCAL_WAKE_URL, chat: String(body.project), turn: "", pass: "local" });
       }
+      // (Gloopy here: Manual or Auto, and rules changed while it works never leave out the ones for what it never opens.)
+      if (gl && p === "/mode" && body && !["default", "auto"].includes(body.mode)) return { status: 400, body: { ok: false, why: "Gloopy works in Manual or Auto here" } };
+      if (gl && p === "/rules" && body && typeof body === "object") b = { ...body, ...(body.rules && typeof body.rules === "object" ? { rules: gloopyTurn({ rules: body.rules }, { ...gl, places: glPlaces, home: realHome, platform, folder: real }).rules } : {}) };
       if (p === "/mode" && body && typeof body === "object" && body.mode === "bypassPermissions" && !info.bypass) return { status: 400, body: { ok: false, why: "Bypass permissions is not allowed" } };
       return callIn(app, { method, path, body: b });
     },
@@ -1449,11 +1487,12 @@ if (import.meta.url === "file://" + process.argv[1] || process.env.CODER_LOCAL_R
     if (m.type === "init" && !runner) {
       // (The project's memory, plans and background output in its lasting folder, ~/.coder/projects/<project>: localDataRoots.)
       // (A background command or helper that ended, of an idle chat: the app is told, to wake the chat. localWakeFetch.)
-      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, readOnly: m.readOnly === true, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), network: m.network && typeof m.network === "object" ? m.network : null, chat: m.model && m.model.chat, model: m.model, peer: peers.ask, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, sent: (chat, paths) => { process.send({ type: "sent", chat: String(chat || ""), paths: (Array.isArray(paths) ? paths : []).filter((x) => typeof x === "string").slice(0, 50) }); return true; }, browser: makePaneHub(pane.ask) }); process.send({ type: "ready", folder: runner.folder, shell: runner.shell, net: runner.net, readOnly: runner.readOnly === true, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
+      try { runner = await makeLocalRunner({ folder: m.folder, extra: m.extra, vars: m.vars, readOnly: m.readOnly === true, worktree: m.worktree === true, worktreeLocation: String(m.worktreeLocation || ""), branchPrefix: String(m.branchPrefix || ""), network: m.network && typeof m.network === "object" ? m.network : null, chat: m.model && m.model.chat, model: m.model, peer: peers.ask, wake: (chat) => { process.send({ type: "wake", chat }); return true; }, sent: (chat, paths) => { process.send({ type: "sent", chat: String(chat || ""), paths: (Array.isArray(paths) ? paths : []).filter((x) => typeof x === "string").slice(0, 50) }); return true; }, ...(m.gloopy && typeof m.gloopy === "object" ? { gloopy: m.gloopy, gloopyAllow: (dir) => { process.send({ type: "gloopyAllow", dir: String(dir || "") }); }, browser: makeGloopyBrowser(pane.ask) } : { browser: makePaneHub(pane.ask) }) }); process.send({ type: "ready", ...(runner.gloopy ? { gloopy: true } : {}), folder: runner.folder, shell: runner.shell, net: runner.net, readOnly: runner.readOnly === true, worktree: runner.worktree ? { path: runner.worktree.path, branch: runner.worktree.branch, root: runner.worktree.root } : null }); }
       catch (e) { process.send({ type: "error", error: String((e && e.message) || e).slice(0, 200) }); }
       return;
     }
     if (m.type === "token" && runner) { runner.renew(m.model); return; }
+    if (m.type === "gloopyDirs" && runner) { runner.gloopyDirs(m.dirs); return; }
     if (m.type === "trustedDirs" && runner) { runner.trustedDirs(m.dirs); return; }
     if (m.type === "call") await answerCall(runner, m, (x) => process.send(x));
     // (How long its SessionEnd hooks may take, told when that changes: the app then waits that long before it ends this process.)

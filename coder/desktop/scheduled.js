@@ -454,16 +454,22 @@ function makeScheduled({ dataFile, home, deliver = () => false, notify = () => {
      * update_scheduled_task, from the chat's runner through local.js. `folder`: the chat's own folder, a new task's unless it
      * names another trusted one. No delete: the page's Delete only. → { ok, text, task? } | { error }.
      */
-    fromChat({ op = "", folder = "", args = {} } = {}) {
-      if (op === "list") return { ok: true, text: chatListText(tasks.map(view)) };
-      const a = fromChatArgs(op, args && typeof args === "object" ? args : {}, { folder, now: now() });
+    // (GLOOPY'S CHATS, 2026-12-24: `only`, a chat with Gloopy, whose tasks are the ones of its own folder and stay there; `gloopy(folder)`, so
+    // a chat of Coder's neither puts a task in Gloopy's folder nor changes one there.)
+    fromChat({ op = "", folder = "", args = {}, only = false, gloopy = () => false } = {}) {
+      const mine = (t) => (gloopy(t.folder) === true) === only;
+      if (op === "list") return { ok: true, text: chatListText(tasks.filter(mine).map(view)) };
+      const asked = args && typeof args === "object" ? { ...args } : {};
+      if (only) { delete asked.folder; delete asked.worktree; if (String(asked.mode || "").trim().toLowerCase() === "plan") asked.mode = "manual"; }
+      const a = fromChatArgs(op, asked, { folder, now: now() });
       if (a.error) return { error: a.error };
+      if (!only && gloopy(String((a.create || a.edit || {}).folder || "")) === true) return { error: "That folder is Gloopy's: ask Gloopy for a task there." };
       if (op === "create") {
         const r = api.create(a.create);
         return r.error ? { error: r.error } : { ok: true, task: r.task, text: "Created the scheduled task " + r.task.name + ". " + chatListText([r.task]).replace(/^- /, "") };
       }
       const t = find(a.name);
-      if (!t) return { error: "No scheduled task is named " + a.name + ". list_scheduled_tasks shows them." };
+      if (!t || !mine(t)) return { error: "No scheduled task is named " + a.name + ". list_scheduled_tasks shows them." };
       // (What the chat doesn't name stays as it is: the mode, model and effort the page set too. A once-run's time is kept as
       // it was, past or not, unless the chat gives a new one.)
       if (a.edit) { const r = api.edit(t.name, { description: t.description, folder: t.folder, schedule: t.schedule, mode: t.mode, model: t.model, effort: t.effort || "", ...a.edit, byCoder: true }); if (r.error) return { error: r.error }; }

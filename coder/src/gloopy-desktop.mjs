@@ -1,0 +1,99 @@
+// GLOOPY'S VAULT, FOR WHAT TYPES IT IN (2026-12-24: taken out of coder-routes.mjs, and asked by two): Gloopy's cloud computer's
+// service, with its running job's pass (coder-routes.mjs gloopyVaultAsk), and the desktop app itself for a chat with Gloopy on the
+// person's own computer (handleDesktopVault). There the values go from here to the app's main process and from it into the box on the
+// page: never to the chat's page, the chat's runner, or the AI.
+import { signedIn, desktopOk, DESKTOP_HEADER } from "./coder-local.mjs";
+import { readLogins, saveLogin, editLogin, loginList, loginFor, loginSite, readCards, editCard, cardLabel, cardFor, cardsForTurn, readContacts, saveContact, editContact, CONTACTS_MAX, contactList } from "./gloopy-vault.mjs";
+
+export const DESKTOP_VAULT_PATH = "/api/coder/desktop/gloopy-vault";
+const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+/** One question to the Vault → { status, body }. `perms`: what the owner lets Gloopy do. `asked`: the owner said yes to it on a card just now. */
+export async function vaultAnswer(env, bucket, uid, body, { perms, asked = false }) {
+  const json = (b, status = 200) => ({ status, body: b }), no = () => json({ error: "not allowed" }, 403);
+  // A PASSWORD GLOOPY'S COMPUTER MADE FOR A NEW ACCOUNT (owner, 2026-11-12: "do all 5"; Grok Bot's "Vault generates the
+  // password and saves the login, and the Bot never sees it"): kept before it is typed in, so it is never lost; not while
+  // the owner's settings say never to sign up.
+  if (body.save === true) {
+    if (perms.signup === "deny") return no();
+    const item = await saveLogin(env, bucket, uid, { site: body.site, username: body.username, password: body.password, made: true });
+    return item ? json({ ok: true, id: item.id }) : json({ error: "that login could not be kept" }, 400);
+  }
+  // A LOGIN'S NICKNAME OR HINTS, CHANGED BY GLOOPY WHEN THE OWNER ASKS (owner, 2026-11-12: "yes do 1 and 2"; Grok Bot's
+  // "A Bot can change ... an entry's nickname and hints, when you ask. Passwords, usernames, websites ... change only in
+  // Settings → Vault"): only those two, of the one login of that site (and username) it names; never a password back.
+  if (body.edit && typeof body.edit === "object") {
+    const e = body.edit;
+    const list = await readLogins(env, bucket, uid), s0 = loginSite(e.site);
+    const mine = s0 ? list.filter((x) => loginSite(x.site) === s0) : [];
+    const want = typeof e.username === "string" ? e.username.trim() : "";
+    const it = want ? mine.find((x) => x.username === want) : mine.length === 1 ? mine[0] : null;
+    if (!it) return json({ error: !mine.length ? "the owner has no saved login for " + (s0 || "that site") : want ? "no saved login for " + s0 + " has that username" : "the owner saved " + mine.length + " logins for " + s0 + ": give the username of the one to change" }, 404);
+    if (e.nickname === undefined && e.hint === undefined) return json({ error: "give a new nickname or hint" }, 400);
+    const r = await editLogin(env, bucket, uid, it.id, { ...(e.nickname !== undefined ? { nickname: String(e.nickname) } : {}), ...(e.hint !== undefined ? { hint: String(e.hint) } : {}) });
+    return r.error ? json({ error: r.error }, 400) : json({ ok: true, login: loginList([r.item])[0] });
+  }
+  // A SAVED CARD FOR THE CHECKOUT GLOOPY IS AT (owner, 2026-11-13: "yes if dots and bot have it do it pls"; Grok Bot's "A
+  // card saved in Vault fills in at checkout without asking you each time", "Default payment method, which Grok Bot pays
+  // with first"): the one Gloopy named, else the default card, else the only one; to this job's machine's service only
+  // (never the AI), and never while the owner's settings say never to buy or pay.
+  if (body.card && typeof body.card === "object") {
+    if (perms.buy === "deny") return no();
+    const it = cardFor(await readCards(env, bucket, uid), typeof body.card.id === "string" ? body.card.id : "");
+    if (!it) return json({ error: "no saved card fits" }, 404);
+    return json({ ok: true, id: it.id, label: cardLabel(it), number: it.number, month: it.month, year: it.year, cvc: it.cvc || "", name: it.name || "", postal: it.postal || "" });
+  }
+  // CONTACT INFO GLOOPY KEEPS OR CHANGES (owner, 2026-11-13; Grok Bot: "when you give a Bot a name, address, phone number,
+  // or email, it saves it as contact info once the task is done and tells you what it saved"; "A Bot can change contact
+  // info, and an entry's nickname and hints, when you ask"). A card's nickname or hints too; never its number or code.
+  if (body.contact && typeof body.contact === "object") {
+    const c = body.contact;
+    if (typeof c.id === "string" && c.id) {
+      const r = await editContact(env, bucket, uid, c.id, c.change && typeof c.change === "object" ? c.change : {});
+      return r.error ? json({ error: r.error }, 400) : json({ ok: true, contact: r.item });
+    }
+    if ((await readContacts(env, bucket, uid)).length >= CONTACTS_MAX) return json({ error: "the owner's Vault holds " + CONTACTS_MAX + " contact entries: they remove one in Settings first" }, 400);
+    const r = await saveContact(env, bucket, uid, c.add && typeof c.add === "object" ? c.add : {});
+    return r.error ? json({ error: r.error }, 400) : json({ ok: true, contact: r.item });
+  }
+  if (body.cardEdit && typeof body.cardEdit === "object" && typeof body.cardEdit.id === "string") {
+    const e = body.cardEdit;
+    if (e.nickname === undefined && e.hint === undefined) return json({ error: "give a new nickname or hint" }, 400);
+    const r = await editCard(env, bucket, uid, e.id, { ...(e.nickname !== undefined ? { nickname: String(e.nickname) } : {}), ...(e.hint !== undefined ? { hint: String(e.hint) } : {}) });
+    return r.error ? json({ error: r.error }, 400) : json({ ok: true, card: cardsForTurn([r.item])[0] });
+  }
+  // (Theirs to say first when their setting is Ask: the desktop app says that the owner did, on the chat's card.)
+  if (perms.login === "deny" || (perms.login !== "allow" && !asked)) return no();
+  const pick = typeof body.id === "string" && body.id ? { id: body.id } : typeof body.username === "string" && body.username ? { username: body.username } : {};
+  const it = loginFor(await readLogins(env, bucket, uid), body.site, pick);
+  return it ? json({ ok: true, username: it.username, password: it.password }) : json({ error: "no login is saved for that site" }, 404);
+}
+
+/**
+ * THE DESKTOP APP'S OWN QUESTION (its main process: no Origin, the person's sign-in and the app's credential, as for its GitHub
+ * token). { site, id?, asked? } a saved login; { card: { id } }; { save, site, username, password } a new account's; and the changes
+ * to a nickname, hints or contact info that Gloopy's vault tool makes.
+ */
+export async function handleDesktopVault(request, env, deps) {
+  if (request.method !== "POST") return answer({ error: "method" }, 405);
+  const bucket = env && env.CODER_BUCKET;
+  if (!bucket) return answer({ error: "storage is not available" }, 503);
+  if (request.headers.get("origin") !== null) return answer({ error: "only the desktop app can do this" }, 403);
+  const who = await signedIn(request, env, deps);
+  if (who.res) return who.res;
+  const uid = who.user.id;
+  if (!(await desktopOk(env, bucket, uid, request.headers.get(DESKTOP_HEADER)))) return answer({ error: "only the desktop app can do this" }, 403);
+  let body = null;
+  try { const t = await request.text(); body = t.length > 20_000 ? null : JSON.parse(t); } catch { body = null; }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return answer({ error: "that could not be read" }, 400);
+  const r = await vaultAnswer(env, bucket, uid, body, { perms: await deps.readPermissions(bucket, uid), asked: body.asked === true });
+  return answer(r.body, r.status);
+}
+
+/** What a turn with Gloopy on the person's computer is given of their Gloopy settings (`own`: their permissions, rules and choices for
+ *  sites): names and labels, never a password or a card's number. */
+export async function gloopyLocalSetup(env, bucket, uid, own) {
+  const [logins, cards, contacts] = await Promise.all([readLogins(env, bucket, uid), readCards(env, bucket, uid), readContacts(env, bucket, uid)]);
+  const bare = (list) => list.map(({ at: _at, ...x }) => x);
+  return { ...own, savedLogins: bare(loginList(logins)), savedCards: cardsForTurn(cards), contacts: own.permissions && own.permissions.share === "deny" ? [] : bare(contactList(contacts)) };
+}

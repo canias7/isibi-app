@@ -86,6 +86,8 @@
       "build/icon.png",
       "window-state.js",
       "one-view.js",
+      "gloopy-home.js",
+      "gloopy-pane.js",
       "context-menu.js",
       "quit-ask.js",
       "voice-places.js",

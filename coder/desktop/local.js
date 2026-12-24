@@ -104,7 +104,9 @@ const scratchFor = (chat, platform = process.platform) => (platform !== "win32" 
 // and its Worktree default.
 // `onSched({ chat, folder, op, args })` (2026-12-15): a chat's list_scheduled_tasks, create_scheduled_task and update_scheduled_task,
 // answered by the Schedule page's tasks (scheduled.js fromChat); `folder` is the chat's own.
-function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, onComputer = null, onSched = null, onSent = null, holdScript = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }), tools = null }) {
+// `gloopy` (2026-12-24, gloopy-home.js and a little more; main.js): { on(), is(folder), ready(folder), allowed(), allow(dir), guard() }. A chat
+// in Gloopy's folder is Gloopy's, said by this process and never by the page.
+function makeLocal({ server, script, execPath = process.execPath, folders, envs = null, installFile, computer = "", fetchFn = fetch, spawn = nodeSpawn, platform = process.platform, env = process.env, onWake = null, onBrowser = null, onComputer = null, onSched = null, onSent = null, holdScript = null, gloopy = null, exists = fs.existsSync, rgPath = "", startMs = START_MS, gitChoice = () => chooseGit({ platform }), tools = null }) {
   // (The app's own variables, for each runner: named apart from start()'s `env`, the saved environment's id. 2026-12-03.)
   const procEnv = env;
   const runners = new Map();
@@ -118,6 +120,8 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   const archivedChats = new Set();
   const lastLine = (log) => String(log || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() || "";
   let credential = "";
+  // (The page's newest sign-in, in this process's memory only: for what the app asks Coder's server itself, gloopyVault.)
+  let keys = null;
   const install = installId(installFile);
 
   /** The desktop credential, asked for by this process (no Origin header: a web page could never send this request). */
@@ -130,6 +134,12 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     return { ok: !!credential, computerId: install };
   }
 
+  /** Gloopy's Vault, asked by this process (src/gloopy-desktop.mjs handleDesktopVault): the answer goes to the box on the page only. */
+  async function gloopyVault(body) {
+    if (!keys || !credential) return { error: "sign in to the app again" };
+    const r = await fetchFn(server + "/api/coder/desktop/gloopy-vault", { method: "POST", headers: { authorization: "Bearer " + keys.token, "x-coder-proof": keys.proof, "x-coder-desktop": credential, "content-type": "application/json" }, body: JSON.stringify(body || {}) });
+    return (await r.json().catch(() => null)) || { error: "Coder's server did not answer" };
+  }
   /**
    * A READ TOKEN FOR CLONING ONE GITHUB REPOSITORY (owner, 2026-12-10): asked by this process (no Origin, the app's credential,
    * the page's sign-in) from Coder's server (src/coder-envapi.mjs handleDesktopGitToken), for folders.js clone only. The token
@@ -174,9 +184,13 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     // worktree: making one would write to the folder's git.)
     const readOnly = !envId && !folders.isTrusted(folder) && typeof folders.isReadOnly === "function" && folders.isReadOnly(folder);
     if (readOnly) wt = false;
+    // (A CHAT WITH GLOOPY, 2026-12-24: in its own folder, no worktree. Turned off, a chat there does not run as one of Coder's.)
+    const gl = !!gloopy && gloopy.is(folder) === true;
+    if (gl) { if (gloopy.on() !== true) throw new Error("Gloopy is turned off on this computer."); wt = false; gloopy.ready(folder); }
     if (!readOnly && !folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used.");
     for (const x of extra) if (!folders.isTrusted(x)) throw new Error("Only a trusted folder can be used.");
     if (!credential) throw new Error("Sign in to the desktop app first.");
+    if (token) keys = { token: String(token), proof: String(proof || "") };
     // (A runner already starting: this start waits for it too, so nothing is sent before it is up. 2026-12-03 e.)
     // (One started read only for a folder trusted since: ended, and started again with everything. 2026-12-19.)
     if (runners.has(chat) && runners.get(chat).readOnly && !readOnly) stop({ chat });
@@ -202,7 +216,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       stdio: ["ignore", "pipe", "pipe", "ipc"],
       env: runnerEnv({ ...procEnv, ELECTRON_RUN_AS_NODE: "1", CODER_LOCAL_RUNNER: "1", ...(scratchFor(chat, platform) ? { CODER_SCRATCH: scratchFor(chat, platform) } : {}), ...(rgPath ? { CODER_RIPGREP_PATH: String(rgPath) } : {}), ...(gitNow.kind === "bundled" ? { CODER_GIT_BUNDLED: "1" } : {}), ...toolsEnv(typeof tools === "function" ? tools() : tools) }, gitNow),
     });
-    const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo, folder, readOnly };
+    const r = { child, waiting: new Map(), n: 0, ready: null, log: "", script: file, letGo, folder, readOnly, gloopy: gl };
     r.ready = new Promise((ok, no) => { r.ok = ok; r.no = no; });
     r.ready.catch(() => {}); // (Its failure is told to whoever waits on it: start, or a call.)
     // A RUNNER THAT NEVER SAYS IT IS READY (2026-12-13, the audit: nothing limited its start, so the chat's first message and
@@ -222,6 +236,10 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
       if (m.type === "ready" && network && m.net !== network.mode) { started(); const why = "This copy of Coder can't limit network access, which this chat's environment asks for. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
       // (A runner whose code can't keep a chat read only (an older copy) never runs one: said, and ended. 2026-12-19.)
       else if (m.type === "ready" && readOnly && m.readOnly !== true) { started(); const why = "This copy of Coder can't keep a chat read only. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
+      // (A runner whose code doesn't know Gloopy's checks here (an older copy) never runs a chat of its. 2026-12-24.)
+      else if (m.type === "ready" && gl && m.gloopy !== true) { started(); const why = "This copy of the app can't run Gloopy on this computer yet. Restart the app to update it, then send your message again."; gone.set(chat, why); if (runners.get(chat) === r) runners.delete(chat); r.no(new Error(why)); killTree(child, platform); }
+      // ("Always allow this folder", answered on one of Gloopy's cards: kept by this app, for its next messages too.)
+      else if (m.type === "gloopyAllow" && gl) { Promise.resolve().then(() => gloopy.allow(String(m.dir || ""))).catch(() => false); }
       else if (m.type === "ready") { started(); if (envs && m.worktree) envs.noteWorktree(chat, m.worktree); r.ok(m); }
       // (ITS SESSIONEND HOOKS' TIME, 2026-12-22: with some set, it is given that much longer to end. A minute at most, as in Claude Code.)
       else if (m.type === "endMs") r.endMs = Math.min(60_000, Math.max(0, Number(m.ms) || 0));
@@ -270,7 +288,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     if (envs && !priv) envs.opened(chat);
     // (Settings > Worktree location and Branch prefix, for a new worktree.)
     const wset = envs ? envs.settings() : { worktreeLocation: "", branchPrefix: "" };
-    child.send({ type: "init", folder, extra, vars, ...(network ? { network } : {}), ...(readOnly ? { readOnly: true } : {}), worktree: wt, worktreeLocation: wset.worktreeLocation, branchPrefix: wset.branchPrefix, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
+    child.send({ type: "init", folder, extra, vars, ...(network ? { network } : {}), ...(readOnly ? { readOnly: true } : {}), ...(gl ? { gloopy: { dirs: gloopy.allowed(), guard: gloopy.guard() } } : {}), worktree: wt, worktreeLocation: wset.worktreeLocation, branchPrefix: wset.branchPrefix, model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } });
     return r.ready.then((m) => ({ ok: true, folder: m.folder, shell: m.shell, worktree: m.worktree || null, ...(readOnly ? { readOnly: true } : {}) }));
   }
 
@@ -319,10 +337,12 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     const ended = () => ({ status: 503, body: { error: gone.get(String(chat || "")) || "Coder stopped on this computer.", notRunning: true } });
     const open = () => runners.get(String(chat || "")) === r && r.child.connected !== false;
     if (!open()) return ended();
+    if (token) keys = { token: String(token), proof: String(proof || "") };
     if (token) { try { r.child.send({ type: "token", model: { url: server + "/api/coder/model", token, proof, desktop: credential, chat } }); } catch { return ended(); } }
     // (THE FOLDERS TRUSTED ON THIS COMPUTER, 2026-12-22, from the app's own list, never the page's: a folder the project's
     // .coder/settings.local.json lists gives its skills only when it is one of them. coder/container/coder-listed-dirs.mjs.)
     if (/^\/(turn$|state\?.*\bskills=1)/.test(String(p)) && typeof folders.recent === "function") { try { r.child.send({ type: "trustedDirs", dirs: typeof folders.trusted === "function" ? folders.trusted() : folders.recent().filter((x) => x.trusted).map((x) => x.path) }); } catch { return ended(); } }
+    if (r.gloopy && String(p) === "/turn") { try { r.child.send({ type: "gloopyDirs", dirs: gloopy.allowed() }); } catch { return ended(); } }
     const id = ++r.n;
     return new Promise((ok) => {
       const t = setTimeout(() => { r.waiting.delete(id); ok({ status: 504, body: { error: "no answer" } }); }, CALL_MS);
@@ -409,7 +429,7 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
   const dropAllPrivate = () => { for (const chat of [...runners.keys()]) if (isPrivate(chat)) stop({ chat }); return sweepPrivate({ keep: [...runners.keys()], platform }); };
   // (`credential()`: for remote.js in this same main process only, never for the page. Remote Control, 2026-12-10.)
   // (`signedOut()`: the credential was the account's that signed out; the next one gets its own. 2026-12-22.)
-  return { signin, signedOut: () => { credential = ""; }, gitToken, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, working, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
+  return { signin, signedOut: () => { credential = ""; keys = null; }, gitToken, gloopyVault, start, call, stop, stopAndWait, stopAll, dropAllPrivate, peer, working, archived: markArchived, install, running: () => [...runners.keys()], hasCredential: () => !!credential, credential: () => credential };
 }
 
 module.exports = { makeLocal, killTree, installId, PATHS, scratchFor, KILL_GRACE_MS, START_MS, PRIVATE_CHAT, isPrivate, privateDirs, dropPrivate, sweepPrivate };
