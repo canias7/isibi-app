@@ -61,3 +61,17 @@ test("DL5 the workflow: list first, delete only from main with the box, and its 
   for (const f of ["delete-local-chats.mjs", "delete-cloud-chats.mjs", "delete-accounts.mjs"]) assert.ok(y.includes("            coder/" + f + "\n"), f);
   assert.doesNotMatch(y, /node coder\/delete-cloud/);
 });
+
+test("DL each delete button takes every file its script needs (the first real press stopped at a missing one)", () => {
+  const root = new URL("../../", import.meta.url);
+  for (const name of ["accounts", "cloud-chats", "cloud-memory", "local-chats"]) {
+    const y = readFileSync(new URL(".github/workflows/delete-" + name + ".yml", root), "utf8"), seen = new Set(), go = ["coder/delete-" + name + ".mjs"];
+    while (go.length) {
+      const f = go.pop(); if (seen.has(f)) continue; seen.add(f);
+      assert.ok(y.includes("            " + f + "\n"), name + " needs " + f);
+      const at = new URL(f, root);
+      for (const m of readFileSync(at, "utf8").matchAll(/^import [^;]*?from "(\.[^"]+)"/gm)) go.push(new URL(m[1], at).pathname.slice(root.pathname.length));
+    }
+    assert.ok(name !== "local-chats" || seen.has("coder/src/coder-account-scope.mjs"));
+  }
+});

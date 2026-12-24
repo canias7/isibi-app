@@ -15,6 +15,11 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **The guide for the cloud computers left out one program** (`docker-buildx`), so the first build on a real PC stopped at step 15 of 54.
   It is in the guide now, and the build says so at its start when it is missing (GH-buildx in `gloopy-host-1224.test.mjs`).
 
+## 2026-12-24: three delete buttons did not start
+
+- **The buttons for old local chats, cloud chats and cloud memory stopped before doing anything:** a file their script needs was not
+  taken along. Fixed, with a test that follows each script's own files (`delete-local-chats-1224.test.mjs`).
+
 ## 2026-12-24: Gloopy hands coding work to Coder (built, off)
 
 - **Ask Gloopy for an app, a site or a script to keep, and it gives the work to Coder,** in a Coder chat of its own. A quick

@@ -62,6 +62,7 @@ jobs:
             coder/delete-cloud-memory.mjs
             coder/delete-cloud-chats.mjs
             coder/delete-accounts.mjs
+            coder/src/coder-account-scope.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v4
         with:
