@@ -5,11 +5,11 @@ export const MAIN = "gloopy-main";
 export function gloopys({ now = Date.now(), pic = "", empty = false, schedules = [], files = [], local = false, plugins = null } = {}) {
   const at = (h, m, d = 0) => { const t = new Date(now); t.setDate(t.getDate() - d); t.setHours(h, m, 0, 0); return t.getTime() > now ? now - 6e4 : t.getTime(); };
   const one = (id, name, shape, last, when, extra) => ({ id, kind: "gloopy", name, title: name, look: { shape }, job: "", last, at: when, where: "cloud", status: "idle", waiting: null, pending: null, turn: 1, ...extra });
-  const g = { chats: [one(MAIN, "Gloopy", "round", "", at(7, 0)), ...(empty ? [] : [
-    one("gloopy-chat-inbox0000001", "Inbox", "square", "3 emails need you today", at(9, 2), { job: "Read my email every morning, tell me what matters, and draft the replies." }),
-    one("gloopy-chat-travel000001", "Travel", "flower", "Found a nonstop for $218", at(8, 41), { pending: { id: "a1", step: "Book this flight" }, job: "Find me good flights" }),
-    one("gloopy-chat-money0000001", "Money", "hexagon", "Your rent went out on time", at(18, 0, 1), local ? { where: "local" } : {}),
-    one("gloopy-chat-shop00000001", "Shopping", "drop", "That jacket is 30% off now", at(12, 0, 2)), one("gloopy-chat-research0001", "Research", "pill", "Your report is ready", at(12, 0, 3))])],
+  const g = { chats: [one(MAIN, "Gloopy", "drip", "", at(7, 0)), ...(empty ? [] : [
+    one("gloopy-chat-inbox0000001", "Inbox", "cat", "3 emails need you today", at(9, 2), { job: "Read my email every morning, tell me what matters, and draft the replies." }),
+    one("gloopy-chat-travel000001", "Travel", "bunny", "Found a nonstop for $218", at(8, 41), { pending: { id: "a1", step: "Book this flight" }, job: "Find me good flights" }),
+    one("gloopy-chat-money0000001", "Money", "robot", "Your rent went out on time", at(18, 0, 1), local ? { where: "local" } : {}),
+    one("gloopy-chat-shop00000001", "Shopping", "mushroom", "That jacket is 30% off now", at(12, 0, 2)), one("gloopy-chat-research0001", "Research", "octopus", "Your report is ready", at(12, 0, 3))])],
     events: { [MAIN]: [], "gloopy-chat-travel000001": [
       { type: "user", at: at(8, 38), text: "Find flights to Austin Thursday, back Sunday. No red-eyes." }, { type: "text", text: "On it. Checking your calendar and a few sites." }, { type: "text", text: "You're free both days 👍" },
       { type: "text", text: "Best one is **nonstop for $218**. Leaves Thursday 8:10 AM, back Sunday 5:30 PM." }, { type: "approval", id: "a1", at: now, step: "Book this flight", detail: "$218 · card ending 4242" }],

@@ -81,7 +81,7 @@ test("GF6 which Gloopy a kept chat is with: cleaned, changed later, and its own 
   try {
     const s = makeChatStore({ home: r.home, owner: () => "a".repeat(24) }), meta = { ...localChatMeta("local-g1", { folder: g, computer: "Mac", computerId: "c".repeat(32) }), kept: "computer" };
     let x = await s.run({ op: "create", id: "local-g1", project: meta, gloopy: { name: " Rosa\n", job: "Orders", look: { shape: "<b>", color: "red" }, extra: 1 } });
-    { const { made, ...g1 } = x.project.gloopy; assert.ok(made > 0); assert.deepEqual(g1, { name: "Rosa", job: "Orders", look: { shape: "round", color: "red" } }); } assert.equal(x.project.title, "Rosa");
+    { const { made, ...g1 } = x.project.gloopy; assert.ok(made > 0); assert.deepEqual(g1, { name: "Rosa", job: "Orders", look: { shape: "drip", color: "red" } }); } assert.equal(x.project.title, "Rosa");
     x = await s.run({ op: "gloopy", id: "local-g1", set: { name: "Max" } }); assert.deepEqual([x.project.title, x.project.gloopy.job], ["Max", "Orders"]);
     assert.equal((await s.run({ op: "gloopy", id: "local-g1", set: { name: " " } })).ok, false);
     x = await s.run({ op: "list" }); assert.equal(x.chats[0].gloopy.name, "Max");

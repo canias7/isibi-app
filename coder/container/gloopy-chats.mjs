@@ -18,12 +18,12 @@ export const OWN_MEMORY_FILE = "MINE.md";
 const line = (v) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim() : "");
 export const NAME_MAX = 40, JOB_MAX = 2000;
 /** Its face: two short words the page draws by (which shapes and colours there are is the page's to say). */
-export const DEFAULT_LOOK = Object.freeze({ shape: "round", color: "blue" });
+export const DEFAULT_LOOK = Object.freeze({ shape: "drip", color: "blue" });
 /** The first one's. (Every Gloopy is drawn black, 2026-12-24: the colour kept here is not shown.) */
-export const MAIN_LOOK = Object.freeze({ shape: "round", color: "yellow" });
-/** The six shapes the page offers (public/gloopy.js). */
-export const SHAPES = Object.freeze(["round", "square", "hexagon", "flower", "drop", "pill"]);
-/** The shape for one made without a word on it: not the first one's, and another than the one made before it. */
+export const MAIN_LOOK = Object.freeze({ shape: "drip", color: "yellow" });
+/** The six critters the page offers (public/gloopy.js). */
+export const SHAPES = Object.freeze(["drip", "cat", "robot", "bunny", "mushroom", "octopus"]);
+/** The critter for one made without a word on it: not the first one's, and another than the one made before it. */
 export const nextShape = (made) => SHAPES[1 + (Math.max(0, Number(made) || 0) % (SHAPES.length - 1))];
 /** The last thing said, for the list: one plain line. */
 export const lastLine = (t) => { const s = [...line(String(t == null ? "" : t).slice(0, 2000).replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, "").replace(/[*_`~|]+/g, ""))]; return s.length > 120 ? s.slice(0, 119).join("").trimEnd() + "…" : s.join(""); };
