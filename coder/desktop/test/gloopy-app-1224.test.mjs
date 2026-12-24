@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { mkdirSync, writeFileSync } from "node:fs";
+import sleeper from "./fixtures/sleeps.js";
 import { LIVE, MAC, SLOW, WIN, madeUp, runApp, shots, skip, slashes } from "./fixtures/real-app.mjs";
 
 const SCRIPT = [
@@ -23,6 +24,8 @@ const SCRIPT = [
   { text: "It was 41, as before." },
 ];
 const AGAIN_AT = SCRIPT.length - 1;
+/** Whether these commands still run, looked at for 15 seconds after the app has gone. */
+const after = ({ n, pids }) => { const t = Date.now(); let left = pids; for (;;) { const now = sleeper.sleeps(n); left = pids.filter((p) => now.includes(p)); if (!left.length || Date.now() - t > 15000) return { ran: pids.length, left, ms: Date.now() - t }; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); } };
 /** Runs the app once, or (`again`) once more over the same home and data, as when it is closed and opened. → what each run saw. */
 export function start({ on = "1", refs = ["e2", "e3"], env = {}, again = false, script = SCRIPT, then = null, label = "gloopy" } = {}) {
   const m = madeUp("gloopy-app"), { home, ud } = m;
@@ -31,7 +34,7 @@ export function start({ on = "1", refs = ["e2", "e3"], env = {}, again = false, 
   writeFileSync(join(home, "Documents", "Taxes", "2025.txt"), "total 41\n"); writeFileSync(join(home, ".ssh", "id_ed25519"), "TOP-SECRET\n");
   const run = (more, at) => ({ ...runApp({ main: "gloopy-app-electron.js", mark: "GLOOPY-RESULT", home, ud, size: "2880x1800", timeout: 240000, label: at,
     env: { XDG_CONFIG_HOME: join(home, ".config"), GOFARTHER_GLOOPY_LOCAL: on, GLOOPY_SLOW: String(SLOW), ...(LIVE ? { GLOOPY_SHOTS: shots(at) } : {}), GLOOPY_SCRIPT: JSON.stringify(script).replace("$U", refs[0]).replace("$P", refs[1]), ...env, ...more } }), home });
-  try { const one = run({}, label); if (then && !one.error) return { ...one, second: run(then, label + "-2") }; return again && !one.error ? { ...one, second: run({ GLOOPY_AGAIN: "1", GLOOPY_STEP: String(AGAIN_AT) }, label + "-2") } : one; } finally { m.done(); }
+  try { const one = run({}, label); if (one.lastSleep) one.closed = after(one.lastSleep); if (then && !one.error) return { ...one, second: run(then, label + "-2") }; return again && !one.error ? { ...one, second: run({ GLOOPY_AGAIN: "1", GLOOPY_STEP: String(AGAIN_AT) }, label + "-2") } : one; } finally { m.done(); }
 }
 
 test("GA1 Local Gloopys on Gloopy's own page: made there, greeted, written to, a folder allowed, its browser only on a press, another made by asking, a job in the same chat, changed, deleted, and all there when the app opens again", { skip, timeout: 600000 * SLOW }, () => {
@@ -66,12 +69,15 @@ test("GA3 beside Gloopys in the cloud: all in one list, and Local is chosen in N
   const o = start({ env: { GLOOPY_CLOUD: "1" }, label: "GA3" }); assert.equal(o.error, undefined, o.error);
   assert.equal(o.form.cloudOff, false); assert.match(o.hello.side, /Gloopy[\s\S]*Money[\s\S]*Inbox[\s\S]*Travel/); assert.deepEqual([o.hello.under, o.hello.pc], ["Local", false]); assert.deepEqual(o.left.filter((x) => x[1] === "local"), [["Money", "local"]]);
 });
-test("GA4 while it works: a message waits and is read, Stop says so once, a file goes with a message; the app closed in the middle says it was cut off, and the chat goes on", { skip, timeout: 400000 * SLOW }, () => {
+test("GA4 while it works: a message waits and is read, Stop says so once, a file goes with a message; the app closed in the middle says it was cut off, and the chat goes on; no command of either runs on", { skip, timeout: 400000 * SLOW }, (t) => {
   const sleep = (n) => ({ call: ["bash", { command: "sleep " + n }] });
   const o = start({ label: "GA4", env: { GLOOPY_FLOW: "busy" }, script: [sleep(LIVE ? 20 : 4), { text: "Both done." }, sleep(LIVE ? 90 : 40), { text: "I see bread." }, sleep(LIVE ? 91 : 41)], then: { GLOOPY_FLOW: "cut", GLOOPY_SCRIPT: JSON.stringify([{ text: "Going on." }]) } }); assert.equal(o.error, undefined, o.error);
   assert.deepEqual([o.queued.mine, o.queued.queue], [["First", "Second"], 0]);
   assert.equal((o.stopped.text.match(/Stopped/g) || []).length, 1, o.stopped.text); assert.equal(o.stopped.mine.length, 3);
   assert.deepEqual([o.sentFile, o.fileSeen], [[200, 200], true]);
+  // (Nothing goes on by itself: the command that was stopped, nor the one the app was closed over, ended at once and without a word.)
+  t.diagnostic(JSON.stringify({ times: o.times, stopped: o.stopLeft, closed: o.closed }));
+  assert.ok(o.stopLeft.ran > 0 && !o.stopLeft.left.length, "after Stop: " + JSON.stringify(o.stopLeft)); assert.ok(o.closed.ran > 0 && !o.closed.left.length, "after the app closed: " + JSON.stringify(o.closed));
   const s = o.second; assert.equal(s.error, undefined, s.error); assert.equal(s.cut.mine.at(-1), "Fifth"); assert.doesNotMatch(s.cut.head, /Working/); assert.match(s.cut.text, /cut off|closed|stopped/i); assert.equal(s.cut.coder, false); assert.equal(s.after.its.at(-1), "Going on.");
 });
 

@@ -1,6 +1,6 @@
 # Updating from the released app (0.1.89)
 
-Checked on 2026-12-22 and 2026-12-23. The released app, 0.1.89 (commit 50e842cf7), was run for real with its own page, server code and agent, and made chats, settings
+Checked on 2026-12-22, 2026-12-23 and 2026-12-24. The released app, 0.1.89 (commit 50e842cf7), was run for real with its own page, server code and agent, and made chats, settings
 and files in a data folder of its own. The new parts then opened that same folder. A scripted model and a stand-in site: no paid call, no real
 account, nothing built or published. "Before" means a test showed it wrong on the old code.
 
@@ -10,12 +10,11 @@ Tests: `coder/desktop/test/updating-live.mjs` (LIVE, button suite `updating-dry`
 
 | Where | Result |
 |---|---|
-| Windows | 367 of 368 (run 51230381432). The one was the test's own: it expected a window wider than that machine's screen. Corrected, parts `made` and `layout` again: 81 of 81 (run 51234438456) |
-| Windows, `stay` | 2 of 2 (run 51228030734) |
-| Linux | 373 of 373 |
-| Linux, `stay`: today's look, the new layout, and 0.1.89 on the new page | 2 of 2 each |
+| Linux, 2026-12-24, with chats kept on the computer | 544 checks: 543 in one run of everything; the last one was the test's own (it compared a counter that only counts on), corrected, and its parts `update` and `back` again: 161 of 161 |
+| Linux, `stay` | 2 of 2 |
+| Windows and Mac, the new checks | Not run yet: suite `updating-dry`, scenarios `all`. The run before them stopped in five scenarios on Windows, each time on an old chat that is no longer shown |
+| Windows, 2026-12-23, before chats were kept on the computer | 367 of 368 (run 51230381432), the one corrected and passed in run 51234438456 |
 | Linux, from the much older `desktop-76` (2026-12-18), parts `update` and `back` | 111 of 111, on 2026-12-22. (One setting taken out before 0.1.89 is not counted) |
-| Mac | Not run on a Mac: suite `updating-dry`, scenarios `all`, then `stay` |
 
 ## Which order: the site first, or the app first?
 
@@ -23,20 +22,23 @@ Tests: `coder/desktop/test/updating-live.mjs` (LIVE, button suite `updating-dry`
 
 | Order | Expected | Result | Test |
 |---|---|---|---|
-| Installed 0.1.89 with the new page, server and agent code | Everything made before is there; old chats go on; every screen opens | Works | LIVE `deploy` |
+| Installed 0.1.89 with the new page, server and agent code | Everything made before is there; its chats go on; every screen opens | Works | LIVE `deploy` |
 | The site changes while a chat works in 0.1.89 | The turn finishes; a waiting question shows on the new page and its answer is taken | Works | LIVE `live` |
 | The new app while the site is still the old one | The same. The app keeps running the agent code the site gave it, so the agent's fixes only come with the deploy | Works | LIVE `early` |
-| The new app with the new site | The same | Works | LIVE `update` |
+| The new app with the new site | Settings, memory, tasks, folders and sign-in are as they were. **Chats made by 0.1.89 are not shown** (decided 2026-12-24): each, opened by a link, says it is from an earlier version; what the site has of it, its files and its folder are not touched; its timed prompt is switched off, kept, and named in one notice | Works | LIVE `update`, `live`, `kill`, `damaged`, `layout` |
+| The version after the new one, over chats made in the new one | Every chat whole and going on: after a normal update, one in the middle of a turn, a kill during its first start, and with damaged files | Works | LIVE `next`, `live`, `kill`, `damaged` |
 | Back to 0.1.89 after the new app was used | Everything is there, also what was added since | Works | LIVE `back` |
 
-## What was carried over, in every order above
+## What was carried over
+
+Chats: from 0.1.89 while the installed app stays 0.1.89 or the site is still the old one; from the new app to the version after it. The rest: in every order above.
 
 | What | Result |
 |---|---|
 | Chats: short, 26 messages long, a picture and a file, a sent file, a plan, a question and a permission card left unanswered, a command in the background, one with an environment, one without a folder, one in its own copy (Linux; 0.1.89 can't make one on Windows) | All open as they were: messages, answers, steps, what Coder reads. An unanswered card says the turn was cut off, as in 0.1.89 |
 | A new message in an old chat | Coder is given what was said before, your own instructions with their imports, skills and helpers |
 | Rewind points, names, pins, Recents | As they were |
-| A chat left in Plan mode | Still in Plan, and it changes nothing |
+| A chat left in Plan mode | Still in Plan, and it changes nothing, also when the app was killed a moment later |
 | Written memory (MEMORY.md, really saved by 0.1.89) | The same file, on the Memory page, and given to Coder |
 | An output style in use | Still used |
 | The account's plugins and own skills | Still there, and given to Coder |
@@ -46,6 +48,7 @@ Tests: `coder/desktop/test/updating-live.mjs` (LIVE, button suite `updating-dry`
 | Voice settings, Keep computer awake, look, Activity, what the page keeps in the window | As they were |
 | Signed in | Stays signed in on Windows. This Linux has no keychain, so it asks at each start, as before |
 | The app killed seven times during its first start | Nothing lost |
+| A chat's own file cut in half, or with half a line at its end | That chat stays listed and says it could not be read; the file is not written over; every other chat is whole |
 | The new layout switched on over old data, then off | Nothing lost. Its window opens where Coder's was |
 
 ## Found and fixed
@@ -59,6 +62,7 @@ Tests: `coder/desktop/test/updating-live.mjs` (LIVE, button suite `updating-dry`
 | The record of who uses this computer half written | The computer counted as one person's, so another account's chats could go | It still counts as shared | AC12 |
 | A new chat or scheduled task with the Worktree switch on, on Windows | Never started: "The worktree could not be made" (0.1.89 too) | Starts | UPD6, LIVE `update` |
 | The window in the new layout, the first time | Opened at the usual size in the middle, at the normal zoom | Opens where Coder's window was, with its zoom. A small window gets the usual size on the same spot | WS-carry, LIVE `layout` |
+| A chat put in Plan, or a folder in Manual, shortly before the app was killed or crashed | Came back in Auto, and the next message changed files unasked | Kept on the disk at once (`kept-modes.json`) | KS3, LIVE `update`, `next` |
 
 ## A chat you opened stays open
 

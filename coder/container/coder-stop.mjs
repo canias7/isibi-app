@@ -10,7 +10,7 @@
 //            as well: its processes' parents, and the mark in their environment.
 // NOTHING OUTSIDE THE COMMAND IS EVER ENDED: a number can be given to a new process once its owner is gone, so a process counts as a
 // child only when it started while its parent ran, and is ended only while it is still the one that was seen (its start time).
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { win32 } from "node:path";
 import { TASK_MARK } from "./coder-freeze.mjs";
@@ -177,4 +177,17 @@ export function winEndMarkedNow(marks, bash, prefix = "") {
   const line = winEndLine(marks, prefix);
   if (!bash || !line) return false;
   try { const p = spawn(bash, ["--noprofile", "--norc", "-c", line], { detached: true, windowsHide: true, stdio: "ignore", env: { ...process.env, MSYS_NO_PATHCONV: "1" } }); p.on("error", () => { /* none */ }); p.unref(); return true; } catch { return false; }
+}
+/**
+ * EVERY COMMAND THAT STILL RUNS, ENDED AS CODER CLOSES ON WINDOWS (2026-12-24). A command Coder was waiting for (`sleep 91`, a build)
+ * went on after the app had closed. Its tree was ended by a `taskkill` that nobody waited for: Windows ends a program's own children
+ * with it, so that taskkill, and Git Bash's first process, went with Coder a moment later, and what that process had started stayed.
+ * Nor did Git Bash's sweep reach it: only the background commands were told by name, and one whose shell runs is left out of the rest.
+ * So all that run are told by name (`marks`), and their trees (`pids`) are ended before this returns, 3 seconds at most.
+ */
+export function winEndAll({ pids = [], marks = [], prefix = "", bash = "" } = {}, { run = spawnSync, marked = winEndMarkedNow } = {}) {
+  marked(marks, bash, prefix);
+  const list = [...new Set(pids)].filter((p) => Number.isInteger(p) && p > 4);
+  for (let i = 0; i < list.length; i += 100) { try { run("taskkill", [...list.slice(i, i + 100).flatMap((p) => ["/pid", String(p)]), "/T", "/F"], { windowsHide: true, stdio: "ignore", timeout: 3000 }); } catch { /* the marks have them */ } }
+  return list.length;
 }

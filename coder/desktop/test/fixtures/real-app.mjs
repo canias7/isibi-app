@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 
@@ -30,10 +30,13 @@ export function runApp({ main, mark, home, ud, env = {}, args = [], size = "1440
   if (WIN) { e.APPDATA = join(home, "AppData", "Roaming"); e.LOCALAPPDATA = join(home, "AppData", "Local"); mkdirSync(e.APPDATA, { recursive: true }); mkdirSync(e.LOCALAPPDATA, { recursive: true }); }
   // (The Mac's own keychain is never asked: a made-up one.)
   const a = [...(WIN ? [] : ["--no-sandbox"]), ...(process.platform === "linux" ? [] : ["--password-store=basic", "--use-mock-keychain"]), ...args, "--user-data-dir=" + ud, join(here, main)];
-  const o = { encoding: "utf8", timeout: timeout * SLOW, env: e, maxBuffer: 1e8 };
+  // (What it prints goes to files: with pipes this waited for whatever still held them, a command left running too. 2026-12-24.)
+  const said = mkdtempSync(join(tmpdir(), "real-app-")), fds = ["out", "err"].map((n) => openSync(join(said, n), "w")), t0 = Date.now();
+  const o = { stdio: ["ignore", ...fds], timeout: timeout * SLOW, env: e };
   const r = process.platform === "linux" ? spawnSync("xvfb-run", ["-a", "-s", "-screen 0 " + size + "x24", "sh", "-c", 'openbox & sleep 1; "$@"; r=$?; kill $!; exit $r', "sh", electron, ...a], o) : spawnSync(electron, a, o);
+  const ms = Date.now() - t0; fds.forEach((f) => closeSync(f)); [r.stdout, r.stderr] = ["out", "err"].map((n) => readFileSync(join(said, n), "utf8")); try { rmSync(said, { recursive: true, force: true }); } catch { /* still held on Windows: left on the test machine */ }
   const line = String(r.stdout || "").split("\n").find((l) => l.startsWith(mark + " "));
-  if (OUT) { mkdirSync(OUT, { recursive: true }); appendFileSync(join(OUT, "runs.log"), "── " + label + "\n" + (line || "(it said nothing: exit " + r.status + " " + (r.signal || "") + " " + (r.error ? r.error.message : "") + ")") + "\n" + String(r.stderr || "").slice(-4000) + "\n"); }
+  if (OUT) { mkdirSync(OUT, { recursive: true }); appendFileSync(join(OUT, "runs.log"), "── " + label + " (" + Math.round(ms / 1000) + " s)\n" + (line || "(it said nothing: exit " + r.status + " " + (r.signal || "") + " " + (r.error ? r.error.message : "") + ")") + "\n" + String(r.stderr || "").slice(-4000) + "\n"); }
   assert.ok(line, label + ": the run said what it saw: " + String((r.error && r.error.message) || "") + String(r.stderr || "").slice(-1500));
   return JSON.parse(line.slice(mark.length + 1));
 }

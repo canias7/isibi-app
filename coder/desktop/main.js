@@ -761,6 +761,13 @@ const waitingFile = () => path.join(app.getPath("userData"), "waiting-messages.j
 let waitingRead = false;
 ipcMain.handle("local:waitingGet", allowed(() => { if (waitingRead) return null; waitingRead = true; const v = readKept(waitingFile(), Array.isArray); return v ? JSON.stringify(v) : null; }));
 ipcMain.handle("local:waitingSet", allowed((t) => { try { if (typeof t !== "string" || t.length > 60_000_000 || !Array.isArray(JSON.parse(t))) return false; writeWhole(waitingFile(), t, { mode: 0o600 }); return true; } catch { return false; } }));
+// A CHANGE OF MODE IS ON THE DISK AT ONCE TOO (2026-12-24): a chat put in Plan shortly before the app was killed or crashed came back in
+// Auto, and its next message changed files unasked. Each change with its number: the page makes again those its own storage lost
+// (coder.js modesFromFile). Read once in a run, as what waits is.
+const modesFile = () => path.join(app.getPath("userData"), "kept-modes.json"), MODE_KEY = /^coder\.(?:chatMode\.|chatBefore\.|localMode3:)./, isModes = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+let modesRead = false;
+ipcMain.handle("local:modesGet", allowed(() => { if (modesRead) return null; modesRead = true; return readKept(modesFile(), isModes); }));
+ipcMain.handle("local:modesSet", allowed((k, v, n) => { try { if (typeof k !== "string" || k.length > 5000 || !MODE_KEY.test(k) || !["", "plan", "default", "auto"].includes(v) || !Number.isSafeInteger(n)) return false; const { [k]: was, ...rest } = readKept(modesFile(), isModes) || {}; writeWhole(modesFile(), JSON.stringify(Object.fromEntries([...Object.entries(rest), [k, [v, n]]].slice(-500))), { mode: 0o600 }); return true; } catch { return false; } }));
 ipcMain.handle("local:call", allowed((o) => loc().call(o || {})));
 ipcMain.handle("local:stop", allowed((o) => loc().stopAndWait(o || {})));
 // (PRIVATE CHATS, 2026-12-19: the page keeps them in memory only, so a page that loads again has none; it asks for every

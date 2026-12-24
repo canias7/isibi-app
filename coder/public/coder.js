@@ -11028,7 +11028,7 @@
   // written in the browser's storage and stayed there after it closed. 2026-12-22.)
   const DEV_PRIV = new Map(), devPriv = (k) => /(?:^|[^a-z0-9])priv-[a-z0-9]{16}$/.test(String(k));
   function devGet(k) { if (devPriv(k)) return DEV_PRIV.get(k) || ''; try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
-  function devSet(k, v) { if (devPriv(k)) { if (v) DEV_PRIV.set(k, String(v)); else DEV_PRIV.delete(k); return; } try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* this device can't keep it */ } }
+  function devSet(k, v) { if (devPriv(k)) { if (v) DEV_PRIV.set(k, String(v)); else DEV_PRIV.delete(k); return; } try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { /* this device can't keep it */ } if (!modesBack) modeKeep(String(k), String(v || '')); }
   function devAll(pre) { try { return Object.fromEntries(Object.keys(localStorage).filter((k) => k.startsWith(pre) && k.length > pre.length).map((k) => [k.slice(pre.length), localStorage.getItem(k)])); } catch (e) { return null; } }
   const localModeList = () => LOCAL_MODE_LIST;
   // (A new key since Auto came back on 2026-12-07: a folder's Auto kept from before 2026-12-04 does not come back by itself.)
@@ -11038,6 +11038,24 @@
   const folderMode = (p) => devGet(folderModeKey(p));
   /** The mode a local chat starts in: Auto, or Manual when Settings turn auto mode off. */
   const localStartMode = () => (S.autoOff ? 'default' : 'auto');
+  // (AFTER A CRASH TOO, 2026-12-24: this storage reaches the disk later, so an app that was killed gave a chat in Plan back in Auto, and
+  // its next message changed files. The app keeps each change of a mode in a file of its own at once, with its number; this storage has
+  // the last number it wrote. At the next start only the changes this storage lost are made again, so an older one never comes back.)
+  const MODES_SEQ = 'coder.modesSeq', MODE_KEYS = /^coder\.(?:chatMode\.|chatBefore\.|localMode3:)/;
+  let modesBack = false; // (being made again now)
+  function modeKeep(k, v) {
+    if (!MODE_KEYS.test(k) || !DESKTOP_LOCAL || typeof DESKTOP_LOCAL.modesSet !== 'function') return;
+    const n = (Number(devGet(MODES_SEQ)) || 0) + 1; devSet(MODES_SEQ, String(n));
+    Promise.resolve(DESKTOP_LOCAL.modesSet(k, v, n)).catch(() => {});
+  }
+  async function modesFromFile() {
+    if (!DESKTOP_LOCAL || typeof DESKTOP_LOCAL.modesGet !== 'function') return;
+    try {
+      const had = Number(devGet(MODES_SEQ)) || 0, lost = Object.entries(await DESKTOP_LOCAL.modesGet() || {}).filter(([k, x]) => MODE_KEYS.test(k) && Array.isArray(x) && Number(x[1]) > had).sort((a, b) => a[1][1] - b[1][1]);
+      modesBack = true; for (const [k, x] of lost) devSet(k, String(x[0] || '')); modesBack = false;
+      if (lost.length) devSet(MODES_SEQ, String(Math.max(Number(devGet(MODES_SEQ)) || 0, lost.at(-1)[1][1])));
+    } catch (er) { /* the page's own, then */ }
+  }
   // PLAN STAYS ON FOR ITS CHAT (2026-12-04, the live test: the switch went back to Manual a few seconds after each turn, as
   // the chat's saved record, read again when the turn ended, knows nothing of the switch). The reference app: Plan stays on
   // until you leave it or approve a plan. Kept on this computer by the chat's id, so it also holds when the chat is left
@@ -20707,7 +20725,7 @@
       // THE LANDING PAGE'S ASK, waiting in the box when Coder first shows after sign-in (sign-in does not reload the page).
       if (first && !GLOOPY) { try { const a = sessionStorage.getItem('gf_ask') || ''; sessionStorage.removeItem('gf_ask'); if (a && !S.draft) S.draft = a.slice(0, 4000); } catch (e) {} }
       // (Kept when a session ended, for the same person only: someone else signing in here never finds it in their box. 2026-12-22.)
-      if (first) { const me = (window.Auth && typeof window.Auth.userId === 'function' && window.Auth.userId()) || ''; S.who = me; try { const w = sessionStorage.getItem('gf_ask_who') || ''; sessionStorage.removeItem('gf_ask_who'); if (w && me && w !== me) S.draft = ''; } catch (e) {} if (!GLOOPY && !PANE) { lqFromFile().then(lqTakeUp); setTimeout(lqTakeUp, 7000); } }
+      if (first) { const me = (window.Auth && typeof window.Auth.userId === 'function' && window.Auth.userId()) || ''; S.who = me; try { const w = sessionStorage.getItem('gf_ask_who') || ''; sessionStorage.removeItem('gf_ask_who'); if (w && me && w !== me) S.draft = ''; } catch (e) {} if (!GLOOPY && !PANE) { modesFromFile().then(draw); lqFromFile().then(lqTakeUp); setTimeout(lqTakeUp, 7000); } }
       if (first) placeWatch();
       if (!S.routeHook) { S.routeHook = true; window.addEventListener('gf:route', (e) => { routeTo(e.detail); }); }
       // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)

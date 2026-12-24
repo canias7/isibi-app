@@ -137,6 +137,9 @@ only protection"), a local chat's history is only on the computer it runs on. Co
 - **A project folder that can't be opened** is passed over: the list names it (`unread`), the page says so once.
 - **Elsewhere** (a browser, the phone, an older app) such a chat shows by its folder's name, with one line: "This chat is kept on
   <computer>. Open it in the desktop app there."
+- **A change of mode is on the disk at once** (`kept-modes.json`, main.js `local:modesSet`; coder.js `modeKeep`, `modesFromFile`): the page's
+  storage is written later, so a killed app gave a chat in Plan back in Auto. Each change has a number; at the next start only those the
+  storage lost are made again.
 - Tests: `test/kept-chats-1224.test.mjs` (`KEPT_SHOTS=<folder>` saves screenshots), `desktop/test/chat-store-1224.test.mjs`,
   `desktop/test/chat-store-app-1224.test.mjs` (the real app), `test/delete-local-chats-1224.test.mjs`.
   On a real Mac and Windows: the test buttons' suite `own-dry` runs the two desktop ones and the real app's local Gloopy
