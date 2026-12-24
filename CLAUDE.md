@@ -25,7 +25,9 @@ keeps account data.
 (2026-12-24): cloud chats for Coder and for Gloopy, each account with one
 machine for Coder and another for Gloopy (`coder/host/`). The desktop app
 offers Local and Cloud; the website and the phone app offer cloud chats only.
-Gloopy on the person's own computer is built too, behind its own switch, off.
+Gloopy on the person's own computer is built too, behind its own switch, off
+(`gloopy-here.*`, `gloopy-local.mjs`), and so is Gloopy handing coding work to
+Coder (`gloopy-coder.*`).
 Remote Control is hidden, not deleted. Keep Gloopy's code (owner, 2026-12-13:
 "Dont delete gooopy code tho").
 
@@ -48,8 +50,8 @@ Remote Control is hidden, not deleted. Keep Gloopy's code (owner, 2026-12-13:
 | `.github/workflows/build-desktop.yml` | The desktop build button: Mac `.dmg` and Windows `.exe`; tick "publish" for a public release |
 | `.github/workflows/deploy-coder.yml` | The deploy button (Claude may press it when the owner says deploy): "live" (gofarther.dev, from `main` only), "test" (the copy at test.gofarther.dev) or "jessica" (the copy at jessica.gofarther.dev) |
 | `.github/workflows/make-signing-key.yml` | The signing key button (owner's press, once): makes the key the agent's code is signed with, saves the private half as the secret `AGENT_SIGNING_KEY` (never shown), shows the public half; see "Signed agent updates" in `coder/README.md` |
-| `.github/workflows/test-windows.yml` | The Windows test button: runs the local runner's real commands on a Windows machine (Git Bash, PowerShell 7, Windows PowerShell 5.1), or, with the suite `places`, the desktop app and the new layout on a real Windows desktop; deploys nothing, no AI call |
-| `.github/workflows/test-mac.yml` | The Mac test button: computer control on a real Mac screen (TextEdit driven through the real `computer-mac.jxa`, `coder/desktop/test/mac-computer-live.mjs`); deploys nothing, no AI call |
+| `.github/workflows/test-windows.yml` | The Windows test button: runs the local runner's real commands on a Windows machine (Git Bash, PowerShell 7, Windows PowerShell 5.1), or, with the suite `places`, the desktop app and the new layout on a real Windows desktop; the suite `own-dry` runs kept chats and local Gloopy in the real app; deploys nothing, no AI call |
+| `.github/workflows/test-mac.yml` | The Mac test button: computer control on a real Mac screen (TextEdit driven through the real `computer-mac.jxa`, `coder/desktop/test/mac-computer-live.mjs`); the suite `own-dry` runs kept chats and local Gloopy in the real app; deploys nothing, no AI call |
 | `.github/workflows/check-coder-image.yml` | Builds and tries the paused cloud machine's image when `coder/container/**` changes on a branch; deploys nothing |
 | `.github/workflows/test-grok-search.yml` | One paid test call to Grok's web search (`.github/scripts/grok-search-test.mjs`); the owner's press only |
 | `.github/workflows/list-old-stuff.yml` | Lists what is left of the old app (read-only) |
