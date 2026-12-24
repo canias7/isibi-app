@@ -3927,3 +3927,15 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 .cd-scr-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
 .cd-scr-msg { margin: 0; text-align: center; color: #6b6a68; }
 @media (max-width: 1000px) { #gfGloopyApp .cd.scr-open { margin-right: 0; } .cd-scr { width: 100%; border-left: 0; } }
+/* A NEW CLOUD CHAT (2026-12-24): its project and branch menus, and where the open chat runs. */
+#gfApp .cd-cl-menu { width: 320px; max-width: calc(100vw - 32px); box-sizing: border-box; display: flex; flex-direction: column; }
+#gfApp .cd-cl-menu .cd-nl-item { flex: none; min-width: 0; width: 100%; box-sizing: border-box; text-decoration: none; }
+#gfApp .cd-cl-menu .cd-nl-item > svg { flex: none; width: 15px; height: 15px; }
+#gfApp .cd-cl-menu .cd-nl-item small { flex: none; font-size: 12px; color: #706c65; }
+#gfApp .cd-cl-menu .cd-nl-item .cd-nl-ck { font-style: normal; }
+#gfApp .cd-cl-menu .cd-nl-note { margin: 6px 9px; font-size: 13px; line-height: 1.45; color: #706c65; }
+#gfApp .cd-nl.is-cloud .cd-nl-fchip { max-width: 240px; }
+#gfApp .cd-picks .cd-pick-place svg { flex: none; }
+#gfApp .cd-center #cdOpenApp { margin-top: 14px; }
+@media (max-width: 640px) { #gfApp .cd-nl.is-cloud .cd-nl-left { position: relative; } #gfApp .cd-nl.is-cloud .cd-nl-left > .cd-nl-wrap { position: static; } }
+.cd-picks > .gf-ro { margin-right: auto; }

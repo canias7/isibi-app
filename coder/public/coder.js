@@ -563,7 +563,7 @@
       if (!l.chats.length || (r.status > 0 && r.status < 500 && r.status !== 408 && r.status !== 429)) return r;
       clearTimeout(STORE.again); STORE.again = setTimeout(refreshProjects, 20000);
       const got = new Set(l.chats.map((x) => x.id));
-      return { status: 200, data: { ok: true, projects: [...l.chats, ...(S.projects || []).filter((x) => !got.has(x.id) && !isPrivateId(x.id))], cloudPaused: S.cloudPaused !== false, offline: true } };
+      return { status: 200, data: { ok: true, projects: [...l.chats, ...(S.projects || []).filter((x) => !got.has(x.id) && !isPrivateId(x.id))], ...(S.cloudOn ? { cloud: true } : { cloudPaused: true }), offline: true } };
     }
     clearTimeout(STORE.again);
     const kept = new Set(l.chats.map((x) => x.id)), bad = new Set(l.damaged || []), rows = r.data.projects, by = new Map(rows.map((x) => [x.id, x]));
@@ -851,7 +851,7 @@
     // (Chats made on this page meanwhile stay, in front.)
     const mine = onlyHere(p.data.projects), got = new Set(mine.map((x) => x.id));
     S.projects = [...(S.projects || []).filter((x) => !got.has(x.id) && !notHere(x)), ...mine];
-    S.cloudPaused = !!p.data.cloudPaused;
+    cloudTake(p.data);
     drawSide();
     retentionAfter(p.data);
     if (DESKTOP_LOCAL && !PANE) ltReattachAll().catch(() => {}).then(schedSettleOnce);
@@ -1005,8 +1005,22 @@
   }
   /** A local chat of another computer, seen from the desktop app (no id known yet: none is this computer's). */
   function notHere(p) { return !!(DESKTOP_LOCAL && p && p.where === 'local' && !(hereCid() && p.computerId === hereCid())); }
-  /** The account's chats this page may list: in the desktop app, only this computer's local chats (and the paused cloud ones). */
-  function onlyHere(list) { const a = Array.isArray(list) ? list : []; return DESKTOP_LOCAL ? a.filter((p) => !notHere(p)) : a; }
+  /** The account's chats this page may list: a local chat only in the desktop app of its own computer, never on the website or
+   *  the phone (2026-12-24); a cloud chat everywhere. */
+  function onlyHere(list) { const a = Array.isArray(list) ? list : []; return DESKTOP_LOCAL ? a.filter((p) => !notHere(p)) : a.filter((p) => !(p && p.where === 'local')); }
+  /** Whether this account's cloud chats are on, as the chats' list says (`cloud`); not known until one has come. */
+  function cloudTake(d) {
+    if (GLOOPY || !d || !Array.isArray(d.projects) || d.offline) return;
+    S.cloudPaused = d.cloud !== true; S.cloudOn = d.cloud === true;
+    if (window.gfRunsOn) window.gfRunsOn.can('coder', { cloud: S.cloudOn });
+  }
+
+  // REMOTE CONTROL IS PARKED (2026-12-24): cloud chats are what the website and the phone show. This one flag hides every way to
+  // it: the chat's switch, its pill, /rc, the Settings part, the phone's list and links. Nothing of it was deleted, here or on
+  // the server. While it is parked no chat is sent to the phone, one that had it on before included; GitHub automation, which
+  // uses the same line to the server, goes on. (`window.gfRemoteShown = true` before this file: its tests.)
+  const REMOTE_SHOWN = typeof window !== 'undefined' && window.gfRemoteShown === true;
+  const REMOTE_PARK = (list) => (REMOTE_SHOWN ? list : list.filter(([c]) => c !== '/rc' && c !== '/remote-control'));
 
   // ── LOADING: who am I on GitHub, which projects ───────────────────────────
   async function load() {
@@ -1039,8 +1053,8 @@
     await S.lcReady; // (the chats' timed prompts, back from the desktop app: retentionInUse names them)
     const [p] = await Promise.all([call('/projects', projectsInit()), hereEnsure()]);
     S.projects = onlyHere(p.data && p.data.projects);
-    // CLOUD CHATS PAUSED (2026-12-03): the start screen says so, and points to Local mode in the desktop app.
-    S.cloudPaused = !!(p.data && p.data.cloudPaused);
+    // (Whether cloud chats are on: the new-chat screen's Cloud, and what the website and the phone say. 2026-12-24.)
+    cloudTake(p.data);
     if (S.projects.some((x) => x.status === 'running')) { if (S.projectsTimer) clearTimeout(S.projectsTimer); S.projectsTimer = setTimeout(refreshProjects, 20000); }
     if (DESKTOP_APP) startDesktopWatch();
     // (Keep chats for, 2026-12-19: the chats it just deleted leave the list; the first-time notice; the desktop app told.)
@@ -1078,7 +1092,11 @@
     const g = await call('/gloopy');
     if (g.status === 404) { S.phase = 'off'; return draw(); }
     // GLOOPY PAUSED (2026-12-03): it ran on a cloud computer, and cloud chats are paused; the tab says so.
-    if (g.data && g.data.paused) { S.phase = 'error'; S.error = g.data.error || 'Gloopy is paused for now.'; return draw(); }
+    // (Not on for this account in the cloud: on this computer it may be, and then its new-chat page shows, with Local picked. 2026-12-24.)
+    const off = !!(g.data && g.data.paused), mine = window.gfRunsOn && window.gfRunsOn.desktop && window.CoderView && window.CoderView.gloopyHere ? await window.CoderView.gloopyHere().catch(() => false) : false;
+    if (window.gfRunsOn && (off || g.status === 200)) window.gfRunsOn.can('gloopy', { cloud: !off, local: mine });
+    if (off && mine) { S.phase = 'chat'; S.project = null; S.events = []; S.error = ''; S.glNew = true; return draw(); }
+    if (off) { S.phase = 'error'; S.error = g.data.error || 'Gloopy is not on yet.'; return draw(); }
     if (g.status === 403) { S.phase = 'error'; S.error = 'Gloopy is not open to this account yet.'; return draw(); }
     if (g.status !== 200 || !g.data || !g.data.gloopy) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Gloopy could not be reached.'; return draw(); }
     S.webOK = g.data.browser === true; S.screenOK = g.data.screen === true;
@@ -4749,7 +4767,7 @@
       // a turn already running there, so it waits in line behind one.)
       // (IN THE PHONE APP, a chat of another computer with Remote Control on, that computer online: the remote view instead of
       // "This chat lives on …". Live test, 2026-12-10: the restored last chat showed only that line.)
-      if (IN_PHONE_APP && !localHere(S.project)) rcpAutoOpen(id).catch(() => {});
+      if (REMOTE_SHOWN && IN_PHONE_APP && !localHere(S.project)) rcpAutoOpen(id).catch(() => {});
       // (Its title and saved conversation to its runner, when that is running: peerMetaGive.)
       if (localHere(S.project)) peerMetaGive(S.project, S.localMsgs);
       localAttach(id).catch(() => {}).then(() => { if (after && S.sendAfterOpen === after && S.project && S.project.id === id) { S.sendAfterOpen = null; send(after.text, after.opts); } });
@@ -4803,6 +4821,10 @@
     text = String(text || '').trim();
     if (askLockPid()) return;
     bangHintGone();
+    if (gloopyNew() && window.gfRunsOn && window.gfRunsOn.now('gloopy') === 'local') {
+      if ((S.pics || []).length || (S.attach || []).length) { S.error = 'Send your first message without files; you can add them once the chat is open.'; return draw(); }
+      return text ? gloopyLocalStart(text) : undefined;
+    }
     // (THE /agents VIEW CLOSES when the next message or command is sent: live test 2026-12-02, it stayed open over the chat.)
     if (text && S.agentsView) S.agentsView = false;
     if (text && S.styleView) S.styleView = null;
@@ -4812,7 +4834,7 @@
     if (!GLOOPY && /^\/feedback(?:\s|$)/i.test(text)) { boxEmpty(); feedbackForm(text.replace(/^\/feedback\s*/i, '')); return; }
     if (!GLOOPY && /^\/(?:bug|share)(?:\s|$)/i.test(text)) { boxEmpty(); feedbackForm(text.replace(/^\/(?:bug|share)\s*/i, '')); return; }
     // /rc and /remote-control [name] (Remote Control, 2026-12-10): connect this local chat to the phone app.
-    if (!GLOOPY && /^\/(rc|remote-control)(?:\s|$)/i.test(text)) { boxEmpty(); rcCmd(text); return; }
+    if (!GLOOPY && REMOTE_SHOWN && /^\/(rc|remote-control)(?:\s|$)/i.test(text)) { boxEmpty(); rcCmd(text); return; }
     voiceOnSend();
     // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local') return localSlash(text, opts);
@@ -7998,10 +8020,23 @@
     sd.tools.innerHTML = ''; sd.tools._gfHtml = null; sd.recents._gfHtml = null;
     sd.recents.innerHTML = '<div class="gf-item on" data-tip="Your chat with Gloopy"><span class="gf-item-t">Your chat with Gloopy</span>' + (S.running ? '<i class="gf-dot" data-tip="Gloopy is working"></i>' : '') + '</div>';
   }
+  /** Where a new Gloopy runs, chosen before its first message: only then does the Local / Cloud button show. (runs-on.js) */
+  const gloopyNew = () => GLOOPY && !(S.events || []).length && !S.running && !S.sending && (!!S.project || !!S.glNew);
+  /** The first message to a Gloopy on this computer: its chat is made there, and opens beside Coder's chats. */
+  async function gloopyLocalStart(text) {
+    if (S.glStarting) return;
+    S.glStarting = true; S.error = ''; S.sending = true; boxEmpty(); draw();
+    const r = await window.CoderView.gloopyLocal(text).catch(() => null);
+    S.glStarting = false; S.sending = false;
+    if (!r || r.error) { S.draft = text; S.error = (r && r.error) || 'The chat could not be made.'; }
+    else if (window.gfOne && window.gfOne.coder) window.gfOne.coder(); else if (window.gfPick) window.gfPick('coder');
+    draw();
+  }
+  if (GLOOPY && typeof window !== 'undefined') window.addEventListener('gf:runs-on', (e) => { if (e.detail.product === 'gloopy' && S.root && S.phase === 'chat') { S.error = ''; draw(); } });
   const GLOOPY_STARTS = ['Introduce yourself and ask me about my work', 'Research something for me, with sources', 'Help me plan my week'];
   function gloopyEmptyHTML() {
     return '<div class="cd-empty cd-gl-empty"><div class="cd-gl-fig" aria-hidden="true">' + gloopyFig(120) + '</div>' +
-      '<b>Hi, I’m Gloopy</b><p>Your own assistant, with my own computer in the cloud. I look things up, keep track of what you hand me, and remember what matters to you. I never see your passwords or card numbers, and when I work on my own, I ask before I send, buy or delete anything.</p>' +
+      '<b>Hi, I’m Gloopy</b><p>Your own assistant, ' + (window.gfRunsOn && window.gfRunsOn.now('gloopy') === 'local' ? 'working on this computer, in a folder of my own' : 'with my own computer in the cloud') + '. I look things up, keep track of what you hand me, and remember what matters to you. I never see your passwords or card numbers, and when I work on my own, I ask before I send, buy or delete anything.</p>' +
       '<div class="cd-starts">' + GLOOPY_STARTS.map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>';
   }
 
@@ -8095,7 +8130,7 @@
       '<span class="cd-head-sp" aria-hidden="true"></span>' +
       envPillHTML(p) +
       // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
-      (p && DESKTOP_REMOTE && p.where === 'local' && localHere(p) && !isPrivate(p) ? '<label class="cd-rc-sw-wrap" data-tip="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
+      (p && REMOTE_SHOWN && DESKTOP_REMOTE && p.where === 'local' && localHere(p) && !isPrivate(p) ? '<label class="cd-rc-sw-wrap" data-tip="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
       (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') +
     '</div>' +
@@ -8186,8 +8221,10 @@
   // 2026-12-10, it said only "hi · " for a local chat.)
   // WHERE IT RUNS, AT THE ROW'S START (the owner's approved flow video, 2026-12-12): a GitHub mark for a repository chat, a
   // folder for every other chat (a folder chat, or a no-folder chat's scratch folder).
-  const whereIcon = (x) => { const k = rowKind(x), gh = !!k && k.kind === 'github'; return '<span class="gf-where gf-where-' + (gh ? 'github' : 'folder') + '" aria-hidden="true">' + (gh ? GH_MARK(14) : KIND_FOLDER) + '</span>'; };
-  const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || (x.kept && !x.empty && x.name) || 'New chat') + (w ? ' · ' + w : ''); };
+  // (A CLOUD CHAT IN THE DESKTOP APP'S LIST, 2026-12-24: a small cloud there instead; the local ones keep theirs.)
+  const inCloud = (x) => !GLOOPY && !!DESKTOP_LOCAL && !!x && x.where !== 'local' && !isPrivateId(x.id);
+  const whereIcon = (x) => { if (inCloud(x)) return '<span class="gf-where gf-where-cloud" role="img" aria-label="Cloud chat">' + placeIcon('cloud', 14) + '</span>'; const k = rowKind(x), gh = !!k && k.kind === 'github'; return '<span class="gf-where gf-where-' + (gh ? 'github' : 'folder') + '" aria-hidden="true">' + (gh ? GH_MARK(14) : KIND_FOLDER) + '</span>'; };
+  const rowTip = (x) => { const k = rowKind(x), w = k ? k.tip : x.repo; return (x.title || (x.kept && !x.empty && x.name) || 'New chat') + (w ? ' · ' + w : '') + (inCloud(x) ? ' · Cloud' : ''); };
   // (A CHAT WAITING FOR YOUR YES, 2026-12-15: its ask shows only while the chat is on screen, so its row says it waits, a
   // blue dot "Waiting for you" in place of the working one: the chat on screen by its own waiting card, any other local
   // chat by what its runner last said, LT's `asking`.)
@@ -8815,7 +8852,7 @@
   // start of the box lists Coder's commands with a line each; ↑↓ to move, Enter or Tab or a click to pick, Esc to close.
   // (/btw, /init and /review: the reference app's, round 6, 2026-11-21. /autocompact: the reference app's, 2026-11-21, per chat here.
   // /clear with its other names /reset and /new: the reference app's, batch 6, MISS-61; the Worker empties what Coder reads.)
-  const SLASH = [['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Write a feedback report (add what went wrong)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity (add an area to focus on)'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used', ['cost', 'stats']], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']];
+  const SLASH = REMOTE_PARK([['/add-dir', 'Add a new working directory to the current session'], ['/agents', 'See the helper types this chat can start, and create, edit or delete them'], ['/autocompact', 'Set the auto-compact window: auto, or a size such as 500k'], ['/btw', 'Ask a side question without adding to the conversation'], ['/bug', 'Write a feedback report (add what went wrong)', ['share']], ['/clear', 'Start a new conversation with empty context (add a name to label the one before it)', ['reset', 'new']], ['/config', 'Open Settings', ['settings']], ['/copy', 'Copy the last answer to the clipboard (add N for the Nth-latest: /copy 2)'], ['/compact', 'Shrink this chat into a short summary (add what to keep after it)'], ['/context', 'Visualize current context usage as a colored grid'], ['/diff', 'See the changes in this folder, as the Changes card shows them'], ['/design', 'Start a visual design of screens or pages as a page (add what to design)'], ['/design-sync', 'Publish this repository\'s React components as a Design System page (add its name)'], ['/doctor', 'Check this repository\'s instruction files and propose fixes (prompt-audit to audit them instead)', ['checkup']], ['/effort', 'Set the effort level for the model'], ['/export', 'Export the current conversation as plain text'], ['/feedback', 'Write a feedback report (add what went wrong)'], ['/fork', 'Start a fork of this conversation in the background, the same as /subtask (add the task)'], ['/goal', 'Set a completion condition; Coder keeps working until it is met'], ['/help', 'Show help: the commands you can type and the keyboard shortcuts'], ['/hooks', 'See and edit your hooks, in Settings'], ['/init', 'Set up CODER.md, skills and hooks: asks first, shows a proposal before writing'], ['/list-agents', 'List the helpers and your other chats on this computer that Coder can message, with the name to use for each', ['peers']], ['/loop', 'Run a prompt on repeat: an interval such as 5m, or none to let Coder pace it (bare /loop runs loop.md or upkeep)', ['proactive']], ['/memory', 'See what Coder remembers and turn auto memory on or off'], ['/mcp', 'Manage MCP servers: their status, approvals, on or off, and reconnect (add, reconnect, enable or disable a server or all; reset-project-choices)'], ['/model', 'Set the AI model for this chat'], ['/motion', 'Start an animation as a page (add what it shows)'], ['/output-style', 'List output styles or switch to one, for example /output-style explanatory'], ['/permissions', 'Open the permission rules: allow, ask and deny (the mode is Plan or Auto)', ['allowed-tools']], ['/plan', 'Switch to Plan (add a task to plan it now); in Plan, shows the plan (open: in your editor)'], ['/plugin', 'Open the Plugins page (install <name>@<marketplace>, or install <git address>)'], ['/reload-skills', 'Read the skill and command folders again, so skills added or changed during the chat are available'], ['/remote-control', 'Connect this chat to the phone app: watch and drive it from your phone (add a name)', ['rc']], ['/rename', 'Rename the current conversation'], ['/review', 'Review the changes on this branch', ['code-review']], ['/rewind', 'Go back to an earlier message', ['checkpoint', 'undo']], ['/sandbox', 'Open the sandbox panel: turn it on or off, choose how sandboxed commands are approved and see what they can reach (test runs its self-test)'], ['/scheduled', 'See and cancel scheduled tasks', ['crons', 'routines']], ['/security-review', 'Complete a security review of the changes on this branch'], ['/security-scan', 'Scan the whole project for security risks, read-only, and report them by severity (add an area to focus on)'], ['/skill-doctor', 'See what each skill costs in context and how often it is used, to decide which to turn off'], ['/skills', 'Open the Skills page'], ['/slides', 'Start a slide deck as a page (add what it is about)'], ['/status', 'Show the model, account, repository and instruction files loaded'], ['/subtask', 'Start a fork of this conversation: a background helper that inherits the full conversation and works on the task while you keep working', []], ['/usage', 'See how many times each loop ran and the tokens it used', ['cost', 'stats']], ['/tasks', 'View and manage background work in this chat, including helpers that have finished', ['bashes']], ['/todos', 'List the current to-do items of this chat'], ['/team-onboarding', 'Write ONBOARDING.md for teammates and share it as a link'], ['/voice', 'Toggle voice dictation: hold or tap Space to speak (hold, tap or off)'], ['/whiteboard', 'Start a whiteboard of boxes, arrows and sticky notes as a page (add what it maps)'], ['/workflows', 'List the running and completed workflows of this chat and open one\'s progress']]);
   // (No /changelog or /release-notes since 2026-12-20, owner: "the release notes gotta go in the control center not coder":
   //  every update's notes are in the desktop app's voice view, What's new › See all updates.)
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
@@ -11000,6 +11037,7 @@
   const PLAN_TIP = 'Manual: Coder asks before each action your Permissions page sets to Ask. Plan: Coder only looks and makes a plan; nothing changes until you approve it. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   /** The mode key's name, as the page shows it. */
   const MODE_KEY_LABEL = (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M';
+  const CLOUD_PLAN_TIP = 'Manual: Coder asks before each action your Permissions page sets to Ask. Plan: Coder only looks and makes a plan; nothing changes until you approve it.';
   const LOCAL_PLAN_TIP = 'Manual: Coder asks before each action your Permissions page sets to Ask. Plan: Coder only looks and makes a plan; nothing changes until you approve it. Auto: Coder works on its own; the safety checker stops risky actions. (' + (IS_MAC ? '⌘' : 'Ctrl') + '+Shift+M switches)';
   function planSwitchHTML() {
     const on = chatMode() === 'plan';
@@ -11021,7 +11059,7 @@
   // with the safety checker; Plan uses the Manual list and continues in Auto or Manual when its plan is approved.
   const LOCAL_MODE_ITEMS = [['default', 'Manual', 'Asks before each action your Permissions page sets to Ask'], ['plan', 'Plan', 'Looks and plans first, changes nothing until you say go'], ['auto', 'Auto', 'Works on its own; the safety checker stops risky actions']];
   // (Gloopy on this computer: Manual and Auto, no Plan.)
-  const localModeItems = () => (isGloopyHere(S.project) && S.phase === 'chat' ? [['default', 'Manual', 'Asks before each step that changes something'], ['auto', 'Auto', 'Works on its own; the safety checker asks you when it is unsure']] : LOCAL_MODE_ITEMS);
+  const localModeItems = () => (S.phase === 'pick' && runsCloud() ? LOCAL_MODE_ITEMS.filter(([m]) => m !== 'auto') : isGloopyHere(S.project) && S.phase === 'chat' ? [['default', 'Manual', 'Asks before each step that changes something'], ['auto', 'Auto', 'Works on its own; the safety checker asks you when it is unsure']] : LOCAL_MODE_ITEMS);
   /** The mode dropdown of a local chat (and of the new-chat screen): Manual, Plan or Auto. */
   function localSwitchHTML(id, cur, offName, tip) {
     const c = cur === 'plan' || (cur === 'auto' && !S.autoOff) ? cur : 'default', isPlan = c === 'plan', open = S.mddOpen === id;
@@ -12939,7 +12977,7 @@
       (permWaiting() && !S.running ? '<div class="cd-permhint" role="note">Reply to deny and tell Coder what to do instead</div>' : '') +
       // SHELL MODE (tool 4, part 3, like the reference app's "! npm test"): the box says so while the message starts with "!".
       '<div class="cd-shellhint" role="note">Shell mode: runs this command on this computer, then Coder answers what it printed · Tab completes</div>' +
-      '<div class="cd-picks">' +
+      '<div class="cd-picks">' + placeChipHTML() +
         // (While a message is on its way or Coder works, the chat's branch and environment stay shown, read only: before, they
         // vanished on a reload. The frontend audit of 2026-11-24.)
         // (A LOCAL GITHUB CHAT, owner 2026-12-11: on the left, the repository, then the branch its copy is on now with its pull
@@ -12987,6 +13025,7 @@
   // next to it, then model, effort and mode on the right. Cloud chats are paused, so the Cloud entries and New environment are
   // shown greyed. The folder menu holds only "No folder" and "Open folder…" (the owner: no Recent). The runner works only in a
   // trusted folder; with no folder chosen the chat gets a fresh empty one under ~/.coder/chats/ (2026-12-10). The first message starts the chat.
+  const ENV_IC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8.5 4.6v8.8L12 21l-8.5-4.6V7.6zM3.8 7.8L12 12.3l8.2-4.5M12 12.3V21"/></svg>';
   const MONITOR_IC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>';
   // owner/repo for a copy under ~/.coder/repos/<owner>__<repo>, or a chat's own worktree of it under
   // ~/.coder/worktrees/<owner>__<repo>/<id> (2026-12-11; container/chat-kind.mjs clonedRepoOf), else ''.
@@ -13304,15 +13343,15 @@
   }
   // (+ REPOSITORY REMOVED, owner 2026-12-11: one chat, one repository, one branch. A chat that already has more keeps them.)
   /** The mode picked on the new-chat screen: Plan, the pick, or the mode a new chat starts in (Auto, the owner 2026-12-15). */
-  function nlModeNow() { if (S.nlPlan) return 'plan'; const m = S.nlMode === 'default' || (S.nlMode === 'auto' && !S.autoOff) ? S.nlMode : ''; return m || localStartMode(); }
+  function nlModeNow() { if (S.nlPlan) return 'plan'; if (runsCloud()) return 'default'; const m = S.nlMode === 'default' || (S.nlMode === 'auto' && !S.autoOff) ? S.nlMode : ''; return m || localStartMode(); }
   function newLocalHTML() {
     const L = S.local || {};
     const m = MODELS.find((x) => x.id === S.pick.model) || MODELS[0];
     const nlm = nlModeNow();
     const fold = L.pick ? nlFolderName(L.pick) : 'No folder';
-    const env = nlEnvNow();
-    return '<div class="cd-center cd-nl">' +
-      (env ? '' : nlPickHTML()) +
+    const env = nlEnvNow(), cloud = runsCloud();
+    return '<div class="cd-center cd-nl' + (cloud ? ' is-cloud' : '') + '">' +
+      (cloud ? clTitleHTML() : env ? '' : nlPickHTML()) +
       // (THE / LIST HERE TOO, 2026-12-06: typing "/" on this screen showed nothing.)
       slashHTML() +
       (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose cd-nl-form' + (cvOn() ? ' is-cvoice' : '') + (String(S.draft || '').trim() ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdNlForm">' + boxAttHTML() +
@@ -13329,10 +13368,13 @@
       '</form>' + voiceLine() +
       '<div class="cd-nl-row">' +
         '<div class="cd-nl-left">' +
-          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" data-tip="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
+          // (LOCAL OR CLOUD, 2026-12-24, first; then what the chat works on: the environment and folder, or the project and branch.)
+          (window.gfRunsOn ? window.gfRunsOn.html('coder') : '') +
+          (cloud ? clChipsHTML() :
+          '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" data-tip="' + (env ? 'Environment' : 'Environment: saved folders and variables') + '">' + (env ? FOLDER_IC : ENV_IC) + '<span>' + esc(env ? env.name : 'Environment') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
           // (A FOLDER PICKED HERE SHOWS UNDER THE BOX, owner 2026-12-12 from a live test: its name with the folder icon, the full
           //  path on hover; a click opens the folder picker again. A repository's pick still shows only in the picker above.)
-          (L.pick && !L.pickRepo && !env ? '<span class="cd-nl-fwrap"><button type="button" class="cd-nl-chip cd-nl-fchip" id="cdNlPickFolder" data-tip="' + esc(L.pick) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(fold) + '</span></button>' + nlXHTML('cdNlFolderX', 'Remove folder') + '</span>' : '') +
+          (L.pick && !L.pickRepo && !env ? '<span class="cd-nl-fwrap"><button type="button" class="cd-nl-chip cd-nl-fchip" id="cdNlPickFolder" data-tip="' + esc(L.pick) + '">' + FOLDER_IC + '<span class="cd-ell">' + esc(fold) + '</span></button>' + nlXHTML('cdNlFolderX', 'Remove folder') + '</span>' : '')) +
           // (A saved environment already holds its folders: no project folder control. The desktop docs, "Start a session".)
           // (NO REPO / BRANCH / FOLDER CHIP UNDER THE BOX HERE, owner 2026-12-11: the pick shows only in the picker above, its row ticked;
           //  the ghLine or folder chip shows under the box once the chat is made.)
@@ -13340,14 +13382,153 @@
         '<div class="cd-nl-right">' +
           modelEffortHTML(m) +
           
-          localSwitchHTML('cdNlPlan', nlm, 'Manual', LOCAL_PLAN_TIP) +
+          localSwitchHTML('cdNlPlan', nlm, 'Manual', cloud ? CLOUD_PLAN_TIP : LOCAL_PLAN_TIP) +
         '</div>' +
       '</div>' +
       // PRIVATE: DON'T SAVE THIS CHAT (owner-approved, 2026-12-19): a switch, off by default, for this new chat only.
-      '<label class="cd-nl-private"><input type="checkbox" class="cd-switch" role="switch" id="cdNlPrivate"' + (S.nlPrivate ? ' checked' : '') + '><span><b>Private: don’t save this chat</b><small>' + esc(PRIVATE_NOTE) + '</small></span></label>' +
-      '<p class="cd-local-conn">' + (L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
-      (L.error ? '<p class="cd-errline" role="alert" id="cdNlErr">' + esc(L.error) + '</p>' : '') +
+      (cloud ? '' : '<label class="cd-nl-private"><input type="checkbox" class="cd-switch" role="switch" id="cdNlPrivate"' + (S.nlPrivate ? ' checked' : '') + '><span><b>Private: don’t save this chat</b><small>' + esc(PRIVATE_NOTE) + '</small></span></label>') +
+      '<p class="cd-local-conn">' + (cloud ? 'Runs in the cloud. It keeps working when you close this page.' : L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
+      ((cloud ? S.clErr : L.error) ? '<p class="cd-errline" role="alert" id="cdNlErr">' + esc(cloud ? S.clErr : L.error) + '</p>' : '') +
     '</div>' + envDialogHTML();
+  }
+  // ── A NEW CLOUD CHAT (2026-12-24; runs-on.js holds the Local / Cloud button) ─────────────────────────────────────────────
+  // Under the box, beside "Cloud": what the chat works on, "Start from scratch" (an empty folder, no GitHub needed) or one of
+  // the account's GitHub projects, and for a project the branch it starts from. Nothing is made until the first message goes:
+  // then the server makes the chat, and its computer copies the project when it starts.
+  const runsCloud = () => !GLOOPY && (window.gfRunsOn ? window.gfRunsOn.now('coder') === 'cloud' : !DESKTOP_LOCAL);
+  const placeIcon = (k, n) => (window.gfRunsOn ? window.gfRunsOn.icon[k](n) : '');
+  /** Where the open chat runs, said quietly under its box in the desktop app, which has both. */
+  function placeChipHTML() {
+    if (gloopyNew() && window.gfRunsOn) return window.gfRunsOn.html('gloopy');
+    if (GLOOPY || !DESKTOP_LOCAL || !S.project || !window.gfRunsOn) return '';
+    const local = S.project.where === 'local';
+    return '<span class="cd-pick cd-pick-ro cd-pick-place" data-place="' + (local ? 'local' : 'cloud') + '" data-tip="' + (local ? 'This chat runs on this computer' : 'This chat runs in the cloud') + '">' + placeIcon(local ? 'local' : 'cloud', 14) + '<span>' + (local ? 'Local' : 'Cloud') + '</span></span>';
+  }
+  const CL = () => (S.cl = S.cl || { repo: '', branch: '', def: '', branches: null, menu: '', q: '', cid: '' });
+  /** Cloud chats that are not on for this account: said before anything is typed (the website and the phone). */
+  function cloudOffHTML() {
+    const phone = !!(window.gfRunsOn && window.gfRunsOn.phone);
+    if (S.cloudOn === undefined) return centerHTML('<b class="cd-title">Your chats could not be loaded</b><p class="cd-sub">Check your connection, then try again.</p><button type="button" class="cd-btn-2" id="cdRetry">Try again</button>');
+    return centerHTML(playFig() + '<b class="cd-title">Cloud chats are not on yet</b><p class="cd-sub" id="cdNeedDesktop">' + (phone ? 'The phone app shows cloud chats, and they are not on yet. For now, use Coder in the desktop app on your computer.' : 'The website shows cloud chats, and they are not on yet. For now, use Coder in the desktop app for Mac or Windows.') + '</p>' +
+      (phone || !window.gfRunsOn ? '' : '<button type="button" class="cd-btn-2" id="cdOpenApp" data-ro-app>Open desktop app</button>'));
+  }
+  const clTitleHTML = () => '<div class="cd-nl-pick"><h2 class="cd-nl-ptitle">What do you want to work on?</h2><p class="cd-nl-psub">Start from scratch, or choose a GitHub project under the box.</p></div>';
+  const SPARK_IC = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  function clChipsHTML() {
+    const c = CL(), gh = !!(S.github && S.github.connected);
+    const item = (attrs, on, icon, label, note) => '<button type="button" role="menuitemradio" aria-checked="' + on + '" class="cd-nl-item' + (on ? ' is-on' : '') + '" ' + attrs + '>' + icon + '<span class="cd-ell">' + esc(label) + '</span>' + (note ? '<small>' + esc(note) + '</small>' : '') + (on ? '<i class="cd-nl-ck" aria-hidden="true">✓</i>' : '') + '</button>';
+    const chip = (id, menu, icon, label, tip) => '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip cd-nl-fchip' + (c.menu === menu ? ' is-open' : '') + '" id="' + id + '" aria-haspopup="menu" aria-expanded="' + (c.menu === menu) + '" data-tip="' + esc(tip) + '">' + icon + '<span class="cd-ell">' + esc(label) + '</span>' + NL_CARET + '</button>' + (c.menu !== menu ? '' : menu === 'repo' ? repoMenu() : branchMenu()) + '</div>';
+    const search = (label) => '<input type="search" class="cd-nl-search" id="cdClQ" placeholder="' + label + '" aria-label="' + label + '" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" value="' + esc(c.q) + '">';
+    function repoMenu() {
+      if (gh) setTimeout(nlLoadRepos, 0);
+      const q = c.q.trim().toLowerCase(), named = rpName(c.q), all = S.repos || [], xs = all.filter((x) => !q || String(x.repo).toLowerCase().includes(named ? named.toLowerCase() : q));
+      const list = !ghKnown() ? (nlAskGh(), S.ghFail ? '<p class="cd-nl-note">GitHub’s status could not be checked. <button type="button" class="cd-btn-2" data-nl-ghretry>Try again</button></p>' : '<p class="cd-nl-note">Loading…</p>')
+        : !gh ? '<button type="button" role="menuitem" class="cd-nl-item" id="cdClGh" data-nl-ghoff>' + ICON.gh + '<span>Connect GitHub</span></button>'
+        : S.repos == null ? '<p class="cd-nl-note">Loading your projects…</p>'
+        : S.reposErr ? '<p class="cd-nl-note" role="alert">' + esc(S.reposErr) + ' <button type="button" class="cd-btn-2" data-nl-reporetry>Try again</button></p>'
+        : xs.map((x) => item('data-cl-repo="' + esc(x.repo) + '"', x.repo === c.repo, ICON.gh, x.repo)).join('') +
+          // (Any public project, by its name or its GitHub link.)
+          (named && !all.some((x) => String(x.repo).toLowerCase() === named.toLowerCase()) ? item('data-cl-repo="' + esc(named) + '"', false, ICON.gh, named, 'public') : xs.length ? '' : '<p class="cd-nl-note">No project matches. For any public one, type owner/name.</p>') + nlReposNote();
+      return '<div class="cd-nl-menu cd-nl-envmenu cd-cl-menu" id="cdClRepoMenu" role="menu" aria-label="What to work on">' + (gh ? search('Search, or type owner/name') : '') +
+        (q ? '' : item('data-cl-repo=""', !c.repo, SPARK_IC, 'Start from scratch', 'empty folder')) + '<div class="cd-nl-group">GitHub projects</div>' + list +
+        (gh && S.github.install && !q ? '<div class="cd-nl-sep"></div><a class="cd-nl-item cd-cl-add" role="menuitem" href="' + esc(S.github.install) + '" target="_blank" rel="noopener"><span>Add projects on GitHub ↗</span></a>' : '') + '</div>';
+    }
+    function branchMenu() {
+      const b = c.branches, q = c.q.trim().toLowerCase(), all = Array.isArray(b) ? b.filter((x) => !q || x.toLowerCase().includes(q)) : [];
+      return '<div class="cd-nl-menu cd-nl-envmenu cd-cl-menu" id="cdClBranchMenu" role="menu" aria-label="Branch">' + (Array.isArray(b) && b.length > 6 ? search('Search branches') : '') + '<div class="cd-nl-group">Start from</div>' +
+        (!b ? '<p class="cd-nl-note">Loading branches…</p>' : b.error ? '<p class="cd-nl-note" role="alert">' + esc(b.error) + ' <button type="button" class="cd-btn-2" id="cdClBrRetry">Try again</button></p>'
+          : all.length ? all.slice(0, NL_BR_MAX).map((x) => item('data-cl-branch="' + esc(x) + '"', x === c.branch, ICON.branch, x, x === c.def ? 'default' : '')).join('') : '<p class="cd-nl-note">No branch matches.</p>') + '</div>';
+    }
+    return chip('cdClRepo', 'repo', c.repo ? ICON.gh : SPARK_IC, c.repo || 'Start from scratch', 'What this chat works on') +
+      (c.repo ? chip('cdClBranch', 'branch', ICON.branch, c.branch || 'default branch', 'The branch it starts from. Coder’s work goes on a branch of its own') : '');
+  }
+  async function clBranches(repo) {
+    const c = CL(); c.branches = null;
+    const r = await call('/github/branches?repo=' + encodeURIComponent(repo));
+    if (c.repo !== repo) return;
+    if (r.status === 200 && r.data && Array.isArray(r.data.branches)) { c.branches = r.data.branches; c.def = r.data.base || ''; if (!c.branch) c.branch = c.def; }
+    else c.branches = { error: (r.data && r.data.error) || 'The branches could not be loaded.' };
+    draw();
+  }
+  function clPick(repo) {
+    const c = CL(); c.menu = ''; c.q = ''; S.clErr = '';
+    if (repo !== c.repo) { Object.assign(c, { repo, branch: '', def: '', branches: null, cid: '' }); if (repo) clBranches(repo); }
+    draw();
+  }
+  function clWire(on) {
+    const c = CL(), focus = (sel) => { const x = S.root && S.root.querySelector(sel); if (x) x.focus(); };
+    const menu = (m) => (e) => { e.stopPropagation(); if (window.gfRunsOn) window.gfRunsOn.shut(); c.menu = c.menu === m ? '' : m; c.q = ''; S.mddOpen = ''; draw(); if (c.menu) focus('#cdClQ'); };
+    on('#cdClRepo', 'click', menu('repo')); on('#cdClBranch', 'click', menu('branch'));
+    on('#cdClQ', 'input', (e) => { c.q = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdClQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
+    on('.cd-cl-menu', 'keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const back = c.menu === 'repo' ? '#cdClRepo' : '#cdClBranch'; c.menu = ''; draw(); focus(back); return; }
+      const xs = [...e.currentTarget.querySelectorAll('.cd-nl-item')]; if (!xs.length) return;
+      if (e.key === 'Enter' && e.target.id === 'cdClQ') { e.preventDefault(); if (c.q.trim()) xs[0].click(); return; }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault(); xs[(xs.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : xs.length - 1) + xs.length) % xs.length].focus();
+    });
+    on('[data-cl-repo]', 'click', (e) => { clPick(e.currentTarget.dataset.clRepo); focus('#cdClRepo'); });
+    on('[data-cl-branch]', 'click', (e) => { c.branch = e.currentTarget.dataset.clBranch; c.menu = ''; c.q = ''; c.cid = ''; draw(); focus('#cdClBranch'); });
+    on('#cdClBrRetry', 'click', () => { clBranches(c.repo); draw(); });
+  }
+  if (!GLOOPY && typeof window !== 'undefined') window.addEventListener('gf:runs-on', (e) => {
+    if (e.detail.product !== 'coder' || !S.root) return;
+    if (e.detail.picked) { S.clErr = ''; if (S.local) S.local.error = ''; }
+    CL().menu = ''; S.nlMenu = ''; S.mddOpen = '';
+    if (S.phase === 'pick') draw();
+  });
+  /** The first message of a cloud chat: the chat is made, then the message goes, with its pictures and files. */
+  async function clSend(text) {
+    const c = CL();
+    if (S.nlPending) return;
+    if (!S.cloudOn) { S.clErr = 'Cloud chats are not on yet.'; return draw(); }
+    // (One name for this new chat until it is made: a request sent again never makes a second one.)
+    c.cid = c.cid || 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
+    const carry = { pics: S.pics || [], attach: S.attach || [], pastes: (S.pastes || []).slice() }, typed0 = S.draft, draftOf0 = S.draftOf || null, nav0 = S.navSeq || 0;
+    const pend = S.nlPending = { text, at: Date.now(), pastes: carry.pastes.slice() };
+    S.clErr = ''; c.menu = ''; draw();
+    const back = (why) => {
+      S.nlPending = null; S.draft = userPastes(text).text; S.pastes = carry.pastes.slice(); S.pics = carry.pics; S.attach = carry.attach; S.draftOf = draftOf0;
+      S.error = ''; S.opening = ''; S.openFailed = ''; stopPoll(); S.pickMode = 'new'; S.phase = 'pick';
+      S.clErr = String(why || 'The chat could not be started.').replace(/\s+$/, '').replace(/([^.!?])$/, '$1.') + ' Your message is back in the box.';
+      draw();
+    };
+    const r = await call('/projects', { method: 'POST', body: JSON.stringify({ ...(c.repo ? { repo: c.repo, ...(c.branch ? { base: c.branch } : {}) } : { scratch: true }), mode: nlModeNow(), cid: c.cid }) });
+    if (pend.stopped) return draw(); // (Stop: the message is back in the box already, nlStop)
+    const p = r.status === 200 && r.data ? r.data.project : null;
+    if (!p || !p.id) {
+      if (r.data && r.data.connect && S.github) S.github = { ...S.github, connected: false };
+      return back(r.status === 0 ? 'Coder could not be reached.' : r.data && r.data.error);
+    }
+    c.cid = '';
+    S.projects = [entryOf(p), ...(S.projects || []).filter((x) => x.id !== p.id)];
+    // (Another chat opened while this one was being made: it stays, and the message waits in the new chat's box.)
+    const aside = () => {
+      if (S.nlPending === pend) S.nlPending = null;
+      S.drafts = S.drafts || {}; S.drafts[p.id] = { draft: userPastes(text).text, pics: carry.pics, comments: [], attach: [], pastes: carry.pastes.slice() };
+      if (S.phase === 'pick' && S.draft === typed0) { S.draft = ''; S.pastes = []; S.pics = []; S.attach = []; }
+      joinRecents(p, text); draw();
+    };
+    if ((S.navSeq || 0) !== nav0) return aside();
+    await openProject(p.id, true);
+    if (pend.stopped) return draw();
+    const here = () => !!(S.project && S.project.id === p.id);
+    if (!here()) return S.openFailed === p.id || S.phase === 'pick' ? back(S.error) : aside();
+    if (draftOf0 && S.draftOf !== draftOf0 && S.drafts && S.drafts[draftOf0]) delete S.drafts[draftOf0];
+    // (Files read on the new-chat screen go to the chat's own storage now that it has one.)
+    const up = [];
+    for (const f of carry.attach) {
+      if (f.id) { up.push(f); continue; }
+      let blob = null; try { const b = atob(String(f.data || '')); const a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); blob = new File([a], f.name, { type: f.type || '' }); } catch (e) { blob = null; }
+      const u = blob ? await call('/projects/' + encodeURIComponent(p.id) + '/files', { method: 'PUT', raw: blob }) : null;
+      if (u && u.status === 200 && u.data && u.data.file) up.push({ id: u.data.file.id, name: u.data.file.name, size: u.data.file.size, type: f.type, ...(f.pages ? { pages: f.pages } : {}) });
+      else note((u && u.data && u.data.error) || f.name + ' could not be attached.');
+    }
+    if (pend.stopped) return draw();
+    if (!here()) return aside();
+    joinRecents(S.project, text);
+    S.pics = carry.pics; S.attach = up; S.nlPlan = false; S.nlPicked = false; S.nlMode = ''; S.draft = ''; S.pastes = [];
+    try { return await send(text); } finally { S.nlPending = null; }
   }
   // The first message: no folder says so (the draft stays); a folder starts the chat as Start did, then the message goes.
   async function nlSend(typed) {
@@ -13369,6 +13550,7 @@
       if (box) box.value = text;
     }
     S.draft = text;
+    if (runsCloud()) return clSend(text);
     const env = nlEnvNow(), pickWas = S.local.pick || '';
     if (env) {
       const f = env.folders[0];
@@ -15938,7 +16120,7 @@
     if (GLOOPY || !DESKTOP_REMOTE || RC.loaded) return;
     RC.loaded = true;
     try { RC.settings = await DESKTOP_REMOTE.settings(); } catch (e) { RC.settings = { never: false }; }
-    try { for (const c of (await DESKTOP_REMOTE.list()) || []) { RC.on.set(c.chat, c); RC.st[c.chat] = { state: 'connecting' }; } } catch (e) { /* none */ }
+    if (REMOTE_SHOWN) try { for (const c of (await DESKTOP_REMOTE.list()) || []) { RC.on.set(c.chat, c); RC.st[c.chat] = { state: 'connecting' }; } } catch (e) { /* none */ }
     // (THE APP STARTED HIDDEN, by Open at login: connected chats start in Manual. remote.js startMode.)
     if (RC.settings && RC.settings.hidden) for (const id of RC.on.keys()) { try { keepChatPlan(id, false); } catch (e) { /* kept */ } }
     // ("Quit and stop the helper" removed it on this computer; its secret is turned off on the server now, while signed in.)
@@ -15948,7 +16130,7 @@
   // APP OPEN, NO CHATS (live test 2026-12-10): with "Let my phone open the app" on and no chat connected, a slow beat (every
   // 60 s, no chats; the Worker writes it at most every 5 min) so the phone shows this computer online, not "App closed".
   // (AND WHILE GITHUB AUTOMATION IS ON, 2026-12-10: the same slow beat brings GitHub's commands for this account. ghaOn.)
-  const rcPresence = () => !!(((RC.settings && RC.settings.launcher && !RC.settings.never) || ghaOn()) && !RC.on.size && !RC.gone.length && !RC.done.length);
+  const rcPresence = () => !!(((REMOTE_SHOWN && RC.settings && RC.settings.launcher && !RC.settings.never) || ghaOn()) && !RC.on.size && !RC.gone.length && !RC.done.length);
   function rcSoon(ms) { clearTimeout(RC.timer); if (RC.on.size || RC.gone.length || RC.done.length || rcPresence()) RC.timer = setTimeout(() => { rcTick().catch(() => {}); }, ms); }
   /** Turn a chat's Remote Control on (true) or off. The first time, the explainer card asks first; Esc counts as no. */
   async function rcToggle(id, want, name) {
@@ -16047,7 +16229,7 @@
   }
   // THE SETTINGS' REMOTE CONTROL SECTION (desktop app only).
   function rcSettingsHTML() {
-    if (GLOOPY || !DESKTOP_REMOTE) return '';
+    if (GLOOPY || !DESKTOP_REMOTE || !REMOTE_SHOWN) return '';
     const s = RC.settings || {};
     const row = (id, on, title, text) => '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="' + id + '"' + (on ? ' checked' : '') + '><span><b>' + title + '</b><br>' + text + '</span></label>';
     return '<div class="cd-set-head" id="cdSetRc">Remote Control</div>' +
@@ -16851,7 +17033,7 @@
     return r ? { status: r.status, data: r.data || {} } : { status: 0, data: { code: 'offline' } };
   }
   async function rcpRefresh() {
-    if (GLOOPY || !IN_PHONE_APP) return;
+    if (GLOOPY || !IN_PHONE_APP || !REMOTE_SHOWN) return;
     clearTimeout(RCP.timer);
     const r = await rcpCall('list');
     const had = S.project ? JSON.stringify(rcpKeyOf(S.project.id)) : '';
@@ -16863,7 +17045,7 @@
     RCP.timer = setTimeout(() => { rcpRefresh().catch(() => {}); }, RCP.view ? 15000 : 5000);
   }
   function rcSideHTML() {
-    if (GLOOPY || !IN_PHONE_APP) return '';
+    if (GLOOPY || !IN_PHONE_APP || !REMOTE_SHOWN) return '';
     if (RCP.err === 'off') return '<div class="gf-rc-group"><p class="gf-none">' + esc(RC_ERRORS.off[0]) + '</p></div>';
     const list = RCP.list || [];
     if (!list.length) return '';
@@ -16875,7 +17057,7 @@
   }
   /** The phone app's Remote Control key (<computer>.<chat>) of a chat that has it on, from Recents' list; `online` too. */
   function rcpKeyOf(id) {
-    if (GLOOPY || !IN_PHONE_APP || !id) return null;
+    if (GLOOPY || !IN_PHONE_APP || !REMOTE_SHOWN || !id) return null;
     for (const c of RCP.list || []) for (const x of c.chats || []) if (x && x.chat === id) return { key: c.install + '.' + x.chat, online: !!c.online };
     return null;
   }
@@ -17042,7 +17224,7 @@
   // (Only when signed in, 2026-12-10: signed out it asked the Worker with no token, which sent the page back to sign-in
   // by reloading it, over and over, about four times a second.)
   if (!GLOOPY && window.Auth && window.Auth.isSignedIn && window.Auth.isSignedIn()) setTimeout(() => { ghaLoad().then(() => ghaSyncEvents()).catch(() => {}); }, 0);
-  if (!GLOOPY && IN_PHONE_APP) setTimeout(() => {
+  if (!GLOOPY && IN_PHONE_APP && REMOTE_SHOWN) setTimeout(() => {
     rcpRefresh().catch(() => {});
     // (The QR code's link: /?remote=<computer>.<chat> opens that chat here.)
     try { const k = new URLSearchParams(location.search).get('remote'); if (k && /^[a-f0-9]{32}\.[a-z0-9-]{3,41}$/.test(k)) rcpOpen(k); } catch (e) { /* none */ }
@@ -18519,10 +18701,12 @@
     // (THE DESKTOP: the new-chat screen above replaces the Cloud | Local switch and the folder list, 2026-12-03.)
     // (ONE VIEW FROM THE SEND, live test 2026-12-12: the chat's own look, its head, your message where it stays, the steps line
     // and the composer with Stop, while the repository clones and the chat is made; the chat then takes over in place.)
-    if (DESKTOP_LOCAL && !GLOOPY && S.nlPending) return headHTML() + '<div class="cd-log" id="cdLog"><div class="cd-thread"></div><div class="cd-thread cd-av-on">' + nlPendingHTML() + '</div></div>' + nlPendComposerHTML() + trustHTML();
+    if (!GLOOPY && S.nlPending) return headHTML() + '<div class="cd-log" id="cdLog"><div class="cd-thread"></div><div class="cd-thread cd-av-on">' + nlPendingHTML() + '</div></div>' + nlPendComposerHTML() + trustHTML();
     if (DESKTOP_LOCAL && !GLOOPY) { if (!S.local) setTimeout(loadLocal, 0); return newLocalHTML() + trustHTML(); }
-    // (CODER IS LOCAL ONLY, 2026-12-04: the cloud repository picker is gone; outside the desktop app the page points to it.)
-    return centerHTML(playFig() + '<b class="cd-title">Open the desktop app to start a chat</b><p class="cd-sub" id="cdNeedDesktop">Coder works in a folder on your computer. Download the desktop app for Mac or Windows, then pick a folder.</p>');
+    // (THE WEBSITE AND THE PHONE, 2026-12-24: cloud chats only. On, the same new-chat screen, for a cloud chat; not on yet, it says
+    // so before anything is typed.)
+    if (S.cloudOn) return newLocalHTML();
+    return cloudOffHTML();
   }
   /** The first message of a chat still being made (nlSend), as its bubble will look. */
   // (Its clone is the steps line's live step, "Cloning owner/repo 2s ›", then "Cloned owner/repo", timed from the send:
@@ -18894,6 +19078,7 @@
     // THE DESKTOP'S NEW CHAT (2026-12-03): its two menus, the folder card, the plan switch and the first message.
     on('#cdNlEnv', 'click', (e) => { e.stopPropagation(); S.nlMenu = S.nlMenu === 'env' ? '' : 'env'; S.nlEnvQ = ''; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) q.focus(); });
     on('.cd-nl-menu', 'click', (e) => e.stopPropagation());
+    clWire(on);
     on('#cdNlEnvQ', 'input', (e) => { S.nlEnvQ = e.target.value; const pos = e.target.selectionStart; draw(); const q = S.root.querySelector('#cdNlEnvQ'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } });
     on('#cdNlLocal', 'click', () => pickEnv(''));
     on('[data-nl-env]', 'click', (e) => pickEnv(e.currentTarget.dataset.nlEnv));
@@ -20270,7 +20455,7 @@
       pressRepair();
       if (!GLOOPY) splitInit();
       if (!S.pick) S.pick = { model: MODELS[0].id, effort: MODELS[0].effort };
-      if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen || S.nlMenu || S.mddOpen) { S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; S.nlMenu = ''; S.mddOpen = ''; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.ctxOpen || S.mddOpen)) { e.preventDefault(); S.ctxOpen = false; S.mddOpen = ''; draw(); } }); }
+      if (!S.menuCloser) { S.menuCloser = true; document.addEventListener('click', () => { if (S.reviewMenu || S.modeMenu || S.ctxOpen || S.nlMenu || S.mddOpen || (S.cl && S.cl.menu)) { if (S.cl) S.cl.menu = ''; S.reviewMenu = false; S.modeMenu = false; S.ctxOpen = false; S.nlMenu = ''; S.mddOpen = ''; draw(); } }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && (S.ctxOpen || S.mddOpen)) { e.preventDefault(); S.ctxOpen = false; S.mddOpen = ''; draw(); } }); }
       // Escape closes a file's preview (the audit, 2026-11-10).
       if (GLOOPY && !S.viewCloser) { S.viewCloser = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.view) { S.view = null; draw(); } }); }
       // THE MODE MENU FROM THE KEYBOARD (the reference app's desktop app: Cmd+Shift+M "Open permission mode menu", 1–9 "Select item in an open menu").
@@ -20352,7 +20537,7 @@
       return on;
     },
     // Whether this account's Gloopy is there to open (not paused): asked once if it is not known yet. (one-view.js)
-    there: async () => { if (S.gloopyThere === undefined && !S.gloopyPaused) await window.GloopyView.attention(); return S.gloopyThere === true; },
+    there: async () => { if (S.gloopyThere === undefined && !S.gloopyPaused) await window.GloopyView.attention(); return S.gloopyThere === true || !!(window.gfRunsOn && window.gfRunsOn.desktop && await window.CoderView.gloopyHere().catch(() => false)); },
     // For tests and screenshots only.
     // SPLIT VIEW between the window's page and the second pane's (each page asks the other through this).
     split: {
@@ -20375,6 +20560,14 @@
     },
     // A new chat with Gloopy on this computer, for the picker: newGloopyChat({ where: 'local', name, job, look }); `gloopyHere()`: whether
     // the app can (its switch is on).
+    /** A new Gloopy on this computer with its first message (GloopyView's new-chat page). */
+    gloopyLocal: async (text) => {
+      const p = await newGloopyChat({ where: 'local' });
+      if (!p || p.error) return p || { error: 'The chat could not be made.' };
+      if (!S.project || S.project.id !== p.id) return { error: 'The chat could not be opened.' };
+      joinRecents(S.project, text); send(text).catch(() => {});
+      return p;
+    },
     newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!GH.folder; },
     _state: S,
   };

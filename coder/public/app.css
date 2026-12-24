@@ -273,3 +273,25 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-appwait-msg { text-align: center; color: #57534e; max-width: 320px; }
 .gf-appwait-msg b { display: block; color: #1f1e1c; font-size: 17px; margin-bottom: 6px; }
 .gf-appwait-msg p { margin: 0; font-size: 14px; line-height: 1.45; }
+
+/* ── WHERE A NEW CHAT RUNS (2026-12-24; runs-on.js): the Local / Cloud button and its menu "Runs on". One piece for Coder and
+   Gloopy, wherever it is put, so its styles are here and not under one page. ── */
+.gf-ro { position: relative; display: inline-flex; }
+.gf-ro-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; background: none; border-radius: 9px; padding: 6px 9px; cursor: pointer; font: 13.5px Inter, system-ui, sans-serif; color: #3d3a35; }
+.gf-ro-btn:hover, .gf-ro-btn.is-open { border-color: #e0dbd2; background: #fff; }
+.gf-ro-btn svg { flex: none; }
+.gf-ro-caret { font-style: normal; font-size: 11px; color: #706c65; }
+.gf-ro-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; width: 300px; max-width: calc(100vw - 32px); box-sizing: border-box; background: #fff; border: 1px solid #e6e2db; border-radius: 12px; padding: 6px; box-shadow: 0 8px 28px rgba(13,27,42,.12); text-align: left; }
+.gf-ro-h { padding: 6px 9px 4px; font: 600 12px Inter, system-ui, sans-serif; color: #6b665e; }
+.gf-ro-row { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; border: 0; background: none; border-radius: 8px; padding: 8px 9px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; text-align: left; }
+button.gf-ro-row { cursor: pointer; }
+button.gf-ro-row:hover:not(:disabled), button.gf-ro-row:focus-visible, .gf-ro-row.is-on { background: #f3f1ec; }
+.gf-ro-row:disabled { cursor: default; }
+.gf-ro-row:disabled svg, .gf-ro-row:disabled b { opacity: .55; }
+.gf-ro-row > svg { flex: none; }
+.gf-ro-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.gf-ro-t b { font-weight: 500; }
+.gf-ro-t small { font-size: 12px; line-height: 1.35; color: #706c65; }
+.gf-ro-ck { flex: none; width: 12px; color: #1d6b5f; font-weight: 600; }
+.gf-ro-app { flex: none; border: 1px solid #ddd8cf; background: none; border-radius: 8px; padding: 6px 9px; font: 500 12.5px Inter, system-ui, sans-serif; color: #0d1b2a; cursor: pointer; white-space: nowrap; }
+.gf-ro-app:hover { background: #f3f1ec; }

@@ -1802,8 +1802,8 @@ async function finishGithub(env, bucket, uid, code, fetchFn) {
  * machines any more: the Worker passes `cloudPaused` and every route that would start or continue a cloud chat, or Gloopy,
  * answers with these words. Local chats (the desktop app), sign-in, the model route and settings work as before.
  */
-export const CLOUD_PAUSED = "Cloud chats are paused. Use Local mode in the desktop app to keep working.";
-export const GLOOPY_PAUSED = "Gloopy is paused for now: it ran on a cloud computer, and cloud chats are paused.";
+export const CLOUD_PAUSED = "Cloud chats are not on yet. Use Coder in the desktop app for now.";
+export const GLOOPY_PAUSED = "Gloopy is not on yet.";
 /** What a cloud chat still answers while paused: reading it, and tidying it (no machine needed). */
 export const CLOUD_PAUSED_ALLOWED = new Set(["", "share", "archive", "title", "rename"]);
 export const pausedAnswer = (gloopy = false) => new Response(JSON.stringify({ error: gloopy ? GLOOPY_PAUSED : CLOUD_PAUSED, paused: true }), { status: 503, headers: { "content-type": "application/json" } });
@@ -2062,6 +2062,20 @@ export async function handleCoder(request, env, ctx, deps) {
       if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
       try { const repos = await listRepos(t.token, fetchFn); return json({ ok: true, repos, ...(repos.partial ? { partial: true } : {}), ...(repos.ssoHidden ? { ssoHidden: true } : {}), install: installUrl(env) }); }
       catch { return json({ error: "GitHub could not be reached" }, 502); }
+    }
+    // A PROJECT'S BRANCHES, FOR A NEW CLOUD CHAT (2026-12-24): read with the person's own GitHub login, which stays here.
+    if (what === "branches" && request.method === "GET") {
+      if (coderPaused) return pausedAnswer(false);
+      const repo = String(url.searchParams.get("repo") || "");
+      if (!REPO.test(repo)) return json({ error: "pick one of your GitHub projects" }, 400);
+      const t = await userToken(env, bucket, uid, { fetchFn });
+      if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
+      const [r, b] = await Promise.all([ghRead(t.token, "/repos/" + repo, { fetchFn }), ghRead(t.token, "/repos/" + repo + "/branches?per_page=100", { fetchFn })]);
+      if (!r.ok) return json({ error: r.status === 404 ? "GitHub shows you no project named " + repo + "." : "GitHub could not be reached" }, r.status === 404 ? 404 : 502);
+      if (!b.ok || !Array.isArray(b.data)) return json({ error: "GitHub could not list the branches" }, 502);
+      const base = String((r.data && r.data.default_branch) || "main");
+      const names = b.data.map((x) => String((x && x.name) || "")).filter((n) => BRANCH.test(n) && !n.startsWith("coder/"));
+      return json({ ok: true, base, branches: [...new Set([...(BRANCH.test(base) ? [base] : []), ...names])].slice(0, 100) });
     }
     return json({ error: "not found" }, 404);
   }

@@ -16,6 +16,9 @@ const crypto = require("node:crypto");
 
 const CHAT_ID = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const PROTOCOL = 1;
+// (PARKED, 2026-12-24: the page hides Remote Control and sends no chat (coder.js REMOTE_SHOWN), so a chat connected before then
+// neither keeps the app running when its window is closed nor shows in the tray's menu. Its record stays. Tests set the word.)
+const PARKED = process.env.GOFARTHER_REMOTE_SHOWN !== "1";
 const DEFAULTS = Object.freeze({ never: false, keepRunning: false, openAtLogin: false, explained: false, launcherRevoke: false });
 
 /** Why a sync failed, in the page's words ('' = it worked). */
@@ -136,7 +139,7 @@ function makeRemote({ server, file, local, computer = "", version = "", fetchFn 
     let t; const late = new Promise((res) => { t = setTimeout(() => res({ ok: false, reason: "offline" }), ms); });
     try { return await Promise.race([sync({ ...a, bye: "quit" }), late]); } finally { clearTimeout(t); }
   }
-  return { list, connect, disconnect, settings, setSettings, sync, bye, connectedCount: () => list().length, lastReason: () => lastReason };
+  return { list, connect, disconnect, settings, setSettings, sync, bye, connectedCount: () => (PARKED ? 0 : list().length), lastReason: () => lastReason };
 }
 
 module.exports = { makeRemote, reasonOf, hideOnClose, loginItem, startedHidden, startMode, PROTOCOL };
