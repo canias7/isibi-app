@@ -9,7 +9,7 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
-## 2026-12-24 · Gloopy is called Mate now
+## 2026-12-24: Gloopy is called Mate now
 
 - Everywhere people read it: the app, the messages, the settings, the guide at /docs, and what it calls itself. New ones are
   "Mates". The code, its addresses and its saved records keep the name gloopy, so nothing is lost.

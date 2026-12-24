@@ -58,7 +58,7 @@ test("GF4 Windows: letters' case and a slash at the end make no second folder; a
   const fake = { ...fs, statSync: st, lstatSync: st, realpathSync: (p) => p, mkdirSync: (p) => { if (dirs.has(k(p))) throw Object.assign(new Error("x"), { code: "EEXIST" }); dirs.add(k(p)); }, writeFileSync: (p, t) => { files.set(k(p), t); } };
   try {
     const g = makeGloopyHome({ file: r.file, home: "C:\\Users\\Ana", documents: () => "D:\\OneDrive\\Documents", paths: path.win32, fs: fake }), f = g.ensure();
-    assert.equal(f, "D:\\OneDrive\\Documents\\Mate"); assert.ok(g.is("d:\\onedrive\\documents\\GLOOPY\\"));
+    assert.equal(f, "D:\\OneDrive\\Documents\\Mate"); assert.ok(g.is("d:\\onedrive\\documents\\MATE\\"));
     assert.equal(await g.allow("D:\\Photos"), true); assert.equal(await g.allow("d:\\photos\\"), true); assert.equal(g.view().allowed.length, 1);
     for (const d of ["D:\\", "C:\\Users\\Ana", "c:\\users\\ANA\\", "C:\\Users"]) assert.equal(await g.allow(d), false, d);
   } finally { r.done(); }
