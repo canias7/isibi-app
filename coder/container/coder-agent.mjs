@@ -5461,12 +5461,6 @@ export async function runCoder(deps, { parts = null, ownWords = "", notices = []
   // failed servers offer none; Gloopy's as before, gloopyConnectorTools. 2026-11-14.)
   // (A subagent's, Claude Code's "Subagents inherit the ... MCP tools available in the main conversation": the chat's rules,
   // not Gloopy's; subagentConnectors chose them. 2026-11-28.)
-  // (Gloopy here: the computer's own shells, its tools in the computer's words, as Coder's chats have them.)
-  if (localGloopy) {
-    tools = withPs(tools).map((t) => (GLOOPY_OWN_WORDS.has(t && t.function && t.function.name) ? t : localTool(t)));
-    offered.clear(); for (const t of tools) offered.add(t.function.name);
-    for (const n of [...holding]) if (!offered.has(n)) holding.delete(n);
-  }
   const mcpTools = !github && typeof deps.mcp === "function" ? (offered && !subagent ? gloopyConnectorTools(connectorTools(connectors)) : connectorTools(connectors).filter((t) => !t.failed)).filter((t) => !toolDenied(t.name)) : [];
   const mcpFailedTools = !github && !offered ? new Set(connectorTools(connectors).filter((t) => t.failed).map((t) => t.name)) : new Set();
   const mcpByName = new Map(mcpTools.map((t) => [t.name, t]));
@@ -5540,6 +5534,12 @@ export async function runCoder(deps, { parts = null, ownWords = "", notices = []
   // (Coder's own tools as this job makes them, whatever rules or settings take out: an upfront tool the chat's requests carried
   // that one took out keeps this definition in the request under tool search. Round 5, coder-toolsearch.mjs upfrontTools.)
   const tsCatalog = new Map([[TOOL_SEARCH, TOOL_SEARCH_TOOL]]);
+  // (Gloopy here: the computer's own shells, its tools in the computer's words, as Coder's chats have them.)
+  if (localGloopy) {
+    tools = withPs(tools).map((t) => (GLOOPY_OWN_WORDS.has(t && t.function && t.function.name) ? t : localTool(t)));
+    offered.clear(); for (const t of tools) offered.add(t.function.name);
+    for (const n of [...holding]) if (!offered.has(n)) holding.delete(n);
+  }
   // (Bash's description names the shell Coder's commands run in on this machine, `cmdShell` (the environment's CODER_SHELL,
   // or the machine's zsh), as Claude Code's Bash description names the user's shell; `shell` is the owner's own `!` command,
   // which it had been given by mistake, so it never said zsh. The cache fix's follow-up, 2026-11-14.)
@@ -9259,7 +9259,7 @@ export async function runCoder(deps, { parts = null, ownWords = "", notices = []
           // (Gloopy here: a command that Manual asks about anyway, and that works outside its folders, offers the folder too. No "don't ask
           // again" for a command: its rules are not kept.)
           const outs = localGloopy && !ask && !rmWhy && !limitCard ? [...cmdReads.map((f) => f.path), ...(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0))].filter((p) => p && !psP.inside(p) && p !== SCRATCH && !p.startsWith(SCRATCH + "/")) : [];
-          const allowFolder = localGloopy && !secretCmd ? (ask ? ask.folder || "" : outs.length ? folderOffer(outs) : "") : "";
+          const allowFolder = localGloopy ? (ask ? ask.folder || "" : outs.length ? folderOffer(outs) : "") : "";
           const card = { tool: c.ps ? "powershell" : "bash", id: c.id, ...(allowFolder ? { allowFolder } : {}), ...cardLines(command), ...(hostsFor ? { hosts: hostsFor.slice() } : {}), ...(desc ? { desc: scrub(desc) } : {}), why: scrub(String((rmWhy && rmCardReason(rmWhy)) || rmWhy || (ask ? ask.why : limitCard ? limitCard.why : dec.why))).slice(0, 800), ...(!once && suggested && !localGloopy ? { rules: suggested } : {}), ...(ownModes && !once && !limitCard && !c.ps && modeB === "acceptEdits" && autoOff !== true ? { toAuto: true } : {}),  ...(told ? { told: scrub(String(told)).slice(0, 800) } : {}), ...(secretCmd ? { secret: true } : {}), ...(sbx && sbx.outside ? { outside: sbx.outside } : {}) };
           approval = hookAnswer || await askOwner(card, { hooks: !c.rerun });
           const o = answerOutcome(approval);

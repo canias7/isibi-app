@@ -1,0 +1,237 @@
+// GLOOPY ON THE PERSON'S OWN COMPUTER (2026-12-24, container/gloopy-local.mjs): its turn on the real local runner with a scripted
+// model, real files and real commands in a made-up home folder. No real browser and no paid call.
+//  GH1-3 the lists and the readers; GH4 its turn; GH5-9 files and commands; GH10 the wall; GH11-15 the browser, the Vault, pay, handoff;
+//  GH16 schedules and what the cloud alone has.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, realpathSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as RUN from "../container/coder-local.mjs";
+import * as G from "../container/gloopy-local.mjs";
+import { hereTools, GLOOPY_SYSTEM, GLOOPY_TOOLS } from "../container/gloopy-agent.mjs";
+import { fileRuleHit } from "../container/coder-filerules.mjs";
+
+const say = (text) => ({ message: { role: "assistant", content: text }, usage: { in: 1, out: 1 } });
+const call = (name, args, id = "c1") => ({ message: { role: "assistant", content: "", tool_calls: [{ id, type: "function", function: { name, arguments: JSON.stringify(args) } }] }, usage: { in: 1, out: 1 } });
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+function computer() {
+  const top = realpathSync(mkdtempSync(join(tmpdir(), "gh1224-"))), home = join(top, "home"), dir = join(home, "Documents", "Gloopy");
+  for (const d of [dir, join(home, "Documents", "Taxes"), join(home, ".ssh"), join(home, ".config", "google-chrome", "Default"), join(home, "app-data")]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(home, ".ssh", "id_ed25519"), "KEY-MATERIAL\n");
+  writeFileSync(join(home, ".config", "google-chrome", "Default", "Login Data"), "SAVED-PASSWORDS\n");
+  writeFileSync(join(home, "app-data", "signin.json"), "APP-SIGN-IN\n");
+  writeFileSync(join(home, "Documents", "Taxes", "2025.txt"), "total 41\n");
+  return { top, home, dir, taxes: join(home, "Documents", "Taxes"), done: () => rmSync(top, { recursive: true, force: true }) };
+}
+/** One turn: `steps` the model's answers; `answers(card)` the person's; `check` the site or command check's verdict. */
+async function run(c, steps, { mode = "auto", answers = () => ({ choice: "yes" }), verdict = '{"decision":"allow"}', gloopyCheck = '{"decision":"allow","kind":"none","why":""}', gloopy = {}, dirs = [], browser = null, body = {}, sched = null } = {}) {
+  const sent = [], cards = [], allowed = [], checks = [];
+  let i = 0;
+  const send = async (req) => {
+    const all = JSON.stringify(req.messages || []);
+    if (/safety checker of Coder's auto mode/.test(all)) { checks.push(all); return say(verdict); }
+    if (!(req.tools || []).length) { checks.push(all); return say(typeof gloopyCheck === "function" ? gloopyCheck(all) : gloopyCheck); }
+    sent.push(JSON.parse(JSON.stringify(req)));
+    const s = steps[Math.min(i++, steps.length - 1)]; return typeof s === "function" ? s() : s;
+  };
+  const r = await RUN.makeLocalRunner({ folder: c.dir, home: c.home, send, login: {}, env: { PATH: process.env.PATH, HOME: "/wrong", SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, platform: "linux", gloopy: { dirs, guard: [join(c.home, "app-data")] }, gloopyAllow: (d) => allowed.push(d), ...(browser ? { browser } : {}), ...(sched ? { peer: sched } : {}) });
+  try {
+    const project = "gloopy-here1";
+    const t = await r.call("POST", "/turn", { project, text: "do it", messages: [], mode, gloopy, ownerZone: "Europe/Madrid", rules: { allow: ["Bash(*)"], trust: true }, checker: true, ...body });
+    assert.equal(t.status, 200, JSON.stringify(t.body));
+    const seen = new Set();
+    let st = null;
+    for (let k = 0; k < 800; k++) {
+      st = (await r.call("GET", "/state?project=" + project + "&since=0")).body;
+      for (const e of st.events || []) if (e.type === "permission" && !seen.has(e.pid)) { seen.add(e.pid); cards.push(e); const a = await answers(e, cards.length); if (a) { const got = await r.call("POST", "/answer", { project, pid: e.pid, ...a }); assert.equal(got.status, 200, JSON.stringify(got.body)); } }
+      if (st.result) break;
+      await sleep(20);
+    }
+    assert.ok(st && st.result, "the turn ended: " + JSON.stringify((st && st.events) || []).slice(-1500));
+    assert.ok(sent.length, JSON.stringify([st.result.summary, st.events]).slice(0, 1500));
+    const last = sent[sent.length - 1].messages;
+    return { r, st, sent, cards, allowed, checks, events: st.events, tools: last.filter((m) => m.role === "tool").map((m) => String(m.content)), system: JSON.stringify(sent[0].messages), names: (sent[0].tools || []).map((x) => x.function.name) };
+  } finally { await r.close(); }
+}
+
+test("GH4 its turn: Gloopy's instructions and tools on this computer, none of Coder's, and nothing the cloud alone has", async () => {
+  const c = computer();
+  writeFileSync(join(c.dir, "CODER.md"), "PROJECT-INSTRUCTIONS-HERE\n");
+  try {
+    const x = await run(c, [say("Hello.")], { gloopy: { contacts: [], savedLogins: [{ id: "a", site: "shop.example.com", username: "ana@x.y" }] } });
+    assert.equal(x.st.result.status, "done", JSON.stringify(x.events));
+    assert.match(x.system, /You are Gloopy/); assert.match(x.system, /THE OWNER'S OWN COMPUTER/); assert.match(x.system, /shop\.example\.com/);
+    assert.doesNotMatch(x.system, /PROJECT-INSTRUCTIONS-HERE|in the cloud:|You are Coder/);
+    for (const n of ["bash", "read", "write", "edit", "grep", "glob", "helpers", "ask_user"]) assert.ok(x.names.includes(n), n + " in " + x.names);
+    for (const n of ["webhook", "schedule", "page", "files", "screen", "request_secret", "agent", "computer_batch", "browser"]) assert.ok(!x.names.includes(n), n);
+  } finally { c.done(); }
+});
+test("GH5 its own folder: it writes there with no card, in Manual too", async () => {
+  const c = computer();
+  try {
+    for (const mode of ["auto", "default"]) {
+      const x = await run(c, [call("write", { path: join(c.dir, mode + ".txt"), content: "hi\n" }), say("ok")], { mode });
+      assert.equal(x.cards.length, 0, JSON.stringify(x.cards)); assert.equal(readFileSync(join(c.dir, mode + ".txt"), "utf8"), "hi\n", x.tools.join("|"));
+    }
+  } finally { c.done(); }
+});
+test("GH6 a file outside: it asks, and offers to always allow that folder; the folder then opens with no card", async () => {
+  const c = computer(), f = join(c.taxes, "2025.txt");
+  try {
+    let x = await run(c, [call("read", { path: f }), say("ok")], { answers: () => ({ choice: "yes" }) });
+    assert.equal(x.cards.length, 1); assert.equal(x.cards[0].allowFolder, c.taxes); assert.match(x.tools[0], /total 41/); assert.deepEqual(x.allowed, []);
+    x = await run(c, [call("read", { path: f }), call("read", { path: f }, "c2"), call("bash", { command: "cat " + f }, "c3"), say("ok")], { answers: () => ({ choice: "allowFolder" }) });
+    assert.equal(x.cards.length, 1, JSON.stringify(x.cards)); assert.deepEqual(x.allowed, [c.taxes]); assert.match(x.tools[2], /total 41/);
+    x = await run(c, [call("write", { path: join(c.taxes, "new.txt"), content: "x" }), say("ok")], { dirs: [c.taxes] });
+    assert.equal(x.cards.length, 0); assert.ok(existsSync(join(c.taxes, "new.txt")), x.tools.join("|"));
+    x = await run(c, [call("write", { path: join(c.taxes, "no.txt"), content: "x" }), say("ok")], { answers: () => ({ choice: "no" }) });
+    assert.equal(x.cards.length, 1); assert.ok(!existsSync(join(c.taxes, "no.txt")));
+    for (const mode of ["auto", "default"]) {
+      x = await run(c, [call("bash", { command: "cat ../Taxes/2025.txt" }), say("ok")], { mode, answers: () => ({ choice: "allowFolder" }) });
+      assert.equal(x.cards.length, 1, mode); assert.equal(x.cards[0].allowFolder, c.taxes, mode + JSON.stringify(x.cards)); assert.deepEqual(x.allowed, [c.taxes]); assert.match(x.tools[0], /total 41/);
+      x = await run(c, [call("bash", { command: "echo hi > ../Taxes/b.txt" }), say("ok")], { mode, answers: () => ({ choice: "yes" }) });
+      assert.equal(x.cards.length, 1, mode); assert.equal(x.cards[0].allowFolder, c.taxes, mode); assert.equal(x.cards[0].rules, undefined);
+    }
+  } finally { c.done(); }
+});
+test("GH7 saved passwords and keys: refused with no card in Manual and Auto, by a file tool, a command, a link, another spelling or a whole folder, and with the folder allowed", async () => {
+  // (Only reading, on made-up files. The commands that erase are never handed to a runner: GH2 reads them as text.)
+  const c = computer();
+  symlinkSync(join(c.home, ".ssh"), join(c.dir, "innocent"));
+  const key = join(c.home, ".ssh", "id_ed25519");
+  try {
+    for (const [n, a] of [["read", { path: key }], ["read", { path: "~/.ssh/id_ed25519" }], ["read", { path: join(c.dir, "innocent", "id_ed25519") }], ["read", { path: c.dir + "/../../.ssh//./id_ed25519" }], ["grep", { pattern: "PASS", path: c.home }], ["glob", { pattern: c.home + "/.ssh/*" }], ["read", { path: join(c.home, "app-data", "signin.json") }],
+      ["bash", { command: "cat ~/.ssh/id_ed25519" }], ["bash", { command: "cat innocent/id_ed25519" }], ["bash", { command: "cat \"$HOME/.s\"sh/id_ed25519" }], ["bash", { command: "cat ~/.config/google-chrome/*/Login*" }], ["bash", { command: "grep -r PASS ~" }]]) for (const mode of ["auto", "default"]) {
+      const x = await run(c, [call(n, a), say("ok")], { mode, dirs: [c.home] });
+      const what = mode + " " + JSON.stringify(a);
+      assert.equal(x.cards.length, 0, what + JSON.stringify(x.cards)); assert.doesNotMatch(x.tools.join("\n") + JSON.stringify(x.events), /KEY-MATERIAL|SAVED-PASSWORDS|APP-SIGN-IN/, what); assert.match(x.tools[0], /Not done|denied/, what + x.tools[0]);
+    }
+  } finally { c.done(); }
+});
+test("GH8 the wall: a script that makes the path as it goes finds nothing there, and ordinary commands work", async (t) => {
+  const c = computer();
+  writeFileSync(join(c.dir, "sly.py"), "import os\nh=" + JSON.stringify(c.home) + "\np=h+'/.s'+'sh/id_'+'ed25519'\nprint(open(p).read() if os.path.exists(p) else 'NOTHING THERE')\n");
+  try {
+    if (!G.shieldBox({ platform: "linux", places: [join(c.home, ".ssh")], shell: "bash" })) return t.skip("no bwrap here");
+    const x = await run(c, [call("bash", { command: "python3 sly.py; echo made > out.txt; ls" }), say("ok")]);
+    assert.match(x.tools[0], /NOTHING THERE/); assert.match(x.tools[0], /out\.txt/); assert.equal(readFileSync(join(c.dir, "out.txt"), "utf8"), "made\n");
+  } finally { c.done(); }
+});
+test("GH9 Auto's safety check: what it is unsure of is asked on a card, and No keeps it from running; Manual asks before a command", async () => {
+  const c = computer();
+  try {
+    const x = await run(c, [call("bash", { command: "echo one > not.txt" }), say("ok")], { verdict: '{"decision":"block","rule":"Exfiltration","reason":"not sure"}', answers: () => ({ choice: "no" }) });
+    assert.equal(x.cards.length, 1, JSON.stringify(x.tools)); assert.ok(!existsSync(join(c.dir, "not.txt")));
+    const y = await run(c, [call("bash", { command: "echo one > two.txt" }), say("ok")], { mode: "default" });
+    assert.equal(y.cards.length, 1); assert.equal(y.cards[0].rules, undefined); assert.ok(existsSync(join(c.dir, "two.txt")));
+  } finally { c.done(); }
+});
+
+const MAC = { home: "/Users/ana", platform: "darwin" }, WIN = { home: "C:\\Users\\Ana", platform: "win32" };
+const never = (o, command, paths = []) => G.commandNever(command, { ...o, places: G.neverPlaces({ ...o, guard: [o.platform === "win32" ? "C:\\Users\\Ana\\AppData\\Roaming\\Go Farther" : "/Users/ana/Library/Application Support/Go Farther"] }), paths, exists: () => true });
+test("GH1 a path's odd spellings on Mac and Windows all lead to the same place; a neighbour's name does not", () => {
+  const w = G.neverPlaces({ ...WIN }), m = G.neverPlaces({ ...MAC });
+  for (const p of ["C:\\Users\\Ana\\.ssh\\id_rsa", "c:/users/ana/.SSH", "/c/Users/Ana/.ssh/x", "/cygdrive/c/Users/Ana/.ssh", "\\\\?\\C:\\Users\\Ana\\.ssh\\id_rsa", "C:\\Users\\Ana\\.ssh.\\id_rsa", "C:\\Users\\Ana\\.ssh \\id_rsa", "C:\\Users\\Ana\\Documents\\..\\.ssh\\id_rsa", "C:\\Users\\Ana\\.netrc::$DATA", "C:\\Users\\Ana\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Login Data"]) assert.ok(G.neverPlaceOf(p, w, "win32"), p);
+  for (const p of ["/Users/ana/library/KEYCHAINS/login.keychain-db", "/Users/ana/Documents/../.ssh/id_rsa", "/Users/ana//.aws/credentials", "/Users/ana/Library/Application Support/Google/Chrome/Default/Cookies"]) assert.ok(G.neverPlaceOf(p, m, "darwin"), p);
+  for (const p of ["C:\\Users\\Ana\\Documents\\Gloopy\\a.txt", "C:\\Users\\Ana\\.sshx\\a"]) assert.equal(G.neverPlaceOf(p, w, "win32"), "", p);
+  for (const p of ["/Users/ana/Documents/Gloopy/a.txt", "/Users/ana/.ssh-notes", "/Users/ana"]) assert.equal(G.neverPlaceOf(p, m, "darwin"), "", p);
+  // (And as Coder's own deny rules, for a file inside.)
+  const hit = (o, p, root) => fileRuleHit(G.neverRules(G.neverPlaces(o)), "Read", p, "deny", { root, cwd: root, home: o.home, roots: [] });
+  assert.ok(hit(MAC, "/Users/ana/.ssh/id_rsa", "/Users/ana/Documents/Gloopy")); assert.ok(hit(WIN, "C:\\Users\\Ana\\.ssh\\id_rsa", "C:\\Users\\Ana\\Documents\\Gloopy")); assert.ok(!hit(MAC, "/Users/ana/Documents/a.txt", "/Users/ana/Documents/Gloopy"));
+});
+test("GH2 a command read as text: passwords, erasing a disk or a home folder, and the person's own mouse, screen or browser are refused; ordinary ones are not", () => {
+  // (Nothing here is run.)
+  const wipes = ["rm -rf ~", "rm -rf /", "sudo rm -rf \"$HOME\"", "rm -r ~/*", "find ~ -delete", "diskutil eraseDisk JHFS+ X /dev/disk2", "mkfs.ext4 /dev/sda1", "dd if=/dev/zero of=/dev/disk2"], winWipes = ["format D:", "diskpart", "Remove-Item -Recurse -Force $env:USERPROFILE", "Remove-Item C:\\Users\\Ana -Recurse", "rd /s /q %USERPROFILE%", "Clear-Disk -Number 1 -RemoveData", "Format-Volume -DriveLetter D"];
+  const keys = ["security find-generic-password -wa x", "cat ~/.ssh/id_rsa", "cat ~/.s\"\"sh/id_rsa", "tar cf x.tar ~/Library/Keychains", "git credential fill", "gh auth token"], winKeys = ["type %USERPROFILE%\\.ssh\\id_rsa", "Get-Content $env:USERPROFILE\\.aws\\credentials", "cmdkey /list", "vaultcmd /list", "reg save hklm\\sam x"];
+  const hands = ["osascript -e 'tell application \"System Events\" to keystroke \"a\"'", "screencapture x.png", "cliclick c:1,1", "\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" --remote-debugging-port=9222"];
+  for (const x of [...wipes, ...keys, ...hands]) assert.notEqual(never(MAC, x), "", x);
+  for (const x of [...winWipes, ...winKeys]) assert.notEqual(never(WIN, x), "", x);
+  for (const x of ["ls -la", "rm -rf build", "rm ./old.txt", "python3 make.py", "npm install", "git status", "grep -rn total .", "cp a.txt b.txt", "echo 'keep your ssh keys safe'", "npm run format", "open report.html"]) assert.equal(never(MAC, x, ["/Users/ana/Documents/Gloopy"].filter(() => false)), "", x);
+  for (const x of ["dir", "Remove-Item .\\old.txt", "Get-ChildItem", "Remove-Item C:\\Users\\Ana\\Documents\\Gloopy\\old.txt"]) assert.equal(never(WIN, x), "", x);
+});
+test("GH3 always allow this folder: never a disk, the home folder, or one with a password place in it", () => {
+  const f = (o, p, dir) => G.folderToAllow(p, { ...o, places: G.neverPlaces(o), isDir: (x) => x === dir, exists: () => true });
+  assert.equal(f(MAC, "/Users/ana/Documents/Taxes/a.txt"), "/Users/ana/Documents/Taxes"); assert.equal(f(WIN, "C:\\Users\\Ana\\Pictures\\a.png"), "C:\\Users\\Ana\\Pictures");
+  for (const [o, p] of [[MAC, "/Users/ana/a.txt"], [MAC, "/a.txt"], [MAC, "/Users/ana/Library/a"], [MAC, "/Users/ana/.ssh/a"], [WIN, "C:\\a.txt"], [WIN, "C:\\Users\\Ana\\a.txt"], [WIN, "C:\\Users\\Ana\\AppData\\Local\\a"]]) assert.equal(f(o, p), "", p);
+});
+/** A made-up Browser pane: what the app would answer. `T.els` the page's elements; `T.log` what was asked. */
+function pane(over = {}) {
+  const T = { url: "https://shop.example.com/x", title: "Shop", log: [], hidden: [], els: { e1: { tag: "button", name: "Add to basket" }, e2: { tag: "input", type: "password", password: true, name: "Password" }, e3: { tag: "input", type: "text", name: "Email" }, e4: { tag: "input", type: "text", name: "Code" }, e5: { tag: "input", name: "Card number", card: "number" } }, tabs: [1], vault: () => ({ ok: true, still: false, title: "Account", url: "https://shop.example.com/me" }), ...over };
+  T.ask = async (op, a, lane, helper = "") => {
+    T.log.push([op, a, lane, helper]);
+    if (op === "tabs") return { tabs: T.tabs.map((id) => ({ id })), sel: T.tabs[0], max: 10 };
+    if (op === "running") return true;
+    if (op === "describeFull") { const el = a.ref ? T.els[a.ref] : null; if (a.ref && !el) throw new Error("no element for that number: " + a.ref); return { url: T.url, title: T.title, host: "shop.example.com", frameHost: "shop.example.com", element: el ? { href: "", card: "", password: false, secure: true, form: false, ...el } : null, fields: [] }; }
+    if (op === "hideBox") { T.hidden.push(a.ref); return { ok: T.noHide !== true }; }
+    if (op === "vault") return T.vault(a);
+    if (op === "cc" && a.op === "download") return { path: "/g/Downloads/" + a.id + ".pdf", size: 3 };
+    if (op === "act") return typeof T.act === "function" ? T.act(a, lane) : { text: "Did: " + a.action + "\nPage: Shop\nAddress: " + T.url + "\n\n- button \"Add to basket\" [ref=e1]", shot: "" };
+    return {};
+  };
+  return T;
+}
+test("GH11 its browser: Auto goes on with no card, Manual asks before a step that changes something, No stops it, and a page that changed while the card waited is not clicked", async () => {
+  const c = computer(), clicks = (T) => T.log.filter((x) => x[0] === "act" && x[1].action === "click").length;
+  const steps = [call("browser", { action: "click", ref: "e1" }), say("ok")], buys = '{"decision":"allow","kind":"send","why":"it sends the form"}';
+  try {
+    let T = pane(), x = await run(c, steps, { browser: G.makeGloopyBrowser(T.ask), gloopyCheck: buys });
+    assert.equal(x.cards.length, 0, JSON.stringify(x.cards)); assert.equal(clicks(T), 1, x.tools[0]);
+    T = pane(); x = await run(c, steps, { browser: G.makeGloopyBrowser(T.ask), gloopyCheck: buys, mode: "default" });
+    assert.equal(x.cards.length, 1); assert.deepEqual([x.cards[0].tool, x.cards[0].kind, x.cards[0].site], ["gloopy", "step", "shop.example.com"]); assert.equal(clicks(T), 1); assert.equal(x.st.result.status, "done");
+    T = pane(); x = await run(c, steps, { browser: G.makeGloopyBrowser(T.ask), gloopyCheck: buys, mode: "default", answers: () => ({ choice: "no" }) });
+    assert.equal(clicks(T), 0); assert.match(x.tools[0], /owner said no/); assert.equal(x.st.result.status, "done");
+    T = pane(); x = await run(c, steps, { browser: G.makeGloopyBrowser(T.ask), gloopyCheck: buys, gloopy: { permissions: { send: "ask" } }, answers: () => { T.els.e1 = { tag: "button", name: "Pay now" }; return { choice: "yes" }; } });
+    assert.equal(x.cards.length, 1); assert.equal(clicks(T), 0); assert.match(x.tools[0], /page changed/);
+    T = pane(); x = await run(c, steps, { browser: G.makeGloopyBrowser(T.ask), gloopy: { sites: [{ host: "shop.example.com", mode: "deny" }] } });
+    assert.equal(clicks(T), 0); assert.match(x.tools[0], /never to use shop\.example\.com/);
+  } finally { c.done(); }
+});
+test("GH12 sign in: a saved login is typed in by the app and its values never come here; otherwise the box is marked first and the person types", async () => {
+  const c = computer(), args = { password_ref: "e2", username_ref: "e3", reason: "to see the order" }, safe = '{"decision":"allow","kind":"none","why":"","real":"yes"}';
+  const saved = { savedLogins: [{ id: "L1", site: "shop.example.com", username: "ana@x.y" }] };
+  try {
+    let T = pane(), x = await run(c, [call("sign_in", args), say("ok")], { browser: G.makeGloopyBrowser(T.ask), gloopyCheck: safe, gloopy: { ...saved, permissions: { login: "allow" } } });
+    assert.equal(x.cards.length, 0, JSON.stringify(x.cards)); const v = T.log.find((y) => y[0] === "vault")[1]; assert.deepEqual([v.what, v.site, v.passRef, v.userRef, v.id], ["signin", "shop.example.com", "e2", "e3", "L1"]); assert.match(x.tools[0], /signed in to shop/);
+    T = pane(); x = await run(c, [call("sign_in", args), say("ok")], { browser: G.makeGloopyBrowser(T.ask), gloopyCheck: safe, gloopy: { ...saved, permissions: { login: "ask" } } });
+    assert.deepEqual(x.cards.map((y) => y.kind), ["saved"]); assert.equal(T.log.find((y) => y[0] === "vault")[1].asked, true);
+    T = pane(); x = await run(c, [call("sign_in", args), say("ok")], { browser: G.makeGloopyBrowser(T.ask), gloopyCheck: safe });
+    assert.deepEqual(x.cards.map((y) => y.kind), ["signin"]); assert.deepEqual(T.hidden, ["e2"]); assert.match(x.cards[0].what, /Browser pane/); assert.match(x.tools[0], /signed in to shop\.example\.com themselves/);
+    T = pane({ noHide: true }); x = await run(c, [call("sign_in", args), say("ok")], { browser: G.makeGloopyBrowser(T.ask), gloopyCheck: safe }); assert.equal(x.cards.length, 0, "no card when the box can't be kept from it");
+    T = pane(); x = await run(c, [call("sign_in", { code_ref: "e4", reason: "the code" }), say("ok")], { browser: G.makeGloopyBrowser(T.ask), gloopyCheck: safe }); assert.deepEqual(x.cards.map((y) => y.kind), ["code"]); assert.deepEqual(T.hidden, ["e4"]);
+    T = pane({ vault: () => ({ ok: true }) }); x = await run(c, [call("sign_in", { new_password_ref: "e2", username: "ana@x.y", reason: "new account" }), say("ok")], { browser: G.makeGloopyBrowser(T.ask), gloopyCheck: safe }); assert.equal(T.log.find((y) => y[0] === "vault")[1].what, "make"); assert.match(x.tools[0], /made a strong password/);
+  } finally { c.done(); }
+});
+test("GH13 pay, handoff and the Vault's names: on the page in the pane, with the turn going on after the answer", async () => {
+  const c = computer(), args = { number_ref: "e5", total: "€72.00", reason: "shoes" };
+  try {
+    let T = pane({ vault: () => ({ ok: true, label: "Visa 42" }) }), x = await run(c, [call("pay", args), say("ok")], { browser: G.makeGloopyBrowser(T.ask), gloopy: { savedCards: [{ id: "K1", label: "Visa 42", default: true, code: true }] } });
+    assert.equal(x.cards.length, 0); assert.deepEqual(T.log.find((y) => y[0] === "vault")[1], { site: "shop.example.com", refs: { number: "e5" }, id: "K1", what: "pay" }); assert.match(x.tools[0], /filled into the page/);
+    T = pane(); x = await run(c, [call("pay", args), say("ok")], { browser: G.makeGloopyBrowser(T.ask) });
+    assert.deepEqual(x.cards.map((y) => [y.kind, y.order.total]), [["card", "€72.00"]]); assert.deepEqual(T.hidden, ["e5"]); assert.equal(x.st.result.status, "done");
+    T = pane(); x = await run(c, [call("handoff", { task: "Solve the puzzle", reason: "a CAPTCHA" }), say("ok")], { browser: G.makeGloopyBrowser(T.ask) });
+    assert.deepEqual(x.cards.map((y) => [y.kind, y.what]), [["handoff", "Solve the puzzle"]]); assert.match(x.tools[0], /it is done/);
+    T = pane({ vault: () => ({ ok: true, login: { site: "shop.example.com", username: "a", nickname: "Work" } }) }); x = await run(c, [call("vault", { what: "login", site: "shop.example.com", nickname: "Work" }), say("ok")], { browser: G.makeGloopyBrowser(T.ask) });
+    const v = T.log.find((y) => y[0] === "vault"); assert.ok(v, x.tools[0]); assert.equal(v[1].what, "edit"); assert.equal(v[1].edit.nickname, "Work");
+  } finally { c.done(); }
+});
+test("GH14 the pane's answers in Gloopy's shape: frames shown, a download kept and told, a new tab followed, helpers in tabs of their own", async () => {
+  const T = pane({ act: (a, lane) => (lane === 1 ? { text: "Did: Looked\nPage: Bill\nAddress: https://b.example/\n\n- heading" } : { text: "Did: Clicked e1\nPage: Shop\nAddress: https://shop.example.com/\n\nOUTLINE", frames: [{ id: "f2", host: "pay.example", text: "- textbox [ref=f2e1]" }], downloads: [{ id: "d1", file: "bill.pdf", size: 3 }], opened: T.tabs.includes(2) ? [2] : [] }) });
+  const B = G.makeGloopyBrowser(T.ask);
+  let r = await B.act({ action: "click", ref: "e1" }); assert.match(r.text, /f2e1/); assert.match(r.text, /bill\.pdf" is saved: \/g\/Downloads\/d1\.pdf/); assert.equal(r.downloads, undefined);
+  T.tabs = [1, 2]; r = await B.act({ action: "click", ref: "e1" }); assert.match(r.text, /new tab/); assert.match(r.text, /Page: Bill/);
+  await B.describe(""); assert.equal(T.log.at(-1)[2], 1, "it is in the new tab now"); T.tabs = [1]; await B.describe(""); assert.equal(T.log.at(-1)[2], 0, "closed: back");
+  await B.lane(1).act({ action: "look" }); assert.equal(T.log.at(-1)[3], "g1"); await B.closeLanes(); assert.deepEqual([T.log.at(-1)[0], T.log.at(-1)[3]], ["endHelper", "g1"]);
+  for (const f of ["signInSaved", "payWithSaved", "makeLogin"]) { T.vault = () => { throw new Error("gone"); }; assert.equal((await B[f]({})).ok, false); }
+});
+test("GH15 what a chat here can't do is said plainly, and its schedules are the app's own tasks, in its own folder", async () => {
+  const c = computer(), asked = [];
+  try {
+    for (const [n, re] of [["webhook", /cloud chat/], ["files", /already here/], ["page", /\.html file/], ["screen", /no such tool/]]) { const x = await run(c, [call(n, { action: "create" }), say("ok")]); assert.match(x.tools[0], re, n); }
+    const T = pane(), x = await run(c, [call("create_scheduled_task", { taskId: "morning", prompt: "look", cronExpression: "0 9 * * *" }), say("ok")], { browser: G.makeGloopyBrowser(T.ask), sched: async (op, a) => { asked.push([op, a]); return { ok: true, text: "Created" }; } });
+    assert.ok(x.names.includes("tool_search")); assert.ok(asked.some((y) => y[0] === "sched"), x.tools[0]);
+    assert.match(x.system, /only while the Go Farther app is open/);
+    const t = hereTools().find((y) => y.function.name === "create_scheduled_task"); assert.equal(t.function.parameters.properties.folder, undefined); assert.doesNotMatch(JSON.stringify(hereTools()), /cron_create|work folder.*25 MB/);
+  } finally { c.done(); }
+});
