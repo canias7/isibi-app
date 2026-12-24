@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: cloud environments, the cloud computers' kernel, Local and Cloud signs
+
+- **A new cloud chat has an environment button** beside "Cloud": pick one, edit it with the pencil, or make a new one. An
+  environment holds the network access (None, Limited, Full), variables, a setup script and saved keys. "Edit environment"
+  is also in a cloud chat's menu. What a setup script installs is kept for two days, so the next chats start with it.
+- **The cloud computers get a kernel of our own** with a network part the old one lacked. The host must be rebuilt once for it
+  (steps in `coder/host/README.md`); not yet tried on the real host.
+- **Settings, Permissions** shows a small "Local" or "Cloud" beside what only one of them has. PowerShell is never offered in
+  cloud chats. Tests: `cloud-env-1224`, `cloud-env-page-1224`.
+
 ## 2026-12-24: Gloopy is called Mate now
 
 - Everywhere people read it: the app, the messages, the settings, the guide at /docs, and what it calls itself. New ones are

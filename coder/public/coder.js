@@ -8327,7 +8327,7 @@
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
         // (THE ROW'S ⋯ MENU, owner 2026-12-11: Rename, Pin or Unpin, a line, then Delete in red, which asks first. No Archive in it
         // and no × on the row: Delete lives only here. Chats archived before stay readable under "Archived (N)".)
-        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button>' + (isPrivateId(x.id) ? '' : '<button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button>') + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
+        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button>' + (isPrivateId(x.id) ? '' : '<button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button>') + (!GLOOPY && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(x) : '') + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
       '</div>';
     // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
@@ -8365,6 +8365,7 @@
       on(box, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
       on(box, '[data-rename]', 'click', (e) => { e.stopPropagation(); renameChat(e.currentTarget.dataset.rename); });
       on(box, '[data-pin]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.pin; S.rowMenu = ''; setPinned(id, !isPinned(id)); drawSide(); });
+      on(box, '[data-ce-chat]', 'click', (e) => { e.stopPropagation(); S.rowMenu = ''; drawSide(); }); // (cloud-env.js opens the form)
       on(box, '[data-delete]', 'click', (e) => { e.stopPropagation(); S.rowMenu = ''; drawSide(); removeChat(e.currentTarget.dataset.delete); });
       on(box, '[data-unarchive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.unarchive, false); });
     }
@@ -12224,6 +12225,9 @@
     const rows = r.data.rows, groups0 = Array.isArray(r.data.groups) ? r.data.groups : [];
     const groups = [...groups0, ...new Set(rows.map((t) => t.group).filter((g) => g && !groups0.includes(g)))];
     const cmds = Array.isArray(r.data.commands) ? r.data.commands : [], specials = Array.isArray(r.data.special) ? r.data.special : [], folders = Array.isArray(r.data.folders) ? r.data.folders : [];
+    // (LOCAL OR CLOUD, 2026-12-24: a quiet sign beside a row only one of them has; `gh`, the built-in GitHub tools of cloud chats.)
+    const cloudToo = r.data.cloud === true, gh = cloudToo && Array.isArray(r.data.cloudGithub) ? r.data.cloudGithub : [];
+    const onHTML = (on) => (cloudToo && (on === 'local' || on === 'cloud') ? ' <span class="cd-pm-on" data-tip="' + (on === 'local' ? 'Only in chats on your computer' : 'Only in cloud chats') + '">' + (on === 'local' ? 'Local' : 'Cloud') + '</span>' : '');
     let choices = r.data.choices && typeof r.data.choices === 'object' ? r.data.choices : {}, err = '', busy = '', saved = '', savedT = 0;
     let list = S.pmList === 'auto' ? 'auto' : 'manual';
     let opened = pmOpenRead(list);
@@ -12246,7 +12250,7 @@
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { if (e.target === wrap) close(); else if (!e.target.closest('.cd-ti')) box.querySelectorAll('.cd-ti.show').forEach((x) => x.classList.remove('show')); };
     const LOCK = '<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-    const keyOf = (id) => (list === 'auto' ? 'auto:' + id : id);
+    const keyOf = (id) => (list === 'auto' && !String(id).startsWith('github:') ? 'auto:' + id : id);
     const offerOf = (t) => (t.offer && Array.isArray(t.offer[list]) ? t.offer[list] : t.choices || ['ask', 'allow', 'deny']);
     const nowOf = (t) => { const v = choices[keyOf(t.id)], offer = offerOf(t); return v && offer.includes(v) ? v : (t.start && t.start[list]) || t.def || offer[0]; };
     const valOf = (t) => t.fixed || nowOf(t);
@@ -12259,7 +12263,7 @@
     // (A row of a list: a tool, a command, a special permission. Data-tool is its id, as on the Tools page before.)
     const rowHTML = (t, extra = '') => {
       const now = nowOf(t);
-      return '<div class="cd-tl-row' + (t.risky ? ' is-risky' : '') + (t.other ? ' cd-pm-other' : '') + (t.special ? ' cd-pm-special' : '') + '" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) + tipHTML(t.name, t.tip, t.id) + wasHTML(t.was) + (t.risky ? '<span class="cd-pm-risk">Risky</span>' : '') + '</b>' +
+      return '<div class="cd-tl-row' + (t.risky ? ' is-risky' : '') + (t.other ? ' cd-pm-other' : '') + (t.special ? ' cd-pm-special' : '') + '" data-tool="' + esc(t.id) + '"><div class="cd-tl-t"><b>' + esc(t.name) + tipHTML(t.name, t.tip, t.id) + onHTML(t.on) + wasHTML(t.was) + (t.risky ? '<span class="cd-pm-risk">Risky</span>' : '') + '</b>' +
         '<small>' + esc(t.line) + '</small>' + (t.size && t.size.tools && t.size.tools.length > 1 ? '<small class="cd-tl-names">' + t.size.tools.map((z) => esc(z.name)).join(' · ') + '</small>' : '') + (t.note ? '<small class="cd-tl-note">' + esc(t.note) + '</small>' : '') + extra + '</div>' +
         (t.fixed ? lockedHTML(t.name, t.fixed) : pickHTML('data-pick', t.name, offerOf(t), now, busy === t.id)) + '</div>';
     };
@@ -12286,6 +12290,7 @@
         (risky.length ? foldHTML(k + ':risky', 'Risky commands', risky.map(valOf), '<p class="cd-pm-fnote">Ask or Never only. Ask waits for you, in Auto too.</p>' + risky.map((c) => rowHTML(c)).join(''), ' data-pm-risky="' + k + '"') : '') + '</div>';
     };
     const connVal = (t) => (t.perm === 'block' ? 'deny' : t.perm === 'allow' && !t.always ? 'allow' : 'ask');
+    const ghHTML = () => (gh.length ? foldHTML('github', 'GitHub', gh.map(valOf), '<p class="cd-pm-fnote">Coder’s built-in GitHub tools. The same in every mode.</p>' + gh.map((t) => rowHTML(t)).join(''), ' id="cdPm-github"') : '');
     const connHTML = () => {
       if (connErr) return '<p class="cd-set-fact">' + esc(connErr) + '</p>';
       if (!conns) return '<p class="cd-set-fact">Reading your connectors…</p>';
@@ -12302,7 +12307,7 @@
     const foldersHTML = () => {
       const net = prefs && prefs.netReads === 'allow' ? 'allow' : 'ask';
       return foldHTML('folders', 'Folders', [...folders.map(valOf), net], '<p class="cd-pm-fnote">Which folders Coder works in, and what it may read beyond them.</p>' +
-        folders.map((t) => rowHTML(t.id === 'folder:outsideRead' ? { ...t, was: 'General' } : t)).join('') + '<div class="cd-tl-row" data-pm-row="netReads"><div class="cd-tl-t"><b>Reading from network drives' + wasHTML('General') + '</b><small>Reading or searching a network path, like \\\\server\\share or /net/…</small></div>' +
+        folders.map((t) => rowHTML(t.id === 'folder:outsideRead' ? { ...t, was: 'General' } : t)).join('') + '<div class="cd-tl-row" data-pm-row="netReads"><div class="cd-tl-t"><b>Reading from network drives' + onHTML('local') + wasHTML('General') + '</b><small>Reading or searching a network path, like \\\\server\\share or /net/…</small></div>' +
         prefSelHTML('netReads', 'Reading from network drives', ['ask', 'allow'], net) + '</div>' +
         '<p class="cd-set-fact">Working folders and Trust this folder’s settings are under Rules, at the bottom of this page.</p>', ' id="cdPm-folders"');
     };
@@ -12313,13 +12318,13 @@
       const inside = cfg.autoAllow ? 'allow' : 'ask', outside = cfg.allowUnsandboxed === false ? 'deny' : 'ask';
       return foldHTML('sbx', 'Sandbox', [inside, outside, 'ask'], '<p class="cd-pm-fnote">For this folder’s sandbox. Turning the sandbox on or off, and its Allowed sites, stay in the /sandbox panel.</p>' +
         (fact ? '<p class="cd-set-fact" id="cdPmSbxFact">' + esc(fact) + '</p>' : '') +
-        '<div class="cd-tl-row" data-pm-row="sbxInside"><div class="cd-tl-t"><b>Commands inside the sandbox' + wasHTML('Sandbox, Mode') + '</b><small>A command that runs fenced in: changes files only in this folder, reaches only allowed sites</small></div>' + pickHTML('data-sbx="inside"', 'Commands inside the sandbox', ['ask', 'allow'], inside, off) + '</div>' +
-        '<div class="cd-tl-row" data-pm-row="sbxOutside"><div class="cd-tl-t"><b>Running a command outside the sandbox' + wasHTML('Sandbox, Mode') + '</b><small>When a command fails inside the sandbox, Coder retries it outside. Never is strict sandbox mode.</small></div>' + pickHTML('data-sbx="outside"', 'Running a command outside the sandbox', ['ask', 'deny'], outside, off) + '</div>' +
-        '<div class="cd-tl-row" data-pm-row="sbxSites"><div class="cd-tl-t"><b>Other sites from sandboxed commands</b><small>A sandboxed command wants a site that is not on your Allowed sites list: Coder asks you.</small></div><span class="cd-tl-pick cd-tl-locked is-ask" aria-label="Other sites from sandboxed commands: Ask, locked">' + LOCK + ' Ask</span></div>', ' id="cdPm-sbx"');
+        '<div class="cd-tl-row" data-pm-row="sbxInside"><div class="cd-tl-t"><b>Commands inside the sandbox' + onHTML('local') + wasHTML('Sandbox, Mode') + '</b><small>A command that runs fenced in: changes files only in this folder, reaches only allowed sites</small></div>' + pickHTML('data-sbx="inside"', 'Commands inside the sandbox', ['ask', 'allow'], inside, off) + '</div>' +
+        '<div class="cd-tl-row" data-pm-row="sbxOutside"><div class="cd-tl-t"><b>Running a command outside the sandbox' + onHTML('local') + wasHTML('Sandbox, Mode') + '</b><small>When a command fails inside the sandbox, Coder retries it outside. Never is strict sandbox mode.</small></div>' + pickHTML('data-sbx="outside"', 'Running a command outside the sandbox', ['ask', 'deny'], outside, off) + '</div>' +
+        '<div class="cd-tl-row" data-pm-row="sbxSites"><div class="cd-tl-t"><b>Other sites from sandboxed commands' + onHTML('local') + '</b><small>A sandboxed command wants a site that is not on your Allowed sites list: Coder asks you.</small></div><span class="cd-tl-pick cd-tl-locked is-ask" aria-label="Other sites from sandboxed commands: Ask, locked">' + LOCK + ' Ask</span></div>', ' id="cdPm-sbx"');
     };
     // (ASK BEFORE SENDING A FILE TO A CONNECTOR, 2026-12-19, the owner: "Yes, add a setting for it. To ask or not ask"; on by
     // default. The same in every mode, like the connectors' rows; the reference app's "Approve files sent to a connector".)
-    const connFileHTML = () => '<div class="cd-tl-row" data-pm-row="connFileAsk"><div class="cd-tl-t"><b>Ask before sending a file to a connector</b><small>On: the first time a chat would send a file from your computer to a connector, Coder asks you, in Auto too. After you say Send, that connector doesn\u2019t ask again on this computer. Google Drive, Gmail and Microsoft 365 never ask. Off: no asking; each connector\u2019s own choices below still apply.</small></div>' +
+    const connFileHTML = () => '<div class="cd-tl-row" data-pm-row="connFileAsk"><div class="cd-tl-t"><b>Ask before sending a file to a connector' + onHTML('local') + '</b><small>On: the first time a chat would send a file from your computer to a connector, Coder asks you, in Auto too. After you say Send, that connector doesn\u2019t ask again on this computer. Google Drive, Gmail and Microsoft 365 never ask. Off: no asking; each connector\u2019s own choices below still apply.</small></div>' +
       '<label class="cd-tl-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdPmConnFile" aria-label="Ask before sending a file to a connector"' + (choices.connFileAsk !== 'off' ? ' checked' : '') + (busy === 'connFileAsk' ? ' disabled' : '') + '></label></div>';
     const specialHTML = () => {
       const guardOn = choices.guardAll !== 'off';
@@ -12337,7 +12342,7 @@
         files: groupsHTML('files') + foldersHTML(),
         commands: shells.map(shellHTML).join('') + groupsHTML('commands') + sbxHTML(),
         web: groupsHTML('web'), helpers: groupsHTML('helpers'), sched: groupsHTML('sched'), sharing: groupsHTML('sharing'), side: groupsHTML('side'),
-        skills: groupsHTML('skills') + '<h3 class="cd-pm-h3">Connectors</h3>' + connFileHTML() + '<div class="cd-pm-conns" id="cdPm-conn">' + connHTML() + '</div>',
+        skills: groupsHTML('skills') + '<h3 class="cd-pm-h3">Connectors</h3>' + connFileHTML() + ghHTML() + '<div class="cd-pm-conns" id="cdPm-conn">' + connHTML() + '</div>',
         other: groupsHTML('other'),
         special: specialHTML(),
       };
@@ -12392,7 +12397,7 @@
       if (x.status === 200 && x.data && x.data.choices) {
         choices = x.data.choices; flash(what);
         // (A card waiting in a chat for this row: Never answers it No; Always allow leaves it for your click. permChoiceChanged.)
-        const row = [...rows, ...cmds, ...folders, ...specials].find((t) => t.id === id);
+        const row = [...rows, ...cmds, ...folders, ...specials, ...gh].find((t) => t.id === id);
         if (row) permChoiceChanged(row, value, list, cmds).catch(() => null);
       } else err = (x.data && x.data.error) || 'That choice could not be saved.';
       paint();
@@ -12418,8 +12423,8 @@
         sel.onchange = async () => {
           const id = sel.closest('.cd-tl-row').dataset.tool, value = sel.value;
           if (!value) return;
-          const row = [...rows, ...cmds, ...folders, ...specials].find((t) => t.id === id);
-          await saveChoice(id, value, (row ? row.name : id) + ', ' + NAMES[value] + ' (' + listName() + ')');
+          const row = [...rows, ...cmds, ...folders, ...specials, ...gh].find((t) => t.id === id);
+          await saveChoice(id, value, (row ? row.name : id) + ', ' + NAMES[value] + (id.startsWith('github:') ? '' : ' (' + listName() + ')'));
           const back = box.querySelector('.cd-tl-row[data-tool="' + id + '"] select'); if (back) back.focus();
         };
       });
@@ -13438,6 +13443,10 @@
     const local = S.project.where === 'local';
     return '<span class="cd-pick cd-pick-ro cd-pick-place" data-place="' + (local ? 'local' : 'cloud') + '" data-tip="' + (local ? 'This chat runs on this computer' : 'This chat runs in the cloud') + '">' + placeIcon(local ? 'local' : 'cloud', 14) + '<span>' + (local ? 'Local' : 'Cloud') + '</span></span>';
   }
+  // (THE CHAT'S CLOUD ENVIRONMENT, beside "Cloud": its button, menu and form are cloud-env.js. 2026-12-24.)
+  const cloudEnvControlHTML = () => (window.gfCloudEnv ? window.gfCloudEnv.html(CL().repo) : '');
+  if (!GLOOPY && window.gfCloudEnv) window.gfCloudEnv.use(call);
+  if (!GLOOPY && typeof window !== 'undefined') window.addEventListener('gf:cloud-env', () => { if (S.root && S.phase === 'pick') draw(); });
   const CL = () => (S.cl = S.cl || { repo: '', branch: '', def: '', branches: null, tab: 'gh', open: false, menu: '', q: '', cid: '' });
   /** Cloud chats that are not on for this account: said before anything is typed (the website and the phone). */
   function cloudOffHTML() {
@@ -13446,8 +13455,6 @@
     return centerHTML(playFig() + '<b class="cd-title">Cloud chats are not on yet</b><p class="cd-sub" id="cdNeedDesktop">' + (phone ? 'The phone app shows cloud chats, and they are not on yet. For now, use Coder in the desktop app on your computer.' : 'The website shows cloud chats, and they are not on yet. For now, use Coder in the desktop app for Mac or Windows.') + '</p>' +
       (phone || !window.gfRunsOn ? '' : '<button type="button" class="cd-btn-2" id="cdOpenApp" data-ro-app>Open desktop app</button>'));
   }
-  /** THE PLACE FOR A CLOUD CHAT'S ENVIRONMENT, beside the "Cloud" button on the new-chat screen: its selector goes here. */
-  function cloudEnvControlHTML() { return ''; }
   const PLUS_IC = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
   /** The middle of a new cloud chat's screen: the two tabs, then the repositories, Connect GitHub, or a line about starting from scratch. */
   function clPickHTML() {
@@ -13545,7 +13552,7 @@
       S.clErr = String(why || 'The chat could not be started.').replace(/\s+$/, '').replace(/([^.!?])$/, '$1.') + ' Your message is back in the box.';
       draw();
     };
-    const r = await call('/projects', { method: 'POST', body: JSON.stringify({ ...(c.repo ? { repo: c.repo, ...(c.branch ? { base: c.branch } : {}) } : { scratch: true }), mode: nlModeNow(), ...(S.nlPicked ? { modePicked: true } : {}), cid: c.cid }) });
+    const r = await call('/projects', { method: 'POST', body: JSON.stringify({ ...(c.repo ? { repo: c.repo, ...(c.branch ? { base: c.branch } : {}) } : { scratch: true }), ...(window.gfCloudEnv ? { envId: window.gfCloudEnv.now(c.repo) || undefined } : {}), mode: nlModeNow(), ...(S.nlPicked ? { modePicked: true } : {}), cid: c.cid }) });
     if (pend.stopped) return draw(); // (Stop: the message is back in the box already, nlStop)
     const p = r.status === 200 && r.data ? r.data.project : null;
     if (!p || !p.id) {

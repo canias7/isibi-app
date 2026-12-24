@@ -11,10 +11,8 @@
 // repo needs them, they move (sealed as they were) into an environment named
 // after the repo, which that repo's chats keep using: nothing set up is lost.
 //
-// WHAT IS LEFT HERE (2026-12-05, the owner: "delete the cloud stuff. Delete it."): the store itself, read by what still
-// uses it: Gloopy's own keys (GLOOPY_ENV), the key card's route, and the paused cloud chat's turn (its settings, its keys
-// for the egress). The routes that listed, made, renamed and changed environments, and Coder's environment tools, are
-// deleted; the stored records are untouched.
+// (Used by: the page's routes, coder-envroutes.mjs, back with the cloud chats on 2026-12-24; a cloud chat's turn; the key
+// card's route; and Gloopy's own keys, GLOOPY_ENV. Coder's own environment tools, deleted on 2026-12-05, are not back.)
 //
 //   coder/<uid>/environments.json         the list: { list: [{ id, name, at, archived?, repos?, used?, fromRepo?, description? }] }
 //   coder/<uid>/environments/<id>.json    one environment's settings, sealed like the GitHub token
@@ -25,6 +23,12 @@ import { normNetwork, normSecret } from "../container/coder-secrets.mjs";
 export const ENV_ID = /^[a-z0-9][a-z0-9-]{1,40}$/;
 export const ENV_NAME_MAX = 64;
 export const DEFAULT_ENV = "default";
+/** A name someone may type, and how many an account may have (archived ones aside). */
+export const ENV_NAME = /^[^\u0000-\u001f<>]{1,64}$/;
+export const MAX_ENVS = 30;
+/** The listed environment that already has this name, if any (never `except`, the one being renamed). */
+export const nameHolder = (list, name, except = null) => { const n = String(name).trim().toLowerCase(); return list.find((e) => !e.archived && e !== except && e.name.trim().toLowerCase() === n) || null; };
+export const nameTakenText = (holder) => "Another environment is already named “" + holder.name + "”: pick another name.";
 const indexKey = (uid) => "coder/" + uid + "/environments.json";
 export const envDataKey = (uid, id) => "coder/" + uid + "/environments/" + id + ".json";
 /** Where a repo's settings were kept before environments (2026-11-05 to 2026-11-06). */
@@ -59,7 +63,8 @@ export async function readEnvData(env, bucket, uid, id) {
   try {
     const rec = JSON.parse(await o.text()); const v = await unseal(env, rec.box);
     return { script: String(v.script || ""), vars: v.vars && typeof v.vars === "object" ? v.vars : {}, secrets: (Array.isArray(v.secrets) ? v.secrets : []).map(normSecret).filter(Boolean), network: normNetwork(v.network), ...legacyScript(v) };
-  } catch { return empty(); }
+  // (A record that can't be opened any more: never taken for one that allows the internet. The page says so: `unreadable`.)
+  } catch { return { ...empty(), network: normNetwork({ mode: "none" }), unreadable: true }; }
 }
 /** (`e.scriptIn` "repo" only for a script saved before 2026-11-14 and not changed since: a changed or new one leaves it out.) */
 export async function writeEnvData(env, bucket, uid, id, e) {
@@ -128,5 +133,5 @@ export async function markUsed(bucket, uid, id, repo) {
   await saveEnvList(bucket, uid, list);
 }
 
-/** What the page may see of the list (names and descriptions only; nothing sealed). */
-export const envListOut = (list) => list.filter((e) => !e.archived).map((e) => ({ id: e.id, name: e.name, isDefault: e.id === DEFAULT_ENV, ...(typeof e.description === "string" && e.description ? { description: e.description } : {}) }));
+/** What the page may see of the list (names, descriptions and the projects each was used with; nothing sealed). */
+export const envListOut = (list) => list.filter((e) => !e.archived).map((e) => ({ id: e.id, name: e.name, isDefault: e.id === DEFAULT_ENV, ...(typeof e.description === "string" && e.description ? { description: e.description } : {}), ...(Array.isArray(e.repos) && e.repos.length ? { repos: e.repos, used: e.used || e.at || 0 } : {}) }));

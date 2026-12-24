@@ -295,7 +295,7 @@ export function rowSize(row) {
   const tools = Object.entries(TOOL_SIZES).filter(([name]) => (row.rules || []).some((r) => name === r || name.endsWith("__" + r))).map(([name, z]) => ({ name: name.replace(/^mcp__[^_]+(?:-[^_]+)*__/, ""), instructions: z.instructions, input: z.input }));
   return tools.length ? { tools } : null;
 }
-import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, SHOWN_GITHUB_ROWS, CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS, withOutsideReadsPref, LISTS, cleanToolChoices, changeToolChoice, startingChoices, rowDefault, rowChoices } from "../container/coder-toolchoices.mjs";
+import { SHOWN_TOOL_ROWS, SHOWN_TOOL_GROUPS, SHOWN_GITHUB_ROWS, PLACED_TOOL_ROWS, CLOUD_GITHUB_ROWS, rowPlace, CMD_ROWS, SPECIAL_ROWS, FOLDER_ROWS, withOutsideReadsPref, LISTS, cleanToolChoices, changeToolChoice, startingChoices, rowDefault, rowChoices } from "../container/coder-toolchoices.mjs";
 import { hooksSetting } from "../container/coder-hooks.mjs";
 import { autoModeSetting } from "../container/coder-checker.mjs";
 import { modelAccess } from "./coder-model-gate.mjs";
@@ -309,13 +309,14 @@ import { handlePluginRoutes, sharedGuide, removeGuide, isGuideId, GUIDE_GONE, ow
 import { repoSkillsMenu } from "./coder-repo-skills.mjs";
 // (The check for a secret-looking variable is shared with Coder's machine, which tells Grok of them: coder-checks.mjs.)
 export { secretVar };
-import { okHost, okPattern, HEADER_RE, KEY_RE, PREFIXES, PATH_RE, headerValue, normSecret, normNetwork, normConfig, configSecrets, SECRET_KINDS, notSentWhy } from "../container/coder-secrets.mjs";
-import { credentialHost, credentialHeader, credentialPrefix, hostMatches } from "../container/coder-secrets.mjs";
+import { headerValue, normSecret, normNetwork, configSecrets } from "../container/coder-secrets.mjs";
+import { credentialHost, hostMatches } from "../container/coder-secrets.mjs";
 import { ghAutoRoute } from "./coder-ghlocal.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix } from "./coder-mentions.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
 import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES } from "./coder-push.mjs";
 import { listEnvs, readEnvData, writeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
+import { environmentRoutes, reachRunning as reachEnv, secretFrom, secretsWithout, secretList } from "./coder-envroutes.mjs";
 import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
 import { makeRouteTicket, readRouteTicket, ROUTE_TICKET_MS } from "./coder-auth.mjs";
 // CODER'S SCHEDULED PROMPTS AND CLOUD SCHEDULED TASKS (2026-11-23; Claude Code's CronCreate … RemoteTrigger).
@@ -601,12 +602,7 @@ export function slashTurn(text, { local = false } = {}) {
 }
 // THE REPO'S ENVIRONMENT (owner, 2026-11-05, "14"): a setup script and the
 // owner's own variables, per repository, sealed like the GitHub token.
-/** What the page may see of the saved secrets: never the values. */
-const KIND_LABEL = { headers: "", body: "body parameter", oauth: "OAuth 2.0 client credentials", gcp: "Google Cloud service account", aws: "AWS SigV4" };
-// (A key that is never sent says so, and why: notSentWhy, Bash docs pass 9, part F.)
-export const secretList = (secrets) => { const list = (secrets || []).map(normSecret).filter(Boolean); return list.map((s, i) => ({ id: s.id, name: s.name, kind: s.kind, hosts: s.hosts, host: s.hosts[0], paths: s.paths,
-  headers: s.kind === "headers" ? s.headers.map((h) => ({ name: h.name, prefix: h.prefix })) : [{ name: KIND_LABEL[s.kind] + (s.kind === "body" ? " " + s.config.param : s.kind === "aws" ? " " + s.config.service + " " + s.config.region : ""), prefix: "" }],
-  header: s.kind === "headers" ? s.headers[0].name : KIND_LABEL[s.kind], at: s.at, ...(notSentWhy(list, i) ? { notSent: notSentWhy(list, i) } : {}) })); };
+export { secretList };
 export const envKey = (uid, repo) => "coder/" + uid + "/env/" + String(repo).replace("/", "__") + ".json";
 export async function readEnv(env, bucket, uid, repo) {
   const o = await bucket.get(envKey(uid, repo));
@@ -959,7 +955,7 @@ export async function gloopyChats(bucket, uid) {
   return (await Promise.all(keys.map((k) => getJson(bucket, k, null)))).filter(isGloopy).sort((a, b) => (b.at || 0) - (a.at || 0));
 }
 // (Its name until 2026-12-24, still in a record made before then, was Gloopy.)
-const nameNow = (m, t) => (t && !(m.id === GLOOPY_ID && t === "Gloopy") ? t : "Mate");
+const nameNow = (m, t) => (t && !(m.id === GLOOPY_ID && t === "Mate") ? t : "Mate");
 const gloopyEntry = (m) => ({ id: m.id, name: nameNow(m, m.name), title: nameNow(m, m.title), look: cleanLook(m.look, m.id === GLOOPY_ID ? MAIN_LOOK : DEFAULT_LOOK), job: m.job || "", where: m.where === "local" ? "local" : "cloud", last: m.last || "", status: m.status || "idle", at: m.at || 0, turn: Number(m.turn) || 0, waiting: m.waiting || null, pending: m.pending ? { kind: m.pending.kind } : null });
 /** Whether the account's email or calendar is connected: has("email"). */
 async function hasOf(bucket, uid) {
@@ -2230,9 +2226,12 @@ export async function handleCoder(request, env, ctx, deps) {
     // (THE PERMISSIONS PAGE, 2026-12-15: the Manual and Auto lists. Each row says what each list offers and starts at,
     // `offer` and `start`, so the page draws both from one answer: the tools, the Bash and PowerShell commands, the special
     // permissions; the GitHub connector's rows are one value in every mode.)
-    const forLists = (r) => ({ ...r, offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
-    const tools = (SHOW_TOOL_SIZES ? SHOWN_TOOL_ROWS.map((r) => ({ ...r, size: rowSize(r) })) : SHOWN_TOOL_ROWS).map(forLists);
-    const out = (choices) => json({ ok: true, rows: tools, groups: SHOWN_TOOL_GROUPS, commands: CMD_ROWS.map(forLists), folders: FOLDER_ROWS.map(forLists), special: SPECIAL_ROWS.map(forLists), github: SHOWN_GITHUB_ROWS, lists: LISTS, choices });
+    // (`on`: "local" or "cloud", the sign beside a row that counts in only one of them; only for an account that has cloud
+    // chats, whose page also has the rows only those have. `cloudGithub`: the built-in GitHub tools, one value in every mode.)
+    const cloud = !coderPaused, shownRows = cloud ? PLACED_TOOL_ROWS : SHOWN_TOOL_ROWS;
+    const forLists = (r) => ({ ...r, ...(cloud && rowPlace(r) ? { on: rowPlace(r) } : {}), offer: Object.fromEntries(LISTS.map((l) => [l, rowChoices(r, l)])), start: Object.fromEntries(LISTS.map((l) => [l, rowDefault(r, l)])) });
+    const tools = (SHOW_TOOL_SIZES ? shownRows.map((r) => ({ ...r, size: rowSize(r) })) : shownRows).map(forLists);
+    const out = (choices) => json({ ok: true, rows: tools, groups: SHOWN_TOOL_GROUPS, commands: CMD_ROWS.map(forLists), folders: FOLDER_ROWS.map(forLists), special: SPECIAL_ROWS.map(forLists), github: SHOWN_GITHUB_ROWS, ...(cloud ? { cloud: true, cloudGithub: CLOUD_GITHUB_ROWS.map((r) => ({ ...r, on: rowPlace(r) })) } : {}), lists: LISTS, choices });
     if (request.method === "GET") return out(await toolChoicesOf(bucket, uid));
     if (request.method !== "POST") return json({ error: "Tools take GET or POST" }, 405);
     const body = await request.json().catch(() => null);
@@ -2384,6 +2383,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // (A shared guide taken down by the person who shared it: "Stop sharing" on its card and on its page. 2026-12-22, FO18.)
   if (parts[0] === "shared" && isGuideId(parts[1]) && parts.length === 2 && request.method === "DELETE") { const r = await removeGuide(bucket, uid, parts[1]); return json(r, r.ok ? 200 : r.status || 404); }
   if (parts[0] === "shared" && parts[1] && parts.length === 2 && request.method === "GET") return sharedChat(bucket, parts[1], uid);
+  // CLOUD ENVIRONMENTS (2026-12-24, coder-envroutes.mjs): only while this account has cloud chats.
+  if (parts[0] === "environments") return coderPaused ? pausedAnswer(false) : environmentRoutes({ request, url, env, bucket, uid, parts, container: deps.container });
   if (parts[0] !== "projects") return json({ error: "not found" }, 404);
   if (parts.length === 1) {
     let index = await listChats(bucket, uid);
@@ -2439,6 +2440,8 @@ export async function handleCoder(request, env, ctx, deps) {
     // START FROM SCRATCH (2026-12-24): a cloud chat with an empty folder of its own on the account's machine; no GitHub needed.
     if (!repo && body.scratch === true) {
       const meta = { ...noRepoChatMeta(projectIdFor("chat"), { mode: cloudMode(body.mode, await settingsOf(bucket, uid)) }), name: SCRATCH_NAME, scratch: true, ...(body.modePicked === true ? { modePicked: true } : {}) };
+      // (The environment picked on the new chat's page: its own list only, never one put away.)
+      if (typeof body.envId === "string" && (await listEnvs(bucket, uid)).some((e) => e.id === body.envId && !e.archived)) meta.envId = body.envId;
       await saveMeta(bucket, uid, meta);
       if (cidKey) await putJson(bucket, cidKey, { id: meta.id, at: Date.now() }).catch(() => {});
       return json({ ok: true, project: meta });
@@ -3183,6 +3186,8 @@ export async function handleCoder(request, env, ctx, deps) {
       const jobValues = (setup.secrets || []).flatMap((s) => [...s.headers.flatMap((h) => { try { return [h.value, headerValue(h)]; } catch { return [h.value]; } }), ...configSecrets(s.kind, s.config)]).filter(Boolean);
       const egress = { url: String(env.CODER_PUBLIC_URL || "https://gofarther.dev").replace(/\/+$/, "") + EGRESS_PATH, chat: uid + "/" + id, turn: meta.turn + 1, pass: egressPassNow };
       delete setup.secrets;
+      // (Its name, so the machine can keep what its setup script made for the next chat: container/coder-setup-kept.mjs.)
+      setup.env = envId;
       // THE CHAT SAVED AS IT GOES (like Claude Code, 2026-11-06): where the machine sends this job's steps, with its own pass.
       const live = livePassNow ? { url: String(env.CODER_PUBLIC_URL).replace(/\/+$/, "") + LIVE_PATH, chat: uid + "/" + id, turn: meta.turn + 1, pass: livePassNow } : null;
       const memory = await memoryP;
@@ -4382,99 +4387,21 @@ export async function handleCoder(request, env, ctx, deps) {
     return chatEnvId;
   };
   const readEnv2 = async () => readEnvData(env, bucket, uid, await theEnvId());
-  // NETWORK AND KEY CHANGES REACH JOBS THAT ARE RUNNING (like Claude Code: "within
-  // about a minute"; owner, 2026-11-06: "Finish all this"): every chat of this
-  // environment that is working now gets the new setting on its machine at once.
-  // A job started from GitHub gets the network but never the keys.
-  const reachRunning = async (cur) => {
-    const envNow = await theEnvId();
-    let reached = 0, cursor;
-    do {
-      const page = await bucket.list({ prefix: "coder/" + uid + "/", cursor }).catch(() => ({ objects: [] }));
-      for (const o of page.objects || []) {
-        const mm = /^coder\/[^/]+\/([^/]+)\/meta\.json$/.exec(o.key);
-        if (!mm || !PROJECT_ID.test(mm[1])) continue;
-        const m = mm[1] === id ? meta : await getJson(bucket, o.key, null);
-        // (A running job, or a chat whose background commands still run: Bash docs pass 8.)
-        const bgOn = !!m && Array.isArray(m.background) && m.background.length > 0;
-        if (!m || (m.status !== "running" && !bgOn) || (m.envId || (await envIdOf(bucket, uid, m))) !== envNow) continue;
-        try {
-          const r = await deps.container(uid + "-" + mm[1]).fetch(new Request("http://coder/network", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: mm[1], setup: { network: cur.network }, secrets: m.jobFromGithub ? [] : machineKeyRules(cur.secrets), egress: { url: String(env.CODER_PUBLIC_URL || "https://gofarther.dev").replace(/\/+$/, "") + EGRESS_PATH, chat: uid + "/" + mm[1], turn: m.turn, pass: await egressPass(env, uid + "/" + mm[1], m.turn) } }) }));
-          if (r.ok) reached++;
-        } catch { /* that job's next message gets it anyway */ }
-      }
-      cursor = page.truncated ? page.cursor : undefined;
-    } while (cursor);
-    return reached;
-  };
+  // (Every chat of this environment that is working now gets a change on its machine: coder-envroutes.mjs.)
+  const reachRunning = async (cur) => reachEnv({ env, bucket, uid, envId: await theEnvId(), cur, container: deps.container, own: meta });
   const saveEnv = async (e) => writeEnvData(env, bucket, uid, await theEnvId(), e);
-  // A SECRET (owner, 2026-11-06, like Claude Code's "Add secret"): from Coder's
-  // card ({ host, value, header?, prefix? }) or the Add secret form ({ name,
-  // hosts, paths, headers: [{ name, prefix, value }] }); DELETE ?id= (or ?host=).
+  // A KEY FROM THE AI'S CARD, for this chat's environment (its checks: secretFrom, coder-envroutes.mjs). DELETE ?id= (or ?host=).
   if (action === "secret" && (request.method === "POST" || request.method === "DELETE")) {
     const cur = await readEnv2();
-    if (request.method === "DELETE") {
-      const id = String(url.searchParams.get("id") || url.searchParams.get("host") || "").toLowerCase();
-      cur.secrets = cur.secrets.filter((s) => s.id.toLowerCase() !== id && !(s.hosts.length === 1 && s.hosts[0] === id));
-      await saveEnv(cur);
-      return json({ ok: true, secrets: secretList(cur.secrets), reached: await reachRunning(cur) });
+    if (request.method === "DELETE") cur.secrets = secretsWithout(cur.secrets, url.searchParams.get("id") || url.searchParams.get("host"));
+    else {
+      let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
+      // (Gloopy's card replaces a site's key, as before: Gloopy has no screen to remove one.)
+      const r = secretFrom(body, cur.secrets, { replace: isGloopy(meta) && !Array.isArray(body.hosts) });
+      if (r.error) return json({ error: r.error, ...(r.existing ? { existing: r.existing } : {}) }, r.status);
+      cur.secrets = [...cur.secrets.filter((s) => s.id !== r.sec.id), r.sec];
+      if (cur.secrets.length > 20) return json({ error: "at most 20 secrets per environment" }, 400);
     }
-    let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-    const form = Array.isArray(body.hosts);
-    const rawHosts = form ? body.hosts : [body.host];
-    const hosts = rawHosts.map((h) => String(h || "").trim()).filter(Boolean);
-    if (!hosts.length) return json({ error: "add at least one website, like api.example.com" }, 400);
-    for (const h of hosts) if (!okPattern(h)) return json({ error: "not a site like api.example.com or *.example.com: " + h.slice(0, 60) }, 400);
-    const kind = SECRET_KINDS.includes(body.kind) ? body.kind : "headers";
-    const config = kind === "headers" ? null : normConfig(kind, body.config);
-    if (kind !== "headers" && !config) return json({ error: { body: "give the parameter name and its value", oauth: "give an https token URL, the client ID and the client secret", gcp: "paste the service account's JSON key file (type service_account)", aws: "give the access key ID, the secret access key, the region (like us-east-1) and the service (like s3)" }[kind] }, 400);
-    let headers = kind !== "headers" ? [] : form ? (Array.isArray(body.headers) ? body.headers : []) : [{ name: body.header || "Authorization", prefix: body.prefix === undefined ? "Bearer" : body.prefix, value: body.value }];
-    // THE CARD, AS CLAUDE CODE'S request_credential FORM (the owner, 2026-11-14: "Do all the talk to you tools execpt for the
-    // notify one"; its inputs: suggested_type "basic" for "username and password"; header_name and prefix "Prefills the form;
-    // the user can change it", by its rules): a username and password go as Authorization: Basic; a token, in the header and
-    // after the word left on the card, as that form takes them (credentialHeader, credentialPrefix; "Basic" and none as before).
-    if (kind === "headers" && !form) {
-      if (body.basic === true) {
-        const user = typeof body.username === "string" ? body.username.trim() : "", pass = typeof body.password === "string" ? body.password.trim() : "";
-        if (!user) return json({ error: "type the username first" }, 400);
-        if (user.includes(":")) return json({ error: "a username can't have a colon (:) in it" }, 400);
-        headers = [{ name: "Authorization", prefix: "Basic", value: user + ":" + pass }];
-      } else {
-        const name = body.header === undefined ? "Authorization" : String(body.header || "").trim();
-        if (!credentialHeader(name)) return json({ error: "that header can't carry a key: one word of letters, digits, hyphens and underscores, at most 40 characters, in at most 5 hyphen-separated parts of at most 16 characters each, the last one key, apikey, token, auth, authorization, secret, credential or credentials (like X-Api-Key)" }, 400);
-        const p = body.prefix === undefined ? (name.toLowerCase() === "authorization" ? "Bearer" : "") : String(body.prefix || "");
-        const prefix = p === "" || p === "Basic" ? p : credentialPrefix(p);
-        if (prefix === null) return json({ error: "the word before the key is one of Bearer, Token, Key, ApiKey, Api-Key, Bot, SSWS, Splunk or GenieKey, or none" }, 400);
-        headers = [{ name, prefix, value: body.value }];
-      }
-      // A HOST THAT ALREADY HAS A SECRET (Claude Code's changelog: "Fixed adding a network secret for a host that already has
-      // one silently replacing it; the Add secret form now refuses and points you to the existing secret"): Coder's card no
-      // longer replaces it. Gloopy's card does, as before: Gloopy has no screen to remove one.
-      const had = isGloopy(meta) ? null : cur.secrets.find((s) => s.hosts.includes(String(hosts[0]).toLowerCase()));
-      if (had) return json({ error: "This environment already has a secret for " + hosts[0] + (had.name ? " (" + had.name + ")" : "") + ". To change it, delete it in Environment → Network secrets, then save this one again." }, 409);
-    }
-    // THE ADD SECRET FORM: ONE SECRET PER HOST (Claude Code 2.1.317: "Fixed adding a network secret for a host that already has
-    // one silently replacing it; the Add secret form now refuses and points you to the existing secret"; its docs: "To change a
-    // secret's hosts or value, delete it and add it again"): a host already on another secret is refused, naming that secret.
-    if (form) {
-      const lower = hosts.map((h) => h.toLowerCase());
-      const had = cur.secrets.find((s) => s.hosts.some((h) => lower.includes(String(h).toLowerCase())));
-      if (had) { const h = had.hosts.find((x) => lower.includes(String(x).toLowerCase())); return json({ error: "This environment already has a secret for " + h + ": “" + (had.name || had.hosts.join(", ")) + "” in Network secrets. To change it, delete it there, then add the new one.", existing: had.id }, 409); }
-    }
-    if (kind === "headers" && !headers.length) return json({ error: "add a header with the key" }, 400);
-    for (const h of headers) {
-      const name = String((h && h.name) || "").trim(), value = String((h && h.value) || "").trim(), prefix = String((h && h.prefix) || "");
-      if (!value) return json({ error: "paste the key first" }, 400);
-      if (!KEY_RE.test(value)) return json({ error: "that does not look like a key: one line of plain letters, digits and symbols, no spaces" }, 400);
-      if (!HEADER_RE.test(name)) return json({ error: "that header cannot carry a key (use Authorization, or a name ending in -Key or -Token)" }, 400);
-      if (!PREFIXES.includes(prefix)) return json({ error: "the prefix is Bearer, Token, Key, Basic or empty" }, 400);
-    }
-    const paths = (Array.isArray(body.paths) ? body.paths : []).map((x) => String(x).trim()).filter(Boolean);
-    for (const x of paths) if (!PATH_RE.test(x)) return json({ error: "a path prefix starts with / (like /api/v1/): " + x.slice(0, 60) }, 400);
-    const sec = normSecret({ id: form ? "s" + Date.now().toString(36) : okPattern(hosts[0]), name: String(body.name || "").slice(0, 60), kind, config, hosts, paths, headers: headers.map((h) => ({ name: String(h.name).trim(), prefix: String(h.prefix || ""), value: String(h.value).trim() })), at: Date.now() });
-    if (!sec) return json({ error: "that secret is not complete" }, 400);
-    cur.secrets = [...cur.secrets.filter((s) => s.id !== sec.id), sec];
-    if (cur.secrets.length > 20) return json({ error: "at most 20 secrets per environment" }, 400);
     await saveEnv(cur);
     return json({ ok: true, secrets: secretList(cur.secrets), reached: await reachRunning(cur) });
   }

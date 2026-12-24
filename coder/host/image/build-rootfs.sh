@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The microVMs' system, made from the Docker image build.sh built: one read-only disk every computer shares, and the kernel.
+# The microVMs' system, made from the Docker image build.sh built: one read-only disk every computer shares, and the kernel
+# (build-kernel.sh: built here the first time, about 10 minutes on 8 cores).
 #   sudo ./build-rootfs.sh        (needs Docker, about 20 GB free for the full image while it works)
 # Computers take the new system the next time they start; their files and browser sign-ins are on their own disks.
 set -euo pipefail
@@ -9,7 +10,8 @@ to=${GLOOPY_DATA:-/var/lib/gloopy}/system
 ci=https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/v1.13/x86_64
 [ "$(uname -m)" = x86_64 ] || { echo "only for x86_64 processors (the checksums below are for it)" >&2; exit 1; }
 mkdir -p "$to"
-# Files from the Firecracker project's own test bucket, taken only when they are exactly these.
+"$(cd "$(dirname "$0")" && pwd)/build-kernel.sh" "$to/vmlinux"
+# Firecracker, from the Firecracker project's own test bucket, taken only when it is exactly this one.
 fetch() { # address sha256 file mode
   if ! echo "$2  $3" | sha256sum -c --status 2>/dev/null; then
     curl -fsSL "$1" -o "$3.new"; echo "$2  $3.new" | sha256sum -c --status || { rm -f "$3.new"; echo "$1 is not the file expected: stopped" >&2; exit 1; }
@@ -17,7 +19,6 @@ fetch() { # address sha256 file mode
   fi
   chmod "$4" "$3"
 }
-fetch "$ci/vmlinux-6.1.141" b36a4a1b10f33b9cfdcde3d1a787d9c090556a3edb211cd06d1f3f9a6c7e8724 "$to/vmlinux" 644
 fetch "$ci/firecracker/firecracker-v1.12.0" 6ba205fa2f1ccad95848515deaee59e7750d38b7a0a49c5c805cd3097ab9f368 /usr/local/bin/firecracker 755
 id=$(docker image inspect --format '{{.Id}}' "$image" | sed 's/^sha256://' | cut -c1-16)
 [ -n "$id" ] || { echo "$image is not built yet: run build.sh" >&2; exit 1; }

@@ -71,6 +71,7 @@ import { cleanEnv, PROJECT_ID, PROJECT_ROOT, APT_NAME_RE, DEV_HOME, SETUP_SCRIPT
 import { bashEndBytes } from "./coder-checks.mjs";
 import { startProxy, okHost, firewall, blockedNote } from "./coder-proxy.mjs";
 import { makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRIV } from "./coder-room.mjs";
+import { SHOWN_AT, keptKey, keptAt, useKept, startMark, keepSetup } from "./coder-setup-kept.mjs";
 import { sandboxBase, makeLower, makeUpper, layerDir, startSandbox, sandboxArgs, sandboxWhy, SBX_BASE, SBX_RANGE } from "./coder-sandbox.mjs";
 import { pauseAI, endOthers, resumeAI, aiProcesses, markOf, TASK_MARK } from "./coder-freeze.mjs";
 import { macTable, macMarked, winStop, winEndAll } from "./coder-stop.mjs";
@@ -7179,6 +7180,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (Limited: the open link is cut FIRST, so a pipe to the gate that fails never leaves it up. L-machine-21.)
     try { if (limited && !(await roomInternet(false))) return false; return (!px || await roomGate(px.port)) && await roomInternet(!limited); } catch { return false; }
   };
+  // FULL INTERNET ON A MACHINE THAT CAN'T GIVE THE ROOM A LINK OF ITS OWN (2026-12-24: its kernel has no TUN device, so
+  // slirp4netns can't start; every command was refused). True: the room's only way out stays the gate, which lets any website
+  // through, so commands work for http and https, behind the same walls, and the chat is told once.
+  let linkSaid = false;
+  const NO_LINK = "This chat's machine has no direct internet link, so commands reach any website (http and https), but nothing else, like other kinds of servers.";
+  const noLink = async (nn) => {
+    if (LOCAL || !room || !Number.isInteger(RUN_UID) || netWalled(nn) || !makeRoom()) return false;
+    try { return !(await roomInternet(true)); } catch { return true; }
+  };
   // THE JOB'S ADMIN SANDBOX (owner, 2026-11-07: "finish this"; coder-sandbox.mjs), in the room: the
   // machine image under its own layer on the chat's kept disk (`data`, one per tools image `tools`, else per Coder version `image`),
   // with the chat's files and dev's home as dev's, and, read-only, the git folders, the background logs
@@ -7731,7 +7741,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // no command starts and the person is told what to install. Mac and Linux: bash, and PowerShell when switched on and found.
     const shells = LOCAL && LOCAL.shells ? LOCAL.shells : null;
     const plan = shells ? shellPlan({ platform: LOCAL.platform, bash: LOCAL.platform === "win32" ? String(shells.bash || "") : "sh", ps: shells.ps || null, usePs: switchOf(rawVars.CODER_USE_POWERSHELL_TOOL), deny: bashDenyOf(withRepoRules(body.rules, repoSet)) }) : null;
-    const psOn = plan ? plan.tools.powershell : psWanted && PWSH_PATHS.some((p) => existsSync(p));
+    // (A CLOUD CHAT HAS BASH ONLY, 2026-12-24: its machine is Linux, and the Permissions page's PowerShell rows are for chats on
+    // the person's computer.)
+    const psOn = plan ? plan.tools.powershell : !!LOCAL && psWanted && PWSH_PATHS.some((p) => existsSync(p));
     t.direct = !!(plan && plan.noBash);
     t.psExe = shells && shells.ps ? shells.ps : null;
     // (ON WINDOWS POWERSHELL IS ALWAYS STARTED DIRECTLY, with Git Bash installed or not: the tool's commands, a hook with
@@ -7765,7 +7777,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (ev) SBX_SAID.set(project, { on: ev.on, said: ev.on && !ev.available ? ev.why : null });
       if (ev && ev.on && ev.available) { const st = sbxCfg(LOCAL_SANDBOX); t.sbxNote = sandboxNote(ev, st && st.cfg, { folder: LOCAL_DIR || "", ps: !!psOn }); }
     }
-    if (psWanted && !psOn && !(plan && LOCAL.platform === "win32")) t.events.push({ at: Date.now(), type: "note", text: (fromRepo("CODER_USE_POWERSHELL_TOOL") ? "This repository's .coder/settings.json turns CLAUDE_CODE_USE_POWERSHELL_TOOL on" : "CODER_USE_POWERSHELL_TOOL is on") + ", but this machine has no PowerShell 7 (pwsh), so Coder has no PowerShell tool here." });
+    if (psWanted && !psOn && !(plan && LOCAL.platform === "win32")) t.events.push({ at: Date.now(), type: "note", text: (fromRepo("CODER_USE_POWERSHELL_TOOL") ? "This repository's .coder/settings.json turns CLAUDE_CODE_USE_POWERSHELL_TOOL on" : "CODER_USE_POWERSHELL_TOOL is on") + (LOCAL ? ", but this machine has no PowerShell 7 (pwsh), so Coder has no PowerShell tool here." : ", but a cloud chat runs on Linux: Coder has Bash here, and no PowerShell tool.") });
     const keepHome = /^(1|true|yes|on)$/i.test(String(rawVars.CODER_BASH_MAINTAIN_PROJECT_WORKING_DIR ?? "").trim());
     // A POWERSHELL COMMAND STARTED DIRECTLY (2026-12-05, Windows without Git Bash): the program that was found (pwsh.exe, else
     // powershell.exe), the reference app's flags, the command in its script (coder-ps.mjs psScript, with Windows' output line),
@@ -7890,7 +7902,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // NETWORK line for Coder. 2026-12-03.)
     const nn = LOCAL ? normNetwork({ limited: false }) : normNetwork(body.setup && body.setup.network);
     // (Full with blocked sites goes through the gate too, which lets anything else through: netWalled.)
-    const net = { ...nn, limited: netWalled(nn) };
+    const gateOnly = await noLink(nn);
+    const net = { ...nn, limited: gateOnly || netWalled(nn) };
+    if (gateOnly && !linkSaid) { linkSaid = true; t.events.push({ at: Date.now(), type: "note", text: NO_LINK }); }
+    // (Settings that can't be opened any more: no internet, and why. Never a guess at what they allowed. 2026-12-24.)
+    if (body.setup && body.setup.unreadable === true) t.events.push({ at: Date.now(), type: "error", text: "This chat's environment settings can't be read, so commands have no internet and none of its variables. Open Edit environment in the chat's ⋯ menu and fill them in again." });
     // (What the job starts with: a mid-job /network with the same settings says nothing. 2026-11-16.)
     t.netSig = netSigOf(nn, secretList);
     let secretHosts = [], proxyEnv = {}, px = null, netNote = "", walled = false;
@@ -7917,7 +7933,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           fwOn = firewall(true, RUN_UID);
           // A WALL, NOT A GUARD (step 3): in the sealed room the gate is the only way out.
           t.room = walled = await enterRoom(px, true);
-          netNote = (net.mode === "full"
+          netNote = (gateOnly
+            ? "\n\nNETWORK: FULL, WEBSITES ONLY. This chat's environment allows any site on the internet, but this machine can only carry web requests (http and https, through HTTPS_PROXY): other connections, like a database's own port, ssh or ping, do not get out. Don't retry those; say so if the task needs one."
+            : net.mode === "full"
             ? "\n\nNETWORK: FULL, but for the environment's blocked sites: " + (net.denied || []).join(", ") + ". Any other site on the internet works; a request to a blocked one fails with \"Blocked: … is on this environment's blocked sites\" (curl: \"CONNECT tunnel failed, response 403\"), whatever else allows it. Don't retry those; only the owner can change that list."
             : net.mode === "none"
             ? "\n\nNETWORK: NONE. The owner turned internet access off in this chat's environment: every request to the internet fails (package installs too). Work offline; if the task truly needs a host, tell the owner which host it needs."
@@ -7939,7 +7957,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // FULL ACCESS is said too (live test, 2026-11-08: asked which network setting its environment has, Coder
     // could not tell: only the limited ones were described).
     if (LOCAL) netNote = "";
-    else if (!net.limited) netNote = "\n\nNETWORK: FULL. This chat's environment allows any site on the internet (the owner can limit it in Environment, Network access).";
+    else if (!net.limited) netNote = "\n\nNETWORK: FULL. This chat's environment allows any site on the internet (the owner can limit it with Edit environment in the chat's ⋯ menu, Network access).";
     // THE COMMANDS' TIMEOUTS, when the environment's variables change them (Claude Code: BASH_DEFAULT_TIMEOUT_MS, BASH_MAX_TIMEOUT_MS).
     if (t.tmo.defaultMs !== 120_000 || t.tmo.maxMs !== 600_000 || (!t.bgForever && t.tmo.bgDefaultMs !== BG_LIMIT_MS)) netNote += "\n\nCOMMAND TIMEOUTS (" + (fromRepo("BASH_DEFAULT_TIMEOUT_MS") || fromRepo("BASH_MAX_TIMEOUT_MS") ? "this repository's .coder/settings.json" : (LOCAL ? "the owner's settings" : "this chat's environment")) + " sets BASH_DEFAULT_TIMEOUT_MS or BASH_MAX_TIMEOUT_MS): a command's timeout is " + t.tmo.defaultMs + " ms by default, at most " + t.tmo.maxMs + " ms" + (t.bgForever ? "." : "; a background command's time limit is " + Math.round(t.tmo.bgDefaultMs / 60000) + " minutes by default, at most " + Math.round(t.tmo.bgMaxMs / 60000) + " minutes.");
     // BACKGROUND COMMANDS OFF, AND OUTPUT SIZES, when the environment sets them (see bashOutputLimits and t.noBg).
@@ -7955,6 +7973,19 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // THE JOB'S ADMIN SANDBOX (owner, 2026-11-07: "finish this"), in the room; without the room, none.
     // One kept from the last message (a background command still runs in it) is used again.
     t.timing.room = Date.now();
+    // WHAT ITS SETUP SCRIPT ALREADY MADE FOR ANOTHER CHAT (coder-setup-kept.mjs, 2026-12-24): a chat's first job here, with a
+    // script that is due, starts from a copy of that in its own fresh layer, before its sandbox starts, and the script does not
+    // run. Only where the hub shows the kept ones; anything else, and the script runs as before.
+    const setupText = body.setup && typeof body.setup.script === "string" ? body.setup.script.trim().slice(0, SETUP_SCRIPT_MAX) : "";
+    const keepAs = sandbox && data && !gloopy && setupText && typeof body.setup.env === "string" && body.setup.env && existsSync(SHOWN_AT) ? keptKey({ env: body.setup.env, script: setupText, scriptIn: body.setup.scriptIn, net: nn, repos: [body.repo, ...extras.map((x) => x && x.repo)].filter((x) => typeof x === "string" && x), image, tools }) : "";
+    let keptFrom = 0;
+    if (keepAs && t.room && !BOX && keptAt(keepAs)) {
+      const marks = await setupMarksDir({ sandbox, data, image, tools, setupRoot, gitRoot });
+      if (!existsSync(join(marks, project + ".setup-last")) || existsSync(join(marks, project + ".setup-due"))) {
+        const at = keptAt(keepAs), up = makeUpper({ data, image, tools });
+        if (up && (await useKept({ key: keepAs, upper: up.upper, home }))) keptFrom = at;
+      }
+    }
     if (t.room && !BOX) BOX = await openBox();
     t.box = t.room ? BOX : null;
     t.timing.box = Date.now();
@@ -8032,7 +8063,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     }
     // ROOT IS DONE PREPARING: the background commands of before go on.
     if (t.resume) { t.resume(); t.resume = null; }
-    const script = body.setup && typeof body.setup.script === "string" ? body.setup.script.trim().slice(0, SETUP_SCRIPT_MAX) : "";
+    const script = setupText;
     let setupFailed = null, setupRan = false;
     // WHERE THE SETUP SCRIPT STARTS (E7 of recheck 2, 2026-11-14): in the folder that holds the repository checkouts, as Claude
     // Code's, each of the chat's repositories by its name there (repoLinks); a script saved before then still starts inside
@@ -8065,11 +8096,17 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // still due (".setup-due").
     const mark = join(marksRoot, project + ".setup-done"); // root-owned folder: never a link the AI made
     const dueFile = join(marksRoot, project + ".setup-due");
+    // (A kept one was put in this chat's layer above: as if it had run here, when it did.)
+    if (keptFrom) {
+      await writeFile(mark, setupSha(script, net) + " " + keptFrom + " ok " + createHash("sha256").update(script).digest("hex")).catch(() => {});
+      await rm(dueFile, { force: true }).catch(() => {});
+      t.events.push({ at: Date.now(), type: "note", text: "Setup: started from what this environment's setup script made earlier, so it did not run again." });
+    }
     // What ran here: "<setupSha> <when> <ok|failed> <the script's own sha>" (a mark from before: its first two).
     const [doneSha = "", , doneHow = "", doneScript = ""] = (await readFile(mark, "utf8").catch(() => "")).trim().split(" ");
     const scriptSha = createHash("sha256").update(script).digest("hex");
     const ranHere = !!script && (doneScript ? doneScript === scriptSha : doneSha === setupSha(script, net));
-    const due = !!script && (!lastEnv || existsSync(dueFile));
+    const due = !!script && !keptFrom && (!lastEnv || existsSync(dueFile));
     const setupMark = (how, at = Date.now()) => writeFile(mark, setupSha(script, net) + " " + at + " " + how + " " + scriptSha).then(() => rm(dueFile, { force: true })).catch(() => {});
     if (script) {
       // (Not without the admin sandbox, where it would run on a machine made for one: fix 7. The chat says why already, and
@@ -8096,6 +8133,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         for (const d of setupDirs) untrackedBefore.set(d, await untrackedNow(d, gitRoot, remote, root).catch(() => null));
         const t0 = Date.now();
         let r = { code: 0, output: "" };
+        let since = ""; if (keepAs && t.box) { try { since = startMark(data); } catch { since = ""; } }
         // IN THE ADMIN SANDBOX (like Claude Code, where the whole script runs as admin): all of it, as
         // dev with sudo for anything (apt-get, apt and service need no sudo), below with the rest.
         if (r.code === 0 && !r.timedOut && userPart) {
@@ -8110,6 +8148,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         t.events.push({ at: Date.now(), type: "result", id, code: r.code, output: String(r.output || "").slice(-8000), ...(r.timedOut ? { timedOut: true } : {}) });
         if (!(r.code === 0 && !r.timedOut)) setupFailed = { code: r.code, timedOut: !!r.timedOut, output: String(r.output || "").slice(-1500) };
         await setupMark(setupFailed ? "failed" : "ok");
+        // (Kept for this environment's next chats, before the AI does anything here: coder-setup-kept.mjs.)
+        if (since && !setupFailed && t.box) { const no = await keepSetup({ data, key: keepAs, upper: join(layerDir({ data, image, tools }), "upper"), home, mine: [root], since }); if (no) console.log("coder: the setup is not kept for other chats: " + no); }
         // WHAT SETUP MADE IS NEVER SAVED TO THE BRANCH (live test, 2026-11-05: an
         // `npm ci` would have committed node_modules): new files from the setup go
         // in the git folder's own ignore list (root's folder, not the repo). (Each of the chat's repositories': the script starts
@@ -8127,7 +8167,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       const netChanged = JSON.stringify(lastEnv.net || null) !== JSON.stringify(netNow);
       if (scriptChanged || netChanged) {
         const what = [scriptChanged ? (script ? "the setup script" : "the setup script (it was removed)") : "", netChanged ? "the network setting (now " + net.mode + ")" : ""].filter(Boolean).join(" and ");
-        envNote = "(Note from Coder's app, not the owner: since the last message, the owner changed " + what + " in Environment." +
+        envNote = "(Note from Coder's app, not the owner: since the last message, the owner changed " + what + " in this chat's environment (Edit environment)." +
           (script && scriptChanged ? " The setup script now is:\n" + script.slice(0, 2000) + "\n" + (setupRan ? (setupFailed ? "It ran before this message and FAILED (see THE SETUP SCRIPT FAILED)." : "It ran before this message and worked (exit code 0).") : ranHere ? "It already ran on this machine." : setupHere === "pending" ? "It has not run on this machine yet: Coder's admin sandbox could not start here." : "It did not run on this machine: a change to the setup script reaches a chat only on a fresh machine (new chats run it), so what it adds is not here unless you install it.") : "") +
           " Go by this, not by what the chat said before.)\n\n";
       }
@@ -9529,7 +9569,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (!t || (!t.running && !bgRunning)) return send(200, { ok: true, applied: false });
         const list = (Array.isArray(body.secrets) ? body.secrets : []).filter((s) => s && ((Array.isArray(s.hosts) && s.hosts.some(okPattern)) || okHost(s.host))).slice(0, 20);
         const nn = normNetwork(body.setup && body.setup.network);
-        const net = { ...nn, limited: netWalled(nn) };
+        const net = { ...nn, limited: (await noLink(nn)) || netWalled(nn) };
         if (t) t.netMode = nn.mode;
         try {
           // (The test switch holds for the whole message: a change needing the gate fails as the gate would.)

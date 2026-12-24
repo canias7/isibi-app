@@ -241,6 +241,8 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Permissions (in Settings, or type /permissions; on the website, in the sidebar under More): a Manual | Auto switch at the top picks which list you are editing (it changes no chat). Then the sections, each with a button at the top that jumps to it: Files (with Folders); Commands: Bash commands and PowerShell commands, each as Everyday commands (git commit, npm, rm, docker…, with Any other command for the rest) and Risky commands, then Running and stopping and the Sandbox; Web and browser; Helpers and other chats; Scheduling; Pages and sharing; Side copies; Skills, plugins and connectors, with one group per connector (one choice per connector tool for every mode; a tool its maker marks always-confirm can't be Always allow); Other; and Special permissions. Each group is folded to one line that says how many rows it has and how many are on Ask or Never; click it to open it. The page remembers which groups you opened.
 
+- The page is one list for all your chats. If your account has cloud chats, a small Local sign marks what only chats on your computer have (PowerShell, your other chats, the sandbox), and Cloud what only cloud chats have (the built-in GitHub tools). No sign: it counts in both.
+
 - Risky commands (sudo, download-and-run, git push --force, git reset --hard, disk wiping, shutdown, scheduled jobs, changing who can open system files, installing packages) are Ask or Never only. Ask waits for you, in Auto too. They start on Ask in Manual and Never in Auto.
 
 - git push starts on Ask in both lists, so Coder asks before it pushes (the card says where to, like Pushing to github.com asks first.). Set it to Always allow and Coder pushes without asking, its GitHub tool's Push branch too (in Auto, the safety checker still looks first); Never stops every push. A force push is its own risky row. Secrets are still checked before any push.
@@ -820,6 +822,22 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 - Start from scratch: an empty folder. GitHub isn't needed, and it is what you get when you just start typing. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.
 
 - Each cloud chat has its own folder, so two chats never change each other's files.
+
+### Cloud environments
+
+- An environment is what a cloud chat starts with: its network access, its variables, its setup script and its saved keys. Every account has Default. Pick another with the button beside Cloud under the message box; its menu has a pencil to edit each one, and New environment. You can have 30.
+
+- Network access: None, Limited (the websites you list, one per line, with *. for all of a website's subdomains, and, with Allow package managers on, places like npm, PyPI and GitHub) or Full. It is about the commands Coder runs.
+
+- Environment variables: one NAME=value per line. Commands can read them, so don't put passwords there.
+
+- Setup script: runs as admin in a new chat, before its first message, for at most 5 minutes, for example to install a program. What it installs is kept for about two days, so the next chats start with it and it doesn't run again. It does run again when you change the script or the network access. The kept result is not used when the script failed or wrote into the project's own folder.
+
+- Saved keys: a key for one website. It is added to requests to that website on their way out; commands and Coder never see it, and it is never shown again. To change one, delete it and add it again. Coder can also ask you for a key with a card in the chat.
+
+- To change the environment of a chat you already have, open the chat's ⋯ menu in the list, then Edit environment. Network and key changes reach a working chat in about a minute, variables with its next message, and a changed setup script only new chats. The change is for every chat with that environment.
+
+- Archive takes an environment out of the menu. The chats that use it go on with it.
 
 ### The computer it runs on
 
