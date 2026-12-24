@@ -69,7 +69,10 @@ test("GS2c the eyes look at the pointer, each from where it is, go back by thems
   await at(cx - 300, cy); e = await eye(big); assert.ok(e[0] < -0.8, "left " + e); await at(cx, cy + 300); e = await eye(big); assert.ok(e[1] > 0.8 && Math.abs(e[0]) < 0.1, "down " + e); await at(cx, 5); assert.ok((await eye(big))[1] < -0.8, "up");
   await p.hover(".gls-bot"); assert.equal(await p.$eval(".gls-bot svg", (s) => getComputedStyle(s).animationName), "gg-hop");
   await p.waitForFunction(() => !document.querySelector(".is-looking"), null, { timeout: 8000 });
-  await p.emulateMedia({ reducedMotion: "reduce" }); await at(cx + 200, cy); assert.deepEqual(await eye(big), [0, 0]); assert.equal(await p.$eval(".gls-bot svg", (s) => getComputedStyle(s).animationName), "none"); await end();
+  // Never still: its body moves by itself, and in more than one way among them.
+  const body = () => p.$eval(big + " .gg-body", (e) => { const r = e.getBoundingClientRect(); return r.height.toFixed(2); }), was = new Set(); for (let i = 0; i < 5; i++) { was.add(await body()); await p.waitForTimeout(260); } assert.ok(was.size > 2, "it moves");
+  assert.deepEqual(await p.evaluate(() => [...new Set(window.gloopyCritters.map((k) => /gg-idle-(\d)/.exec(window.gloopyHTML(9, k))[1]))].sort()), ["0", "1", "2"]);
+  await p.emulateMedia({ reducedMotion: "reduce" }); await at(cx + 200, cy); assert.deepEqual(await eye(big), [0, 0]); assert.equal(await p.$eval(".gls-bot svg", (s) => getComputedStyle(s).animationName), "none"); assert.equal(await p.$eval(".gg-idle", (s) => getComputedStyle(s).animationName), "none"); await end();
 });
 test("GS3 New Gloopy: an icon, a name, a job; made, opened, and it greets first from its job, asks for the email and the time; a time pressed is the answer. Empty name, a refusal, Escape", { skip }, async () => {
   const { p, g, names, end } = await open();
