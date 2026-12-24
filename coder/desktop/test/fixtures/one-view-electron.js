@@ -45,6 +45,8 @@ const answer = (req) => {
   if (u.pathname === "/auth.js" && CASE === "signin-old") return new Response(fs.readFileSync(path.join(PUB, "auth.js"), "utf8").replace("typeof ONE.signin === 'function'", "false"), { headers: { "content-type": "text/javascript" } });
   if (u.pathname === "/auth.js" && !OUT) return new Response(AUTH, { headers: { "content-type": "text/javascript" } });
   if (u.pathname.startsWith("/api/")) {
+    if (server.mode === "api-off") return Response.error(); // (the page is there, Coder's server is not)
+    if (seen && seen.asked) seen.asked.push(req.method + " " + u.pathname);
     if (u.pathname === "/api/coder/projects") return json({ projects: chats });
     if (u.pathname === "/api/coder/projects/c1") return json({ project: { ...chats[0], branch: "coder/fix", mode: "default" }, events: [{ type: "user", text: "Fix the login page" }, { type: "text", text: "Fixed." }, { type: "done", text: "Done." }], messages: [], queue: [], running: false });
     const l = LOCAL.find((x) => u.pathname === "/api/coder/projects/" + x.id);
