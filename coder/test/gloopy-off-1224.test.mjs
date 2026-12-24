@@ -59,7 +59,7 @@ test("OF2 sending, +, a pasted file, the mic, the voice and the computer each sa
 });
 test("OF3 New Gloopy, its name's window and Schedule open and can be filled in; Create, Save and Clear say so there, and what was typed stays", { skip }, async () => {
   const { p, end } = await open(), err = (t) => p.waitForFunction((x) => [...document.querySelectorAll(".gls-dlg .gls-err")].some((e) => !e.hidden && e.textContent === x), t);
-  await p.click("#glsNew"); assert.equal(await p.locator('[name="glsShape"]').count(), 6); await p.fill("#glsName", "Inbox"); await p.fill("#glsJob", "Read my email"); await p.click('.gls-dlg [type="submit"]'); await err(SAID + ".");
+  await p.click("#glsNew"); assert.equal(await p.locator('[name="glsShape"]').count(), 30); await p.fill("#glsName", "Inbox"); await p.fill("#glsJob", "Read my email"); await p.click('.gls-dlg [type="submit"]'); await err(SAID + ".");
   assert.deepEqual([await p.inputValue("#glsName"), await p.inputValue("#glsJob")], ["Inbox", "Read my email"]); await p.click(".gls-x"); assert.equal(await p.locator("[data-gl]").count(), 1);
   await p.click("[data-gl-edit]"); await p.click('.gls-dlg [type="submit"]'); await err(SAID + "."); await p.click(".gls-del"); await p.click('.gls-dlg.is-small [type="submit"]'); await err(SAID + "."); await p.click(".gls-x");
   await p.click("#glsSched"); assert.match(await p.innerText(".gls-page"), /^Schedule\s+New[\s\S]*Gloopy isn’t switched on yet\. Its schedules will be listed here\.$/); assert.equal(await p.locator(".gls-list").count(), 0);

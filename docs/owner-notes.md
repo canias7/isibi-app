@@ -12,7 +12,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 ## 2026-12-24: Gloopy is a small black pixel critter now, not the yellow figure
 
 - **The yellow figure is gone** everywhere, with its drawing and its movements. Gloopy is a small black drip of goo made of pixels, with eyes that blink now and then. The drawings are our own.
-- **Every Gloopy is black.** Each is its own critter instead of a colour: drip, cat, robot, bunny, mushroom or octopus. You pick it in New Gloopy, or by pressing its name.
+- **Every Gloopy is black.** Each is its own critter instead of a colour. There are 30: the drip, animals (cat, dog, fox, owl, whale…) and things (robot, UFO, cactus, pumpkin, mug, computer…). You pick it in New Gloopy, or by pressing its name.
 - **In dark mode** they stay black, with a thin light edge so they can be seen.
 - **An empty chat** shows the icon, the name and one short fun line, in the middle; the line changes each time you open it. The hello message and the three ready questions under it are gone.
 - One made by asking Gloopy in the chat gets a critter too. Gloopy itself is still off.
