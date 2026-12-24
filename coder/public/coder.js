@@ -8198,14 +8198,15 @@
         // (No ▾ menu by the title any more, owner 2026-12-11: Rename is the click on the title, Share and Remote Control are in the bar.)
         // (A local GitHub chat's repository moved under the chat box, owner 2026-12-11.)
         // (A local folder chat's folder moved under the chat box too, owner 2026-12-11: a chat is a repository OR a folder.)
-        (p.where === 'local' ? ''
+        // (A cloud chat started from scratch has neither a repository nor a branch: their icons stood alone. Live, 2026-12-24.)
+        (p.where === 'local' || !p.repo ? ''
           : '<span class="cd-repo-bar" data-tip="' + esc(p.repo) + '">' + ICON.gh + '<span class="cd-ell">' + esc(p.repo) + '</span></span>') +
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
         '' /* no Cloud/Local badge (owner, 2026-12-03: nothing from the cloud) */ : '') +
       // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like the reference app's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" data-tip="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
-        : p && p.where !== 'local' ? '<span class="cd-branch" data-tip="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
+        : p && p.where !== 'local' && p.branch ? '<span class="cd-branch" data-tip="' + esc(p.branch) + '">' + ICON.branch + '<span class="cd-ell">' + esc(p.branch) + '</span></span>' : '') +
       // (THE RIGHT-HAND GROUP AT THE FAR RIGHT, whatever comes first in it, the owner's approved flow video, 2026-12-12: a
       // spacer takes the room between, so >_, Changes, the globe, the folder and Open in stay right even with no Remote
       // Control switch. Only Share sits by the title.)

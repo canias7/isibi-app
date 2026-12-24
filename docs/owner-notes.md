@@ -25,6 +25,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   twice (CC-everyone). 
   - **Coder itself, for any account:** the same word in `CODER_USERS` lets anybody make an account and use it (`src/coder-open.mjs`, WA9b);
     taking it out closes it again. It takes effect with the next site update. Each account still has its daily calls limit.
+- **The first real cloud chat worked** (the desktop app, from scratch). Its title showed a GitHub and a branch icon with nothing beside
+  them: gone for a chat that has neither (RO2). It goes out with the next site update.
 
 ## 2026-12-24: three delete buttons did not start
 
