@@ -139,7 +139,8 @@ The website reaches the PC through a Cloudflare tunnel. The PC connects out; no 
    the credentials file (`~/.cloudflared/<id>.json`) to `/etc/cloudflared/`.
 5. `sudo cloudflared service install`.
 
-Opening that address in a browser must say "not found": without a signed request the host answers nothing else.
+Opening that address in a browser must say `"not allowed"`: without a signed request the host answers nothing else (only `/health`
+says that it is up).
 
 ### 7. Turn it on
 

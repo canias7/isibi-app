@@ -19,6 +19,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   could not reach the PC or the home network.
 - **Fixed after that first check:** the sandbox for Coder's commands could not be made, because of how a computer entered its system at
   the start (GH-pivot). And two lines of the check said NO for nothing when it was run as the guide says (GH-check).
+- **Connected:** after that fix every wall and sandbox line of the check passed, and the host's tunnel answers from the internet, refusing
+  whoever is not the website. The guide now names the right answer. The switches on the website are still off.
 
 ## 2026-12-24: three delete buttons did not start
 
