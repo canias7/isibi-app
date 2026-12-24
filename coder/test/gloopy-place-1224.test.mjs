@@ -78,12 +78,12 @@ test("GP4 the computer icon: closed until clicked; the whole screen at the right
     });
     await p.click(sq("assistant")); await p.waitForSelector("#cdPc"); await p.waitForTimeout(500);
     assert.equal(await p.locator("#cdScr").count(), 0, "closed by itself"); assert.equal(looks.length, 0, "and nothing is asked of the computer"); assert.equal(await p.locator("#cdWeb").count(), 0, "no round button beside it");
-    const icon = await p.locator("#cdPc").boundingBox(); assert.ok(icon.x > 1440 - 70 && icon.y < 50, "at the top right"); assert.equal(icon.width, 30);
+    const icon = await p.locator("#cdPc").boundingBox(); assert.ok(icon.x > 1440 - 70 && icon.y < 50, "at the top right"); assert.equal(icon.width, 32);
     await p.click("#cdPc"); await p.waitForSelector("#cdScr #cdWebImg"); await p.waitForFunction(() => document.getElementById("cdWebImg").naturalWidth === 1600);
-    assert.match(looks[0], /view=screen/); assert.match(await p.innerText("#cdScr"), /^Gloopy’s computer\s+Live[\s\S]*Take control$/);
+    assert.match(looks[0], /view=screen/); assert.match(await p.innerText("#cdScr"), /^Gloopy’s screen\s+Live[\s\S]*Take control$/);
     const panel = await p.locator("#cdScr").boundingBox(), pic = await p.locator(".cd-scr-pic").boundingBox(), take = await p.locator("#cdWebTake").boundingBox();
-    assert.deepEqual([panel.y, panel.height, Math.round(panel.x + panel.width)], [0, 900, 1440]); assert.ok(Math.abs(pic.width / pic.height - 1.6) < 0.02);
-    assert.ok(Math.abs(pic.y + pic.height / 2 - 450) < 60, "in the middle"); assert.ok(take.y > pic.y + pic.height && Math.abs(take.x + take.width / 2 - (pic.x + pic.width / 2)) < 2, "Take control centred under it");
+    assert.deepEqual([panel.y, panel.height, Math.round(panel.x + panel.width), panel.width], [55, 845, 1440, 430]); assert.ok(Math.abs(pic.width / pic.height - 1.6) < 0.02);
+    assert.ok(Math.abs(pic.y + pic.height / 2 - (55 + 845 / 2)) < 60, "in the middle"); assert.ok(take.y > pic.y + pic.height && Math.abs(take.x + take.width / 2 - (pic.x + pic.width / 2)) < 2, "Take control centred under it");
     const box = await p.locator("#gfGloopyApp #cdForm").boundingBox(); assert.ok(box.x + box.width <= panel.x, "the chat makes room");
     await p.mouse.click(pic.x + 50, pic.y + 50); await p.waitForTimeout(400); assert.deepEqual(posts, [], "watching sends nothing");
     await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive"); assert.equal(posts[0].take, true); posts.length = 0;

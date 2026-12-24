@@ -56,10 +56,12 @@
     now = id; draw();
     if (gloopy) window.gfPick(id === 'assistant' ? 'gloopy' : 'coder'); else if (id === 'assistant') gloopyLook();
   }
+  /** Gloopy's own figure on its square, once it is there. */
+  function mine() { const b = nav.querySelector('[data-place="assistant"]'); if (b && typeof window.gloopyHTML === 'function') b.innerHTML = '<span class="gf-place-g" aria-hidden="true">' + window.gloopyHTML(26) + '</span>'; }
   function gloopyLook() {
     const G = window.GloopyView;
     if (!G || !G.there || !window.gfPick) return;
-    Promise.resolve(G.there()).then((yes) => { if (!yes || gloopy) return; gloopy = true; if (now === 'assistant') { draw(); window.gfPick('gloopy'); } }).catch(() => {});
+    Promise.resolve(G.there()).then((yes) => { if (!yes || gloopy) return; gloopy = true; mine(); if (now === 'assistant') { draw(); window.gfPick('gloopy'); } }).catch(() => {});
   }
   let picked = '';
   function to(id) {
