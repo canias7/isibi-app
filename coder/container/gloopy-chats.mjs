@@ -19,6 +19,12 @@ const line = (v) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}]+/gu, " ")
 export const NAME_MAX = 40, JOB_MAX = 2000;
 /** Its face: two short words the page draws by (which shapes and colours there are is the page's to say). */
 export const DEFAULT_LOOK = Object.freeze({ shape: "round", color: "blue" });
+/** The first one's: the yellow Gloopy. */
+export const MAIN_LOOK = Object.freeze({ shape: "round", color: "yellow" });
+/** The six the page offers. */
+export const COLORS = Object.freeze(["yellow", "orange", "pink", "purple", "blue", "green"]);
+/** The last thing said, for the list: one plain line. */
+export const lastLine = (t) => { const s = [...line(String(t == null ? "" : t).slice(0, 2000).replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, "").replace(/[*_`~|]+/g, ""))]; return s.length > 120 ? s.slice(0, 119).join("").trimEnd() + "…" : s.join(""); };
 export const cleanLook = (v, was = DEFAULT_LOOK) => {
   const o = v && typeof v === "object" ? v : {}, old = was && typeof was === "object" ? was : DEFAULT_LOOK;
   return { shape: typeof o.shape === "string" && /^[a-z][a-z0-9-]{0,23}$/.test(o.shape) ? o.shape : old.shape || DEFAULT_LOOK.shape, color: typeof o.color === "string" && /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/.test(o.color) ? o.color : old.color || DEFAULT_LOOK.color };

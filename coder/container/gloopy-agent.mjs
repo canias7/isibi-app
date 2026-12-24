@@ -3,6 +3,7 @@
 // engine (runCoder in coder-agent.mjs: Grok in a loop with tools, on its own machine), with its own instructions, its
 // own tools and its own notes about the owner. This first piece: Gloopy chats, remembers, searches the web, and works on
 // its own computer. Its browser you can watch, schedules and approvals come next.
+import { COLORS } from "./gloopy-chats.mjs";
 import { CODER_TOOLS } from "./coder-agent.mjs";
 import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES } from "./coder-schedtasks.mjs";
 import { BROWSER_ACTIONS } from "./gloopy-browser.mjs";
@@ -293,6 +294,13 @@ const HERE_SAID = {
 const hereTask = (t) => { const { folder: _f, worktree: _w, mode, ...rest } = t.function.parameters.properties; return { ...t, function: { ...t.function, description: t.function.description.replace(/, its folder, whether each run gets its own worktree/, "").replace(/ It runs in this chat's folder unless folder names another folder the owner trusts\./, " Each run is a new chat with you, in your folder.").replace("the task's folder", "your folder").replace(" They are not this chat's own timers (cron_create).", "").replace(/; for something to repeat inside THIS chat while it stays open, use cron_create/, "").replace("each tool the owner's Permissions page sets to Ask", "what the owner has not allowed").replace(/, folder or worktree/, ""), parameters: { ...t.function.parameters, properties: { ...rest, ...(mode ? { mode: { ...mode, enum: ["manual", "auto"], description: "How each run works. manual (the default): asks before each step the owner has not allowed; nobody may be there to answer. auto: works on its own, and the safety check stops what is risky. The owner sees it on the approval card and may change it." } } : {}) } } } }; };
 export const hereTools = ({ browser = true } = {}) => [...GLOOPY_TOOLS.filter((t) => !HERE_NOT.includes(t.function.name) && (browser || !BROWSER_TOOL_NAMES.includes(t.function.name))).map((t) => (t.function.name === "handoff" ? { ...t, function: { ...t.function, parameters: { ...t.function.parameters, properties: { ...t.function.parameters.properties, signs_in: { type: "boolean", description: "true when the step signs the owner in to the site" } } } } } : t)).map((t) => { const f = HERE_SAID[t.function.name]; return f ? { ...t, function: { ...t.function, description: f(t.function.description) } } : t; }), ...SCHED_TASK_TOOLS.map(hereTask)];
 export const HERE_HELD_BACK = Object.freeze([...GLOOPY_HELD_BACK.filter((n) => !HERE_NOT.includes(n)), ...SCHED_TASK_TOOL_NAMES]);
+
+/** ANOTHER GLOOPY, made when the owner asks for one in the chat (2026-12-24): the first Gloopy's only, held back until needed. */
+export const NEW_GLOOPY_TOOL = Object.freeze(gloopyFn("new_gloopy", "Make the owner another Gloopy: a new contact in their list with its own name, job, conversation and memory, on this same computer. Only when the owner asks for one (\"make me one for my email\"), never on your own idea and never to pass work on. It is made when your turn ends, and greets them itself in its own conversation. Afterwards tell them its name and that it is in their list.", {
+  name: { type: "string", description: "Its name, short, as the owner said it or what it does, e.g. Inbox (up to 40 characters)" },
+  job: { type: "string", description: "What it does, as instructions in the owner's own words from their side, e.g. \"Read my email every morning and tell me what matters\"" },
+  color: { type: "string", enum: [...COLORS], description: "Its colour, when the owner says one" },
+}, ["name", "job"]));
 
 /**
  * ITS COMPUTER'S WHOLE SCREEN (2026-12-24; gloopy-screen.mjs), offered only on a machine that has one, and held back until

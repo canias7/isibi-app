@@ -130,6 +130,7 @@ export const SEARCH_HINTS = Object.freeze({
   pay: "pay at a checkout: fill in the owner's payment card",
   vault: "update the owner's Vault (saved logins, cards, contacts)",
   schedule: "do something later or on repeat: a reminder, a wake-up, a recurring job",
+  new_gloopy: "make another Gloopy (assistant, bot, agent) with its own name and job",
   webhook: "start work when another service calls a web address (webhook)",
 });
 
