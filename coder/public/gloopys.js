@@ -125,6 +125,8 @@
     }
     /** After each drawing: what a click on the new parts does, and the list again once a turn has ended. */
     function drawn(root) {
+      // ("0 running tasks" says nothing here: the link is there only when something runs.)
+      if (S.many) root.querySelectorAll('.cd-bgline').forEach((b) => { if (/^0 /.test(b.textContent)) b.remove(); });
       root.classList.toggle('gls', !!S.many);
       if (!root._gls) {
         root._gls = true;

@@ -866,6 +866,16 @@ button.cd-vault-tab:hover:not(.is-on) { background: #2b2b2b }
 #gfApp .cd-fbox-row { border-top: 1px solid rgba(0, 0, 0, 0.08) }
 #gfApp .cd-fbox-all { border-top: 1px solid rgba(0, 0, 0, 0.08) }
 #gfApp .cd-fbox-all:hover { background: rgba(237, 237, 237, 0.03) }
+#gfGloopyApp .cd-head .cd-pc-btn { color: #abb1ba }
+#gfGloopyApp .cd-head .cd-pc-btn:hover { background: #32312f; color: #ebedef }
+#gfGloopyApp .cd-head .cd-pc-btn.is-sel { background: #393835; color: #eeedeb }
+.cd-scr { background: #2b2a27; color: #ecebeb; border-left: 1px solid #504d48 }
+.cd-scr-top { border-bottom: 1px solid #494642 }
+.cd-scr-b { color: #abb1ba }
+.cd-scr-b:hover { background: #32312f; color: #ebedef }
+.cd-scr-pic { border: 1px solid #57554f; background: #32312e }
+.cd-scr-take { border: 1px solid #e2e1e0; background: #e1e0df; color: #212121 }
+.cd-scr-msg { color: #a1a09e }
 #gfApp .cd-sg-err { color: #d86c64 }
 #gfApp .cd-sg-for { color: #a9a59f }
 #gfApp .cd-sg-btn { border: 1px solid #56534e; background: #252525; color: #edeceb }
@@ -1841,16 +1851,6 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 @media (max-height: 560px) {
 #gfApp .cd-nl > .cd-nl-form { box-shadow: 0 0 0 12px #3b3935, 0 1px 2px rgba(25, 27, 30, 0.04), 0 4px 16px rgba(25, 27, 30, 0.04) }
 }
-#gfGloopyApp .cd-head .cd-pc-btn { color: #abb1ba }
-#gfGloopyApp .cd-head .cd-pc-btn:hover { background: #32312f; color: #ebedef }
-#gfGloopyApp .cd-head .cd-pc-btn.is-sel { background: #393835; color: #eeedeb }
-.cd-scr { background: #2b2a27; color: #ecebeb; border-left: 1px solid #504d48 }
-.cd-scr-top { border-bottom: 1px solid #494642 }
-.cd-scr-b { color: #abb1ba }
-.cd-scr-b:hover { background: #32312f; color: #ebedef }
-.cd-scr-pic { border: 1px solid #57554f; background: #32312e }
-.cd-scr-take { border: 1px solid #e2e1e0; background: #e1e0df; color: #212121 }
-.cd-scr-msg { color: #a1a09e }
 #gfApp .cd-cl-menu .cd-nl-item small { color: #a4a09a }
 #gfApp .cd-cl-menu .cd-nl-note { color: #a4a09a }
 #gfApp .cpx-head b { color: #edeceb }
