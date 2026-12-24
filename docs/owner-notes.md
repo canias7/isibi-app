@@ -9,6 +9,13 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: Gloopy is a small black shape now, not the yellow figure
+
+- **The yellow figure is gone** everywhere, with its drawing and its movements. Gloopy is a small black circle with two eyes that blink now and then.
+- **Every Gloopy is black.** Each has its own shape instead of a colour: round, square, hexagon, flower, drop or pill. You pick it in New Gloopy, or by pressing its name.
+- **In dark mode** they stay black, with a thin light edge so they can be seen.
+- One made by asking Gloopy in the chat gets a shape too. Gloopy itself is still off.
+
 ## 2026-12-24: GitHub is for cloud chats, folders are for local ones; cloud chats have Manual, Plan and Auto
 
 - **A new cloud chat** shows your GitHub repositories in the middle of the screen: search yours, open any public one, or add repositories on GitHub. "Start from scratch" is beside them, and is also what you get by just typing. The branch is picked under the box.

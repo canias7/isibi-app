@@ -36,7 +36,7 @@ test("OF1 the place shows Gloopy's own screens: the sidebar, its hello, the box 
     assert.equal(await p.isVisible("#gfSoon"), false); assert.equal(await p.getAttribute(sq("assistant"), "aria-label"), "Assistant"); assert.equal(await p.locator(".gf-place-g").count(), 0, "its square as it was");
     for (const s of ["#cdAttach", "#cdMic", "#cdVoiceMode", "#cdPc"]) assert.equal(await p.isVisible(G + s), true, s);
     assert.match(await p.innerText(G + ".cd-ai"), /Hi! I’m Gloopy/); assert.equal(await p.innerText(G + ".gls-wh"), "Cloud\n" + SAID); assert.equal(await p.innerText(G + ".gls-head small"), "", "not Ready");
-    assert.equal(await p.locator("[data-gl]").count(), 1); assert.equal(await p.locator(".gls-bot").count(), 0); assert.equal(await p.$eval(".gls-top .gls-g", (e) => e.style.filter), "none");
+    assert.equal(await p.locator("[data-gl]").count(), 1); assert.equal(await p.locator(".gls-bot").count(), 0); assert.equal(await p.getAttribute(".gls-top svg", "data-shape"), "round");
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const bar = await p.locator(G + ".gls-head").boundingBox(), squares = await p.locator(sq("coder")).boundingBox();
     if (o.width) assert.ok(bar.y >= squares.y + squares.height, "the squares are not over its name");
@@ -59,7 +59,7 @@ test("OF2 sending, a ready question, +, a pasted file, the mic, the voice and th
 });
 test("OF3 New Gloopy, its name's window and Schedule open and can be filled in; Create, Save and Clear say so there, and what was typed stays", { skip }, async () => {
   const { p, end } = await open(), err = (t) => p.waitForFunction((x) => [...document.querySelectorAll(".gls-dlg .gls-err")].some((e) => !e.hidden && e.textContent === x), t);
-  await p.click("#glsNew"); assert.equal(await p.locator('[name="glsColor"]').count(), 6); await p.fill("#glsName", "Inbox"); await p.fill("#glsJob", "Read my email"); await p.click('.gls-dlg [type="submit"]'); await err(SAID + ".");
+  await p.click("#glsNew"); assert.equal(await p.locator('[name="glsShape"]').count(), 6); await p.fill("#glsName", "Inbox"); await p.fill("#glsJob", "Read my email"); await p.click('.gls-dlg [type="submit"]'); await err(SAID + ".");
   assert.deepEqual([await p.inputValue("#glsName"), await p.inputValue("#glsJob")], ["Inbox", "Read my email"]); await p.click(".gls-x"); assert.equal(await p.locator("[data-gl]").count(), 1);
   await p.click("[data-gl-edit]"); await p.click('.gls-dlg [type="submit"]'); await err(SAID + "."); await p.click(".gls-del"); await p.click('.gls-dlg.is-small [type="submit"]'); await err(SAID + "."); await p.click(".gls-x");
   await p.click("#glsSched"); assert.match(await p.innerText(".gls-page"), /^Schedule\s+New[\s\S]*Gloopy isn’t switched on yet\. Its schedules will be listed here\.$/); assert.equal(await p.locator(".gls-list").count(), 0);

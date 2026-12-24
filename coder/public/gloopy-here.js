@@ -110,7 +110,7 @@
     }
     /** The ones the first Gloopy was asked to make in its turn (its `new_gloopy` tool): each made and greeted, none opened. */
     async function adds(xs) {
-      for (const x of (Array.isArray(xs) ? xs : []).slice(0, 5)) if (x && x.name && !rows().some((p) => p.gloopy.name.toLowerCase() === String(x.name).toLowerCase())) await create({ name: x.name, job: x.job, look: { color: x.color || 'blue' } });
+      for (const x of (Array.isArray(xs) ? xs : []).slice(0, 5)) if (x && x.name && !rows().some((p) => p.gloopy.name.toLowerCase() === String(x.name).toLowerCase())) await create({ name: x.name, job: x.job, look: { shape: x.shape || ['square', 'hexagon', 'flower', 'drop', 'pill'][rows().length % 5] } });
       told();
     }
     async function edit(id, o) {
