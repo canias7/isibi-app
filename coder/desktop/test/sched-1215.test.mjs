@@ -238,5 +238,5 @@ test("SD9 local.js passes a chat's scheduled-task call to the app with the chat'
     assert.match((await loc.peer("not-open-chat", "sched", { op: "list" })).error, /can't be reached/);
     loc.stop({ chat: "sched-chat-1" });
   } finally { rmSync(d, { recursive: true, force: true }); }
-  assert.match(read("main.js"), /onSched: \(o\) => sc\(\)\.fromChat\(o\)/);
+  assert.match(read("main.js"), /onSched: \(o\) => sc\(\)\.fromChat\(\{ \.\.\.o, only: gloopyHome\(\)\.is\(o\.folder\)/);
 });
