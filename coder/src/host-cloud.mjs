@@ -7,18 +7,19 @@
 // Each product has its own switch and its own list of accounts, beside this.
 import { signAsk, checkAsk, checkAnswer, secretOk, TO_HOST, TO_WORKER } from "./gloopy-link.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { emailsOf, openToEmail, EVERYONE } from "./coder-open.mjs";
 
 /** The host waits up to 75 seconds for a computer to start; Cloudflare gives up on a silent answer at 100. */
 const ASK_MS = 95_000;
 const AT_ONCE = 5;
-export const emailsOf = (raw) => String(raw || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+export { emailsOf };
 /**
  * Whom a product's cloud is open to: the emails on its list. The word "everyone" on it (2026-12-24) is everyone Coder itself is
  * open to (CODER_USERS), so nobody is added twice. Never wider than that, and an empty list is still nobody.
  */
 export function openTo(list, env) {
-  const on = emailsOf(list), all = on.includes("everyone") ? emailsOf(env && env.CODER_USERS) : [];
-  return (user) => { const e = String((user && user.email) || "").trim().toLowerCase(); return !!e && e !== "everyone" && (on.includes(e) || all.includes(e)); };
+  const on = emailsOf(list);
+  return (user) => { const e = String((user && user.email) || "").trim().toLowerCase(); return !!e && e !== EVERYONE && (on.includes(e) || (on.includes(EVERYONE) && openToEmail(env, e))); };
 }
 export const reply = (o, status) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const read = (r) => { try { return JSON.parse(new TextDecoder().decode(r.body)); } catch { return {}; } };

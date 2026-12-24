@@ -162,6 +162,7 @@ test("CC-everyone: the word `everyone` opens the cloud to all who may use Coder,
   const { openTo } = await import("../src/host-cloud.mjs"), env = { CODER_USERS: "Ann@x.y, bob@x.y" }, ok = (list, email) => openTo(list, env)({ email });
   assert.deepEqual([ok("everyone", "ann@x.y"), ok("Everyone", " BOB@x.y "), ok("cat@x.y,everyone", "bob@x.y"), ok("cat@x.y,everyone", "cat@x.y")], [true, true, true, true]);
   assert.deepEqual([ok("everyone", "eve@x.y"), ok("everyone", "everyone"), ok("everyone", ""), ok("", "ann@x.y"), ok("ann@x.y", "bob@x.y"), openTo("everyone", env)(null), openTo("everyone", {})({ email: "ann@x.y" })], Array(7).fill(false));
+  assert.equal(openTo("everyone", { CODER_USERS: "ann@x.y,everyone" })({ email: "new@z.w" }), true, "Coder open to any account: so is its cloud"); assert.equal(openTo("ann@x.y", { CODER_USERS: "everyone" })({ email: "new@z.w" }), false);
   const r = await rig();
   try {
     r.env.CODER_CLOUD_USERS = "everyone"; assert.equal((await r.json("projects")).cloud, true);

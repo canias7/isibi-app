@@ -23,6 +23,7 @@
 // 100 codes an hour, counted before Supabase is asked; only CODER_USERS' emails
 // are sent one (2026-12-18). Both counts are kept in
 // CODER_BUCKET, so without the bucket nobody can sign in (fail closed).
+import { openToEmail } from "./coder-open.mjs";
 import { accountDeleted, DELETED_WORDS } from "./coder-account-scope.mjs";
 import { cleanEmail } from "./coder-email.mjs";
 import { plainSigninError, supabaseErrorText } from "./coder-signin-words.mjs";
@@ -35,8 +36,9 @@ const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, 
  * WHO CODER IS OPEN TO (2026-12-18): while Coder is being tested only the emails in CODER_USERS may use it (coder-routes.mjs
  * coderAllowed), so only they are sent a code, and only they get an account made. Any other email is answered exactly as
  * one that was sent a code (the page asks for the code), but nothing is sent and nothing is made, and no code works for it.
+ * With `everyone` on that list (2026-12-24) any email gets a code, and its account.
  */
-const listed = (env, email) => String((env && env.CODER_USERS) || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean).includes(email);
+const listed = openToEmail;
 const tooMany = (go, what) => {
   if (go.off) return json({ error: "sign-in is not set up" }, 503);
   if (go.wait) { const m = Math.ceil(go.wait / 60000); return json({ error: "Too many " + what + ". Wait " + m + (m === 1 ? " minute" : " minutes") + ", then try again." }, 429); }

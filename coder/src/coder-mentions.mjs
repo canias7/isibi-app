@@ -12,6 +12,7 @@
 //      next @coder in the same thread continues it.
 //   4. Every minute (the Worker's cron) unfinished jobs are checked; when one
 //      ends, the "On it" comment is replaced by what Coder did, with links.
+import { openToEmail } from "./coder-open.mjs";
 import { githubTriggerEvent } from "./coder-schedules.mjs";
 import { readReviewEvent, handleReviewEvent } from "./coder-review.mjs";
 import { isOwnText } from "./coder-github.mjs";
@@ -220,7 +221,7 @@ export async function handleWebhook(request, env, ctx, deps) {
   return new Response("ok", { status: 202 });
 }
 
-const allowed = (env, email) => String(env.CODER_USERS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).includes(String(email || "").toLowerCase());
+const allowed = openToEmail;
 
 export async function startMention(env, deps, m) {
   // (STOPPED, owner 2026-12-05: with `cloudPaused` an @coder comment gets no chat and no reply on GitHub.)

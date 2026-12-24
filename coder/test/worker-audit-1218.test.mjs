@@ -224,6 +224,18 @@ test("WA9 sign-in codes: only CODER_USERS' emails are sent one (and get an accou
   assert.deepEqual(f.calls.map((c) => c.url.split("/").pop()), ["otp"]);
 });
 
+test("WA9b `everyone` in CODER_USERS (2026-12-24): any email gets a code and may use Coder, and the limits on codes still hold", async () => {
+  const { openToEmail } = await import("../src/coder-open.mjs"), { coderAllowed } = await import("../src/coder-routes.mjs");
+  const b = r2(), env = signEnv(b, { CODER_USERS: "me@ex.com, Everyone" }), f = supa();
+  assert.equal((await ask(env, f, "signin", { email: "stranger@ex.com" }, "1.2.3.4")).status, 200);
+  assert.deepEqual(f.calls.map((c) => [c.url.split("/").pop(), c.body.email, c.body.create_user]), [["otp", "stranger@ex.com", true]]);
+  assert.equal(coderAllowed(env, { id: "u", email: "stranger@ex.com" }), true);
+  for (const bad of [null, {}, { email: "" }, { email: "everyone" }]) assert.equal(coderAllowed(env, bad), false);
+  assert.equal(openToEmail({ CODER_USERS: "" }, "me@ex.com"), false, "an empty list is nobody"); assert.equal(openToEmail({ CODER_USERS: "me@ex.com" }, "stranger@ex.com"), false);
+  await b.put("coder/signin-all/sends.json", JSON.stringify({ n: ALL_SEND_TRIES, since: Date.now() }));
+  assert.equal((await ask(env, f, "signin", { email: "another@ex.com" }, "7.7.7.7")).status, 429); assert.equal(f.calls.length, 1);
+});
+
 test("WA10 sign-in codes: counted per internet address and in all, before Supabase is asked", async () => {
   const b = r2(), f = supa();
   const env = signEnv(b, { CODER_USERS: Array.from({ length: 200 }, (_, i) => "p" + i + "@ex.com").join(",") });

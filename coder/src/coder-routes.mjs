@@ -33,6 +33,7 @@
 //   GET  /api/coder/projects/:id/state?since=n   new chat lines; when the turn ends,
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
+import { openToEmail } from "./coder-open.mjs";
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
@@ -974,13 +975,11 @@ const textOf = async (bucket, key) => { const o = await bucket.get(key); return 
 const markOfText = async (t) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)))].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
 
 export function coderOn(env) { return !!env && env.CODER_ON === "on"; }
-/** Whether this signed-in user may use Coder: their email is in CODER_USERS (comma-separated). */
+/** Whether this signed-in user may use Coder (CODER_USERS; coder-open.mjs). */
 /** What a route says to a session that still needs its two-factor code (2026-12-19). */
 export const MFA_NEEDED = "Two-factor code needed.";
 export function coderAllowed(env, user) {
-  const email = user && typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
-  if (!email) return false;
-  return String((env && env.CODER_USERS) || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean).includes(email);
+  return !!user && typeof user.email === "string" && openToEmail(env, user.email);
 }
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -1969,7 +1968,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (user && user.mfa === true && typeof user.id !== "string") return json({ error: MFA_NEEDED, mfa: true }, 401);
   if (!user || typeof user.id !== "string") return json({ error: "sign in first" }, 401);
   // WHILE TESTING (2026-11-05, the owner: "turn it on", free while testing):
-  // only the emails in CODER_USERS may use it. Empty list = nobody.
+  // only the emails in CODER_USERS may use it; `everyone` on it: any account. Empty list = nobody.
   if (!coderAllowed(env, user)) return json({ error: "Coder is not open to this account yet." }, 403);
   const uid = user.id;
   // (Remembered so the owner can share a page with this account by email or username: group B, 2026-11-30.)

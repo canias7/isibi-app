@@ -70,7 +70,7 @@ deleted (the old file is in git history).
   and no cloud machine. Cloud chats and Gloopy are paused, not deleted ("stop, not delete"; 2026-12-13: "Dont delete
   gooopy code tho").
 - A chat starts from a folder, a GitHub repository (cloned onto the computer) or nothing at all (a fresh scratch folder).
-- Free while testing; only the owner's accounts (`CODER_USERS`).
+- Free for now, and open to any account since 2026-12-24 (`everyone` in `CODER_USERS`; before, only the listed emails).
 - Model: Grok 4.7 with its effort levels (Low, Medium, High, Extra high). Anything Grok doesn't have is out, or needs
   a Coder-side answer the owner approves.
 - The chat's mode menu is Manual, Plan and Auto again (owner, 2026-12-15; it had only Plan and Auto from 2026-12-11).

@@ -66,7 +66,7 @@ How Coder works and how GitHub is set up: `coder/README.md`.
 ## Rules
 
 - **Spending:** no paid run or model call without the owner's approval. Coder
-  is free while testing, and only the accounts in `CODER_USERS` may use it.
+  is free for now and open to any account (owner, 2026-12-24: `everyone` in `CODER_USERS`; without that word, only the emails listed).
 - **Presses:** Claude may run workflows itself when the owner asks (owner, 2026-11-05: "delete that rule, u can do it"). The deletion workflows still need the owner's word for each run.
 - **Git:** work on the designated branch. Merge to `main` only when the owner
   says so. No pull request unless asked.

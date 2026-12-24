@@ -15,6 +15,7 @@
 //                                          review: { <repo>: { on, inst } }, autofix: { <repo>: { on } }, events: [ { id, repo, events } ] }
 //   coder/<uid>/gh-queue.json             { items: [...] } the commands waiting for the desktop app (at most QUEUE_MAX)
 //   coder/gh-auto-repos/<owner__repo>.json { uids: [...] } which accounts want news of a repository (one read per webhook)
+import { openToEmail } from "./coder-open.mjs";
 import { readAutofix, readMention, seenKeyOf, AUTOFIX_MAX, UNTRUSTED, MENTION, installationToken, profileKey } from "./coder-mentions.mjs";
 import { readReviewEvent, CHECK_NAME } from "./coder-review.mjs";
 import { isOwnText, gh, ghPages, ghTrouble, prFiles, postReview, userToken, repoAccess, updatePullRequest, OWN_MARK, REPO } from "./coder-github.mjs";
@@ -42,7 +43,7 @@ const metaKey = (uid, id) => "coder/" + uid + "/" + id + "/meta.json";
 const getJson = async (bucket, key, dflt = null) => { const o = await bucket.get(key); if (!o) return dflt; try { return JSON.parse(await o.text()); } catch { return dflt; } };
 const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
 const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
-const allowed = (env, email) => !!email && String(env.CODER_USERS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean).includes(String(email).toLowerCase());
+const allowed = openToEmail;
 const randomId = (now) => { const b = new Uint8Array(6); crypto.getRandomValues(b); return String(now).padStart(14, "0") + "-" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join(""); };
 
 /** An account's switches, always in shape. */

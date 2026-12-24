@@ -15,8 +15,8 @@
     // ON (2026-11-05, the owner: "turn it on"). "off" makes every /api/coder/
     // address answer 404.
     "CODER_ON": "on",
-    // While testing, only these Go Farther accounts may use it (free).
-    "CODER_USERS": "aniascristian@gmail.com,aniascapital@gmail.com,cristiananias7@gmail.com,jessicabalan14@gmail.com",
+    // Who may use it: these emails; `everyone` (2026-12-24): any account, new ones too. Take that word out to close it again.
+    "CODER_USERS": "aniascristian@gmail.com,aniascapital@gmail.com,cristiananias7@gmail.com,jessicabalan14@gmail.com,everyone",
     // Grok's grok-4.7 unless set.
     "CODER_MODEL": "default",
     // Sign-in (Supabase); the anon key is the public one the browser holds.

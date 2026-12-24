@@ -13,6 +13,7 @@
 // Every code check is counted (5 per account per 15 minutes, coder-auth.mjs takeMfaTry) before Supabase is asked; Supabase also
 // allows 15 challenges and verifications a minute. A right code clears the count. "Trust this computer for 30 days" is explained
 // in coder-auth.mjs (makeTrust, makePass): a trust bound to the computer's own key, worth nothing on another machine.
+import { openToEmail } from "./coder-open.mjs";
 import { accountDeleted } from "./coder-account-scope.mjs";
 import { PROOF_HEADER, proofOk, proofFor, proofParts, sessionIdOf, aalOf, verifiedTotp, makeTrust, readTrust, makePass, readPass, trustText, keyHashOf, deviceSigOk, takeMfaTry, clearMfaCount, TRUST_SKEW_MS } from "./coder-auth.mjs";
 import { sessionOf } from "./coder-signin.mjs";
@@ -32,7 +33,7 @@ export const WORDS = {
   signin: "Sign in again.",
 };
 /** The account's email as Coder allows it (the same list as coder-routes.mjs coderAllowed). */
-const allowed = (env, email) => { const e = String(email || "").trim().toLowerCase(); return !!e && String((env && env.CODER_USERS) || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean).includes(e); };
+const allowed = openToEmail;
 /** Supabase's QR code as a picture the app can show: an SVG data URL (Supabase hands back the SVG itself). */
 export function qrPicture(q) {
   const s = String(q || "");

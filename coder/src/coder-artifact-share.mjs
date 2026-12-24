@@ -21,6 +21,7 @@ export const SHARE_MAX = 50, WATCHERS_MAX = 20, NOTICES_MAX = 20;
 
 // (EVERY CHANGE CHECKED AGAINST THE FILE AS IT IS NOW, 2026-12-22, coder-store.mjs updateJson: two invites, or an invite and an
 // invite link, saved at the same moment each wrote the whole file from what they had read, so the later one undid the other.)
+import { emailsOf, openToEmail } from "./coder-open.mjs";
 import { isKept, keepPageLine } from "./coder-kept.mjs";
 import { updateJson } from "./coder-store.mjs";
 const TRIES = { tries: 12 };
@@ -38,7 +39,7 @@ async function hex(s) { const b = new Uint8Array(await crypto.subtle.digest("SHA
 export const personKey = async (email) => "coder/people/" + (await hex(String(email).trim().toLowerCase())) + ".json";
 /** The name shown for an account: the part of its email before the @. */
 export const nameOf = (email) => words(String(email || "").split("@")[0], 40) || "Someone";
-const allowedEmails = (env) => String((env && env.CODER_USERS) || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+const allowedEmails = (env) => emailsOf(env && env.CODER_USERS).filter((x) => x.includes("@"));
 
 const seenPeople = new WeakMap();
 /** Remembers a signed-in Coder account (once per Worker instance), so it can be invited. */
@@ -52,13 +53,14 @@ export async function rememberPerson(bucket, user) {
   if (!had || had.uid !== user.id) await putJson(bucket, key, { uid: user.id, email, name: nameOf(email) });
   seen.add(user.id + email);
 }
-/** An invitee by email or username: -> { uid, email, name } | { error }. Only accounts in CODER_USERS that have signed in. */
+/** An invitee by email or username: -> { uid, email, name } | { error }. Only accounts Coder is open to that have signed in; by username, only the emails
+ *  written on CODER_USERS (anybody could make an account with the same name before the @). */
 export async function findPerson(env, bucket, who) {
   const w = String(who || "").trim().toLowerCase().replace(/^@/, "");
   if (!w || w.length > 200) return { error: "Give the person's email or username." };
   const emails = allowedEmails(env);
   let email = "";
-  if (w.includes("@")) email = emails.includes(w) ? w : "";
+  if (w.includes("@")) email = openToEmail(env, w) ? w : "";
   else { const hits = emails.filter((e) => e.split("@")[0] === w); email = hits.length === 1 ? hits[0] : ""; }
   if (!email) return { error: "No Coder account has that email or username." };
   const p = await getJson(bucket, await personKey(email), null);
