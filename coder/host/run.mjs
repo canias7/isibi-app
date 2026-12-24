@@ -27,11 +27,21 @@ export function pipe(cmd, args, { from = null, to = null } = {}) {
     p.on("close", (c) => { code = c; end(); });
   });
 }
-/** Waits until the computer's own code answers. */
+/**
+ * A BODY READ UP TO `max` BYTES, or null when it is longer, or when `take(bytes)` says there is no room for more (2026-12-24).
+ * Whoever has a computer may have changed what answers there, and an answer without an end would fill this program's memory:
+ * every account's.
+ */
+export async function readUpTo(body, max, take = () => true) {
+  const parts = []; let n = 0;
+  if (body) for await (const c of body) { n += c.length; if (n > max || !take(c.length)) return null; parts.push(c); } // (leaving the loop ends the connection)
+  return Buffer.concat(parts);
+}
+/** Waits until the computer's own code answers. (Never followed elsewhere: this machine reaches the home network, a computer must not.) */
 export async function untilWell(url, { ms = 60_000, every = 200, stillThere = async () => true, fetchFn = fetch } = {}) {
   const end = Date.now() + ms;
   for (let n = 0; Date.now() < end; n++) {
-    const r = await fetchFn(url + "/health", { signal: AbortSignal.timeout(2000) }).catch(() => null);
+    const r = await fetchFn(url + "/health", { redirect: "manual", signal: AbortSignal.timeout(2000) }).catch(() => null);
     if (r && r.ok) { await r.body?.cancel().catch(() => {}); return true; }
     if (n % 10 === 9 && !(await stillThere())) throw new Error("the computer stopped while it was starting");
     await new Promise((ok) => setTimeout(ok, every));

@@ -12,27 +12,46 @@
 // A look never wakes a computer: what container/machine-quiet.mjs lists is answered from here when it sleeps.
 import http from "node:http";
 import { quietOf } from "../container/machine-quiet.mjs";
-import { checkAsk, signAnswer, noncesSeen, TO_HOST } from "../src/gloopy-link.mjs";
+import { readUpTo } from "./run.mjs";
+import { checkAsk, checkAskHead, signAnswer, noncesSeen, TO_HOST } from "../src/gloopy-link.mjs";
 
 export const BODY_MAX = 48 * 1024 * 1024;
+// NO ACCOUNT TAKES THE WHOLE DOOR (2026-12-24): what is held in memory for requests and their answers, of one account and of all
+// together, and how many requests an account has open. Over it, a request is told to come back; nothing is lost by that.
+export const ACCOUNT_HELD = 160 * 1024 * 1024, ALL_HELD = 384 * 1024 * 1024, ACCOUNT_OPEN = 64;
 /** What the Worker is told when a computer can't be had now. (It has its own words for people.) */
 const WAITING = { full: "every computer is in use", starting: "the computer is starting", disk: "the host's disk is nearly full", accounts: "the host keeps no more computers", "not-allowed": "the host does not serve this account", error: "the computer did not start" };
 
-export async function readBody(req, max = BODY_MAX) {
-  const parts = []; let n = 0;
-  for await (const c of req) { n += c.length; if (n > max) return null; parts.push(c); }
-  return Buffer.concat(parts);
+/** The bytes held and requests open now, by account. */
+function doorRoom() {
+  const of = new Map(); let all = 0;
+  return {
+    enter(who) {
+      const a = of.get(who) || { open: 0, held: 0 }; if (a.open >= ACCOUNT_OPEN) return null;
+      a.open++; of.set(who, a);
+      let mine = 0, over = false;
+      return {
+        take(n) { if (a.held + n > ACCOUNT_HELD || all + n > ALL_HELD) return false; a.held += n; all += n; mine += n; return true; },
+        leave() { if (over) return; over = true; a.held -= mine; all -= mine; if (!--a.open) of.delete(who); },
+      };
+    },
+  };
 }
 
 export function makeServer({ pool, secret, now = Date.now, started = Date.now(), log = () => {}, fetchFn = fetch, boxMs = 95_000 }) {
-  const seen = noncesSeen();
+  const seen = noncesSeen(), room = doorRoom();
   return http.createServer(async (req, res) => {
-    let nonce = "";
+    let nonce = "", mine = null;
     const plain = (status, obj) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(obj)); };
     const say = async (status, obj, state = "host") => { const body = Buffer.from(JSON.stringify(obj)); res.writeHead(status, { "content-type": "application/json", ...(await signAnswer(secret, TO_HOST, { nonce, status, state, body })) }); res.end(body); };
     try {
       if (req.method === "GET" && req.url === "/health") return plain(200, { ok: true });
-      const body = await readBody(req);
+      // (Whose it is first, from the signed headers alone: a stranger who finds this address can't make the host keep anything.)
+      const head = await checkAskHead(secret, TO_HOST, { method: req.method, path: req.url, headers: req.headers });
+      if (!head.ok) { log("refused a request (" + head.why + ")"); res.on("finish", () => req.destroy()); return plain(401, { error: "not allowed", why: "signature" }); }
+      mine = room.enter(head.account);
+      if (!mine) { nonce = head.nonce; res.on("finish", () => req.destroy()); return await say(503, { waiting: true, why: "error", error: "too many requests at once" }, "waiting"); }
+      const body = await readUpTo(req, BODY_MAX, mine.take);
       if (!body) { plain(413, { error: "too large" }); return req.destroy(); }
       const c = await checkAsk(secret, TO_HOST, { method: req.method, path: req.url, headers: req.headers, body }, { now: now(), seen, notBefore: started });
       if (!c.ok) { log("refused a request (" + c.why + ")"); return plain(401, { error: "not allowed", why: c.why === "clock" ? "clock" : "signature", ...(c.why === "clock" ? { now: now() } : {}) }); }
@@ -68,13 +87,14 @@ export function makeServer({ pool, secret, now = Date.now, started = Date.now(),
           for await (const part of r.body) if (!res.write(part)) await new Promise((ok) => { res.once("drain", ok); res.once("close", ok); });
           return res.end();
         }
-        const out = Buffer.from(await r.arrayBuffer());
+        const out = await readUpTo(r.body, BODY_MAX, mine.take);
+        if (!out) { log("a computer's answer was too long"); return await say(502, { error: "the computer's answer is too long" }); }
         res.writeHead(r.status, { "content-type": type, ...(await signAnswer(secret, TO_HOST, { nonce, status: r.status, state: "box", body: out })) });
         return res.end(out);
       } finally { if (box.end) box.end(); }
     } catch (e) {
       log("a request failed: " + String((e && e.message) || e).slice(0, 200));
       if (!res.headersSent) { if (nonce) await say(500, { error: "the host had a problem" }).catch(() => {}); else plain(500, { error: "the host had a problem" }); } else res.end();
-    }
+    } finally { if (mine) mine.leave(); }
   });
 }

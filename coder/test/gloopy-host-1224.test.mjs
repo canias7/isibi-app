@@ -354,7 +354,7 @@ test("the rules: a computer reaches only the public internet", () => {
   assert.ok(chain("in").includes('iifname "gl-*" counter drop'), "nothing on the machine itself"); assert.match(across.at(-1), /oifname "gl-\*" counter drop/);
   assert.ok(rules({ publicHost: ["203.0.114.9", "x; flush"] }).includes("203.0.114.9")); assert.ok(!rules({ publicHost: ["x; flush"] }).includes("flush"));
   const steps = setupSteps({ slots: 2, driver: "microvm", runDir: "/run/gloopy" });
-  assert.equal(steps[0][0], "nft"); assert.match(steps.at(-1)[1][1], /net-ready/, "the mark is the last step"); assert.throws(() => vmNet(0)); assert.notEqual(vmNet(1).guest, vmNet(2).guest);
+  assert.match(steps[0][1].join(" "), /cat \| nft -f -/); assert.match(steps.at(-1)[1][1], /net-ready/, "the mark is the last step"); assert.throws(() => vmNet(0)); assert.notEqual(vmNet(1).guest, vmNet(2).guest);
 });
 test("the container driver: only for the owner's accounts, few rights, its key never in a command, and closed without the rules", async () => {
   const asked = [], config = checkConfig({ driver: "container", ownerAccounts: ["me"] });
@@ -366,7 +366,7 @@ test("the container driver: only for the owner's accounts, few rights, its key n
   await assert.rejects(d.start(m), /network rules/); ready = true;
   assert.equal((await d.start(m)).url, "http://127.0.0.1:4000");
   const a = createArgs(m, config).join(" ");
-  assert.ok(!a.includes(m.key)); for (const x of ["--cap-drop ALL", "no-new-privileges", "--memory 8192m --memory-swap 8192m", "--cpus 4", "--publish 127.0.0.1::8080", "--pids-limit", "--dns 1.1.1.1"]) assert.ok(a.includes(x), x);
+  assert.ok(!a.includes(m.key)); for (const x of ["--cap-drop ALL", "no-new-privileges", "--memory 8192m --memory-swap 8192m", "--cpus 4", "--publish 127.0.0.1::8080", "--pids-limit", "--dns 1.1.1.2"]) assert.ok(a.includes(x), x);
   for (const x of ["--privileged", "docker.sock", "--network host", "--pid host", "SYS_ADMIN", "NET_ADMIN"]) assert.ok(!a.includes(x), x);
   // (The exact list. SYS_PTRACE reads the machine's own processes, to know the screen's programs from a turn's: coder-freeze.mjs; nothing outside its box.)
   assert.deepEqual([...CAPS], ["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SETGID", "SETUID", "SYS_PTRACE"]); assert.ok(asked.every(([, args]) => !args.join(" ").includes(m.key)));
@@ -399,7 +399,7 @@ test("the microVM driver: its own kernel, sizes, disk and link; the disk takes o
 test("the microVM driver: asleep is a snapshot, used once, with the clock set; another system or size starts afresh from the disk", async () => {
   const v = vmRig(); await v.d.create(v.m); await v.d.start(v.m); await v.d.sleep(v.m);
   assert.ok(existsSync(join(v.dir, "snap.json"))); assert.equal(await v.d.alive(v.m), false); assert.equal(v.inside[0][0], "/quiet"); assert.equal(v.inside[0][1], v.m.key);
-  v.calls.length = 0; assert.equal((await v.d.start(v.m)).how, "as it was"); assert.deepEqual(v.calls.map((c) => c[1]), ["/snapshot/load"]); assert.equal(v.inside.at(-1)[0], "/clock"); assert.ok(!existsSync(join(v.dir, "snap.json")) && !existsSync(join(v.dir, "memory.used")));
+  v.calls.length = 0; assert.equal((await v.d.start(v.m)).how, "as it was"); assert.deepEqual(v.calls.map((c) => c[1]), ["/snapshot/load", "/network-interfaces/eth0"]); assert.equal(v.inside.at(-1)[0], "/clock"); assert.ok(!existsSync(join(v.dir, "snap.json")) && !existsSync(join(v.dir, "memory.used")));
   await v.d.sleep(v.m); writeFileSync(join(v.dataDir, "system", "sys2.ext4"), ""); writeFileSync(join(v.dataDir, "system", "current"), "sys2"); assert.equal((await v.d.start(v.m)).how, "from its disk");
   v.m.image = "sys2"; await v.d.sleep(v.m); v.fail = "/snapshot/load"; assert.equal((await v.d.start(v.m)).how, "from its disk"); assert.ok(!existsSync(join(v.dir, "snap.json")), "a snapshot that failed is never tried again");
   v.fail = "/snapshot/create"; await v.d.sleep(v.m); assert.ok(v.inside.some((x) => x[0] === "/off")); assert.equal(await v.d.alive(v.m), false); assert.ok(!existsSync(join(v.dir, "snap.json")));
