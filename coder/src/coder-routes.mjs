@@ -34,6 +34,7 @@
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
+import { coderCloudOf, dropCloudChat, readCloudLine, joinCloudLine, leaveCloudLine, cloudWaitWords, cloudShortWords, DISK_FULL } from "./coder-cloud.mjs";
 import { gloopyCloudOf, hostTick, joinLine, leaveLine, readLine, moveLine, waitWords, shortWords, ERASE_PREFIX } from "./gloopy-cloud.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID, newGloopyChatId } from "../container/gloopy-chats.mjs";
 import { reviewMdScope } from "../container/coder-reviewmd.mjs";
@@ -788,7 +789,7 @@ export async function toolsPageFor(bucket, uid, fromGithub = false) { const save
  */
 export async function rulesScope(meta) {
   if (!meta || typeof meta !== "object") return "";
-  if (typeof meta.repo === "string" && meta.repo) return meta.repo;
+  if (chatScope(meta)) return chatScope(meta);
   if (meta.where !== "local" || typeof meta.folder !== "string" || !meta.folder) return "";
   const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(meta.folder)));
   return "local-" + String(meta.computerId || "").replace(/[^a-f0-9]/g, "").slice(0, 32) + "/" + [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -1063,7 +1064,7 @@ export async function sweepEmptyChats(bucket, uid, list, deps, now = Date.now())
     const msgs = await getJson(bucket, keyOf(uid, x.id, "messages.json"), []);
     if (Array.isArray(msgs) && msgs.length) continue;
     for (const k of ["meta.json", "messages.json", "events.json", "queue.json", "suggest-cards.json"]) await bucket.delete(keyOf(uid, x.id, k)).catch(() => {});
-    if (deps && typeof deps.dropMachine === "function") await deps.dropMachine(uid + "-" + x.id).catch(() => {});
+    if (meta.where !== "local" && deps && typeof deps.dropMachine === "function") await deps.dropMachine(uid + "-" + x.id).catch(() => {});
     gone.add(x.id);
   }
   return list.filter((x) => !gone.has(x.id));
@@ -1181,7 +1182,7 @@ async function endLostJob(env, bucket, uid, meta, note) {
   const kept = await readLive(env, bucket, uid, id, meta.turn).catch(() => ({ events: [], messages: null }));
   // (Rules taken on a card in the lost job: stored, in case the live save could not.)
   const lostRules = ruleStepsOf(kept.events);
-  if (lostRules.length) await changeRules(bucket, uid, meta.repo, "allow", lostRules, { add: true }).catch(() => {});
+  if (lostRules.length) await changeRules(bucket, uid, chatScope(meta), "allow", lostRules, { add: true }).catch(() => {});
   const steps = hideIn(kept.events, kept.events.length ? await hiddenValues(env, bucket, uid, meta).catch(() => []) : []);
   const ev = { at: Date.now(), lost: true, ...note };
   const old = await getJson(bucket, keyOf(uid, id, "events.json"), []);
@@ -1598,6 +1599,9 @@ export function chatTitle(text) {
 
 /** A chat with no repository (a scheduled task's run, owner 2026-11-30): no repo, base or branch, so nothing goes to GitHub. */
 export const isNoRepo = (meta) => !!meta && meta.noRepo === true && !meta.repo;
+/** A cloud chat started from scratch, with no repository (2026-12-24): how it is named, and whose memory and rules it uses (its own). */
+export const SCRATCH_NAME = "From scratch";
+export const chatScope = (meta) => (meta && typeof meta.repo === "string" && meta.repo) || (isNoRepo(meta) && meta.scratch === true ? "scratch-" + meta.id : "");
 export const noRepoChatMeta = (id, { mode = "", now = Date.now() } = {}) => ({ id, name: "No repository", repo: "", title: "", base: "", branch: "", turn: 0, saved: 0, status: "idle", pr: null, at: now, noRepo: true, ...(mode ? { mode } : {}) });
 
 /** A project id from a repository's name: lowercase words joined by dashes, with a short suffix. */
@@ -1796,9 +1800,11 @@ export async function handleCoder(request, env, ctx, deps) {
   const url = new URL(request.url);
   const parts = url.pathname.replace(/^\/api\/coder\/?/, "").split("/").filter(Boolean);
   // GLOOPY'S OWN COMPUTERS (2026-12-24, gloopy-cloud.mjs): null unless its switch is on and everything it needs is set; then
-  // everything below is as without it. `cloudPaused` stays for Coder's cloud chats.
+  // everything below is as without it.
   const gloopyHost = deps.gloopyCloud !== undefined ? deps.gloopyCloud : gloopyCloudOf(env, { fetchFn });
-  if (gloopyHost && parts[0] === "gloopy-host" && parts.length === 1 && request.method === "POST") return hostTick(request, env, bucket, gloopyHost, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }));
+  // CODER'S CLOUD CHATS ON THE SAME HOST (2026-12-24, coder-cloud.mjs): the same way, with a switch and a list of their own.
+  const coderHost = deps.coderCloud !== undefined ? deps.coderCloud : coderCloudOf(env, { fetchFn });
+  if ((gloopyHost || coderHost) && parts[0] === "gloopy-host" && parts.length === 1 && request.method === "POST") return hostTick(request, env, bucket, { cloud: gloopyHost, coderCloud: coderHost }, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }));
 
   // ── ONE OF GLOOPY'S PAGES, SHOWN (2026-11-09; src/gloopy-pages.mjs): a plain visit from the page's frame, with no
   // sign-in header; its signed address says whose page it is, for 10 minutes. ──
@@ -1952,6 +1958,19 @@ export async function handleCoder(request, env, ctx, deps) {
   // Whether Gloopy's own computer is there for this account; without it, paused as Coder's cloud chats are.
   const gcloud = gloopyHost && gloopyHost.allowed(user) ? gloopyHost : null;
   const gloopyPaused = deps.cloudPaused === true && !gcloud;
+  // CODER'S CLOUD CHATS: this account's own machine, each chat a service of its own on it. `deps` below is this request's: what
+  // reached a chat's machine by its name goes to the host for this account's chats, and nobody else's (`machines` keeps the
+  // Worker's own, for a call made from here as another person).
+  const ccloud = coderHost && coderHost.allowed(user) ? coderHost : null;
+  const coderPaused = deps.cloudPaused === true && !ccloud;
+  const machines = deps.machines || { container: deps.container, dropMachine: deps.dropMachine, awake: deps.awake };
+  deps = { ...deps, ...machines, machines };
+  if (ccloud) {
+    const own = (name) => (String(name).startsWith(uid + "-") && !GLOOPY_CHAT_ID.test(String(name).slice(uid.length + 1)) ? String(name).slice(uid.length + 1) : "");
+    deps.container = (name, o) => (own(name) ? ccloud.chat(uid, own(name)) : machines.container(name, o));
+    deps.dropMachine = async (name) => { if (own(name)) await dropCloudChat(bucket, ccloud, uid, own(name)); else if (typeof machines.dropMachine === "function") await machines.dropMachine(name); };
+    deps.awake = async (name) => (own(name) ? ccloud.awake(uid) : typeof machines.awake === "function" ? machines.awake(name) : false);
+  }
   // VOICE DICTATION (2026-12-01; src/coder-voice.mjs): a recording in, its text out (Workers AI Whisper); never kept.
   if (parts[0] === "transcribe" && parts.length === 1) return transcribeRoute(request, env, bucket, uid, url);
   // VOICE MODE IN THE DESKTOP APP (2026-12-17; src/coder-voice-live.mjs): a client secret for one connection to xAI's voice
@@ -2195,7 +2214,7 @@ export async function handleCoder(request, env, ctx, deps) {
         const ids = [...new Set((page.objects || []).map((o) => { const rest = String(o.key).slice((WATCH_PREFIX + uid + "__").length); const k = rest.lastIndexOf("__"); return k > 0 ? rest.slice(0, k) : ""; }).filter((x) => PROJECT_ID.test(x)))].slice(0, 20);
         await Promise.all(ids.map(async (cid) => {
           const m = await getJson(bucket, keyOf(uid, cid, "meta.json"), null);
-          if (!m || m.repo !== repoName || m.status !== "running") return;
+          if (!m || chatScope(m) !== repoName || m.status !== "running") return;
           await deps.container(uid + "-" + cid).fetch(new Request("http://coder/rules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: cid, rules }) })).catch(() => null);
         }));
       } catch { /* the next message has them */ }
@@ -2304,7 +2323,7 @@ export async function handleCoder(request, env, ctx, deps) {
         retention = { keep: r.keep, asked: r.asked, pending: r.pending, deleted: r.deleted, ...(keeps ? { pinned: [...pinned].slice(0, 2000) } : {}) };
       } catch { retention = null; }
     }
-    if (request.method === "GET") return json({ ok: true, projects: index, ...(retention ? { retention } : {}), ...(deps.cloudPaused === true ? { cloudPaused: true } : {}) });
+    if (request.method === "GET") return json({ ok: true, projects: index, ...(retention ? { retention } : {}), ...(coderPaused ? { cloudPaused: true } : { cloud: true }) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     // A LOCAL CHAT (2026-11-30, local mode phase 2; src/coder-local.mjs): it runs in a folder on the person's computer, in
@@ -2317,13 +2336,30 @@ export async function handleCoder(request, env, ctx, deps) {
       await saveMeta(bucket, uid, meta);
       return json({ ok: true, project: keep ? keptView(meta) : meta });
     }
-    if (deps.cloudPaused === true) return pausedAnswer(false);
+    if (coderPaused) return pausedAnswer(false);
     // (NO CAP ON LOCAL CHATS, 2026-12-16, the owner: "No limit, since it is in the user's device"; Claude Code sets no limit
     // on sessions. The cap of 50 is kept only for the paused cloud chats, which ran on Coder's machines; local chats never
     // count toward it.)
     if (index.filter((x) => x && x.where !== "local").length >= MAX_PROJECTS) return json({ error: "at most " + MAX_PROJECTS + " projects" }, 409);
-    if (!githubReady(env)) return json({ error: "GitHub is not set up for Coder yet." }, 503);
     const repo = String(body.repo || "").trim();
+    // THE SAME NEW CHAT ASKED FOR TWICE (the frontend audit of 2026-11-24: a double click on a repository, or a request the
+    // browser sent again, made two chats): the page names each new chat it asks for (`cid`), and a second request with the
+    // same name gets the chat the first one made, never another.
+    const cid = typeof body.cid === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(body.cid) ? body.cid : "";
+    const cidKey = cid ? "coder/" + uid + "/newchat/" + cid + ".json" : "";
+    if (cidKey) {
+      const made = await getJson(bucket, cidKey, null);
+      const had = made && typeof made.id === "string" ? await getJson(bucket, keyOf(uid, made.id, "meta.json"), null) : null;
+      if (had) return json({ ok: true, project: had, again: true });
+    }
+    // START FROM SCRATCH (2026-12-24): a cloud chat with an empty folder of its own on the account's machine; no GitHub needed.
+    if (!repo && body.scratch === true) {
+      const meta = { ...noRepoChatMeta(projectIdFor("chat"), { mode: noAuto(body.mode) }), name: SCRATCH_NAME, scratch: true };
+      await saveMeta(bucket, uid, meta);
+      if (cidKey) await putJson(bucket, cidKey, { id: meta.id, at: Date.now() }).catch(() => {});
+      return json({ ok: true, project: meta });
+    }
+    if (!githubReady(env)) return json({ error: "GitHub is not set up for Coder yet." }, 503);
     // A CHAT WITH NO REPOSITORY, FOR A SCHEDULED TASK'S RUN (owner, 2026-11-30; routines.md: "If you skip the repository in
     // that case and add only a schedule trigger, you create a scheduled task for claude.ai chat"): an empty work folder, the
     // connectors and web tools, no GitHub tools and no branch. Only a scheduled task's run asks for one (startTrigger).
@@ -2335,16 +2371,6 @@ export async function handleCoder(request, env, ctx, deps) {
       return json({ ok: true, project: meta });
     }
     if (!REPO.test(repo)) return json({ error: "pick one of your GitHub repositories" }, 400);
-    // THE SAME NEW CHAT ASKED FOR TWICE (the frontend audit of 2026-11-24: a double click on a repository, or a request the
-    // browser sent again, made two chats): the page names each new chat it asks for (`cid`), and a second request with the
-    // same name gets the chat the first one made, never another.
-    const cid = typeof body.cid === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(body.cid) ? body.cid : "";
-    const cidKey = cid ? "coder/" + uid + "/newchat/" + cid + ".json" : "";
-    if (cidKey) {
-      const made = await getJson(bucket, cidKey, null);
-      const had = made && typeof made.id === "string" ? await getJson(bucket, keyOf(uid, made.id, "meta.json"), null) : null;
-      if (had) return json({ ok: true, project: had, again: true });
-    }
     let tokenFail = "";
     const t = await userToken(env, bucket, uid, { fetchFn, onFail: (k) => { tokenFail = k; } });
     // (github_disconnected: a scheduled task's run skips, routines.md "the scheduled task skips runs until you reconnect".)
@@ -2556,6 +2582,53 @@ export async function handleCoder(request, env, ctx, deps) {
     if (reached) return json({ ok: true, read: true, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []) });
     return interrupt("busy");
   };
+  // ── NO MACHINE FOR THIS CLOUD CHAT NOW (2026-12-24, src/coder-cloud.mjs) ──
+  /** Whether its service can take a job: null, or why not ({ why, place }). Asking wakes the machine and starts the service. */
+  const cloudReady = async () => {
+    const r = await call("/health", { method: "GET" });
+    if (r.ok) return null;
+    const d = await r.json().catch(() => ({}));
+    return { why: String(d.why || "error"), place: Number(d.place) || 0 };
+  };
+  /** A typed message kept in the chat's queue (once: `mid`): { queue } or { error }. A first message names the chat, so it shows in the list. */
+  const keepForCloud = async ({ said, shell = null, mid = "" }) => {
+    const entry = { qid: newQid(), text: said, at: Date.now(), ...(shell !== null ? { shell: true } : {}), ...(isCompactCmd(said) ? { cmd: "compact" } : isClearCmd(said) ? { cmd: "clear" } : {}), ...(mid ? { mid } : {}) };
+    let full = false;
+    const { value } = await updateJson(bucket, keyOf(uid, id, "queue.json"), (q) => {
+      const list = Array.isArray(q) ? q : [];
+      full = false;
+      if (mid && list.some((x) => x && x.mid === mid)) return undefined;
+      if (list.length >= QUEUE_MAX) { full = true; return undefined; }
+      return [...list, entry];
+    });
+    if (full) return { error: QUEUE_MAX + " messages are already waiting for Coder." };
+    await updateJson(bucket, metaKey, (cur) => (cur && typeof cur === "object" && !cur.title ? { ...cur, title: chatTitle(said), at: Date.now() } : undefined));
+    return { queue: Array.isArray(value) ? value : [] };
+  };
+  /** The message can't start: kept, with the chat in the line and one note in it, or refused when it is of a kind that can't wait. */
+  const waitForCloud = async (w, { said, shell, mid, plain, fromQueue }) => {
+    if (w.why === "not-allowed") return json({ error: cloudWaitWords(w) }, 503);
+    if (!plain) return json({ waiting: true, why: w.why, error: cloudShortWords(w) + " Pictures and files can't wait in line: send this again a little later." }, 503);
+    let kept = null;
+    if (!fromQueue) { kept = await keepForCloud({ said, shell, mid }); if (kept.error) return json({ error: kept.error }, 429); }
+    if (await joinCloudLine(bucket, user, id, w.why)) {
+      const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
+      await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: cloudWaitWords(w) }].slice(-MAX_EVENTS));
+    }
+    // (From the queue: not started, so it stays there.)
+    if (!kept) return json({ waiting: true, why: w.why, ...(w.place ? { place: w.place } : {}), error: cloudShortWords(w) }, 503);
+    return json({ ok: true, queued: true, reload: true, project: (await getJson(bucket, metaKey, null)) || meta, queue: kept.queue });
+  };
+  /** What this chat kept goes out now: { sent } or { waiting }, or { ok } with neither when there is nothing to send. */
+  const flushCloud = async () => {
+    const cur = (await getJson(bucket, metaKey, null)) || meta;
+    const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
+    // (A card came up meanwhile: what waits goes after its answer, as at any job's end.)
+    if (cur.status === "running" || parkedOf(cur) || !Array.isArray(queue) || !queue.length) return json({ ok: true });
+    const w = await cloudReady();
+    if (w) { await joinCloudLine(bucket, user, id, w.why); return json({ ok: false, waiting: true, why: w.why, ...(w.place ? { place: w.place } : {}) }); }
+    return (await sendQueuedNext()) ? json({ ok: true, sent: true }) : json({ ok: false });
+  };
   const action = parts[2] || "";
   // A LOCAL CHAT (2026-11-30): its turns run in the desktop app on its computer, never on Coder's machines. Here: read it,
   // and save a turn's steps when the page sends them (local-save); everything that would start or steer a machine says
@@ -2625,7 +2698,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (LOCAL_REFUSED.has(action) && !(action === "connectors" && request.method === "GET")) return json({ error: livesOn(meta), local: true }, 409);
   }
   // (CLOUD CHATS PAUSED, 2026-12-03: a cloud chat, or Gloopy, can be read and tidied; nothing starts or steers a machine.)
-  if ((isGloopy(meta) ? gloopyPaused : deps.cloudPaused === true) && meta.where !== "local" && (isGloopy(meta) || !CLOUD_PAUSED_ALLOWED.has(action) || (action === "" && request.method !== "GET"))) return pausedAnswer(isGloopy(meta));
+  if ((isGloopy(meta) ? gloopyPaused : coderPaused) && meta.where !== "local" && (isGloopy(meta) || !CLOUD_PAUSED_ALLOWED.has(action) || (action === "" && request.method !== "GET"))) return pausedAnswer(isGloopy(meta));
 
   if (!action && request.method === "GET") return json({ ok: true, project: (await compactOffFor(env, bucket, uid, meta)) ? { ...meta, compactOff: true } : meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), shellHistory: await shellHistoryOf(bucket, uid, meta.repo), suggestCards: await readSuggestCards(bucket, uid, id) });
 
@@ -2709,9 +2782,9 @@ export async function handleCoder(request, env, ctx, deps) {
       const savedP = soon(() => settingsOf(bucket, uid));
       const envP = soon(async () => { const envId = await envIdOf(bucket, uid, meta); return { envId, setup: await readEnvData(env, bucket, uid, envId) }; });
       // A job started from GitHub neither sees nor changes the repository's memory (Claude Code: memory stays on the machine that wrote it).
-      const memoryP = soon(async () => { if (body.fromGithub === true) return ""; const mo = await bucket.get(memoryKey(uid, meta.repo)); return mo ? utf8Cut(await mo.text(), MEMORY_MAX) : ""; });
+      const memoryP = soon(async () => { if (body.fromGithub === true) return ""; const mo = await bucket.get(memoryKey(uid, chatScope(meta))); return mo ? utf8Cut(await mo.text(), MEMORY_MAX) : ""; });
       // (And its topic files, none for a job from GitHub either: audit M-f-17.)
-      const memoryFilesP = soon(async () => (body.fromGithub === true ? {} : cleanMemoryFiles(await getJson(bucket, memoryFilesKey(uid, meta.repo), {}))));
+      const memoryFilesP = soon(async () => (body.fromGithub === true ? {} : cleanMemoryFiles(await getJson(bucket, memoryFilesKey(uid, chatScope(meta)), {}))));
       // (The owner's personal instructions for all repositories, Claude Code's ~/.claude/CLAUDE.md: not for a job from GitHub,
       // which runs without the owner's own files, as its memory does. 2026-12-01.)
       const personalP = soon(async () => (body.fromGithub === true ? "" : readPersonal(bucket, uid)));
@@ -2901,6 +2974,17 @@ export async function handleCoder(request, env, ctx, deps) {
       // (Not while Rewind or Undo is still working: audit I65.)
       if (rewindingOf((await getJson(bucket, metaKey, null)) || meta) && !wake && body.fromGithub !== true && body.autofix !== true) return json({ error: REWINDING_SAID, rewinding: true }, 409);
       mark("checked");
+      // (What can wait in line when there is no machine: a typed message or a `!` command, as in the queue while Coder works.)
+      const cloudPlain = !review && !wake && !takeUp && !fromNotice && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
+      // THIS CHAT WAITS FOR A MACHINE ALREADY: the message goes behind what waits, and the chat is tried at once.
+      if (ccloud && body.fromQueue !== true && (await readCloudLine(bucket, uid)).some((x) => x.id === id)) {
+        if (!cloudPlain) return json({ waiting: true, error: "This chat is waiting for your cloud computer: only typed messages can wait with it. Send this once it has answered." }, wake ? 503 : 409);
+        const kept = await keepForCloud({ said, shell, mid });
+        if (kept.error) return json({ error: kept.error }, 429);
+        const f = await (await flushCloud()).json();
+        if (f.sent === true) await leaveCloudLine(bucket, uid, id);
+        return json({ ok: true, queued: true, reload: true, project: (await getJson(bucket, metaKey, null)) || meta, queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []) });
+      }
       claim = await claimStart(bucket, uid, meta, metaKey, mid, said, { guard: true });
       if (!claim) {
         // ANOTHER MESSAGE STARTED AT THE SAME INSTANT (audit L-ops-04, 2026-11-20): its mark stays, and this one waits in the
@@ -2950,11 +3034,16 @@ export async function handleCoder(request, env, ctx, deps) {
       const queuedP = takeUp ? soon(() => getJson(bucket, keyOf(uid, id, "queue.json"), [])) : null;
       const passP = soon(() => Promise.all([egressPass(env, uid + "/" + id, meta.turn + 1), env.CODER_PUBLIC_URL ? livePass(env, uid + "/" + id, meta.turn + 1) : "", modelAccess(env, uid, id, meta.turn + 1), emailMark(user && user.email)]));
       const connP = soon(() => jobConnectors(bucket, uid, id, meta.turn + 1, meta, body.fromGithub === true));
+      // (Asked while the rest is read: on the own host, a machine that sleeps wakes meanwhile.)
+      const readyP = ccloud ? soon(cloudReady) : null;
       const t = await tokenP;
       mark("token");
-      if (!t) return unclaimed(json({ error: "connect GitHub again: the connection has ended", connect: true }, 409));
+      if (!t && !isNoRepo(meta)) return unclaimed(json({ error: "connect GitHub again: the connection has ended", connect: true }, 409));
       const running = await runningP;
       if (running >= limit) return unclaimed(json({ error: limit + " chats are already working. Wait for one to finish, or stop one." }, 429));
+      const noMachine = readyP ? await readyP.catch(() => ({ why: "error" })) : null;
+      if (noMachine) { await claim.release(); claim = null; return waitForCloud(noMachine, { said, shell, mid, plain: cloudPlain, fromQueue: body.fromQueue === true }); }
+      if (readyP) mark("cloud");
       const read0 = await read0P;
       mark("reads");
       let messages = read0.value;
@@ -3018,9 +3107,9 @@ export async function handleCoder(request, env, ctx, deps) {
       if (ownTz) next.tz = ownTz;
       // (What the chat's hooks need about this message: a model switch, a Settings change, working folders added since the last
       // one. coder-hookfacts.mjs; 2026-11-27.)
-      const hookNow = hookFactsFor(meta, { model: pick.model, via: body.modelVia, prefsAt: Number(saved.prefsAt) || 0, dirs: (await rulesOf(bucket, uid, meta.repo)).dirs, auth: await authNotesOf(bucket, uid).catch(() => []) });
+      const hookNow = hookFactsFor(meta, { model: pick.model, via: body.modelVia, prefsAt: Number(saved.prefsAt) || 0, dirs: (await rulesOf(bucket, uid, chatScope(meta))).dirs, auth: await authNotesOf(bucket, uid).catch(() => []) });
       Object.assign(next, hookNow.seen);
-      const scheduleOn = { schedule: { ...(await cronTurnOn(env, bucket, uid, id, ownTz).catch(() => ({}))), repo: meta.repo } };
+      const scheduleOn = { schedule: { ...(await cronTurnOn(env, bucket, uid, id, ownTz).catch(() => ({}))), repo: meta.repo, ...(deps.cloudPaused === true ? { noTriggers: true } : {}) } };
       const wakeOn = wake ? { wake: true } : {}, shellOn = shell ? { shell } : {}, compactOn = compactJob ? { compact: compactJob } : {};
       // (The first job after a /clear: its clear hooks run on the machine. Batch 6, MISS-61.)
       const clearOn = meta.sessionClear ? { cleared: true } : {};
@@ -3070,7 +3159,7 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.asked = Date.now();
       next.timing.w = wt;
       try {
-      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, meta.repo), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
+      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), ...(meta.scratch === true ? { scratch: true } : {}), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, chatScope(meta)), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
       // (A JOB THE CHAT NO LONGER FOLLOWS, still running on the machine (live test 2026-12-02: after a Stop raced a message's
       // start, every new message bounced "Coder is still working on the last message"): the chat had no job running when this
       // message came (else it would have been queued), so the machine's is one nobody will save. It is stopped as Stop stops
@@ -3088,8 +3177,11 @@ export async function handleCoder(request, env, ctx, deps) {
         // THE REAL REASON, whatever shape it came in (the container's JSON, or the
         // platform's own text when the container could not start).
         const raw = await r.text().catch(() => "");
-        let why = ""; try { why = String((JSON.parse(raw) || {}).error || ""); } catch { why = raw.replace(/\s+/g, " ").trim(); }
-        return json({ error: r.status === 409 ? "Coder is still working on the last message" : "Coder could not open " + meta.repo + " (" + r.status + (why ? ": " + why.slice(0, 200) : "") + ")" }, r.status === 409 ? 409 : 502);
+        let why = "", got = {}; try { got = JSON.parse(raw) || {}; why = String(got.error || ""); } catch { why = raw.replace(/\s+/g, " ").trim(); }
+        if (ccloud && r.status === 507) return json({ error: DISK_FULL, disk: true }, 507);
+        // (Lost at the last moment: the machine went, or the host.)
+        if (ccloud && got.waiting === true) { claim = null; return waitForCloud(got, { said, shell, mid, plain: cloudPlain, fromQueue: body.fromQueue === true }); }
+        return json({ error: r.status === 409 ? "Coder is still working on the last message" : "Coder could not open " + (meta.repo || "this chat") + " (" + r.status + (why ? ": " + why.slice(0, 200) : "") + ")" }, r.status === 409 ? 409 : 502);
       }
       // Coder's machine has the turn now: nothing undoes this start any more.
       claim = null;
@@ -3343,8 +3435,8 @@ export async function handleCoder(request, env, ctx, deps) {
         gitWork ? userToken(env, bucket, uid, { fetchFn }) : null,
         gitWork ? chatLinkFor(env, bucket, uid, meta, id) : "",
         hiddenValues(env, bucket, uid, meta),
-        typeof res.memory === "string" ? bucket.get(memoryKey(uid, meta.repo)).then((o) => (o ? o.text() : null)).catch(() => null) : null,
-        res.memoryFiles && typeof res.memoryFiles === "object" ? getJson(bucket, memoryFilesKey(uid, meta.repo), {}).catch(() => ({})) : null,
+        typeof res.memory === "string" ? bucket.get(memoryKey(uid, chatScope(meta))).then((o) => (o ? o.text() : null)).catch(() => null) : null,
+        res.memoryFiles && typeof res.memoryFiles === "object" ? getJson(bucket, memoryFilesKey(uid, chatScope(meta)), {}).catch(() => ({})) : null,
       ]);
       // (EACH STEP SAVED ONCE, 2026-11-25: a step the chat already holds, the same one sent again, is not added twice.)
       const fresh = newSteps(old, Array.isArray(all.events) ? all.events : []);
@@ -3514,7 +3606,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // THE RULES "Yes, and don't ask again" ADDED (stored already from the live save as each was taken; again here as a backup):
       // one that cannot be stored is said in the chat, not shown as saved (audit M-g-12).
       if (Array.isArray(s.result.rulesAdded) && s.result.rulesAdded.length) {
-        const stored = await changeRules(bucket, uid, meta.repo, "allow", s.result.rulesAdded.slice(0, 20), { add: true }).then(() => true, () => false);
+        const stored = await changeRules(bucket, uid, chatScope(meta), "allow", s.result.rulesAdded.slice(0, 20), { add: true }).then(() => true, () => false);
         if (!stored) fresh.push({ at: Date.now(), type: "note", warn: true, text: RULE_NOT_SAVED });
       }
       // THE OWNER'S VARIABLE VALUES are never kept in the chat (nor posted to GitHub from it).
@@ -3546,8 +3638,8 @@ export async function handleCoder(request, env, ctx, deps) {
       if (memNew !== null && typeof s.result.memoryBase === "string") memNew = mergeMemoryIndex(oldMemory ?? "", utf8Cut(s.result.memoryBase, MEMORY_MAX), memNew);
       await Promise.all([
         bucket.put(keyOf(uid, id, "messages.json"), capped.text, { httpMetadata: { contentType: "application/json" } }),
-        memNew !== null && memNew !== oldMemory && meta.jobFromGithub !== true ? bucket.put(memoryKey(uid, meta.repo), memNew, { httpMetadata: { contentType: "text/markdown" } }) : null,
-        memFilesNew !== null && !sameMemoryFiles(memFilesNew, cleanMemoryFiles(oldMemoryFiles)) && meta.jobFromGithub !== true ? putJson(bucket, memoryFilesKey(uid, meta.repo), memFilesNew) : null,
+        memNew !== null && memNew !== oldMemory && meta.jobFromGithub !== true ? bucket.put(memoryKey(uid, chatScope(meta)), memNew, { httpMetadata: { contentType: "text/markdown" } }) : null,
+        memFilesNew !== null && !sameMemoryFiles(memFilesNew, cleanMemoryFiles(oldMemoryFiles)) && meta.jobFromGithub !== true ? putJson(bucket, memoryFilesKey(uid, chatScope(meta)), memFilesNew) : null,
         putJson(bucket, keyOf(uid, id, "events.json"), keptEvents),
       ]);
       // MESSAGES CODER READ PART-WAY (audit M-a-16; Claude Code: in the rewind menu "a message you typed while Claude was still
@@ -3579,7 +3671,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const modeNow = switched && Number(switched.at || 0) > Number(meta.modeAt || 0) ? { mode: switched.mode } : {};
       // RULES A PERMISSIONREQUEST HOOK ADDED (Bash docs pass 9): for a settings file, the repository's saved rules; for the
       // "session", the chat's own, sent with each of its next messages (Claude Code: in memory for the session).
-      for (const kind of ["ask", "deny"]) { const l = s.result.rulesSaved && Array.isArray(s.result.rulesSaved[kind]) ? s.result.rulesSaved[kind].filter((x) => typeof x === "string").slice(0, 20) : []; if (l.length) await changeRules(bucket, uid, meta.repo, kind, l, { add: true }).catch(() => {}); }
+      for (const kind of ["ask", "deny"]) { const l = s.result.rulesSaved && Array.isArray(s.result.rulesSaved[kind]) ? s.result.rulesSaved[kind].filter((x) => typeof x === "string").slice(0, 20) : []; if (l.length) await changeRules(bucket, uid, chatScope(meta), kind, l, { add: true }).catch(() => {}); }
       const sessionRules = sessionRulesOf(s.result.sessionRules);
       // A HOOK'S TITLE FOR THE CHAT (Claude Code's sessionTitle, from a SessionStart or UserPromptSubmit hook): the chat's name.
       // WHAT cron_create, cron_delete, schedule_wakeup AND remote_trigger CHANGED (src/coder-schedules.mjs): kept, checked again
@@ -3682,6 +3774,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // the message box … If Claude has already read the message, it stays in the conversation").
   if (action === "queue" && request.method === "POST") {
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
+    // WHAT WAITED FOR A MACHINE, SENT (coder-cloud.mjs, moveCloudLine).
+    if (body.flush === true) return flushCloud();
     const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
     if (body.now !== undefined) return sendNow(String(body.now || ""), queue);
     const q = queue.find((x) => x && x.qid === String(body.remove || ""));
@@ -4390,7 +4484,10 @@ export async function handleCoder(request, env, ctx, deps) {
     // the machine, below).
     if (meta.status === "running" || startingOf(meta)) await post("/browser/close", { project: id }).catch(() => null);
     // ITS MACHINE GOES TOO (worker.js).
-    if (typeof deps.dropMachine === "function") await deps.dropMachine(uid + "-" + id).catch(() => {});
+    // (Not for a local chat: it never had one.)
+    if (meta.where !== "local" && typeof deps.dropMachine === "function") await deps.dropMachine(uid + "-" + id).catch(() => {});
+    if (meta.where !== "local") await leaveCloudLine(bucket, uid, id).catch(() => {});
+    if (meta.scratch === true) for (const k of [memoryKey(uid, chatScope(meta)), memoryFilesKey(uid, chatScope(meta)), rulesKey(uid, chatScope(meta))]) await bucket.delete(k).catch(() => {});
     return json({ ok: true });
   }
 
@@ -4410,6 +4507,8 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     let st = null;
     try { st = await post("/stop", { project: id }).then((r) => r.json()); } catch { st = null; }
+    // (No machine for it now, or the host is away: as one that is gone.)
+    if (st && st.waiting === true) st = null;
     // The job finished just as Stop was pressed: its result waits on the machine, and the page's next look saves it as
     // usual (Claude Code keeps the work done so far). Claude Code fixes, batch 14.
     if (meta.status === "running" && st && st.finished) return json({ ok: true, reload: true });

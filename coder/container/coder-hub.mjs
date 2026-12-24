@@ -184,7 +184,7 @@ export function makeHub({ key, base = "/data", walls = false, env = process.env,
       let l = live.get(chat);
       if (l && l.ending) { await l.ending; continue; }
       if (!l) {
-        if (!(await makeRoom())) return { status: 503, error: "too many chats are working at once on this computer; try again when one has finished" };
+        if (!(await makeRoom())) return { status: 503, why: "chats", error: "too many chats are working at once on this computer; try again when one has finished" };
         if (dropping.has(chat) || live.has(chat)) continue;
         l = begin(chat);
       }
@@ -233,7 +233,7 @@ export function makeHub({ key, base = "/data", walls = false, env = process.env,
       if (quiet && !live.has(chat)) return say(200, quiet(u));
       if (NEW_JOB.has(req.method + " " + path)) { const d = diskFree(); if (d.free < DISK_LOW) return say(507, { error: "disk", free: d.free, total: d.total }); }
       const got = await serviceOf(chat);
-      if (!got.l) return say(got.status, { error: got.error });
+      if (!got.l) return say(got.status, { error: got.error, ...(got.why ? { why: got.why } : {}) });
       const l = got.l;
       try {
         const gone = new AbortController(); res.on("close", () => gone.abort());
