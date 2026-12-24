@@ -5607,7 +5607,7 @@ test("GL113 (2026-11-11) Gloopy's browser through the owner's own computer, on i
     assert.deepEqual(straight, ["site.test:80"]);
     // The owner's computer links: new connections go through it.
     route.start({ url: "ws://127.0.0.1:" + M + "/api/coder/gloopy-route", ticket: "t" });
-    for (let i = 0; i < 60 && !tunnel.connected; i++) await new Promise((ok) => setTimeout(ok, 50));
+    for (let i = 0; i < 60 && !tunnel.status().device; i++) await new Promise((ok) => setTimeout(ok, 50));
     assert.deepEqual([tunnel.status().connected, tunnel.status().device], [true, "test-mac"]);
     [st, body] = await get("http://site.test/b");
     assert.deepEqual([st, body.toString()], [200, "<title>Site</title>hello /b"]);
