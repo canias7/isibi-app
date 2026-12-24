@@ -1732,8 +1732,8 @@ export function browserEnv(dir, env = process.env) {
  * `gloopyweb`), in `dir` (made here, only that user's). `act`: one of the AI's actions; `describe` and `fill`: the
  * service's own. Each answers what the browser said, or throws with what went wrong.
  */
-export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS, startMs = START_MS, env = process.env, zone = "", routed = () => false, uploadMax = 0, allowEval = false, screen: itsScreen = null } = {}) {
-  let screen = itsScreen;
+export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS, startMs = START_MS, env = process.env, zone = "", routed = () => false, uploadMax = 0, allowEval = false } = {}) {
+  let screen = null;
   const sock = join(dir, "ctl.sock");
   // The owner's time zone the browser is started with (fix 7).
   let want = okZone(zone) ? zone : "";
@@ -1826,7 +1826,7 @@ export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS
     // taken away (the owner signs Gloopy out of it).
     state: () => call({ action: "state" }),
     signOut: ({ site = "" }) => call({ action: "signOut", site }),
-    setScreen: (s) => { screen = s; },
+    setScreen(s) { screen = s; return this; },
     // CLOSED WELL (2026-12-24), before its computer goes to sleep or is updated: what it must keep is written down.
     quit: async () => { if (!(await ask(sock, "/ping", {}, 1000)).ok) return; await ask(sock, "/quit", {}, 5000); for (let i = 0; i < 25 && (await ask(sock, "/ping", {}, 500)).ok; i++) await new Promise((ok) => setTimeout(ok, 200)); },
     // Only when it is running already (no browser is started to be told nothing).
