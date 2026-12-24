@@ -65,9 +65,9 @@
       const fits = (g) => !q || [nameOf(g), g.last, g.job].some((t) => String(t || '').toLowerCase().includes(q));
       const all = list(), main = all.find((g) => g.id === MAIN), rest = all.filter((g) => g.id !== MAIN && fits(g)).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
       const on = (g) => (g.id === cur ? ' aria-current="true"' : '');
-      const html = (main && fits(main) ? '<button type="button" class="gls-top" data-gl="' + esc(main.id) + '"' + on(main) + '>' + fig(62, shapeOf(main)) + '<b>' + esc(nameOf(main)) + '</b></button>' : '') +
-        rest.map((g) => '<button type="button" class="gls-bot" data-gl="' + esc(g.id) + '"' + on(g) + '>' + fig(38, shapeOf(g)) + '<span class="gls-who"><span><b>' + esc(nameOf(g)) + '</b><small>' + esc(short(g.at)) + '</small></span><em>' + esc(lineOf(g)) + '</em></span></button>').join('') +
-        (q && !rest.length && !(main && fits(main)) ? '<p class="gls-none">Nothing found.</p>' : !q && all.length && all.length === (main ? 1 : 0) ? '<p class="gls-none">Press + to make another Gloopy with its own job.</p>' : '');
+      // (The main Gloopy is not among them: its icon at the top left opens it.)
+      const html = rest.map((g) => '<button type="button" class="gls-bot" data-gl="' + esc(g.id) + '"' + on(g) + '>' + fig(38, shapeOf(g)) + '<span class="gls-who"><span><b>' + esc(nameOf(g)) + '</b><small>' + esc(short(g.at)) + '</small></span><em>' + esc(lineOf(g)) + '</em></span></button>').join('') +
+        (q && !rest.length ? '<p class="gls-none">Nothing found.</p>' : !q && main && all.length === 1 ? '<p class="gls-none">Press + to make another Gloopy with its own job.</p>' : '');
       if (sd.recents._gls === html && sd.recents._gfHtml === null) return;
       const had = sd.recents.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.gl : '';
       sd.recents.innerHTML = html; sd.recents._gls = html; sd.recents._gfHtml = null;
@@ -154,6 +154,11 @@
     const funNew = () => { const l = FUN.filter((x) => x !== fun); fun = l[Math.floor(Math.random() * l.length)]; const e = document.querySelector('#gfGloopyApp .gls-fun'); if (e) e.textContent = fun; };
     funNew();
     document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-place="assistant"], [data-agent="gloopy"], [data-gl]')) funNew(); }, true);
+    // THE MAIN GLOOPY is opened by its icon: pressed again while its place shows (another Gloopy's chat, or a page such as Schedule).
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest && e.target.closest('[data-place="assistant"][aria-current], .gf-tab.on[data-agent="gloopy"]');
+      if (b && S.many && list().some((g) => g.id === MAIN)) setTimeout(() => openOne(MAIN), 0);
+    }, true);
     const hi = () => '<div class="gls-hi">' + fig(76, shapeOf(S.project)) + '<h2>' + esc(nowName()) + '</h2></div>';
     const empty = () => !S.project && !S.opening && !list().length ? '<div class="cd-thread gls-first gls-start"><div class="gls-hi">' + fig(96, 'drip') + '<h2>Make your first Gloopy</h2><p class="gls-sub">Give it a name and a job, and text it like anyone else.</p><button type="button" class="gls-pill is-main" data-gl-new>New Gloopy</button></div></div>' : '<div class="cd-thread gls-first gls-bare">' + hi() + '<p class="gls-fun">' + esc(fun) + '</p></div>';
     /** The setup bubble and the question with its answers (src/gloopy-hello.mjs); no buttons once the person has written. */

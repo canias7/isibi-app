@@ -17,12 +17,10 @@ body.gls-side .gf-me { border-top: 0; }
 .gls-sr input { flex: 1; min-width: 0; width: 100%; height: 33px; border: 0; padding: 0; background: none; outline: 0; font: 14px Inter, system-ui, sans-serif; color: var(--gl-tx); appearance: none; -webkit-appearance: none; }
 .gls-sr input::placeholder { color: var(--gl-dm); opacity: 1; }
 .gls-sr label:focus-within { box-shadow: 0 0 0 2px var(--gl-tx); }
-.gls-sr button, .gls-nv button, .gls-top, .gls-bot { font: inherit; border: 0; background: none; color: var(--gl-tx); cursor: pointer; }
+.gls-sr button, .gls-nv button, .gls-bot { font: inherit; border: 0; background: none; color: var(--gl-tx); cursor: pointer; }
 .gls-sr button { width: 34px; border-radius: 10px; display: grid; place-items: center; padding: 0; }
 .gls-nv { display: flex; flex-direction: column; margin-bottom: 8px; }
 .gls-nv button { display: flex; align-items: center; gap: 12px; padding: 7px 14px; border-radius: 10px; font: 15px/1.45 Inter, system-ui, sans-serif; text-align: left; }
-.gls-top { align-self: center; flex: none; width: 104px; box-sizing: border-box; border-radius: 16px; padding: 8px 4px; margin: 4px 0 12px; text-align: center; font: 600 13.5px/1.45 Inter, system-ui, sans-serif; }
-.gls-top b { display: block; margin-top: 2px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gls-bot { flex: none; display: flex; gap: 11px; align-items: center; padding: 9px 10px; border-radius: 12px; text-align: left; font: 15px/1.45 Inter, system-ui, sans-serif; }
 .gls-bot > .gls-g { width: 42px; }
 .gls-who { flex: 1; min-width: 0; }
@@ -31,11 +29,11 @@ body.gls-side .gf-me { border-top: 0; }
 .gls-who b { font-weight: 600; min-width: 0; }
 .gls-who small { flex: none; font-size: 12px; color: var(--gl-dm); }
 .gls-who em { display: block; font-style: normal; font-size: 13.5px; color: var(--gl-dm); }
-.gls-sr button:hover, .gls-nv button:hover, .gls-top:hover, .gls-bot:hover { background: color-mix(in srgb, var(--gl-on) 55%, transparent); }
-.gls-top[aria-current], .gls-bot[aria-current] { background: var(--gl-on); }
+.gls-sr button:hover, .gls-nv button:hover, .gls-bot:hover { background: color-mix(in srgb, var(--gl-on) 55%, transparent); }
+.gls-bot[aria-current] { background: var(--gl-on); }
 .gls-none { margin: 4px 14px; font: 13.5px/1.45 Inter, system-ui, sans-serif; color: var(--gl-dm); }
 .gf-recents > .gls-none { text-align: center; }
-.gls-sr button:focus-visible, .gls-nv button:focus-visible, .gls-top:focus-visible, .gls-bot:focus-visible, .gls-me:focus-visible, .gls-pc:focus-visible, .gls-x:focus-visible, .gls-pill:focus-visible, .gls-ib:focus-visible, .gls-link:focus-visible, .gls-del:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: -1px; }
+.gls-sr button:focus-visible, .gls-nv button:focus-visible, .gls-bot:focus-visible, .gls-me:focus-visible, .gls-pc:focus-visible, .gls-x:focus-visible, .gls-pill:focus-visible, .gls-ib:focus-visible, .gls-link:focus-visible, .gls-del:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: -1px; }
 .gls-pill:focus-visible { outline-offset: 2px; }
 
 /* ── The chat ── */

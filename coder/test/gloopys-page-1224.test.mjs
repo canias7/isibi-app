@@ -27,12 +27,14 @@ async function open(o = {}, g = gloopys(o.g)) {
 }
 const box = (p, s) => p.locator(s).first().boundingBox();
 
-test("GS1 the sidebar from top to bottom: search with +, Schedule, Plugins, the first Gloopy large, the others newest first, the person's name; no Files, Vault or Memory; Coder's comes back", { skip }, async () => {
+test("GS1 the sidebar from top to bottom: search with +, Schedule, Plugins, then the chats newest first, the main Gloopy not among them (its icon opens it), the person's name; no Files, Vault or Memory; Coder's comes back", { skip }, async () => {
   const { p, names, end } = await open();
-  const y = []; for (const s of ["#glsQ", "#glsSched", "#glsPlug", ".gls-top", ".gls-bot", ".gf-me"]) y.push((await box(p, s)).y);
+  const y = []; for (const s of ["#glsQ", "#glsSched", "#glsPlug", ".gls-bot", ".gf-me"]) y.push((await box(p, s)).y);
   assert.deepEqual([...y].sort((a, b) => a - b), y); assert.deepEqual(await names(), ["Inbox", "Travel", "Money", "Shopping", "Research"]);
   const plus = await box(p, "#glsNew"), q = await box(p, "#glsQ"); assert.ok(plus.x > q.x + q.width - 1 && Math.abs(plus.y + plus.height / 2 - q.y - q.height / 2) < 3);
-  assert.equal(await p.getAttribute(".gls-top svg", "data-shape"), "drip"); assert.deepEqual(await p.$$eval(".gg-body", (l) => [...new Set(l.map((e) => getComputedStyle(e).fill))]), ["rgb(31, 30, 28)"], "every one black"); assert.equal(await p.getAttribute(".gls-top", "aria-current"), "true");
+  assert.deepEqual(await p.$$eval(".gg-body", (l) => [...new Set(l.map((e) => getComputedStyle(e).fill))]), ["rgb(31, 30, 28)"], "every one black"); assert.equal(await p.locator('.gls-top, [data-gl="gloopy-main"]').count(), 0);
+  const who = (n) => p.waitForFunction((x) => document.querySelector(".gls-me b") && document.querySelector(".gls-me b").textContent === x, n), icon = '.gf-place[data-place="assistant"]';
+  await who("Gloopy"); await p.click(".gls-bot"); await who("Inbox"); await p.click(icon); await who("Gloopy"); assert.equal(await p.locator(".gls-bot[aria-current]").count(), 0); await p.click("#glsSched"); await p.waitForSelector(".gls-page"); await p.click(icon); await p.waitForSelector(".gls-page", { state: "detached" }); await who("Gloopy");
   const side = await p.innerText("#gfSideWrap"); assert.doesNotMatch(side, /Files|Vault|Memory|Recents|Search chats|New chat/); assert.match(side, /Inbox\s+(?:now|\d+:\d\d)\s+3 emails need you today/); assert.match(side, /Money\s+(?:Yest\.|\d+:\d\d)/);
   await p.fill("#glsQ", "jacket"); assert.deepEqual(await names(), ["Shopping"]); await p.fill("#glsQ", "zzz"); assert.match(await p.innerText("#gfRecents"), /Nothing found/); await p.keyboard.press("Escape"); assert.equal((await names()).length, 5);
   await p.click('.gf-place[data-place="coder"]'); assert.match(await p.innerText("#gfSideWrap"), /New chat[\s\S]*Fix login page/); assert.equal(await p.locator("#glsQ").count(), 0); assert.equal(await p.evaluate(() => document.body.classList.contains("gls-side")), false);

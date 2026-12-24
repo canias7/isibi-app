@@ -36,11 +36,11 @@ test("OF1 the place shows Gloopy's own screens: the sidebar, its hello, the box 
     assert.equal(await p.isVisible("#gfSoon"), false); assert.equal(await p.getAttribute(sq("assistant"), "aria-label"), "Assistant"); assert.equal(await p.locator(".gf-place-g").count(), 0, "its square as it was");
     for (const s of ["#cdAttach", "#cdMic", "#cdVoiceMode", "#cdPc"]) assert.equal(await p.isVisible(G + s), true, s);
     assert.equal(await p.innerText(G + ".gls-hi"), "Gloopy"); assert.ok(await p.innerText(G + ".gls-fun")); assert.equal(await p.locator(G + ".cd-ai, " + G + ".cd-start").count(), 0); assert.equal(await p.innerText(G + ".gls-wh"), "Cloud\n" + SAID); assert.equal(await p.innerText(G + ".gls-head small"), "", "not Ready");
-    assert.equal(await p.locator("[data-gl]").count(), 1); assert.equal(await p.locator(".gls-bot").count(), 0); assert.equal(await p.getAttribute(".gls-top svg", "data-shape"), "drip");
+    assert.equal(await p.locator("[data-gl]").count(), 0);
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     const bar = await p.locator(G + ".gls-head").boundingBox(), squares = await p.locator(sq("coder")).boundingBox();
     if (o.width) assert.ok(bar.y >= squares.y + squares.height, "the squares are not over its name");
-    else { const ys = []; for (const s of ["#glsQ", "#glsSched", "#glsPlug", ".gls-top", ".gf-me"]) ys.push((await p.locator(s).boundingBox()).y); assert.deepEqual([...ys].sort((a, b) => a - b), ys); }
+    else { const ys = []; for (const s of ["#glsQ", "#glsSched", "#glsPlug", ".gls-none", ".gf-me"]) ys.push((await p.locator(s).boundingBox()).y); assert.deepEqual([...ys].sort((a, b) => a - b), ys); }
     await p.click(sq("coder")); assert.equal(await p.isVisible("#gfApp #cdForm"), true); assert.equal(await p.locator("#glsQ").count(), 0); assert.equal(await p.isVisible(G), false);
     await end();
   }
@@ -60,11 +60,11 @@ test("OF2 sending, +, a pasted file, the mic, the voice and the computer each sa
 test("OF3 New Gloopy, its name's window and Schedule open and can be filled in; Create, Save and Clear say so there, and what was typed stays", { skip }, async () => {
   const { p, end } = await open(), err = (t) => p.waitForFunction((x) => [...document.querySelectorAll(".gls-dlg .gls-err")].some((e) => !e.hidden && e.textContent === x), t);
   await p.click("#glsNew"); assert.equal(await p.locator('[name="glsShape"]').count(), 30); await p.fill("#glsName", "Inbox"); await p.fill("#glsJob", "Read my email"); await p.click('.gls-dlg [type="submit"]'); await err(SAID + ".");
-  assert.deepEqual([await p.inputValue("#glsName"), await p.inputValue("#glsJob")], ["Inbox", "Read my email"]); await p.click(".gls-x"); assert.equal(await p.locator("[data-gl]").count(), 1);
+  assert.deepEqual([await p.inputValue("#glsName"), await p.inputValue("#glsJob")], ["Inbox", "Read my email"]); await p.click(".gls-x"); assert.equal(await p.locator("[data-gl]").count(), 0);
   await p.click("[data-gl-edit]"); await p.click('.gls-dlg [type="submit"]'); await err(SAID + "."); await p.click(".gls-del"); await p.click('.gls-dlg.is-small [type="submit"]'); await err(SAID + "."); await p.click(".gls-x");
   await p.click("#glsSched"); assert.match(await p.innerText(".gls-page"), /^Schedule\s+New[\s\S]*Gloopy isn’t switched on yet\. Its schedules will be listed here\.$/); assert.equal(await p.locator(".gls-list").count(), 0);
   await p.click("#glsAdd"); await p.fill("#glsTask", "Read my email"); await p.click('.gls-dlg [type="submit"]'); await err(SAID + "."); assert.equal(await p.inputValue("#glsTask"), "Read my email"); await p.click(".gls-x");
-  await p.click(".gls-top"); await p.waitForSelector(".gls-page", { state: "detached" }); assert.equal(await p.isVisible(G + "#cdForm"), true); assert.equal(new URL(p.url()).pathname, "/");
+  await p.click(sq("assistant")); await p.waitForSelector(".gls-page", { state: "detached" }); assert.equal(await p.isVisible(G + "#cdForm"), true); assert.equal(new URL(p.url()).pathname, "/");
   await end();
 });
 test("OF4 Plugins shows the account's own lists; a change from here says so and is not sent; the same press in Coder goes through", { skip }, async () => {
