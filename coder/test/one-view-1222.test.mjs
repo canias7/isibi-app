@@ -52,9 +52,9 @@ test("O2 the squares: Assistant, Screen control, Coder; icons only, named, with 
   await ctx.close();
 });
 
-test("O3 the Assistant: an empty sidebar and Coming soon; Coder's chat stays as it was; the keys don't reach it", { skip }, async () => {
+test("O3 the Assistant before the server has said whether Gloopy is on: an empty sidebar and Coming soon; Coder's chat stays as it was; the keys don't reach it", { skip }, async () => {
   for (const dark of [false, true]) {
-    const { p, ctx, errors } = await site({ open: "c1", dark });
+    const { p, ctx, errors } = await site({ open: "c1", dark, gloopy: {} });
     await p.fill("#cdIn", "half a mess"); const foot = await box(p, ".gf-me");
     await p.click(sq("assistant"));
     assert.match(await p.innerText("#gfSoon"), /^Assistant\s+Coming soon$/);
@@ -92,7 +92,7 @@ test("O4 the sidebar has no More; Permissions is in Settings, with Profile, Gene
   await p.click(sq("coder"));
   assert.equal(await p.$(".cd-set-page"), null, "Coder's own square leaves Settings"); assert.equal(await p.isVisible("#cdForm"), true);
   await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); await p.click(sq("assistant"));
-  assert.equal(await p.isVisible("#gfSoon"), true); assert.equal(await p.$(".cd-set-page"), null);
+  await p.waitForSelector("#gfGloopyApp #cdForm"); assert.equal(await p.isVisible("#gfSoon"), false); assert.equal(await p.$(".cd-set-page"), null);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -140,7 +140,7 @@ test("O7 a small window: the squares stay, the sidebar slides in under them", { 
 });
 
 test("O7b the Assistant in a small window has the profile and Settings too; from its Settings to Coder closes them", { skip }, async () => {
-  const { p, ctx, errors } = await site({ width: 640, height: 560, open: "c1" });
+  const { p, ctx, errors } = await site({ width: 640, height: 560, open: "c1", gloopy: {} });
   await p.click(sq("assistant")); assert.deepEqual(await covered(p, ".gf-me"), []); assert.ok((await box(p, ".gf-me")).t > 480);
   await p.click("#gfGear"); await p.waitForSelector(".cd-set-page"); await p.click(sq("coder"));
   await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); assert.equal(await p.isVisible("#cdForm"), true); assert.equal(await p.isVisible("#gfSoon"), false);
