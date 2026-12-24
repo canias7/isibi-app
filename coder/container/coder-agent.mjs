@@ -4126,6 +4126,8 @@ export async function runCoder(deps, { parts = null, ownWords = "", notices = []
   const askOwner = async (card, { hooks = true } = {}) => {
     // (A round that ended early shows no card: the call is answered as its end answers it, by Coder's loop. Round 5.)
     if (closing) throw new RoundClosing(closing.why);
+    // (Gloopy's own name on its cards; the words are shared with Coder's.)
+    if (localGloopy && card) for (const k of ["why", "told", "note"]) if (typeof card[k] === "string") card = { ...card, [k]: card[k].replace(/\bCoder\b/g, "Gloopy") };
     // (The card of the call taken up again after its job paused: its answer came with this job, so no hook or card again.)
     const owed = owedTo(card && card.id);
     // BYPASS PERMISSIONS, A LOCAL CHAT'S OPT-IN MODE (Claude Code: "Skips permission prompts", "including for writes to protected
