@@ -66,6 +66,15 @@ export function canWall(run = spawnSync) {
   const r = run("unshare", ["--mount", "--pid", "--ipc", "--fork", "--kill-child", "--mount-proc", "--propagation", "private", "sh", "-c", "mount -t tmpfs none /mnt"], { stdio: "ignore", timeout: 10_000 });
   return !!r && r.status === 0;
 }
+/** With walls: can a chat's commands have their own sandbox too (coder-boxcheck.mjs)? { ok, why }. */
+export function canBox({ run = spawnSync, at = "/data/.check", env = process.env } = {}) {
+  for (const d of ["data", "srv", "tmp"]) mkdirSync(join(at, d), { recursive: true });
+  const r = run("unshare", [...UNSHARE, "sh", "-c", WALLS, "sh", ...(TINI ? [TINI, "--"] : []), process.execPath, join(HERE, "coder-boxcheck.mjs")], { encoding: "utf8", timeout: 30_000, cwd: HERE, env: { ...env, HUB_AT: at, HUB_CG: "" } });
+  rmSync(at, { recursive: true, force: true });
+  const said = String((r && r.stdout) || "").trim().split("\n").pop();
+  return said === "yes" ? { ok: true, why: "" } : { ok: false, why: said || String((r && r.stderr) || "it gave no answer").trim().slice(-300) };
+}
+const UNSHARE = ["--mount", "--pid", "--ipc", "--fork", "--kill-child=SIGKILL", "--mount-proc", "--propagation", "private"];
 /**
  * What the chat's first process does before it becomes its service: into its share of the memory (HUB_CG), then its own
  * folders (HUB_AT) in place of the machine's. (/data last: it hides the folder the others come from.)
@@ -74,7 +83,7 @@ export const WALLS = 'set -eu; if [ -n "${HUB_CG:-}" ]; then echo 0 > "$HUB_CG/c
 /** The first process of a chat's own process space must take in what its commands leave behind. */
 const TINI = ["/usr/bin/tini", "/sbin/tini"].find((f) => existsSync(f)) || "";
 
-export function makeHub({ key, base = "/data", walls = false, env = process.env, node = process.execPath, server = join(HERE, "server.mjs"), spawnFn = spawn, now = Date.now, log = () => {}, startMs = 60_000, idleMs = IDLE_MS, runningMax = RUNNING_MAX, firstPort = FIRST_PORT, root = typeof process.getuid === "function" && process.getuid() === 0, passwd = "/etc/passwd", cgroups = "/sys/fs/cgroup", memory = totalmem(), diskFree = () => { const s = statfsSync(base); return { free: s.bavail * s.bsize, total: s.blocks * s.bsize }; }, fetchFn = fetch } = {}) {
+export function makeHub({ key, base = "/data", walls = false, box = true, env = process.env, node = process.execPath, server = join(HERE, "server.mjs"), spawnFn = spawn, now = Date.now, log = () => {}, startMs = 60_000, idleMs = IDLE_MS, runningMax = RUNNING_MAX, firstPort = FIRST_PORT, root = typeof process.getuid === "function" && process.getuid() === 0, passwd = "/etc/passwd", cgroups = "/sys/fs/cgroup", memory = totalmem(), diskFree = () => { const s = statfsSync(base); return { free: s.bavail * s.bsize, total: s.blocks * s.bsize }; }, fetchFn = fetch } = {}) {
   const chats = join(base, "chats"), recFile = join(base, ".hub.json");
   mkdirSync(chats, { recursive: true, mode: 0o711 }); chmodSync(chats, 0o711);
   let rec = { uids: {} };
@@ -132,8 +141,8 @@ export function makeHub({ key, base = "/data", walls = false, env = process.env,
     delete e.GLOOPY_SCREEN;
     let cmd = node, args = [server];
     if (walls) {
-      Object.assign(e, { CODER_DATA: "/data", HUB_AT: at, HUB_CG: group });
-      args = ["--mount", "--pid", "--ipc", "--fork", "--kill-child=SIGKILL", "--mount-proc", "--propagation", "private", "sh", "-c", WALLS, "sh", ...(TINI ? [TINI, "--"] : []), node, server]; cmd = "unshare";
+      Object.assign(e, { CODER_DATA: "/data", HUB_AT: at, HUB_CG: group, ...(box ? {} : { GLOOPY_PLAIN_COMMANDS: "1" }) });
+      args = [...UNSHARE, "sh", "-c", WALLS, "sh", ...(TINI ? [TINI, "--"] : []), node, server]; cmd = "unshare";
     } else {
       Object.assign(e, { CODER_DATA: join(at, "data"), CODER_STATE: join(at, "srv"), CODER_AGENT_DIR: join(at, "tmp", "coder-agents"), GLOOPY_PLAIN_COMMANDS: "1", PORT: String(3000 + (port - firstPort)) });
       if (uid) { Object.assign(e, { CODER_RUN_UID: String(uid), CODER_RUN_GID: String(uid) }); try { mkdirSync("/tmp/coder-scratch", { recursive: true }); chmodSync("/tmp/coder-scratch", 0o1777); mkdirSync(e.CODER_AGENT_DIR, { recursive: true }); chownSync(e.CODER_AGENT_DIR, uid, uid); } catch { /* made when needed */ } }
@@ -226,7 +235,7 @@ export function makeHub({ key, base = "/data", walls = false, env = process.env,
       const parts = []; let n = 0;
       for await (const c of req) { n += c.length; if (n > BODY_MAX) { say(413, { error: "too large" }); return req.destroy(); } parts.push(c); }
       const body = Buffer.concat(parts), what = req.method + " " + u.pathname;
-      if (what === "GET /busy") return say(200, { ...busyOf(await Promise.all([...live.values()].map((l) => ask(l)))), hub: true, walls, limits });
+      if (what === "GET /busy") return say(200, { ...busyOf(await Promise.all([...live.values()].map((l) => ask(l)))), hub: true, walls, limits, box: walls && box });
       if (what === "GET /disk") return say(200, { ...diskFree(), chats: sizes() });
       if (what === "POST /drop") { const c = String((JSON.parse(body.toString() || "{}") || {}).chat || ""); if (!CHAT.test(c)) return say(400, { error: "bad chat" }); return say(200, await drop(c)); }
       const at = CHAT_PATH.exec(u.pathname);
@@ -261,7 +270,10 @@ if (import.meta.url === "file://" + process.argv[1]) {
   const log = (s) => console.log("coder: " + s);
   if (walls) for (const d of ["/data", "/srv", "/tmp"]) mkdirSync(d, { recursive: true });
   const env = { ...process.env }; delete env.CODER_CONTROL_KEY;
-  const hub = makeHub({ key, base: process.env.CODER_DATA || "/data", walls, env, log });
+  // (Without that sandbox the commands still run as a user without rights, behind the chat's walls.)
+  const box = walls ? canBox({ env, at: join(process.env.CODER_DATA || "/data", ".check") }) : { ok: false, why: "" };
+  if (box.why) log("no sandbox for the commands: " + box.why);
+  const hub = makeHub({ key, base: process.env.CODER_DATA || "/data", walls, box: box.ok, env, log });
   const srv = http.createServer(hub.handle);
   srv.listen(8080, () => log("the hub listens on 8080, " + (walls ? "each chat behind its own walls" : "each chat as its own user")));
   setInterval(() => hub.sweep().catch((e) => log(e.message)), 30_000).unref();

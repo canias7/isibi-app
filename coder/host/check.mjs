@@ -91,6 +91,7 @@ async function bootOne({ config, driver, kind, log }) {
       add(two.every((x) => x.ok) && b.chats === 2, "Two chats", two.every((x) => x.ok) ? "each has a service of its own" : "did not start: " + (two.find((x) => !x.ok).error || ""));
       // (Without them the chats are still apart, by user; only their ports are shared.)
       add(b.walls === true, "Walls between its chats", b.walls === true ? "each chat has its own files, programs and network" : "this computer can't make them: chats are apart by user, and share ports");
+      add(b.box === true, "A sandbox for the commands", b.box === true ? "what a chat runs can't change its own service" : "this computer's kernel can't make it: a chat's commands run as a user without rights, behind the chat's walls");
       add(b.limits === true, "Memory for each chat", b.limits === true ? "one chat can't take all of it" : "this computer's kernel can't limit it: one chat may take all of it");
       const d = await ask("POST", "/drop", '{"chat":"check-a"}'); add(d.ok === true, "Deleting a chat", d.ok ? "its files are gone" : String(d.error));
     }

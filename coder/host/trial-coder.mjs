@@ -20,7 +20,7 @@ import { handleCoder } from "../src/coder-routes.mjs";
 import { saveConnection } from "../src/coder-github.mjs";
 import site from "../worker.js";
 import { CODER_ENDPOINT } from "../container/coder-model.mjs";
-import { makeHub, canWall } from "../container/coder-hub.mjs";
+import { makeHub, canWall, canBox } from "../container/coder-hub.mjs";
 import { containerDriver } from "./driver-container.mjs";
 import { checkConfig } from "./config.mjs";
 import { boxNet } from "./net.mjs";
@@ -112,7 +112,7 @@ function hereDriver() {
   writeFileSync(join(dir, "cas.pem"), readFileSync(CAS, "utf8") + readFileSync(join(dir, "cert.pem"), "utf8")); sh("mount", ["--bind", join(dir, "cas.pem"), CAS]);
   if (existsSync("/root/.gitconfig")) { writeFileSync(join(dir, "none"), ""); sh("mount", ["--bind", join(dir, "none"), "/root/.gitconfig"]); } // (this computer's own git settings)
   const stop = async (m) => { const x = on.get(m.name); on.delete(m.name); if (x) { await x.hub.stop(); x.srv.closeAllConnections(); x.srv.close(); } return true; };
-  return { name: "here", refuse: () => "", image: () => "here", async ready() { if (!canWall()) throw new Error("this computer can't make the walls: run it as root on Linux"); }, async create() { mkdirSync(disk); },
+  return { name: "here", refuse: () => "", image: () => "here", async ready() { if (!canWall()) throw new Error("this computer can't make the walls: run it as root on Linux"); const b = canBox({ at: join(dir, "check") }); must(b.ok, "the commands' own sandbox can be made " + b.why); }, async create() { mkdirSync(disk); },
     async start(m) { const hub = makeHub({ key: m.key, base: disk, walls: true, env: { PATH: process.env.PATH, HOME: "/root", NODE_EXTRA_CA_CERTS: CAS, ...asImage() }, log: (s) => console.log("       " + s) }), srv = http.createServer(hub.handle); await new Promise((ok) => srv.listen(0, "127.0.0.1", ok)); on.set(m.name, { hub, srv }); return { url: "http://127.0.0.1:" + srv.address().port, how: "" }; },
     sleep: stop, kill: stop, async remove(m) { await stop(m); rmSync(disk, { recursive: true, force: true }); }, async list() { return []; }, async alive() { return true; }, files: () => (existsSync(join(disk, "chats")) ? readdirSync(join(disk, "chats")) : []) };
 }

@@ -115,6 +115,6 @@ test("the host starts the right program for each kind, and a reset keeps each ch
   const file = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
   for (const t of [KEEP_CHATS, file("../host/image/guest/init")]) assert.match(t, /! -name work ! -name git ! -name memory/);
   assert.match(file("../host/image/guest/agent.mjs"), /conf\.kind === "coder" \? "\/app\/coder-hub\.mjs"/);
-  assert.match(file("../container/Dockerfile"), /COPY package\.json server\.mjs coder-hub\.mjs machine-quiet\.mjs /);
+  assert.match(file("../container/Dockerfile"), /COPY package\.json server\.mjs coder-hub\.mjs coder-boxcheck\.mjs machine-quiet\.mjs /);
   assert.match(WALLS, /mount --bind "\$HUB_AT\/data" \/data; unset/, "the last one: it hides the others' source");
 });

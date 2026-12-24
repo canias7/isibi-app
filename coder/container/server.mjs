@@ -10087,7 +10087,7 @@ if (import.meta.url === "file://" + process.argv[1]) {
   // Git goes through the Worker with each job's pass (your GitHub login never comes here).
   // Its commands run as admin in a sandbox of their own (coder-sandbox.mjs), where the machine allows one.
   if (STATE_ROOT !== "/srv") { mkdirSync(BG_DIR, { recursive: true, mode: 0o755 }); setAgentDirs(process.env.CODER_AGENT_DIR); }
-  const app = createApp({ kept: bootKept(), gitVia: true, modelVia: true, room: true, sandbox: true, data: process.env.CODER_DATA || null, image: process.env.CODER_IMAGE_REF || imageId(), ...(STATE_ROOT === "/srv" ? {} : { proxyDir: STATE_ROOT + "/coder-proxy" }), liveFetch: (url, init) => fetch(url, init), home: DEV_HOME, ...dataDirs(process.env.CODER_DATA), checker: true });
+  const app = createApp({ kept: bootKept(), gitVia: true, modelVia: true, room: true, sandbox: true, data: process.env.CODER_DATA || null, image: process.env.CODER_IMAGE_REF || imageId(), liveFetch: (url, init) => fetch(url, init), home: DEV_HOME, ...dataDirs(process.env.CODER_DATA), checker: true, ...(STATE_ROOT === "/srv" ? {} : { proxyDir: STATE_ROOT + "/coder-proxy" }) });
   // The link from the owner's computer (a WebSocket) comes as an upgrade.
   const srv = http.createServer(app);
   srv.on("upgrade", app.upgrade);
