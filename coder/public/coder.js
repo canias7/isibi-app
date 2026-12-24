@@ -13835,7 +13835,7 @@
   async function ghLoad() {
     if (!ghCan()) return GH;
     const v = await Promise.resolve().then(() => DESKTOP_LOCAL.gloopy()).catch(() => null);
-    if (v && typeof v === 'object') { const was = GH.folder; Object.assign(GH, { on: v.on === true, folder: v.folder || '', label: v.label || '', allowed: Array.isArray(v.allowed) ? v.allowed : [] }); if (GH.folder !== was && S.root) draw(); }
+    if (v && typeof v === 'object') { const was = GH.folder; Object.assign(GH, { on: v.on === true, folder: v.folder || '', label: v.label || '', allowed: Array.isArray(v.allowed) ? v.allowed : [] }); if (GH.folder !== was && S.root) draw(); if (GH.on && GH.folder) window.gfLocalGloopys = ghContacts; else delete window.gfLocalGloopys; }
     return GH;
   }
   /** Whether this local chat is one with Gloopy. */
@@ -13859,6 +13859,22 @@
     const p = await startLocalChat({ folder: GH.folder, gloopy: { name: String(name || 'Gloopy').slice(0, 40), job: String(job || '').slice(0, 2000), ...(look && typeof look === 'object' ? { look } : {}) } });
     return p || { error: (S.local && S.local.error) || 'The chat could not be made.' };
   }
+  /**
+   * THE LOCAL GLOOPYS, for Gloopy's own page (gloopys.js, window.gfLocalGloopys): there only while the app's switch is on. Its
+   * conversation opens in Coder's place, which is where a chat on this computer runs.
+   */
+  const ghPlace = () => { const v = window.gfOne; if (v && typeof v.coder === 'function') v.coder(); else if (typeof window.gfPick === 'function') window.gfPick('coder'); };
+  const ghContacts = {
+    list: async () => { await ghLoad(); const r = GH.on ? await storeAsk({ op: 'list' }) : null; return r && r.ok ? (r.chats || []).filter((x) => x.gloopy && !x.archived).map((x) => ({ id: x.id, name: x.gloopy.name, job: x.gloopy.job || '', look: x.gloopy.look, at: Number(x.at) || 0, where: 'local' })) : []; },
+    create: async (o) => { const p = await newGloopyChat({ ...(o || {}), where: 'local' }); if (p.error) return p; ghPlace(); return { id: p.id }; },
+    open: (id) => { ghPlace(); return openProject(id); },
+    edit: async (id, o) => { const r = await storeAsk({ op: 'gloopy', id, set: o || {} }); if (!r.ok) return { error: r.error || 'That could not be saved.' }; if (S.project && S.project.id === id) S.project = { ...S.project, ...r.project }; refreshProjects().catch(() => {}); return { ok: true }; },
+    remove: async (id) => { const r = await call('/projects/' + encodeURIComponent(id), { method: 'DELETE' }); if (r.status !== 200) return { error: (r.data && r.data.error) || 'It could not be removed.' };
+      // (Its runner and commands end with it, as in removeChat.)
+      ltDrop(id); await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null); S.projects = (S.projects || []).filter((p) => p.id !== id); delete S.drafts[id];
+      if (S.project && S.project.id === id) { stopPoll(); S.project = null; S.draftOf = null; showPicker('new'); } else draw();
+      return { ok: true }; },
+  };
   /** What Gloopy's turn on this computer is given (container/coder-local.mjs gloopyTurn). */
   const ghTurn = (p, st) => (isGloopyHere(p) ? { gloopy: { ...(st.gloopy && typeof st.gloopy === 'object' ? st.gloopy : {}), ...(p.gloopy && p.gloopy.name ? { self: { name: p.gloopy.name, job: p.gloopy.job || '' } } : {}) }, ownerZone: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } })() } : {});
   /** A chat whose history is on another computer (or in a newer app): nothing of it can be shown or shared here. */

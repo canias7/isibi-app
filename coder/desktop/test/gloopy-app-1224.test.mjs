@@ -45,9 +45,11 @@ test("GA1 a chat with Gloopy in the app: its folder, the Vault typed in by the a
   assert.deepEqual(o.card.buttons.map((b) => b.split(":")[0]), ["yes", "allowFolder", "no"]); assert.match(o.card.text, /Gloopy wants to read/); assert.doesNotMatch(o.card.text, /Coder/);
   assert.equal(o.names, "Ask Gloopy anything"); assert.equal(o.icon, false, "no Gloopy's computer here"); assert.deepEqual(o.modes, ["default", "auto"]);
   assert.equal(o.settings.length, 2); assert.match(o.settings[1], /Taxes[\s\S]*Remove/); assert.deepEqual(o.after, []);
+  assert.deepEqual(o.contacts.first.map((x) => [x.name, x.where, x.look.color, x.at > 0]), [["Rosa", "local", "blue", true]]); assert.deepEqual(o.contacts.e, { ok: true }); assert.deepEqual([o.contacts.then[0].name, o.contacts.then[0].job], ["Rosa Two", "Orders only."]);
+  assert.deepEqual(o.removed, [{ ok: true }, 0, true]);
   assert.deepEqual(o.recent, [], "its folder is not one of Coder's");
 });
 test("GA2 with the switch off nothing of it is there: no folder made, no chat, and the page is offered none", { skip, timeout: 200000 }, () => {
   const o = start({ on: "0" }); assert.equal(o.error, undefined, o.error);
-  assert.equal(o.offered, false); assert.deepEqual(o.view, { on: false }); assert.match(o.tried.error, /turned off/); assert.deepEqual(o.docs, ["Taxes"]);
+  assert.equal(o.offered, false); assert.deepEqual(o.view, { on: false }); assert.match(o.tried.error, /turned off/); assert.deepEqual(o.docs, ["Taxes"]); assert.equal(o.contacts, false, "nothing for Gloopy's page either");
 });

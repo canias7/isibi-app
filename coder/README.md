@@ -168,6 +168,8 @@ A chat with Gloopy that runs on the same local runner as Coder's chats. Off unti
 - **Several Gloopys:** `gloopy: { name, job, look }` on the chat's record in `desktop/chat-store.js` (only on the computer), changed with the
   op `gloopy`. Its own memory is `mine-<chat>.md` beside the shared notes in the folder's memory; apart from the cloud's notes.
 - **For the page:** `window.CoderView.gloopyHere()` and `newGloopyChat({ where: 'local', name, job, look })`.
+  For Gloopy's own page (`gloopys.js`): `window.gfLocalGloopys` (`list`, `create`, `open`, `edit`, `remove`), there only while the switch
+  is on. A local Gloopy's conversation opens in Coder's place, where this computer's chats run.
 - Tests: `test/gloopy-local-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` (the real app).
 
 ## Keep chats for: chats deleted after a time (2026-12-19)

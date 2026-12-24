@@ -50,6 +50,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   only while the app is open and the computer is awake.
 - **Its chats are kept on that computer only.** Each can be another Gloopy with its own name, job and memory. What Gloopy knows
   about you is kept apart from the cloud's notes for now.
+- **In Gloopy's list of contacts** they show as Local, beside the cloud ones. For now a Local one opens where Coder's chats are.
 - **Not tried yet:** a real Mac, a real Windows PC, and Grok itself. All tests used a scripted AI.
 - **Tests:** `coder/test/gloopy-local-1224.test.mjs`, `coder/desktop/test/gloopy-home-1224.test.mjs`, and the real app in
   `coder/desktop/test/gloopy-app-1224.test.mjs`.
