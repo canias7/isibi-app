@@ -8322,7 +8322,7 @@
           : '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" aria-label="More for this chat" aria-expanded="' + (S.rowMenu === x.id) + '">⋯</button>') +
         // (THE ROW'S ⋯ MENU, owner 2026-12-11: Rename, Pin or Unpin, a line, then Delete in red, which asks first. No Archive in it
         // and no × on the row: Delete lives only here. Chats archived before stay readable under "Archived (N)".)
-        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button>' + (isPrivateId(x.id) ? '' : '<button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button>') + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
+        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button>' + (isPrivateId(x.id) ? '' : '<button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button>') + (!GLOOPY && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(x) : '') + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
       '</div>';
     // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
@@ -8360,6 +8360,7 @@
       on(box, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
       on(box, '[data-rename]', 'click', (e) => { e.stopPropagation(); renameChat(e.currentTarget.dataset.rename); });
       on(box, '[data-pin]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.pin; S.rowMenu = ''; setPinned(id, !isPinned(id)); drawSide(); });
+      on(box, '[data-ce-chat]', 'click', (e) => { e.stopPropagation(); S.rowMenu = ''; drawSide(); }); // (cloud-env.js opens the form)
       on(box, '[data-delete]', 'click', (e) => { e.stopPropagation(); S.rowMenu = ''; drawSide(); removeChat(e.currentTarget.dataset.delete); });
       on(box, '[data-unarchive]', 'click', (e) => { e.stopPropagation(); archiveChat(e.currentTarget.dataset.unarchive, false); });
     }
@@ -13475,7 +13476,7 @@
         '<div class="cd-nl-left">' +
           // (LOCAL OR CLOUD, 2026-12-24, first; then what the chat works on: the environment and folder, or the project and branch.)
           (window.gfRunsOn ? window.gfRunsOn.html('coder') : '') +
-          (cloud ? clChipsHTML() :
+          (cloud ? cloudEnvControlHTML() + clChipsHTML() :
           '<div class="cd-nl-wrap"><button type="button" class="cd-nl-chip' + (S.nlMenu === 'env' ? ' is-open' : '') + '" id="cdNlEnv" aria-haspopup="menu" aria-expanded="' + (S.nlMenu === 'env') + '" data-tip="Where Coder runs">' + (env ? FOLDER_IC : MONITOR_IC) + '<span>' + esc(env ? env.name : 'This computer') + '</span>' + NL_CARET + '</button>' + (S.nlMenu === 'env' ? nlEnvMenuHTML() : '') + '</div>' +
           // (A FOLDER PICKED HERE SHOWS UNDER THE BOX, owner 2026-12-12 from a live test: its name with the folder icon, the full
           //  path on hover; a click opens the folder picker again. A repository's pick still shows only in the picker above.)
@@ -13509,6 +13510,10 @@
     const local = S.project.where === 'local';
     return '<span class="cd-pick cd-pick-ro cd-pick-place" data-place="' + (local ? 'local' : 'cloud') + '" data-tip="' + (local ? 'This chat runs on this computer' : 'This chat runs in the cloud') + '">' + placeIcon(local ? 'local' : 'cloud', 14) + '<span>' + (local ? 'Local' : 'Cloud') + '</span></span>';
   }
+  // (THE CHAT'S CLOUD ENVIRONMENT, beside "Cloud": its button, menu and form are cloud-env.js. 2026-12-24.)
+  const cloudEnvControlHTML = () => (window.gfCloudEnv ? window.gfCloudEnv.html(CL().repo) : '');
+  if (!GLOOPY && window.gfCloudEnv) window.gfCloudEnv.use(call);
+  if (!GLOOPY && typeof window !== 'undefined') window.addEventListener('gf:cloud-env', () => { if (S.root && S.phase === 'pick') draw(); });
   const CL = () => (S.cl = S.cl || { repo: '', branch: '', def: '', branches: null, menu: '', q: '', cid: '' });
   /** Cloud chats that are not on for this account: said before anything is typed (the website and the phone). */
   function cloudOffHTML() {
@@ -13598,7 +13603,7 @@
       S.clErr = String(why || 'The chat could not be started.').replace(/\s+$/, '').replace(/([^.!?])$/, '$1.') + ' Your message is back in the box.';
       draw();
     };
-    const r = await call('/projects', { method: 'POST', body: JSON.stringify({ ...(c.repo ? { repo: c.repo, ...(c.branch ? { base: c.branch } : {}) } : { scratch: true }), mode: nlModeNow(), cid: c.cid }) });
+    const r = await call('/projects', { method: 'POST', body: JSON.stringify({ ...(c.repo ? { repo: c.repo, ...(c.branch ? { base: c.branch } : {}) } : { scratch: true }), ...(window.gfCloudEnv ? { envId: window.gfCloudEnv.now(c.repo) || undefined } : {}), mode: nlModeNow(), cid: c.cid }) });
     if (pend.stopped) return draw(); // (Stop: the message is back in the box already, nlStop)
     const p = r.status === 200 && r.data ? r.data.project : null;
     if (!p || !p.id) {

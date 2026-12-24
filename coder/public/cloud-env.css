@@ -1,0 +1,60 @@
+/* CLOUD ENVIRONMENTS (2026-12-24; cloud-env.js): the menu's own parts (the rest is .gf-ro's, app.css) and the form. The dark
+   colours are here too, from html[data-theme]: this sheet is not one of those coder-dark.css is made from. */
+html { --ce-bg: #ffffff; --ce-ln: #e0dbd2; --ce-tx: #0d1b2a; --ce-dm: #6b665e; --ce-lb: #4b4740; --ce-hv: #f3f1ec; --ce-seg: #f0ede7; --ce-on: #ffffff; --ce-dk: #0d1b2a; --ce-dkt: #ffffff; --ce-bad: #b3261e; --ce-warn: #8a5a12; }
+html[data-theme="dark"] { --ce-bg: #262624; --ce-ln: #47453f; --ce-tx: #eeece6; --ce-dm: #a8a49c; --ce-lb: #c9c5bc; --ce-hv: #34332f; --ce-seg: #1f1e1d; --ce-on: #45433e; --ce-dk: #eeece6; --ce-dkt: #1f1e1d; --ce-bad: #ff9d92; --ce-warn: #e3b566; }
+.ce-ctl .ce-nm { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-menu { width: 264px; }
+.ce-list { max-height: min(300px, 40vh); overflow-y: auto; }
+.ce-row { position: relative; display: flex; }
+.ce-row .gf-ro-row { padding-right: 40px; min-width: 0; }
+.ce-row .gf-ro-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-pen { position: absolute; right: 5px; top: 50%; transform: translateY(-50%); display: inline-flex; border: 0; background: none; border-radius: 7px; padding: 7px; color: var(--ce-dm); cursor: pointer; }
+.ce-pen:hover { background: var(--ce-ln); color: var(--ce-tx); }
+.ce-line { height: 1px; background: var(--ce-ln); margin: 5px 4px; }
+.ce-say { margin: 0; padding: 6px 9px 8px; font: 13.5px/1.45 Inter, system-ui, sans-serif; color: var(--ce-dm); }
+.ce-link { border: 0; background: none; padding: 0; font: inherit; color: var(--ce-tx); text-decoration: underline; cursor: pointer; }
+.ce-veil { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(20, 20, 19, .35); font: 14px/1.45 Inter, system-ui, sans-serif; color: var(--ce-tx); }
+.ce-box { box-sizing: border-box; width: 100%; max-width: 500px; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--ce-bg); border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .18); padding: 20px 20px 0; }
+html[data-theme="dark"] .ce-box { border: 1px solid var(--ce-ln); }
+.ce-box h2 { margin: 0 0 4px; font: 600 16px/1.4 Inter, system-ui, sans-serif; }
+.ce-l { display: block; margin: 16px 0 6px; font: 600 12.5px/1.4 Inter, system-ui, sans-serif; color: var(--ce-lb); }
+.ce-in { display: block; box-sizing: border-box; width: 100%; border: 1px solid var(--ce-ln); border-radius: 9px; padding: 8px 10px; font: 14px/1.45 Inter, system-ui, sans-serif; color: var(--ce-tx); background: var(--ce-bg); outline: 0; }
+.ce-in:focus { border-color: var(--ce-tx); }
+.ce-in:disabled { color: var(--ce-dm); background: var(--ce-hv); }
+.ce-in::placeholder { color: var(--ce-dm); opacity: .75; }
+.ce-code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; resize: vertical; min-height: 60px; }
+.ce-help { margin: 6px 0 0; font-size: 12.5px; color: var(--ce-dm); }
+.ce-help:empty { display: none; }
+.ce-warn { color: var(--ce-warn); }
+.ce-err { margin: 10px 0 0; font-size: 13px; color: var(--ce-bad); overflow-wrap: anywhere; }
+.ce-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--ce-seg); }
+.ce-seg button { border: 0; background: none; border-radius: 8px; padding: 6px 16px; cursor: pointer; font: 500 13.5px Inter, system-ui, sans-serif; color: var(--ce-dm); }
+.ce-seg button.is-on { background: var(--ce-on); color: var(--ce-tx); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.ce-sw { display: flex; align-items: center; gap: 14px; margin-top: 14px; cursor: pointer; }
+.ce-sw span, .ce-key span { flex: 1; min-width: 0; }
+.ce-sw b, .ce-key b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.ce-sw small, .ce-key small { display: block; font-size: 12.5px; color: var(--ce-dm); overflow-wrap: anywhere; }
+.ce-key { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--ce-ln); }
+.ce-x { border: 0; background: none; border-radius: 7px; padding: 6px 9px; color: var(--ce-dm); cursor: pointer; font-size: 13px; }
+.ce-x:hover, .ce-plus:hover { background: var(--ce-hv); }
+.ce-plus { display: inline-flex; align-items: center; gap: 7px; margin: 8px 0 0 -8px; border: 0; background: none; border-radius: 8px; padding: 6px 9px; cursor: pointer; font: 500 13.5px Inter, system-ui, sans-serif; color: var(--ce-tx); }
+.ce-add { margin-top: 10px; padding-left: 14px; border-left: 2px solid var(--ce-ln); }
+.ce-add .ce-l:first-child { margin-top: 0; }
+.ce-red { border: 0; background: none; padding: 6px 0; cursor: pointer; font: 500 13.5px Inter, system-ui, sans-serif; color: var(--ce-bad); }
+.ce-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.ce-foot > span { flex: 1; }
+.ce-foot > .ce-help { margin: 0; }
+#ceFoot, .ce-box > .ce-foot { position: sticky; bottom: 0; margin: 14px -20px 0; padding: 12px 20px 16px; background: var(--ce-bg); border-top: 1px solid var(--ce-ln); }
+.ce-b { border: 1px solid var(--ce-ln); background: none; border-radius: 10px; padding: 8px 14px; cursor: pointer; font: 14px Inter, system-ui, sans-serif; color: var(--ce-tx); white-space: nowrap; }
+.ce-b:hover { background: var(--ce-hv); }
+.ce-b.ce-dark, .ce-b.ce-dark:hover { background: var(--ce-dk); border-color: var(--ce-dk); color: var(--ce-dkt); }
+.ce-b:disabled { opacity: .45; cursor: default; }
+:is(.ce-veil, .ce-menu) button:focus-visible { outline: 2px solid #1680f3; outline-offset: 1px; }
+@media (max-width: 640px) {
+  #gfApp .cd-nl .cd-nl-left > .ce-ctl { position: static; }
+  .ce-ctl .ce-nm { max-width: 110px; }
+  .ce-veil { padding: 0; align-items: flex-end; }
+  .ce-box { max-width: none; max-height: 92vh; max-height: 92dvh; border-radius: 16px 16px 0 0; }
+  .ce-in { font-size: 16px; } .ce-code { font-size: 14px; }
+  .ce-pen { padding: 9px; }
+}

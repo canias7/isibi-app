@@ -133,5 +133,5 @@ export async function markUsed(bucket, uid, id, repo) {
   await saveEnvList(bucket, uid, list);
 }
 
-/** What the page may see of the list (names and descriptions only; nothing sealed). */
-export const envListOut = (list) => list.filter((e) => !e.archived).map((e) => ({ id: e.id, name: e.name, isDefault: e.id === DEFAULT_ENV, ...(typeof e.description === "string" && e.description ? { description: e.description } : {}) }));
+/** What the page may see of the list (names, descriptions and the projects each was used with; nothing sealed). */
+export const envListOut = (list) => list.filter((e) => !e.archived).map((e) => ({ id: e.id, name: e.name, isDefault: e.id === DEFAULT_ENV, ...(typeof e.description === "string" && e.description ? { description: e.description } : {}), ...(Array.isArray(e.repos) && e.repos.length ? { repos: e.repos, used: e.used || e.at || 0 } : {}) }));

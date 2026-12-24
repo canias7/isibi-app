@@ -2,6 +2,7 @@
 // cloud chats, as Claude Code's cloud environments. The records are coder-environments.mjs's; each is the account's own.
 //
 //   GET    /environments                 the list, Default first: { environments: [{ id, name, isDefault }] }
+//   GET    /environments?chat=<id>       { envId }: the one that chat uses
 //   POST   /environments {name, …}       a new one, with any of the settings below
 //   GET    /environments/:id             one's settings: { environment: { id, name, isDefault, script, varsText, varsDropped, network, secrets } }
 //   POST   /environments/:id {…}         changes only what is sent: name, network {mode, defaults, hosts, denied?}, varsText, script, archive
@@ -173,6 +174,13 @@ export async function environmentRoutes({ request, url, env, bucket, uid, parts,
   if (request.method !== "GET" && request.method !== "POST" && request.method !== "DELETE") return json({ error: "method" }, 405);
   let body = {}; if (request.method === "POST") { try { body = (await request.json()) || {}; } catch { body = {}; } if (typeof body !== "object" || Array.isArray(body)) body = {}; }
   if (parts.length === 1) {
+    // (?chat=: which one that chat of this account uses, for Edit environment in its menu.)
+    const chat = request.method === "GET" ? url.searchParams.get("chat") : null;
+    if (chat !== null) {
+      const m = PROJECT_ID.test(chat) ? await bucket.get("coder/" + uid + "/" + chat + "/meta.json").then(async (x) => (x ? JSON.parse(await x.text()) : null)) : null;
+      if (!m || m.where === "local" || m.kind === "gloopy") return json({ error: "There is no such cloud chat." }, 404);
+      return json({ ok: true, envId: await envIdOf(bucket, uid, m) });
+    }
     if (request.method === "GET") return json({ ok: true, environments: envListOut(list) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     if (list.filter((e) => !e.archived).length >= MAX_ENVS) return json({ error: "You have " + MAX_ENVS + " environments, the most an account can have. Archive one first." }, 409);
