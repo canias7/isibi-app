@@ -41,7 +41,7 @@ function bucketOf() {
     async put(k, v, o) { if (!allowed(o, k)) return null; const b = typeof v === "string" ? Buffer.from(v) : v instanceof ReadableStream ? Buffer.from(await new Response(v).arrayBuffer()) : Buffer.from(v); m.set(k, { b, etag: "e" + ++n }); return { etag: "e" + n, httpEtag: '"e' + n + '"' }; },
     async delete(k) { for (const x of [].concat(k)) m.delete(x); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, size: m.get(key).b.length })), truncated: false }; } };
 }
-const dir = mkdtempSync(join(tmpdir(), "coder-trial-")), sh = (cmd, args, o = {}) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...o }).trim();
+const dir = mkdtempSync(join(process.argv.includes("--here") ? "/dev/shm" : tmpdir(), "coder-trial-")) /* (a chat's walls put its own /tmp over the computer's) */, sh = (cmd, args, o = {}) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...o }).trim();
 const bucket = bucketOf(), tokens = [], CAS = "/etc/ssl/certs/ca-certificates.crt";
 
 // ── THE PRACTICE GITHUB ──

@@ -1543,7 +1543,6 @@ Coder's tools.
   A test checks both (`screen-fake-1221`).
 - No product behaviour changed yet: I used it to record what the voice does today in each case (option A), and I'm
   reporting what failed before fixing anything.
-
 ## 2026-12-21: Screen control: a click takes over, not a mouse move (your words: "can we try that taking over is clicking on the screen instead of just moving the mouse")
 
 - **Moving the mouse no longer pauses the screen helper.** You can move the pointer around, scroll and type while it works.
@@ -1557,7 +1556,6 @@ Coder's tools.
   while it is clicking itself isn't seen (click again).
 - Mac and Windows both: the same watcher (the app's key and mouse hook) sees clicks on both.
 - The user guide (Screen control, "Taking over and stopping") says it now.
-
 ## 2026-12-21: The transcript no longer looks like a box
 
 On your Mac the transcript looked like a square: its top edge cut the older lines off half-visible, in a straight line.
@@ -1744,7 +1742,6 @@ unicode; a password prompt never hangs.
 
 Details: docs/tool-by-tool.md, "Live test 2026-12-20" and "Permissions rows, 2026-12-21" under "4. bash". Tests:
 `coder/test/bash-live-1221.test.mjs` (new), and the updated sleep tests. On a branch; not deployed.
-
 ## 2026-12-20: Rename chat never asks, and the voice tells a stop's result once
 
 Two fixes you asked for ("for rename, skip the approval. And then for 2, yeah, fix it").
@@ -2259,7 +2256,6 @@ same desktop Coder, sidebar and all, just smaller, so you can watch it work.
 - The Browser pane still sits exactly where the page draws it, at any zoom.
 - Tests: `coder/desktop/test/zoom-1220.test.mjs` (the zoom for each width, the keys, the steps, main.js setting it on every
   resize, maximize and page, and a real Electron at the default size showing the desktop layout, 840 page pixels wide).
-
 ## 2026-12-20: Four voice fixes from the live test: clean chat titles, Coder follows the voice's chat, the screen tag goes away, a quiet status line
 
 The four changes you approved from the voice → Coder test:
@@ -2511,7 +2507,6 @@ New, as in the approved mock-ups (p1, p3). Only an authenticator app (TOTP): no 
 Tests TF-1 to TF-6 (the Worker, fake Supabase), 2F-1 to 2F-6 (the app: the session, the trust, the card's step and Profile's box
 in a browser) and TW-1, TW-2 (the website's step in a browser). Screenshots: the Profile box off (setup) and on, the voice view's
 code step, the website's code step. Not yet tried live with a real authenticator app.
-
 ## 2026-12-19: Chats are deleted after a time you pick (Keep chats for)
 
 New in Settings, General, under Chats: **Keep chats for**, with 7 days, 30 days (the default), 90 days, 1 year and Forever.
@@ -2524,7 +2519,6 @@ The first time it would delete anything, nothing happens on its own: a notice sa
 with "Delete them" or "Keep them (set to Forever)". Closing it deletes nothing and it comes back next time.
 Tests KC1-KC9 and CR1-CR3 (fake storage and a fake home folder; nothing real deleted). Screenshots: the setting, its menu,
 and the notice. Not yet tried live in the browser or the desktop app.
-
 ## 2026-12-19: Private chat ("Private: don't save this chat")
 
 New switch on the new-chat screen, under the message box: "Private: don't save this chat", with the line "Not saved on this
@@ -2544,7 +2538,6 @@ that skips writing prompt history and transcripts to disk, with your extra asks 
 - Settings, Activity: a private chat's steps are not in it at all (not even its name).
 - Screenshots: the new-chat screen with the switch on, and a private chat with its chip. Tests PC1-PC8 (`test/private-chat-1219.test.mjs`)
   and DP1-DP5 (`desktop/test/private-1219.test.mjs`). Not yet tried live in the desktop app.
-
 ## 2026-12-19: The test suite passes again after today's merges
 
 The deploy's test step (run 50469434400) failed on 22 tests after about 15 features were merged in one day. Most were
@@ -3214,7 +3207,6 @@ found. Test VF-net.
   reconnected by itself in 1.4 s and carried on the same talk (at the end it still knew the first check). The second connection
   ran 22 minutes with no problem. The app's own 30-minute cut wasn't reached live (covered by the automated tests).
 About 43 more voice minutes.
-
 ## 2026-12-19: Secrets checked before Coder commits or pushes
 
 Copied from Claude Code's security-guidance plugin, which checks each commit and push. Before Coder runs `git commit` or
@@ -3426,7 +3418,6 @@ Release notes for the next build (0.1.71) are in `coder/desktop/release-notes/0.
 - **To check live:** that xAI accepts the cut message (`conversation.item.truncate`) and sends each answer's id with its
   sound. If it doesn't, nothing breaks: the voice just stops like before.
 - **Tests:** `coder/desktop/test/voicecut-1218.test.mjs` (a fake line, no AI call, no paid run).
-
 ## 2026-12-18: Computer control types by pasting, not key by key (on a branch, needs a desktop build)
 
 - **What you saw:** on GitHub's real Mac, Coder typed "hello" and the Mac's automatic capitals made it "Hello". Smart quotes,
@@ -3468,7 +3459,6 @@ Release notes for the next build (0.1.71) are in `coder/desktop/release-notes/0.
 - **Not covered:** GitHub's Macs have a 1024x768 screen at scale 1, so a Retina screen (scale 2) wasn't tried. macOS 14
   machines are retired on GitHub.
 - **Tests:** a new small one (`coder/desktop/test/maccc-1218.test.mjs`). No AI call, no paid run.
-
 ## 2026-12-17: The voice talks like a coworker, without code marks (on a branch, needs a desktop build)
 
 - **What happened in your live test:** the voice said "Coder finished its turn. This folder has six items: a couple of
@@ -3516,7 +3506,6 @@ Release notes for the next build (0.1.71) are in `coder/desktop/release-notes/0.
 - **Also changed:** the guide at /docs, README, future-changes; release notes in a new 0.1.67 (0.1.66 was being built).
 - **Screenshot:** a chat with the voice's message and Coder's answer, light and dark.
 - **Needs a desktop build** (the voice's files changed), then a live test with you.
-
 ## 2026-12-17: Computer control tried on a real Windows screen (two fixes; on a branch, needs a desktop build)
 
 The Windows test button (Actions, "Test on Windows") has a new part: computer control on a real Windows screen. It opens
@@ -3726,7 +3715,6 @@ Four things from the live test of the "other chats" tools (desktop app 0.1.65):
 - **Not changed:** no row's choices, defaults or your saved choices; only where they sit. Two notes inside rows were fixed
   to say where things are now (Read's "follows Folders, just below", Monitor's "Bash commands above").
 - **Tests:** coder/test/perm-sidebar-1217.test.mjs, and the older Permissions tests now open the page from the sidebar.
-
 ## 2026-12-17: The Context window panel's rows line up again
 
 - **What you saw:** in the panel that opens from the "9%" button, the rows with a small arrow (System prompt,
@@ -3757,7 +3745,6 @@ Four things from the live test of the "other chats" tools (desktop app 0.1.65):
   Say if you want any of these changed.
 - Not deployed yet: it is on the branch helper-ctxwin-1217. Tests: coder/test/ctxwin-1217.test.mjs.
 - Pictures (before and after, light and dark, one list open) are in the chat.
-
 ## 2026-12-17: Three bugs from the helper and other-chat live tests
 
 - **A workflow's command showed in the main chat.** After a workflow with two agents ("md" and "txt") ran, a stray row
@@ -3883,7 +3870,6 @@ Four things from the live test of the "other chats" tools (desktop app 0.1.65):
 - **Tests:** `coder/desktop/test/browser-mask-1217.test.mjs` (BM1-BM7; BM6 and BM7 run the
   real desktop app's browser on a checkout page, at normal and high density).
 - On branch `helper-mask-1217`; not merged or deployed yet.
-
 ## 2026-12-17: The desktop app lists only this computer's chats
 
 You asked: "it shouldnt show chats of other computers here right ?". Right, and now it doesn't, like Claude Code (a
@@ -3925,7 +3911,6 @@ local session is seen only on the computer it runs on).
 - **Tests:** `coder/test/globorder-1217.test.mjs`. Older tests that expected newest first
   were changed (`search.test.mjs` SR1, SR6, SR7; `glob-1208.test.mjs` G1;
   `local-bugs-1204.test.mjs` LB1+LB2).
-
 ## 2026-12-16: Memory has a brain icon
 
 You asked for the Memory tab's logo to be a brain. Memory in the left sidebar now shows a line
@@ -3935,7 +3920,6 @@ changed (the Skills book in Plugins stays). Before and after:
 [`brain-1216-before.png`](screens/brain-1216-before.png),
 [`brain-1216-after.png`](screens/brain-1216-after.png),
 [`brain-1216-after-dark.png`](screens/brain-1216-after-dark.png). Test: `coder/test/brain-1216.test.mjs`.
-
 ## 2026-12-17: Live tests of the file tools, recorded
 
 Tested live in the desktop app with Grok, each one recorded on video and sent to you:
@@ -4042,7 +4026,6 @@ pane never appeared, Coder's screenshot came back blank, and opening the pane la
   focus kept. Desktop code changed, so this needs a new desktop build. Tests: `coder/desktop/test/browser-pane-1216.test.mjs`
   (BP1 to BP4; BP4 runs a real Electron), `coder/desktop/test/desk.test.mjs` (DK8, DK11) and
   `coder/test/live-turn-1212.test.mjs` (LS2, LS3).
-
 ## 2026-12-16: Live tests are recorded again
 
 The owner asked for every live test to be recorded on video and sent over, and for the recording to be deleted once that thing is done, so it takes no space. The old "no recordings" rule is replaced in CLAUDE.md and docs/owner-preferences.md. The browser test's recording was deleted. The read tool was tested live with Grok (24 checks: lines, offset and limit, 256 KB and 20 MB limits, long lines, empty file, picture, PDFs and their page limits, notebook, zip, folder, missing file, NUL bytes, a file outside the folder in Auto and Manual); all behaved as designed.
@@ -4058,7 +4041,6 @@ connectors can offer each one (asking about TikTok ads offers the TikTok one). E
 company stays one connector (Vanta and Amplitude's other regions stay out, as you approved).
 The guide at /docs now says Pipeboard is the one exception. Tests:
 `coder/test/cfone-1216.test.mjs` (OA5, OA6) and `coder/test/catalog-1215.test.mjs`.
-
 ## 2026-12-16: The key card and the plan keep their card; floating items line up
 
 You looked at the after screenshots and said "for 6, leave it with the card and also for the plan too ... make sure that if
@@ -4110,7 +4092,6 @@ it by its address. Anyone who already added a dropped one keeps it, with its com
 The built-in "monitoring" plugin now adds Cloudflare instead of Cloudflare Logs. The chat's
 Suggested connectors offers one per app too ("cloudflare docs" offers Cloudflare). Test:
 `coder/test/cfone-1216.test.mjs`.
-
 ## 2026-12-16: Rule: nothing in the chat is a white card
 
 You said "make it a rule for things that show in the chat for now and on, unless being told
@@ -4360,7 +4341,6 @@ as "delete cloud chats". Branch `helper-delcloudmem-1216` (not merged, not run, 
 - **Good to know:** local chats today still pick up the personal instructions and rules typed on the Memory page (they are
   added to the ones in `~/.coder/` on the computer). After the delete those are simply empty; the files on your computer
   are not touched.
-
 ## 2026-12-16: The old cloud memory is gone from local chats
 
 You asked to get rid of the old cloud things in memory, since we don't use the cloud any more. The reference app keeps
@@ -4384,7 +4364,6 @@ your personal instructions and memory only on your computer, so Coder now does t
 - Screenshots: `docs/screens/nocloudmem-1216-instructions.png` and `docs/screens/nocloudmem-1216-auto-memory.png`.
 - Tests: `coder/test/nocloudmem-1216.test.mjs` and `coder/desktop/test/instructions-1216.test.mjs`; older tests that
   expected the cloud copy were updated.
-
 ## 2026-12-16: The sandbox, matched to the reference app
 
 You asked for the sandbox (`/sandbox`, off by default) to work exactly like the reference app's. I read its sandbox pages,
@@ -4412,7 +4391,6 @@ Four things didn't, and are fixed on the branch `helper-sandboxmatch-1216` (not 
   bypass through, and in Auto it lets the checker review the sites a command names); the two cards have Allow and Deny only.
 - Tests: `coder/test/sandboxmatch-1216.test.mjs` (10); one older test (SF2c) updated for the refusal when the sandbox can't
   start. `coder/README.md`'s "The sandbox" says the same.
-
 ## 2026-12-16: The approval card waits in its chat, and a setting changed while it waits
 
 You asked for the card to sit in the chat, not over the whole app, and what happens if you change a setting while it waits.
@@ -4465,7 +4443,6 @@ Found while testing Settings, Permissions in the desktop app today. Branch `help
 - Tests: `coder/test/permfix-1215.test.mjs`; older tests that checked the old card questions are updated. Screenshots: the
   Write card with its one question, Settings, Permissions open and clickable while a chat waits, and Schedule with the
   chat's blue dot.
-
 ## 2026-12-15: Four more fixes from testing the desktop app
 
 Found while trying the desktop app live today. Fixed on the branch `helper-livefix2-1215`; not deployed, not merged.
@@ -4548,7 +4525,6 @@ mockup. On the branch `helper-schedchats-1215`; not deployed, not merged.
 - The chat still shows its own: the loop line over the box and the goal.
 
 Tests: `coder/test/schedchats-1215.test.mjs`. The users' guide (Scheduled tasks, "From your chats") says the same.
-
 ## 2026-12-15: Deploy fix for "open in split view"
 
 The live deploy's tests stopped on one old test that expects every tool in a chat that isn't on your computer. The new "open in split view" ability only exists in chats on your computer, so the test now leaves it out. Nothing in the app changed.
@@ -4570,7 +4546,6 @@ As Claude Code's desktop app does ("Open auth-fix in split view."). On the branc
   nothing. It never works from a web browser or the phone.
 
 Tests: `coder/test/splittool-1215.test.mjs` (the tool, the card rules, and the page opening the second pane).
-
 ## 2026-12-15: Split view's top bars fit
 
 The fix you approved. On the branch `helper-splitbar-1215`; not deployed, not merged.
@@ -4649,7 +4624,6 @@ Built the way the reference desktop app does it. On the branch `helper-split-121
 - Screenshots: the right-click menu, and two chats with the left one dimmed.
 - Tests: `coder/test/splitview-1215.test.mjs` (menu, Alt+click, focus and dimming, sidebar clicks, the close key, two
   chats running at once, taking over a background turn, narrow windows, the /pane page's headers).
-
 ## 2026-12-15: Questions with several answers use round circles, like the single-answer card
 
 You sent the single-answer card and said "bro like this". So a question where you can pick more than one answer now
@@ -4740,7 +4714,6 @@ Built from your decisions on the mockup. On the branch `helper-perms-1215`; not 
   starts on Manual unless Coder or you pick another mode on its card.
 - Tests: `coder/test/permissions-1215.test.mjs` and `coder/test/sched-mode-1215.test.mjs`, older tests updated where they
   pinned the old page or the old "Auto means Manual" names.
-
 ## 2026-12-15: The "Coming later" connectors are gone from the page
 
 You said: "dont put those 24 on the frontend, delete them for now". Not deployed yet.
@@ -4818,7 +4791,6 @@ Your rule ("every on/off setting is a switch"), on the branch `helper-switches-1
 - A test (`coder/test/switches-1215.test.mjs`) fails if a new tick box appears that is not one of those, and checks the
   Permissions, Sandbox, Settings and Connectors pages in a real browser.
 - Added to your preferences: "On/off settings are switches, never tick boxes (2026-12-15)".
-
 ## 2026-12-15: A "What's new" card after the desktop app updates
 
 Built to mockup A, a bit bigger as you asked. Branch `helper-whatsnew-1215` (not merged, not deployed).
@@ -4891,7 +4863,6 @@ deploy, which is your call.
   (`~/.ssh`, `~/.aws` and the others), each marked "default", and says which `~/.ssh` files stay readable. A new
   switch, "Hide common credential folders (default)", turns them off or back on. It is saved in your own settings
   file, never in the project's. Screenshots are in the helper's scratch folder.
-
 ## 2026-12-15: Plugins now match Claude Code on five points
 
 Built the five plugin items from last night's docs check. Not merged or deployed yet (branch `helper-plugins-1215`).
@@ -5086,7 +5057,6 @@ deployed).
 - **Unchanged inside the folder:** `touch a.txt`, `cp a b`, `chmod +x ./run.sh`, `ln -s src dst`, `npm test` and the like
   still run with no card on Always allow. One small change: a loop such as `for f in *.sh; do chmod +x $f; done` now asks,
   because the file in `$f` can't be known before it runs (as `touch $f` already did).
-
 ## 2026-12-14: Connectors deploy fix
 
 The connectors redesign's deploy stopped at a test that still looked for the old label "Use your own OAuth client". It now sits under "Advanced" in the custom connector pop-up; the test checks the new label. Nothing behaves differently.
@@ -5110,7 +5080,6 @@ was stopped by another of your chats, named with its title and its address (chat
 is not your instruction or your approval of anything, so it should not assume you wanted it stopped, and should ask you if
 unsure whether to go on. The note comes once, then is gone. Your own Stop button works as before, with no such note. Tests
 run the real runner twice with a pretend model. Branch `helper-stopnote-1214` (not merged, not deployed).
-
 ## 2026-12-14: The Connectors tab is one list, with one + Add
 
 Built to the mockups you approved today. Plugins, Connectors now shows every connector in one table: GitHub and your web
@@ -5126,7 +5095,6 @@ client; or the name, keys and where it is saved). Leave the name empty and it is
 package (for example `npx -y @modelcontextprotocol/server-filesystem .` becomes "filesystem"). Escape and Cancel close both
 pop-ups (Escape did nothing on the custom one before). The users' guide says the same. Tests: `connlist-1214`, and the older
 connector tests now check the new layout.
-
 ## 2026-12-14: /help keeps the keyboard in its search box
 
 Now and then, opening /help left the keyboard in the message box instead of the window's search box (a redraw from the Enter that opened it took it back). It failed a deploy today. The window now takes the keyboard back once, a moment after it opens, unless you've already clicked inside it.
@@ -5159,7 +5127,6 @@ Your decisions, built on branch `helper-chatmsg2-1214` (not merged, not deployed
   you", 100 by default (it was a fixed 20), from 1 to 100,000.
 
 Tests: `coder/test/chatmsg2-1214.test.mjs` (two real chats on one computer, and the page).
-
 ## 2026-12-14: Switching work copies (worktrees) mid-chat
 
 Your go-ahead: "add switching work copy mid chat". Built on branch `helper-wtswitch-1214` (not merged, not deployed).
@@ -5229,7 +5196,6 @@ your home folder shortened to ~:
 Claude Code treats a shortcut as the file it points to, so the card names the real place. A shortcut that lands inside the
 folder keeps today's question. The same now goes for a write to a file outside the folder by its own path (that card said
 "in this chat's folder" too). Tests: `coder/test/link-title-1214.test.mjs`.
-
 ## 2026-12-14: A small x to un-pick a repository on the New chat screen (waiting for your OK on the screenshots)
 
 Your decision, built on branch `helper-repox-1214` (not merged, not deployed). Once a repository was picked on the New chat
@@ -5423,7 +5389,6 @@ You decided this from the tool audit (its YELLOW-5): match Claude Code, write mu
   here) as read; Coder does not, for edit or write, so Coder reads CODER.md once before changing it. (2) `edit` still
   lets through a never-read file over 256 KB, and a file read only in part. (3) Not tried live in the desktop app with
   Grok yet.
-
 ## 2026-12-14: npm and uv: the Windows build fixed
 
 - The Windows build stopped on one test: the code that finds the app's own npm and uv joined a Mac path with Windows backslashes when the test ran on Windows. Mac paths are now always joined with forward slashes. On a real Mac or Windows computer nothing changes.
@@ -5750,7 +5715,6 @@ other helpers' runs, so it is left to the deploy's run on GitHub.
 
 Not tried live in the desktop app by me (a helper cannot open it): please try `mv a.txt b.txt` with Bash on Always
 allow. Not deployed, not merged to `main`: it is on the branch `helper-mvask-1214`.
-
 ## 2026-12-14: Worktrees now work on a Mac (the zsh fix), and a failed worktree says why
 
 You approved this fix from the tool audit (its RED-5 and YELLOW-10).
@@ -5788,7 +5752,6 @@ You approved this fix from the tool audit (its RED-5 and YELLOW-10).
 - **Seen, not changed** (outside this fix): `enter_worktree` still cannot switch from one worktree to another by name
   mid-chat; the "too complex to verify" guard is as it was; a pull request that cannot be fetched still does not show
   git's reason (its text is the reference app's own).
-
 ## 2026-12-14: A file read outside the folder is no longer called "deleted or moved"
 
 You approved this fix from the tool audit (its third red finding).
@@ -5818,7 +5781,6 @@ You approved this fix from the tool audit (its third red finding).
   inside the folder behave as before. Five lines in the older tests were updated to the new words.
 - **Not done, for you to decide.** Not tried live in the desktop app with Grok, not merged, not deployed. Claude
   Code's exact new wording of this note is not in its docs, so Coder's words follow the changelog's description.
-
 ## 2026-12-14: Messages, answers and files that could get lost: fixed (your tests in the real app, and the reliability audit)
 
 You drove the real desktop app with the network cut and the app killed, and a read-only audit listed where things could be
@@ -5995,7 +5957,6 @@ runner's built-in second try (157 of 157).
 
 Not tried live in the desktop app by me (a helper cannot open it): please try `touch ~/x` with Bash on Always allow.
 Not deployed, not merged to `main`: it is on the branch `helper-tilde-1214`.
-
 ## 2026-12-13: "Yes was clicked and the turn ended with nothing": what really happened, and a Deny now leaves a line
 
 In today's test of the desktop app, a turn seemed to end by itself after Yes was clicked on an ask, and the next turn showed

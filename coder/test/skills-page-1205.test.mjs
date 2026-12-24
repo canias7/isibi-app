@@ -60,6 +60,8 @@ async function openPage(browser, { width = 1280, height = 860, scheme = "light" 
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
+  // (Not listed in a browser since 2026-12-24: opened by its address.)
+  await page.waitForFunction(() => window.CoderView && window.CoderView._state.projects); await page.evaluate(() => { window.CoderView.split.open("c1"); });
   return { page, errors, posts };
 }
 async function openSkills(page) {
@@ -197,7 +199,7 @@ test("page in Chromium: the Skills page in dark and at 640 px", { skip: !chromiu
     await narrow.page.waitForSelector(".sk [data-sk-open='standup']", { timeout: 15000 });
     assert.ok(await narrow.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     // (The list can be drawn again when the chat's fresh skills arrive: wait on the live element and measure it in the page.)
-    await narrow.page.waitForFunction(() => { const e = document.querySelector(".sk [data-sk-open='deploy'] .sk-tag"); return !!e && e.getBoundingClientRect().right <= window.innerWidth; }, null, { timeout: 15000 });
+    await narrow.page.waitForFunction(() => { const e = document.querySelector(".sk [data-sk-open='standup'] .sk-tag"); return !!e && e.getBoundingClientRect().right <= window.innerWidth; }, null, { timeout: 15000 });
     await shot(narrow.page, "06-skills-yours-640.png");
     assert.deepEqual(narrow.errors, []);
   } finally { await browser.close(); }
