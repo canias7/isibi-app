@@ -30,7 +30,7 @@ const bridge = ({ one, gloopy }) => `(() => { const F = [{ path: '/Users/ana/pro
       call: async (o) => { window.__calls.push([o.method, o.path.split('?')[0], o.body && o.body.text]); return { status: 200, body: o.path.startsWith('/state') ? { running: false, events: [], next: 0 } : { ok: true } }; } } }; })();`;
 
 /** The page on `where` ("desktop", "web" or "phone"), with cloud chats on or off. */
-async function open(b, { where = "web", cloud = true, github = true, one = where === "desktop", dark = false, W = 1280, H = 860, gloopyOn = null, gloopyHere = false, path: at = "/", kept = "", fail = null, chats: more = [] } = {}) {
+async function open(b, { where = "web", cloud = true, github = true, one = where === "desktop", dark = false, W = 1280, H = 860, gloopyOn = null, many = false, gloopyHere = false, path: at = "/", kept = "", fail = null, chats: more = [] } = {}) {
   const phone = where === "phone";
   const ctx = await b.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: W, height: H }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: phone, isMobile: phone, colorScheme: dark ? "dark" : "light", userAgent: "Mozilla/5.0 " + (phone ? "GoFartherApp/0.1.0 " : where === "desktop" ? "GoFartherDesktop/1.0 " : "") + "Chrome" });
   if (dark) await ctx.addInitScript(() => localStorage.setItem("gf_theme", "dark"));
@@ -67,10 +67,11 @@ async function open(b, { where = "web", cloud = true, github = true, one = where
         if ((pm[2] || "").startsWith("state")) return j({ ok: true, project: x.meta, running: false, events: x.events, next: x.events.length });
         return j({ ok: true, project: x.meta, events: x.events, messages: [], queue: [], rules: { allow: [] } });
       }
+      if (p === "/gloopy/chats") return j({ ok: true, chats: [gl] });
       if (p === "/github") return j({ ok: true, connected: github, login: github ? "ana" : "", install: "https://github.com/apps/x/installations/new" });
       if (p === "/github/repos") return j({ ok: true, repos: ["ana/shop", "ana/blog", "ana/recipes"].map((repo) => ({ repo })) });
       if (p === "/github/branches") return j({ ok: true, base: "main", branches: ["main", "next", "fix/cart-total"] });
-      if (p === "/gloopy") return gloopyOn ? j({ ok: true, gloopy: gl, cards: [], logins: [] }) : u.search ? j({ ok: true, paused: true, gloopy: null }) : j({ error: "Gloopy is not on yet.", paused: true }, 503);
+      if (p === "/gloopy") return gloopyOn ? j({ ok: true, gloopy: gl, ...(many ? { screen: true, chats: [gl] } : {}), cards: [], logins: [] }) : u.search ? j({ ok: true, paused: true, gloopy: null }) : j({ error: "Gloopy is not on yet.", paused: true }, 503);
       return j({ "/settings": { prefs: {} }, "/connectors": { connectors: [] }, "/schedules": { ok: true, triggers: [], trigger_max: 10 }, "/pages": { ok: true, pages: [], shared: [], types: [] } }[p] || {});
     }
     const file = path.join(PUB, isAppPath(u.pathname) || u.pathname === "/gloopy" ? "index.html" : u.pathname);
@@ -278,4 +279,36 @@ test("RO8 Remote Control is parked: no switch, no command, no Settings part, no 
   const f = await open(await browser(), { where: "phone" }); await f.newChat();
   assert.equal(f.asked.some(([, u]) => /^\/remote\//.test(u)), false); assert.equal(await f.p.$(".gf-rc"), null);
   await f.ctx.close();
+});
+
+test("RO9 several Gloopys: New Gloopy asks where it runs. The app remembers it and lists the ones on this computer; the website offers the app; the phone asks nothing", { ...skip, timeout: 90000 }, async () => {
+  const to = async (p) => { await p.waitForFunction(() => window.GloopyView); await p.evaluate(() => (document.documentElement.classList.contains("gf-one") ? document.querySelector('.gf-place[data-place="assistant"]').click() : window.gfPick("gloopy"))); await p.waitForSelector("#glsNew", { state: "attached" }); await p.waitForFunction(() => document.querySelector("#gfGloopyApp .cd")); };
+  const here = { id: "local-gl1", name: "Files", repo: "", title: "Files", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: "/Users/ana/Documents/Gloopy", gloopy: { name: "Files", job: "Keep my files tidy.", look: { shape: "round", color: "green" } } };
+  for (const dark of [false, true]) {
+    const o = await open(await browser(), { where: "desktop", gloopyOn: true, many: true, gloopyHere: true, chats: [here], dark }), { p } = o;
+    await to(p); await p.waitForSelector('[data-gl="local-gl1"]');
+    assert.equal(await p.locator('[data-gl="local-gl1"]').count(), 1);
+    await p.click("#glsNew"); await p.waitForSelector(".gls-seg");
+    assert.equal(await p.$eval('[name="glsWhere"]:checked', (e) => e.value), "cloud", "Gloopy starts on Cloud");
+    await p.click('.gls-seg label:has([value="local"])'); await shot(p, "desktop-gloopy-new-" + (dark ? "dark" : "light"));
+    await p.click(".gls-x"); await p.click("#glsNew"); assert.equal(await p.$eval('[name="glsWhere"]:checked', (e) => e.value), "local", "the last choice is kept");
+    await p.fill("#glsName", "Taxes"); await p.click('.gls-dlg [type="submit"]');
+    await p.waitForFunction(() => !document.querySelector(".gls-dlg"));
+    const made = o.posts().find(([, u]) => u === "/projects"); assert.equal(made[2].where, "local"); assert.equal(made[2].gloopy.name, "Taxes"); assert.equal(made[2].folder, "/Users/ana/Documents/Gloopy");
+    assert.deepEqual(o.errors, []); await o.ctx.close();
+  }
+  for (const where of ["web", "phone"]) for (const dark of [false, true]) {
+    const o = await open(await browser(), { where, gloopyOn: true, many: true, dark, chats: [here] }), { p } = o;
+    await to(p); assert.equal(await p.locator('[data-gl="local-gl1"]').count(), 0, "a chat of a computer is not listed");
+    await p.evaluate(() => document.querySelector("#glsNew").click()); await p.waitForSelector(".gls-dlg");
+    assert.equal(await p.locator(".gls-seg").count(), 0);
+    if (where === "phone") { assert.equal(await p.locator('.gls-dlg [data-ro="gloopy"]').count(), 0); await shot(p, "phone-gloopy-new-" + (dark ? "dark" : "light")); } else {
+      await p.click('.gls-dlg [data-ro-btn="gloopy"]'); const rows = await p.$$eval(".gls-dlg .gf-ro-row", (l) => l.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
+      assert.match(rows[0], /^Local .*Open desktop app$/); assert.match(rows[1], /^Cloud .*✓$/);
+      const m = await p.locator(".gls-dlg .gf-ro-menu").boundingBox(); assert.ok(m.x >= 0 && m.x + m.width <= 1280 && m.y >= 0 && m.y + m.height <= 860);
+      await shot(p, "website-gloopy-new-" + (dark ? "dark" : "light"));
+      await p.evaluate(() => { window.gfRunsOn.go = (u) => { (window.__went = window.__went || []).push(u); }; }); await p.click(".gls-dlg [data-ro-app]"); assert.deepEqual(await p.evaluate(() => window.__went), ["gofarther://open"]);
+    }
+    assert.deepEqual(o.errors, []); await o.ctx.close();
+  }
 });

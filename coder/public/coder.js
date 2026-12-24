@@ -1111,6 +1111,8 @@
     // (Not on for this account in the cloud: on this computer it may be, and then its new-chat page shows, with Local picked. 2026-12-24.)
     const off = !!(g.data && g.data.paused), mine = window.gfRunsOn && window.gfRunsOn.desktop && window.CoderView && window.CoderView.gloopyHere ? await window.CoderView.gloopyHere().catch(() => false) : false;
     if (window.gfRunsOn && (off || g.status === 200)) window.gfRunsOn.can('gloopy', { cloud: !off, local: mine });
+    // (Among several Gloopys, the ones on this computer are contacts too: gloopys.js reads them here.)
+    if (mine && !window.gfLocalGloopys) window.gfLocalGloopys = window.CoderView.gloopys;
     if (off && mine) { S.phase = 'chat'; S.project = null; S.events = []; S.error = ''; S.glNew = true; return draw(); }
     if (off) { S.phase = 'error'; S.error = g.data.error || 'Gloopy is not on yet.'; return draw(); }
     if (g.status === 403) { S.phase = 'error'; S.error = 'Gloopy is not open to this account yet.'; return draw(); }
@@ -8046,7 +8048,7 @@
     sd.recents.innerHTML = '<div class="gf-item on" data-tip="Your chat with Gloopy"><span class="gf-item-t">Your chat with Gloopy</span>' + (S.running ? '<i class="gf-dot" data-tip="Gloopy is working"></i>' : '') + '</div>';
   }
   /** Where a new Gloopy runs, chosen before its first message: only then does the Local / Cloud button show. (runs-on.js) */
-  const gloopyNew = () => GLOOPY && !(S.events || []).length && !S.running && !S.sending && (!!S.project || !!S.glNew);
+  const gloopyNew = () => GLOOPY && !S.many && !(S.events || []).length && !S.running && !S.sending && (!!S.project || !!S.glNew);
   /** The first message to a Gloopy on this computer: its chat is made there, and opens beside Coder's chats. */
   async function gloopyLocalStart(text) {
     if (S.glStarting) return;
@@ -20588,6 +20590,25 @@
       if (!S.project || S.project.id !== p.id) return { error: 'The chat could not be opened.' };
       joinRecents(S.project, text); send(text).catch(() => {});
       return p;
+    },
+    /** The Gloopys on this computer, for the list of Gloopys (gloopys.js, window.gfLocalGloopys): each is a local chat in Gloopy's folder. */
+    gloopys: {
+      list: async () => { if (!S.projects || !S.projects.length) await refreshProjects().catch(() => {}); return (S.projects || []).filter((p) => p.gloopy && isGloopyHere(p) && !p.archived && !p.removing).map((p) => ({ id: p.id, ...p.gloopy, title: p.gloopy.name, at: p.at, status: p.status, where: 'local' })); },
+      create: async (o) => { const p = await newGloopyChat({ ...o, where: 'local' }).catch(() => null); return p && p.id ? { id: p.id } : { error: (p && p.error) || 'The chat could not be made.' }; },
+      // (Its chat is drawn by Coder's view: that is where it opens.)
+      open: (id) => { if (window.gfOne && window.gfOne.coder) window.gfOne.coder(); else if (window.gfPick) window.gfPick('coder'); return S.project && S.project.id === id ? undefined : openProject(id); },
+      edit: async (id, set) => {
+        const x = await storeAsk({ op: 'gloopy', id, set }); if (!x.ok || !x.project) return { error: x.error || 'That did not work. Try again.' };
+        const g = x.project.gloopy, on = (p) => (p.id === id ? { ...p, gloopy: g, title: g.name } : p);
+        S.projects = (S.projects || []).map(on); if (S.project) S.project = on(S.project); drawSide(); return { ok: true };
+      },
+      remove: async (id) => {
+        const r = await call('/projects/' + encodeURIComponent(id), { method: 'DELETE' }).catch(() => null);
+        if (!r || r.status !== 200 || !r.data || r.data.ok !== true) return { error: (r && r.data && r.data.error) || 'It could not be deleted. Try again.' };
+        ltDrop(id); await Promise.resolve(DESKTOP_LOCAL.stop({ chat: id })).catch(() => null);
+        S.projects = (S.projects || []).filter((p) => p.id !== id); if (S.project && S.project.id === id) { stopPoll(); S.project = null; showPicker('new'); } else drawSide();
+        return { ok: true };
+      },
     },
     newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!GH.folder; },
     _state: S,

@@ -88,5 +88,5 @@
     e.preventDefault(); e.stopImmediatePropagation();
     xs[(xs.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : xs.length - 1) + xs.length) % xs.length].focus();
   }, true);
-  const api = window.gfRunsOn = { now, can, has: (p) => ({ ...(has[p] || {}) }), html, shut: () => shut(), icon: IC, openApp, desktop: DESKTOP, phone: PHONE, go: (u) => { location.href = u; } };
+  const api = window.gfRunsOn = { now, set, can, has: (p) => ({ ...(has[p] || {}) }), html, shut: () => shut(), icon: IC, openApp, desktop: DESKTOP, phone: PHONE, go: (u) => { location.href = u; } };
 })();
