@@ -123,7 +123,9 @@ export function makeHub({ key, base = "/data", walls = false, env = process.env,
 
   const unshare = (chat) => { const g = join(cgroups, "chat-" + chat); if (!walls) return; try { for (const d of readdirSync(g, { withFileTypes: true })) if (d.isDirectory()) rmdirSync(join(g, d.name)); rmdirSync(g); } catch { /* none, or something in it still ends: used again next time */ } };
 
-  function freePort() { const used = new Set([...live.values()].map((l) => l.port)); let p = firstPort; while (used.has(p)) p++; return p; }
+  // (A port on which a service did not come up is passed over: something else may hold it.)
+  const badPorts = new Set();
+  function freePort() { if (badPorts.size > 50) badPorts.clear(); const used = new Set([...badPorts, ...[...live.values()].map((l) => l.port)]); let p = firstPort; while (used.has(p)) p++; return p; }
   function begin(chat) {
     const uid = userOf(chat), at = folders(chat, uid), port = freePort(), own = randomBytes(24).toString("hex"), group = share(chat);
     const e = { ...env, CODER_CONTROL_KEY: own, CODER_PORT: String(port), CODER_PUSH_IN_TURN: "1" };
@@ -190,7 +192,7 @@ export function makeHub({ key, base = "/data", walls = false, env = process.env,
       }
       l.usedAt = now(); l.inflight++;
       if (await l.up) return { l };
-      l.inflight--;
+      l.inflight--; badPorts.add(l.port);
       if (l.over && i < 2) continue;
       return { status: 502, error: "the chat's computer did not start" };
     }

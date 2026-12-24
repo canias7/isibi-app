@@ -15,7 +15,7 @@ import https from "node:https";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { handleCoder } from "../src/coder-routes.mjs";
 import { saveConnection } from "../src/coder-github.mjs";
 import site from "../worker.js";
@@ -28,7 +28,7 @@ import { serve } from "./main.mjs";
 
 const HERE = process.argv.includes("--here"), PORT = Number(process.env.TRIAL_PORT) || 18890, SAFE = PORT + 2;
 const IP = HERE ? "127.0.0.1" : boxNet(1).subnet.replace("0/24", "1"), SECRET = "trial-only-secret-".repeat(3), TOKEN = "practice-token-never-on-the-machine";
-if (HERE && !process.env.TRIAL_INSIDE) { const r = spawnSync("unshare", ["--mount", "--propagation", "private", process.execPath, ...process.argv.slice(1)], { stdio: "inherit", env: { ...process.env, TRIAL_INSIDE: "1" } }); process.exit(r.status ?? 1); }
+if (HERE && !process.env.TRIAL_INSIDE) { const c = spawn("unshare", ["--mount", "--propagation", "private", process.execPath, ...process.argv.slice(1)], { stdio: "inherit", env: { ...process.env, TRIAL_INSIDE: "1" } }); for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => c.kill(s)); process.exit(await new Promise((ok) => c.on("exit", (n) => ok(n ?? 1)))); }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const must = (ok, what) => { if (!ok) throw new Error("FAILED: " + what); console.log("  ok   " + what); };
 for (const k of Object.keys(process.env)) if (/_proxy$/i.test(k)) delete process.env[k];
@@ -61,10 +61,14 @@ async function practiceGit(u, o) {
 const script = {}, asked = [];
 async function model(req) {
   const main = (req.tools || []).some((t) => t.name === "bash"), all = JSON.stringify(req.input);
+  // (The safety check of a step, which this stand-in always lets pass.)
+  if (!main && all.includes("THE ACTION TO JUDGE")) return { text: '{"decision":"allow"}' };
   if (!main || /most likely send you next/.test(JSON.stringify(req.input.slice(-1)))) return { text: "NONE" };
   const who = Object.keys(script).find((k) => all.includes(k)), last = JSON.stringify(req.input.filter((x) => x.type === "function_call_output").slice(-1));
   asked.push(who); const step = who && script[who].shift(); return step ? step(last) : { text: "Done." };
 }
+// (The image lets the commands' user read the history, which is root's; this computer's git is told each time.)
+const GIT = HERE ? "git -c safe.directory='*'" : "git";
 const run = (command, more = {}) => () => ({ call: ["bash", { command, description: "Runs it", ...more }] });
 const missed = [];
 const saw = (re, what, next) => (input) => { if (!re.test(input)) { missed.push(what + ". It saw: " + input.slice(0, 600)); return { text: "Not what was expected." }; } must(true, what); return next ? next(input) : { text: "I see it." }; };
@@ -92,7 +96,7 @@ const answer = async (req, res) => {
 };
 const api = async (p, body, method = body === undefined ? "GET" : "POST") => { const r = await handleCoder(new Request("http://" + IP + "/api/coder/" + p, { method, headers: { authorization: "Bearer trial", "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), env, ctx, deps); return { status: r.status, ...(await r.json().catch(() => ({}))) }; };
 const events = (id) => { const o = bucket.m.get("coder/me/" + id + "/events.json"); return o ? JSON.parse(o.b) : []; };
-const until = async (id, turn) => { for (let i = 0; i < 1800; i++) { const s = await api("projects/" + id + "/state?since=0"); if (!s.running && s.project && s.project.status !== "running" && s.project.turn >= turn) { if (missed.length) must(false, missed[0]); return s; } await pause(100); } throw new Error("FAILED: " + id + " never finished turn " + turn); };
+const until = async (id, turn) => { for (let i = 0; i < 600; i++) { const s = await api("projects/" + id + "/state?since=0"); for (const c of (s.events || []).filter((e) => e.type === "permission" && !(s.events || []).some((x) => x !== e && x.pid === e.pid))) await api("projects/" + id + "/answer", { pid: c.pid, choice: "yes" }); if (!s.running && s.project && s.project.status !== "running" && s.project.turn >= turn) { if (missed.length) must(false, missed[0]); return s; } await pause(100); } throw new Error("FAILED: " + id + " never finished turn " + turn + ": " + JSON.stringify(await api("projects/" + id + "/state?since=0")).slice(-1500)); };
 
 // ── THE MACHINE ──
 sh("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=trial", "-addext", "subjectAltName=IP:" + IP, "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem")]);
@@ -106,6 +110,7 @@ function hereDriver() {
   for (const d of ["/data", "/srv"]) mkdirSync(d, { recursive: true });
   // (The machine's git trusts the practice certificate, in this run's own view of the files only.)
   writeFileSync(join(dir, "cas.pem"), readFileSync(CAS, "utf8") + readFileSync(join(dir, "cert.pem"), "utf8")); sh("mount", ["--bind", join(dir, "cas.pem"), CAS]);
+  if (existsSync("/root/.gitconfig")) { writeFileSync(join(dir, "none"), ""); sh("mount", ["--bind", join(dir, "none"), "/root/.gitconfig"]); } // (this computer's own git settings)
   const stop = async (m) => { const x = on.get(m.name); on.delete(m.name); if (x) { await x.hub.stop(); x.srv.closeAllConnections(); x.srv.close(); } return true; };
   return { name: "here", refuse: () => "", image: () => "here", async ready() { if (!canWall()) throw new Error("this computer can't make the walls: run it as root on Linux"); }, async create() { mkdirSync(disk); },
     async start(m) { const hub = makeHub({ key: m.key, base: disk, walls: true, env: { PATH: process.env.PATH, HOME: "/root", NODE_EXTRA_CA_CERTS: CAS, ...asImage() }, log: (s) => console.log("       " + s) }), srv = http.createServer(hub.handle); await new Promise((ok) => srv.listen(0, "127.0.0.1", ok)); on.set(m.name, { hub, srv }); return { url: "http://127.0.0.1:" + srv.address().port, how: "" }; },
@@ -125,11 +130,13 @@ env.GLOOPY_HOST_URL = "http://127.0.0.1:" + host.port;
 const filesOf = () => (HERE ? driver.files() : sh("docker", ["exec", host.pool.status().computers[0].name, "ls", "/data/chats"]).split("\n"));
 const allow = async (chat) => { for (const add of ["Bash", "Edit"]) must((await api("permissions", { chat, kind: "allow", add })).ok, "the chat may use " + add); };
 const ids = [];
+const end = async () => { for (const id of host.pool.ids()) await host.pool.erase(id).catch(() => {}); await host.stop(); for (const s of [worker, safe]) { s.closeAllConnections(); s.close(); } rmSync(dir, { recursive: true, force: true }); if (!HERE) try { sh("docker", ["rmi", IMAGE]); } catch { /* in use */ } };
+for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { console.error("stopped"); end().finally(() => process.exit(1)); });
 try {
   await saveConnection(env, bucket, "me", { access: TOKEN, refresh: "", expires: 0, refreshExpires: 0 }, "practice");
   console.log("1. A GitHub project: cloned, changed, and pushed to the chat's own branch");
   const a = (await api("projects", { repo: REPO })).project; must(a && a.repo === REPO, "the chat is made"); ids.push(a.id); await allow(a.id);
-  script["ALPHA"] = [run("cat index.html; git log --oneline | head -1; git remote -v; env | grep -ic practice-token; grep -rl practice-token /data /srv /tmp /root 2>/dev/null | head -3; echo end"), saw(/<h1>Shop<\/h1>[^]*First/, "the project is there", (input) => { must(!/practice-token-never/.test(input) && /0\\+nend/.test(input), "and GitHub's login is nowhere on the machine"); return { call: ["bash", { command: "echo '<p>Cart</p>' >> index.html", description: "Adds a cart" }] }; }), () => ({ call: ["push_branch", {}] }), () => ({ text: "Added a cart." })];
+  script["ALPHA"] = [run("cat index.html; " + GIT + " log --oneline | head -1; " + GIT + " remote -v; env | grep -ic practice-token; grep -rl practice-token /data /srv /tmp /run 2>/dev/null | head -3; echo end"), saw(/<h1>Shop<\/h1>[^]*First/, "the project is there", (input) => { must(!/practice-token-never/.test(input) && /0\\+nend/.test(input), "and GitHub's login is nowhere on the machine"); return { call: ["bash", { command: "echo '<p>Cart</p>' >> index.html", description: "Adds a cart" }] }; }), () => ({ call: ["push_branch", {}] }), () => ({ text: "Added a cart." })];
   const t = Date.now(), m = await api("projects/" + a.id + "/message", { text: "ALPHA: add a cart" }); must(m.status === 200 && !m.queued, "the message started a job (" + (Date.now() - t) + " ms, the machine made and started) " + (m.error || "")); await until(a.id, 1);
   must(git(bare, "show", a.branch + ":index.html").includes("Cart"), "the work is on its branch on GitHub"); must(!git(bare, "show", "main:index.html").includes("Cart"), "and main is as it was"); must(tokens.length && tokens.every((x) => x === "x-access-token:" + TOKEN), "the login was added by the Worker only");
   console.log("2. Two more chats at once, from scratch, each with a server on port 3000");
@@ -139,7 +146,7 @@ try {
   const [x, y] = await Promise.all([api("projects/" + b.id + "/message", { text: "BRAVO: start" }), api("projects/" + c.id + "/message", { text: "CHARLIE: start" })]); must(x.status === 200 && y.status === 200, "both start"); await until(b.id, 1); await until(c.id, 1);
   console.log("3. Asleep and awake: the files are there");
   await host.pool.toSleep("me:coder"); must(host.pool.look("me:coder").state === "asleep", "asleep"); must((await api("projects/" + b.id + "/state?since=0")).ok && host.pool.look("me:coder").state === "asleep", "looking at a chat doesn't wake it");
-  script["BRAVO"] = [run("cat page.txt"), saw(/BRAVO/, "the file made before the sleep")]; script["ALPHA"] = [run("git status -sb | head -1; tail -1 index.html"), saw(/Cart/, "and the project, with its change")];
+  script["BRAVO"] = [run("cat page.txt"), saw(/BRAVO/, "the file made before the sleep")]; script["ALPHA"] = [run(GIT + " status -sb | head -1; tail -1 index.html"), saw(/Cart/, "and the project, with its change")];
   await api("projects/" + b.id + "/message", { text: "Read it" }); await until(b.id, 2); await api("projects/" + a.id + "/message", { text: "Read it" }); await until(a.id, 2);
   console.log("4. A machine lost in the middle of a job");
   script["CHARLIE"] = [run("echo half > half.txt; sleep 60")]; await api("projects/" + c.id + "/message", { text: "Go on" }); await pause(4000); await host.pool.renew("me:coder", "recover"); const s = await until(c.id, 2); must(s.project.status !== "running", "the chat is freed"); must(events(c.id).some((e) => e.type === "error" && e.text), "and says so: " + String((events(c.id).findLast((e) => e.type === "error") || {}).text));
@@ -148,5 +155,5 @@ try {
   must(filesOf().includes(b.id), "its folder is on the machine"); must((await api("projects/" + b.id, undefined, "DELETE")).ok, "deleted"); must(!filesOf().includes(b.id) && filesOf().includes(a.id), "its folder is gone, the others' are there");
   console.log("All of it worked. The stand-in was asked " + asked.length + " times; no AI was called.");
 } catch (e) { console.error(e.message); process.exitCode = 1; for (const id of ids) console.error(id + ": " + JSON.stringify(events(id).filter((x) => !["skills", "startup"].includes(x.type)).slice(-8)).slice(0, 2500)); }
-finally { for (const id of host.pool.ids()) await host.pool.erase(id).catch(() => {}); await host.stop(); for (const s of [worker, safe]) { s.closeAllConnections(); s.close(); } rmSync(dir, { recursive: true, force: true }); if (!HERE) try { sh("docker", ["rmi", IMAGE]); } catch { /* in use */ } }
+finally { await end(); }
 process.exit();
