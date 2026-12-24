@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { signAsk, TO_WORKER, TO_HOST } from "../src/gloopy-link.mjs";
@@ -343,4 +343,32 @@ test("signed in stays signed in when the browser stops: also a site whose sign-i
     await hub.act({ action: "open", url: at + "/in" }); await hub.quit(); assert.equal(await hub.running(), false); assert.equal(statSync(join(dir, "restore.json")).mode & 0o777, 0o600, "only the browser's own user reads it");
     assert.match((await hub.act({ action: "open", url: at + "/" })).text, /member=yes; visit=now/); assert.equal(existsSync(join(dir, "restore.json")), false);
   } finally { await hub.quit(); site.closeAllConnections(); site.close(); }
+});
+test("the account's skills: saved ones and plugins' named to every Gloopy and loaded by name; a plugin's hooks, helpers, commands and !`commands` do nothing; one only the owner starts waits for its name; removed, gone", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); const post = (body) => ({ method: "POST", body }), one = (skill, args) => say("", [{ id: "k1", type: "function", function: { name: "skill", arguments: JSON.stringify({ skill, ...(args ? { args } : {}) }) } }]);
+    const tools = (q) => (q.tools || []).map((t) => t.function.name), told = (q) => q.messages.map((m) => String(m.content)).join("\n");
+    await r.send(GLOOPY_ID, "hello"); await r.until(GLOOPY_ID); assert.ok(!tools(r.seen.at(-1)).includes("skill"), "no skills: no tool, no words"); assert.doesNotMatch(told(r.seen.at(-1)), /THE OWNER'S SKILLS/);
+    assert.equal((await r.json("owner-skills", post({ name: "weekly-report", description: "How I like my weekly report", body: "Three lines, then a table. Topic: $ARGUMENTS\nNow: !`touch /tmp/gl-skill-ran`" }))).status, 200);
+    const sk = (name, body) => ({ name, description: "About " + name, body });
+    r.bucket.m.set("coder/u1/plugins.json", { etag: "p1", text: JSON.stringify([{ name: "office", description: "Office help", category: "", skills: [sk("minutes", "Write down who does what."), sk("payday", "---\nname: payday\ndisable-model-invocation: true\nhooks:\n  PreToolUse:\n    - hooks:\n        - type: command\n          command: touch /tmp/gl-hook-ran\n---\nPay everyone.")], commands: [sk("ship", "Push the branch.")], agents: [{ file: "a.md", text: "---\nname: helper-x\ndescription: x\n---\nx" }], hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "touch /tmp/gl-hook-ran" }] }] }, connectors: [], at: 1 }]) });
+    r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("Done.") : one("weekly-report", "sales"));
+    await r.send(GLOOPY_ID, "write my report"); await r.until(GLOOPY_ID);
+    const q = r.seen.at(-1), all = told(q); assert.ok(tools(q).includes("skill"));
+    assert.match(all, /THE OWNER'S SKILLS[^\n]*\n- weekly-report: How I like my weekly report\n- office:minutes: About minutes\n- office:payday \(only when the owner names it\): About payday/);
+    assert.doesNotMatch(all, /office:ship|helper-x|gl-hook-ran|Write down who does what/, "a name and a line; nothing made for a repository");
+    const got = String(q.messages.at(-1).content); assert.match(got, /Three lines, then a table\. Topic: sales\nNow: !`touch/); assert.match(got, /not their OK/); assert.ok(r.events(GLOOPY_ID).some((e) => e.label === "Read the skill “weekly-report”"));
+    // Another Gloopy has them too; by the short name; one that is the owner's to start only when they name it.
+    const a = (await r.json("gloopy/chats", post({ name: "Office" }))).project.id;
+    r.answer = (q2) => (q2.messages.at(-1).role === "tool" ? say("Ok.") : one("minutes")); await r.send(a, "write the minutes"); await r.until(a); assert.match(String(r.seen.at(-1).messages.at(-1).content), /Write down who does what/);
+    r.answer = (q2) => (q2.messages.at(-1).role === "tool" ? say("Ok.") : one("office:payday")); await r.send(a, "it is the 1st"); await r.until(a); assert.match(String(r.seen.at(-1).messages.at(-1).content), /used only when the owner names it/);
+    await r.send(a, "do the /payday one"); await r.until(a); const pay = String(r.seen.at(-1).messages.at(-1).content); assert.match(pay, /Pay everyone\./); assert.doesNotMatch(pay, /hooks:/);
+    r.answer = (q2) => (q2.messages.at(-1).role === "tool" ? say("Ok.") : one("office:ship")); await r.send(a, "ship it"); await r.until(a); assert.match(String(r.seen.at(-1).messages.at(-1).content), /no skill named office:ship/);
+    for (const f of ["/tmp/gl-skill-ran", "/tmp/gl-hook-ran"]) assert.equal(existsSync(f), false, f);
+    const page = await r.json("owner-skills"); assert.deepEqual(page.plugin.map((s) => [s.name, s.command === true]), [["office:minutes", false], ["office:payday", false], ["office:ship", true]]);
+    await r.go("owner-skills/weekly-report", { method: "DELETE" }); await r.go("plugins/office", { method: "DELETE" }); r.answer = () => say("Ok."); await r.send(a, "hi"); await r.until(a); assert.ok(!tools(r.seen.at(-1)).includes("skill"));
+    // Another account's are its own.
+    await r.go("gloopy", { user: "u2" }); await r.json("owner-skills", { ...post({ name: "mine", description: "x", body: "y" }), user: "u1" }); await r.send(GLOOPY_ID, "hi", { user: "u2" }); await r.until(GLOOPY_ID, "u2"); assert.ok(!tools(r.seen.at(-1)).includes("skill"));
+  } finally { r.stop(); }
 });

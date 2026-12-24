@@ -164,6 +164,8 @@ A chat with Gloopy that runs on the same local runner as Coder's chats. Off unti
 - **Several Gloopys:** `gloopy: { name, job, look }` on the chat's record in `desktop/chat-store.js` (only on the computer), changed with the
   op `gloopy`. Its own memory is `mine-<chat>.md` beside the shared notes in the folder's memory; apart from the cloud's notes.
 - **For the page:** `window.CoderView.gloopyHere()` and `newGloopyChat({ where: 'local', name, job, look })`.
+  For Gloopy's own page (`gloopys.js`): `window.gfLocalGloopys` (`list`, `create`, `open`, `edit`, `remove`), there only while the switch
+  is on. A local Gloopy's conversation opens in Coder's place, where this computer's chats run.
 - Tests: `test/gloopy-local-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` (the real app).
 
 ## Keep chats for: chats deleted after a time (2026-12-19)
@@ -1064,8 +1066,19 @@ pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way
   gets no picture. One screen for the account, one working chat on it: the browser's sign-ins can be open on one screen only.
 - **App connections** are one list per account for Gloopy and Coder (`connectors/<uid>.json`), kept on the Worker. Not shared:
   the computer, the browser's sign-ins, the Vault.
-- **The page:** a computer icon in the chat's header opens "Gloopy's computer" at the right (`scrHTML`). The Assistant's place opens Gloopy's chat when its switch is on, else "Coming soon". The list of several Gloopys
-  is not drawn yet.
+- **The page** (`public/gloopys.js` with `gloopys.css`, called by `coder.js` as `GL`; only when the server answers `screen: true`,
+  else the older look): the sidebar (search, +, Schedule, Plugins, the first Gloopy, the others as contacts), the chat as texting,
+  New Gloopy and Change, the Schedule page of all the Gloopys, and Settings' Files and Memory. A computer icon in the header opens
+  the live screen at the right (`scrHTML`); a Local Gloopy has none. The Assistant's place opens Gloopy when it is there, else
+  "Coming soon"; on the website and the phone its tab shows. A new Gloopy's hello is written by `src/gloopy-hello.mjs`, no model.
+  `window.gfLocalGloopys` ({ list, create, open, edit, remove }) is where the desktop app adds the Local ones; "Runs on" is asked
+  only when it is there. The first Gloopy has a `new_gloopy` tool.
+- **Schedules on the page:** `GET`/`POST /projects/<id>/schedules` gives every Gloopy's with its `chat` and `next`; POST `add`, `edit`,
+  `pause`, `resume`, `remove`.
+- **Skills** (`gloopySkills` in `container/gloopy-agent.mjs`): the account's saved skills and its plugins', a line each in Gloopy's
+  context, loaded by name with its own `skill` tool. Words only: hooks, !`commands`, model and tool settings, a plugin's helpers
+  and commands do nothing; a skill with `disable-model-invocation` loads only when the person's message names it; what a skill
+  says to do still goes through Gloopy's permissions and checks. The Plugins page is Coder's, with one list for both.
 - Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,
   `gloopy-screen-1224.test.mjs` (its real tests run inside the computer's image: `host/README.md`); `host/trial.mjs` by hand.
 

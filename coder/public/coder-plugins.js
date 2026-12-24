@@ -145,7 +145,7 @@
     const at = (k) => ' id="' + fid(f, k) + '" data-skf="' + k + '" data-skf-form="' + esc(f.key) + '" aria-describedby="' + (k === 'when' ? '' : fid(f, k + '_hint') + ' ') + fid(f, k + '_err') + '"' + (f.errs[k] ? ' aria-invalid="true"' : '') + (f.busy ? ' readonly' : '') + ' dir="auto"';
     const err = (k) => '<div class="skf-err" id="' + fid(f, k + '_err') + '" data-skf-live="err-' + k + '" role="alert">' + live.err(f, k) + '</div>';
     return '<div class="skf-f"><label for="' + fid(f, 'name') + '">Name</label><div class="skf-hint" id="' + fid(f, 'name_hint') + '" data-skf-live="name">' + live.name(f) + '</div><input type="text" class="skf-in"' + at('name') + ' autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(f.name) + '">' + err('name') + '</div>' +
-      '<div class="skf-f"><label for="' + fid(f, 'when') + '">When should Coder use it?</label><input type="text" class="skf-in"' + at('when') + ' autocomplete="off" value="' + esc(f.when) + '">' + err('when') + '</div>' +
+      '<div class="skf-f"><label for="' + fid(f, 'when') + '">When should ' + (forGloopy ? 'Gloopy' : 'Coder') + ' use it?</label><input type="text" class="skf-in"' + at('when') + ' autocomplete="off" value="' + esc(f.when) + '">' + err('when') + '</div>' +
       '<div class="skf-f"><label for="' + fid(f, 'text') + '">What should it do?</label><textarea class="skf-in skf-text" rows="6"' + at('text') + (f.h ? ' style="height:' + f.h + 'px"' : '') + '>\n' + esc(f.text) + '</textarea>' + err('text') + '<div class="skf-hint skf-notes" id="' + fid(f, 'text_hint') + '" data-skf-live="text">' + live.text(f) + '</div></div>' +
       '<div data-skf-live="all">' + live.all(f) + '</div>' +
       '<div class="skf-foot"><button type="button" class="skf-btn" data-skf-act="cancel" data-skf-form="' + esc(f.key) + '">Cancel</button><button type="submit" class="skf-btn skf-go" data-skf-act="save" data-skf-form="' + esc(f.key) + '"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'Saving\u2026' : 'Save skill') + '</button></div>';
@@ -446,6 +446,12 @@
    */
   // WHAT A PLUGIN CONTAINS, ON THE PAGE (owner, 2026-11-28): only skills (slash commands count as skills) and connectors,
   // "2 skills · 1 connector"; its helpers and hooks are not shown.
+  /** Whether the page open is Gloopy's (hub), and the mark there on a plugin with nothing for it: no skill and no connector, as far as its list says. */
+  let forGloopy = false;
+  function coderTag(p) {
+    const d = p.contents !== undefined && !p.declared ? { ...p, mcpServers: p.connectors } : p.declared, n = (x) => (Array.isArray(x) ? x.length : 0);
+    return forGloopy && d && !n(d.skills) && !n(d.mcpServers) && n(d.commands) + n(d.agents) + n(d.hooks) + n(d.lspServers) + n(p.localServers) ? '<i class="cpx-cat" data-for="coder">For Coder</i>' : '';
+  }
   function shownContents(p) {
     // (A chat's card carries the contents in words, "1 skill, 1 command, Neon and Supabase connectors", or "from the … marketplace":
     // they are read from those words. Before, every card said "no skills or connectors". PS1, 2026-12-22.)
@@ -559,7 +565,7 @@
     // AN INSTALLED PLUGIN'S ROW: its shown name, id, what it holds, version, last update, context cost, links, and its buttons.
     const row = (p) => {
       const id = p.id || p.name;
-      return '<li class="cpx-prow' + (p.enabled === false ? ' cpx-off' : '') + '" data-pp-row="' + esc(id) + '"><span class="cpx-ic">' + ICON.plug + '</span><div class="cpx-name"><b>' + esc(shownName(p)) + '</b>' + (p.category ? '<i class="cpx-cat">' + esc(p.category) + '</i>' : '') + '<span>' + esc(p.description) + '</span><small>' + esc(id + ': ' + shownContents(p)) + '</small>' +
+      return '<li class="cpx-prow' + (p.enabled === false ? ' cpx-off' : '') + '" data-pp-row="' + esc(id) + '"><span class="cpx-ic">' + ICON.plug + '</span><div class="cpx-name"><b>' + esc(shownName(p)) + '</b>' + coderTag(p) + (p.category ? '<i class="cpx-cat">' + esc(p.category) + '</i>' : '') + '<span>' + esc(p.description) + '</span><small>' + esc(id + ': ' + shownContents(p)) + '</small>' +
       (p.skills.length || p.commands.length ? '<small>Skills: ' + esc([...p.skills, ...p.commands].map((s) => (p.ns || p.name) + ':' + s).join(', ')) + '</small>' : '') +
       (p.version || p.updatedAt || p.at ? '<small>' + esc([p.version ? 'Version ' + p.version : '', p.updatedAt || p.at ? 'Last updated ' + dayOf(p.updatedAt || p.at) : ''].filter(Boolean).join(' · ')) + '</small>' : '') +
       (tokensLine(p.tokens) ? '<small class="cpx-tok">' + esc(tokensLine(p.tokens)) + '</small>' : '') +
@@ -594,7 +600,7 @@
     };
     const discoverRow = (it) => {
       const p = it.p, key = it.key;
-      return '<li class="cpx-prow" data-pp-row="' + esc(key) + '"><span class="cpx-ic">' + ICON.plug + '</span><div class="cpx-name"><b>' + esc(shownName(p)) + '</b>' + (it.suggested ? '<i class="cpx-cat cpx-sug">Suggested for this directory</i>' : '') + (p.category ? '<i class="cpx-cat">' + esc(p.category) + '</i>' : '') + '<span>' + esc(p.description) + '</span>' +
+      return '<li class="cpx-prow" data-pp-row="' + esc(key) + '"><span class="cpx-ic">' + ICON.plug + '</span><div class="cpx-name"><b>' + esc(shownName(p)) + '</b>' + coderTag(p) + (it.suggested ? '<i class="cpx-cat cpx-sug">Suggested for this directory</i>' : '') + (p.category ? '<i class="cpx-cat">' + esc(p.category) + '</i>' : '') + '<span>' + esc(p.description) + '</span>' +
         '<small>' + esc(key + (it.mk ? ' · from ' + it.mk.name : ' · built in') + (p.version ? ' · version ' + p.version : '') + (p.lastUpdated ? ' · last updated ' + dayOf(p.lastUpdated) : '')) + '</small>' +
         '<small class="cpx-will">Will install: ' + esc(willInstall(p).join(' · ')) + '</small>' +
         (tokensLine(p.tokens) ? '<small class="cpx-tok">' + esc(tokensLine(p.tokens)) + '</small>' : '') +
@@ -855,7 +861,7 @@
         put(s, SK_SOURCES.includes(s.source) ? s.source : savedSet.has(k) ? 'saved' : plugSet.has(k) || k.includes(':') ? 'plugin' : builtin.has(k) ? 'builtin' : '');
       }
       for (const s of v.saved) put(s, 'saved');
-      for (const s of v.plugin) put({ ...s, plugin: String(s.source || '').replace(/^plugin\s*/, '') }, 'plugin');
+      for (const s of v.plugin) if (!forGloopy || !s.command) put({ ...s, plugin: String(s.source || '').replace(/^plugin\s*/, '') }, 'plugin');
       const rank = { folder: 0, personal: 1, saved: 2, plugin: 3, connector: 4, builtin: 5, '': 0 };
       return out.map((s, i) => [s, i]).sort((a, b) => ((rank[a[0].source] || 0) - (rank[b[0].source] || 0)) || a[1] - b[1]).map(([s]) => s);
     };
@@ -901,7 +907,7 @@
         (s.source === 'saved' ? '<button type="button" class="cx-btn" data-sk="edit" data-sk-name="' + esc(s.name) + '"' + (v.busy ? ' disabled' : '') + '>' + (v.busy === 'edit' ? 'Opening…' : 'Edit') + '</button><button type="button" class="cx-btn" data-sk="remove" data-sk-name="' + esc(s.name) + '"' + (v.busy ? ' disabled' : '') + '>Delete</button>' : '') + '</div></div>' +
         (v.note ? '<div class="cx-note" role="status">' + esc(v.note) + '</div>' : '') +
         '<p class="cx-desc sk-full">' + esc(String(s.description || 'No description.')) + '</p>' +
-        '<div class="cx-ph">How to run it</div><p class="cx-desc sk-how">Type <code>/' + esc(s.name) + '</code> in the message box' + (s.hint ? ', then what it asks for: <code>/' + esc(s.name) + ' ' + esc(s.hint) + '</code>' : '') + (s.manual ? '. It runs only when you type it.</p>' : '. Coder also loads it by itself when a task matches.</p>') +
+        (forGloopy ? '<div class="cx-ph">How to use it</div><p class="cx-desc sk-how">Ask a Gloopy for it by name' + (s.manual ? '. It is used only when you name it.</p>' : ', or it uses it by itself when a job fits.</p>') : '<div class="cx-ph">How to run it</div><p class="cx-desc sk-how">Type <code>/' + esc(s.name) + '</code> in the message box' + (s.hint ? ', then what it asks for: <code>/' + esc(s.name) + ' ' + esc(s.hint) + '</code>' : '') + (s.manual ? '. It runs only when you type it.</p>' : '. Coder also loads it by itself when a task matches.</p>')) +
         (where ? '<div class="cx-ph">Where it lives</div><p class="cx-desc sk-where">' + esc(where) + '</p>' : '') +
         '<div class="cx-ph">Its instructions</div>' + (body ? '<pre class="sk-text" tabindex="0" aria-label="The skill’s instructions, read-only">' + esc(body) + (s.cut ? '\n…' : '') + '</pre>' + (s.cut ? '<p class="cx-desc">The first part is shown. The whole text is in its file.</p>' : '')
           : '<p class="cx-desc">' + (t === null || v.fresh === 'asking' ? 'Loading…' : s.source === 'builtin' ? 'One of Coder’s own skills: its text is part of Coder and isn’t shown here.'
@@ -955,7 +961,7 @@
       f.done = async (got) => {
         const was = f.start.name;
         v.form = '';
-        if (got) { delete v.text[low(was)]; delete v.text[low(got.skill.name)]; v.open = was ? got.skill.name : ''; v.q = ''; v.tab = 'yours'; await Promise.all([load(), refresh()]); v.note = '/' + got.skill.name + ' is saved: it is in Yours, and Coder can use it from your next message.'; if (chat && typeof chat.changed === 'function') chat.changed(); }
+        if (got) { delete v.text[low(was)]; delete v.text[low(got.skill.name)]; v.open = was ? got.skill.name : ''; v.q = ''; v.tab = 'yours'; await Promise.all([load(), refresh()]); v.note = '/' + got.skill.name + ' is saved: it is in Yours, and ' + (forGloopy ? 'your Gloopys' : 'Coder') + ' can use it from your next message.'; if (chat && typeof chat.changed === 'function') chat.changed(); }
         else { v.open = was || ''; v.note = ''; }
         if (!page.isConnected) return;
         if (v.open) { const n = v.note; await openSkill(v.open); v.note = n; paint(); const e = page.querySelector('[data-sk="edit"]'); if (e) e.focus(); return; }
@@ -987,7 +993,7 @@
         v.busy = name; paint();
         const r = await X.call('/owner-skills', { method: 'POST', body: JSON.stringify({ name }) });
         v.busy = '';
-        v.note = r && r.status === 200 ? '/' + name + ' is added: it is in Yours, and Coder can use it from your next message.' : (r && r.data && r.data.error) || '/' + name + ' could not be added.';
+        v.note = r && r.status === 200 ? '/' + name + ' is added: it is in Yours, and ' + (forGloopy ? 'your Gloopys' : 'Coder') + ' can use it from your next message.' : (r && r.data && r.data.error) || '/' + name + ' could not be added.';
         await Promise.all([load(), refresh()]); return paint();
       }
       if (a === 'remove') {
@@ -1027,12 +1033,20 @@
    * Installed (a plugin to confirm, a tab, a search, a note).
    */
   const HUB_TABS = [['skills', 'Skills', 'skills'], ['connectors', 'Connectors', 'pconnectors'], ['installed', 'Installed', 'plugins']];
+  // (GLOOPY'S PLUGINS PAGE, 2026-12-24: the same page and the same lists, in Gloopy's words. It uses a plugin's skills and connectors;
+  // commands, hooks and helpers are Coder's.)
+  const HUB_SUB_G = {
+    skills: 'Skills are recipes your Gloopys follow. Ask for one by name, or a Gloopy uses it when a job fits. The list is the same as Coder’s.',
+    connectors: 'Connectors let your Gloopys use your apps and services. The list is the same as Coder’s.',
+    installed: 'A plugin bundles skills and connectors, and is installed or removed as one, here and in Coder. One marked “For Coder” does nothing for Gloopy.',
+  };
   const HUB_SUB = {
     skills: 'Everything that extends Coder, in one place. Skills are recipes Coder follows: type / and a name, or Coder loads one when a task matches.',
     connectors: 'Connectors let Coder use your apps and services (MCP). Web connectors work in every chat; ones on this computer only in local chats.',
     installed: 'A plugin bundles skills and connectors, and is installed or removed as one. Installed plugins work in all your chats; their skills are named plugin:skill.',
   };
   function hub(chat, tab, popts, cnote, skill) {
+    forGloopy = !!(chat && chat.gloopy);
     const t0 = HUB_TABS.some((x) => x[0] === tab) ? tab : 'skills';
     const page = document.createElement('div'); page.className = 'cx sk pgx'; page.setAttribute('role', 'dialog'); page.setAttribute('aria-modal', 'true'); page.setAttribute('aria-label', 'Plugins');
     const h = { tab: t0, n: { skills: null, connectors: null, installed: null } };
@@ -1051,7 +1065,7 @@
     };
     const counter = (k) => (n) => { if (h.n[k] === n) return; h.n[k] = n; drawTabs(); };
     const show = (k, byClick) => {
-      h.tab = k; sub.textContent = HUB_SUB[k];
+      h.tab = k; sub.textContent = (forGloopy ? HUB_SUB_G : HUB_SUB)[k];
       drawTabs();
       if (byClick) { if (P && P.cur && P.cur.wrap === page) { P.cur.hash = key(k); P.setHash(key(k)); } const b = tabsEl.querySelector('[data-hub-tab="' + k + '"]'); if (b) b.focus(); }
       const into = document.createElement('div'); into.className = 'pgx-pane cpx-modal'; into.dataset.hubPane = k;

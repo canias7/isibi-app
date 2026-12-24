@@ -1,0 +1,57 @@
+// SEVERAL GLOOPYS, made up, for the page's tests and pictures: what the server answers for one-site.mjs's `gloopy`, kept in memory
+// and changed by the page's own requests. No network, no model, no computer.
+import { hello } from "../../src/gloopy-hello.mjs";
+export const MAIN = "gloopy-main";
+export function gloopys({ now = Date.now(), pic = "", empty = false, schedules = [], files = [], local = false, plugins = null } = {}) {
+  const at = (h, m, d = 0) => { const t = new Date(now); t.setDate(t.getDate() - d); t.setHours(h, m, 0, 0); return t.getTime() > now ? now - 6e4 : t.getTime(); };
+  const one = (id, name, color, last, when, extra) => ({ id, kind: "gloopy", name, title: name, look: { shape: "round", color }, job: "", last, at: when, where: "cloud", status: "idle", waiting: null, pending: null, turn: 1, ...extra });
+  const g = { chats: [one(MAIN, "Gloopy", "yellow", "", at(7, 0)), ...(empty ? [] : [
+    one("gloopy-chat-inbox0000001", "Inbox", "blue", "3 emails need you today", at(9, 2), { job: "Read my email every morning, tell me what matters, and draft the replies." }),
+    one("gloopy-chat-travel000001", "Travel", "orange", "Found a nonstop for $218", at(8, 41), { pending: { id: "a1", step: "Book this flight" }, job: "Find me good flights" }),
+    one("gloopy-chat-money0000001", "Money", "green", "Your rent went out on time", at(18, 0, 1), local ? { where: "local" } : {}),
+    one("gloopy-chat-shop00000001", "Shopping", "pink", "That jacket is 30% off now", at(12, 0, 2)), one("gloopy-chat-research0001", "Research", "purple", "Your report is ready", at(12, 0, 3))])],
+    events: { [MAIN]: [], "gloopy-chat-travel000001": [
+      { type: "user", at: at(8, 38), text: "Find flights to Austin Thursday, back Sunday. No red-eyes." }, { type: "text", text: "On it. Checking your calendar and a few sites." }, { type: "text", text: "You're free both days 👍" },
+      { type: "text", text: "Best one is **nonstop for $218**. Leaves Thursday 8:10 AM, back Sunday 5:30 PM." }, { type: "approval", id: "a1", at: now, step: "Book this flight", detail: "$218 · card ending 4242" }],
+      "gloopy-chat-money0000001": [{ type: "user", at: at(18, 0, 1), text: "Add up the receipts in my Taxes folder" }, { type: "done", text: "Done. 42 receipts, **$3,180** in total. I saved the list as receipts.xlsx in the same folder." }] },
+    files: [...files], own: {}, notes: "Lives in Austin.", schedules: [...schedules], paused: false, posts: [], n: 0 };
+  const find = (id) => g.chats.find((c) => c.id === id), json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  /** Answers the page's requests about Gloopy (put on a page of one-site.mjs). */
+  g.route = (p) => p.route(/\/api\/coder\/(?:projects\/gloopy-|(?:gloopy(?:\/notes)?|owner-skills|plugins)(?:[/?]|$))/, async (r) => {
+    const q = r.request(), u = new URL(q.url()), path = u.pathname.slice("/api/coder".length), m = q.method(); let b = {}; try { b = q.postDataJSON() || {}; } catch { /* none */ }
+    if (m !== "GET") g.posts.push([m, path, b]);
+    const say = (x, s) => r.fulfill(json(x, s)).catch(() => {});
+    if (g.answer) { const a = g.answer(m, path, b); if (a) return say(a.body, a.status); }
+    if (path === "/gloopy") return say(u.searchParams.get("brief") === "1" ? { ok: true, gloopy: find(MAIN) } : { ok: true, gloopy: find(MAIN), chats: g.chats, events: g.events[MAIN], browser: true, screen: true });
+    if (path === "/gloopy/chats" && m === "GET") return say({ ok: true, chats: g.chats });
+    if (path === "/gloopy/chats") { const id = "gloopy-chat-made0000000" + ++g.n, h = hello({ name: b.name, job: b.job, person: b.person }); g.chats.push(one(id, b.name, b.look.color, h.last, Date.now(), { job: b.job, turn: 0 })); g.events[id] = h.events; return say({ ok: true, project: find(id) }); }
+    if (path === "/gloopy/notes") { g.notes = b.notes; return say({ ok: true }); }
+    if (path.startsWith("/gloopy/chats/") && path.endsWith("/memory")) { g.own[path.split("/")[3]] = b.memory; return say({ ok: true }); }
+    if (path.startsWith("/gloopy/chats/") && m === "GET") return say({ ok: true, gloopy: find(path.split("/")[3]), memory: g.own[path.split("/")[3]] || "", notes: g.notes });
+    if (path.startsWith("/gloopy/chats/")) { const c = find(path.split("/")[3]); Object.assign(c, { ...b, title: b.name, look: { ...c.look, ...b.look } }); return say({ ok: true, project: c }); }
+    if (plugins && m === "GET" && (path === "/plugins" || path === "/owner-skills")) return say({ ok: true, ...(path === "/plugins" ? plugins : plugins.skills) });
+    const [, , id, action] = path.split("/"), c = find(id);
+    if (action === "schedules") {
+      if (b.add) g.schedules.push({ id: "s" + ++g.n, name: String(b.add.task).slice(0, 60), when: "every day at " + b.add.time, next: Date.now() + 36e5, ...b.add });
+      if (b.edit) Object.assign(g.schedules.find((x) => x.id === b.edit.id), { ...b.edit, name: b.edit.task });
+      if (b.remove) g.schedules = g.schedules.filter((x) => x.id !== b.remove);
+      for (const [k, v] of [["pause", true], ["resume", false]]) if (b[k]) g.schedules.find((x) => x.id === b[k]).paused = v;
+      if (typeof b.paused === "boolean") g.paused = b.paused;
+      return say({ ok: true, schedules: g.schedules, paused: g.paused, log: [] });
+    }
+    if (action === "files") { if (b.remove) g.files = g.files.filter((x) => x.id !== b.remove); return path.split("/")[4] ? r.fulfill({ status: 200, contentType: "text/plain", body: "hello" }).catch(() => {}) : say({ ok: true, files: g.files }); }
+    if (action === "screen") return say({ ok: true, view: "screen", hash: "a1", ...(u.searchParams.get("since") ? { same: true } : { shot: pic }), w: 1280, h: 800, control: false, working: false });
+    if (!c) return say(path.startsWith("/projects/") ? { error: "not found" } : { ok: true, installed: [], saved: [], plugin: [], catalog: [] }, path.startsWith("/projects/") ? 404 : 200);
+    if (!action && m === "DELETE") { if (id === MAIN) g.events[MAIN] = []; else g.chats = g.chats.filter((x) => x !== c); return say({ ok: true }); }
+    if (!action && m === "GET") return say({ project: c, events: g.events[id] || [], messages: [], queue: [], running: false });
+    if (action === "messages" || action === "turn") return say({ ok: true, project: { ...c, status: "running" }, next: 0 });
+    return say({ ok: true, events: [], next: 0, running: c.status === "running", project: c });
+  });
+  return g;
+}
+/** The account's plugins and skills as the server lists them. */
+export const PLUGINS = (() => {
+  const one = (name, description, o) => ({ name, description, category: "", contents: "", skills: [], commands: [], agents: [], hooks: [], connectors: [], installed: true, id: name, enabled: true, tokens: 0, ...o });
+  const installed = [one("office", "Minutes, letters and reports", { skills: ["minutes"], connectors: ["Notion"] }), one("lint-guard", "Checks code before a commit", { commands: ["lint"], hooks: ["PreToolUse (Bash)"] })];
+  return { installed, catalog: [one("testing", "Write tests in the repository's style", { installed: false, hooks: ["PostToolUse"] }), one("travel", "Trips from start to end", { installed: false, skills: ["plan-a-trip"] })], markets: [], suggested: [], skills: { saved: [{ name: "weekly-report", description: "How I like my weekly report" }], plugin: [{ name: "office:minutes", description: "Write down who does what", source: "plugin office" }, { name: "lint-guard:lint", description: "Lint it", source: "plugin lint-guard", command: true }], catalog: [] } };
+})();

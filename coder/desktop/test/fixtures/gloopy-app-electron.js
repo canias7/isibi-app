@@ -91,7 +91,7 @@ const idle = (words) => until(() => js("!window.CoderView._state.running && !win
     await until(() => js("!!(window.CoderView && window.CoderView._state && document.querySelector('.gf-item, #cdNlIn, #cdIn'))"), "the page");
     await js("window.gfTheme.set('" + THEME + "'), true");
     out.offered = await js("window.CoderView.gloopyHere()");
-    if (OFF) { out.view = await js("window.gofartherDesktop.local.gloopy()"); out.tried = await js("window.CoderView.newGloopyChat({ where: 'local' })"); out.docs = fs.readdirSync(path.join(HOME, "Documents")); return done(out); }
+    if (OFF) { out.view = await js("window.gofartherDesktop.local.gloopy()"); out.tried = await js("window.CoderView.newGloopyChat({ where: 'local' })"); out.contacts = await js("!!window.gfLocalGloopys"); out.docs = fs.readdirSync(path.join(HOME, "Documents")); return done(out); }
     out.chat = await js("window.CoderView.newGloopyChat({ where: 'local', name: 'Rosa', job: 'Looks after my orders.' }).then((p) => ({ id: p.id, title: p.title, gloopy: p.gloopy, folder: p.folder, error: p.error }))");
     out.mark = fs.existsSync(path.join(HOME, "Documents", "Gloopy", ".gloopy-folder"));
     await send("Is my order on its way? Then put this year's total from my tax notes in a file.");
@@ -108,10 +108,12 @@ const idle = (words) => until(() => js("!window.CoderView._state.running && !win
     await js("window.dispatchEvent(new CustomEvent('gf:route', { detail: 'settings' })), true");
     await until(() => js("!!document.querySelector('#cdSetGhHead')"), "Gloopy's part of Settings");
     await js("document.querySelector('#cdSetGhHead').scrollIntoView({ block: 'center' }), true"); out.settings = await js("[document.querySelector('#cdSetGhOwn').innerText, ...[...document.querySelectorAll('.cd-set-ghdir')].map((x) => x.innerText)]"); await shot("settings-folders");
+    out.contacts = await js("(async () => { const L = window.gfLocalGloopys; if (!L) return null; const first = await L.list(); const e = await L.edit(first[0].id, { name: 'Rosa Two', job: 'Orders only.' }); const then = await L.list(); return { first, e, then }; })()");
     await press("[data-gh-remove]"); await until(() => js("!!document.querySelector('#cdSetGhNone')"), "the folder gone"); out.after = await js("window.gofartherDesktop.local.gloopy().then((v) => v.allowed)");
     const root = path.join(HOME, ".coder", "projects"); out.files = fs.readdirSync(root).flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => f));
     out.recent = await js("window.gofartherDesktop.local.recent()");
     out.disk = fs.readdirSync(root).flatMap((d) => fs.readdirSync(path.join(root, d)).filter((f) => /\.(json|jsonl)$/.test(f)).map((f) => fs.readFileSync(path.join(root, d, f), "utf8"))).join("\n").includes(PASSWORD);
+    out.removed = await js("(async () => { const L = window.gfLocalGloopys, r = await L.remove('" + out.chat.id + "'); return [r, (await L.list()).length]; })()"); out.removed.push(fs.existsSync(path.join(HOME, "Documents", "Gloopy", "total.txt")));
     done(out);
   } catch (e) { try { await shot("error"); } catch { /* none */ } done({ ...out, error: String((e && e.stack) || e).slice(0, 1500) }); }
 })();
