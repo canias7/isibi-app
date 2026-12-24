@@ -11,6 +11,9 @@ import { createRequire } from "node:module";
 import { runCoder, CODER_SYSTEM, CODER_TOOLS } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_TOOL_NAMES, gloopyContext } from "../container/gloopy-agent.mjs";
 
+import { TOOL_PERMISSIONS } from "../container/gloopy-permissions.mjs";
+// (The tools' own choices, beside the kinds of step, 2026-12-24: test/mate-perms-1224.test.mjs.)
+const TOOLS_ALLOWED = Object.fromEntries(TOOL_PERMISSIONS.map((t) => [t.key, "allow"]));
 const call = (name, args, id = name + Math.random().toString(36).slice(2, 7)) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 // The look at a sign-in page before its card (the audit, 2026-11-10) answers "it is the real page" unless a test says
@@ -1403,7 +1406,7 @@ test("GL36 (2026-11-09) the permissions list: a setting for each kind of action 
   assert.deepEqual(P.PERMISSION_KEYS, ["buy", "book", "send", "post", "signup", "delete", "account", "share", "login", "schedule", "wake", "events"]);
   assert.deepEqual(P.MODES, ["ask", "allow", "deny"]);
   assert.equal(P.DEFAULT_MODE, "allow", "the owner's testing default");
-  assert.deepEqual(P.cleanPermissions({ buy: "deny", send: "maybe", nope: "ask" }), { buy: "deny", book: "allow", send: "allow", post: "allow", signup: "allow", delete: "allow", account: "allow", share: "allow", login: "allow", schedule: "allow", wake: "allow", events: "allow" });
+  assert.deepEqual(P.cleanPermissions({ buy: "deny", send: "maybe", nope: "ask" }), { buy: "deny", book: "allow", send: "allow", post: "allow", signup: "allow", delete: "allow", account: "allow", share: "allow", login: "allow", schedule: "allow", wake: "allow", events: "allow", ...TOOLS_ALLOWED });
   assert.equal(P.allAllowed(null), true);
   assert.equal(P.allAllowed({ send: "ask" }), false);
   assert.match(P.permissionLines({ buy: "deny", send: "ask" }), /^- Buy or pay \(orders, checkouts, payments, donations\): never: don't do it, not even another way\. If a task needs it, say so before you start, and do the rest only if the owner still wants it\n- Book or reserve \(tables, tickets, travel, appointments\): always allowed: go ahead, then say what you did\n- Send messages or emails \(to anyone but you\): ask first\n/);
@@ -1484,7 +1487,7 @@ test("GL37 (2026-11-09) the Worker keeps the owner's permissions: listed with Ma
   assert.deepEqual(JSON.parse(bucket.m.get("coder/u1/gloopy/permissions.json")).delete, "deny", "kept");
   // Sent with each message.
   await go("projects/" + GLOOPY_ID + "/message", { method: "POST", body: JSON.stringify({ text: "hi" }) });
-  assert.deepEqual(machine.find((x) => x.path === "/turn").body.permissions, { buy: "ask", book: "allow", send: "allow", post: "allow", signup: "allow", delete: "deny", account: "allow", share: "allow", login: "allow", schedule: "allow", wake: "allow", events: "allow" });
+  assert.deepEqual(machine.find((x) => x.path === "/turn").body.permissions, { buy: "ask", book: "allow", send: "allow", post: "allow", signup: "allow", delete: "deny", account: "allow", share: "allow", login: "allow", schedule: "allow", wake: "allow", events: "allow", ...TOOLS_ALLOWED });
   // What a turn asks to keep, by the settings kept here.
   const now = MON_2130;
   const rep = { name: "News", task: "t", tz: "UTC", every: "day", time: "08:00" }, wake = { name: "Back", task: "t", tz: "UTC", once: now + 3600_000 };
@@ -3151,7 +3154,7 @@ test("GL68 (2026-11-10) runs the owner did not start, on Coder's Worker: the mac
   const P = await import("../container/gloopy-permissions.mjs");
   assert.equal(P.TESTING, true);
   assert.deepEqual(P.AFTER_TESTING, { buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
-  assert.deepEqual(Object.values(P.DEFAULTS), P.PERMISSION_KEYS.map(() => "allow"), "while testing, everything is allowed");
+  assert.deepEqual(Object.values(P.DEFAULTS), P.ALL_KEYS.map(() => "allow"), "while testing, everything is allowed");
   const perms = await (await go("projects/" + GLOOPY_ID + "/permissions")).json();
   assert.deepEqual([perms.testing, perms.default, perms.defaults.send], [true, "allow", "allow"]);
 });
@@ -5543,7 +5546,7 @@ test("GL111 (2026-11-11) the docs check: a screenshot's time is given in the own
   assert.match(server, /const gloopyOpts = gloopy \? \{ system: GLOOPY_SYSTEM, zone: typeof body\.ownerZone === "string" \? body\.ownerZone\.slice\(0, 64\) : "",/);
   const agent = await readFile(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   // (Gloopy's browser rules are `browserRules` since the merge with main, 2026-11-13: `rules` are Coder's permission rules.)
-  assert.match(agent, /asHelper: true, ownerSaid: said, browserRules, permissions: perms, sites, background, monitor, model, effort, zone, github: false/);
+  assert.match(agent, /asHelper: true, ownerSaid: said, browserRules, permissions: perms, granted: granted\.filter\(.*?\), sites, background, monitor, model, effort, zone, github: false/);
 });
 
 test("GL112 (2026-11-11) the docs check: Mate's Settings has a Browser section (both apps keep the browser's sign-ins in their settings; Mate had them only by typing /signins): where its browser is signed in, how and when, Sign out for each site or any other, and the saved logins to forget, through the Worker's own routes", async () => {
