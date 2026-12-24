@@ -94,6 +94,7 @@ async function voices(o) {
   o.coder = await now();
   await js(v.webContents, "window.__lines.say({ type: 'conversation.item.input_audio_transcription.completed', transcript: 'What is it doing?' })"); await until(async () => /What is it doing/.test(await text("#gfCvLine")), "the words"); o.words = await text("#gfCvLine");
   p.sendInputEvent({ type: "mouseMove", x: 700, y: 200 }); await shot("voice-on", p);
+  o.label = await js(p, "(() => { const e = document.querySelector('.gf-item-voice'), t = e.parentElement, r = document.createRange(); r.selectNodeContents(e); const b = e.getBoundingClientRect(), w = r.getBoundingClientRect(); r.selectNode(t.firstChild); return { under: b.top >= r.getBoundingClientRect().bottom - 2, whole: w.right <= t.getBoundingClientRect().right + 1, size: getComputedStyle(e).fontSize }; })()");
   // The person opens another chat: the voice follows. Then the voice switches back: the page follows.
   await click(p, ".gf-item[data-chat=local-b]"); await until(async () => /Weekly report/.test((await now()).instructions), "the voice following"); o.followed = true;
   await js(v.webContents, "window.__lines.say({ type: 'response.created', response: { id: 'r1' } }); window.__lines.say({ type: 'response.function_call_arguments.done', call_id: 'k1', name: 'switch_chat', arguments: JSON.stringify({ chat: 'Booking app' }) })");

@@ -3879,7 +3879,7 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 @media (max-width: 560px) { #gfApp .cd-sentf-row { flex-wrap: wrap; } #gfApp .cd-sentf-btns { width: 100%; padding-left: 46px; } }
 /* VOICE MODE, ONE CHAT AT A TIME (owner, 2026-12-17): the picked chat's sidebar line while the voice talks in it. The talk
    itself is not added to the chat (owner, 2026-12-17). */
-#gfApp .gf-item-voice { display: inline-block; margin-left: 5px; font-size: 11px; color: #706c65; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+.gf-item .gf-item-voice { display: inline-block; margin-left: 5px; font-size: 11px; color: #706c65; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
 /* THE NEW-CHAT SCREEN IN A SHORT WINDOW (2026-12-20, found live in the desktop app: Coder's small window, bottom right, cut the
    message box off under the "Connect your GitHub account" card, the send button half hidden). "safe center": centred while
    it all fits, from the top when it doesn't (plain centring pushed the title above the top, out of reach), and the screen

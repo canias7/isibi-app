@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: screen 4, talking to Coder: the chat's label is whole
+
+- While you talk with Coder, its chat in the sidebar says "Voice chat in progress". It was cut off and too dark. Now it is
+  small and grey, on its own line under the chat's name, in light and dark.
+- **Tests:** `coder/desktop/test/one-view-1222.test.mjs`. Not live yet: it goes out with the new layout.
+
 ## 2026-12-24: the Privacy page says plainly that chats are saved
 
 - It now says that a chat's words and steps are saved on the server (steps can include parts of files Coder read), that the

@@ -109,6 +109,7 @@ test("V6 in Electron, the two voices: each its own tools and rules; it never spe
   assert.deepEqual(o.coder.tools.slice().sort(), ["answer_approval", "approve_plan", "change_settings", "list_chats", "read_chat2", "send_to_chat", "start_chat", "stop_chat2", "stop_updates", "switch_chat", "web_search", "x_search"]);
   assert.match(o.coder.instructions, /Booking app/); assert.doesNotMatch(o.coder.instructions, /do_on_screen|screen Model/); assert.equal(o.coder.asked, 0, "it doesn't speak first");
   assert.match(o.words, /^You\s+What is it doing\?$/);
+  assert.deepEqual(o.label, { under: true, whole: true, size: "11px" }, "the chat says Voice chat in progress, whole, under its name");
   assert.equal(o.followed, true); assert.match(o.switched, /Booking app/); assert.equal(o.stillOn, true); assert.equal(o.live, true);
   assert.match(o.refused, /error/i, "a screen tool is refused here: " + o.refused);
   assert.deepEqual([o.between.open, o.between.mics, o.pageOff], [0, 1, true], "Coder's voice ended before Screen control's line");
