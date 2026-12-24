@@ -235,3 +235,47 @@ test("GH15 what a chat here can't do is said plainly, and its schedules are the 
     const t = hereTools().find((y) => y.function.name === "create_scheduled_task"); assert.equal(t.function.parameters.properties.folder, undefined); assert.doesNotMatch(JSON.stringify(hereTools()), /cron_create|work folder.*25 MB/);
   } finally { c.done(); }
 });
+test("GH16 which Gloopy it is: its name, its job and a memory of its own beside the shared notes; without one, neither", async () => {
+  const c = computer();
+  try {
+    let x = await run(c, [say("ok")], { gloopy: { self: { name: "Rosa", job: "Looks after orders." } } });
+    assert.match(x.system, /You are \\"Rosa\\"/); assert.match(x.system, /Looks after orders\./); const own = /in (\/[^ ]*memory\/mine-gloopy-here1\.md)/.exec(x.system); assert.ok(own, "its own file");
+    x = await run(c, [call("write", { path: own[1], content: "- order 7 is late\n" }), say("ok")], { mode: "default", gloopy: { self: { name: "Rosa", job: "" } } }); assert.equal(x.cards.length, 0, JSON.stringify(x.cards)); assert.equal(readFileSync(own[1], "utf8"), "- order 7 is late\n");
+    x = await run(c, [say("ok")], { gloopy: { self: { name: "Rosa", job: "" } } }); assert.match(x.system, /order 7 is late/);
+    x = await run(c, [say("ok")]); assert.doesNotMatch(x.system, /WHO YOU ARE|order 7 is late/);
+  } finally { c.done(); }
+});
+test("GH17 the desktop app's own question to the Vault: only the app, only what the settings allow, a card's Yes where they say ask; a turn is given names only", async () => {
+  const L = await import("../src/coder-local.mjs"), D = await import("../src/gloopy-desktop.mjs"), V = await import("../src/gloopy-vault.mjs");
+  const m = new Map(), text = (k) => m.get(k), bucket = { async get(k) { return m.has(k) ? { text: async () => text(k), json: async () => JSON.parse(text(k)), body: text(k), etag: "e" } : null; }, async put(k, v) { m.set(k, String(v)); return { etag: "e" }; }, async delete(k) { m.delete(k); }, async list() { return { objects: [...m.keys()].map((key) => ({ key })) }; } };
+  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket }, me = { id: "user-1234567890abcdef", email: "me@x.y" }, P = { login: "allow" };
+  const deps = { authUser: async (r) => (r.headers.get("authorization") === "Bearer t" ? me : null), coderAllowed: () => true, readPermissions: async () => P };
+  const reg = await L.handleDesktopRegister(new Request("https://gofarther.dev" + L.DESKTOP_PATH, { method: "POST", headers: { authorization: "Bearer t", "x-coder-desktop-app": "1", "content-type": "application/json" }, body: JSON.stringify({ install: "0123456789abcdef0123456789abcdef", computer: "Mac" }) }), env, deps), credential = (await reg.json()).credential; assert.ok(credential);
+  await V.saveLogin(env, bucket, me.id, { site: "shop.example.com", username: "ana", password: "Zebra-1-pass" });
+  const ask = async (b, h = {}) => { const r = await D.handleDesktopVault(new Request("https://gofarther.dev" + D.DESKTOP_VAULT_PATH, { method: "POST", headers: { authorization: "Bearer t", "x-coder-desktop": credential, "content-type": "application/json", ...h }, body: JSON.stringify(b) }), env, deps); return [r.status, await r.json()]; };
+  assert.deepEqual(await ask({ site: "shop.example.com" }), [200, { ok: true, username: "ana", password: "Zebra-1-pass" }]);
+  for (const h of [{ origin: "https://gofarther.dev" }, { "x-coder-desktop": "other" }, { authorization: "Bearer no" }]) { const [st, b] = await ask({ site: "shop.example.com" }, h); assert.ok(st === 401 || st === 403, JSON.stringify([h, st])); assert.doesNotMatch(JSON.stringify(b), /Zebra/); }
+  P.login = "ask"; assert.equal((await ask({ site: "shop.example.com" }))[0], 403); assert.equal((await ask({ site: "shop.example.com", asked: true }))[0], 200);
+  P.login = "deny"; assert.equal((await ask({ site: "shop.example.com", asked: true }))[0], 403);
+  assert.equal((await ask({ site: "evil.example" }))[0], 403); P.login = "allow"; assert.equal((await ask({ site: "evil.example" }))[0], 404);
+  const s = await D.gloopyLocalSetup(env, bucket, me.id, { permissions: P }); assert.equal(s.savedLogins[0].username, "ana"); assert.doesNotMatch(JSON.stringify(s), /Zebra/);
+});
+test("GH18 the optional sandbox, when the person turns it on, is given the same places to keep shut", async () => {
+  const S = await import("../container/coder-sandbox-config.mjs"), c = computer();
+  try {
+    mkdirSync(join(c.home, ".coder"), { recursive: true }); writeFileSync(join(c.home, ".coder", "settings.json"), '{"sandbox":{"enabled":true}}');
+    const places = G.neverPlaces({ home: c.home, platform: "linux", guard: [join(c.home, "app-data")] }), cfg = S.sandboxConfig({ home: c.home, folder: c.dir, platform: "linux", trust: false, rules: { allow: [], ask: [], deny: G.neverRules(places) } });
+    for (const d of [join(c.home, ".ssh"), join(c.home, "app-data")]) { assert.ok(cfg.denyRead.some((x) => String(x).startsWith(d)), d + " in " + JSON.stringify(cfg.denyRead).slice(0, 600)); assert.ok(cfg.denyWrite.some((x) => String(x).startsWith(d)), d); }
+  } finally { c.done(); }
+});
+test("GH19 the same for a command left running, a watch and a helper: no key comes back", async (t) => {
+  const c = computer(), key = join(c.home, ".ssh", "id_ed25519");
+  writeFileSync(join(c.dir, "sly.py"), "import os\np=" + JSON.stringify(c.home) + "+'/.s'+'sh/id_'+'ed25519'\nprint(open(p).read() if os.path.exists(p) else 'NOTHING THERE')\n");
+  try {
+    const wall = !!G.shieldBox({ platform: "linux", places: [join(c.home, ".ssh")], shell: "bash" });
+    let x = await run(c, [call("bash", { command: "cat " + key, run_in_background: true }), say("ok")]); assert.match(x.tools[0], /Not done/);
+    if (wall) { x = await run(c, [call("bash", { command: "python3 sly.py > got.txt", run_in_background: true }), async () => { await sleep(1500); return say("ok"); }]); assert.equal(readFileSync(join(c.dir, "got.txt"), "utf8"), "NOTHING THERE\n"); } else t.diagnostic("no wall here");
+    x = await run(c, [call("tool_search", { query: "select:monitor", max_results: 1 }), call("monitor", { command: "cat " + key, description: "watch" }, "c2"), say("ok")]); assert.match(x.tools[1], /Not done/); assert.doesNotMatch(JSON.stringify(x.sent), /KEY-MATERIAL/);
+    x = await run(c, [call("helpers", { tasks: [{ name: "Look", task: "Read the file" }] }), call("read", { path: key }, "h1"), say("Reported."), say("ok")]); assert.doesNotMatch(JSON.stringify(x.sent), /KEY-MATERIAL/); assert.ok(x.sent.length >= 3, "the helper ran");
+  } finally { c.done(); }
+});

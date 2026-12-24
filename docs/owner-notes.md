@@ -9,6 +9,28 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: Gloopy on your own computer (built, off)
+
+- **Gloopy can run in the desktop app,** on your Mac or PC, the way Coder does. **It is off** until you say to release it.
+- **It has its own folder,** named Gloopy, in Documents (or in your home folder when there is no Documents). If you already have
+  a folder with that name, yours is left alone and Gloopy's is "Gloopy 2". It works and saves there without asking.
+- **Anywhere else, it asks first.** The question can also be answered "Always allow" for that folder. The allowed folders are in
+  Settings, under "Gloopy on this computer", each with Remove.
+- **Never, whatever the settings or the answer:** saved passwords and keys (browsers, the system's password stores, SSH and cloud
+  keys, the app's own sign-in), and commands that erase a disk or your home folder. On a Mac or Linux a wall around its commands
+  also hides those places from programs it runs. Windows has no such wall: there the check reads the command only.
+- **Manual and Auto,** no Plan. In Auto the safety checker decides, and asks you when it is unsure.
+- **Its own browser,** in the Browser pane, with sign-ins that stay from chat to chat. It never opens your own browser's files.
+- **The Vault, signing in, paying and handing over work there.** The app types a saved login or card into the page itself; the AI
+  never sees it. With nothing saved, you type it into the page and press Done.
+- **Not there:** your mouse, keyboard and screen; webhooks (they need a cloud chat); the "Gloopy's computer" icon. Schedules run
+  only while the app is open and the computer is awake.
+- **Its chats are kept on that computer only.** Each can be another Gloopy with its own name, job and memory. What Gloopy knows
+  about you is kept apart from the cloud's notes for now.
+- **Not tried yet:** a real Mac, a real Windows PC, and Grok itself. All tests used a scripted AI.
+- **Tests:** `coder/test/gloopy-local-1224.test.mjs`, `coder/desktop/test/gloopy-home-1224.test.mjs`, and the real app in
+  `coder/desktop/test/gloopy-app-1224.test.mjs`.
+
 ## 2026-12-24: screen 4, talking to Coder: the chat's label is whole
 
 - While you talk with Coder, its chat in the sidebar says "Voice chat in progress". It was cut off and too dark. Now it is

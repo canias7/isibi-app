@@ -131,6 +131,41 @@ only protection"), a local chat's history is only on the computer it runs on. Co
 - Tests: `test/kept-chats-1224.test.mjs` (`KEPT_SHOTS=<folder>` saves screenshots), `desktop/test/chat-store-1224.test.mjs`,
   `desktop/test/chat-store-app-1224.test.mjs` (the real app), `test/delete-local-chats-1224.test.mjs`.
 
+## Gloopy on the person's own computer (desktop app, 2026-12-24, off)
+
+A chat with Gloopy that runs on the same local runner as Coder's chats. Off until it is released: `GOFARTHER_GLOOPY_LOCAL=1` (or
+`0`, which wins), or `gloopy-local.json` `{"on": true}` in the app's data folder (`desktop/gloopy-home.js isOn`).
+
+- **Whose chat it is:** a local chat whose folder is Gloopy's own folder. The app's main process decides (`gloopy-home.js is`), never
+  the page, and tells the runner in its first message (`init.gloopy`). A runner that does not answer `gloopy: true` is stopped,
+  so an older copy of the agent never runs one without these checks.
+- **The folder:** `Documents/Gloopy`, or `~/Gloopy`. A small file `.gloopy-folder` marks it; a folder of that name without the mark, or
+  a link, is left alone and the next name is used. It is never on Coder's lists of folders.
+- **Files elsewhere** ask with Coder's own cards for paths outside the project. The card also has `allowFolder`, the folder that may
+  be allowed for good: never a disk, the home folder, or one that holds a place below. The list is `gloopy-folders.json`.
+- **Never** (`container/gloopy-local.mjs`): `neverPlaces` lists the browsers' profiles, the systems' password stores, SSH, cloud and
+  tool keys, and the app's data folder. Three layers use it:
+  1. The file tools check the path as written and where it leads (`neverPlaceOf`); a search from above such a place is refused.
+  2. A command is read before anything can let it run (`commandNever`): its words, the paths it reads and changes, the systems' own
+     password commands, erasing a disk or home folder, and driving the person's mouse, screen or browser. No card is shown.
+  3. On Mac and Linux the command runs inside a wall (`shieldBox`: `sandbox-exec` or `bwrap`) where those places are shut.
+     The optional sandbox gets the same places as deny rules.
+  **What gets around it.** On Windows there is no wall: a script that makes a path as it goes, a variable or encoded text is not seen.
+  Everywhere: a password that the system or another program hands over when asked in a way the list does not know.
+- **Modes:** Manual (`default`) and Auto. A safety-check "no" in Auto becomes a question. Commands have no "don't ask again".
+- **The turn** (`server.mjs gHere`, `coder-agent.mjs localGloopy`): Gloopy's instructions (`localGloopySystem`) and tools
+  (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills. No screen, webhook, cloud file, page or
+  request-key tool: a call says why. Its cards wait in the turn (`hereCard`), as every card of a local chat.
+- **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`.
+- **The Vault:** the app's main process asks `POST /api/coder/desktop/gloopy-vault` (`src/gloopy-desktop.mjs`) and types the value into the
+  box itself, after checking the site, https and the kind of box twice. The runner and the AI get only whether it worked. A box the
+  person types in is marked first, so it never shows in a look at the page.
+- **Schedules** are the app's own tasks, locked to Gloopy's folder; Coder's chats neither see nor change them.
+- **Several Gloopys:** `gloopy: { name, job, look }` on the chat's record in `desktop/chat-store.js` (only on the computer), changed with the
+  op `gloopy`. Its own memory is `mine-<chat>.md` beside the shared notes in the folder's memory; apart from the cloud's notes.
+- **For the page:** `window.CoderView.gloopyHere()` and `newGloopyChat({ where: 'local', name, job, look })`.
+- Tests: `test/gloopy-local-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` (the real app).
+
 ## Keep chats for: chats deleted after a time (2026-12-19)
 
 Like Claude Code's `cleanupPeriodDays` (transcripts deleted after 30 days by default, memory never). Settings, General,

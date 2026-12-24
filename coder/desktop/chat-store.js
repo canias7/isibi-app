@@ -370,7 +370,7 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
   /** The record first: then it is no chat any more, whatever happens to the rest. */
   async function drop(dir, id) {
     place.delete(id); recs.delete(file(dir, id, REC));
-    try { for (const w of [REC, STEPS, MSGS]) for (const p of [file(dir, id, w), file(dir, id, w) + ".part"]) await P.rm(p, { force: true }); await P.rm(path.join(dir, "memory", "gloopys", id + ".md"), { force: true }); } catch (e) { throw new ChatError("write", "This chat's files could not be deleted (" + String(e && e.code) + ")."); }
+    try { for (const w of [REC, STEPS, MSGS]) for (const p of [file(dir, id, w), file(dir, id, w) + ".part"]) await P.rm(p, { force: true }); await P.rm(path.join(dir, "memory", "mine-" + id + ".md"), { force: true }); } catch (e) { throw new ChatError("write", "This chat's files could not be deleted (" + String(e && e.code) + ")."); }
   }
 
   /**

@@ -7564,7 +7564,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const transcriptState = { n: 0, last: null };
     // (Gloopy on this computer: which Gloopy it is, when the page says so, and its own memory, a file beside the shared notes named by the
     // chat's id. 2026-12-24.)
-    const ownHere = gHere && gHere.self && memOn ? join(memDir, "gloopys", project + ".md") : "";
+    const ownHere = gHere && gHere.self && memOn ? join(memDir, "mine-" + project + ".md") : "";
     let memStart = null, ownHeld = "";
     try {
       await mkdir(memRoot, { recursive: true, mode: 0o755 });
