@@ -12,12 +12,20 @@
 //
 // NEVER ASLEEP DURING A JOB: each computer is asked (its /busy) before it is put to sleep, with the same rules Coder's
 // cloud computers had (src/coder-watch.mjs holdDecision).
-import { holdDecision } from "../src/coder-watch.mjs";
+import { holdDecision, HOLD_MAX_MS, bgHoldFor, BG_MAX_CAP_MS } from "../src/coder-watch.mjs";
 import { machineName, partsOf, newKey } from "./store.mjs";
 import { memoryWeHave } from "./config.mjs";
 
 const LINE_MAX_MS = 24 * 60 * 60 * 1000;
 export const BUSY_MS = 5000;
+/**
+ * WHAT A COMPUTER SAYS OF ITSELF KEEPS IT AWAKE ONLY SO LONG (2026-12-24). Whoever has it may have changed what answers /busy, and
+ * "still working" for ever would hold its memory from everybody else. Counted here, since the website last asked something of
+ * it: the longest a job and then the longest background command may take. After that it sleeps like any other.
+ */
+export const HELD_MOST_MS = HOLD_MAX_MS + bgHoldFor(BG_MAX_CAP_MS);
+/** So much more taken on this machine's disk since it woke, with the disk nearly full, and it is stopped (keepDisk). */
+export const GREW_GB = 1;
 const within = (p, ms, late) => { let t; return Promise.race([p, new Promise((ok) => { t = setTimeout(() => ok(late), ms); })]).finally(() => clearTimeout(t)); };
 
 export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Date.now, log = () => {}, onRoom = () => {}, onEnded = () => {} }) {
@@ -123,7 +131,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
       try {
         if (!rec.made) { await driver.create(rec); rec.made = true; save(); }
         const r = await driver.start(rec);
-        live.url = r.url; live.state = "awake"; live.lastUsed = now();
+        live.url = r.url; live.state = "awake"; live.lastUsed = live.asked = now(); live.diskAt = usedGb(rec);
         rec.awake = true; rec.image = driver.image(); save();
         log(rec.name + " awake in " + (now() - t0) + " ms" + (r.how ? " (" + r.how + ")" : ""));
         // (Whoever asked stopped waiting for it: the Worker is told it is up.)
@@ -151,7 +159,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     for (;;) {
       const live = lives.get(id);
       if (live && live.state === "awake") {
-        live.inflight++; live.lastUsed = now();
+        live.inflight++; live.lastUsed = live.asked = now();
         const rec = data.machines[id];
         let over = false;
         return { ok: true, url: live.url, key: rec.key, end() { if (over) return; over = true; live.inflight--; live.lastUsed = now(); } };
@@ -166,7 +174,8 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
       const free = await freeDiskGb();
       if (lives.has(id)) continue;
       const known = !!data.machines[id];
-      if (free < config.diskHardFloorGb || (!known && free < config.diskFloorGb)) return { ok: false, why: "disk" };
+      if (known && data.machines[id].tookDisk && free >= config.diskHardFloorGb * 2) delete data.machines[id].tookDisk;
+      if (free < config.diskHardFloorGb || (known && data.machines[id].tookDisk) || (!known && free < config.diskFloorGb)) return { ok: false, why: "disk" };
       if (!known && Object.keys(data.machines).length >= config.maxComputers) return { ok: false, why: "accounts" };
       if (admit(id)) { wake(id); continue; }
       joinLine(id);
@@ -182,7 +191,22 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
   // ── THE REGULAR LOOK ──
   let looking = null;
   const sweep = () => (looking ||= look().finally(() => { looking = null; }));
+  /**
+   * THIS MACHINE'S DISK IS NEVER FILLED BY ONE (2026-12-24). The computers' disks together may be bigger than this machine's, and
+   * a full one breaks every other computer's files. So while there is still twice the last reserve, the awake one that took
+   * the most since it woke is closed, and starts again only when there is room; the others go on.
+   */
+  const usedGb = (rec) => (driver.usedGb ? driver.usedGb(rec) : 0);
+  async function keepDisk() {
+    if ((await freeDiskGb()) >= config.diskHardFloorGb * 2) return;
+    const grew = [...lives].filter(([, l]) => l.state === "awake").map(([id, l]) => ({ id, gb: usedGb(data.machines[id]) - (l.diskAt || 0) })).sort((a, b) => b.gb - a.gb)[0];
+    if (!grew || grew.gb < GREW_GB) return;
+    log(data.machines[grew.id].name + " took " + Math.round(grew.gb) + " GB and the disk is nearly full: closed until there is room");
+    data.machines[grew.id].tookDisk = true;
+    await alone(grew.id, () => {}, { force: true, off: "close" });
+  }
   async function look() {
+    await keepDisk();
     for (const [id, live] of [...lives]) {
       if (live.state !== "awake") continue;
       const rec = data.machines[id];
@@ -193,6 +217,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
       const seen = live.lastUsed;
       if (live.inflight) continue;
       const hold = holdDecision(await busyOf(id, live)).hold;
+      if (hold && now() - live.asked > HELD_MOST_MS) { log(rec.name + " says it is busy, for longer than anything may take: asleep"); await toSleep(id, seen); continue; }
       if (hold) { if (live.lastUsed === seen) live.lastUsed = now(); continue; }
       const after = data.line.some((x) => !x.until) ? config.yieldIdleSeconds * 1000 : config.idleMinutes * 60_000;
       if (now() - seen >= Math.min(after, config.idleMinutes * 60_000)) await toSleep(id, seen);
@@ -266,7 +291,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
       const url = await driver.address(rec).catch(() => null);
       const well = url && (await within(Promise.resolve(askBusy({ url, key: rec.key })).catch(() => null), BUSY_MS, null));
       if (!well) { log(rec.name + " runs but does not answer: stopped"); await driver.kill(rec).catch(() => {}); rec.awake = false; continue; }
-      lives.set(rec.id, { state: "awake", memoryMb: rec.memoryMb, url, lastUsed: now(), inflight: 0, done: null });
+      lives.set(rec.id, { state: "awake", memoryMb: rec.memoryMb, url, lastUsed: now(), asked: now(), diskAt: usedGb(rec), inflight: 0, done: null });
       rec.awake = true; log(rec.name + " was still running");
     }
     // (One this host has no record of is nobody's.)

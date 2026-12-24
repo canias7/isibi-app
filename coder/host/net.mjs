@@ -26,6 +26,9 @@ export function rules({ publicHost = [] } = {}) {
   return `table inet gloopy
 delete table inet gloopy
 table inet gloopy {
+  # The home's own address on the internet, put in by 'gloopy-host home': many routers answer there from inside, with their
+  # settings page.
+  set home { type ipv4_addr; }
   set not_public { type ipv4_addr; flags interval; elements = { ${[...PRIVATE4, ...extra].join(", ")} } }
 
   # A computer answers this machine; it never starts anything with it (its services, its tunnel, its other programs).
@@ -38,6 +41,7 @@ table inet gloopy {
     iifname "gl-*" meta nfproto ipv6 counter drop
     iifname "gl-*" oifname "gl-*" counter drop
     iifname "gl-*" ip daddr @not_public counter drop
+    iifname "gl-*" ip daddr @home counter drop
     iifname "gl-*" tcp dport 25 counter drop
     iifname "gl-*" accept
     # To a computer: only answers. Nothing outside reaches one.
@@ -56,11 +60,48 @@ table inet gloopy {
 }
 `;
 }
+/**
+ * LIMITS (2026-12-24), in a table of their own, so that a kernel without the parts they need still gets every wall above.
+ * For each computer: how many connections it has open at once and how many new ones it makes a second (scans, floods; and this
+ * machine's one table of connections, which all computers share). Nothing with a normal life on the internet uses the
+ * ports refused here: they are Windows' file sharing and old remote control, what worms look for from home addresses.
+ */
+export const ABUSE_TCP = Object.freeze(["23", "135", "137-139", "445", "2323", "3389", "7547", "37215", "52869"]), ABUSE_UDP = Object.freeze(["19", "137-138", "1900", "3702"]);
+export function limitRules({ openConnections = 4000, newConnections = 100 } = {}) {
+  return `table inet gloopy_limits
+delete table inet gloopy_limits
+table inet gloopy_limits {
+  set open4 { type ipv4_addr; size 1024; flags dynamic; }
+  set fresh4 { type ipv4_addr; size 1024; flags dynamic,timeout; timeout 1m; }
+  chain across { type filter hook forward priority -9; policy accept;
+    iifname != "gl-*" accept
+    ct state established,related accept
+    ct state invalid counter drop
+    tcp dport { ${ABUSE_TCP.join(", ")} } counter drop
+    udp dport { ${ABUSE_UDP.join(", ")} } counter drop
+${newConnections ? "    update @fresh4 { ip saddr limit rate over " + newConnections + "/second burst " + newConnections * 10 + " packets } counter drop\n" : ""}${openConnections ? "    add @open4 { ip saddr ct count over " + openConnections + " } counter drop\n" : ""}  }
+}
+`;
+}
+/** The home's address on the internet, or "" when it can't be told. (Cloudflare's own page on the website's address says it.) */
+export function homeAddress(text) {
+  const a = (/^ip=(\d{1,3}(?:\.\d{1,3}){3})$/m.exec(String(text)) || [])[1] || "";
+  return a && a.split(".").every((n) => Number(n) < 256) && !PRIVATE4.some((c) => inside(a, c)) ? a : "";
+}
+const num4 = (a) => a.split(".").reduce((n, x) => n * 256 + Number(x), 0);
+const inside = (a, cidr) => { const [b, bits] = cidr.split("/"), size = 2 ** (32 - Number(bits)); return Math.floor(num4(a) / size) === Math.floor(num4(b) / size); };
+/** The home's address put in the rules, in place of the one before. */
+export const homeRules = (address) => "flush set inet gloopy home\nadd element inet gloopy home { " + address + " }\n";
 export const rulesId = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 
-/** What root runs once at every start of the machine: [command, args, stdin?]. `user(slot)`: who owns a microVM's link. */
-export function setupSteps({ slots, driver, runDir, user = (n) => "gloopy-vm" + n, text = rules() }) {
-  const steps = [["nft", ["-f", "-"], text], ["sysctl", ["-qw", "net.ipv4.ip_forward=1"]]];
+/**
+ * Rules given to nft. (Through 'cat': Node hands a program its input by a socket, and Ubuntu 24.04's nft 1.0.9 refuses to read
+ * from anything but a file or a pipe: "Not a regular file". Found 2026-12-24; without the rules no computer starts.)
+ */
+export const NFT = Object.freeze(["sh", Object.freeze(["-c", "cat | nft -f -"])]);
+/** What root runs once at every start of the machine: [command, args, stdin?, { soft: true } when the rest goes on without it]. `user(slot)`: who owns a microVM's link. */
+export function setupSteps({ slots, driver, runDir, user = (n) => "gloopy-vm" + n, text = rules(), limits = limitRules() }) {
+  const steps = [[...NFT, text], ["sh", ["-c", `rm -f ${runDir}/net-limits; ${NFT[1][1]} && mkdir -p ${runDir} && printf %s ${rulesId(limits)} > ${runDir}/net-limits && chmod 644 ${runDir}/net-limits`], limits, { soft: true }], ["sysctl", ["-qw", "net.ipv4.ip_forward=1"]]];
   if (driver === "microvm") for (let n = 1; n <= slots; n++) {
     const v = vmNet(n);
     steps.push(["sh", ["-c", `ip link show ${v.tap} >/dev/null 2>&1 || ip tuntap add dev ${v.tap} mode tap user ${user(n)}`]]);

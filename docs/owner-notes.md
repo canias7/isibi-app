@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: the cloud computers are harder to misuse
+
+- **Each has limits** on its connections and on how much of the home's line and disk it may use, so one can't slow or stop the others.
+- **The walls around them are tighter**, and requests that aren't the website's are turned away sooner. Known malware sites are not looked up.
+- **The program that runs them, Firecracker, is now 1.19.0**, checked by its checksum, with the one before kept to go back to.
+- To count, this needs a website deploy and one update of the host (`install.sh` and a restart; `coder/host/README.md`, "Limits for each
+  computer"). Tests: `host-hardening-1224`.
+
 ## 2026-12-24: Gloopy is called Mate now
 
 - Everywhere people read it: the app, the messages, the settings, the guide at /docs, and what it calls itself. New ones are
