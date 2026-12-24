@@ -3136,7 +3136,7 @@ export const hiddenSend = (f) => (req) => {
   return f({ ...req, messages: writes && first && first.role === "system" && typeof first.content === "string" ? [{ ...first, content: first.content + HIDDEN_VALUES_NOTE }, ...messages.slice(1)] : messages });
 };
 /**
- * What the runner hands out of a chat (its steps, live output and drafts, which the page draws and saves on Coder's server, and
+ * What the runner hands out of a chat (its steps, live output and drafts, which the page draws and saves, and
  * what another chat reads of it), with those values hidden. The person's own message stays as they wrote it. The conversation
  * keeps the model's marks, so that a later turn can still put the real value back in a file.
  */

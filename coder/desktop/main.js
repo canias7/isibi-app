@@ -773,7 +773,19 @@ function ownDataFor() {
   if (voiceWin && !voiceWin.isDestroyed()) { ownSwapping = true; setTimeout(() => { if (!voiceWin || voiceWin.isDestroyed()) { ownSwapping = false; return; } const show = !ONE || (account().signedIn() && place === "screen"); if (!show) voiceEnd(); voiceOpen = false; voiceWin.webContents.once("did-finish-load", () => { ownSwapping = false; }); voiceWin.webContents.reload(); if (show) voiceShow(); }, 100); }
 }
 const retain = () => retainCtl || (retainCtl = require("./chat-retention.js").makeChatRetention({ file: path.join(app.getPath("userData"), "chat-retention.json"), home: os.homedir(), running: () => (localRun ? localRun.running() : []), shared: () => ownData().shared() }));
-ipcMain.handle("local:retention", allowed((o) => retain().apply(o && typeof o === "object" ? o : {})));
+// THIS COMPUTER'S CHATS, KEPT ON IT (2026-12-24; chat-store.js): the page reads and saves each local chat's history through this,
+// never on Coder's server. The account is the one signed in here, asked of the app itself, never of the page.
+let chatStoreCtl = null;
+const chatStore = () => chatStoreCtl || (chatStoreCtl = require("./chat-store.js").makeChatStore({ home: os.homedir(), owner: () => { const s = account().pageSession(), uid = s && s.user && s.user.id; return uid ? require("./account-data.js").nameOf(uid) : ""; } }));
+ipcMain.handle("local:chats", allowed((o) => chatStore().run(o)));
+// (`store`: the page keeps its chats here, so the old ones here go by the same setting and the same first-time question.)
+ipcMain.handle("local:retention", allowed(async (o) => {
+  const v = o && typeof o === "object" ? o : {}, r = retain().apply(v);
+  if (v.store !== true) return r;
+  const k = await chatStore().sweep({ keep: v.keep, asked: v.asked === true, pinned: Array.isArray(v.pinned) ? v.pinned : [], inUse: Array.isArray(v.inUse) ? v.inUse : [], running: localRun ? localRun.running() : [] });
+  for (const id of k.forgot) retain().forgetOne(id);
+  return { ...r, store: true, pending: k.pending, forgot: [...new Set([...r.forgot, ...k.forgot])], kept: k.forgot };
+}));
 app.whenReady().then(() => { try { retain().sweep(); } catch { /* next start */ } });
 // THE DESKTOP APP'S OWN TOOLS FOR A LOCAL CHAT (2026-12-02, 2026-12-03; desk.js, browser-pane.js): "Open in" (Terminal,
 // Finder / Explorer, an editor found here), the terminal pane (node-pty, a tab per terminal, each can pop out into its own
@@ -1300,11 +1312,12 @@ const signsIn = (f) => Object.assign(f, { signsIn: true });
 /** What the card says once when it shows: "deleted" (the account was), "unconfirmed" (the server didn't confirm the sign-out). */
 let signinNote = "";
 /** AN OLDER PAGE (gofarther.dev not updated yet, or put back) has no such card and would leave a signed-out person with nowhere to sign in:
- *  a page that didn't ask for `state` soon after it loaded gets the voice view's card, as before. */
-let signinCard = false;
+ *  a page that didn't ask for `state` soon after it loaded gets the voice view's card, as before. Only the page that loaded signed
+ *  out is asked about: signing out 3 seconds after a load showed the voice view over the card for a moment (2026-12-24). */
+let signinCard = false, signinLoads = 0;
 function signinCheck(w) {
-  w.webContents.on("did-start-navigation", (d) => { if (d.isMainFrame && !d.isSameDocument) signinCard = false; });
-  w.webContents.on("did-finish-load", () => setTimeout(() => { if (win === w && !quitting && !signinCard && pageReady() && !account().signedIn()) voiceShow(); }, 3000));
+  w.webContents.on("did-start-navigation", (d) => { if (d.isMainFrame && !d.isSameDocument) { signinCard = false; signinLoads++; } });
+  w.webContents.on("did-finish-load", () => { if (account().signedIn()) return; const n = signinLoads; setTimeout(() => { if (win === w && !quitting && n === signinLoads && !signinCard && pageReady() && !account().signedIn()) voiceShow(); }, 3000); });
 }
 const signinTell = (v) => { if (pageReady()) win.webContents.send("one:signin", v); };
 const SIGNIN = {
