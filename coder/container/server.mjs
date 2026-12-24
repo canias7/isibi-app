@@ -4564,6 +4564,42 @@ export async function pushMidTurn({ body, project, root, gitRoot, gitVia, remote
   } catch (e) { return { ok: false, pushed: false, why: String((e && e.message) || e).slice(0, 200) }; } finally { go(); }
 }
 /**
+ * PULL, IN A CLOUD CHAT (the agent's `pull` tool; 2026-12-24): GitHub's newer commits into the working copy, fetched with the job's
+ * pass: `branch`, or this chat's own branch on GitHub, else the branch it started from. Fast-forward, else a merge commit; a merge
+ * that conflicts is undone. Never pushes. → { ok: true, from, how: "up-to-date"|"fast-forward"|"merge", head } or { ok: false, why }.
+ */
+export async function pullMidTurn({ body, project, root, gitRoot, gitVia, remote, branch = "", quiet = quietly }) {
+  const want = String(branch || "").trim(), base = String(body.base || "main"), own = String(body.branch || "coder/" + project), repo = String(body.repo || ""), no = (why) => ({ ok: false, why: "error: " + why });
+  if (want && !okBranchName(want)) return no("branch must be a branch name");
+  if (!repo) return no("this chat has no repository");
+  const go = await quiet({ midTurn: true });
+  if (!go) return no(NOT_STOPPED);
+  try {
+    const dir = join(root, project), g = gitFrom(body, { via: gitVia, remote }), o = { gitDir: gitDirFor(dir, gitRoot), root, ...g }, git = (args, timeoutS = 60) => gitIn(dir, args, { ...o, timeoutS });
+    const has = async (rev) => (await git(["rev-parse", "--verify", "-q", rev])).code === 0;
+    const files = async () => String((await git(["-c", "core.quotePath=false", "diff", "--name-only", "--diff-filter=U"])).stdout || "").split("\n").filter(Boolean);
+    if ((await has("MERGE_HEAD")) || (await files()).length) return no("a merge is already under way in this folder, so nothing was pulled. Finish it or undo it first.");
+    const get = (b, more = []) => gitNet(dir, ["fetch", "-q", "--no-tags", ...more, g.remote + repo + ".git", "+refs/heads/" + b + ":refs/remotes/origin/" + b], { ...o, ...GIT_FETCH_O });
+    let from = want || own, f = await get(from);
+    if (f.code !== 0 && !want && /couldn't find remote ref/i.test(f.output)) { from = base; f = await get(from); }
+    if (f.code !== 0) return no(/couldn't find remote ref/i.test(f.output) ? "GitHub has no branch " + from : "GitHub could not be reached, so nothing was pulled: " + String(f.output || "").replace(/\s+/g, " ").trim().slice(-200));
+    const ref = "refs/remotes/origin/" + from, name = "origin/" + from, head = async () => String((await git(["rev-parse", "HEAD"])).stdout).trim();
+    // (A new chat's copy holds the last commits only: with no common one among them, the rest of the history comes first.)
+    if ((await git(["merge-base", ref, "HEAD"])).code !== 0 && String((await git(["rev-parse", "--is-shallow-repository"])).stdout).trim() === "true") await get(from, ["--unshallow"]);
+    const before = await head(), inWay = (t) => /would be overwritten|untracked working tree|local changes/i.test(t);
+    const IN_WAY = "GitHub's changes touch files changed here and not committed, so nothing was pulled. Commit them (or push_branch) first.";
+    const ff = await git(["merge", "--ff-only", ref]);
+    if (ff.code === 0) { const at = await head(); return { ok: true, from: name, how: at === before ? "up-to-date" : "fast-forward", head: at }; }
+    if (inWay(ff.output)) return no(IN_WAY);
+    const m = await git(["merge", "--no-edit", "--no-verify", "-m", "Merge " + from + " from GitHub", ref]);
+    if (m.code === 0) return { ok: true, from: name, how: "merge", head: await head() };
+    const conflict = await files();
+    if (await has("MERGE_HEAD")) await git(["merge", "--abort"]);
+    if (conflict.length) return no(name + " and this copy changed the same lines in " + conflict.slice(0, 10).join(", ") + (conflict.length > 10 ? " and " + (conflict.length - 10) + " more" : "") + ", so the merge was undone and nothing changed. To resolve it here, merge " + name + " with git and fix each conflict, or ask the owner.");
+    return no(inWay(m.output) ? IN_WAY : name + " could not be merged, so nothing was pulled: " + String(m.output || "").replace(/\s+/g, " ").trim().slice(-200));
+  } catch (e) { return no(String((e && e.message) || e).slice(0, 200)); } finally { go(); }
+}
+/**
  * ANY CHANGE LEFT TO COMMIT (2026-11-16): `git status --porcelain` in each folder, after installed packages and caches are put
  * on the ignore list as a save puts them. False only when every folder is a repository git reads cleanly with no change;
  * anything else (no repository, a folder that fails the check, git failing) is true, so the save runs as before.
@@ -8534,6 +8570,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // A LOCAL GITHUB CHAT (2026-12-10: a folder cloned from github.com): its own branch from the first change, and
         // push_branch / pull_request's push, with the person's own git (local-git.mjs; always asked first in coder-agent.mjs).
         ...(LOCAL && !gloopy ? localGhDeps(dir, project, commandBase(home, dir), typeof localServer === "function" ? localServer : null, { kind: chatKindNow, connected: ghConnected }) : {}),
+        // (THE AGENT'S pull, 2026-12-24: pullMidTurn above. In a read-only chat too: it brings GitHub's commits here and sends none.)
+        ...(body.noRepo === true || LOCAL || !body.repo ? {} : { pullNow: (branch) => pullMidTurn({ body, project, root, gitRoot, gitVia, remote, branch }) }),
         // (Nor for a chat with no repository, from scratch: every answer ended in a failed "Push branch" step. Live, 2026-12-24.)
         ...(body.readOnly === true || body.noRepo === true || LOCAL ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
         // (The admin sandbox could not start on a machine made for one: no command runs. Fix 7.)

@@ -39,7 +39,7 @@ test("CD202 a job started from GitHub is not offered the tools that never work t
     const offered = [...names(seen[0].tools), ...seen[0].messages.filter((m) => m.toolsAnnounced).flatMap((m) => m.toolsAnnounced.added)].filter((n) => n !== "tool_search" && n !== "exit_plan_mode");
     // (Not grep or glob since batch 5: Claude Code on Linux leaves them out of the chat's tools. Not open_in_split_view
     // since 2026-12-15: only a local chat's main conversation has it, and this job is not a local chat.)
-    assert.deepEqual(offered.sort(), names(tools).filter((n) => n !== "grep" && n !== "glob" && n !== "pull" && n !== "open_in_split_view" && n !== "subagent_handback" && !CU_NAMES.includes(n)).sort()); // (Nor subagent_handback: helpers only since 2026-12-21, HL3.) (Nor computer control's: a local chat's only, with it on in Settings. 2026-12-17.)
+    assert.deepEqual(offered.sort(), names(tools).filter((n) => n !== "grep" && n !== "glob" && n !== "open_in_split_view" && n !== "subagent_handback" && !CU_NAMES.includes(n)).sort()); // (Nor subagent_handback: helpers only since 2026-12-21, HL3.) (Nor computer control's: a local chat's only, with it on in Settings. 2026-12-17.)
     assert.equal(seen[0].messages[0].content.includes(GITHUB_NOTE), note);
   }
   assert.match(GITHUB_NOTE, /undoing a job, asking for a key, changing the environment, posting review comments as the owner, and turning auto-fix on or off[\s\S]*say at once[\s\S]*gofarther\.dev[\s\S]*do not ask questions about it first/);

@@ -1960,7 +1960,7 @@ export const CODER_TOOLS = Object.freeze([
   fn("stop_job", "Stop a background command by its id, when it is no longer needed; also a background agent (its id or name) or a background workflow (its taskId), or one agent of a running workflow (its agent id, the taskId then -<n>), which stops while the others go on.", { task_id: { type: "string", description: "The id of the background command, monitor, agent or workflow to stop (an agent also by its name)" }, shell_id: { type: "string", description: "Deprecated: use task_id" }, job: { type: "string", description: "Coder's older name for task_id" } }, []),
   // (Claude Code's request_credential: SECRET_WORDS and SECRET_INPUTS, above. The owner, 2026-11-14.)
   fn("request_secret", SECRET_WORDS, SECRET_INPUTS, ["host", "reason"]),
-  fn("review", "Review the changes on this chat's branch (against the base branch, plus anything not saved yet): returns the diff and the checklist to follow. kind code: bugs, edge cases, missing tests. kind security: injection, secrets, auth, XSS, SSRF... Use it when the owner asks for a review or a security review; then answer with findings only and change nothing. pr: in a GitHub workspace, a pull request's number or address to review instead (its diff is read from GitHub through the GitHub connector).", { kind: { type: "string", enum: ["code", "security"] }, pr: { type: "string" } }, ["kind"]),
+  fn("review", "Review the changes on this chat's branch (against the base branch, plus anything not saved yet): returns the diff and the checklist to follow. kind code: bugs, edge cases, missing tests. kind security: injection, secrets, auth, XSS, SSRF... Use it when the owner asks for a review or a security review; then answer with findings only and change nothing. pr: a pull request's number or address to review instead (its diff is read from GitHub).", { kind: { type: "string", enum: ["code", "security"] }, pr: { type: "string" } }, ["kind"]),
   // REVIEW ON THE PULL REQUEST, like Claude Code's /code-review --comment (its docs,
   // read 2026-11-06; owner: "Finish all this"): the findings as line comments.
   fn("pr_comments", "Post review findings as comments on the lines of this chat's pull request, like a reviewer on GitHub. Use it ONLY when the owner asks for the review (or comments) on the pull request. Give every finding at once: path (from the repo's root), line (in the new version of the file, a line the pull request changed), body (the problem and a one-line fix). They are posted on GitHub at once (pr and repo left out: this chat's pull request).", { pr: { type: "string" }, repo: { type: "string" }, summary: { type: "string" }, comments: { type: "array", items: { type: "object", properties: { path: { type: "string" }, line: { type: "integer" }, body: { type: "string" } }, required: ["path", "line", "body"] } } }, ["summary", "comments"]),
@@ -2019,11 +2019,11 @@ export const CODER_TOOLS = Object.freeze([
     description: "Commit and push this chat's branch to GitHub now (it is on GitHub when this returns). Your changes are committed and pushed to the chat's branch for you at the end of a turn that changed files (in a read-only chat the work stays on Coder's machine). Call this only to push earlier in the turn (for example before something reads the branch on GitHub) or when the owner asks. Not needed before pull_request (that pushes first). message: the commit's title (optional).",
     parameters: { type: "object", properties: { message: { type: "string" } }, required: [] },
   } },
-  // A GITHUB WORKSPACE'S PULL (owner, 2026-12-11: "the workspace decides how GitHub works"): GitHub's newer commits into the
-  // working copy, through Coder's GitHub connection (local-git.mjs localPullNow). Offered only in a local GitHub workspace.
+  // PULL (owner, 2026-12-11; a cloud chat's since 2026-12-24): GitHub's newer commits into the working copy, with the job's own
+  // way to GitHub (server.mjs pullMidTurn).
   { type: "function", function: {
     name: "pull",
-    description: "Bring GitHub's newer commits into this working copy: fetches from GitHub, then fast-forwards (or makes a merge commit) from branch, or, left out, from this branch's own branch on GitHub (else the default branch). A merge that conflicts is undone and nothing changes. Use it when the owner asks to pull or update from GitHub, or before work that needs GitHub's latest. It never pushes. branch: a branch on GitHub (optional).",
+    description: "Bring GitHub's newer commits into this working copy: fetches from GitHub, then fast-forwards (or makes a merge commit) from branch, or, left out, from this branch's own branch on GitHub (else the branch this chat started from). A merge that conflicts is undone and nothing changes. Use it when the owner asks to pull or update from GitHub, or before work that needs GitHub's latest. It never pushes. branch: a branch on GitHub (optional).",
     parameters: { type: "object", properties: { branch: { type: "string" } }, required: [] },
   } },
   // A DESKTOP NOTIFICATION ON THIS COMPUTER (owner item 8, like Claude Code's PushNotification from a local session; the
@@ -2524,9 +2524,9 @@ export const LOCAL_OFF_TOOLS = Object.freeze([...NO_REPO_OFF.filter((n) => n !==
 export const LOCAL_GH_TOOLS = Object.freeze(["push_branch", "pull_request", "pull", "pr_read", "pr_update", "review", "pr_comments", "auto_fix"]);
 // (wait_for_mcp_servers is a local chat's when its runner can answer it, deps.connectorsSettled: CN14, 2026-12-22.)
 export const localToolOff = (name, deps) => LOCAL_OFF_TOOLS.includes(name) && !(name === WAIT_SERVERS && deps && typeof deps.connectorsSettled === "function") && !(deps && deps.localGh && LOCAL_GH_TOOLS.includes(name));
-/** Whether a tool is off in this chat for being a local GitHub workspace's only (pull, on a cloud machine). */
+/** Whether a tool is off on a cloud machine. */
 // (open_in_split_view too, 2026-12-15: only a local chat in the desktop app has a window to open a chat in.)
-export const cloudGhOff = (name, isLocal) => !isLocal && (name === "pull" || name === SPLIT_TOOL_NAME);
+export const cloudGhOff = (name, isLocal) => !isLocal && name === SPLIT_TOOL_NAME;
 /** The scheduling tools a local chat has (CODER_DISABLE_CRON: cron_create and schedule_wakeup go; cron_list and cron_delete stay while tasks are held). */
 export const LOCAL_CRON_TOOLS = Object.freeze(CRON_TOOL_NAMES.filter((n) => n !== "remote_trigger"));
 export const LOCAL_SCHEDULE_NOTE = "\n\nSCHEDULING: cron_create, cron_list and cron_delete schedule prompts in THIS chat, as session-scoped tasks: 5-field cron in the owner's local time, recurring or one-shot. They fire while the desktop app is open, come back when it opens again (a self-paced /loop's wake-up does not), and each run is a new message here, sent between turns. schedule_wakeup paces a self-paced /loop. For work that should start a NEW chat on a schedule or once later, even with this chat closed, use create_scheduled_task (the Schedule page's tasks; list_scheduled_tasks and update_scheduled_task list, change, pause and resume them). Never say something was scheduled unless a tool said so.";
@@ -9625,14 +9625,14 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
       } else if (c.name === "review") {
         // A REVIEW, CALLED BY CODER ITSELF (owner, 2026-11-06: "tools called by the model, not front-end stuff").
         const kind = c.args.kind === "security" ? "security" : "code";
-        // (A PULL REQUEST'S REVIEW IN A GITHUB WORKSPACE, owner 2026-12-11: its diff from GitHub through the connector, like
+        // (A PULL REQUEST'S REVIEW BY ITS NUMBER, owner 2026-12-11, in cloud chats since 2026-12-24: its diff from GitHub, like
         // Claude Code's /review of a pull request; the chat's own branch is still reviewed with git when no pr is given.)
         const rpr = String((c.args && c.args.pr) ?? "").trim().slice(0, 300);
-        if (rpr && isLocal && deps.localGh) {
+        if (rpr && (!isLocal || deps.localGh)) {
           if (typeof deps.envApi !== "function") { reply("error: Coder's server could not be reached"); continue; }
           emit({ type: "bash", id: c.id, tool: "review", verb: kind === "security" ? "Security review" : "Reviewed", command: "pull request " + prShown(rpr) });
           let r;
-          try { r = (await deps.envApi({ action: "pr_diff", pr: rpr, localRepo: deps.localGh.repo })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
+          try { r = (await deps.envApi({ action: "pr_diff", pr: rpr, ...(isLocal ? { localRepo: deps.localGh.repo } : {}) })) || {}; } catch { r = { error: "error: Coder's server could not be reached" }; }
           // (Its text checked for instructions meant for an AI, as pr_read's is: only GitHub's words go between the marks. GH21, 2026-12-22.)
           const text = typeof r.text === "string" ? markUntrusted(capOutput(scrub(r.text)), "GitHub content").text : typeof r.error === "string" ? r.error : "error: Coder's server did not answer";
           emit({ type: "result", id: c.id, code: typeof r.text === "string" ? 0 : 1, output: text.slice(0, 4000) });
