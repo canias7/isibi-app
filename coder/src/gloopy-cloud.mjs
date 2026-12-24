@@ -16,9 +16,10 @@
 // timer of its own for this, so with the host off nothing runs, and nothing is lost: what waits, waits.
 import { hostLink, waitingLine, flushChat, emailsOf, reply as json, readJson, keysUnder, some } from "./host-cloud.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { handedTick } from "./gloopy-coder.mjs";
 import { coderTick } from "./coder-cloud.mjs";
 import { runWatchedJobs } from "./coder-watch.mjs";
-import { runGloopySchedules, RUNS_PREFIX } from "./gloopy-schedules.mjs";
+import { cardHolds, runGloopySchedules, RUNS_PREFIX } from "./gloopy-schedules.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 
 export const WAITING_PREFIX = "coder/gloopy-waiting/", ERASE_PREFIX = "coder/gloopy-erase/", TICK_KEY = "coder/gloopy-host/tick.json";
@@ -92,6 +93,8 @@ export async function hostTick(request, env, bucket, { cloud = null, coderCloud 
   // The accounts that are gone: their computers go too, before anything else (whatever the list says).
   await some(await keysUnder(bucket, ERASE_PREFIX), async ({ key }) => { const uid = key.slice(ERASE_PREFIX.length).replace(/\.json$/, ""); const r = await link.erase(uid); if (r.ok) await bucket.delete(key); });
   const [g, k] = await Promise.all([cloud ? gloopyTick(env, bucket, cloud, coder, back, now) : {}, coderCloud ? coderTick(env, bucket, coderCloud, coder, now) : null]);
+  // (What Gloopy handed to Coder: after both, so a job that just ended is told in the same minute.)
+  if (cloud && coderCloud) out.handed = await handedTick(bucket, coder, { only: (x) => cloud.allowed({ email: x.email }) && coderCloud.allowed({ email: x.email }), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
   return json({ ...out, ...g, ...(k ? { coder: k } : {}) }, 200);
 }
 async function gloopyTick(env, bucket, cloud, coder, back, now) {

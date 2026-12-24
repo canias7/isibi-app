@@ -34,6 +34,8 @@
 //                                                the branch is pushed and the pull request opened
 //   POST /api/coder/projects/:id/stop
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
+import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
+import { reportShown } from "../container/gloopy-coder.mjs";
 import { coderCloudOf, dropCloudChat, readCloudLine, joinCloudLine, leaveCloudLine, cloudWaitWords, cloudShortWords, DISK_FULL } from "./coder-cloud.mjs";
 import { gloopyCloudOf, hostTick, joinLine, leaveLine, readLine, moveLine, waitWords, shortWords, ERASE_PREFIX } from "./gloopy-cloud.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID, newGloopyChatId, gloopyFields, cleanLook, lastLine, COLORS, MAIN_LOOK, DEFAULT_LOOK } from "../container/gloopy-chats.mjs";
@@ -1900,6 +1902,9 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── GLOOPY'S FILES, FOR ITS MACHINE (2026-11-09; src/gloopy-files.mjs): with the running job's own pass, as the vault's;
   // an attachment of the owner's to put in its folder, or a file Gloopy hands over. ──
   if ((parts[0] === "gloopy-file-get" || parts[0] === "gloopy-file-put") && parts.length === 1 && request.method === "POST") return gloopyJobFile(request, env, bucket, parts[0] === "gloopy-file-put");
+  // ── GLOOPY HANDS CODING TO CODER (2026-12-24; src/gloopy-coder.mjs): asked by its machine with the running job's own pass;
+  // what follows are that person's own requests to Coder. ──
+  if (parts[0] === "gloopy-coder" && parts.length === 1 && request.method === "POST") return gloopyCoderAsk(request, env, ctx, deps, bucket, coderHost);
   // ── A CODER CHAT'S ATTACHED FILE, FOR ITS MACHINE (audit M-d-14; src/coder-attach.mjs): with that chat's running job's own
   // pass, as Gloopy's; nothing else is given out. ──
   if (parts[0] === "coder-file-get" && parts.length === 1 && request.method === "POST") return coderJobFile(request, env, bucket);
@@ -2314,6 +2319,9 @@ export async function handleCoder(request, env, ctx, deps) {
     if (url.searchParams.get("brief") === "1") return json({ ok: true, gloopy: { id: g.id, status: g.status, waiting: g.waiting || null, pending: g.pending ? { kind: g.pending.kind } : null } });
     return json({ ok: true, gloopy: g, chats: chats.map(gloopyEntry), events: await getJson(bucket, keyOf(uid, GLOOPY_ID, "events.json"), []), rules: await readRules(bucket, uid), sites: await readSites(bucket, uid), logins: loginList(await readLogins(env, bucket, uid)), cards: cardList(await readCards(env, bucket, uid)), contacts: contactList(await readContacts(env, bucket, uid)), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), files: filesForTurn(await readFiles(bucket, uid)), keys: secretList((await readEnvData(env, bucket, uid, GLOOPY_ENV)).secrets).map((x) => ({ id: x.id, name: x.name, host: x.host, hosts: x.hosts })), browser: !!gcloud, screen: !!gcloud, schedules: schedulesForTurn(await readSchedules(bucket, uid)), permissions: await readPermissions(bucket, uid), permissionList: PERMISSIONS, pages: await readPages(bucket, uid) });
   }
+
+  // THE CODER CHATS IT STARTED (src/gloopy-coder.mjs), for their bubbles: GET ?chats=<id>,<id> → each { title, state }.
+  if (parts[0] === "gloopy" && parts[1] === "coder" && parts.length === 2 && request.method === "GET" && !gloopyPaused) return json({ ok: true, chats: await handedStates(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), { id: uid, email: user.email }, String(url.searchParams.get("chats") || "").split(",").slice(0, 20)) });
 
   // SEVERAL GLOOPYS (2026-12-24, gloopy-chats.mjs): GET lists them, the last used first; POST { name?, look?, job? } makes one (with
   // nothing given: the unused one there is, if any). Its conversation is then /projects/<its id>/…, as the first one's.
@@ -2779,7 +2787,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const awake = gcloud ? () => gcloud.awake(uid) : typeof deps.awake === "function" ? () => deps.awake(uid + "-" + GLOOPY_ID) : null;
     // (Another of Gloopy's chats asked something, as this person: its own route.)
     const other = (path, init) => handleCoder(new Request(url.origin + "/api/coder/projects/" + path, init), env, ctx, { ...deps, authUser: async () => user });
-    const g = { request, env, ctx, bucket, uid, user, id, meta, metaKey, url, call, post, summarizeFn, awake, fetchFn, gcloud, other, moveLine: () => moveLine(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), user), queueWhileWorking, sendQueuedNext, scanFn: typeof deps.scanCard === "function" ? deps.scanCard : (img) => scanCard(env, img, { fetchFn }) };
+    const g = { request, env, ctx, bucket, uid, user, id, meta, metaKey, url, call, post, summarizeFn, awake, fetchFn, gcloud, ccloud, other, moveLine: () => moveLine(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), user), queueWhileWorking, sendQueuedNext, scanFn: typeof deps.scanCard === "function" ? deps.scanCard : (img) => scanCard(env, img, { fetchFn }) };
     // A START, OR A CARD'S ANSWER, GOES ON WHEN THE PAGE GOES (live test, 2026-11-13: the test browser closed while the
     // message after a card's answer was being started, and the start was cut off half-way with it): Cloudflare lets it
     // finish, up to 30 seconds after the page has gone.
@@ -2892,7 +2900,14 @@ export async function handleCoder(request, env, ctx, deps) {
         if (got.error) return got.error;
         takeUp = got;
       }
-      const review = typeof body.review === "string" && REVIEWS[body.review] ? REVIEWS[body.review] : body.fromGithub !== true && body.autofix !== true && !body.fromBackground ? slashTurn(body.text) : null;
+      // GLOOPY'S MESSAGE (2026-12-24, src/gloopy-coder.mjs), marked as its own on the machine (container/gloopy-coder.mjs): never read as a
+      // command, no pictures or files; it never waits in the person's line nor answers a card (it is tried again later instead).
+      const byGloopy = typeof body.fromGloopy === "string" && !!body.fromGloopy.trim() ? body.fromGloopy.trim().slice(0, 40) : "";
+      if (byGloopy) {
+        body = { text: String(body.text || ""), mid: body.mid, fromGloopy: byGloopy };
+        if (meta.status === "running" || parkedOf(meta) || meta.waiting) return json({ error: "Coder is busy in that chat", busy: true }, 409);
+      }
+      const review = byGloopy ? null : typeof body.review === "string" && REVIEWS[body.review] ? REVIEWS[body.review] : body.fromGithub !== true && body.autofix !== true && !body.fromBackground ? slashTurn(body.text) : null;
       // A TURN ONLY TO TELL CODER ITS BACKGROUND COMMAND ENDED (tool 4, part 2; Claude Code "re-invokes you when it exits"):
       // started by the every-minute run (coder-watch.mjs), with no message of the owner's; the machine starts it only when it
       // has something to tell.
@@ -2914,18 +2929,18 @@ export async function handleCoder(request, env, ctx, deps) {
       // THE OWNER'S OWN COMMAND (tool 4, part 3; Claude Code's shell mode: "! npm test" runs it directly, its output goes into
       // the conversation, and Claude responds to it): a message starting with "!", typed in the page (never from GitHub, where
       // strangers write), with no pictures or comments. The machine runs it as Coder's commands run.
-      const shell = !review && !wake && body.fromGithub !== true && /^!/.test(said) && !commentsText(body.comments) && !(Array.isArray(body.images) && body.images.length) ? said.replace(/^!\s*/, "") : null;
+      const shell = !review && !wake && !byGloopy && body.fromGithub !== true && /^!/.test(said) && !commentsText(body.comments) && !(Array.isArray(body.images) && body.images.length) ? said.replace(/^!\s*/, "") : null;
       if (shell === "") return json({ error: "write a command after !" }, 400);
       // A CONNECTOR'S PROMPT ("/linear:triage …") OR RESOURCE ("@notion:notion://page/…") in the owner's own message (never
       // from GitHub): the prompt's text, or the resource attached (coder-mcp.mjs, expandConnectorRefs).
-      const ref = shell === null && !review && !wake && body.fromGithub !== true && /^\s*\/[a-z0-9_-]+(?::|__)|@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i.test(said) ? await expandConnectorRefs(env, bucket, uid, said, { fetchFn }) : null;
+      const ref = shell === null && !review && !wake && !byGloopy && body.fromGithub !== true && /^\s*\/[a-z0-9_-]+(?::|__)|@[a-z0-9_-]+:[a-z][a-z0-9+.-]*:\/\//i.test(said) ? await expandConnectorRefs(env, bucket, uid, said, { fetchFn }) : null;
       if (ref && ref.error) return json({ error: ref.error }, 400);
       const notes = commentsText(body.comments);
       const asked = ref ? ref.text : said;
       // (Notices on pages this chat watches, group B 2026-11-30: handed to Coder with the message, as data.)
       // (A message of the owner's own resumes paused page replies: "Replies start again after you send your next message"; src/coder-page-pause.mjs.)
-      if (said && !wake && !review && !fromNotice && body.fromGithub !== true && !/^\[Page comment sent to Coder\]/.test(said)) await resumeAllOnMessage(bucket, uid).catch(() => false);
-      const waitingNotices = !wake && !review && !fromNotice && shell === null && body.fromGithub !== true && meta.status !== "running" ? await peekNotices(bucket, uid, id).catch(() => null) : null;
+      if (said && !wake && !review && !fromNotice && !byGloopy && body.fromGithub !== true && !/^\[Page comment sent to Coder\]/.test(said)) await resumeAllOnMessage(bucket, uid).catch(() => false);
+      const waitingNotices = !wake && !review && !fromNotice && !byGloopy && shell === null && body.fromGithub !== true && meta.status !== "running" ? await peekNotices(bucket, uid, id).catch(() => null) : null;
       const pageNotices = waitingNotices ? waitingNotices.text : "";
       if (waitingNotices) noticesUpto = waitingNotices.upto;
       const text0 = notes ? notes + (asked ? "\n\n" + asked : "") : asked;
@@ -2950,7 +2965,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // reads it when its running tool calls finish, in this turn); a command waits for the job's end. What is left when
         // the job ends goes out next, by itself (the state route below).
         // (A /compact waits too, as a command, for the job's end, and goes out alone then: audit M-b-24.)
-        const queueable = !review && !wake && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
+        const queueable = !review && !wake && !byGloopy && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
         if (!queueable) return json({ error: att.files.length ? "Coder is still working: send files once it is done" : pics.images.length || notes ? "Coder is still working: send pictures or line comments once it is done" : "Coder is still working on the last message" }, 409);
         return queueWhileWorking({ meta, said, shell, mid, later: laterOf(body, shell, said) });
       }
@@ -2961,6 +2976,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // until Claude reads it"), and goes to Coder in the turn the card's answer takes up again. A review, a /compact,
       // pictures, line comments or a job from GitHub wait for those cards' answers too, as while Coder works.
       const waitingOn = !takeUp ? parkedOf(meta) : null;
+      if (byGloopy && waitingOn) return json({ error: "Coder waits for the owner's answer", busy: true }, 409);
       // THE OWNER'S NEXT MESSAGE CLOSES A PAUSED PERMISSION OR PLAN CARD (fix round 3, 2026-11-14; Claude Code 2.1.325's cloud
       // host: a message that is not the parked card's answer is "new_input": the card is withdrawn, every call of that turn
       // still without a result is told "[Tool call not completed: … the message that follows arrived and was closed …]", and
@@ -3009,7 +3025,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // shown history stays above a line, and the Rewind list starts again from here. The machine, its files, the branch and
       // the memory stay as they are. The next job runs the SessionEnd hooks with reason "clear" and the SessionStart ones with
       // source "clear", as Claude Code's do around a /clear.
-      if (isClearCmd(said) && !review && !wake && body.fromGithub !== true && body.autofix !== true) {
+      if (isClearCmd(said) && !review && !wake && !byGloopy && body.fromGithub !== true && body.autofix !== true) {
         if (notes || pics.images.length || att.files.length) return json({ error: "/clear goes on its own: send it without pictures, files or line comments" }, 400);
         const held = await holdForRewind(bucket, metaKey, meta, "clear");
         if (!held) return json({ error: REWINDING_SAID, rewinding: true }, 409);
@@ -3032,7 +3048,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // job of its own that Coder does not answer, so the owner's PreCompact, PostCompact and SessionStart ("compact") hooks run
       // around it, as Claude Code's do (round 5 of the live test, 2026-11-12: made here, away from the machine, they never ran).
       const compact = /^\/compact(?:\s+([\s\S]*))?$/i.exec(said);
-      const compactJob = compact && !notes && !pics.images.length ? { focus: String(compact[1] || "").trim().slice(0, MAX_TEXT) } : null;
+      const compactJob = compact && !byGloopy && !notes && !pics.images.length ? { focus: String(compact[1] || "").trim().slice(0, MAX_TEXT) } : null;
       if (compactJob) {
         const msgs = await getJson(bucket, keyOf(uid, id, "messages.json"), []);
         if (tooShortToCompact(msgs)) return json({ error: TOO_SHORT_TO_COMPACT }, 400);
@@ -3044,7 +3060,7 @@ export async function handleCoder(request, env, ctx, deps) {
       if (rewindingOf((await getJson(bucket, metaKey, null)) || meta) && !wake && body.fromGithub !== true && body.autofix !== true) return json({ error: REWINDING_SAID, rewinding: true }, 409);
       mark("checked");
       // (What can wait in line when there is no machine: a typed message or a `!` command, as in the queue while Coder works.)
-      const cloudPlain = !review && !wake && !takeUp && !fromNotice && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
+      const cloudPlain = !review && !wake && !takeUp && !fromNotice && !byGloopy && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
       // THIS CHAT WAITS FOR A MACHINE ALREADY: the message goes behind what waits, and the chat is tried at once.
       if (ccloud && body.fromQueue !== true && (await readCloudLine(bucket, uid)).some((x) => x.id === id)) {
         if (!cloudPlain) return json({ waiting: true, error: "This chat is waiting for your cloud computer: only typed messages can wait with it. Send this once it has answered." }, wake ? 503 : 409);
@@ -3061,7 +3077,7 @@ export async function handleCoder(request, env, ctx, deps) {
         const now = (await getJson(bucket, metaKey, null)) || meta;
         const same = await sameMessage(bucket, metaKey, now, mid);
         if (same.done) return same.done;
-        const queueable = now.status === "running" && !review && !wake && !takeUp && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
+        const queueable = now.status === "running" && !review && !wake && !takeUp && !byGloopy && body.fromGithub !== true && body.autofix !== true && !notes && !pics.images.length && !att.files.length && !!said;
         if (!queueable) return json({ error: "Coder is still working on the last message" }, 409);
         const queue = await getJson(bucket, keyOf(uid, id, "queue.json"), []);
         const twin = mid ? queue.find((q) => q && q.mid === mid) : null;
@@ -3228,7 +3244,7 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.asked = Date.now();
       next.timing.w = wt;
       try {
-      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), ...(meta.scratch === true ? { scratch: true } : {}), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, chatScope(meta)), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
+      r = await post("/turn", { start: claim.id, ...(byGloopy ? { fromGloopy: byGloopy } : {}), secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), ...(meta.scratch === true ? { scratch: true } : {}), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, chatScope(meta)), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
       // (A JOB THE CHAT NO LONGER FOLLOWS, still running on the machine (live test 2026-12-02: after a Stop raced a message's
       // start, every new message bounced "Coder is still working on the last message"): the chat had no job running when this
       // message came (else it would have been queued), so the machine's is one nobody will save. It is stopped as Stop stops
@@ -3483,7 +3499,8 @@ export async function handleCoder(request, env, ctx, deps) {
     const progress = s.running && s.progress && Array.isArray(s.progress.lines) ? { at: Number(s.progress.at) || 0, lines: s.progress.lines.slice(-5).map((l) => String(l).slice(0, 300)) } : null;
     // THE ANSWER'S WORDS SO FAR (2026-11-29, streamed as Grok writes them), for the page only: never saved with the chat.
     const drafting = s.running && s.drafting && typeof s.drafting.text === "string" && s.drafting.text ? { at: Number(s.drafting.at) || 0, text: s.drafting.text.slice(-200_000) } : null;
-    return json({ ok: true, events: s.events || [], next: s.next || since, running: !!s.running, project: meta, background: bgListOf(s.background), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), ...(progress ? { progress } : {}), ...(drafting ? { drafting } : {}), ...(phase || {}), ...(elsewhere ? { reload: true } : {}) });
+    // (`asking`: a card waits for the person in the running turn. 2026-12-24.)
+    return json({ ok: true, events: s.events || [], next: s.next || since, running: !!s.running, ...(s.running && s.asking ? { asking: true } : {}), project: meta, background: bgListOf(s.background), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), ...(progress ? { progress } : {}), ...(drafting ? { drafting } : {}), ...(phase || {}), ...(elsewhere ? { reload: true } : {}) });
 
     // THE TURN'S SAVE (`bg`: started in the background by the page's early look; its answer then goes nowhere, so what the
     // page needs is kept with the chat, `endNote`).
@@ -4678,7 +4695,9 @@ async function startGloopy(g) {
   // A SCHEDULED RUN (2026-11-09; src/gloopy-schedules.mjs): started by the every-minute check, its words are the task the
   // owner approved; the chat shows a line saying which schedule it is, not a message from the owner. A test run (`test`:
   // the owner's "Run now", the audit 2026-11-10) is one too, said to be a try.
-  const sched = body.scheduled && typeof body.scheduled === "object" && typeof body.scheduled.name === "string" ? { id: typeof body.scheduled.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.scheduled.id) ? body.scheduled.id : "", name: body.scheduled.name.replace(/\s+/g, " ").slice(0, 60), when: String(body.scheduled.when || "").replace(/\s+/g, " ").slice(0, 120), wake: body.scheduled.wake === true, event: body.scheduled.event === true, test: body.scheduled.test === true } : null;
+  const sched = body.scheduled && typeof body.scheduled === "object" && typeof body.scheduled.name === "string" ? { id: typeof body.scheduled.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.scheduled.id) ? body.scheduled.id : "", name: body.scheduled.name.replace(/\s+/g, " ").slice(0, 60), when: String(body.scheduled.when || "").replace(/\s+/g, " ").slice(0, 120), wake: body.scheduled.wake === true, event: body.scheduled.event === true, test: body.scheduled.test === true }
+    // (CODER'S OUTCOME for what it was handed, 2026-12-24, src/gloopy-coder.mjs: a run of its own too, as the person did not write it.)
+    : body.fromCoder && typeof body.fromCoder === "object" ? { id: "", name: "Coder", when: "", coder: { title: String(body.fromCoder.title || ""), state: String(body.fromCoder.state || "") } } : null;
   // THE OWNER'S COMMANDS FOR GLOOPY'S BACKGROUND WORK (the audit, 2026-11-10), as /compact is: no job runs. /pause and
   // /resume (schedules, wake-ups and webhook calls), /schedules (each one, with Run now and Pause, and the last runs).
   // /signins and /signout <site> (the audit, 2026-11-10): where Gloopy's browser is signed in, and signing it out of one.
@@ -4778,7 +4797,7 @@ async function startGloopy(g) {
   const carried = !sched && (body.card === true || (meta.waiting === "question" && !meta.pending)) ? oldRun : null;
   if (oldRun && !carried) await endRun(bucket, uid, oldRun.id, "failed", sched ? "It was still waiting for you when Gloopy's next run began." : meta.pending ? "Its card closed: you sent a new message instead." : "You sent a new message instead.");
   const run = sched && sched.id ? { id: sched.id } : carried;
-  const next = { ...meta, turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, ...(mid ? { mid } : {}), waiting: null, pending: null, note: "", grant: "", used: false, ran: [], marks, bg: !!sched, denied, run, ...(tz ? { tz } : {}) };
+  const next = { ...meta, turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, ...(mid ? { mid } : {}), waiting: null, pending: null, note: "", grant: "", used: false, ran: [], marks, ...(!sched || !(sched.coder || sched.wake) ? { chainFrom: meta.turn + 1 } : {}), bg: !!sched, denied, run, ...(tz ? { tz } : {}) };
   const rules = await readRules(bucket, uid);
   // GLOOPY'S KEYS (2026-11-09, as Coder's): its machine gets where they apply and this job's pass for the Worker's egress,
   // which adds them; their values are kept sealed here to hide them in its chat.
@@ -4802,7 +4821,7 @@ async function startGloopy(g) {
   if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch }).catch(() => {}));
   let r;
   try {
-    r = await post("/turn", { agent: "gloopy", self, ownMemory, ownerSkills: await ownerSkills(bucket, uid, { commands: false }).catch(() => []), start: claim.id, ...connOn, background: !!sched, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", text: text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), shown: sched ? (sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid)), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
+    r = await post("/turn", { agent: "gloopy", ...(g.ccloud ? { coder: true } : {}), self, ownMemory, ownerSkills: await ownerSkills(bucket, uid, { commands: false }).catch(() => []), start: claim.id, ...connOn, background: !!sched, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", text: text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), shown: sched ? (sched.coder ? reportShown(sched.coder) : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid)), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
   } catch (e) {
     await notStarted();
     return json({ error: "Gloopy's computer could not be started (" + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200) + "). Try again in a minute." }, 502);
@@ -5837,6 +5856,18 @@ async function gloopyJobBackup(request, env, bucket, put, part) {
   return part === "work" ? new Response(got, { status: 200, headers: { "content-type": "application/gzip", "cache-control": "no-store" } }) : json({ ok: true, state: got });
 }
 
+/** Gloopy's `coder` tool: { op, … } from its machine, for the person whose running job it is, only while Coder's cloud is on for them. */
+async function gloopyCoderAsk(request, env, ctx, deps, bucket, host) {
+  const uid = await gloopyJob(request, env, bucket);
+  if (!uid) return json({ error: "not allowed" }, 403);
+  const gloopy = String(request.headers.get("x-coder-chat") || "").split("/")[1];
+  const job = await getJson(bucket, watchKey(uid, gloopy, request.headers.get("x-coder-turn")), null);
+  const who = { id: uid, email: String((job && job.email) || "") };
+  if (!host || !who.email || !host.allowed(who)) return json({ error: "Coder's cloud chats aren't open to this account" }, 403);
+  const body = await request.json().catch(() => null);
+  const coder = (req, w) => handleCoder(req, env, ctx, { ...deps, authUser: async () => w });
+  return json(await askedOfCoder({ bucket, coder, who, gloopy, args: body }));
+}
 async function gloopyVaultAsk(request, env, bucket) {
   const no = () => json({ error: "not allowed" }, 403);
   const uid = await gloopyJob(request, env, bucket);

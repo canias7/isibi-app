@@ -29,7 +29,7 @@ import { maskKey } from "./delete-accounts.mjs";
 /** An account's own folders: never a chat, whatever they hold. */
 export const ACCOUNT_DIRS = new Set(["instructions", "rules", "memory", "workflows", "environments", "env", "artifacts", "gloopy", "plugin-zips", "newchat", "local-calls", "voice", "mcp", "connectors", "github", "skills", "plugins"]);
 /** Coder's own folders at the top of coder/: never a person's. */
-export const TOP_DIRS = new Set(["review", "people", "push", "logins", "signin-codes", "signin-sends", "page-links", "page-wakes", "trigger-hooks", "trigger-gh", "trigger-due", "running-jobs", "background-watch", "autofix-watch", "cron-due", "github-jobs", "github-threads", "github-branches", "gloopy-hooks", "gloopy-due", "fly-machines", "fly-spares"]);
+export const TOP_DIRS = new Set(["review", "people", "push", "logins", "signin-codes", "signin-sends", "page-links", "page-wakes", "trigger-hooks", "trigger-gh", "trigger-due", "running-jobs", "background-watch", "autofix-watch", "cron-due", "github-jobs", "github-threads", "github-branches", "gloopy-hooks", "gloopy-due", "gloopy-coder", "fly-machines", "fly-spares"]);
 export const FLY_PREFIXES = ["coder/fly-machines/", "coder/fly-spares/"];
 const META = /^coder\/([^/]+)\/([^/]+)\/meta\.json$/;
 const SETUP_COPY = /^coder\/([^/]+)\/environments\/[^/]+\.cache\.json$/;
