@@ -25,15 +25,15 @@ const machineCalls = [];
 const deps = { authUser: async () => who, cloudPaused: true, container: () => ({ fetch: async (r) => { machineCalls.push(r.url); return new Response("{}"); } }), dropMachine: async () => {} };
 const req = (path, method = "GET", body) => new Request("https://gofarther.dev/api/coder" + path, { method, headers: { "content-type": "application/json", authorization: "Bearer t" }, ...(body ? { body: JSON.stringify(body) } : {}) });
 
-test("CP1 starting a cloud chat says cloud chats are paused, and to use Local mode in the desktop app", async () => {
+test("CP1 starting a cloud chat says cloud chats are not on yet, and to use the desktop app", async () => {
   const b = memBucket();
   const r = await handleCoder(req("/projects", "POST", { repo: "o/r" }), ENV(b), null, deps);
   assert.equal(r.status, 503);
   const j = await r.json();
   assert.equal(j.paused, true);
   assert.equal(j.error, CLOUD_PAUSED);
-  assert.match(CLOUD_PAUSED, /Cloud chats are paused/);
-  assert.match(CLOUD_PAUSED, /Local mode in the desktop app/);
+  assert.match(CLOUD_PAUSED, /Cloud chats are not on yet/);
+  assert.match(CLOUD_PAUSED, /Use Coder in the desktop app/);
   assert.equal(machineCalls.length, 0);
 });
 
@@ -78,7 +78,7 @@ test("CP4 Gloopy's tab says it is paused", async () => {
 
 test("CP5 the page shows the paused note on the cloud start screen; no vendor names in it", () => {
   const js = read("public/coder.js");
-  assert.match(js, /S\.cloudPaused = !!\(p\.data && p\.data\.cloudPaused\)/);
+  assert.match(js, /S\.cloudPaused = d\.cloud !== true/);
   // 2026-12-03 (owner: "dont show anything from cloud"): the start screen says to open the desktop app instead.
   assert.match(js, /id="cdNeedDesktop"/);
   assert.match(read("public/coder.css"), /\.cd-cloud-paused \{/);

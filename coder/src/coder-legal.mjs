@@ -5,8 +5,8 @@
 export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "terms" });
 export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
 
-/** When each page last changed (the Privacy Policy on 2026-12-23: feedback reports). */
-const UPDATED = { privacy: "Last updated: 2026-12-24", terms: "Last updated: 2026-12-13" };
+/** When each page last changed (2026-12-24: chats kept on the person's computer, and cloud chats). */
+const UPDATED = { privacy: "Last updated: 2026-12-24", terms: "Last updated: 2026-12-24" };
 const CONTACT = "Contact: see the support email on gofarther.dev";
 
 function page(title, body, updated) {
@@ -29,20 +29,29 @@ const PRIVACY = page("Privacy Policy", `
 <h2>Signing in</h2>
 <p>You sign in with an emailed code, or with Google, Apple or GitHub. Sign-in is handled by Supabase. From your account we get your name, email address and profile picture. We use them only to sign you in and show your account.</p>
 <h2>What we store</h2>
-<ul><li>Your account settings and profile.</li><li>Your chats: their titles, what you and Coder wrote, and the steps Coder took. The steps can include commands, their results, and parts of the files Coder read or changed.</li><li>Memory, connectors, plugins, pages and other items you save or share.</li></ul>
-<p>This is stored in Cloudflare R2 storage. Coder does its work on your own computer, in the desktop app, and your project folder stays there: we don't copy the whole folder. But the saved chat is on our servers, so the Go Farther team is technically able to open it.</p>
+<ul><li>Your account settings and profile.</li>
+<li>A small record of each chat on your computer: the computer and folder it runs in, when it was last used, its permission mode, and its repository, branch and pull requests. It has no title and none of what was said.</li>
+<li>A cloud chat's history: its title, what was written, and the steps taken, which can include commands, their results, and parts of the files read or changed.</li>
+<li>Connectors, plugins, pages you publish, chats you share, and other items you choose to save.</li></ul>
+<p>This is stored in Cloudflare R2 storage, and the Go Farther team is technically able to open it.</p>
+<h2>Chats on your computer</h2>
+<p>A chat that runs on your computer works in the desktop app, and your project folder stays there: we don't copy the whole folder. That chat's history (its title, messages and steps) is kept only on your own computer, in plain files in your user folder. It is copied to us only when you share the chat, add the conversation to a feedback report, or while Remote Control is on for it. Chats from desktop app 0.1.96 and older are stored with your account.</p>
+<h2>Cloud chats</h2>
+<p>Cloud chats are turned on account by account; if yours doesn't have them yet, nothing here applies to you. A cloud chat runs on a computer we run for your account, separate from other accounts' computers. The files it works on, a copy of the GitHub project you chose or files made in the chat, are kept on that computer until you delete the chat. Its history is stored with your account, so you can open it on the website, in the phone app and in the desktop app. What Gloopy remembers, its files and its schedules are kept the same way when it runs in the cloud.</p>
+<h2>Connectors</h2>
+<p>Your connectors' sign-ins are kept with your account, encrypted. The questions Coder and Gloopy send to a connector, and its answers, pass through our server, for chats on your computer and in the cloud. A connector you set up to run on your own computer talks to its service from there.</p>
 <h2>How long we keep chats</h2>
 <p>You choose in Settings, General, Keep chats for. It starts at 30 days without activity. Older chats are deleted when you open the app, once you have answered the question it asks the first time. You can also delete a chat yourself at any time. A private chat's words and steps are not saved on our servers.</p>
 <h2>Feedback reports</h2>
 <p>A feedback report is sent only when you press Send. We then store what you wrote, your account id, the time, your app version, system and AI model, and the conversation if you chose to add it; the Go Farther team may also get the report by email, without the conversation. Deleting your account deletes the stored report, but not an email already sent.</p>
 <h2>The AI model</h2>
-<p>What you type to Coder, and the files and context it needs, are sent to a third-party AI model provider to produce answers.</p>
+<p>What you type to Coder or Gloopy, and the files and context they need, are sent through our server to a third-party AI model provider to produce answers.</p>
 <h2>GitHub</h2>
-<p>Coder reaches your GitHub account only if you choose to connect it, and only to do what you ask, such as reading a repository or opening a pull request. You can disconnect it at any time.</p>
+<p>Coder reaches your GitHub account only if you choose to connect it, and only to do what you ask, such as reading a repository or opening a pull request. In a cloud chat your GitHub sign-in stays on our server and is never put on the computer the chat runs on. You can disconnect it at any time.</p>
 <h2>What we don't do</h2>
 <p>We do not sell your data. We do not show ads, and we do not use your data for advertising.</p>
 <h2>Deleting your account</h2>
-<p>You can delete your account yourself: in the Go Farther app, open Profile, then Delete account, and type DELETE to confirm. This removes your chats, settings, memory, connectors and plugins from Go Farther, and the account can't be signed in to again. Files on your computer aren't touched. You can also email us (see Contact below) from the email you sign in with.</p>
+<p>You can delete your account yourself: in the Go Farther app, open Profile, then Delete account, and type DELETE to confirm. This removes what your account has on Go Farther: settings, connectors, plugins, pages, chat records and cloud chats with their files, and the account can't be signed in to again. Chats, memory and files on your computer aren't touched; Delete data on this computer, in Profile, removes the chats and memory there. You can also email us (see Contact below) from the email you sign in with.</p>
 <h2>Changes</h2>
 <p>If this policy changes, the date at the top changes too.</p>`, UPDATED.privacy);
 
@@ -51,11 +60,13 @@ const TERMS = page("Terms of Service", `
 <h2>Access</h2>
 <p>Go Farther is in testing. Access may be limited to invited accounts, and we may limit or remove access at any time.</p>
 <h2>Use at your own risk</h2>
-<p>Coder is an AI tool. It can make mistakes, and its answers and code may be wrong or incomplete. Check its work before you rely on it.</p>
+<p>Coder and Gloopy are AI tools. They can make mistakes, and their answers and code may be wrong or incomplete. Check their work before you rely on it.</p>
 <h2>Your code and your changes</h2>
 <p>You are responsible for the code changes Coder makes for you, for reviewing them, and for what you run, commit, push or deploy. Keep backups of anything important.</p>
+<h2>Cloud chats</h2>
+<p>Where cloud chats are on for your account, they run on a computer we run, with a limit on its memory and storage, and it can be busy, stop or be replaced. Keep your own copy of anything important: save code to GitHub, and download files you need.</p>
 <h2>Acceptable use</h2>
-<p>Don't use Go Farther to break the law, to harm others, or to attack or overload the service.</p>
+<p>Don't use Go Farther to break the law, to harm others, or to attack or overload the service or anyone else's.</p>
 <h2>Changes to the service</h2>
 <p>The service can change or end at any time, with or without notice. These terms can change too; the date at the top shows the latest version.</p>
 <h2>No warranty</h2>

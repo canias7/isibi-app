@@ -11,9 +11,10 @@ on the computer listens on the network. The agent's AI calls go to this Worker (
 them to Grok; the Grok key never reaches the computer. Each deploy also sends the agent's newest code to installed
 apps (`make-agent-bundle.mjs`, `desktop/agent-ota.js`). A browser alone can sign in and read, but cannot run a chat.
 **Gloopy can run in the cloud again on the owner's own Linux machine** (2026-12-24), behind its own switch, off by default:
-see "Gloopy's own computers" below and `host/README.md`. **Coder's cloud chats are paused, not deleted, and Gloopy is too while
-its switch is off** (`worker.js` always passes `cloudPaused: true`): their code and
-tests stay on purpose, and the rows below that describe them say so. The long "How it works" section further down
+see "Gloopy's own computers" below and `host/README.md`. **So can Coder's cloud chats** (the same day, the same machine, a switch
+of their own, off by default): see "Coder's cloud chats" below. While a switch is off its product's cloud side is paused as before
+(`worker.js` always passes `cloudPaused: true`; the switch and the account list lift it for one request's account). "Paused" in the
+rows below means that. The long "How it works" section further down
 is a dated log of changes, oldest product first; much of it describes the cloud product as it was.
 
 | Path | What it is |
@@ -45,7 +46,10 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `src/coder-mcp.mjs` | Connectors (MCP): each person's list, sign-in to each app (OAuth, kept sealed), its tools, and the machine's connector calls, which go through the Worker (`/api/coder/mcp`) with the job's pass |
 | `container/coder-toolchoices.mjs` | The Permissions page (Settings, Permissions; it was the Tools page under the sidebar's More from 2026-11-24, and `/tools` still leads there): its rows in groups, each with its "!" explanation, and how the owner's Ask / Always allow / Never choices (kept per owner in `coder/<uid>/tools.json`, route `/api/coder/tool-choices`) become Coder's permission rules after the owner's and the repository's own; rows never changed add nothing. The Read row is locked at Always allow (2026-12-09; typed rules like `Read(.env)` still apply; `test/notebook-1209.test.mjs`). Tests: `test/tool-choices.test.mjs`, `test/tools-page.test.mjs`. The sidebar's Plugins is one item that opens the Plugins page (Skills, Connectors); there is no More menu any more |
 | `test-copy.mjs` | The two test copies' settings (test.gofarther.dev, where Gloopy was built, and jessica.gofarther.dev, where the connectors were: each its own Worker, storage and machines), made from `wrangler.jsonc` for the deploy button's "test" and "jessica" choices |
-| `host/` | Gloopy's host (2026-12-24): the program that runs one computer for each account on the owner's own Linux machine, with its setup guide (`host/README.md`), the computers' system (`host/image/`) and a whole trial run (`host/trial.mjs`) |
+| `public/runs-on.js` | The "Runs on" button, Local or Cloud, for Coder and Gloopy (2026-12-24): see "Coder's cloud chats" |
+| `src/coder-cloud.mjs`, `src/host-cloud.mjs` | The switch of Coder's cloud chats, their line and their part of the host's tick; and what both products' links share |
+| `container/coder-hub.mjs`, `coder-boxcheck.mjs`, `machine-quiet.mjs` | On Coder's cloud computer: a service for each chat behind its own walls, the check of those walls, and whether the computer may sleep |
+| `host/` | The host (2026-12-24): the program that runs cloud computers for each account (Gloopy's, and Coder's) on the owner's own Linux machine, with its setup guide (`host/README.md`), the computers' system (`host/image/`) and a whole trial run (`host/trial.mjs`) |
 | `src/gloopy-*.mjs` | Gloopy (off unless `GLOOPY_ON` is set; `gloopy-cloud.mjs` is the switch, the line and the host's tick, `gloopy-link.mjs` the signed link; `gloopy-pages.mjs` is in use by Coder's pages). Gloopy's side of the Worker: its schedules (started by the every-minute run) and webhooks, the Vault (saved logins, cards, keys, contact info: sealed), its files in and out, its pages, the backup of its computer, and a card read from a photo |
 | `src/coder-cors.mjs` | Only gofarther.dev may call it from another address |
 | `container/` | The agent, run on the person's computer by the desktop app: the agent loop and its tools (`coder-agent.mjs`), the AI call (Grok 4.7 with an effort level), the safety checks and permissions, and the service that runs commands and file tools (`server.mjs`). `Dockerfile`, `coder-sandbox-init.sh` and `container/tools/` are the paused cloud machine's image (Ubuntu 24.04) and its helpers |
@@ -1079,13 +1083,38 @@ pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way
   context, loaded by name with its own `skill` tool. Words only: hooks, !`commands`, model and tool settings, a plugin's helpers
   and commands do nothing; a skill with `disable-model-invocation` loads only when the person's message names it; what a skill
   says to do still goes through Gloopy's permissions and checks. The Plugins page is Coder's, with one list for both.
+- **"Runs on" in New Gloopy** keeps the last choice (`runs-on.js`); on the website it is that button, with "Open desktop app"
+  beside Local; the phone shows none.
 - Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,
   `gloopy-screen-1224.test.mjs` (its real tests run inside the computer's image: `host/README.md`); `host/trial.mjs` by hand.
+
+**Coder's cloud chats** (2026-12-24, `src/coder-cloud.mjs`, `container/coder-hub.mjs`, `host/`). On only with all of
+`CODER_CLOUD_ON` = `on`, `GLOOPY_HOST_URL`, `GLOOPY_HOST_SECRET` and an email in `CODER_CLOUD_USERS`; else the pause below.
+- **One computer an account** (16 GB, 4 processors, 50 GB), apart from the account's Gloopy computer; the link is signed the same way,
+  at `/v1/coder/box/c/<chat>/<path>`. The Worker names the account; the page never sees the host.
+- **Each chat** has its folder, its own copy and its own service, started by `coder-hub.mjs` in namespaces of its own (mounts,
+  processes, network), so files and ports don't meet. The one that runs out of memory is the one stopped; a full disk is said
+  before a job starts. A job that was running when the computer or the host stopped is ended with a note, and its steps are kept.
+- **What it works on:** `POST /projects { repo, base, mode, cid }`, or `{ scratch: true, cid }` for an empty folder with no GitHub.
+  `cid` makes a repeated press one chat. The work goes to the chat's own branch through `src/coder-git.mjs`, as before the pause.
+  `GET /github/branches?repo=owner/name` gives a project's branches (the login stays on the Worker).
+- **The host's tick** does what the every-minute run did for these chats: saves running jobs, moves the line on, deletes the folders of
+  deleted chats. The Worker still has no timer.
+- **Reviews on GitHub, `@coder` comments and old cloud tasks stay stopped** either way.
+- **The page** (`public/runs-on.js`; `coder.js` `runsCloud`, `CL`, `newLocalHTML`): a new chat's "Local / Cloud" button and its menu
+  "Runs on"; for Cloud the GitHub project or "Start from scratch", and the branch. `GET /projects` says `cloud: true` or
+  `cloudPaused: true`. The choice is kept per product in the browser (`gf_runs_on`): Coder starts on Local, Gloopy on Cloud. The
+  website has Cloud only, with "Open desktop app" beside Local; the phone app (`GoFartherApp/`) has no Local. While the switch is
+  off, Cloud says "Not on yet" and can't be chosen, and the website and phone show "Cloud chats are not on yet".
+- **Which chats show:** a local chat on its own computer only; cloud chats everywhere, with a small cloud in the app's list.
+- **Remote Control is parked:** `window.gfRemoteShown` in `coder.js` (`REMOTE_SHOWN`) and `GOFARTHER_REMOTE_SHOWN=1` in
+  `desktop/remote.js` show it again. Its code, records and tests stay; nothing is published while it is parked.
+- Tests: `test/coder-cloud-1224.test.mjs`, `coder-hub-1224.test.mjs`, `runs-on-1224.test.mjs`; `host/trial-coder.mjs` by hand.
 
 **No cloud machines: cloud chats are paused** (2026-12-03, the owner: "just dont
 use cloudfare for the vm … live the worker there"). The Worker has no container
 any more, and starting or continuing a cloud chat, or opening Gloopy, answers
-"Cloud chats are paused. Use Local mode in the desktop app" (`CLOUD_PAUSED` in
+"Cloud chats are not on yet. Use Coder in the desktop app for now." (`CLOUD_PAUSED` in
 `src/coder-routes.mjs`; the Worker passes `cloudPaused`). Sign-in, the model
 route, local chats and their Recents, and the settings pages work as before;
 there is no every-minute run any more (code review on the server was stopped on 2026-12-05,

@@ -1,4 +1,4 @@
-// INSIDE THE MICROVM (2026-12-24), as root: starts the machine's code (/app/server.mjs) with its settings and starts it again
+// INSIDE THE MICROVM (2026-12-24), as root: starts the machine's code (/app/server.mjs; Coder's: /app/coder-hub.mjs) with its settings and starts it again
 // if it ends; and answers the host, on port 8081 with the computer's own key, for the few things only the inside can do:
 //   POST /clock { now }   the time, after waking (the computer's clock stood still while it slept)
 //   POST /quiet           everything written to the disk, and memory it doesn't need given back, before it sleeps
@@ -12,10 +12,13 @@ import { timingSafeEqual } from "node:crypto";
 
 const conf = JSON.parse(readFileSync("/dev/vdc", "utf8").replace(/\0+$/, ""));
 const env = { PATH: process.env.PATH, HOME: "/root", LANG: "C.UTF-8", NODE_ENV: "production", CODER_IMAGE: "full", GLOOPY_SCREEN: "on", CHROME_PATH: "/usr/bin/google-chrome", CODER_RUN_UID: "1001", CODER_RUN_GID: "1001", GLOOPY_WEB_UID: "1002", GLOOPY_WEB_GID: "1002", CODER_DATA: "/data", CODER_CONTROL_KEY: conf.key, CODER_IMAGE_REF: conf.system };
+// (Coder's computer has every cloud chat of the account in it, each with a service of its own: container/coder-hub.mjs.)
+const CODE = conf.kind === "coder" ? "/app/coder-hub.mjs" : "/app/server.mjs";
+if (conf.kind === "coder") delete env.GLOOPY_SCREEN;
 let child = null, ending = false, quick = 0;
 function up() {
   const at = Date.now();
-  child = spawn("node", ["/app/server.mjs"], { cwd: "/app", env, stdio: "inherit" });
+  child = spawn("node", [CODE], { cwd: "/app", env, stdio: "inherit" });
   child.on("exit", (code, sig) => {
     child = null;
     if (ending) return;

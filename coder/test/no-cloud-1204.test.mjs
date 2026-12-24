@@ -17,7 +17,7 @@ test("NC1 the chat bar: no Push, Create PR, Create draft PR, Auto-fix switch, Re
 
 test("NC2 New chat outside the desktop app: no cloud repository picker or 'open any public repository' form", () => {
   for (const gone of ["New chat: pick a repository", 'id="cdOpenForm"', 'id="cdOpenRepo"', "function addProject", "function repoName", "on('.cd-repo', 'click'"]) assert.equal(js.includes(gone), false, gone);
-  assert.match(js, /Open the desktop app to start a chat/);
+  assert.match(js, /Cloud chats are not on yet/);
 });
 
 test("NC3 /autofix-pr is gone from the / list and its handler; the other not-yet-local commands still say so", () => {

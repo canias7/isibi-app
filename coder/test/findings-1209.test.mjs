@@ -94,6 +94,7 @@ test("F6 the card in the browser: level, severity, verdict, compact rows that op
     });
     await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
     await page.goto(ORIGIN + "/#/coder/c1", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.CoderView && window.CoderView._state.projects); await page.evaluate(() => window.CoderView.split.open("c1")); // (a browser does not list a local chat: 2026-12-24)
     const card = page.locator(".cd-findings");
     await card.waitFor({ timeout: 15000 });
     assert.match(await card.locator(".cd-findings-h").innerText(), /Code review · 3 findings[\s\S]*medium effort/);

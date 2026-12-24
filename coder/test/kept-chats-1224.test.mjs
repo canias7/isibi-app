@@ -213,13 +213,14 @@ test("KP3 an app from before, with no store: its chats are on the server as they
   }, { store: false, seed: async (b) => { kept = (await make(b)).id; await go(b, "POST", "/projects/" + kept + "/local-record", { ...NEW, used: true }); } });
 });
 
-test("KP4 another computer's or a browser's view: the row has the folder's name, and one grey line says where the chat is kept", skip, async () => {
+test("KP4 a browser's view: no row, and by its address one grey line says where the chat is kept", skip, async () => {
   let kept = "";
   await real(async () => say("x"), async ({ browser, p, ctx, b }) => {
     // (A plain browser: no desktop app at all.)
     await ctx.addInitScript(() => { delete window.gofartherDesktop; });
-    await p.reload({ waitUntil: "domcontentloaded" }); await waitFor(async () => (await rows(p)).length === 1);
-    assert.equal((await rows(p))[0][1], "shop"); await open(p, kept, "This chat is kept on Ana's Mac. Open it in the desktop app there.");
+    await p.reload({ waitUntil: "domcontentloaded" }); await waitFor(() => p.evaluate(() => !!(window.CoderView && window.CoderView._state.projects)));
+    // (Not listed in a browser since 2026-12-24; opened by its address it says where it is.)
+    assert.deepEqual(await rows(p), []); await p.evaluate((id) => { window.CoderView.split.open(id); }, kept); await seesText(p, "This chat is kept on Ana's Mac. Open it in the desktop app there.");
     const s = await p.$eval("#cdLocalAway", (e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.borderTopWidth, c.boxShadow]; });
     assert.equal(await p.locator(".cd-starts, #cdShare, #cdIn").count(), 0, "nothing is offered that can't be done here"); assert.equal(await p.textContent("#cdTitleBar"), "shop");
     assert.deepEqual(s, ["rgba(0, 0, 0, 0)", "0px", "none"]); await shot(p, "3-browser"); void browser; void b;
@@ -259,6 +260,7 @@ test("KP6 Keep chats for: the notice counts this computer's chats, Delete them d
     await p.click("#cdSideNew"); w.now = Date.now() + 40 * DAY; await reload(); await p.waitForSelector(".cd-keep-ask", { timeout: 20000 });
     assert.match(await p.textContent(".cd-keep-ask"), /[12] chats? (is|are) older than that/); assert.equal((await S().run({ op: "list" })).chats.length, 2);
     await p.click('[data-keep-ask="delete"]'); await waitFor(async () => (await S().run({ op: "list" })).chats.length < 2);
+    await sleep(1500); // (the second one's deletion may still be under way)
     const left = (await S().run({ op: "list" })).chats.map((c) => c.id), gone = ids.filter((i) => !left.includes(i));
     await waitFor(() => gone.every((i) => !b.m.has(key(i, "meta.json")))); await waitFor(async () => !(await rows(p)).some((r) => gone.includes(r[0])));
     for (const i of left) assert.ok(b.m.has(key(i, "meta.json")), "a chat still here keeps its small record");

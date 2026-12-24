@@ -44,7 +44,7 @@ test("NCP4 Manual, Plan and Auto (the owner 2026-12-15): an old Accept edits cha
   assert.match(fn("localChatMode"), /if \(m === 'acceptEdits'\) m = 'default';/);
   assert.match(fn("nextLocalMode"), /cur === 'default' \? 'plan' : cur === 'plan' && !S\.autoOff \? 'auto' : 'default'/);
   assert.match(JS, /await setChatMode\(plan \? 'plan' : nlMode\);/);
-  assert.match(JS, /localSwitchHTML\('cdNlPlan', nlm, 'Manual', LOCAL_PLAN_TIP\)/);
+  assert.match(JS, /localSwitchHTML\('cdNlPlan', nlm, 'Manual', cloud \? CLOUD_PLAN_TIP : LOCAL_PLAN_TIP\)/);
 });
 
 test("NCP5 one model and effort button opens a Model / Effort menu; no old selects", () => {

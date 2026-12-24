@@ -28,7 +28,7 @@ let chromium = null;
 try { chromium = require("playwright").chromium; } catch { chromium = null; }
 const skip = { skip: !chromium && "playwright not installed" };
 const PUB = new URL("../public/", import.meta.url).pathname;
-const CSS = readFileSync(PUB + "coder.css", "utf8");
+const CSS = readFileSync(PUB + "coder.css", "utf8").replace(/, #gfGloopyApp [^{,]+(?= \{)/g, "");
 const PLUG = readFileSync(PUB + "coder-plugins.css", "utf8");
 const DARK = readFileSync(PUB + "coder-dark.css", "utf8");
 

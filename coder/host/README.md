@@ -1,7 +1,8 @@
-# Gloopy's host
+# The host: cloud computers for Gloopy and Coder
 
-This program runs **Gloopy's computers** on your own Linux machine: one for each account, always there, working while the
-person's laptop is closed. It is off until you do the steps below. gofarther.dev stays as it is until step 7.
+This program runs **cloud computers** on your own Linux machine: for each account one for Gloopy and, apart from it, one for
+Coder's cloud chats. They work while the person's laptop is closed. It is off until you do the steps below. gofarther.dev stays
+as it is until step 7, where Gloopy and Coder each have a switch of their own.
 
 > **What is tried and what is not.** The line, sleep and wake, the signed link, backups, and a whole run with a real
 > computer as a Docker container were tried. **The Firecracker computers were not**: the machine this was written on has no
@@ -9,7 +10,7 @@ person's laptop is closed. It is off until you do the steps below. gofarther.dev
 
 ## How it works
 
-- **A computer** has 4 processors, 8 GB of memory and a disk of up to 50 GB (it takes only what it uses). It is a small
+- **A computer** has 4 processors and a disk of up to 50 GB (it takes only what it uses). Gloopy's has 8 GB of memory, Coder's 16. It is a small
   virtual machine (Firecracker) with a kernel of its own. The container driver (Docker) shares this machine's kernel, so it
   serves only the accounts in `ownerAccounts`: tests and your own trials.
 - **Memory** is never promised twice. All awake computers together get 24 GB: three of Gloopy's, or one of 16 GB and one of
@@ -18,6 +19,10 @@ person's laptop is closed. It is off until you do the steps below. gofarther.dev
 - **The line.** When all are in use, the next person sees "waiting for a computer" and their message is kept. First come,
   first served. An idle computer makes way after a minute.
 - **Sleep** after 10 idle minutes, never during a job. A message, a schedule or a webhook wakes it.
+- **Coder's cloud chats share their account's one computer,** each in a folder of its own with its own copy of the project, and
+  behind walls of its own: it can't see another chat's files or programs, and two chats can each run a server on port 3000. A chat
+  that fills the memory is the one that is stopped. When the disk is full, the chat says so and asks to delete one. Deleting a
+  chat deletes its folder. The GitHub sign-in stays with the website: the computer gets a pass for one job and one project.
 - **Several Gloopys, one computer.** One works at a time; the others wait their turn, first asked first.
 - **A whole screen.** Each computer has a small desktop: files, terminal, text editor, office programs, viewers, and Gloopy's
   browser as a window on it. You can watch it live and take control from Gloopy's chat.
@@ -93,7 +98,8 @@ sudo ./install.sh               # users, folders and services; starts nothing
 { "totalMemoryMb": 8192 }
 ```
 
-Sizes are kept by kind of computer: `{ "machines": { "gloopy": { "memoryMb": 6144 } } }`. After changing a size or
+Sizes are kept by kind of computer: `{ "machines": { "gloopy": { "memoryMb": 6144 }, "coder": { "memoryMb": 12288 } } }`. A kind
+that is `false` is not made here: `{ "machines": { "coder": false } }`. A total smaller than one computer of a kind also means none. After changing a size or
 `maxComputers`, run `sudo ./install.sh` again.
 
 Two secrets go into `/etc/gloopy/secrets.env` (`sudo nano /etc/gloopy/secrets.env`). Make each with
@@ -112,7 +118,9 @@ sudo gloopy-host check --boot
 ```
 
 This makes one practice computer, and tries: starting it, the internet from inside, that it can **not** reach this PC, your
-home network or other private addresses, sleep, and wake. Every line must say ok. Then:
+home network or other private addresses, sleep, and wake. Then the same with one of Coder's, with the walls between its chats
+(files, programs, ports) tried from inside. Every line must say ok; if a line about Coder's walls does not, leave
+`CODER_CLOUD_ON` out in step 7. Then:
 
 ```
 sudo systemctl start gloopy-host
@@ -144,8 +152,11 @@ as type **Secret** (a deploy keeps secrets and removes plain variables added the
 | `GLOOPY_HOST_SECRET` | the same value as on the PC |
 | `GLOOPY_USERS` | the emails that may use it, with commas. Start with only yours |
 | `GLOOPY_ON` | `on`. Any other value, or none: Gloopy is off, as today |
+| `CODER_CLOUD_USERS` | the emails that may use Coder's cloud chats, with commas |
+| `CODER_CLOUD_ON` | `on`. Any other value, or none: Coder's cloud chats are off, as today |
 
-The newest website must have been deployed first. To turn Gloopy off, delete `GLOOPY_ON`.
+The newest website must have been deployed first. To turn Gloopy off, delete `GLOOPY_ON`; for Coder's cloud chats, `CODER_CLOUD_ON`. Nothing is
+deleted by that. Both use the same address and the same secret.
 
 ## Every day
 
@@ -186,7 +197,8 @@ each have a computer for the same account.
 
 - The kernel used by the computers is the Firecracker project's test kernel, and Firecracker is version 1.12.0. Look for
   newer ones before other people use it (`image/build-rootfs.sh` holds the addresses and checksums).
-- That kernel lacks a few parts Coder's own walls use inside a computer. The walls around it don't need them.
+- The walls between one account's chats need parts of the kernel (user and network namespaces, cgroups) that this test kernel may
+  lack. `check --boot` tries them. The walls between accounts don't need them: each account has a computer of its own.
 - A sleeping computer's memory is saved on this disk, unencrypted, readable only by root and that computer's user. Encrypt
   the disk (BitLocker, or LUKS on Linux).
 - Nested virtualization in WSL is slower than Linux on its own disk.
@@ -207,9 +219,13 @@ docker run --rm --shm-size=1g -v "$PWD":/src:ro gloopy-computer:latest bash -c '
   node --test --test-force-exit test/gloopy-screen-1224.test.mjs'    # the screen's real tests, which need its desktop
 ```
 
-An account may have computers of several kinds (`machines` in the settings), each with its own size, disk and link. Only
-Gloopy's kind is made today.
+An account may have computers of several kinds (`machines` in the settings), each with its own size, disk and link: `gloopy` and `coder`. Inside Coder's, `container/coder-hub.mjs` starts a service for each chat behind its
+walls and `container/coder-boxcheck.mjs` tries them.
 
-Tests: `test/gloopy-host-1224.test.mjs`, `test/gloopy-cloud-1224.test.mjs`. A whole run with a real container and a
+`node host/trial-coder.mjs` is Coder's whole run: a practice GitHub, two chats at once, sleep, delete. With `--here` it needs no
+Docker (as root, on a computer you can throw away).
+
+Tests: `test/gloopy-host-1224.test.mjs`, `test/gloopy-cloud-1224.test.mjs`, `test/coder-hub-1224.test.mjs`,
+`test/coder-cloud-1224.test.mjs`. A whole run with a real container and a
 scripted stand-in for the model (needs Docker and the image): `node trial.mjs --measure`; `TRIAL_MEMORY_MB=4096` on a small
 machine.

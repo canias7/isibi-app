@@ -745,7 +745,7 @@ A private chat is not saved: not on your computer, and not on Go Farther's serve
 
 ### What a private chat can't do
 
-- It can't be shared, and it isn't offered to Remote Control, so it never shows on your phone.
+- It can't be shared, and it never shows on the website or your phone.
 
 - The voice can't talk in it, and your other chats can't list, read, message, rename or stop it.
 
@@ -801,21 +801,57 @@ The Pages screen, in the sidebar, lists the pages Coder published for you from y
 
 - The ✕, or Escape, clears the words. They stay when you open a page and come back.
 
+## Local and cloud chats
+
+A local chat runs on your computer, in the desktop app, in a folder you trust. A cloud chat runs on a computer Go Farther runs for you, so it keeps working with the app closed. Cloud chats are turned on account by account: where they aren't on yet, Cloud says Not on yet, and the website and phone app say so too.
+
+### Choosing where a chat runs
+
+- In the desktop app, a new chat has a button under the message box that says Local or Cloud. It opens a small menu, Runs on. Choose before the first message: a chat stays where it started. The app remembers your last choice.
+
+- The website and the phone app have cloud chats only. On the website, Open desktop app beside Local opens the app, or its download page if it isn't installed.
+
+- A local chat shows only on its own computer. A cloud chat shows everywhere you sign in; in the desktop app's list it has a small cloud beside its name.
+
+### What a cloud chat works on
+
+- A GitHub project: choose it, and the branch to start from, under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.
+
+- Start from scratch: an empty folder. GitHub isn't needed. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.
+
+- Each cloud chat has its own folder, so two chats never change each other's files.
+
+### The computer it runs on
+
+- All your cloud chats with Coder share one computer, with 16 GB of memory and up to 50 GB of storage. Nobody else's chats are on it. Gloopy has another one.
+
+- It sleeps when nothing is running and wakes with your next message. Files stay; a server a chat was running has to be started again.
+
+- When all the computers are busy, your message waits in line and goes out by itself. The chat says so.
+
+- Deleting a cloud chat deletes its folder there. A branch on GitHub stays.
+
+- Auto mode and private chats are for local chats only.
+
+- Your connectors are one list for your account, used by local and cloud chats alike. Connectors that run on your own computer work in local chats only.
+
 ## Keeping chats
 
 Chats are deleted by themselves once they have had no activity for a while. You choose how long in Settings, General, Keep chats for: 7 days, 30 days (the default), 90 days, 1 year or Forever.
 
 ### Where your chats are kept
 
+- This is about local chats, the ones that run on your computer. A cloud chat's history is stored with your account: see Local and cloud chats.
+
 - A chat's history, its title, messages, steps, goal and side questions, is kept only on the computer the chat runs on, in plain files in ~/.coder/projects/ that only your user account on that computer can open. They are not encrypted, so anyone who can use your account there can read them.
 
 - Go Farther's server keeps a small record of each chat, with none of what was said: which computer and folder it runs in, when it was last used, and what pull requests, connectors and pages need to work.
 
-- So a chat opens without a connection, and it opens only on its own computer. Your other computers can't open it; the website shows it by its folder's name and says which computer it is on.
+- So a chat opens without a connection, and it opens only on its own computer. Your other computers, the website and the phone app don't show it.
 
 - What Coder works on still goes to the AI (xAI) through Go Farther's servers to get answers, and so does a /btw question with the part of the chat it is about. Go Farther's server doesn't save it.
 
-- A chat is copied to Go Farther only when you ask: when you share it (the link shows the chat as it was then; Update the shared copy sends it again, and Private deletes the copy), when you send a report and add the conversation, and while Remote Control is on for it.
+- A chat is copied to Go Farther only when you ask: when you share it (the link shows the chat as it was then; Update the shared copy sends it again, and Private deletes the copy), and when you send a report and add the conversation.
 
 - There is no copy of your chats anywhere else. If the computer is lost or its files are deleted, they can't be brought back.
 
@@ -941,7 +977,7 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Your name and picture at the bottom left open your profile, and the gear opens Settings.
 
-- Closing the window quits the app on Windows; on a Mac the app stays in the Dock. With Remote Control kept running, it goes on in the tray or menu bar.
+- Closing the window quits the app on Windows; on a Mac the app stays in the Dock.
 
 - Quitting while Coder works: however you quit (the menu, Ctrl+Q or Cmd+Q, the window’s own close button on Windows, the tray, the Dock, or restarting to update), the app asks “Coder is still working. Quit anyway?”, and says how many chats are working when there is more than one. Keep working (Enter or Escape) leaves everything as it is; Quit stops the work. A chat's turn, its background commands, helpers and workflows, and a scheduled task that is running count; a chat that only waits for your answer doesn't. If the work ends while the question is open, the app quits by itself. Shutting down the computer is never held up.
 
@@ -953,7 +989,7 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Two-factor authentication (optional, with an authenticator app such as Google Authenticator, 1Password or Authy): turn it on in Settings, Profile, Two-factor. It shows a QR code: scan it with your authenticator app (or type the key shown under Can't scan? into the app), type the 6-digit code the app shows, and press Turn on. Turning it on signs you out on your other computers and browsers. From then on, after Google, GitHub or the email code, the card asks for the 6-digit code from your authenticator app (it goes as soon as the sixth digit is typed; pasting works). The voice and Coder don't start until it's right. Trust this computer for 30 days (on unless you switch it off) skips the code on this computer for 30 days: the trust is tied to a key that only this computer holds, sealed with its own keychain, so it does nothing on any other computer. Cancel and sign out goes back to the start. To turn two-factor off, press Turn off there, and type a current code. There are no text-message codes and no recovery codes: if you lose your phone, use Contact us on the card. The website asks for the same code after you sign in there.
 
-- Settings, Profile has your name and photo, how you signed in, GitHub, your plan, Sign out, Two-factor, Delete data on this computer and Delete account. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages and the chats' records), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use Delete data on this computer for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.
+- Settings, Profile has your name and photo, how you signed in, GitHub, your plan, Sign out, Two-factor, Delete data on this computer and Delete account. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages, the chats' records and cloud chats), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use Delete data on this computer for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.
 
 - Signing out signs you out everywhere, and the sign-in card comes back. Go Farther keeps you signed in between starts, sealed with your computer's own keychain.
 
@@ -1121,4 +1157,4 @@ In the desktop app, Settings, Profile has Delete data on this computer, above De
 
 - Your own instructions and settings in ~/.coder: CODER.md, settings.json, rules, skills, commands, helpers, workflows, output styles, plugins, connector sign-ins and helpers' memory.
 
-- Remote Control's settings and the helper that lets your phone open the app (turn those off in Settings, General, Remote Control).
+- If you used Remote Control in an earlier version: its settings.

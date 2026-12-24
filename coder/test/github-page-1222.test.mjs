@@ -53,6 +53,7 @@ test("GP1 the page: each GitHub step by its name, a failed one marked, the findi
       return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
     });
     await page.goto(ORIGIN + "/#/coder/c1", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.CoderView && window.CoderView._state.projects); await page.evaluate(() => window.CoderView.split.open("c1")); // (a browser does not list a local chat: 2026-12-24)
     await page.locator(".cd-findings").waitFor({ timeout: 15000 });
     // (Steps are grouped, a failed one counted in the group's line; the group opened with a click.)
     const group = page.getByText(/Did .*1 failed/).first();

@@ -6,9 +6,10 @@ import { readFileSync } from "node:fs";
 const KIND_RE = /^[a-z]{2,20}$/;
 export const DEFAULTS = Object.freeze({
   // ── The computers, by kind ── An account may have one of each kind listed here, each its own machine with its own size, disk
-  // and link: one can't see another. Only Gloopy's is made today. cpus: processors · memoryMb: memory · diskGb: its disk at
+  // and link: one can't see another. "gloopy": Gloopy's. "coder": Coder's, with all of the account's cloud chats in it. cpus: processors · memoryMb: memory · diskGb: its disk at
   // most (it takes only what is used).
-  machines: Object.freeze({ gloopy: Object.freeze({ cpus: 4, memoryMb: 8192, diskGb: 50 }) }),
+  // (A kind that is not wanted: false. Coder's is left out by itself when totalMemoryMb is smaller than one.)
+  machines: Object.freeze({ gloopy: Object.freeze({ cpus: 4, memoryMb: 8192, diskGb: 50 }), coder: Object.freeze({ cpus: 4, memoryMb: 16384, diskGb: 50 }) }),
   // ── The whole host ──
   totalMemoryMb: 24576,    // all awake computers together, of every kind, never go over this: 3 of 8 GB, or one of 16 and one of 8
   overheadMb: 384,         // what each awake computer costs this machine besides its own memory; NOT part of totalMemoryMb
@@ -52,10 +53,14 @@ export function checkConfig(raw = {}) {
   // (Only what is changed needs saying: { "machines": { "gloopy": { "memoryMb": 6144 } } }.)
   const isMap = (x) => !!x && typeof x === "object" && !Array.isArray(x);
   if (!isMap(c.machines)) { bad.push('"machines" must be the kinds of computer and their sizes'); c.machines = {}; }
-  c.machines = { ...DEFAULTS.machines, ...c.machines };
+  const said = c.machines;
+  c.machines = { ...DEFAULTS.machines, ...said };
+  if (!(isMap(raw.machines) && raw.machines.coder) && c.machines.coder && c.machines.coder.memoryMb > Number(c.totalMemoryMb)) delete c.machines.coder;
+  for (const kind of Object.keys(c.machines)) if (c.machines[kind] === false) delete c.machines[kind];
+  if (!Object.keys(c.machines).length) bad.push('"machines" has no kind of computer left');
   for (const [kind, size] of Object.entries(c.machines)) {
     if (!KIND_RE.test(kind) || !isMap(size)) { bad.push('"machines.' + kind + '" is not a kind of computer and its size'); delete c.machines[kind]; continue; }
-    const s = c.machines[kind] = Object.freeze({ ...DEFAULTS.machines.gloopy, ...size });
+    const s = c.machines[kind] = Object.freeze({ ...(DEFAULTS.machines[kind] || DEFAULTS.machines.gloopy), ...size });
     for (const k of Object.keys(size)) if (!(k in SIZES)) bad.push('"machines.' + kind + "." + k + '" is not a setting');
     for (const [k, [lo, hi]] of Object.entries(SIZES)) if (!Number.isInteger(s[k]) || s[k] < lo || s[k] > hi) bad.push('"machines.' + kind + "." + k + '" must be a whole number from ' + lo + " to " + hi);
     if (Number(s.memoryMb) > Number(c.totalMemoryMb)) bad.push('"machines.' + kind + '.memoryMb" is more than totalMemoryMb, so none could ever start');

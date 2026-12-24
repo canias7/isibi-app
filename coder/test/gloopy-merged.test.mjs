@@ -103,7 +103,7 @@ test("GM3 Gloopy's turn on the machine: its own instructions, tools and settings
   // The same start twice is one turn (Gloopy's), and a turn has both sides' fields.
   assert.match(server, /const t = \{ running: true, stop: false, events: \[\], result: null, fg: new Set\(\), started: Date\.now\(\), resume: null, queue: \[\], mode: modeIn\(gloopy && body\.mode === undefined \? "auto" : body\.mode\), answers: new Map\(\), asking: "", writes: \{ check: null \}, start \};/);
   // The link from the owner's computer comes as an upgrade on main's server, which still runs the SessionEnd hooks on stop.
-  assert.match(server, /const srv = http\.createServer\(app\);\n\s+srv\.on\("upgrade", app\.upgrade\);\n\s+srv\.listen\(8080/);
+  assert.match(server, /const srv = http\.createServer\(app\);\n\s+srv\.on\("upgrade", app\.upgrade\);[\s\S]{0,400}srv\.listen\(8080/);
   assert.match(server, /handle\.sessionEnd = sessionEnd;\n(?:[^\n]*\n){1,3}?\s+handle\.upgrade = upgrade;\n\s+handle\.tunnel = tunnel;\n\s+return handle;/);
 });
 

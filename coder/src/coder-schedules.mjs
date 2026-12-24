@@ -263,12 +263,14 @@ export async function runCoderCrons(env, deps, now = Date.now()) {
   const out = { started: 0, waiting: 0, skipped: 0, triggers: 0 };
   for (const key of await listKeys(bucket, CRON_DUE)) {
     const rec = await getJson(bucket, key, null);
+    // (`deps.only`: whose; `deps.triggers: false`: the chats' own prompts, never a cloud scheduled task. src/coder-cloud.mjs.)
+    if (typeof deps.only === "function" && !deps.only(rec || {})) continue;
     if (!rec || typeof rec.uid !== "string" || !CHAT.test(String(rec.chat || ""))) { await drop(bucket, key); continue; }
     if (!(Number(rec.next) <= now)) continue;
     const r = await runCronDue(env, bucket, deps, rec, L, now).catch(() => "error");
     if (r in out) out[r]++;
   }
-  for (const key of await listKeys(bucket, TRIGGER_DUE)) {
+  for (const key of deps.triggers === false ? [] : await listKeys(bucket, TRIGGER_DUE)) {
     const rec = await getJson(bucket, key, null);
     if (!rec || typeof rec.uid !== "string") { await drop(bucket, key); continue; }
     if (!(Number(rec.next) <= now)) continue;

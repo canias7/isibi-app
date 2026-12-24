@@ -148,6 +148,9 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-seg label { flex: 1; }
 .gls-seg label > span { display: flex; gap: 8px; align-items: center; justify-content: center; padding: 7px; border-radius: 10px; color: var(--gl-dm); }
 .gls-seg input:checked + span { background: var(--gl-bx); color: var(--gl-tx); }
+.gls-ro { display: flex; align-items: center; justify-content: space-between; margin-top: 13px; }
+.gls-ro .gls-l { margin: 0; }
+.gls-ro .gf-ro-menu { left: auto; right: 0; }
 .gls-when { display: flex; gap: 8px; }
 .gls-days { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .gls-days label > span { display: block; padding: 5px 10px; border: 1px solid var(--gl-ln); border-radius: 99px; font-size: 13px; }

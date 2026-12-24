@@ -1,4 +1,4 @@
-// CODER'S WORKER: gofarther.dev (the page and /api/coder/*) and its own storage. No cloud machines since 2026-12-03
+// CODER'S WORKER: gofarther.dev (the page and /api/coder/*) and its own storage. No cloud machines of its own since 2026-12-03
 // (owner: "just dont use cloudfare for the vm … live the worker there"): chats run in the desktop app's Local mode.
 import { DOWNLOADS } from "./src/coder-downloads.mjs";
 import { handleDesktopDownload, isDesktopDownload } from "./src/coder-desktop-dl.mjs";

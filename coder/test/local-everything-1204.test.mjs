@@ -341,7 +341,7 @@ async function site(browser, { desk = true, memory = true, oldTasks = [OLD_TASK]
     return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
   await ctx.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
-  ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String(e))));
+  ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String((e && e.stack) || e))));
   const p = await ctx.newPage();
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
@@ -384,7 +384,7 @@ test("LE9 browser, desktop app: Schedule is the tasks on this computer (a folder
     await p.click("#cdLscOld");
     await p.waitForSelector("[data-sc-task]");
     const old = await p.textContent(".cd-schedule-box");
-    assert.match(old, /Old cloud tasks/); assert.match(old, /cloud chats, which are paused, so they no longer run/); assert.match(old, /Nightly dependency check/); assert.match(old, /No longer runs/);
+    assert.match(old, /Old cloud tasks/); assert.match(old, /the earlier cloud chats, so they no longer run/); assert.match(old, /Nightly dependency check/); assert.match(old, /No longer runs/);
     for (const sel of ["#cdScNew", "[data-sc-run]", "[data-sc-edit]", "[data-sc-dup]", "[data-sc-tog]", "#cdScfRepo"]) assert.equal(await p.$(sel), null, sel);
     await shot(p, "schedule-old");
     await p.click("[data-sc-remove]"); await p.click(".cd-sure-yes, .cd-sure-row button:last-child");

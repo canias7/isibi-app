@@ -130,11 +130,12 @@ test("browser: Stop on a running local chat ends its runner", { skip: !chromium 
   } finally { await browser.close(); }
 });
 
-test("browser: in a plain browser a local chat is read-only and says it lives on its computer; no Cloud | Local switch", { skip: !chromium && "playwright not installed" }, async () => {
+test("browser: a plain browser does not list a local chat (2026-12-24); its link opens it read-only and says it lives on its computer", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { desktop: false, openLocal: true });
-    await p.click('.gf-item[data-chat="local-shop1"]');
+    assert.equal(await p.$('.gf-item[data-chat="local-shop1"]'), null, "not in its list");
+    await p.evaluate(() => window.CoderView.split.open("local-shop1"));
     await p.waitForSelector("#cdLocalAway");
     assert.equal(await p.textContent("#cdLocalAway"), "This chat lives on Ana’s MacBook. Open it in the desktop app there to continue.");
     assert.equal(await p.$("#cdIn"), null, "no message box");
@@ -161,7 +162,7 @@ test("browser: a folder chat shows its folder under the box on the left, not in 
     await p.waitForSelector("#cdDirChip");
     assert.equal(await p.$(".cd-head .cd-repo-bar"), null, "no folder in the top bar");
     assert.equal(await p.$("#cdGhLine"), null);
-    assert.equal(await p.evaluate(() => document.querySelector(".cd-picks").firstElementChild.className), "cd-dir-wrap", "first on the left");
+    assert.deepEqual(await p.evaluate(() => [...document.querySelector(".cd-picks").children].slice(0, 2).map((e) => e.className)), ["cd-pick cd-pick-ro cd-pick-place", "cd-dir-wrap"], "first on the left, after where it runs");
     assert.match(await p.textContent("#cdDirChip"), /shop \+1/);
     assert.equal(await p.getAttribute("#cdDirChip", "data-tip"), "/Users/ana/projects/shop");
     assert.ok(await p.$("#cdDirChip svg path[d^='M3 6.5']"), "the folder icon");

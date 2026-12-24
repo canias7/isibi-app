@@ -170,17 +170,20 @@
     // ── NEW GLOOPY, and the same window to change or delete one ──
     async function form(g) {
       const used = list().map(colorOf), color = g ? colorOf(g) : (COLORS.find((c) => c[0] !== 'yellow' && !used.includes(c[0])) || COLORS[4])[0];
-      const L = g ? null : LOCAL(), main = !!g && g.id === MAIN;
+      const L = g ? null : LOCAL(), main = !!g && g.id === MAIN, R = window.gfRunsOn, here = !!(L && R && R.now('gloopy') === 'local'), web = !g && !!R && !R.desktop && !R.phone;
       const seg = (v, n, i, on) => '<label><input type="radio" name="glsWhere" value="' + v + '"' + (on ? ' checked' : '') + '><span>' + ic(i, 16) + n + '</span></label>';
       const d = dialog(g ? 'Change ' + nameOf(g) : 'New Gloopy', '<div class="gls-big">' + fig(120, color) + '</div>' +
         '<fieldset class="gls-cols"><legend class="gls-sr-only">Colour</legend>' + COLORS.map((c) => '<label data-tip="' + c[1] + '"><input type="radio" name="glsColor" value="' + c[0] + '" aria-label="' + c[1] + '"' + (c[0] === color ? ' checked' : '') + '><span>' + fig(30, c[0]) + '</span></label>').join('') + '</fieldset>' +
         '<label class="gls-l" for="glsName">Name</label><input id="glsName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Inbox" value="' + esc(g ? nameOf(g) : '') + '">' +
         '<label class="gls-l" for="glsJob">Its job</label><textarea id="glsJob" class="gls-in" rows="2" maxlength="2000" placeholder="Read my email every morning and tell me what matters.">' + esc((g && g.job) || '') + '</textarea>' +
-        (L ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', true) + seg('local', 'Local', 'local') + '</div></fieldset>' : '') +
+        // (The choice is the one kept by runs-on.js. A website has no Local: its button says so and offers the app.)
+        (L ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'local', here) + '</div></fieldset>' : web ? '<div class="gls-ro"></div>' : '') +
         '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>' +
         (g ? '<button type="button" class="gls-del">' + (main ? 'Clear this chat' : 'Delete ' + esc(nameOf(g))) + '</button>' : ''));
       const $ = (s) => d.box.querySelector(s), name = $('#glsName'), go = $('[type="submit"]');
       d.box.querySelectorAll('[name="glsColor"]').forEach((r) => { r.onchange = () => { $('.gls-big').innerHTML = fig(120, r.value); }; });
+      if (web) { const put = () => { const b = $('.gls-ro'); if (!d.box.isConnected) return window.removeEventListener('gf:runs-on', put); b.innerHTML = '<span class="gls-l">Runs on</span>' + R.html('gloopy'); }; window.addEventListener('gf:runs-on', put); put(); }
+      if (L && R) d.box.querySelectorAll('[name="glsWhere"]').forEach((r) => { r.onchange = () => R.set('gloopy', r.value); });
       name.focus(); if (g) name.select();
       let busy = false;
       d.box.onsubmit = async (e) => {

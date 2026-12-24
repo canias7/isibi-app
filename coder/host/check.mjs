@@ -6,7 +6,7 @@ import { networkInterfaces, totalmem, userInfo } from "node:os";
 import { accessSync, constants, existsSync, readFileSync, statfsSync } from "node:fs";
 import { join } from "node:path";
 import { run as realRun } from "./run.mjs";
-import { SECRETS, fitsAtOnce, memoryNeeded, memoryWeHave } from "./config.mjs";
+import { DEFAULTS, SECRETS, fitsAtOnce, memoryNeeded, memoryWeHave } from "./config.mjs";
 import { secretOk } from "../src/gloopy-link.mjs";
 import { KEY_MIN } from "./backup.mjs";
 import { rules, rulesId } from "./net.mjs";
@@ -15,6 +15,13 @@ import { newKey } from "./store.mjs";
 /** Memory this machine can give out now, without swapping (Linux's own estimate). */
 export const freeMemoryMb = (text = readFileSync("/proc/meminfo", "utf8")) => Math.floor(Number(/^MemAvailable:\s+(\d+)/m.exec(text)[1]) / 1024);
 export const gb = (mb) => Math.round(mb / 102.4) / 10;
+/** Which computers can be awake at once, in words. */
+export function awakeWords(c) {
+  const { gloopy: g, coder: k } = c.machines, out = [];
+  if (g) out.push(fitsAtOnce(c) + " of Gloopy's");
+  if (k) out.push(g && k.memoryMb + g.memoryMb <= c.totalMemoryMb ? "one of Coder's and one of Gloopy's" : fitsAtOnce(c, "coder") + " of Coder's");
+  return out.join(", or ") + " awake at once" + (k ? "" : "; none of Coder's: one takes " + gb(DEFAULTS.machines.coder.memoryMb) + " GB");
+}
 export async function look({ config, driver, env = process.env, run = realRun, fetchFn = fetch, now = Date.now, totalMb = totalmem() / 1048576, freeMb = freeMemoryMb, awakeMb = 0, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; } }) {
   const out = [], add = (ok, name, say) => out.push({ ok, name, say });
   const tries = async (name, f) => { try { add(true, name, await f()); } catch (e) { add(false, name, String(e.message || e).slice(0, 300)); } };
@@ -25,7 +32,7 @@ export async function look({ config, driver, env = process.env, run = realRun, f
   add(bk || !config.backupDir, SECRETS.backup, bk ? "is set" : config.backupDir ? "is missing or shorter than " + KEY_MIN + " characters" : "is not set: no copies are made");
   // (Each computer's extra is on top of the total, so 16 GB and 8 GB fit in 24 GB together.)
   const need = memoryNeeded(config), free = freeMb() + awakeMb;
-  add(free >= need, "Memory", "the computers may use " + gb(config.totalMemoryMb) + " GB together (" + fitsAtOnce(config) + " of Gloopy's awake at once), which needs " + gb(need) + " GB free; " + gb(free) + " GB of this machine's " + gb(totalMb) + " GB is free" + (free >= need ? "" : ". NOT ENOUGH: give it more (on WSL: memory= in .wslconfig) or lower totalMemoryMb; until then they get " + gb(memoryWeHave(config, free)) + " GB"));
+  add(free >= need, "Memory", "the computers may use " + gb(config.totalMemoryMb) + " GB together (" + awakeWords(config) + "), which needs " + gb(need) + " GB free; " + gb(free) + " GB of this machine's " + gb(totalMb) + " GB is free" + (free >= need ? "" : ". NOT ENOUGH: give it more (on WSL: memory= in .wslconfig) or lower totalMemoryMb; until then they get " + gb(memoryWeHave(config, free)) + " GB"));
   await tries("Disk", async () => { const f = freeGb(config.dataDir); if (f < config.diskFloorGb) throw new Error(Math.round(f) + " GB free: under " + config.diskFloorGb + " GB no new computers are made"); return Math.round(f) + " GB free in " + config.dataDir; });
   await tries("Network rules", async () => {
     const got = (() => { try { return readFileSync(join(config.runDir, "net-ready"), "utf8").trim(); } catch { throw new Error("not loaded: start gloopy-net.service"); } })();
@@ -50,10 +57,15 @@ export async function look({ config, driver, env = process.env, run = realRun, f
   return out;
 }
 
-/** The walls and the sleep, tried for real with one computer in the spare slot. */
+/** The walls and the sleep, tried for real with one computer in the spare slot, of each kind in turn. */
 export async function bootCheck({ config, driver, log = () => {} }) {
+  const out = [];
+  for (const kind of Object.keys(config.machines)) for (const x of await bootOne({ config, driver, kind, log })) out.push({ ...x, name: (kind === "gloopy" ? "" : "Coder's: ") + x.name });
+  return out;
+}
+async function bootOne({ config, driver, kind, log }) {
   const out = [], add = (ok, name, say) => out.push({ ok, name, say });
-  const m = { name: "gl-selfcheck", slot: config.maxComputers + 1, key: newKey(), ...config.machines.gloopy, diskGb: 5, account: "self-check" };
+  const m = { name: "gl-selfcheck", slot: config.maxComputers + 1, key: newKey(), ...config.machines[kind], kind, diskGb: 5, account: "self-check" };
   const listener = net.createServer((s) => s.end()); // (a service of this machine's, open on every address)
   await new Promise((ok) => listener.listen(0, "0.0.0.0", ok));
   const port = listener.address().port;
@@ -72,6 +84,17 @@ export async function bootCheck({ config, driver, log = () => {} }) {
     add(r.at(-1) === true, "Internet", r.at(-1) ? "reached from inside" : "not reached from inside");
     const refused = await fetch(one.url + "/busy").then((x) => x.status, () => 0);
     add(refused === 403, "Its own lock", refused === 403 ? "refuses a request without its key" : "answered " + refused);
+    if (kind === "coder") {
+      const ask = (method, path, body) => fetch(one.url + path, { method, headers: { "x-coder-key": m.key, "content-type": "application/json" }, body, signal: AbortSignal.timeout(60_000) }).then((x) => x.json().then((j) => ({ status: x.status, ...j })), (e) => ({ status: 0, error: e.message }));
+      const two = await Promise.all(["check-a", "check-b"].map((c) => ask("POST", "/c/" + c + "/warm", JSON.stringify({ project: c }))));
+      const b = await ask("GET", "/busy");
+      add(two.every((x) => x.ok) && b.chats === 2, "Two chats", two.every((x) => x.ok) ? "each has a service of its own" : "did not start: " + (two.find((x) => !x.ok).error || ""));
+      // (Without them the chats are still apart, by user; only their ports are shared.)
+      add(b.walls === true, "Walls between its chats", b.walls === true ? "each chat has its own files, programs and network" : "this computer can't make them: chats are apart by user, and share ports");
+      add(b.box === true, "A sandbox for the commands", b.box === true ? "what a chat runs can't change its own service" : "this computer's kernel can't make it: a chat's commands run as a user without rights, behind the chat's walls");
+      add(b.limits === true, "Memory for each chat", b.limits === true ? "one chat can't take all of it" : "this computer's kernel can't limit it: one chat may take all of it");
+      const d = await ask("POST", "/drop", '{"chat":"check-a"}'); add(d.ok === true, "Deleting a chat", d.ok ? "its files are gone" : String(d.error));
+    }
     t = Date.now(); await driver.sleep(m); add(!(await driver.alive(m)), "Sleep", Date.now() - t + " ms");
     t = Date.now(); const two = await driver.start(m); add(true, "Wake", Date.now() - t + " ms, " + (two.how || ""));
     const well = await fetch(two.url + "/busy", { headers: { "x-coder-key": m.key } }).then((x) => x.status, () => 0);

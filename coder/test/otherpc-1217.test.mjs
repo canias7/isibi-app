@@ -132,13 +132,13 @@ test("OP3 browser (desktop app): a chat the list holds as this computer's whose 
   } finally { await browser.close(); }
 });
 
-test("OP4 browser (plain browser, no desktop app): the list is as before; \"This chat lives on …\" has no emoji and no box", skip, async () => {
+test("OP4 browser (plain browser, no desktop app): no computer's chats in the list (2026-12-24); \"This chat lives on …\" has no emoji and no box", skip, async () => {
   const browser = await chromium.launch();
   try {
     const { p, errors } = await site(browser, { desktop: false });
-    await p.waitForSelector('.gf-item[data-chat="local-pc1"]');
-    assert.deepEqual(await rows(p), ["local-pc1", "local-mac1", "local-mac2"]);
-    await p.click('.gf-item[data-chat="local-pc1"]');
+    await p.waitForFunction(() => window.CoderView && window.CoderView._state.projects);
+    assert.deepEqual(await rows(p), []);
+    await p.evaluate(() => window.CoderView.split.open("local-pc1"));
     await p.waitForSelector("#cdLocalAway");
     assert.equal(await p.textContent("#cdLocalAway"), "This chat lives on DESKTOP-R1DR3A4. Open it in the desktop app there to continue.");
     const st = await p.$eval("#cdLocalAway", (n) => { const c = getComputedStyle(n); return { b: c.borderTopStyle, w: c.borderTopWidth, bg: c.backgroundColor, pad: c.paddingTop, pl: c.paddingLeft }; });

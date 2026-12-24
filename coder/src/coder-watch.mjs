@@ -168,6 +168,8 @@ export async function runBackgroundJobs(env, deps, now = Date.now()) {
   } while (cursor);
   let checked = 0, woken = 0, left = 0;
   const one = async (key) => {
+    // (`deps.only`: whose, as runWatchedJobs.)
+    if (typeof deps.only === "function" && !deps.only((await readJson(bucket, key)) || {})) return;
     const r = await backgroundCheck(env, deps, key, now);
     checked += r.checked; woken += r.woken; left += r.left;
   };

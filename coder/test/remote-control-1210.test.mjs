@@ -221,6 +221,7 @@ const LOCALP = { id: "local-rc1", name: "shop-front", repo: "", title: "Fix the 
 
 async function site(browser, { init = "", phone = false, remote = null, projects = null, command = null } = {}) {
   const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 800 } : { width: 1280, height: 820 }, serviceWorkers: "block" });
+  await ctx.addInitScript(() => { window.gfRemoteShown = true; }); // (Remote Control is parked since 2026-12-24: shown here, for its own tests)
   if (init) await ctx.addInitScript(init);
   const errors = [], posted = [], renames = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
