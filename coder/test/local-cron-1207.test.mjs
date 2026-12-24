@@ -231,7 +231,7 @@ test("LC6 /loop in a local chat is a turn through the tools, as the reference's;
   assert.match(PAGE, /!String\(input\.value \|\| ''\)\.trim\(\) && lcEscWake\(S\.project\.id\)\) \{ e\.preventDefault\(\); S\.escAt = 0; return draw\(\); \}/);
   assert.match(PAGE, /out\.push\(\.\.\.lcRows\(S\.project\.id\)\)/);
   assert.match(PAGE, /if \(row\.local\) \{ lcStop\(id, row\); return draw\(\); \}/);
-  assert.match(PAGE, /schedule: lcSched\(p\.id\), \.\.\.more \};/);
+  assert.match(PAGE, /schedule: lcSched\(p\.id\), [^\n]*\.\.\.more \};/);
   assert.match(PAGE, /lcApply\(run\.id, result, run\.text\);/);
   // The scheduler checks every second.
   assert.match(PAGE, /S\.lcT = setInterval\(lcTick, 1000\)/);

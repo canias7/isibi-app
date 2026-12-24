@@ -97,9 +97,9 @@ test("MF5 the machine: topic files written into the memory folder and read back 
 test("MF6 the Worker keeps the topic files per repository beside the index: sent with each job (none to a job from GitHub), saved back only when changed and never from a GitHub job; the machine's turn writes them for Coder, not Gloopy; the prompt tells Coder Claude Code's way", () => {
   const routes = readFileSync(HERE("src/coder-routes.mjs"), "utf8");
   assert.match(routes, /export const memoryFilesKey = \(uid, repo\) => memoryKey\(uid, repo\)\.replace\(\/\\\.md\$\/, "\.files\.json"\);/);
-  assert.match(routes, /const memoryFilesP = soon\(async \(\) => \(body\.fromGithub === true \? \{\} : cleanMemoryFiles\(await getJson\(bucket, memoryFilesKey\(uid, meta\.repo\), \{\}\)\)\)\);/);
+  assert.match(routes, /const memoryFilesP = soon\(async \(\) => \(body\.fromGithub === true \? \{\} : cleanMemoryFiles\(await getJson\(bucket, memoryFilesKey\(uid, chatScope\(meta\)\), \{\}\)\)\)\);/);
   assert.match(routes, /memory, memoryFiles, setup, github: body\.fromGithub === true/);
-  assert.match(routes, /memFilesNew !== null && !sameMemoryFiles\(memFilesNew, cleanMemoryFiles\(oldMemoryFiles\)\) && meta\.jobFromGithub !== true \? putJson\(bucket, memoryFilesKey\(uid, meta\.repo\), memFilesNew\) : null/);
+  assert.match(routes, /memFilesNew !== null && !sameMemoryFiles\(memFilesNew, cleanMemoryFiles\(oldMemoryFiles\)\) && meta\.jobFromGithub !== true \? putJson\(bucket, memoryFilesKey\(uid, chatScope\(meta\)\), memFilesNew\) : null/);
   // The old single text still loads, unchanged, as the index.
   assert.match(routes, /const mo = await bucket\.get\(memoryKey\(uid, meta\.repo\)\); return mo \? utf8Cut\(await mo\.text\(\), MEMORY_MAX\) : "";/);
   const server = readFileSync(HERE("container/server.mjs"), "utf8");

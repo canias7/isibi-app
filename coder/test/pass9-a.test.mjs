@@ -275,7 +275,7 @@ test("CD452 hooks: a PowerShell hook gets Claude Code's ending, so a program's e
   assert.deepEqual(W.sessionRulesOf({ deny: ["Bash(curl *)", 5], ask: "x" }), { allow: [], ask: [], deny: ["Bash(curl *)"] });
   assert.equal(W.sessionRulesOf(null), null);
   const src = await readFile(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(src, /rules: await rulesOf\(bucket, uid, meta\.repo\), \.\.\.sessionRulesOn\(meta\), /);
+  assert.match(src, /rules: await rulesOf\(bucket, uid, chatScope\(meta\)\), \.\.\.sessionRulesOn\(meta\), /);
   assert.deepEqual([W.sessionRulesOn({ sessionRules: { deny: ["Bash(curl *)"] } }), W.sessionRulesOn({})], [{ sessionRules: { allow: [], ask: [], deny: ["Bash(curl *)"] } }, {}]);
   assert.match(src, /const ended = \{ \.\.\.meta, \.\.\.modeNow, \.\.\.hookTitle, \.\.\.planTitle, \.\.\.\(sessionRules \? \{ sessionRules \} : \{\}\)/);
 });

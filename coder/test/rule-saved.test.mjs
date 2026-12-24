@@ -60,5 +60,5 @@ test("RS3 the job's end says a rule it could not store, instead of swallowing it
   const src = read("src/coder-routes.mjs");
   assert.doesNotMatch(src, /changeRules\(bucket, uid, meta\.repo, "allow", s\.result\.rulesAdded\.slice\(0, 20\), \{ add: true \}\)\.catch\(\(\) => \{\}\)/);
   assert.match(src, /if \(!stored\) fresh\.push\(\{ at: Date\.now\(\), type: "note", warn: true, text: RULE_NOT_SAVED \}\);\n\s+\}\n\s+\/\/ THE OWNER'S VARIABLE VALUES/);
-  assert.match(src, /const lostRules = ruleStepsOf\(kept\.events\);\n\s+if \(lostRules\.length\) await changeRules\(bucket, uid, meta\.repo, "allow", lostRules, \{ add: true \}\)/);
+  assert.match(src, /const lostRules = ruleStepsOf\(kept\.events\);\n\s+if \(lostRules\.length\) await changeRules\(bucket, uid, chatScope\(meta\), "allow", lostRules, \{ add: true \}\)/);
 });
