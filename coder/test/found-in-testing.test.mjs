@@ -673,7 +673,7 @@ test("CD216 read refuses a binary file by its kind, as Claude Code's Read does (
   assert.ok(note.includes("--- data.zip: not included (This tool cannot read binary files. The file appears to be a binary .zip file."));
 });
 
-test("CD217 the review (2026-11-08): a job that reads a lot never wipes the saved chat. While Coder works, a read reaches Grok whole; the chat saved between messages keeps each tool's answer whole in Coder's chats (since 2026-11-14, the owner: \"yes copy claude code\"), and in Gloopy's each tool's answer and each app note to 12,000 characters (a summary to 40,000); the chat's record keeps each step's output to 12,000; the size cap cuts only at the owner's messages, and one job over it is shortened, never dropped", async () => {
+test("CD217 the review (2026-11-08): a job that reads a lot never wipes the saved chat. While Coder works, a read reaches Grok whole; the chat saved between messages keeps each tool's answer whole in Coder's chats (since 2026-11-14, the owner: \"yes copy claude code\"), and in Mate's each tool's answer and each app note to 12,000 characters (a summary to 40,000); the chat's record keeps each step's output to 12,000; the size cap cuts only at the owner's messages, and one job over it is shortened, never dropped", async () => {
   const { runCoder, forSaving, SAVE_ONE_MAX, SAVE_SUMMARY_MAX } = await import("../container/coder-agent.mjs");
   const { summaryMessage } = await import("../container/coder-compact.mjs");
   const { capHistory, HISTORY_MAX, CODER_HISTORY_MAX, historyMaxFor } = await import("../src/coder-routes.mjs");
@@ -717,7 +717,7 @@ test("CD217 the review (2026-11-08): a job that reads a lot never wipes the save
   assert.match(capped.find((m) => m.role === "tool").content, /\n\[… cut short in the saved chat: read the file again if you need it\]$/);
 });
 
-test("CD218 the review (2026-11-08): a long job that reads a lot keeps its requests to Grok bounded. What its summaries leave comes to at most 70% of the room (the newest rounds whole get what is left, at least the newest one: Gloopy's jobs), and a job may summarize itself up to 30 times (Coder's, by Claude Code's auto-compact since 2026-11-14)", async () => {
+test("CD218 the review (2026-11-08): a long job that reads a lot keeps its requests to Grok bounded. What its summaries leave comes to at most 70% of the room (the newest rounds whole get what is left, at least the newest one: Mate's jobs), and a job may summarize itself up to 30 times (Coder's, by Claude Code's auto-compact since 2026-11-14)", async () => {
   const { runCoder, COMPACT_AT, COMPACT_JOB_MAX, KEEP_SHARE } = await import("../container/coder-agent.mjs");
   const { cutPoint } = await import("../container/coder-compact.mjs");
   assert.equal(COMPACT_JOB_MAX, 30);

@@ -146,7 +146,7 @@ test("Claude Code's switch, as Coder's: CODER_ENABLE_PROMPT_SUGGESTION=false tur
 function await_import_fs() { return globalThis.__fs || (globalThis.__fs = require_fs()); }
 function require_fs() { return process.getBuiltinModule("node:fs"); }
 
-test("PS9 the answer shown ends the wait (Claude Code: the suggestion is \"a short background request\"): the machine says the job has answered as soon as Coder's answer is out, for Coder, not Gloopy", async () => {
+test("PS9 the answer shown ends the wait (Claude Code: the suggestion is \"a short background request\"): the machine says the job has answered as soon as Coder's answer is out, for Coder, not Mate", async () => {
   const { readFile } = await import("node:fs/promises");
   const src = await readFile(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(src, /emit: \(e\) => \{ (?:if \(memNotices\)[^\n]*?t\.events\.push\(\{ at: e && e\.at, \.\.\.x \}\); )?t\.events\.push\(e\); (?:if \(dbg\) dbg\.event\(e\); )?(?:if \(act\) \{ act\.event\(e\);[^\n]*?\); \} )?if \(e && e\.type === "done" && !gloopy\) t\.answerDone = true; \}/);

@@ -25,7 +25,7 @@ const made = () => new Map(Object.entries({
 const client = (m, bad = () => false) => ({ keys: async (p) => [...m.keys()].filter((k) => k.startsWith(p)), readJson: async (k) => { if (m.get(k) === "BROKEN") throw new Error("read failed"); return m.get(k); }, remove: async (k) => { if (bad(k)) return false; m.delete(k); return true; } });
 const OLD = ["coder-shared/local-old00001.json", "coder/u1/local-old00001/btw.json", "coder/u1/local-old00001/events.json", "coder/u1/local-old00001/live/1.json", "coder/u1/local-old00001/messages.json", "coder/u1/local-old00001/meta.json", "coder/u1/remote/" + PC + "/chat/local-old00001.json", "coder/u2/local-new00001/events.json", "coder/u2/local-new00001/meta.json"];
 
-test("DL1 only old local chats, their share links and phone copies; never a kept chat's record, a cloud chat, Gloopy or account files", async () => {
+test("DL1 only old local chats, their share links and phone copies; never a kept chat's record, a cloud chat, Mate or account files", async () => {
   const m = made(), p = await plan([...m.keys()], client(m).readJson);
   assert.deepEqual([...p.all].sort(), [...OLD].sort());
   assert.equal(p.kept, 1); assert.equal(p.unread, 1);

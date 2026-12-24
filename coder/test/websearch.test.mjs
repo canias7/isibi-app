@@ -56,16 +56,16 @@ async function job(steps, { mode = "auto", rules = null, checker = false, checke
   return { r, events, seen, searches, checks, hookCalls, asked, told };
 }
 
-test("WS1 web_search is a tool like Claude Code's WebSearch: Claude Code's short description (but for \"US-only\"), its inputs and their words, its name in rules and hooks; Coder's, a job's from GitHub, Gloopy's and its helpers' tools have it", () => {
+test("WS1 web_search is a tool like Claude Code's WebSearch: Claude Code's short description (but for \"US-only\"), its inputs and their words, its name in rules and hooks; Coder's, a job's from GitHub, Mate's and its helpers' tools have it", () => {
   const t = W.WEB_SEARCH_TOOL.function;
   assert.equal(t.name, "web_search");
   assert.equal(t.description, "Search the web. Returns result blocks with titles and URLs.\n\n- The current month is (provided in the conversation below) — use this when searching for recent information.\n- `allowed_domains` / `blocked_domains` filter results.\n- After answering from results, end with a \"Sources:\" list of the URLs you used as markdown links.");
   assert.doesNotMatch(t.description, /US-only/);
-  assert.deepEqual(Object.keys(t.parameters.properties), ["query", "allowed_domains", "blocked_domains"], "Gloopy's, with no mode (Coder's own chats have Claude Code's `mode`: WEB10)");
+  assert.deepEqual(Object.keys(t.parameters.properties), ["query", "allowed_domains", "blocked_domains"], "Mate's, with no mode (Coder's own chats have Claude Code's `mode`: WEB10)");
   assert.deepEqual([t.parameters.properties.query.description, t.parameters.properties.query.minLength, t.parameters.required, t.parameters.additionalProperties], ["The search query to use", 2, ["query"], false]);
   assert.equal(t.parameters.properties.allowed_domains.description, "Only include search results from these domains (at most 5)");
   assert.equal(t.parameters.properties.blocked_domains.description, "Never include search results from these domains (at most 5)");
-  for (const [list, name] of [[A.CODER_TOOLS, "Coder"], [A.GITHUB_TOOLS, "GitHub"], [G.GLOOPY_TOOLS, "Gloopy"], [G.HELPER_TOOLS, "helpers"]]) assert.ok(list.some((x) => x.function.name === "web_search"), name);
+  for (const [list, name] of [[A.CODER_TOOLS, "Coder"], [A.GITHUB_TOOLS, "GitHub"], [G.GLOOPY_TOOLS, "Mate"], [G.HELPER_TOOLS, "helpers"]]) assert.ok(list.some((x) => x.function.name === "web_search"), name);
   assert.equal(H.ccTool("web_search"), "WebSearch");
   assert.deepEqual(H.hookToolInput("web_search", { query: "q", allowed_domains: ["a.com"] }), { query: "q", allowed_domains: ["a.com"] }, "Claude Code's names already");
   assert.equal(I.inputCheckFor("web_search"), W.checkInput);
@@ -75,7 +75,7 @@ test("WS1 web_search is a tool like Claude Code's WebSearch: Claude Code's short
   for (const s of [A.CODER_SYSTEM, G.GLOOPY_SYSTEM, G.HELPER_SYSTEM]) { assert.doesNotMatch(s, /built into you/); assert.match(s, /web_search/); }
 });
 
-test("WS2 its input as Claude Code takes it, before any hook: its schema's refusals in Claude Code's words, its `mode` (\"extended\" when none is given; Gloopy's dropped without a word), both lists refused, and Grok's limit of 5 domains a list", () => {
+test("WS2 its input as Claude Code takes it, before any hook: its schema's refusals in Claude Code's words, its `mode` (\"extended\" when none is given; Mate's dropped without a word), both lists refused, and Grok's limit of 5 domains a list", () => {
   const V = W.checkInput;
   assert.deepEqual(V({ query: "node latest", mode: "standard" }), { args: { query: "node latest", mode: "standard" } });
   assert.deepEqual(V({ query: "q2", allowed_domains: ["nodejs.org"] }), { args: { query: "q2", allowed_domains: ["nodejs.org"], mode: "extended" } });
@@ -260,7 +260,7 @@ test("WS7 Auto mode's checker judges a search with its query, as Claude Code's c
   assert.equal(C.checkerTranscript([{ role: "user", content: "go" }, { role: "assistant", content: "", tool_calls: [call("web_search", { query: "node latest" }, "w0")] }]), "[owner] go\n[Coder's action] web_search: node latest");
 });
 
-test("WS8 the search budget, Claude Code's: 200 searches shared by every agent, its refill (Gloopy's chat: about 100 an hour, kept across its messages; Coder's chats count each turn, WEB9), its settings by Claude Code's rules; when it is used up the call does nothing and Coder is told so in Claude Code's words", async () => {
+test("WS8 the search budget, Claude Code's: 200 searches shared by every agent, its refill (Mate's chat: about 100 an hour, kept across its messages; Coder's chats count each turn, WEB9), its settings by Claude Code's rules; when it is used up the call does nothing and Coder is told so in Claude Code's words", async () => {
   assert.deepEqual([W.searchMaxOf(undefined), W.searchMaxOf("500"), W.searchMaxOf(" 7 "), W.searchMaxOf("0"), W.searchMaxOf("-3"), W.searchMaxOf("1e3"), W.searchMaxOf("abc")], [200, 500, 7, 200, 200, 200, 200]);
   assert.deepEqual([W.searchRefillsOf(undefined), W.searchRefillsOf("0"), W.searchRefillsOf("50"), W.searchRefillsOf(" 50"), W.searchRefillsOf("5.5")], [100, 0, 50, 100, 100]);
   // The count, refilling: 100 an hour gives one back every 36 seconds; the rate in use is the lower one when it changes.
@@ -313,7 +313,7 @@ test("WS9 a search that fails: Coder's \"error: \" and the model client's words,
   assert.equal(t.told("w1"), "error: The search was cut off before any results arrived. Try again.");
 });
 
-test("WS10 Gloopy and its helpers search through the same tool, with no card (Gloopy's own permission settings), and share their chat's budget", async () => {
+test("WS10 Mate and its helpers search through the same tool, with no card (Mate's own permission settings), and share their chat's budget", async () => {
   const seen = [], searches = [], events = [];
   let main = 0, help = 0;
   const steps = [say("", [call("web_search", { query: "hotels rome" }, "g1")]), say("", [call("helpers", { tasks: [{ name: "Prices", task: "find prices" }] }, "g2")]), say("Here you go.")];
@@ -325,8 +325,8 @@ test("WS10 Gloopy and its helpers search through the same tool, with no card (Gl
       return /^HELPER SYSTEM/.test(String(req.messages[0].content)) ? helperSteps[Math.min(help++, 1)] : steps[Math.min(main++, 2)];
     },
     exec: async () => ({ code: 0, output: "ok\n" }), emit: (e) => events.push(e), here: () => "/home/g", root: "/home/g", chatId: "gloopy-ws",
-    ask: async () => { throw new Error("no card for Gloopy's searches"); },
-  }, { text: "find a hotel", mode: "acceptEdits", system: G.GLOOPY_SYSTEM, tools: G.GLOOPY_TOOLS, nudges: false, who: "Gloopy", helper: { system: "HELPER SYSTEM", tools: G.HELPER_TOOLS }, searchLimits: { max: "1", refills: "0" } });
+    ask: async () => { throw new Error("no card for Mate's searches"); },
+  }, { text: "find a hotel", mode: "acceptEdits", system: G.GLOOPY_SYSTEM, tools: G.GLOOPY_TOOLS, nudges: false, who: "Mate", helper: { system: "HELPER SYSTEM", tools: G.HELPER_TOOLS }, searchLimits: { max: "1", refills: "0" } });
   assert.equal(r.status, "done");
   assert.equal(events.filter((e) => e.type === "permission").length, 0);
   assert.equal(searches.length, 1, "the helper's search found the budget used");
@@ -435,14 +435,14 @@ async function gloopyJob(steps, { opts = {}, deps = {} } = {}) {
   const r = await A.runCoder({
     send: async (req) => { seen.push(req); if (req.webSearch) { searches.push(req); return FOUND; } return steps[Math.min(n++, steps.length - 1)]; },
     exec: async () => ({ code: 0, output: "ok\n" }), emit: () => {}, here: () => "/home/g", root: "/home/g", chatId: "gloopy-ws3",
-    ask: async () => { throw new Error("no card for Gloopy's searches"); },
+    ask: async () => { throw new Error("no card for Mate's searches"); },
     ...deps,
-  }, { text: "find a hotel", mode: "acceptEdits", system: G.GLOOPY_SYSTEM, tools: G.GLOOPY_TOOLS, nudges: false, who: "Gloopy", ...opts });
+  }, { text: "find a hotel", mode: "acceptEdits", system: G.GLOOPY_SYSTEM, tools: G.GLOOPY_TOOLS, nudges: false, who: "Mate", ...opts });
   const told = (id) => (r.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content;
   return { r, seen, searches, told };
 }
 
-test("WEB9 Coder's chats count web searches per chat, as Claude Code's interactive session (200 searches, main conversation and subagents together, refilling about 100 an hour; /clear resets the count); a paused card's answer goes on with the count; Gloopy's chat keeps one count", async () => {
+test("WEB9 Coder's chats count web searches per chat, as Claude Code's interactive session (200 searches, main conversation and subagents together, refilling about 100 an hour; /clear resets the count); a paused card's answer goes on with the count; Mate's chat keeps one count", async () => {
   let kept = null;
   const keep = { load: () => kept, save: (o) => { kept = o; } };
   const two = [say("", [call("web_search", { query: "node latest", mode: "standard" }, "w1"), call("web_search", { query: "node lts", mode: "standard" }, "w2")]), say("ok")];
@@ -497,7 +497,7 @@ test("WEB9 Coder's chats count web searches per chat, as Claude Code's interacti
   assert.deepEqual([S.REPO_OWN_ENV.CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION, S.REPO_OWN_ENV.CLAUDE_CODE_WEB_SEARCH_REFILLS_PER_HOUR], ["CODER_MAX_WEB_SEARCHES_PER_SESSION", "CODER_WEB_SEARCH_REFILLS_PER_HOUR"]);
 });
 
-test("WEB10 Claude Code's `mode` in Coder's chats and jobs from GitHub (its cloud sessions' WebSearch, 2.1.325; the owner chose to add it): its input and description word for word, in `required`; its note in the system prompt while the tool is offered; \"standard\" one xAI turn (one search), \"extended\" or none the search as it was (8 turns); hooks and rules see it; Gloopy's tool and prompt as before", async () => {
+test("WEB10 Claude Code's `mode` in Coder's chats and jobs from GitHub (its cloud sessions' WebSearch, 2.1.325; the owner chose to add it): its input and description word for word, in `required`; its note in the system prompt while the tool is offered; \"standard\" one xAI turn (one search), \"extended\" or none the search as it was (8 turns); hooks and rules see it; Mate's tool and prompt as before", async () => {
   const t = W.WEB_SEARCH_MODE_TOOL.function;
   assert.deepEqual(Object.keys(t.parameters.properties), ["query", "allowed_domains", "blocked_domains", "mode"]);
   assert.deepEqual(t.parameters.properties.mode, { type: "string", enum: ["standard", "extended"], description: "\"standard\": the normal web search: quick and cheap; right for straightforward lookups (reference facts, official pages, documentation, well-known people, places and topics) and simple follow-up lookups. \"extended\": a thorough, fresh search at several times the cost and latency." });
@@ -573,7 +573,7 @@ test("WEB11 a search whose own request answers with nothing gets Claude Code's r
   assert.deepEqual([t.events.find((e) => e.type === "result" && e.id === "w1").code, t.events.find((e) => e.type === "result" && e.id === "w1").output], [0, "(searched)"]);
 });
 
-test("WEB13 Claude Code's line on URLs in Coder's system prompt, word for word but for \"the owner\" (its \"the user\"), where Claude Code has it (the last line of its opening, 2.1.325), in chats and jobs from GitHub; Gloopy's prompt as before; the page reader's comments say the chat's own effort", async () => {
+test("WEB13 Claude Code's line on URLs in Coder's system prompt, word for word but for \"the owner\" (its \"the user\"), where Claude Code has it (the last line of its opening, 2.1.325), in chats and jobs from GitHub; Mate's prompt as before; the page reader's comments say the chat's own effort", async () => {
   assert.equal(A.CODER_URLS_LINE, "IMPORTANT: You must NEVER generate or guess URLs for the owner unless you are confident that the URLs are for helping the owner with programming. You may use URLs provided by the owner in their messages or local files.");
   assert.ok(A.CODER_SYSTEM.includes("then run and test what you changed.\n\n" + A.CODER_URLS_LINE + "\n\nHOW YOU WORK\n"));
   assert.ok(A.todoSystem(A.CODER_SYSTEM).includes(A.CODER_URLS_LINE));

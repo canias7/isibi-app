@@ -135,13 +135,13 @@ test("U5 with real git: the default branch's REVIEW.md files are read from origi
 });
 
 // ── THE TRANSCRIPT VIEW'S INPUT (item 2) ────────────────────────────────────────────────────────────────────────────────
-test("U6 a tool step carries its whole input for the Verbose view: JSON, at most 4,000 characters; none for Gloopy", () => {
+test("U6 a tool step carries its whole input for the Verbose view: JSON, at most 4,000 characters; none for Mate", () => {
   assert.deepEqual(A.stepInput({ path: "src/a.js", offset: 3 }), { input: '{"path":"src/a.js","offset":3}' });
   assert.deepEqual(A.stepInput({}), {});
   assert.deepEqual(A.stepInput(null), {});
   assert.equal(A.stepInput({ content: "y".repeat(9000) }).input.length, A.STEP_INPUT_MAX);
   const agent = src("../container/coder-agent.mjs");
-  assert.ok(agent.includes('.slice(0, 300), ...(who === "Gloopy" ? {} : stepInput(args)) });'));
+  assert.ok(agent.includes('.slice(0, 300), ...(who === "Mate" ? {} : stepInput(args)) });'));
   assert.ok(agent.includes("...(t.readOnly === true ? { readOnly: true } : {}), ...stepInput(c.args) });"));
 });
 test("U7 a step from the runner has the input in a turn", async () => {

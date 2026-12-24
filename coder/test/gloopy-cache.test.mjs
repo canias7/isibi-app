@@ -20,7 +20,7 @@ const scripted = (steps) => { let i = 0; const seen = []; return { seen, send: a
 const T0 = Date.UTC(2026, 10, 15, 9, 0), T1 = Date.UTC(2026, 10, 15, 9, 42);
 const ctxAt = (now, extra = {}) => gloopyContextPieces({ memFile: "/srv/notes/MEMORY.md", memory: "Name: Ana", now, ownerZone: "Europe/Lisbon", workDir: "/home/dev/gloopy", ...extra });
 // Gloopy's own job as its machine starts it (server.mjs gloopyOpts), its context as pieces.
-const GLOOPY = { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Gloopy", github: false, hooks: [], checker: false, rules: null, sessionRules: null };
+const GLOOPY = { system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null };
 async function job(steps, extra = {}) {
   const g = scripted(steps);
   const out = await runCoder({ send: g.send, exec: async () => ({ code: 0, output: extra.output || "" }), emit: () => {} }, { text: "go", ...GLOOPY, context: ctxAt(T0), ...extra });
@@ -38,7 +38,7 @@ test("GH-C1 (2026-11-15) the context's pieces: the same text as before, each par
   assert.match(pieces.find((p) => p.key === "s:TODAY").text, /it is Sun 15 Nov, 09:00 there now/);
 });
 
-test("GH-C2 Gloopy's system message is its instructions alone, the same at every message; its context comes before the owner's message as Coder's does", async () => {
+test("GH-C2 Mate's system message is its instructions alone, the same at every message; its context comes before the owner's message as Coder's does", async () => {
   const a = await job([say("Hi Ana.")]);
   assert.equal(a.seen[0].messages[0].content, GLOOPY_SYSTEM);
   const texts = userTexts(a.seen[0]);
@@ -83,7 +83,7 @@ test("GH-C4 its notes about the owner are told again only when its machine start
   assert.match(note, /YOUR NOTES ABOUT THE OWNER[^\n]*:\nName: Ana/);
 });
 
-test("GH-C5 the notes are never the owner's words for Gloopy's checks; pictures stay out of the saved chat", async () => {
+test("GH-C5 the notes are never the owner's words for Mate's checks; pictures stay out of the saved chat", async () => {
   const a = await job([say("Hi.")]);
   assert.deepEqual(ownerWords(a.out.messages), ["go"]);
   const pic = { role: "user", content: "[screenshot]", images: ["data:image/png;base64,iVBORw0KGgo="] };
@@ -107,7 +107,7 @@ test("GH-C7 connectors waiting for their sign-in are told in the conversation, n
   assert.match(userTexts(a.seen[0])[0], /CONNECTORS NOT SIGNED IN YET: Linear\./);
 });
 
-test("GH-C8 the Worker keeps what each of Gloopy's messages used, as Coder's chats", async () => {
+test("GH-C8 the Worker keeps what each of Mate's messages used, as Coder's chats", async () => {
   const { handleCoder, GLOOPY_ID } = await import("../src/coder-routes.mjs");
   const { createApp } = await import("../container/server.mjs");
   const roots = { root: await mkdtemp(join(tmpdir(), "gc-rw-")), gitRoot: await mkdtemp(join(tmpdir(), "gc-rg-")), memRoot: await mkdtemp(join(tmpdir(), "gc-rm-")), bgRoot: await mkdtemp(join(tmpdir(), "gc-rb-")) };

@@ -7330,7 +7330,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     const fromVoice = body.voice === true && typeof body.text === "string" && !!body.text.trim() && body.agent !== "gloopy";
     if (fromVoice) { body = { ...body, shown: (typeof body.shown === "string" && body.shown.trim() ? body.shown : body.text).trim(), text: voiceNote(body.text.trim()), images: [], localFiles: [], shell: "" }; }
     // GLOOPY'S MESSAGE (2026-12-24, gloopy-coder.mjs): the same way, as Gloopy's own.
-    const fromGloopy = typeof body.fromGloopy === "string" && typeof body.text === "string" && !!body.text.trim() && body.agent !== "gloopy" && !body.gloopyHere ? body.fromGloopy.trim().slice(0, 40) || "Gloopy" : "";
+    const fromGloopy = typeof body.fromGloopy === "string" && typeof body.text === "string" && !!body.text.trim() && body.agent !== "gloopy" && !body.gloopyHere ? body.fromGloopy.trim().slice(0, 40) || "Mate" : "";
     if (fromGloopy) { body = { ...body, shown: body.text.trim(), text: fromGloopyNote(fromGloopy, body.text.trim()), images: [], localFiles: [], shell: "" }; }
     // (And Coder's outcome for a Gloopy on this computer, as the page gives it: gloopy-coder.js.)
     if (body.gloopyHere && body.byCoder && typeof body.byCoder === "object") body = { ...body, text: coderReport({ chat: String(body.byCoder.chat || ""), title: body.byCoder.title, state: String(body.byCoder.state || ""), text: body.byCoder.text }), images: [], localFiles: [], shell: "" };
@@ -7346,7 +7346,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // runner alone, coder-local.mjs gloopyTurn; `gloopy` stays the cloud's.)
     const gHere = LOCAL && !gloopy && body.gloopyHere && typeof body.gloopyHere === "object" ? body.gloopyHere : null;
     if (gloopy) {
-      if (body.repo) return [400, { error: "Gloopy works without a repository" }];
+      if (body.repo) return [400, { error: "Mate works without a repository" }];
       // Its keys (2026-11-09): only where they apply, for the proxy; their values stay on Coder's Worker (egress).
       body = { ...body, setup: { script: "", vars: {}, network: { mode: "full" } }, extra: [], secrets: Array.isArray(body.secrets) ? body.secrets : [] };
     }
@@ -7908,7 +7908,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (typeof px.setRepos === "function") px.setRepos([body.repo, ...extras.map((x) => x && x.repo)].filter((x) => typeof x === "string" && x));
         // GLOOPY'S REQUESTS WITH THE OWNER'S SAVED KEYS (the audit, 2026-11-10): each one but a read is checked by its
         // turn (runCoder's checkWrites) before it goes on to the Worker; none goes on while no turn of Gloopy's checks it.
-        px.setWriteCheck(gloopy ? (w) => (t.writes && typeof t.writes.check === "function" ? t.writes.check(w) : { go: false, text: "Not sent: Gloopy's check for requests with saved keys is not running." }) : null);
+        px.setWriteCheck(gloopy ? (w) => (t.writes && typeof t.writes.check === "function" ? t.writes.check(w) : { go: false, text: "Not sent: Mate's check for requests with saved keys is not running." }) : null);
         // web_fetch follows the list too: Claude Code's docs name only GitHub,
         // connectors, sites with a saved secret and its own API as skipping it.
         proxyEnv = { ...px.env(), ...(net.limited ? { CODER_NET_LIMITED: "1" } : {}) };
@@ -8345,7 +8345,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (r && r.ok) {
           const buf = Buffer.from(await r.arrayBuffer());
           const u = await unpackWork(dir, buf);
-          if (u.ok) { backups.set(placeOf(project) + ":work", createHash("sha256").update(buf).digest("hex")); t.events.push({ at: Date.now(), type: "note", text: "Gloopy's work folder was put back on this new computer." }); }
+          if (u.ok) { backups.set(placeOf(project) + ":work", createHash("sha256").update(buf).digest("hex")); t.events.push({ at: Date.now(), type: "note", text: "Mate's work folder was put back on this new computer." }); }
         }
       }
       if (hasBrowser && !existsSync(join(browserDir, "profile"))) {
@@ -9261,7 +9261,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // GLOOPY'S TURN (merged with main, 2026-11-13): its own instructions, tools, cards and settings on the same engine.
       // Coder's own hooks and Auto checker are Coder's, so not used for it (Gloopy has its own permissions, checks and
       // monitor), and its browser rules go as `browserRules`, apart from Coder's permission rules.
-      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: typeof body.grant === "string" && body.grant ? [body.grant.slice(0, 300)] : [], schedules, permissions, pages, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 10) : [], files: fileList, helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + home0 + "/helpers/ (write makes the folder; give the file tools full paths)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Gloopy", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
+      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: typeof body.grant === "string" && body.grant ? [body.grant.slice(0, 300)] : [], schedules, permissions, pages, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 10) : [], files: fileList, helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + home0 + "/helpers/ (write makes the folder; give the file tools full paths)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
       // GLOOPY ON THE PERSON'S OWN COMPUTER (2026-12-24, gloopy-local.mjs): the same, over an ordinary local turn, whose checker, rules and
       // mode stay. No screen, webhook, cloud file or page tool; its schedules are the app's own tasks.
       const hereOpts = gHere ? {
@@ -9269,7 +9269,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         gloopyHere: { places: gHere.places, home: gHere.home, platform: gHere.platform }, zone: gHere.zone, browserRules: gHere.browserRules, sites: gHere.sites, monitor: false, granted: [], permissions: gHere.permissions,
         savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: gHere.permissions && gHere.permissions.share === "deny" ? [] : contactsOf(gHere),
         helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + join(gHere.folder, "helpers") + " (write makes the folder; give the file tools full paths)." },
-        tools: hereTools({ browser: hereBrowser }), holdBack: HERE_HELD_BACK, nudges: false, who: "Gloopy", github: false, context: hereNow(memStart && typeof memStart.load === "string" ? memStart.load : "", ownHeld), hooks: [], schedule: null, codeMode: false, suggest: false, goal: null, language: "", outputStyle: null, planClear: null, pluginAgents: [], savedWorkflows: [], personalWorkflows: null, tasksOff: true, denied: [],
+        tools: hereTools({ browser: hereBrowser }), holdBack: HERE_HELD_BACK, nudges: false, who: "Mate", github: false, context: hereNow(memStart && typeof memStart.load === "string" ? memStart.load : "", ownHeld), hooks: [], schedule: null, codeMode: false, suggest: false, goal: null, language: "", outputStyle: null, planClear: null, pluginAgents: [], savedWorkflows: [], personalWorkflows: null, tasksOff: true, denied: [],
       } : {};
       // (On a machine with a screen of its own: the screen tool, held back until needed, and when to use it.)
       if (gloopy && onScreen) Object.assign(gloopyOpts, { system: GLOOPY_SYSTEM + SCREEN_RULES, tools: [...GLOOPY_TOOLS, SCREEN_TOOL], holdBack: [...GLOOPY_HELD_BACK, SCREEN_TOOL.function.name] });
@@ -9807,7 +9807,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // sign-in from the private form, typed into the page here and never kept or said. Only what this chat's last turn
       // asked for, and once.
       // (Not while another of Gloopy's chats works in the browser: the card stays as it is.)
-      if (["/gloopy/approve", "/gloopy/signin", "/gloopy/key", "/gloopy/card"].includes(url.pathname) && req.method === "POST" && gloopyWorks()) return send(409, { error: "Gloopy is working in another chat. Answer this card when it is done.", elsewhere: true });
+      if (["/gloopy/approve", "/gloopy/signin", "/gloopy/key", "/gloopy/card"].includes(url.pathname) && req.method === "POST" && gloopyWorks()) return send(409, { error: "Mate is working in another chat. Answer this card when it is done.", elsewhere: true });
       if (url.pathname === "/gloopy/approve" && req.method === "POST") {
         const project = String(body.project || ""), p = pending.get(project);
         if (!p || p.kind !== "approval" || p.id !== body.id) return send(409, { error: "nothing is waiting for an OK" });
@@ -9880,7 +9880,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           try { if (await browserHub().running()) { const d = await browserHub().describe(""); where = { url: String(d.url || ""), title: String(d.title || "") }; } } catch { where = {}; }
           return send(200, { control: false, had, ...where });
         }
-        if (working) return send(409, { error: "Gloopy is working in its browser. Stop it first, then take over." });
+        if (working) return send(409, { error: "Mate is working in its browser. Stop it first, then take over." });
         try { await browserZone(body); await browserRoute(body.route === true); const r = await browserHub().wake(); ownerControl = { since: Date.now() }; if (onScreen) await browserHub().hand(true).catch(() => {}); browserBy = String(body.project || "") || browserBy; return send(200, { ...r, ...(body.view === "screen" ? { shot: undefined, hash: undefined, w: undefined, h: undefined } : {}), control: true, working: false, ...routeNow() }); }
         catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300), control: false }); }
       }
@@ -9888,7 +9888,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // browser is not started for it.
       if (url.pathname === "/gloopy/area" && req.method === "POST") {
         try {
-          if (!(await browserHub().running())) return send(409, { error: "Gloopy’s browser is closed." });
+          if (!(await browserHub().running())) return send(409, { error: "Mate’s browser is closed." });
           return send(200, await browserHub().area({ x: body.x, y: body.y, w: body.w, h: body.h }));
         } catch (e) { return send(200, { error: String((e && e.message) || e).slice(0, 300) }); }
       }
@@ -9900,7 +9900,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       }
       if (url.pathname === "/gloopy/input" && req.method === "POST") {
         if (!ownerControl) return send(409, { error: "Take over first." });
-        if (working) { ownerControl = null; return send(409, { error: "Gloopy is working in its browser." }); }
+        if (working) { ownerControl = null; return send(409, { error: "Mate is working in its browser." }); }
         // (On the whole screen: the mouse and keyboard there; an address, a tab and a file stay the browser's own.)
         if (body.view === "screen" && HAND_KINDS.includes(body.kind)) {
           if (!onScreen) return send(200, { none: true });
@@ -9919,12 +9919,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // its home), ended after TERM_S seconds; the end of its output, as a terminal shows it. Kept for Gloopy to be told.
       if (url.pathname === "/gloopy/run" && req.method === "POST") {
         if (!ownerControl) return send(409, { error: "Take over first." });
-        if (working) return send(409, { error: "Gloopy is working. Stop it first." });
+        if (working) return send(409, { error: "Mate is working. Stop it first." });
         const project = String(body.project || "");
         const command = typeof body.command === "string" ? body.command.trim() : "";
         if (!PROJECT_ID.test(project) || !command || command.length > 2000) return send(400, { error: "a command of up to 2000 characters" });
         const dir = projectDir(project);
-        if (!existsSync(dir)) return send(409, { error: "Gloopy's folder isn't on this computer yet: send Gloopy a message first." });
+        if (!existsSync(dir)) return send(409, { error: "Mate's folder isn't on this computer yet: send Mate a message first." });
         const r = await execIn(dir, command, TERM_S, { kill: true, home, bgDir: join(bgRoot, project), outMax: 200_000 });
         ownerControl.ran = [...(ownerControl.ran || []), command.slice(0, 300)].slice(-20);
         return send(200, { code: r.code, output: String(r.output || "").slice(-20_000), ...(r.timedOut ? { timedOut: true } : {}), control: true });
@@ -9966,7 +9966,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // Gloopy's browser; not while Gloopy works in it.
       if (url.pathname === "/gloopy/signout" && req.method === "POST") {
         if (env.CODER_IMAGE !== "full") return send(200, { none: true });
-        if (working) return send(409, { error: "Gloopy is working. Stop it first, or try again when it is done." });
+        if (working) return send(409, { error: "Mate is working. Stop it first, or try again when it is done." });
         try { return send(200, await browserHub().signOut({ site: String(body.site || "") })); }
         catch (e) { return send(200, { ok: false, why: String((e && e.message) || e).slice(0, 300) }); }
       }

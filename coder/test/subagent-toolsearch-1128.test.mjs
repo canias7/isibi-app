@@ -53,7 +53,7 @@ test("TS1 the chat defers its connectors: a subagent gets tool_search, not the t
   assert.deepEqual(called, [["mcp__mcpdemo__echo", { text: "hi" }]]);
   // (Its card is the chat's own permission card, answered, not Gloopy's card that ends the helper's turn.)
   assert.ok(t.events.some((e) => e.type === "permission" && e.agent && /mcpdemo/.test(JSON.stringify(e))), "a permission card");
-  assert.ok(!t.events.some((e) => e.type === "approval"), "not Gloopy's approval card");
+  assert.ok(!t.events.some((e) => e.type === "approval"), "not Mate's approval card");
 });
 
 test("TS2 tool search off for the chat: the subagent gets the connector tool upfront and no tool_search", async () => {

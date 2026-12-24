@@ -385,7 +385,7 @@ async function worker({ status = "idle", result = null, events = [] } = {}) {
   return { R, bucket, uid, id, mk, go, toMachine, meta: () => JSON.parse(bucket.m.get(mk)) };
 }
 
-test("CD393 (replaced 2026-12-24: a cloud chat has Manual, Plan and Auto) the Worker takes the three, a chat saved in Accept edits works in Manual, one in Auto goes to the machine in Auto, or in Manual while Settings turn Auto off, and the machine's Gloopy keeps its own Auto-off way", async () => {
+test("CD393 (replaced 2026-12-24: a cloud chat has Manual, Plan and Auto) the Worker takes the three, a chat saved in Accept edits works in Manual, one in Auto goes to the machine in Auto, or in Manual while Settings turn Auto off, and the machine's Mate keeps its own Auto-off way", async () => {
   const w = await worker();
   const R = w.R;
   assert.deepEqual([R.cloudMode("auto"), R.cloudMode("acceptEdits"), R.cloudMode("default"), R.cloudMode("plan")], ["auto", "default", "default", "plan"]);

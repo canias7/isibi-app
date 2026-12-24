@@ -165,14 +165,14 @@ test("ST5 not stopped where there is no pause (the code's own tests, a copy with
   assert.deepEqual(o.calls, ["POST /api/coder/projects", "POST /api/coder/projects/chat-ab12/message"]);
 });
 
-test("ST6 one of Gloopy's old web addresses: refused before anything is read or written (before: answered \"queued\" and added to its stored queue)", async () => {
+test("ST6 one of Mate's old web addresses: refused before anything is read or written (before: answered \"queued\" and added to its stored queue)", async () => {
   const a = await oldAccount();
   a.bucket.m.set("coder/gloopy-hooks/wh_abcdefabcdef.json", JSON.stringify({ uid: UID, email: EMAIL, at: T0 }));
   const before = snap(a.bucket), c = ctx();
   const res = await worker.fetch(new Request("https://gofarther.dev/api/coder/gloopy-hook/wh_abcdefabcdef", { method: "POST", headers: { authorization: "Bearer k" }, body: "{}" }), a.env, c);
   await Promise.all(c.waits);
   assert.equal(res.status, 503); assert.equal((await res.json()).paused, true);
-  noWrites(a.bucket, before, "Gloopy's web address");
+  noWrites(a.bucket, before, "Mate's web address");
   assert.deepEqual(a.bucket.seen.get, []);
 });
 

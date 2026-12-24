@@ -21,7 +21,7 @@ const env = {
 };
 const get = async (p) => (await servePage(new Request("https://gofarther.dev" + p), env)).text();
 
-test("every page's address serves the app's page, in Coder's tab and Gloopy's", async () => {
+test("every page's address serves the app's page, in Coder's tab and Mate's", async () => {
   for (const p of ["/tools", "/permissions", "/plugins", "/plugins/skills", "/plugins/connectors", "/settings", "/notifications", "/gloopy/settings", "/tools/"]) {
     assert.equal(await get(p), APP, p);
   }

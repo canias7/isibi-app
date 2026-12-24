@@ -147,7 +147,7 @@ test("EL3 a question during a tool call (Streamable HTTP) goes to the job that c
   assert.equal(qu.requestedSchema, undefined);
 });
 
-test("EL4 with no one to ask (Gloopy's calls, a list read for the page, a request during initialize): cancel; a malformed request or one in an undeclared mode: Claude Code's error; ping: {}; another request: Method not found", async () => {
+test("EL4 with no one to ask (Mate's calls, a list read for the page, a request during initialize): cancel; a malformed request or one in an undeclared mode: Claude Code's error; ping: {}; another request: Method not found", async () => {
   const s = asker(async ({ emit, reply }) => {
     emit({ jsonrpc: "2.0", id: 5, method: "elicitation/create", params: FORM });
     emit({ jsonrpc: "2.0", id: 6, method: "elicitation/create", params: { message: "m", requestedSchema: { type: "object", properties: { x: { type: "object" } } } } });
@@ -367,7 +367,7 @@ test("EL9 Coder's loop: the question is a card in the chat (which connector asks
   assert.deepEqual(u.events.find((e) => e.type === "elicit").url, URLQ.url);
 });
 
-test("EL10 Stop on the card is cancel and stops the turn; the job's time running out is cancel; a question the server withdrew gets no answer; refusing instead of asking (denyInsteadOfPrompting) cancels with no card; Gloopy's calls have no card", async () => {
+test("EL10 Stop on the card is cancel and stops the turn; the job's time running out is cancel; a question the server withdrew gets no answer; refusing instead of asking (denyInsteadOfPrompting) cancels with no card; Mate's calls have no card", async () => {
   let got;
   // Stop: cancel to the server, and the turn stops at once, with no wait for the call (Claude Code's Stop ends the turn).
   const s = await turn({ server: async (o) => { got = await o.ask.elicit(Q()); await new Promise(() => {}); }, ask: async () => ({ choice: "stop" }) });
@@ -396,7 +396,7 @@ test("EL10 Stop on the card is cancel and stops the turn; the job's time running
   const calls = [];
   let gn = 0;
   await A.runCoder({ send: async () => [say("", [tcall("mcp__linear__make_issue", {}, "g1")]), say("ok")][Math.min(gn++, 1)], exec: async () => ({ code: 0, output: "" }), mcp: async (...a) => { calls.push(a); return { text: "", isError: false }; }, ask: async () => null },
-    { text: "x", connectors: LINEAR, system: G.GLOOPY_SYSTEM, tools: G.GLOOPY_TOOLS, nudges: false, who: "Gloopy", github: false, hooks: [], checker: false, rules: null, sessionRules: null });
+    { text: "x", connectors: LINEAR, system: G.GLOOPY_SYSTEM, tools: G.GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null });
   assert.deepEqual(calls, [["mcp__linear__make_issue", {}]]);
 });
 
@@ -765,7 +765,7 @@ test("EL16 the protocol version, as Claude Code 2.1.325 negotiates it on its ear
   assert.ok(asked.length > 0 && asked.every((v) => v === "2025-11-25"));
 });
 
-test("EL17 roots, as Claude Code 2.1.325 declares and answers them: a server's roots/list gets the chat's working folders (the project's, the other repositories', the owner's additional ones), each a file:// URL as pathToFileURL writes it, once each; none known (a list read for the page, Gloopy's calls) is an empty list; the machine sends its folders with each call and the gate passes them on, checked", async () => {
+test("EL17 roots, as Claude Code 2.1.325 declares and answers them: a server's roots/list gets the chat's working folders (the project's, the other repositories', the owner's additional ones), each a file:// URL as pathToFileURL writes it, once each; none known (a list read for the page, Mate's calls) is an empty list; the machine sends its folders with each call and the gate passes them on, checked", async () => {
   const { pathToFileURL } = await import("node:url");
   for (const p of ["/work/shop", "/home/coder/my repo", "/w/a#b?c%d", "/w/tab\there", "/w/ünï €", "/w/back\\slash", "/w/q\"<>`{}|^[]", "/w/semi;colon=1&x+y@z"]) assert.equal(E.fileUrl(p), pathToFileURL(p).href, p);
   assert.deepEqual(E.rootsResult(["/work/shop", "/work/lib", "/work/shop", "rel/x", "/a\0b", 5, "/" + "x".repeat(5000)]), { roots: [{ uri: "file:///work/shop" }, { uri: "file:///work/lib" }] });

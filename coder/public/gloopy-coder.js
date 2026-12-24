@@ -93,7 +93,7 @@
       const r = await X.create(folder); if (r.error) return r;
       X.named(r.project, title); return r.project.id;
     }
-    const nameOf = (x) => { const g = gloopy(x.gloopy); return (g && g.gloopy.name) || 'Gloopy'; };
+    const nameOf = (x) => { const g = gloopy(x.gloopy); return (g && g.gloopy.name) || 'Mate'; };
     /** What is held goes to its chat, when that is free and waits for nobody. */
     async function deliver(x) {
       if (busy(x.chat) || !x.hold) return false;
@@ -104,7 +104,7 @@
 
     /** Gloopy's tool, from its running turn (`gid`): the ask as container/gloopy-coder.mjs coderAsk checked it. */
     async function ask(gid, a) {
-      if (!gloopy(gid)) return { error: 'only a Gloopy can ask this' };
+      if (!gloopy(gid)) return { error: 'only a Mate can ask this' };
       const own = mine().filter((x) => x.gloopy === gid), x = a.chat ? own.find((y) => y.chat === a.chat || y.was === a.chat) : null;
       if (a.chat && !x) return { error: 'you started no chat with that id' };
       if (a.op === 'state') { const chats = []; for (const y of x ? [x] : own.slice(-10)) { const s = await stateOf(y); chats.push({ chat: y.chat, title: s.title, state: s.state, ...(s.text ? { text: s.text } : {}) }); } return { ok: true, chats }; }

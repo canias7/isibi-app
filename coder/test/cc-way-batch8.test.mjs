@@ -127,7 +127,7 @@ test("M-c-56 Coder's machine writes the transcript in root's folder beside the m
   await rm(mem, { recursive: true, force: true });
 });
 
-test("M-c-56 every hook gets transcript_path (Claude Code's common input field), the file holding the conversation so far; without a transcript (Gloopy) none", async () => {
+test("M-c-56 every hook gets transcript_path (Claude Code's common input field), the file holding the conversation so far; without a transcript (Mate) none", async () => {
   assert.deepEqual(Object.keys(H.hookInput("Stop", { session: "s", transcript: "/t/s.jsonl", cwd: "/w" })).slice(0, 3), ["session_id", "transcript_path", "cwd"]);
   assert.equal(H.hookInput("Stop", { session: "s", cwd: "/w" }).transcript_path, undefined);
   const mem = await mkdtemp(join(tmpdir(), "coder-b8-hook-"));
@@ -203,7 +203,7 @@ test("MISS-55 a file Coder sends is kept with the chat as its attached files are
   assert.equal(refused.status, 403, "no pass, no file");
   const srv = readFileSync(new URL("../container/server.mjs", import.meta.url), "utf8");
   assert.match(srv, /filesAt\(gloopy \? "gloopy-file-put" : "coder-file-put"\)/);
-  assert.doesNotMatch(srv, /only Gloopy hands files over/);
+  assert.doesNotMatch(srv, /only Mate hands files over/);
 });
 
 // ── THE PAGE: THE FILE CARD AND /export ──────────────────────────────────────────────────────────────────────────────

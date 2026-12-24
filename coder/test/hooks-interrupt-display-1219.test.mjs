@@ -162,14 +162,14 @@ test("ID4 Interrupt: runs once when the turn is stopped, with who stopped it; ma
   assert.equal(t.waits.length, 1);
 });
 
-test("ID5 Interrupt: a No that ends the turn is the person's denial; Gloopy and helpers run none", async () => {
+test("ID5 Interrupt: a No that ends the turn is the person's denial; Mate and helpers run none", async () => {
   const hooks = { Interrupt: [{ hooks: [{ type: "command", command: "log.sh" }] }] };
   const t = await loop([say("", [call("bash", { command: "rm -rf build", description: "Clean" }, "b1")]), say("never")], hooks, { mode: "manual", more: { ask: async () => ({ choice: "no" }) } });
   const ii = of(t, "Interrupt");
   assert.deepEqual(ii.map((x) => [x.source, x.reason]), [["user", "permission_denied"]]);
   // Gloopy's job (its own tools): none.
   let stop = false;
-  const g = await loop([say("", [call("bash", { command: "ls" }, "b1")]), say("never")], hooks, { onRun: () => { stop = true; return null; }, more: { stopped: () => stop }, opts: { who: "Gloopy", tools: [{ type: "function", function: { name: "bash", parameters: { type: "object", properties: {} } } }] } });
+  const g = await loop([say("", [call("bash", { command: "ls" }, "b1")]), say("never")], hooks, { onRun: () => { stop = true; return null; }, more: { stopped: () => stop }, opts: { who: "Mate", tools: [{ type: "function", function: { name: "bash", parameters: { type: "object", properties: {} } } }] } });
   assert.equal(of(g, "Interrupt").length, 0);
 });
 

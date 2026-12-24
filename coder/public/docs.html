@@ -62,7 +62,7 @@
       <a class="dc-sub" href="#conn-add">Adding one</a>
       <a class="dc-sub" href="#conn-perms">What each tool may do</a>
       <a class="dc-sub" href="#conn-coder">In Coder's chats</a>
-      <a class="dc-sub" href="#conn-gloopy">In Gloopy's chat</a>
+      <a class="dc-sub" href="#conn-gloopy">In Mate's chat</a>
       <a class="dc-sub" href="#conn-more">Prompts, resources and big answers</a>
       <a href="#plugins">Plugins</a>
       <a class="dc-sub" href="#plug-install">Installing one</a>
@@ -416,7 +416,7 @@
 
       <section id="connectors">
         <h2>Connectors</h2>
-        <p class="dc-lead">Connectors let Coder use your other services, such as Linear, Notion or Stripe, through their MCP servers. Add one once, and it works in every chat, for Coder and Gloopy.</p>
+        <p class="dc-lead">Connectors let Coder use your other services, such as Linear, Notion or Stripe, through their MCP servers. Add one once, and it works in every chat, for Coder and Mate.</p>
 
         <h3 id="conn-add">Adding one</h3>
         <ul>
@@ -454,10 +454,10 @@
           <li>A step shows as <code>Used DeepWiki: Read Wiki Structure</code>, with the answer under it.</li>
         </ul>
 
-        <h3 id="conn-gloopy">In Gloopy's chat</h3>
+        <h3 id="conn-gloopy">In Mate's chat</h3>
         <ul>
-          <li>Always allow tools run right away. A Needs approval tool asks on Gloopy's card, with what it would send: <b>Allow once</b>, <b>Always allow</b> (which sets that tool to Always allow) or <b>Deny</b>. After a Deny, Gloopy doesn't ask about it again until your next message.</li>
-          <li>Gloopy's helpers get only the Always allow tools, as they can't ask you.</li>
+          <li>Always allow tools run right away. A Needs approval tool asks on Mate's card, with what it would send: <b>Allow once</b>, <b>Always allow</b> (which sets that tool to Always allow) or <b>Deny</b>. After a Deny, Mate doesn't ask about it again until your next message.</li>
+          <li>Mate's helpers get only the Always allow tools, as they can't ask you.</li>
         </ul>
 
         <h3 id="conn-more">Prompts, resources and big answers</h3>
@@ -839,7 +839,7 @@
 
         <h3 id="cl-computer">The computer it runs on</h3>
         <ul>
-          <li>All your cloud chats with Coder share one computer, with 16 GB of memory and up to 50 GB of storage. Nobody else's chats are on it. Gloopy has another one.</li>
+          <li>All your cloud chats with Coder share one computer, with 16 GB of memory and up to 50 GB of storage. Nobody else's chats are on it. Mate has another one.</li>
           <li>It sleeps when nothing is running and wakes with your next message. Files stay; a server a chat was running has to be started again.</li>
           <li>When all the computers are busy, your message waits in line and goes out by itself. The chat says so.</li>
           <li>Deleting a cloud chat deletes its folder there. A branch on GitHub stays.</li>
@@ -960,13 +960,13 @@
 
       <section id="voice">
         <h2>The app's three places, and the voice</h2>
-        <p class="dc-lead">Three square icons at the top left of the desktop app switch between its places: the Assistant (Gloopy, not switched on yet), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.</p>
+        <p class="dc-lead">Three square icons at the top left of the desktop app switch between its places: the Assistant (Mate, not switched on yet), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.</p>
 
         <h3 id="vm-places">The three places</h3>
         <ul>
           <li>The app opens on <b>Coder</b>: a normal window with your chats. Going to another place only hides it: its chats keep working and still notify you.</li>
           <li><b>Screen control</b> is a voice over your whole screen that works in your other apps. Clicking its icon turns it on. Leaving it, with another icon or the <b>✕</b> at the top right, turns it off and stops what it was doing. The icons stay in the same spot on the screen when you switch.</li>
-          <li><b>Assistant</b> is Gloopy, your own assistant. It isn’t switched on yet: you can open its screens and look around, and anything that would need it says so.</li>
+          <li><b>Assistant</b> is Mate, your own assistant. It isn’t switched on yet: you can open its screens and look around, and anything that would need it says so.</li>
           <li>Your name and picture at the bottom left open your profile, and the gear opens Settings.</li>
           <li>Closing the window quits the app on Windows; on a Mac the app stays in the Dock.</li>
           <li><b>Quitting while Coder works:</b> however you quit (the menu, Ctrl+Q or Cmd+Q, the window’s own close button on Windows, the tray, the Dock, or restarting to update), the app asks “Coder is still working. Quit anyway?”, and says how many chats are working when there is more than one. <b>Keep working</b> (Enter or Escape) leaves everything as it is; <b>Quit</b> stops the work. A chat's turn, its background commands, helpers and workflows, and a scheduled task that is running count; a chat that only waits for your answer doesn't. If the work ends while the question is open, the app quits by itself. Shutting down the computer is never held up.</li>

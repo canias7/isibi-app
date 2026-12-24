@@ -135,7 +135,7 @@ test("CM8 the Worker: a plan a hook approves goes back to the mode the chat was 
   assert.deepEqual([m.turnSent().mode, m.turnSent().prePlanMode], ["plan", "default"], "from Manual, back to Manual");
 });
 
-test("CM9 Gloopy keeps the two it had", () => {
+test("CM9 Mate keeps the two it had", () => {
   assert.deepEqual([...R.chatModesOf({ kind: "gloopy" })], ["default", "plan"]);
   assert.deepEqual([...R.chatModesOf({ repo: "ana/shop" })], ["default", "plan", "auto"]);
 });

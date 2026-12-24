@@ -223,7 +223,7 @@ test("CD168 the page: Rewind's choices like Claude Code's (the code ones only wh
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   const gl = routes.slice(routes.indexOf("async function startGloopy("));
   assert.equal((routes.match(/compacted: true/g) || []).length, 1);
-  assert.ok(routes.indexOf("async function startGloopy(") > 0 && gl.slice(0, gl.search(/\n(?:async )?function /)).includes("compacted: true"), "only in Gloopy's own message route");
+  assert.ok(routes.indexOf("async function startGloopy(") > 0 && gl.slice(0, gl.search(/\n(?:async )?function /)).includes("compacted: true"), "only in Mate's own message route");
   assert.match(ui, /if \(r\.data\.compacted \|\| r\.data\.handled\) \{ S\.project = r\.data\.project; S\.events = S\.events\.slice\(0, base\)\.concat\(r\.data\.events \|\| \[\]\); if \(r\.data\.handled\) \{ S\.sched = null; S\.schedMsg = ''; S\.signins = null; S\.signinsMsg = ''; \} syncEntry\(\); return draw\(true\); \}/);
 });
 

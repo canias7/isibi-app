@@ -47,7 +47,7 @@ const grep = (root, args, ctx = {}) => S.grepTool(args, { base: root, inside: in
 const glob = (root, args, ctx = {}) => S.globTool(args, { base: root, inside: insideOf(root), ...ctx });
 const fails = async (p) => { try { await p; } catch (e) { return String(e.message); } return "(no error)"; };
 
-test("SR1 Grok is offered Claude Code's Grep and Glob: its short descriptions, the ones a model that isn't one of Claude's older ones gets, its inputs word for word in its order, and a strict schema; Gloopy and its helpers get the same", async () => {
+test("SR1 Grok is offered Claude Code's Grep and Glob: its short descriptions, the ones a model that isn't one of Claude's older ones gets, its inputs word for word in its order, and a strict schema; Mate and its helpers get the same", async () => {
   const grepDef = A.CODER_TOOLS.find((t) => t.function.name === "grep").function, globDef = A.CODER_TOOLS.find((t) => t.function.name === "glob").function;
   assert.equal(grepDef.description, 'Content search built on ripgrep. Prefer this over `grep`/`rg` via bash — results integrate with the permission UI and file links.\n\n- Full regex syntax (e.g. "log.*Error", "function\\s+\\w+"). Ripgrep, not grep — escape literal braces (`interface\\{\\}`).\n- Filter with `glob` (e.g. "**/*.tsx") or `type` (e.g. "js", "py", "rust").\n- `output_mode`: "content" (matching lines), "files_with_matches" (paths only, default), or "count".\n- `multiline: true` for patterns that span lines.');
   assert.deepEqual(Object.keys(grepDef.parameters.properties), ["pattern", "path", "glob", "output_mode", "-B", "-A", "-C", "context", "-n", "-i", "-o", "type", "head_limit", "offset", "multiline"]);

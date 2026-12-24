@@ -221,7 +221,7 @@ test("IN6 a paused card answered No later: the job that takes the round up again
   assert.match(routes, /byMessage \? closeParked\(msgs, mine, CARD_CLOSED\) : stopParked\(msgs, mine\)/);
 });
 
-test("IN7 the mark in a summary, a Rewind and the saved chat: never a cut point or the owner's words (the summary calls it a note of Coder's app), kept whole by the Worker's trims; Gloopy's jobs keep their own ways (no mark)", async () => {
+test("IN7 the mark in a summary, a Rewind and the saved chat: never a cut point or the owner's words (the summary calls it a note of Coder's app), kept whole by the Worker's trims; Mate's jobs keep their own ways (no mark)", async () => {
   const C = await import("../container/coder-compact.mjs");
   const { capHistory, wholeSteps } = await import("../src/coder-routes.mjs").then(async (m) => ({ capHistory: m.capHistory, wholeSteps: (await import("../src/coder-live.mjs")).wholeSteps }));
   const msgs = [

@@ -154,7 +154,7 @@ test("tool search: the catalog holds up to 10,000 tools; found tools are dropped
   assert.deepEqual(coder.toolsLoaded, []);
   assert.equal(coder.toolDefs, undefined);
   const gloopy = CP.summaryMessage("sum", "earlier", [], part, { gloopy: true });
-  assert.deepEqual(gloopy.toolsLoaded, ["mcp__x__y"], "Gloopy's unchanged");
+  assert.deepEqual(gloopy.toolsLoaded, ["mcp__x__y"], "Mate's unchanged");
 });
 
 // (2026-11-28, Claude Code's skills docs: allowed-tools pre-approves tools for the turn and disallowed-tools only narrows, so

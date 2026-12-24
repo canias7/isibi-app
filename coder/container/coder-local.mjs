@@ -1316,7 +1316,7 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         if (typeof wake === "function" && CHAT_ID.test(String(body.project || ""))) S.noteWake(String(body.project), { url: LOCAL_WAKE_URL, chat: String(body.project), turn: "", pass: "local" });
       }
       // (Gloopy here: Manual or Auto, and rules changed while it works never leave out the ones for what it never opens.)
-      if (gl && p === "/mode" && body && !["default", "auto"].includes(body.mode)) return { status: 400, body: { ok: false, why: "Gloopy works in Manual or Auto here" } };
+      if (gl && p === "/mode" && body && !["default", "auto"].includes(body.mode)) return { status: 400, body: { ok: false, why: "Mate works in Manual or Auto here" } };
       if (gl && p === "/rules" && body && typeof body === "object") b = { ...body, ...(body.rules && typeof body.rules === "object" ? { rules: gloopyTurn({ rules: body.rules }, { ...gl, places: glPlaces, home: realHome, platform, folder: real }).rules } : {}) };
       if (p === "/mode" && body && typeof body === "object" && body.mode === "bypassPermissions" && !info.bypass) return { status: 400, body: { ok: false, why: "Bypass permissions is not allowed" } };
       return callIn(app, { method, path, body: b });

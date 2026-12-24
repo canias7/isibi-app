@@ -37,7 +37,7 @@ for (const dark of [false, true]) for (const view of ["one", "tabs"]) test("GC1 
     if (SHOTS) for (const [n, y] of [["a", 0], ["b", 1e6]]) { await p.$eval("#gfGloopyApp .cd-log", (e, v) => { e.scrollTop = v; }, y); await p.waitForTimeout(400); await p.screenshot({ path: join(SHOTS, "handed-" + view + "-" + (dark ? "dark" : "light") + "-" + n + ".png") }); }
     // (It changes by itself, and Open goes to that chat on Coder's page.)
     chats["chat-aaaa0001"].state = "done"; await p.waitForFunction(() => document.querySelector(".gls-coder [role=status]").textContent === "Done", null, { timeout: 9000 });
-    await p.route(/\/api\/coder\/projects\/chat-aaaa0002$/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ project: { id: "chat-aaaa0002", title: "Photo sorter", scratch: true, status: "idle", mode: "default", at: now, turn: 1 }, events: [{ type: "chatmsg", kind: "gloopy", from: "Gloopy", text: "Sort my photos" }], messages: [], queue: [], running: false }) }));
+    await p.route(/\/api\/coder\/projects\/chat-aaaa0002$/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ project: { id: "chat-aaaa0002", title: "Photo sorter", scratch: true, status: "idle", mode: "default", at: now, turn: 1 }, events: [{ type: "chatmsg", kind: "gloopy", from: "Mate", text: "Sort my photos" }], messages: [], queue: [], running: false }) }));
     await p.click('[data-coder-open="chat-aaaa0002"]'); await p.waitForFunction(() => !document.querySelector("#gfApp").hidden && document.querySelector("#gfApp").innerText.includes("Sort my photos"));
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); }

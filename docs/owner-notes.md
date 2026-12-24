@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24 · Gloopy is called Mate now
+
+- Everywhere people read it: the app, the messages, the settings, the guide at /docs, and what it calls itself. New ones are
+  "Mates". The code, its addresses and its saved records keep the name gloopy, so nothing is lost.
+- The name is for now; changing it again is one pass over the texts.
+
 ## 2026-12-24: Gloopy is a small black pixel critter now, not the yellow figure
 
 - **The yellow figure is gone** everywhere, with its drawing and its movements. Gloopy is a small black drip of goo made of pixels, with eyes that follow your mouse, glance around by themselves when it is still, and blink. The body is never still either: it breathes, bobs or sways, jumps now and then, and leans toward your mouse. The main Gloopy is no longer in the sidebar: Schedule and Plugins on top, then only the chats. Its icon at the top left opens it. A critter gives a small hop when the mouse is over it. The drawings are our own.

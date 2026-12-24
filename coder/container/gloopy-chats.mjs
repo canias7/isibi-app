@@ -44,4 +44,4 @@ export function gloopyFields(b, was = null) {
   return { set };
 }
 /** What a card says when the browser it was about has been used by another chat since. */
-export const BROWSER_MOVED = "Another Gloopy used the browser after this card, so its page is not open any more";
+export const BROWSER_MOVED = "Another Mate used the browser after this card, so its page is not open any more";

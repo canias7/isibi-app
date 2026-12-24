@@ -38,7 +38,7 @@ test("the code: Coder's only, its CSS under #gfApp, See all opens See changes, U
   assert.match(js, /return filesRowsHTML\(i\) \+ '<div class="cd-meta cd-meta-a">'/);
   assert.match(js, /rewind\(Number\(e\.currentTarget\.dataset\.filesUndo\), 'code', \{ undo: true \}\)/);
   assert.match(js, /\[data-files-all\]', 'click', \(\) => \{ S\.showChanges = true; loadChanges\(\)/);
-  for (const l of css.slice(css.indexOf("THE CHANGED-FILES BOX")).split("\n").filter((l) => /\{/.test(l) && !/^\s*@/.test(l))) assert.match(l, /#gf(?:Gloopy)?App|^\.cd-scr/, l);
+  for (const l of css.slice(css.indexOf("THE CHANGED-FILES BOX")).split("\n").filter((l) => /\{/.test(l) && !/^\s*@/.test(l))) assert.match(l, /#gf(?:Mate)?App|^\.cd-scr/, l);
 });
 
 let chromium = null;

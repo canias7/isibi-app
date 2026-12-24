@@ -234,7 +234,7 @@ test("AC7 a request Grok refuses as too long is summarized and sent again once (
   assert.equal(A.tooLongError(Object.assign(new Error("AI call failed: 503 busy"), { status: 503 })), false);
 });
 
-test("AC8 the saved chat keeps every answer, note and picture whole (Claude Code's transcript), the pictures within keepPics' room, the owner's earlier ones too; the limits it may reach are raised to fit, the Worker's last resorts only for Coder's chats, Gloopy's as before", async () => {
+test("AC8 the saved chat keeps every answer, note and picture whole (Claude Code's transcript), the pictures within keepPics' room, the owner's earlier ones too; the limits it may reach are raised to fit, the Worker's last resorts only for Coder's chats, Mate's as before", async () => {
   const c = chat();
   await c.run([say("", [call("read", { path: "big50000.txt" }, "r1"), call("read", { path: "shot.png" }, "r2")]), say("Seen.")], { text: "look", vars: {} });
   const res = c.messages.find((m) => m.role === "tool" && m.tool_call_id === "r1");
@@ -256,7 +256,7 @@ test("AC8 the saved chat keeps every answer, note and picture whole (Claude Code
   // (Kept to what the Worker's 128 MB holds, the pictures kept apart: test/worker-memory.test.mjs.)
   assert.equal(L.LIVE_BODY_MAX, 4 * 1024 * 1024);
   assert.equal(R.CODER_HISTORY_MAX, 8 * 1024 * 1024);
-  assert.equal(R.historyMaxFor({ kind: "gloopy" }), R.HISTORY_MAX, "Gloopy's as before");
+  assert.equal(R.historyMaxFor({ kind: "gloopy" }), R.HISTORY_MAX, "Mate's as before");
   assert.equal(SUM.CODER_COMPACT_SAFETY, 6 * 1024 * 1024);
   assert.ok(SUM.CODER_COMPACT_SAFETY < S.BODY_MAX && R.CODER_HISTORY_MAX < S.BODY_MAX, "what the Worker keeps, the machine takes");
   assert.deepEqual(Object.keys(S.compactVarsOf({ DISABLE_COMPACT: "1", OTHER: "x", CODER_AUTO_COMPACT_WINDOW: "200k" })), ["DISABLE_COMPACT", "CODER_AUTO_COMPACT_WINDOW"]);

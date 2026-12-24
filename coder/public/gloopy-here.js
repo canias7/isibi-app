@@ -49,7 +49,7 @@
    */
   function askHTML(e, { esc, line, live, ans, short, err, see = esc }) {
     const hand = e.tool === 'gloopy' && HAND.includes(e.kind), dir = typeof e.allowFolder === 'string' ? e.allowFolder : '';
-    const forIt = (t) => String(t || '').replace(/\bCoder\b/g, 'Gloopy').replace(/\bthis chat’s folders?\b|\bthis chat's folders?\b/g, 'its own folder');
+    const forIt = (t) => String(t || '').replace(/\bCoder\b/g, 'Mate').replace(/\bthis chat’s folders?\b|\bthis chat's folders?\b/g, 'its own folder');
     const obj = String(line.obj || ''), cmd = e.tool === 'bash' || e.tool === 'powershell', file = String(e.path || '').split(/[\\/]/).filter(Boolean).pop() || '';
     const cut = (t) => (t.length > 160 ? t.slice(0, 159) + '…' : t), what = cmd ? 'Run this command' : (forIt(line.verb) + (obj ? ' ' + cut(obj) : '')).trim();
     const head = dir ? 'Open ' + short(dir) + '?' : /[?.!]$/.test(what) ? what : what + (hand ? '' : '?');
@@ -63,12 +63,12 @@
       return '<div class="cd-secret cd-approve gls-ok is-done"><b class="cd-secret-t">' + esc(head) + '</b><small>' + (c === 'allowFolder' ? 'Always allowed' : c === 'no' ? 'You said no' : c === 'stop' || c === 'gone' || !c ? 'No longer waiting' : hand ? 'Done' : 'Allowed') + '</small></div>';
     }
     const b = (c, label, cls) => '<button type="button" class="' + (cls || '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>';
-    return '<div class="cd-secret cd-approve gls-ok" role="group" aria-label="Gloopy needs your OK"><small>' + (hand ? 'Needs you' : 'Needs your OK') + '</small><b class="cd-secret-t">' + esc(head) + '</b>' + more.map((t) => '<p>' + esc(t) + '</p>').join('') + pre +
+    return '<div class="cd-secret cd-approve gls-ok" role="group" aria-label="Mate needs your OK"><small>' + (hand ? 'Needs you' : 'Needs your OK') + '</small><b class="cd-secret-t">' + esc(head) + '</b>' + more.map((t) => '<p>' + esc(t) + '</p>').join('') + pre +
       (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + (hand ? '<button type="button" class="cd-card-yes" data-here-browser>Open its browser</button>' + b('yes', 'Done') : b('yes', 'Allow', 'cd-card-yes')) + (dir ? b('allowFolder', 'Always allow ' + esc(short(dir))) : '') + b('no', e.kind === 'handoff' ? 'I can’t' : 'Not now', 'cd-card-no') + '</div></div>';
   }
   window.gloopyHereAsk = askHTML;
   // (Its browser shows only when the person presses for it: signing in, a code, a card, something only they can do.)
-  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-here-browser]'), H = window.gfLocalGloopys, p = b && H && window.GloopyView && window.GloopyView._state.project; if (p) H.browser(p.id, p.name || 'Gloopy'); });
+  document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-here-browser]'), H = window.gfLocalGloopys, p = b && H && window.GloopyView && window.GloopyView._state.project; if (p) H.browser(p.id, p.name || 'Mate'); });
   window.gloopyHereTimes = { schedOf, wordsOf };
 
   /** `X`: what this needs of coder.js's Coder view (coder.js, where it is made). */
@@ -98,11 +98,11 @@
     // ── MADE, CHANGED, REMOVED ──
     async function create({ name = '', job = '', look = null, person = '' } = {}) {
       await X.load();
-      if (!GH.on || !GH.folder) return { error: GH.on ? 'Gloopy’s folder could not be made on this computer.' : 'Gloopy is turned off on this computer.' };
+      if (!GH.on || !GH.folder) return { error: GH.on ? 'Mate’s folder could not be made on this computer.' : 'Mate is turned off on this computer.' };
       const info = await X.info(), si = info ? await X.signin() : null;
       if (!info) return { error: 'The desktop app did not answer.' };
       if (!si || !si.ok) return { error: 'The desktop app could not be signed in. Sign in again and retry.' };
-      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: GH.folder, gloopy: { name: String(name || 'Gloopy').slice(0, 40), job: String(job || '').slice(0, 2000), ...(look && typeof look === 'object' ? { look } : {}) }, person: String(person || '').slice(0, 40), computer: info.computer || '', computerId: si.computerId || info.computerId || '', kind: 'folder' }) });
+      const r = await call('/projects', { method: 'POST', body: JSON.stringify({ where: 'local', folder: GH.folder, gloopy: { name: String(name || 'Mate').slice(0, 40), job: String(job || '').slice(0, 2000), ...(look && typeof look === 'object' ? { look } : {}) }, person: String(person || '').slice(0, 40), computer: info.computer || '', computerId: si.computerId || info.computerId || '', kind: 'folder' }) });
       const p = r.status === 200 && r.data ? r.data.project : null;
       if (!p) return { error: (r.data && r.data.error) || 'It could not be made.' };
       X.known(p);
@@ -138,7 +138,7 @@
       const r = await call('/projects/' + uri(id));
       if (r.status !== 200 || !r.data || !r.data.project) return r;
       const p = r.data.project;
-      if (!p.gloopy) return bad(404, 'That Gloopy is not on this computer.');
+      if (!p.gloopy) return bad(404, 'That Mate is not on this computer.');
       let events = r.data.events || [];
       if (p.turnOpen && !busy(id) && !X.saving(id)) events = await X.cutOff(id, events, r.data.messages || []);
       shown.set(id, LT.get(id) || null);
@@ -155,10 +155,10 @@
       // (A message that waited goes out as the turn ends: its own turn is waited for, so the chat does not look idle between them.)
       if (queueOf(id).length && !busy(id)) await sleep(60);
       for (let i = 0; i < 300 && !running(id) && (busy(id) || X.goingOut(id)); i++) await sleep(50);
-      return p ? ok({ project: project(p), running: false, reload: true }) : bad(404, 'That Gloopy was deleted.');
+      return p ? ok({ project: project(p), running: false, reload: true }) : bad(404, 'That Mate was deleted.');
     }
     async function message(id, b) {
-      const p = rows().find((x) => x.id === id); if (!p) return bad(404, 'That Gloopy was deleted.');
+      const p = rows().find((x) => x.id === id); if (!p) return bad(404, 'That Mate was deleted.');
       const pics = (Array.isArray(b.images) ? b.images : []).slice(0, 4), att = (Array.isArray(b.files) ? b.files : []).map((k) => files.get(k)).filter(Boolean);
       const text = String(b.text || '').trim() || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture' + (pics.length > 1 ? 's' : '') + ')' : '');
       if (!text) return bad(400, 'Write a message first.');
@@ -171,7 +171,7 @@
         return ok({ queued: true, queue: queueOf(id) });
       }
       const o = { text, items: [{ text, ...(pics.length || att.length ? { pics, att } : {}) }] };
-      if (!(await X.turn(id, o))) return bad(503, String(o.why || 'Your message could not be sent to Gloopy on this computer. Try again.').replace(/\bCoder\b/g, 'Gloopy'));
+      if (!(await X.turn(id, o))) return bad(503, String(o.why || 'Your message could not be sent to Mate on this computer. Try again.').replace(/\bCoder\b/g, 'Mate'));
       for (const k of Array.isArray(b.files) ? b.files : []) files.delete(k);
       shown.set(id, LT.get(id) || null);
       return ok({ project: { ...project(p), status: 'running' } });
@@ -207,7 +207,7 @@
       if (act === 'files' && init && init.method === 'PUT') return put(init.raw);
       if (act === 'answer' || act === 'mode') { const r = await X.ltCall(id, 'POST', '/' + act, b).catch(() => null); return r ? { status: r.status, data: r.body || {} } : bad(503, 'The desktop app did not answer.'); }
       if (/^(permissions|rules|sites|options|signins|logins|cards|contacts|vault)(\/|$)/.test(act)) return srv('/projects/' + MAIN + '/' + act + (m[3] ? '?' + m[3] : ''), init);
-      return post ? bad(409, 'That is not for a Gloopy on this computer.') : ok({});
+      return post ? bad(409, 'That is not for a Mate on this computer.') : ok({});
     }
 
     // ── ITS JOBS: messages it gets at their time, in the same conversation ──
@@ -234,7 +234,7 @@
       let b = null; try { b = init && init.method === 'POST' ? JSON.parse(init.body) || {} : null; } catch (e) { b = {}; }
       const id = b ? b.pause || b.resume || b.remove || (b.edit && b.edit.id) || '' : '', to = b && (b.add || b.edit) ? (b.add || b.edit).chat : '';
       const mine = b && (String(id).startsWith(HERE) || (b.add && /^local-/.test(to)));
-      if (b && b.edit && String(id).startsWith(HERE) !== /^local-/.test(to)) return bad(400, 'A job stays where it was made, in the cloud or on this computer. Make a new one for this Gloopy.');
+      if (b && b.edit && String(id).startsWith(HERE) !== /^local-/.test(to)) return bad(400, 'A job stays where it was made, in the cloud or on this computer. Make a new one for this Mate.');
       if (mine) { const r = await change(b); if (r.error) return bad(400, r.error); }
       const r = await srv(path, mine ? undefined : init);
       if (b && !mine && r.status !== 200) return r;

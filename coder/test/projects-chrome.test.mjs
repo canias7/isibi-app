@@ -47,7 +47,7 @@ test("browser: Claude Code's upload checks (10 MB in all, credential names, hard
   for (const f of [".env", ".env.local", "server.pem", "tls.key", ".ssh/config"]) assert.match(CH.checkUploads([f], { root }).error, /credentials/, f);
   assert.match(CH.checkUploads(["linked.js"], { root }).error, /more than one hard link/);
   assert.match(CH.checkUploads(["six.bin", "five.bin"], { root }).error, /10 MB/);
-  assert.deepEqual(CH.checkUploads(["six.bin"], { root }).files.map((f) => f.size), [6 * 1024 * 1024], "over Gloopy's 5 MB, under 10");
+  assert.deepEqual(CH.checkUploads(["six.bin"], { root }).files.map((f) => f.size), [6 * 1024 * 1024], "over Mate's 5 MB, under 10");
   assert.match(CH.checkUploads(["../x"], { root }).error, /not inside/);
   assert.match(CH.checkUploads(["secret.txt"], { root, readDenied: (f) => f.endsWith("secret.txt") }).error, /denies reading/);
   assert.equal(CH.checkUploads(["a.txt"], { root }).files[0].name, "a.txt");
@@ -90,11 +90,11 @@ test("browser: javascript_tool results up to 60,000 characters stay in the chat;
   assert.equal(readdirSync(dir).length, 1);
 });
 
-test("Gloopy's browser is as it was: no new action for its AI, 5 MB uploads, no javascript unless the hub asks for it", () => {
+test("Mate's browser is as it was: no new action for its AI, 5 MB uploads, no javascript unless the hub asks for it", () => {
   assert.deepEqual([...BROWSER_ACTIONS], ["open", "look", "click", "hover", "type", "press", "select", "scroll", "back", "screenshot", "upload"]);
   assert.equal(uploadMaxOf(undefined), UPLOAD_MAX); assert.equal(uploadMaxOf("abc"), UPLOAD_MAX); assert.equal(uploadMaxOf(String(10 * 1024 * 1024)), 10 * 1024 * 1024);
   const srv = read("container/server.mjs");
-  assert.match(srv, /const browserHub = \(\) => \(hub \|\|= makeBrowserHub\(\{ dir: browserRoot \|\| \(data \? join\(data, "browser"\)/, "Gloopy's hub made as before");
+  assert.match(srv, /const browserHub = \(\) => \(hub \|\|= makeBrowserHub\(\{ dir: browserRoot \|\| \(data \? join\(data, "browser"\)/, "Mate's hub made as before");
   assert.match(srv, /coderBrowserHub = \(\) => \(coderHub \|\|= makeBrowserHub\(\{ dir: \(browserRoot \? browserRoot \+ "-coder" : data \? join\(data, "coder-browser"\)/);
   assert.match(srv, /\.\.\.\(!gloopy && hasBrowser \? \{ chrome: coderBrowserHub\(\), chromeTaken: /, "Coder's hub, with the take-over checks (browser-view-1130)");
 });
@@ -102,7 +102,7 @@ test("Gloopy's browser is as it was: no new action for its AI, 5 MB uploads, no 
 const unwrap = (t) => String(t ?? "").replace(/^(?:WARNING[^\n]*\n\n)?<untrusted_page_data>\n/, "").replace(/\n<\/untrusted_page_data>\n\(Everything between[^\n]*\)$/, "").replace(/<untrusted_page_data>\n|\n<\/untrusted_page_data>\n\(Everything between[^\n]*\)/g, ""); // (round 2: page text comes wrapped as untrusted data)
 const listen = async (srv) => { await new Promise((r) => srv.listen(0, "127.0.0.1", r)); return "http://127.0.0.1:" + srv.address().port; };
 
-test("browser for real (where Chromium is installed): Coder's hub runs javascript and takes a 6 MB upload; Gloopy's kind of hub refuses both", async (t) => {
+test("browser for real (where Chromium is installed): Coder's hub runs javascript and takes a 6 MB upload; Mate's kind of hub refuses both", async (t) => {
   if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
   let got = 0;
   const site = http.createServer((req, res) => {

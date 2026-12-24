@@ -209,12 +209,12 @@ test("NC4 a local chat still publishes a page through its runner: the real local
   assert.match(reply(2), /^Error: No such tool available: get_environment/);
 });
 
-test("NC5 Gloopy keeps what it uses: request_secret with its own words, its own key store, the Worker's pass for its machine, and the key card's route", async () => {
+test("NC5 Mate keeps what it uses: request_secret with its own words, its own key store, the Worker's pass for its machine, and the key card's route", async () => {
   const G = await import("../container/gloopy-agent.mjs");
   assert.ok(G.GLOOPY_TOOL_NAMES.includes("request_secret"));
   const tool = G.GLOOPY_TOOLS.find((t) => t.function.name === "request_secret");
-  assert.ok(tool, "Gloopy is offered request_secret");
-  assert.notEqual(tool.function.description, A.SECRET_WORDS, "in Gloopy's own words");
+  assert.ok(tool, "Mate is offered request_secret");
+  assert.notEqual(tool.function.description, A.SECRET_WORDS, "in Mate's own words");
   for (const n of ENV_TOOLS) assert.equal(G.GLOOPY_TOOLS.some((t) => t.function.name === n), false, n);
   assert.equal(ES.GLOOPY_ENV, "gloopy");
   assert.equal(await ES.envIdOf(mkBucket(), uid, { kind: "gloopy" }), "gloopy");

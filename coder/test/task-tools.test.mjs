@@ -50,7 +50,7 @@ async function job(steps, { hooks = null, hookRun = () => ({}), store = null, ru
 }
 const hk = (cmd) => [{ hooks: [{ type: "command", command: cmd }] }];
 
-test("TK1 Claude Code's four task tools are Coder's in place of todo: their descriptions word for word (Coder's names where one sends Coder to another, \"the owner\" for \"the user\"), strict inputs, Claude Code's names for hooks and rules, its system prompt's line; Gloopy keeps its own todo", () => {
+test("TK1 Claude Code's four task tools are Coder's in place of todo: their descriptions word for word (Coder's names where one sends Coder to another, \"the owner\" for \"the user\"), strict inputs, Claude Code's names for hooks and rules, its system prompt's line; Mate keeps its own todo", () => {
   const names = A.CODER_TOOLS.map((t) => t.function.name);
   // (enter_plan_mode, Claude Code's EnterPlanMode, after ask_user since 2026-11-14.)
   assert.deepEqual(names.slice(names.indexOf("ask_user"), names.indexOf("ask_user") + 7), ["ask_user", "enter_plan_mode", "task_create", "task_get", "task_list", "task_update", "bash"]);
@@ -336,7 +336,7 @@ test("TK7 the chat's list on the machine: root's own file beside the chat's memo
   assert.equal(items[0].text, "t1 " + "x".repeat(197));
 });
 
-test("TK8 the page: in Coder's chat a checklist update doesn't split a run of commands (Claude Code's changelog: \"Fixed consecutive shell commands splitting into multiple … rows when todo/task updates were interleaved between them\"): the latest is drawn after the group it came in; Gloopy's as before", () => {
+test("TK8 the page: in Coder's chat a checklist update doesn't split a run of commands (Claude Code's changelog: \"Fixed consecutive shell commands splitting into multiple … rows when todo/task updates were interleaved between them\"): the latest is drawn after the group it came in; Mate's as before", () => {
   const ui = read("public/coder.js");
   // (Since 2026-12-11 the list is drawn under your message while Coder works, liveTodo, and gone when the turn ends.)
   assert.match(ui, /if \(e\.type === 'todo' && !GLOOPY\) \{ if \(S\.running && i > lastUser && !S\.events\.slice\(i \+ 1\)\.some\(\(x\) => x\.type === 'todo'\)\) liveTodo = todoHTML\(e\); if \(!group\.length\) flush\(\); return; \}/);

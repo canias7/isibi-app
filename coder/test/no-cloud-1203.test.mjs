@@ -17,7 +17,7 @@ test('NC3: no Cloud/Local switch or paused note on the new-chat screen', () => {
 test('NC4: Recents no longer says Connect GitHub to start', () => {
   assert.doesNotMatch(page, /'Connect GitHub to start\.'/);
 });
-test('NC5: no Cloud scheduled tasks, cloud group, cloud badge; Gloopy tab hidden', () => {
+test('NC5: no Cloud scheduled tasks, cloud group, cloud badge; Mate tab hidden', () => {
   assert.doesNotMatch(page, /Cloud scheduled tasks<\/p>/);
   assert.doesNotMatch(page, /cd-nl-group">Cloud/, "the env menu's Cloud group is deleted, not only switched off (2026-12-03)");
   assert.doesNotMatch(page, /☁ Cloud' \+ LOCK_IC/);

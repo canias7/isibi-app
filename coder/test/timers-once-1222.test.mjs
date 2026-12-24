@@ -111,7 +111,7 @@ const ONCE = "(now) => ({ 'local-b': [{ id: 'aaaaaaa1', cron: '7 3 1 1 *', promp
 // already past then, and rightly dropped. Started in such a minute, these tests failed; they wait for the next one.)
 const clearMinute = async () => { while (new Date(Date.now() + 20_000).getMinutes() % 15 === 0 || new Date().getMinutes() % 15 === 0) await new Promise((ok) => setTimeout(ok, 1000)); };
 
-test("TO1 a kept one-time prompt runs once after a restart: one view of the page takes the timers back, not Gloopy's too", skip, async () => {
+test("TO1 a kept one-time prompt runs once after a restart: one view of the page takes the timers back, not Mate's too", skip, async () => {
   await clearMinute();
   const { browser, p, errors } = await site({ extra: KEEP(ONCE.replace("MS", "5000")) });
   try {

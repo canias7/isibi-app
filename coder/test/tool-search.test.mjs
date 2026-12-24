@@ -239,7 +239,7 @@ test("TS9 ENABLE_TOOL_SEARCH from the chat's environment, or the repository's .c
   assert.equal(n.filter((x) => x.startsWith("mcp__")).length, 120, "all of them, upfront");
 });
 
-test("TS10 connectors are deferred unless their server marks a tool alwaysLoad: named in the note, loaded by a search with their description up to 16,384 characters; one called before it is loaded still runs; Gloopy keeps connector_search", async () => {
+test("TS10 connectors are deferred unless their server marks a tool alwaysLoad: named in the note, loaded by a search with their description up to 16,384 characters; one called before it is loaded still runs; Mate keeps connector_search", async () => {
   const ran = [];
   const tools = [connector(1, { description: "From the Linear connector (MCP). " + "a".repeat(5000) }), connector(2, { alwaysLoad: true })];
   const r = await job([say("", [call("tool_search", { query: "select:mcp__linear__tool_1", max_results: 5 }, "s1")]), say("", [call("mcp__linear__tool_1", { id: "1" }, "c1")]), say("done")], { deps: { mcp: async (n) => { ran.push(n); return { text: "fine", isError: false }; } }, extra: { connectors: tools } });
@@ -282,7 +282,7 @@ test("TS12 hooks see it as ToolSearch (Claude Code runs them for it as for any t
   assert.ok(!names(denied.seen[0]).includes("tool_search") && names(denied.seen[0]).includes("web_fetch"), "every tool upfront");
 });
 
-test("TS13 a loaded tool is dropped by a summary of the messages that found it (Claude Code's tool search: \"Found tools stay loaded until the messages where they were found are compacted; then Claude searches for them again\"), the Worker's and the job's own; Gloopy's summaries keep them as before; after it every deferred tool is named again", async () => {
+test("TS13 a loaded tool is dropped by a summary of the messages that found it (Claude Code's tool search: \"Found tools stay loaded until the messages where they were found are compacted; then Claude searches for them again\"), the Worker's and the job's own; Mate's summaries keep them as before; after it every deferred tool is named again", async () => {
   const part = [{ role: "assistant", content: "" }, { role: "tool", tool_call_id: "s1", content: "<functions>…", toolsLoaded: ["lsp"] }];
   const s = C.summaryMessage("what happened", "the earlier jobs", [], part);
   assert.deepEqual(s.toolsLoaded, []);
@@ -298,7 +298,7 @@ test("TS13 a loaded tool is dropped by a summary of the messages that found it (
   // (A Gloopy chat's summary before a job carries them too, in its words as before.)
   const g = await SUM.compactHistory(msgs, async () => "summary", { at: 10, gloopy: true });
   assert.deepEqual(g.messages[0].toolsLoaded, ["lsp"]);
-  assert.ok(g.messages[0].content.startsWith(C.SUMMARY_TAG) && g.messages[0].compactSummary === undefined, "Gloopy's words as before");
+  assert.ok(g.messages[0].content.startsWith(C.SUMMARY_TAG) && g.messages[0].compactSummary === undefined, "Mate's words as before");
   // The owner's /compact in a job, then the next message: lsp no longer sent; every deferred tool named again, lsp too.
   const first = await job([say("", [call("tool_search", { query: "select:lsp", max_results: 5 }, "s1")]), say("done")]);
   const compacted = await job([say("the summary")], { messages: first.r.messages, extra: { compact: { focus: "" } } });
@@ -375,7 +375,7 @@ const listServer = (pages) => async (url, init = {}) => {
   return j({ tools: pages[at] || [], ...(typeof pages[at + 1] !== "undefined" ? { nextCursor: "p" + (at + 1) } : pages.loop ? { nextCursor: "p0" } : {}) });
 };
 
-test("TS19 no cap on connector tools (Claude Code: \"doesn't impose a fixed per-server tool cap; the practical limit is your context window budget\"): the Worker lists and gives every tool, each with its connector; Coder's machine keeps them all; with tool search off a request carries at most xAI's 350 tools (room kept for exit_plan_mode); Gloopy keeps its 40 a connector and 80 in all", async () => {
+test("TS19 no cap on connector tools (Claude Code: \"doesn't impose a fixed per-server tool cap; the practical limit is your context window budget\"): the Worker lists and gives every tool, each with its connector; Coder's machine keeps them all; with tool search off a request carries at most xAI's 350 tools (room kept for exit_plan_mode); Mate keeps its 40 a connector and 80 in all", async () => {
   const W = await import("../src/coder-mcp.mjs");
   assert.ok(!("TOOLS_MAX" in W) && !("TOOLS_PER_CONNECTOR" in W), "the Worker's caps are gone");
   // Every page, every tool (no 200 a server); a list that never ends stops.
@@ -522,7 +522,7 @@ test("TS24 connectors waiting for their sign-in and connectors that failed, told
   const tools = [{ name: "a", description: "A", inputSchema: { type: "object", properties: {} } }];
   const list = [{ id: "c1", name: "Linear", url: "https://l.example.com/mcp", status: "ok", tools }, { id: "c2", name: "Jira", url: "https://j.example.com/mcp", status: "error", error: "the MCP server said: \"bad\"", tools }, { id: "c3", name: "Notion", url: "https://n.example.com/mcp", status: "auth", tools: [] }];
   const ct = W.toolsFor(list);
-  assert.deepEqual(ct.tools.map((t) => [t.name, t.failed === true]), [["mcp__linear__a", false], ["mcp__jira__a", true]], "marked, for Gloopy, which keeps them");
+  assert.deepEqual(ct.tools.map((t) => [t.name, t.failed === true]), [["mcp__linear__a", false], ["mcp__jira__a", true]], "marked, for Mate, which keeps them");
   assert.deepEqual(ct.gone, {});
   const bucket = (() => { const m = new Map(); return { get: async (k) => (m.has(k) ? { text: async () => m.get(k), json: async () => JSON.parse(m.get(k)) } : null), put: async (k, v) => { m.set(k, String(v)); }, delete: async (k) => { m.delete(k); } }; })();
   await bucket.put(W.listKey("u1"), JSON.stringify(list));
@@ -616,7 +616,7 @@ test("TS26 ToolSearch(*) is the whole tool, as plain ToolSearch (Claude Code: \"
   assert.equal(a.told("s1"), T.LOADED_NOW + "\nlsp");
 });
 
-test("TS28 CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH (the chat's CODER_MAX_MCP_DESCRIPTION_LENGTH, or the repository's CLAUDE_CODE_ one), read as Claude Code reads it, replaces both limits on a connector's description (4,096 upfront, 16,384 loaded), the servers' instructions' and what a search reads; the Worker keeps up to 100,000; Gloopy's stay", async () => {
+test("TS28 CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH (the chat's CODER_MAX_MCP_DESCRIPTION_LENGTH, or the repository's CLAUDE_CODE_ one), read as Claude Code reads it, replaces both limits on a connector's description (4,096 upfront, 16,384 loaded), the servers' instructions' and what a search reads; the Worker keeps up to 100,000; Mate's stay", async () => {
   for (const [v, n] of [["8192", 8192], [" 8192 ", 8192], ["+8192", 8192], ["0", null], ["-5", null], ["8k", null], ["1e4", null], ["12.5", null], ["", null], [undefined, null]]) assert.equal(T.mcpDescMaxOf(v), n, String(v));
   assert.equal(S.REPO_OWN_ENV.CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH, "CODER_MAX_MCP_DESCRIPTION_LENGTH");
   assert.match(read("container/server.mjs"), /mcpDescMax: rawVars\.CODER_MAX_MCP_DESCRIPTION_LENGTH,/);
