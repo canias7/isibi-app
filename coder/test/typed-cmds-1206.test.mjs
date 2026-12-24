@@ -41,7 +41,7 @@ test("TC2 a local chat handles each one on the page before anything goes to the 
   assert.ok(PAGE.includes("if (!GLOOPY && pageCmd(text)) return;"));
   // The new-chat screen: the / list above the box, and its commands.
   assert.match(PAGE, /slashHTML\(\) \+\n      (?:\(cvOn\(\) \? window\.gfOne\.voice\.line\(\) : ''\) \+ )?'<form class="cd-compose cd-nl-form'/);
-  assert.ok(PAGE.includes("if (S.phase === 'pick' && DESKTOP_LOCAL && !GLOOPY) { S.draft = ''; return nlSend(c); }"));
+  assert.ok(PAGE.includes("if (S.phase === 'pick' && !GLOOPY) { S.draft = ''; return nlSend(c); }"));
 });
 
 // ── IN CHROMIUM, the desktop bridge stubbed ─────────────────────────────────────────────────────────────────────────────

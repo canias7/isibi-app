@@ -19,6 +19,8 @@
   const MAIN = 'gloopy-main', DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']];
   const LOCAL = () => (window.gfLocalGloopys && typeof window.gfLocalGloopys.create === 'function' ? window.gfLocalGloopys : null);
 
+  const OFF = 'Gloopy isn’t switched on yet';
+
   window.makeGloopys = function (X) {
     const { S, call, esc } = X;
     const colorOf = (g) => (g && g.look && COLORS.some((c) => c[0] === g.look.color) ? g.look.color : g && g.id === MAIN ? 'yellow' : 'blue');
@@ -100,8 +102,37 @@
     /** No Gloopy yet (this account has none in the cloud): the page offers the first one. */
     const none = () => { Object.assign(S, { phase: 'chat', project: null, opening: '', events: [], queue: [], error: '', running: false }); X.draw(); X.drawSide(); };
 
+    // ── NOT SWITCHED ON YET (`S.glOff`; the server answers `paused`): the same screens, to look at. Nothing is asked of the server and
+    // nothing is made up; what would need Gloopy says so beside what was pressed, and what was typed stays. ──
+    function off() {
+      if (window.CoderPage && window.CoderPage.cur) window.CoderPage.close();
+      S.gloopys = [{ id: MAIN, name: 'Gloopy', look: { shape: 'round', color: 'yellow' } }];
+      Object.assign(S, { glOff: true, many: true, screenOK: true, glCloud: true, cards: [], logins: [], phase: 'chat', project: { id: MAIN, kind: 'gloopy', name: 'Gloopy', title: 'Gloopy', turn: 0 }, opening: '', events: [], queue: [], error: '', running: false });
+      X.draw(); X.drawSide();
+    }
+    /** Says it beside what was pressed (the box's own button when a key was). */
+    let tipT = 0;
+    const tipOff = () => { const o = document.querySelector('.gls-tip'); if (o) o.remove(); };
+    document.addEventListener('pointerdown', tipOff, true); document.addEventListener('keydown', tipOff, true); // (gone at the next thing done)
+    function offSay(el) {
+      const a = document.activeElement, vis = (e) => e && e.getClientRects().length, one = (s) => [...document.querySelectorAll('#gfGloopyApp ' + s)].find(vis);
+      const at = el || (a && a.closest && a.closest('button') && vis(a) ? a : one('.cd-main-send') || one('#cdVoiceMode') || one('#cdForm')), f = at && at.closest('#cdForm'); tipOff();
+      const t = document.createElement('span'); t.className = 'gls-tip'; t.setAttribute('role', 'status'); t.textContent = OFF; document.body.append(t);
+      const r = at ? at.getBoundingClientRect() : { left: innerWidth / 2, width: 0, top: innerHeight / 2, bottom: innerHeight / 2 }, w = t.offsetWidth, h = t.offsetHeight, top = f ? f.getBoundingClientRect().top : r.top;
+      t.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; t.style.top = (top - h - 8 < 62 ? r.bottom + 8 : top - h - 8) + 'px';
+      clearTimeout(tipT); tipT = setTimeout(tipOff, 3500);
+    }
+    /** What a request gets then, unsent: null lets it through (reading the account's own settings and plugins). `own`: Gloopy's; else Coder's part of the page, on Gloopy's Plugins page. */
+    function refuse(own, path, init) {
+      const p = String(path || ''), change = !!init && (!!init.raw || (!!init.method && init.method !== 'GET'));
+      const no = { status: 503, data: { error: OFF + '.', paused: true } };
+      if (!own) return (change && /^\/(plugins|owner-skills|connectors|tool-choices|gh-auto\/(review|autofix-repo))(?=[/?]|$)/.test(p)) || /^\/github\/(start|disconnect)(?=[/?]|$)/.test(p) ? no : null;
+      return change || /^\/(gloopy|projects)(?=[/?]|$)/.test(p) ? no : null;
+    }
+
     // ── THE CHAT'S BAR ──
     function state() {
+      if (S.glOff) return '';
       if (S.running) return X.asks && X.asks() ? 'Waiting for you' : 'Working';
       if (S.project && X.waits(S.project)) return 'Waiting for you';
       return (S.queue || []).length ? 'Waiting for its computer' : 'Ready';
@@ -112,7 +143,7 @@
         (p ? '<button type="button" class="gls-me" data-gl-edit data-tip="Name, colour and job" aria-label="' + esc(nowName()) + ': change its name, colour or job">' + fig(28, colorOf(p)) + '<b>' + esc(nowName()) + '</b></button><small role="status">' + (S.project ? state() : '') + '</small>' : '<small></small>') +
         (p && S.screenOK && !isLocal(p) ? '<button type="button" class="gls-pc" id="cdPc" aria-label="' + esc(nowName()) + '’s screen" data-tip="Its screen" aria-pressed="' + X.scrOn() + '">' + ic('pc', 17) + '</button>' : '') + '</div>';
     }
-    const where = () => '<div class="gls-wh">' + (isLocal(cur()) ? ic('local', 15) + 'Local' : ic('cloud', 15) + 'Cloud') + '</div>';
+    const where = () => '<div class="gls-wh">' + (isLocal(cur()) ? ic('local', 15) + 'Local' : ic('cloud', 15) + 'Cloud') + (S.glOff ? '<span class="gls-off">' + OFF + '</span>' : '') + '</div>';
 
     // ── ITS FIRST MESSAGES ──
     const hi = () => '<div class="gls-hi">' + fig(92, colorOf(S.project)) + '<h2>' + esc(nowName()) + '</h2></div>';
@@ -221,14 +252,14 @@
       P.mount(wrap, 'schedule', () => wrap.remove());
       const g = (x) => list().find((y) => y.id === x.chat) || list().find((y) => y.id === MAIN) || { id: MAIN, name: 'Gloopy' };
       const set = (r) => { if (r.status === 200 && r.data) { d = r.data; bad = ''; } else bad = say(r, 'Your schedules could not be read. Try again.'); if (wrap.isConnected) paint(); return r; };
-      const post = async (b) => set(await call(base(), { method: 'POST', body: JSON.stringify(b) }));
+      const post = async (b) => { const r = await call(base(), { method: 'POST', body: JSON.stringify(b) }); return S.glOff ? r : set(r); }; // (not switched on: said in the window)
       function paint() {
         const all = d ? [...(d.schedules || [])].sort((a, b) => (!!a.paused - !!b.paused) || (Number(a.next) || 9e15) - (Number(b.next) || 9e15)) : [];
         wrap.innerHTML = '<div class="gls-ph"><h1>Schedule</h1><button type="button" class="gls-pill is-main" id="glsAdd">New</button></div>' +
           '<p class="gls-sub">Jobs your Gloopys do on their own' + (S.glCloud === false ? ', while this computer is on and the app is open.' : '. They run with your computer off.') + (S.glCloud === false ? '' : LOCAL() || list().some(isLocal) ? ' A Local one runs only while this computer is on and the app is open.' : '') + '</p>' +
           (bad ? '<p class="gls-err" role="alert">' + esc(bad) + '</p>' : '') +
           (d && d.paused ? '<p class="gls-sub">All of them are off. <button type="button" class="gls-link" id="glsAllOn">Turn them on</button></p>' : '') +
-          (!d ? (bad ? '' : '<p class="gls-sub" role="status">Loading…</p>') : !all.length ? '<p class="gls-none">Nothing here yet. Press New, or tell a Gloopy “do this every morning”.</p>' :
+          (S.glOff ? '<p class="gls-none">' + OFF + '. Its schedules will be listed here.</p>' : !d ? (bad ? '' : '<p class="gls-sub" role="status">Loading…</p>') : !all.length ? '<p class="gls-none">Nothing here yet. Press New, or tell a Gloopy “do this every morning”.</p>' :
             '<ul class="gls-list">' + all.map((x) => { const w = g(x); return '<li data-id="' + esc(x.id) + '"' + (x.paused ? ' class="is-off"' : '') + '>' + fig(38, colorOf(w)) + '<div><b>' + esc(x.name) + '</b><span>' + esc(nameOf(w)) + ' · ' + esc(x.when || '').replace(/^./, (c) => c.toUpperCase()) + '</span><small>' + (x.paused || (d.paused && !x.here) ? 'Off' : x.next ? 'Next: ' + esc(long(x.next)) : '') + '</small></div>' +
               '<input type="checkbox" class="cd-switch" role="switch" aria-label="' + esc(x.name) + ' on"' + (x.paused ? '' : ' checked') + '><button type="button" class="gls-ib" data-edit aria-label="Change ' + esc(x.name) + '" data-tip="Change">' + ic('pen', 16) + '</button><button type="button" class="gls-ib" data-del aria-label="Delete ' + esc(x.name) + '" data-tip="Delete">' + ic('bin', 16) + '</button></li>'; }).join('') + '</ul>');
         wrap.querySelector('#glsAdd').onclick = () => planForm(null, post);
@@ -241,6 +272,7 @@
         });
       }
       paint();
+      if (S.glOff) return;
       const [r] = await Promise.all([call(base()), refresh()]); set(r);
     }
     function planForm(x, post) {
@@ -300,6 +332,6 @@
     /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
       .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
-    return { side, load, none, openOne, card, files, memory, refresh, head, where, hi, empty, hello, timeLine, drawn, form, schedule, name: nowName, fig, colorOf };
+    return { side, load, none, off, offSay, refuse, openOne, card, files, memory, refresh, head, where, hi, empty, hello, timeLine, drawn, form, schedule, name: nowName, fig, colorOf };
   };
 })();

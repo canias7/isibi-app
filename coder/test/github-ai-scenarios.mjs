@@ -31,6 +31,7 @@ export function scenarios(H) {
   offered("offer-clone", "a folder chat on a clone of a GitHub repository, GitHub connected in Coder", { kind: "clone" }, { has: [] });
   offered("offer-plain", "a chat on a folder with no git at all", { kind: "plain" }, { has: [] });
   offered("offer-workspace", "a chat that began on a GitHub repository, GitHub connected: a folder chat now", { kind: "github" }, { has: [] });
+  const commit = (w, f, t, m) => { put(w.p(f), t); w.git("add", "-A"); w.git("commit", "-qm", m || f); };
   // ── report_findings ──
   const Fi = (o = {}) => ({ file: "src/a.js", line: 2, summary: "Off by one", failure_scenario: "n = 0 → crash", ...o });
   add({ id: "findings", live: [0, 1, 13], what: "report_findings (Claude Code: ReportFindings): every field, 0, 32 and 33 findings, wrong and missing values, unknown fields", kind: "git", mode: "auto",

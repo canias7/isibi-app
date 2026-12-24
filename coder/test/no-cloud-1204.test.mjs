@@ -29,11 +29,13 @@ test("NC3 /autofix-pr is gone from the / list and its handler; the other not-yet
   assert.equal(re.test("/scheduled"), false, "/scheduled opens the Schedule page (the tasks on this computer)");
 });
 
-test("NC4 the shell hints say 'this computer', never Coder's machine", () => {
+test("NC4 the shell hints say 'on this computer' or 'in the cloud', never Coder's machine", () => {
   assert.equal(js.includes("Runs a command on Coder’s machine"), false);
   assert.equal(js.includes("runs this command on Coder\\'s machine"), false);
-  assert.match(js, /Shell mode: runs this command on this computer/);
-  assert.match(js, /Runs a command on this computer yourself/);
+  // (Where it runs, since cloud chats are back, 2026-12-24: this computer, or the cloud in a cloud chat.)
+  assert.match(js, /const bangWhere = [^\n]*\? 'in the cloud' : 'on this computer'/);
+  assert.match(js, /Shell mode: runs this command ' \+ bangWhere\(\)/);
+  assert.match(js, /Runs a command ' \+ bangWhere\(\) \+ ' yourself/);
 });
 
 test("NC5 the scheduled task form has no Cloud environment picker, and Runs with names no environment", () => {

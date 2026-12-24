@@ -20,13 +20,13 @@ export const KEEP_CHATS = 'for d in /data/chats/*/; do rm -rf "$d/srv" "$d/tmp";
 const LABEL = "gofarther.gloopy=1";
 
 /** `docker create`'s words for a computer. (Its key goes by environment, never in the words, which `ps` shows.) */
-export function createArgs(m, { image, dns }) {
+export function createArgs(m, { image, dns, workerUrl = "" }) {
   const n = boxNet(m.slot);
   return ["create", "--name", m.name, "--hostname", m.kind === "coder" ? "coder" : "gloopy", "--label", LABEL, "--network", n.name, ...dns.flatMap((d) => ["--dns", d]),
     "--publish", "127.0.0.1::8080", "--cpus", String(m.cpus), "--memory", m.memoryMb + "m", "--memory-swap", m.memoryMb + "m", "--pids-limit", "4096",
     "--cap-drop", "ALL", ...CAPS.flatMap((c) => ["--cap-add", c]), "--security-opt", "no-new-privileges", "--restart", "no", "--stop-timeout", "20",
     "--log-opt", "max-size=5m", "--log-opt", "max-file=2", "--mount", "type=volume,source=" + m.name + "-data,target=/data",
-    "--env", "CODER_CONTROL_KEY", "--env", "CODER_DATA=/data", "--env", "GLOOPY_PLAIN_COMMANDS=1", image, ...(m.kind === "coder" ? ["node", "/app/coder-hub.mjs"] : [])];
+    "--env", "CODER_CONTROL_KEY", "--env", "CODER_DATA=/data", "--env", "GLOOPY_PLAIN_COMMANDS=1", ...(m.kind === "coder" && workerUrl ? ["--env", "CODER_CODE_FROM=" + workerUrl] : []), image, ...(m.kind === "coder" ? ["node", "/app/coder-hub.mjs"] : [])];
 }
 
 export function containerDriver(config, { run = realRun, pipe = realPipe, well = untilWell, netReady = () => existsSync(join(config.runDir, "net-ready")) } = {}) {

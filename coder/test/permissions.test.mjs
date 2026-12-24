@@ -422,9 +422,9 @@ test("CD323 the Worker: the mode menu changes the chat's mode (and its running j
   assert.ok(w.meta().modeAt > 0);
   assert.deepEqual(w.toMachine.find((x) => x.p === "/mode").body, { project: w.id, mode: "plan" });
   assert.equal((await w.go("settings")).data.pick.mode, "default", "Plan is for one chat only");
-  // (One switch, 2026-11-28: only Plan on or off; Accept edits and Auto are refused.)
+  // (Manual, Plan and Auto, 2026-12-24; Accept edits is refused.)
   assert.equal((await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "acceptEdits" }) })).status, 400);
-  assert.equal((await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "auto" }) })).status, 400);
+  assert.equal((await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "auto" }) })).status, 200);
   await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "default" }) });
   assert.equal((await w.go("settings")).data.pick.mode, "default", "new chats start with Plan off");
   // /plan alone: only the mode.
@@ -447,7 +447,7 @@ test("CD324 the Worker: the owner's answer reaches the step that waits (only tha
   await idle.R.changeRules(idle.bucket, idle.uid, "ana/shop", "deny", ["Bash(git push *)"]);
   await idle.go("projects/" + idle.id + "/message", { method: "POST", body: JSON.stringify({ text: "run the tests" }) });
   const turn = idle.toMachine.find((x) => x.p === "/turn").body;
-  assert.equal(idle.R.noAuto(turn.mode), "default", "Plan off");
+  assert.equal(turn.mode, "default", "Plan off");
   assert.deepEqual(turn.rules, { allow: ["Bash(npm test *)"], ask: [], deny: ["Bash(git push *)"], dirs: [] });
 });
 
@@ -488,9 +488,9 @@ test("CD327 the page: the mode's chip beside the model and effort, its menu like
   const { readFileSync } = await import("node:fs");
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  // (Coder's chats: one Plan switch, 2026-11-28; Gloopy keeps the menu.)
+  // (Coder's chats: the Manual, Plan and Auto dropdown, in the cloud as on this computer, 2026-12-24; Gloopy keeps the menu.)
   assert.match(page, /if \(!GLOOPY\) return planSwitchHTML\(\);/);
-  assert.match(page, /role="switch" aria-checked="' \+ on \+ '"/);
+  assert.match(page, /return localSwitchHTML\('cdPlanSw'/);
   // (Not in Gloopy's chat, which has no permission modes: merged 2026-11-13.)
   assert.match(page, /\(S\.project && !GLOOPY \? modeHTML\(\) : ''\)/, "in the box's bottom row");
   assert.match(page, /if \(\(e\.ctrlKey \|\| e\.metaKey\) && e\.shiftKey && !e\.altKey && KEY\(e\) === 'm'\)/);

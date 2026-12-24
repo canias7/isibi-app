@@ -51,6 +51,7 @@ const answer = (req) => {
   if (u.pathname.startsWith("/api/")) {
     if (server.mode === "api-off") return Response.error(); // (the page is there, Coder's server is not)
     if (seen && seen.asked) seen.asked.push(req.method + " " + u.pathname);
+    if (u.pathname === "/api/coder/gloopy") return json({ ok: true, paused: true, gloopy: null }); // (not switched on)
     if (u.pathname === "/api/coder/projects") return json({ projects: chats });
     if (u.pathname === "/api/coder/projects/c1") return json({ project: { ...chats[0], branch: "coder/fix", mode: "default" }, events: [{ type: "user", text: "Fix the login page" }, { type: "text", text: "Fixed." }, { type: "done", text: "Done." }], messages: [], queue: [], running: false });
     const l = LOCAL.find((x) => u.pathname === "/api/coder/projects/" + x.id);
@@ -222,7 +223,7 @@ async function moves(o) {
     // Back with the ✕ (the voice hangs up), then the Assistant.
     await click(v.webContents, "[data-quit]"); await until(() => of().window && !of().voice, "back to Coder"); await wait(600);
     o.back = { ...of(), typed: await js(p, "document.querySelector('#cdIn').value"), open: await js(v.webContents, "document.body.classList.contains('on')") };
-    await click(p, "#gfPlaces [data-place=assistant]"); o.soon = await js(p, "document.getElementById('gfSoon').innerText"); o.assistant = of(); await shot("assistant", p);
+    await click(p, "#gfPlaces [data-place=assistant]"); await until(() => js(p, "!!document.querySelector('#gfGloopyApp #cdForm')"), "Gloopy's screens"); o.soon = await js(p, "document.getElementById('gfGloopyApp').innerText"); o.assistant = of(); await shot("assistant", p);
     // From the Assistant to Screen control and, with Coder's square there, to Coder.
     await click(p, "#gfPlaces [data-place=screen]"); await until(() => of().voice && !of().window, "Screen control again"); await until(() => js(v.webContents, "document.body.classList.contains('on')"), "it drawn"); await wait(300);
     await click(v.webContents, "#places [data-place=coder]"); await until(() => of().window && !of().voice, "Coder again"); await wait(300);

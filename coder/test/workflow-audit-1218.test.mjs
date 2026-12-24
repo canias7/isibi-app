@@ -24,9 +24,10 @@ test("WA2 least access: read only at the top of each changed workflow; write onl
     assert.match(top, /\npermissions:\n  contents: read\n/, f);
   }
   const d = read(".github/workflows/build-desktop.yml");
-  assert.equal((d.match(/contents: write/g) || []).length, 1);
+  assert.equal((d.match(/contents: write/g) || []).length, 2);
   assert.match(job(d, "publish"), /\n    permissions:\n      contents: write\n/);
-  assert.doesNotMatch(job(d, "build"), /contents: write/);
+  assert.match(job(d, "publish-mac"), /\n    if: \$\{\{ inputs\.publish && github\.ref == 'refs\/heads\/main' \}\}\n[\s\S]*\n    permissions:\n      contents: write\n/);
+  for (const b of ["build-windows", "build-mac"]) assert.doesNotMatch(job(d, b), /contents: write/);
 });
 
 test("WA3 the signing secrets go into GITHUB_ENV in the NAME<<END form with line breaks taken out; the notes say what was signed", () => {
@@ -40,8 +41,9 @@ test("WA3 the signing secrets go into GITHUB_ENV in the NAME<<END form with line
   assert.match(y, /coder\/desktop\/dist\/signed-windows\.txt/);
   assert.match(y, /cp "\$RUNNER_TEMP\/signed\.txt" "dist\/signed-\$\{\{ matrix\.name \}\}\.txt"/);
   const pub = job(y, "publish");
-  assert.match(pub, /SIGNING="\$\(cat out\/signed-mac\.txt/);
+  assert.match(pub, /SIGNING="\$\(cat out\/signed-windows\.txt/);
   assert.match(pub, /--notes "Go Farther \(Coder\) desktop app\. \$SIGNING /);
+  assert.match(job(y, "publish-mac"), /MAC="\$\(cat out\/signed-mac\.txt/);
   assert.doesNotMatch(pub, /--notes "[^"]*Not signed yet/);
   // The four outcomes are all written.
   for (const s of ["Mac: signed with a Developer ID certificate", "and notarized by Apple.", "Windows: signed with a code-signing certificate.", "Mac: not signed yet", "Windows: not signed yet"]) assert.ok(y.includes(s), s);
@@ -85,15 +87,15 @@ test("WA6 every delete button deletes only when pressed on main", () => {
 });
 
 test("build-desktop: our own Mac only when its label is given, no label in the file, and the key's file is always removed", () => {
-  const y = read(".github/workflows/build-desktop.yml"), b = job(y, "build");
-  assert.match(b, /- os: \$\{\{ inputs\.mac_runner \|\| 'macos-latest' \}\}\n/);
+  const y = read(".github/workflows/build-desktop.yml"), b = job(y, "build-windows");
+  assert.match(job(y, "build-mac"), /- os: \$\{\{ inputs\.mac_runner \|\| 'macos-latest' \}\}\n/);
   assert.match(y, /mac_runner:\n[^\n]*\n        type: string\n        default: ""\n/);
   assert.doesNotMatch(y, /self-hosted/);
   assert.match(b, /if: \$\{\{ always\(\) && matrix\.name == 'mac' \}\}\n        shell: bash\n        working-directory: \$\{\{ runner\.temp \}\}\n        run: rm -rf \.\/keys/);
 });
 
 test("build-desktop: Electron is unpacked once, before the tests that use it side by side", () => {
-  const b = job(read(".github/workflows/build-desktop.yml"), "build");
+  const b = job(read(".github/workflows/build-desktop.yml"), "build-windows");
   const ci = b.indexOf("run: npm ci"), un = b.indexOf("run: node node_modules/electron/install.js"), t = b.indexOf("run: npm test");
   assert.ok(ci > 0 && ci < un && un < t);
 });

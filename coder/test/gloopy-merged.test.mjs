@@ -96,7 +96,7 @@ test("GM3 Gloopy's turn on the machine: its own instructions, tools and settings
   // Given last, so they win for Gloopy; a Coder turn gets {} (its own options as before).
   // (After the saved chat's pictures are put back, in Coder's chats: picsIn, 2026-11-14; Gloopy's has none.)
   // (2026-12-19: the security review's baseline, secBaseP, is awaited beside the pictures.)
-  assert.match(server, /\n      (?:Promise\.all\(\[)?picsIn\(Array\.isArray\(body\.messages\) \? body\.messages : \[\], picsTo\)(?:, secBaseP\]\))?\.then\(\((?:msgsIn|\[msgsIn\])\) => runCoder\(turnDeps, \{ (?:parts: LOCAL \? body\.parts : null, )?(?:earlier: earlierBox, )?notices, [^\n]*, \.\.\.gloopyOpts, \.\.\.hereOpts \}\)\)\n/);
+  assert.match(server, /\n      (?:Promise\.all\(\[)?picsIn\(Array\.isArray\(body\.messages\) \? body\.messages : \[\], picsTo\)(?:, secBaseP\]\))?\.then\(\((?:msgsIn|\[msgsIn\])\) => runCoder\(turnDeps, \{ cloudModes: !LOCAL && !gloopy && body\.github !== true, (?:parts: LOCAL \? body\.parts : null, )?(?:earlier: earlierBox, )?notices, [^\n]*, \.\.\.gloopyOpts, \.\.\.hereOpts \}\)\)\n/);
   // Gloopy's notes are backed up before the end is handed out, and what its turn left waiting is kept before it is over.
   assert.match(server, /\.then\(async \(r\) => \{ const memory = memOn \? await readMemory\(memFile\) : undefined; const memoryFiles = gloopy \|\| !memOn \? undefined : await readMemoryFiles\(memDir\); if \(gloopy\) await Promise\.race\(\[backupGloopy\(\)/);
   assert.match(server, /\{ const r = t\.result; if \(gloopy && r && \(r\.approvalRequest \|\| r\.signinRequest \|\| r\.cardRequest \|\| r\.keyRequest\)\) pending\.set\(project, [^\n]*\n\s+if \(t\.writes\) t\.writes\.check = null;\n\s+t\.ended = Date\.now\(\);\n\s+t\.running = false;/);
@@ -200,11 +200,11 @@ test("GM5 in a real browser: Coder's tab keeps its chips, Gloopy's has neither; 
       assert.match(await page.locator(".cd-sure").innerText(), tab === "gloopy" ? /Permissions/ : /When Coder needs you/);
       await closeAll();
     }
-    // Ctrl+Shift+M flips Coder's Plan switch once (one switch, 2026-11-28).
+    // Ctrl+Shift+M moves Coder's mode on once: Manual to Plan (2026-12-24).
     await page.focus("#gfApp #cdIn");
     await page.keyboard.press("Control+Shift+M");
     await page.waitForTimeout(300);
-    assert.equal(await page.evaluate(() => document.querySelectorAll('#cdPlanSw[aria-checked="true"]').length), 1);
+    assert.equal(await page.evaluate(() => document.querySelector('#cdPlanSw').dataset.cur), "plan");
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

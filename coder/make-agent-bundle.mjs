@@ -21,8 +21,12 @@ import { fileURLToPath } from "node:url";
 
 const { AGENT_PUBLIC_KEY, signedText } = createRequire(import.meta.url)("./desktop/agent-signing-key.js");
 
-/** The files the app packs (desktop/package.json extraResources: all of container/ but these). */
-export const SKIP = new Set(["Dockerfile", "coder-sandbox-init.sh"]);
+/** All of container/ but these. */
+export const SKIP = new Set(["Dockerfile"]);
+// (coder-sandbox-init.sh goes along since 2026-12-24: the app doesn't use it, but the cloud machines, which take this same
+// bundle, start their commands' sandbox with it.)
+/** Which machine this code needs (container/coder-hub.mjs MACHINE_LEVEL); 0 when the folder has no hub. */
+const levelOf = (files) => Number((/^export const MACHINE_LEVEL = (\d+);/m.exec(Buffer.from(files["coder-hub.mjs"] || "", "base64").toString("utf8")) || [])[1]) || 0;
 
 /** { files: { "rel/path": base64 } } of a folder, in a fixed order. */
 export function collect(dir) {
@@ -40,14 +44,19 @@ export function collect(dir) {
   return files;
 }
 
-/** The bundle (gzipped JSON) and its manifest. `version`: letters, digits, dots and dashes. */
-export function makeBundle(dir, version) {
+/**
+ * The bundle (gzipped JSON) and its manifest. `version`: letters, digits, dots and dashes. `made`: when (ms). It is inside
+ * the bundle, so the signature covers it, and it is how a cloud machine tells an older version from a newer one (a
+ * version's name has no order); the manifest's copies of `made` and `level` only save a download.
+ */
+export function makeBundle(dir, version, { made = Date.now() } = {}) {
   const v = String(version || "").trim();
   if (!/^[A-Za-z0-9.-]{1,64}$/.test(v)) throw new Error("bad version: " + v);
   const files = collect(dir);
   if (!files["coder-local.mjs"]) throw new Error("no coder-local.mjs in " + dir);
-  const gz = gzipSync(Buffer.from(JSON.stringify({ version: v, files })), { level: 9 });
-  const manifest = { version: v, file: "agent-" + v + ".json.gz", sha256: createHash("sha256").update(gz).digest("hex"), size: gz.length, count: Object.keys(files).length };
+  const level = levelOf(files);
+  const gz = gzipSync(Buffer.from(JSON.stringify({ version: v, made, level, files })), { level: 9 });
+  const manifest = { version: v, file: "agent-" + v + ".json.gz", sha256: createHash("sha256").update(gz).digest("hex"), size: gz.length, count: Object.keys(files).length, made, level };
   return { gz, manifest };
 }
 

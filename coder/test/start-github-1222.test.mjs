@@ -56,21 +56,7 @@ async function withGithub(o, f, { answer = () => say("Done."), ...opts } = {}) {
 }
 const ask = async (p, t) => { await p.fill("#cdNlIn", t); await p.press("#cdNlIn", "Enter"); };
 
-test("SG1 a list of repositories that can't be read says why, with Try again; a list GitHub cut says so", skip, async () => {
-  const o = origin();
-  await withGithub(o, async ({ p, st }) => {
-    await p.waitForSelector('[data-clone="ana/shop"]');
-    st.repos = { status: 401, body: { error: "Your GitHub sign-in ended. Connect GitHub again." } };
-    await p.click("#cdSideNew"); await p.waitForSelector("#cdNlRepoErr");
-    assert.match(await p.textContent("#cdNlRepoErr"), /Your GitHub sign-in ended\. Connect GitHub again\./);
-    assert.equal(/No repositories yet/.test(await p.textContent("#cdNlPick")), false);
-    st.repos = { status: 200, body: { repos: [{ repo: "ana/shop" }], partial: true, ssoHidden: true } };
-    await p.click("[data-nl-reporetry]"); await p.waitForSelector('[data-clone="ana/shop"]');
-    const card = await p.textContent("#cdNlPick");
-    assert.match(card, /This list isn’t complete/); assert.match(card, /your organization asks you to sign in/);
-  });
-});
-
+// (SG1 to SG4, the repositories on this computer's new-chat screen, left on 2026-12-24; Cloud's list at its limits: runs-on-1224 RO15.)
 test("SG5 Enter twice fast with no folder: one folder, one chat, one message, no error", skip, async () => {
   const o = origin();
   await withGithub(o, async ({ p, st, state, D }) => {

@@ -190,7 +190,7 @@ test("HH7 Plan with the checker on: a local chat's helper's command is checked, 
   // (Plan's checker reaches the helper through helperCheckFor, which hands every helper of a local chat the chat's checker
   // settings in every mode since 2026-12-20: helper-auto-check-1220 HA7-HA11.)
   assert.match(AGENT, /who: "Coder's agent “" \+ label \+ "”", asHelper: true, github: false, \.\.\.helperCheckFor\(\)/, "through helperCheckFor (helper-auto-check-1220)");
-  assert.match(AGENT, /return \{ checker: true, checkerInPlan: planChecks, planCheckIn: planChecks, autoMode, autoOff, checkWhere \};/);
+  assert.match(AGENT, /return \{ \.\.\.cloud, checker: true, checkerInPlan: planChecks, planCheckIn: planChecks, autoMode, autoOff, checkWhere \};/);
   const a = await helperJob();
   assert.equal(a.cards.length, 0, "no card");
   assert.ok(a.checks.some((x) => x.startsWith("bash: " + LOOP)), "the checker judged it: " + a.checks.join(" | "));

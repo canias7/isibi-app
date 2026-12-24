@@ -9,6 +9,34 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: GitHub is for cloud chats, folders are for local ones; cloud chats have Manual, Plan and Auto
+
+- **A new cloud chat** shows your GitHub repositories in the middle of the screen: search yours, open any public one, or add repositories on GitHub. "Start from scratch" is beside them, and is also what you get by just typing. The branch is picked under the box.
+- **A new local chat** only offers a folder. The message box stays in the same place when you switch between Local and Cloud.
+- **An open cloud chat** shows its repository and branch under the box, not in the top bar.
+- **Manual, Plan and Auto in the cloud** like in local chats. In Auto the safety checker looks at Coder's actions, with your Auto list from the Permissions page. The agent's part needs the cloud computers' next image or update; until then they treat Auto as Manual.
+- **Older local chats** that began on a repository still open and work. Not tried live yet.
+
+## 2026-12-24: the Windows app comes out first
+
+- **Windows no longer waits for a Mac.** A new app for Windows is published as soon as it is built. The Mac app joins the same release when a Mac was free to build it; until then Macs keep the version they have and every download link works.
+- **No Mac free?** "Re-run failed jobs" builds only the Mac app again.
+- **Before the next release** the site must be updated once, so the download page knows each system's own version (DD8, DD9).
+
+## 2026-12-24: Gloopy's screens show in the app, still switched off
+
+- **The first place in the desktop app** shows Gloopy's real screens instead of "Coming soon": the sidebar, its chat, New Gloopy, Schedule and Plugins. Each can be opened and looked at.
+- **Gloopy itself is still off:** a small line under the message box says so, and anything that would need it answers "Gloopy isn't switched on yet", keeps what was typed and sends nothing. The website and the phone app still don't show Gloopy.
+- **Also fixed:** in a small window the three squares covered Gloopy's name.
+
+## 2026-12-24: Cloud computers get Coder's fixes by themselves
+
+- **Before:** each fix to Coder's code needed the cloud computers' image built again by hand on the host.
+- **Now:** each deploy's signed code is picked up by Coder's cloud computers on their own: when they start, soon after they wake, and once an hour. It is checked with our public key, tried once, and used for the next jobs. A job that runs is never cut short.
+- **Tampered, older or broken code is refused** and the working code stays. `gloopy-host status` shows each computer's image and code.
+- **Needed once:** the signing key, then one last rebuild of the image (steps in `coder/host/README.md`, "New versions"). System programs, the start-up and the program that starts each chat still need a rebuild after that, and so do Gloopy's computers.
+- **Tested** with a whole practice run (51 checks, no AI call), which also proves that a chat from scratch no longer tries to push to GitHub. Not yet tried on the real host.
+
 ## 2026-12-24: 0.1.97 on its way out, and the cloud computer's guide corrected
 
 - **All tests passed on Mac and Windows,** the site was updated, and the 0.1.97 app was sent to be built and published.
@@ -28,7 +56,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **The first real cloud chat worked** (the desktop app, from scratch). Its title showed a GitHub and a branch icon with nothing beside
   them: gone for a chat that has neither (RO2). Each answer also began with "1 failed": Coder tried to push a chat from scratch to
   GitHub, where it has no project. It no longer tries (the whole practice run, `coder/host/trial-coder.mjs`, checks it). Both go
-  out with the next site update.
+  out in two steps: the icons with the next site update, the push with the next rebuild of the cloud computers' image.
 
 ## 2026-12-24: three delete buttons did not start
 

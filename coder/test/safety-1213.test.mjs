@@ -4,7 +4,7 @@
 //   SF2  who wrote a GitHub event's text: only people who can write to the repository (or the connected account) are trusted.
 //   SF3  the page: a repository cloned for the first time gets "Trust this folder?" before anything starts; nothing starts by
 //        itself (Auto-fix, @coder, Code review) in a repository not trusted yet.
-//   SF4  the same in Chromium: Cancel starts nothing and gives the message back; Trust folder starts the chat.
+//   (SF4, the same in Chromium, left on 2026-12-24.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -90,102 +90,14 @@ test("SF2 a GitHub event's text is trusted only when everyone in it can write to
   for (const p of [null, undefined, {}, "x"]) assert.equal(eventTrusted("anything", p, "ana"), false);
 });
 
-test("SF3 source: a clone that is not trusted asks before anything starts; nothing starts by itself in one", () => {
-  const send = fn("nlSend");
-  const iClone = send.indexOf("DESKTOP_LOCAL.clone("), iAsk = send.indexOf("if (f.trusted === false) {"), iPick = send.indexOf("S.local.pick = f.path; S.local.pickRepo = gh.repo;"), iStart = send.indexOf("await startLocalChat(");
-  assert.ok(iClone > 0 && iAsk > iClone && iPick > iAsk && iStart > iPick, "clone, then the question, then the pick and the start");
-  assert.match(send, /const yes = await askTrustClone\(f, gh\.repo\);\s+if \(pend\.stopped \|\| S\.nlPending !== pend\) return;\s+if \(!yes\) \{ nlStop\(\);/);
-  assert.match(fn("askTrustClone"), /S\.local\.trustAsk = \{ \.\.\.f, repo, checking: look, done \}/);
-  assert.match(fn("askTrustClone"), /DESKTOP_LOCAL\.inspect\(f\.path\)/, "what its settings would run is listed");
+test("SF3 source: a chat on this computer clones nothing, and a folder's question lists what its settings would run", () => {
+  assert.doesNotMatch(JS, /DESKTOP_LOCAL\.(clone|branches)\b/);
+  assert.match(fn("askTrustOf"), /S\.local\.trustAsk = \{ \.\.\.f, checking: look, done \}/);
+  assert.match(fn("askTrustOf"), /DESKTOP_LOCAL\.inspect\(f\.path\)/, "what its settings would run is listed");
   assert.match(fn("trustFolder"), /if \(typeof f\.done === 'function'\) \{\s+let ok = false;\s+if \(yes\) \{ try \{ ok = await DESKTOP_LOCAL\.trust\(f\.path\); \}/);
-  // (The question shows over the cloning view too.)
+  // (The question shows over the first message too.)
   assert.match(JS, /nlPendingHTML\(\) \+ '<\/div><\/div>' \+ nlPendComposerHTML\(\) \+ trustHTML\(\);/);
 });
 
-// ── In Chromium ──
-let chromium = null;
-try { chromium = require("playwright").chromium; } catch { chromium = null; }
-const skip = { skip: !chromium && "playwright not installed" };
-const PUB = new URL("../public/", import.meta.url).pathname;
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
-const AUTH = "window.Auth = { isSignedIn: () => true, accessToken: async () => 't', proof: () => 'p', email: () => 'ana@test.dev', end: () => {}, justEnded: () => false, refresh: async () => 't', signOut: async () => {}, signIn: async () => ({}), signUp: async () => ({}), verifyCode: async () => ({}) };";
-const CID = "0123456789abcdef0123456789abcdef";
-const WT = "/home/ana/.coder/worktrees/ana__shop/2026-12-13-abcd";
-const DESK = "window.__clones = []; window.__trusts = []; window.gofartherDesktop = { local: { info: async () => ({ computer: 'vm', computerId: '" + CID + "', platform: 'linux', signedIn: true }), recent: async () => [], " +
-  "branches: async () => ({ branches: ['main'], defaultBranch: 'main' }), " +
-  "clone: async (r, br) => { window.__clones.push([r, br]); return { path: '" + WT + "', label: '~/.coder/worktrees/ana__shop/2026-12-13-abcd', trusted: false, repo: r, branch: br || 'main', worktree: true }; }, " +
-  "choose: async () => null, trust: async (p) => { window.__trusts.push(p); return true; }, forget: async () => true, " +
-  "inspect: async () => ({ problem: '', grants: { allow: ['Bash(*)'], dirs: [], mode: '', hooks: ['SessionStart'], files: ['.coder/settings.json'], bad: [] } }), " +
-  "signin: async () => ({ ok: true, computerId: '" + CID + "' }), start: async () => ({ ok: true }), stop: async () => ({ ok: true }), " +
-  "call: async (o) => ({ status: 200, body: o && /changes/.test(o.path) ? { repo: true, gh: 'ana/shop', branch: 'main', files: [] } : { ok: true } }), claimWorktree: async () => true } };";
-
-test("SF4 browser: a first clone asks Trust this folder? before the chat; Cancel starts nothing", skip, async () => {
-  const browser = await chromium.launch();
-  const reqs = [];
-  try {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block", colorScheme: "light" });
-    await ctx.addInitScript(DESK);
-    let proj = null;
-    await ctx.route("https://gofarther.test/**", async (route) => {
-      const rq = route.request(), u = new URL(rq.url());
-      if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
-      if (u.pathname.startsWith("/api/")) {
-        reqs.push(rq.method() + " " + u.pathname);
-        const j = (b) => route.fulfill({ contentType: "application/json", body: JSON.stringify(b) });
-        if (u.pathname === "/api/coder/github") return j({ ok: true, connected: true, login: "ana" });
-        if (u.pathname === "/api/coder/github/repos") return j({ repos: [{ repo: "ana/shop" }] });
-        if (u.pathname === "/api/coder/settings") return j({ prefs: {} });
-        if (u.pathname === "/api/coder/projects" && rq.method() === "POST") { const b = JSON.parse(rq.postData() || "{}"); proj = { id: "p1", where: "local", kind: b.kind, folder: b.folder, computer: "vm", computerId: CID, title: "" }; return j({ project: proj }); }
-        if (u.pathname === "/api/coder/projects/p1") return j({ project: proj, events: [] });
-        if (u.pathname === "/api/coder/projects") return j({ projects: proj ? [proj] : [] });
-        return j({});
-      }
-      const file = join(PUB, u.pathname === "/" || !/\.\w+$/.test(u.pathname) ? "index.html" : u.pathname);
-      if (!file.startsWith(PUB) || !existsSync(file)) return route.fulfill({ status: 404, body: "" });
-      return route.fulfill({ contentType: TYPES[(/\.\w+$/.exec(file) || [""])[0]] || "application/octet-stream", body: readFileSync(file) });
-    });
-    await ctx.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
-    const p = await ctx.newPage();
-    const errors = []; p.on("pageerror", (e) => errors.push(String(e)));
-    await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
-    await p.waitForSelector("#cdNlRepoList .cd-nl-prow", { timeout: 15000 });
-    const posts = () => reqs.filter((x) => x === "POST /api/coder/projects").length;
-    const pick = async () => { await p.click('[data-clone="ana/shop"]'); await p.waitForSelector('.cd-nl-br-row[data-nl-br="main"]'); await p.click('.cd-nl-br-row[data-nl-br="main"]'); await p.waitForSelector("#cdNlGhPicked"); };
-    await pick();
-    await p.fill("#cdNlIn", "Fix the login page");
-    await p.click("#cdNlForm .cd-send");
-
-    // 1. Cloned, and not trusted: the question, with the repository's name and what its settings would run. No chat yet.
-    await p.waitForSelector("#cdTrustWrap");
-    assert.equal(await p.textContent("#cdTrustT"), "Trust this folder?");
-    assert.match(await p.textContent(".cd-trust-path"), /^ana\/shop \(~\/\.coder\/worktrees\/ana__shop\//);
-    await p.waitForFunction(() => { const b = document.querySelector("#cdTrustYes"); return b && !b.disabled; });
-    const said = await p.textContent("#cdTrustWrap");
-    assert.match(said, /Hooks that run commands \(on once trusted\)SessionStart/);
-    assert.match(said, /Its hooks run once you trust the folder\./);
-    assert.equal(posts(), 0, "no chat before the answer");
-    assert.deepEqual(await p.evaluate(() => window.__trusts), []);
-    if (process.env.SAFETY_SHOT) await p.screenshot({ path: process.env.SAFETY_SHOT });
-
-    // 2. Cancel: nothing is trusted or started; the message is back in the box, and the page says why.
-    await p.click("#cdTrustNo");
-    await p.waitForSelector("#cdNlForm");
-    assert.equal(await p.$("#cdTrustWrap"), null);
-    assert.equal(posts(), 0);
-    assert.deepEqual(await p.evaluate(() => window.__trusts), []);
-    assert.equal(await p.inputValue("#cdNlIn"), "Fix the login page");
-    assert.match(await p.textContent("body"), /Nothing was started: ana\/shop was not trusted\./);
-
-    // 3. Sent again and trusted: the desktop app is told, then the chat is made.
-    if (!(await p.$("#cdNlGhPicked"))) await pick();
-    await p.click("#cdNlForm .cd-send");
-    await p.waitForSelector("#cdTrustWrap");
-    await p.waitForFunction(() => { const b = document.querySelector("#cdTrustYes"); return b && !b.disabled; });
-    await p.click("#cdTrustYes");
-    await p.waitForFunction(() => window.__trusts.length > 0 && !document.querySelector("#cdNlForm"), null, { timeout: 10000 });
-    assert.deepEqual(await p.evaluate(() => window.__trusts), [WT]);
-    assert.equal(posts(), 1);
-    assert.equal(await p.$("#cdTrustWrap"), null);
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
+// (SF4, the same in a browser, left on 2026-12-24 with the repository list on this computer's new-chat screen; a folder's own
+// "Trust this folder?" is tested in newchat-local-1203 and local-mode-1130.)

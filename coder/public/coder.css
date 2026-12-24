@@ -193,7 +193,6 @@
 /* THE CHAT'S BAR (title, repository, branch, pull request, See changes). */
 .gf-app .cd-head { justify-content: flex-start; padding: 12px 24px; }
 .cd-title-bar { font-size: 14.5px; font-weight: 600; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd-repo-bar { display: inline-flex; align-items: center; gap: 5px; color: #6b7280; font-size: 13px; }
 .cd-menu { display: none; border: 1px solid #e0dbd2; background: #fff; border-radius: 9px; width: 34px; height: 32px; font-size: 16px; cursor: pointer; color: #0d1b2a; }
 .cd-head-min { display: none; border-bottom: 0; }
 /* ONE LINE ON A COMPUTER (owner, 2026-11-06): a long branch or title is
@@ -206,9 +205,6 @@
   .gf-app .cd-head > * { flex: none; }
   .gf-app .cd-head > .cd-branch { flex: 0 3 auto; min-width: 7ch; }
   .gf-app .cd-head > .cd-title-bar { flex: 0 2 auto; min-width: 8ch; }
-}
-@media (min-width: 761px) and (max-width: 1099px) {
-  .gf-app .cd-head > .cd-repo-bar { flex: 0 1 auto; min-width: 8ch; }
 }
 @media (max-width: 760px) {
   .cd-menu { display: inline-block; }
@@ -224,7 +220,6 @@
    is hidden. (761 px and up: narrower only when the person zooms in, Ctrl +, and then the phone's layout as before.) */
 @media (min-width: 761px) and (max-width: 1099px) {
   .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cd-title-bar { min-width: 3ch; }
-  .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cd-repo-bar { flex: 0 1 auto; min-width: 4ch; }
   .gf-desktop:not(.gf-pane) .gf-app .cd-head > .cd-branch { min-width: 4ch; }
 }
 @media (min-width: 761px) and (max-width: 900px) {
@@ -2401,7 +2396,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 
 #gfApp .cd-local-conn { margin: 0; font: 12.5px Inter, system-ui, sans-serif; color: #706c65; }
 /* PRIVATE CHATS (2026-12-19): the new-chat screen's switch, no box around it; and the chat's "Private" chip by its name. */
-#gfApp .cd-nl-private { display: flex; align-items: flex-start; gap: 10px; max-width: 720px; width: 100%; box-sizing: border-box; margin: 0; padding: 0 10px; text-align: left; cursor: pointer; font: 13px/1.4 Inter, system-ui, sans-serif; color: #4b4740; }
+#gfApp .cd-nl-private { display: flex; align-items: flex-start; gap: 10px; max-width: 520px; width: 100%; box-sizing: border-box; margin: 0; padding: 0 10px; text-align: left; cursor: pointer; font: 13px/1.4 Inter, system-ui, sans-serif; color: #4b4740; }
 #gfApp .cd-nl-private > input.cd-switch[type="checkbox"] { margin-top: 1px; }
 #gfApp .cd-nl-private b { display: block; font-weight: 500; color: #1f1e1d; }
 #gfApp .cd-nl-private small { display: block; font-size: 12px; color: #706c65; }
@@ -3229,27 +3224,25 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* Settings' GitHub row (2026-12-10): Connect GitHub / Disconnect, styled like the row's select. */
 
 /* WHAT TO WORK ON (2026-12-10, the owner's option E): the new local chat's repositories, folder and No folder, centered. */
-#gfApp .cd-nl-pick { width: 100%; max-width: 640px; margin: 0 auto 18px; display: flex; flex-direction: column; align-items: stretch; }
+#gfApp .cd-nl-pick { width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; align-items: stretch; }
 #gfApp .cd-nl-ptitle { margin: 0 0 6px; text-align: center; font: 700 24px Inter, system-ui, sans-serif; color: #0d1b2a; }
 #gfApp .cd-nl-psub { margin: 0 0 18px; text-align: center; color: #6b6b6b; font-size: 14px; }
 #gfApp .cd-nl-ptabs { width: 520px; max-width: 100%; margin: 0 auto 12px; box-sizing: border-box; display: flex; gap: 4px; padding: 4px; background: #ecebe6; border-radius: 12px; }
-#gfApp .cd-nl-ptab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; background: #fff; border-radius: 9px; box-shadow: 0 1px 3px rgba(0,0,0,.12); font: 600 14px Inter, system-ui, sans-serif; color: #0d1b2a; }
-/* The repository and branch picked on the new-chat screen, before anything is cloned (owner, 2026-12-12). */
-#gfApp .cd-nl-psum-dot { color: #676d78; }
-#gfApp .cd-nl-clonestep { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; font: 500 13px Inter, system-ui, sans-serif; color: #5b6470; }
-#gfApp .cd-nl-clonestep svg { width: 14px; height: 14px; flex: none; }
-#gfApp .cd-nl-pfold { flex: none; width: 96px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; border: 0; background: transparent; border-radius: 9px; cursor: pointer; color: #0d1b2a; }
-#gfApp .cd-nl-pfold:hover { background: #e2e0da; }
-#gfApp .cd-nl-pfold.is-on { background: #fff; box-shadow: 0 0 0 1px #0d1b2a inset; }
-#gfApp .cd-nl-pfold svg { width: 34px; height: 34px; stroke-width: 1.4; }
-#gfApp .cd-nl-pplus { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border: 1px solid #c9c5bd; background: #fff; border-radius: 4px; font: 500 13px/1 Inter, system-ui, sans-serif; }
+#gfApp .cd-nl-ptab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 0 8px; border-radius: 9px; font: 600 14px Inter, system-ui, sans-serif; color: #5b5750; }
+#gfApp .cd-nl-ptab:not(.is-cur):hover { background: #e2e0da; }
+#gfApp .cd-nl-ptab.is-cur { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); color: #0d1b2a; }
+#gfApp .cd-nl-ptab-b { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 6px; border: 0; background: none; border-radius: 9px; font: inherit; color: inherit; cursor: pointer; }
+#gfApp .cd-nl-ptab-b:only-child { flex: 1; }
+#gfApp .cd-nl-ptab-b svg { flex: none; }
+#gfApp .cd-nl-pick > .cd-nl-note { margin: 6px 0; text-align: center; font-size: 14px; color: #6b6b6b; }
 #gfApp .cd-nl-pcard { width: 520px; max-width: 100%; margin: 0 auto; box-sizing: border-box; background: #fff; border: 1px solid #e5e3dd; border-radius: 14px; overflow: hidden; }
 #gfApp .cd-nl-pcard > .cd-nl-note { margin: 12px 14px; }
 #gfApp .cd-nl-psearch { width: 100%; box-sizing: border-box; display: block; margin: 0; padding: 11px 14px; border: 0; border-bottom: 1px solid #e5e3dd; border-radius: 0; background: transparent; font: 14px Inter, system-ui, sans-serif; outline: none; }
-#gfApp .cd-nl-plist { display: flex; flex-direction: column; padding: 4px; max-height: clamp(76px, calc(100vh - 600px), 184px); overflow-y: auto; }
+#gfApp .cd-nl-plist { display: flex; flex-direction: column; padding: 4px; max-height: clamp(112px, calc(100vh - 680px), 256px); overflow-y: auto; }
 #gfApp .cd-nl-prow { width: 100%; height: 36px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; background: transparent; border-radius: 8px; cursor: pointer; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; text-align: left; }
 #gfApp .cd-nl-prow:hover, #gfApp .cd-nl-prow.is-on { background: #f1f0ec; }
 #gfApp .cd-nl-prow svg { flex: none; width: 16px; height: 16px; }
+#gfApp .cd-nl-prow .cd-nl-ck { margin-left: auto; font-style: normal; }
 #gfApp .cd-nl-prow small { margin-left: auto; color: #6b6b6b; }
 #gfApp .cd-nl-ppub { margin: 0; padding: 9px 14px 10px; background: #faf9f7; border-top: 1px solid #e5e3dd; }
 #gfApp .cd-nl-ppub label { display: block; margin-bottom: 6px; color: #676d78; font: 12px Inter, system-ui, sans-serif; }
@@ -3264,6 +3257,11 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 /* The Connect GitHub card on the new-chat page, when GitHub is not connected (owner, 2026-12-13). */
 #gfApp .cd-nl-pcard.is-ghoff { border: 0; background: transparent; overflow: visible; }
 #gfApp .cd-nl-ghcard { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 12px 14px; background: #fff; border: 1px solid #e6e3de; border-radius: 12px; cursor: pointer; text-align: left; }
+/* The one folder of a new local chat (2026-12-24). */
+#gfApp .cd-nl-folder { width: 520px; max-width: 100%; margin: 0 auto; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: #fff; border: 1px solid #e6e3de; border-radius: 12px; cursor: pointer; text-align: left; color: #0d1b2a; }
+#gfApp .cd-nl-folder:hover { border-color: #cfcac1; }
+#gfApp .cd-nl-folder > svg { flex: none; width: 22px; height: 22px; }
+#gfApp .cd-nl-folder .cd-nl-ck { font-style: normal; }
 #gfApp .cd-nl-ghcard > svg { flex: none; width: 22px; height: 22px; color: #0d1b2a; }
 #gfApp .cd-nl-ghcard-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 #gfApp .cd-nl-ghcard-txt b { font: 700 14px Inter, system-ui, sans-serif; color: #0d1b2a; }
@@ -3325,19 +3323,6 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
   #gfApp .cd-sent { background: #3a3452; color: #ecebf5; }
   #gfApp .cd-sent-h { color: #a3a19c; }
 }
-/* THE BRANCH STEP (2026-12-11, the owner's design "brD"): the repository card's second step, its own classes (cd-nl-br-*). */
-#gfApp .cd-nl-br { border: 1px solid #e6e1d8; border-radius: 14px; background: #fff; padding: 6px; text-align: left; }
-#gfApp .cd-nl-br-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 10px; border-bottom: 1px solid #efebe4; margin-bottom: 6px; font: 14px Inter, system-ui, sans-serif; color: #1f1d1a; min-width: 0; }
-#gfApp .cd-nl-br-back { border: 0; background: none; cursor: pointer; font-size: 16px; color: #6b665d; padding: 0 4px; }
-#gfApp .cd-nl-br-sub { color: #706c65; white-space: nowrap; }
-#gfApp .cd-nl-br-start { display: block; width: 100%; margin: 2px 0 6px; padding: 9px 12px; border: 0; border-radius: 9px; background: #1f1d1a; color: #fff; font: 600 13.5px Inter, system-ui, sans-serif; cursor: pointer; }
-#gfApp .cd-nl-br-start:disabled { opacity: .5; cursor: default; }
-#gfApp .cd-nl-br-q { display: block; width: 100%; box-sizing: border-box; margin: 0 0 6px; padding: 7px 10px; border: 1px solid #e6e1d8; border-radius: 8px; font: 13.5px Inter, system-ui, sans-serif; background: #fff; color: #1f1d1a; }
-#gfApp .cd-nl-br-list { max-height: 220px; overflow-y: auto; }
-#gfApp .cd-nl-br-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; cursor: pointer; font: 14px Inter, system-ui, sans-serif; color: #1f1d1a; text-align: left; min-width: 0; }
-#gfApp .cd-nl-br-row svg { width: 14px; height: 14px; flex: none; color: #6b665d; }
-#gfApp .cd-nl-br-row small { margin-left: auto; color: #706c65; font-size: 12px; white-space: nowrap; }
-#gfApp .cd-nl-br-row:hover, #gfApp .cd-nl-br-row.is-on { background: #f1eee8; }
 
 /* A local GitHub chat's line under the box: repository, then branch with its pull request status (2026-12-11). */
 #gfApp .cd-ghline { display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin-right: auto; padding: 0 8px; font: 13px Inter, system-ui, sans-serif; color: #4b5563; }
@@ -3781,11 +3766,6 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-sf-live { flex-wrap: nowrap; min-width: 0; max-width: 100%; }
 #gfApp .cd-sf-live .cd-sf-sh { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-sf-live > :not(.cd-sf-sh) { flex: none; }
-/* The branch search: the normal subtle focus, not the orange ring. */
-#gfApp .cd-nl-br-q:focus, #gfApp .cd-nl-br-q:focus-visible { outline: none; border-color: #c9c6bf; box-shadow: none; }
-/* The picked repository and branch, inside the GitHub tab. */
-#gfApp .cd-nl-ptab-pick { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; cursor: pointer; }
-#gfApp .cd-nl-ptab-pick .cd-nl-psum-dot { color: #676d78; font-weight: 400; }
 /* The small x on a picked repository or folder (owner, 2026-12-14): clears the pick; muted, darker on hover. */
 #gfApp .cd-nl-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin: 0 -4px 0 2px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #706c65; cursor: pointer; }
 #gfApp .cd-nl-x:hover { color: #3d3a35; background: #ecebe6; }
@@ -3799,7 +3779,6 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 }
 /* The first message while its chat is made: the composer's box waits. */
 #gfApp .cd-nl-pendin { resize: none; }
-#gfApp .cd-sf-live.cd-nl-clonestep { margin: 2px 0 6px; gap: 4px; font: 13px/1.5 Inter, system-ui, sans-serif; color: #706c65; }
 /* The timer line's room, kept while no turn runs, so the chat's height never changes at a turn's end. */
 #gfApp .cd-nl-pendpicks { min-height: 28px; }
 
@@ -4015,19 +3994,49 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
    it all fits, from the top when it doesn't (plain centring pushed the title above the top, out of reach), and the screen
    scrolls. In a short window the space around is smaller and the message box stays pinned at the bottom, whole, with its
    send button, while what is above it scrolls under it (a band of the page's colour around the box hides what passes). */
-#gfApp .cd-center.cd-nl { justify-content: safe center; }
 #gfApp .cd-nl > .cd-nl-form, #gfApp .cd-nl > .cd-nl-row { flex-shrink: 0; }
-@media (max-height: 560px) {
-  #gfApp .cd-center.cd-nl { padding: 8px 16px 12px; gap: 10px; }
-  #gfApp .cd-nl > .cd-nl-pick { margin-bottom: 0; flex-shrink: 0; }
+/* THE BOX AT THE BOTTOM, AT ONE HEIGHT, LOCAL OR CLOUD (2026-12-24): the middle takes the room that is left and scrolls on its
+   own; under the box both have the same rows: one row of buttons (two in a narrow chat, always), then one line of words. */
+#gfApp .cd-center.cd-nl { justify-content: flex-start; container-type: inline-size; padding-bottom: 16px; }
+#gfApp .cd-nl-mid { flex: 1 1 0; min-height: 0; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 18px; overflow-y: auto; padding: 0 2px; }
+#gfApp .cd-nl-mid > * { flex-shrink: 0; }
+#gfApp .cd-nl > .cd-errline { flex: none; margin: 0; }
+#gfApp .cd-nl > .cd-slash { flex: 0 1 auto; min-height: 90px; }
+#gfApp .cd-nl-row, #gfApp .cd-nl-row > .cd-nl-left { flex-wrap: nowrap; min-width: 0; }
+#gfApp .cd-nl-row { min-height: 32px; }
+#gfApp .cd-nl-row > .cd-nl-right { flex: none; }
+#gfApp .cd-nl-left > * { min-width: 0; }
+#gfApp .cd-nl-left > :first-child { flex: none; }
+#gfApp .cd-nl-left .cd-nl-chip { min-width: 0; max-width: min(240px, 100%); }
+#gfApp .cd-nl > .cd-local-conn { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 620px) {
+  #gfApp .cd-nl-row { flex-direction: column; align-items: stretch; }
+  #gfApp .cd-nl-row > .cd-nl-left, #gfApp .cd-nl-row > .cd-nl-right { min-height: 32px; }
+  #gfApp .cd-nl-ptitle { font-size: 21px; }
+  #gfApp .cd-nl-ptab { padding: 0 2px; font-size: 13px; }
+  #gfApp .cd-nl-ptab-b { gap: 6px; padding: 10px 4px; }
+  #gfApp .cd-nl-ptab-b svg { width: 15px; height: 15px; }
+  #gfApp .cd-nl-plist { max-height: clamp(112px, calc(100vh - 696px), 256px); }
+  #gfApp .cd-nl-pfoot { flex-wrap: wrap; gap: 2px 8px; font-size: 12px; }
+}
+@media (max-height: 640px) {
+  #gfApp .cd-center.cd-nl { padding: 8px 16px 8px; gap: 8px; }
   #gfApp .cd-nl-ptitle { font-size: 18px; margin-bottom: 4px; }
   #gfApp .cd-nl-psub { margin-bottom: 10px; font-size: 13px; }
   #gfApp .cd-nl-form textarea { min-height: 40px; margin-bottom: 0; }
+  #gfApp .cd-nl-plist { max-height: 84px; }
+  #gfApp .cd-nl-ppub { padding-top: 6px; padding-bottom: 8px; }
+  #gfApp .cd-nl-pfoot { padding-top: 6px; padding-bottom: 6px; }
+}
+/* (Too short for a middle of its own: everything scrolls, the box pinned at the bottom.) */
+@media (max-height: 330px) {
+  #gfApp .cd-nl-mid { flex: 1 0 auto; overflow: visible; }
   #gfApp .cd-nl > .cd-nl-form { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 0 0 12px #faf9f7, 0 1px 2px rgba(13,27,42,.04), 0 4px 16px rgba(13,27,42,.04); }
 }
 /* (Dark: the band around the pinned box is the dark page's own colour, not a card's.) */
 @media (--gf-dark) {
   #gfApp .cd-nl > .cd-nl-form { box-shadow: 0 0 0 12px #2b2a27, 0 1px 2px rgba(0,0,0,.2); }
+  #gfApp .cd-nl-ptab:not(.is-cur) { color: #a8a49c; }
 }
 /* (Dark: the few words that were still too close to what is behind them, 4.5 to 1 now. 2026-12-22, keyboard-access.) */
 @media (--gf-dark) {
@@ -4036,7 +4045,7 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
   #gfApp .cd-finding.is-important .cd-sev { color: #e3857d; }
 }
 
-/* A NEW CLOUD CHAT (2026-12-24): its project and branch menus, and where the open chat runs. */
+/* A NEW CLOUD CHAT (2026-12-24): its branch menu, and where the open chat runs. */
 #gfApp .cd-cl-menu { width: 320px; max-width: calc(100vw - 32px); box-sizing: border-box; display: flex; flex-direction: column; }
 #gfApp .cd-cl-menu .cd-nl-item { flex: none; min-width: 0; width: 100%; box-sizing: border-box; text-decoration: none; }
 #gfApp .cd-cl-menu .cd-nl-item > svg { flex: none; width: 15px; height: 15px; }

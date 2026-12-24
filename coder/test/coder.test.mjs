@@ -492,7 +492,7 @@ test("CD16 the model picker: Grok 4.7 with its effort levels, sent to Grok as re
   // (2026-11-09: in Gloopy's chat, the files attached go with it too, by their ids.)
   assert.match(ui, /body: JSON\.stringify\(\{ mid, text, comments, images: pics\.map\(\(x\) => \(\{ type: x\.type, data: x\.data \}\)\), \.\.\.\(att\.length \? \{ files: att\.map\(\(f\) => f\.id\) \} : \{\}\), model: S\.pick\.model, effort: S\.pick\.effort, \.\.\.\(!GLOOPY && S\.modelVia \? \{ modelVia: S\.modelVia \} : \{\}\), \.\.\.\(GLOOPY \? \{\} : \{ mode: chatMode\(\) \}\), \.\.\.\(opts && opts\.card \? \{ card: true \} : \{\}\), \.\.\.\(opts && opts\.marked \? \{ marked: opts\.marked \} : \{\}\), \.\.\.\(opts && opts\.taught \? \{ taught: opts\.taught \} : \{\}\), tz: deviceZone\(\) \}\)/);
   // The pick's effort goes along; `model` carries the Grok pass, and with one model the machine takes Grok 4.7 (CD145).
-  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /const pick = pickModel\(body\.model \|\| saved\.model, body\.effort \|\| savedEffort\(saved\)\);[\s\S]{0,14000}?r = await post\("\/turn", \{ start: claim\.id, secrets, egress, live, model: modelNow, (?:[^}]|\{ scratch: true \}|: \{\})*?git: await gitAccess\(env, uid, id, meta\.turn \+ 1\), fetch: fetchWanted\(meta, \{ fromGithub: body\.fromGithub === true, autofix: body\.autofix === true, review \}\), \.\.\.\(meta\.readOnly \? \{ readOnly: true \} : \{\}\), effort: pick\.effort, prefs: machinePrefs\(saved\), hooks: machineHooks\(saved\), autoMode: machineAutoMode\(saved\), memory, memoryFiles, setup, github: body\.fromGithub === true, away: [^}]*, lastJob: lastJobFor\(meta\), \.\.\.\(next\.jobReplyTo \? \{ replyTo: next\.jobReplyTo \} : \{\}\) \}\);/);
+  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /const pick = pickModel\(body\.model \|\| saved\.model, body\.effort \|\| savedEffort\(saved\)\);[\s\S]{0,14000}?r = await post\("\/turn", \{ start: claim\.id, secrets, egress, live, model: modelNow, (?:[^}]|\{ scratch: true \}|\{ modePicked: true \}|: \{\})*?git: await gitAccess\(env, uid, id, meta\.turn \+ 1\), fetch: fetchWanted\(meta, \{ fromGithub: body\.fromGithub === true, autofix: body\.autofix === true, review \}\), \.\.\.\(meta\.readOnly \? \{ readOnly: true \} : \{\}\), effort: pick\.effort, prefs: machinePrefs\(saved\), hooks: machineHooks\(saved\), autoMode: machineAutoMode\(saved\), memory, memoryFiles, setup, github: body\.fromGithub === true, away: [^}]*, lastJob: lastJobFor\(meta\), \.\.\.\(next\.jobReplyTo \? \{ replyTo: next\.jobReplyTo \} : \{\}\) \}\);/);
 });
 
 test("CD17 chats: each is its own session (two on one repo get their own id and branch), titled by the first message, listed with status and pull request; See changes reads GitHub; a chat can be removed", async () => {
@@ -2279,12 +2279,11 @@ test("CD82 (owner 2026-11-06) the chat's top bar stays on one line on a computer
   assert.match(wide[1], /\.gf-app \.cd-head \{ flex-wrap: nowrap; \}/);
   assert.match(wide[1], /\.gf-app \.cd-head > \* \{ flex: none; \}/, "the buttons never shrink");
   assert.match(wide[1], /\.cd-branch \{ flex: 0 3 auto;[^}]*\}[\s\S]*\.cd-title-bar \{ flex: 0 2 auto;/, "the branch gives way first, then the title");
-  assert.match(css, /@media \(min-width: 761px\) and \(max-width: 1099px\) \{\s*\.gf-app \.cd-head > \.cd-repo-bar \{ flex: 0 1 auto;/, "the repository only on narrow windows");
   assert.match(css, /\.cd-ell \{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; \}/);
   const js = readFileSync(HERE("public/coder.js"), "utf8");
   assert.match(js, /<b class="cd-title-bar" id="cdTitleBar" role="button" tabindex="0" data-tip="' \+ esc\(title\) \+ '">' \+ esc\(shortTitle\(title\)\)/);
-  assert.match(js, /<span class="cd-repo-bar" data-tip="' \+ esc\(p\.repo\) \+ '">' \+ ICON\.gh \+ '<span class="cd-ell">' \+ esc\(p\.repo\)/);
-  assert.match(js, /<span class="cd-branch" data-tip="' \+ esc\(p\.branch\) \+ '">' \+ ICON\.branch \+ '<span class="cd-ell">' \+ esc\(p\.branch\)/);
+  // (The repository and the branch are under the message box since 2026-12-24, never in the bar: runs-on-1224 RO12.)
+  assert.doesNotMatch(js, /class="cd-repo-bar"/);
   // Phones keep their own layout (the owner: don't worry about the phone layout).
   assert.match(css, /@media \(max-width: 760px\) \{\s*\.cd-menu \{ display: inline-block; \}/);
 });

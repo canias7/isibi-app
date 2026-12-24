@@ -1,5 +1,5 @@
 // THE ASSISTANT'S PLACE OPENS GLOOPY (2026-12-24; public/one-view.js, app.js, coder.js), in a real browser: when Gloopy has a
-// computer for the account; and Coming soon, as before, when it has not.
+// computer for the account; Coming soon when the server could not say (switched off: gloopy-off-1224.test.mjs).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -44,8 +44,8 @@ test("GP1 the Assistant opens Gloopy's chat when Gloopy has a computer; Coder's 
     assert.deepEqual(errors, []); await ctx.close();
   }
 });
-test("GP2 paused, or an error: Coming soon, and Gloopy's chat is never asked for", { skip }, async () => {
-  for (const answer of [{ ok: true, paused: true, gloopy: null }, { error: "no" }]) {
+test("GP2 an error, or an answer that says neither: Coming soon, and Gloopy's chat is never asked for", { skip }, async () => {
+  for (const answer of [{}, { error: "no" }]) {
     let asked = 0; const { p, ctx, errors } = await site({ gloopy: { "/gloopy": (m, u) => { if (u.searchParams.get("brief") !== "1") asked++; return answer; } } });
     await p.click(sq("assistant")); await p.waitForTimeout(400);
     assert.match(await p.innerText("#gfSoon"), /^Assistant\s+Coming soon$/); assert.equal(await p.isVisible("#gfGloopyApp"), false); assert.equal(asked, 0);
