@@ -748,8 +748,10 @@
     // (A GLOOPY ON THIS COMPUTER, asked about by Gloopy's page: gloopy-here.js answers in the server's place. 2026-12-24.)
     if (typeof GLOOPY !== 'undefined' && GLOOPY && !(init && init.srv)) {
       const H = window.gfLocalGloopys, m = H && H.api ? /^\/projects\/(local-|gloopy-main\/schedules\?here=1$)/.exec(String(path || '')) : null;
-      const srv = (at, o) => (S.glCloud === false ? Promise.resolve({ status: 503, data: { error: 'Mate is not on in the cloud for this account.' } }) : call(at, { ...(o || {}), srv: true }));
+      // (What belongs to the account, its permissions and Vault, is there with no cloud Mate too.)
+      const srv = (at, o) => (S.glCloud === false && !/^\/projects\/gloopy-main\/(permissions|rules|sites|options|signins|logins|cards|contacts)([/?]|$)/.test(at) ? Promise.resolve({ status: 503, data: { error: 'Mate is not on in the cloud for this account.' } }) : call(at, { ...(o || {}), srv: true }));
       if (m) return m[1] === 'local-' ? H.api(path, init, srv) : H.schedules(path.replace('?here=1', ''), init, srv);
+      if (H && H.perms && path === '/projects/gloopy-main/permissions' && init && init.method === 'POST') return H.perms(srv(path, init));
     }
     // (A PRIVATE CHAT's record, saves, rename and close are this page's: privCall.)
     { const pv = privCall(path, init); if (pv && pv.pass) path = pv.pass; else if (pv) return pv; }

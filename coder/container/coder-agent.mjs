@@ -58,7 +58,7 @@ import { readOnlyChat, readOnlyKeeps, readOnlyRefusal, readOnlyTools, READ_ONLY_
 // CLAUDE CODE'S SCHEDULING TOOLS (2026-11-23): CronCreate, CronDelete, CronList, ScheduleWakeup, RemoteTrigger (coder-schedule.mjs).
 import { CRON_TOOLS, CRON_TOOL_NAMES, cronState, cronResult, cronTool, sessionCrons, scheduledTurn, localCronTool } from "./coder-schedule.mjs";
 // THE SCHEDULE PAGE'S TASKS FROM A LOCAL CHAT (2026-12-15): list_scheduled_tasks, create_scheduled_task, update_scheduled_task.
-import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, schedTaskCall, schedTaskVerb, schedTaskMode } from "./coder-schedtasks.mjs";
+import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES, SCHED_TASK_ASK_WHAT, taskAskWords, schedTaskCall, schedTaskVerb, schedTaskMode } from "./coder-schedtasks.mjs";
 // ANOTHER CHAT IN SPLIT VIEW, FROM A LOCAL CHAT (2026-12-15): open_in_split_view, answered by the page (coder-splitview.mjs).
 import { OPEN_IN_SPLIT_VIEW_TOOL, SPLIT_TOOL_NAME, splitAsker, splitFind, splitOpenNow, splitSkipsCard, splitAskWhat, splitBypassAsks, SPLIT_BYPASS_WHY } from "./coder-splitview.mjs";
 import { worktreeHookPath, hookWorktreePath, worktreeRemoveFailed, enterHookWorktreeScript, hookWorktreeHereScript, leaveHookWorktreeScript, goneScript, gitRemoveScript, instructionFiles, lazyInstructionFiles, modelSwitchFields, modelBlockedText, backgroundTasks, expansionOf, interruptFields, displayContentOf } from "./coder-hookevents.mjs";
@@ -107,7 +107,7 @@ import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote, e
 import { fileNameOf } from "./gloopy-browser.mjs";
 import { screenNeedsCheck } from "./gloopy-screen.mjs";
 import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
-import { cleanPermissions, permissionLabel, toolPermission } from "./gloopy-permissions.mjs";
+import { cleanPermissions, permissionLabel, toolPermission, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { commandNever, neverPlaceOf, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
@@ -3463,12 +3463,25 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
   // WHAT GLOOPY MAY DO ON ITS OWN (owner, 2026-11-09; gloopy-permissions.mjs): Ask, Always allow or Deny for each kind
   // of action. The check before a browser step runs whatever they are (the audit, 2026-11-10: both apps run theirs
   // always): a step only the owner may do stays theirs.
-  const perms = cleanPermissions(permsIn);
+  // (A CHANGE ON THE PERMISSIONS PAGE WHILE IT WORKS holds from its next step, its helpers' too: the app hands the newest choices
+  // to the turn, deps.permissionsNow, read again each time one is looked at. 2026-12-24.)
+  const permsAt = { raw: permsIn, now: cleanPermissions(permsIn) };
+  const permsNow = () => { const raw = typeof deps.permissionsNow === "function" ? deps.permissionsNow() || permsIn : permsIn; if (raw !== permsAt.raw) Object.assign(permsAt, { raw, now: cleanPermissions(raw) }); return permsAt.now; };
+  const perms = Object.defineProperties({}, Object.fromEntries(PERMISSION_ALL.map((k) => [k, { enumerable: true, get: () => permsNow()[k] }])));
   // ITS TOOLS' OWN CHOICES (2026-12-24, the Permissions page): what each call waits for, "allow", "ask" or "deny". Only for an
   // agent with its own tools; Coder's go by its own rules.
   const toolMode = (name) => { const t = offered ? toolPermission(name) : null; return t ? perms[t.key] : "allow"; };
   /** The OK a call needs: the tool's until the job ends, or this very call's (its whole input, so a changed one asks again). */
   const toolGrant = (t, c) => "tool:" + t.key + (t.job ? "" : ":" + createHash("sha256").update(c.name + "\n" + JSON.stringify(c.args)).digest("hex").slice(0, 32));
+  /** On this computer: which choice a call that sets, changes or resumes a scheduled task falls under, or null (looking, pausing). */
+  const hereTimes = (c) => {
+    if (c.name !== "create_scheduled_task" && c.name !== "update_scheduled_task") return null;
+    const a = c.args || {}, given = (k) => typeof a[k] === "string" && !!a[k].trim(), rest = Object.keys(a).filter((k) => k !== "taskId" && k !== "enabled" && a[k] !== undefined && a[k] !== null);
+    if (c.name === "update_scheduled_task" && a.enabled === false && !rest.length) return null;
+    const strict = ["deny", "ask", "allow"], both = strict.indexOf(perms.wake) < strict.indexOf(perms.schedule) ? "wake" : "schedule";
+    const key = given("fireAt") ? "wake" : given("cronExpression") ? "schedule" : both; // (neither given: which kind it is isn't known, so the stricter)
+    return { key, label: permissionLabel(key), does: "" };
+  };
   // THE OWNER'S CHOICE FOR EACH SITE (2026-11-10; gloopy-check.mjs): applied to the browser's steps below.
   const sites = cleanSites(sitesIn);
   // WHAT THE CHECK AND THE MONITOR TAKE AS THE OWNER'S OWN WORDS: theirs, never a helper's task (Gloopy wrote it): a
@@ -8420,10 +8433,13 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
       if (forkRun && c.name === "exit_plan_mode") { reply(FORK_NO_PLAN_EXIT); continue; }
       if (offered && !offered.has(c.name) && !mcpByName.has(c.name) && !(mcpDeferred && c.name === "connector_search") && !((gTs || sTs) && c.name === TOOL_SEARCH)) { const here = localGloopy ? { webhook: NO_WEBHOOK, files: NO_CLOUD_FILES, page: "error: in a chat on this computer, write it as an .html file in your folder and tell the owner where it is", request_secret: "error: keys can't be added to requests in a chat on this computer: the owner needs a cloud chat with you for that", schedule: "error: here you set a schedule with create_scheduled_task" }[c.name] : ""; if (here) { reply(here); continue; } reply("error: no such tool: " + c.name.slice(0, 40) + " (your tools are " + [...offered].join(", ") + "; to finish, answer in words)"); continue; }
       // ITS TOOL'S CHOICE ON THE PERMISSIONS PAGE (2026-12-24): Never refuses it; Ask shows a card, before anything of the call runs.
-      if (offered && toolMode(c.name) !== "allow") {
-        const t = toolPermission(c.name), want = toolGrant(t, c), at = granted.indexOf(want);
-        const what = scrub(c.name === "bash" || c.name === "monitor" ? String(c.args.command || "") : ["write", "edit"].includes(c.name) ? String(c.args.path || c.args.file_path || "") : "");
-        const step = (t.does.charAt(0).toUpperCase() + t.does.slice(1) + (what ? ": " + what.replace(/\s+/g, " ") : "")).slice(0, 300);
+      // (One that began ahead of its turn began while it was allowed. On this computer its schedules are the app's own tasks, so the
+      // choices for repeating schedules and wake-ups are looked at here: hereTimes.)
+      const its = !offered || ahead.has(c.id) ? null : toolPermission(c.name) || (localGloopy ? hereTimes(c) : null);
+      if (its && perms[its.key] !== "allow") {
+        const t = its, want = toolGrant(t, c), at = granted.indexOf(want);
+        const what = scrub(["bash", "powershell", "monitor"].includes(c.name) ? String(c.args.command || "") : ["write", "edit"].includes(c.name) ? String(c.args.path || c.args.file_path || "") : c.name === "skill" ? String(c.args.skill || "") : SCHED_TASK_TOOL_NAMES.includes(c.name) ? String(c.args.prompt || "") : "");
+        const step = SCHED_TASK_TOOL_NAMES.includes(c.name) ? scrub(taskAskWords(c.name, c.args)).slice(0, 300) : (t.does.charAt(0).toUpperCase() + t.does.slice(1) + (what ? ": " + what.replace(/\s+/g, " ") : "")).slice(0, 300);
         const no = (m) => { emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: step }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (perms[t.key] === "deny") { no("not done: the owner's Permissions page never allows this tool (" + t.label + "). Don't do it another way; tell the owner it is set to Never there."); continue; }
         if (at >= 0) { if (!t.job) granted.splice(at, 1); }
@@ -8434,6 +8450,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           if (ans.end !== undefined) return ans.end;
           if (ans.no) { no(ans.no); continue; }
           if (t.job) granted.push(want);
+          c.mateYes = true; // (Manual's own card for the same command isn't shown again right after.)
         } else {
           const id = "ap" + Math.random().toString(36).slice(2, 10);
           emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: step });
@@ -8937,6 +8954,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
         // removals, a hook's ask). Always allow and Never are as before. coder-perms.mjs sandboxAutoAllow.
         const sbxAuto = !!sbx && !tooLongToRead && sandboxAutoAllow({ sandboxed: sbx.sandboxed === true, autoAllow: sbx.autoAllow === true, mode: modeB, monitor: !!c.monitor, ps: !!c.ps, command, dec }).skip;
         if (sbxAuto && dec.verdict === "ask") dec = { verdict: "allow", why: "", suggest: null };
+        if (c.mateYes && localGloopy && modeB === "default" && dec.verdict === "ask" && !dec.byRule && !dec.rule) dec = { verdict: "allow", why: "", suggest: null };
         { const sh = c.ps ? "PowerShell" : "Bash"; if (!sbxAuto && !github && !(dec.verdict === "ask" && dec.byRule) && picked.ask.has(sh)) dec = { verdict: "ask", why: toolChoiceAskWhy(sh), told: askedWhy(sh), suggest: null, byRule: true }; }
         // A RETRY OUTSIDE THE SANDBOX GOES THROUGH THE USUAL PERMISSION PATH (the owner's decision 3; sandboxing.md, "The
         // unsandboxed retry escape hatch": "Manual mode and acceptEdits mode: you get a prompt titled "Bash command
@@ -10268,7 +10286,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           const hemit = (e) => { if (e && (e.type === "bash" || e.type === "result")) emit({ ...e, id: tag + e.id, ...(e.type === "bash" ? { command: "“" + t.name + "” · " + String(e.command || "") } : {}), ...(e.type === "result" && typeof e.label === "string" && e.label ? { label: "“" + t.name + "” · " + e.label } : {}) }); else if (e && e.type === "paused") emit({ ...e, why: "Its helper “" + t.name + "”: " + String(e.why || "") }); };
           const lane = lanes ? lanes.lane((k % HELPERS_MAX) + 1) : null;
           // (A helper's web searches count in its chat's budget, as Claude Code's subagents' count in their session's.)
-          return runCoder({ send: deps.send, exec: deps.exec, now: deps.now, stopped: deps.stopped, emit: hemit, compactAt: deps.compactAt, searchBudget: webBudget, ...(lane ? { browser: lane } : {}), ...(helperConn.length ? { mcp: deps.mcp } : {}) }, { text: t.task, system: helper.system, ...(helperConn.length ? { connectors: helperConn, connectorNotes } : {}), tools: lane ? [...helper.tools, helper.browserTool] : helper.tools, context: String(helper.context || ""), nudges: false, who: "Mate's helper “" + t.name + "”", asHelper: true, ownerSaid: said, browserRules, permissions: perms, granted: granted.filter((x) => /^tool:t_[a-z]+$/.test(x)), sites, background, monitor, model, effort, zone, github: false, ...(hereOn ? { gloopyHere } : {}), maxRounds: HELPER_ROUNDS, maxMs: Math.min(HELPER_MS, left) })
+          return runCoder({ send: deps.send, exec: deps.exec, now: deps.now, stopped: deps.stopped, emit: hemit, compactAt: deps.compactAt, searchBudget: webBudget, permissionsNow: deps.permissionsNow, ...(lane ? { browser: lane } : {}), ...(helperConn.length ? { mcp: deps.mcp } : {}) }, { text: t.task, system: helper.system, ...(helperConn.length ? { connectors: helperConn, connectorNotes } : {}), tools: lane ? [...helper.tools, helper.browserTool] : helper.tools, context: String(helper.context || ""), nudges: false, who: "Mate's helper “" + t.name + "”", asHelper: true, ownerSaid: said, browserRules, permissions: permsNow(), granted: granted.filter((x) => /^tool:t_[a-z]+$/.test(x)), sites, background, monitor, model, effort, zone, github: false, ...(hereOn ? { gloopyHere } : {}), maxRounds: HELPER_ROUNDS, maxMs: Math.min(HELPER_MS, left) })
             .catch((e) => ({ status: "error", messages: [], usage: [], summary: String((e && e.message) || e).slice(0, 300) }));
         }));
         for (const r of runs) for (const u of r.usage || []) usage.push(u);

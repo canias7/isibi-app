@@ -57,6 +57,7 @@ import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
+import { cleanPermissions } from "./gloopy-permissions.mjs";
 import { GLOOPY_SYSTEM, SCREEN_RULES, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE, thumbOf } from "./gloopy-browser.mjs";
 import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
@@ -7388,6 +7389,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // to its cards, /answer; `asking`: the card a step waits on.)
     const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: modeIn(gloopy && body.mode === undefined ? "auto" : body.mode), answers: new Map(), asking: "", writes: { check: null }, start };
     if (gloopy) t.gloopy = true;
+    if (gloopy || gHere) t.mate = true;
     t.fgMarks = new Set();
     // THE TURN'S STEP TIMES (2026-11-15: where a message's seconds go), handed to the Worker with the result: `timing`.
     t.timing = { got: t.started };
@@ -8519,6 +8521,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       const secBaseP = secOn ? snapshotTree(dir, { run: secGit, env: LOCAL_ENV || process.env }).catch(() => null) : Promise.resolve(null);
       let secHanded = false;
       const turnDeps = {
+        // (Mate's Permissions page changed while it works: the newest choices, sent to /permissions below.)
+        ...(gloopy || gHere ? { permissionsNow: () => t.permsNow || null } : {}),
         ...(act ? { activity: (h) => act.hint(h) } : {}),
         send: timedSend(t.timing, ((f) => hiddenSend(dbg ? dbg.send(f) : f))(via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars)))),
         pluginSkillRan: (name) => { void monStart({ skill: String(name || "") }); },
@@ -9296,7 +9300,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // GLOOPY'S TURN (merged with main, 2026-11-13): its own instructions, tools, cards and settings on the same engine.
       // Coder's own hooks and Auto checker are Coder's, so not used for it (Gloopy has its own permissions, checks and
       // monitor), and its browser rules go as `browserRules`, apart from Coder's permission rules.
-      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: typeof body.grant === "string" && body.grant ? [body.grant.slice(0, 300)] : [], schedules, permissions, pages, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 10) : [], files: fileList, helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + home0 + "/helpers/ (write makes the folder; give the file tools full paths)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
+      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: [body.grant, ...(Array.isArray(body.grants) ? body.grants : [])].filter((x) => typeof x === "string" && x).slice(0, 30).map((x) => x.slice(0, 300)), schedules, permissions, pages, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 10) : [], files: fileList, helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + home0 + "/helpers/ (write makes the folder; give the file tools full paths)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
       // GLOOPY ON THE PERSON'S OWN COMPUTER (2026-12-24, gloopy-local.mjs): the same, over an ordinary local turn, whose checker, rules and
       // mode stay. No screen, webhook, cloud file or page tool; its schedules are the app's own tasks.
       const hereOpts = gHere ? {
@@ -9703,6 +9707,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (!MODES.includes(body.mode) && modeIn(body.mode) !== body.mode) return send(400, { ok: false, why: "bad mode" });
         if (!t || !t.running || t.result || t.answerDone) return send(200, { ok: false, notRunning: true });
         t.mode = body.mode;
+        return send(200, { ok: true });
+      }
+      // MATE'S PERMISSIONS, CHANGED WHILE IT WORKS (2026-12-24): its next step goes by them. Only a turn of Mate's has them.
+      if (url.pathname === "/permissions" && req.method === "POST") {
+        if (!body.permissions || typeof body.permissions !== "object" || Array.isArray(body.permissions)) return send(400, { ok: false, why: "bad permissions" });
+        if (!t || !t.running || !t.mate) return send(200, { ok: false, notRunning: true });
+        t.permsNow = cleanPermissions(body.permissions);
         return send(200, { ok: true });
       }
       // THE OWNER'S ANSWER TO A CARD (Claude Code's permission prompt: Yes, don't ask again, switch to auto mode, No with a

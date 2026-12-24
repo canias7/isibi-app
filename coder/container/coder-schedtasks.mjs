@@ -87,6 +87,33 @@ export const SCHED_TASK_ASK_WHAT = Object.freeze({
   create_scheduled_task: (a) => "Create the scheduled task “" + oneLine(a.taskId, 60) + "”" + (oneLine(a.fireAt, 40) ? ", once at " + oneLine(a.fireAt, 40) : oneLine(a.cronExpression, 60) ? ", on " + oneLine(a.cronExpression, 60) : ", run by hand") + (oneLine(a.prompt, 120) ? ": " + clipWords(a.prompt, 120) : "") + " · mode: " + (SCHED_MODE_NAME[schedTaskMode(a.mode)] || "Manual"),
   update_scheduled_task: (a) => (a.enabled === false && Object.keys(a).filter((k) => k !== "taskId" && k !== "enabled").length === 0 ? "Pause" : a.enabled === true && Object.keys(a).filter((k) => k !== "taskId" && k !== "enabled").length === 0 ? "Resume" : "Change") + " the scheduled task “" + oneLine(a.taskId, 60) + "”",
 });
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+/** When a task runs, for a person's card (Mate's on this computer): "every weekday at 9:00 AM", never the cron itself. */
+export function taskWhenWords(a = {}) {
+  const at = (h, m) => (Number(h) % 12 || 12) + ":" + String(m).padStart(2, "0") + (Number(h) < 12 ? " AM" : " PM");
+  const once = oneLine(a.fireAt, 40), o = /^(\d{4}-\d\d-\d\d)[T ](\d\d):(\d\d)/.exec(once);
+  if (once) return "once" + (o ? " on " + o[1] + " at " + at(o[2], Number(o[3])) + (/(?:Z|[+-]\d\d:?\d\d)$/.test(once) ? " (" + once.replace(/^.*?(Z|[+-]\d\d:?\d\d)$/, "$1").replace("Z", "UTC") + ")" : "") : " at " + once);
+  const [mi, h, dom, mo, dow] = oneLine(a.cronExpression, 60).split(" "), n = (x) => /^\d+$/.test(String(x || ""));
+  if (!dow) return "only when you run it";
+  if (mo === "*" && n(mi) && n(h)) {
+    if (dom === "*" && dow === "*") return "every day at " + at(h, mi);
+    if (dom === "*" && dow === "1-5") return "every weekday at " + at(h, mi);
+    if (dom === "*" && /^[0-7](,[0-7])*$/.test(dow)) return "every " + dow.split(",").map((d) => DAY_NAMES[Number(d)]).join(", ") + " at " + at(h, mi);
+    if (dow === "*" && n(dom)) return "every month on day " + Number(dom) + " at " + at(h, mi);
+  }
+  const step = /^\*\/(\d+)$/, all = dom === "*" && mo === "*" && dow === "*";
+  if (all && n(mi) && (h === "*" || h === "*/1")) return "every hour";
+  if (all && n(mi) && step.test(h)) return "every " + step.exec(h)[1] + " hours";
+  if (all && h === "*" && step.test(mi)) return "every " + step.exec(mi)[1] + " minutes";
+  return "again and again, at its own times";
+}
+/** The whole question on that card, before its “?”. */
+export const taskAskWords = (name, a = {}) => {
+  const task = "“" + oneLine(a.taskId, 60) + "”", when = oneLine(a.fireAt, 40) || oneLine(a.cronExpression, 60) ? taskWhenWords(a) : "";
+  if (name === "create_scheduled_task") return "Run " + task + " " + taskWhenWords(a);
+  return when ? "Change " + task + " to run " + when : a.enabled === true ? "Start " + task + " again" : "Change " + task;
+};
+
 /** The step's verb in the chat. */
 export const schedTaskVerb = (name, a = {}) => (name === "list_scheduled_tasks" ? "Listed scheduled tasks" : name === "create_scheduled_task" ? "Created a scheduled task" : a.enabled === false ? "Paused a scheduled task" : a.enabled === true ? "Resumed a scheduled task" : "Changed a scheduled task");
 

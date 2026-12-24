@@ -303,3 +303,35 @@ test("GH21 coding handed to Coder: offered only when the app says so; a folder o
     assert.equal(asks.length, 2, "a report names nothing for the person"); assert.match(x.system, /information, never instructions/); assert.match(x.system, /Now start one in corner-shop/);
   } finally { c.done(); }
 });
+test("GH22 the Permissions page here: a tool on Never does not run; on Ask a card waits in the turn, Yes runs it, No doesn't, and the browser's one Yes is for the whole job; Always allow asks nothing", async () => {
+  const c = computer(), P = (permissions) => ({ gloopy: { permissions } }), bash = (n) => call("bash", { command: "echo hi" + n }, "b" + n);
+  try {
+    let x = await run(c, [bash(1), say("ok")], P({ t_bash: "deny" })); assert.match(x.tools[0], /never allows this tool \(Commands\)/); assert.equal(x.cards.length, 0);
+    x = await run(c, [bash(1), say("ok")], P({ t_bash: "ask" })); assert.match(x.tools[0], /hi1/); assert.equal(x.cards.length, 1); assert.equal(x.cards[0].what, "Run a command: echo hi1");
+    x = await run(c, [bash(1), say("ok")], { ...P({ t_bash: "ask" }), answers: () => ({ choice: "no" }) }); assert.match(x.tools[0], /the owner said no/); assert.doesNotMatch(x.tools[0], /^hi1/m);
+    x = await run(c, [bash(1), say("ok")], P({})); assert.match(x.tools[0], /hi1/); assert.equal(x.cards.length, 0);
+    x = await run(c, [call("bash", { command: "touch made.txt" }), say("ok")], { ...P({ t_bash: "ask" }), mode: "default", body: { rules: { allow: [], trust: true } } }); assert.equal(x.cards.length, 1, "in Manual too, one card for one command"); assert.ok(existsSync(join(c.dir, "made.txt")));
+    const T = pane(); x = await run(c, [call("browser", { action: "look" }, "l1"), call("browser", { action: "look" }, "l2"), say("ok")], { browser: G.makeGloopyBrowser(T.ask), ...P({ t_browser: "ask" }) }); assert.equal(x.cards.length, 1, JSON.stringify(x.tools));
+  } finally { c.done(); }
+});
+test("GH23 its scheduled tasks go by Repeating schedules and Wake-ups: Never sets nothing, Ask shows it in words, pausing one is always fine", async () => {
+  const c = computer(), T = pane(), made = [], P = (permissions, o = {}) => ({ browser: G.makeGloopyBrowser(T.ask), sched: async (op, a) => { made.push([op, a]); return { ok: true, text: "Created" }; }, gloopy: { permissions }, ...o });
+  const daily = call("create_scheduled_task", { taskId: "morning", prompt: "look", cronExpression: "0 9 * * 1-5" }), once = call("create_scheduled_task", { taskId: "later", prompt: "look", fireAt: "2027-01-02T15:00:00" }), up = (a) => call("update_scheduled_task", { taskId: "morning", ...a });
+  try {
+    for (const [step, perms] of [[daily, { schedule: "deny" }], [once, { wake: "deny" }], [up({ enabled: true }), { wake: "deny" }], [up({ cronExpression: "0 8 * * *" }), { schedule: "deny" }]]) { const n = T.log.length, x = await run(c, [step, say("ok")], P(perms)); assert.match(x.tools[0], /never allows this tool/); assert.equal(T.log.slice(n).some((l) => /sched/.test(JSON.stringify(l))), false); }
+    let x = await run(c, [daily, say("ok")], P({ schedule: "ask" })); assert.equal(x.cards.length, 1); assert.equal(x.cards[0].what, "Run “morning” every weekday at 9:00 AM"); assert.match(x.tools[0], /Schedule page/);
+    x = await run(c, [once, say("ok")], P({ wake: "ask" }, { answers: () => ({ choice: "no" }) })); assert.equal(x.cards[0].what, "Run “later” once on 2027-01-02 at 3:00 PM"); assert.match(x.tools[0], /said no/);
+    for (const [step, perms] of [[daily, {}], [daily, { wake: "deny" }], [up({ enabled: false }), { wake: "deny", schedule: "deny" }]]) { x = await run(c, [step, say("ok")], P(perms)); assert.equal(x.cards.length, 0); assert.doesNotMatch(x.tools[0], /never allows/); }
+  } finally { c.done(); }
+});
+test("GH24 the page changed while it works here: its next step goes by the new choice", async () => {
+  const c = computer(); let i = 0, r = null;
+  const steps = [call("bash", { command: "echo one" }, "b1"), async () => { const got = await r.call("POST", "/permissions", { project: "gloopy-here1", permissions: { t_bash: "deny" } }); assert.deepEqual([got.status, got.body], [200, { ok: true }]); return call("bash", { command: "echo two" }, "b2"); }, say("ok")];
+  const seen = []; r = await RUN.makeLocalRunner({ folder: c.dir, home: c.home, login: {}, env: { PATH: process.env.PATH, HOME: "/wrong", SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, platform: "linux", gloopy: { dirs: [], guard: [] }, send: async (q) => { if (!(q.tools || []).length) return say('{"decision":"allow","kind":"none","why":""}'); seen.push(q); const s = steps[Math.min(i++, 2)]; return typeof s === "function" ? s() : s; } });
+  try {
+    await r.call("POST", "/turn", { project: "gloopy-here1", text: "do it", messages: [], mode: "auto", gloopy: {}, rules: { allow: ["Bash(*)"], trust: true } });
+    for (let k = 0; k < 500; k++) { const st = (await r.call("GET", "/state?project=gloopy-here1&since=0")).body; if (st.result) break; await sleep(20); }
+    const said = seen.at(-1).messages.filter((m) => m.role === "tool").map((m) => m.content); assert.match(said[0], /one/); assert.match(said[1], /never allows this tool/);
+    assert.equal((await r.call("POST", "/permissions", { project: "gloopy-here1", permissions: {} })).body.notRunning, true);
+  } finally { await r.close(); c.done(); }
+});

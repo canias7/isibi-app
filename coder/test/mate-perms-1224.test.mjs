@@ -6,8 +6,9 @@ import { createRequire } from "node:module";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCoder } from "../container/coder-agent.mjs";
-import { GLOOPY_SYSTEM, GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL } from "../container/gloopy-agent.mjs";
+import { GLOOPY_SYSTEM, GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, hereTools } from "../container/gloopy-agent.mjs";
 import { TOOL_PERMISSIONS, PERMISSIONS, ALL_KEYS, PERMISSION_KEYS, cleanPermissions, permissionLines, toolPermission } from "../container/gloopy-permissions.mjs";
+import { coderTool } from "../container/gloopy-coder.mjs";
 import { handleCoder } from "../src/coder-routes.mjs";
 import { oneSite } from "./fixtures/one-site.mjs";
 import { gloopys } from "./fixtures/gloopys-site.mjs";
@@ -20,16 +21,18 @@ async function turn(steps, extra = {}) {
     { text: "go", system: GLOOPY_SYSTEM, tools: GLOOPY_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, ...extra });
   return { out, events, cmds, reply: (id) => (out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content };
 }
+const ALL_TOOLS = [...GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, coderTool()];
 const LS = say("", [call("bash", { command: "ls -la" }, "b1"), call("bash", { command: "date" }, "b2")]);
 
 test("MP1 every tool that does something is on the list, once: by its own choice or by one of the kinds of step", () => {
-  const byKind = ["sign_in", "pay", "schedule", "webhook"], free = ["ask_user", "todo", "handoff", "stop_job"];
-  const names = [...GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL].map((t) => t.function.name);
+  const byKind = ["sign_in", "pay", "schedule", "webhook"], free = ["ask_user", "todo", "handoff", "stop_job", "list_scheduled_tasks"];
+  // (On the person's own computer: PowerShell beside bash on Windows, and the app's scheduled tasks, which go by Repeating schedules and Wake-ups.)
+  const names = [...ALL_TOOLS, ...hereTools(), coderTool({ here: true })].map((t) => t.function.name).concat("powershell"); byKind.push("create_scheduled_task", "update_scheduled_task");
   assert.deepEqual(names.filter((n) => !toolPermission(n) && !byKind.includes(n) && !free.includes(n)), []);
   const covered = TOOL_PERMISSIONS.flatMap((t) => t.tools); assert.equal(new Set(covered).size, covered.length);
   assert.deepEqual(ALL_KEYS, [...PERMISSIONS, ...TOOL_PERMISSIONS].map((x) => x.key)); assert.equal(PERMISSION_KEYS.some((k) => k.startsWith("t_")), false, "the check's own kinds stay as they were");
   assert.equal(cleanPermissions({ t_bash: "deny", t_read: "x" }).t_bash, "deny"); assert.equal(cleanPermissions({ t_read: "x" }).t_read, "allow");
-  assert.match(permissionLines({ t_bash: "deny" }), /The tool bash, monitor \(Commands\): never/); assert.doesNotMatch(permissionLines({}), /The tool/);
+  assert.match(permissionLines({ t_bash: "deny" }), /The tool bash, powershell, monitor \(Commands\): never/); assert.doesNotMatch(permissionLines({}), /The tool/);
 });
 test("MP2 Always allow runs it; Never refuses it and nothing runs", async () => {
   assert.equal((await turn([LS, say("ok")])).cmds.length, 2);
@@ -50,6 +53,37 @@ test("MP4 a tool asked for by the job (files): its OK holds until the job ends; 
   const a = (await turn([read("g1", "*.md"), say("x")], { permissions })).out.approvalRequest; assert.equal(a.tool.grant, "tool:t_read");
   const t = await turn([read("g2", "*.md"), read("g3", "*.txt"), say("ok")], { permissions, granted: [a.tool.grant] }); assert.equal(t.out.approvalRequest, undefined); assert.doesNotMatch(t.reply("g3"), /waiting|not done/);
   const h = await turn([read("g4", "*.md"), say("ok")], { permissions, asHelper: true }); assert.match(h.reply("g4"), /a helper can't ask/); assert.equal(h.out.approvalRequest, undefined);
+});
+test("MP7 every tool on the page, each of its three choices: Never refuses it and nothing runs; Ask shows a card, ends the turn and runs nothing; its OK, or Always allow, lets it through", async () => {
+  const ARGS = { browser: { action: "open", url: "https://a.example" }, web_search: { query: "x" }, web_fetch: { url: "https://a.example" }, bash: { command: "ls" }, monitor: { command: "ls", description: "x" }, powershell: { command: "ls" }, screen: { action: "look" }, read: { path: "a" }, grep: { pattern: "a" }, glob: { pattern: "*" }, write: { path: "a", content: "x" }, edit: { path: "a", old_string: "a", new_string: "b" }, files: { action: "list" }, page: { action: "list" }, notify: { title: "x", message: "x" }, vault: { action: "list" }, request_secret: { name: "K" }, skill: { skill: "report" }, helpers: { tasks: [] }, coder: { task: "x" }, new_gloopy: { name: "Rosa", job: "x" } };
+  for (const t of TOOL_PERMISSIONS) for (const name of t.tools) {
+    const tools = name === "powershell" ? [...ALL_TOOLS, { type: "function", function: { name, description: "", parameters: { type: "object", properties: {} } } }] : ALL_TOOLS;
+    let ran = 0; const one = say("", [call(name, ARGS[name], "x1")]), more = { tools, ownSkills: () => { ran++; return { name: "report", text: "RECIPE" }; }, coderChats: async () => { ran++; return { error: "no" }; } };
+    const no = await turn([one, say("ok")], { ...more, permissions: { [t.key]: "deny" } }); assert.match(no.reply("x1"), /never allows this tool/, name); assert.equal(no.cmds.length + ran, 0, name); assert.equal(no.out.approvalRequest, undefined);
+    const ask = await turn([one, say("never")], { ...more, permissions: { [t.key]: "ask" } }), a = ask.out.approvalRequest; assert.equal(a && a.tool.key, t.key, name); assert.equal(ask.cmds.length + ran, 0, name); assert.equal(ask.events.filter((e) => e.type === "approval").length, 1);
+    for (const o of [{ permissions: { [t.key]: "ask" }, granted: [a.tool.grant] }, {}]) { const yes = await turn([one, say("ok")], { ...more, ...o }); assert.equal(yes.out.approvalRequest, undefined, name); assert.doesNotMatch(yes.reply("x1"), /Permissions page|waiting for the owner/, name); }
+    if (name === "skill") assert.equal(ran, 2);
+  }
+});
+test("MP8 every step that matters, each of its three choices, in the browser and on the screen: Never leaves it undone and says so, Ask shows a card and leaves it undone, Always allow does it", async () => {
+  const about = { element: { role: "button", name: "Go on" }, url: "https://shop.example/", host: "shop.example", frameHost: "shop.example", title: "Shop", crop: "", text: "" };
+  for (const key of ["buy", "book", "send", "post", "signup", "delete", "account", "share"]) for (const [mode, did] of [["deny", 0], ["ask", 0], ["allow", 1]]) for (const where of ["browser", "screen"]) {
+    const acted = [], hub = { act: async (a) => { acted.push(a); return { text: "Did it", shot: "", thumb: "", windows: [] }; }, describe: async () => about };
+    const args = where === "browser" ? { action: "click", ref: "e1" } : { action: "click", x: 5, y: 5, what: "the Go on button" }, events = []; let i = 0;
+    const steps = [say("", [call(where, args, "s1")]), say("ok")];
+    const out = await runCoder({ send: async (q) => ((q.tools || []).length ? steps[Math.min(i++, 1)] : say(JSON.stringify({ decision: "allow", kind: key, why: "It does that." }))), exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), browser: hub, screen: hub },
+      { text: "go", system: GLOOPY_SYSTEM, tools: ALL_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { [key]: mode } });
+    const at = key + " " + mode + " " + where, reply = String((out.messages.find((m) => m.role === "tool" && m.tool_call_id === "s1") || {}).content);
+    assert.equal(acted.length, did, at + ": " + reply); assert.equal(!!out.approvalRequest, mode === "ask", at); if (mode === "deny") assert.match(reply, /the owner's settings never allow this/, at);
+  }
+});
+test("MP9 changed while it works: the very next step goes by the new choice, a helper's too; a card's OK given for the job still holds", async () => {
+  let now = null; const cmds = [], go = async (steps, extra) => { let i = 0; const out = await runCoder({ permissionsNow: () => now, send: async () => steps[Math.min(i++, steps.length - 1)](), exec: async (x) => { cmds.push(x.command); return { code: 0, output: "ran" }; }, emit: () => {} }, { text: "go", system: GLOOPY_SYSTEM, tools: ALL_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, ...extra }); return (id) => String((out.messages.find((m) => m.tool_call_id === id) || {}).content); };
+  const b = (id, c) => say("", [call("bash", { command: c }, id)]);
+  let r = await go([() => b("a", "one"), () => { now = { t_bash: "deny" }; return b("b", "two"); }, () => { now = { t_bash: "allow" }; return b("c", "three"); }, () => say("ok")], {});
+  assert.deepEqual(cmds, ["one", "three"]); assert.match(r("b"), /never allows this tool \(Commands\)/);
+  cmds.length = 0; now = null; r = await go([() => say("", [call("helpers", { tasks: [{ name: "A", task: "look" }] }, "h")]), () => { now = { t_bash: "deny" }; return b("in", "inside"); }, () => say("done"), () => say("ok")], { helper: { system: "h", tools: GLOOPY_TOOLS.filter((t) => t.function.name === "bash"), browserTool: null } });
+  assert.deepEqual(cmds, []);
 });
 test("MP5 the server: the list with its tools, a choice kept, an unknown one refused; the card's Allow carries its OK to the next run, Always allow sets the tool, Deny does neither", async () => {
   const m = new Map(), etag = (v) => String(v.length);
