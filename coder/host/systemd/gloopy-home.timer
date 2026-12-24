@@ -1,0 +1,9 @@
+[Unit]
+Description=Gloopy's home address, looked up again
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=10min
+
+[Install]
+WantedBy=timers.target

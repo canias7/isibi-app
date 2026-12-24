@@ -29,6 +29,20 @@ RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 CapabilityBoundingSet=
 LockPersonality=yes
+SystemCallArchitectures=native
+RestrictRealtime=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectProc=invisible
+# (On WSL: the sockets that start Windows' programs.)
+InaccessiblePaths=-/run/WSL
+# (It keeps answering when the computers are busy. If it ever took too much itself, it starts again; the computers go on.)
+CPUWeight=1000
+IOWeight=500
+OOMScoreAdjust=-500
+MemoryMax=2G
+TasksMax=256
 
 [Install]
 WantedBy=multi-user.target
