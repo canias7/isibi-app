@@ -322,7 +322,7 @@ async function runDue(bucket, deps, rec, now, { back = 0, once = false } = {}) {
   const said = res && res.status === 503 ? await res.json().catch(() => ({})) : {};
   if (said.waiting === true && said.why !== "elsewhere") return now - Math.max(time, back) > NO_COMPUTER_MS ? skip("there was no computer for it for a day.") : "waiting";
   // Not started (Gloopy busy, or its computer not starting): tried again next minute, until it is too late.
-  return late ? skip(said.why === "elsewhere" ? "Gloopy was busy in another chat for 30 minutes." : "Gloopy's computer could not start it.") : "waiting";
+  return late ? skip(said.why === "elsewhere" ? "Another Gloopy was using the computer for 30 minutes." : "Gloopy's computer could not start it.") : "waiting";
 }
 /** Whether a chat waits for the person's answer on a card (30 minutes at most). */
 function cardHolds(meta, now) {

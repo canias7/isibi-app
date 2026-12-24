@@ -24,14 +24,24 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **It sleeps after 10 quiet minutes** and wakes on a message, a schedule or a webhook. When all are in use, people wait in
   line and see so.
 - **When the PC is off,** chats can be read, and messages and schedules are kept and go out when it is back, never twice.
-- **Several chats, one computer:** files, sign-ins, the Vault and memory are shared. One chat works at a time, the others wait.
-  The list of chats in the sidebar is not drawn yet: that comes with your design.
+- **Several Gloopys, one computer:** like contacts you text with. Each has a name, a look (shape and colour), a job, one long
+  conversation and a memory of its own. Files, sign-ins, the Vault, app connections and the notes about you are shared. One
+  works at a time, the others wait. The list in the sidebar is not drawn yet: that comes with your design.
 - The computers can't reach the PC, your home network or each other. Only the accounts on a list can use Gloopy.
+- **Gloopy has a whole screen, not only a browser:** a small desktop with files, a terminal, a text editor, office programs, a
+  PDF viewer and a picture viewer. Its browser is a window on that screen, with its sign-ins kept.
+- **A new tool lets Gloopy use that screen** (look, click, type, scroll, open a program). It is its last choice, after app
+  connections, commands and the browser tool. The same OKs apply as in the browser. In its pictures the browser's window is
+  grey, so the screen is no way around the Vault.
+- **You can watch and take over.** A small computer icon at the top right of Gloopy's chat opens the live screen at the right.
+  "Take control" gives you the mouse and keyboard; Gloopy waits, and what you type is not shown to the AI.
+- **The app connections are one list** for Gloopy and Coder. The computer, the browser's sign-ins and the Vault are Gloopy's
+  alone.
 - **The Assistant's icon** opens Gloopy's chat when it is on, and says "Coming soon" when it is off. Fixed there: some buttons
   under Gloopy's box had no style, and its Settings opened inside Coder's settings menu.
 - **Your steps** are in `coder/host/README.md`. The real virtual machines could not be tried here; step 5 there tries them on
   your PC. Until it is all ok, only you should use it.
-- **Tests:** `gloopy-host-1224`, `gloopy-cloud-1224`, `gloopy-place-1224`, and one whole run by hand (`coder/host/trial.mjs`)
+- **Tests:** `gloopy-host-1224`, `gloopy-cloud-1224`, `gloopy-place-1224`, `gloopy-screen-1224`, and one whole run by hand (`coder/host/trial.mjs`)
   with a scripted stand-in: no AI call. Not deployed.
 
 ## 2026-12-24: the Privacy page says plainly that chats are saved

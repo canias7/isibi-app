@@ -98,25 +98,44 @@ test("on: Coder's own cloud chats stay paused", async () => {
   const r = await rig();
   try { r.bucket.m.set("coder/u1/p-cloud1/meta.json", { text: JSON.stringify({ id: "p-cloud1", title: "x", status: "idle", turn: 1, repo: "a/b" }), etag: "z" }); const a = await r.send("p-cloud1", "hello"); assert.ok(a.status >= 400, JSON.stringify(a)); assert.deepEqual(r.calls, []); } finally { r.stop(); }
 });
-test("several chats: made, named by their first message, renamed, listed newest first, deleted; each its own talk, one computer and one memory", async () => {
+test("several Gloopys: made with a name, a look and a job, changed, listed the last used first, deleted; each its own talk and memory, one computer and one set of notes about the person", async () => {
   const r = await rig();
   try {
-    await r.go("gloopy");
-    const a = (await r.json("gloopy/chats", { method: "POST" })).project;
-    assert.match(a.id, GLOOPY_CHAT_ID); assert.notEqual(a.id, GLOOPY_ID);
-    assert.equal((await r.json("gloopy/chats", { method: "POST" })).project.id, a.id, "the empty one is given back");
-    assert.equal((await r.send(a.id, "Find a   dentist near me")).status, 200); await r.until(a.id);
-    const b = (await r.json("gloopy/chats", { method: "POST" })).project; assert.notEqual(b.id, a.id);
-    await r.send(b.id, "Plan a trip"); await r.until(b.id);
-    let list = (await r.json("gloopy/chats")).chats; assert.deepEqual(list.map((c) => c.title), ["Plan a trip", "Find a dentist near me", "Gloopy"].filter((t) => list.some((c) => c.title === t))); assert.equal(list.length, 3);
-    assert.ok(!r.seen.at(-1).messages.some((m) => /dentist/.test(String(m.content))), "a chat never sees another's talk");
+    const mine = (p, id) => r.json("gloopy/chats/" + id, p), post = (body) => ({ method: "POST", body });
+    const first = (await r.json("gloopy")).gloopy; assert.equal(first.name, "Gloopy"); assert.deepEqual(first.look, { shape: "round", color: "blue" });
+    const plain = (await r.json("gloopy/chats", post({}))).project; assert.match(plain.id, GLOOPY_CHAT_ID); assert.equal(plain.name, "New Gloopy");
+    assert.equal((await r.json("gloopy/chats", post({}))).project.id, plain.id, "the unused one is given back");
+    const a = (await r.json("gloopy/chats", post({ name: " Tooth\n fairy ", look: { shape: "star", color: "#ffaa00" }, job: "Look after my dentist visits." }))).project;
+    assert.notEqual(a.id, plain.id); assert.equal(a.name, "Tooth fairy"); assert.equal(a.title, "Tooth fairy");
+    for (const bad of [{ name: " " }, { name: "x".repeat(41) }, { name: 5 }, { job: "x".repeat(2001) }, { look: {} }, { look: "red" }, { look: { shape: "<b>" } }, { look: { color: "url(x)" } }]) assert.equal((await r.json("gloopy/chats", post(bad))).status, 400, JSON.stringify(bad));
+    // Its job knows who it is; what it keeps for itself, and what it learns of the person, go to two places.
+    const writes = (file, text) => (req) => { const all = req.messages.map((m) => String(m.content)).join("\n"), path = new RegExp("in (\\S+/" + file + ")").exec(all)[1]; return req.messages.at(-1).role === "tool" ? say("Kept.") : say("", [{ id: "w1", type: "function", function: { name: "write", arguments: JSON.stringify({ path, content: text }) } }]); };
+    r.answer = writes("MINE.md", "Next visit: 4 May"); assert.equal((await r.send(a.id, "Remember my visit")).status, 200); await r.until(a.id);
+    assert.equal(r.bucket.m.get("coder/u1/" + a.id + "/memory.md")?.text.trim(), "Next visit: 4 May", JSON.stringify(r.events(a.id)).slice(0, 900));
+    assert.match(r.words()[0], /You are "Tooth fairy"[\s\S]*Look after my dentist visits\./);
+    r.answer = writes("MEMORY.md", "Name: Ana"); const n0 = r.seen.length; await r.send(plain.id, "I am Ana"); await r.until(plain.id);
+    assert.equal(r.bucket.m.get("coder/u1/gloopy/" + GLOOPY_ID + ".md").text.trim(), "Name: Ana", "shared");
+    assert.ok(!r.seen.slice(n0).some((q) => JSON.stringify(q.messages).includes("4 May") || JSON.stringify(q.messages).includes("dentist")), "another's memory, job and talk are never seen");
+    r.answer = () => say("Hi."); let n = r.seen.length; await r.send(a.id, "Hello again"); await r.until(a.id);
+    assert.match(JSON.stringify(r.seen.slice(n)), /THE SHARED NOTES about the owner were changed by another Gloopy/);
+    assert.ok(JSON.stringify(r.seen.slice(n)).includes("Remember my visit"), "one long conversation");
+    n = r.seen.length; await r.send(a.id, "And again"); await r.until(a.id); assert.equal(JSON.stringify(r.seen.at(-1).messages).split("were changed by another Gloopy").length, 2, "said once");
+    // The person reads and changes both.
+    let d = await mine({}, a.id); assert.equal(d.memory.trim(), "Next visit: 4 May"); assert.equal(d.notes.trim(), "Name: Ana"); assert.equal(d.gloopy.job, "Look after my dentist visits.");
+    assert.equal((await r.json("gloopy/chats/" + a.id + "/memory", post({ memory: "" }))).ok, true); assert.equal((await mine({}, a.id)).memory, "");
+    assert.equal((await r.json("gloopy/notes", post({ notes: "Name: Anna" }))).ok, true); assert.equal((await r.json("gloopy/notes")).notes, "Name: Anna");
+    assert.equal((await r.json("gloopy/notes", post({}))).status, 400);
+    d = await mine(post({ look: { color: "green" } }), a.id); assert.deepEqual(d.project.look, { shape: "star", color: "green" }); assert.equal(d.project.name, "Tooth fairy");
+    assert.equal((await mine(post({}), a.id)).status, 400);
+    r.hold = () => true; await r.send(a.id, "Work"); await r.gate(); assert.equal((await r.json("gloopy/chats/" + a.id + "/memory", post({ memory: "x" }))).status, 409); assert.equal((await r.json("gloopy/notes", post({ notes: "x" }))).status, 409); r.open(); await r.until(a.id);
+    let list = (await r.json("gloopy/chats")).chats; assert.deepEqual(list.map((c) => c.name).slice(0, 2), ["Tooth fairy", "New Gloopy"]); assert.equal(list.length, 3);
     assert.deepEqual(r.driverLog, ["create u1", "start u1"], "one computer");
-    assert.equal((await r.json("projects/" + a.id, { method: "POST", body: { title: "Teeth" } })).project.title, "Teeth"); assert.equal((await r.json("projects/" + a.id, { method: "POST", body: { title: " " } })).status, 400);
+    assert.equal((await r.json("projects/" + a.id, { method: "POST", body: { title: "Teeth" } })).project.name, "Teeth", "the chat's own rename is its name"); assert.equal((await r.json("projects/" + a.id, { method: "POST", body: { title: " " } })).status, 400);
+    for (const [p, o] of [["gloopy/chats/" + a.id, {}], ["gloopy/chats/" + a.id, { method: "POST", body: { name: "x" } }], ["gloopy/chats/" + a.id + "/memory", { method: "POST", body: { memory: "x" } }], ["projects/" + a.id, {}]]) assert.equal((await r.json(p, { ...o, user: "u2" })).status, 404, "nobody else's");
     assert.equal((await r.json("projects/" + a.id, { method: "DELETE" })).ok, true);
-    assert.ok(![...r.bucket.m.keys()].some((k) => k.includes(a.id)), "nothing of it left");
-    list = (await r.json("gloopy/chats")).chats; assert.deepEqual(list.map((c) => c.id).sort(), [b.id, GLOOPY_ID].sort());
+    assert.ok(![...r.bucket.m.keys()].some((k) => k.includes(a.id)), "nothing of it left, its memory neither"); assert.equal((await r.json("gloopy/notes")).notes.trim(), "Name: Anna", "the shared notes stay");
+    list = (await r.json("gloopy/chats")).chats; assert.deepEqual(list.map((c) => c.id).sort(), [plain.id, GLOOPY_ID].sort());
     assert.deepEqual((await r.json("gloopy/chats", { user: "u2" })).chats, []);
-    assert.equal((await r.json("projects/" + b.id, { user: "u2" })).status, 404, "nobody else's");
     assert.ok(!(await r.json("projects")).projects?.some((p) => GLOOPY_CHAT_ID.test(p.id)), "never in Coder's list");
     for (let i = (await r.json("gloopy/chats")).chats.length; i < GLOOPY_CHATS_MAX; i++) { const id = "gloopy-chat-" + String(i).padStart(12, "0"); await r.bucket.put("coder/u1/" + id + "/meta.json", JSON.stringify({ id, kind: "gloopy", turn: 1 })); }
     assert.equal((await r.json("gloopy/chats", { method: "POST" })).status, 409);

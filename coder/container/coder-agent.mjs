@@ -9931,7 +9931,7 @@ export async function runCoder(deps, { parts = null, ownWords = "", notices = []
             emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step, ...(about.crop.length < 60_000 ? { thumbs: [pic] } : {}) });
             reply("waiting for the owner's OK to: " + step + " (" + v.why + "). Your turn ends here; their answer comes as the next message.");
             for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
-            emit({ type: "approval", id, step, site: "", url: "", why: v.why, ...cardBits(v) });
+            emit({ type: "approval", id, step, site: "", url: "", why: v.why, screen: true, ...cardBits(v) });
             approvalRequest = { id, kind2: "screen", args: { ...args }, expect, step, site: "", url: "" };
             return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
           }

@@ -10,8 +10,9 @@ import { boxNet } from "./net.mjs";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-/** What the machine's code needs as root: files and programs of its two other users, nothing about the host. */
-export const CAPS = Object.freeze(["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SETGID", "SETUID"]);
+/** What the machine's code needs as root: files and programs of its two other users, nothing about the host.
+ * SYS_PTRACE: to read which of its own processes belong to the screen's programs, which stay open between turns. */
+export const CAPS = Object.freeze(["CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "SETGID", "SETUID", "SYS_PTRACE"]);
 /** Tries each [address, port] for 3 seconds: [true or false, …]. (guest/agent.mjs has the same for a microVM.) */
 export const PROBE = 'const n=require("net");Promise.all(JSON.parse(process.argv[1]).map(([host,port])=>new Promise((ok)=>{const s=n.connect({host,port});const e=(v)=>{s.destroy();ok(v)};s.setTimeout(3000,()=>e(false));s.on("connect",()=>e(true));s.on("error",()=>e(false))}))).then((r)=>console.log(JSON.stringify(r)))';
 const LABEL = "gofarther.gloopy=1";

@@ -466,11 +466,26 @@ function gloopyParts({ memFile, memory = "", now = Date.now(), workDir = "", mac
  * keeps the chat from one message to the next.
  */
 export const GLOOPY_CONTEXT_KEYS = Object.freeze(["e:BACK AFTER A BREAK", "s:TODAY", "i:YOUR NOTES ABOUT THE OWNER", "s:WHERE YOUR COMMANDS RUN", "s:THIS MACHINE", "s:NETWORK", "s:YOUR BROWSER", "s:YOUR PERMISSIONS", "s:THIS RUN", "s:THE OWNER'S CUSTOM RULES", "s:THE OWNER'S SITES", "s:SAVED LOGINS", "s:SAVED CARDS", "s:THE OWNER'S CONTACT INFO", "s:YOUR PAGES", "s:YOUR SCHEDULES", "s:BACKGROUND WORK PAUSED", "s:FILES", "s:YOUR WEBHOOKS"]);
+/**
+ * WHICH GLOOPY THIS IS (2026-12-24: an account has several, gloopy-chats.mjs): its name and job, and its own memory, apart from
+ * the notes about the owner that all of them share. `self`: { name, job, memFile, memory, news } (`news`: another Gloopy changed
+ * the shared notes since this one's last job). Only with `self`: without it there is one Gloopy, as before.
+ */
+export const GLOOPY_SELF_KEYS = Object.freeze(["s:WHO YOU ARE", "i:YOUR OWN MEMORY", "e:THE SHARED NOTES CHANGED"]);
+function selfParts({ self = null, memFile = "", now = Date.now() } = {}) {
+  if (!self || typeof self !== "object") return [];
+  const own = String(self.memory || "").slice(0, GLOOPY_NOTES_MAX), name = String(self.name || "Gloopy").slice(0, 60), job = String(self.job || "").slice(0, 2000).trim();
+  return [
+    "WHO YOU ARE: the owner has several Gloopys, each with its own name, job, conversation and memory. You are " + JSON.stringify(name) + ". " + (job ? "Your job, in the owner's words:\n" + job : "You have no fixed job: help with whatever the owner asks.") + "\nAll of you share one computer: its work folder, the browser's sign-ins, the owner's Vault and connectors. Another Gloopy may have moved a file or a page since you last worked: look before you rely on it.",
+    "YOUR OWN MEMORY, which only you have, in " + self.memFile + (own.trim() ? ":\n" + own : " (empty so far).") + "\nKeep it up to date with the file tools: what your job needs, where things stand, rules the owner gave for this job, and the short dated lines of what you did (\"" + new Date(now).toISOString().slice(0, 10) + ": …\"). The notes about the owner in " + memFile + " are shared by every Gloopy: only facts about the owner, and rules they want all of you to keep, go there. Under 200 lines, and never a secret, in either.",
+    self.news ? "THE SHARED NOTES about the owner were changed by another Gloopy since you last worked: read " + memFile + " again before you rely on them or change them." : "",
+  ];
+}
 /** Gloopy's context as one text, as its system message had it until 2026-11-15 (and a helper's still has it). */
-export function gloopyContext(opts = {}) { return gloopyParts(opts).filter(Boolean).join("\n\n"); }
+export function gloopyContext(opts = {}) { return [...gloopyParts(opts), ...selfParts(opts)].filter(Boolean).join("\n\n"); }
 /** Gloopy's context as pieces, for its conversation (coder-context.mjs piece): the parts with something to say, each with its key. */
 export function gloopyContextPieces(opts = {}) {
-  const parts = gloopyParts(opts), out = [];
-  parts.forEach((t, i) => { if (t) out.push({ key: GLOOPY_CONTEXT_KEYS[i], text: (out.length ? "\n\n" : "") + t }); });
+  const parts = [...gloopyParts(opts), ...selfParts(opts)], keys = [...GLOOPY_CONTEXT_KEYS, ...GLOOPY_SELF_KEYS], out = [];
+  parts.forEach((t, i) => { if (t) out.push({ key: keys[i], text: (out.length ? "\n\n" : "") + t }); });
   return out;
 }
