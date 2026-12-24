@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { oneSite } from "./fixtures/one-site.mjs";
+import { SHAPES } from "../container/gloopy-chats.mjs";
 import { gloopys, MAIN, PLUGINS } from "./fixtures/gloopys-site.mjs";
 const here = dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url);
 const pw = (() => { for (const p of [join(here, ".."), "/opt/node22/lib/node_modules", "/opt/node-tools/node_modules"]) { try { return require.resolve("playwright", { paths: [p] }); } catch { /* next */ } } return ""; })();
@@ -53,9 +54,15 @@ test("GS2 a chat reads like texting: bubbles on both sides, the time, a bubble t
     await end();
   }
 });
+test("GS2b the 30 critters: the same list as Gloopy's own tool has, each drawn differently, 12 by 12, black with no white on its edge", { skip }, async () => {
+  const { p, end } = await open(); const js = await p.evaluate(async () => ({ names: window.gloopyCritters, src: await (await fetch("/gloopy.js")).text(), same: new Set(window.gloopyCritters.map((k) => window.gloopyHTML(20, k).replace(/data-shape="[a-z]+"/, ""))).size, other: /data-shape="drip"/.test(window.gloopyHTML(20, "constructor")) })); await end();
+  assert.deepEqual(js.names, [...SHAPES]); assert.equal(js.names.length, 30); assert.equal(js.same, 30); assert.equal(js.other, true, "an unknown one is the drip");
+  const all = [...js.src.matchAll(/^  ([a-z]+): '([.#o*/]+)',$/gm)]; assert.equal(all.length, 30);
+  for (const [, k, d] of all) { const v = d.split("/"), at = (x, y) => (v[y] && v[y][x]) || "."; assert.ok(v.length === 12 && v.every((r) => r.length === 12), k); for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) if ("o*".includes(at(x, y))) assert.ok(![at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes("."), k + " " + x + "," + y); }
+});
 test("GS3 New Gloopy: an icon, a name, a job; made, opened, and it greets first from its job, asks for the email and the time; a time pressed is the answer. Empty name, a refusal, Escape", { skip }, async () => {
   const { p, g, names, end } = await open();
-  await p.click("#glsNew"); const d = ".gls-dlg"; assert.equal(await p.locator(d + ' [name="glsShape"]').count(), 6); assert.equal(await p.locator(d + ' [name="glsWhere"]').count(), 0, "only the cloud here: nothing to choose"); assert.equal(await p.evaluate(() => document.activeElement.id), "glsName");
+  await p.click("#glsNew"); const d = ".gls-dlg"; assert.equal(await p.locator(d + ' [name="glsShape"]').count(), 30); assert.equal(await p.locator(d + ' [name="glsWhere"]').count(), 0, "only the cloud here: nothing to choose"); assert.equal(await p.evaluate(() => document.activeElement.id), "glsName");
   await p.click(d + ' [type="submit"]'); assert.equal(await p.innerText(".gls-err"), "Give it a name."); assert.equal(g.posts.length, 0);
   await p.keyboard.press("Escape"); assert.equal(await p.locator(d).count(), 0); assert.equal(await p.evaluate(() => document.activeElement.id), "glsNew");
   await p.keyboard.press("Enter"); for (let i = 0; i < 12; i++) { await p.keyboard.press("Tab"); assert.equal(await p.evaluate(() => !!document.activeElement.closest(".gls-dlg")), true, "Tab stays inside"); }

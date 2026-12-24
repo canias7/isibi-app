@@ -1,7 +1,8 @@
 /* GLOOPY'S FIGURE (2026-12-24; gloopy.js): black in both themes, with a thin light edge on dark, as Coder's logo has. */
 svg.st-gloopy{display:block;overflow:visible}
 .gg-body{fill:#1f1e1c}
-.gg-eyes{fill:#faf9f7;animation:gg-blink 4.6s steps(1) infinite}
+.gg-white{fill:#faf9f7}
+.gg-eyes{animation:gg-blink 4.6s steps(1) infinite}
 html[data-theme="dark"] .gg-body{stroke:#8d8a83;stroke-width:.5;paint-order:stroke}
 @keyframes gg-blink{0%,96%{opacity:1}97%,99%{opacity:0}100%{opacity:1}}
 @media (prefers-reduced-motion:reduce){.gg-eyes{animation:none}}
