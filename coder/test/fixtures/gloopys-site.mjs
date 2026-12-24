@@ -2,7 +2,7 @@
 // and changed by the page's own requests. No network, no model, no computer.
 import { hello } from "../../src/gloopy-hello.mjs";
 export const MAIN = "gloopy-main";
-export function gloopys({ now = Date.now(), pic = "", empty = false, schedules = [], files = [], local = false } = {}) {
+export function gloopys({ now = Date.now(), pic = "", empty = false, schedules = [], files = [], local = false, plugins = null } = {}) {
   const at = (h, m, d = 0) => { const t = new Date(now); t.setDate(t.getDate() - d); t.setHours(h, m, 0, 0); return t.getTime() > now ? now - 6e4 : t.getTime(); };
   const one = (id, name, color, last, when, extra) => ({ id, kind: "gloopy", name, title: name, look: { shape: "round", color }, job: "", last, at: when, where: "cloud", status: "idle", waiting: null, pending: null, turn: 1, ...extra });
   const g = { chats: [one(MAIN, "Gloopy", "yellow", "", at(7, 0)), ...(empty ? [] : [
@@ -29,6 +29,7 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
     if (path.startsWith("/gloopy/chats/") && path.endsWith("/memory")) { g.own[path.split("/")[3]] = b.memory; return say({ ok: true }); }
     if (path.startsWith("/gloopy/chats/") && m === "GET") return say({ ok: true, gloopy: find(path.split("/")[3]), memory: g.own[path.split("/")[3]] || "", notes: g.notes });
     if (path.startsWith("/gloopy/chats/")) { const c = find(path.split("/")[3]); Object.assign(c, { ...b, title: b.name, look: { ...c.look, ...b.look } }); return say({ ok: true, project: c }); }
+    if (plugins && m === "GET" && (path === "/plugins" || path === "/owner-skills")) return say({ ok: true, ...(path === "/plugins" ? plugins : plugins.skills) });
     const [, , id, action] = path.split("/"), c = find(id);
     if (action === "schedules") {
       if (b.add) g.schedules.push({ id: "s" + ++g.n, name: String(b.add.task).slice(0, 60), when: "every day at " + b.add.time, next: Date.now() + 36e5, ...b.add });
@@ -48,3 +49,9 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
   });
   return g;
 }
+/** The account's plugins and skills as the server lists them. */
+export const PLUGINS = (() => {
+  const one = (name, description, o) => ({ name, description, category: "", contents: "", skills: [], commands: [], agents: [], hooks: [], connectors: [], installed: true, id: name, enabled: true, tokens: 0, ...o });
+  const installed = [one("office", "Minutes, letters and reports", { skills: ["minutes"], connectors: ["Notion"] }), one("lint-guard", "Checks code before a commit", { commands: ["lint"], hooks: ["PreToolUse (Bash)"] })];
+  return { installed, catalog: [one("testing", "Write tests in the repository's style", { installed: false, hooks: ["PostToolUse"] }), one("travel", "Trips from start to end", { installed: false, skills: ["plan-a-trip"] })], markets: [], suggested: [], skills: { saved: [{ name: "weekly-report", description: "How I like my weekly report" }], plugin: [{ name: "office:minutes", description: "Write down who does what", source: "plugin office" }, { name: "lint-guard:lint", description: "Lint it", source: "plugin lint-guard", command: true }], catalog: [] } };
+})();

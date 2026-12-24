@@ -8626,6 +8626,8 @@
   // THE SKILLS PAGE'S LIST (2026-12-05): the chat's skills as the machine names them (with where each comes from), or the
   // built-in ones before it has; the folder's name for the folder's own skills' tag.
   function skillsPage() {
+    // (Gloopy's: the account's saved skills and its plugins', which the page reads itself; Coder's built-in ones are for code. 2026-12-24.)
+    if (GLS()) return { skills: [], folder: '', builtin: [], noChat: false, refresh: null, issues: () => [], changed: () => {}, gloopy: true };
     const ev = [...(S.events || [])].reverse().find((e) => e && e.type === 'skills' && Array.isArray(e.list));
     const ok = (x) => x && /^[A-Za-z0-9][\w./-]{0,200}(?::[A-Za-z0-9][\w-]{0,63})*$/.test(String(x.name || '')) && !SLASH.some(([c]) => c === '/' + x.name);
     const list = (ev ? ev.list : BUILTIN_SKILLS.map((x) => ({ ...x, source: 'builtin' }))).filter(ok).slice(0, 1000);

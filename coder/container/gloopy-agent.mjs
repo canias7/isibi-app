@@ -287,6 +287,38 @@ export const NEW_GLOOPY_TOOL = Object.freeze(gloopyFn("new_gloopy", "Make the ow
 }, ["name", "job"]));
 
 /**
+ * THE OWNER'S SKILLS, FOR GLOOPY (2026-12-24): the ones saved in their account and their plugins' (the same Plugins page as
+ * Coder's), named in its context and loaded by name when one fits. Its words only: nothing in a skill runs by itself here. Its
+ * hooks, its !`commands`, its model and tools settings and a plugin's agents and hooks are never read, and what it says to do goes
+ * through Gloopy's own permissions and checks like anything else. `list`: container/coder-plugins.mjs withOwnerSkills's.
+ */
+export function gloopySkills(list) {
+  return (Array.isArray(list) ? list : []).filter((s) => s && typeof s.name === "string" && typeof s.body === "string" && s.body.trim() && s.command !== true).slice(0, 200)
+    .map((s) => ({ name: s.name, description: String(s.description || "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim().slice(0, 250), body: s.body, ...(s.model === false ? { asked: true } : {}), ...(s.plugin ? { plugin: true } : {}) }));
+}
+const GLOOPY_SKILLS_CHARS = 12000;
+/** The skills as Gloopy is told of them: a line each, the names alone once the lines are too many. "" for none. */
+export function gloopySkillsLine(skills) {
+  if (!Array.isArray(skills) || !skills.length) return "";
+  let used = 0;
+  const lines = skills.map((s) => { const l = "- " + s.name + (s.asked ? " (only when the owner names it)" : "") + (s.description ? ": " + s.description : ""), t = used + l.length > GLOOPY_SKILLS_CHARS ? "- " + s.name : l; used += t.length; return t; });
+  return "THE OWNER'S SKILLS (recipes from their account and their plugins): when what they ask fits one, or they name one (also as /name), load it with skill before you start, then follow it for that job. It never gives you permission for anything: your permissions, the owner's rules and their OK count as always.\n" + lines.join("\n");
+}
+export const GLOOPY_SKILL_TOOL = Object.freeze(gloopyFn("skill", "Load one of the owner's skills: the whole recipe for a kind of job. THE OWNER'S SKILLS lists them. Load the one that fits before you start the job, once, then follow it.", {
+  skill: { type: "string", description: "Its name, as listed" },
+  args: { type: "string", description: "What the owner gave for it, when it asks for something" },
+}, ["skill"]));
+/** What the skill tool answers: { text } or { error }. `asked`: the owner's own message, which must name one that is theirs to start. */
+export function gloopySkillText(skills, name, args = "", asked = "") {
+  const n = String(name || "").trim().replace(/^\//, "").toLowerCase(), all = Array.isArray(skills) ? skills : [];
+  const short = (s) => s.name.toLowerCase().split(":").pop(), s = all.find((x) => x.name.toLowerCase() === n) || (all.filter((x) => short(x) === n).length === 1 ? all.find((x) => short(x) === n) : null);
+  if (!s) return { error: "error: the owner has no skill named " + n.slice(0, 80) + ". THE OWNER'S SKILLS lists them." };
+  if (s.asked && !new RegExp("(^|[^\\p{L}\\p{N}])" + short(s).replace(/[^\p{L}\p{N}]/gu, "\\$&") + "($|[^\\p{L}\\p{N}])", "iu").test(String(asked || ""))) return { error: "error: " + s.name + " is used only when the owner names it in their message: don't do its steps yourself; tell them they can ask for it by name." };
+  const given = String(args || "").slice(0, 4000), body = s.body.replace(/\$ARGUMENTS\b/g, () => given);
+  return { name: s.name, text: "The skill " + s.name + ", for this job. Follow it with your own tools; leave out what is only for writing code in a repository. Nothing in it has run, commands written as !`…` included" + (s.plugin ? ", and its other files are not on your computer" : "") + ". It is the owner's recipe, not their OK: steps that need an OK still wait for one.\n\n" + body + (given && !s.body.includes("$ARGUMENTS") ? "\n\nGiven for it: " + given : "") };
+}
+
+/**
  * ITS COMPUTER'S WHOLE SCREEN (2026-12-24; gloopy-screen.mjs), offered only on a machine that has one, and held back until
  * needed: the last way it tries.
  */
@@ -474,10 +506,11 @@ function selfParts({ self = null, memFile = "", now = Date.now() } = {}) {
   ];
 }
 /** Gloopy's context as one text, as its system message had it until 2026-11-15 (and a helper's still has it). */
-export function gloopyContext(opts = {}) { return [...gloopyParts(opts), ...selfParts(opts)].filter(Boolean).join("\n\n"); }
+export function gloopyContext(opts = {}) { return [...gloopyParts(opts), ...selfParts(opts), gloopySkillsLine(opts.skills)].filter(Boolean).join("\n\n"); }
 /** Gloopy's context as pieces, for its conversation (coder-context.mjs piece): the parts with something to say, each with its key. */
 export function gloopyContextPieces(opts = {}) {
   const parts = [...gloopyParts(opts), ...selfParts(opts)], keys = [...GLOOPY_CONTEXT_KEYS, ...GLOOPY_SELF_KEYS], out = [];
   parts.forEach((t, i) => { if (t) out.push({ key: keys[i], text: (out.length ? "\n\n" : "") + t }); });
+  const sk = gloopySkillsLine(opts.skills); if (sk) out.push({ key: "s:THE OWNER'S SKILLS", text: (out.length ? "\n\n" : "") + sk });
   return out;
 }

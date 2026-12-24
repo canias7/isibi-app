@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { oneSite } from "./fixtures/one-site.mjs";
-import { gloopys, MAIN } from "./fixtures/gloopys-site.mjs";
+import { gloopys, MAIN, PLUGINS } from "./fixtures/gloopys-site.mjs";
 const here = dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url);
 const pw = (() => { for (const p of [join(here, ".."), "/opt/node22/lib/node_modules", "/opt/node-tools/node_modules"]) { try { return require.resolve("playwright", { paths: [p] }); } catch { /* next */ } } return ""; })();
 const skip = pw ? false : "no browser here";
@@ -113,5 +113,13 @@ test("GS8 Files and Memory are in Settings: a file saved here or deleted after a
   await p.click('[data-gs-page="memory"]'); await p.waitForSelector("#gls-memory"); assert.match(await p.innerText(".gls-set"), /What Travel remembers[\s\S]*What all your Gloopys know about you/); assert.equal(await p.inputValue("#gls-notes"), "Lives in Austin.");
   await p.fill("#gls-memory", "No red-eyes."); await p.click('[data-kind="memory"] button'); await p.waitForFunction(() => document.querySelector('[data-kind="memory"] [role="status"]').textContent === "Saved"); assert.equal(g.own[TR], "No red-eyes.");
   g.answer = (m, path) => (path === "/gloopy/notes" ? { status: 409, body: { error: "Gloopy is working. Try again when it is done." } } : null); await p.fill("#gls-notes", "Lives in Dallas."); await p.click('[data-kind="notes"] button'); await p.waitForFunction(() => /is working/.test(document.querySelector('[data-kind="notes"] [role="status"]').textContent)); assert.equal(await p.inputValue("#gls-notes"), "Lives in Dallas."); assert.equal(g.notes, "Lives in Austin.");
+  await end();
+});
+test("GS9 Plugins in Gloopy: the same page and lists as Coder's, in Gloopy's words; Coder's built-in skills and plugins' commands not listed; a plugin with nothing for Gloopy says For Coder; in Coder it says what it always did", { skip }, async () => {
+  const { p, end } = await open({ g: { plugins: PLUGINS } }); await p.click("#glsPlug"); await p.waitForSelector("#gfGloopyApp .sk-row");
+  assert.deepEqual(await p.$$eval("#gfGloopyApp .sk-row .sk-n", (l) => l.map((e) => e.textContent)), ["/weekly-report", "/office:minutes"]); assert.match(await p.innerText(".pgx-sub"), /recipes your Gloopys follow/);
+  await p.click("[data-sk-open=\"office:minutes\"]"); assert.match(await p.innerText(".sk-how"), /Ask a Gloopy for it by name, or it uses it by itself/); await p.click('[data-sk="back"]');
+  await p.click('[data-hub-tab="installed"]'); await p.waitForSelector('[data-pp-row="lint-guard"]'); assert.deepEqual(await p.$$eval("#gfGloopyApp [data-for=coder]", (l) => l.map((e) => e.closest("[data-pp-row]").dataset.ppRow)), ["lint-guard"]);
+  await p.click('.gf-place[data-place="coder"]'); await p.evaluate(() => window.CoderPluginsUI.hub({ skills: [], builtin: [] }, "installed")); await p.waitForSelector('[data-pp-row="lint-guard"]'); assert.equal(await p.locator("[data-for=coder]").count(), 0); assert.match(await p.innerText(".pgx-sub"), /plugin:skill/);
   await end();
 });
