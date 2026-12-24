@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: GitHub is for cloud chats; chats on your computer work on folders
+
+- **Coder's GitHub connection belongs to cloud chats now.** Fixing failed checks, answering @coder comments, reviewing pull requests and
+  starting on GitHub events run on the account's cloud computer, with your own computer off. When it is full or can't be reached, the work waits.
+- **Schedule has cloud tasks:** at a time, once, on a GitHub event, from a web address, or with Run now. The desktop app offers This computer or
+  Cloud; the website and the phone have Cloud.
+- **A cloud chat on a repository shows its pull request in one line:** Create PR, Draft, its checks, and an Auto-fix switch.
+- **Chats on your computer work on a folder.** Your computer's own git still works there. Old chats on a repository open as folder chats, with a
+  folder chat's rules. Nothing was deleted. Old tasks here that started from GitHub say they no longer run here and offer Cloud.
+- Not tried live yet: it needs the GitHub App's events checked. Tests: `gh-cloud-1224`, `sched-cloud-1224`, `gh-cloud-tools-1224`,
+  `gh-cloud-page-1224`, `local-folders-only-1224`.
+
 ## 2026-12-24: the cloud computers are harder to misuse
 
 - **Each has limits** on its connections and on how much of the home's line and disk it may use, so one can't slow or stop the others.

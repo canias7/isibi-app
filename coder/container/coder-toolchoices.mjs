@@ -203,8 +203,8 @@ export const PLACED_TOOL_ROWS = Object.freeze(TOOL_ROWS.filter((r) => !r.hidden 
 export const SHOWN_TOOL_GROUPS = Object.freeze(TOOL_CHOICE_GROUPS.filter((g) => SHOWN_TOOL_ROWS.some((r) => r.group === g)));
 /** Every row with a choice: the Tools page's and the GitHub connector's. */
 export const SHOWN_GITHUB_ROWS = Object.freeze(GITHUB_ROWS.filter((r) => !r.hidden));
-/** The GitHub rows of a cloud chat (not Pull from GitHub: a cloud chat has no such tool, cloudGhOff). */
-export const CLOUD_GITHUB_ROWS = Object.freeze(GITHUB_ROWS.filter((r) => r.tool !== "pull"));
+/** The GitHub rows of a cloud chat: all of them (Pull from GitHub too, since the tools moved there, 2026-12-24). */
+export const CLOUD_GITHUB_ROWS = GITHUB_ROWS;
 export const ALL_ROWS = Object.freeze([...TOOL_ROWS, ...GITHUB_ROWS]);
 const BY_ID = new Map(ALL_ROWS.map((r) => [r.id, r]));
 /** Shell tools whose Ask the machine checks itself, for every command (read-only ones too). */

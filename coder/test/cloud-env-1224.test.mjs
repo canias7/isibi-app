@@ -122,7 +122,7 @@ test("the Permissions page: each sign is where the tool really is, and a cloud c
   try {
     const page = await me("tool-choices"), off = await as(r, "u3")("tool-choices");
     assert.equal(page.cloud, true); assert.equal(page.rows.find((x) => x.id === "undo").on, "cloud"); assert.equal(page.rows.find((x) => x.id === "readchat").on, "local"); assert.equal(page.rows.find((x) => x.id === "read").on, undefined);
-    assert.ok(page.commands.filter((x) => x.shell === "PowerShell").every((x) => x.on === "local")); assert.ok(page.cloudGithub.every((x) => x.on === "cloud") && page.cloudGithub.some((x) => x.tool === "reply_review") && !page.cloudGithub.some((x) => x.tool === "pull"));
+    assert.ok(page.commands.filter((x) => x.shell === "PowerShell").every((x) => x.on === "local")); assert.ok(page.cloudGithub.every((x) => x.on === "cloud") && page.cloudGithub.some((x) => x.tool === "reply_review") && page.cloudGithub.some((x) => x.tool === "pull"));
     assert.equal(off.cloud, undefined); assert.equal(off.cloudGithub, undefined); assert.ok(![...off.rows, ...off.commands].some((x) => x.on) && !off.rows.some((x) => x.id === "undo"), "without cloud chats, the page as before");
     // One list for both kinds: Never for files outside the chat's folder holds in a cloud chat too, and the variable that turns
     // PowerShell on does nothing there.
