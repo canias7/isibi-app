@@ -200,3 +200,27 @@ test("a local chat never reaches the host, deleted or not", async () => {
     await r.json("projects/" + c.id + "/message", { method: "POST", body: { text: "hi" } }); await r.json("projects/" + c.id, { method: "DELETE" }); assert.deepEqual(r.calls, []); assert.deepEqual(r.keys(CLOUD_DROP), []);
   } finally { r.stop(); }
 });
+
+test("a project's branches for the page: only while cloud chats are on, only with GitHub connected; the sign-in stays on the Worker", async () => {
+  const { saveConnection } = await import("../src/coder-github.mjs");
+  const r = await rig(), asked = [], KEY = Buffer.alloc(32, 7).toString("base64"), bucket = bucketOf();
+  const ask = async (uid, q, over = {}) => {
+    const env = { CODER_ON: "on", CODER_USERS: "me@x.y,two@x.y,three@x.y", CODER_TOKEN_KEY: KEY, GITHUB_APP_CLIENT_ID: "practice", GITHUB_APP_CLIENT_SECRET: "practice", CODER_BUCKET: bucket, ...LINKED("http://127.0.0.1:1"), ...over };
+    const fetchFn = async (url, init) => {
+      asked.push([String(url), new Headers(init && init.headers).get("authorization")]);
+      if (/\/branches/.test(url)) return Response.json([{ name: "next" }, { name: "main" }, { name: "coder/shop-1" }, { name: "bad name;rm" }]);
+      return /\/repos\/me\/shop$/.test(url) ? Response.json({ default_branch: "main" }) : new Response("{}", { status: 404 });
+    };
+    return handleCoder(new Request("https://gofarther.dev/api/coder/github/branches?repo=" + encodeURIComponent(q)), env, { waitUntil() {} }, { authUser: async () => ({ id: uid, email: { u1: "me@x.y", u3: "three@x.y" }[uid] }), cloudPaused: true, fetchFn });
+  };
+  try {
+    assert.equal((await ask("u1", "me/shop", { CODER_CLOUD_ON: "" })).status, 503); assert.equal((await ask("u3", "me/shop")).status, 503, "not on the list");
+    { const x = await ask("u1", "me/shop"); assert.equal(x.status, 409, await x.text()); } assert.equal(asked.length, 0);
+    await saveConnection({ CODER_TOKEN_KEY: KEY }, bucket, "u1", { access: "practice-token-1224", refresh: "", expires: 0, refreshExpires: 0 }, "me");
+    assert.equal((await ask("u1", "../../user")).status, 400); assert.equal(asked.length, 0);
+    const a = await ask("u1", "me/shop"), text = await a.text();
+    assert.deepEqual(JSON.parse(text), { ok: true, base: "main", branches: ["main", "next"] }, "none of Coder's own, no odd names");
+    assert.ok(asked.every(([u, h]) => u.startsWith("https://api.github.com/repos/me/shop") && /practice-token-1224/.test(h))); assert.doesNotMatch(text, /practice-token/);
+    assert.equal((await ask("u1", "me/other")).status, 404);
+  } finally { r.stop(); }
+});

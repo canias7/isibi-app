@@ -341,7 +341,7 @@ async function site(browser, { desk = true, memory = true, oldTasks = [OLD_TASK]
     return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
   await ctx.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
-  ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String(e))));
+  ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String((e && e.stack) || e))));
   const p = await ctx.newPage();
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });

@@ -1007,7 +1007,7 @@
   function notHere(p) { return !!(DESKTOP_LOCAL && p && p.where === 'local' && !(hereCid() && p.computerId === hereCid())); }
   /** The account's chats this page may list: a local chat only in the desktop app of its own computer, never on the website or
    *  the phone (2026-12-24); a cloud chat everywhere. */
-  function onlyHere(list) { const a = Array.isArray(list) ? list : []; return DESKTOP_LOCAL ? a.filter((p) => !notHere(p)) : a.filter((p) => !(p && p.where === 'local')); }
+  function onlyHere(list) { const a = Array.isArray(list) ? list : []; return DESKTOP_LOCAL ? a.filter((p) => !notHere(p)) : REMOTE_SHOWN && IN_PHONE_APP ? a : a.filter((p) => !(p && p.where === 'local')); }
   /** Whether this account's cloud chats are on, as the chats' list says (`cloud`); not known until one has come. */
   function cloudTake(d) {
     if (GLOOPY || !d || !Array.isArray(d.projects) || d.offline) return;
@@ -4769,7 +4769,7 @@
     // (A message sent while the chat was still loading goes out once it has loaded: sendAfterOpen.)
     const after = S.sendAfterOpen && S.sendAfterOpen.id === id ? S.sendAfterOpen : null;
     if (S.sendAfterOpen && S.sendAfterOpen.id !== id) S.sendAfterOpen = null;
-    if (r.status !== 200) { S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.openKept = !!(r.data && r.data.kept); S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
+    if (r.status !== 200 || !r.data || !r.data.project) { S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.openKept = !!(r.data && r.data.kept); S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     // (ANOTHER COMPUTER'S CHAT, opened by its link, a notification or as the last chat in the desktop app (owner, 2026-12-17):
     // not shown here; a new chat instead, as for a chat that doesn't exist. hereEnsure/notHere above.)
     if (DESKTOP_LOCAL && !GLOOPY && r.data && r.data.project && r.data.project.where === 'local') {
@@ -9023,8 +9023,6 @@
     S.draft = typed;
     return { name: m[1], near: near ? near[0] : '' };
   }
-  // (Remote Control's command leaves the list while it is parked.)
-  if (!REMOTE_SHOWN) SLASH.splice(0, SLASH.length, ...SLASH.filter(([c]) => c !== '/remote-control'));
   // /model and /effort: the new pick (or none) and the chat's line. Pure, so a test can run it.
   // /export: the conversation as plain text (exportText), saved as a .txt file under the name given, or one made from the date and
   // the chat's title, as the reference app's own default name is made from the date and the first prompt.
@@ -10107,6 +10105,8 @@
     const sel = Math.min(S.slashSel || 0, list.length - 1);
     return '<div class="cd-mention cd-slash" role="listbox">' + list.map(([c, d], i) => '<button type="button" class="cd-mention-i' + (i === sel ? ' on' : '') + '" data-slash="' + esc(c) + '" role="option"><b>' + esc(c) + '</b><span>' + esc(d) + '</span></button>').join('') + '</div>';
   }
+  // (Remote Control's command leaves the list while it is parked.)
+  if (!REMOTE_SHOWN) SLASH.splice(0, SLASH.length, ...SLASH.filter(([c]) => c !== '/remote-control'));
   // "!" ALONE: a line saying what it does (the owner, 2026-11-15: "same for @ and !"), like the reference app's bash-mode hint.
   // (2026-12-05: it said "without the AI", while the line under the box said "then Coder answers what it printed". The second is
   // what happens: no Allow card, outside the sandbox, then the AI answers with the output. Both say that now.)
