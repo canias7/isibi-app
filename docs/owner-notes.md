@@ -9,6 +9,11 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: The home address block starts on Windows too
+
+The small service that keeps the cloud computers away from the home's own internet address could not start inside Windows:
+it hid all of Windows' files, and one of them says where names are looked up. Now only that one file can be read.
+
 ## 2026-12-24: GitHub is for cloud chats; chats on your computer work on folders
 
 - **Coder's GitHub connection belongs to cloud chats now.** Fixing failed checks, answering @coder comments, reviewing pull requests and

@@ -149,6 +149,9 @@ test("the rules, for real: out to the internet; not the home, private addresses,
 test("what the services may touch: not Windows' disks or programs, the inside's words don't fill the journal, and a computer can't make computers", async () => {
   const vm = read("systemd/gloopy-vm@.service"), host = read("systemd/gloopy-host.service"), sh = read("install.sh");
   assert.match(vm, /InaccessiblePaths=-\/mnt -\/run\/WSL/); assert.match(host, /InaccessiblePaths=-\/run\/WSL/); assert.match(vm, /LogRateLimitBurst=\d+/); assert.match(host, /MemoryMax=/);
+  // The home's address is looked up by name: on WSL the file that says where to ask is under /mnt, which is otherwise hidden.
+  const home = readFileSync(new URL("../host/systemd/gloopy-home.service", import.meta.url), "utf8");
+  assert.match(home, /^TemporaryFileSystem=\/mnt$/m); assert.match(home, /^BindReadOnlyPaths=-\/mnt\/wsl\/resolv\.conf$/m); assert.doesNotMatch(home, /^InaccessiblePaths=.*\/mnt/m);
   const weight = (u) => Number(/CPUWeight=(\d+)/.exec(u)[1]); assert.ok(weight(vm) < 100 && weight(host) > 100);
   assert.match(sh, /kvm_intel nested=0.*kvm_amd nested=0/); assert.match(sh, /gloopy-home\.service.*gloopy-home\.timer/);
   const dir = temp(), config = checkConfig({ dataDir: dir, runDir: dir }), go = async (nested) => Object.fromEntries((await look({ config, driver: { ready: async () => {}, image: () => "x" }, env: {}, uid: 0, secretsText: () => "", freeGb: () => 500, kvmNested: () => nested, run: async (c, a) => ({ out: c === "nft" ? "set home {\n elements = { 9.8.7.6 }\n}" : "" }), fetchFn: async () => new Response("") })).map((x) => [x.name, x]));
