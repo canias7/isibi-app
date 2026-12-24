@@ -39,7 +39,9 @@ done
 chown root:root /var/lib/gloopy/system
 cp "$here"/systemd/gloopy-host.service "$here"/systemd/gloopy-net.service "$here"/systemd/gloopy-home.service "$here"/systemd/gloopy-home.timer "$here/systemd/gloopy-vm@.service" /etc/systemd/system/
 install -d "/etc/systemd/system/gloopy-vm@.service.d"
-printf '[Service]\nMemoryMax=%sM\nCPUQuota=%s%%\n' "$memory" $((cpus * 100 + 50)) > "/etc/systemd/system/gloopy-vm@.service.d/size.conf"
+# (Going to sleep writes the whole memory to a file, and what is on its way to the disk counts here too: without room for it
+# Linux ends the computer half way. It is given back at once when anything else needs it, so no more memory is promised.)
+printf '[Service]\nMemoryHigh=%sM\nMemoryMax=%sM\nCPUQuota=%s%%\n' $((memory + 1024)) $((memory + 3072)) $((cpus * 100 + 50)) > "/etc/systemd/system/gloopy-vm@.service.d/size.conf"
 # (No computer may make computers of its own: Firecracker's own guide says so. Counts from the next start of this Linux.)
 printf 'options kvm_intel nested=0\noptions kvm_amd nested=0\n' > /etc/modprobe.d/gloopy-kvm.conf
 install -d /etc/polkit-1/rules.d; cp "$here/systemd/50-gloopy.rules" /etc/polkit-1/rules.d/50-gloopy.rules

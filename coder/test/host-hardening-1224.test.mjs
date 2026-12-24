@@ -181,3 +181,18 @@ test("HH14 Firecracker comes from its project's release, checked by its checksum
   writeFileSync(at + ".before", "#!/bin/sh\necho earlier\n"); chmodSync(at + ".before", 0o755);
   const b = go("--back"); assert.equal(b.status, 0); assert.equal(b.stdout.trim(), "earlier");
 });
+
+test("going to sleep has room to write the memory down, and the check says NO when a sleep was not kept", async () => {
+  const line = read("install.sh").split("\n").find((l) => l.includes("MemoryMax=%sM")).split(" > ")[0];
+  const made = spawnSync("bash", ["-c", "memory=16768; cpus=4; " + line], { encoding: "utf8" }).stdout, mb = (k) => Number(new RegExp(k + "=(\\d+)M").exec(made)[1]);
+  assert.ok(mb("MemoryHigh") >= 16384 + 1024 && mb("MemoryMax") >= mb("MemoryHigh") + 2048, made);
+  const { bootCheck } = await import("../host/check.mjs"), { createServer } = await import("node:http");
+  const srv = createServer((q, s) => { s.statusCode = q.headers["x-coder-key"] ? 200 : 403; s.end("{}"); }); await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  const dir = temp(), config = checkConfig({ dataDir: dir, runDir: dir, machines: { coder: false } }), url = "http://127.0.0.1:" + srv.address().port;
+  try {
+    for (const [how, want] of [["as it was", true], ["from its disk", false]]) {
+      let n = 0; const driver = { create: async () => {}, start: async () => ({ url, how: n++ ? how : "" }), image: () => "x", probe: async (m, to) => to.map((_, i) => i === to.length - 1), sleep: async () => {}, alive: async () => false, kill: async () => {}, remove: async () => {} };
+      const out = await bootCheck({ config, driver }); assert.equal(out.find((x) => x.name === "Wake").ok, want); assert.ok(out.filter((x) => x.name !== "Wake").every((x) => x.ok), JSON.stringify(out));
+    }
+  } finally { srv.close(); }
+});

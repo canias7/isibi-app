@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: Coder's cloud computer keeps its running programs when it sleeps
+
+Going to sleep saves the computer's whole memory to a file. Coder's computer, the bigger one, had too little room for that,
+so Linux closed it half way: it still woke, but from its disk, and programs left running in it were gone. It now has room.
+The check used to say ok to this; it says NO now when a sleep was not kept.
+
 ## 2026-12-24: The home address block starts on Windows too
 
 The small service that keeps the cloud computers away from the home's own internet address could not start inside Windows:
