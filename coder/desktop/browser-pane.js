@@ -819,8 +819,9 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     const d = t.dialog;
     if (!d) return;
     t.dialog = null;
-    const ok = d.type === "alert";
-    note(t, ok ? "The page showed an alert: " + JSON.stringify(d.message) + ". It was closed." : "The page asked a question (" + d.type + "): " + JSON.stringify(d.message) + ". It was answered Cancel: Coder never says yes to a page's question. If the owner wants OK, ask them to do that step in the Browser pane.", d.from, "A page on " + (hostOf(d.from) || "another site") + " showed " + (ok ? "an alert. It was closed." : "a question. It was answered Cancel.") + " Its words are not given: the tab is not on that site now.");
+    const yes = d.type !== "alert" && t.sayYes === true && t.busy > 0, ok = yes || d.type === "alert";
+    if (yes) t.sayYes = false;
+    note(t, yes ? "The page asked: " + JSON.stringify(d.message) + ". It was answered OK." : ok ? "The page showed an alert: " + JSON.stringify(d.message) + ". It was closed." : "The page asked a question (" + d.type + "): " + JSON.stringify(d.message) + ". It was answered Cancel: Coder never says yes to a page's question. If the owner wants OK, ask them to do that step in the Browser pane.", d.from, "A page on " + (hostOf(d.from) || "another site") + " showed " + (ok ? "an alert. It was closed." : "a question. It was answered Cancel.") + " Its words are not given: the tab is not on that site now.");
     cdp(t.wc, "Page.handleJavaScriptDialog", { accept: ok }).catch(() => {});
     // (Electron's own box for it, if it is already up, goes too: otherwise it stays over the app's window.)
     setTimeout(() => { try { t.wc.emit("-cancel-dialogs"); } catch { /* gone */ } }, 0);
@@ -1063,7 +1064,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     };
     try { if (!h.state) h.item.resume(); } catch { /* done */ }
     const st = await within(h.done, DOWNLOAD_WAIT_MS, NO_ANSWER);
-    if (st === NO_ANSWER) { h.done.then(save).then((r) => note(t, "The file " + JSON.stringify(h.file) + " finished downloading: " + r.path + "."), (e) => note(t, String(e.message || e))); return { going: true, dir: String(downloadsDir()) }; }
+    if (st === NO_ANSWER) { h.done.then(save).then((r) => note(t, "The file " + JSON.stringify(h.file) + " finished downloading: " + r.path + "."), (e) => note(t, String(e.message || e))); return { going: true, dir: isGloopy(t.set.folder) ? path.join(t.set.folder, "Downloads") : String(downloadsDir()) }; }
     return save();
   }
   // SCREENSHOTS IN THE PAGE'S OWN PIXELS (2026-12-17): on a high-density screen capturePage gives two pixels (or more) for
@@ -1534,7 +1535,10 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
         const v = tabFor(lane), kind = String((a && a.action) || "");
         showMe();
         // (Opening a page may first start its server, 30 seconds at most: it has nearly the whole minute the agent waits.)
-        return drive(v, () => act(v, a || {}), { leaving: kind === "open" || kind === "back", ...(kind === "open" ? { ms: 57000 } : {}) });
+        // (Gloopy's step with `confirm`: checked first, on a card where it says so, and only that step's question is answered OK.)
+        const sayYes = !!(a && a.confirm === true) && isGloopy(folder);
+        if (sayYes) v.sayYes = true;
+        return drive(v, () => act(v, a || {}), { leaving: kind === "open" || kind === "back", ...(kind === "open" ? { ms: 57000 } : {}) }).finally(() => { v.sayYes = false; });
       },
       async cc(op, a = {}, lane = 0) {
         const v = NO_PAGE.includes(op) ? null : tabFor(lane);

@@ -257,22 +257,52 @@ export const NO_WEBHOOK = "not done: a webhook needs a cloud chat with Gloopy, b
 export const NO_CLOUD_FILES = "error: in a chat on this computer there is nothing to send: what you make is already here. Keep it in your folder and tell the owner its name and where it is.";
 
 /**
- * ITS BROWSER: the app's Browser pane (`ask(op, args, lane)`, coder-local.mjs paneAsker), in the shape Gloopy's own tools use
+ * ITS BROWSER: the app's Browser pane (`ask(op, args, lane, helper)`, coder-local.mjs paneAsker), in the shape Gloopy's own tools use
  * (gloopy-browser.mjs): act, describe, stage, collect, lanes, and what the app does for it with the Vault, by itself and never through
- * here: `secret` gets back only whether it worked.
+ * here: the answer says only whether it worked. It works in one tab at a time: the one it is in, and then the one a link of its opened.
  */
 export function makeGloopyBrowser(ask) {
-  const describe = async (ref, lane = 0) => { const d = (await ask("describeFull", { ref: String(ref || "") }, lane)) || {}; return { ...d, host: String(d.host || ""), frameHost: String(d.frameHost || d.host || ""), element: d.element || null, fields: Array.isArray(d.fields) ? d.fields : [] }; };
-  const act = async (a, lane = 0) => { const { keep: _keep, ...rest } = a || {}; return (await ask("act", rest, lane)) || {}; };
-  const secret = (what, x) => ask("vault", { ...(x || {}), what }, 0).then((r) => r || { ok: false, why: "the app did not answer" }, (e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 300) }));
-  const lanes = new Set();
+  const err = (e) => String((e && e.message) || e).slice(0, 300);
+  const make = (helper = "") => {
+    const say = (op, a, lane = 0) => ask(op, a || {}, lane, helper);
+    let at = 1;
+    const tabs = async () => { const t = await say("tabs").catch(() => null); return t && Array.isArray(t.tabs) ? t.tabs.map((x) => Number(x.id)) : []; };
+    // (The tab it is in, or, closed since, the one on screen.)
+    const lane = async () => { const t = await say("tabs").catch(() => null), ids = t && Array.isArray(t.tabs) ? t.tabs.map((x) => Number(x.id)) : []; if (ids.length && !ids.includes(at)) at = Number(t.sel) || ids[0]; if (!ids.length) at = 1; return at - 1; };
+    const told = async (r, k) => {
+      const { downloads, frames, opened: _o, ...rest } = r || {};
+      let text = String(rest.text || "");
+      for (const f of Array.isArray(frames) ? frames : []) text += "\n\nIn the frame " + f.id + " (" + (f.host || "another site") + "):\n" + String(f.text || "");
+      for (const d of (Array.isArray(downloads) ? downloads : []).slice(0, 10)) {
+        const name = JSON.stringify(String(d.file || "file").slice(0, 120));
+        const got = await say("cc", { op: "download", id: d.id }, k).catch((e) => ({ why: err(e) }));
+        text += "\n\nDownload: " + (got && got.path ? name + " is saved: " + got.path + "." : got && got.going ? name + " is still downloading, into " + got.dir + "." : name + " could not be saved: " + ((got && got.why) || "no answer") + ".");
+      }
+      return { ...rest, text };
+    };
+    const act = async (a) => {
+      const { keep: _keep, full: _full, ...rest } = a || {}, k = await lane();
+      const r = (await say("act", rest, k)) || {}, first = await told(r, k), next = (Array.isArray(r.opened) ? r.opened : []).map(Number).filter(Boolean).pop();
+      if (!next || !(await tabs()).includes(next)) return first;
+      at = next;
+      const look = await say("act", { action: "look" }, next - 1).then((x) => told(x, next - 1), (e) => ({ text: "The new tab could not be read: " + err(e) }));
+      return { ...first, ...look, text: String(first.text || "").split("\n\n")[0] + "\nIt opened a new tab, where you are now.\n" + look.text };
+    };
+    const describe = async (ref) => { const d = (await say("describeFull", { ref: String(ref || "") }, await lane())) || {}; return { ...d, host: String(d.host || ""), frameHost: String(d.frameHost || d.host || ""), element: d.element || null, fields: Array.isArray(d.fields) ? d.fields : [] }; };
+    return { say, act, describe, lane };
+  };
+  const main = make(), helpers = new Map();
+  const secret = async (what, x) => { try { return (await main.say("vault", { ...(x || {}), what }, await main.lane())) || { ok: false, why: "the app did not answer" }; } catch (e) { return { ok: false, why: err(e) }; } };
   return {
-    act: (a) => act(a), describe: (ref) => describe(ref), running: () => ask("running", {}, 0).catch(() => false),
-    stage: async (x) => ask("stage", x || {}, 0), collect: async () => null,
+    act: main.act, describe: main.describe, running: () => main.say("running").catch(() => false),
+    stage: async (x) => main.say("stage", x), collect: async () => null,
     signInSaved: (x) => secret("signin", x), payWithSaved: (x) => secret("pay", x), makeLogin: (x) => secret("make", x),
-    /** Watch a box the person is about to type a code into, so what it holds never comes back in a look at the page. */
-    hide: (ref) => ask("hideBox", { ref: String(ref || "") }, 0).then((r) => !!(r && r.ok), () => false),
-    lane: (k) => { lanes.add(k); return { act: (a) => act(a, k), describe: (ref) => describe(ref, k) }; },
-    closeLanes: async () => { for (const k of lanes) await ask("closeLane", {}, k).catch(() => null); lanes.clear(); },
+    /** The Vault's names, hints and contact info, changed when the owner asks: no page, and no password. */
+    vault: (x) => secret("edit", x),
+    /** A box the person is about to type a code or a card into is marked, so what it holds never comes back in a look at the page. */
+    hide: async (ref) => { try { const r = await main.say("hideBox", { ref: String(ref || "") }, await main.lane()); return !!(r && r.ok); } catch { return false; } },
+    // (A helper has tabs of its own, never on screen: browser-pane.js.)
+    lane: (k) => { const h = helpers.get(k) || make("g" + k); helpers.set(k, h); return { act: h.act, describe: h.describe }; },
+    closeLanes: async () => { for (const h of helpers.values()) await h.say("endHelper").catch(() => null); helpers.clear(); },
   };
 }

@@ -4,6 +4,7 @@
 // own tools and its own notes about the owner. This first piece: Gloopy chats, remembers, searches the web, and works on
 // its own computer. Its browser you can watch, schedules and approvals come next.
 import { CODER_TOOLS } from "./coder-agent.mjs";
+import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES } from "./coder-schedtasks.mjs";
 import { BROWSER_ACTIONS } from "./gloopy-browser.mjs";
 import { SCREEN_ACTIONS, APPS } from "./gloopy-screen.mjs";
 import { scheduleLine, webhookLine, okZone as okZoneName } from "./gloopy-schedule.mjs";
@@ -277,6 +278,21 @@ export const GLOOPY_TOOLS = Object.freeze([...FROM_CODER.slice(0, TODO_AT), TODO
 export const GLOOPY_HELD_BACK = Object.freeze(["pay", "vault", "schedule", "webhook", "monitor", "stop_job", "request_secret"]);
 /** The tools that need a browser on the machine. */
 export const BROWSER_TOOL_NAMES = Object.freeze(["browser", "sign_in", "pay", "handoff"]);
+/**
+ * ITS TOOLS ON THE PERSON'S OWN COMPUTER (2026-12-24, gloopy-local.mjs): the same, less what only the cloud has (its own schedules, a
+ * webhook, a page, files to send, keys added on the way out; never the whole screen), and with the app's own scheduled tasks, always in
+ * Gloopy's folder.
+ */
+const HERE_NOT = ["schedule", "webhook", "page", "files", "request_secret", "screen"];
+const HERE_SAID = {
+  browser: (d) => d.replace("on your computer.", "in the Browser pane beside this chat.").replace("saves a picture of the page in your work folder, as evidence for the owner; full: true for the whole page", "a picture of the page as it is now").replace("a file in your work folder, at most 5 MB", "a file in your folder or one the owner allows, its full path or from your folder").replace("What a page downloads goes in files/ in your work folder (at most 25 MB).", "What a page downloads is saved in Downloads in your folder.").replace(/some wait for the owner's OK on a card \([^)]*\)/, "some wait for the owner's OK on a card (their answer is this step's answer)"),
+  sign_in: () => "Sign the owner in to a site in your browser. A login they saved in their Vault is typed in by the app; otherwise a card asks them to type it into the page themselves, in the Browser pane beside this chat. You never see it, only how it went. Give the numbers from the latest outline: password_ref (the password field), username_ref (its username field, when it is on the page) and submit_ref. For a code the site sent them: code_ref. For an account they asked you to create, once its other details are typed: new_password_ref (and confirm_ref), and the app makes the password and keeps it in their Vault.",
+  pay: () => "At a checkout the owner asked for: the card. One they saved in their Vault is filled in by the app; otherwise a card asks them to type one into the page themselves, in the Browser pane beside this chat. You never see it. Give the numbers of the card's fields from the latest outline, what is being bought and the total. After it, check the page and place the order yourself (that click is checked like any purchase), then use pay with result.",
+  handoff: () => "Give the owner your browser for a step only they can do (a CAPTCHA, single sign-on, an approval on another device, a QR code, a bank's check): a card says what to do, they do it in the Browser pane beside this chat, and say when it is done.",
+};
+const hereTask = (t) => { const { folder: _f, worktree: _w, mode, ...rest } = t.function.parameters.properties; return { ...t, function: { ...t.function, description: t.function.description.replace(/, its folder, whether each run gets its own worktree/, "").replace(/ It runs in this chat's folder unless folder names another folder the owner trusts\./, " Each run is a new chat with you, in your folder.").replace("the task's folder", "your folder").replace(" They are not this chat's own timers (cron_create).", "").replace(/; for something to repeat inside THIS chat while it stays open, use cron_create/, "").replace("each tool the owner's Permissions page sets to Ask", "what the owner has not allowed").replace(/, folder or worktree/, ""), parameters: { ...t.function.parameters, properties: { ...rest, ...(mode ? { mode: { ...mode, enum: ["manual", "auto"], description: "How each run works. manual (the default): asks before each step the owner has not allowed; nobody may be there to answer. auto: works on its own, and the safety check stops what is risky. The owner sees it on the approval card and may change it." } } : {}) } } } }; };
+export const hereTools = ({ browser = true } = {}) => [...GLOOPY_TOOLS.filter((t) => !HERE_NOT.includes(t.function.name) && (browser || !BROWSER_TOOL_NAMES.includes(t.function.name))).map((t) => { const f = HERE_SAID[t.function.name]; return f ? { ...t, function: { ...t.function, description: f(t.function.description) } } : t; }), ...SCHED_TASK_TOOLS.map(hereTask)];
+export const HERE_HELD_BACK = Object.freeze([...GLOOPY_HELD_BACK.filter((n) => !HERE_NOT.includes(n)), ...SCHED_TASK_TOOL_NAMES]);
 
 /**
  * ITS COMPUTER'S WHOLE SCREEN (2026-12-24; gloopy-screen.mjs), offered only on a machine that has one, and held back until
