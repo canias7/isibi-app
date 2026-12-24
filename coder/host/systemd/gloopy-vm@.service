@@ -1,0 +1,39 @@
+# One computer: Firecracker in slot %i, as that slot's own user, able to open its own folder, KVM and its own link and nothing
+# else. The memory limit is the computer's own (install.sh writes it from the settings) and a little for Firecracker.
+[Unit]
+Description=Gloopy's computer %i
+Requires=gloopy-net.service
+After=gloopy-net.service
+
+[Service]
+User=gloopy-vm%i
+Group=gloopy-vm%i
+SupplementaryGroups=kvm
+UMask=0007
+ExecStartPre=/usr/bin/rm -f /run/gloopy/vm/%i/api.sock
+ExecStart=/usr/local/bin/firecracker --id gloopy-%i --api-sock /run/gloopy/vm/%i/api.sock
+# (Never by itself: the host decides, so memory is never promised twice.)
+Restart=no
+KillMode=mixed
+TimeoutStopSec=5
+MemorySwapMax=0
+TasksMax=64
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/gloopy/vm/%i /run/gloopy/vm/%i
+InaccessiblePaths=-/etc/gloopy -/run/gloopy/host.sock
+ProtectHome=yes
+PrivateTmp=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=yes
+DevicePolicy=closed
+DeviceAllow=/dev/kvm rw
+DeviceAllow=/dev/net/tun rw
+DeviceAllow=/dev/urandom r

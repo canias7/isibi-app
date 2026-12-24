@@ -1,0 +1,45 @@
+#!/bin/sh
+# THE MICROVM'S FIRST PROCESS (the kernel's init=). The system (/dev/vda) is shared by every computer and read-only; what this
+# computer changes in it, and /data, are on its own disk (/dev/vdb); /dev/vdc is a page of settings only root can read.
+set -eu
+mount -t proc proc /proc; mount -t sysfs sys /sys
+[ -e /dev/null ] || mount -t devtmpfs dev /dev
+die() { echo "gloopy-init: $*" > /dev/console; sync; sleep 1; echo b > /proc/sysrq-trigger; }
+settings=$(tr -d '\0' < /dev/vdc) || die "no settings"
+chmod 600 /dev/vda /dev/vdb /dev/vdc
+say() { printf '%s' "$settings" | jq -r "$1"; }
+# A disk that was not closed cleanly (the power went) is checked first; a new one is made at once.
+if ! blkid -o value -s TYPE /dev/vdb | grep -q ext4; then mkfs.ext4 -q -m 1 -E lazy_itable_init=1,discard /dev/vdb || die "the disk could not be made"; fi
+if [ "$(say '.check')" = true ]; then e2fsck -fy /dev/vdb || [ $? -lt 4 ] || die "the disk is damaged"; else e2fsck -p /dev/vdb || [ $? -lt 4 ] || die "the disk is damaged"; fi
+resize2fs /dev/vdb >/dev/null 2>&1 || true # (the disk was made bigger in the settings)
+mount -t tmpfs -o mode=0755,size=16m tmp /run
+mkdir -p /run/disk /run/root
+mount -o discard,noatime /dev/vdb /run/disk || die "the disk could not be opened"
+# WHAT WAS ASKED OF IT, once each (`renew` is an id that changes): the system's changes gone (update, recover), or all but the
+# work folder and the browser's sign-ins (reset). A new system image also starts without the old one's changes.
+renew=$(say '.renew'); keep=$(say '.keep'); system=$(say '.system')
+if [ "$renew" != "$(cat /run/disk/.renewed 2>/dev/null || echo none)" ] || [ "$system" != "$(cat /run/disk/.system 2>/dev/null || echo none)" ]; then
+  rm -rf /run/disk/system
+  if [ "$keep" = files ] && [ "$renew" != "$(cat /run/disk/.renewed 2>/dev/null || echo none)" ]; then
+    find /run/disk/data -mindepth 1 -maxdepth 1 ! -name work ! -name browser -exec rm -rf {} + 2>/dev/null || true
+  fi
+  printf '%s' "$renew" > /run/disk/.renewed; printf '%s' "$system" > /run/disk/.system; sync
+fi
+mkdir -p /run/disk/system/upper /run/disk/system/work /run/disk/data
+mount -t overlay -o lowerdir=/,upperdir=/run/disk/system/upper,workdir=/run/disk/system/work overlay /run/root || die "the system could not be opened"
+r=/run/root
+mount --bind /run/disk/data "$r/data"
+mount --move /proc "$r/proc"; mount --move /sys "$r/sys"; mount --move /dev "$r/dev"
+nul="$r/dev/null" # (/dev itself has moved)
+mkdir -p "$r/dev/pts" "$r/dev/shm"
+mount -t devpts -o gid=5,mode=620,ptmxmode=666 pts "$r/dev/pts" 2>"$nul" || true
+mount -t tmpfs -o mode=1777,size=50% shm "$r/dev/shm"
+mount -t tmpfs -o mode=0755 run "$r/run"
+mount -t tmpfs -o mode=1777,size=25% tmp "$r/tmp"
+mount -t cgroup2 cg "$r/sys/fs/cgroup" 2>"$nul" || true
+say '.dns[]' | sed 's/^/nameserver /' > "$r/etc/resolv.conf"
+echo gloopy > "$r/proc/sys/kernel/hostname"
+printf '127.0.0.1 localhost gloopy\n' > "$r/etc/hosts"
+ip link set lo up
+exec chroot "$r" /usr/bin/env -i PATH=/opt/node22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LANG=C.UTF-8 \
+  /usr/bin/tini -s -- node /opt/gloopy/agent.mjs

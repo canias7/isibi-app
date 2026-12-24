@@ -1,0 +1,62 @@
+// INSIDE THE MICROVM (2026-12-24), as root: starts the machine's code (/app/server.mjs) with its settings and starts it again
+// if it ends; and answers the host, on port 8081 with the computer's own key, for the few things only the inside can do:
+//   POST /clock { now }   the time, after waking (the computer's clock stood still while it slept)
+//   POST /quiet           everything written to the disk, and memory it doesn't need given back, before it sleeps
+//   POST /off             a clean end
+//   POST /probe { to }    which of these addresses can be opened from here (the host's self-check of its network rules)
+import http from "node:http";
+import net from "node:net";
+import { spawn, spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { timingSafeEqual } from "node:crypto";
+
+const conf = JSON.parse(readFileSync("/dev/vdc", "utf8").replace(/\0+$/, ""));
+const env = { PATH: process.env.PATH, HOME: "/root", LANG: "C.UTF-8", NODE_ENV: "production", CODER_IMAGE: "full", CHROME_PATH: "/usr/bin/google-chrome", CODER_RUN_UID: "1001", CODER_RUN_GID: "1001", GLOOPY_WEB_UID: "1002", GLOOPY_WEB_GID: "1002", CODER_DATA: "/data", CODER_CONTROL_KEY: conf.key, CODER_IMAGE_REF: conf.system };
+let child = null, ending = false, quick = 0;
+function up() {
+  const at = Date.now();
+  child = spawn("node", ["/app/server.mjs"], { cwd: "/app", env, stdio: "inherit" });
+  child.on("exit", (code, sig) => {
+    child = null;
+    if (ending) return;
+    quick = Date.now() - at < 10_000 ? quick + 1 : 0;
+    console.log("gloopy: the machine's code ended (" + (sig || code) + "), starting it again");
+    setTimeout(up, Math.min(30_000, 500 * 2 ** quick));
+  });
+}
+up();
+const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
+async function off() {
+  ending = true;
+  if (child) { const gone = new Promise((ok) => child.once("exit", ok)); child.kill("SIGTERM"); await Promise.race([gone, new Promise((ok) => setTimeout(ok, 8000))]); }
+  spawnSync("sync");
+  writeFileSync("/proc/sysrq-trigger", "b"); // (Firecracker ends when its guest restarts)
+}
+http.createServer((req, res) => {
+  const say = (st, o) => { res.writeHead(st, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
+  if (!same(req.headers["x-coder-key"] || "", conf.key)) return say(403, { error: "not allowed" });
+  let s = "";
+  req.on("data", (c) => { s += c; if (s.length > 10_000) req.destroy(); });
+  req.on("end", () => {
+    try {
+      if (req.method === "POST" && req.url === "/clock") {
+        const now = Number(JSON.parse(s).now);
+        if (!(now > 1.7e12)) return say(400, { error: "no time" });
+        const r = spawnSync("date", ["-u", "-s", "@" + (now / 1000).toFixed(3)]);
+        return say(r.status === 0 ? 200 : 500, { ok: r.status === 0, now: Date.now() });
+      }
+      if (req.method === "POST" && req.url === "/quiet") {
+        spawnSync("sync"); try { writeFileSync("/proc/sys/vm/drop_caches", "3"); writeFileSync("/proc/sys/vm/compact_memory", "1"); } catch { /* only smaller */ }
+        spawnSync("fstrim", ["/data"]);
+        return say(200, { ok: true });
+      }
+      if (req.method === "POST" && req.url === "/off") { say(200, { ok: true }); setTimeout(off, 50); return; }
+      if (req.method === "POST" && req.url === "/probe") {
+        const one = ([host, port]) => new Promise((ok) => { const c = net.connect({ host, port }); const end = (v) => { c.destroy(); ok(v); }; c.setTimeout(3000, () => end(false)); c.on("connect", () => end(true)); c.on("error", () => end(false)); });
+        Promise.all(JSON.parse(s).to.slice(0, 50).map(one)).then((r) => say(200, r));
+        return;
+      }
+      say(404, { error: "not found" });
+    } catch (e) { say(400, { error: String(e.message).slice(0, 200) }); }
+  });
+}).listen(8081);

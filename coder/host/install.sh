@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Sets up this Linux machine as Gloopy's host. Run again after an update or a change of maxComputers or a computer's size:
+#   sudo ./install.sh
+# It makes the users, the folders and the services, and copies this program to /opt/gloopy. It starts nothing and types no
+# secret. For the microvm driver (the default).
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "run this with sudo" >&2; exit 1; }
+here=$(cd "$(dirname "$0")" && pwd); coder=$(dirname "$here")
+for c in node nft ip systemctl fallocate curl; do command -v "$c" >/dev/null || { echo "$c is missing: see README.md, step 2" >&2; exit 1; }; done
+[ -d /run/systemd/system ] || { echo "systemd is not running (on WSL: README.md, step 1)" >&2; exit 1; }
+id gloopy >/dev/null 2>&1 || useradd --system --home-dir /var/lib/gloopy --no-create-home --shell /usr/sbin/nologin gloopy
+getent group kvm >/dev/null || groupadd --system kvm
+# The program, owned by root: what runs can't change it.
+rm -rf /opt/gloopy.new; mkdir -p /opt/gloopy.new/coder/container
+cp -r "$here" /opt/gloopy.new/coder/host; cp -r "$coder/src" /opt/gloopy.new/coder/src; cp "$coder"/container/*.mjs /opt/gloopy.new/coder/container/
+printf '{"type":"module","private":true}\n' > /opt/gloopy.new/coder/package.json
+chown -R root:root /opt/gloopy.new; chmod -R u=rwX,go=rX /opt/gloopy.new
+rm -rf /opt/gloopy.old; [ ! -d /opt/gloopy ] || mv /opt/gloopy /opt/gloopy.old; mv /opt/gloopy.new /opt/gloopy; rm -rf /opt/gloopy.old
+printf '#!/bin/sh\nexec node /opt/gloopy/coder/host/main.mjs "$@"\n' > /usr/local/bin/gloopy-host; chmod 755 /usr/local/bin/gloopy-host
+# Settings and secrets. (Never overwritten.)
+install -d -m 755 /etc/gloopy
+[ -e /etc/gloopy/host.json ] || { printf '{\n}\n' > /etc/gloopy/host.json; chmod 644 /etc/gloopy/host.json; }
+[ -e /etc/gloopy/secrets.env ] || { (umask 077; printf 'GLOOPY_HOST_SECRET=\nGLOOPY_BACKUP_KEY=\n' > /etc/gloopy/secrets.env); }
+chown root:root /etc/gloopy/secrets.env; chmod 600 /etc/gloopy/secrets.env
+# (Any kind of computer can get any slot, so each slot's limit is the biggest kind's.)
+read -r slots memory cpus <<< "$(node --input-type=module -e 'import { loadConfig } from "/opt/gloopy/coder/host/config.mjs"; const c = loadConfig(), m = Object.values(c.machines); console.log(c.maxComputers + 1, Math.max(...m.map((x) => x.memoryMb)) + c.overheadMb, Math.max(...m.map((x) => x.cpus)))')"
+# A user, a folder and a socket's place for each computer (one more than maxComputers: the self-check's).
+install -d -m 755 -o gloopy -g gloopy /var/lib/gloopy /var/lib/gloopy/system
+install -d -m 755 -o root -g root /var/lib/gloopy/vm
+# (/dev/kvm for the kvm group: on WSL it is root's alone.)
+{ echo "z /dev/kvm 0660 root kvm -"; echo "d /run/gloopy 0755 gloopy gloopy -"; echo "d /run/gloopy/vm 0755 root root -"; } > /etc/tmpfiles.d/gloopy.conf
+for n in $(seq 1 "$slots"); do
+  id "gloopy-vm$n" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "gloopy-vm$n"
+  usermod -aG "gloopy-vm$n" gloopy
+  install -d -m 2770 -o root -g "gloopy-vm$n" "/var/lib/gloopy/vm/$n"
+  echo "d /run/gloopy/vm/$n 2770 root gloopy-vm$n -" >> /etc/tmpfiles.d/gloopy.conf
+done
+chown root:root /var/lib/gloopy/system
+cp "$here"/systemd/gloopy-host.service "$here"/systemd/gloopy-net.service "$here/systemd/gloopy-vm@.service" /etc/systemd/system/
+install -d "/etc/systemd/system/gloopy-vm@.service.d"
+printf '[Service]\nMemoryMax=%sM\nCPUQuota=%s%%\n' "$memory" $((cpus * 100 + 50)) > "/etc/systemd/system/gloopy-vm@.service.d/size.conf"
+install -d /etc/polkit-1/rules.d; cp "$here/systemd/50-gloopy.rules" /etc/polkit-1/rules.d/50-gloopy.rules
+systemd-tmpfiles --create /etc/tmpfiles.d/gloopy.conf
+systemctl daemon-reload; systemctl enable gloopy-net.service gloopy-host.service >/dev/null
+echo "Installed for $((slots - 1)) computers."
+echo "Next: type the secrets into /etc/gloopy/secrets.env (sudo nano), then README.md step 5."
