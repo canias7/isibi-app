@@ -9,6 +9,27 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: a chat's history is kept only on the person's computer
+
+- **A local chat's title, messages, steps, goal and side questions are now files on that computer**, in `~/.coder/projects/`, readable
+  only by the person's own user there. Coder's server no longer gets or keeps any of it. This is how the reference app does it.
+- **The server keeps a small record of each chat, with none of its words:** which computer and folder, when it was last used,
+  archived or shared, its permission mode, and its repository, branch and pull requests. Connectors, pull requests, pages,
+  auto-fix and permission rules need it.
+- **Chats open without internet**, also when the app is started with no connection. Before, they did not.
+- **On the website, the phone or another computer** the history can't be read any more. One grey line says which computer has it.
+- **Three things still send a chat, because the person asks for it:** Share, a report with the conversation added, and Remote
+  Control while it is on. A shared link now shows the chat as it was when it was shared; "Update the shared copy" sends it again.
+- **Keep chats for** works on the computer's files with the same setting, first-time question and protections.
+- If a chat's file is damaged, the chat says so and nothing is written over it.
+- **Old chats are not brought over.** A computer with the new app starts with an empty list; the test chats from before stay on the
+  server until the new button "delete old local chats" is pressed. It lists first, and deletes only with DELETE.
+  Press it only once every computer has the new app: an older app still keeps its chats there.
+- The Delete account window now says that chats and files on the computer are not touched.
+- Not out yet: it needs the website's update and the next app version. App 0.1.96 and older keep working as they do now.
+- Tested with made-up accounts and storage, in the page and in the real app on Linux. No paid call. Not tried yet: a real Mac or
+  Windows computer, and the live site.
+
 ## 2026-12-23: signing in is in the normal window again, and the app always starts with Coder
 
 - **The sign-in card is the plain one again** (light or dark, as the theme is), in the app's normal window: Google, GitHub (and
