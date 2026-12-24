@@ -56,7 +56,7 @@ import { scrubVars, scriptCapsIn } from "./coder-scrub.mjs";
 import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-config.mjs";
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
-import { coderTool, coderAsk, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
+import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
 import { GLOOPY_SYSTEM, SCREEN_RULES, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE, thumbOf } from "./gloopy-browser.mjs";
 import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
@@ -7321,6 +7321,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // GLOOPY'S MESSAGE (2026-12-24, gloopy-coder.mjs): the same way, as Gloopy's own.
     const fromGloopy = typeof body.fromGloopy === "string" && typeof body.text === "string" && !!body.text.trim() && body.agent !== "gloopy" && !body.gloopyHere ? body.fromGloopy.trim().slice(0, 40) || "Gloopy" : "";
     if (fromGloopy) { body = { ...body, shown: body.text.trim(), text: fromGloopyNote(fromGloopy, body.text.trim()), images: [], localFiles: [], shell: "" }; }
+    // (And Coder's outcome for a Gloopy on this computer, as the page gives it: gloopy-coder.js.)
+    if (body.gloopyHere && body.byCoder && typeof body.byCoder === "object") body = { ...body, text: coderReport({ chat: String(body.byCoder.chat || ""), title: body.byCoder.title, state: String(body.byCoder.state || ""), text: body.byCoder.text }), images: [], localFiles: [], shell: "" };
     // A /compact IS THE APP'S OWN COMMAND, NOT A MESSAGE (2026-12-22): a local chat sent its words along, so the chat showed
     // "/compact" twice and the words went into the conversation being summed up. They only name the line in the chat now.
     if (body.compact && typeof body.compact === "object" && typeof body.text === "string" && body.text.trim()) { body = { ...body, compact: { ...body.compact, label: (typeof body.shown === "string" && body.shown.trim() ? body.shown : body.text).trim().slice(0, 20000) }, text: "", shown: "" }; }
@@ -9261,14 +9263,18 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (gloopy && onScreen) Object.assign(gloopyOpts, { system: GLOOPY_SYSTEM + SCREEN_RULES, tools: [...GLOOPY_TOOLS, SCREEN_TOOL], holdBack: [...GLOOPY_HELD_BACK, SCREEN_TOOL.function.name] });
       // (The first Gloopy can make another when the owner asks: the Worker sends the names of those there are.)
       if (gloopy && body.self && Array.isArray(body.self.others)) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...gloopyOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: body.self.others.filter((x) => typeof x === "string").slice(0, 100) });
-      // (Coding handed to Coder, only when the Worker says this account has Coder's cloud: gloopy-coder.mjs.)
-      if (gloopy && body.coder === true && jobHeaders && eg && /^https?:\/\//.test(String(eg.url))) Object.assign(gloopyOpts, { system: gloopyOpts.system + CODER_LINE, tools: [...gloopyOpts.tools, coderTool()], coderChats: async (args) => {
-        const a = coderAsk(args);
+      // (CODING HANDED TO CODER, gloopy-coder.mjs: in the cloud asked of the Worker, only when it says this account has Coder's cloud; on
+      // this computer asked of the page, which starts a local chat. A project or folder only when the person named it.)
+      const toCoder = (go) => async (args) => {
+        const a = coderAsk(args), place = a.repo || a.folder;
         if (a.error) return a;
-        if (a.repo && !namedByPerson(a.repo, personWords(body.messages, body.text))) return { error: NOT_NAMED };
+        return place && !namedByPerson(place, personWords(body.messages, body.text)) ? { error: NOT_NAMED } : go(a);
+      };
+      if (gloopy && body.coder === true && jobHeaders && eg && /^https?:\/\//.test(String(eg.url))) Object.assign(gloopyOpts, { system: gloopyOpts.system + CODER_LINE, tools: [...gloopyOpts.tools, coderTool()], coderChats: toCoder(async (a) => {
         const r = await (filesFetch || fetch)(filesAt("gloopy-coder"), { method: "POST", headers: { "content-type": "application/json", ...jobHeaders }, body: JSON.stringify(a) }).catch(() => null);
         return (r && (await r.json().catch(() => null))) || null;
-      } });
+      }) });
+      if (gHere && gHere.coder) Object.assign(hereOpts, { system: hereOpts.system + CODER_LINE, tools: [...hereOpts.tools, coderTool({ here: true })], coderChats: toCoder(async (a) => { const v = await chatAsker(t)("coder", { ask: a }, 60_000); return (v && v.coder) || null; }) });
       // (THE FIRST GLOOPY ON THIS COMPUTER MAKES ANOTHER WHEN ASKED, and the account's skills are its own there too. 2026-12-24.)
       if (gHere && gHere.others) Object.assign(hereOpts, { tools: [...hereOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...hereOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: gHere.others });
       if (gHere && skillsOf.length) Object.assign(hereOpts, { tools: [...hereOpts.tools, GLOOPY_SKILL_TOOL], ownSkills: (name, args, asked) => gloopySkillText(skillsOf, name, args, asked) });

@@ -39,7 +39,7 @@ test("handed over, worked on in a Coder chat of its own, and the outcome told in
     assert.match(r.told()[0], /^Coder has it, in the chat .*Bakery website/);
     assert.deepEqual(r.bubbles().map((e) => [e.chat, e.title]), [[id, "Bakery website"]]);
     await r.gate();
-    assert.equal((await r.states())[id].state, "working");
+    assert.ok(!r.events(G).some((e) => e.type === "bash"), "its bubble says it, not a step too"); assert.equal((await r.states())[id].state, "working");
     assert.ok((await r.json("projects")).projects.some((p) => p.id === id && p.title === "Bakery website"), "an ordinary chat in Coder's list");
     // (On Coder's own machine, never Gloopy's.)
     const q = r.seen.find((y) => y.chat === id); assert.ok(q.machine !== r.g[0].machine);

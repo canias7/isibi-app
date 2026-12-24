@@ -193,3 +193,14 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
   .gls-page { padding: 8px 16px 32px; } .gls-list li { gap: 8px; }
 }
 @media (prefers-reduced-motion: no-preference) { .gls-veil > .gls-dlg { animation: gls-in .14s ease-out; } @keyframes gls-in { from { opacity: 0; transform: translateY(6px); } } }
+
+/* ── Coding it handed to Coder (gloopy-coder.js): a bubble with the Coder chat's name and how it goes ── */
+#gfGloopyApp.gls .gls-coder { min-width: min(260px, 100%); }
+#gfGloopyApp.gls .gls-coder .gls-coder-st { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 14px; color: var(--gl-dm); }
+.gls-coder-st i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+#gfGloopyApp.gls .gls-coder .gls-coder-st:is(.is-working, .is-done) { color: var(--gl-live); }
+#gfGloopyApp.gls .gls-coder .gls-coder-st.is-stopped { color: var(--gl-bad); }
+#gfGloopyApp.gls .gls-coder .gls-coder-st.is-needs { color: var(--gl-tx); font-weight: 700; }
+.gls-coder-st.is-working i { animation: gls-pulse 1.4s ease-in-out infinite; }
+@keyframes gls-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .gls-coder-st.is-working i { animation: none; } }

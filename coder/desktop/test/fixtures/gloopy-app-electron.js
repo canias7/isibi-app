@@ -21,11 +21,14 @@ const real = require(path.join(D, "account.js")); require.cache[require.resolve(
 const CLOUD = process.env.GLOOPY_CLOUD === "1";
 const PASSWORD = "Zebra-88-stripes", script = JSON.parse(process.env.GLOOPY_SCRIPT || "[]");
 let step = Number(process.env.GLOOPY_STEP || 0);
+// (`GLOOPY_CODER`: what Coder's own chats are answered, by what is asked of them; Gloopy's turn is the one with the `coder` tool.)
+const coderScript = JSON.parse(process.env.GLOOPY_CODER || "null"), coderAt = {}; out.coderAsked = [];
 const reply = (body) => {
   const all = JSON.stringify(body);
   if (!(body.tools || []).length) return { text: '{"decision":"allow","kind":"none","why":"","real":"yes"}' };
   out.sent.push(all.includes(PASSWORD) || all.includes("TOP-SECRET") ? "LEAK" : "ok"); out.system = out.system || String(body.instructions || "").slice(0, 200); out.outputs = (body.input || []).filter((x) => x.type === "function_call_output").map((x) => String(typeof x.output === "string" ? x.output : JSON.stringify(x.output)).slice(0, 700));
   out.tools = (body.tools || []).map((t) => t.name).filter((x) => /gloopy|^skill$/.test(x || "")); out.lastInput = JSON.stringify(body.input || []).includes("arrives Friday");
+  if (coderScript && !(body.tools || []).some((t) => t.name === "coder")) { const k = Object.keys(coderScript).filter((x) => all.includes(x)).at(-1); if (!k) return { text: "Done." }; out.coderAsked.push(all.length > 0 ? (body.input || []).filter((x) => x.role === "user").map((x) => JSON.stringify(x.content)).join("|").slice(-3000) : ""); coderAt[k] = (coderAt[k] || 0) + 1; return coderScript[k][coderAt[k] - 1] || { text: "Done." }; }
   if (all.includes("list.txt")) out.gotFile = true;
   return script[Math.min(step++, script.length - 1)] || { text: "Done." };
 };
@@ -104,6 +107,7 @@ const views = () => BaseWindow.getAllWindows().flatMap((w) => (w.contentView ? u
 
 (async () => {
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  if (process.env.GLOOPY_FLOW === "coder") { const shopDir = path.join(HOME, "corner-shop"); fs.mkdirSync(shopDir); fs.writeFileSync(path.join(app.getPath("userData"), "local-folders.json"), JSON.stringify([{ path: shopDir, trusted: false, at: Date.now() }])); }
   require(path.join(D, "main.js"));
   try {
     await until(() => js("!!(window.CoderView && window.CoderView._state && document.querySelector('.gf-item, #cdNlIn, #cdIn'))"), "the page");
@@ -123,6 +127,7 @@ const views = () => BaseWindow.getAllWindows().flatMap((w) => (w.contentView ? u
     }
     // (`GLOOPY_FLOW=busy`: a message sent while it works, Stop, a file, and the app closed in the middle.)
     if (process.env.GLOOPY_FLOW === "cut") { await until(() => js("document.querySelectorAll('#gfGloopyApp .cd-ai').length > 0"), "the chat"); await wait(600); out.cut = await look(); await send("Go on"); await idle("Going on"); out.after = await look(); return done(out); }
+    if (process.env.GLOOPY_FLOW === "coder-again") { await until(() => js("document.querySelectorAll('#gfGloopyApp .cd-ai').length > 0"), "the chat"); await idle("The game was cut off"); out.again = await look(); out.bubbles = await js("[...document.querySelectorAll('#gfGloopyApp .gls-coder')].map((x) => x.innerText)"); await shot("coder-stopped"); return done(out); }
     await shot("first"); out.empty = CLOUD ? "" : await js("(document.querySelector('.gls-start') || {}).innerText || ''");
     // NEW GLOOPY > LOCAL
     const make = async (name, job, color, pic) => {
@@ -135,6 +140,27 @@ const views = () => BaseWindow.getAllWindows().flatMap((w) => (w.contentView ? u
     const money = await make("Money", "Add up my receipts and keep my totals.", "green", "new-local");
     out.mark = fs.existsSync(path.join(HOME, "Documents", "Gloopy", ".gloopy-folder"));
     await until(() => js("document.querySelectorAll('#gfGloopyApp .cd-ai').length > 0"), "its greeting"); out.hello = await look(); await shot("hello");
+    if (process.env.GLOOPY_FLOW === "coder") {
+      const bubble = (t) => js("(() => { const b = [...document.querySelectorAll('#gfGloopyApp .gls-coder')].filter((x) => x.innerText.includes(" + JSON.stringify(t) + ")); return b.length === 1 ? b[0].innerText : null; })()");
+      const says = (t, w, pic) => until(async () => { const b = await bubble(t); return b && b.includes(w) ? b : null; }, t + ": " + w).then(async (b) => { if (pic) await shot(pic); return b; });
+      const chatsNow = () => js("window.CoderView._state.projects.filter((p) => !p.gloopy).map((p) => ({ id: p.id, title: p.title, folder: p.folder }))");
+      const openIn = (t) => js("[...document.querySelectorAll('#gfGloopyApp .gls-coder')].find((x) => x.innerText.includes(" + JSON.stringify(t) + ")).querySelector('[data-coder-open]').click(), true");
+      const inCoder = (w) => until(() => js("!document.querySelector('#gfApp').hidden && document.querySelector('#gfApp').innerText.includes(" + JSON.stringify(w) + ") && document.querySelector('#gfApp').innerText"), "in Coder: " + w);
+      // From scratch: worked on by itself, and told when it is done.
+      await send("Make me a website for my bakery"); out.working = await says("Bakery website", "Working", "coder-working"); await idle("Your bakery site is ready"); out.done = await says("Bakery website", "Done", "coder-done"); out.talk = await look(); out.chats1 = await chatsNow();
+      // Coder asks something: the bubble says so, and Open shows the question.
+      await send("Now a script that sorts my photos"); out.needs = await says("Photo sorter", "Needs you", "coder-needs"); await openIn("Photo sorter"); out.question = await inCoder("By date"); await shot("coder-question");
+      await js("(() => { const b = [...document.querySelectorAll('#gfApp button, #gfApp label')].find((x) => x.innerText.trim().startsWith('By date')); b.click(); const s = [...document.querySelectorAll('#gfApp button')].find((x) => /^(Submit|Send|Answer)/.test(x.innerText.trim()) && !x.disabled); if (s) s.click(); return true; })()"); await inCoder("Sorted by date"); out.coderChat = await js("document.querySelector('#gfApp').innerText"); await gloopyPage(); await idle("Your photo script is ready");
+      // A folder the person never trusted: Coder's own question, never answered for them.
+      await send("Fix the prices in my corner-shop folder"); out.untrusted = await says("Shop prices", "Needs you", "coder-trust"); await wait(4000); out.trusted0 = (await js("window.gofartherDesktop.local.recent()")).filter((f) => f.trusted).map((f) => f.name); out.chats2 = (await chatsNow()).length;
+      await openIn("Shop prices"); await until(() => js("!!document.querySelector('#cdTrustWrap')"), "Trust this folder?"); out.trustAsk = await js("document.querySelector('#cdTrustWrap').innerText"); await shot("coder-trust-ask"); await until(() => js("!document.querySelector('#cdTrustYes').disabled"), "it can be answered"); await press("#cdTrustYes");
+      await inCoder("Prices fixed"); out.chats3 = await chatsNow(); await gloopyPage(); await idle("Your shop's prices are right");
+      // One of Coder's chats deleted: its bubble says so.
+      await js("window.gfLocalGloopys.remove('" + out.chats3.find((c) => c.title === "Shop prices").id + "')"); out.gone = await says("Shop prices", "Deleted", "coder-deleted");
+      out.asked2 = out.coderAsked;
+      // The app closed while Coder works.
+      await send("And a game"); out.game = await says("Snake game", "Working"); await wait(1500); return done(out);
+    }
     if (process.env.GLOOPY_FLOW === "busy") {
       const works = () => until(() => js("window.GloopyView._state.running && window.GloopyView._state.events.some((e) => e.type === 'bash' && !window.GloopyView._state.events.some((r) => r.type === 'result' && r.id === e.id))"), "it works");
       await send("First"); await works(); await send("Second"); await until(() => js("(window.GloopyView._state.queue || []).length === 1"), "the one that waits"); await idle("Both done"); await wait(600); out.queued = { ...(await look()), queue: await js("window.GloopyView._state.queue.length") };

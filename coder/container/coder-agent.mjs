@@ -10404,10 +10404,10 @@ export async function runCoder(deps, { coderChats = null, fromGloopy = "", gloop
       } else if (c.name === "coder" && typeof coderChats === "function") {
         // CODING HANDED TO CODER (2026-12-24, gloopy-coder.mjs): its bubble (`coder`) shows how that chat is going.
         const op = String((c.args && c.args.op) || ""), title = plain(String((c.args && c.args.title) || "")).slice(0, 60);
-        emit({ type: "bash", id: c.id, tool: "coder", verb: op === "send" ? "Wrote to Coder" : op === "state" ? "Looked at Coder's work" : "Handed to Coder", command: title });
         const got = (await Promise.resolve().then(() => coderChats(c.args || {})).catch(() => null)) || { error: "" }, said = coderSaid(op, got), bad = said.startsWith("error: ");
-        emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: scrub(bad ? said : op === "start" ? "Handed to Coder." : op === "send" ? "Sent." : "Looked.").slice(0, 600) });
+        // (Its bubble says what was handed over; a step only for a look, or for what did not go.)
         if (!bad && op !== "state") emit({ type: "coder", chat: String(got.chat), title: plain(String(got.title || title)).slice(0, 200) });
+        else { emit({ type: "bash", id: c.id, tool: "coder", verb: op === "state" ? "Looked at Coder's work" : "Asked Coder", command: title }); emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: scrub(bad ? said : "Looked.").slice(0, 600) }); }
         reply(said);
         continue;
       } else if (c.name === "new_gloopy" && Array.isArray(gloopys)) {

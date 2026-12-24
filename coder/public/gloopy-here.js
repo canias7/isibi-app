@@ -162,6 +162,7 @@
       const pics = (Array.isArray(b.images) ? b.images : []).slice(0, 4), att = (Array.isArray(b.files) ? b.files : []).map((k) => files.get(k)).filter(Boolean);
       const text = String(b.text || '').trim() || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture' + (pics.length > 1 ? 's' : '') + ')' : '');
       if (!text) return bad(400, 'Write a message first.');
+      if (X.person) X.person(id);
       if (busy(id) || queueOf(id).length) {
         const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), it = { id, qid: '', qidNow: qid, lid: X.lid(), text, ...(pics.length || att.length ? { pics, att } : {}) };
         S.localQ = [...(S.localQ || []), it];

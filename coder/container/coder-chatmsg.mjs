@@ -239,6 +239,11 @@ export function chatAskValue(v) {
   const out = { ok: o.ok === true, why: s(o.why, 300) };
   if (Array.isArray(o.chats)) out.chats = o.chats.filter((x) => x && typeof x === "object" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(String(x.id || ""))).slice(0, PAGE_CHATS_MAX).map((x) => ({ id: String(x.id), title: s(x.title, NAME_UNITS), where: s(x.where, 120) }));
   if (o.title) out.title = s(o.title, NAME_UNITS);
+  // (What Gloopy's `coder` tool asked of Coder's page: gloopy-coder.mjs.)
+  if (o.coder && typeof o.coder === "object") {
+    const c = o.coder, one = (x) => ({ chat: s(x.chat, 60), title: s(x.title, NAME_UNITS), state: s(x.state, 20), ...(x.text ? { text: String(x.text).slice(0, 6000) } : {}) });
+    out.coder = c.error ? { error: s(c.error, 400) } : { ok: c.ok === true, ...one(c), ...(Array.isArray(c.chats) ? { chats: c.chats.filter((x) => x && typeof x === "object").slice(0, 20).map(one) } : {}) };
+  }
   if (Array.isArray(o.messages)) out.messages = o.messages.slice(-READ_TURNS * 4).filter((m) => m && (m.role === "user" || m.role === "assistant")).map((m) => ({ role: m.role, content: textOf(m.content).slice(0, READ_ONE) }));
   return out;
 }
