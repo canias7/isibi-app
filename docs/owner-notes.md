@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: Gloopy's screens show in the app, still switched off
+
+- **The first place in the desktop app** shows Gloopy's real screens instead of "Coming soon": the sidebar, its chat, New Gloopy, Schedule and Plugins. Each can be opened and looked at.
+- **Gloopy itself is still off:** a small line under the message box says so, and anything that would need it answers "Gloopy isn't switched on yet", keeps what was typed and sends nothing. The website and the phone app still don't show Gloopy.
+- **Also fixed:** in a small window the three squares covered Gloopy's name.
+
 ## 2026-12-24: Cloud computers get Coder's fixes by themselves
 
 - **Before:** each fix to Coder's code needed the cloud computers' image built again by hand on the host.
