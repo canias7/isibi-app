@@ -9,6 +9,12 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: 0.1.97 on its way out, and the cloud computer's guide corrected
+
+- **All tests passed on Mac and Windows,** the site was updated, and the 0.1.97 app was sent to be built and published.
+- **The guide for the cloud computers left out one program** (`docker-buildx`), so the first build on a real PC stopped at step 15 of 54.
+  It is in the guide now, and the build says so at its start when it is missing (GH-buildx in `gloopy-host-1224.test.mjs`).
+
 ## 2026-12-24: Gloopy hands coding work to Coder (built, off)
 
 - **Ask Gloopy for an app, a site or a script to keep, and it gives the work to Coder,** in a Coder chat of its own. A quick

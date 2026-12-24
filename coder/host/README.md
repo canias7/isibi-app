@@ -73,7 +73,7 @@ sleep. After a Windows restart, Gloopy is back once somebody signs in to Windows
 ### 2. Programs
 
 ```
-sudo apt update && sudo apt install -y nftables iproute2 util-linux curl git docker.io polkitd
+sudo apt update && sudo apt install -y nftables iproute2 util-linux curl git docker.io docker-buildx polkitd
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs
 node -v     # v22 or later
 ```

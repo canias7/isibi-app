@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -425,4 +426,12 @@ test("what root installs: the program and rules are root's, each slot has its ow
   const inBox = (f) => readFileSync(new URL("../container/" + f, import.meta.url), "utf8"), seen = new Set(), go = ["server.mjs"], docker = inBox("Dockerfile");
   while (go.length) { const f = go.pop(); if (seen.has(f)) continue; seen.add(f); for (const m of inBox(f).matchAll(/(?:from|import\()\s*"\.\/([\w.-]+\.mjs)"/g)) go.push(m[1]); }
   assert.deepEqual([...seen].filter((f) => !docker.includes(" " + f + " ")), []);
+});
+
+test("GH-buildx the build stops at its start, and names the program, when Docker's builder is missing; the guide installs it", () => {
+  const dir = temp(), log = join(dir, "log"), build = new URL("../host/image/build.sh", import.meta.url).pathname;
+  const run = (has) => { writeFileSync(log, ""); writeFileSync(join(dir, "docker"), '#!/bin/sh\necho "$1" >> ' + log + '\n[ "$1" = buildx ] && exit ' + (has ? 0 : 1) + "\nexit 0\n", { mode: 0o755 }); return spawnSync("bash", [build], { env: { ...process.env, PATH: dir + ":" + process.env.PATH }, encoding: "utf8" }); };
+  const no = run(false); assert.equal(no.status, 1); assert.match(no.stderr, /apt install -y docker-buildx/); assert.equal(readFileSync(log, "utf8"), "buildx\n");
+  assert.equal(run(true).status, 0); assert.equal(readFileSync(log, "utf8"), "buildx\nbuild\nbuild\n");
+  assert.match(readFileSync(new URL("../host/README.md", import.meta.url), "utf8"), /apt install -y .*docker\.io docker-buildx/);
 });
