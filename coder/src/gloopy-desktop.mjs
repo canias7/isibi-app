@@ -75,6 +75,8 @@ export async function vaultAnswer(env, bucket, uid, body, { perms, asked = false
  * to a nickname, hints or contact info that Gloopy's vault tool makes.
  */
 export async function handleDesktopVault(request, env, deps) {
+  // (GLOOPY_LOCAL, the server's own switch: not "on", there is no such address. Nothing needs setting while Gloopy is off.)
+  if (!env || env.GLOOPY_LOCAL !== "on") return answer({ error: "not found" }, 404);
   if (request.method !== "POST") return answer({ error: "method" }, 405);
   const bucket = env && env.CODER_BUCKET;
   if (!bucket) return answer({ error: "storage is not available" }, 503);

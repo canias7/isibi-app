@@ -2392,7 +2392,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // (A chat kept on its computer is deleted there, by the desktop app, with every device's pins: it is told them when it says it keeps
         // its chats, X-Coder-Keeps. src/coder-retention.mjs, 2026-12-24.)
         const keeps = request.headers.get("x-coder-keeps") === "1";
-        const r = await sweepOldChats(bucket, uid, index, { saved, pinned, readMeta: (id) => getJson(bucket, keyOf(uid, id, "meta.json"), null), drop: (id, meta) => dropChatRecords(bucket, uid, id, meta) });
+        const r = await sweepOldChats(bucket, uid, index, { saved, pinned, unseen: request.headers.get("x-coder-keeps") !== null, readMeta: (id) => getJson(bucket, keyOf(uid, id, "meta.json"), null), drop: (id, meta) => dropChatRecords(bucket, uid, id, meta) });
         index = r.list;
         retention = { keep: r.keep, asked: r.asked, pending: r.pending, deleted: r.deleted, ...(keeps ? { pinned: [...pinned].slice(0, 2000) } : {}) };
       } catch { retention = null; }

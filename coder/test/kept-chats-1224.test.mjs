@@ -3,6 +3,8 @@
 //           side questions, feedback, the list, Keep chats for;
 //   KP1-KP6 the page, with the real server code, the real store on a real disk and the real local runner: a whole life of a chat with
 //           not one of its words on the server; offline; an app from before; a browser; the chats from before; Keep chats for.
+//   KS7, KP7-KP11 the chats from before, which an app that keeps its chats doesn't show: said plainly, never counted or deleted for
+//           it, their timed prompts off and named; and an app like 0.1.96, for which nothing of this changes.
 // KEPT_SHOTS=<folder> saves screenshots. No model, no network, no account.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -129,14 +131,14 @@ const skip = chromium ? { timeout: 150000 } : { skip: "no browser here", timeout
 const SHOTS = process.env.KEPT_SHOTS || "";
 const shot = async (p, n) => { if (SHOTS) await p.screenshot({ path: join(SHOTS, n + ".png") }); };
 /** The page over the real server code; `store`: with the desktop app's store (else an app from before). */
-async function real(answer, f, { store = true, seed = null } = {}) {
+async function real(answer, f, { store = true, seed = null, wire = null } = {}) {
   const b = mkBucket();
   if (seed) await seed(b);
   await withChat(answer, async (x) => {
     const w = { fail: null, store: null, calls: [], now: 0 };
     const S = () => (w.store ||= makeChatStore({ home: x.c.home, owner: () => ME, now: () => w.now || Date.now() }));
     const old = makeChatRetention({ file: join(x.c.top, "ret.json"), home: x.c.home, scratchRoot: "" });
-    await x.ctx.exposeBinding("__chats", (_s, o) => { w.calls.push(o.op); return S().run(o); });
+    await x.ctx.exposeBinding("__chats", async (_s, o) => { w.calls.push(o.op); const r = await S().run(o); return o.op === "list" && w.shut ? { ...r, unread: w.shut } : r; });
     await x.ctx.exposeBinding("__ret", async (_s, o) => { const r = old.apply(o); if (!o.store) return r; const k = await S().sweep({ ...o, running: [] }); return { ...r, store: true, pending: k.pending, forgot: k.forgot, kept: k.forgot }; });
     await x.ctx.addInitScript(([pc, on, proj]) => { const L = window.gofartherDesktop.local; L.info = async () => ({ computer: "Ana's Mac", computerId: pc, platform: "darwin", signedIn: true }); L.signin = async () => ({ ok: true, computerId: pc }); L.scratch = async () => ({ path: proj, label: "~/shop", name: "shop", trusted: true }); L.retention = (o) => window.__ret(JSON.parse(JSON.stringify(o))); if (on) L.chats = (o) => window.__chats(JSON.parse(JSON.stringify(o))); }, [PC, store, x.c.proj]);
     const reqs = [];
@@ -144,11 +146,12 @@ async function real(answer, f, { store = true, seed = null } = {}) {
       const q = route.request(), u = new URL(q.url()), h = q.headers();
       if (w.fail) { if (w.fail === "off") return route.abort("internetdisconnected"); return route.fulfill({ status: 503, contentType: "application/json", body: "{}" }); }
       if (!/^\/api\/coder\/(projects|settings|chat-timers|feedback|shared|suggest-cards)/.test(u.pathname)) return route.fallback();
-      reqs.push([q.method(), u.pathname.slice(10), q.postData() || ""]);
+      reqs.push([q.method(), u.pathname.slice(10), q.postData() || "", h["x-coder-keeps"]]);
       const r = await go(b, q.method(), u.pathname.slice(10) + u.search, q.postData() || undefined, Object.fromEntries(Object.entries(h).filter(([k]) => /^x-coder-(dev|pinned|keeps)$/.test(k))));
       return route.fulfill({ status: r.status, contentType: "application/json", body: JSON.stringify(r.data) });
     });
     const reload = async () => { await x.p.reload({ waitUntil: "domcontentloaded" }); await x.p.waitForSelector("#cdSideNew:not([disabled])", { state: "attached" }); await sleep(400); };
+    if (wire) await wire(x, w);
     await reload();
     x.errors.length = 0;
     await f({ ...x, b, w, S, reqs, reload });
@@ -270,5 +273,95 @@ test("KP6 Keep chats for: the notice counts this computer's chats, Delete them d
     const left = (await S().run({ op: "list" })).chats.map((c) => c.id), gone = ids.filter((i) => !left.includes(i));
     await waitFor(() => gone.every((i) => !b.m.has(key(i, "meta.json")))); await waitFor(async () => !(await rows(p)).some((r) => gone.includes(r[0])));
     for (const i of left) assert.ok(b.m.has(key(i, "meta.json")), "a chat still here keeps its small record");
+  });
+});
+
+// ── THE CHATS FROM BEFORE, AFTER AN UPDATE ──
+/** A chat saved on the server as 0.1.96 did, last used `days` ago -> its id. */
+async function oldChat(b, title, days = 400) {
+  const id = (await go(b, "POST", "/projects", { ...NEW, keep: undefined })).data.project.id;
+  await go(b, "POST", "/projects/" + id + "/local-save", { events: [{ type: "user", text: title }, { type: "done", text: "Did " + title }], messages: [{ role: "user", content: title }], title });
+  await b.put(key(id, "meta.json"), JSON.stringify({ ...JSON.parse(b.m.get(key(id, "meta.json"))), at: Date.now() - days * DAY }));
+  const list = "coder/" + uid + "/projects.json"; if (b.m.has(list)) await b.put(list, b.m.get(list).replace(/"at":\d+/g, '"at":' + (Date.now() - days * DAY)));
+  return id;
+}
+const settings = (b, v) => b.put("coder/" + uid + "/settings.json", JSON.stringify(v));
+const has = (b, id) => ["meta.json", "messages.json"].every((f) => b.m.has(key(id, f)));
+/** The app's own file of timed prompts (desktop/session-crons.js), and the two calls the page has for it. */
+const { makeSessionCrons } = require("../desktop/session-crons.js");
+const withCrons = (jobs) => async (x, w) => {
+  w.crons = makeSessionCrons({ file: join(x.c.top, "session-crons.json") });
+  for (const [id, l] of Object.entries(jobs())) w.crons.save(id, l);
+  await x.ctx.exposeBinding("__crons", (_s, o) => (o ? w.crons.save(o.chat, o.jobs) : w.crons.load()));
+  await x.ctx.addInitScript(() => { const L = window.gofartherDesktop.local; L.cronsLoad = () => window.__crons(null); L.cronsSave = (o) => window.__crons(JSON.parse(JSON.stringify(o))); });
+};
+const daily = (id, prompt) => ({ id, cron: "0 9 * * *", prompt, recurring: true, at: Date.now() - 5 * DAY, next: Date.now() - DAY, expires: Date.now() + 20 * DAY });
+const once = (id, prompt) => ({ id, cron: "30 14 3 5 *", prompt, recurring: false, at: Date.now() - 5 * DAY, next: Date.now() - DAY });
+const TOLD = ".cd-tell-list";
+
+test("KS7 the server's age sweep: an app that keeps its chats, or a browser, neither counts nor loses the chats it doesn't list; an app from before does, as it did", async () => {
+  const b = mkBucket(), id = await oldChat(b, "Old one");
+  await settings(b, { keepChats: 30 });
+  for (const v of ["1", "0"]) assert.deepEqual((({ pending, deleted }) => [pending, deleted])((await go(b, "GET", "/projects", null, { "x-coder-keeps": v })).data.retention), [0, []], v);
+  assert.equal((await go(b, "GET", "/projects")).data.retention.pending, 1);
+  await settings(b, { keepChats: 30, keepChatsAsked: true });
+  for (const v of ["1", "0"]) { assert.deepEqual((await go(b, "GET", "/projects", null, { "x-coder-keeps": v })).data.retention.deleted, [], v); assert.ok(has(b, id), v); }
+  assert.deepEqual((await go(b, "GET", "/projects")).data.retention.deleted, [id]); assert.ok(!has(b, id));
+});
+
+test("KP7 an old chat opened by its link says it is from before, not that it was deleted; one that was deleted still says that; no question about old chats", skip, async () => {
+  let old = "";
+  await real(async () => say("x"), async ({ p, b, reqs }) => {
+    await sleep(800); assert.equal(await p.locator(".cd-keep-ask").count(), 0, "nothing is asked about chats that can't be seen");
+    assert.ok(reqs.filter((r) => r[0] === "GET" && r[1] === "/projects").every((r) => r[3] === "1"));
+    await p.goto("https://gofarther.test/?chat=" + old, { waitUntil: "domcontentloaded" }); await p.waitForSelector("#cdOpenFail");
+    const t = await p.textContent("#cdOpenFail"); assert.match(t, /It is from before chats were kept on this computer, and isn’t shown in this version\. Nothing in it was changed\./); assert.doesNotMatch(t, /deleted|another account|connection/);
+    assert.equal(await p.locator(".cd-errbar, #cdOpenRetry").count(), 0); await shot(p, "7-old-chat");
+    await p.goto("https://gofarther.test/?chat=local-zzzz9999", { waitUntil: "domcontentloaded" }); await seesText(p, "This chat is no longer there."); assert.ok(has(b, old));
+  }, { seed: async (b) => { old = await oldChat(b, "Old plan"); await settings(b, { keepChats: 7 }); } });
+});
+
+test("KP8 an account that already answered the question: the old chats stay on the server when an app that keeps its chats, or a browser, lists them", skip, async () => {
+  let old = "";
+  const seed = async (b) => { old = await oldChat(b, "Old plan"); await settings(b, { keepChats: 7, keepChatsAsked: true }); };
+  await real(async () => say("x"), async ({ p, b, reload }) => { await reload(); await sleep(500); assert.ok(has(b, old)); assert.deepEqual(await rows(p), []); }, { seed });
+  await real(async () => say("x"), async ({ p, ctx, b, reqs }) => {
+    await ctx.addInitScript(() => { delete window.gofartherDesktop; }); await b.put("x", "1"); old = await oldChat(b, "Seen by nobody"); reqs.length = 0;
+    await p.reload({ waitUntil: "domcontentloaded" }); await waitFor(() => reqs.some((r) => r[1] === "/projects")); await sleep(500);
+    assert.ok(reqs.filter((r) => r[0] === "GET" && r[1] === "/projects").every((r) => r[3] === "0")); assert.ok(has(b, old)); assert.equal(await p.locator(".cd-keep-ask").count(), 0);
+  }, { store: false });
+});
+
+test("KP9 timed prompts of an old chat: off, kept in the app's file whatever their time, named in one notice, and on the Schedule page; a deleted chat's go as before", skip, async () => {
+  let old = "";
+  await real(async () => say("x"), async ({ p, w, D, reload, errors }) => {
+    await p.waitForSelector(TOLD); const t = await p.textContent(TOLD);
+    assert.match(t, /Every day at 9:00.AM: Check the build/); assert.match(t, /once: Remind me about the invoice/); assert.doesNotMatch(t, /Gone chat/); assert.equal(await p.locator(TOLD + " li").count(), 2); await shot(p, "8-timed-prompts");
+    await p.click(TOLD + " .cd-sure-yes");
+    await waitFor(() => (w.crons.load()[old] || []).every((c) => c.held && c.told)); assert.deepEqual(w.crons.load()[old].map((c) => c.prompt), ["Check the build", "Remind me about the invoice"]);
+    const was = JSON.stringify(w.crons.load()[old]); await reload(); await sleep(1500);
+    assert.equal(await p.locator(TOLD).count(), 0, "said once"); assert.equal(JSON.stringify(w.crons.load()[old]), was); assert.equal(D.seen.length, 0, "nothing ran");
+    assert.deepEqual(errors, []);
+  }, { seed: async (b) => { old = await oldChat(b, "Old plan", 3); }, wire: withCrons(() => ({ [old]: [daily("aaaaaaa1", "Check the build"), once("aaaaaaa2", "Remind me about the invoice")], "local-zzzz9999": [once("aaaaaaa3", "Gone chat")] })) });
+});
+
+test("KP10 an app like 0.1.96, which keeps no chats: its old chats are listed and open, Keep chats for asks and deletes, and its timed prompts are neither held nor told", skip, async () => {
+  let old = "", recent = "";
+  await real(async () => say("Answer."), async ({ p, b, w, reqs }) => {
+    await p.waitForSelector(".cd-keep-ask"); assert.match(await p.textContent(".cd-keep-ask"), /1 chat is older than that/);
+    assert.ok(reqs.every((r) => r[3] === undefined), "asks as it did"); assert.equal(await p.locator(TOLD).count(), 0);
+    assert.deepEqual((await rows(p)).map((r) => r[0]).sort(), [old, recent].sort());
+    assert.deepEqual(w.crons.load()[recent].map((c) => [c.prompt, c.held, c.told, c.next > Date.now()]), [["Check the build", undefined, undefined, true]], "back as before: the one past its time dropped, the other's next run");
+    await p.click('[data-keep-ask="delete"]'); await waitFor(() => !has(b, old)); assert.ok(has(b, recent));
+    await open(p, recent, "Did Recent plan"); assert.equal(await p.locator("#cdOpenFail").count(), 0);
+  }, { store: false, seed: async (b) => { old = await oldChat(b, "Old plan"); recent = await oldChat(b, "Recent plan", 2); await settings(b, { keepChats: 30 }); }, wire: withCrons(() => ({ [recent]: [daily("aaaaaaa1", "Check the build"), once("aaaaaaa2", "Remind me")] })) });
+});
+
+test("KP11 a folder of chats that can't be opened: the others are listed, and it is said once", skip, async () => {
+  await real(async () => say("Answer."), async ({ p, w, reload, S }) => {
+    await newChat(p, "Still here"); await seesText(p, "Answer."); await idle(p); await waitFor(async () => (await S().run({ op: "list" })).chats[0]?.turn === 1);
+    w.shut = ["-Users-ana-locked"]; await reload(); await p.waitForSelector(TOLD); assert.match(await p.textContent(TOLD), /Some chats could not be read[\s\S]*this folder[\s\S]*~\/\.coder\/projects\/-Users-ana-locked/); await shot(p, "9-folder");
+    await p.click(TOLD + " .cd-sure-yes"); assert.equal((await rows(p)).length, 1);
+    await reload(); await sleep(800); assert.equal(await p.locator(TOLD).count(), 0);
   });
 });

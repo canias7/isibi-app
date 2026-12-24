@@ -23,11 +23,11 @@ on:
         required: true
         default: "main"
       suite:
-        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs), bash-ai (the bash tool at its limits in zsh on real Grok calls, coder/test/bash-ai-live.mjs), icons (the apps' icons for Screen control's App access, test/app-icons-live.mjs), or places (the new layout's three icons and its window, test/one-view-live.mjs), dock (the Dock icon stays while the voice view and computer control's border float over everything, test/dock-icon-live.mjs); files-ai (read, write, edit, grep, glob and notebook_edit at their limits on real Grok calls, coder/test/files-ai-live.mjs) or files-dry (the same with a scripted model, no AI call); web-ai (web_search and web_fetch at their limits on real Grok calls and real searches, coder/test/web-ai-live.mjs) or web-dry (the same with a scripted model, no AI call); tasks-ai (task_create, task_get, task_list, task_update and todo_write at their limits on real Grok calls, coder/test/tasks-ai-live.mjs) or tasks-dry, plugins-ai, plugins-dry (the same with a scripted model, no AI call); askyou-ai (ask_user, request_secret, notify and send_user_file at their limits on real Grok calls, coder/test/askyou-ai-live.mjs) or askyou-dry (the same with a scripted model, no AI call); pages-ai (artifact, page_comments and page_data at their limits on real Grok calls, against Coder's Worker's own handler on storage of its own, coder/test/pages-ai-live.mjs) or pages-dry (the same with a scripted model, no AI call); screen-ai, bash-ai, files-ai, web-ai, tasks-ai, askyou-ai and pages-ai are PAID, the owner's approval each time Or plan-ai: plan mode, enter_plan_mode and exit_plan_mode at their limits on real Grok calls (coder/test/plan-ai-live.mjs; PAID, the owner's approval each time), or plan-dry: the same with a scripted model, no AI call. Or connectors-dry: the connector tools with stand-in connectors and a scripted model, no AI call."
+        description: "basic (TextEdit), limits (every action and safety rule at its limits, test/computer-limits-live.mjs), both, rules (how each safety rule behaves on this screen, test/computer-rules-live.mjs), screen-ai (the voice's screen Model on real Grok calls, test/screen-ai-live.mjs), bash-ai (the bash tool at its limits in zsh on real Grok calls, coder/test/bash-ai-live.mjs), icons (the apps' icons for Screen control's App access, test/app-icons-live.mjs), or places (the new layout's three icons and its window, test/one-view-live.mjs), dock (the Dock icon stays while the voice view and computer control's border float over everything, test/dock-icon-live.mjs); files-ai (read, write, edit, grep, glob and notebook_edit at their limits on real Grok calls, coder/test/files-ai-live.mjs) or files-dry (the same with a scripted model, no AI call); web-ai (web_search and web_fetch at their limits on real Grok calls and real searches, coder/test/web-ai-live.mjs) or web-dry (the same with a scripted model, no AI call); tasks-ai (task_create, task_get, task_list, task_update and todo_write at their limits on real Grok calls, coder/test/tasks-ai-live.mjs) or tasks-dry, plugins-ai, plugins-dry (the same with a scripted model, no AI call); askyou-ai (ask_user, request_secret, notify and send_user_file at their limits on real Grok calls, coder/test/askyou-ai-live.mjs) or askyou-dry (the same with a scripted model, no AI call); pages-ai (artifact, page_comments and page_data at their limits on real Grok calls, against Coder's Worker's own handler on storage of its own, coder/test/pages-ai-live.mjs) or pages-dry (the same with a scripted model, no AI call); screen-ai, bash-ai, files-ai, web-ai, tasks-ai, askyou-ai and pages-ai are PAID, the owner's approval each time Or plan-ai: plan mode, enter_plan_mode and exit_plan_mode at their limits on real Grok calls (coder/test/plan-ai-live.mjs; PAID, the owner's approval each time), or plan-dry: the same with a scripted model, no AI call. Or connectors-dry: the connector tools with stand-in connectors and a scripted model, no AI call.; own-dry (chats kept on this computer and local Gloopy in the real app, a scripted model, no AI call; test/chat-store-1224.test.mjs, chat-store-app-1224.test.mjs and gloopy-app-1224.test.mjs)"
         required: false
         default: "basic"
         type: choice
-        options: [basic, limits, both, rules, places, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, gapapp-ai, gapapp-dry, updating-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, modes-dry, params-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry, browser-ai, browser-dry, connectors-dry]
+        options: [basic, limits, both, rules, places, screen-ai, bash-ai, files-ai, files-dry, web-ai, web-dry, tasks-ai, tasks-dry, askyou-ai, askyou-dry, icons, dock, plan-ai, plan-dry, sched-ai, sched-dry, gapapp-ai, gapapp-dry, updating-dry, chats-ai, chats-dry, pages-ai, pages-dry, helpers-ai, helpers-dry, modes-dry, params-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, feedback-ai, feedback-dry, plugins-ai, plugins-dry, github-ai, github-dry, browser-ai, browser-dry, connectors-dry, own-dry]
       scenarios:
         description: "github-ai, github-dry, bash-ai, files-ai, files-dry, web-ai, web-dry, helpers-ai, helpers-dry, modes-dry, params-dry, tools-app-ai, tools-app-dry, code-ai, code-dry, tasks-ai, tasks-dry, plugins-ai, plugins-dry, connectors-dry, askyou-ai and askyou-dry, plan-ai and plan-dry, sched-ai and sched-dry, chats-ai and chats-dry, pages-ai and pages-dry, feedback-ai and feedback-dry only: which scenarios, comma-separated (all, or e.g. basics,timing)"
         required: false
@@ -39,7 +39,7 @@ permissions:
 jobs:
   computer:
     name: "Computer control on a real Mac screen (${{ matrix.os }}, ${{ matrix.tcc }})"
-    if: ${{ inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'updating-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'connectors-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'params-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
+    if: ${{ inputs.suite != 'gapapp-ai' && inputs.suite != 'gapapp-dry' && inputs.suite != 'updating-dry' && inputs.suite != 'bash-ai' && inputs.suite != 'files-ai' && inputs.suite != 'files-dry' && inputs.suite != 'plan-ai' && inputs.suite != 'plan-dry' && inputs.suite != 'web-ai' && inputs.suite != 'web-dry' && inputs.suite != 'pages-ai' && inputs.suite != 'pages-dry' && inputs.suite != 'feedback-ai' && inputs.suite != 'feedback-dry' && inputs.suite != 'tasks-ai' && inputs.suite != 'tasks-dry' && inputs.suite != 'plugins-ai' && inputs.suite != 'plugins-dry' && inputs.suite != 'connectors-dry' && inputs.suite != 'own-dry' && inputs.suite != 'askyou-ai' && inputs.suite != 'askyou-dry' && inputs.suite != 'sched-ai' && inputs.suite != 'sched-dry' && inputs.suite != 'chats-ai' && inputs.suite != 'chats-dry' && inputs.suite != 'helpers-ai' && inputs.suite != 'helpers-dry' && inputs.suite != 'modes-dry' && inputs.suite != 'params-dry' && inputs.suite != 'tools-app-ai' && inputs.suite != 'tools-app-dry' && inputs.suite != 'code-ai' && inputs.suite != 'code-dry' && inputs.suite != 'github-ai' && inputs.suite != 'github-dry' && inputs.suite != 'browser-ai' && inputs.suite != 'browser-dry' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -1120,4 +1120,48 @@ jobs:
         with:
           name: browser-ai-mac-${{ inputs.suite }}
           path: ${{ runner.temp }}/browser-ai
+          if-no-files-found: warn
+
+  # CHATS KEPT ON THIS COMPUTER AND LOCAL GLOOPY IN THE REAL DESKTOP APP ON A REAL MAC (2026-12-24): the app's own main.js in Electron
+  # with a made-up account, home folder and data folder; a scripted model on the machine itself, no AI call, no key, nothing on the
+  # network. A chat is written, the app closed and opened again; Gloopy's rounds; the wall (sandbox-exec) round its commands.
+  # Commands that erase are never run: they are read as text only, in other tests.
+  owndry:
+    name: "kept chats and local Gloopy in the real desktop app on a real Mac"
+    if: ${{ inputs.suite == 'own-dry' }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: coder/desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: The chats' files (plain code)
+        run: node --test --test-reporter=spec test/chat-store-1224.test.mjs
+      - name: Kept chats in the real app
+        if: ${{ !cancelled() }}
+        env:
+          OWN_DRY: "1"
+          OWN_DRY_OUT: ${{ runner.temp }}/own-dry
+        run: node --test --test-concurrency=1 --test-reporter=spec test/chat-store-app-1224.test.mjs
+      - name: Local Gloopy in the real app
+        if: ${{ !cancelled() }}
+        env:
+          OWN_DRY: "1"
+          OWN_DRY_OUT: ${{ runner.temp }}/own-dry
+        run: node --test --test-concurrency=1 --test-reporter=spec test/gloopy-app-1224.test.mjs
+      - name: Keep the pictures and the log
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: own-dry-mac
+          path: ${{ runner.temp }}/own-dry
           if-no-files-found: warn

@@ -10,6 +10,8 @@ const D = path.join(__dirname, "..", ".."), PUB = path.join(D, "..", "public");
 const SHOTS = process.env.ONE_VIEW_SHOTS || "";
 // (The voices' chats are made in this computer's own store: a home of its own, never the person's. 2026-12-24.)
 if (process.env.ONE_VIEW_VOICE) process.env.HOME = fs.mkdtempSync(path.join(require("os").tmpdir(), "one-home-"));
+if (CASE === "chats") require("./made-home.js")(app, process.env.HOME);
+const SLOW = Number(process.env.ONE_VIEW_SLOW) || 1; // (a test machine of GitHub's)
 let said = false;
 const done = (x) => { if (said) return; said = true; process.stdout.write("ONE-RESULT " + JSON.stringify(x) + "\n"); app.exit(0); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -64,8 +66,8 @@ require(path.join(D, "main.js"));
 
 const page = () => webContents.getAllWebContents().find((w) => w.getURL().startsWith("https://gofarther.dev"));
 const over = () => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().endsWith("voice.html"));
-const js = (wc, s) => Promise.race([wc.executeJavaScript(s), new Promise((_, no) => setTimeout(() => no(new Error("no answer")), 15000))]); // (a page that crashed never answers)
-const until = async (f, what, ms = 25000) => { const t = Date.now(); for (;;) { let v = null; try { v = await f(); } catch { /* not yet */ } if (v) return v; if (Date.now() - t > ms) throw new Error("waited for " + what); await wait(100); } };
+const js = (wc, s) => Promise.race([wc.executeJavaScript(s), new Promise((_, no) => setTimeout(() => no(new Error("no answer")), 15000 * SLOW))]); // (a page that crashed never answers)
+const until = async (f, what, ms = 25000 * SLOW) => { const t = Date.now(); for (;;) { let v = null; try { v = await f(); } catch { /* not yet */ } if (v) return v; if (Date.now() - t > ms) throw new Error("waited for " + what); await wait(100); } };
 const click = async (wc, s) => { const r = await js(wc, "(() => { const b = document.querySelector(" + JSON.stringify(s) + ").getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()"); const z = wc.getZoomFactor(), at = { x: Math.round(r.x * z), y: Math.round(r.y * z) }; wc.sendInputEvent({ type: "mouseMove", ...at }); wc.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...at }); wc.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...at }); await wait(300); };
 const shot = async (n, wc) => { if (SHOTS) { await wait(500); fs.writeFileSync(path.join(SHOTS, n + ".png"), (await wc.capturePage()).toPNG()); } };
 const TITLE = "Go Farther", win = () => BaseWindow.getAllWindows().find((x) => x.getTitle() === TITLE && !x.isDestroyed() && !(x instanceof BrowserWindow));

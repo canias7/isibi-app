@@ -30,6 +30,9 @@ function cleanJob(j) {
   if (recurring && n(j.expires) !== undefined) out.expires = n(j.expires);
   if (typeof j.loop === "string" && j.loop) out.loop = j.loop.slice(0, 300);
   if (typeof j.tz === "string" && j.tz.length <= 64) out.tz = j.tz;
+  // (`held`: switched off with its chat, one from before chats were kept on the computer; `told`: the person was told. 2026-12-24.)
+  if (j.held === true) out.held = true;
+  if (j.told === true) out.told = true;
   return out.next === undefined ? null : out;
 }
 

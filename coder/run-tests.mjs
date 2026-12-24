@@ -16,7 +16,7 @@
 //    run is printed by name at the end (and on GitHub as a warning and in the run's summary), so a test that only
 //    sometimes passes stays in sight and gets fixed. No test is ever skipped or switched off here. When more than
 //    RERUN_MAX files fail, that is a real break, not chance: nothing is run again and the run fails at once.
-// 3. A TIME LIMIT FOR EACH FILE (FILE_MINUTES; the slowest file takes about a minute and a half). A test file that never
+// 3. A TIME LIMIT FOR EACH FILE (FILE_MINUTES; the slowest files take five to six minutes on a busy machine). A test file that never
 //    ends (it happens when a failed test leaves something running) used to hold the whole run until the deploy's own
 //    limit. Now it is stopped, counts as failed, and gets its one more try like any other.
 import { run } from "node:test";
@@ -28,7 +28,7 @@ import path from "node:path";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_SECONDS = 2;
 export const RERUN_MAX = 10;
-export const FILE_MINUTES = 6;
+export const FILE_MINUTES = 8;
 
 /** Every test file of the suite, sorted by name (as the shell's test/*.test.mjs gave them). */
 export function allTestFiles(dir = path.join(HERE, "test")) {

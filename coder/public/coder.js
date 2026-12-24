@@ -540,6 +540,8 @@
     if (s.state === 'other') return { state: 'fail', answer: storeFail({ code: 'other', error: 'That chat is another account’s.' }) };
     return s;
   }
+  // (A chat from before chats were kept here: it is on the server still, and this version neither lists nor opens it. 2026-12-24.)
+  const STORE_BEFORE = { status: 404, data: { error: 'This chat is from before chats were kept on this computer, and isn’t shown in this version.', local: true, before: true } };
   const STORE_NONE = { status: 404, data: { error: 'This chat is not on this computer.', local: true } };
   /** Chats "Keep chats for" deleted on this computer, told to the server until it has heard: their small records and shared copies go. */
   const STORE_GONE = 'gf_chats_gone';
@@ -554,10 +556,20 @@
       devSet(STORE_GONE, JSON.stringify(storeGone().filter((y) => y.id !== x.id)));
     }
   }
+  /** A folder of chats that can't be opened: the rest are listed, and this is said once (again only if it could be opened since). */
+  function storeTellUnread(names) {
+    if (PANE) return;
+    const now = Array.isArray(names) ? names.map(String) : [], key = 'gf_chats_unread';
+    let had = []; try { had = JSON.parse(devGet(key) || '[]'); } catch (er) { had = []; }
+    if (!Array.isArray(had)) had = [];
+    if (JSON.stringify(now) !== JSON.stringify(had)) devSet(key, JSON.stringify(now));
+    const fresh = now.filter((n) => !had.includes(n));
+    if (fresh.length) tellList('Some chats could not be read', 'Coder could not open ' + (fresh.length === 1 ? 'this folder' : 'these folders') + ' on this computer, so the chats in ' + (fresh.length === 1 ? 'it' : 'them') + ' are not listed. Your other chats are.', fresh.map((n) => '~/.coder/projects/' + n));
+  }
   /** THE CHAT LIST: this computer's chats from its own files, the rest as the server says. With no server, this computer's alone. */
   async function storeList(path, init) {
     const here = await hereEnsure(), l = here ? await storeAsk({ op: 'list' }) : { ok: false };
-    const r = await call(path, { ...(init || {}), srv: true, ...(l.ok ? { headers: { ...((init && init.headers) || {}), 'x-coder-keeps': '1' } } : {}) });
+    const r = await call(path, { ...(init || {}), srv: true, headers: { ...((init && init.headers) || {}), 'x-coder-keeps': '1' } });
     if (!l.ok) return r;
     if (r.status !== 200 || !r.data || !Array.isArray(r.data.projects)) {
       if (!l.chats.length || (r.status > 0 && r.status < 500 && r.status !== 408 && r.status !== 429)) return r;
@@ -566,6 +578,7 @@
       return { status: 200, data: { ok: true, projects: [...l.chats, ...(S.projects || []).filter((x) => !got.has(x.id) && !isPrivateId(x.id))], ...(S.cloudOn ? { cloud: true } : { cloudPaused: true }), offline: true } };
     }
     clearTimeout(STORE.again);
+    storeTellUnread(l.unread);
     const kept = new Set(l.chats.map((x) => x.id)), bad = new Set(l.damaged || []), rows = r.data.projects, by = new Map(rows.map((x) => [x.id, x]));
     const mine = (x) => x.where === 'local' && x.computerId === here;
     // (Of this computer's, only what is in its files; one whose files can't be read stays listed, and says so when it is opened.)
@@ -654,7 +667,7 @@
       if (del) return null;
       if (!open) return STORE_NONE;
       const [g, here] = await Promise.all([call(path, { ...(init || {}), srv: true }), hereEnsure()]), p = g.data && g.data.project;
-      return p && p.where === 'local' && p.computerId === here ? STORE_NONE : g;
+      return p && p.where === 'local' && p.computerId === here ? (p.kept ? STORE_NONE : STORE_BEFORE) : g;
     }
     const ask = async (o) => { const s = await storeAsk({ id, ...o }); return s.ok ? { status: 200, data: s } : storeFail(s); };
     const told = (p) => { storeTouch(id, p).catch(() => null); };
@@ -876,7 +889,8 @@
   // (In two headers, so the list's address stays /projects.)
   function projectsInit() {
     const dev = retentionDev();
-    return dev ? { headers: { 'x-coder-dev': dev, 'x-coder-pinned': [...new Set([...retentionInUse(), ...pinnedIds()])].filter((id) => !isPrivateId(id)).join(',').slice(0, 20000) } } : {};
+    // (X-Coder-Keeps 0: a browser or the phone, which list no local chat; so none is counted or deleted for it. 2026-12-24.)
+    return dev ? { headers: { ...(DESKTOP_LOCAL ? {} : { 'x-coder-keeps': '0' }), 'x-coder-dev': dev, 'x-coder-pinned': [...new Set([...retentionInUse(), ...pinnedIds()])].filter((id) => !isPrivateId(id)).join(',').slice(0, 20000) } } : {};
   }
   // (A CHAT IN USE IS KEPT AS A PINNED ONE IS, 2026-12-22: the one open on screen, where you may be typing (it was deleted under
   // you, and what you had typed with it), and one with a timed prompt still to come. Only those quiet for six days are named:
@@ -1082,7 +1096,10 @@
     // (Split view's second pane: the chat it was opened for, listed or not.)
     if (PANE && want) return openProject(want);
     S.keepPageOnce = !!PAGE.cur;
-    if (want && S.projects.some((x) => x.id === want)) { if (isGloopyChat(want)) { showPicker('new', true); return ghOpen(want); } return openProject(want, true); }
+    if (want && isGloopyChat(want)) { showPicker('new', true); return ghOpen(want); }
+    if (want && S.projects.some((x) => x.id === want)) return openProject(want, true);
+    // (Its link names one that isn't listed: opened, so it says why it can't be shown. 2026-12-24.)
+    if (want && storeOn() && /^local-/.test(want) && !isPrivateId(want)) return openProject(want, true);
     // (The page came back after a reload or a crash: where it was. placeKeep.)
     if (!want && back === '') return showPicker('new', true);
     if (!want && back && coderChats().some((x) => x.id === back)) return openProject(back, true);
@@ -4606,6 +4623,23 @@
   // UNDO THE LAST JOB (owner, 2026-11-05): Coder's own "are you sure?", then the server reverts it.
   // REVIEW (owner, 2026-11-05): the server writes the review request; Coder only reads and reports.
 
+  /** A plain notice with a list and one OK; resolves when it is closed. */
+  function tellList(title, text, items) {
+    return new Promise((done) => {
+      const wrap = document.createElement('div'); wrap.className = 'cd-sure cd-tell-list';
+      const box = document.createElement('div'); box.className = 'cd-sure-box is-text'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', title);
+      const h = document.createElement('div'); h.className = 'cd-sure-title'; h.textContent = title;
+      const p = document.createElement('div'); p.className = 'cd-sure-text'; p.textContent = text;
+      const ul = document.createElement('ul'); ul.className = 'cd-sure-text'; ul.style.cssText = 'max-height:40vh;overflow:auto;margin:10px 0 0;padding-left:18px;overflow-wrap:anywhere';
+      for (const t of items) { const li = document.createElement('li'); li.textContent = t; ul.append(li); }
+      const row = document.createElement('div'); row.className = 'cd-sure-row';
+      const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'cd-sure-yes'; ok.textContent = 'OK';
+      row.append(ok); box.append(h, p, ul, row); wrap.append(box); document.body.append(wrap);
+      const key = (e) => { if (e.key === 'Escape') end(); };
+      const end = () => { document.removeEventListener('keydown', key); wrap.remove(); done(); };
+      ok.onclick = end; document.addEventListener('keydown', key); ok.focus();
+    });
+  }
   function tellRemoveFailed(text) {
     const wrap = document.createElement('div'); wrap.className = 'cd-sure'; wrap.id = 'cdRemoveFailed';
     const box = document.createElement('div'); box.className = 'cd-sure-box'; box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-modal', 'true');
@@ -4783,7 +4817,7 @@
     // (A message sent while the chat was still loading goes out once it has loaded: sendAfterOpen.)
     const after = S.sendAfterOpen && S.sendAfterOpen.id === id ? S.sendAfterOpen : null;
     if (S.sendAfterOpen && S.sendAfterOpen.id !== id) S.sendAfterOpen = null;
-    if (r.status !== 200 || !r.data || !r.data.project) { S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.openKept = !!(r.data && r.data.kept); S.error = (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
+    if (r.status !== 200 || !r.data || !r.data.project) { S.sendAfterOpen = null; S.openFailed = id; S.openGone = r.status === 404; S.openKept = !!(r.data && r.data.kept); S.openBefore = !!(r.data && r.data.before); S.error = S.openBefore ? '' : (r.data && r.data.error) || 'The project could not be opened.'; return draw(); }
     // (ANOTHER COMPUTER'S CHAT, opened by its link, a notification or as the last chat in the desktop app (owner, 2026-12-17):
     // not shown here; a new chat instead, as for a chat that doesn't exist. hereEnsure/notHere above.)
     if (DESKTOP_LOCAL && !GLOOPY && r.data && r.data.project && r.data.project.where === 'local') {
@@ -14879,7 +14913,7 @@
   // (Coder's view of the window only: Gloopy's is the same code on the same page, and split view's pane has the window's
   // timers. Each restored its own copy, so after a restart every kept job ran twice. 2026-12-22.)
   const lcDesk = () => (!(typeof GLOOPY !== 'undefined' && GLOOPY) && !lcWindow() && typeof DESKTOP_LOCAL !== 'undefined' && DESKTOP_LOCAL && typeof DESKTOP_LOCAL.cronsSave === 'function' ? DESKTOP_LOCAL : null);
-  const lcKept = (c) => ({ id: c.id, cron: c.cron, prompt: c.prompt, recurring: c.recurring, durable: c.durable === true, at: c.at, next: c.next, ...(c.recurring ? { expires: c.expires } : {}), ...(c.loop ? { loop: c.loop } : {}), tz: c.tz });
+  const lcKept = (c) => ({ id: c.id, cron: c.cron, prompt: c.prompt, recurring: c.recurring, durable: c.durable === true, at: c.at, next: c.next, ...(c.recurring ? { expires: c.expires } : {}), ...(c.loop ? { loop: c.loop } : {}), tz: c.tz, ...(c.held ? { held: true } : {}), ...(c.told ? { told: true } : {}) });
   function lcPersist() {
     const d = lcDesk(); if (!d) return;
     for (const id of new Set([...LCRON.keys(), ...LC_SAVED.keys()])) {
@@ -14903,6 +14937,8 @@
         if (!raw || !/^[0-9a-f]{8}$/.test(String(raw.id || '')) || !String(raw.prompt || '').trim()) continue;
         const recurring = raw.recurring !== false;
         const c = { id: raw.id, cron: String(raw.cron || '').trim().split(/\s+/).join(' '), prompt: String(raw.prompt).slice(0, 4000), recurring, durable: raw.durable === true, tz: lcZone() || 'UTC', at: Number(raw.at) || now, ...(recurring ? { expires: Math.min(Number(raw.expires) || Infinity, (Number(raw.at) || now) + LC_DAYS_MS) } : {}), ...(raw.loop ? { loop: String(raw.loop).slice(0, 300) } : {}) };
+        // (Switched off with its chat, lcHold: kept as it is, whatever its time.)
+        if (raw.held === true) { c.held = true; if (raw.told === true) c.told = true; c.next = Number(raw.next); c.fire = lcFire(c); kept.push(c); continue; }
         if (recurring) {
           if (!(c.expires > now)) continue;
           c.next = lcNext(c.cron, now);
@@ -14920,11 +14956,48 @@
       if (!kept.length) continue;
       const x = lcOf(id);
       for (const c of kept) if (x.crons.length < LC_MAX && !x.crons.some((k) => k.id === c.id)) { x.crons.push(c); n++; }
+      if (kept.some((c) => c.held)) x.off = true;
     }
     lcTimer();
     return n;
   }
-  { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') S.lcReady = Promise.resolve().then(() => d.cronsLoad()).then((all) => lcRestore(all)).catch(() => {}); }
+  // THE TIMED PROMPTS OF A CHAT FROM BEFORE CHATS WERE KEPT HERE (2026-12-24): that chat isn't shown and can't run, so its
+  // prompts are switched off, never erased: they stay in the app's file and on the Schedule page ("off", with Stop), and one
+  // notice names them. Asked before lcRestore, which drops what is past its time; while it can't be known, nothing is touched.
+  // An app that doesn't keep its chats (0.1.96) has none of this.
+  async function lcCome(all) {
+    if (typeof storeOn !== 'function' || !storeOn() || !all || typeof all !== 'object') return lcRestore(all);
+    const go = {}, wait = {};
+    await Promise.all(Object.entries(all).map(async ([id, list]) => {
+      if (!Array.isArray(list) || !/^local-/.test(id) || list.every((c) => c && c.held === true)) { go[id] = list; return; }
+      const s = await storeState(id);
+      if (s.state === 'fail' && s.answer.status === 503 && !s.answer.data.damaged) { wait[id] = list; return; }
+      if (s.state !== 'none') { go[id] = list; return; }
+      const g = await call('/projects/' + encodeURIComponent(id), { limit: 5000 }).catch(() => null), d = (g && g.data) || {};
+      if (g && (g.status === 200 || d.before)) go[id] = list.map((c) => ({ ...c, held: true }));
+      else if (g && g.status === 404) go[id] = list; // (deleted: they go with it, as before)
+      else wait[id] = list;
+    }));
+    lcRestore(go); lcTellHeld();
+    if (Object.keys(wait).length) setTimeout(() => { lcCome(wait).catch(() => {}); }, 5000);
+  }
+  /** One chat's timed prompts switched off, and said. */
+  function lcHold(id) {
+    const x = LCRON.get(id); if (!x) return;
+    x.off = true; x.wake = null; for (const c of x.crons) c.held = true;
+    lcTimer(); lcTellHeld();
+  }
+  async function lcTellHeld() {
+    if (!lcDesk() || S.lcTelling) return;
+    const all = [...LCRON.values()].flatMap((x) => x.crons.filter((c) => c.held && !c.told));
+    if (!all.length) return;
+    S.lcTelling = true;
+    while (S.retentionAsking) await new Promise((r) => setTimeout(r, 500));
+    await tellList('These timed prompts are off', 'They were set in chats from before chats were kept on this computer. Those chats aren’t shown in this version, so their timed prompts no longer run. To use one again, ask for it in a new chat. They stay on the Schedule page, marked off, until you stop them there.', all.map((c) => ctUpper(lcWordsShown(c)) + (c.recurring ? '' : ', once') + ': ' + (c.loop || c.prompt).replace(/\s+/g, ' ').slice(0, 200)));
+    for (const c of all) c.told = true;
+    S.lcTelling = false; lcTimer(); lcTellHeld();
+  }
+  { const d = lcDesk(); if (d && typeof d.cronsLoad === 'function') S.lcReady = Promise.resolve().then(() => d.cronsLoad()).then((all) => lcCome(all)).catch(() => {}); }
   // (Busy: a turn of that chat is running, starting or ending. The task waits.)
   const lcBusy = (id) => LT.has(id) || LT_ENDING.has(id) || LT_SENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id)) || (ltOn(id) && (S.running || S.rewinding || S.localWaking)) || lcPaneBusy(id);
   // (Or it runs in split view's other pane, whose turns this page doesn't follow.)
@@ -15013,7 +15086,7 @@
     const byId = new Map();
     const grp = (id, title) => { let g = byId.get(id); if (!g) { g = { id, title: '', rows: [] }; byId.set(id, g); } if (!g.title && title) g.title = String(title); return g; };
     const local = (id) => { const x = typeof LCRON !== 'undefined' ? LCRON.get(id) : null; if (!x) return []; const out = [];
-      for (const c of x.crons) out.push({ key: id + '|lc:' + c.id, chat: id, kind: c.loop ? 'Loop' : 'Timed prompt', text: (c.loop || c.prompt).replace(/\s+/g, ' ').slice(0, 200), when: ctWhen(c.recurring ? lcWordsShown(c) : '', c.recurring, Math.max(now, c.fire), now) + (x.off ? ' · off' : ''), stop: { how: 'local', sched: 'cron', cronId: c.id } });
+      for (const c of x.crons) out.push({ key: id + '|lc:' + c.id, chat: id, kind: c.loop ? 'Loop' : 'Timed prompt', text: (c.loop || c.prompt).replace(/\s+/g, ' ').slice(0, 200), when: (c.held ? ctUpper(lcWordsShown(c)) + (c.recurring ? '' : ', once') : ctWhen(c.recurring ? lcWordsShown(c) : '', c.recurring, Math.max(now, c.fire), now)) + (x.off ? ' · off' : ''), stop: { how: 'local', sched: 'cron', cronId: c.id }, ...(c.held ? { held: true } : {}) });
       if (x.wake) out.push({ key: id + '|lc:wake', chat: id, kind: 'Loop', text: (x.wake.loop || '/loop') + (x.wake.reason ? ' · ' + x.wake.reason : ''), when: 'wakes ' + lcClock(x.wake.at), stop: { how: 'local', sched: 'wake' } });
       return out; };
     const seen = new Set();
@@ -15029,7 +15102,7 @@
     }
     if (typeof LCRON !== 'undefined') for (const id of LCRON.keys()) if (!seen.has(id)) { const rows = local(id); if (rows.length) grp(id).rows.push(...rows); }
     const named = new Map((Array.isArray(names) ? names : []).filter((p) => p && p.id).map((p) => [p.id, p]));
-    return [...byId.values()].filter((g) => g.rows.length).map((g) => { const p = named.get(g.id); return { ...g, title: (p && (p.title || p.name || (p.repo ? String(p.repo).split('/').pop() : ''))) || g.title || 'Chat' }; });
+    return [...byId.values()].filter((g) => g.rows.length).map((g) => { const p = named.get(g.id); return { ...g, title: (p && (p.title || p.name || (p.repo ? String(p.repo).split('/').pop() : ''))) || g.title || (g.rows.some((r) => r.held) ? 'A chat from an earlier version' : 'Chat') }; });
   }
   // /resume (previous session) AFTER /clear (2026-12-03; the checkpointing docs: "If you ran /clear earlier … the rewind menu
   // shows an additional entry at the top of the list … Select it to resume the conversation that was active before /clear
@@ -15958,7 +16031,8 @@
       const g = await call('/projects/' + encodeURIComponent(id));
       const p = g.status === 200 && g.data ? g.data.project : null;
       // (A chat removed elsewhere: its timed prompts go with it. They were tried again every minute for good. SC9, 2026-12-22.)
-      if (g.status === 404) { ltDrop(id); (S.chatGone = S.chatGone || new Set()).add(id); }
+      // (Not one from before chats were kept here: its prompts are kept, switched off, once the caller has put back what it was firing.)
+      if (g.status === 404) { if (g.data && g.data.before) setTimeout(() => lcHold(id), 0); else ltDrop(id); (S.chatGone = S.chatGone || new Set()).add(id); }
       if (!p || p.where !== 'local' || !localHere(p) || ltOn(id) || LT.has(id)) return false;
       // (Words to Gloopy are only words: no "/" or "!" of Coder's. 2026-12-24.)
       if (isGloopyHere(p)) o = { ...o, typed: false, command: false };
@@ -18868,7 +18942,8 @@
         // open here, so nothing is offered to send to: one plain line and Try again. The cloud words are only for a cloud
         // chat that is really open (they are paused, not deleted).
         // (A chat that was deleted, from an old line in Activity or an old link: said so, not "Check your connection". 2026-12-22.)
-        (openFail && S.openGone ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is no longer there.</b><p>It was deleted, or it belongs to another account.</p></div>' : openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>' + (S.openFailed && S.openKept ? '' : 'Check your connection, then try again. ') + 'Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
+        (openFail && S.openGone && S.openBefore ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is from an earlier version.</b><p>It is from before chats were kept on this computer, and isn’t shown in this version. Nothing in it was changed.</p></div>' :
+        openFail && S.openGone ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is no longer there.</b><p>It was deleted, or it belongs to another account.</p></div>' : openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>' + (S.openFailed && S.openKept ? '' : 'Check your connection, then try again. ') + 'Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
         (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
         '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +

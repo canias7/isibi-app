@@ -94,12 +94,15 @@ export async function chatPins(bucket, uid, { dev = "", ids = null, now = Date.n
  * → { keep, asked, pending, deleted: [ids], list } (the list without the deleted ones).
  * Before the first answer (`asked` false) nothing is deleted: `pending` is how many would go.
  */
-export async function sweepOldChats(bucket, uid, list, { saved = {}, now = Date.now(), pinned = new Set(), drop, readMeta } = {}) {
+export async function sweepOldChats(bucket, uid, list, { saved = {}, now = Date.now(), pinned = new Set(), drop, readMeta, unseen = false } = {}) {
   const keep = keepChatsOf(saved), asked = keepChatsAskedOf(saved);
   const out = { keep, asked, pending: 0, deleted: [], list };
   // (A saved choice this version can't read, an older Worker after a newer one say: nothing is deleted, as the reference app skips its
   //  sweep when it "can't safely determine the retention period". 2026-12-22.)
   if (saved && saved.keepChats !== undefined && !KEEP_CHATS.includes(saved.keepChats)) return { ...out, keep: "forever" };
+  // (`unseen`: whoever asks doesn't list these chats, an app that keeps its own or a browser, 2026-12-24: a person is never asked about,
+  //  and never loses, chats they can't see there. An app from before, which lists them, sweeps them as it did.)
+  if (unseen) return out;
   if (keep === "forever" || !Array.isArray(list)) return out;
   // (The list's entries say enough to pick the candidates; each one's whole record is read and checked again before it
   // counts: a turn still open or a card parked is only on the record.)

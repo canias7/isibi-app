@@ -129,16 +129,26 @@ only protection"), a local chat's history is only on the computer it runs on. Co
   Private or the chat), a feedback report with the conversation, and Remote Control while it is connected. `/btw` sends the
   conversation with the question to be answered and none of it is saved.
 - **An app from before** has no `chats` in its bridge: its page asks for no `keep`, and its chats are saved on the server as they
-  were. Those are not brought over: an app with the store lists only what is in it.
+  were. Those are not brought over: an app with the store lists only what is in it. Opened by a link, one says that it is from
+  before (`before: true`), not that it was deleted. The server's age sweep neither counts nor deletes chats for a page that doesn't
+  list them (`X-Coder-Keeps`: `1` from an app with the store, `0` from a browser or the phone; an app from before sends none).
+  Its timed prompts are switched off, never erased (`held` in `session-crons.json`), named in one notice, and stay on the Schedule
+  page marked off (`coder.js lcCome`, `lcHold`).
+- **A project folder that can't be opened** is passed over: the list names it (`unread`), the page says so once.
 - **Elsewhere** (a browser, the phone, an older app) such a chat shows by its folder's name, with one line: "This chat is kept on
   <computer>. Open it in the desktop app there."
 - Tests: `test/kept-chats-1224.test.mjs` (`KEPT_SHOTS=<folder>` saves screenshots), `desktop/test/chat-store-1224.test.mjs`,
   `desktop/test/chat-store-app-1224.test.mjs` (the real app), `test/delete-local-chats-1224.test.mjs`.
+  On a real Mac and Windows: the test buttons' suite `own-dry` runs the two desktop ones and the real app's local Gloopy
+  (`desktop/test/fixtures/real-app.mjs` starts the app; scripted model, no AI call, made-up home; pictures and `runs.log` in the
+  artifact `own-dry-mac` or `own-dry-windows`).
 
 ## Gloopy on the person's own computer (desktop app, 2026-12-24, off)
 
 A chat with Gloopy that runs on the same local runner as Coder's chats. Off until it is released: `GOFARTHER_GLOOPY_LOCAL=1` (or
 `0`, which wins), or `gloopy-local.json` `{"on": true}` in the app's data folder (`desktop/gloopy-home.js isOn`).
+The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch of its own on the server: 404 unless the Worker's
+`GLOOPY_LOCAL` is `on`. It is not set, and nothing needs it until Gloopy is released; set both then.
 
 - **Whose chat it is:** a local chat whose folder is Gloopy's own folder. The app's main process decides (`gloopy-home.js is`), never
   the page, and tells the runner in its first message (`init.gloopy`). A runner that does not answer `gloopy: true` is stopped,
@@ -178,6 +188,8 @@ A chat with Gloopy that runs on the same local runner as Coder's chats. Off unti
   first messages. The oldest Local one has `new_gloopy`; the page makes what it asked for when the turn ends.
 - **Keep chats for** skips them (`chat-store.js sweep`). Deleting one ends its runner, then removes its chat, memory, jobs and other files.
 - Tests: `test/gloopy-local-1224.test.mjs`, `test/gloopy-here-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` (the real app).
+  The last runs on a real Mac and Windows too (suite `own-dry`): on a Mac its GA5 checks that `sandbox-exec` stops a script that reads a
+  key by a path it makes as it goes. Commands that erase are never run by any test, only read as text (GH2).
 
 ## Keep chats for: chats deleted after a time (2026-12-19)
 
@@ -1115,7 +1127,7 @@ with the switches above and below; no switch of its own.
 - **Records:** cloud: `coder/<uid>/gloopy/coder.json` and `coder/gloopy-coder/`, both deleted with the account; local: the browser store
   `coder.handed.v1`. Deleting a Gloopy leaves its Coder chats. Routes: `POST /projects/<id>/gloopy-coder` (the job's own pass),
   `GET /gloopy/coder?chats=`.
-- Tests: `test/gloopy-coder-1224.test.mjs`, `test/gloopy-coder-here-1224.test.mjs`, `test/gloopy-coder-page-1224.test.mjs` (`HANDED_SHOTS=<folder>` for pictures), GA5 in
+- Tests: `test/gloopy-coder-1224.test.mjs`, `test/gloopy-coder-here-1224.test.mjs`, `test/gloopy-coder-page-1224.test.mjs` (`HANDED_SHOTS=<folder>` for pictures), GA6 in
   `desktop/test/gloopy-app-1224.test.mjs` (the real app).
 
 **Coder's cloud chats** (2026-12-24, `src/coder-cloud.mjs`, `container/coder-hub.mjs`, `host/`). On only with all of
