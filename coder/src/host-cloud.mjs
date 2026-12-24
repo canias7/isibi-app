@@ -22,6 +22,15 @@ export function openTo(list, env) {
   return (user) => { const e = String((user && user.email) || "").trim().toLowerCase(); return !!e && e !== EVERYONE && (on.includes(e) || (on.includes(EVERYONE) && openToEmail(env, e))); };
 }
 export const reply = (o, status) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+/** A request's body, or null as soon as it is over `max` bytes: the rest is never kept in this Worker's memory. */
+export async function bodyUpTo(request, max) {
+  if (Number(request.headers.get("content-length")) > max) return null;
+  const parts = []; let n = 0;
+  if (request.body) for (const r = request.body.getReader(); ;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > max) { await r.cancel().catch(() => {}); return null; } parts.push(value); }
+  const out = new Uint8Array(n); let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+}
 const read = (r) => { try { return JSON.parse(new TextDecoder().decode(r.body)); } catch { return {}; } };
 
 /**

@@ -1,0 +1,21 @@
+# The home's own address on the internet, refused to the computers (../net.mjs, the set "home"): many routers show their settings
+# page there to whoever asks from inside. After the network rules, and every ten minutes (gloopy-home.timer): it can change.
+[Unit]
+Description=Gloopy's home address, refused to its computers
+Requires=gloopy-net.service
+After=gloopy-net.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env node /opt/gloopy/coder/host/main.mjs home
+TimeoutStartSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+InaccessiblePaths=-/mnt -/run/WSL
+
+[Install]
+WantedBy=gloopy-net.service

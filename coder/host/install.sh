@@ -37,11 +37,13 @@ for n in $(seq 1 "$slots"); do
   echo "d /run/gloopy/vm/$n 2770 root gloopy-vm$n -" >> /etc/tmpfiles.d/gloopy.conf
 done
 chown root:root /var/lib/gloopy/system
-cp "$here"/systemd/gloopy-host.service "$here"/systemd/gloopy-net.service "$here/systemd/gloopy-vm@.service" /etc/systemd/system/
+cp "$here"/systemd/gloopy-host.service "$here"/systemd/gloopy-net.service "$here"/systemd/gloopy-home.service "$here"/systemd/gloopy-home.timer "$here/systemd/gloopy-vm@.service" /etc/systemd/system/
 install -d "/etc/systemd/system/gloopy-vm@.service.d"
 printf '[Service]\nMemoryMax=%sM\nCPUQuota=%s%%\n' "$memory" $((cpus * 100 + 50)) > "/etc/systemd/system/gloopy-vm@.service.d/size.conf"
+# (No computer may make computers of its own: Firecracker's own guide says so. Counts from the next start of this Linux.)
+printf 'options kvm_intel nested=0\noptions kvm_amd nested=0\n' > /etc/modprobe.d/gloopy-kvm.conf
 install -d /etc/polkit-1/rules.d; cp "$here/systemd/50-gloopy.rules" /etc/polkit-1/rules.d/50-gloopy.rules
 systemd-tmpfiles --create /etc/tmpfiles.d/gloopy.conf
-systemctl daemon-reload; systemctl enable gloopy-net.service gloopy-host.service >/dev/null
+systemctl daemon-reload; systemctl enable gloopy-net.service gloopy-home.service gloopy-home.timer gloopy-host.service >/dev/null
 echo "Installed for $((slots - 1)) computers."
 echo "Next: type the secrets into /etc/gloopy/secrets.env (sudo nano), then README.md step 5."

@@ -53,6 +53,8 @@ nestedVirtualization=true
 vmIdleTimeout=-1
 ```
 
+(`nestedVirtualization` lets this Ubuntu make computers. `install.sh` sees to it that the computers can't make any of their own.)
+
 `memory` must be 24 GB, plus each computer's extra, plus 2 GB for Ubuntu itself: 28 GB. **Windows needs at least 4 GB
 besides, so the PC must have 32 GB or more.** With less, use a smaller `memory` and a smaller `totalMemoryMb` (step 4).
 
@@ -61,7 +63,14 @@ In Ubuntu, `/etc/wsl.conf` must have (Ubuntu 24.04 has it already):
 ```
 [boot]
 systemd=true
+
+[interop]
+enabled=false
+appendWindowsPath=false
 ```
+
+The second part keeps everything in Ubuntu from starting programs of Windows. The computers can't reach that either way, nor
+Windows' disks (`/mnt`); this is one wall more.
 
 In PowerShell run `wsl --shutdown`, then open Ubuntu again. `ls /dev/kvm` must print `/dev/kvm`. If it doesn't,
 virtualization is off in the BIOS or `nestedVirtualization` was not read.
@@ -113,7 +122,7 @@ Two secrets go into `/etc/gloopy/secrets.env` (`sudo nano /etc/gloopy/secrets.en
 ### 5. Check it, then start it
 
 ```
-sudo systemctl start gloopy-net
+sudo systemctl start gloopy-net gloopy-home.timer
 sudo gloopy-host check --boot
 ```
 
@@ -158,6 +167,20 @@ as type **Secret** (a deploy keeps secrets and removes plain variables added the
 
 The newest website must have been deployed first. To turn Gloopy off, delete `GLOOPY_ON`; for Coder's cloud chats, `CODER_CLOUD_ON`. Nothing is
 deleted by that. Both use the same address and the same secret.
+
+### Limits for each computer
+
+In `host.json`; `0` is no limit. After changing one of the last two: `sudo gloopy-host net && sudo gloopy-host home`. After any: `sudo systemctl restart gloopy-host`.
+
+| Setting | Default | What it is |
+|---|---|---|
+| `uploadMbps` | 50 | Megabits a second a computer may send. **Set it to at most half of what your line can send** |
+| `downloadMbps` | 400 | …and receive |
+| `openConnections` | 4000 | Connections it has open at once |
+| `newConnections` | 100 | New ones a second, after ten times as many at once |
+
+A computer that says it is busy for more than 26 hours, without the website asking it anything, is put to sleep. When this machine's disk has
+less than twice `diskHardFloorGb` free, the computer that took the most since it woke is closed, until there is room again.
 
 ## Every day
 
@@ -218,7 +241,11 @@ each have a computer for the same account.
 
 - The computers reach only the public internet. This PC, other computers, the home network, private and link-local
   addresses, cloud metadata addresses, mail port 25 and all of IPv6 are refused. If the rules can't be loaded, no computer
-  starts.
+  starts. Your home's own address on the internet is refused too, where many routers show their settings page: it is looked up
+  every ten minutes (`gloopy-home.timer`), from Cloudflare's page on the website's address. So are the ports of Windows' file
+  sharing and old remote control.
+- Name lookups go to servers that don't answer for sites known for malware (`dns` in `host.json`).
+- Whatever answers inside a computer is not trusted: this program follows it nowhere and reads only so much of it.
 - No account key, AI key or Vault secret is kept in a computer. A job gets passes that end with it. A password or card the
   person approves goes straight into the page's field.
 - Newer code is checked by the image's own programs, which newer code never replaces. It belongs to the computer's root, and a chat's commands

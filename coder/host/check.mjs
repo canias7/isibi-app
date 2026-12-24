@@ -9,7 +9,7 @@ import { run as realRun } from "./run.mjs";
 import { DEFAULTS, SECRETS, fitsAtOnce, memoryNeeded, memoryWeHave } from "./config.mjs";
 import { secretOk } from "../src/gloopy-link.mjs";
 import { KEY_MIN } from "./backup.mjs";
-import { rules, rulesId } from "./net.mjs";
+import { rules, rulesId, limitRules } from "./net.mjs";
 import { newKey } from "./store.mjs";
 
 /** Memory this machine can give out now, without swapping (Linux's own estimate). */
@@ -30,7 +30,7 @@ export function awakeWords(c) {
   if (k) out.push(g && k.memoryMb + g.memoryMb <= c.totalMemoryMb ? "one of Coder's and one of Mate's" : fitsAtOnce(c, "coder") + " of Coder's");
   return out.join(", or ") + " awake at once" + (k ? "" : "; none of Coder's: one takes " + gb(DEFAULTS.machines.coder.memoryMb) + " GB");
 }
-export async function look({ config, driver, env = process.env, run = realRun, fetchFn = fetch, now = Date.now, totalMb = totalmem() / 1048576, freeMb = freeMemoryMb, awakeMb = 0, uid = userInfo().uid, secretsText = () => { try { return readFileSync("/etc/gloopy/secrets.env", "utf8"); } catch { return ""; } }, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; } }) {
+export async function look({ config, driver, env = process.env, run = realRun, fetchFn = fetch, now = Date.now, totalMb = totalmem() / 1048576, freeMb = freeMemoryMb, awakeMb = 0, uid = userInfo().uid, kvmNested = (k) => { try { return readFileSync("/sys/module/" + k + "/parameters/nested", "utf8"); } catch { return ""; } }, secretsText = () => { try { return readFileSync("/etc/gloopy/secrets.env", "utf8"); } catch { return ""; } }, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; } }) {
   const out = [], add = (ok, name, say) => out.push({ ok, name, say });
   const tries = async (name, f) => { try { add(true, name, await f()); } catch (e) { add(false, name, String(e.message || e).slice(0, 300)); } };
   add(Number(process.versions.node.split(".")[0]) >= 22, "Node", process.versions.node + " (22 or newer)");
@@ -48,11 +48,27 @@ export async function look({ config, driver, env = process.env, run = realRun, f
   await tries("Disk", async () => { const f = freeGb(config.dataDir); if (f < config.diskFloorGb) throw new Error(Math.round(f) + " GB free: under " + config.diskFloorGb + " GB no new computers are made"); return Math.round(f) + " GB free in " + config.dataDir; });
   await tries("Network rules", async () => {
     const got = (() => { try { return readFileSync(join(config.runDir, "net-ready"), "utf8").trim(); } catch { throw new Error("not loaded: start gloopy-net.service"); } })();
-    if (got !== rulesId(rules())) throw new Error("an older version is loaded: restart gloopy-net.service");
+    if (got !== rulesId(rules())) throw new Error("an older version is loaded: sudo gloopy-host net && sudo gloopy-host home");
     return "loaded";
+  });
+  await tries("Limits on connections", async () => {
+    let got = ""; try { got = readFileSync(join(config.runDir, "net-limits"), "utf8").trim(); } catch { /* none */ }
+    if (got !== rulesId(limitRules(config))) throw new Error((got ? "older ones are loaded" : "not loaded") + ": sudo gloopy-host net && sudo gloopy-host home");
+    return config.openConnections + " open and " + config.newConnections + " new a second for each computer (0: no limit)";
+  });
+  // (Only root can read the rules themselves.)
+  if (uid === 0) await tries("The home's own address", async () => {
+    if (!/elements = \{ *\d/.test((await run("nft", ["list", "set", "inet", "gloopy", "home"])).out)) throw new Error("not refused yet, so a computer may reach the router's page: sudo systemctl start gloopy-home");
+    return "refused to the computers";
   });
   if (config.driver === "microvm") {
     await tries("KVM", async () => { if (!existsSync("/dev/kvm")) throw new Error("there is no /dev/kvm: turn on virtualization in the BIOS (and nestedVirtualization in .wslconfig on WSL 2)"); accessSync("/dev/kvm", constants.F_OK); return "/dev/kvm is there"; });
+    // (A computer that could make computers of its own reaches far more of this machine's kernel: Firecracker's own guide says to turn it off.)
+    await tries("No virtualization inside a computer", async () => {
+      const on = ["kvm_intel", "kvm_amd"].find((k) => /^[Y1]/.test(kvmNested(k)));
+      if (on) throw new Error("a computer could use it: run install.sh again, then restart this Linux (on Windows: wsl --shutdown)");
+      return "off";
+    });
     await tries("Firecracker", async () => (await run("firecracker", ["--version"])).out.split("\n")[0]);
     await tries("Starting units", async () => { await run("systemctl", ["cat", "gloopy-vm@1.service"]); return "gloopy-vm@.service is installed"; });
   } else {

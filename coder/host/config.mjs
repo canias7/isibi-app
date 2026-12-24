@@ -27,7 +27,14 @@ export const DEFAULTS = Object.freeze({
   image: "gloopy-computer:latest", // the Docker image (the microvm's disk is built from the same one)
   dataDir: "/var/lib/gloopy",      // the computers' disks and this program's records
   runDir: "/run/gloopy",           // sockets, and the mark that the network rules are loaded
-  dns: ["1.1.1.1", "9.9.9.9"],     // public name servers for the computers (never the home router)
+  // public name servers for the computers (never the home router): Cloudflare's and Quad9's, both of the kind that does not
+  // answer for sites known for malware (2026-12-24; plain ones: 1.1.1.1, 9.9.9.10)
+  dns: ["1.1.1.2", "9.9.9.9"],
+  // ── How much of the home's line one computer may take (2026-12-24) ── (0: no limit)
+  uploadMbps: 50,          // megabits a second out. A line slower than about twice this: set it lower
+  downloadMbps: 400,       // …and in
+  openConnections: 4000,   // connections open at once
+  newConnections: 100,     // new ones a second, after ten times as many at once: a scan of the internet or a flood, not work
   // ── The link ──
   listen: "127.0.0.1",     // only this machine: the Cloudflare tunnel connects to it from here
   port: 8790,
@@ -45,6 +52,7 @@ const SIZES = { cpus: [1, 32], memoryMb: [512, 262144], diskGb: [5, 2000] };
 const LIMITS = {
   totalMemoryMb: [512, 1048576], overheadMb: [0, 8192], maxComputers: [1, 200], diskFloorGb: [0, 100000], diskHardFloorGb: [0, 100000],
   idleMinutes: [1, 1440], yieldIdleSeconds: [5, 3600], reserveSeconds: [15, 1800], startSeconds: [5, 90], port: [1024, 65535], tickSeconds: [15, 300], backupKeep: [1, 365], backupHour: [-1, 23],
+  uploadMbps: [0, 100000], downloadMbps: [0, 100000], openConnections: [0, 1000000], newConnections: [0, 100000],
 };
 /** Settings checked: a wrong one stops the host with words that say which, never silently replaced. */
 export function checkConfig(raw = {}) {

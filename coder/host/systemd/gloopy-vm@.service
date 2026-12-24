@@ -22,6 +22,8 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/gloopy/vm/%i /run/gloopy/vm/%i
 InaccessiblePaths=-/etc/gloopy -/run/gloopy/host.sock
+# (On WSL: Windows' disks are under /mnt, open to every user here, and the sockets in /run/WSL start Windows' programs.)
+InaccessiblePaths=-/mnt -/run/WSL -/run/docker.sock -/run/dbus
 ProtectHome=yes
 PrivateTmp=yes
 ProtectProc=invisible
@@ -33,6 +35,19 @@ RestrictSUIDSGID=yes
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 LockPersonality=yes
+SystemCallArchitectures=native
+RestrictRealtime=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+PrivateIPC=yes
+# (After this machine's own programs, the tunnel's too, when all want the processor or the disk; and the first to go without memory.)
+CPUWeight=50
+IOWeight=50
+OOMScoreAdjust=500
+# (What the inside writes on its screen ends up in this machine's journal: never enough of it to push the rest out.)
+LogRateLimitIntervalSec=60s
+LogRateLimitBurst=100
 DevicePolicy=closed
 DeviceAllow=/dev/kvm rw
 DeviceAllow=/dev/net/tun rw
