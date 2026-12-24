@@ -48,7 +48,7 @@
   function row(product, place, cur) {
     const h = has[product] || {}, on = place === cur;
     if (place === 'local' && !DESKTOP) {
-      return '<div class="gf-ro-row gf-ro-away" role="none">' + IC.local(16) + '<span class="gf-ro-t"><b>Local</b><small>On your computer, in the desktop app</small></span><button type="button" class="gf-ro-app" role="menuitem" data-ro-app>Open desktop app</button></div>';
+      return '<div class="gf-ro-row gf-ro-away" role="none">' + IC.local(16) + '<span class="gf-ro-t"><b>Local</b><small>On your computer</small></span><button type="button" class="gf-ro-app" role="menuitem" data-ro-app>Open desktop app</button></div>';
     }
     const off = h[place] !== true;
     return '<button type="button" class="gf-ro-row' + (on ? ' is-on' : '') + '" role="menuitemradio" aria-checked="' + on + '" data-ro-pick="' + place + '" data-ro-for="' + product + '"' + (off ? ' disabled' : '') + '>' + IC[place](16) +

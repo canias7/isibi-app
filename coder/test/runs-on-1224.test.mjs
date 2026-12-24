@@ -179,7 +179,7 @@ test("RO4 the website and the phone: cloud chats only; Local offers the desktop 
     await o.newChat();
     assert.deepEqual(await p.$$eval(".gf-item[data-chat]", (xs) => xs.map((x) => x.dataset.chat)), ["shop-aaaa1"], "no chat of a computer");
     await p.click('[data-ro-btn="coder"]');
-    assert.deepEqual((await ro(p)).rows, [["Local", null, false, "On your computer, in the desktop app", "Open desktop app"], ["Cloud", "true", false, "Works with the app closed", ""]]);
+    assert.deepEqual((await ro(p)).rows, [["Local", null, false, "On your computer", "Open desktop app"], ["Cloud", "true", false, "Works with the app closed", ""]]);
     await shot(p, "website-" + (dark ? "dark" : "light"));
     // The app, and with no app there to answer, its download page.
     await p.evaluate(() => { window.__went = []; window.gfRunsOn.go = (u) => window.__went.push(u); });
