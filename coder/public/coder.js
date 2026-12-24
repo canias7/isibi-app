@@ -5061,6 +5061,12 @@
     voiceOnSend();
     // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local') return localSlash(text, opts);
+    // THE SAME COMMANDS IN A CLOUD CHAT AS IN A LOCAL ONE (2026-12-24): /diff, /copy and /fork went to the AI as plain words here, and so did the
+    // ones only a computer's own folder has (CLOUD_NOT_HERE), which now say so.
+    if (!GLOOPY && /^\/fork(?:\s|$)/i.test(text)) text = text.replace(/^\/fork/i, '/subtask');
+    if (!GLOOPY && /^\/copy(?:\s|$)/i.test(text)) { boxEmpty(); copyCmd(text.replace(/^\/copy\s*/i, '')); return; }
+    if (!GLOOPY && /^\/diff$/i.test(text)) { boxEmpty(); cloudDiffCmd(); return; }
+    if (!GLOOPY && CLOUD_NOT_HERE.test(text)) { boxEmpty(); note(text.split(/\s/)[0] + ' works in a Local chat, in the desktop app.'); return; }
     // /permissions OPENS THE MODE MENU, as in the reference app (the owner, 2026-11-15, with its screenshot): nothing is sent.
     // /rewind, AS IN THE REFERENCE APP (the owner, 2026-11-15: "put rewind as a model call or a / please", then its screenshot):
     // no Rewind link above every message; /rewind opens a small Rewind window listing your messages to pick from.
@@ -5482,6 +5488,17 @@
     if (!S.project || S.project.id !== id || S.changesAsk !== ask || (S.compareAgainst || '') !== want) return;
     S.changes = r.status === 200 && r.data && Array.isArray(r.data.files) ? r.data : { files: [], add: 0, del: 0, error: (r.data && r.data.error) || '' };
     draw();
+  }
+  /** /diff in a cloud chat: the same view See changes opens, or "No changes". */
+  async function cloudDiffCmd() {
+    const id = S.project && S.project.id;
+    if (!id) return;
+    await loadChanges();
+    if (!S.project || S.project.id !== id) return;
+    const c = S.changes;
+    if (!c || (!c.error && !c.files.length)) { if (!S.showChanges) return note('No changes'); return; }
+    if (c.error) return note(c.error);
+    S.showChanges = true; draw(true);
   }
   async function loadCompareBranches() {
     if (!S.project) return;
@@ -9087,7 +9104,7 @@
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/security-scan': 'Scan this whole folder for security risks, read-only, and report them by severity (add an area to focus on)', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
-  const slashLocal = (row) => (((S.project && S.project.where === 'local') || (S.phase === 'pick' && DESKTOP_LOCAL)) && SLASH_LOCAL[row[0]] ? [row[0], SLASH_LOCAL[row[0]], row[2]] : row);
+  const slashLocal = (row) => (((S.project && S.project.where === 'local') || (S.phase === 'pick' && DESKTOP_LOCAL && !cloudSlash())) && SLASH_LOCAL[row[0]] ? [row[0], SLASH_LOCAL[row[0]], row[2]] : row);
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   // (THE BUILT-IN SKILLS BEFORE THE MACHINE HAS NAMED ANY (live test 2026-12-02: in a brand-new chat "/ba" said "No commands
@@ -9195,7 +9212,11 @@
     const fr = S.skillsFresh && S.project && S.skillsFresh.chat === S.project.id ? S.skillsFresh.list : null;
     return new Set([...(ev ? ev.list : []), ...(fr || [])].filter((x) => x && (x.source === 'folder' || x.source === 'personal')).map((x) => String(x.name).toLowerCase()));
   }
-  function slashPool() { if (S.phase === 'pick') return SLASH; const sh = ownShadows(); return [...SLASH.filter(([c]) => !sh.has(c.slice(1).toLowerCase())), ...skillsSlash(), ...workflowsSlash()]; }
+  // (What only a folder on your own computer has is not offered in a cloud chat, 2026-12-24: output styles, the sandbox and the other chats on it.)
+  const CLOUD_NOT_HERE = /^\/(output-style|list-agents|peers|sandbox)(?:\s|$)/i;
+  const cloudSlash = () => (S.project ? S.project.where !== 'local' : S.phase === 'pick' && runsCloud());
+  const slashHere = () => (cloudSlash() ? SLASH.filter(([c]) => !CLOUD_NOT_HERE.test(c)) : SLASH);
+  function slashPool() { if (S.phase === 'pick') return slashHere(); const sh = ownShadows(); return [...slashHere().filter(([c]) => !sh.has(c.slice(1).toLowerCase())), ...skillsSlash(), ...workflowsSlash()]; }
   function slashMatches() {
     if (GLOOPY || S.slashOff || !/^\/[\w:./-]*$/.test(S.draft || '')) return [];
     const flat = (t) => t.toLowerCase().replace(/[-_:]/g, '');
@@ -13727,7 +13748,10 @@
     if (!here()) return aside();
     joinRecents(S.project, text);
     S.pics = carry.pics; S.attach = up; S.nlPlan = false; S.nlPicked = false; S.nlMode = ''; S.draft = ''; S.pastes = [];
-    try { return await send(text); } finally { S.nlPending = null; }
+    // (The chat shows the message itself from here on. Kept until the send's answer, it stayed under a message that waits or came
+    // back to the box, a second time, until something else drew the page. 2026-12-24.)
+    const going = send(text); if (S.nlPending === pend) S.nlPending = null;
+    return going;
   }
   // The first message: no folder says so (the draft stays); a folder starts the chat as Start did, then the message goes.
   async function nlSend(typed) {
@@ -13815,7 +13839,7 @@
     // (A pick on this screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
     if (picked && S.project && S.project.where === 'local') S.project = { ...S.project, localModeSet: true };
     S.draft = ''; S.pastes = [];
-    try { return await send(text); } finally { S.nlPending = null; }
+    try { return await send(text); } finally { S.nlPending = null; if (!S.events.some((e) => e && e.type === 'user')) draw(); }
   }
   /** Stop pressed while the first message's chat is still being made: nothing more is done, and the message goes back in the box. */
   function nlStop() {
@@ -19289,7 +19313,7 @@
       if (sl.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); S.slashSel = ((S.slashSel || 0) + (e.key === 'ArrowDown' ? 1 : sl.length - 1)) % sl.length; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) i.focus(); return; }
       const whole = e.key === 'Enter' && sl.some(([c]) => c.toLowerCase() === String(e.target.value || '').trim().toLowerCase());
       if (sl.length && !whole && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.isComposing) { e.preventDefault(); return pickSlash(sl[Math.min(S.slashSel || 0, sl.length - 1)][0]); }
-      if (sl.length && e.key === 'Escape') { S.slashOff = true; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) i.focus(); return; }
+      if ((sl.length || slashHTML()) && e.key === 'Escape') { S.slashOff = true; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) i.focus(); return; }
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); nlSend(); }
     });
     on('#cdNlForm', 'submit', (e) => { e.preventDefault(); nlSend(); });
@@ -20192,7 +20216,7 @@
         // the list's entry and left `/autocompact ` in the box. Tab still picks; Enter on part of a name picks the entry.)
         const whole = e.key === 'Enter' && sl.some(([c]) => c.toLowerCase() === String(input.value || '').trim().toLowerCase());
         if (sl.length && !whole && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.isComposing) { e.preventDefault(); return pickSlash(sl[Math.min(S.slashSel || 0, sl.length - 1)][0]); }
-        if (sl.length && e.key === 'Escape') { S.slashOff = true; return draw(); }
+        if ((sl.length || slashHTML()) && e.key === 'Escape') { S.slashOff = true; return draw(); }
         const list = mentionMatches();
         if (list.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); S.mentionSel = ((S.mentionSel || 0) + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length; return draw(); }
         if (list.length && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); const pick = list[Math.min(S.mentionSel || 0, list.length - 1)]; return S.mention && S.mention.shell ? pickShellPath(pick) : pickMention(pick); }

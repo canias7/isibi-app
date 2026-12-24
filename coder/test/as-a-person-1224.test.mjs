@@ -1,0 +1,68 @@
+// CODER USED AS A PERSON USES IT, IN THE CLOUD (2026-12-24): the bugs found by using the real page over the real server, host and machine
+// (fixtures/cloud-page.mjs), each kept here. No AI, no network.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { chromium, world, openPage } from "./fixtures/cloud-page.mjs";
+import { say } from "./fixtures/cloud-rig.mjs";
+import { slashTurn } from "../src/coder-routes.mjs";
+
+const skip = { skip: !chromium && "playwright not installed", timeout: 180000 };
+let B = null; const browser = async () => (B = B || (await chromium.launch({ args: ["--no-sandbox"] })));
+after(async () => { if (B) await B.close(); });
+const words = (q) => JSON.stringify(q.messages.filter((m) => m.role === "user").at(-1).content);
+
+test("AP1 the first message of a new cloud chat, sent while the cloud can't be reached, shows once and goes out by itself", skip, async () => {
+  const R = await world(); try {
+    R.answer = async () => say("Hello back.");
+    const o = await openPage(await browser(), R), { p } = o;
+    R.up = false;
+    await o.send("add a gift card page");
+    await o.see("Not sent yet");
+    for (let i = 0; i < 12; i++) {
+      const t = await p.evaluate(() => document.querySelector("#gfApp").innerText);
+      assert.equal(t.split("Not sent yet").length - 1, 1); assert.doesNotMatch(t, /add a gift card page\n+✓/, "the message was drawn a second time, as sent");
+      await p.waitForTimeout(250);
+    }
+    R.up = true; await R.tick?.(); await R.settle?.();
+    await o.see("Hello back.", 60000);
+    assert.deepEqual(o.errors, []);
+    await o.ctx.close();
+  } finally { R.stop(); }
+});
+
+test("AP2 /copy, /diff, /fork and /security-scan do their own thing in a cloud chat, and nothing goes to the AI as plain words", skip, async () => {
+  const R = await world(); try {
+    const asked = []; R.answer = async (q) => { asked.push(q); return say("The answer."); };
+    const o = await openPage(await browser(), R), { p } = o;
+    await p.click('[data-cl-repo="ana/shop"]'); await o.send("hello"); await o.see("The answer."); await o.idle();
+    await p.waitForTimeout(800);
+    const n = asked.length;
+    await o.send("/copy"); await o.see("Copied the last answer to the clipboard.");
+    assert.equal(await p.evaluate(() => navigator.clipboard.readText()), "The answer.");
+    await o.send("/diff"); await o.see("No changes");
+    for (const c of ["/output-style", "/list-agents", "/sandbox"]) { await o.send(c); await o.see(c + " works in a Local chat, in the desktop app."); }
+    assert.equal(asked.length, n, "none of these is the AI's");
+    // (What only a folder on your own computer has is not offered in the / list either.)
+    await p.fill("#cdIn", "/");
+    const list = await p.evaluate(() => document.querySelector(".cd-slash").innerText);
+    assert.match(list, /\/copy\b/); assert.match(list, /\/security-scan\b/); assert.doesNotMatch(list, /\/output-style|\/list-agents|\/sandbox/);
+    await p.fill("#cdIn", "");
+    await o.send("/security-scan"); await p.waitForTimeout(1500); await o.idle();
+    const scan = asked.at(-1);
+    assert.deepEqual((scan.tools || []).map((t) => t.function.name).sort(), ["glob", "grep", "read"], "the scan can only read");
+    await p.waitForTimeout(800);
+    await o.send("/fork look at the cart"); await o.see("Fork");
+    assert.ok(asked.slice(n).every((q) => !/^"\/fork/.test(words(q))));
+    await o.idle();
+    // (A name nothing fits: Esc closes the line that says so, and what was typed stays.)
+    await p.fill("#cdIn", "/zzz"); await o.see('No commands match "/zzz"');
+    await p.press("#cdIn", "Escape"); await p.waitForFunction(() => !document.querySelector(".cd-slash"));
+    assert.equal(await p.inputValue("#cdIn"), "/zzz");
+    assert.deepEqual(o.errors, []);
+    await o.ctx.close();
+  } finally { R.stop(); }
+});
+
+test("AP3 the server makes /security-scan the read-only scan in a cloud chat as in a local one", () => {
+  assert.equal(slashTurn("/security-scan src").secScan, true); assert.match(slashTurn("/security-scan src").text, /src$/);
+});

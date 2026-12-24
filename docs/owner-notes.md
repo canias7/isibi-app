@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: Coder used from end to end, and what that turned up
+
+- **A new cloud chat's first message showed twice** while the cloud could not be reached. It shows once, "Not sent yet", and goes out by itself.
+- **/copy, /diff, /fork and /security-scan now work in cloud chats** as they do on your computer; they went to the AI as plain words. The security
+  scan can only read there too. /output-style, /list-agents and /sandbox are about a folder on your own computer: a cloud chat no longer offers
+  them, and says so if you type one.
+- **Esc closes "No commands match"** and keeps what you typed.
+- Tests: `as-a-person-1224`.
+
 ## 2026-12-24: GitHub is for cloud chats; chats on your computer work on folders
 
 - **Coder's GitHub connection belongs to cloud chats now.** Fixing failed checks, answering @coder comments, reviewing pull requests and
