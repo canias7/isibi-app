@@ -192,7 +192,7 @@ test("GL8 (2026-11-09) Gloopy's notifications say Gloopy and open its tab; Coder
   const ev = [{ type: "question", text: "Which day?" }, { type: "notify", text: "The flights are cheaper on Friday." }];
   assert.deepEqual(pushesFor(ev, { kind: "gloopy", title: "Gloopy", at: Date.now() }).map((p) => p.title), ["Gloopy needs your answer", "Gloopy"]);
   assert.deepEqual(pushesFor(ev, { title: "Fix the tests", repo: "ana/shop", at: Date.now() }).map((p) => p.title), ["Coder needs your answer · Fix the tests", "Coder · Fix the tests"]);
-  assert.match(readFileSync(new URL("../src/coder-push.mjs", import.meta.url), "utf8"), /url: chat === "gloopy-main" \? "\/gloopy" : chat \? "\/\?chat=" \+ encodeURIComponent\(chat\) : "\/"/);
+  assert.match(readFileSync(new URL("../src/coder-push.mjs", import.meta.url), "utf8"), /url: GLOOPY_CHAT_ID\.test\(chat\) \? "\/gloopy" : chat \? "\/\?chat=" \+ encodeURIComponent\(chat\) : "\/"/);
 });
 
 // ── GLOOPY'S TAB ON THE PAGE ────────────────────────────────────────────────
@@ -4706,7 +4706,7 @@ test("GL93 (2026-11-10) Gloopy's work folder over the size kept for a new comput
   assert.equal(workLeftNote(r.left), "your work folder is bigger than the 25 MB kept for a new computer, so the copy kept leaves out files/big [1].bin (5.0 MB), files/mid.bin (2.0 MB). They are still on this computer. Delete what you no longer need, or tell the owner if it matters.");
   // Wiring: the copy is made this way, and Gloopy is told once for each set.
   const src = await readFile(new URL("../container/server.mjs", import.meta.url), "utf8");
-  assert.match(src, /const \{ pack, left \} = await packWorkFit\(dir\);\n\s+if \(pack\) await send\("work", pack, "application\/gzip"\);\n[^\n]*\n\s+if \(left\.length\) workLeft\.set\(project, left\.slice\(0, 20\)\); else workLeft\.delete\(project\);/);
+  assert.match(src, /const \{ pack, left \} = await packWorkFit\(dir\);\n\s+if \(pack\) await send\("work", pack, "application\/gzip"\);\n[^\n]*\n\s+if \(left\.length\) workLeft\.set\(placeOf\(project\), left\.slice\(0, 20\)\); else workLeft\.delete\(placeOf\(project\)\);/);
   assert.match(src, /if \(workTold\.get\(project\) === sig\) return "";/);
   assert.match(src, /workNote: workNoteFor\(project\)/);
 });

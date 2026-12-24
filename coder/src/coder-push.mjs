@@ -6,6 +6,7 @@
 // Coder's Worker, signed with Coder's own key (VAPID, RFC 8292), each message encrypted for its device
 // (RFC 8291); the page's service worker (public/sw.js) shows it, and a tap opens the chat.
 
+import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 
@@ -134,7 +135,7 @@ export async function notifyOwner(env, uid, { kind, title, body, chat = "" }, { 
   }
   const vapid = await vapidKeys(env, bucket);
   // Gloopy's chat (GLOOPY_ID in coder-routes.mjs) opens in its own tab, /gloopy.
-  const data = { title: String(title || "Coder").slice(0, 120), body: String(body || "").replace(/\s+/g, " ").trim().slice(0, 240), tag: chat || "coder", url: chat === "gloopy-main" ? "/gloopy" : chat ? "/?chat=" + encodeURIComponent(chat) : "/" };
+  const data = { title: String(title || "Coder").slice(0, 120), body: String(body || "").replace(/\s+/g, " ").trim().slice(0, 240), tag: chat || "coder", url: GLOOPY_CHAT_ID.test(chat) ? "/gloopy" : chat ? "/?chat=" + encodeURIComponent(chat) : "/" };
   let sent = 0;
   const gone = [];
   for (const s of cfg.subs) {

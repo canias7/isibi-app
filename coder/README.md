@@ -10,7 +10,9 @@ starts the agent (`container/`, through `container/coder-local.mjs`) as a child 
 on the computer listens on the network. The agent's AI calls go to this Worker (`/api/coder/model`), which passes
 them to Grok; the Grok key never reaches the computer. Each deploy also sends the agent's newest code to installed
 apps (`make-agent-bundle.mjs`, `desktop/agent-ota.js`). A browser alone can sign in and read, but cannot run a chat.
-**Cloud chats and Gloopy are paused, not deleted** (`worker.js` always passes `cloudPaused: true`): their code and
+**Gloopy can run in the cloud again on the owner's own Linux machine** (2026-12-24), behind its own switch, off by default:
+see "Gloopy's own computers" below and `host/README.md`. **Coder's cloud chats are paused, not deleted, and Gloopy is too while
+its switch is off** (`worker.js` always passes `cloudPaused: true`): their code and
 tests stay on purpose, and the rows below that describe them say so. The long "How it works" section further down
 is a dated log of changes, oldest product first; much of it describes the cloud product as it was.
 
@@ -43,7 +45,8 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `src/coder-mcp.mjs` | Connectors (MCP): each person's list, sign-in to each app (OAuth, kept sealed), its tools, and the machine's connector calls, which go through the Worker (`/api/coder/mcp`) with the job's pass |
 | `container/coder-toolchoices.mjs` | The Permissions page (Settings, Permissions; it was the Tools page under the sidebar's More from 2026-11-24, and `/tools` still leads there): its rows in groups, each with its "!" explanation, and how the owner's Ask / Always allow / Never choices (kept per owner in `coder/<uid>/tools.json`, route `/api/coder/tool-choices`) become Coder's permission rules after the owner's and the repository's own; rows never changed add nothing. The Read row is locked at Always allow (2026-12-09; typed rules like `Read(.env)` still apply; `test/notebook-1209.test.mjs`). Tests: `test/tool-choices.test.mjs`, `test/tools-page.test.mjs`. The sidebar's Plugins is one item that opens the Plugins page (Skills, Connectors); there is no More menu any more |
 | `test-copy.mjs` | The two test copies' settings (test.gofarther.dev, where Gloopy was built, and jessica.gofarther.dev, where the connectors were: each its own Worker, storage and machines), made from `wrangler.jsonc` for the deploy button's "test" and "jessica" choices |
-| `src/gloopy-*.mjs` | Gloopy (paused, kept on purpose; `gloopy-pages.mjs` is in use by Coder's pages). Gloopy's side of the Worker: its schedules (started by the every-minute run) and webhooks, the Vault (saved logins, cards, keys, contact info: sealed), its files in and out, its pages, the backup of its computer, and a card read from a photo |
+| `host/` | Gloopy's host (2026-12-24): the program that runs one computer for each account on the owner's own Linux machine, with its setup guide (`host/README.md`), the computers' system (`host/image/`) and a whole trial run (`host/trial.mjs`) |
+| `src/gloopy-*.mjs` | Gloopy (off unless `GLOOPY_ON` is set; `gloopy-cloud.mjs` is the switch, the line and the host's tick, `gloopy-link.mjs` the signed link; `gloopy-pages.mjs` is in use by Coder's pages). Gloopy's side of the Worker: its schedules (started by the every-minute run) and webhooks, the Vault (saved logins, cards, keys, contact info: sealed), its files in and out, its pages, the backup of its computer, and a card read from a photo |
 | `src/coder-cors.mjs` | Only gofarther.dev may call it from another address |
 | `container/` | The agent, run on the person's computer by the desktop app: the agent loop and its tools (`coder-agent.mjs`), the AI call (Grok 4.7 with an effort level), the safety checks and permissions, and the service that runs commands and file tools (`server.mjs`). `Dockerfile`, `coder-sandbox-init.sh` and `container/tools/` are the paused cloud machine's image (Ubuntu 24.04) and its helpers |
 | `container/gloopy-*.mjs` | Gloopy (paused, kept on purpose; `gloopy-browser.mjs`, `gloopy-check.mjs`, `gloopy-permissions.mjs` and `gloopy-schedule.mjs` are in use by Coder's own browser and the Worker). Gloopy on its machine: its instructions and tools (`gloopy-agent.mjs`), its own browser (`gloopy-browser.mjs`, Playwright's Chromium), the check before a step that could change something (`gloopy-check.mjs`), what it may do on its own (`gloopy-permissions.mjs`), its browser through the owner's computer (`gloopy-route.mjs`) and its schedules' times (`gloopy-schedule.mjs`) |
@@ -993,6 +996,26 @@ was pressed), they are put back in the chat with the owner's values hidden,
 Coder is told the job was cut off and its unsaved changes are gone, and the
 page loads the saved chat. Only the real service sends (`createApp`'s
 `liveFetch`, given by its entry point); a machine made in a test never does.
+
+**Gloopy's own computers** (2026-12-24, `src/gloopy-cloud.mjs`, `src/gloopy-link.mjs`, `host/`). On only with all of
+`GLOOPY_ON` = `on`, `GLOOPY_HOST_URL`, `GLOOPY_HOST_SECRET` and an email in `GLOOPY_USERS`; anything else is exactly the
+pause below. Coder's cloud chats, reviews and cloud tasks stay paused either way.
+- **The link.** The Worker signs each request to the host (HMAC, two minutes, used once) and checks the host's signed
+  answer; the host signs its tick the same way. The host answers at `/v1/gloopy/box/<path>`, `/v1/gloopy/status`,
+  `/v1/gloopy/renew` and `/v1/erase` (`gloopy` is the kind of computer).
+- **Several chats, one computer.** `GET/POST /api/coder/gloopy/chats`; the first is still `gloopy-main`, the others
+  `gloopy-<id>` (`container/gloopy-chats.mjs`). Files, sign-ins, the Vault and memory are the account's. One chat works at a
+  time (the machine itself decides, 409 `elsewhere`); the others' messages wait in `coder/gloopy-waiting/<uid>.json`, first asked
+  first. A schedule or webhook goes to the chat it was made in. A card is not carried out on a page another chat has moved.
+- **No computer now** (the PC is off, all are in use, it is starting): the message stays in the chat's queue, the chat says why,
+  and the host's tick sends it. A card answers 409 and stays.
+- **Schedules** run on the host's tick (`POST /api/coder/gloopy-host`), no cron. Each run has a mark in `coder/gloopy-runs/`
+  written before it starts, so none runs twice. A missed one runs once when the host is back (not after a week off).
+- **Deleting an account** erases its computer too (`coder/gloopy-erase/<uid>.json` until the host has done it).
+- Not there yet: Gloopy's browser through your own computer's internet (it answers so).
+- **The page:** the Assistant's place opens Gloopy's chat when its switch is on, else "Coming soon". The list of several chats
+  is not drawn yet.
+- Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`; `host/trial.mjs` by hand.
 
 **No cloud machines: cloud chats are paused** (2026-12-03, the owner: "just dont
 use cloudfare for the vm … live the worker there"). The Worker has no container

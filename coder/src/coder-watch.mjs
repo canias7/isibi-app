@@ -39,7 +39,8 @@ async function readJson(bucket, key) {
 /**
  * EVERY MINUTE: ask for the state of each job on the watch list, as its owner,
  * through Coder's own route (`deps.coder(request, user)`), and take off the list
- * the jobs that have ended. Answers `{ checked, ended }`.
+ * the jobs that have ended. Answers `{ checked, ended }`. `deps.only(job)`: only these; the others' records are left as
+ * they are (Gloopy's host's tick, 2026-12-24).
  */
 export async function runWatchedJobs(env, deps, now = Date.now()) {
   const bucket = env.CODER_BUCKET;
@@ -53,6 +54,7 @@ export async function runWatchedJobs(env, deps, now = Date.now()) {
   let checked = 0, ended = 0;
   const one = async (key) => {
     const job = await readJson(bucket, key);
+    if (typeof deps.only === "function" && !deps.only(job || {})) return;
     // A broken record, or a job past its time: no longer kept awake.
     if (!job || typeof job.uid !== "string" || typeof job.id !== "string" || !(now - Number(job.at) < WATCH_MAX_MS)) { await bucket.delete(key); ended++; return; }
     const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + encodeURIComponent(job.id) + "/state?since=" + PAST_END), { id: job.uid, email: job.email }).catch(() => null);

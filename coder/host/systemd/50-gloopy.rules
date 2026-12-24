@@ -1,0 +1,5 @@
+// The host's own user may start and stop the computers' units, and nothing else.
+polkit.addRule(function (action, subject) {
+  if (action.id === "org.freedesktop.systemd1.manage-units" && subject.user === "gloopy" &&
+      /^gloopy-vm@[0-9]{1,3}\.service$/.test(String(action.lookup("unit"))) && ["start", "stop"].indexOf(action.lookup("verb")) >= 0) return polkit.Result.YES;
+});

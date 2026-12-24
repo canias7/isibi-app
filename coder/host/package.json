@@ -1,0 +1,8 @@
+{
+  "name": "gofarther-gloopy-host",
+  "private": true,
+  "type": "module",
+  "description": "Runs one computer for each account's Gloopy, on a Linux machine of your own. No dependencies.",
+  "engines": { "node": ">=22" },
+  "bin": { "gloopy-host": "./main.mjs" }
+}

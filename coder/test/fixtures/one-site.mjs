@@ -40,7 +40,7 @@ export const EVENTS = [
   { type: "text", text: "Fixed. The error had no space kept for it, so the form moved down each time it appeared. It now has its own line under the password box.\n\n```diff\n- .error { display: none; }\n+ .error { min-height: 20px; visibility: hidden; }\n```\n\nAll 24 tests pass. Want me to do the same on the sign-up page?" },
   { type: "done", text: "Done." },
 ];
-export async function oneSite(browser, { on = true, dark = true, width = 1440, height = 900, scale = 1, open = "", place = "", update = false, platform = "darwin" } = {}) {
+export async function oneSite(browser, { on = true, dark = true, width = 1440, height = 900, scale = 1, open = "", place = "", update = false, platform = "darwin", gloopy = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, serviceWorkers: "block", colorScheme: dark ? "dark" : "light" });
   await ctx.addInitScript((d) => { try { if (d && !localStorage.getItem("gf_theme")) localStorage.setItem("gf_theme", "dark"); } catch { /* none */ } }, dark);
   await ctx.addInitScript(bridge({ on, place, update, platform }));
@@ -50,6 +50,9 @@ export async function oneSite(browser, { on = true, dark = true, width = 1440, h
     const j = (b, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
     if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
     if (u.pathname.startsWith("/api/")) {
+      // (`gloopy`: what Gloopy's own addresses answer, by path after /api/coder; without it Gloopy is paused, as it is today.)
+      const gl = gloopy && Object.entries(gloopy).find(([k]) => u.pathname === "/api/coder" + k);
+      if (gl) return j(typeof gl[1] === "function" ? gl[1](m, u) : gl[1]);
       const one = /^\/api\/coder\/projects\/([^/]+)$/.exec(u.pathname), c = one && CHATS.find((x) => x.id === one[1]);
       if (c && m === "GET") return j({ project: { ...c, branch: "coder/fix", mode: "default" }, events: EVENTS, messages: [], queue: [], running: false });
       return j({ "/api/coder/github": { connected: true, login: "sam" }, "/api/coder/github/repos": { repos: [{ repo: "sam/my-shop" }, { repo: "sam/recipes" }] }, "/api/coder/projects": { projects: CHATS }, "/api/coder/settings": { prefs: {} }, "/api/coder/connectors": { connectors: [] }, "/api/coder/push": { key: "", decides: true, actions: true, devices: 0 } }[u.pathname] || {});

@@ -48,7 +48,10 @@
   let busy = false;
 
   // WHICH AGENT: the address says (/gloopy), Coder otherwise.
-  const agentNow = () => (/^\/gloopy(\/|$)/.test(location.pathname) ? 'gloopy' : 'coder');
+  // (In the desktop app's new layout its place says, not the address: one-view.js, 2026-12-24.)
+  let placed = '';
+  const agentNow = () => placed || (/^\/gloopy(\/|$)/.test(location.pathname) ? 'gloopy' : 'coder');
+  window.gfPick = (agent) => { if (agentNow() !== agent && window.CoderPage) window.CoderPage.close(true); placed = agent; pick(agent, false); };
   let coderMounted = false, gloopyMounted = false;
   function pick(agent, push) {
     // (A page open in one tab, Tools or Settings, closes on going to the other: coder.js window.CoderPage.)
