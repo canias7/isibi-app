@@ -38,6 +38,8 @@ const PROJECTS = [
   { ...L, id: "c7", repo: "", title: "Old scratch chat", kind: "", folder: "C:\\Users\\ana\\.coder\\chats\\2026-12-09-a1b2c3d4" },
 ];
 
+// (A local chat is listed only in the desktop app on its own computer, since 2026-12-24: a small stand-in of that app.)
+const DESK = (id, folder) => `window.gofartherDesktop = { local: { info: async () => ({ computer: "vm", computerId: "${id}", platform: "linux", signedIn: true }), recent: async () => [{ path: "${folder}", label: "${folder}", name: "app", trusted: true }], choose: async () => null, trust: async () => true, forget: async () => true, inspect: async () => ({ problem: "" }), signin: async () => ({ ok: true, computerId: "${id}" }), start: async () => ({ ok: false, error: "none" }), stop: async () => true, call: async () => ({ status: 404, data: {} }), onDone: () => () => {} } };`;
 async function site(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block", deviceScaleFactor: 2 });
   await ctx.route("https://gofarther.test/**", async (route) => {
@@ -56,6 +58,7 @@ async function site(browser) {
     return route.fulfill({ contentType: TYPES[(/\.\w+$/.exec(file) || [""])[0]] || "application/octet-stream", body: readFileSync(file) });
   });
   await ctx.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
+  await ctx.addInitScript(DESK(L.computerId, "/home/ana/notes"));
   const p = await ctx.newPage();
   const errors = [];
   p.on("pageerror", (e) => errors.push(String(e.stack || e)));
