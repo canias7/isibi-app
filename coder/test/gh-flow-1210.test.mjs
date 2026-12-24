@@ -135,7 +135,7 @@ test("GF7 a folder whose origin isn't GitHub: no GitHub line, and Push refuses",
 });
 
 test("GF8 the page: no reference app's names in the new words", () => {
-  const a = PAGE.indexOf("  // WHAT TO WORK ON (2026-12-10"), b = PAGE.indexOf("  // THE BRANCH STEP (2026-12-11;");
+  const a = PAGE.indexOf("  // WHAT TO WORK ON (2026-12-10"), b = PAGE.indexOf("  function newLocalHTML(");
   const c = PAGE.indexOf("  // (NO GITHUB BUTTONS ON THE CARD, owner 2026-12-11"), e = PAGE.indexOf("  function lprDiffLines");
   assert.ok(a > 0 && c > 0);
   assert.doesNotMatch(PAGE.slice(a, b) + PAGE.slice(c, e), /Claude|Anthropic|\.claude/);
@@ -207,46 +207,17 @@ const REPOS = ["ana/shop", "ana/blog", "ana/api", "ana/web", "ana/docs", "ana/cl
 const SHOTS = process.env.GF_SHOTS || "";
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: path.join(SHOTS, name) }); };
 
-test("GF9 browser: what to work on: the repositories as rows with a search box, and the folder box beside the GitHub tab", skip, async () => {
+// (GF9 and GF10, the repositories on this computer's new-chat screen, left on 2026-12-24: they are Cloud's, runs-on-1224.)
+test("GF9 browser: a new chat on this computer picks a folder; no repositories, connected to GitHub or not", skip, async () => {
   const browser = await chromium.launch();
   try {
-    const { p, errors } = await site(browser);
-    assert.equal(await p.$("[data-nl-side]"), null, "no Folder | GitHub switch");
-    assert.equal(await p.$("#cdNlCard"), null, "no Choose a folder to work in");
-    assert.equal(await p.$("#cdNlAddRepo"), null, "no + Repository (owner, 2026-12-11: one chat, one repository)");
-    await p.waitForSelector("#cdNlRepoQ");
-    assert.equal(await p.textContent(".cd-nl-ptitle"), "What do you want to work on?");
-    assert.deepEqual(await p.$$eval("[data-clone]", (b) => b.map((x) => x.dataset.clone)), REPOS);
-    // (2026-12-11: the folder is a small box beside the GitHub repository tab.)
-    assert.equal(await p.getAttribute("#cdNlOpenFolder", "aria-label"), "Open a folder on this computer");
-    assert.equal(await p.$("#cdNlNoFolder"), null, "no No folder button (owner, 2026-12-10)");
-    await shot(p, "picker1-connected.png");
-    await p.fill("#cdNlRepoQ", "bl");
-    await p.waitForFunction(() => document.querySelectorAll("[data-clone]").length === 1);
-    assert.equal(await p.$eval("#cdNlRepoQ", (x) => x === document.activeElement), true, "typing keeps the box");
-    await p.fill("#cdNlRepoQ", "");
-    await p.click('[data-clone="ana/shop"]');
-    // (Owner, 2026-12-12: the pick closes the list and shows "owner/repo · branch"; nothing is cloned yet.)
-    await p.waitForSelector("#cdNlGhPicked");
-    assert.match(await p.textContent("#cdNlGhPicked"), /ana\/shop/);
-    assert.equal(await p.$("#cdNlAddRepo"), null, "no + Repository in a GitHub chat either");
-    await shot(p, "picker1-chosen.png");
-    assert.equal(await p.evaluate(() => Object.keys(localStorage).filter((k) => /nlSide/.test(k)).length), 0, "nothing remembered");
-    assert.deepEqual(errors, []);
-  } finally { await browser.close(); }
-});
-
-test("GF10 browser: not connected, the Connect GitHub card takes the list's place; folders still work", skip, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { p, errors } = await site(browser, { connected: false });
-    await p.waitForSelector("#cdNlGhCard #cdNlGhOff");
-    assert.equal(await p.$("#cdNlGhConnect"), null);
-    assert.equal((await p.textContent("#cdNlGhOff")).trim(), "Connect GitHub");
-    assert.equal(await p.$("[data-clone]"), null);
-    assert.ok(await p.$("#cdNlOpenFolder"));
-    await shot(p, "picker1-not-connected.png");
-    assert.deepEqual(errors, []);
+    for (const connected of [true, false]) {
+      const { p, ctx, errors } = await site(browser, { connected });
+      await p.waitForSelector("#cdNlOpenFolder");
+      assert.equal(await p.textContent(".cd-nl-ptitle"), "What do you want to work on?");
+      assert.equal(await p.$("#cdNlRepoQ, #cdNlRepoList, #cdNlGhTab, #cdNlGhCard, [data-clone]"), null);
+      assert.deepEqual(errors, []); await ctx.close();
+    }
   } finally { await browser.close(); }
 });
 
@@ -254,9 +225,9 @@ test("GF11 browser: owner/repo shows under the chat box; no Push, Create PR, Pul
   const browser = await chromium.launch();
   try {
     const { p, ctx, errors } = await site(browser);
-    await p.waitForSelector('[data-clone="ana/shop"]');
-    await p.click('[data-clone="ana/shop"]');
-    await p.waitForFunction(() => /ana\/shop/.test((document.querySelector("#cdNlGhPicked") || {}).textContent || ""));
+    // (The copy of a repository that an earlier chat made, opened as a folder.)
+    await p.evaluate(() => { window.gofartherDesktop.local.choose = async () => ({ path: "/home/ana/.coder/repos/ana__shop", label: "ana__shop", name: "ana__shop", trusted: true }); });
+    await p.click("#cdNlOpenFolder"); await p.waitForSelector("#cdNlPickFolder");
     await p.fill("#cdNlIn", "Fix the thing"); await p.press("#cdNlIn", "Enter");
     // (2026-12-11: owner/repo moved from the header to under the chat box.)
     await p.waitForSelector("#cdGhLine", { timeout: 15000 });

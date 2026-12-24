@@ -101,10 +101,10 @@ test("CD387 Plan mode: a PreToolUse hook's allow has no effect on a command that
   assert.deepEqual(t.events.filter((e) => e.type === "mode").map((e) => e.mode), ["auto"]);
 });
 
-test("CD387b the Worker tells the machine the owner's start mode (where a plan a hook approved goes back to), and a WebSocket watch's hook allow does nothing in Plan mode", async () => {
+test("CD387b the Worker tells the machine the mode the chat was in before Plan (where a plan a hook approved goes back to), and a WebSocket watch's hook allow does nothing in Plan mode", async () => {
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL("../" + p, import.meta.url), "utf8");
-  assert.match(read("src/coder-routes.mjs"), /prePlanMode: noAuto\(saved\.mode === "acceptEdits" \? "acceptEdits" : "auto", saved\)/);
+  assert.match(read("src/coder-routes.mjs"), /prePlanMode: isGloopy\(meta\) \|\| body\.fromGithub === true \? "default" : cloudMode\(meta\.modeBefore === "auto" \? "auto" : "default", saved\)/);
   assert.match(read("container/server.mjs"), /planExit: planExitFor\(body\.prePlanMode, !!LOCAL\)/);
   const { planExitFor } = await import("../container/server.mjs");
   assert.deepEqual([["acceptEdits", false], ["auto", false], [undefined, false], ["default", true], ["auto", true], ["acceptEdits", true], [undefined, true]].map((x) => planExitFor(...x)), ["acceptEdits", "auto", "auto", "default", "auto", "acceptEdits", "default"]);
@@ -385,23 +385,24 @@ async function worker({ status = "idle", result = null, events = [] } = {}) {
   return { R, bucket, uid, id, mk, go, toMachine, meta: () => JSON.parse(bucket.m.get(mk)) };
 }
 
-test("CD393 (replaced 2026-11-28: the owner's one Plan switch; Auto and its Settings toggle are gone from Coder's chats) the Worker takes only Plan on or off, a chat saved in Auto or Accept edits works with Plan off, and the machine's Gloopy keeps its own Auto-off way", async () => {
+test("CD393 (replaced 2026-12-24: a cloud chat has Manual, Plan and Auto) the Worker takes the three, a chat saved in Accept edits works in Manual, one in Auto goes to the machine in Auto, or in Manual while Settings turn Auto off, and the machine's Gloopy keeps its own Auto-off way", async () => {
   const w = await worker();
   const R = w.R;
-  assert.deepEqual([R.noAuto("auto"), R.noAuto("acceptEdits"), R.noAuto("default"), R.noAuto("plan")], ["default", "default", "default", "plan"]);
+  assert.deepEqual([R.cloudMode("auto"), R.cloudMode("acceptEdits"), R.cloudMode("default"), R.cloudMode("plan")], ["auto", "default", "default", "plan"]);
+  assert.deepEqual([R.cloudMode("auto", { autoOff: true }), R.cloudMode("plan", { autoOff: true })], ["default", "plan"]);
   let x = await w.go("settings");
   assert.equal(x.data.pick.mode, "default", "new chats start with Plan off");
   x = await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "auto" }) });
-  assert.equal(x.status, 400);
+  assert.equal(x.status, 200);
   x = await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "acceptEdits" }) });
   assert.equal(x.status, 400);
   assert.equal((await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "plan" }) })).status, 200);
   assert.equal((await w.go("projects/" + w.id + "/mode", { method: "POST", body: JSON.stringify({ mode: "default" }) })).status, 200);
-  // A chat saved in Auto goes to the machine with Plan off.
+  // A chat saved in Auto goes to the machine in Auto.
   w.bucket.m.set(w.mk, JSON.stringify({ ...w.meta(), mode: "auto" }));
   await w.go("projects/" + w.id + "/message", { method: "POST", body: JSON.stringify({ text: "run the tests" }) });
   const turn = w.toMachine.find((t) => t.p === "/turn").body;
-  assert.equal(R.noAuto(turn.mode), "default");
+  assert.equal(turn.mode, "auto");
   // The page: no Auto toggle in Settings, no switch to Auto on Coder's cards.
   const { readFileSync } = await import("node:fs");
   const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");

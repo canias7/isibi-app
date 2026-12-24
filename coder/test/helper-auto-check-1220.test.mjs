@@ -69,7 +69,7 @@ async function job({ mode = "auto", checker = true, checkerInPlan = true, autoOf
 const bashChecks = (r) => r.checks.filter((x) => x.startsWith("bash: " + LOOP));
 
 test("HA0 the helper gets the chat's checker settings (since 2026-12-20 in every mode: HA7)", () => {
-  assert.match(AGENT, /const helperCheckFor = \(\) => \{\n\s+if \(!onLocal \|\| github\) return \{\};\n\s+if \(autoOff === true\) return \{ autoOff: true \};\n\s+if \(!checker\) return \{\};\n\s+return \{ checker: true, checkerInPlan: planChecks, planCheckIn: planChecks, autoMode, autoOff, checkWhere \};/);
+  assert.match(AGENT, /const helperCheckFor = \(\) => \{\n\s+(?:\/\/[^\n]*\n\s+)?if \(!\(onLocal \|\| inCloud\) \|\| github\) return \{\};\n\s+const cloud = [^\n]*\n\s+if \(autoOff === true\) return \{ \.\.\.cloud, autoOff: true \};\n\s+if \(!checker\) return cloud;\n\s+return \{ \.\.\.cloud, checker: true, checkerInPlan: planChecks, planCheckIn: planChecks, autoMode, autoOff, checkWhere \};/);
   assert.match(AGENT, /who: "Coder's agent “" \+ label \+ "”", asHelper: true, github: false, \.\.\.helperCheckFor\(\)/);
 });
 
@@ -153,8 +153,8 @@ test("HA6 Plan as before (checked with its switch on, asked with it off); Manual
 //   HA10  Auto start, the chat switched to Manual mid-helper: the person is asked again, no checker call for the step
 //   HA11  Manual start, then Auto, with the checker off or Auto turned off: the helper does what the chat itself does
 test("HA7 every helper of a local chat carries the chat's checker settings, whatever the mode at its start", () => {
-  assert.match(AGENT, /const helperCheckFor = \(\) => \{\n\s+if \(!onLocal \|\| github\) return \{\};/);
-  assert.match(AGENT, /return \{ checker: true, checkerInPlan: planChecks, planCheckIn: planChecks, autoMode, autoOff, checkWhere \};/);
+  assert.match(AGENT, /const helperCheckFor = \(\) => \{\n\s+(?:\/\/[^\n]*\n\s+)?if \(!\(onLocal \|\| inCloud\) \|\| github\) return \{\};/);
+  assert.match(AGENT, /return \{ \.\.\.cloud, checker: true, checkerInPlan: planChecks, planCheckIn: planChecks, autoMode, autoOff, checkWhere \};/);
   assert.doesNotMatch(AGENT.slice(AGENT.indexOf("const helperCheckFor = "), AGENT.indexOf("const modeChecks = ")), /modeNow\(\)/, "not chosen by the mode at the start");
 });
 

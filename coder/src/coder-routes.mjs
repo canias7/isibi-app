@@ -110,7 +110,7 @@ export function savedEffort(saved) {
  *   value is ignored and never sent. A settings file's own permissions.denyInsteadOfPrompting on the computer still counts.)
  * - `autoOff`: Auto mode turned off (Bash docs pass 6; Claude Code's disableAutoMode "disable": "Remove auto mode from the
  *   Shift+Tab cycle. Any session that would otherwise start in auto mode … starts in default instead"): chats start in Accept
- *   edits, Coder's nearest to Claude Code's default mode, and Auto is not offered (noAuto).
+ *   edits, Coder's nearest to Claude Code's default mode, and Auto is not offered (cloudMode).
  */
 /** How often Coder is reminded of its helpers still running in the background, in minutes (the owner, 2026-12-07: on, every 10 minutes by default, and only how often is chosen; the reference's CLAUDE_CODE_WORKER_CHECKIN_SCHEDULE, off unless set). */
 export const CHECKIN_MIN = Object.freeze([5, 10, 30, 60]);
@@ -209,11 +209,15 @@ export const NET_READS_VALUES = Object.freeze(["ask", "allow"]);
 /** "Pages can change things in your connected apps": only marked pages (default) or any page. */
 export const PAGES_WRITE_VALUES = Object.freeze(["marked", "any"]);
 /** A mode under the owner's Settings: Auto, with Auto mode turned off, is Accept edits. */
-// ONE SWITCH, PLAN ON OR OFF (the owner, 2026-11-28; a deliberate difference from Claude Code): a chat is in Plan ("plan") or
-// not ("default", where the Tools page decides every tool). Auto, Accept edits and Manual are gone; a chat saved in one of
-// them works in Auto ("default"; not the old Auto, never its AI checker).
-export const CHAT_MODES = Object.freeze(["default", "plan"]);
-export const noAuto = (m) => (m === "plan" ? "plan" : "default");
+// A CLOUD CHAT'S MODES (2026-12-24; until then only Plan on or off, since 2026-11-28): Manual ("default"), Plan and Auto, the
+// same three as a chat on this computer. Auto is the one with the safety checker and the Permissions page's Auto list
+// (coder-toolchoices.mjs `forAuto`), and never while Settings turn Auto off. Anything else, or nothing, is Manual, which asks.
+export const CHAT_MODES = Object.freeze(["default", "plan", "auto"]);
+/** Gloopy's own chats keep the two they had. */
+const GLOOPY_CHAT_MODES = Object.freeze(["default", "plan"]);
+export const chatModesOf = (meta) => (isGloopy(meta) ? GLOOPY_CHAT_MODES : CHAT_MODES);
+/** The mode a cloud chat's turn runs in: the chat's own, Auto only where the account has it on (`saved`: its settings). */
+export const cloudMode = (m, saved) => (m === "plan" ? "plan" : m === "auto" && !prefsOf(saved).autoOff ? "auto" : "default");
 /** A change to the settings, checked: `{ prefs }` (only what was sent, with the rest kept) or `{ error }`. */
 export function prefsChange(saved, body) {
   const now = prefsOf(saved), b0 = body && typeof body === "object" ? body : {};
@@ -1115,10 +1119,12 @@ async function changeMeta(bucket, key, change) {
  * THE CHAT'S PERMISSION MODE CHANGED (the page's mode menu, /plan): only the mode is written, on the chat as it is now, so a
  * job's end saved meanwhile is never undone. `modeAt`: when the owner picked it (a card's switch older than that is not kept).
  */
+// (`modeBefore`: what the chat was in when it went to Plan, for a hook's approval of the plan, which goes back to it.)
+const beforePlan = (meta, mode) => (mode === "plan" && meta.mode !== "plan" ? { modeBefore: meta.mode === "auto" ? "auto" : "default" } : {});
 async function saveMode(bucket, uid, id, mode) {
   const now = await getJson(bucket, keyOf(uid, id, "meta.json"), null);
   if (!now) return null;
-  const next = { ...now, mode, modeAt: Date.now() };
+  const next = { ...now, ...beforePlan(now, mode), mode, modeAt: Date.now() };
   await saveMeta(bucket, uid, next);
   return next;
 }
@@ -2430,7 +2436,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     // START FROM SCRATCH (2026-12-24): a cloud chat with an empty folder of its own on the account's machine; no GitHub needed.
     if (!repo && body.scratch === true) {
-      const meta = { ...noRepoChatMeta(projectIdFor("chat"), { mode: noAuto(body.mode) }), name: SCRATCH_NAME, scratch: true };
+      const meta = { ...noRepoChatMeta(projectIdFor("chat"), { mode: cloudMode(body.mode, await settingsOf(bucket, uid)) }), name: SCRATCH_NAME, scratch: true, ...(body.modePicked === true ? { modePicked: true } : {}) };
       await saveMeta(bucket, uid, meta);
       if (cidKey) await putJson(bucket, cidKey, { id: meta.id, at: Date.now() }).catch(() => {});
       return json({ ok: true, project: meta });
@@ -2440,7 +2446,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // that case and add only a schedule trigger, you create a scheduled task for claude.ai chat"): an empty work folder, the
     // connectors and web tools, no GitHub tools and no branch. Only a scheduled task's run asks for one (startTrigger).
     if (!repo && body.noRepo === true && body.scheduled === true) {
-      const meta = noRepoChatMeta(projectIdFor("chat"), { mode: noAuto(body.mode) });
+      const meta = noRepoChatMeta(projectIdFor("chat"), { mode: cloudMode(body.mode, await settingsOf(bucket, uid)) });
       // (Its scheduled task's cloud environment, when it picked one: routines.md, "pick a cloud environment for the task".)
       if (typeof body.envId === "string" && (await listEnvs(bucket, uid)).some((e) => e.id === body.envId && !e.archived)) meta.envId = body.envId;
       await saveMeta(bucket, uid, meta);
@@ -2472,8 +2478,8 @@ export async function handleCoder(request, env, ctx, deps) {
     // ITS PERMISSION MODE (Claude Code's cloud sessions: picked "both when you create the task and while the session
     // runs"): the one picked on the new chat's page, else the account's last pick (never Plan, which is for one chat).
     const picks = await settingsOf(bucket, uid);
-    const mode = noAuto(body.mode);
-    const meta = { id, name: repo, repo, title: "", base, branch: "coder/" + id, turn: 0, saved: 0, status: "idle", pr: null, at: Date.now(), envId, mode, ...(r.readOnly ? { readOnly: true } : {}) };
+    const mode = cloudMode(body.mode, picks);
+    const meta = { id, name: repo, repo, title: "", base, branch: "coder/" + id, turn: 0, saved: 0, status: "idle", pr: null, at: Date.now(), envId, mode, ...(body.modePicked === true ? { modePicked: true } : {}), ...(r.readOnly ? { readOnly: true } : {}) };
     await saveMeta(bucket, uid, meta);
     // ITS / MENU FROM THE START (2026-11-28, src/coder-repo-skills.mjs): the repository's skills, read from GitHub now, as the
     // chat's first `skills` step, so a brand-new chat lists them before its first message, as Claude Code's / menu does.
@@ -2878,11 +2884,11 @@ export async function handleCoder(request, env, ctx, deps) {
       // message; /plan alone only changes the mode. Never from GitHub, where strangers write.
       if (body.fromGithub !== true) {
         const planned = typeof body.text === "string" ? /^\s*\/plan(?:\s+([\s\S]*))?$/i.exec(body.text) : null;
-        const want = planned ? "plan" : CHAT_MODES.includes(body.mode) ? body.mode : "";
+        const want = planned ? "plan" : chatModesOf(meta).includes(body.mode) ? body.mode : "";
         if (planned) body.text = String(planned[1] || "").trim();
         if (want && want !== normMode(meta.mode)) {
           const saved = await saveMode(bucket, uid, id, want);
-          if (saved) Object.assign(meta, { mode: saved.mode, modeAt: saved.modeAt });
+          if (saved) Object.assign(meta, { mode: saved.mode, modeAt: saved.modeAt, ...(saved.modeBefore ? { modeBefore: saved.modeBefore } : {}) });
           if (meta.status === "running") await post("/mode", { project: id, mode: want }).catch(() => null);
         }
         if (planned && !body.text && !(Array.isArray(body.images) && body.images.length)) return json({ ok: true, project: meta, mode: "plan" });
@@ -3251,7 +3257,7 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.asked = Date.now();
       next.timing.w = wt;
       try {
-      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), ...(meta.scratch === true ? { scratch: true } : {}), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, fromGloopy: byGloopy || undefined, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", mode: noAuto(normMode(meta.mode), saved), prePlanMode: noAuto(saved.mode === "acceptEdits" ? "acceptEdits" : "auto", saved), rules: await rulesOf(bucket, uid, chatScope(meta)), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
+      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), ...(meta.scratch === true ? { scratch: true } : {}), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, fromGloopy: byGloopy || undefined, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(meta.modePicked === true && !isGloopy(meta) && body.fromGithub !== true ? { modePicked: true } : {}), mode: isGloopy(meta) || body.fromGithub === true ? (normMode(meta.mode) === "plan" ? "plan" : "default") : cloudMode(normMode(meta.mode), saved), prePlanMode: isGloopy(meta) || body.fromGithub === true ? "default" : cloudMode(meta.modeBefore === "auto" ? "auto" : "default", saved), rules: await rulesOf(bucket, uid, chatScope(meta)), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
       // (A JOB THE CHAT NO LONGER FOLLOWS, still running on the machine (live test 2026-12-02: after a Stop raced a message's
       // start, every new message bounced "Coder is still working on the last message"): the chat had no job running when this
       // message came (else it would have been queued), so the machine's is one nobody will save. It is stopped as Stop stops
@@ -3311,7 +3317,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // other than Plan is also where new chats start.
   if (action === "mode" && request.method === "POST") {
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-    if (!CHAT_MODES.includes(body.mode)) return json({ error: "The mode is Auto or Plan" }, 400);
+    if (!chatModesOf(meta).includes(body.mode)) return json({ error: "The mode is Manual, Plan or Auto" }, 400);
     const next = await saveMode(bucket, uid, id, body.mode);
     if (body.mode !== "plan") { const picks = await settingsOf(bucket, uid); if (picks.mode !== body.mode) await changeSettings(bucket, uid, (s) => ({ ...s, mode: body.mode })); }
     let told = false;
@@ -3762,7 +3768,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // picked one since; and the rules "Yes, and don't ask again" added for this repository. (And Plan, when Coder entered it
       // with enter_plan_mode, Claude Code's EnterPlanMode: saved as the owner's mode menu saves it. 2026-11-14.)
       const switched = fresh.filter((e) => e && e.type === "mode" && MODES.includes(e.mode) && (e.by === "card" || e.by === "plan" || e.by === "autoOff" || e.by === "settings" || e.by === "hook" || e.by === "enterPlan")).at(-1);
-      const modeNow = switched && Number(switched.at || 0) > Number(meta.modeAt || 0) ? { mode: switched.mode } : {};
+      const modeNow = switched && Number(switched.at || 0) > Number(meta.modeAt || 0) ? { ...beforePlan(meta, switched.mode), mode: switched.mode } : {};
       // RULES A PERMISSIONREQUEST HOOK ADDED (Bash docs pass 9): for a settings file, the repository's saved rules; for the
       // "session", the chat's own, sent with each of its next messages (Claude Code: in memory for the session).
       for (const kind of ["ask", "deny"]) { const l = s.result.rulesSaved && Array.isArray(s.result.rulesSaved[kind]) ? s.result.rulesSaved[kind].filter((x) => typeof x === "string").slice(0, 20) : []; if (l.length) await changeRules(bucket, uid, chatScope(meta), kind, l, { add: true }).catch(() => {}); }
