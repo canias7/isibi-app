@@ -102,7 +102,7 @@ test("several Gloopys: made with a name, a look and a job, changed, listed the l
   const r = await rig();
   try {
     const mine = (p, id) => r.json("gloopy/chats/" + id, p), post = (body) => ({ method: "POST", body });
-    const first = (await r.json("gloopy")).gloopy; assert.equal(first.name, "Gloopy"); assert.deepEqual(first.look, { shape: "round", color: "blue" });
+    const first = (await r.json("gloopy")).gloopy; assert.equal(first.name, "Gloopy"); assert.deepEqual(first.look, { shape: "round", color: "yellow" });
     const plain = (await r.json("gloopy/chats", post({}))).project; assert.match(plain.id, GLOOPY_CHAT_ID); assert.equal(plain.name, "New Gloopy");
     assert.equal((await r.json("gloopy/chats", post({}))).project.id, plain.id, "the unused one is given back");
     const a = (await r.json("gloopy/chats", post({ name: " Tooth\n fairy ", look: { shape: "star", color: "#ffaa00" }, job: "Look after my dentist visits." }))).project;
@@ -139,6 +139,52 @@ test("several Gloopys: made with a name, a look and a job, changed, listed the l
     assert.ok(!(await r.json("projects")).projects?.some((p) => GLOOPY_CHAT_ID.test(p.id)), "never in Coder's list");
     for (let i = (await r.json("gloopy/chats")).chats.length; i < GLOOPY_CHATS_MAX; i++) { const id = "gloopy-chat-" + String(i).padStart(12, "0"); await r.bucket.put("coder/u1/" + id + "/meta.json", JSON.stringify({ id, kind: "gloopy", turn: 1 })); }
     assert.equal((await r.json("gloopy/chats", { method: "POST" })).status, 409);
+  } finally { r.stop(); }
+});
+test("a new Gloopy greets first, with no AI call, from its job; the first message tells it so; the list shows the last thing said, a card's step while one waits", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); const post = (body) => ({ method: "POST", body });
+    const a = (await r.json("gloopy/chats", post({ name: "Inbox", person: "Sam <b>", job: "Read my email every morning, tell me what matters, and draft the replies." }))).project.id;
+    assert.equal(r.seen.length, 0, "no AI call"); assert.deepEqual(r.driverLog, [], "and no computer");
+    const ev = r.events(a); assert.equal(ev[0].text, "Hi Sam b! I'm Inbox 👋 I'll read your email every morning, tell you what matters, and draft the replies."); assert.equal(ev[0].hello, true);
+    assert.deepEqual(ev.slice(1).map((e) => [e.kind, e.yes || e.text]), [["connect", "Connect Gmail"], ["pick", "What time do you want to hear from me?"]]);
+    let list = (await r.json("gloopy/chats")).chats, row = list.find((c) => c.id === a); assert.equal(row.last, "To start, I need your email"); assert.equal(row.where, "cloud");
+    r.answer = () => say("## Every day at **8:00 AM**, then. [Your list](https://x.example)"); await r.send(a, "8:00 AM"); await r.until(a);
+    const words = JSON.stringify(r.seen.at(-1).messages); assert.match(words, /the app greeted the owner for you/); assert.match(words, /Don't greet them again/);
+    row = (await r.json("gloopy/chats")).chats.find((c) => c.id === a); assert.equal(row.last, "Every day at 8:00 AM, then. Your list");
+    const n = r.seen.length; r.answer = () => say("Ok."); await r.send(a, "Thanks"); await r.until(a); assert.equal(JSON.stringify(r.seen.at(-1).messages).split("the app greeted the owner").length, 2, "said once"); assert.ok(r.seen.length > n);
+    // A job with a time asks nothing; no job, a plain hello; nothing of the page's in it.
+    const b = (await r.json("gloopy/chats", post({ name: "Money", job: "Money helper. I pay rent on the 1st" }))).project.id; assert.equal(r.events(b)[0].text, "Hi! I'm Money 👋 My job: Money helper."); assert.equal(r.events(b).length, 1);
+    const c = (await r.json("gloopy/chats", post({ name: "Rae" }))).project.id; assert.equal(r.events(c)[0].text, "Hi! I'm Rae 👋 Tell me what you need, and I'll get on it.");
+  } finally { r.stop(); }
+});
+test("the first Gloopy makes another when asked in the chat: there at the end of the turn, greeted; the others have no such tool", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); const call = (args) => say("", [{ id: "g1", type: "function", function: { name: "new_gloopy", arguments: JSON.stringify(args) } }]);
+    r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("Made it.") : call({ name: "Travel", job: "Find me cheap flights", color: "orange" }));
+    await r.send(GLOOPY_ID, "make me one for flights"); await r.until(GLOOPY_ID);
+    let list = (await r.json("gloopy/chats")).chats; const t = list.find((c) => c.name === "Travel"); assert.ok(t); assert.equal(t.look.color, "orange"); assert.equal(t.job, "Find me cheap flights");
+    assert.equal(r.events(t.id)[0].text, "Hi! I'm Travel 👋 I'll find you cheap flights."); assert.ok(r.events(GLOOPY_ID).some((e) => e.label === "Made “Travel”"));
+    await r.send(GLOOPY_ID, "again"); await r.until(GLOOPY_ID); assert.equal((await r.json("gloopy/chats")).chats.length, 2, "not twice with one name"); assert.match(JSON.stringify(r.events(GLOOPY_ID)), /There is a Gloopy named Travel already/);
+    r.answer = (q) => (q.messages.at(-1).role === "tool" ? say("I can't.") : call({ name: "Other", job: "Spam" })); await r.send(t.id, "make one"); await r.until(t.id);
+    assert.equal((await r.json("gloopy/chats")).chats.length, 2, "only the first one can");
+  } finally { r.stop(); }
+});
+test("the Schedule page: all the Gloopys' schedules with whose each is; one made there, moved, changed, switched off; gone with its Gloopy", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); const post = (body) => ({ method: "POST", body }), S = "projects/" + GLOOPY_ID + "/schedules";
+    const a = (await r.json("gloopy/chats", post({ name: "Inbox" }))).project.id;
+    let d = await r.json(S, post({ add: { chat: a, task: "Read my email and tell me what matters", every: "day", time: "08:00", time_zone: "America/New_York" } }));
+    assert.equal(d.schedules.length, 1); const one = d.schedules[0]; assert.equal(one.chat, a); assert.equal(one.name, "Read my email and tell me what matters"); assert.ok(one.next > Date.now());
+    d = await r.json(S, post({ add: { chat: GLOOPY_ID, name: "News", task: "Morning news", every: "week", days: ["mon"], time: "07:00", time_zone: "UTC" } })); assert.deepEqual(d.schedules.map((x) => x.chat), [a, GLOOPY_ID]);
+    for (const bad of [{ chat: "gloopy-chat-000000000000", task: "x", every: "day", time: "08:00", time_zone: "UTC" }, { chat: a, task: "", every: "day", time: "08:00", time_zone: "UTC" }, { chat: a, task: "x", every: "day", time: "8 o'clock", time_zone: "UTC" }, { task: "x" }]) assert.equal((await r.json(S, post({ add: bad }))).status, 400, JSON.stringify(bad));
+    d = await r.json(S, post({ edit: { id: one.id, chat: GLOOPY_ID, task: "Read it all" } })); assert.equal(d.schedules[0].chat, GLOOPY_ID); assert.equal(d.schedules[0].task, "Read it all"); assert.equal(d.schedules[0].time, "08:00");
+    d = await r.json(S, post({ edit: { id: one.id, chat: a } })); assert.equal(d.schedules[0].chat, a);
+    d = await r.json(S, post({ pause: one.id })); assert.equal(d.schedules[0].paused, true); d = await r.json(S, post({ resume: one.id })); assert.equal(d.schedules[0].paused, undefined);
+    assert.equal((await r.json("projects/" + a, { method: "DELETE" })).ok, true); d = await r.json(S); assert.deepEqual(d.schedules.map((x) => x.name), ["News"], "gone with its Gloopy, not passed to another");
   } finally { r.stop(); }
 });
 test("two chats at once: the second waits with its message kept and said, and goes out by itself when the first is done, with every tab closed", async () => {
