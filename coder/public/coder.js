@@ -6493,7 +6493,7 @@
         // webhook, a change to one): "Allow" only. A warning by what the step does (the docs, 2026-11-10).
         // (A connector tool's card, 2026-11-13: Always allow sets that tool to Always allow on the Connectors page; none for a
         // tool its server asks about every time.)
-        const ruleOffered = !(e.kind === 'schedule' || e.kind === 'webhook' || (e.kind === 'connector' && e.every === true));
+        const ruleOffered = !(e.screen === true || e.kind === 'schedule' || e.kind === 'webhook' || (e.kind === 'connector' && e.every === true));
         const yes = e.byRule || !ruleOffered ? 'Allow' : 'Allow once', nay = e.byRule ? 'Not now' : 'Deny';
         out.push('<div class="cd-secret cd-approve"><div class="cd-secret-icon">' + ICON.lock + '</div><b class="cd-secret-t">Gloopy wants to ' + esc(step.charAt(0).toLowerCase() + step.slice(1)) + '</b>' +
           (e.site ? '<p class="cd-secret-how">On <code>' + esc(e.site) + '</code></p>' : '') +

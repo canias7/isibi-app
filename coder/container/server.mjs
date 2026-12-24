@@ -7202,7 +7202,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   let screens = null;
   const screenMark = newMark();
   const screenHub = () => (screens ||= makeScreenHub({ web: { uid: webUid, gid: webGid }, dev: { uid: RUN_UID, gid: RUN_GID }, home: home || DEV_HOME, mark: { [TASK_MARK]: screenMark }, onApps: () => SCREEN_MARKS.add(screenMark), browser: () => browserHub().wake() }));
-  const onScreen = hasScreen(env);
+  // (The cloud computer's only: never in a local chat, on a person's own computer.)
+  const onScreen = !LOCAL_DIR && hasScreen(env);
   // The owner's hands off the whole screen: what they copied is gone, and Gloopy's page is the tab they left in front.
   let handing = Promise.resolve();
   const handBack = async () => { if (!onScreen || !screenHub().running()) return; const title = await screenHub().browserTitle(); await screenHub().forget(); await browserHub().hand(false, title).catch(() => {}); };

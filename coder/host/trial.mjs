@@ -2,8 +2,8 @@
 // A WHOLE RUN WITH A REAL COMPUTER (2026-12-24), as a container, by hand: `node trial.mjs [--measure]`. Needs Docker and the
 // image (image/build.sh). Coder's Worker runs in this process with a scripted stand-in for the model (no AI call, no account,
 // nothing leaves this machine) and a practice shop to sign in to. What it proves: a message reaches the computer, its browser
-// opens a real page and signs in, another chat waits its turn, it sleeps, wakes, and is still signed in, after a reset too.
-// --measure also says what one computer uses: at rest, with 1, 5 and 10 tabs, and asleep.
+// opens a real page and signs in, another chat waits its turn, it sleeps, wakes, and is still signed in, after a reset too; then its whole screen: a letter written in a program with a window, a step that asks first, your own hands.
+// --measure also says what one computer uses: at rest, with 1, 5 and 10 tabs, an office program, two screens, and asleep.
 //
 // The network rules are NOT in this run (they would keep the computer from the practice shop, which is on this machine):
 // `gloopy-host check --boot` tries those.
@@ -36,11 +36,11 @@ function bucketOf() {
     async delete(k) { for (const x of [].concat(k)) m.delete(x); }, async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, size: m.get(key).b.length })), truncated: false }; } };
 }
 let typed = 0;
-const bucket = bucketOf(), model = { steps: [], asked: [], other: 0 };
+const bucket = bucketOf(), model = { steps: [], asked: [], other: 0, ask: null };
 // The stand-in: Gloopy's own turns take the next step of the script; every side question (its checks) is answered "fine".
 async function fakeModel(req) {
   const main = (req.tools || []).some((t) => t.name === "browser");
-  if (!main) { model.other++; return { text: '{"kind":"none","decision":"allow","why":"fine","ok":true,"real":"yes","service":""}' }; }
+  if (!main) { model.other++; if (model.ask && model.ask.test(JSON.stringify(req.input))) return { text: '{"kind":"send","decision":"ask","why":"This sends it."}' }; return { text: '{"kind":"none","decision":"allow","why":"fine","ok":true,"real":"yes","service":""}' }; }
   model.asked.push(req);
   const step = model.steps.shift(); return step ? step(JSON.stringify(req.input.filter((x) => x.type === "function_call_output").slice(-1))) : { text: "Done." };
 }
@@ -125,13 +125,35 @@ try {
   model.steps = [open("/shop/account"), saw(/Welcome back, member/, "still signed in")]; await api("projects/gloopy-main/message", { text: "Again" }); await until("gloopy-main", 4);
   must(docker("exec", name(), "sh", "-c", "cat /data/work/gloopy-main/note.txt; ls /root/gone.txt 2>/dev/null || true") === "kept", "its files are there, the system is new");
   must(events("gloopy-main").filter((e) => e.type === "user").length === 4, "the chat has all of it");
+  console.log("4. Its whole screen");
+  const screen = (args) => () => ({ call: ["screen", args] }), read = (f) => docker("exec", name(), "cat", "/data/work/gloopy-main/" + f), P = "projects/gloopy-main/";
+  model.steps = [screen({ action: "open", app: "editor", path: "note.txt" }), screen({ action: "key", key: "Control+A" }), screen({ action: "type", text: "Dear dentist,\nthank you – à bientôt" }), screen({ action: "key", key: "Control+S" }), saw(/Press Control\+S.*note\.txt/, "it wrote a letter in a text editor")];
+  t = Date.now(); await api(P + "message", { text: "Write a thank you letter in the editor" }); await until("gloopy-main", 5); must(read("note.txt") === "Dear dentist,\nthank you – à bientôt", "and saved it (" + (Date.now() - t) + " ms, five steps and their checks)");
+  must(model.asked.some((r) => /data:image\/jpeg/.test(JSON.stringify(r.input.slice(-3)))), "the picture of the screen went to the model");
+  must((await api(P + "permissions", { set: { send: "ask" } })).ok, "(sending set to Ask first)");
+  model.ask = /what Gloopy calls/; model.steps = [screen({ action: "focus", window: "note" }), screen({ action: "click", x: 1000, y: 560, what: "the Send button" })];
+  await api(P + "message", { text: "Send it" }); await until("gloopy-main", 6); const ask = events("gloopy-main").findLast((e) => e.type === "approval"); must(ask && /Send button/.test(ask.step), "a click that would send waits for your OK, on a card with its picture");
+  model.ask = null; model.steps = [() => ({ text: "Done." })]; const ok = await api(P + "approve", { id: ask.id, decision: "once" }); must(ok.ok !== false && !/changed since/.test(JSON.stringify(ok)), "allowed: done where you were asked about it " + (ok.error || "")); if (ok.said) { await api(P + "message", { text: ok.said, card: true }); await until("gloopy-main", 7); }
+  let look = {}; for (let i = 0; i < 20 && !look.shot; i++) look = await api(P + "screen?view=screen"); must(look.shot && look.w === 1600, "you see the whole screen (" + Math.round(look.shot.length * 0.75 / 1024) + " KB a picture)");
+  must((await api(P + "screen", { input: { view: "screen", kind: "type", text: "no" } })).error, "your hands do nothing before you take control");
+  must((await api(P + "screen", { take: true, view: "screen" })).control === true, "you take control"); must((await api("projects/" + second + "/screen", { take: true, view: "screen" })).control === true, "(from another chat too: it is one screen)");
+  const mine = async (x) => { const r = await api(P + "screen", { input: { view: "screen", ...x } }); must(!r.error, x.kind + " " + (r.error || "")); };
+  await mine({ kind: "click", x: 1250, y: 700 }); await mine({ kind: "key", key: "Control+End" }); await mine({ kind: "type", text: "!" }); await mine({ kind: "key", key: "Control+S" }); await pause(600);
+  if (process.env.TRIAL_PICTURE) writeFileSync(process.env.TRIAL_PICTURE, Buffer.from((await api(P + "screen?view=screen")).shot || "", "base64"));
+  must(read("note.txt").endsWith("bientôt!"), "your click, typing and saving landed in it");
+  must((await api(P + "screen", { take: false })).control === false, "and hand it back");
+  let turn = events("gloopy-main").filter((e) => e.type === "user").length + 1; const from = Math.max(turn, Number((await api(P + "state?since=0")).project.turn) + 1); turn = from;
   if (process.argv.includes("--measure")) {
-    console.log("4. What one computer uses");
+    console.log("5. What one computer uses");
     const toMb = (t) => { const m = /([\d.]+)([KMG])iB/.exec(t); return m ? Math.round(Number(m[1]) * { K: 1 / 1024, M: 1, G: 1024 }[m[2]]) : 0; };
     const use = async (what) => { await pause(8000); const cpu = [], mem = []; for (let i = 0; i < 4; i++) { const [m, c] = docker("stats", "--no-stream", "--format", "{{.MemUsage}}|{{.CPUPerc}}", name()).split("|"); mem.push(toMb(m)); cpu.push(parseFloat(c)); } console.log("       " + what + ": " + Math.max(...mem) + " MB of memory, " + Math.round(cpu.reduce((a, x) => a + x, 0) / cpu.length) + "% of one processor"); };
-    docker("restart", name()); await host.pool.renew("me", "update"); model.steps = [() => ({ text: "Hello." })]; await api("projects/gloopy-main/message", { text: "Hello" }); await until("gloopy-main", 5); await use("at rest, no browser");
-    let turn = 6; const tabs = async (n, from) => { model.steps = []; for (let i = from; i <= n; i++) model.steps.push(() => ({ call: ["browser", { action: "open", url: HERE + "/shop/big?n=" + i, ...(i > 1 ? { new_tab: true } : {}) }] })); await api("projects/gloopy-main/message", { text: "Open " + n }); await until("gloopy-main", turn++); };
+    docker("restart", name()); await host.pool.renew("me", "update"); model.steps = [() => ({ text: "Hello." })]; await api("projects/gloopy-main/message", { text: "Hello" }); await until("gloopy-main", turn++); await use("at rest, no screen yet");
+    model.steps = [screen({ action: "look" })]; await api(P + "message", { text: "Look" }); await until("gloopy-main", turn++); await use("its screen on, nothing open");
+    const tabs = async (n, from) => { model.steps = []; for (let i = from; i <= n; i++) model.steps.push(() => ({ call: ["browser", { action: "open", url: HERE + "/shop/big?n=" + i, ...(i > 1 ? { new_tab: true } : {}) }] })); await api("projects/gloopy-main/message", { text: "Open " + n }); await until("gloopy-main", turn++); };
     await tabs(1, 1); await use("browser, 1 tab"); await tabs(5, 2); await use("browser, 5 tabs"); await tabs(10, 6); await use("browser, 10 tabs");
+    model.steps = [screen({ action: "open", app: "writer" })]; await api(P + "message", { text: "Open Writer" }); await until("gloopy-main", turn++); await use("the 10 tabs, and Writer");
+    let watching = true; const eyes = (async () => { let since = ""; while (watching) { const r = await api(P + "screen?view=screen&wait=6000&since=" + since); since = r.hash || since; } })(); await use("the same, somebody watching, nothing moving"); watching = false; await eyes;
+    docker("exec", "-d", name(), "node", "--input-type=module", "-e", 'const { makeScreenHub } = await import("/app/gloopy-screen.mjs"); const h = makeScreenHub({ display: 2, dir: "/run/second", appDir: "/run/second-app", web: { uid: 1002, gid: 1002 }, dev: { uid: 1001, gid: 1001 } }); await h.act({ action: "open", app: "writer" }); setInterval(() => {}, 1000);'); await pause(8000); await use("a second screen with a program too");
     console.log("       disk: " + docker("run", "--rm", "--entrypoint", "du", "-v", name() + "-data:/data", config.image, "-sm", "/data") + " MB; the system changed: " + docker("ps", "-a", "--size", "--filter", "name=" + name(), "--format", "{{.Size}}"));
     await host.pool.toSleep("me"); console.log("       asleep (a container is stopped): no memory, no processor");
   }

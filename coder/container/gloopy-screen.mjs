@@ -18,7 +18,7 @@
 import net from "node:net";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, chownSync, existsSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, rmSync, watch, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, existsSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, rmSync, watch, writeFileSync, lstatSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 /** The screen, in its own pixels (a wide monitor's 16:10), and the smaller picture the AI gets and gives its points in. */
@@ -224,6 +224,8 @@ const OFFICE = `<?xml version="1.0" encoding="UTF-8"?>
 </oor:items>
 `;
 
+/** Keeps a program open when X refuses it something (host/image/guest/x-quiet.c). */
+const QUIET = "/usr/local/lib/gloopy-x-quiet.so";
 /** Whether this machine has a screen of its own. */
 export const hasScreen = (env = process.env) => env.GLOOPY_SCREEN === "on" && existsSync("/usr/bin/Xvfb");
 
@@ -285,7 +287,12 @@ export function makeScreenHub({ dir = "/run/gloopy-screen", appDir = "/run/gloop
     if (watching) { watching.close(); watching = null; }
     for (const p of [dir, asks, join(dir, "config"), join(dir, "config", "openbox"), join(dir, "config", "tint2"), join(dir, "apps"), join(dir, "cache")]) mkdirFor(p, own);
     mkdirFor(appDir, its);
-    mkdirSync("/tmp/.X11-unix", { recursive: true, mode: 0o1777 }); try { chmodSync("/tmp/.X11-unix", 0o1777); } catch { /* not ours: X says so */ }
+    // THE PLACE X LISTENS IN, the browser's user's alone (/tmp is everyone's), and nothing left of a screen that was cut off: after
+    // a sleep its lock was still there, and the new one refused to start (found in the whole run, 2026-12-24).
+    const dirX = "/tmp/.X11-unix", at = lstatSync(dirX, { throwIfNoEntry: false });
+    if (!at || !at.isDirectory() || at.uid !== (own.uid ?? at.uid)) { rmSync(dirX, { recursive: true, force: true }); mkdirSync(dirX, { mode: 0o755 }); if (own.uid !== undefined) chownSync(dirX, own.uid, own.gid); }
+    chmodSync(dirX, 0o755);
+    for (const f of [dirX + "/X" + display, "/tmp/.X" + display + "-lock"]) rmSync(f, { force: true, recursive: true });
     put(cookie, "", own);
     const made = await cmd("xauth", ["-q", "-f", cookie, "source", "-"], { input: "add " + D + " . " + randomBytes(16).toString("hex") + "\n" });
     if (made.code) throw new Error("the screen's cookie could not be made (" + made.err + ")");
@@ -296,6 +303,11 @@ export function makeScreenHub({ dir = "/run/gloopy-screen", appDir = "/run/gloop
     writeFileSync(pidFile, String(x.pid));
     const ready = () => new Promise((ok) => { const s = net.connect("/tmp/.X11-unix/X" + display, () => { s.destroy(); ok(true); }); s.on("error", () => ok(false)); });
     for (let i = 0; !(await ready()); i++) { if (i > 100 || !running()) throw new Error("the screen could not be started (" + readFileSync(join(dir, "log"), "utf8").slice(-300) + ")"); await sleep(50); }
+    // (And it is X that listens there, by name and by path: a program that took the place first would be handed the cookie.)
+    // (Asked as the browser's user, whose process it is: in a container the service may not look.)
+    const fds = String((await cmd("ls", ["-l", "/proc/" + x.pid + "/fd"])).out);
+    const mineOnly = () => readFileSync("/proc/net/unix", "utf8").split("\n").map((l) => l.trim().split(/\s+/)).filter((l) => l[3] === "00010000" && String(l[7] || "").replace(/^@/, "") === dirX + "/X" + display).every((l) => fds.includes("socket:[" + l[6] + "]"));
+    if (!mineOnly()) { try { process.kill(x.pid, "SIGKILL"); } catch { /* gone */ } throw new Error("another program has taken the screen's place, so it is not used"); }
     // THE PROGRAMS' COOKIE: untrusted, so X keeps them to their own windows. No screen without it.
     const u = join(dir, "untrusted"); put(u, "", own);
     await cmd("xauth", ["-q", "-f", u, "generate", D, ".", "untrusted", "timeout", "0"]);
@@ -340,7 +352,7 @@ export function makeScreenHub({ dir = "/run/gloopy-screen", appDir = "/run/gloop
 
   function launch(name, path = "", cwd = home) {
     const a = APPS[name], conf = join(home, ".config", "libreoffice", "4", "user");
-    const env = { HOME: home, USER: "dev", SHELL: "/bin/bash", PATH, LANG: "C.UTF-8", DISPLAY: D, XAUTHORITY: devCookie, NO_AT_BRIDGE: "1", SAL_USE_VCLPLUGIN: "gtk3", LIBGL_ALWAYS_SOFTWARE: "1", ...mark };
+    const env = { HOME: home, USER: "dev", SHELL: "/bin/bash", PATH, LANG: "C.UTF-8", DISPLAY: D, XAUTHORITY: devCookie, NO_AT_BRIDGE: "1", SAL_USE_VCLPLUGIN: "gtk3", LIBGL_ALWAYS_SOFTWARE: "1", ...(existsSync(QUIET) ? { LD_PRELOAD: QUIET } : {}), ...mark };
     // (The settings file is written as that user, so a link it left can't lead this service elsewhere.)
     const first = a.cmd === "libreoffice" ? 'f="$1/registrymodifications.xcu"; [ -e "$f" ] || { mkdir -p "$1" && printf %s "$2" > "$f"; }; shift 2; exec "$@"' : 'shift 2; exec "$@"';
     onApps();

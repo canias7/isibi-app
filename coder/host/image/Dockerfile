@@ -20,6 +20,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       pcmanfm lxterminal mousepad mupdf gpicview adwaita-icon-theme fonts-dejavu-core fonts-liberation \
       libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-gtk3 \
     && rm -rf /var/lib/apt/lists/*
+# (What X refuses its programs must not end them: guest/x-quiet.c. The small base has no compiler of its own.)
+COPY guest/x-quiet.c /tmp/x-quiet.c
+RUN set -eu; had=1; command -v gcc >/dev/null || { had=0; apt-get update; apt-get install -y --no-install-recommends gcc libc6-dev; }; \
+    gcc -shared -fPIC -O2 -Wall -o /usr/local/lib/gloopy-x-quiet.so /tmp/x-quiet.c -ldl; rm /tmp/x-quiet.c; \
+    if [ "$had" = 0 ]; then apt-get purge -y --auto-remove gcc libc6-dev; rm -rf /var/lib/apt/lists/*; fi
 # ("full" here means: this machine has a browser. The machine's code asks nothing else of it.)
 ENV CODER_IMAGE=full GLOOPY_SCREEN=on NODE_ENV=production
 COPY --chmod=0755 guest/init /sbin/gloopy-init
