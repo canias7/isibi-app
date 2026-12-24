@@ -174,7 +174,7 @@ test("BR35 the pane's note tells Coder to load the browser's tools only when the
 
 test("R2-6 Use the browser by default: a setting kept per owner, sent to the machine, loading the browser tools upfront", () => {
   assert.equal(ruleSaved("Browser(domain:docs.example)"), true, "Always allow's rule is one the Tools page keeps and lists");
-  assert.match(read("src/coder-routes.mjs"), /changeRules\(bucket, uid, meta\.repo, "allow", s\.result\.rulesAdded/);
+  assert.match(read("src/coder-routes.mjs"), /changeRules\(bucket, uid, chatScope\(meta\), "allow", s\.result\.rulesAdded/);
   assert.equal(prefsOf({}).browserDefault, false);
   assert.equal(prefsChange({}, { browserDefault: true }).prefs.browserDefault, true);
   assert.match(prefsChange({}, { browserDefault: "yes" }).error, /on or off/);

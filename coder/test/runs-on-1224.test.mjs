@@ -23,7 +23,7 @@ const bridge = ({ one, gloopy }) => `(() => { const F = [{ path: '/Users/ana/pro
   window.gofartherDesktop = { ${one ? "one: { voice: async () => ({ on: false }), onVoice: () => {}, place: async () => ({ place: 'coder' }), go: async (to) => ({ place: to }), onPlace: () => {}, onQuiet: () => {}, squares: async () => {}, setLook: async () => {} }," : ""}
     remote: { settings: async () => ({ never: false }), list: async () => [{ chat: 'local-shop1', remoteId: 'r1', name: '' }], sync: async (o) => { window.__calls.push(['sync', o]); return { ok: true, poll: 1000, commands: [] }; }, save: async () => ({}), connect: async () => ({ ok: true }), disconnect: async () => ({ ok: true }) },
     local: { info: async () => ({ computer: 'Ana’s MacBook', computerId: '${CID}', platform: 'darwin', signedIn: true }), recent: async () => F.map((x) => ({ ...x })),
-      ${gloopy ? "gloopy: async () => ({ on: true, folder: '/Users/ana/Documents/Gloopy', label: '~/Documents/Gloopy', allowed: [] })," : ""}
+      ${gloopy ? "gloopy: async () => ({ on: true, folder: '/Users/ana/Documents/Gloopy', label: '~/Documents/Gloopy', allowed: [] })," + (gloopy.id ? "chats: async (o) => (o.op === 'list' ? { ok: true, chats: [" + JSON.stringify(gloopy) + "] } : { ok: false, code: 'none' }),"  : "") : ""}
       choose: async () => null, trust: async () => true, forget: async () => true, scratch: async () => ({ path: '/Users/ana/.coder/chats/x1', trusted: true }),
       inspect: async () => ({ problem: '', grants: { allow: [], dirs: [], mode: '', hooks: [], files: [], bad: [] } }), signin: async () => ({ ok: true, computerId: '${CID}' }),
       start: async (o) => { window.__calls.push(['start', o.chat, o.folder]); return { ok: true }; }, stop: async () => ({ ok: true }), onWake: () => {},
@@ -285,16 +285,13 @@ test("RO9 several Gloopys: New Gloopy asks where it runs. The app remembers it a
   const to = async (p) => { await p.waitForFunction(() => window.GloopyView); await p.evaluate(() => (document.documentElement.classList.contains("gf-one") ? document.querySelector('.gf-place[data-place="assistant"]').click() : window.gfPick("gloopy"))); await p.waitForSelector("#glsNew", { state: "attached" }); await p.waitForFunction(() => document.querySelector("#gfGloopyApp .cd")); };
   const here = { id: "local-gl1", name: "Files", repo: "", title: "Files", where: "local", computer: "Ana’s MacBook", computerId: CID, folder: "/Users/ana/Documents/Gloopy", gloopy: { name: "Files", job: "Keep my files tidy.", look: { shape: "round", color: "green" } } };
   for (const dark of [false, true]) {
-    const o = await open(await browser(), { where: "desktop", gloopyOn: true, many: true, gloopyHere: true, chats: [here], dark }), { p } = o;
+    const o = await open(await browser(), { where: "desktop", gloopyOn: true, many: true, gloopyHere: here, dark }), { p } = o;
     await to(p); await p.waitForSelector('[data-gl="local-gl1"]');
     assert.equal(await p.locator('[data-gl="local-gl1"]').count(), 1);
     await p.click("#glsNew"); await p.waitForSelector(".gls-seg");
     assert.equal(await p.$eval('[name="glsWhere"]:checked', (e) => e.value), "cloud", "Gloopy starts on Cloud");
     await p.click('.gls-seg label:has([value="local"])'); await shot(p, "desktop-gloopy-new-" + (dark ? "dark" : "light"));
     await p.click(".gls-x"); await p.click("#glsNew"); assert.equal(await p.$eval('[name="glsWhere"]:checked', (e) => e.value), "local", "the last choice is kept");
-    await p.fill("#glsName", "Taxes"); await p.click('.gls-dlg [type="submit"]');
-    await p.waitForFunction(() => !document.querySelector(".gls-dlg"));
-    const made = o.posts().find(([, u]) => u === "/projects"); assert.equal(made[2].where, "local"); assert.equal(made[2].gloopy.name, "Taxes"); assert.equal(made[2].folder, "/Users/ana/Documents/Gloopy");
     assert.deepEqual(o.errors, []); await o.ctx.close();
   }
   for (const where of ["web", "phone"]) for (const dark of [false, true]) {

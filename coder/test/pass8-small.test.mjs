@@ -179,7 +179,7 @@ test("CD434 a rule the owner changes while Coder works counts from the next tool
   assert.match(server, /rulesNow: \(\) => \{ repoNow\(\); return t\.rulesNext \|\| null; \},/);
   const routes = read("src/coder-routes.mjs");
   assert.match(routes, /await tellRunning\(r, rules\);/);
-  assert.match(routes, /if \(!m \|\| m\.repo !== repoName \|\| m\.status !== "running"\) return;/);
+  assert.match(routes, /if \(!m \|\| chatScope\(m\) !== repoName \|\| m\.status !== "running"\) return;/);
 });
 
 test("CD435 a note goes with Yes and No only (Claude Code: \"don't ask again\" and \"switch to auto mode\" take none)", async () => {

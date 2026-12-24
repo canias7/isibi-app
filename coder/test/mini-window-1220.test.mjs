@@ -55,6 +55,7 @@ const proj = (id, title) => ({ id, name: "app", repo: "", title, base: "", branc
 async function site({ W = 1400, H = 820, extra = "", desktop = true, scale = 1 } = {}) {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, serviceWorkers: "block", deviceScaleFactor: scale });
+  await ctx.addInitScript(() => { window.gfRemoteShown = true; }); // (Remote Control is parked since 2026-12-24: shown here, for its own tests)
   if (desktop) await ctx.addInitScript(BRIDGE);
   if (extra) await ctx.addInitScript(extra);
   await ctx.addInitScript(() => { try { localStorage.removeItem("gf_theme"); } catch (e) { /* none */ } });

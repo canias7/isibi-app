@@ -3937,4 +3937,4 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 #gfApp .cd-nl.is-cloud .cd-nl-fchip { max-width: 240px; }
 #gfApp .cd-picks .cd-pick-place svg { flex: none; }
 #gfApp .cd-center #cdOpenApp { margin-top: 14px; }
-@media (max-width: 640px) { #gfApp .cd-nl.is-cloud .cd-nl-left { position: relative; } #gfApp .cd-nl.is-cloud .cd-nl-left > .cd-nl-wrap { position: static; } }
+@media (max-width: 640px) { #gfApp .cd-nl .cd-nl-left { position: relative; } #gfApp .cd-nl .cd-nl-left > .cd-nl-wrap { position: static; } }

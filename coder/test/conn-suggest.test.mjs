@@ -24,7 +24,7 @@ test("agent: what a search asks Coder's server: not for select: or once a connec
 test("page: Coder's tab only, styles under #gfApp", () => {
   const js = read("public/coder.js"), css = read("public/coder.css");
   assert.match(js, /e\.type === 'connectors_suggest'\) \{ if \(!GLOOPY\) out\.push\(suggestHTML\(e\)\)/);
-  for (const l of css.slice(css.indexOf("Suggested connectors")).split("\n").filter((l) => /\{/.test(l) && !/^\s*@/.test(l))) assert.match(l, /#gfApp/, l);
+  for (const l of css.slice(css.indexOf("Suggested connectors")).split("\n").filter((l) => /\{/.test(l) && !/^\s*@/.test(l))) assert.match(l, /#gf(?:Gloopy)?App|^\.cd-scr/, l);
 });
 
 test("page in Chromium: the card's rows, buttons and presses", { skip: !chromium }, async () => {

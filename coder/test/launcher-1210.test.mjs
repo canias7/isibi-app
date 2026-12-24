@@ -252,6 +252,7 @@ test("L11 browser (phone app): an App closed computer has 'Open the app on my co
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, serviceWorkers: "block" });
+    await ctx.addInitScript(() => { window.gfRemoteShown = true; }); // (Remote Control is parked since 2026-12-24: shown here, for its own tests)
     await ctx.addInitScript(PHONE);
     const state = { open: false, asked: [] };
     await ctx.route("https://gofarther.test/**", async (route) => {

@@ -236,7 +236,7 @@ test("CD375 Auto: a page fetch is judged too, unless an allow rule or a pre-appr
   assert.match(server, /checker, checkerInPlan: planChecksOn\(\{ varOff: varOff\(rawVars\.CODER_USE_AUTO_MODE_DURING_PLAN\), prefsOff: !gloopy && PREFS\.planChecksOff === true, fileSays: LOCAL && !gloopy \? planChecksSetting\(\{ home: LOCAL\.home, folder: LOCAL\.folder \}\) : null \}\), checkWhere: \{ key: project, repo: String\(body\.repo \|\| ""\), branch: String\(body\.branch \|\| \(body\.repo \? "coder\/" \+ project : ""\)\) \}/);
   // (On in the real machine only; a service made in a test has none unless it asks for it.)
   // (Since Gloopy's chat merged in, 2026-11-13, the server is made first, so the link from the owner's computer can come as an upgrade.)
-  assert.match(server, /\.\.\.dataDirs\(process\.env\.CODER_DATA\), checker: true \}\);\n[\s\S]{0,200}const srv = http\.createServer\(app\);\n\s+srv\.on\("upgrade", app\.upgrade\);\n\s+srv\.listen\(8080/);
+  assert.match(server, /\.\.\.dataDirs\(process\.env\.CODER_DATA\), checker: true \}\);\n[\s\S]{0,200}const srv = http\.createServer\(app\);\n\s+srv\.on\("upgrade", app\.upgrade\);[\s\S]{0,400}srv\.listen\(8080/);
   assert.match(readFileSync(new URL("../container/Dockerfile", import.meta.url), "utf8"), / coder-checker\.mjs (?:\S+ )*\.\//, "copied into the image");
   // (Then Gloopy's three, since the merge with main, 2026-11-13.)
   assert.match(server, /checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = ""[^}]*\} = \{\}\) \{/);

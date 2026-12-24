@@ -118,7 +118,7 @@ function bgHTMLWith(list, st = {}) {
   const end = page.indexOf("  // ONE'S OUTPUT, OPENED FROM ITS ROW");
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   // eslint-disable-next-line no-new-func
-  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "const wfLatest = () => ({ view: new Map() });\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000);
+  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "const wfLatest = () => ({ view: new Map() });\n" + "const GLS = () => false;\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000);
 }
 const LIST = () => [{ id: "job1", desc: "npm run dev", at: Date.now() - 396000 }, { id: "job2", desc: "tail -f server.log", at: Date.now(), monitor: true }, { id: "h1", desc: "Check the payment tests", helper: "agent", at: Date.now() - 134000 }, { id: "h2", desc: "Review", helper: "workflow", at: Date.now(), ended: "failed" }];
 
@@ -162,7 +162,7 @@ test("BH5c the transcript: titled Helper or Workflow; the prompt with Show more 
   html = bgHTMLWith(LIST(), { bgPanel: { tr: "h1" }, bgTr: { ...tr, more: true } });
   assert.match(html, /cd-bgp-prompt">/); assert.match(html, />Show less</);
   assert.match(bgHTMLWith(LIST(), { bgPanel: { tr: "h2" }, bgTr: { ...tr, id: "h2", helper: "workflow" } }), /cd-bgp-title">Workflow</);
-  const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8").replace(/, #gfGloopyApp [^{,]+(?= \{)/g, "");
   assert.match(css, /#gfApp \.cd-bgp \{[^}]*width: 460px/);
   assert.match(css, /#gfApp \.cd-bgp\.cd-bgw \{ width: 760px; \}/, "the Background window is wider: bgwin-1215");
   assert.match(css, /#gfApp \.cd-bgp-card \{[^}]*background: #f0eee8/);

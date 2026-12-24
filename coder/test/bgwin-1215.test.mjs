@@ -13,14 +13,14 @@ import { createRequire } from "node:module";
 import { screensDir } from "./shots.mjs";
 
 const page = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
-const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
+const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8").replace(/, #gfGloopyApp [^{,]+(?= \{)/g, "");
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 /** The page's bgHTML, run on its own (`st`: the page's state). */
 function bgHTMLWith(list, st = {}) {
   const start = page.indexOf("  const bgList = () =>");
   const end = page.indexOf("  // ONE'S OUTPUT, OPENED FROM ITS ROW");
   // eslint-disable-next-line no-new-func
-  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "GLOOPY", "note", "const wfLatest = () => ({ view: new Map() });\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000, false, () => {});
+  return new Function("S", "esc", "bgOutHTML", "call", "draw", "BG_OUT_POLL_MS", "GLOOPY", "note", "const wfLatest = () => ({ view: new Map() });\n" + "const GLS = () => false;\n" + page.slice(start, end) + "\nreturn bgHTML();")({ background: list, ...st }, esc, () => "", async () => ({}), () => {}, 3000, false, () => {});
 }
 const P = { id: "p1" };
 const LIST = () => [
@@ -120,7 +120,7 @@ test("BW6 the style: the wide window, the two columns, the counts' greys, the ph
   assert.match(css, /#gfApp \.cd-bgw-n\.some \{ color: #1f2937; font-weight: 600; \}/);
   assert.match(css, /@media \(max-width: 640px\) \{[^@]*#gfApp \.cd-bgw-nav \{ display: flex; flex-wrap: wrap;[^@]*#gfApp \.cd-bgw-kind \{[^}]*border-radius: 999px/);
   assert.match(css, /#gfApp \.cd-bgp-card \.cd-bgp-link \+ \.cd-bgp-link \{ margin-left: 14px; \}/, "View transcript and Message apart");
-  assert.match(readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8"), /#gfApp \.cd-bgw-kind\.on \{/);
+  assert.match(readFileSync(new URL("../public/coder-dark.css", import.meta.url), "utf8").replace(/, #gfGloopyApp [^{,]+(?= \{)/g, ""), /#gfApp \.cd-bgw-kind\.on \{/);
   // (Remembered in this browser, read and written inside try.)
   assert.match(page, /try \{ v = localStorage\.getItem\('gf_bg_show'\) \|\| ''; \} catch \(e\) \{ v = ''; \}/);
   assert.match(page, /try \{ localStorage\.setItem\('gf_bg_show', v\); \} catch \(e\)/);

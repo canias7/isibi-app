@@ -135,7 +135,7 @@ test("browser: a plain browser does not list a local chat (2026-12-24); its link
   try {
     const { p, errors } = await site(browser, { desktop: false, openLocal: true });
     assert.equal(await p.$('.gf-item[data-chat="local-shop1"]'), null, "not in its list");
-    await p.evaluate(() => window.CoderView.open("local-shop1"));
+    await p.evaluate(() => window.CoderView.split.open("local-shop1"));
     await p.waitForSelector("#cdLocalAway");
     assert.equal(await p.textContent("#cdLocalAway"), "This chat lives on Ana’s MacBook. Open it in the desktop app there to continue.");
     assert.equal(await p.$("#cdIn"), null, "no message box");

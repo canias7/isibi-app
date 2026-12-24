@@ -173,6 +173,7 @@ test("GF10 (GH20, GH25) the page's cards: which pull request, every word that wo
         return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
       });
       await page.goto(ORIGIN + "/#/coder/c1", { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() => window.CoderView && window.CoderView._state.projects); await page.evaluate(() => window.CoderView.split.open("c1")); // (a browser does not list a local chat: 2026-12-24)
       const el = page.locator(".cd-perm.is-live"); await el.waitFor({ timeout: 15000 });
       const text = await el.innerText();
       if (process.env.GITHUBCARD_SHOT) await page.screenshot({ path: join(process.env.GITHUBCARD_SHOT, "github-1222-card-" + name + (dark ? "-dark" : "") + ".png") });

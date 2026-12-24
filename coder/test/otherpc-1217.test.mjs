@@ -138,7 +138,7 @@ test("OP4 browser (plain browser, no desktop app): no computer's chats in the li
     const { p, errors } = await site(browser, { desktop: false });
     await p.waitForFunction(() => window.CoderView && window.CoderView._state.projects);
     assert.deepEqual(await rows(p), []);
-    await p.evaluate(() => window.CoderView.open("local-pc1"));
+    await p.evaluate(() => window.CoderView.split.open("local-pc1"));
     await p.waitForSelector("#cdLocalAway");
     assert.equal(await p.textContent("#cdLocalAway"), "This chat lives on DESKTOP-R1DR3A4. Open it in the desktop app there to continue.");
     const st = await p.$eval("#cdLocalAway", (n) => { const c = getComputedStyle(n); return { b: c.borderTopStyle, w: c.borderTopWidth, bg: c.backgroundColor, pad: c.paddingTop, pl: c.paddingLeft }; });
