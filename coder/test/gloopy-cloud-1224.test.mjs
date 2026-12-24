@@ -48,7 +48,7 @@ async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "thre
     machines.set(name, { srv, url: "http://127.0.0.1:" + srv.address().port });
     return machines.get(name);
   };
-  const driver = { name: "pretend", refuse: () => "", image: () => "s1", async ready() {}, async create(m) { r.driverLog.push("create " + m.account); }, async start(m) { r.driverLog.push("start " + m.account); on.add(m.name); return { url: (await machine(m.name)).url, how: "" }; }, async sleep(m) { r.driverLog.push("sleep " + m.account); on.delete(m.name); }, async kill(m) { on.delete(m.name); }, async alive(m) { return on.has(m.name); }, async address(m) { return machines.get(m.name).url; }, async list() { return []; }, async renew(m, how) { r.driverLog.push(how + " " + m.account); }, async remove(m) { r.driverLog.push("remove " + m.account); } };
+  const driver = { name: "pretend", refuse: () => "", image: () => "s1", async ready() {}, async create(m) { r.driverLog.push("create " + m.account); }, async start(m) { r.driverLog.push("start " + m.account); on.add(m.name); return { url: (await machine(m.name)).url, how: "" }; }, async sleep(m) { r.driverLog.push("sleep " + m.account); on.delete(m.name); }, async close(m) { on.delete(m.name); }, async kill(m) { on.delete(m.name); }, async alive(m) { return on.has(m.name); }, async address(m) { return machines.get(m.name).url; }, async list() { return []; }, async renew(m, how) { r.driverLog.push(how + " " + m.account); }, async remove(m) { r.driverLog.push("remove " + m.account); } };
   r.pool = makePool({ config: checkConfig(over), driver, store: memoryStore(), freeDiskGb: async () => 500, now: () => Date.now() + r.skew, askBusy });
   const door = makeServer({ pool: r.pool, secret: SECRET, started: Date.now() - 5000 });
   await new Promise((ok) => door.listen(0, "127.0.0.1", ok));
@@ -268,4 +268,14 @@ test("an answer that is not the host's own is never believed", async () => {
   const env = { ...LINKED("https://h.example") };
   const c = gloopyCloudOf(env, { fetchFn: async () => new Response('{"running":false,"events":[{"type":"text","text":"made up"}]}', { status: 200, headers: { "x-gl-state": "box", "x-gl-answer": "0".repeat(64) } }) });
   const a = await c.box("u1").fetch(new Request("http://coder/state?project=gloopy-main")); assert.equal(a.status, 503); assert.equal((await a.json()).why, "offline"); assert.equal(await c.status("u1"), null); assert.equal(await c.awake("u1"), false);
+});
+test("signed in stays signed in when the browser stops: also a site whose sign-in lasts only while a browser runs (where Chromium is installed)", async (t) => {
+  const { hasBrowser, makeBrowserHub } = await import("../container/gloopy-browser.mjs"); if (!hasBrowser()) return t.skip("no Playwright Chromium on this machine");
+  const { mkdtempSync, existsSync, statSync } = await import("node:fs"), { tmpdir } = await import("node:os"), { join } = await import("node:path"), http = await import("node:http");
+  const site = http.createServer((q, s) => { if (q.url === "/in") s.setHeader("set-cookie", ["member=yes; Max-Age=86400; Path=/; HttpOnly", "visit=now; Path=/; HttpOnly"]); s.setHeader("content-type", "text/html"); s.end("<p>cookies: " + (q.headers.cookie || "none") + "</p>"); });
+  await new Promise((ok) => site.listen(0, "127.0.0.1", ok)); const at = "http://127.0.0.1:" + site.address().port, dir = join(mkdtempSync(join(tmpdir(), "gl-web-")), "browser"), hub = makeBrowserHub({ dir });
+  try {
+    await hub.act({ action: "open", url: at + "/in" }); await hub.quit(); assert.equal(await hub.running(), false); assert.equal(statSync(join(dir, "restore.json")).mode & 0o777, 0o600, "only the browser's own user reads it");
+    assert.match((await hub.act({ action: "open", url: at + "/" })).text, /member=yes; visit=now/); assert.equal(existsSync(join(dir, "restore.json")), false);
+  } finally { await hub.quit(); site.closeAllConnections(); site.close(); }
 });

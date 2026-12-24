@@ -10020,6 +10020,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   };
   handle.idleNow = (project) => idleNow(project, turns.get(project));
   handle.sessionEnd = sessionEnd;
+  handle.browserQuit = async () => { if (hub) await hub.quit(); };
   /** How long this machine's chats' SessionEnd hooks may take, in milliseconds; 0 with none. (For a local chat's runner.) */
   handle.sessionEndMs = () => Math.max(0, ...[...turns.values()].filter((t) => t && t.turnDeps && Array.isArray(t.hooksLast) && hooksFor(t.hooksLast, "SessionEnd", "other").length).map((t) => Math.round(sessionEndBudget(t.hooksLast, t.sessionEndMs) * 1000)));
   // (Gloopy's link from the owner's computer: a WebSocket upgrade, and the tunnel it uses.)
@@ -10050,7 +10051,9 @@ if (import.meta.url === "file://" + process.argv[1]) {
     ending = true;
     const hard = setTimeout(() => process.exit(0), 61_000);
     if (typeof hard.unref === "function") hard.unref();
-    Promise.resolve().then(() => app.sessionEnd("other", { signal: sig })).then((n) => { if (n) console.log("coder: " + sig + ": ran " + n + " SessionEnd hook(s)"); }, () => {}).finally(() => process.exit(0));
+    // (Gloopy's browser closed well meanwhile, at most 6 seconds: what keeps it signed in is written down. 2026-12-24.)
+    const web = Promise.race([Promise.resolve().then(() => app.browserQuit()).catch(() => {}), new Promise((ok) => setTimeout(ok, 6000))]);
+    Promise.resolve().then(() => app.sessionEnd("other", { signal: sig })).then((n) => { if (n) console.log("coder: " + sig + ": ran " + n + " SessionEnd hook(s)"); }, () => {}).then(() => web).finally(() => process.exit(0));
   };
   process.on("SIGTERM", () => stopNow("SIGTERM"));
   process.on("SIGINT", () => stopNow("SIGINT"));

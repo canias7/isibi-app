@@ -2,7 +2,7 @@
 // It knows nothing of Docker or Firecracker; a driver (driver-container.mjs, driver-microvm.mjs) does the work:
 //
 //   refuse(account) → "" or why this driver doesn't serve it      image() → what a computer started now would run
-//   create(m)  start(m) → { url }  sleep(m)  kill(m)  alive(m)  address(m) → url or null  list() → [{ name, running }]
+//   create(m)  start(m) → { url }  sleep(m)  close(m) (well, nothing remembered)  kill(m)  alive(m)  address(m) → url or null  list() → [{ name, running }]
 //   renew(m, how)  remove(m)  copyOut(m, stream)  copyIn(m, stream)
 //
 // MEMORY IS NEVER PROMISED TWICE. A computer counts with its full size from the moment it starts until it is asleep, and so
@@ -217,7 +217,7 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     let out;
     was.done = (async () => {
       try {
-        if (live) await (off === "kill" ? driver.kill(rec) : driver.sleep(rec));
+        if (live) await (off === "kill" ? driver.kill(rec) : off === "close" ? driver.close(rec) : driver.sleep(rec));
         rec.awake = false;
         out = { ok: true, ...((await fn(rec)) || {}) };
       } catch (e) { out = { ok: false, why: "error", say: String(e.message).slice(0, 300) }; if (live) await driver.kill(rec).catch(() => {}); }
@@ -227,7 +227,8 @@ export function makePool({ config, driver, store, freeDiskGb, askBusy, now = Dat
     await was.done;
     return out;
   }
-  const HOW = { update: { force: false }, recover: { force: true, off: "kill" }, reset: { force: true, off: "kill" } };
+  // (Closed well, so its browser writes its sign-ins down; only "recover", for one that is stuck, is stopped hard.)
+  const HOW = { update: { force: false, off: "close" }, recover: { force: true, off: "kill" }, reset: { force: true, off: "close" } };
   /**
    * "update": the newest system, everything kept · "recover": stopped hard, its disk checked, started afresh · "reset": a new
    * computer with its work folder and its browser's sign-ins kept, everything else gone.

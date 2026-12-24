@@ -63,6 +63,7 @@ export function containerDriver(config, { run = realRun, pipe = realPipe, well =
       return { url, how };
     },
     async sleep(m) { await docker(["stop", "--time", "20", m.name], { timeoutMs: 40_000 }); },
+    async close(m) { await this.sleep(m); },
     async kill(m) { await docker(["kill", m.name], { okCodes: [0, 1] }); },
     async alive(m) { const c = await inspect(m.name); return !!(c && c.State.Running); },
     address,

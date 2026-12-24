@@ -78,6 +78,11 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
     for (let i = 0; i < 100; i++) { if (existsSync(sock(m.slot))) return; await new Promise((ok) => setTimeout(ok, 50)); }
     throw new Error("Firecracker did not start (journalctl -u " + unitOf(m.slot) + ")");
   }
+  async function shut(m) {
+    await inside(m, "/off").catch(() => {});
+    for (let i = 0; i < 40 && (await alive(m)); i++) await new Promise((ok) => setTimeout(ok, 250));
+    await ctl("stop", m.slot, { okCodes: [0, 5], timeoutMs: 20_000 });
+  }
   const still = (m) => async () => alive(m);
   async function wakeFrom(m, dir, snap) {
     await processUp(m);
@@ -149,12 +154,12 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
       } catch (e) {
         log(m.name + ": no snapshot (" + e.message + "), closed instead");
         if (paused) await api(s, "PATCH", "/vm", { state: "Resumed" }).catch(() => {});
-        await inside(m, "/off").catch(() => {});
-        for (let i = 0; i < 40 && (await alive(m)); i++) await new Promise((ok) => setTimeout(ok, 250));
-        await ctl("stop", m.slot, { okCodes: [0, 5], timeoutMs: 20_000 });
+        await shut(m);
         dropSnap(dir);
       }
     },
+    /** Closed well, without a snapshot: its next start is from its disk. */
+    async close(m) { await shut(m); dropSnap(dirOf(m.slot)); },
     async kill(m) { const slot = slotOf(m); if (slot) await ctl("stop", slot, { okCodes: [0, 5], timeoutMs: 20_000 }); },
     alive,
     async address(m) { return urlOf(m.slot); },

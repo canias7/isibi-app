@@ -34,6 +34,7 @@ function pretend({ slow = 0 } = {}) {
     async create(m) { log.push("create " + m.account); made.add(m.name); },
     async start(m) { if (slow) await pause(slow); if (d.failStart > 0) { d.failStart--; throw new Error("no start"); } log.push("start " + m.account); on.add(m.name); return { url: d.url, how: "" }; },
     async sleep(m) { if (d.failSleep) throw new Error("no sleep"); log.push("sleep " + m.account); on.delete(m.name); },
+    async close(m) { log.push("close " + m.account); on.delete(m.name); },
     async kill(m) { log.push("kill " + (m.account || m.name)); on.delete(m.name); },
     async alive(m) { return on.has(m.name); }, async address() { return d.url; },
     async list() { return [...on].map((name) => ({ name, running: true })); },

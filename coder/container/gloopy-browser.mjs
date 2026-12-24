@@ -1417,6 +1417,10 @@ export async function serve(dir) {
   let last = Date.now(), busy = Promise.resolve();
   const sock = join(dir, "ctl.sock");
   await rm(sock, { force: true });
+  // SIGN-INS THAT LAST ONLY WHILE A BROWSER RUNS (2026-12-24, found with a real computer put to sleep and woken: the shop had
+  // signed Gloopy out): the profile doesn't keep a site's session cookies, so they are left for the next start, in this
+  // folder only the browser's user can read.
+  const keepSession = async () => { try { const own = (await ctx.cookies()).filter((c) => c.expires === -1).slice(0, STATE_COOKIES_MAX); if (own.length) await writeFile(join(dir, RESTORE_FILE), JSON.stringify({ cookies: own }), { mode: 0o600 }); } catch { /* the profile's own stay */ } };
   const server = http.createServer((req, res) => {
     last = Date.now();
     // The request, whole (a file to upload is several MB), or refused when bigger than BODY_MAX.
@@ -1431,6 +1435,7 @@ export async function serve(dir) {
       if (req.url === "/quit") {
         busy = busy.then(async () => {
           clearInterval(idle);
+          await keepSession();
           await ctx.close().catch(() => {});
           server.close();
           await rm(sock, { force: true }).catch(() => {});
@@ -1497,8 +1502,13 @@ export async function serve(dir) {
       });
     });
   });
-  const shutdown = async () => { clearInterval(idle); server.close(); await ctx.close().catch(() => {}); await rm(sock, { force: true }).catch(() => {}); process.exit(0); };
+  const shutdown = async () => {
+    clearInterval(idle); server.close();
+    await keepSession();
+    await ctx.close().catch(() => {}); await rm(sock, { force: true }).catch(() => {}); process.exit(0);
+  };
   const idle = setInterval(() => {
+    keepSession(); // (each minute too, for a computer that stops at once)
     if (Date.now() - last > IDLE_MS) return shutdown();
     // A helper's tab with nothing to do for a while is closed (its helper is long done).
     for (const [k, L] of lanes) if (Date.now() - L.last > LANE_IDLE_MS) laneDrop(k);
@@ -1798,6 +1808,8 @@ export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS
     // taken away (the owner signs Gloopy out of it).
     state: () => call({ action: "state" }),
     signOut: ({ site = "" }) => call({ action: "signOut", site }),
+    // CLOSED WELL (2026-12-24), before its computer goes to sleep or is updated: what it must keep is written down.
+    quit: async () => { if (!(await ask(sock, "/ping", {}, 1000)).ok) return; await ask(sock, "/quit", {}, 5000); for (let i = 0; i < 25 && (await ask(sock, "/ping", {}, 500)).ok; i++) await new Promise((ok) => setTimeout(ok, 200)); },
     // Only when it is running already (no browser is started to be told nothing).
     running: async () => !!(await ask(sock, "/ping", {}, 2000)).ok,
     // THE OWNER'S LIVE VIEW: { shot, hash, url, title } (or { same: true } when unchanged since `since`); { off: true } when
