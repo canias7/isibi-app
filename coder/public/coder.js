@@ -9823,7 +9823,9 @@
     });
     const host = document.getElementById('gfApp') || document.body;
     host.append(wrap);
-    if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) host.append(wrap); }); keeper.observe(host, { childList: true }); }
+    if (typeof MutationObserver === 'function') { keeper = new MutationObserver(() => { if (keeper && !wrap.isConnected) { host.append(wrap); (at && wrap.contains(at) ? at : qi).focus(); } }); keeper.observe(host, { childList: true }); }
+    // (Taken off by a redraw and put back, the window had lost the keyboard: whoever typed in it goes on where they were. 2026-12-24.)
+    let at = null; wrap.addEventListener('focusin', (e) => { at = e.target; });
     qi.focus();
     // (A redraw still pending from the Enter that opened the window could hand the keyboard back to the message box a
     // moment later; it did now and then, 2026-12-14. Take it back once, unless the person already moved into the window.)
