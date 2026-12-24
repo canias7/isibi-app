@@ -58,6 +58,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Old chats are not brought over.** A computer with the new app starts with an empty list; the test chats from before stay on the
   server until the new button "delete old local chats" is pressed. It lists first, and deletes only with DELETE.
   Press it only once every computer has the new app: an older app still keeps its chats there.
+- Fixed on the way: signing out about 3 seconds after the page loaded could show the voice view over the sign-in card.
 - The Delete account window now says that chats and files on the computer are not touched.
 - Not out yet: it needs the website's update and the next app version. App 0.1.96 and older keep working as they do now.
 - Tested with made-up accounts and storage, in the page and in the real app on Linux. No paid call. Not tried yet: a real Mac or
