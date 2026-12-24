@@ -23,6 +23,7 @@ body { background: #2b2a27; color: #ebedef }
 .gf-item { color: #ebedef }
 .gf-item:hover { background: #363431 }
 .gf-item.on { background: #3b3a37 }
+.gf-item .gf-item-voice { color: #a4a09a }
 .gf-none { color: #a4a09a }
 .gf-upd { color: #ebedef }
 .gf-upd:hover { background: #363431 }
@@ -1826,7 +1827,6 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-sentf-btn:hover { border-color: #908e8a }
 #gfApp .cd-sent-lb { background: rgba(232, 232, 231, 0.78) }
 #gfApp .cd-sent-lb-x { background: rgba(37, 37, 37, 0.14); color: #212121 }
-.gf-item .gf-item-voice { color: #a4a09a }
 @media (max-height: 560px) {
 #gfApp .cd-nl > .cd-nl-form { box-shadow: 0 0 0 12px #3b3935, 0 1px 2px rgba(25, 27, 30, 0.04), 0 4px 16px rgba(25, 27, 30, 0.04) }
 }

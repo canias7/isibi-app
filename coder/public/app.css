@@ -62,6 +62,9 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-item:hover { background: #ece9e3; }
 .gf-item.on { background: #e4e0d9; }
 .gf-item-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* VOICE MODE, ONE CHAT AT A TIME (owner, 2026-12-17): the picked chat's sidebar line while the voice talks in it. The talk
+   itself is not added to the chat (owner, 2026-12-17). */
+.gf-item .gf-item-voice { display: inline-block; margin-left: 5px; font-size: 11px; color: #706c65; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
 .gf-dot { width: 7px; height: 7px; border-radius: 50%; background: #e8912d; flex: none; }
 .gf-item:hover .gf-dot { display: none; }
 .gf-dot.is-wait { background: #2b7de9; }
