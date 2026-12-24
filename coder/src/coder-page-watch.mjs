@@ -20,6 +20,7 @@
  */
 import { watchPage } from "./coder-artifact-share.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { isKept, keepPageLine, keptView } from "./coder-kept.mjs";
 
 export const WATCH_MAX = 25;
 /** The Settings choice, in hours (3.5 the default, as Claude Code's). */
@@ -56,7 +57,9 @@ const saveIndex = (bucket, uid, ix) => putJson(bucket, indexKey(uid), ix);
 export async function lineInChat(bucket, uid, chat, text, now = Date.now(), extra = {}) {
   if (!UID.test(String(uid || "")) || !CHAT.test(String(chat || ""))) return false;
   const meta = await getJson(bucket, metaKey(uid, chat), null);
-  if (meta && meta.status !== "running") {
+  // (Kept on its computer: the line waits for the desktop app, which adds it to the chat there. 2026-12-24.)
+  if (isKept(meta)) await keepPageLine(bucket, uid, chat, { at: now, type: "note", text: clean(text, 600), pageWaiting: true, ...extra }, now);
+  else if (meta && meta.status !== "running") {
     const key = ["coder", uid, chat, "events.json"].join("/");
     const ev = await getJson(bucket, key, []);
     await putJson(bucket, key, [...(Array.isArray(ev) ? ev : []), { at: now, type: "note", text: clean(text, 600), pageWaiting: true, ...extra }].slice(-4000));
@@ -202,5 +205,6 @@ export async function answerRoom(bucket, uid, chat, drop, now = Date.now()) {
     const r = await noteWatch(bucket, uid, chat, q.owner, q.id, q.title, now, { drop: true });
     if (r.ok) await watchPage(bucket, q.owner, q.id, uid, chat, true);
   }
-  return { ok: true, project: await getJson(bucket, metaKey(uid, chat), next) };
+  const after = await getJson(bucket, metaKey(uid, chat), next);
+  return { ok: true, project: isKept(after) ? keptView(after) : after };
 }

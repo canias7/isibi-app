@@ -22,6 +22,7 @@
 import { readConnectors, readConnectorSettings, changeConnectors, cleanUrl, sameServer, CATALOG as CONNECTOR_CATALOG, CONNECTORS_MAX, removeConnector } from "./coder-mcp.mjs";
 import { fetchMarketplace, downloadPlugin, MARKETPLACES_MAX, TRUST_WARNING, autoUpdateDefault, sourceText, tierOf, pluginRootOf, pluginDataOf } from "./coder-marketplace.mjs";
 import { isPrivateChat } from "../container/coder-private.mjs";
+import { isKept } from "./coder-kept.mjs";
 import { fitConnectors } from "./coder-connector-fit.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { selfMarketplaceFetch } from "./gofarther-marketplace.mjs";
@@ -796,12 +797,22 @@ function sameProject(a, b) {
   const folder = (m) => { const f = String(m.folder || ""); return f.replace(/[\\/]+$/, "") || f; };
   return !!folder(a) && !!a.computerId && a.computerId === b.computerId && folder(a) === folder(b);
 }
+/** The chats a report's request brings with it: [{ id, events }], at most 20, only what was said. */
+function sentChats(list) {
+  return (Array.isArray(list) ? list : []).filter((c) => c && /^[a-z0-9][a-z0-9-]{2,40}$/.test(String(c.id || "")) && !isPrivateChat(c.id) && Array.isArray(c.events)).slice(-20).map((c) => ({ id: String(c.id), events: saidIn(c.events).slice(-4000) }));
+}
+/** The chats stored here and the ones sent, each once (the sent one wins), the open one last, at most 20. */
+function mergeChats(here, sent, pid) {
+  if (!sent.length) return here;
+  const ids = new Set(sent.map((c) => c.id)), all = [...here.filter((c) => !ids.has(c.id)), ...sent];
+  return [...all.filter((c) => c.id !== pid), ...all.filter((c) => c.id === pid)].slice(-20);
+}
 /** The chats whose conversation goes with a report: this chat, or this project's chats active in the last 24 hours or 7 days. */
 export async function chatsForScope(bucket, uid, pid, scope, now = Date.now()) {
   const metaOf = (id) => getJson(bucket, "coder/" + uid + "/" + id + "/meta.json", null);
   const evOf = (id) => getJson(bucket, "coder/" + uid + "/" + id + "/events.json", []);
-  if (!FEEDBACK_SCOPE_MS[scope]) return [{ id: pid, events: await evOf(pid) }];
   const me = (await metaOf(pid)) || {};
+  if (!FEEDBACK_SCOPE_MS[scope]) return [{ id: pid, events: await evOf(pid) }];
   const prefix = "coder/" + uid + "/", when = new Map();
   let cursor;
   do {
@@ -960,7 +971,9 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
       let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
       const pid = typeof b.project === "string" && /^[a-z0-9][a-z0-9-]{2,40}$/.test(b.project) ? b.project : "";
       const scope = FEEDBACK_SCOPES.includes(b.scope) ? b.scope : "chat";
-      const chats = b.transcript === true && pid ? await chatsForScope(bucket, uid, pid, scope) : null;
+      // (THE CHATS KEPT ON THE PERSON'S COMPUTER come with the report, only when they add the conversation: `chats`. 2026-12-24.)
+      const sent = b.transcript === true && pid ? sentChats(b.chats) : [];
+      const chats = b.transcript === true && pid ? mergeChats(await chatsForScope(bucket, uid, pid, scope), sent, pid) : null;
       const r = await submitReport(bucket, uid, b, { transcript: b.transcript === true, chats, scope, model: b.model, ...(await from()) });
       tell(r);
       return json(r, r.ok ? 200 : r.status || 400);
@@ -977,6 +990,8 @@ async function pluginRoutes(request, bucket, uid, parts, { fetchFn = fetch, env 
     if (!pid) return json({ error: "give the chat" }, 400);
     // (Nothing of a private chat is kept: coder-private.mjs. The page doesn't send it either.)
     if (isPrivateChat(pid)) return json({ ok: true, state: null });
+    // (Nor of one kept on its computer, which keeps what was answered too. 2026-12-24.)
+    if (isKept(await getJson(bucket, "coder/" + uid + "/" + pid + "/meta.json", null))) return json({ ok: true, state: null });
     const r = await saveSuggestCard(bucket, uid, pid, b.card, b);
     return json(r, r.ok ? 200 : 400);
   }
