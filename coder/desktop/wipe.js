@@ -61,7 +61,7 @@ const USER_DATA = [
   ["logs", "logs"],
 ];
 const CODER_HOME = [
-  ["projects", "chats' memory, undo snapshots, plans and background output"],
+  ["projects", "this computer's chats, their memory, undo snapshots, plans and background output"],
   ["debug", "chats' debug logs"],
   ["scheduled-tasks", "scheduled tasks' prompts"],
 ];

@@ -117,6 +117,7 @@
       "term-preload.js",
       "envs.js",
       "chat-retention.js",
+      "chat-store.js",
       "scheduled.js",
       "awake.js",
       "offline.html",
