@@ -42,7 +42,7 @@ window.gloopyCritters = Object.keys(CRITTERS);
 const squares = (rows, ch) => rows.map((r, y) => [...r.matchAll(new RegExp(ch + '+', 'g'))].map((m) => 'M' + m.index + ' ' + y + 'h' + m[0].length + 'v1.03h-' + m[0].length + 'z').join('')).join('');
 window.gloopyHTML = function (h, kind) {
   const k = Object.prototype.hasOwnProperty.call(CRITTERS, kind) ? kind : 'drip', rows = CRITTERS[k].split('/');
-  return '<svg class="st-gloopy" data-shape="' + k + '" viewBox="-.5 -.5 13 13" width="' + h + '" height="' + h + '" aria-hidden="true" focusable="false"><path class="gg-body" d="' + squares(rows, '[#o*@]') + '"/><path class="gg-white" d="' + squares(rows, '[o@]') + '"/><g class="gg-eyes"><path class="gg-white gg-lid" d="' + squares(rows, '[*]') + '"/><path class="gg-pupil" d="' + squares(rows, '@') + '"/></g></svg>';
+  return '<svg class="st-gloopy" data-shape="' + k + '" style="--gg:-' + (Object.keys(CRITTERS).indexOf(k) * 1.7 % 9).toFixed(1) + 's" viewBox="-.5 -.5 13 13" width="' + h + '" height="' + h + '" aria-hidden="true" focusable="false"><path class="gg-body" d="' + squares(rows, '[#o*@]') + '"/><path class="gg-white" d="' + squares(rows, '[o@]') + '"/><g class="gg-eyes"><path class="gg-white gg-lid" d="' + squares(rows, '[*]') + '"/><path class="gg-pupil" d="' + squares(rows, '@') + '"/></g></svg>';
 };
 // THE EYES LOOK AT THE POINTER (2026-12-24): up to a square's width toward it, back to their own slow glances once it has
 // been still a while, or where there is no mouse, or gone from the window. Not when the person asked for less motion.

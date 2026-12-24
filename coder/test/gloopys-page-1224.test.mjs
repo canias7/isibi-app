@@ -55,7 +55,7 @@ test("GS2 a chat reads like texting: bubbles on both sides, the time, a bubble t
   }
 });
 test("GS2b the 30 critters: the same list as Gloopy's own tool has, each drawn differently, 12 by 12, black with no white on its edge", { skip }, async () => {
-  const { p, end } = await open(); const js = await p.evaluate(async () => ({ names: window.gloopyCritters, src: await (await fetch("/gloopy.js")).text(), same: new Set(window.gloopyCritters.map((k) => window.gloopyHTML(20, k).replace(/data-shape="[a-z]+"/, ""))).size, other: /data-shape="drip"/.test(window.gloopyHTML(20, "constructor")) })); await end();
+  const { p, end } = await open(); const js = await p.evaluate(async () => ({ names: window.gloopyCritters, src: await (await fetch("/gloopy.js")).text(), same: new Set(window.gloopyCritters.map((k) => window.gloopyHTML(20, k).replace(/data-shape="[a-z]+" style="[^"]*"/, ""))).size, other: /data-shape="drip"/.test(window.gloopyHTML(20, "constructor")) })); await end();
   assert.deepEqual(js.names, [...SHAPES]); assert.equal(js.names.length, 30); assert.equal(js.same, 30); assert.equal(js.other, true, "an unknown one is the drip");
   const all = [...js.src.matchAll(/^  ([a-z]+): '([.#o*@/]+)',$/gm)]; assert.equal(all.length, 30);
   for (const [, k, d] of all) { const v = d.split("/"), at = (x, y) => (v[y] && v[y][x]) || "."; assert.ok(v.length === 12 && v.every((r) => r.length === 12), k); for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) if ("o*@".includes(at(x, y))) assert.ok(![at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes("."), k + " " + x + "," + y);
