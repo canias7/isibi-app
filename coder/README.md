@@ -158,7 +158,7 @@ A chat with Gloopy that runs on the same local runner as Coder's chats. Off unti
   Everywhere: a password that the system or another program hands over when asked in a way the list does not know.
 - **Modes:** Manual (`default`) and Auto. A safety-check "no" in Auto becomes a question. Commands have no "don't ask again".
 - **The turn** (`server.mjs gHere`, `coder-agent.mjs localGloopy`): Gloopy's instructions (`localGloopySystem`) and tools
-  (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills; the account's skills are read by name (`skill`). No screen, webhook, cloud file, page or
+  (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills; the account's skills are read by name (`skill`), without the plugins' slash commands (`commands: false` on the request). No screen, webhook, cloud file, page or
   request-key tool: a call says why. Its cards wait in the turn (`hereCard`), as every card of a local chat.
 - **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`.
 - **The Vault:** the app's main process asks `POST /api/coder/desktop/gloopy-vault` (`src/gloopy-desktop.mjs`) and types the value into the
@@ -174,7 +174,7 @@ A chat with Gloopy that runs on the same local runner as Coder's chats. Off unti
   Recents, search, split view, other-chat tools and Schedule page leave it out (`coderChats`), and opening one goes to Gloopy's page
   (`ghOpen`). Also there: the question bubble (`gloopyHereAsk`), its browser beside the chat (only on a press), both kinds of jobs in
   one list (`schedules`), and Settings, "This computer" (Manual or Auto for all of them, the folders).
-- **It greets first:** `POST /projects` with `gloopy` answers `hello` (`src/gloopy-hello.mjs`) and stores none of it; the app keeps it as the chat's
+- **It greets first:** `POST /projects` with `gloopy` answers `hello` (`src/gloopy-hello.mjs`, `here: true`: it says it works on this computer in its own folder and asks before others) and stores none of it; the app keeps it as the chat's
   first messages. The oldest Local one has `new_gloopy`; the page makes what it asked for when the turn ends.
 - **Keep chats for** skips them (`chat-store.js sweep`). Deleting one ends its runner, then removes its chat, memory, jobs and other files.
 - Tests: `test/gloopy-local-1224.test.mjs`, `test/gloopy-here-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` (the real app).

@@ -140,7 +140,10 @@ const views = () => BaseWindow.getAllWindows().flatMap((w) => (w.contentView ? u
       await send("First"); await works(); await send("Second"); await until(() => js("(window.GloopyView._state.queue || []).length === 1"), "the one that waits"); await idle("Both done"); await wait(600); out.queued = { ...(await look()), queue: await js("window.GloopyView._state.queue.length") };
       await send("Third"); await works(); await js("document.querySelector('#gfGloopyApp #cdStop').click(), true"); await until(() => js("!window.GloopyView._state.running"), "stopped"); await wait(600); out.stopped = await look();
       out.sentFile = await js("(async () => { const L = window.gfLocalGloopys, at = '/projects/" + money + "'; const f = await L.api(at + '/files', { method: 'PUT', raw: new File(['bread 3'], 'list.txt', { type: 'text/plain' }) }); const m = await L.api(at + '/message', { method: 'POST', body: JSON.stringify({ text: 'Fourth', files: [f.data.file.id] }) }); L.told('" + money + "'); return [f.status, m.status]; })()"); await idle("I see bread"); out.fileSeen = out.gotFile === true;
-      await send("Fifth"); await works(); return done(out);
+      await send("Fifth"); await works();
+      // (The first steps are saved as soon as they are seen; the app is ended, hard, once the message is on the disk.)
+      const kept = (d) => fs.readdirSync(d, { withFileTypes: true }).some((f) => { const at = path.join(d, f.name); try { return f.isDirectory() ? kept(at) : f.name.endsWith(".steps.jsonl") && fs.readFileSync(at, "utf8").includes('"Fifth"'); } catch { return false; } });
+      { const t0 = Date.now(); await until(() => kept(path.join(HOME, ".coder", "projects")), "the message on the disk"); out.keptMs = Date.now() - t0; } return done(out);
     }
     await send("Is my order on its way? Then put this year's total from my tax notes in a file.");
     // (A file outside its folder: the bubble with its buttons.)
