@@ -9,7 +9,7 @@
   const svg = (d, s, w) => '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 1.9) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const I = {
     pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', plus: '<path d="M12 5v14M5 12h14"/>', find: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
-    plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>', shield: '<path d="M12 3l7 3v5c0 4.4-2.9 8.3-7 10-4.1-1.7-7-5.6-7-10V6z"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z"/>', local: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>',
     pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.500l4 4"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>',
   };
@@ -50,13 +50,14 @@
       if (!sd.tools.querySelector('#glsQ')) {
         sd.tools._gfHtml = null; sd.recents._gfHtml = null; sd.recents._gls = null;
         sd.tools.innerHTML = '<div class="gls-sr"><label>' + ic('find', 15) + '<input id="glsQ" type="search" placeholder="Search" aria-label="Search your Mates" autocomplete="off" spellcheck="false" value="' + esc(S.glQ || '') + '"></label><button type="button" id="glsNew" aria-label="New Mate" data-tip="New Mate">' + ic('plus', 19) + '</button></div>' +
-          '<div class="gls-nv"><button type="button" id="glsSched">' + ic('clock') + 'Schedule</button><button type="button" id="glsPlug">' + ic('plug') + 'Plugins</button></div>';
+          '<div class="gls-nv"><button type="button" id="glsSched">' + ic('clock') + 'Schedule</button><button type="button" id="glsPlug">' + ic('plug') + 'Plugins</button><button type="button" id="glsPerm">' + ic('shield') + 'Permissions</button></div>';
         const q = sd.tools.querySelector('#glsQ');
         q.oninput = () => { S.glQ = q.value; people(sd); };
         q.onkeydown = (e) => { if (e.key === 'Escape' && q.value) { e.stopPropagation(); q.value = ''; S.glQ = ''; people(sd); } else if (e.key === 'Enter' || e.key === 'ArrowDown') { const b = sd.recents.querySelector('[data-gl]'); if (b) { e.preventDefault(); if (e.key === 'Enter') b.click(); else b.focus(); } } };
         sd.tools.querySelector('#glsNew').onclick = () => form();
         sd.tools.querySelector('#glsSched').onclick = () => schedule();
         sd.tools.querySelector('#glsPlug').onclick = () => X.plugins();
+        sd.tools.querySelector('#glsPerm').onclick = () => permissions();
       }
       people(sd);
     }
@@ -322,6 +323,34 @@
         d.close();
       };
     }
+    // ── PERMISSIONS (2026-12-24): every tool, then the steps that matter, each Always allow, Ask or Never ──
+    const PERM_WORDS = [['allow', 'Always allow'], ['ask', 'Ask'], ['deny', 'Never']];
+    async function permissions() {
+      shutSide();
+      const wrap = document.createElement('div'), at = '/projects/' + MAIN + '/permissions'; wrap.className = 'gls-page';
+      window.CoderPage.mount(wrap, 'mate-permissions', () => wrap.remove());
+      let d = null, bad = '';
+      const row = (x) => '<li><div><b>' + esc(x.label) + '</b><small>' + esc(x.hint) + '</small></div><fieldset class="gls-perm"><legend class="gls-sr-only">' + esc(x.label) + '</legend>' +
+        PERM_WORDS.map((m) => '<label><input type="radio" name="' + esc(x.key) + '" value="' + m[0] + '"' + (d.permissions[x.key] === m[0] ? ' checked' : '') + '><span>' + m[1] + '</span></label>').join('') + '</fieldset></li>';
+      const group = (t, l) => '<h2 class="gls-h2">' + t + '</h2><ul class="gls-list">' + l.map(row).join('') + '</ul>';
+      function paint() {
+        wrap.innerHTML = '<div class="gls-ph"><h1>Permissions</h1></div><p class="gls-sub">What your Mates may do on their own. Ask shows you a card first. For all your Mates.</p><p class="gls-err" role="alert"' + (bad ? '' : ' hidden') + '>' + esc(bad) + '</p>' +
+          (d ? group('Tools', d.tools || []) + group('Steps that matter', d.list || []) + '<p class="gls-sub">Each connector’s own tools are set in Plugins, Connectors.</p>' : S.glOff ? '<p class="gls-none">' + OFF + '. Its permissions will be listed here.</p>' : bad ? '' : '<p class="gls-sub" role="status">Loading…</p>');
+        wrap.querySelectorAll('.gls-perm input').forEach((i) => { i.onchange = async () => {
+          const f = i.closest('fieldset'); f.disabled = true;
+          const r = await call(at, { method: 'POST', body: JSON.stringify({ set: { [i.name]: i.value } }) }), ok = r.status === 200 && r.data && r.data.permissions, e = wrap.querySelector('.gls-err');
+          if (ok) d = r.data;
+          // (Not kept: the choice goes back to what it was, and says so.)
+          f.querySelectorAll('input').forEach((x) => { x.checked = d.permissions[i.name] === x.value; }); f.disabled = false;
+          e.textContent = ok ? '' : say(r, 'That did not work. Try again.'); e.hidden = ok;
+          const c = f.querySelector('input:checked'); if (c && wrap.isConnected) c.focus();
+        }; });
+      }
+      paint();
+      if (S.glOff) return;
+      const r = await call(at); if (r.status === 200 && r.data && r.data.permissions) d = r.data; else bad = say(r, 'Your permissions could not be read. Try again.');
+      if (wrap.isConnected) paint();
+    }
     // ── SETTINGS: FILES (what you sent it and what it made, all your Gloopys') and MEMORY (this one's own, and what all of them know) ──
     const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
     async function files(into) {
@@ -344,6 +373,6 @@
     /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
       .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
-    return { side, load, none, off, offSay, refuse, openOne, card, files, memory, refresh, head, where, hi, empty, hello, timeLine, drawn, form, schedule, name: nowName, fig, shapeOf };
+    return { side, load, none, off, offSay, refuse, openOne, card, files, memory, refresh, head, where, hi, empty, hello, timeLine, drawn, form, schedule, permissions, name: nowName, fig, shapeOf };
   };
 })();

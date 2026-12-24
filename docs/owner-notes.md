@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: Mate's Permissions page
+
+- **Permissions is in Mate's sidebar**, under Plugins: every tool, then the steps that matter (buying, sending, deleting…), each
+  Always allow, Ask or Never. Mate has no Manual or Plan in the cloud: it goes by this page. Everything starts on Always allow.
+- **Ask shows a card before anything runs.** For a command or a file change the OK is for that one; for the browser, search and
+  reading files it lasts until the job ends. Never refuses the tool. Helpers follow the same choices.
+- The cloud machines need the next host update before they follow the tools' choices. Tests: `mate-perms-1224`.
+
 ## 2026-12-24: cloud environments, the cloud computers' kernel, Local and Cloud signs
 
 - **A new cloud chat has an environment button** beside "Cloud": pick one, edit it with the pencil, or make a new one. An

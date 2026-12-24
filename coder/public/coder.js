@@ -118,7 +118,7 @@
     const P = { cur: null };
     // (PERMISSIONS, its own page from the sidebar's More menu, owner 2026-12-17: "put it in the left bar of the chat instead of
     // settings"; it was a Settings section at /settings/permissions, which now opens it here.)
-    const PATHS = { pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions' };
+    const PATHS = { pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
     // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
     // Settings keeps its own Connectors section at /settings/connectors. 2026-12-12.)
     ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
@@ -6865,8 +6865,8 @@
           ((e.request || e.form) && e.detail ? '<span class="cd-secret-l">What it sends</span><pre class="cd-envchange-pre cd-approve-body">' + esc(e.detail) + '</pre>' : e.detail ? '<p class="cd-secret-p">' + esc(e.detail) + '</p>' : '') +
           until(i, e) + gone(i, e) +
           // EXPIRED, IT CAN STILL BECOME A RULE (Grok Bot's "Always allow next time").
-          (!live && ruleOffered && !e.byRule && e.kind !== 'connector' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user') ? (S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time Mate goes ahead.</p>' : '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button></div>') : '') +
-          (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" data-tip="' + (e.kind === 'connector' ? 'Set this tool to Always allow, on the Connectors page' : 'Allow steps like this from now on (a rule Mate’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
+          (!live && ruleOffered && !e.byRule && e.kind !== 'connector' && e.kind !== 'tool' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user') ? (S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time Mate goes ahead.</p>' : '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button></div>') : '') +
+          (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" data-tip="' + (e.kind === 'connector' ? 'Set this tool to Always allow, on the Connectors page' : e.kind === 'tool' ? 'Set this tool to Always allow, on the Permissions page' : 'Allow steps like this from now on (a rule Mate’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
         if (GLS()) out.push(GL.card(out.pop(), step));
       }
       else if (e.type === 'key') {
@@ -20270,8 +20270,8 @@
   // (Each page by its address: the sidebar's pages, opened again on reload and on back or forward.)
   function routeTo(h) {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
-    const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
-      tools: showSetTools, permissions: showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
+    const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), settings: showGloopySettings, connectors: () => showConnectors(), notifications: showNotifications } : {
+      tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
       profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
       pages: showPagesList, schedule: showSchedule, activity: () => showActivity(),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },

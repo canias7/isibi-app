@@ -27,9 +27,9 @@ async function open(o = {}, g = gloopys(o.g)) {
 }
 const box = (p, s) => p.locator(s).first().boundingBox();
 
-test("GS1 the sidebar from top to bottom: search with +, Schedule, Plugins, then the chats newest first, the main Mate not among them (its icon opens it), the person's name; no Files, Vault or Memory; Coder's comes back", { skip }, async () => {
+test("GS1 the sidebar from top to bottom: search with +, Schedule, Plugins, Permissions, then the chats newest first, the main Mate not among them (its icon opens it), the person's name; no Files, Vault or Memory; Coder's comes back", { skip }, async () => {
   const { p, names, end } = await open();
-  const y = []; for (const s of ["#glsQ", "#glsSched", "#glsPlug", ".gls-bot", ".gf-me"]) y.push((await box(p, s)).y);
+  const y = []; for (const s of ["#glsQ", "#glsSched", "#glsPlug", "#glsPerm", ".gls-bot", ".gf-me"]) y.push((await box(p, s)).y);
   assert.deepEqual([...y].sort((a, b) => a - b), y); assert.deepEqual(await names(), ["Inbox", "Travel", "Money", "Shopping", "Research"]);
   const plus = await box(p, "#glsNew"), q = await box(p, "#glsQ"); assert.ok(plus.x > q.x + q.width - 1 && Math.abs(plus.y + plus.height / 2 - q.y - q.height / 2) < 3);
   assert.deepEqual(await p.$$eval(".gg-body", (l) => [...new Set(l.map((e) => getComputedStyle(e).fill))]), ["rgb(31, 30, 28)"], "every one black"); assert.equal(await p.locator('.gls-top, [data-gl="gloopy-main"]').count(), 0);

@@ -187,6 +187,14 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-list li > div > span { font-size: 13.5px; color: var(--gl-dm); }
 .gls-list li small { font-size: 12.5px; color: var(--gl-dm); }
 .gls-list li.is-off > .gls-g { opacity: .5; }
+/* The Permissions page: each row's three choices on its right. */
+.gls-h2 { margin: 28px 0 0; font-size: 15px; font-weight: 600; } .gls-h2 + .gls-list { margin-top: 4px; }
+.gls-perm { flex: none; display: flex; margin: 0; padding: 3px; border: 0; border-radius: 11px; background: var(--gl-on); font-size: 13px; }
+.gls-perm label { position: relative; cursor: pointer; } .gls-perm input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.gls-list li:has(.gls-perm) small { white-space: normal; }
+.gls-list li .gls-perm label > span { display: block; padding: 5px 11px; border-radius: 8px; color: var(--gl-dm); }
+.gls-list li .gls-perm input:checked + span { background: var(--gl-bx); color: var(--gl-tx); font-weight: 600; }
+.gls-perm input:focus-visible + span { outline: 2px solid var(--gl-tx); outline-offset: 1px; } .gls-perm:disabled { opacity: .6; }
 
 @media (max-width: 1100px) { #gfGloopyApp.gls .cd.scr-open { padding-right: 0; } #gfGloopyApp.gls .cd.scr-open > .cd-head { margin-right: 0; } #gfGloopyApp.gls .cd-scr:not(.is-full) { width: 100%; border-left: 0; } }
 @media (max-width: 640px) {
@@ -196,7 +204,7 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
   .gls-dlg { padding: 16px 18px 20px; }
   .gls-cols { grid-template-columns: repeat(6, 1fr); } .gls-when { flex-wrap: wrap; } .gls-when > * { flex: 1 1 130px; }
   .gls-in { font-size: 16px; }
-  .gls-page { padding: 8px 16px 32px; } .gls-list li { gap: 8px; }
+  .gls-page { padding: 8px 16px 32px; } .gls-list li { gap: 8px; } .gls-list li:has(.gls-perm) { display: block; } .gls-perm { margin-top: 9px; } .gls-perm label { flex: 1; text-align: center; }
 }
 @media (prefers-reduced-motion: no-preference) { .gls-veil > .gls-dlg { animation: gls-in .14s ease-out; } @keyframes gls-in { from { opacity: 0; transform: translateY(6px); } } }
 
