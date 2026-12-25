@@ -1107,7 +1107,7 @@ test("CD227 the picture a read opens is shown in the chat, small, under its step
   // The page: only a JPEG data URL becomes a picture.
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   const a = ui.indexOf("  function stepPics(r, shown = null) {"), b = ui.indexOf("\n  }\n", a);
-  const stepPics = new Function("return " + ui.slice(a, b + 4).trim())();
+  const stepPics = new Function("GLOOPY", "return " + ui.slice(a, b + 4).trim())(false);
   assert.equal(stepPics({ thumbs: [result.thumbs[0]] }), '<div class="cd-cmd-pics"><img src="' + result.thumbs[0] + '" alt="The picture Coder opened" loading="lazy"></div>');
   assert.equal(stepPics({ thumbs: ["javascript:alert(1)", "data:image/svg+xml;base64,PHN2Zz4=", 'data:image/jpeg;base64,AA" onerror="x'] }), "", "nothing else is drawn");
   assert.equal(stepPics(null), "");
