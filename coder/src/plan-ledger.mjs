@@ -79,7 +79,7 @@ function charge(s, ticks, now) {
 
 /** Calls nobody closed: counted at their guess. */
 export function sweep(s, now) {
-  for (const [id, o] of Object.entries(s.open)) if (now - o.at > LOST_MS) { delete s.open[id]; spend(s, o.est, now, o.who); if (!o.quiet) charge(s, o.est, now); }
+  for (const [id, o] of Object.entries(s.open)) if (now - o.at > (o.for || LOST_MS)) { delete s.open[id]; spend(s, o.est, now, o.who); if (!o.quiet) charge(s, o.est, now); }
   for (const [k, t] of Object.entries(s.turns)) if (now - t.at > LOST_MS) delete s.turns[k];
   const ks = Object.keys(s.turns);
   if (ks.length > TURNS_KEPT) for (const k of ks.sort((a, b) => s.turns[a].at - s.turns[b].at).slice(0, ks.length - TURNS_KEPT)) delete s.turns[k];
@@ -94,13 +94,13 @@ export function stopOf(s, now) {
 /**
  * ONE CALL ABOUT TO GO OUT. `turn` names the piece of work it belongs to: work under way when a limit is reached may finish
  * (PLAN.finishMs, finishOver); new work may not start. `quiet`: counted only (plans not switched on).
- * → { ok: true } or { ok: false, stop }
+ * `lasts`: how long it may take, when that is longer than an answer does (a meeting). → { ok: true } or { ok: false, stop }
  */
-export function open(s, { id, est, turn = "", who = "coder", quiet = false, free } = {}, now) {
+export function open(s, { id, est, turn = "", who = "coder", quiet = false, free, lasts = 0 } = {}, now) {
   sweep(s, now);
   if (typeof free === "boolean") s.free = free;
   if (s.open[id]) return { ok: true };
-  const put = () => { s.open[id] = { at: now, est: n(est), who: who === "coder" && s.mates.includes(turn) ? "mate" : who, ...(quiet || s.free ? { quiet: true } : {}) }; return { ok: true }; };
+  const put = () => { s.open[id] = { at: now, est: n(est), who: who === "coder" && s.mates.includes(turn) ? "mate" : who, ...(quiet || s.free ? { quiet: true } : {}), ...(n(lasts) > LOST_MS ? { for: n(lasts) } : {}) }; return { ok: true }; };
   if (quiet || s.free) return put();
   const r = room(s, now), left = r.left - held(s);
   if (left > 0) { if (turn) s.turns[turn] = { at: now }; return put(); }

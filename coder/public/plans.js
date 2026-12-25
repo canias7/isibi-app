@@ -98,7 +98,7 @@
       '<label class="pl-l" for="pl_message">What do you need?</label><textarea class="pl-in" id="pl_message" data-plf="message" rows="5" maxlength="4000">' + esc(f.message || '') + '</textarea>' + err() + '<div class="pl-row">' + btn('unsales', 'Cancel') + btn('send', 'Send', { main: 1 }) + '</div></form>';
   }
   const bar = (name, x) => '<div class="pl-use"><div class="pl-uset"><b>' + name + '</b><span>' + x.used + '% used</span></div><div class="pl-bar" role="progressbar" aria-label="' + name + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + x.used + '"><i style="width:' + Math.min(100, x.used) + '%"' + (x.used >= 100 ? ' class="is-full"' : x.used >= v.notice ? ' class="is-near"' : '') + '></i></div><small>Starts again ' + esc(when(x.resetsAt)) + '</small></div>';
-  const PART = { coder: 'Coder', mate: 'Mate', voice: 'Voice', media: 'Pictures and videos' };
+  const PART = { coder: 'Coder', mate: 'Mate', voice: 'Voice', media: 'Pictures and videos', lines: 'Calls and meetings' };
   function usageHTML() {
     if (!v) return waiting();
     if (!v.on) return blank('<p>Go Farther is free for now, with no limit.</p>');
@@ -118,7 +118,7 @@
     h += '</section>';
     if (v.stopped && v.stopped.words && running()) h += '<p class="pl-warn" role="status">' + esc(v.stopped.words) + '</p>';
     if (v.month) {
-      h += '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and Mate share one amount. Bigger jobs, pictures, videos and voice use more of it.</p>';
+      h += '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and Mate share one amount. Bigger jobs, pictures, videos, voice, phone calls and meetings use more of it.</p>';
       const ps = Object.entries(v.parts || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
       if (ps.length) h += '<ul class="pl-parts">' + ps.map(([k, n]) => '<li><span>' + esc(PART[k] || 'Other') + '</span><span>' + n + '%</span></li>').join('') + '</ul>';
       h += '</section>';

@@ -84,6 +84,8 @@ export const SPOKEN_CHAR = TICKS * 15 / 1_000_000;
 /** Dictation: the Worker's own speech reader, about $0.00051 a minute of sound. */
 export const DICTATION_SECOND = Math.ceil(dollars(0.00051) / 60);
 export const PICTURE = dollars(0.04), VIDEO_SECOND = dollars(0.08);
+/** Mate's phone calls: the phone part of a call outside the US and Canada, a minute. An upper guess for a mobile; the other prices are in src/gloopy-lines.mjs. */
+export const ABROAD_MINUTE = dollars(0.15);
 
 /** What a call costs from its tokens. An unknown model is counted at the highest price listed. */
 export function tokensCost(model, { input = 0, cached = 0, output = 0, searches = 0 } = {}) {
