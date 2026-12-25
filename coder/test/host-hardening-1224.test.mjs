@@ -149,6 +149,9 @@ test("the rules, for real: out to the internet; not the home, private addresses,
 test("what the services may touch: not Windows' disks or programs, the inside's words don't fill the journal, and a computer can't make computers", async () => {
   const vm = read("systemd/gloopy-vm@.service"), host = read("systemd/gloopy-host.service"), sh = read("install.sh");
   assert.match(vm, /InaccessiblePaths=-\/mnt -\/run\/WSL/); assert.match(host, /InaccessiblePaths=-\/run\/WSL/); assert.match(vm, /LogRateLimitBurst=\d+/); assert.match(host, /MemoryMax=/);
+  // The home's address is looked up by name: on WSL the file that says where to ask is under /mnt, which is otherwise hidden.
+  const home = readFileSync(new URL("../host/systemd/gloopy-home.service", import.meta.url), "utf8");
+  assert.match(home, /^TemporaryFileSystem=\/mnt$/m); assert.match(home, /^BindReadOnlyPaths=-\/mnt\/wsl\/resolv\.conf$/m); assert.doesNotMatch(home, /^InaccessiblePaths=.*\/mnt/m);
   const weight = (u) => Number(/CPUWeight=(\d+)/.exec(u)[1]); assert.ok(weight(vm) < 100 && weight(host) > 100);
   assert.match(sh, /kvm_intel nested=0.*kvm_amd nested=0/); assert.match(sh, /gloopy-home\.service.*gloopy-home\.timer/);
   const dir = temp(), config = checkConfig({ dataDir: dir, runDir: dir }), go = async (nested) => Object.fromEntries((await look({ config, driver: { ready: async () => {}, image: () => "x" }, env: {}, uid: 0, secretsText: () => "", freeGb: () => 500, kvmNested: () => nested, run: async (c, a) => ({ out: c === "nft" ? "set home {\n elements = { 9.8.7.6 }\n}" : "" }), fetchFn: async () => new Response("") })).map((x) => [x.name, x]));
@@ -177,4 +180,19 @@ test("HH14 Firecracker comes from its project's release, checked by its checksum
   assert.equal(go("--back").status, 1, "nothing to go back to");
   writeFileSync(at + ".before", "#!/bin/sh\necho earlier\n"); chmodSync(at + ".before", 0o755);
   const b = go("--back"); assert.equal(b.status, 0); assert.equal(b.stdout.trim(), "earlier");
+});
+
+test("going to sleep has room to write the memory down, and the check says NO when a sleep was not kept", async () => {
+  const line = read("install.sh").split("\n").find((l) => l.includes("MemoryMax=%sM")).split(" > ")[0];
+  const made = spawnSync("bash", ["-c", "memory=16768; cpus=4; " + line], { encoding: "utf8" }).stdout, mb = (k) => Number(new RegExp(k + "=(\\d+)M").exec(made)[1]);
+  assert.ok(mb("MemoryHigh") >= 16384 + 1024 && mb("MemoryMax") >= mb("MemoryHigh") + 2048, made);
+  const { bootCheck } = await import("../host/check.mjs"), { createServer } = await import("node:http");
+  const srv = createServer((q, s) => { s.statusCode = q.headers["x-coder-key"] ? 200 : 403; s.end("{}"); }); await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  const dir = temp(), config = checkConfig({ dataDir: dir, runDir: dir, machines: { coder: false } }), url = "http://127.0.0.1:" + srv.address().port;
+  try {
+    for (const [how, want] of [["as it was", true], ["from its disk", false]]) {
+      let n = 0; const driver = { create: async () => {}, start: async () => ({ url, how: n++ ? how : "" }), image: () => "x", probe: async (m, to) => to.map((_, i) => i === to.length - 1), sleep: async () => {}, alive: async () => false, kill: async () => {}, remove: async () => {} };
+      const out = await bootCheck({ config, driver }); assert.equal(out.find((x) => x.name === "Wake").ok, want); assert.ok(out.filter((x) => x.name !== "Wake").every((x) => x.ok), JSON.stringify(out));
+    }
+  } finally { srv.close(); }
 });

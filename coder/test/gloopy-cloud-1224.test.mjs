@@ -7,8 +7,8 @@ import http from "node:http";
 import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { signAsk, TO_HOST } from "../src/gloopy-link.mjs";
-import { handleCoder, GLOOPY_ID, GLOOPY_CHATS_MAX } from "../src/coder-routes.mjs";
+import { signAsk, TO_WORKER, TO_HOST } from "../src/gloopy-link.mjs";
+import { handleCoder, GLOOPY_ID, GLOOPY_CHATS_MAX, OLD_TURN_MS, ofThisTurn } from "../src/coder-routes.mjs";
 import { gloopyCloudOf, waitWords, readLine } from "../src/gloopy-cloud.mjs";
 import { RUNS_PREFIX, DUE_PREFIX } from "../src/gloopy-schedules.mjs";
 import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
@@ -307,4 +307,38 @@ test("the account's skills: saved ones and plugins' named to every Mate and load
     // Another account's are its own.
     await r.go("gloopy", { user: "u2" }); await r.json("owner-skills", { ...post({ name: "mine", description: "x", body: "y" }), user: "u1" }); await r.send(GLOOPY_ID, "hi", { user: "u2" }); await r.until(GLOOPY_ID, "u2"); assert.ok(!tools(r.seen.at(-1)).includes("skill"));
   } finally { r.stop(); }
+});
+
+// ── EACH MESSAGE GETS ITS OWN ANSWER (live test, 2026-12-25) ──
+test("GLC a look while a message is on its way to the computer never takes the last message's answer for it", async () => {
+  // (The clock first: the computer, the host and the Worker are all on it.)
+  const real = Date.now; let ahead = 0; Date.now = () => real() + ahead;
+  const r = await rig();
+  try {
+    await r.go("gloopy"); r.answer = () => say("One."); await r.send(GLOOPY_ID, "first"); assert.equal((await r.until(GLOOPY_ID)).project.last, "One.");
+    for (const [ask, answer] of [["second", "Two."], ["third", "Three."]]) {
+      // (Longer than an end stays claimed: the computer would hand the last one out again.)
+      ahead += 60_000; r.answer = () => say(answer);
+      let looked = null;
+      r.before = async (path) => { if (!path.endsWith("/turn")) return; r.before = null; looked = await r.state(GLOOPY_ID); };
+      assert.equal((await r.send(GLOOPY_ID, ask)).ok, true);
+      assert.ok(looked, "the page looked meanwhile");
+      assert.equal(looked.running, true, "it is still starting"); assert.deepEqual(looked.events, [], "nothing of the last message is shown");
+      const s = await r.until(GLOOPY_ID);
+      assert.equal(s.project.last, answer);
+    }
+    const said = r.events(GLOOPY_ID).filter((e) => e.type === "user" || e.type === "done").map((e) => e.text);
+    assert.deepEqual(said, ["first", "One.", "second", "Two.", "third", "Three."], "each once, in order");
+  } finally { Date.now = real; r.stop(); }
+});
+test("GLC a computer that doesn't say which start an end is of: by when it began", () => {
+  const at = 1_800_000_000_000, meta = { status: "running", start: "tnew", startAt: at };
+  const end = (o) => ({ running: false, result: { status: "done" }, events: [{ type: "done" }], next: 1, ...o });
+  assert.deepEqual(ofThisTurn(end({ started: at - OLD_TURN_MS - 1 }), meta), { running: false, events: [] });
+  assert.ok(ofThisTurn(end({ started: at - 2000 }), meta).result, "a clock a little behind is no old turn");
+  assert.ok(ofThisTurn(end({ started: at + 500 }), meta).result);
+  assert.ok(ofThisTurn(end({}), meta).result, "nothing to tell by: as before");
+  assert.equal(ofThisTurn(end({ start: "told", started: at + 500 }), meta).result, undefined, "its id says more than its time");
+  assert.ok(ofThisTurn(end({ start: "tnew", started: at - 90_000 }), meta).result);
+  assert.ok(ofThisTurn(end({ start: "told" }), { ...meta, status: "idle" }).result, "only while a message runs");
 });

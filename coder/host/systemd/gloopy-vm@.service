@@ -1,5 +1,6 @@
 # One computer: Firecracker in slot %i, as that slot's own user, able to open its own folder, KVM and its own link and nothing
-# else. The memory limit is the computer's own (install.sh writes it from the settings) and a little for Firecracker.
+# else. The memory limit is the computer's own (install.sh writes it from the settings), a little for Firecracker
+# and room to write its memory down when it goes to sleep.
 [Unit]
 Description=Gloopy's computer %i
 Requires=gloopy-net.service

@@ -126,7 +126,9 @@ async function bootOne({ config, driver, kind, log }) {
       const d = await ask("POST", "/drop", '{"chat":"check-a"}'); add(d.ok === true, "Deleting a chat", d.ok ? "its files are gone" : String(d.error));
     }
     t = Date.now(); await driver.sleep(m); add(!(await driver.alive(m)), "Sleep", Date.now() - t + " ms");
-    t = Date.now(); const two = await driver.start(m); add(true, "Wake", Date.now() - t + " ms, " + (two.how || ""));
+    t = Date.now(); const two = await driver.start(m);
+    // (From its disk, the programs that ran in it are gone: its sleep did not keep them.)
+    const kept = two.how !== "from its disk"; add(kept, "Wake", Date.now() - t + " ms, " + (two.how || "") + (kept ? "" : ": its sleep was not kept, the reason is in the lines above"));
     const well = await fetch(two.url + "/busy", { headers: { "x-coder-key": m.key } }).then((x) => x.status, () => 0);
     add(well === 200, "After waking", well === 200 ? "answers" : "answered " + well);
   } catch (e) { add(false, "A real computer", String(e.message || e).slice(0, 400)); }
