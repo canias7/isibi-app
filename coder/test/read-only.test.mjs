@@ -240,8 +240,8 @@ test("CD180 Coder is told when a repository is read-only, and its pull_request a
   assert.match(extrasNote([{ repo: "oss/other", dir: "/work/x-x1", base: "main", readOnly: true }]), /- oss\/other in \/work\/x-x1 \(from main\) \(READ-ONLY for the owner: kept on this machine, never sent to GitHub; no pull request\)/);
   const server = readFileSync(HERE("container/server.mjs"), "utf8");
   // (Pieces of the chat's context, told in the conversation since fix round 4.)
-  assert.match(server, /piece\("s:THIS CHAT'S OTHER REPOSITORIES", extrasNote\(extras\)\),\n\s+piece\("s:GIT", gitNote\(body\)\),\n\s+piece\("s:READ-ONLY REPOSITORY", readOnlyNote\(body\)\),/);
-  assert.match(server, /readOnly: \{ main: body\.readOnly === true, extra: extras\.filter\(\(x\) => x\.readOnly\)\.map\(\(x\) => x\.repo\.toLowerCase\(\)\) \}/);
+  assert.match(server, /piece\("s:THIS CHAT'S OTHER REPOSITORIES", extrasNote\(extras, String\(body\.branch \|\| ""\)\)\),\n\s+piece\("s:GIT", gitNote\(body\)\),\n\s+piece\("s:READ-ONLY REPOSITORY", readOnlyNote\(body\)\),/);
+  assert.match(server, /readOnly: \{ main: body\.readOnly === true, repo: String\(body\.repo \|\| ""\), extra: extras\.filter\(\(x\) => x\.readOnly\)\.map\(\(x\) => x\.repo\.toLowerCase\(\)\) \}/);
 });
 
 test("CD181 the page: open any public repository by owner/name or its address; read-only shown in the list and the chat; no pull request buttons there; the patch saved through the page's one door, as a data: address; @coder on GitHub still needs push access", async () => {

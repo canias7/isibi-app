@@ -1,0 +1,12 @@
+# Old systems, what builds left, and logs over their size (../tidy.mjs). As root: the systems are root's. It touches nobody's files.
+[Unit]
+Description=Gloopy's host, tidied
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env node /opt/gloopy/coder/host/main.mjs tidy
+TimeoutStartSec=30min
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+ProtectHome=yes

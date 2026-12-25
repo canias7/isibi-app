@@ -34,7 +34,9 @@ export function waitWords({ why, place = 0 } = {}) {
     starting: "Mate's computer is still starting. " + kept + ", and goes out as soon as it is ready.",
     elsewhere: "Another of your Mates is using the computer. " + kept + ", and goes out when that is done.",
     disk: "There is no room for Mate's computer right now. " + kept + ", and goes out when there is.",
-    accounts: "There is no room for another computer right now. " + kept + ", and goes out when there is.",
+    accounts: "Every computer is in use right now, so Mate is waiting for one" + (place > 1 ? " (number " + place + " in line)" : "") + ". " + kept + ", and goes out by itself.",
+    turn: "Others are waiting for a computer too, so Mate waits for its next turn. " + kept + ", and goes out by itself.",
+    back: "Mate's computer was put away while you were gone and is on its way back, with everything on it. " + kept + ", and goes out in a few minutes.",
     "not-allowed": "Mate's computer isn't open to this account yet.",
   }[why] || "Mate's computer could not be started. " + kept + ", and is tried again every minute.";
 }

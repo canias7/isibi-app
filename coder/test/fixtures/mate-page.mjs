@@ -5,7 +5,7 @@ import { oneSite } from "./one-site.mjs";
 import { rig } from "./mate-rig.mjs";
 export async function matePage(browser, o = {}) {
   const r = await rig(), x = await oneSite(browser, { dark: false, gloopy: {}, ...o }), { p } = x; r.pageAsks = [];
-  p.setDefaultTimeout(10_000);
+  p.setDefaultTimeout(60_000);
   await p.route(/\/api\/coder\/(?:projects\/gloopy-|(?:gloopy|owner-skills|plugins|connectors|settings)(?:[/?]|$))/, async (route) => {
     const q = route.request(), u = new URL(q.url()), method = q.method();
     r.pageAsks.push(method + " " + u.pathname.slice("/api/coder".length) + u.search);

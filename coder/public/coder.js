@@ -1207,21 +1207,11 @@
     S.logins = Array.isArray(g.data.logins) ? g.data.logins : [];
     const opened = openProject(S.many ? await GL.load(g.data) : g.data.gloopy.id, true);
     opened.then(() => desktopRouteSync()).catch(() => {});
-    gloopyWaitWatch();
     return opened;
   }
-  // A MESSAGE THAT WAITS FOR A COMPUTER (2026-12-24: Gloopy's is off, all are in use, or it works in another chat) goes out by
-  // itself: while one waits here the chat is looked at now and then, and loaded once it has gone.
-  function gloopyWaitWatch() {
-    if (S.gloopyWaitT) return;
-    S.gloopyWaitT = setInterval(async () => {
-      if (document.hidden || !S.root || S.root.hidden || !S.project || S.running || S.sending || !(S.queue || []).length) return;
-      const id = S.project.id, turn = Number(S.project.turn) || 0;
-      const r = await call('/projects/' + encodeURIComponent(id) + '/state?since=0');
-      const p = r.status === 200 && r.data ? r.data.project : null;
-      if (p && S.project && S.project.id === id && !S.running && !S.sending && (p.status === 'running' || (Number(p.turn) || 0) > turn)) reloadChat(id);
-    }, 8000);
-  }
+  // A MESSAGE THAT WAITS FOR A CLOUD COMPUTER shows its place in the line, and the chat loads once it has gone (wait-line.js, 2026-12-25).
+  let waitLn = null;
+  const waitLineHTML = () => ((waitLn = waitLn || (window.makeWaitLine ? window.makeWaitLine({ S, call, esc, reload: (id) => reloadChat(id), queued: queuedNow, cloud: (p) => (GLOOPY ? !p.here : isCloudChat(p)) }) : null)) ? waitLn.html() : '');
   // GLOOPY'S BROWSER, THROUGH THIS COMPUTER (the owner, 2026-11-11: "Yes do that"; Grok Bot's "Route traffic through
   // this computer"): only in the Go Farther app (its preload gives the page these four controls). While the switch is
   // on, the app keeps a link to Gloopy's computer, with a ticket the page gets for it: at load, and every 50 minutes
@@ -7535,7 +7525,7 @@
     // that is asking"): from the background list's look, kept with the chat (project.lateCards), so a reload shows it too.
     if (!GLOOPY) for (const e of lateCards()) if (!S.events.some((x) => x.type === 'permission' && x.pid === e.pid)) out.push(permFrom(e, permHTML(e)));
     if (!GLOOPY && !S.running && !S.sending) out.push(bgWaitHTML());
-    out.push(queueHTML());
+    out.push(queueHTML() + waitLineHTML());
     return chatAvatars(out).join('');
   }
   // CHAT AVATARS (owner-approved look, 2026-12-12): your messages on the right with your round picture beside them (the one
@@ -15265,9 +15255,9 @@
   function chatReposHTML(p) {
     const more = Array.isArray(p.repos) ? p.repos : [], busy = S.running || S.sending || p.status === 'running' || !!p.parked, a = S.repoAdd;
     const why = busy ? 'Once Coder is done with this message' : '';
-    const one = (repo, base, i, ro) => '<span class="cd-ghline' + (i ? ' cd-ghmore' : '') + '"' + (i ? ' data-chat-repo="' + esc(repo) + '"' : ' id="cdGhLine"') + ' data-tip="' + esc(repo + ' · ' + p.branch + (base ? ', from ' + base : '') + (ro ? ' · read-only' : '')) + '">' + ICON.gh + ellSpan(repo) + '<span class="cd-ghline-br"' + (i ? '' : ' id="cdGhBranch"') + ' data-branch="' + esc(p.branch) + '">' + ICON.branch + ellSpan(p.branch) + '</span>' +
+    const one = (repo, base, i, ro, br = p.branch) => '<span class="cd-ghline' + (i ? ' cd-ghmore' : '') + '"' + (i ? ' data-chat-repo="' + esc(repo) + '"' : ' id="cdGhLine"') + ' data-tip="' + esc(repo + ' · ' + br + (base ? ', from ' + base : '') + (ro ? ' · read-only' : '')) + '">' + ICON.gh + ellSpan(repo) + '<span class="cd-ghline-br"' + (i ? '' : ' id="cdGhBranch"') + ' data-branch="' + esc(br) + '">' + ICON.branch + ellSpan(br) + '</span>' +
       (i ? '<button type="button" class="cd-nl-x" data-repo-out="' + esc(repo) + '" aria-label="Remove ' + esc(repo) + ' from this chat" data-tip="' + (why || 'Remove from this chat') + '"' + (busy || a && a.busy ? ' disabled' : '') + '>' + NL_X_IC + '</button>' : '') + '</span>';
-    return '<div class="cd-chatrepos' + (more.length ? ' has-more' : '') + '" id="cdChatRepos">' + one(p.repo, p.base, 0, p.readOnly) + more.map((x, i) => one(x.repo, x.base, i + 1, x.readOnly)).join('') +
+    return '<div class="cd-chatrepos' + (more.length ? ' has-more' : '') + '" id="cdChatRepos">' + one(p.repo, p.base, 0, p.readOnly) + more.map((x, i) => one(x.repo, x.base, i + 1, x.readOnly, x.branch || p.branch)).join('') +
       (more.length < REPOS_MORE ? '<span class="cd-repo-addw"><button type="button" class="cd-repo-add" id="cdRepoAdd" aria-haspopup="menu" aria-expanded="' + !!(a && a.open) + '" aria-label="Add repository" data-tip="' + (why || 'Add repository') + '"' + (busy ? ' disabled' : '') + '>' + PLUS_IC + '<span>Add repository</span></button>' + (a && a.open && !busy ? repoAddHTML(p, a) : '') + '</span>' : '') +
       (S.repoErr ? '<p class="cd-repo-err" role="alert">' + esc(S.repoErr) + '</p>' : '') + '</div>';
   }
@@ -18083,9 +18073,9 @@
   const cprOf = (p, repo) => { const m = S.cpr && S.cpr.id === p.id ? S.cpr : (S.cpr = { id: p.id, of: {} }); const k = repo || ''; return m.of[k] || (m.of[k] = { id: p.id, repo: k, at: 0, turn: -1, pr: null, asking: false, err: '', busy: '', draft: false }); };
   /** What the chat's record says of one of its repositories: { repo, base, readOnly, pr, work } (work: commits of the chat's are in it). */
   const cprAt = (p, repo) => {
-    if (!repo) return { repo: p.repo, base: p.base, readOnly: p.readOnly, pr: p.pr, pushed: p.pushed, work: !!(Array.isArray(p.commits) && p.commits.length) || !!p.pushed };
-    const x = (p.repos || []).find((y) => y.repo === repo) || {}, w = (p.repoWork || {})[repo] || {};
-    return { repo, base: x.base, readOnly: x.readOnly, pr: (p.prs || {})[repo], pushed: w.pushed, work: !!w.pushed || Number(w.unpushed) > 0 };
+    if (!repo) return { repo: p.repo, base: p.base, readOnly: p.readOnly, pr: p.pr, fix: p.autofix === true, tries: Number(p.autofixTries) || 0, pushed: p.pushed, work: !!(Array.isArray(p.commits) && p.commits.length) || !!p.pushed };
+    const x = (p.repos || []).find((y) => y.repo === repo) || {}, w = (p.repoWork || {})[repo] || {}, f = (p.fixes || {})[repo] || {};
+    return { repo, base: x.base, readOnly: x.readOnly, pr: (p.prs || {})[repo], fix: f.on === true, tries: Number(f.tries) || 0, pushed: w.pushed, work: !!w.pushed || Number(w.unpushed) > 0 };
   };
   const cprRepos = (p) => ['', ...(Array.isArray(p.repos) ? p.repos.map((x) => x.repo) : [])];
   function cprLook(force) { const p = cprChat(); if (p) for (const repo of cprRepos(p)) cprLookAt(p, repo, force); }
@@ -18112,7 +18102,7 @@
   }
   function cprLineHTML(p, repo, named) {
     const at = cprAt(p, repo); if (at.readOnly) return '';
-    const c = cprOf(p, repo), name = named ? '<b class="cd-cpr-repo">' + esc(at.repo) + '</b>' : '', id = (x) => (repo ? 'data-' + x + '="' + esc(repo) + '"' : 'id="' + { 'cpr': 'cdCpr', 'cpr-draft': 'cdCprDraft', 'cpr-make': 'cdCprMake' }[x] + '"');
+    const c = cprOf(p, repo), name = named ? '<b class="cd-cpr-repo">' + esc(at.repo) + '</b>' : '', id = (x) => (repo ? 'data-' + x + '="' + esc(repo) + '"' : 'id="' + { 'cpr': 'cdCpr', 'cpr-draft': 'cdCprDraft', 'cpr-make': 'cdCprMake', 'cpr-fix': 'cdCprFix' }[x] + '"');
     const pr = c.pr || (at.pr ? { number: at.pr.number, url: at.pr.url, state: 'open' } : null), err = c.err ? '<p class="cd-cpr-err" role="alert">' + esc(c.err) + '</p>' : '';
     if (!pr || !pr.number) {
       if (!at.work) return err;
@@ -18121,16 +18111,16 @@
         '<button type="button" class="cd-cpr-go" ' + id('cpr-make') + off + '>' + (c.busy === 'make' ? 'Creating…' : 'Create PR') + '</button></span></div>' + err;
     }
     const open = pr.state === 'open' || pr.state === 'draft', word = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' }[pr.state] || 'Open';
-    const tired = open && !repo && p.autofix === true && Number(p.autofixTries) >= 3;
+    const tired = open && at.fix && at.tries >= 3;
     return '<div class="cd-cpr" ' + id('cpr') + '>' + (PR_IC[pr.state] || PR_IC.open) + '<span class="cd-cpr-t">' + name + '<a href="' + esc(pr.url || '') + '" target="_blank" rel="noopener">Pull request #' + esc(pr.number) + '</a><span>' + word + '</span>' + (open ? cprChecks(pr.checks) : '') + (open && pr.conflict ? '<span class="cd-cpr-bad">Conflicts with ' + esc(at.base || 'its base') + '</span>' : '') + '</span>' +
-      (open && !repo ? '<span class="cd-cpr-r"><label class="cd-cpr-sw" data-tip="When a check fails, someone who can push comments, or it can’t be merged, Coder fixes it in this chat.">Auto-fix <input type="checkbox" class="cd-switch" role="switch" id="cdCprFix"' + (p.autofix === true ? ' checked' : '') + (c.busy ? ' disabled' : '') + '></label></span>' : '') + '</div>' +
-      (tired ? '<p class="cd-cpr-note">Auto-fix stopped after 3 tries. Send a message here and it can try again.</p>' : '') + err;
+      (open ? '<span class="cd-cpr-r"><label class="cd-cpr-sw" data-tip="When a check fails, someone who can push comments, or it can’t be merged, Coder fixes it in this chat.">Auto-fix <input type="checkbox" class="cd-switch" role="switch" ' + id('cpr-fix') + (named ? ' aria-label="Auto-fix in ' + esc(at.repo) + '"' : '') + (at.fix ? ' checked' : '') + (c.busy ? ' disabled' : '') + '></label></span>' : '') + '</div>' +
+      (tired ? '<p class="cd-cpr-note">Auto-fix stopped after 3 tries' + (named ? ' in ' + esc(at.repo) : '') + '. Send a message here and it can try again.</p>' : '') + err;
   }
   async function cprDo(what, on, repo) {
     const p = cprChat(); if (!p) return;
     const c = cprOf(p, repo); if (c.busy) return;
     c.busy = what; c.err = ''; draw();
-    const r = await call('/projects/' + encodeURIComponent(p.id) + (what === 'make' ? '/pr' : what === 'push' ? '/push' : '/autofix'), { method: 'POST', body: JSON.stringify(what === 'make' ? { draft: c.draft === true, ...(repo ? { repo } : {}) } : what === 'push' ? {} : { on }) }).catch(() => null);
+    const r = await call('/projects/' + encodeURIComponent(p.id) + (what === 'make' ? '/pr' : what === 'push' ? '/push' : '/autofix'), { method: 'POST', body: JSON.stringify(what === 'make' ? { draft: c.draft === true, ...(repo ? { repo } : {}) } : what === 'push' ? {} : { on, ...(repo ? { repo } : {}) }) }).catch(() => null);
     c.busy = '';
     if (r && r.status === 200 && r.data && r.data.project) { if (S.project && S.project.id === p.id) S.project = { ...S.project, ...r.data.project }; if (what === 'push') c.at = 0; if (what === 'make') { c.pr = { number: r.data.number, url: r.data.url, state: c.draft ? 'draft' : 'open' }; c.at = 0; cprLook(true); } }
     else c.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || (what === 'make' ? 'The pull request could not be created.' : what === 'push' ? 'The push failed. Try again.' : 'Auto-fix could not be changed.');
@@ -19756,7 +19746,7 @@
       el.addEventListener(ev, fn);
     });
     on('#cdCprMake', 'click', () => cprDo('make')); on('#cdCprPush', 'click', () => cprDo('push')); on('#cdCprPatch', 'click', patchGet); on('#cdCprFix', 'change', (e) => cprDo('fix', e.currentTarget.checked)); on('#cdCprDraft', 'change', (e) => { const p = cprChat(); if (p) cprOf(p).draft = e.currentTarget.checked; });
-    on('[data-cpr-make]', 'click', (e) => cprDo('make', false, e.currentTarget.dataset.cprMake)); on('[data-cpr-draft]', 'change', (e) => { const p = cprChat(); if (p) cprOf(p, e.currentTarget.dataset.cprDraft).draft = e.currentTarget.checked; });
+    on('[data-cpr-make]', 'click', (e) => cprDo('make', false, e.currentTarget.dataset.cprMake)); on('[data-cpr-fix]', 'change', (e) => cprDo('fix', e.currentTarget.checked, e.currentTarget.dataset.cprFix)); on('[data-cpr-draft]', 'change', (e) => { const p = cprChat(); if (p) cprOf(p, e.currentTarget.dataset.cprDraft).draft = e.currentTarget.checked; });
     on('#cdRetry', 'click', load);
     // (The line "The last answer in this chat is not saved yet": Save now. 2026-12-13.)
     on('#cdSaveRetry', 'click', () => { if (!S.project) return; const kick = S.lsKicks && S.lsKicks.get(S.project.id); if (kick) kick(); else lsRetry(S.project.id); });

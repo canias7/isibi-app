@@ -7,6 +7,9 @@ Before=gloopy-host.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# (Right after this Linux started something it needs may not be there yet: tried again until it works. No computer starts before.)
+Restart=on-failure
+RestartSec=10
 ExecStartPre=/usr/bin/systemd-tmpfiles --create /etc/tmpfiles.d/gloopy.conf
 ExecStart=/usr/bin/env node /opt/gloopy/coder/host/main.mjs net
 

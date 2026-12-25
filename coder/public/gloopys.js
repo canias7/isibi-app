@@ -487,7 +487,7 @@
       recover: ['Restart', 'For when it is stuck. Its disk is checked and it starts again.', 'Restart its computer?', 'What it is doing now stops. Its files and sign-ins are kept.'],
       reset: ['Reset', 'A new computer. Its work files and browser sign-ins are kept.', 'Reset its computer?', 'Programs it installed and anything outside its work files go away for good.'],
     };
-    const PCIS = { awake: 'On', waking: 'Starting', asleep: 'Asleep. It wakes up when there is something to do.', sleeping: 'Asleep. It wakes up when there is something to do.', held: 'Busy for a moment', none: 'Not made yet. It starts with your first message.', offline: 'Off right now. Your messages wait for it.' };
+    const PCIS = { awake: 'On', waking: 'Starting', asleep: 'Asleep. It wakes up when there is something to do.', sleeping: 'Asleep. It wakes up when there is something to do.', held: 'Busy for a moment', away: 'Put away. It comes back with everything on it when you write.', back: 'On its way back. This takes a few minutes.', none: 'Not made yet. It starts with your first message.', offline: 'Off right now. Your messages wait for it.' };
     let pc = null, pcSaid = '', pcBusy = false;
     async function computer(into, again) {
       const at = '/projects/' + MAIN + '/computer', here = () => { const n = document.querySelector('.gls-pcs'); return n || into; };

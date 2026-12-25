@@ -4578,6 +4578,8 @@ test("GL91 (2026-11-10) for real (where Chromium is installed): what a form hold
     a = await hub.act({ action: "look" });
     const send = ref(a.text, /button "Send"[^\n]*?\[ref=([a-z0-9]+)\]/);
     assert.deepEqual((await hub.describe(send)).fields, [{ label: "To", value: "boss@example.com" }, { label: "Subject", value: "Weekly update" }, { label: "Message", value: "All good this week." }], "never the password, the card number or the hidden field");
+    // (What the plain look goes by when the check does not answer: the password boxes' labels and the dialog's name; never what is in them.)
+    assert.deepEqual((await hub.describe(send)).element.passwords, ["Password"]); assert.equal((await hub.describe(ref(a.text, /button "Send now"[^\n]*?\[ref=([a-z0-9]+)\]/))).element.heading, "Compose");
     await hub.act({ action: "type", ref: ref(a.text, /generic "Message body"[^\n]*?\[ref=([a-z0-9]+)\]/), text: "Hi from the dialog" });
     assert.deepEqual((await hub.describe(ref(a.text, /button "Send now"[^\n]*?\[ref=([a-z0-9]+)\]/))).fields, [{ label: "Message body", value: "Hi from the dialog" }]);
     assert.equal((await hub.describe(ref(a.text, /link "Two"[^\n]*?\[ref=([a-z0-9]+)\]/))).fields, undefined, "a link in no group of fields");
