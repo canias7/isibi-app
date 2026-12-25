@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: The sign-in card no longer says "Coder"
+
+- The green "Coder" tag beside the name is gone: people sign in for their Mates too. On the working branch, for the next update.
+
 ## 2026-12-25: The new look and the week's fixes go live, and 0.1.100
 
 - gofarther.dev gets the app's new look, the fixes from the four rounds of tests at the limits, and team messages stored encrypted (Messages stays off). Windows and Mac go out as 0.1.100.
