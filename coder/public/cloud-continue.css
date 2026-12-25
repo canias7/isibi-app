@@ -20,3 +20,6 @@ html[data-theme="dark"] .cc-box :is(.cc-note, .cc-more, .cc-list em) { color: #a
 html[data-theme="dark"] .cc-box .cc-err { color: #f0a08c; }
 html[data-theme="dark"] .cc-box .cc-bar { background: #3a3835; }
 html[data-theme="dark"] .cc-box .cc-bar i { background: #edeceb; }
+/* Nothing is lost by it, so its button isn't the red one. */
+.cc-wrap .cc-box .cd-sure-row .cd-sure-yes { background: #1f1e1c; border-color: #1f1e1c; color: #fff; }
+html[data-theme="dark"] .cc-wrap .cc-box .cd-sure-row .cd-sure-yes { background: #edeceb; border-color: #edeceb; color: #1f1e1c; }

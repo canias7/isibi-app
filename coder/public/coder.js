@@ -13864,7 +13864,7 @@
   // (THE CHAT'S CLOUD ENVIRONMENT, beside "Cloud": its button, menu and form are cloud-env.js. 2026-12-24.)
   const cloudEnvControlHTML = () => (window.gfCloudEnv ? window.gfCloudEnv.html(CL().repo) : '');
   if (!GLOOPY && window.gfCloudEnv) window.gfCloudEnv.use(call);
-  if (!GLOOPY && typeof window !== 'undefined' && window.gfCloudContinue) window.gfCloudContinue.use({ call, desk: DESKTOP_DESK, open: (id) => openAny(id), shutMenu: () => { S.rowMenu = ''; S.titleMenu = false; drawSide(); },
+  if (!GLOOPY && typeof window !== 'undefined' && window.gfCloudContinue) window.gfCloudContinue.use({ call, desk: DESKTOP_DESK, open: (id) => openAny(id), known: (p) => { S.projects = [{ ...entryOf(p), empty: false }, ...(S.projects || []).filter((x) => x.id !== p.id)]; drawSide(); }, shutMenu: () => { S.rowMenu = ''; S.titleMenu = false; drawSide(); },
     can: (p) => !isPrivateId(p.id) && p.status !== 'running' && !(S.running && S.project && S.project.id === p.id) });
   if (CLOUD_PANES().length === 2) {
     window.gfCloudTerm.use({ call, icon: ICON.term }); window.gfCloudPreview.use({ call, icon: SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') });

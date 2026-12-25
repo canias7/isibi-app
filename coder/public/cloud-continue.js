@@ -2,7 +2,8 @@
 // First a screen says exactly what would be sent and what stays; only its button sends. The local chat is not touched: it gets a line
 // with a link to the cloud one. Which files, and never a key's: desktop/cloud-handoff.js. The server's part: src/coder-handoff.mjs.
 //
-//   gfCloudContinue.use({ call, desk, open, can })    desk: the desktop app's bridge; open(id): shows a chat; can(p): whether p may go
+//   gfCloudContinue.use({ call, desk, open, known, can })    desk: the desktop app's bridge; open(id): shows a chat; known(p): puts it in the
+//                                                             list; can(p): whether p may go
 //   gfCloudContinue.menuItem(p)                        "Continue in cloud" for a local chat's ⋯ menu
 //   gfCloudContinue.lineHTML(e)                        the line in the local chat, with its link
 (function () {
@@ -73,7 +74,7 @@
       const w = await H.call('/projects/' + made.id + '/handoff', { method: 'POST', body: JSON.stringify({ words: st.words, title: st.p.title || '', pack: k.parts ? L.token : '', files: L.count }) }).catch(() => null);
       if (!w || w.status !== 200) return fail((w && w.data && w.data.error) || 'The cloud chat couldn’t be made. Check your connection.');
       await H.call('/projects/' + encodeURIComponent(id) + '/local-save', { method: 'POST', body: JSON.stringify({ after: true, events: [{ at: Date.now(), type: 'note', text: 'Continued in the cloud.', cloudChat: made.id }] }) }).catch(() => {});
-      st.sending = false; end(); H.open(made.id);
+      st.sending = false; end(); H.known({ ...made, title: st.p.title || made.title || '', at: new Date().toISOString() }); H.open(made.id);
     }
     look();
   }
