@@ -5,7 +5,7 @@
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Go Farther uses the microphone only while you dictate a message or record a video to attach.</string>
+	<string>Go Farther uses the microphone only while you dictate a message, talk with Mate or record a video to attach.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Go Farther uses the camera only when you take a photo or video to attach, or to use as your profile picture.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

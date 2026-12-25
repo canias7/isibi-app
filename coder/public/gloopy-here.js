@@ -79,7 +79,7 @@
     const ok = (data) => ({ status: 200, data: { ok: true, ...data } }), bad = (status, error) => ({ status, data: { error } });
     const running = (id) => LT.has(id), busy = (id) => LT.has(id) || ENDING.has(id) || !!(S.ltBusy && S.ltBusy.has(id));
     const rows = () => (S.projects || []).filter((p) => p && p.gloopy && !p.archived);
-    const entry = (p) => ({ id: p.id, name: p.gloopy.name, title: p.gloopy.name, job: p.gloopy.job || '', look: p.gloopy.look, last: p.last || '', at: Number(p.at) || 0, made: Number(p.gloopy.made) || 0, status: running(p.id) ? 'running' : 'idle', asking: running(p.id) && X.asking(LT.get(p.id).evs), where: 'local' });
+    const entry = (p) => ({ id: p.id, name: p.gloopy.name, title: p.gloopy.name, job: p.gloopy.job || '', look: p.gloopy.look, sound: p.gloopy.sound, last: p.last || '', at: Number(p.at) || 0, made: Number(p.gloopy.made) || 0, status: running(p.id) ? 'running' : 'idle', asking: running(p.id) && X.asking(LT.get(p.id).evs), where: 'local' });
     // (Not `where: "local"` in the open chat: Gloopy's page treats it as it does a cloud one, and only its line under the box differs.)
     const project = (p) => { const { where: _w, ...rest } = entry(p); return { ...rest, here: true, turn: Number(p.turn) || 0, saved: Number(p.turn) || 0 }; };
     const keyOf = (q) => q.qid || q.qidNow || q.lid, readIn = (id, k) => { const run = LT.get(id); return !!run && run.evs.some((e) => e && e.type === 'user' && e.qid === k); };
@@ -164,6 +164,8 @@
       const text = String(b.text || '').trim() || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture' + (pics.length > 1 ? 's' : '') + ')' : '');
       if (!text) return bad(400, 'Write a message first.');
       if (X.person) X.person(id);
+      // (What was said aloud just before is remembered first.)
+      { const h = heard.get(id); for (let i = 0; h && !busy(id) && (h.on || h.wait.length) && i < 40; i++) { remembered(id); await sleep(50); } }
       if (busy(id) || queueOf(id).length) {
         const qid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), it = { id, qid: '', qidNow: qid, lid: X.lid(), text, ...(pics.length || att.length ? { pics, att } : {}) };
         S.localQ = [...(S.localQ || []), it];
@@ -207,6 +209,7 @@
       const m = /^\/projects\/([^/?]+)(?:\/([^?]*))?(?:\?(.*))?$/.exec(String(path)), id = decodeURIComponent(m[1]), act = m[2] || '', q = new URLSearchParams(m[3] || ''), post = !!(init && init.method === 'POST');
       let b = {}; try { b = init && typeof init.body === 'string' ? JSON.parse(init.body) || {} : {}; } catch (e) { b = {}; }
       if (!act) return init && init.method === 'DELETE' ? remove(id).then((r) => (r.ok ? ok({}) : bad(500, r.error))) : read(id);
+      if (act === 'voice') return spoken(id, b, post);
       if (act === 'state') return state(id, Number(q.get('since')) || 0);
       if (act === 'message' && post) return message(id, b);
       if (act === 'queue') return queue(id, b);
@@ -214,8 +217,28 @@
       if (act === 'files' && init && init.method === 'PUT') return put(init.raw);
       if (act === 'answer' || act === 'mode') { const r = await X.ltCall(id, 'POST', '/' + act, b).catch(() => null); return r ? { status: r.status, data: r.body || {} } : bad(503, 'The desktop app did not answer.'); }
       if (act === 'permissions' && post) return perms(srv('/projects/' + MAIN + '/permissions', init));
-      if (/^(permissions|rules|sites|options|signins|logins|cards|contacts|vault)(\/|$)/.test(act)) return srv('/projects/' + MAIN + '/' + act + (m[3] ? '?' + m[3] : ''), init);
+      if (/^(permissions|rules|sites|options|signins|logins|cards|contacts|purchases|wallets|vault)(\/|$)/.test(act)) return srv('/projects/' + MAIN + '/' + act + (m[3] ? '?' + m[3] : ''), init);
       return post ? bad(409, 'That is not for a Mate on this computer.') : ok({});
+    }
+
+    // WHAT WAS SAID IN A VOICE CHAT (mate-voice.js), kept as ordinary messages: in the chat at once, and in what it remembers of the talk once it
+    // is idle (a turn's end writes that whole). `op: 'look'`: how it is, without moving what the page has read.
+    const heard = new Map();
+    async function spoken(id, b, post) {
+      const run = LT.get(id), p = rows().find((x) => x.id === id); if (!p) return bad(404, 'That Mate was deleted.');
+      if (!post) return ok({ project: project(p), running: !!run || busy(id) || X.goingOut(id), events: run ? run.evs.slice() : [], queue: queueOf(id) });
+      const have = heard.get(id) || { seen: new Set(), wait: [] }; heard.set(id, have);
+      const l = (Array.isArray(b.lines) ? b.lines : []).slice(0, 40).filter((x) => x && typeof x.text === 'string' && x.text.trim() && /^[a-z0-9]{6,40}$/.test(String(x.lid)) && !have.seen.has(x.lid)).map((x) => ({ lid: x.lid, mate: x.who === 'mate', text: x.text.trim().slice(0, 4000), at: Number(x.at) || Date.now() }));
+      for (let i = 0; i < l.length; i += 20) {
+        const part = l.slice(i, i + 20), r = await X.save(id, { after: true, events: part.map((x) => ({ at: x.at, type: x.mate ? 'text' : 'user', text: x.text, voice: true, lid: x.lid })) });
+        if (!r || r.status !== 200) return r || bad(503, 'What was said could not be saved.');
+        for (const x of part) { have.seen.add(x.lid); have.wait.push({ role: x.mate ? 'assistant' : 'user', content: x.text }); }
+      }
+      remembered(id); return ok({});
+    }
+    async function remembered(id) {
+      const have = heard.get(id); if (!have || have.on || !have.wait.length) return; have.on = true;
+      try { for (let i = 0; i < 7200 && (busy(id) || X.goingOut(id)); i++) await sleep(500); const part = have.wait.splice(0); const r = await X.save(id, { after: true, events: [], said: part }).catch(() => null); if (!r || r.status !== 200) have.wait.unshift(...part); } finally { have.on = false; }
     }
 
     // ── ITS JOBS: messages it gets at their time, in the same conversation ──

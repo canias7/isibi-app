@@ -46,7 +46,7 @@ sideways, tablet and computer sizes, light and dark. Both offer cloud chats only
 
 New in the phone apps:
 
-- Signing in with Google, GitHub or Apple, Connect GitHub and connectors open on top of the app and come back to it.
+- Signing in with Google, GitHub or Apple, Connect GitHub and connectors (and payment accounts, once they are on) open on top of the app and come back to it.
 - **Download** works: Android puts the file in Downloads, the iPhone opens its share menu. Before, the apps had no way to save one.
 - Attaching on Android can take a photo. The back button closes one thing at a time and never stops a job. The clock and
   battery at the top can be read in the dark look. After a while away, the open chat catches up at once.
@@ -69,6 +69,29 @@ New on phones and the website:
 
 What each store still needs is listed in `coder/mobile/README.md`.
 
+## 2026-12-25: Memberships (built, switched off)
+
+- **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
+- **Personal: Pro $20, Max $100, Ultra $200 a month**, plus tax. Same features in all three; only the usage changes (1x, 5x, 10x).
+- **Business:** Team shows its prices (from $100; Standard seat $30, Premium seat $100 or $200) and "Coming soon". Custom has a "Contact sales" form that
+  arrives like a feedback report. No free trial.
+- **Monthly or yearly.** A year costs ten months: $200, $1,000, $2,000 ("Save 17%"). The usage still comes month by month.
+- **Changing:** up starts at once and only the difference is paid; down starts when what is paid for ends, and can be taken back until then.
+- **Without a plan** (once it is on) a person can look around and read their chats and files; sending a message opens the Plans page, and the message
+  stays in the box. Accounts from before are treated the same. Yours and those on the free list are never limited.
+- **How much is included:** at our cost for now, so $20 holds $20 of AI, shown only as a percentage. The margin is one number for later. At most 40% of it in one week, so a month isn't gone in a day.
+  A small notice at 80%. When it is used up, the answer being written finishes, then new work waits. Nobody is ever charged for going over.
+- **Buy more:** off by default. A $10 pack, also at cost, only when the person buys it, and never past the monthly limit they set.
+- **Schedules wait** when the plan is used up, say so once, and run once when it starts again.
+- **Every AI call is counted on our server:** chats, helpers, titles, schedules, code review, pages, voice, dictation,
+  pictures, videos, phone calls and meetings. A picture, video or call starts only when enough is left. Voice mode's talk goes through our
+  server once plans are on, so older desktop apps need an update for voice then.
+- **Settings > Plan and usage:** use this week and month, what used it, renewal date, card and receipts, cancel in two presses.
+- **Paying is on Stripe's own pages**; card numbers never reach us. Deleting an account cancels its plan first.
+- **The phone apps** show the plan and its use only, with no price or buy button, as Apple and Google ask.
+- **For you to do** is in `coder/README.md`, "Memberships": the Stripe account, its prices, the webhook, three secrets, and a lawyer's look at the new
+  Privacy and Terms lines.
+- Checked with a pretend Stripe and a real browser, not live. Tests: `plan-meter`, `plan-ledger`, `plan-pay`, `plan-paths`, `plan-lines`, `plan-work`, `plan-page`.
 ## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
 
 - **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the
@@ -124,6 +147,12 @@ What each store still needs is listed in `coder/mobile/README.md`.
 - **One line updates everything:** `sudo gloopy-host update`. It tries the new system with a practice computer first and puts everything back when
   something is wrong. **One line says how it is,** in plain words: `sudo gloopy-host health`.
 - **After a power cut or a Windows restart** it starts again by itself and says why. Old systems and logs are cleaned each night.
+- **Deleting an account deletes its computers with every copy of them:** the ones put away and the nightly backups. When the backup disk is not
+  connected, it is remembered and done once it is back. The Privacy page and the guide say so. The Privacy page now also says that backups are kept.
+- **The first update of the real PC is one line to paste** (`coder/host/README.md`, "New versions"). It leaves the project's folder alone, so files
+  changed there by hand stay, and works from a copy of its own. It stops with a plain word, before anything is changed, when the disk (Windows' too),
+  the memory or Docker is not ready. The window can be closed in the middle: it goes on, and the same line shows how far it is.
+- **Waiting is said once now:** only the pill with the number, as wide as its words. The grey line that said the same above it is gone.
 - **Mate's computers take new code by themselves too,** as Coder's do, once the signing key is made (your press: `coder/README.md`, "Signed agent updates").
 - Still to try on the real PC: putting a computer away and bringing it back, the update, and the small Windows script that keeps Ubuntu on. Here only
   pretend computers could be used. Steps: `coder/host/README.md`. Tests: `host-many-1225`, `host-update-1225`, `wait-line-1225`.
@@ -157,6 +186,42 @@ What each store still needs is listed in `coder/mobile/README.md`.
 - An old test about the AI key (CD138) failed because a line had been put in front of the one it reads; the line is moved and it passes.
 - Checked with a pretend AI and a real browser, not live. Tests: `mate-perms-1224`, `gloopys-page-1224`, `mate-page-1224`,
   `gloopy-connectors`, `gloopy`, `model-gate`.
+
+## 2026-12-25: Mate shops, books and pays, with a list, limits and never twice
+
+- **Results you can choose from.** Products, hotels, flights and tables show as rows in the chat: picture, name, price, rating, where from, the
+  link and Choose. Compare puts them side by side. The app refuses a price Mate didn't read, and says when prices were read.
+- **Every order is written down before it is paid:** the shop, the items, the total, the delivery and the cancellation rule. The app checks the
+  total against the page itself, right before the last button.
+- **If the price went up** since you chose it, by more than tax or delivery would explain, Mate asks you first, on Always allow too.
+- **Never twice.** If the connection drops at the last button, Mate buys nothing more from that shop until it has looked whether the order went
+  through, or you say so. The same thing isn't bought again within 12 hours unless you ask for another one.
+- **A receipt in the chat** ("Bought: … $…"), and a list of everything bought and booked in Settings, Vault, Purchases, with the month's total.
+- **Spending limits** on the Permissions page: for one purchase and for one month, each with its own switch, off to start with. They are checked on
+  the server, so Mate can't get around them. A saved card now leaves the Vault only for an order written down at that shop.
+- **Built, and off until you set them up:** Shop's product search, Duffel's flight and hotel search, and paying with Link or Shop Pay (you approve
+  each order on their page, and Mate gets a card for that order only). Until then the Vault says "Not available yet".
+- **Not possible:** 1Password fills in logins only, never cards, and is open only to partners. Shop Pay can't pay shops on Shopify this way unless
+  Shopify approves us. No restaurant service lets anyone book through it without a deal, so Mate books tables on their websites.
+- Two new rows on the Permissions page: Show results to choose from, and Search shops and travel services.
+- Not tried live yet: no real shop, wallet or search service was used. Tests: `mate-shop-1225`, `mate-shop-page-1225`.
+
+## 2026-12-25: Voice chat with a Mate
+
+- **The voice button in a Mate's chat starts a talk**, on the website, the phone app and the desktop app, with Cloud and Local Mates. Its figure
+  moves while it talks and listens. Mute, Back to typing, End, and a small panel for its voice, speed and language. No transcript box: what was
+  said is in the chat afterwards as ordinary messages. The sound isn't kept.
+- **The voice is light.** It chats and answers simple things. Real work goes to the Mate as a message in the same chat, so it has the same
+  memory, tools and Permissions. The talk goes on meanwhile, and the voice says the result shortly when it is done. It never speaks first and
+  never checks in during a silence.
+- **Cards:** they show on the screen. A clear spoken yes or no works for ordinary steps, once. Paying, booking, passwords, signing in, deleting
+  and commands are only answered on the screen; the server checks this too.
+- **Each Mate has its own voice, language and speed**, in its Edit window, with a sample to listen to.
+- **No cost by mistake:** the line to the voice closes after 20 quiet seconds and opens again at your next word. A talk ends after ten quiet
+  minutes with no work going on, or after an hour. One talk at a time for an account; another window asks before it takes over.
+- Said plainly on the screen: microphone refused or missing, not set up, no internet (it comes back by itself), a phone call, screen locked, the app in the background.
+- A Local Mate needs the next desktop app version to keep its voice choice and to remember small talk; the cloud ones don't.
+- Tested with a pretend voice, no paid call. Not tried yet with the real voice or on a real phone. Tests: `mate-voice-1225`, `mate-voice-page-1225`.
 
 ## 2026-12-25: Mate chooses how hard to think, by itself
 
@@ -204,6 +269,23 @@ Coder's cloud chats had the same mistake and have the same fix. It is tested, an
   stays.
 - The guide now says how Coder answers (clear, unclear, nothing to do), and warns about projects where a comment can start a deployment.
 - Not changed: merging stays yours. Not tried live: it needs the cloud computer on. Tests: `autofix-each-1224`, `cloud-rest-page-1224` (CR6).
+
+## 2026-12-24: What cloud chats still missed
+
+- **Files.** A cloud chat has a Files button at the top (in the ⋯ menu on a phone): browse the folder, open a file, copy it or download it. It is
+  for looking only. A sleeping cloud computer is woken and the pane says so. Files with keys are left out, and it says how many.
+- **Started from scratch.** See changes said "connect GitHub again" there. Now it shows everything Coder made, and Download everything saves it as
+  one zip, up to 30 MB, without the files with keys.
+- **Memory.** Cloud memory, instructions and rules have an Edit button, and so do a repository's `CODER.md` and rules (saved to its newest cloud
+  chat's branch). If the file changed while you typed, it says so and asks before saving over it. Chats without a repository are under "No
+  repository".
+- **Activity** has Local and Cloud in the desktop app. The website and the phone show the cloud chats' activity.
+- **Two-factor** can be turned on and off in Profile on the website and the phone, with the same steps as in the desktop app. The sign-in checks
+  are as they were.
+- **Permission cards** in a cloud chat have the same answers as a local chat's: "Yes" and "No, and tell Coder what to do differently".
+- **Phone:** the notifications row says "On for this phone" on every phone and tablet.
+- **Push with several repositories:** when one of them couldn't be pushed, the page says which. It said nothing before.
+- How it is built: `coder/README.md` ("Cloud chats: files, memory and activity"). Tests: `cloud-finish-1224`.
 
 ## 2026-12-24: Coder's cloud computer keeps its running programs when it sleeps
 

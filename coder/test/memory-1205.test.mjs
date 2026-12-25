@@ -61,10 +61,11 @@ test("M1205-3 index lines: added, replaced by their (file.md) link, removed; oth
 
 // (M1205-4 and M1205-5, the route's saves from the Memory page's form: gone with the view-only page, owner 2026-12-02. Coder
 // writes its memories itself; test/memory-chat-1202.test.mjs has the chat's cards.)
-test("M1205-4 the route saves nothing: the Memory page is view only", async () => {
+test("M1205-4 the old form's way of making a memory saves nothing: the page only edits a file that is there (2026-12-24)", async () => {
   const b = fakeBucket();
   const r = await post(b, { repo: "ana/shop", memory: { name: "Commit messages", description: "Keep them short", type: "feedback", text: "Under 50 characters." } });
-  assert.equal(r.status, 405);
+  assert.equal(r.status, 400);
+  assert.equal((await post(b, { repo: "ana/shop", item: "mem:feedback_commits.md", was: null, text: "Under 50 characters." })).status, 409, "not there: not made");
   assert.equal(b.m.size, 0);
 });
 

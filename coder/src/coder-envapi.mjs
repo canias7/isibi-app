@@ -19,6 +19,7 @@ import { pullRefOf, GH_REVIEW_MAX, GH_TITLE_MAX } from "../container/coder-prref
 import { canPush } from "./coder-ghcloud.mjs";
 import { branchIn } from "./coder-prfix.mjs";
 import { makeMedia } from "./gloopy-media.mjs";
+import { metered } from "./plan-meter.mjs";
 import { watchAsk } from "./gloopy-watches.mjs";
 
 /**
@@ -175,7 +176,7 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   if (action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body));
   // (MATE ON THIS COMPUTER, 2026-12-25: a picture or a video made for it; the file goes back and nothing of it is kept here.)
-  if (action === "mate_media" && !priv) return answer(await makeMedia(env, bucket, { uid, local: true }, body.ask, { now, fetchFn: (deps && deps.fetchFn) || fetch }));
+  if (action === "mate_media" && !priv) return answer(await makeMedia(env, bucket, { uid, local: true }, body.ask, { now, fetchFn: metered(env, uid, { fetchFn: (deps && deps.fetchFn) || fetch, who: "media", email: who.user.email, ctx: deps && deps.ctx }) }));
   if (action === "mate_watch" && !priv) return answer(await watchAsk(env, bucket, { uid, email: who.user.email, chat: id }, body.ask, { now, fetchFn: (deps && deps.fetchFn) || fetch }));
   if (action === "plugin_zip") {
     const key = String(body.key || "");

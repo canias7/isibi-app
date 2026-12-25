@@ -46,7 +46,7 @@
 
   // ── SIGN-INS ── the provider's, GitHub's and a connector's page in the browser sheet; its end comes back as gofarther://…
   function signIn(url) { waiting = true; return sheet(new URL(url, location.href).href); }
-  const BACK = ['github', 'connector', 'code', 'state', 'iss'];
+  const BACK = ['github', 'connector', 'pay', 'code', 'state', 'iss'];
   function cameBack(link) {
     let u; try { u = new URL(String(link || '')); } catch (e) { return false; }
     if (u.protocol !== 'gofarther:') return false;
@@ -62,7 +62,7 @@
     if (what === 'back') {
       const q = new URLSearchParams();
       for (const k of BACK) { const x = u.searchParams.get(k); if (x) q.set(k, x); }
-      if (q.has('github') || q.has('connector')) location.href = '/?' + q.toString();
+      if (q.has('github') || q.has('connector') || q.has('pay')) location.href = '/?' + q.toString();
       return true;
     }
     return true; // (any other gofarther:// link only opens the app)
@@ -87,6 +87,9 @@
       if (seen(over) && over.getAttribute('class') === was) { const x = over.querySelector('[aria-label="Close"], [aria-label^="Close "]') || D.querySelector('[aria-expanded="true"][aria-haspopup]'); if (x) x.click(); }
       return 'over';
     }
+    // (A cloud chat's Files: the open file, then the list, then the chat.)
+    const F = D.getElementById('cfPane');
+    if (seen(F)) { const b = [...F.querySelectorAll('[data-cf="back"], [data-cf="shut"]')].filter(seen); (b.find((e) => e.dataset.cf === 'back') || b[0] || F).click(); return 'files'; }
     const G = window.CoderPage;
     if (G && G.cur) { if (G.cur.set && G.back) G.back(); else G.close(); return 'page'; }
     // (A chat leads back to the list, and the list is where the app is left: phone-view.js.)

@@ -95,6 +95,7 @@ export const MADE_NO = Object.freeze({
   day: "Today's limit is used up. It starts again at midnight UTC.",
   reach: "Coder's server could not be reached. Check the connection and try again.",
   bad: "Grok did not accept the request.",
+  plan: "There isn't enough of your plan left for this now. Plan and usage in Settings says when it starts again.",
   keep: "It was made, but it could not be kept.",
 });
 

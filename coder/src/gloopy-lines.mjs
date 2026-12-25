@@ -24,6 +24,7 @@
 // Each call and meeting has a key of its own in the addresses given to the services; what comes to them is also checked by the service's
 // own signature. A local Mate's are asked for, followed and told by its page; once told, they are kept on that computer and gone here.
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
+import { lineStart, lineDue, lineOver, lineDropped } from "./plan-lines.mjs";
 import { readJson, keysUnder, some, openTo, bodyUpTo, reply as json } from "./host-cloud.mjs";
 import { meKey } from "./coder-profile.mjs";
 import { cleanPermissions } from "../container/gloopy-permissions.mjs";
@@ -127,9 +128,11 @@ export async function askedOfLines(L, { who, mate, here = false, turn = 0, from 
     Object.assign(rec, { state: later ? "planned" : "joining", title: a.title, service: a.service, link: a.link, joinAt: later ? a.at : 0 });
   }
   const full = await takePlace(bucket, who, { id, mate, kind, here, to: kind === "call" ? rec.number : rec.link }, p, now); if (full) return { error: full };
+  // (Its cost counts on the account's plan, once plans are on: plan-lines.mjs.)
+  const stop = await lineStart(env, rec, p.seconds, now); if (stop) { await forgetOpen(bucket, uid, id); return { error: stop }; }
   await putJson(bucket, recKey(uid, mate, id), rec);
   const got = kind === "call" ? await placeCall(p, fetchFn, { to: rec.number, stream: at(p, "phone-line", x).replace(/^https/, "wss"), state: at(p, "phone-state", x), seconds: p.seconds }) : await sendGuest(p, fetchFn, guestOf(p, rec), now);
-  if (got.error) { await bucket.delete(recKey(uid, mate, id)).catch(() => {}); await forgetOpen(bucket, uid, id); return { error: got.error }; }
+  if (got.error) { await bucket.delete(recKey(uid, mate, id)).catch(() => {}); await forgetOpen(bucket, uid, id); await lineOver(env, rec, now).catch(() => {}); return { error: got.error }; }
   const ref = got.sid || got.bot || "";
   await patch(bucket, x, ref ? { ref } : { againAt: now + 30_000 });
   await updateJson(bucket, listKey(uid), (d) => { if (!d) return undefined; const c = (d.chain || {})[mate], n = c && c.from === from ? c.n : 0; return { ...d, open: (d.open || []).map((o) => (o.id === id ? { ...o, ref } : o)), ...(from ? { chain: { ...(d.chain || {}), [mate]: { from, n: n + 1 } } } : {}) }; });
@@ -168,6 +171,12 @@ async function lookMeeting(L, r, now, every) {
     return got.busy ? r : patch(L.bucket, r, got.error ? { state: "failed", endedAt: now, why: line(got.error, 200) } : { ref: got.bot });
   }
   if (r.joinAt > now + 2 * MIN) return r;
+  // (Booked before, and the plan is used up now: it is called off, and its chat says why.)
+  if (r.state === "planned" && !r.due) {
+    const why = await lineDue(L.env, r, now);
+    if (why) return (await guestLeaves(m, L.fetchFn, r.ref, true)) ? patch(L.bucket, r, { state: "failed", endedAt: now, why }) : r;
+    await patch(L.bucket, r, { due: true });
+  }
   const s = await guestState(m, L.fetchFn, r.ref);
   return patch(L.bucket, r, (d) => {
     if (!lineOpen(d.state) || d.state === "ending") return undefined;
@@ -184,6 +193,7 @@ export async function lookAt(L, x, now = Date.now(), every = 5000) {
   let r = await readRec(L.bucket, x); if (!r) return null;
   if (r.kind === "meeting") r = (await lookMeeting(L, r, now, every)) || r;
   else { const s = settleCall(r, now); if (s !== r) r = await patch(L.bucket, r, (d) => { const y = settleCall(d, now); return y === d ? undefined : y; }); }
+  if (!lineOpen(r.state) && !r.counted) await lineOver(L.env, r, now).then((did) => did && patch(L.bucket, r, { counted: true })).catch(() => {});
   if (!lineOpen(r.state)) await updateJson(L.bucket, listKey(x.uid), (d) => (d && (d.open || []).some((o) => o.id === x.id && !o.over) ? { ...d, open: d.open.map((o) => (o.id === x.id ? { ...o, over: true } : o)) } : undefined)).catch(() => {});
   return { ...r, lines: await readLines(L.bucket, x) };
 }
@@ -200,7 +210,7 @@ async function endLine(L, x, now = Date.now()) {
   const p = r.kind === "call" ? phoneOf(L.env) : meetOf(L.env), planned = r.state === "planned";
   const did = !r.ref || (p ? (r.kind === "call" ? await hangUp(p, L.fetchFn, r.ref) : await guestLeaves(p, L.fetchFn, r.ref, planned)) : false);
   if (!did) { await patch(L.bucket, x, { ended: 0 }); return { error: "it could not be ended just now. Try again" }; }
-  if (planned || (r.kind === "meeting" && !r.ref)) await patch(L.bucket, x, { state: "failed", endedAt: now, why: "You called it off.", told: true });
+  if (planned || (r.kind === "meeting" && !r.ref)) await patch(L.bucket, x, { state: "failed", endedAt: now, why: "You called it off.", told: true }).then(() => lineOver(L.env, r, now)).catch(() => {});
   return { ok: true, id: r.id, title: r.title, was: r.state, state: r.state };
 }
 /** The person takes a call over on their own phone. */
@@ -317,7 +327,7 @@ async function endGone(L, o) { if (!o.ref || o.over) return; const p = o.kind ==
 /** A Mate's calls and meetings, gone with its chat: what still goes on is ended. */
 export async function dropLines(L, uid, mate) {
   const d = await getJson(L.bucket, listKey(uid), null), open = d && Array.isArray(d.open) ? d.open.filter((o) => o.mate === mate) : [];
-  for (const o of open) { await endGone(L, o); await forgetOpen(L.bucket, uid, o.id); }
+  for (const o of open) { await lineDropped(L.env, await readRec(L.bucket, { uid, mate, id: o.id })); await endGone(L, o); await forgetOpen(L.bucket, uid, o.id); }
   for (const { key } of await keysUnder(L.bucket, dirOf(uid, mate))) await L.bucket.delete(key);
 }
 

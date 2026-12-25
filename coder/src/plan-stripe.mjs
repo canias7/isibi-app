@@ -1,0 +1,348 @@
+// PAYING FOR A PLAN, WITH STRIPE (2026-12-25; docs.stripe.com). Cards are typed on Stripe's own pages only: a checkout page and
+// a customer page (invoices, card). This server asks for those pages, and learns what was paid by asking Stripe.
+//
+// ONE RULE KEEPS IT RIGHT: news from Stripe (a webhook) is never believed for what it says, only for who it is about. Whatever
+// the news, the customer's whole truth is read again (`truth`) and put in the account's record under a number taken before the
+// reading, so news that comes twice, late or in the wrong order ends in the same place.
+import { PLAN, PLANS, TEAM, EVERY, canSell, pricesOf, priceOf, planBy, moveOf } from "./plan-config.mjs";
+import { account } from "./plan-ledger.mjs";
+
+const API = "https://api.stripe.com/v1", VERSION = "2026-04-22.dahlia";
+const word = (env, k) => String((env && env[k]) || "").trim();
+/** Stripe as the seller of record (it works out, collects and pays sales tax, and answers disputes): on unless told "off". */
+const managed = (env) => word(env, "STRIPE_MANAGED").toLowerCase() !== "off";
+/** How long a checkout page can be paid on (Stripe's shortest is 30 minutes). */
+export const CHECKOUT_MS = 31 * 60 * 1000;
+
+export class StripeError extends Error { constructor(status, code) { super("stripe: " + status + " " + code); this.status = status; this.code = code; } }
+const form = (o, at = "", out = new URLSearchParams()) => { for (const [k, v] of Object.entries(o)) { const n = at ? at + "[" + k + "]" : k; if (v === undefined || v === null) continue; if (typeof v === "object") form(v, n, out); else out.append(n, String(v)); } return out; };
+export async function stripe(env, method, path, params = null, { fetchFn = fetch, once = "" } = {}) {
+  const q = params ? form(params).toString() : "";
+  let r;
+  try {
+    r = await fetchFn(API + path + (method !== "POST" && q ? "?" + q : ""), { method, signal: AbortSignal.timeout(20_000), headers: { authorization: "Bearer " + word(env, "STRIPE_SECRET_KEY"), "stripe-version": VERSION, ...(method === "POST" ? { "content-type": "application/x-www-form-urlencoded" } : {}), ...(once ? { "idempotency-key": once } : {}) }, ...(method === "POST" ? { body: q } : {}) });
+  } catch { throw new StripeError(0, "unreachable"); }
+  const j = await r.json().catch(() => null);
+  // (Stripe's own message can name a customer: only its code is kept, for the log.)
+  if (!r.ok || !j) throw new StripeError(r.status, String((j && j.error && (j.error.code || j.error.type)) || "failed").slice(0, 60));
+  return j;
+}
+/** Every page of a list, at most 1,000 rows. */
+async function all(env, path, params, o) {
+  const out = [];
+  for (let i = 0; i < 10; i++) {
+    const j = await stripe(env, "GET", path, { ...params, limit: 100, ...(out.length ? { starting_after: out.at(-1).id } : {}) }, o);
+    out.push(...(Array.isArray(j.data) ? j.data : []));
+    if (!j.has_more || !j.data.length) break;
+  }
+  return out;
+}
+
+const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
+const ALIVE = new Set(["active", "trialing", "past_due", "unpaid"]);
+/** Which plan a price is: { plan, every }, or null. */
+const byPrice = (env, id) => { for (const [name, p] of Object.entries(pricesOf(env))) { const m = /^([a-z]+)_(month|year)$/.exec(name); if (p === id && m && planBy(m[1])) return { plan: m[1], every: m[2] }; } return null; };
+/** A subscription's plan: by its price now, else by what was written on it when it was bought; null: not a personal plan of ours. */
+function planOf(env, s) {
+  const item = (s.items && s.items.data && s.items.data[0]) || {}, got = byPrice(env, idOf(item.price));
+  if (got) return got;
+  const m = s.metadata && planBy(s.metadata.plan) ? s.metadata.plan : "";
+  return m ? { plan: m, every: item.price && item.price.recurring && item.price.recurring.interval === "year" ? "year" : "month" } : null;
+}
+/** What a subscription becomes at the end of what is paid, when that was asked for: { plan, every, at }, or null. */
+function nextOf(env, s, end) {
+  const c = s.schedule;
+  if (!c || typeof c !== "object" || (c.status && c.status !== "active" && c.status !== "not_started")) return null;
+  const f = (c.phases || []).find((p) => ms(p.start_date) >= end - 3_600_000), it = f && f.items && f.items[0], to = it && byPrice(env, idOf(it.price));
+  return to ? { ...to, at: ms(f.start_date) } : null;
+}
+const period = (s) => { const i = (s.items && s.items.data && s.items.data[0]) || {}; return { start: ms(i.current_period_start || s.current_period_start), end: ms(i.current_period_end || s.current_period_end) }; };
+
+/** What a customer has, read whole: { sub, packs, refundedSub }. `sub.status` is the ledger's word. */
+export async function truth(env, customer, { fetchFn = fetch } = {}) {
+  const o = { fetchFn };
+  const [subs, sessions, charges] = await Promise.all([
+    all(env, "/subscriptions", { customer, status: "all", expand: { 0: "data.schedule" } }, o),
+    all(env, "/checkout/sessions", { customer, expand: { 0: "data.payment_intent" } }, o),
+    all(env, "/charges", { customer }, o),
+  ]);
+  // Fought over: open (needs an answer, or the bank is looking) or lost. Won, and a bank's mere question, change nothing.
+  const fight = new Map();
+  await Promise.all(charges.filter((c) => c.disputed).map(async (c) => {
+    const ds = await all(env, "/disputes", { charge: c.id }, o);
+    fight.set(c.id, ds.some((d) => d.status === "lost") ? "lost" : ds.some((d) => d.status === "needs_response" || d.status === "under_review") ? "open" : "");
+  }));
+  const back = (c) => (c.refunded === true && c.amount > 0) || fight.get(c.id) === "lost";
+
+  const packs = [], packPays = new Set();
+  for (const s of sessions) {
+    if (!(s.metadata && s.metadata.kind === "pack") || s.mode !== "payment") continue;
+    const pi = idOf(s.payment_intent);
+    if (pi) packPays.add(pi);
+    if (s.payment_status !== "paid" || !pi) continue;
+    const paid = charges.filter((c) => idOf(c.payment_intent) === pi && c.paid);
+    packs.push({ id: pi, session: s.id, cents: PLAN.packCents, at: ms(paid[0] ? paid[0].created : s.created), gone: paid.some((c) => back(c) || fight.get(c.id) === "open") });
+  }
+  const ours = subs.filter((s) => planOf(env, s) && s.status !== "incomplete" && s.status !== "incomplete_expired").sort((a, b) => b.created - a.created);
+  const s = ours.find((x) => ALIVE.has(x.status)) || ours[0] || null;
+  if (!s) return { sub: null, packs, refundedSub: "" };
+  const p = period(s), mine = charges.filter((c) => c.paid && !packPays.has(idOf(c.payment_intent)) && !(c.metadata && c.metadata.kind === "pack"));
+  const now = mine.filter((c) => ms(c.created) >= p.start - 120_000);
+  let status = s.status === "past_due" || s.status === "unpaid" ? "past_due" : ALIVE.has(s.status) ? (s.cancel_at_period_end || s.cancel_at ? "ending" : "active") : "ended";
+  let refundedSub = "";
+  // (The month's payment given back, or lost to the bank: the plan is over, and must not renew.)
+  if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
+  else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open")) status = "disputed";
+  return { sub: { id: s.id, status, ...planOf(env, s), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? nextOf(env, s, p.end) : null }, packs, refundedSub };
+}
+
+/** A subscription ended at once. (A change waiting on it holds it: let go first.) */
+async function endNow(env, s, o, body = null) {
+  await unplan(env, s, o).catch((e) => { if (e.status !== 404) throw e; });
+  await stripe(env, "DELETE", "/subscriptions/" + s.id, body, o).catch((e) => { if (e.status !== 404) throw e; });
+}
+/** The change waiting on a subscription taken back; the subscription goes on as it is. */
+async function unplan(env, s, o) {
+  const x = "schedule" in s ? s : await stripe(env, "GET", "/subscriptions/" + s.id, null, o), id = idOf(x.schedule);
+  if (id) await stripe(env, "POST", "/subscription_schedules/" + id + "/release", {}, o).catch((e) => { if (e.status !== 400 && e.status !== 404) throw e; });
+}
+
+/** The account's record made the same as Stripe's truth now. */
+export async function reconcile(env, uid, { fetchFn = fetch } = {}) {
+  const { seq, customer } = await account(env, uid, "seq");
+  if (!customer) return false;
+  const t = await truth(env, customer, { fetchFn });
+  await account(env, uid, "apply", { seq, customer, sub: t.sub, packs: t.packs });
+  if (t.refundedSub) await endNow(env, { id: t.refundedSub }, { fetchFn });
+  return true;
+}
+
+/** The account's customer at Stripe, made once. */
+async function customerFor(env, uid, email, o) {
+  const had = (await account(env, uid, "who")).customer;
+  if (had) return had;
+  const c = await stripe(env, "POST", "/customers", { email: email || undefined, metadata: { uid } }, { ...o, once: "customer-" + uid });
+  return (await account(env, uid, "customer", { id: c.id })).customer;
+}
+// (The price at Stripe must be the one the page shows, or nothing is sold. Checked once for each price, by each running copy.)
+const checked = new Set();
+async function priceRight(env, id, cents, every, o) {
+  if (!id) return false;
+  if (checked.has(id + cents)) return true;
+  const p = await stripe(env, "GET", "/prices/" + encodeURIComponent(id), null, o);
+  const ok = p.active !== false && p.currency === "usd" && p.unit_amount === cents && (every ? !!p.recurring && p.recurring.interval === every && (p.recurring.interval_count || 1) === 1 : !p.recurring) && p.tax_behavior !== "inclusive";
+  if (ok) checked.add(id + cents); else console.log("plan: the price " + id + " at Stripe is not the one in plan-config.mjs");
+  return ok;
+}
+
+const priceId = (env, plan, every) => pricesOf(env)[plan + "_" + every];
+/** A page to pay on: { url } or { why }. `kind`: "plan" (with `plan` and `every`: "month" or "year") or "pack". `app`: asked from the desktop app (it comes back to a small page). */
+export async function checkout(env, uid, { kind, plan, every, email, app, origin }, { fetchFn = fetch, now = Date.now() } = {}) {
+  const o = { fetchFn }, pack = kind === "pack", what = pack ? "" : plan + "-" + every, price = pack ? pricesOf(env).pack : priceId(env, plan, every);
+  if (!(await priceRight(env, price, pack ? PLAN.packCents : priceOf(plan, every), pack ? "" : every, o))) return { why: "price" };
+  const customer = await customerFor(env, uid, email, o);
+  // (What was paid a moment ago on another device is known before anything is offered again.)
+  await reconcile(env, uid, o);
+  const t = await account(env, uid, "buy", { kind: pack ? "pack" : "plan", what, until: now + CHECKOUT_MS }, now);
+  if (!t.ok) return { why: t.why };
+  const meta = { uid, kind: pack ? "pack" : "plan", n: t.n };
+  // ONE PAGE TO PAY ON: those opened before for the same thing are closed first. One that can't be was paid just now: read again,
+  // and not sold twice.
+  let closed = true;
+  for (const s of await all(env, "/checkout/sessions", { customer, status: "open" }, o)) if (s.metadata && s.metadata.kind === meta.kind && s.metadata.n !== String(t.n)) await stripe(env, "POST", "/checkout/sessions/" + s.id + "/expire", {}, o).catch((e) => { if (e.status === 0 || e.status >= 500) throw e; closed = false; });
+  if (!closed) {
+    await reconcile(env, uid, o);
+    const v = (await account(env, uid, "view")).view;
+    if (!pack && ["active", "ending", "past_due"].includes(v.state)) { await account(env, uid, "bought", { n: t.n }); return { why: "have" }; }
+    if (pack && v.more.spent > v.more.cap) { await account(env, uid, "bought", { n: t.n }); return { why: "cap" }; }
+  }
+  try {
+    const s = await stripe(env, "POST", "/checkout/sessions", {
+      mode: pack ? "payment" : "subscription", customer, client_reference_id: uid, metadata: meta,
+      line_items: { 0: { price, quantity: 1 } }, expires_at: Math.floor(t.until / 1000),
+      success_url: app ? origin + "/plan-done" : origin + "/plans?paid=" + (pack ? "pack" : "plan"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/settings/plan" : "/plans"),
+      ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { uid, plan } } }),
+      // (Address and tax number: Managed Payments asks for them by itself, and takes none of these settings.)
+      ...(managed(env) ? { managed_payments: { enabled: true } } : { billing_address_collection: "required", tax_id_collection: { enabled: true }, customer_update: { address: "auto", name: "auto" }, ...(word(env, "STRIPE_TAX").toLowerCase() === "on" ? { automatic_tax: { enabled: true } } : {}) }),
+    }, { ...o, once: "checkout-" + uid + "-" + t.n });
+    await account(env, uid, "bought", { n: t.n, session: s.id });
+    if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url))) throw new StripeError(200, "no page");
+    return { url: s.url };
+  } catch (e) { if ([400, 402, 404].includes(e.status) && !/^idempotency/.test(e.code)) await account(env, uid, "bought", { n: t.n }); throw e; }
+}
+
+/**
+ * STRIPE'S CUSTOMER PAGES, set up from here (so nothing has to be ticked by hand there): "bills" shows invoices and the card and
+ * changes nothing else; "change" also lets one change of plan be confirmed, what it costs now shown first and paid at once. (Less, and
+ * from the year to the month, never go through it: change() below; its own rule for those is there in case somebody finds a way.)
+ */
+const PAGES_V = "1", pages = new Map();
+async function pageSetUp(env, kind, o) {
+  const p = pricesOf(env), ids = PLANS.flatMap((x) => EVERY.map((e) => p[x.id + "_" + e])), mark = [PAGES_V, kind, ...(kind === "change" ? ids.map((x) => x.slice(-8)) : [])].join("."), key = word(env, "STRIPE_SECRET_KEY").slice(-8) + mark;
+  if (pages.has(key)) return pages.get(key);
+  let c = (await all(env, "/billing_portal/configurations", { active: true }, o)).find((x) => x.metadata && x.metadata.go_farther === mark);
+  if (!c) {
+    const products = {};
+    if (kind === "change") for (const id of ids) { const pr = idOf((await stripe(env, "GET", "/prices/" + encodeURIComponent(id), null, o)).product); (products[pr] = products[pr] || []).push(id); }
+    c = await stripe(env, "POST", "/billing_portal/configurations", {
+      metadata: { go_farther: mark },
+      features: {
+        invoice_history: { enabled: true }, payment_method_update: { enabled: true }, customer_update: { enabled: true, allowed_updates: { 0: "address", 1: "tax_id" } }, subscription_cancel: { enabled: false },
+        subscription_update: kind === "change" ? { enabled: true, default_allowed_updates: { 0: "price" }, proration_behavior: "always_invoice", schedule_at_period_end: { conditions: { 0: { type: "decreasing_item_amount" }, 1: { type: "shortening_interval" } } }, products: Object.fromEntries(Object.entries(products).map(([product, prices], i) => [i, { product, prices: Object.fromEntries(prices.map((x, k) => [k, x])) }])) } : { enabled: false },
+      },
+    }, { ...o, once: "page-" + mark });
+  }
+  pages.set(key, c.id);
+  return c.id;
+}
+/** One of those pages opened. (Its set-up remembered here may have been switched off there: looked up again, once.) */
+async function openPage(env, kind, body, o) {
+  const go = async () => stripe(env, "POST", "/billing_portal/sessions", { ...body, configuration: await pageSetUp(env, kind, o) }, o);
+  try { return await go(); } catch (e) { if (e.status !== 400 || !pages.size) throw e; pages.clear(); return go(); }
+}
+
+/**
+ * ANOTHER PLAN, or the same paid another way. More (or by the year): { url } Stripe's page, which shows the difference, takes it and changes
+ * the plan at once; a payment that fails changes nothing. Less (or by the month again): { ok }, from the end of what is paid. Or { why }.
+ */
+export async function change(env, uid, { plan, every, app, origin }, { fetchFn = fetch, now = Date.now() } = {}) {
+  const o = { fetchFn };
+  await reconcile(env, uid, o);
+  const { sub, customer } = await account(env, uid, "who");
+  if (!sub || !["active", "ending", "past_due"].includes(sub.status)) return { why: "none" };
+  if (sub.status !== "active") return { why: sub.status === "ending" ? "ending" : "have" };
+  const move = moveOf(sub, { plan, every });
+  if (move === "same") return { why: "same" };
+  // (One change waiting at a time, and never one lost without a word: it is taken back first.)
+  if (sub.next) return sub.next.plan === plan && sub.next.every === every ? { ok: true } : { why: "next" };
+  const price = priceId(env, plan, every);
+  if (!(await priceRight(env, price, priceOf(plan, every), every, o))) return { why: "price" };
+  const live = await stripe(env, "GET", "/subscriptions/" + sub.id, null, o), item = live.items.data[0];
+  if (move === "now") {
+    const back = app ? origin + "/plan-done" : origin + "/plans?paid=" + plan + "-" + every;
+    if (idOf(live.schedule)) await unplan(env, live, o);
+    const s = await openPage(env, "change", {
+      customer, return_url: app ? origin + "/plan-done?back=1" : origin + "/plans",
+      flow_data: { type: "subscription_update_confirm", after_completion: { type: "redirect", redirect: { return_url: back } }, subscription_update_confirm: { subscription: sub.id, items: { 0: { id: item.id, price, quantity: 1 } } } },
+    }, o);
+    return /^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url)) ? { url: s.url } : { why: "price" };
+  }
+  let id = idOf(live.schedule);
+  // (Two taps: the second finds the first one's.)
+  if (!id) id = (await stripe(env, "POST", "/subscription_schedules", { from_subscription: sub.id }, o).catch(async (e) => { if (e.status !== 400) throw e; const again = idOf((await stripe(env, "GET", "/subscriptions/" + sub.id, null, o)).schedule); if (!again) throw e; return { id: again }; })).id;
+  const p = period(live);
+  await stripe(env, "POST", "/subscription_schedules/" + id, { end_behavior: "release", proration_behavior: "none", phases: {
+    0: { items: { 0: { price: idOf(item.price), quantity: 1 } }, start_date: p.start / 1000, end_date: p.end / 1000, proration_behavior: "none" },
+    1: { items: { 0: { price, quantity: 1 } }, duration: { interval: every, interval_count: 1 }, proration_behavior: "none" },
+  } }, o);
+  await reconcile(env, uid, o);
+  return { ok: true };
+}
+/** The change waiting for the end of what is paid, taken back. */
+export async function stay(env, uid, { fetchFn = fetch } = {}) {
+  const { sub } = await account(env, uid, "who");
+  if (!sub || !["active", "ending", "past_due"].includes(sub.status)) return { why: "none" };
+  await unplan(env, { id: sub.id }, { fetchFn });
+  await reconcile(env, uid, { fetchFn });
+  return { ok: true };
+}
+
+/**
+ * THE PLAN ENDED NOW, AND WHAT IS LEFT OF IT CREDITED: the price of the days not gone by. Stripe keeps it as credit for the customer (it doesn't
+ * go back to the card), and takes it off that customer's next bill by itself. `to`: another customer to give it to, the team's: a team has a
+ * customer of its own, so its bills, refunds and disputes never touch a personal plan's, and "one subscription for each customer" never stops it.
+ * Nothing is credited for a renewal that was never paid. Safe to call again: a credit is made once and moved once. → { ok, credited, moved }
+ */
+export async function endWithCredit(env, uid, { to = "", fetchFn = fetch } = {}) {
+  const o = { fetchFn };
+  await reconcile(env, uid, o);
+  const { sub, customer } = await account(env, uid, "who"), paid = !!sub && (sub.status === "active" || sub.status === "ending"), open = paid || (!!sub && sub.status === "past_due");
+  if (open) { await endNow(env, { id: sub.id }, o, paid ? { prorate: true, invoice_now: true } : null); await reconcile(env, uid, o); }
+  let moved = false;
+  if (sub && customer && to && to !== customer) {
+    const c = await stripe(env, "GET", "/customers/" + customer, { expand: { 0: "invoice_credit_balance" } }, o), left = c.invoice_credit_balance || (c.currency ? { [c.currency]: c.balance } : {});
+    // (Given first, then taken: cut off in between, the same two marks finish it the next time and give nothing twice.)
+    for (const [currency, n] of Object.entries(left)) if (n < 0) {
+      const mark = "credit-" + sub.id + "-" + currency;
+      await stripe(env, "POST", "/customers/" + to + "/balance_transactions", { amount: n, currency, description: "What was left of your personal plan" }, { ...o, once: mark + "-give" });
+      await stripe(env, "POST", "/customers/" + customer + "/balance_transactions", { amount: -n, currency, description: "Moved to your team" }, { ...o, once: mark + "-take" });
+      moved = true;
+    }
+  }
+  return { ok: true, credited: paid, moved };
+}
+/** A TEAM WAS PAID FOR by this person (`to`: the team's customer at Stripe): what happens to their personal plan (TEAM.endsPersonal). Safe to call again. */
+export async function teamPaid(env, uid, o = {}) { return TEAM.endsPersonal ? endWithCredit(env, uid, o) : { ok: true, credited: false, moved: false }; }
+
+/** Stripe's own page for the account's invoices, receipts and card. */
+export async function portal(env, uid, { origin }, { fetchFn = fetch } = {}) {
+  const { customer } = await account(env, uid, "who");
+  if (!customer) return { why: "none" };
+  const s = await openPage(env, "bills", { customer, return_url: origin + "/settings/plan" }, { fetchFn });
+  return /^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url)) ? { url: s.url } : { why: "none" };
+}
+/** Not renewed (the plan runs to its paid end), or, `on: true`, renewed after all. */
+export async function renew(env, uid, on, { fetchFn = fetch } = {}) {
+  const { sub } = await account(env, uid, "who");
+  if (!sub || !["active", "ending", "past_due"].includes(sub.status)) return { why: "none" };
+  // (A plan whose payment failed has no paid days left: it ends now, so the card is not tried again.)
+  if (!on && sub.status === "past_due") await endNow(env, { id: sub.id }, { fetchFn });
+  else { if (!on) await unplan(env, { id: sub.id }, { fetchFn }); await stripe(env, "POST", "/subscriptions/" + sub.id, { cancel_at_period_end: !on }, { fetchFn }); }
+  await reconcile(env, uid, { fetchFn });
+  return { ok: true };
+}
+
+/** THE ACCOUNT IS BEING DELETED: its plan ends at Stripe first, then its record here goes. Throws when Stripe can't be told. */
+export async function closePlan(env, uid, { fetchFn = fetch } = {}) {
+  if (!env || !env.PLAN_ACCOUNT) return;
+  // (No payment account set up: an account that never paid is not held up by this.)
+  const key = word(env, "STRIPE_SECRET_KEY"), who = await account(env, uid, "who").catch((e) => { if (key) throw e; return {}; });
+  if (who.customer && key) {
+    const open = await all(env, "/checkout/sessions", { customer: who.customer, status: "open" }, { fetchFn });
+    for (const s of open) await stripe(env, "POST", "/checkout/sessions/" + s.id + "/expire", {}, { fetchFn }).catch((e) => { if (e.status === 0 || e.status >= 500) throw e; });
+    for (const s of await all(env, "/subscriptions", { customer: who.customer }, { fetchFn })) if (ALIVE.has(s.status) || s.status === "incomplete" || s.status === "paused") await endNow(env, s, { fetchFn });
+  } else if (who.customer) throw new StripeError(0, "no key");
+  await account(env, uid, "wipe").catch((e) => { if (key) throw e; });
+}
+
+const enc = new TextEncoder(), hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+export const SIGN_AGE_S = 300;
+/** Is this news signed by Stripe, for us, just now? (docs.stripe.com/webhooks: HMAC-SHA256 of "<time>.<body>".) */
+export async function signedByStripe(env, body, header, now = Date.now()) {
+  const secret = word(env, "STRIPE_WEBHOOK_SECRET");
+  if (!secret) return false;
+  let t = "", v = [];
+  for (const p of String(header || "").slice(0, 2000).split(",")) { const [k, x] = p.trim().split("="); if (k === "t") t = x; else if (k === "v1" && x) v.push(x); }
+  if (!/^\d{1,12}$/.test(t) || !v.length || Math.abs(now / 1000 - Number(t)) > SIGN_AGE_S) return false;
+  const k = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const want = hex(await crypto.subtle.sign("HMAC", k, enc.encode(t + "." + body)));
+  return v.some((x) => { if (x.length !== want.length) return false; let r = 0; for (let i = 0; i < x.length; i++) r |= x.charCodeAt(i) ^ want.charCodeAt(i); return r === 0; });
+}
+/** Stripe's news: 200 once it is dealt with (or is nothing of ours), 500 so that Stripe sends it again. */
+export async function webhook(request, env, { fetchFn = fetch, now = Date.now() } = {}) {
+  const say = (status, o = {}) => Response.json({ received: status === 200, ...o }, { status, headers: { "cache-control": "no-store" } });
+  if (request.method !== "POST") return say(405);
+  if (Number(request.headers.get("content-length")) > 1_000_000) return say(413);
+  const body = await request.text();
+  if (body.length > 1_000_000) return say(413);
+  if (!canSell(env) || !(await signedByStripe(env, body, request.headers.get("stripe-signature"), now))) return say(400);
+  let ev; try { ev = JSON.parse(body); } catch { return say(400); }
+  const x = (ev && ev.data && ev.data.object) || {}, o = { fetchFn };
+  try {
+    let customer = x.object === "customer" ? x.id : idOf(x.customer);
+    if (!customer && x.charge) customer = idOf((await stripe(env, "GET", "/charges/" + encodeURIComponent(idOf(x.charge)), null, o)).customer);
+    if (!/^cus_\w{1,60}$/.test(String(customer))) return say(200);
+    const c = await stripe(env, "GET", "/customers/" + customer, null, o), uid = c && c.metadata && String(c.metadata.uid || "");
+    if (!uid || !/^[\w-]{1,100}$/.test(uid) || c.deleted) return say(200);
+    const who = await account(env, uid, "who");
+    if (who.customer !== customer) return say(200);
+    if ((await account(env, uid, "seen", { id: String(ev.id) })).had) return say(200, { again: true });
+    await reconcile(env, uid, o);
+    await account(env, uid, "seen", { id: String(ev.id), keep: true });
+    return say(200);
+  } catch (e) {
+    if (e instanceof StripeError && e.status === 404) return say(200);
+    console.log("plan webhook: " + String((e && e.message) || e).slice(0, 160));
+    return say(500);
+  }
+}

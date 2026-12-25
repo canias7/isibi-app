@@ -67,6 +67,9 @@ test("PA3 Connect GitHub and a connector: the sheet, back to the app, finished t
   await a.fire("Browser", "browserFinished"); await p.waitForFunction(() => window.__closed === 1);
   await a.fire("App", "appUrlOpen", { url: "gofarther://back?connector=finish&code=c2&state=s2&iss=https%3A%2F%2Fauth.example.com" });
   await p.waitForSelector("text=Signed in: the connector is ready."); assert.deepEqual(a.posts("/connectors/finish"), [{ code: "c2", state: "s2", iss: "https://auth.example.com" }]);
+  // (A payment account, the same way.)
+  await a.fire("App", "appUrlOpen", { url: "gofarther://back?pay=finish&code=c3&state=s3" }); await p.waitForFunction(() => !location.search && document.querySelector(".ms-toast"));
+  assert.deepEqual(a.posts("/projects/gloopy-main/wallets"), [{ finish: { code: "c3", state: "s3" } }]);
   assert.deepEqual(a.errors, []); await a.ctx.close();
 });
 

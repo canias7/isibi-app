@@ -11,6 +11,8 @@ name: deploy coder
 #   CODER_GITHUB_WEBHOOK_SECRET  (checking GitHub's webhook calls)
 #   CODER_GITHUB_APP_PRIVATE_KEY  (acting as the GitHub App)
 #   These six stop the deploy when missing.
+#   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICES  (optional: plans can't be sold
+#     without them; the test copies take CODER_TEST_ before the same names, never the live ones; coder/README.md, "Memberships")
 #   FEEDBACK_EMAIL_TO, FEEDBACK_EMAIL_FROM  (optional, live only: an email for each feedback report; without them, no
 #   email and the same deploy as before)
 # CODER_TOKEN_KEY, the key that encrypts users' GitHub tokens, is derived here
@@ -253,9 +255,12 @@ jobs:
           APNS_KEY_P8: ${{ secrets.APNS_KEY_P8 }}
           APNS_TEAM_ID: ${{ secrets.APNS_KEY_P8 && secrets.APPLE_TEAM_ID }}
           FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          STRIPE_PRICES: ${{ secrets.STRIPE_PRICES }}
         run: |
           f="$RUNNER_TEMP/live-keys.json"
-          node -e 'const n = ["XAI_API_KEY", "GITHUB_APP_CLIENT_SECRET", "CODER_TOKEN_KEY", "CODER_GITHUB_WEBHOOK_SECRET", "CODER_GITHUB_APP_PRIVATE_KEY", "FEEDBACK_EMAIL_TO", "FEEDBACK_EMAIL_FROM", "APNS_KEY_ID", "APNS_KEY_P8", "APNS_TEAM_ID", "FCM_SERVICE_ACCOUNT"]; const o = {}; for (const k of n) if (process.env[k]) o[k] = process.env[k]; require("fs").writeFileSync(process.argv[1], JSON.stringify(o), { mode: 0o600 });' "$f"
+          node -e 'const n = ["XAI_API_KEY", "GITHUB_APP_CLIENT_SECRET", "CODER_TOKEN_KEY", "CODER_GITHUB_WEBHOOK_SECRET", "CODER_GITHUB_APP_PRIVATE_KEY", "FEEDBACK_EMAIL_TO", "FEEDBACK_EMAIL_FROM", "APNS_KEY_ID", "APNS_KEY_P8", "APNS_TEAM_ID", "FCM_SERVICE_ACCOUNT", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICES"]; const o = {}; for (const k of n) if (process.env[k]) o[k] = process.env[k]; require("fs").writeFileSync(process.argv[1], JSON.stringify(o), { mode: 0o600 });' "$f"
           npx --yes wrangler@4.107.0 secret bulk "$f"
           rm -f "$f"
       - name: Deploy Coder
@@ -292,12 +297,15 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # (2026-12-18: CODER_TEST_XAI_API_KEY, when it exists, keeps the live Grok key off the test copies.)
           XAI_API_KEY: ${{ secrets.CODER_TEST_XAI_API_KEY || secrets.XAI_API_KEY }}
+          STRIPE_SECRET_KEY: ${{ secrets.CODER_TEST_STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.CODER_TEST_STRIPE_WEBHOOK_SECRET }}
+          STRIPE_PRICES: ${{ secrets.CODER_TEST_STRIPE_PRICES }}
           GITHUB_APP_CLIENT_SECRET: ${{ secrets.CODER_GITHUB_CLIENT_SECRET }}
           CODER_GITHUB_WEBHOOK_SECRET: ${{ secrets.CODER_GITHUB_WEBHOOK_SECRET }}
           CODER_GITHUB_APP_PRIVATE_KEY: ${{ secrets.CODER_GITHUB_APP_PRIVATE_KEY }}
         run: |
           f="$RUNNER_TEMP/test-copy-keys.json"
-          node -e 'const n = ["XAI_API_KEY", "GITHUB_APP_CLIENT_SECRET", "CODER_TOKEN_KEY", "CODER_GITHUB_WEBHOOK_SECRET", "CODER_GITHUB_APP_PRIVATE_KEY"]; const o = {}; for (const k of n) if (process.env[k]) o[k] = process.env[k]; require("fs").writeFileSync(process.argv[1], JSON.stringify(o), { mode: 0o600 });' "$f"
+          node -e 'const n = ["XAI_API_KEY", "GITHUB_APP_CLIENT_SECRET", "CODER_TOKEN_KEY", "CODER_GITHUB_WEBHOOK_SECRET", "CODER_GITHUB_APP_PRIVATE_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICES"]; const o = {}; for (const k of n) if (process.env[k]) o[k] = process.env[k]; require("fs").writeFileSync(process.argv[1], JSON.stringify(o), { mode: 0o600 });' "$f"
           npx --yes wrangler@4.107.0 secret bulk "$f" --config wrangler.test.json
           rm -f "$f"
       - name: Check it answers

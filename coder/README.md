@@ -692,7 +692,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
      calling them when necessary") the environment tools and request_secret are held back too (`DEFERRED_TOOLS`), about
      8,400 of the 13,000 tokens of tools every call carried; Claude Code's cloud sends its remote tools upfront, Coder
      doesn't, for the cost. Tests: `test/tool-search.test.mjs`.
-     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, vault, schedule, webhook,
+     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, options, vault, schedule, webhook,
      monitor, stop_job and request_secret (`GLOOPY_HELD_BACK` in `gloopy-agent.mjs`, given by the machine with Gloopy's
      own jobs, not its helpers'; runCoder's `holdBack`), about 3,200 tokens lighter every call with tool_search's own
      ~350. The same note and tool_search; a loaded one stays for the chat (its record, kept by summaries); Gloopy's one
@@ -4404,6 +4404,20 @@ scan that holds the command and asks.
 
 Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; the card in the browser).
 
+## Cloud chats: files, memory and activity (2026-12-24)
+
+- **Files** (`public/cloud-files.js`, `.css`; `GET /projects/:id/workfiles`; the machine's `POST /files`, `container/coder-cloudfiles.mjs`):
+  the list (5,000 files at most, no links, key files counted but never named or served: `isKeyPath`), one file's text (4 MB, 5,000 lines),
+  its bytes (`save=1`, 25 MB) and everything as a zip (`zip=1`, 30 MB). `awake=1` answers from the host without waking the machine.
+  For a chat with no repository, `/changes` is the machine's `made`: every file as new.
+- **Memory's Edit**: `POST /memory` `{ item, repo?, was, text }` (`src/coder-memory.mjs`), written only while the stored text is still `was`,
+  else 409 with `now`. A repository's `CODER.md` and rules go through `/projects/:id/memfile` with `was`. The scope of a chat with no
+  repository is `scratch-<chat>`, valid only while that chat is the account's own.
+- **Activity**: `GET /activity` (`src/coder-cloudactivity.mjs`) reads the saved steps of the newest 60 cloud chats through the same rules as
+  the computer's log (`container/coder-activity-steps.mjs`). A result carries `decidedBy` when the checker or a hook decided. A hook run
+  that decided no step has no line.
+- **Two-factor** on the page: `Auth.twoFactor` in `public/auth.js` over `/api/auth/mfa/*`; every check is the server's.
+
 ## GitHub in cloud chats (2026-12-24)
 
 `src/coder-ghcloud.mjs`, with `coder-mentions.mjs`, `coder-schedules.mjs` and `coder-cloud.mjs`. Only for accounts Coder's cloud is open to
@@ -4572,6 +4586,27 @@ the threads of findings it judges fixed (GitHub's GraphQL, as the app), and
 answers a person's reply once; a push that changes no lines keeps the earlier
 result ("skipped — no new changes", or "not repeated — earlier findings still
 open"). Its permissions and events are in the steps under "The GitHub App".
+
+## Talking with a Mate (2026-12-25)
+
+The voice button in a Mate's chat, on the website, the phone app and the desktop app, for Cloud and Local Mates. The desktop voice (below) is
+not touched by it.
+
+- `public/mate-voice.js` runs the talk and draws it; `public/mate-voice-logic.js` has the parts without a page (what the voice is told, its five
+  tools, which cards may be answered aloud, what counts as a yes, the sums behind the sound); `mate-voice-worklet.js` is the microphone.
+- The sound goes straight from the device to Grok's live voice with a pass for one line (`POST /voice/mate {op:"line"}`, `src/gloopy-voice.mjs`,
+  `voicePass` in `coder-voice-live.mjs`). The page's rules allow that one address (`connect-src`, `coder-page.mjs`). No sound is stored.
+- The voice has no tools of its own but `give_work`, `check_work`, `stop_work`, `answer_ok` and `end_talk`. `give_work` sends an ordinary message to
+  the Mate's chat: the person's words as heard, then what the voice understood (hidden when drawn). So the Mate's Permissions decide, and there
+  is no Permissions row for the voice.
+- Lines said without work are saved by `POST /projects/<mate>/voice`; while a job runs they wait in `voice-lines.json` and land when it is over. A
+  Local Mate's are kept by the desktop app (`gloopy-here.js`, `chat-store.js` `said`).
+- A card's spoken yes needs a clear yes in the person's own words, said after the question, and a card `mayVoice` allows; for a Cloud Mate the
+  server checks the card again (`by: "voice"`). Never "always".
+- Limits: the line closes after 20 quiet seconds and opens at the next word; the talk ends after 10 quiet minutes without work, or after an
+  hour (the server gives no pass past it). One talk for an account: `coder/<uid>/mate-voice/talk.json`.
+- Off without `XAI_API_KEY`, or with the variable `MATE_VOICE` set to `off`.
+- Tests: `test/mate-voice-1225.test.mjs`, `test/mate-voice-page-1225.test.mjs`, with a stand-in for the voice (`test/fixtures/fake-voice.mjs`).
 
 ## Voice mode: one chat at a time (desktop app, 2026-12-17)
 
@@ -4909,6 +4944,67 @@ finished recording goes to `POST /api/coder/transcribe` (`src/coder-voice.mjs`),
 - **Apps:** the desktop app allows the microphone only for gofarther.dev's own page (`desktop/links.js` `mayAllow`), and the
   Mac build says why it uses it; the phone app asks for it (Android `RECORD_AUDIO`, iPhone `NSMicrophoneUsageDescription`).
 
+## Memberships (2026-12-25, off)
+
+**Personal**: Pro ($20 a month), Max ($100) and Ultra ($200), for one person. They have the same features; only the use differs (1x, 5x, 10x).
+**Business**: Team (its card shows the prices and "Coming soon" until `TEAM.open`) and Custom (a form that arrives as a feedback report with the
+area "Sales"). Every plan is paid by the month or by the year (ten months' price for twelve). There is no free trial. **All of it is off** until the
+Worker variable `CODER_PLANS` says otherwise, and while it is off the product is as it was: free, no limit, nothing counted.
+
+`CODER_PLANS` (in `wrangler.jsonc`): `off`; `count` (each AI call's cost is counted for its account, nobody is limited, no screen shows
+it); `on` (using the AI needs a plan). `on` without the three payment secrets, or with a price missing, does what `count` does.
+
+**The numbers** (plans, names, prices, what a year costs, included use, the margin, the seats of a team, week's share, packs, the notice, grace days)
+are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; when one is not, it is not sold. `MARGIN` is what we keep of a price:
+0 while testing, so a $20 plan holds $20 of real cost. A change counts from each person's next month. **No feature may depend on the plan.**
+
+| File | What it does |
+|---|---|
+| `src/plan-config.mjs` | the switch, the numbers, the AI's prices, who is on the free list |
+| `src/plan-ledger.mjs` | one record an account, in its own Durable Object (`PLAN_ACCOUNT`): use, limits, plan, packs |
+| `src/plan-meter.mjs` | `metered(env, uid, …)` wraps a `fetch`: each AI call is held at a guess before it goes and settled at its real cost after |
+| `src/plan-voice.mjs` | voice mode's talk through this server, counted by the minute (only while plans are on) |
+| `src/plan-stripe.mjs`, `src/plan-routes.mjs` | Stripe, and `/api/coder/plan…` |
+| `public/plans.js`, `public/plans.css` | the Plans page, Settings > Plan and usage, the notice above the box |
+
+- **A new way to the AI must be counted.** Give it `metered(env, uid, { fetchFn, ctx })` in place of `fetch`, then name its file in
+  `test/plan-paths.test.mjs`, which fails until you do.
+- **Counting:** the cost the AI's answer states, else its tokens at the published price (over 200,000 the higher one). An answer that is
+  cut off is counted at what had come, or at the guess. Counted once, whatever comes back twice.
+- **Limits:** the month's included use, and at most 40% of it in any week. A notice at 80%. At the end, what is already working finishes
+  (30 minutes at most), then new work is refused with when it starts again. A picture, a video, a call or a meeting starts only when all it can cost
+  is left. Nothing is charged for going over. Packs are off until the person turns on Buy more, never bought by themselves, and never past the
+  monthly limit the person set. Schedules wait, say so once and run once.
+- **By the year** the use still comes month by month, from the day the year started.
+- **Another plan:** more, or from the month to the year, at once: Stripe's page shows the difference and takes it (`change()` in `plan-stripe.mjs`).
+  Less, or from the year to the month, from the end of what is paid (a Stripe subscription schedule), and can be taken back until then.
+- **Who pays and who uses are apart:** a record belongs to the account that pays, and says how much each person used. `payerOf()` in
+  `plan-ledger.mjs` is the one place that says who pays for a person. For the Team plan: `TEAM` (seats, their prices and use), `teamPriceNames()`,
+  `giveOnce()` in `plan-ledger.mjs` (more for one person for one month, never twice
+  for the same key), `teamPaid()` (call it when a team is paid for: the payer's personal plan ends, and what is left is
+  moved as credit to the team's own Stripe customer (`to`), for its next bill, unless
+  `TEAM.endsPersonal` is false), and the page calls `window.gfTeam.create({ every, note })` (`note`: that, in words, to show before paying); `/plans?for=business` or
+  `gfPlan.show('plans', 'business')` opens the Business side.
+- **No plan:** looking around, reading chats and files, settings and deleting the account work; sending or starting anything opens the Plans page.
+  This is the same for accounts from before the switch. **Never limited:** the emails written out in `CODER_USERS` (not the word
+  `everyone`) and those in `CODER_FREE_USERS`.
+- **Payment:** on Stripe's own pages; no card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
+  is checked, then the customer is read whole from Stripe, so news twice or out of order ends the same. A failed payment has 14 days'
+  grace, with at most $5 of use; a full refund ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
+- **The phone apps** show the plan and its use, with no price, no buying and nothing that points to it (Apple's guidelines 3.1.1 and
+  3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
+
+**Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
+seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); three products,
+Pro, Max and Ultra, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments
+tried again for two weeks (Billing > Revenue recovery > Retries); the email before a yearly renewal set to 30 days (Settings > Billing > Subscriptions, "Upcoming renewal events"); a webhook to
+`https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `invoice.paid`,
+`invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the three secrets in GitHub (`STRIPE_PRICES` is one line:
+`pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, pack=price_…`; a team adds `team_standard_month`,
+`team_standard_year`, `team_premium_month`, `team_premium_year`,
+`team_premium_plus_month`, `team_premium_plus_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
+`CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
+
 ## Deploy
 
 The **deploy coder** button (`.github/workflows/deploy-coder.yml`), pressed by
@@ -4928,6 +5024,7 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `AGENT_SIGNING_KEY` | optional (2026-12-19): signs the agent's code for installed apps; without it the code goes out unsigned, with a warning (see "Signed agent updates") |
 | `FEEDBACK_EMAIL_TO` | optional (2026-12-22), live only: where the email about each feedback report goes (see "An email for each feedback report") |
 | `FEEDBACK_EMAIL_FROM` | optional (2026-12-22), live only: the address that email is sent from, on a domain set up in Cloudflare's Email Sending |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICES` | optional (2026-12-25), live only: selling plans (see "Memberships"); the test copies take `CODER_TEST_STRIPE_SECRET_KEY`, `CODER_TEST_STRIPE_WEBHOOK_SECRET` and `CODER_TEST_STRIPE_PRICES`, and never the live ones |
 
 The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
 (a tag named main does not pass), and the Worker and its keys are sent with the
@@ -5146,3 +5243,25 @@ the Manual list. `applyToolChoices` returns the Manual list's rules with `forAut
   row aside.
 
 Tests: `test/permissions-1215.test.mjs`.
+
+## Mate's shopping, booking and paying (2026-12-25)
+
+- **Results** (`container/gloopy-buying.mjs`, tool `options`): rows in the chat with a picture, price and Choose. A price is refused unless it is
+  in something Mate read in that chat. Pictures come through `/api/coder/gloopy-pic/<signature>/<address>`, for signed addresses only.
+- **Orders** (`src/gloopy-purchases.mjs`): `pay` writes the order down in `coder/<uid>/gloopy/purchases.json` before anything is paid, with its
+  total read from the page. An order goes `ready`, `placing`, then `paid` or `failed`. The last button is pressed only for a `ready` order, once.
+  While one is `placing`, nothing else is bought at that shop until its page (or the person, in Vault, Purchases) says how it went. The Permissions
+  choices and the spending limits are checked on the server at each step, and a saved card leaves the Vault only for a `ready` order at that shop.
+- **Other currencies** are compared with a limit by the European Central Bank's daily rates (public, no key), kept for a day.
+- **Switches, all off until set on the Worker:**
+
+| Name | What it turns on |
+|---|---|
+| `SHOP_SEARCH` = `on` | Product search in Shop's catalogue for agents (no key, no cost) |
+| `DUFFEL_KEY` (secret) | Flight search with Duffel |
+| `DUFFEL_STAYS` = `on` | Hotel search with Duffel Stays (after Duffel opens it for the account) |
+| `LINK_CLIENT_ID`, `LINK_PUBLISHABLE_KEY`, `LINK_CLIENT_SECRET` (secret) | Paying with Link |
+| `SHOP_PAY_CLIENT_ID`, `SHOP_PAY_CLIENT_SECRET` (secret) | Paying with Shop Pay, at shops that aren't on Shopify |
+
+  Link and Shop Pay return to `https://coder.gofarther.dev/api/coder/gloopy-pay/callback` (`src/gloopy-wallets.mjs`).
+- Tests: `test/mate-shop-1225.test.mjs`, `test/mate-shop-page-1225.test.mjs` (`SHOTS=<folder>` keeps its pictures).
