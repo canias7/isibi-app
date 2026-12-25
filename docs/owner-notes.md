@@ -164,6 +164,23 @@ Coder's cloud chats had the same mistake and have the same fix. It is tested, an
 - The guide now says how Coder answers (clear, unclear, nothing to do), and warns about projects where a comment can start a deployment.
 - Not changed: merging stays yours. Not tried live: it needs the cloud computer on. Tests: `autofix-each-1224`, `cloud-rest-page-1224` (CR6).
 
+## 2026-12-24: What cloud chats still missed
+
+- **Files.** A cloud chat has a Files button at the top (in the ⋯ menu on a phone): browse the folder, open a file, copy it or download it. It is
+  for looking only. A sleeping cloud computer is woken and the pane says so. Files with keys are left out, and it says how many.
+- **Started from scratch.** See changes said "connect GitHub again" there. Now it shows everything Coder made, and Download everything saves it as
+  one zip, up to 30 MB, without the files with keys.
+- **Memory.** Cloud memory, instructions and rules have an Edit button, and so do a repository's `CODER.md` and rules (saved to its newest cloud
+  chat's branch). If the file changed while you typed, it says so and asks before saving over it. Chats without a repository are under "No
+  repository".
+- **Activity** has Local and Cloud in the desktop app. The website and the phone show the cloud chats' activity.
+- **Two-factor** can be turned on and off in Profile on the website and the phone, with the same steps as in the desktop app. The sign-in checks
+  are as they were.
+- **Permission cards** in a cloud chat have the same answers as a local chat's: "Yes" and "No, and tell Coder what to do differently".
+- **Phone:** the notifications row says "On for this phone" on every phone and tablet.
+- **Push with several repositories:** when one of them couldn't be pushed, the page says which. It said nothing before.
+- How it is built: `coder/README.md` ("Cloud chats: files, memory and activity"). Tests: `cloud-finish-1224`.
+
 ## 2026-12-24: Coder's cloud computer keeps its running programs when it sleeps
 
 Going to sleep saves the computer's whole memory to a file. Coder's computer, the bigger one, had too little room for that,

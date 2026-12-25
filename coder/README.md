@@ -4364,6 +4364,20 @@ scan that holds the command and asks.
 
 Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; the card in the browser).
 
+## Cloud chats: files, memory and activity (2026-12-24)
+
+- **Files** (`public/cloud-files.js`, `.css`; `GET /projects/:id/workfiles`; the machine's `POST /files`, `container/coder-cloudfiles.mjs`):
+  the list (5,000 files at most, no links, key files counted but never named or served: `isKeyPath`), one file's text (4 MB, 5,000 lines),
+  its bytes (`save=1`, 25 MB) and everything as a zip (`zip=1`, 30 MB). `awake=1` answers from the host without waking the machine.
+  For a chat with no repository, `/changes` is the machine's `made`: every file as new.
+- **Memory's Edit**: `POST /memory` `{ item, repo?, was, text }` (`src/coder-memory.mjs`), written only while the stored text is still `was`,
+  else 409 with `now`. A repository's `CODER.md` and rules go through `/projects/:id/memfile` with `was`. The scope of a chat with no
+  repository is `scratch-<chat>`, valid only while that chat is the account's own.
+- **Activity**: `GET /activity` (`src/coder-cloudactivity.mjs`) reads the saved steps of the newest 60 cloud chats through the same rules as
+  the computer's log (`container/coder-activity-steps.mjs`). A result carries `decidedBy` when the checker or a hook decided. A hook run
+  that decided no step has no line.
+- **Two-factor** on the page: `Auth.twoFactor` in `public/auth.js` over `/api/auth/mfa/*`; every check is the server's.
+
 ## GitHub in cloud chats (2026-12-24)
 
 `src/coder-ghcloud.mjs`, with `coder-mentions.mjs`, `coder-schedules.mjs` and `coder-cloud.mjs`. Only for accounts Coder's cloud is open to
