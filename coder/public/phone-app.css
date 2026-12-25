@@ -13,6 +13,3 @@ html[data-theme="dark"] .gf-ph-askbox button:active { background: #3a3936; }
 html[data-theme="dark"] .gf-ph-askbox button[data-k="no"] { color: #a5a49f; }
 /* (The keyboard's shortcuts mean nothing on a phone.) */
 @media (hover: none) and (pointer: coarse) { .gf-search-k { display: none; } }
-
-/* Memory is files on your computer: its page here only says to open the desktop app, so the phone apps leave it out. */
-.gf-phone #cdSideMemory { display: none; }

@@ -76,7 +76,9 @@
   const seen = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   function back() {
     if (closeAsk()) return 'sheet';
-    if (D.body.classList.contains('gf-side-open')) { window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); return 'side'; }
+    const U = window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null;
+    if (U && U.shut()) return 'panel';
+    const x = D.getElementById('cdPhX'); if (seen(x)) { x.click(); return 'live'; }
     const over = [...D.querySelectorAll('[role="menu"], [role="listbox"]:not(.cd-mention), [role="dialog"], [role="alertdialog"], .cd-peek')].filter((e) => seen(e) && !e.closest('.cd-in-page') && !e.classList.contains('cd-perm')).pop();
     if (over) {
       const at = over.contains(D.activeElement) ? D.activeElement : over, was = over.getAttribute('class');
@@ -87,7 +89,9 @@
     }
     const G = window.CoderPage;
     if (G && G.cur) { if (G.cur.set && G.back) G.back(); else G.close(); return 'page'; }
-    if (location.pathname !== '/' && history.length > 1) { history.back(); return 'history'; }
+    // (A chat leads back to the list, and the list is where the app is left: phone-view.js.)
+    if (U && !U.listOpen()) { U.toList(); return 'list'; }
+    if (!U && location.pathname !== '/' && history.length > 1) { history.back(); return 'history'; }
     quiet(run('App', 'minimizeApp')); return 'away';
   }
   if (ANDROID) listen('App', 'backButton', back);

@@ -57,7 +57,9 @@
   function pick(agent, push) {
     // (A page open in one tab, Tools or Settings, closes on going to the other: coder.js window.CoderPage.)
     if (push && agentNow() !== agent && window.CoderPage) window.CoderPage.close(true);
-    if (push && agentNow() !== agent) { try { history.pushState({}, '', agent === 'gloopy' ? '/gloopy' : '/'); } catch (e) {} }
+    // (On a phone Mate and Coder are two buttons under the list: Back doesn't go through them. phone-view.js, 2026-12-25.)
+    const PH = window.gfPhoneUI, small = !!PH && PH.on();
+    if (push && agentNow() !== agent) { try { history[small ? 'replaceState' : 'pushState'](small ? null : {}, '', agent === 'gloopy' ? '/gloopy' : '/'); } catch (e) {} }
     document.querySelectorAll('.gf-tab').forEach((t) => t.classList.toggle('on', t.dataset.agent === agent));
     $('gfApp').hidden = agent !== 'coder';
     $('gfGloopyApp').hidden = agent !== 'gloopy';
@@ -70,9 +72,10 @@
       if (!gloopyMounted) { gloopyMounted = true; window.GloopyView.mount($('gfGloopyApp'), { tools: $('gfColTools'), recents: $('gfRecents') }); }
       else window.GloopyView.drawSide();
     }
-    sideOpen(false);
+    if (!small) sideOpen(false);
+    if (PH) PH.place(agent);
   }
-  // On a phone the left side slides in (the ☰ button in Coder's bar opens it).
+  // (Narrow, the left side is the list a phone opens on: phone-view.js.)
   function sideOpen(on) { document.body.classList.toggle('gf-side-open', !!on); }
   function showApp() {
     $('gfGate').hidden = true;
@@ -95,8 +98,10 @@
     $('gfEmail').addEventListener('click', openSettings);
     $('gfEmail').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSettings(e); } });
     $('gfScrim').addEventListener('click', () => sideOpen(false));
-    addEventListener('gf:side', (e) => sideOpen(e.detail !== false));
-    addEventListener('popstate', () => pick(agentNow(), false));
+    const PH = window.gfPhoneUI;
+    addEventListener('gf:side', (e) => (PH && PH.on() ? PH.side(e.detail !== false) : sideOpen(e.detail !== false)));
+    addEventListener('popstate', () => { pick(agentNow(), false); if (PH) PH.popped(); });
+    if (PH) PH.start();
     pick(agentNow(), false);
     // GLOOPY NEEDS YOU (the docs, 2026-11-10): the mark on its tab, asked for when the page opens and when you come back.
     const attention = () => { if (window.GloopyView && window.GloopyView.attention) window.GloopyView.attention().catch(() => {}); };

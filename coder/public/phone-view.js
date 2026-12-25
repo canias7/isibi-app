@@ -43,7 +43,7 @@
     fromList = false; put(false); note({ ph: 'chat', direct: true }, true);
   }
   function toList() {
-    if (!on() || listOpen()) return;
+    armed = 0; if (!on() || listOpen()) return;
     const s = history.state; if (D.activeElement && D.activeElement.blur) D.activeElement.blur();
     put(true); if (s && s.direct) history.back(); else note(null);
   }
@@ -146,5 +146,5 @@
   }
   if (mq.addEventListener) mq.addEventListener('change', sized);
   R.classList.toggle('ph', on());
-  window.gfPhoneUI = { on, listOpen, toList, side, start, popped, place, pageOpens, pageClosed, sheet, when, span, ic, pair, groups, panelOpen: () => !!shut };
+  window.gfPhoneUI = { on, listOpen, toList, side, start, popped, place, pageOpens, pageClosed, sheet, when, span, ic, pair, groups, shut: () => !!shut && (shut(), true) };
 })();
