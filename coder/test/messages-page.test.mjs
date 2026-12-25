@@ -154,3 +154,11 @@ for (const dark of [false, true]) run("the app's new layout: one more square aft
   await p.click('.gf-place[data-place="coder"]'); await p.waitForFunction(() => document.getElementById("gfMessages").hidden); assert.deepEqual(await p.$$eval("#gfPlaces [aria-current]", (l) => l.map((e) => e.dataset.place)), ["coder"]);
   await p.click(b); await p.waitForSelector(".ms-log"); await p.click('.gf-place[data-place="assistant"]'); await p.waitForFunction(() => document.getElementById("gfMessages").hidden); assert.deepEqual(await p.$$eval("#gfPlaces [aria-current]", (l) => l.map((e) => e.dataset.place)), ["assistant"]);
 });
+
+run("sharing a chat: picked from one's own, a copy to read only for the others, taken back", busy, async (s) => {
+  const at = "/messages?team=" + s.t.id + "&c=" + s.g, x = await s.page(s.ana, { at }), y = await s.page(s.leo, { at }), z = await s.page(s.leo, { at, where: "phone", dark: true }), { p } = x; for (const o of [x, y, z]) await o.see("arrives Friday", ".ms-log");
+  await p.click('.ms-box button[data-a="plus"], .ms-box .ms-plus, .ms-box > button'); await p.click('.ms-menu [data-k="share"]'); await p.waitForSelector("[data-s]"); await shot(p, "share-pick-web"); await p.click('[data-s]:has-text("Rosa")');
+  await y.see("Mate chat", ".ms-log"); await shot(y.p, "shared-web"); await y.p.click(".ms-share ~ * button, .ms-b:has(.ms-share) button"); await y.see("To read only", "#gfMsgTop"); await y.see("arrives Friday", "#gfMsgTop"); await y.p.waitForTimeout(300); await shot(y.p, "shared-open-web"); assert.deepEqual(await wide(y.p), []);
+  await z.see("Mate chat", ".ms-log"); await z.p.click(".ms-b:has(.ms-share) button"); await z.see("To read only", "#gfMsgTop"); await z.p.waitForTimeout(300); await shot(z.p, "shared-open-phone-dark"); assert.deepEqual(await wide(z.p), []);
+  await p.locator(".ms-m.is-me").last().hover(); await p.click('.ms-bar [data-b="more"]'); await p.click('.ms-menu [data-do="unshare"]'); await y.see("Not shared any more", ".ms-log");
+});

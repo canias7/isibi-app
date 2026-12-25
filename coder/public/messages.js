@@ -209,7 +209,7 @@
   }
   let flushT = 0;
   function endEdit() { A.edit = null; const d = store.get(key('d_' + A.open), null), t = $('#msIn'); if (t) { t.value = (d && d.text) || ''; grow(); } draw(); focusBox(); }
-  const grow = () => { const t = $('#msIn'); if (t) { t.style.height = 'auto'; t.style.height = Math.min(180, t.scrollHeight) + 'px'; } drawBox(); };
+  const grow = () => { const t = $('#msIn'); if (t) { t.style.height = ''; if (t.value) t.style.height = Math.min(180, t.scrollHeight) + 'px'; /* (empty: one line, however long the words shown in it are) */ } drawBox(); };
   let typed = 0;
   const typing = () => { if (!A.edit && Date.now() - typed > 3000 && tellLine({ t: 'typing', chat: A.open })) typed = Date.now(); };
   async function attach(fl) {

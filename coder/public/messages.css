@@ -267,3 +267,5 @@ html.gf-msg-narrow .ms-toast { left: 12px; right: 12px; top: calc(10px + env(saf
 @media (forced-colors: active) { .ms-b, .ms-n, .ms-dot, .ms-row.is-on { border: 1px solid; } }
 .ms-p .ms-rt span:empty { display: none; }
 html[data-theme="dark"] .ms-seg [aria-checked="true"] { background: #5a564e; }
+html.gf-msg-narrow .ms-box .ms-ib, html.gf-msg-narrow .ms-send { width: 42px; height: 42px; }
+.ms-box textarea::placeholder { white-space: nowrap; }
