@@ -11,7 +11,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 // (/api/coder/artifact-page/..., /page/<link>/content...). A document at any address not on this list gets no bridge at all,
 // even as the window's top document. The same list as links.js APP_PATHS (this file runs sandboxed and cannot load links.js;
 // a test keeps the copies the same). main.js refuses such a document's calls as well (links.js fromAppFrame).
-const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/plans", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
+const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/settings/security", "/plans", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
 const MORE_PATHS = ["/remote", "/feedback-write", "/profile"];
 const appAddress = (loc) => {
   try {
@@ -53,7 +53,7 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
   ...(Array.isArray(process.argv) && process.argv.includes("--gf-one-view") ? {
     one: {
       // (SIGNING IN from this page's own card, 2026-12-23: the app does each step and keeps the session; never a token here.)
-      signin: (op, o) => ipcRenderer.invoke("one:signin", { op: String(op || ""), email: String((o && o.email) || ""), code: String((o && o.code) || ""), provider: String((o && o.provider) || ""), trust: !!o && o.trust === true }),
+      signin: (op, o) => ipcRenderer.invoke("one:signin", { op: String(op || ""), email: String((o && o.email) || ""), company: !!o && o.company === true, code: String((o && o.code) || ""), provider: String((o && o.provider) || ""), trust: !!o && o.trust === true }),
       onSignin: (fn) => { if (typeof fn === "function") ipcRenderer.on("one:signin", (_e, v) => fn(v && typeof v === "object" ? JSON.parse(JSON.stringify(v)) : {})); },
       place: () => ipcRenderer.invoke("one:place"),
       go: (to) => ipcRenderer.invoke("one:go", String(to || "")),

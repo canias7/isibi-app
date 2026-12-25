@@ -1338,7 +1338,9 @@ function signinCheck(w) {
 const signinTell = (v) => { if (pageReady()) win.webContents.send("one:signin", v); };
 const SIGNIN = {
   state: () => { signinCard = true; const n = signinNote; signinNote = ""; return { ...account().view(), ...(n ? { note: n } : {}) }; },
-  sendCode: (o) => account().sendCode(String(o.email || "").slice(0, 300)),
+  sendCode: (o) => account().sendCode(String(o.email || "").slice(0, 300), o.company === true),
+  // (Their company's own page, in the computer's browser: any https address, so only as a link out is. It comes back as Google's does.)
+  sso: async (o) => { const r = await account().ssoStart(String(o.email || "").slice(0, 300)); if (!r.url) return r; if (!isSafeOutside(r.url)) return { error: "Your company's sign-in could not be opened." }; openOutside(r.url); return { ok: true }; },
   verify: signsIn((o) => account().verify(String(o.code || "").slice(0, 20))),
   oauth: (o) => { const r = account().oauthStart(String(o.provider || "")); if (!r.url) return r; shell.openExternal(r.url); return { ok: true }; },
   mfaVerify: signsIn((o) => account().mfaVerify(String(o.code || "").slice(0, 20), o.trust === true)),

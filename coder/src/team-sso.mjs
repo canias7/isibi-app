@@ -133,7 +133,8 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
   if (request.method !== (start ? "POST" : "GET")) return json({ error: "method" }, 405);
   if (start) {
     let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
-    const email = typeof b.email === "string" ? cleanEmail(b.email) : "", h = String(b.h || "");
+    // (`domain`: the link on a company's own page of apps, where nobody has typed an address: APP/?company=<domain>.)
+    const email = cleanEmail(typeof b.email === "string" ? b.email : "a@" + String(b.domain || "")), h = String(b.h || "");
     if (!email || !ID.test(h)) return json({ error: "Enter a valid email." }, 400);
     const ip = String(request.headers.get("cf-connecting-ip") || "").slice(0, 64);
     if (ip && ssoReady(env)) { const t = await takeCount(env, "sso-starts", ip, START_TRIES, 60 * 60 * 1000, now); if (t.wait) return json({ error: "Too many tries from this network. Try again later." }, 429); }
@@ -151,7 +152,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
     // (Finished in a browser beside the app: the page there sends them back. The phone's opens the app; the computer's is told in words.)
     if (f && f.from === "phone") return notePage(ok ? "All done" : f.test ? "The test didn’t pass" : "Sign-in didn’t finish", ok ? "Go back to the Go Farther app." : SSO_WORDS[word], DESKTOP_SCHEME + "://back");
     if (f && f.from === "desktop") return notePage(ok ? "All done" : f.test ? "The test didn’t pass" : "Sign-in didn’t finish", ok ? "Go back to the Go Farther app." : SSO_WORDS[word]);
-    return go(f && f.test ? "/team/settings#gf_sso_test=" + word : "/#gf_sso=" + word);
+    return go(f && f.test ? "/settings/security#gf_sso_test=" + word : "/#gf_sso=" + word);
   };
   if (!f) return back("failed");
   if (!code || code.length > 512) return back(f.test ? "test" : url.searchParams.get("error") ? "refused" : "failed");
@@ -183,7 +184,9 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
     await env.CODER_BUCKET.put("coder/oauth/done/" + id + ".json", JSON.stringify({ h: f.h, session: { ...s, user: { ...s.user, email: me.email } }, proof: proof + "~" + r.team.id, team: r.team, x: now + DONE_MS }), JSON_TYPE);
     keep = true;
     if (f.from === "web") return go("/#gf_oauth=" + id);
-    const link = DESKTOP_SCHEME + "://signin?id=" + id, res = notePage("Signed in", "Go back to the Go Farther app. If it didn't open, press the button.", link);
+    const link = DESKTOP_SCHEME + "://signin?id=" + id, res = notePage("Signed in", f.from === "phone" ? "Go back to the Go Farther app." : "Go back to the Go Farther app. If it didn't open, press the button.", link);
+    // (On a phone the button is pressed: its browser may not open an app by itself, and would show nothing at all.)
+    if (f.from === "phone") return res;
     return new Response(res.body, { status: 302, headers: { ...Object.fromEntries(res.headers), location: link } });
   } catch (e) { console.log("team sso callback failed: " + String((e && e.name) || "error")); return back("failed"); }
   finally { if (!keep) await endSession(env, s.access_token, fetchFn); }

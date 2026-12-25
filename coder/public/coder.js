@@ -134,6 +134,8 @@
       // (ACTIVITY, 2026-12-19, owner-approved: what Coder did in local chats on this computer and who decided; showActivity.)
       // (THE NEW LAYOUT, on in the app since 2026-12-23, one-view.js: Permissions is here, as its sidebar has no More.)
       ['App', [['settings', 'General', 'general'], ...(typeof window !== 'undefined' && window.gfOne ? [['permissions', 'Permissions', 'permissions']] : []), ['activity', 'Activity', 'activity'], ['plan', 'Plan and usage', 'plan']]],
+      // (A TEAM'S SECURITY, 2026-12-25, team-security.js: listed for somebody who looks after a team.)
+      ['Team', [['security', 'Security', 'security']]],
       // (PLAN AND USAGE, 2026-12-25, plans.js: listed only once plans are switched on.)
       // (Permissions left Settings on 2026-12-17, owner: it lives in the sidebar, under More; /settings/permissions opens it.)
       // (Memory left Settings on 2026-12-13, owner: "put memory in left side bar instead of settings"; /settings/memory opens its page.)
@@ -214,7 +216,7 @@
       const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
       const page = document.createElement('div'); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
       page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + SET_BACK + 'Back to app</button>' +
-        SET_MENU.map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.filter(([k]) => k !== 'plan' || k === hash || (window.gfPlan && window.gfPlan.on())).map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
+        SET_MENU.filter(([g]) => g !== 'Team' || hash === 'security' || (window.gfSecurity && window.gfSecurity.on())).map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.filter(([k]) => k !== 'plan' || k === hash || (window.gfPlan && window.gfPlan.on())).map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
         '</nav><div class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
@@ -849,6 +851,7 @@
       end();
     }
     if (r.status === 402 && window.gfPlan) window.gfPlan.refused(data);
+    if (r.status === 403 && data.place && window.gfSecurity) window.gfSecurity.stopped(data);
     return { status: r.status, data };
   }
 
@@ -13863,6 +13866,7 @@
   const cloudEnvControlHTML = () => (window.gfCloudEnv ? window.gfCloudEnv.html(CL().repo) : '');
   if (!GLOOPY && window.gfCloudEnv) window.gfCloudEnv.use(call);
   if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); window.gfPlan.onFree((name) => { if (DESKTOP_SCHED) Promise.resolve(DESKTOP_SCHED.runNow(name)).catch(() => {}); }); }
+  if (!GLOOPY && window.gfSecurity) window.gfSecurity.use(call, PAGE.mount);
   if (window.gfPlan) window.addEventListener('gf:plan', () => { if (S.root && S.root.isConnected && S.phase === 'chat') draw(); });
   if (!GLOOPY && typeof window !== 'undefined') window.addEventListener('gf:cloud-env', () => { if (S.root && S.phase === 'pick') draw(); });
   const CL = () => (S.cl = S.cl || { repo: '', branch: '', def: '', branches: null, tab: 'gh', open: false, menu: '', q: '', cid: '', more: [], adding: false });
@@ -20686,7 +20690,7 @@
     const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), settings: showGloopySettings, plans: () => window.gfPlan.show('plans'), plan: () => window.gfPlan.show('plan'), connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
       profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
-      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), plan: () => window.gfPlan.show('plan'),
+      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), plan: () => window.gfPlan.show('plan'), security: () => window.gfSecurity.show(),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'installed'); },
       pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },

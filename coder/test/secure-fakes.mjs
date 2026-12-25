@@ -109,6 +109,8 @@ export function world(more = {}) {
     let d = {}; try { d = JSON.parse(raw); } catch { d = {}; }
     return { status: r.status, d, raw, to: r.headers.get("location") || "" };
   }
+  /** A browser's own request, as it is (for the page's test). */
+  const raw = async (path, init) => { const r = await worker.fetch(new Request(APP + path, init), env, { waitUntil: (p) => p && p.catch && p.catch(() => {}) }); return { status: r.status, headers: Object.fromEntries(r.headers), body: Buffer.from(await r.arrayBuffer()) }; };
   /** Signed in with an emailed code. */
   async function byCode(email) {
     const a = await call("/api/auth/signin", { body: { email } }), v = await call("/api/auth/verify", { body: { email, code: "123456", type: "email", ticket: a.d.ticket } });
@@ -166,5 +168,5 @@ export function world(more = {}) {
     return t;
   }
   const kept = (id) => env.TEAM.all.get(id).it.s;
-  return { env, sb, txt, hosts, files, call, byCode, byCompany, company, pass, twoStep, sec, makeTeam, invite, join, prove, withSso, kept, secret, close: () => { globalThis.fetch = old; console.log = oldLog; } };
+  return { env, sb, txt, hosts, files, call, raw, byCode, byCompany, company, pass, twoStep, sec, makeTeam, invite, join, prove, withSso, kept, secret, close: () => { globalThis.fetch = old; console.log = oldLog; } };
 }

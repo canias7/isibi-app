@@ -145,6 +145,11 @@
       <a class="dc-sub" href="#kb-move">Without a mouse</a>
       <a class="dc-sub" href="#kb-reader">With a screen reader</a>
       <a class="dc-sub" href="#kb-see">Bigger text, contrast and motion</a>
+      <a href="#team-security">A team's security</a>
+      <a class="dc-sub" href="#sec-two">Two-step sign-in for everyone</a>
+      <a class="dc-sub" href="#sec-company">Company sign-in</a>
+      <a class="dc-sub" href="#sec-in">Signing in through your company</a>
+      <a class="dc-sub" href="#sec-list">What happened</a>
       <a href="#feedback">Sending feedback</a>
       <a href="#local-data">Your data on this computer</a>
       <a class="dc-sub" href="#ld-what">What is deleted</a>
@@ -1172,6 +1177,43 @@
         <ul>
           <li>Ctrl and plus, minus or 0 (⌘ on a Mac) make everything bigger, smaller, or its usual size again.</li>
           <li>Coder follows your computer's settings for contrast themes (Windows) and for less motion.</li>
+        </ul>
+      </section>
+
+      <section id="team-security">
+        <h2>A team's security</h2>
+        <p class="dc-lead">For teams, once they are switched on. The owner and admins of a team find it under Settings, Security.</p>
+
+        <h3 id="sec-two">Two-step sign-in for everyone</h3>
+        <ul>
+          <li>Turn the switch on, and everybody in the team needs a code from an authenticator app when they sign in. The owner has to have it first.</li>
+          <li>Somebody without it is asked to set it up before the team opens. Their Personal place stays open.</li>
+          <li>Press the count under the switch to see who has it and who has not. Only the owner can turn the switch off.</li>
+          <li><b>Lost it?</b> next to a name turns that person's second step off after 24 hours. They are told at once and can stop it. When it comes off they are signed out everywhere and set up a new one.</li>
+        </ul>
+
+        <h3 id="sec-company">Company sign-in</h3>
+        <ul>
+          <li>People sign in on your company's own page (SAML), with Okta, Microsoft, Google or another. Press <b>Set up</b> and follow the steps.</li>
+          <li><b>1. Your web domain.</b> Add the line shown to your domain's DNS settings, so nobody else can sign people in with your company's addresses. Addresses such as gmail.com can't be used.</li>
+          <li><b>2. Your company's side.</b> Copy our name and the answer address there. The steps for each are shown.</li>
+          <li><b>3. Connect.</b> Paste the metadata link from your company's side, or upload its file.</li>
+          <li><b>4. Test.</b> Sign in once. Nothing changes for your team until that has worked and the owner turns it on.</li>
+          <li><b>Everyone uses it:</b> the team opens only after the company's sign-in, every 12 hours. The owner can always get back in with an email code and a second step, and so can one more person you choose.</li>
+          <li><b>New people join by themselves:</b> off at first, so only people you invite come in. On, anybody your company lets in joins as a Member, and each new person can add a seat to your bill.</li>
+          <li><b>Disconnect</b> signs out everybody who is in through the company. They sign in with an email code instead, and their work in the team is as they left it.</li>
+        </ul>
+
+        <h3 id="sec-in">Signing in through your company</h3>
+        <ul>
+          <li>Type your work email as usual. If your company signs its people in, press <b>Continue to your company</b>. It works on the website, in the desktop app and in the phone app.</li>
+          <li>It opens your team and nothing else. Your Personal place belongs to your email: press <b>Email me a code instead</b> to open it. The two are never joined, so your company can't reach what is in Personal.</li>
+          <li>When you leave the team, or your company switches the sign-in off, the team closes for you at once.</li>
+        </ul>
+
+        <h3 id="sec-list">What happened</h3>
+        <ul>
+          <li><b>See list</b> shows who turned what on or off, sign-ins that were refused and why, and second steps that were turned off.</li>
         </ul>
       </section>
 

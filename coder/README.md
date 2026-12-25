@@ -5113,6 +5113,47 @@ does the codes; only the Worker talks to Supabase (`src/coder-twofactor.mjs`, th
   and without the private key no pass can be made; a pass only works for its own session; turning two-factor off and on makes a
   new factor, which ends every old trust and pass. Without safeStorage the desktop app keeps no trust.
 
+## A team's security: company sign-in and two steps for everyone (2026-12-25, off)
+
+Off with the teams (`CODER_TEAMS`). Settings > Security for a team's Owner and Admins; `public/team-security.js` draws it (`draw(el, team)`
+puts the same rows on the team's own Settings page).
+
+**Where the rules are**
+
+- `src/team-secure.mjs`: the rules on the team's own record, inside its Durable Object. `gate()` is asked on **every** call in a team's place
+  (`team-place.mjs` memberNow), not only at sign-in. It keeps hashes of sessions, never a token.
+- `src/team-sso.mjs`: the sign-in itself (`/api/auth/sso/start` and `/callback`), and `admin()`, the only place the service key is used.
+- `src/team-domains.mjs`: domains (a TXT line, asked of two public name services) and reading a company's metadata safely.
+- `src/team-secure-routes.mjs`: the page's calls (`/api/coder/team/<id>/security/*`).
+
+**What holds**
+
+- Supabase checks the signed answer. The Worker then reads who it is from Supabase, never from the address or from what a person can edit. An
+  address outside the domains the team proved is refused, whatever the company says. One team has a domain at a time; public mail domains
+  are refused.
+- A company account and an email account with the same address are two accounts, and are never joined. The team's record knows both as one
+  person with one place. A company session's proof names its team (`<proof>~<team>`); it opens nothing else, and never Personal.
+- The company's own id for a person is pinned the first time. Another id at the same address is refused until the Owner lets it in.
+- A company sign-in lasts 12 hours (`SSO_MS`). Schedules go on for 7 days after a person's last one (`WORK_MS`). Being removed, switching it
+  off and disconnecting end access on the next call.
+- "Everyone uses it" needs a test that worked and a second step for the Owner, who with one more person keeps a way back in.
+- A second step asked to come off waits 24 hours (`RESET_MS`); its owner is told and can stop it, and using it stops it.
+- A metadata link must be https to a public address, each hop looked up again, at most 512 KB. XML is left to Supabase; a DOCTYPE is refused.
+
+**Setting it up (nothing is set yet)**
+
+1. Supabase on the Pro plan or above. Dashboard > Authentication > Sign In / Providers > SAML 2.0: on.
+2. Dashboard > Authentication > URL Configuration: add `https://gofarther.dev/api/auth/sso/callback**` to the redirect list, and the same
+   for each test copy. Without it people land on the first page instead.
+3. The Worker's secret `SUPABASE_SERVICE_KEY`: Supabase's service (secret) key. Without it the page says "Not switched on at Go Farther yet".
+4. The invites' email (the teams' own set-up): it also sends the word that a second step will come off.
+5. New builds of the desktop app and the phone app. The phone app needs 0.2.0 for its way back (`gofarther://`).
+
+The price is Supabase's: 50 people a month through company sign-in are included, then $0.015 each
+([their page](https://supabase.com/docs/guides/platform/manage-your-usage/monthly-active-users-sso)). Two-step sign-in with an app costs nothing.
+
+Tests: `team-secure-1225` (attacks, through the real Worker), `team-security-page-1225` (the page, end to end), with `secure-fakes.mjs`.
+
 ## The Permissions page (2026-12-15)
 
 Settings, Permissions (`showTools` in `public/coder.js`, rows in `container/coder-toolchoices.mjs`, route

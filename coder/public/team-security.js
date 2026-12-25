@@ -2,7 +2,8 @@
 // asks for something more before it opens, and the notice that a second step is about to come off. The server decides everything
 // (src/team-secure-routes.mjs, team-sso.mjs); this draws what it said and asks it again.
 //
-//   gfSecurity.use(call)          the page's own request function (path under /api/coder, options) -> { status, data }
+//   gfSecurity.use(call, mount)   the page's own request function (path under /api/coder, options) -> { status, data }, and its page opener
+//   gfSecurity.on() / show()      somebody who looks after a team: Settings has Security; it is opened
 //   gfSecurity.draw(el, team)     the rows, into the team's Settings (Owner and Admins)
 //   gfSecurity.stopped(data)      a call was refused with { place }: true when it is one of these, and shown
 //   gfSecurity.notice(reset)      the person's own second step will come off: said on every device, with "Keep it on"
@@ -259,8 +260,25 @@
     if (test) came = test; else if (one !== 'ok') st.back = one;
   })();
 
+  // ── Settings > Security ── (The team's own Settings page draws the same rows with draw().)
+  let mount = null, teams = [], listed = false;
+  const boss = () => teams.filter((t) => t.role !== 'member');
+  async function list() { if (!ask) return; const r = await Promise.resolve(ask('/team')).catch(() => null); if (r && r.status === 200 && r.data && Array.isArray(r.data.teams)) { teams = r.data.teams; notice(r.data.reset); } listed = !!r && r.status > 0; }
+  window.addEventListener('gf:plan', () => { if (!listed && window.gfPlan && window.gfPlan.on()) { listed = true; list(); } });
+  async function show() {
+    const wrap = document.createElement('div'), el = document.createElement('div'), key = (e) => { if (e.key === 'Escape' && !dlg) shut(); }, shut = () => { document.removeEventListener('keydown', key); close(); box = null; wrap.remove(); };
+    wrap.className = 'cd-sure ts-wrap'; el.className = 'cd-sure-box ts-page'; wrap.append(el);
+    document.addEventListener('keydown', key); mount(wrap, 'security', shut);
+    const top = document.createElement('div'), rowsEl = document.createElement('div'); el.append(top, rowsEl); rowsEl.innerHTML = '<div class="ts-say" aria-busy="true">One moment…</div>'; rowsEl.classList.add('ts');
+    await list(); if (!wrap.isConnected) return;
+    const mine = boss(), at = (/~([0-9a-f]{12})$/.exec((window.Auth && window.Auth.proof()) || '') || [])[1], now = mine.find((t) => t.id === at) || mine[0];
+    if (!now) { rowsEl.innerHTML = '<div class="ts-say">' + (listed ? 'This is for the owner and admins of a team.' : 'Go Farther could not be reached. Check your connection.') + '</div>'; return; }
+    if (mine.length > 1) { top.className = 'ts'; top.innerHTML = '<label class="ts-lb" style="max-width:320px">Team<select class="ts-pick">' + mine.map((t) => '<option value="' + esc(t.id) + '"' + (t === now ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') + '</select></label>'; top.querySelector('select').addEventListener('change', (e) => window.gfSecurity.draw(rowsEl, e.target.value)); }
+    window.gfSecurity.draw(rowsEl, now.id);
+  }
+
   window.gfSecurity = {
-    use: (f) => { ask = f; },
+    use: (f, m) => { ask = f; mount = m; }, on: () => boss().length > 0, show,
     draw(el, team) {
       if (id !== team) { v = null; id = team; } box = el; el.classList.add('ts'); if (!el.dataset.ts1) { el.dataset.ts1 = '1'; el.addEventListener('click', click); }
       rows(); load().then(() => { if (!came || !v) return; const w = came; came = ''; st.err = st.ok = ''; st.step = v.sso.on ? 0 : w === 'ok' ? 4 : 3; open('sso'); if (w === 'ok') { if (v.sso.on) st.ok = 'It works.'; } else st.err = words(w); paint(); });

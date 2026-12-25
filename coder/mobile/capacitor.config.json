@@ -2,7 +2,7 @@
   "appId": "dev.gofarther.app",
   "appName": "Go Farther",
   "webDir": "www",
-  "appendUserAgent": "GoFartherApp/0.1.0",
+  "appendUserAgent": "GoFartherApp/0.2.0",
   "backgroundColor": "#faf9f7",
   "server": {
     "url": "https://gofarther.dev",

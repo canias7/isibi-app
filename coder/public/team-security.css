@@ -4,6 +4,8 @@ html[data-theme="dark"] { --ts-bg: #2e2d2b; --ts-ln: #43413c; --ts-ed: #55524c; 
 .ts, .ts-dlg { box-sizing: border-box; font: 15px/1.45 Inter, system-ui, sans-serif; color: var(--ts-tx); text-align: left; }
 .ts *, .ts-dlg * { box-sizing: border-box; }
 .ts p, .ts-dlg p { margin: 0; }
+/* (On a page of its own: plain, as the other settings are.) */
+.cd-sure-box.ts-page { max-width: 640px; box-shadow: none; border: 0; padding: 0; background: none; }
 .ts-row { display: flex; align-items: center; gap: 13px; padding: 15px 0; border-bottom: 1px solid var(--ts-ln); min-height: 72px; }
 .ts-g { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ts-g b { display: block; font-weight: 600; }

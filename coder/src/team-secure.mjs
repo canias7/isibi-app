@@ -50,7 +50,8 @@ export const aliasOf = (s, uid) => {
   return p ? p.uid : uid;
 };
 /** Every step names people by their one record, whichever of their accounts asked. */
-export const canon = (s, a) => (a && s.id ? { ...a, ...(a.by ? { by: aliasOf(s, a.by) } : {}), ...(a.uid ? { uid: aliasOf(s, a.uid) } : {}) } : a || {});
+// (Not a company account on its way in, `sub`: which account came is the very thing asked then.)
+export const canon = (s, a) => (a && s.id && !a.sub ? { ...a, ...(a.by ? { by: aliasOf(s, a.by) } : {}), ...(a.uid ? { uid: aliasOf(s, a.uid) } : {}) } : a || {});
 
 const passOk = (p, sid, now) => !!sid && !!p.passes && Object.hasOwn(p.passes, sid) && p.passes[sid] > now;
 /**
