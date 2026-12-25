@@ -22,6 +22,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **The back arrow** is at the page's top left corner and never on the card. From the code it goes to the email, and from
   the email to the first page. The apps open on the email, so there the arrow is on the code screen only.
 - **On a phone** both screens are in the middle of the screen.
+- **The first page:** a phone or tablet no longer shows the Mac and Windows download buttons, and on a computer the headline
+  sits a little lower, away from them.
 
 ## 2026-12-25: The new look and the week's fixes go live, and 0.1.100
 

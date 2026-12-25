@@ -46,7 +46,7 @@ html.lp-with-teams .lp-nav a[href="#lp-teams"], html.lp-with-plans .lp-nav a[hre
 #gfLanding .dl-app { min-width: 215px; white-space: nowrap; background: var(--k); color: var(--on); border: 0; border-radius: 99px; padding: 11px 16px; box-shadow: none; }
 #gfLanding .dl-app:hover { transform: translateY(-1px); }
 #gfLanding :is(h1, h2, h3) { font-weight: 560; letter-spacing: -.055em; margin: 0; line-height: 1.05; text-wrap: balance; }
-.lp-hero { text-align: center; padding: 84px 0 92px; }
+.lp-hero { text-align: center; padding: 108px 0 92px; }
 #gfLanding .lp-hero h1 { font-size: clamp(52px, 8vw, 104px); line-height: 1.02; letter-spacing: -.07em; }
 .lp-un { position: relative; white-space: nowrap; }
 .lp-ph { display: none; } /* (The headline: two lines on a wide page, three on a phone.) */
@@ -154,3 +154,5 @@ html[data-theme="dark"] .lp-dark { border: solid var(--l); border-width: 1px 0; 
   html.gf-signin-view .gf-cardback { left: 10px; top: 72px; }
   .gf-code-six { gap: 7px; }
 }
+/* A phone or tablet cannot install a Mac or Windows app: no download buttons there (landing-boot.js; the page's foot still links to them). */
+html.gf-touch .lp-dl { display: none; }

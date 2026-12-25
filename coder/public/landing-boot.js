@@ -5,6 +5,8 @@
   var d = document.documentElement, APP_TITLE = 'Go Farther · Coder', title = document.title, framed = true;
   try { framed = window.top !== window; } catch (e) { /* another site's frame */ }
   var web = !framed && !/GoFartherDesktop\/|GoFartherApp\//.test(navigator.userAgent) && !window.gofartherDesktop && !(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  // A phone or a tablet (an iPad says it is a Mac, but Macs have no touch screen): no Mac and Windows downloads there.
+  if (web && (/iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1))) d.classList.add('gf-touch');
   // The parts still to come, each by its own switch: the Worker names those that are on in the page's own tag (src/coder-landing.mjs).
   var tag = document.querySelector('meta[name="gf-landing"]'), parts = ((tag && tag.content) || '').split(' ');
   var show = function (to) {

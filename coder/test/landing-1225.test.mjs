@@ -277,3 +277,8 @@ test("LP13 the code's six boxes: they show what is typed, take a pasted code wit
   await p.keyboard.type("654321"); await p.waitForFunction(() => window.__codes.length === 2); assert.deepEqual(await codes(), ["123456", "654321"]);
   await p.setViewportSize({ width: 390, height: 500 }); assert.ok(await p.evaluate(() => document.querySelector("#gfGo").getBoundingClientRect().bottom <= innerHeight && document.querySelector("#gfMates svg").getBoundingClientRect().top >= 0), "with the keyboard open the boxes and the button are still in sight"); await done();
 });
+test("LP14 on a phone or a tablet the first page has no Mac and Windows downloads; the page's foot still links to them", skip, async () => {
+  for (const [ua, width] of [["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1", 390], ["Mozilla/5.0 (Linux; Android 15; SM-S931B) AppleWebKit/537.36 Chrome/140 Mobile Safari/537.36", 412]]) {
+    const { p, done } = await open({ ua, width }); assert.equal(await p.locator(".dl-app:visible").count(), 0, ua); assert.ok(await p.locator("#lpSignin").isVisible()); assert.ok(await p.locator(".lp-foot a[href='/download']").isVisible()); await done();
+  }
+});
