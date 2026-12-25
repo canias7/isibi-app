@@ -15,7 +15,7 @@ const HOOKED = {
 test("every file that reaches the AI is counted", () => {
   const found = readdirSync(SRC).filter((f) => f.endsWith(".mjs") && REACH.test(read(f)));
   assert.deepEqual(found.filter((f) => !HOOKED[f]), [], "a new way to the AI: wrap its fetch in metered(env, uid, …), then name it here");
-  assert.equal((read("coder-page.mjs").match(/api\.x\.ai/g) || []).length, 1); assert.doesNotMatch(read("coder-page.mjs"), /fetch/i);
+  assert.equal((read("coder-page.mjs").match(/api\.x\.ai/g) || []).length, 1); assert.match(read("coder-page.mjs"), /connect-src .self. wss:\/\/api\.x\.ai/);
   for (const [f, how] of Object.entries(HOOKED)) if (how === "own" && f !== "plan-meter.mjs") assert.match(read(f), /\b(metered|hold)\(env, /, f);
 });
 test("only gloopy-lines.mjs makes calls and joins meetings, and it asks the plan first and counts them after", () => {
