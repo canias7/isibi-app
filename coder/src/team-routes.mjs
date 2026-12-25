@@ -21,7 +21,7 @@ import { TEAM, KINDS, ONE, isPremium, teamsOn, teamsSold, teamCents, seatCents }
 import { account } from "./plan-ledger.mjs";
 import { can, team, cleanEmail, cleanTeamName } from "./team-ledger.mjs";
 import { memberNow, newPlace, newTeamId, TEAM_ID, PlaceStop, stopAnswer } from "./team-place.mjs";
-import { readShared, setSharedPerm, setPart, changeShared, shutKey, PARTS } from "./team-shared.mjs";
+import { readShared, offHere, setSharedPerm, setPart, changeShared, shutKey, PARTS } from "./team-shared.mjs";
 import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
 import { chatLine, readChat } from "./team-chats.mjs";
 import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
@@ -34,7 +34,7 @@ import { MFA_NEEDED } from "./coder-routes.mjs";
 import { startProfile, photoOut, clearProfile } from "./team-profile.mjs";
 import { FIRST_ROWS, TOOL_PERMISSIONS } from "../container/gloopy-permissions.mjs";
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
-import { tellRoom } from "./messages-config.mjs";
+import { tellRoom, renewLines, messagesOn } from "./messages-config.mjs";
 
 export const TEAM_PATH = "/api/coder/team";
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -61,6 +61,7 @@ const listOf = async (bucket, uid) => { const d = await getJson(bucket, listKey(
 async function teamsOf(env, bucket, user, request) {
   const ids = (await listOf(bucket, user.id)).teams, out = [];
   for (const id of ids) { try { out.push(await memberNow(env, id, { uid: user.id }, { user, request })); } catch (e) { if (!(e instanceof PlaceStop)) throw e; if (e.person) out.push({ ...e.person, stop: e.why }); } }
+  if (messagesOn(env)) await Promise.all(out.filter((p) => !p.stop).map(async (p) => { if ((await offHere(bucket, p.place)).messages === true) p.noMessages = true; }));
   return out;
 }
 /** Teams of theirs they deleted and can still bring back. */
@@ -71,7 +72,7 @@ async function deletedOf(env, bucket, uid, now) {
 }
 export const noted = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => { const l = (d && Array.isArray(d.teams) && d.teams) || []; return l.includes(id) ? undefined : { ...d, teams: [...l, id].slice(-50) }; }, { fallback: {}, tries: 10 });
 const draftIs = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => ({ teams: [], ...d, draft: id }), { fallback: {}, tries: 10 });
-const shortOf = (p) => ({ id: p.team, name: p.teamName, role: p.role, place: p.place, me: p.name, pic: p.pic, uid: p.uid, state: p.state, works: p.works, agreed: p.agreed, ...(p.askVer ? { askVer: p.askVer } : {}), kind: p.kind, readable: p.readVer, readBy: p.role === "owner" ? "" : isPremium(p.kind) ? "owner" : "premium", readers: p.readers, owner: p.owner, people: p.people, ...(p.asks ? { asks: p.asks } : {}), ...(p.ask ? { ask: p.ask } : {}), ...(p.stop ? { stop: p.stop } : {}) });
+const shortOf = (p) => ({ id: p.team, name: p.teamName, role: p.role, place: p.place, me: p.name, pic: p.pic, uid: p.uid, state: p.state, works: p.works, agreed: p.agreed, ...(p.askVer ? { askVer: p.askVer } : {}), kind: p.kind, readable: p.readVer, readBy: p.role === "owner" ? "" : isPremium(p.kind) ? "owner" : "premium", readers: p.readers, owner: p.owner, people: p.people, ...(p.asks ? { asks: p.asks } : {}), ...(p.ask ? { ask: p.ask } : {}), ...(p.stop ? { stop: p.stop } : {}), ...(p.noMessages ? { noMessages: true } : {}) });
 const originOf = (env) => String(env.APP_ORIGIN || "https://gofarther.dev").replace(/\/+$/, "");
 const both = (f) => ({ month: money(f("month")), year: money(f("year")) });
 
@@ -190,6 +191,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         const one = b.url ? CATALOG.find((k) => k.url === b.url) || { name: String(b.url).slice(0, 100) } : PARTS.find((k) => k.key === b.key) || {};
         if (!(await setPart(bucket, id, { key: String(b.key || ""), url: b.url, on: b.on }))) return json({ error: "That can’t be changed." }, 400);
         await team(env, id, "note", { by, what: b.on ? "part on" : "part off", detail: one.label || one.name }, now);
+        // (Messages switched on or off: every open page asks again, and is told.)
+        if (b.key === "messages") await renewLines(env, id);
         return json(await sharedOut(id, boss));
       }
       case "delete": {

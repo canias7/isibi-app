@@ -193,7 +193,7 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 
 /* ── The Schedule page ── */
 #gfGloopyApp.gls > .cd-page { background: var(--gl-bg); }
-.gls-page { box-sizing: border-box; width: 100%; max-width: 760px; margin: 0 auto; padding: 12px 24px 40px; font: 15px/1.45 Inter, system-ui, sans-serif; color: var(--gl-tx); }
+.gls-page { box-sizing: border-box; width: 100%; max-width: 760px; margin: 0 auto; padding: 32px 24px 40px; font: 15px/1.45 Inter, system-ui, sans-serif; color: var(--gl-tx); }
 .gls-ph { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .gls-ph h1 { margin: 0; font-size: 22px; font-weight: 700; }
 .gls-sub { margin: 6px 0 0; font-size: 14px; color: var(--gl-dm); }
@@ -228,7 +228,7 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
   .gls-dlg { padding: 16px 18px 20px; }
   .gls-cols { grid-template-columns: repeat(6, 1fr); } .gls-when { flex-wrap: wrap; } .gls-when > * { flex: 1 1 130px; }
   .gls-in { font-size: 16px; }
-  .gls-page { padding: 8px 16px 32px; } .gls-list li { gap: 8px; } .gls-list li:has(.gls-perm) { display: block; } .gls-perm { margin-top: 9px; } .gls-perm label { flex: 1; text-align: center; }
+  .gls-page { padding: 16px 16px 32px; } .gls-list li { gap: 8px; } .gls-list li:has(.gls-perm) { display: block; } .gls-perm { margin-top: 9px; } .gls-perm label { flex: 1; text-align: center; }
   .gls-list li[data-hook] { flex-wrap: wrap; } .gls-list li[data-hook] > div { flex: 1 0 100%; }
 }
 @media (prefers-reduced-motion: no-preference) { .gls-veil > .gls-dlg { animation: gls-in .14s ease-out; } @keyframes gls-in { from { opacity: 0; transform: translateY(6px); } } }

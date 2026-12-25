@@ -34,7 +34,7 @@ html[data-theme="dark"] .ts-sw[aria-checked="true"]::after { background: #1f1e1d
 .ts-x { border: 0; background: none; width: 34px; height: 34px; margin: -4px -8px 0 0; border-radius: 9px; color: var(--ts-dm); cursor: pointer; display: grid; place-items: center; }
 .ts-x:hover { background: var(--ts-hv); }
 .ts-bd { padding: 10px 30px 4px; overflow-y: auto; display: grid; gap: 12px; align-content: start; }
-.ts-ft { padding: 16px 30px 26px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ts-ft { padding: 16px 30px 26px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
 .ts-ft .ts-err, .ts-ft .ts-ok { flex: 1 0 100%; }
 .ts-lb { display: grid; gap: 6px; font-size: 13.5px; color: var(--ts-dm); }
 .ts-in, .ts-pick { width: 100%; border: 1px solid var(--ts-ed); border-radius: 11px; padding: 10px 14px; background: var(--ts-bg); color: var(--ts-tx); font: 15px/1.4 Inter, system-ui, sans-serif; min-height: 44px; }

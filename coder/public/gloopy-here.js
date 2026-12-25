@@ -320,7 +320,7 @@
       const esc = X.esc, row = (b, small, end) => '<div class="cd-gset-row"><span class="cd-gset-what"><b>' + esc(b) + '</b><small>' + esc(small) + '</small></span>' + end + '</div>';
       const sw = (k, on, label) => '<input type="checkbox" class="cd-gset-tog" role="switch" data-bg="' + k + '" aria-label="' + esc(label) + '"' + (on ? ' checked' : '') + '>';
       let B = null, bad = '', L = null, said = '', site = '', out = false;
-      const HOW = { form: 'You signed in', saved: 'With your saved login', code: 'With a code' }, when = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const HOW = { form: 'You signed in', saved: 'With your saved login', code: 'With a code' }, when = (t) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
       const signOut = async (at) => {
         if (!at || out) return; if (rows().some((p) => running(p.id))) { said = 'Mate is working. Stop it first, or try again when it is done.'; return paint(); }
         out = true; paint(); const r = await Promise.resolve(X.LOCAL.gloopySignOut(at)).catch(() => null); out = false;

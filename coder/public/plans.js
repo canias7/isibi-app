@@ -62,7 +62,7 @@
     await load(true);
     const pack = /pack$/.test(st.paid), there = v && v.on && (pack ? st.paid === 'back-pack' ? packs() > 0 : packs() > st.had : (v.state === 'active' || v.state === 'ending') && !!v.plan && (!st.want || v.plan.id + '-' + v.plan.every === st.want));
     if (there) { st.paid = pack ? 'in-pack' : 'in-plan'; st.until = 0; draw(); tell(); return; }
-    if (Date.now() < st.until) st.timer = setTimeout(check, Date.now() > st.until - 28 * 60000 ? 15000 : 4000); else st.paid = st.paid.replace(/^\w+-/, 'late-');
+    if (Date.now() < st.until) st.timer = setTimeout(check, /^wait/.test(st.paid) && Date.now() > st.until - 28 * 60000 ? 15000 : 4000); else st.paid = st.paid.replace(/^\w+-/, 'late-');
     draw();
   }
 
@@ -76,7 +76,7 @@
 
   // IN A TEAM'S PLACE (team.js) there is nothing to buy for oneself: the seat's use, and "Ask for more".
   const seat = () => (v && v.on && v.team && v.team.id ? v.team : null), T = () => window.gfTeam;
-  const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat');
+  const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat').replace("all of this month's plan", 'all your seat has this month').replace("left of this month's plan", 'left in your seat this month');
   const askBtn = () => (T() ? btn('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more', { main: 1 }) : '');
   const seatHTML = () => { const t = seat(), said = T() && T().asked ? T().answer(T().asked) : ''; return '<section class="pl-box"><h2>' + (v.state === 'free' ? 'Free' : esc(t.seat) + ' seat') + '</h2><p>' + (v.state === 'free' ? 'This team is free to use, and has no limit.' : 'In ' + esc(t.name) + '. Your team pays for it.') + '</p></section>' + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(seatWords(v.stopped.words)) + '</p>' : '') + (v.month ? '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and Mate share one amount. It is yours alone: nobody else in the team uses it up.</p>' + parts() + (v.stopped || near() ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '') + '</section>' : ''); };
 
@@ -222,6 +222,8 @@
   window.gfPlan = {
     use(c, m) { ask = c; mount = m; stale(); },
     on: () => !!(v && v.on), show, strip,
+    /** The plan in use, in a word or two, for the Profile page; '' while plans are off. */
+    name: () => (!v || !v.on ? '' : v.state === 'free' ? 'Free' : seat() ? seat().seat + ' seat' : v.plan && running() ? v.plan.name : 'No plan'),
     refused(d) {
       const p = d && d.plan; if (!p) return;
       if (v && v.on) v = { ...v, stopped: { ...p, words: typeof d.error === 'string' ? d.error : (d.error && d.error.message) || '' } };

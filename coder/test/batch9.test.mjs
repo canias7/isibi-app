@@ -23,12 +23,12 @@ test("M-c-37 a failed hook's notice names a Node or Python crash's real error, a
   assert.doesNotMatch(H.hookResult("PostToolUse", { code: 127, stdout: "", stderr: "x: not found" }).notice, /may not have run/);
 });
 
-test("M-r2-11 the retry line names a rate limit or a lost connection from the first try; other errors from the third", () => {
+test("M-r2-11 the retry line says a busy AI apart from one that doesn't answer, with no codes", () => {
   const l = (error, attempt = 1) => retryLine({ attempt, maxRetries: 10, waitMs: 1000, error });
-  assert.match(l("AI call failed: 429 slow down"), /^AI call failed: 429 slow down · Retrying in 1s · attempt 1\/10$/);
-  assert.match(l("Connection error: fetch failed"), /^Connection error: fetch failed ·/);
-  assert.match(l("AI call failed: 500 oops"), /^API error ·/);
-  assert.match(l("AI call failed: 500 oops", 3), /^AI call failed: 500 oops ·/);
+  assert.match(l("AI call failed: 429 slow down"), /^The AI is busy right now\. Trying again in 1s \(1 of 10\)$/);
+  assert.match(l("Connection error: fetch failed"), /^The AI isn't answering\. Trying again/);
+  assert.match(l("AI call failed: 500 oops"), /^The AI isn't answering\. Trying again/);
+  assert.match(l("AI call failed: 500 oops", 3), /^The AI isn't answering\. Trying again in 1s \(3 of 10\)$/);
 });
 
 const answer = (extra = {}) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "half" }] }], usage: { input_tokens: 1, output_tokens: 1 }, ...extra }), text: async () => "" });

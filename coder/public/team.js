@@ -73,7 +73,8 @@
     const close = () => { document.removeEventListener('keydown', key, true); back.remove(); if (from && from.isConnected && from.focus) from.focus({ preventScroll: true }); if (o.gone) o.gone(); };
     const w = { box: null, close, say(t) { const e = w.box.querySelector('.tm-err'); e.textContent = t || ''; e.hidden = !t; }, draw() {
       const f = document.activeElement, k = f && back.contains(f) ? f.id : '', buttons = o.buttons();
-      back.innerHTML = '<div class="tm-win" role="dialog" aria-modal="true" aria-labelledby="tmWinT" tabindex="-1">' + (o.head ? o.head() : '<h2 id="tmWinT">' + esc(o.title) + '</h2>') + o.body() + '<p class="tm-err" role="alert" hidden></p><div class="tm-btns">' + buttons.map(([words, , look], i) => '<button type="button" class="tm-btn' + (look === 'main' ? ' is-main' : look === 'bad' ? ' is-bad' : '') + '" data-win="' + i + '">' + esc(words) + '</button>').join('') + '</div></div>';
+      back.innerHTML = '<div class="tm-win" role="dialog" aria-modal="true" aria-labelledby="tmWinT" tabindex="-1">' + (o.head ? o.head() : '<h2 id="tmWinT">' + esc(o.title) + '</h2>') + o.body() + '<p class="tm-err" role="alert" hidden></p><div class="tm-btns">' + (  // (The main button last, on the right, as in every other window of the app.)
+        buttons.map((b, i) => [b, i]).sort(([a], [b]) => !!a[2] - !!b[2])).map(([[words, , look], i]) => '<button type="button" class="tm-btn' + (look === 'main' ? ' is-main' : look === 'bad' ? ' is-bad' : '') + '" data-win="' + i + '">' + esc(words) + '</button>').join('') + '</div></div>';
       w.box = back.firstElementChild; T.faces(back);
       buttons.forEach(([, fn], i) => { back.querySelector('[data-win="' + i + '"]').onclick = async (e) => { if (busy) return; if (!fn) return close(); const b = e.currentTarget, was = b.textContent; busy = true; w.say(''); back.querySelectorAll('[data-win]').forEach((x) => { x.disabled = true; }); b.textContent = 'One moment…'; let bad = ''; try { bad = await fn(w); } finally { busy = false; } if (!back.isConnected) return; if (b.isConnected) { back.querySelectorAll('[data-win]').forEach((x) => { x.disabled = false; }); b.textContent = was; } if (bad === false) return; if (bad) w.say(bad); else close(); }; });
       if (o.wire) o.wire(w); if (k && $(k)) $(k).focus();
@@ -102,6 +103,8 @@
     box.classList.toggle('has-team', on);
     if (on && !sub) { sub = document.createElement('small'); sub.id = 'tmMe'; box.append(sub); const c = document.createElement('span'); c.id = 'tmUpDown'; c.innerHTML = ICON.updown; box.append(c); }
     if (sub) { sub.hidden = !on; $('tmUpDown').hidden = !on; }
+    // (Mate first, as in a team with Messages (messages.js) and on the phone: the places don't change order from Personal to a team.)
+    if (on) { const g = document.querySelector('.gf-rail .gf-tab[data-agent="gloopy"]'); if (g && g.previousElementSibling) g.parentNode.prepend(g); }
     if (on) {
       const asks = T.list.teams.reduce((a, t) => a + (t.id === here() ? 0 : t.asks || 0), 0), where = m ? m.name + ' · ' + KIND(m) : here() ? 'Your team' : 'Personal';
       sub.innerHTML = '<span>' + esc(where) + '</span>' + badge(asks);
@@ -248,7 +251,9 @@
         p.draw();
       };
     });
-    if (st.wait) look(); if (!T.list) T.load().then(() => p.on() && p.draw());
+    // (Teams switched off: this page is not one of the app's. Home, as /team goes.)
+    const none = () => { if (!p.on() || !T.list || T.list.on) return false; if (window.CoderPage) window.CoderPage.close(true); else p.close(); if (location.pathname !== '/') history.replaceState(null, '', '/'); return true; };
+    if (st.wait) look(); if (!none() && !T.list) T.load().then(() => none() || (p.on() && p.draw()));
   }
   // AN INVITE'S LINK is /team-invite#<team>.<secret>: the part after # never reaches a server by itself. Kept in this tab over the sign-in.
   const INV = 'gf_team_invite', LINK = /^#([0-9a-f]{12})\.([\w-]{32})$/;

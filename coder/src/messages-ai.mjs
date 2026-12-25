@@ -111,6 +111,11 @@ export async function sendAsk(bucket, coder, who, job) {
   if (r.status === 200) return { turn: Number(r.project && r.project.turn) || st.turn + 1, from: Array.isArray(had) ? had.length : 0 };
   return later(r) ? { wait: true } : { error: String(r.error || "Your Mate could not be reached.").slice(0, 300) };
 }
+/** The person's line the page writes when a card is answered ("Allowed: Run a command: …"), right after that card: no message of their own. */
+function okd(evs, i) {
+  const card = evs.slice(0, i).findLast((e) => e && !["tokens", "text", "note"].includes(e.type)), m = /^(?:Allowed|Always allow|Denied): ([\s\S]+)$/.exec(String(evs[i].text || "")), step = card && card.type === "approval" ? String(card.step || "") : "";
+  return !!m && !!step && (m[1].startsWith(step) || (m[1].endsWith("…") && m[1].length > 60 && step.startsWith(m[1].slice(0, -1).trimEnd())));
+}
 /**
  * How it is doing. → { state: "working"|"needs"|"done"|"failed", text, pages, kind }. That chat is its person's own, and they may
  * write in it meanwhile: only what stands between this message and the next one of theirs is ever brought back, and when that can't
@@ -123,8 +128,10 @@ export async function lookAsk(bucket, coder, who, job) {
   if (s.turn < job.turn || (s.turn === job.turn && ["working", "waiting"].includes(s.state))) return { state: "working" };
   const l = await getJson(bucket, "coder/" + who.id + "/" + job.ai + "/events.json", []), evs = Array.isArray(l) ? l : [], ours = (e) => e && e.type === "user" && typeof e.text === "string" && e.text.trim().startsWith(job.sent.trim());
   let at = evs.findIndex((e, i) => i >= job.from && ours(e)); if (at < 0) at = evs.findLastIndex(ours);
-  const end = at < 0 ? -1 : evs.findIndex((e, i) => i > at && e && ["user", "chatmsg"].includes(e.type)), part = at < 0 ? [] : evs.slice(at + 1, end < 0 ? undefined : end);
+  const end = at < 0 ? -1 : evs.findIndex((e, i) => i > at && e && ["user", "chatmsg"].includes(e.type) && !okd(evs, i)), part = at < 0 ? [] : evs.slice(at + 1, end < 0 ? undefined : end);
   const done = part.filter((e) => e && e.type === "done" && e.text).at(-1), bad = part.filter((e) => e && (e.type === "stopped" || e.type === "error")).at(-1);
+  // (Its person said OK, or answered what it asked: a later turn, and still this message's work until somebody writes something new.)
+  if (!done && !bad && at >= 0 && end < 0 && ["needs", "working", "waiting"].includes(s.state)) return s.state === "needs" ? { state: "needs", kind: s.kind } : { state: "working" };
   if (!done && !bad) return { state: "done", text: "", elsewhere: true, pages: [] };
   const text = hideKeys(String((bad || done).text || "")).text, pages = (resultOf(part).pages || []).map((p) => ({ title: String(p.title || "Page").slice(0, 120), link: p.link || "", shared: p.shared === true }));
   return { state: bad ? "failed" : "done", text: text.length > M.textMax ? text.slice(0, M.textMax - 1) + "…" : text || (bad ? "It stopped before it was done." : "Done."), more: text.length > M.textMax, pages };

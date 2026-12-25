@@ -66,6 +66,8 @@
     const had = dlg.contains(document.activeElement) ? document.activeElement : null, sel = had && (had.name ? '[name="' + had.name + '"]' : had.dataset.ts ? '[data-ts="' + had.dataset.ts + '"]' : ''), top = (dlg.querySelector('.ts-bd') || {}).scrollTop || 0, same = dlg.dataset.t === title;
     dlg.dataset.t = title;
     dlg.innerHTML = '<div class="ts-dlg" role="dialog" aria-modal="true" aria-labelledby="tsT" tabindex="-1"><div class="ts-hd"><h2 id="tsT">' + esc(title) + '</h2>' + (st.stuck ? '' : '<button type="button" class="ts-x" data-ts="close" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>') + '</div><div class="ts-bd">' + body + '</div><div class="ts-ft">' + (st.err ? '<p class="ts-err" role="alert">' + esc(st.err) + '</p>' : st.ok ? '<p class="ts-ok" role="status">' + esc(st.ok) + '</p>' : '') + (foot || '') + '</div></div>';
+    // (Its main button last, on the right, as in every other window of the app.)
+    dlg.querySelectorAll('.ts-ft > :is(.is-main, .is-bad)').forEach((b) => b.parentNode.append(b));
     const to = (same && sel && dlg.querySelector(sel)) || (!same && dlg.querySelector('.ts-bd .ts-in')) || dlg.querySelector('.ts-dlg');
     if (same) dlg.querySelector('.ts-bd').scrollTop = top;
     to.focus({ preventScroll: true });

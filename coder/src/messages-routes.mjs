@@ -20,6 +20,7 @@ import { sniffImage } from "./coder-profile.mjs";
 import { getJson, putJson } from "./coder-store.mjs";
 import { readable } from "./team-chats.mjs";
 import { closePrivate, withoutLines, asPerson, matesOf } from "./messages-ai.mjs";
+import { offHere, TEAM_OFF } from "./team-shared.mjs";
 import { M, messagesOn, room, fileKey, picKey, shareKey } from "./messages-config.mjs";
 
 export const MESSAGES_PATH = "/api/coder/messages";
@@ -60,6 +61,8 @@ export async function handleMessages(request, env, ctx, { authUser, coderAllowed
   if (!TEAM_ID.test(id) || parts.length > 3) return json({ error: "not found" }, 404);
   let me;
   try { me = await memberNow(env, id, { uid: user.id }, { user, request }); } catch (e) { if (e instanceof PlaceStop) return stopAnswer(e); throw e; }
+  // (The Owner's switch, Settings > What the team can use: off for everybody, on every way in.)
+  if ((await offHere(bucket, me.place)).messages === true) return json({ error: TEAM_OFF, teamOff: "messages" }, 403);
   const who = { uid: me.uid, works: me.works }, ask = (op, args) => room(env, id, op, args, who), as = { id: me.place, email: user.how && user.how.sso ? me.email : user.email, person: me.uid, place: me };
 
   if (m === "GET") {

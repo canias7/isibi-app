@@ -45,10 +45,10 @@ test("L-page-23 the landing page's ask is put in the box when Coder first shows 
   assert.equal(store.gf_ask, undefined, "used once, then gone");
 });
 
-test("M-d-31 a message that cannot go out says Connection lost or Server error, and that it is back in the box", () => {
+test("M-d-31 a message that cannot go out says the connection was lost or it went wrong on our side, and that it is back in the box", () => {
   const { sendFailText } = fn("  function sendFailText(", "sendFailText");
-  assert.match(sendFailText({ status: 0, data: { error: "Coder could not be reached." } }, true), /^Connection lost: check your internet connection and any VPN or proxy you use, then send your message again\. Your message is back in the box\.$/);
-  assert.match(sendFailText({ status: 502, data: {} }, true), /^Server error: wait a moment, then send your message again\. Your message is back in the box\.$/);
+  assert.match(sendFailText({ status: 0, data: { error: "Coder could not be reached." } }, true), /^Connection lost: check your internet, then send your message again\. Your message is back in the box\.$/);
+  assert.match(sendFailText({ status: 502, data: {} }, true), /^Something went wrong on our side\. Wait a moment, then send your message again\. Your message is back in the box\.$/);
   assert.equal(sendFailText({ status: 409, data: { error: "Connect GitHub first." } }, true), "Connect GitHub first. Your message is back in the box.");
   assert.ok(!/'The message was not sent\.';/.test(ui));
 });

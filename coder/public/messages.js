@@ -6,7 +6,7 @@
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const svg = (d, s) => '<svg width="' + (s || 18) + '" height="' + (s || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const I = {
-    hash: '<path d="M9.500 4l-2 16M16.500 4l-2 16M4.500 9h16M3.500 15h16"/>', back: '<path d="M19 12H5M11 6l-6 6 6 6"/>', plus: '<path d="M12 5v14M5 12h14"/>', find: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4"/>', bars: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    hash: '<path d="M9.500 4l-2 16M16.500 4l-2 16M4.500 9h16M3.500 15h16"/>', back: '<path d="M15 5l-7 7 7 7"/>', plus: '<path d="M12 5v14M5 12h14"/>', find: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4"/>', bars: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     more: '<path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/>', smile: '<circle cx="12" cy="12" r="9"/><path d="M8.500 14.500c1.800 2 5.200 2 7 0M9 9.500v.01M15 9.500v.01"/>', reply: '<path d="M10 8L5 13l5 5M5 13h9a5 5 0 0 1 5 5v1"/>', copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>', pen: '<path d="M5 19l1-4L16 5l3 3L9 18l-4 1z"/>', bin: '<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
     send: '<path d="M12 19V5M6 11l6-6 6 6"/>', file: '<path d="M7 3.500h7l4 4V20.500H7zM14 3.500v4h4"/>', chat: '<path d="M8 9l-3 3 3 3M16 9l3 3-3 3M13.500 7l-3 10"/>', lock: '<rect x="6" y="11" width="12" height="8.500" rx="2"/><path d="M8.500 11V8.500a3.500 3.500 0 0 1 7 0V11"/>', people: '<circle cx="9" cy="9" r="3"/><path d="M3.500 19a5.500 5.500 0 0 1 11 0M16 6.500a3 3 0 0 1 0 5.500M17.500 14.500a5.500 5.500 0 0 1 3 4.500"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="2"/>', check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   };
@@ -140,7 +140,7 @@
   function left(text, r) {
     // (Still in it, but not with this sign-in: the company's own, or two steps. Nothing stays on the page; team.js says what to do, and Try again asks anew.)
     const team = A.team, stays = r && r.data && r.data.place && !['gone', 'off'].includes(r.data.place);
-    drop(); pops.slice().forEach((p) => p.shut()); A = { on: A.on, teams: stays ? A.teams : A.teams.filter((t) => t.id !== team), team: stays ? team : '', ...nil(), error: text }; pics.clear(); if (window.gfTeam) window.gfTeam.load(); if (shown()) address(true); drawAll(); drawSpot(); }
+    drop(); shutMenu(); pops.slice().forEach((p) => p.shut()); A = { on: A.on, teams: stays ? A.teams : A.teams.filter((t) => t.id !== team), team: stays ? team : '', ...nil(), error: text }; pics.clear(); if (window.gfTeam) window.gfTeam.load(); if (shown()) address(true); drawAll(); drawSpot(); }
 
   // ── OPENING A CHAT ──
   async function load(id, o = {}) {
@@ -253,7 +253,7 @@
   }
   const set = (el, h) => { if (el && el._h !== h) { el.innerHTML = h; el._h = h; return true; } return false; };
   function drawSide() {
-    const el = $('.ms-list'); if (!el) return; 
+    const el = $('.ms-list'); if (!el) return; side.classList.toggle('is-none', !A.team); // (no team to look in or write to: no search and no plus)
     if (A.find && A.find.q.trim().length > 1) {
       const f = A.find, q = f.q.trim(), ppl = [...A.chats].filter((c) => titleOf(c).toLowerCase().includes(q.toLowerCase()));
       return set(el, ppl.map(rowHTML).join('') + (f.busy ? '<p class="ms-none">Searching…</p>' : f.error ? '<p class="ms-none">' + esc(f.error) + '</p>' : !f.found.length ? (ppl.length ? '' : '<p class="ms-none">Nothing with “' + esc(q) + '”.</p>') : f.found.map((m) => { const c = chatOf(m.chat); if (!c) return ''; const w = plain(m.text), at = Math.max(0, w.toLowerCase().indexOf(q.toLowerCase()) - 20); return '<button type="button" class="ms-row" data-c="' + esc(m.chat) + '" data-to="' + esc(m.id) + '"><span class="ms-avw">' + (m.ai ? mateFace(m.ai.shape) : avatar(m.uid)) + '</span><span class="ms-rt"><b>' + esc(from(m)) + (c.kind === 'dm' && m.uid !== A.me && !m.ai ? '' : ' <small>' + esc(titleOf(c)) + '</small>') + '</b><span>' + esc((at ? '…' : '') + cut(w.slice(at), 90)) + '</span></span><span class="ms-rm"><time>' + when(m.at) + '</time></span></button>'; }).join('') + (f.more ? '<button type="button" class="ms-link" data-a="findmore">Show older</button>' : '')));
@@ -267,7 +267,7 @@
     if (c.kind === 'dm') { const p = P(other(c)); return !p.in ? 'Not in the team any more' : [p.here ? 'Here now' : '', p.does].filter(Boolean).join(' · '); }
     const l = c.people.filter((u) => P(u).in), n = l.length; return c.kind === 'all' && n > 7 ? n + ' people' : ['You', ...l.filter((u) => u !== A.me).slice(0, 6).map((u) => P(u).name)].join(', ') + (n > 7 ? ' and ' + (n - 7) + ' more' : '');
   }
-  const mainHTML = (c) => '<header class="ms-top"><button type="button" class="ms-ib ms-tolist" data-a="list" aria-label="Back to Messages">' + svg(I.back) + '</button><button type="button" class="ms-who" data-a="details" aria-label="About this chat"></button></header><div class="ms-log" role="log" aria-label="' + esc(titleOf(c)) + '" tabindex="0"></div><div class="ms-foot"><div class="ms-state" role="status"></div><div class="ms-over"></div><div class="ms-names cd-mention" role="listbox" aria-label="People and your Mates" hidden></div><form class="ms-box"><button type="button" class="ms-ib" data-a="plus" aria-label="Add">' + svg(I.plus, 20) + '</button><textarea id="msIn" rows="1" maxlength="16000" aria-label="Message"></textarea><button type="submit" class="ms-send" aria-label="Send" hidden>' + svg(I.send) + '</button></form><input type="file" id="msFile" multiple hidden></div>';
+  const mainHTML = (c) => '<header class="ms-top"><button type="button" class="ms-ib ms-tolist" data-a="list" aria-label="Back to Messages">' + svg(I.back, 25) + '</button><button type="button" class="ms-who" data-a="details" aria-label="About this chat"></button></header><div class="ms-log" role="log" aria-label="' + esc(titleOf(c)) + '" tabindex="0"></div><div class="ms-foot"><div class="ms-state" role="status"></div><div class="ms-over"></div><div class="ms-names cd-mention" role="listbox" aria-label="People and your Mates" hidden></div><form class="ms-box"><button type="button" class="ms-ib" data-a="plus" aria-label="Add">' + svg(I.plus, 20) + '</button><textarea id="msIn" rows="1" maxlength="16000" aria-label="Message"></textarea><button type="submit" class="ms-send" aria-label="Send" hidden>' + svg(I.send) + '</button></form><input type="file" id="msFile" multiple hidden></div>';
   /** The whole of the right side, for another chat. */
   function drawAll() { if (!root) return; const c = chatOf(A.open), m = $('.ms-main'); document.documentElement.classList.toggle('gf-msg-chat', !!c); phoneSide(); hideBar(); m._for = c ? c.id : ''; m._h = null; if (c) m.innerHTML = mainHTML(c); draw(); }
   function draw() {
@@ -537,7 +537,7 @@
   /** The team the page is in (team.js: the switch at the bottom left; another team is another load of the page). */
   const inTeam = () => { try { return (window.Auth && window.Auth.team && window.Auth.team()) || ''; } catch (e) { return ''; } }, placed = () => !!A.team && A.team === inTeam();
   /** The Team list was read again: its name, and whether it is read only now. */
-  function told() { const G = window.gfTeam; if (!G || !G.list) return; A.teams = G.list.on ? G.list.teams.filter((t) => t.stop !== 'gone' && t.stop !== 'off') : []; if (!A.team && A.teams.length) { A.team = (T0(inTeam()) || A.teams[0]).id; start(); } draw(); }
+  function told() { const G = window.gfTeam; if (!G || !G.list) return; A.teams = G.list.on ? G.list.teams.filter((t) => t.stop !== 'gone' && t.stop !== 'off' && !t.noMessages) : []; if (!A.team && A.teams.length) { A.team = (T0(inTeam()) || A.teams[0]).id; A.error = ''; start(); } draw(); }
   const T0 = (id) => A.teams.find((t) => t.id === id);
   function show(o = {}) {
     if (!A.on) return false; const q = new URLSearchParams(location.pathname === '/messages' ? location.search : ''), t = o.team || q.get('team') || '', c = o.chat || q.get('c') || '', to = T0(t) || T0(A.team);
