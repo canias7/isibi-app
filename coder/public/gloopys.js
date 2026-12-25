@@ -61,7 +61,53 @@
       }
       people(sd);
     }
+    // ── ON A PHONE (2026-12-25, phone-view.js) ── the whole screen is this list, all the Mates and the groups in it, as a messages app has
+    // them: the figure, the name, the time, the last words or "Working on it…", and a dot for what came since it was last looked at.
+    const PHU = () => (window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null);
+    const SEEN = 'gf_mate_seen';
+    const seenAll = () => { try { const v = JSON.parse(localStorage.getItem(SEEN) || 'null'); return v && typeof v === 'object' ? v : null; } catch (e) { return null; } };
+    const seenPut = (v) => { try { localStorage.setItem(SEEN, JSON.stringify(v)); } catch (e) { /* none */ } };
+    const seenNow = (id) => { if (id) seenPut({ ...(seenAll() || {}), [id]: Date.now() }); };
+    /** Looked at until now: the chat being left, or the one on screen as the page goes. */
+    window.addEventListener('gf:list', (e) => { if (!S.root || S.root.hidden || !S.many) return; if (S.project) seenNow(S.project.id); if (e.detail) { refresh(); X.drawSide(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && X.shown && X.shown()) seenNow(X.shown()); });
+    window.addEventListener('gf:mate-groups', () => X.drawSide());
+    function phPeople(sd, U) {
+      const q = String(S.glQ || '').trim().toLowerCase(), G = U.groups(), all = [...(G && G.list ? G.list() : []), ...list()];
+      const shown = X.shown ? X.shown() : ''; let seen = seenAll();
+      if (!seen && all.length) { seen = {}; for (const g of all) seen[g.id] = Number(g.at) || 0; seenPut(seen); } // (this phone's first look: nothing is new)
+      const line = (g) => {
+        const busy = g.group ? g.working : g.status === 'running' || (S.project && S.project.id === g.id && S.running), asks = g.group ? g.needs : g.asking || (S.project && S.project.id === g.id && (X.waits(S.project) || (X.asks && X.asks())));
+        if (asks) return [g.group ? g.needs + ' needs your OK' : 'Needs your OK', true];
+        if (busy) return [g.group ? g.working + ' is working on it…' : 'Working on it…', false, true];
+        return [g.last || (g.group ? (g.members || []).map(nameOf).join(', ') : (g.job || '').split('\n')[0] || 'Say hello'), !!g.last && g.id !== shown && !/^You: /.test(g.last) && (Number(g.at) || 0) > (Number((seen || {})[g.id]) || 0)];
+      };
+      const rows = all.filter((g) => !q || [nameOf(g), g.last, g.job, ...(g.members || []).map(nameOf)].some((t) => String(t || '').toLowerCase().includes(q))).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+      const html = rows.map((g) => {
+        const [text, fresh, work] = line(g), m = g.members || [];
+        return '<button type="button" class="gls-bot ph-row" data-gl="' + esc(g.id) + '"' + (g.group ? ' data-group' : '') + '><span class="ph-av">' + (g.group ? U.pair(42, shapeOf(m[0]), shapeOf(m[1])) : fig(42, shapeOf(g))) + '</span><span class="ph-tx"><span class="ph-l"><b>' + esc(nameOf(g)) + '</b><small>' + esc(U.when(g.at)) + '</small></span>' +
+          '<span class="ph-m' + (fresh ? ' is-new' : '') + '">' + (work ? '<i class="ph-dot"></i>' : '') + '<span>' + esc(text) + '</span>' + (fresh ? '<i class="ph-new" role="img" aria-label="New"></i>' : '') + '</span></span></button>';
+      }).join('') || '<p class="gls-none" role="status">' + (q ? 'Nothing found.' : S.phase === 'error' || S.phase === 'off' ? esc(S.error || 'Mate is not switched on yet.') + (S.phase === 'error' ? '<br><button type="button" class="gls-pill" id="phRetry">Try again</button>' : '') : S.phase === 'loading' ? 'Loading your Mates…' : 'No Mates yet. Press + to make your first one.') + '</p>';
+      if (sd.recents._gls === html && sd.recents._gfHtml === null) return;
+      const at = document.activeElement, had = sd.recents.contains(at) && at.dataset ? at.dataset.gl : '';
+      sd.recents.innerHTML = html; sd.recents._gls = html; sd.recents._gfHtml = null;
+      const again = sd.recents.querySelector('#phRetry'); if (again) again.onclick = () => X.load();
+      sd.recents.querySelectorAll('[data-gl]').forEach((b) => {
+        const id = b.dataset.gl, grp = b.hasAttribute('data-group');
+        b.onclick = () => { seenNow(id); if (grp) U.groups().open(id); else openOne(id); };
+        b.oncontextmenu = (e) => { e.preventDefault(); const g = list().find((x) => x.id === id); if (g) menu(g); }; // (held: phone-view.js)
+        if (had === id) b.focus({ preventScroll: true });
+      });
+    }
+    /** The three dots in its chat's bar, and a Mate held in the list: Edit and Delete, and in the chat its computer. */
+    function menu(held) {
+      const U = PHU(), id = held ? held.id : S.project && S.project.id, g = id && (list().find((x) => x.id === id) || S.project); if (!U || !g) return;
+      const own = { ...g, name: nameOf(g) };
+      U.sheet([{ icon: 'pen', name: 'Edit', note: 'Name, icon and job', go: () => form(own) }, !held && S.screenOK && !isLocal(g) && { icon: 'pc', name: nameOf(g) + '’s computer', note: 'Watch it, or take control', go: () => X.pc() },
+        { icon: 'bin', name: g.id === MAIN ? 'Clear chat' : 'Delete', bad: true, go: async () => { const bad = await removeOne(own); if (bad) (await form(own)).err(bad); } }].filter(Boolean), nameOf(g));
+    }
     function people(sd) {
+      const U = PHU(); if (U) return phPeople(sd, U);
       const q = String(S.glQ || '').trim().toLowerCase(), cur = S.project && S.phase === 'chat' ? S.project.id : S.opening || '';
       const fits = (g) => !q || [nameOf(g), g.last, g.job].some((t) => String(t || '').toLowerCase().includes(q));
       const all = list(), main = all.find((g) => g.id === MAIN), rest = all.filter((g) => g.id !== MAIN && fits(g)).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
@@ -110,7 +156,7 @@
       items[1].onclick = async () => { close(true); const bad = await removeOne(g); if (bad) (await form(g)).err(bad); };
       items[0].focus({ preventScroll: true });
     }
-    const shutSide = () => { try { window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); } catch (e) { /* none */ } };
+    const shutSide = () => { if (S.phStay) return; try { window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); } catch (e) { /* none */ } };
     function openOne(id) {
       shutSide();
       try { sessionStorage.setItem('gf_gloopy_last', id); } catch (e) { /* none */ }
@@ -118,7 +164,7 @@
     }
 
     // ── THE LIST, kept fresh: when a turn ends, and now and then while it shows ──
-    const taken = async (l) => { const L = LOCAL(), here = L && typeof L.list === 'function' ? await Promise.resolve().then(() => L.list()).catch(() => null) : null; S.gloopys = [...l.filter((g) => g && g.id), ...(Array.isArray(here) ? here : []).map((g) => ({ ...g, where: 'local' }))]; };
+    const taken = async (l) => { const L = LOCAL(), here = L && typeof L.list === 'function' ? await Promise.resolve().then(() => L.list()).catch(() => null) : null; S.gloopys = [...l.filter((g) => g && g.id), ...(Array.isArray(here) ? here : []).map((g) => ({ ...g, where: 'local' }))]; window.dispatchEvent(new CustomEvent('gf:mates', { detail: S.gloopys.filter((g) => g.where !== 'local') })); };
     async function refresh() {
       // (The cloud's could not be read, or there are none for this account: the ones on this computer are still told apart.)
       const r = S.glCloud === false ? null : await call('/gloopy/chats'), got = r && r.status === 200 && r.data && Array.isArray(r.data.chats);
@@ -130,6 +176,9 @@
       await taken(Array.isArray(d.chats) && d.chats.length ? d.chats : d.gloopy ? [d.gloopy] : []);
       if (!timer) timer = setInterval(() => { if (!document.hidden && S.many && S.root && S.root.getClientRects().length && (++beat % 4 === 0 || list().some((g) => g.status === 'running' && !(S.project && S.project.id === g.id)))) refresh(); }, 5000); // (Every 20 seconds; every 5 while another one works.)
       let last = ''; try { last = sessionStorage.getItem('gf_gloopy_last') || ''; } catch (e) { /* none */ }
+      // (A notification's: /gloopy?chat=<id> opens that one, once. 2026-12-25.)
+      const want = /^\/gloopy\/?$/.test(location.pathname) ? new URLSearchParams(location.search).get('chat') || '' : '';
+      if (want) { last = want; try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* none */ } }
       return list().some((g) => g.id === last) ? last : d.gloopy ? d.gloopy.id : ([...list()].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))[0] || {}).id || '';
     }
     /** No Gloopy yet (this account has none in the cloud): the page offers the first one. */
@@ -171,7 +220,8 @@
       return (S.queue || []).length ? 'Waiting for its computer' : 'Ready';
     }
     function head() {
-      const p = cur();
+      const p = cur(), U = PHU();
+      if (U) return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Back">' + U.ic('back', 25, 2.2) + '</button>' + (p ? fig(32, shapeOf(p)) + '<span class="ph-who"><b>' + esc(nowName()) + '</b><small role="status">' + (S.project ? state() : '') + '</small></span><button type="button" class="ph-dots" id="cdPhMore" aria-label="More for ' + esc(nowName()) + '" aria-haspopup="dialog">' + U.ic('dots', 23, 2.6) + '</button>' : '') + '</div>';
       return '<div class="cd-head gls-head"><button type="button" class="cd-menu" id="cdMenu" aria-label="Your Mates">☰</button>' +
         (p ? '<button type="button" class="gls-me" data-gl-edit data-tip="Name, icon and job" aria-label="' + esc(nowName()) + ': change its name, icon or job">' + fig(28, shapeOf(p)) + '<b>' + esc(nowName()) + '</b></button><small role="status">' + (S.project ? state() : '') + '</small>' : '<small></small>') +
         (p && S.screenOK && !isLocal(p) ? '<button type="button" class="gls-pc" id="cdPc" aria-label="' + esc(nowName()) + '’s screen" data-tip="Its screen" aria-pressed="' + X.scrOn() + '">' + ic('pc', 17) + '</button>' : '') + '</div>';
@@ -190,7 +240,7 @@
     // THE MAIN GLOOPY is opened by its icon: pressed again while its place shows (another Gloopy's chat, or a page such as Schedule).
     document.addEventListener('click', (e) => {
       const b = e.target.closest && e.target.closest('.gf-place[data-place="assistant"][aria-current], .gf-tab.on[data-agent="gloopy"]');
-      if (b && S.many && list().some((g) => g.id === MAIN)) setTimeout(() => openOne(MAIN), 0);
+      if (b && S.many && !PHU() && list().some((g) => g.id === MAIN)) setTimeout(() => openOne(MAIN), 0);
     }, true);
     const hi = () => '<div class="gls-hi">' + fig(76, shapeOf(S.project)) + '<h2>' + esc(nowName()) + '</h2></div>';
     const empty = () => !S.project && !S.opening && !list().length ? '<div class="cd-thread gls-first gls-start"><div class="gls-hi">' + fig(96, 'drip') + '<h2>Make your first Mate</h2><p class="gls-sub">Give it a name and a job, and text it like anyone else.</p><button type="button" class="gls-pill is-main" data-gl-new>New Mate</button></div></div>' : '<div class="cd-thread gls-first gls-bare">' + hi() + '<p class="gls-fun">' + esc(fun) + '</p></div>';
@@ -218,7 +268,7 @@
       const from = document.activeElement, fromId = from && from.id, veil = document.createElement('div');
       veil.className = 'gls-veil'; veil.innerHTML = '<form class="gls-dlg ' + (cls || '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" novalidate><div class="gls-dh"><b>' + esc(title) + '</b><button type="button" class="gls-x" aria-label="Close">' + ic('x', 17) + '</button></div>' + inner + '</form>';
       const box = veil.firstChild;
-      const close = () => { document.removeEventListener('keydown', key, true); veil.remove(); const b = from && from.isConnected ? from : fromId && document.getElementById(fromId); if (b && b.focus) b.focus(); };
+      const close = () => { document.removeEventListener('keydown', key, true); veil.remove(); if (window.gfMateVoice) window.gfMateVoice.hush(); const b = from && from.isConnected ? from : fromId && document.getElementById(fromId); if (b && b.focus) b.focus(); };
       const key = (e) => {
         if ([...document.querySelectorAll('.gls-veil')].pop() !== veil) return;
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(); }
@@ -253,11 +303,13 @@
         '<fieldset class="gls-cols"><legend class="gls-sr-only">Icon</legend>' + SHAPES.map((c) => '<label data-tip="' + c[1] + '"><input type="radio" name="glsShape" value="' + c[0] + '" aria-label="' + c[1] + '"' + (c[0] === shape ? ' checked' : '') + '><span>' + fig(28, c[0]) + '</span></label>').join('') + '</fieldset>' +
         '<label class="gls-l" for="glsName">Name</label><input id="glsName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Inbox" value="' + esc(g ? nameOf(g) : '') + '">' +
         '<label class="gls-l" for="glsJob">Its job</label><textarea id="glsJob" class="gls-in" rows="2" maxlength="2000" placeholder="Read my email every morning and tell me what matters.">' + esc((g && g.job) || '') + '</textarea>' +
+        (g && X.voice && X.voice() ? '<details class="mv-ed"><summary>Its voice</summary>' + X.voice().fields(g) + '</details>' : '') +
         // (The choice is the one kept by runs-on.js. A website has no Local: its button says so and offers the app.)
         (L ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'local', here) + '</div></fieldset>' : web ? '<div class="gls-ro"></div>' : '') +
         '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>' +
         (g ? '<button type="button" class="gls-del">' + (main ? 'Clear this chat' : 'Delete ' + esc(nameOf(g))) + '</button>' : ''));
       const $ = (s) => d.box.querySelector(s), name = $('#glsName'), go = $('[type="submit"]');
+      const V = g && X.voice && X.voice(), vs = V && $('.mv-ed'), vs0 = vs && JSON.stringify(V.read(vs)); if (vs) V.bind(vs);
       d.box.querySelectorAll('[name="glsShape"]').forEach((r) => { r.onchange = () => { $('.gls-big').innerHTML = fig(96, r.value); }; });
       if (web) { const put = () => { const b = $('.gls-ro'); if (!d.box.isConnected) return window.removeEventListener('gf:runs-on', put); b.innerHTML = '<span class="gls-l">Runs on</span>' + R.html('gloopy'); }; window.addEventListener('gf:runs-on', put); put(); }
       if (L && R) d.box.querySelectorAll('[name="glsWhere"]').forEach((r) => { r.onchange = () => R.set('gloopy', r.value); });
@@ -265,7 +317,7 @@
       let busy = false;
       d.box.onsubmit = async (e) => {
         e.preventDefault(); if (busy) return;
-        const o = { name: name.value.trim(), job: $('#glsJob').value.trim(), look: { shape: $('[name="glsShape"]:checked').value } };
+        const o = { name: name.value.trim(), job: $('#glsJob').value.trim(), look: { shape: $('[name="glsShape"]:checked').value }, ...(vs && JSON.stringify(V.read(vs)) !== vs0 ? { sound: V.read(vs) } : {}) };
         if (!o.name) { d.err('Give it a name.'); return name.focus(); }
         const local = g ? isLocal(g) : !!$('[name="glsWhere"][value="local"]:checked');
         busy = true; go.disabled = true; d.err('');
@@ -276,7 +328,7 @@
         const id = r && (r.id || (r.data && r.data.project && r.data.project.id));
         if (!r || r.error || (r.status && r.status !== 200) || (!g && !id)) return d.err(say(r, 'That did not work. Try again.'));
         d.close();
-        if (g) { if (S.project && S.project.id === g.id) Object.assign(S.project, { name: o.name, title: o.name, job: o.job, look: { ...(S.project.look || {}), ...o.look } }); X.draw(); return refresh(); }
+        if (g) { if (S.project && S.project.id === g.id) Object.assign(S.project, { name: o.name, title: o.name, job: o.job, look: { ...(S.project.look || {}), ...o.look }, ...(o.sound ? { sound: o.sound } : {}) }); X.draw(); return refresh(); }
         await refresh(); return openOne(id);
       };
       if (g) $('.gls-del').onclick = async () => { const bad = await removeOne(g, d.close); if (bad) d.err(bad); };
@@ -289,7 +341,7 @@
       const r = isLocal(g) && LOCAL() ? await Promise.resolve().then(() => LOCAL().remove(g.id)).catch(() => null) : await call('/projects/' + encodeURIComponent(g.id), { method: 'DELETE' });
       if (!r || r.error || (r.status && r.status !== 200)) return say(r, 'It could not be deleted. Try again.');
       if (gone) gone(); await refresh();
-      if (!S.project || S.project.id === g.id) { const n = list().find((x) => x.id === MAIN) || list()[0]; if (n) openOne(n.id); else none(); }
+      if (!S.project || S.project.id === g.id) { const n = list().find((x) => x.id === MAIN) || list()[0]; if (PHU()) PHU().toList(); S.phStay = !!PHU(); try { if (n) openOne(n.id); else none(); } finally { S.phStay = false; } }
       return '';
     }
 
@@ -496,6 +548,6 @@
     /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
       .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
-    return { side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, where, hi, empty, hello, timeLine, drawn, form, schedule, permissions, name: nowName, fig, shapeOf };
+    return { menu, side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, where, hi, empty, hello, timeLine, drawn, form, schedule, permissions, name: nowName, nameOf, ask, fig, shapeOf };
   };
 })();

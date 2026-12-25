@@ -1,0 +1,212 @@
+// MATE USES THIS PHONE (2026-12-25): the page's part, between the server (src/gloopy-phonetools.mjs) and the app's own plugin
+// (coder/mobile: PhoneTools). While Go Farther is open on a phone it asks what a Mate wants of it, does that one thing and answers.
+// Also here: the cards for a photo and for what waited while the phone was away, "This phone" in Mate's Settings (on the website:
+// the list of your phones), and what comes in from another app's Share, Siri, Shortcuts and the icon's own menu.
+//   window.gfPhoneTools.settings(el, call)   draws that part of Settings
+(function () {
+  'use strict';
+  const D = document, A = window.gfPhone || null, C = window.Capacitor || {}, N = (A && C.Plugins && C.Plugins.PhoneTools) || null;
+  const ANDROID = !!A && A.platform === 'android';
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const quiet = (p) => p.catch(() => null);
+  const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, x) => { try { if (x) localStorage.setItem(k, x); else localStorage.removeItem(k); } catch (e) { /* none */ } } };
+  // The things, as Settings shows them: name, what Mate does with it, and for an Android where that differs.
+  const THINGS = [
+    ['calendar', 'Calendar', 'See, add, change and delete events. Never invites anyone.'],
+    ['contacts', 'Contacts', 'Find a person’s number or email. Never changes them.'],
+    ['reminders', 'Reminders', 'See, add, change and tick off reminders.', 'Android has no reminders list. Mate can put an event with an alert in your calendar.'],
+    ['alarm', 'Alarms and timers', 'Set one, and cancel the ones Mate set.', 'Set one in your Clock app. Change or cancel it there.'],
+    ['location', 'Location', 'Where this phone is, once, when a job needs it.'],
+    ['photo', 'Photos', 'Ask you for a photo. You take or pick it yourself.'],
+    ['open', 'Maps, calls and messages', 'Open a screen with everything filled in. You press the last button.'],
+  ];
+  const OFF = 'gf_phone_off', ME = 'gf_phone_me';
+  const off = () => { try { const x = JSON.parse(store.get(OFF) || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; } };
+  const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
+  /** This phone's id and secret, made here and kept only here. */
+  function me() {
+    let x = null; try { x = JSON.parse(store.get(ME) || 'null'); } catch (e) { x = null; }
+    if (!x || !/^[a-f0-9]{16}$/.test(x.id) || !/^[a-f0-9]{64}$/.test(x.key)) { x = { id: hex(8), key: hex(32) }; store.set(ME, JSON.stringify(x)); }
+    return x;
+  }
+  let api = null, phone = null, busyTill = 0, timer = 0, due = 0, beating = false, again = false, none = 0;
+  /** What the phone lets the app use now: { things: { calendar: "on" | "ask" | "denied" | "no" }, name }. */
+  async function look() { const r = N ? await quiet(N.state()) : null; if (r && r.things) phone = { name: String(r.name || ''), app: String(r.app || ''), things: r.things }; return phone; }
+  const now = () => Object.fromEntries(THINGS.map(([k]) => { const s = phone && ['on', 'ask', 'denied'].includes(phone.things[k]) ? phone.things[k] : 'no'; return [k, s !== 'no' && off().includes(k) ? 'off' : s]; }));
+  const post = (path, body) => (api ? api('/gloopy/phone/' + path, { method: 'POST', body: JSON.stringify({ ...me(), ...body }) }).catch(() => null) : Promise.resolve(null));
+
+  // ── ASKING THE SERVER ── only while the app is open on the screen: every 4 seconds while a Mate works, every 20 otherwise.
+  // (A sooner one already waiting stays: a switch changed while an ask was on its way is told at once.)
+  function next(ms) { const at = Date.now() + ms; if (timer && due <= at) return; clearTimeout(timer); due = at; timer = setTimeout(() => { timer = 0; beat(); }, ms); }
+  async function beat() {
+    if (!N || !api || D.hidden) return;
+    if (beating) { again = true; return; }
+    beating = true; again = false;
+    try {
+      if (!phone || !none) await look();
+      if (!phone) return;
+      const V = window.GloopyView, r = await post('beat', { platform: A.platform, name: phone.name, app: phone.app, things: now(), chat: (V && V.onScreen && V.onScreen()) || '' });
+      if (r && r.status === 200 && r.data) { none = 0; if (r.data.busy) busyTill = Math.max(busyTill, Date.now() + 8000); take(r.data); }
+      else if (r && r.status === 403) { store.set(ME, ''); none = 1; } // (this id is another phone's: a new one)
+      else none = Math.min(none + 1, 6); // (no Mate for this account, or no network: asked less and less often)
+    } finally { beating = false; if (again) next(50); else next(none ? 20000 * 2 ** none : Date.now() < busyTill || doing || jobs.length ? 4000 : 20000); }
+  }
+  const soon = () => { busyTill = Date.now() + 60000; none = 0; next(1200); };
+
+  // ── DOING WHAT WAS ASKED ── one at a time, each once: the server gives a request to the first that takes it.
+  const jobs = [], had = new Set(); let doing = false, card = null, later = [], hidden = new Set();
+  function take(d) {
+    for (const a of [...(d.mine || []).map((x) => ({ ...x, taken: true })), ...(d.asks || [])]) if (!had.has(a.id)) { had.add(a.id); jobs.push(a); }
+    // (A card whose request was taken back, by Stop or its time, goes.)
+    if (card && card.ask && !(d.mine || []).some((x) => x.id === card.ask.id)) { const c = card; if (!c.fresh) c.end(null); c.fresh = false; }
+    later = (d.later || []).filter((x) => !hidden.has(x.id)); run();
+  }
+  async function run() {
+    if (doing) return; doing = true;
+    try { while (jobs.length) await one(jobs.shift()); } finally { doing = false; }
+    if (!card && later.length) wait(later[0]);
+  }
+  const why = (e) => { const c = String((e && (e.code || e.message)) || ''); return ['denied', 'off', 'no', 'gone', 'repeats', 'guests', 'fixed', 'calendar', 'past', 'ios26', 'clock', 'app', 'place'].includes(c) ? c : 'failed'; };
+  async function one(a, fromCard) {
+    if (!a.taken) { const t = await post('take', { ask: a.id, ...(fromCard ? { later: true } : {}) }); if (!t || t.status !== 200) { if (fromCard) A.toast('That request is over.'); return; } }
+    let body;
+    try { body = { result: a.act === 'photo.ask' ? await photo(a) : await act(a, fromCard) }; } catch (e) { body = { error: e && e.declined ? 'declined' : why(e) }; }
+    if (body.result === null) return; // (taken back meanwhile)
+    // (The answer is what tells Mate it is done, so a lost one is sent again.)
+    for (let i = 0; i < 4; i++) { const r = await post('answer', { ask: a.id, ...body }); if (r && r.status && r.status < 500 && r.status !== 429) { if (fromCard) A.toast(body.error ? 'That did not work.' : 'Done. Mate will go on.'); break; } await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
+    if (body.error === 'denied') A.toast('This phone does not let Go Farther use that.', 'Open Settings', () => quiet(N.openSettings()));
+    soon();
+  }
+  async function act(a) {
+    const thing = a.act.split('.')[0]; await look();
+    const s = now()[thing]; if (s === 'no') throw { code: 'no' }; if (s === 'off') throw { code: 'off' };
+    if (s === 'denied') throw { code: 'denied' };
+    // The phone's own question, the first time something of that kind is wanted; it may take a while to answer.
+    if (s === 'ask') { await post('more', { ask: a.id }); const r = await N.allow({ thing }); await look(); if (!r || r.state !== 'on') throw { code: 'denied' }; }
+    return (await N.act({ act: a.act, args: a.args || {} })) || {};
+  }
+
+  // ── CARDS ── at the bottom, above the box, one at a time.
+  const words = (s) => { const t = String(s || ''); return t.charAt(0).toUpperCase() + t.slice(1); };
+  function show(o) {
+    if (card) card.end(null);
+    const el = D.createElement('div'); el.className = 'gf-pt'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', o.title);
+    el.innerHTML = '<b></b><p></p><div class="gf-pt-btns"><button type="button" data-k="no">Not now</button><button type="button" data-k="yes" class="is-main"></button></div>';
+    el.querySelector('b').textContent = o.title; el.querySelector('p').textContent = o.text; el.querySelector('[data-k="yes"]').textContent = o.yes;
+    return new Promise((ok) => {
+      const me2 = { ask: o.ask || null, fresh: true, el, end: (v) => { if (card === me2) card = null; el.remove(); ok(v); } };
+      el.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b || el.dataset.busy) return; if (b.dataset.k === 'no') me2.end(false); else if (o.go) o.go(me2); else me2.end(true); });
+      card = me2; D.body.append(el);
+    });
+  }
+  /** What waited while the phone was away: done only when the person says so. */
+  async function wait(a) {
+    const yes = await show({ title: 'Mate wanted to do this while your phone was away', text: words(a.words), yes: 'Do it now' });
+    hidden.add(a.id); later = later.filter((x) => x.id !== a.id);
+    if (yes) { had.add(a.id); await one(a, true); } else if (yes === false) await post('decline', { ask: a.id });
+    if (!card && later.length) wait(later[0]);
+  }
+  /** A photo: the phone's own camera or picker, opened by the person's press; made smaller here, before it leaves the phone. */
+  async function photo(a) {
+    const got = await show({ ask: a, title: 'Mate asks for a photo', text: String((a.args && a.args.why) || ''), yes: 'Choose a photo', go: (c) => {
+      const i = D.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.hidden = true; i.id = 'gfPtFile';
+      const old = D.getElementById('gfPtFile'); if (old) old.remove();
+      i.onchange = async () => { const f = i.files && i.files[0]; i.remove(); if (!f) return; c.el.dataset.busy = '1'; c.el.querySelector('p').textContent = 'Sending the photo…'; const p = await smaller(f); if (p) c.end(p); else { delete c.el.dataset.busy; c.el.querySelector('p').textContent = 'That photo could not be read. Pick another one.'; } };
+      D.body.append(i); i.click();
+    } });
+    if (got === false) throw { declined: true };
+    return got ? { photo: got } : null;
+  }
+  async function smaller(f) {
+    const url = URL.createObjectURL(f);
+    try {
+      const im = new Image(); im.src = url; await im.decode();
+      for (const [side, q] of [[2000, .85], [1400, .75], [900, .6]]) {
+        const k = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)), c = D.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+        const s = c.toDataURL('image/jpeg', q); if (/^data:image\/jpeg;base64,/.test(s) && s.length < 3900000) return s;
+      }
+    } catch (e) { /* not a picture the phone can read */ } finally { URL.revokeObjectURL(url); }
+    return '';
+  }
+
+  // ── FROM OTHER APPS ── a share, Siri, a shortcut, the icon's menu. What was shared goes in a Mate's box and the person sends it;
+  // only a question spoken or typed into the person's own Siri or Shortcuts (`send`, which the iPhone's app alone can say) goes by itself.
+  let taking = false;
+  async function intake() {
+    if (!N || !api || taking) return; taking = true;
+    try {
+      const r = await quiet(N.intake()), l = (r && Array.isArray(r.items) ? r.items : []).slice(0, 5);
+      for (const x of l) await bring(x);
+    } finally { taking = false; }
+  }
+  const blobOf = (f) => { const s = atob(String(f.data || '')), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return new File([b], String(f.name || 'file').slice(0, 120), { type: String(f.type || 'application/octet-stream') }); };
+  async function bring(x) {
+    const V = window.GloopyView, r = await api('/gloopy/chats').catch(() => null), mates = r && r.status === 200 && r.data && Array.isArray(r.data.chats) ? r.data.chats : [];
+    if (!V || !V.give || !mates.length) { A.toast(r && r.status ? 'Mate is not on for this account yet.' : 'That did not reach Mate. Check your connection and share it again.'); return; }
+    let files = []; try { files = (Array.isArray(x.files) ? x.files : []).slice(0, 10).map(blobOf); } catch (e) { files = []; }
+    const text = String(x.text || '').slice(0, 20000), named = mates.find((m) => m.id === x.mate);
+    const to = named || (mates.length === 1 || x.kind !== 'share' ? mates.find((m) => m.id === 'gloopy-main') || mates[0] : await pick(mates));
+    if (!to) return;
+    if (window.gfPick) window.gfPick('gloopy');
+    // (On a phone's width the list may be what shows: the chat comes in front of it.)
+    window.dispatchEvent(new CustomEvent('gf:side', { detail: false }));
+    const ok = await V.give(to.id, { text, files, send: x.kind === 'ask' && x.send === true && ANDROID === false && !!text });
+    if (!ok) A.toast('That did not reach Mate. Try again.'); else if (x.left > 0) A.toast(x.left === 1 ? 'One file was too large to bring over.' : x.left + ' files were too large to bring over.');
+  }
+  /** Which Mate, when there are several. */
+  function pick(mates) {
+    return new Promise((ok) => {
+      const el = D.createElement('div'); el.className = 'gf-pt-over'; const end = (v) => { el.remove(); D.removeEventListener('keydown', key, true); ok(v); }, key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } };
+      el.innerHTML = '<div class="gf-pt-sheet" role="dialog" aria-modal="true" aria-label="Give it to"><b>Give it to</b><div class="gf-pt-list">' + mates.map((m) => '<button type="button" data-m="' + esc(m.id) + '">' + esc(m.name || 'Mate') + '</button>').join('') + '</div><button type="button" class="gf-pt-no" aria-label="Close">Cancel</button></div>';
+      el.addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) end(mates.find((m) => m.id === b.dataset.m)); else if (e.target === el || e.target.closest('.gf-pt-no')) end(null); });
+      D.addEventListener('keydown', key, true); D.body.append(el);
+    });
+  }
+
+  // ── "THIS PHONE" IN SETTINGS ──
+  let list = null, bad = '';
+  const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? Math.max(1, m) + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) === 1 ? 'yesterday' : Math.round(m / 1440) + ' days ago'; };
+  const row = (t, s, right) => '<div class="cd-gset-row"><span class="cd-gset-what"><b>' + esc(t) + '</b>' + (s ? '<small>' + esc(s) + '</small>' : '') + '</span>' + right + '</div>';
+  async function settings(el, call) {
+    const mine = N ? me().id : '';
+    const paint = () => {
+      if (!el.isConnected) return;
+      const things = N && phone ? now() : null, others = (list || []).filter((p) => p.id !== mine);
+      const said = { on: 'Allowed', ask: 'This phone asks you the first time', denied: 'Not allowed in this phone’s settings', off: 'Off for Mate' };
+      el.innerHTML = (A ? '<p class="gls-sub">What your Mates may use on this phone, while Go Farther is open on it. What they find goes into that chat and to the outside AI service that answers there.</p>' + (!N ? '<p class="gls-sub" role="status">Update Go Farther on this phone to use this.</p>' : !things ? '<p class="gls-sub" role="status">Loading…</p>'
+        : '<div class="cd-gset-card gf-pt-set">' + THINGS.map(([k, name, hint, droid]) => { const s = things[k], no = s === 'no', free = k === 'photo' || k === 'open' || (ANDROID && k === 'alarm'); return '<label class="cd-gset-row"><span class="cd-gset-what"><b>' + esc(name) + '</b><small>' + esc(no && k === 'alarm' && !ANDROID ? 'Needs iOS 26 or newer.' : ANDROID && droid ? droid : hint) + '</small>' + (no ? '<small class="gf-pt-st">Not on this phone</small>' : free && s !== 'off' ? '' : '<small class="gf-pt-st' + (s === 'denied' ? ' is-bad' : '') + '">' + said[s] + '</small>') 
+          + (s === 'denied' ? '<button type="button" class="cd-gset-pill" data-pt-open>Open Settings</button>' : s === 'ask' ? '<button type="button" class="cd-gset-pill" data-pt-allow="' + k + '">Allow</button>' : '') + '</span>' + (no ? '' : '<input type="checkbox" role="switch" class="cd-gset-tog" data-pt="' + k + '"' + (s === 'off' ? '' : ' checked') + ' aria-label="' + esc(name) + '">') + '</label>'; }).join('') + '</div>') : '')
+        + (list ? (others.length ? '<section>' + (A ? '<h3 class="cd-gset-sl">Your other phones</h3>' : '') + '<div class="cd-gset-card">' + others.map((p) => { const on = THINGS.filter(([k]) => p.things && ['on', 'ask'].includes(p.things[k])).map((t) => t[1]); return row(p.name, (p.open ? 'Go Farther is open on it now' : 'Last open ' + ago(p.seen)) + (on.length ? ' · ' + on.join(', ') : ' · Everything is off'), '<button type="button" class="cd-gset-pill" data-pt-gone="' + esc(p.id) + '" aria-label="Remove ' + esc(p.name) + '">Remove</button>'); }).join('') + '</div>' + (A ? '' : '<p class="gls-sub">What a Mate may use is switched on and off on the phone itself, in the same place.</p>') + '</section>'
+          : A ? '' : '<p class="gls-sub">Your Mates can use a phone’s calendar, contacts, alarms and more. Sign in to the Go Farther app on your iPhone or Android phone, and it shows here.</p>')
+          : bad ? '<p class="gls-err" role="alert">' + esc(bad) + '</p><button type="button" class="cd-gset-pill" data-pt-again>Try again</button>' : A ? '' : '<p class="gls-sub" role="status">Loading…</p>')
+        + (A ? '<p class="gls-sub">To be asked before each use, or to never allow one, use Permissions.</p>' : '');
+    };
+    const read = async () => { bad = ''; const r = await call('/gloopy/phone').catch(() => null); if (r && r.status === 200 && r.data && Array.isArray(r.data.phones)) list = r.data.phones; else if (!list) bad = r && r.data && r.data.paused ? r.data.error : 'Your phones could not be read.'; paint(); };
+    el.onchange = (e) => { const k = e.target.dataset && e.target.dataset.pt; if (!k) return; e.stopPropagation(); const l = off().filter((x) => x !== k); if (!e.target.checked) l.push(k); store.set(OFF, l.length ? JSON.stringify(l) : ''); paint(); const b = el.querySelector('[data-pt="' + k + '"]'); if (b) b.focus(); none = 0; next(300); };
+    el.onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return; e.preventDefault(); e.stopPropagation(); // (a press inside a row is not its switch's)
+      if (b.hasAttribute('data-pt-open')) quiet(N.openSettings());
+      else if (b.hasAttribute('data-pt-again')) { bad = ''; paint(); read(); }
+      else if (b.dataset.ptAllow) { b.disabled = true; await quiet(N.allow({ thing: b.dataset.ptAllow })); await look(); paint(); none = 0; next(300); }
+      else if (b.dataset.ptGone) { b.disabled = true; const r = await call('/gloopy/phone/' + b.dataset.ptGone, { method: 'DELETE' }).catch(() => null); if (r && r.status === 200) list = (list || []).filter((p) => p.id !== b.dataset.ptGone); else b.disabled = false; paint(); }
+    };
+    paint(); if (N) { await look(); paint(); } await read();
+    // (Back from the phone's own settings: read again.)
+    if (N) { const back = async () => { if (!el.isConnected) { D.removeEventListener('visibilitychange', back); return; } if (!D.hidden) { await look(); paint(); } }; D.addEventListener('visibilitychange', back); }
+  }
+  window.gfPhoneTools = { settings, title: A ? 'This phone' : 'Your phone' };
+
+  // ── STARTING ── once someone is signed in (gfPhone.start); on signing out this phone leaves the account's list first.
+  if (!N) return;
+  const start0 = A.start, sent0 = A.messageSent, out0 = A.signingOut, gone0 = A.signedOut;
+  A.start = (call) => { if (!api) { api = call; next(800); setTimeout(intake, 1200); } return start0(call); };
+  A.messageSent = () => { soon(); return sent0(); };
+  A.signingOut = async () => { await Promise.race([post('leave', {}), new Promise((ok) => setTimeout(ok, 3000))]); forget(); return out0(); };
+  A.signedOut = () => { forget(); return gone0(); };
+  function forget() { api = null; clearTimeout(timer); timer = 0; store.set(ME, ''); store.set(OFF, ''); jobs.length = 0; later = []; if (card) card.end(null); quiet(Promise.resolve().then(() => N.mates({ list: [] }))); }
+  D.addEventListener('visibilitychange', () => { if (!D.hidden) { none = 0; next(300); setTimeout(intake, 300); } });
+  try { N.addListener('intake', () => intake()); } catch (e) { /* an older app */ }
+  // (The Mates' names, for Siri and Shortcuts to choose from.)
+  window.addEventListener('gf:mates', (e) => quiet(Promise.resolve().then(() => N.mates({ list: (Array.isArray(e.detail) ? e.detail : []).slice(0, 30).map((m) => ({ id: String(m.id), name: String(m.name || 'Mate').slice(0, 60) })) }))));
+})();

@@ -54,11 +54,14 @@ async function open(r, { where = "web", dark = false } = {}) {
   await p.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
   await p.waitForSelector("#gfShell:not([hidden])", { state: "attached" });
   const side = async (on) => { if (phone) { await p.evaluate((d) => window.dispatchEvent(new CustomEvent("gf:side", { detail: d })), on); await p.waitForTimeout(300); } };
-  const openChat = async (id) => { await p.waitForSelector('.gf-item[data-chat="' + id + '"]', { state: "attached" }); await p.evaluate((i) => document.querySelector('.gf-item[data-chat="' + i + '"]').click(), id); await p.waitForSelector("#cdChatMore"); };
+  const openChat = async (id) => { await p.waitForSelector('.gf-item[data-chat="' + id + '"]', { state: "attached" }); await p.evaluate((i) => document.querySelector('.gf-item[data-chat="' + i + '"]').click(), id); await p.waitForSelector(phone ? "#gfApp #cdPhMore" : "#cdChatMore"); };
+  // (On a phone, 2026-12-25: a chat's menu, its changes and a row's menu are lines of one panel from the bottom.)
+  const line = async (name) => { await p.locator(".ph-sheet button").filter({ hasText: name }).first().click(); await p.waitForTimeout(300); };
+  const changes = async () => { if (!phone) return p.click("#cdChanges"); await p.click("#gfApp #cdPhMore"); await line(/(See|Hide) changes/); };
   const newChat = async () => { await p.evaluate(() => document.querySelector("#cdSideNew").click()); await p.waitForSelector("#cdNlIn"); };
   const outside = () => p.evaluate(() => { const W = document.documentElement.clientWidth; return [...document.querySelectorAll("#gfApp *")].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.height && (b.right > W + 1 || b.left < -1) && !e.closest("pre, .cd-changes, [hidden]") && getComputedStyle(e).visibility !== "hidden"; }).map((e) => e.className || e.tagName).slice(0, 5); });
   const text = (s) => p.innerText(s);
-  return { ctx, p, errors, asked, state, side, openChat, newChat, outside, text, phone, tag: where + (dark ? "-dark" : "") };
+  return { ctx, p, errors, asked, state, line, changes, side, openChat, newChat, outside, text, phone, tag: where + (dark ? "-dark" : "") };
 }
 const shot = async (o, name) => { if (SHOTS) { await o.p.waitForTimeout(350); await o.p.screenshot({ path: path.join(SHOTS, name + "-" + o.tag + ".png") }); } };
 const EVERY = [["web", false], ["web", true], ["phone", false], ["desktop", false], ["desktop", true]];
@@ -71,13 +74,16 @@ test("CR1 archive from the chat's own menu and from its row; the Archived list; 
   const o = await open(r, { where, dark }), { p } = o;
   // From the open chat's ⋯, while it works: it stops, and a new chat opens.
   r.hold = () => true; await r.send(ids[0], "more"); await r.gate(1);
-  await o.openChat(ids[0]); await p.click("#cdChatMore"); assert.match(await o.text(".cd-title-menu"), /Rename[\s\S]*Archive[\s\S]*Delete/); await shot(o, "archive-1-chat-menu");
-  setTimeout(() => r.open(), 300); await p.click(".cd-title-menu [data-archive]"); await p.waitForSelector("#cdNlIn");
+  await o.openChat(ids[0]); await p.click(o.phone ? "#gfApp #cdPhMore" : "#cdChatMore"); assert.match(await o.text(o.phone ? ".ph-sheet" : ".cd-title-menu"), /Rename[\s\S]*Archive[\s\S]*Delete/); await shot(o, "archive-1-chat-menu");
+  setTimeout(() => r.open(), 300); if (o.phone) { await o.line("Archive"); await p.waitForFunction(() => window.gfPhoneUI.listOpen()); } else { await p.click(".cd-title-menu [data-archive]"); await p.waitForSelector("#cdNlIn"); }
+  await p.waitForFunction(() => /Archived \(1\)/.test((document.querySelector("#cdSideArchived") || {}).textContent || ""));
   assert.ok(r.meta(ids[0]).archived); assert.notEqual(r.meta(ids[0]).status, "running", "its work is stopped");
   // From the other one's row.
-  await o.side(true); const row = '.gf-item[data-chat="' + ids[1] + '"]'; await p.hover(row).catch(() => {});
-  await p.click('.gf-more[data-more="' + ids[1] + '"]').catch(async () => p.click(row + " .gf-more")); await p.waitForSelector('[data-archive="' + ids[1] + '"]'); await shot(o, "archive-2-row-menu");
-  await p.click('[data-archive="' + ids[1] + '"]'); await p.waitForFunction(() => /Archived \(2\)/.test((document.querySelector("#cdSideArchived") || {}).textContent || ""));
+  await o.side(true); const row = '.gf-item[data-chat="' + ids[1] + '"]'; if (!o.phone) await p.hover(row).catch(() => {});
+  if (o.phone) { await p.evaluate((x) => document.querySelector(x + " .gf-more").click(), row); await p.waitForTimeout(300); await shot(o, "archive-2-row-menu"); await o.line("Archive"); }
+  else { await p.click('.gf-more[data-more="' + ids[1] + '"]').catch(async () => p.click(row + " .gf-more")); await p.waitForSelector('[data-archive="' + ids[1] + '"]'); await shot(o, "archive-2-row-menu");
+  await p.click('[data-archive="' + ids[1] + '"]'); }
+  await p.waitForFunction(() => /Archived \(2\)/.test((document.querySelector("#cdSideArchived") || {}).textContent || ""));
   await p.click("#cdSideArchived"); await p.waitForSelector('.gf-item[data-chat="' + ids[1] + '"]'); await shot(o, "archive-3-list");
   // Read, not written to.
   await p.evaluate((i) => document.querySelector('.gf-item[data-chat="' + i + '"]').click(), ids[1]); await p.waitForSelector("#cdArchived"); await o.side(false);
@@ -85,8 +91,8 @@ test("CR1 archive from the chat's own menu and from its row; the Archived list; 
   await p.click("#cdArchived [data-unarchive]"); await p.waitForSelector("#cdIn"); assert.equal(r.meta(ids[1]).archived, undefined); await shot(o, "archive-5-back");
   await p.fill("#cdIn", "Go on"); await p.press("#cdIn", "Enter"); await p.waitForFunction(() => (document.querySelector("#cdLog").innerText.match(/Here it is|Done/g) || []).length > 1);
   // The archived row's own menu.
-  await o.side(true); await p.evaluate((i) => document.querySelector('.gf-item[data-chat="' + i + '"] .gf-more, .gf-more[data-more="' + i + '"]').click(), ids[0]); await p.waitForSelector('.gf-rowmenu [data-unarchive="' + ids[0] + '"], [role=menu] [data-unarchive="' + ids[0] + '"]'); await shot(o, "archive-6-archived-row-menu");
-  await p.click('[role=menuitem][data-unarchive="' + ids[0] + '"]'); await p.waitForFunction(() => !document.querySelector("#cdSideArchived")); assert.equal(r.meta(ids[0]).archived, undefined);
+  await o.side(true); await p.evaluate((i) => document.querySelector('.gf-item[data-chat="' + i + '"] .gf-more, .gf-more[data-more="' + i + '"]').click(), ids[0]); await p.waitForSelector(o.phone ? ".ph-sheet" : '.gf-rowmenu [data-unarchive="' + ids[0] + '"], [role=menu] [data-unarchive="' + ids[0] + '"]'); await shot(o, "archive-6-archived-row-menu");
+  if (o.phone) await o.line("Unarchive"); else await p.click('[role=menuitem][data-unarchive="' + ids[0] + '"]'); await p.waitForFunction(() => !document.querySelector("#cdSideArchived")); assert.equal(r.meta(ids[0]).archived, undefined);
   assert.deepEqual(o.errors, []); await o.ctx.close();
 }));
 
@@ -114,7 +120,8 @@ test("CR3 Settings: the two switches and this device's own, on the website, the 
   if (!(await p.$("#cdSetPush, #cdPushHere, .cd-set-push"))) await p.goto("https://gofarther.test/settings/general", { waitUntil: "domcontentloaded" });
   await p.waitForFunction(() => /finished while you weren’t looking at it/.test(document.body.innerText));
   const t = await p.evaluate(() => { const e = [...document.querySelectorAll("*")].filter((x) => /finished while you weren’t looking at it/.test(x.textContent)).at(-1); e.scrollIntoView({ block: "center" }); return document.body.innerText; });
-  assert.match(t, /On for this (computer|phone)|this (computer|phone)/); assert.equal(await p.evaluate(() => [...document.querySelectorAll("#gfApp input[type=checkbox]")].filter((x) => !x.classList.contains("cd-switch")).length), 0, "sliding switches only"); if (where === "app") assert.match(t, /The phone app can’t show notifications yet\. To get them on this phone, open gofarther\.dev in its browser/); await shot(o, "notify-3-settings");
+  assert.match(t, /On for this (computer|phone)|this (computer|phone)/); // ("app" is one from before 1.1; the newer ones: phone-app-page-1225, PA8)
+  assert.equal(await p.evaluate(() => [...document.querySelectorAll("#gfApp input[type=checkbox]")].filter((x) => !x.classList.contains("cd-switch")).length), 0, "sliding switches only"); if (where === "app") assert.match(t, /The phone app can’t show notifications yet\. To get them on this phone, open gofarther\.dev in its browser/); await shot(o, "notify-3-settings");
   assert.deepEqual(o.errors, []); await o.ctx.close();
 }));
 
@@ -131,7 +138,7 @@ for (const place of EVERY) test("CR4 (" + place[0] + (place[1] ? ", dark" : "") 
   assert.deepEqual(r.meta(id).repos, [{ repo: "ana/web", base: "next" }, { repo: "ana/api", base: "trunk" }]);
   const line = (await o.text("#cdChatRepos")).replace(/\s+/g, " "); assert.match(line, new RegExp("ana/shop")); assert.match(line, /ana\/web/); assert.match(line, /ana\/api/); assert.deepEqual(await o.outside(), []); await shot(o, "repos-5-chat");
   // See changes, one repository at a time.
-  await p.click("#cdChanges"); await p.waitForSelector('.cd-file[data-path="a.txt"]'); await p.selectOption("#cdChRepo", "ana/web"); await p.waitForSelector('.cd-file[data-path="README.md"]'); assert.match(await p.innerText("#cdCompare"), /next \(base\)/); assert.ok(await p.evaluate(() => { const e = document.querySelector(".cd-compare"); return e.scrollWidth <= e.clientWidth; }), "the bar's choices fit"); await p.click(".cd-file summary"); await shot(o, "repos-6-changes"); await p.click("#cdChanges");
+  await o.changes(); await p.waitForSelector('.cd-file[data-path="a.txt"]'); await p.selectOption("#cdChRepo", "ana/web"); await p.waitForSelector('.cd-file[data-path="README.md"]'); assert.match(await p.innerText("#cdCompare"), /next \(base\)/); assert.ok(await p.evaluate(() => { const e = document.querySelector(".cd-compare"); return e.scrollWidth <= e.clientWidth; }), "the bar's choices fit"); await p.click(".cd-file summary"); await shot(o, "repos-6-changes"); await o.changes();
   // A pull request in one, then in the first.
   await p.click('[data-cpr-make="ana/web"]'); await p.waitForFunction(() => /Pull request #20/.test((document.querySelector('[data-cpr="ana/web"]') || {}).innerText || "")); await p.click("#cdCprMake"); await p.waitForFunction(() => /Pull request #21/.test(document.querySelector("#cdCpr").innerText));
   assert.deepEqual(r.g.made.map((x) => [x.repo, x.base]), [["ana/web", "next"], ["ana/shop", "main"]]); await p.waitForFunction(() => document.querySelectorAll(".cd-cpr-ok").length === 2); await shot(o, "repos-7-pull-requests");

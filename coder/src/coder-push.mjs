@@ -9,6 +9,7 @@
 import { GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { seal, unseal } from "./coder-github.mjs";
+import { phoneKey, sendNative } from "./coder-push-native.mjs";
 
 /** Where a device's subscription may point: the browsers' own push services only (never any other address). */
 export const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
@@ -119,6 +120,21 @@ export function cleanSub(s) {
   return { endpoint: u.href, p256dh, auth };
 }
 
+/** A phone's token now belongs to this account: another account that had it on the same phone no longer sends there. */
+export async function takePhone(env, bucket, uid, sub) {
+  const key = await phoneKey(sub.token), o = await bucket.get(key);
+  let was = null; try { was = o ? JSON.parse(await o.text()) : null; } catch { was = null; }
+  if (was && was.uid && was.uid !== uid) await changePush(env, bucket, was.uid, (c) => ({ ...c, subs: c.subs.filter((x) => x.endpoint !== sub.endpoint) }));
+  if (!was || was.uid !== uid) await bucket.put(key, JSON.stringify({ uid }), { httpMetadata: { contentType: "application/json" } });
+}
+/** Off on this phone: its record goes too, when it is this account's. */
+export async function dropPhone(bucket, uid, endpoint) {
+  const token = /^(?:ios|android):(.+)$/.exec(String(endpoint || "")); if (!token || typeof bucket.delete !== "function") return;
+  const key = await phoneKey(token[1]), o = await bucket.get(key);
+  let was = null; try { was = o ? JSON.parse(await o.text()) : null; } catch { was = null; }
+  if (was && was.uid === uid) await bucket.delete(key);
+}
+
 /**
  * A PUSH TO THE OWNER'S DEVICES. `kind`: "decides" (a long job finished, or Coder was asked to tell them) or
  * "actions" (Coder needs their answer), each with its switch. None about a chat they are looking at. A device
@@ -137,11 +153,17 @@ export async function notifyOwner(env, uid, { kind, title, body, chat = "" }, { 
     if (seen && seen.id === chat && now - Number(seen.at) < PRESENCE_MS) return { sent: 0, why: "watching" };
   }
   const vapid = await vapidKeys(env, bucket);
-  // Gloopy's chat (GLOOPY_ID in coder-routes.mjs) opens in its own tab, /gloopy.
-  const data = { title: String(title || "Coder").slice(0, 120), body: String(body || "").replace(/\s+/g, " ").trim().slice(0, 240), tag: chat || "coder", url: GLOOPY_CHAT_ID.test(chat) ? "/gloopy" : chat ? "/?chat=" + encodeURIComponent(chat) : "/" };
+  // Gloopy's chat (GLOOPY_ID in coder-routes.mjs) opens in its own tab, /gloopy: that one, as there are several (gloopys.js load).
+  const data = { title: String(title || "Coder").slice(0, 120), body: String(body || "").replace(/\s+/g, " ").trim().slice(0, 240), tag: chat || "coder", url: GLOOPY_CHAT_ID.test(chat) ? "/gloopy?chat=" + encodeURIComponent(chat) : chat ? "/?chat=" + encodeURIComponent(chat) : "/" };
   let sent = 0;
   const gone = [];
   for (const s of cfg.subs) {
+    // (A PHONE APP, 2026-12-25: through Apple or Google. One that waits for its keys stays on the list.)
+    if (s.native) {
+      const r = await sendNative(env, s, data, { fetchFn, now, urgent: kind === "actions" }).catch((e) => { try { console.log("coder: phone push " + String((e && e.message) || e).slice(0, 120)); } catch { /* none */ } return null; });
+      if (r && r.gone) gone.push(s.endpoint); else if (r && r.ok) sent++; else if (r && r.why && r.why !== "off") { try { console.log("coder: phone push refused: " + s.native + " " + r.why.slice(0, 80)); } catch { /* none */ } }
+      continue;
+    }
     const r = await sendPush(s, data, vapid, { fetchFn, urgency: kind === "actions" ? "high" : "normal", now }).catch(() => null);
     if (r && (r.status === 404 || r.status === 410)) gone.push(s.endpoint);
     else if (r && r.ok) sent++;

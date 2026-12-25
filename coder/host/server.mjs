@@ -5,7 +5,7 @@
 //   any  /v1/<kind>/box/<path>   passed to the account's computer (its own key is added here), which is woken for it
 //   GET  /v1/<kind>/status       whether that computer is awake, asleep or in line; never wakes it
 //   POST /v1/<kind>/renew        { do: "update" | "recover" | "reset" }
-//   POST /v1/erase               the account is gone: its computers, of every kind, and their disks go too
+//   POST /v1/erase               the account is gone: its computers, of every kind, their disks and every copy of them go too
 //
 // (<kind>: "gloopy" or "coder", config.machines. In a Coder computer's paths the chat comes first: /c/<chat>/state.)
 //
@@ -61,7 +61,7 @@ export function makeServer({ pool, secret, now = Date.now, started = Date.now(),
       nonce = c.nonce;
       if (!c.account) return await say(400, { error: "no account" });
       const u = new URL(req.url, "http://host");
-      if (u.pathname === "/v1/erase" && req.method === "POST") { let r = { ok: true }; for (const id of pool.idsOf(c.account)) { const one = await pool.erase(id); if (!one.ok) r = one; } log("an account's computers were erased: " + r.ok); return await say(r.ok ? 200 : 409, r); }
+      if (u.pathname === "/v1/erase" && req.method === "POST") { const r = await pool.eraseAccount(c.account); log("an account's computers were erased: " + r.ok); return await say(r.ok ? 200 : 409, r); }
       const at = /^\/v1\/([a-z]{2,20})\/(status|renew|box)(\/.*)?$/.exec(u.pathname);
       if (!at || (at[2] === "box") !== !!at[3]) return await say(404, { error: "not found" });
       const id = at[1] === "gloopy" ? c.account : c.account + ":" + at[1];

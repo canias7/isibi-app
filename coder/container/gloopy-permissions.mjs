@@ -77,6 +77,18 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_skill", label: "Skills", hint: "Follows a recipe you saved in Plugins, or a plugin’s", tools: ["skill"], does: "use one of your skills" },
   { key: "t_helpers", label: "Helpers", hint: "Splits a big job between up to 4 helpers", tools: ["helpers"], does: "start helpers" },
   { key: "t_coder", label: "Coder", hint: "Hands coding work to Coder", tools: ["coder"], does: "give a job to Coder" },
+  // (What it does on the person's phone, 2026-12-25: gloopy-phonetools.mjs. Each says so in its hint.)
+  { key: "t_phcal", label: "See your calendar", hint: "Phone only. Reads the events in your phone’s calendar", tools: ["phone_calendar"], does: "look at your phone’s calendar for this job", job: true },
+  { key: "t_phcaladd", label: "Add and change events", hint: "Phone only. Never invites anyone", tools: ["phone_calendar"], when: (a) => a.op === "add" || a.op === "change", does: "add or change an event on your phone" },
+  { key: "t_phcaldel", label: "Delete events", hint: "Phone only. One event at a time", tools: ["phone_calendar"], when: (a) => a.op === "delete", does: "delete an event on your phone" },
+  { key: "t_phcontact", label: "Find people in your contacts", hint: "Phone only. Looks, never changes them", tools: ["phone_contacts"], does: "look in your phone’s contacts for this job", job: true },
+  { key: "t_phremind", label: "See your reminders", hint: "Phone only, on an iPhone", tools: ["phone_reminders"], does: "look at your phone’s reminders for this job", job: true },
+  { key: "t_phremadd", label: "Add and change reminders", hint: "Phone only, on an iPhone. Ticks them off too", tools: ["phone_reminders"], when: (a) => a.op === "add" || a.op === "change", does: "add or change a reminder on your phone" },
+  { key: "t_phremdel", label: "Delete reminders", hint: "Phone only, on an iPhone", tools: ["phone_reminders"], when: (a) => a.op === "delete", does: "delete a reminder on your phone" },
+  { key: "t_phalarm", label: "Alarms and timers", hint: "Phone only. Sets them, and cancels the ones it set", tools: ["phone_alarm"], does: "use your phone’s alarms" },
+  { key: "t_phplace", label: "See where you are", hint: "Phone only. Your location once, when a job needs it", tools: ["phone_location"], does: "see where your phone is" },
+  { key: "t_phphoto", label: "Ask you for a photo", hint: "Phone only. You take or pick it yourself", tools: ["phone_photo"], does: "ask you for a photo" },
+  { key: "t_phopen", label: "Open maps, calls and messages", hint: "Phone only. Ready to go, you press the last button", tools: ["phone_open"], does: "open a screen on your phone" },
   { key: "t_new", label: "Make another Mate", hint: "A new one in your list, when you ask for it", tools: ["new_gloopy"], does: "make another Mate" },
 ].map((p) => Object.freeze({ ...p, tools: Object.freeze(p.tools) })));
 /** The tools whose row is one of the kinds in the first group (looked at where the tool runs, for what each call would do). */

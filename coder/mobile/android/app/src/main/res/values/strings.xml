@@ -4,4 +4,7 @@
     <string name="title_activity_main">Go Farther</string>
     <string name="package_name">dev.gofarther.app</string>
     <string name="custom_url_scheme">dev.gofarther.app</string>
+    <string name="share_to_mate">Mate</string>
+    <string name="shortcut_ask">Ask Mate</string>
+    <string name="shortcut_ask_long">Ask Mate something</string>
 </resources>

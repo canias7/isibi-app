@@ -849,6 +849,52 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - A local chat shows only on its own computer. A cloud chat shows everywhere you sign in; in the desktop app's list it has a small cloud beside its name.
 
+### The phone app
+
+- Go Farther for iPhone and Android has the same cloud chats as the website, for Coder and for Mate. What you start on one goes on on the other.
+
+- On a phone, in the app and on the website, you start on a list: your Mates, or Coder's chats by day. Mate and Coder at the bottom switch between them. A green dot means it is working, a black dot that there is something new. + makes a new Mate or starts a new Coder chat.
+
+- The three lines at the top left open the menu: Schedule, Plugins, Permissions and Settings, and in Coder also Pages and Memory.
+
+- In a chat, the arrow goes back to the list, and the three dots have the rest: rename, share, archive, delete, or a Mate's name, icon and job. Hold a chat or a Mate in the list for the same.
+
+- While Mate uses its computer, a small live picture shows at the top of its chat. Tap it to see it full screen, with Take control and Stop.
+
+- Signing in with Google, GitHub or Apple, Connect GitHub and a connector's sign-in open in a sheet on top of the app, and it closes by itself when you're done.
+
+- + attaches a photo you take now, one you have, or a file. A file a chat made: on an iPhone, Download opens the share menu, with Save to Files; on Android it goes into your Downloads, with a Share button.
+
+- When notifications are on for the app, Settings, General, Notifications has On for this phone. Pressing a notification opens its chat.
+
+- On Mate's screen, after Take control, a row under the picture lets you type into the page, press Enter or Tab, and scroll.
+
+- The small flag under an answer reports it to Go Farther. Take out anything private first.
+
+- To delete your account on your phone or on the website: Settings, Profile, Delete account, then type DELETE. In the phone app the Privacy Policy and Terms are there too.
+
+### What Mate can do on your phone
+
+- With Go Farther open on your phone, a Mate can use some of it when you ask: what's on Friday?, add dentist on Tuesday at 9, what's Ana's number?, wake me at 7. You can ask from any device; the phone does it.
+
+- Calendar: see, add, change and delete events. It invites nobody, and it leaves events that repeat or have other people in them for you. Contacts: find a person's number or email. Location: where the phone is, once. Photos: a card asks you for one, and you take or pick it.
+
+- Reminders: on an iPhone. Android has no reminders list, so Mate can put an event with an alert in your calendar instead.
+
+- Alarms and timers: on Android in your Clock app, up to 24 hours ahead; change or cancel one there. On an iPhone they need iOS 26 or newer, and Mate can list and cancel the ones it set.
+
+- Maps, calls and messages: Mate opens the screen with everything filled in. You press the last button; it never calls or texts by itself.
+
+- The phone asks you the first time a thing is needed. If you say no, Mate says so and goes on without it. You can change it later in the phone's own settings.
+
+- Mate's Settings, This phone, has a switch for each thing on that phone. On the website the same place is Your phone and lists your phones. To be asked before each use, or never allow one, use the Phone only rows on the Permissions page.
+
+- When the phone isn't reachable, Mate tells you. What it wanted to do waits there for an hour: open the app and a card asks Do it now or Not now.
+
+- From other apps: share text, a link, pictures or files to Mate and choose which Mate. It lands in the message box and you send it. On an iPhone, open Go Farther after sharing.
+
+- Hold the app's icon for Ask Mate. On an iPhone (iOS 16 or newer), say Ask Go Farther to Siri or add Ask Mate in the Shortcuts app; the app opens and your question is sent.
+
 ### What a cloud chat works on
 
 - A GitHub repository: choose it in the middle of the screen (search yours, or open any public one), and the branch to start from under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.
@@ -860,6 +906,24 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 - Start from scratch: an empty folder. GitHub isn't needed, and it is what you get when you just start typing. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.
 
 - Each cloud chat has its own folder, so two chats never change each other's files.
+
+### Terminal and Preview
+
+- Terminal, the button at the top of a cloud chat (on a phone, in its ⋯ menu), opens a real terminal in the chat's folder on your cloud computer. It has the same variables and network access as Coder's commands. + opens another, up to six. Ctrl+` opens and closes the pane. On a phone, a row of keys has Esc, Tab, Ctrl and the arrows.
+
+- It opens once the chat has its folder, so after your first message. What you type isn't kept in the chat. Close the pane or reload the page and the terminal is still there; one you don't use for 30 minutes closes by itself, or after 2 hours when something is running in it.
+
+- Preview, the globe beside it, shows the web app Coder started in the chat, live. It opens only for you. You can reload it, see it at a phone's size or open it in a new tab. When Coder finishes a message, the preview loads again.
+
+### Continue a local chat in the cloud
+
+- In the desktop app, open a local chat's ⋯ menu in the list, then Continue in cloud. A screen shows what would be sent: the files, their size and the chat's words. Nothing is sent until you choose Send and continue.
+
+- Files that may hold keys (.env, key files, a file with something in it that looks like a key), installed packages, build output and what .gitignore leaves out stay on your computer. At most 40 MB is sent.
+
+- When the folder is a GitHub repository you use in Coder, the cloud chat starts from GitHub and gets only what you changed. If not, it starts from scratch with a copy of the folder.
+
+- The local chat stays as it is, with a link to the cloud one. Without this, a local chat's history never leaves your computer.
 
 ### Looking at a cloud chat's files
 
@@ -1121,7 +1185,7 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Two-factor authentication (optional, with an authenticator app such as Google Authenticator, 1Password or Authy): turn it on in Settings, Profile, Two-factor. It shows a QR code: scan it with your authenticator app (or type the key shown under Can't scan? into the app), type the 6-digit code the app shows, and press Turn on. Turning it on signs you out on your other computers and browsers. From then on, after Google, GitHub or the email code, the card asks for the 6-digit code from your authenticator app (it goes as soon as the sixth digit is typed; pasting works). The voice and Coder don't start until it's right. Trust this computer for 30 days (on unless you switch it off) skips the code on this computer for 30 days: the trust is tied to a key that only this computer holds, sealed with its own keychain, so it does nothing on any other computer. Cancel and sign out goes back to the start. To turn two-factor off, press Turn off there, and type a current code. There are no text-message codes and no recovery codes: if you lose your phone, use Contact us on the card. The website asks for the same code after you sign in there.
 
-- Settings, Profile has your name and photo, how you signed in, GitHub, your plan, Sign out, Two-factor, Delete data on this computer and Delete account. On the website and the phone, Profile has your name and photo, Sign out, Two-factor and Delete account. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages, the chats' records and cloud chats), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use Delete data on this computer for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.
+- Settings, Profile has your name and photo, how you signed in, GitHub, your plan, Sign out, Two-factor, Delete data on this computer and Delete account. On the website and the phone, Profile has your name and photo, Sign out, Two-factor and Delete account. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages, the chats' records and cloud chats, with your cloud computers and every copy of them), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use Delete data on this computer for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.
 
 - Signing out signs you out everywhere, and the sign-in card comes back. Go Farther keeps you signed in between starts, sealed with your computer's own keychain.
 
@@ -1142,6 +1206,20 @@ Three square icons at the top left of the desktop app switch between its places:
 - The voice talks like a person, not a screen reader: when the chat finishes, it tells you what happened in a sentence or two, the result first, without reading out code, file paths or lists. It leads with the result, the way a coworker would ("Done." or "Got it,"), and says file names as plain words, with no code marks in what it says. It offers the details when they matter, and "read it exactly" gets you the answer word for word. It answers in the language you speak.
 
 - One voice at a time: starting one ends the other, and a dictation stops first. It also stops when the computer sleeps or is locked, and when you close the window.
+
+### Talking with a Mate
+
+- Once Mate is switched on for your account: press the voice button in a Mate's message box, on the website, the phone app or the desktop app. It stays quiet until you talk, and stops the moment you talk over it or press its figure.
+
+- It answers simple things itself. Real work goes to the Mate as a message in the same chat, with its memory, tools and your Permissions. It goes on while you talk, and the voice tells you shortly when it is done.
+
+- When a step needs your OK, the card is on the screen, and for ordinary steps a clear "yes" or "no" is enough. Paying, booking, passwords, signing in and deleting are only answered on the screen.
+
+- Mute, Back to typing (the talk goes on under a small bar) and End are at the bottom, with Voice, speed and language. Each Mate has its own voice, also in its Edit window, where Listen plays it.
+
+- What was said is in the Mate's chat afterwards as ordinary messages. The sound isn't kept.
+
+- One talk at a time. It ends by itself after ten quiet minutes with no work going on, after an hour, when a phone call takes the microphone, when the computer is locked, or after two minutes with the phone app in the background.
 
 ### Screen control's voice
 

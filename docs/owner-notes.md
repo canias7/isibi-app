@@ -21,6 +21,100 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - The desktop app, the phone app and anyone signed in see what they saw before. The old "Ask Coder" box stays only in the phone app's first page.
 - Tests: `landing-1225`. The page also has a dark version, for someone who chose Dark.
 
+## 2026-12-25: Mate can use your phone
+
+With the phone app (now 1.2.0, not sent out yet) open on your phone, a Mate can use some of it when you ask, from any device:
+
+- **Calendar** (see, add, change, delete), **contacts** (find a person), **reminders** (iPhone), **alarms and timers** (Android in the Clock
+  app; iPhone from iOS 26), **location** (once), **a photo** (a card asks, you pick it), and **a map, a call or a message** opened ready. You press
+  the last button: it never calls or texts by itself.
+- Events that repeat or have other people in them are left to you, so nobody gets a surprise change. Nobody is ever invited.
+- The phone asks you the first time each thing is needed. **This phone**, in Mate's Settings, has a switch for each; on the website it is **Your
+  phone** and lists your phones. Permissions has a row for each, marked **Phone only**; all start on Always allow.
+- If the phone isn't reachable Mate says so. The request waits an hour, and a card on the phone asks **Do it now** or **Not now**.
+- **Share to Mate** from any app, **Ask Mate** when you hold the app's icon, and on an iPhone "Ask Go Farther" to Siri or in Shortcuts.
+- What stays impossible: an iPhone can't set alarms before iOS 26, Android's Clock app doesn't tell us whether an alarm was set, and nothing works
+  while the app is closed. Apple Home isn't in it.
+- New reasons shown by the phone, and what to answer in the stores' forms, are in `coder/mobile/README.md`. The Privacy page has a new part, Your phone.
+- Tests: `mate-phone-1225`, `mate-phone-page-1225`, and M11 to M14 in the phone app. Not tried on a real phone yet. No cost.
+
+## 2026-12-25: The phone apps and the website, ready for cloud chats
+
+The phone apps were last built on 6 November, before cloud chats and Mate. They are now version 1.1.0, not sent out yet: the
+site goes live first, then the build button. In them and on the website every main screen was walked at phone, small phone,
+sideways, tablet and computer sizes, light and dark. Both offer cloud chats only.
+
+**The phone layout** (the approved picture; the phone apps and the website at a phone's width, nothing else changes):
+
+- The app opens on a list, as a messages app does: **Mates** at the top, Search, then each Mate with its figure, the time and its last words, or
+  "Working on it…" with a green dot. A black dot means something new. Two buttons at the bottom, **Mate** and **Coder**; the last one used opens next time.
+- Schedule, Plugins, Permissions and Settings are under the three lines at the top (Coder also has Pages and Memory), with your name at the bottom.
+- **+** makes a new Mate, or a group once groups are on the site. In Coder it starts a new chat. Coder's list is by day, each chat with its
+  repository and branch.
+- A chat has a back arrow, who it is, Ready or Working, and three dots with everything else. The phone's own Back leads to the list too.
+- While Mate uses its computer, a small live picture sits at the top of its chat; a tap fills the screen, with Take control and Stop. It takes one
+  picture every few seconds, less than the full screen's live view, and stops when it isn't looked at.
+- A notification or a link still opens its chat directly. Tests: `phone-list-1225`. The code is `coder/public/phone-view.js` and `.css`.
+
+New in the phone apps:
+
+- Signing in with Google, GitHub or Apple, Connect GitHub and connectors (and payment accounts, once they are on) open on top of the app and come back to it.
+- **Download** works: Android puts the file in Downloads, the iPhone opens its share menu. Before, the apps had no way to save one.
+- Attaching on Android can take a photo. The back button closes one thing at a time and never stops a job. The clock and
+  battery at the top can be read in the dark look. After a while away, the open chat catches up at once.
+- **Notifications** when a job finishes or needs you, with a switch in Settings. They are quietly off until Apple's and
+  Google's keys are added; the short steps are in `coder/mobile/README.md`.
+- A small flag under an answer reports it, as Google Play asks.
+
+New on phones and the website:
+
+- Mate's screen: after Take control there is a row to type and scroll. On a phone there was no way to type.
+- A tapped button's label no longer stays on top of the next button.
+
+**Ready for Samsung's Galaxy Store** (first; Google Play later with the same build and the same key):
+
+- The build button has a new box, **store**: it makes the signed file for the Galaxy Store and the one for Google Play, and refuses one the
+  stores would refuse. It needs a key made once on your own computer and kept for ever; the short steps are in `coder/mobile/README.md`.
+- The texts to paste, the answers for its forms, the icon and six pictures are in `coder/mobile/store/`.
+- The app doesn't need Google's services. On a phone without them everything works, and notifications are simply not offered.
+- The Privacy Policy and Terms are inside the app now (Settings, Profile), and the policy says what the phone app uses.
+
+What each store still needs is listed in `coder/mobile/README.md`.
+
+## 2026-12-25: Cloud chats get a Terminal, a Preview and "Continue in cloud"
+
+- **Terminal:** a real terminal in the cloud chat's own folder, with the look and keys of the local one. Several tabs, still there after a reload,
+  a row of keys on the phone. It can do what Coder's commands there can and no more. It closes by itself when nobody uses it (30 minutes, or 2
+  hours when something runs in it), so it doesn't keep the cloud computer awake. What is typed is not kept.
+- **Continue in cloud:** in the desktop app, a local chat's ⋯ menu. A screen shows the files, their size and what stays (keys, packages); nothing
+  goes before "Send and continue". The new cloud chat has the words so far. The local chat stays, with a link.
+- **Preview:** the web app Coder started in the chat, live beside it, only for its owner. It is off until it has a domain of its own: the steps
+  are in `coder/README.md`, "The app preview". Until then the pane says it isn't set up yet.
+- Tests: `cloud-term-1225`, `cloud-term-worker-1225`, `cloud-term-page-1225`, `cloud-walls-1225`, `cloud-handoff-1225`,
+  `cloud-continue-page-1225`.
+## 2026-12-25: Memberships (built, switched off)
+
+- **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
+- **Personal: Pro $20, Max $100, Ultra $200 a month**, plus tax. Same features in all three; only the usage changes (1x, 5x, 10x).
+- **Business:** Team shows its prices (from $100; Standard seat $30, Premium seat $100 or $200) and "Coming soon". Custom has a "Contact sales" form that
+  arrives like a feedback report. No free trial.
+- **Monthly or yearly.** A year costs ten months: $200, $1,000, $2,000 ("Save 17%"). The usage still comes month by month.
+- **Changing:** up starts at once and only the difference is paid; down starts when what is paid for ends, and can be taken back until then.
+- **Without a plan** (once it is on) a person can look around and read their chats and files; sending a message opens the Plans page, and the message
+  stays in the box. Accounts from before are treated the same. Yours and those on the free list are never limited.
+- **How much is included:** at our cost for now, so $20 holds $20 of AI, shown only as a percentage. The margin is one number for later. At most 40% of it in one week, so a month isn't gone in a day.
+  A small notice at 80%. When it is used up, the answer being written finishes, then new work waits. Nobody is ever charged for going over.
+- **Buy more:** off by default. A $10 pack, also at cost, only when the person buys it, and never past the monthly limit they set.
+- **Schedules wait** when the plan is used up, say so once, and run once when it starts again.
+- **Every AI call is counted on our server:** chats, helpers, titles, schedules, code review, pages, voice, dictation,
+  pictures, videos, phone calls and meetings. A picture, video or call starts only when enough is left. Voice mode's talk goes through our
+  server once plans are on, so older desktop apps need an update for voice then.
+- **Settings > Plan and usage:** use this week and month, what used it, renewal date, card and receipts, cancel in two presses.
+- **Paying is on Stripe's own pages**; card numbers never reach us. Deleting an account cancels its plan first.
+- **The phone apps** show the plan and its use only, with no price or buy button, as Apple and Google ask.
+- **For you to do** is in `coder/README.md`, "Memberships": the Stripe account, its prices, the webhook, three secrets, and a lawyer's look at the new
+  Privacy and Terms lines.
+- Checked with a pretend Stripe and a real browser, not live. Tests: `plan-meter`, `plan-ledger`, `plan-pay`, `plan-paths`, `plan-lines`, `plan-work`, `plan-page`.
 ## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
 
 - **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the
@@ -76,6 +170,12 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **One line updates everything:** `sudo gloopy-host update`. It tries the new system with a practice computer first and puts everything back when
   something is wrong. **One line says how it is,** in plain words: `sudo gloopy-host health`.
 - **After a power cut or a Windows restart** it starts again by itself and says why. Old systems and logs are cleaned each night.
+- **Deleting an account deletes its computers with every copy of them:** the ones put away and the nightly backups. When the backup disk is not
+  connected, it is remembered and done once it is back. The Privacy page and the guide say so. The Privacy page now also says that backups are kept.
+- **The first update of the real PC is one line to paste** (`coder/host/README.md`, "New versions"). It leaves the project's folder alone, so files
+  changed there by hand stay, and works from a copy of its own. It stops with a plain word, before anything is changed, when the disk (Windows' too),
+  the memory or Docker is not ready. The window can be closed in the middle: it goes on, and the same line shows how far it is.
+- **Waiting is said once now:** only the pill with the number, as wide as its words. The grey line that said the same above it is gone.
 - **Mate's computers take new code by themselves too,** as Coder's do, once the signing key is made (your press: `coder/README.md`, "Signed agent updates").
 - Still to try on the real PC: putting a computer away and bringing it back, the update, and the small Windows script that keeps Ubuntu on. Here only
   pretend computers could be used. Steps: `coder/host/README.md`. Tests: `host-many-1225`, `host-update-1225`, `wait-line-1225`.
@@ -103,8 +203,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   there, and Mate never sees either. The old one is kept too: if the change didn't go through, the next sign-in uses it again by itself.
   This also protects a saved password when a site refuses a new one. It needs "Sign in with saved logins" on Always allow.
 - **A plugin's tool you never chose for** now shows Always allow on Mate's Plugins page, because that is what Mate does. Coder's page is as it was.
-- **"⋯" on each Mate in the list:** Edit and Delete. Right-click still opens Edit. On a phone it always shows, and holding a finger on a Mate
-  opens it too.
+- **"⋯" on each Mate in the list:** Edit and Delete. Right-click still opens Edit. On a phone, hold a finger on a Mate
+  for the same.
 - The tools on the Permissions page are in the order of what is used most: Browser, Upload, Download, Web search, Read web pages, Commands.
 - An old test about the AI key (CD138) failed because a line had been put in front of the one it reads; the line is moved and it passes.
 - Checked with a pretend AI and a real browser, not live. Tests: `mate-perms-1224`, `gloopys-page-1224`, `mate-page-1224`,
@@ -128,6 +228,23 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   Shopify approves us. No restaurant service lets anyone book through it without a deal, so Mate books tables on their websites.
 - Two new rows on the Permissions page: Show results to choose from, and Search shops and travel services.
 - Not tried live yet: no real shop, wallet or search service was used. Tests: `mate-shop-1225`, `mate-shop-page-1225`.
+
+## 2026-12-25: Voice chat with a Mate
+
+- **The voice button in a Mate's chat starts a talk**, on the website, the phone app and the desktop app, with Cloud and Local Mates. Its figure
+  moves while it talks and listens. Mute, Back to typing, End, and a small panel for its voice, speed and language. No transcript box: what was
+  said is in the chat afterwards as ordinary messages. The sound isn't kept.
+- **The voice is light.** It chats and answers simple things. Real work goes to the Mate as a message in the same chat, so it has the same
+  memory, tools and Permissions. The talk goes on meanwhile, and the voice says the result shortly when it is done. It never speaks first and
+  never checks in during a silence.
+- **Cards:** they show on the screen. A clear spoken yes or no works for ordinary steps, once. Paying, booking, passwords, signing in, deleting
+  and commands are only answered on the screen; the server checks this too.
+- **Each Mate has its own voice, language and speed**, in its Edit window, with a sample to listen to.
+- **No cost by mistake:** the line to the voice closes after 20 quiet seconds and opens again at your next word. A talk ends after ten quiet
+  minutes with no work going on, or after an hour. One talk at a time for an account; another window asks before it takes over.
+- Said plainly on the screen: microphone refused or missing, not set up, no internet (it comes back by itself), a phone call, screen locked, the app in the background.
+- A Local Mate needs the next desktop app version to keep its voice choice and to remember small talk; the cloud ones don't.
+- Tested with a pretend voice, no paid call. Not tried yet with the real voice or on a real phone. Tests: `mate-voice-1225`, `mate-voice-page-1225`.
 
 ## 2026-12-25: Mate chooses how hard to think, by itself
 

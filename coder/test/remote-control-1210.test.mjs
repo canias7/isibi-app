@@ -254,7 +254,7 @@ async function site(browser, { init = "", phone = false, remote = null, projects
   ctx.on("page", (p) => p.on("pageerror", (e) => errors.push(String(e))));
   const p = await ctx.newPage();
   await p.goto("https://gofarther.test" + start, { waitUntil: "domcontentloaded" });
-  await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000 });
+  await p.waitForSelector("#cdSideNew:not([disabled])", { timeout: 15000, state: "attached" });
   return { p, errors, posted, renames };
 }
 

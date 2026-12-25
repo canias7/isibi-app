@@ -98,8 +98,9 @@
   nav.addEventListener('click', (e) => { const b = e.target.closest('[data-place]'); if (b) to(b.dataset.place); });
   // (`top`: on a Mac with the window filling the screen, the menu bar's height, kept free above the icons; desktop/main.js oneTop.)
   const inset = (n) => { root.style.setProperty('--o-in', (Number(n) || 0) + 'px'); tellSquares(); };
-  one.onPlace((id, top) => { inset(top); if (id !== 'coder') quietDictation(); show(id); });
-  if (one.onQuiet) one.onQuiet(() => quietDictation()); // (the window closed, the computer asleep or locked)
+  one.onPlace((id, top) => { inset(top); if (id !== 'coder') quietDictation(); if (id === 'screen') mateHush(); show(id); });
+  const mateHush = (t) => { const v = window.gfMateVoice; if (v && v.on()) return v.end(t); }; // (a Mate's voice chat: Screen control has the microphone, or nobody is there)
+  if (one.onQuiet) one.onQuiet(() => { quietDictation(); mateHush('The voice chat ended while the app was closed or the computer locked.'); }); // (the window closed, the computer asleep or locked)
   Promise.resolve(one.place()).then((r) => { if (r) { inset(r.top); show(r.place); } }, () => {});
   // (Coder's keys, Esc that stops a job say, do nothing while another side shows.)
   window.addEventListener('keydown', (e) => { if (!sided(known(now)) && !nav.contains(e.target) && !document.body.classList.contains('cd-set-open') && !(e.target.closest && e.target.closest('.gf-me'))) e.stopImmediatePropagation(); }, true);
@@ -148,7 +149,7 @@
       if (V.on || V.busy) return;
       V.busy = true;
       try {
-        await quietDictation(); // (one user of the microphone at a time)
+        await quietDictation(); await mateHush(); // (one user of the microphone at a time)
         const r = await Promise.resolve(one.voice('start')).catch(() => null);
         if (r && r.on) turned(true); else if (r && r.error) tip(r.error);
       } finally { V.busy = false; }

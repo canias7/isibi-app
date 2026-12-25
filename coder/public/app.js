@@ -30,7 +30,8 @@
   // (Safari / Chrome on top of the app), so the app is never left stuck on
   // another site. GitHub's sign-in and install pages stay in the app, like on
   // the desktop (Connect GitHub must come back here).
-  if (/GoFartherApp\//.test(navigator.userAgent)) {
+  // (An app from 1.1 on does all of this in phone-app.js; this is the first version's.)
+  if (/GoFartherApp\//.test(navigator.userAgent) && !window.gfPhone) {
     const GITHUB_INSIDE = /^\/(login|session|sessions)(\/|$)|^\/apps\/[\w.-]+\/installations(\/|$)|^\/settings\/installations(\/|$)/;
     document.addEventListener('click', (e) => {
       const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
@@ -56,7 +57,9 @@
   function pick(agent, push) {
     // (A page open in one tab, Tools or Settings, closes on going to the other: coder.js window.CoderPage.)
     if (push && agentNow() !== agent && window.CoderPage) window.CoderPage.close(true);
-    if (push && agentNow() !== agent) { try { history.pushState({}, '', agent === 'gloopy' ? '/gloopy' : '/'); } catch (e) {} }
+    // (On a phone Mate and Coder are two buttons under the list: Back doesn't go through them. phone-view.js, 2026-12-25.)
+    const PH = window.gfPhoneUI, small = !!PH && PH.on();
+    if (push && agentNow() !== agent) { try { history[small ? 'replaceState' : 'pushState'](small ? null : {}, '', agent === 'gloopy' ? '/gloopy' : '/'); } catch (e) {} }
     document.querySelectorAll('.gf-tab').forEach((t) => t.classList.toggle('on', t.dataset.agent === agent));
     $('gfApp').hidden = agent !== 'coder';
     $('gfGloopyApp').hidden = agent !== 'gloopy';
@@ -69,9 +72,10 @@
       if (!gloopyMounted) { gloopyMounted = true; window.GloopyView.mount($('gfGloopyApp'), { tools: $('gfColTools'), recents: $('gfRecents') }); }
       else window.GloopyView.drawSide();
     }
-    sideOpen(false);
+    if (!small) sideOpen(false);
+    if (PH) PH.place(agent);
   }
-  // On a phone the left side slides in (the ☰ button in Coder's bar opens it).
+  // (Narrow, the left side is the list a phone opens on: phone-view.js.)
   function sideOpen(on) { document.body.classList.toggle('gf-side-open', !!on); }
   // THE FIRST PAGE IN A BROWSER (2026-12-25, landing-boot.js): 'front' (the page), 'signin' (the card under its top bar), '' (the app).
   const land = (to) => { if (window.gfLanding) window.gfLanding.show(to); };
@@ -97,8 +101,10 @@
     $('gfEmail').addEventListener('click', openSettings);
     $('gfEmail').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSettings(e); } });
     $('gfScrim').addEventListener('click', () => sideOpen(false));
-    addEventListener('gf:side', (e) => sideOpen(e.detail !== false));
-    addEventListener('popstate', () => pick(agentNow(), false));
+    const PH = window.gfPhoneUI;
+    addEventListener('gf:side', (e) => (PH && PH.on() ? PH.side(e.detail !== false) : sideOpen(e.detail !== false)));
+    addEventListener('popstate', () => { pick(agentNow(), false); if (PH) PH.popped(); });
+    if (PH) PH.start();
     pick(agentNow(), false);
     // GLOOPY NEEDS YOU (the docs, 2026-11-10): the mark on its tab, asked for when the page opens and when you come back.
     const attention = () => { if (window.GloopyView && window.GloopyView.attention) window.GloopyView.attention().catch(() => {}); };
@@ -108,6 +114,7 @@
   function showGate() {
     $('gfShell').hidden = true;
     $('gfGate').hidden = false;
+    if (window.gfPhone) window.gfPhone.signedOut();
     if (inDesktop) { step = 1; openSignin(); return; }
     draw();
     land('front');
@@ -161,6 +168,7 @@
   // THE PROVIDER BUTTONS (owner, 2026-12-11): on a Mac (the desktop app on macOS, or a Mac browser) Apple, Google, GitHub;
   // everywhere else Google, GitHub. Then "or" and the email, which works as before.
   const isMac = (window.gofartherDesktop && window.gofartherDesktop.platform === 'darwin') || (/Macintosh|Mac OS X/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1));
+  // (The iPhone app offers Apple as soon as it is switched on, as the App Store asks of an app with Google's sign-in: drawProviders.)
   const PROVIDERS = isMac ? ['apple', 'google', 'github'] : ['google', 'github'];
   const NAMES = { apple: 'Apple', google: 'Google', github: 'GitHub' };
   const ICONS = {
@@ -175,16 +183,19 @@
     const box = $('gfProviders');
     if (box.dataset.drawn) return;
     box.dataset.drawn = '1';
-    box.innerHTML = PROVIDERS.map((p) => '<button type="button" class="gf-prov" data-provider="' + p + '">' + ICONS[p] + '<span>Continue with ' + NAMES[p] + '</span></button>').join('');
+    const provHTML = (p) => '<button type="button" class="gf-prov" data-provider="' + p + '">' + ICONS[p] + '<span>Continue with ' + NAMES[p] + '</span></button>';
+    box.innerHTML = PROVIDERS.map(provHTML).join('');
     box.addEventListener('click', (e) => { const b = e.target && e.target.closest ? e.target.closest('.gf-prov') : null; if (b) provider(b.dataset.provider); });
-    try { fetch('/api/auth/providers').then((r) => r.json()).then((d) => { providersOn = (d && d.providers) || null; }).catch(() => {}); } catch (e) { /* asked again by the Worker at the start */ }
+    try { fetch('/api/auth/providers').then((r) => r.json()).then((d) => { providersOn = (d && d.providers) || null; if (providersOn && providersOn.apple && window.gfPhone && window.gfPhone.platform === 'ios' && !PROVIDERS.includes('apple')) { PROVIDERS.unshift('apple'); box.insertAdjacentHTML('afterbegin', provHTML('apple')); } }).catch(() => {}); } catch (e) { /* asked again by the Worker at the start */ }
   }
   async function provider(p) {
     if (busy) return;
     say('');
     if (providersOn && providersOn[p] === false) return say(offText(p));
     try {
-      const to = await window.Auth.oauthStart(p, inDesktop);
+      // (The phone app does as the desktop app: the provider's page on top of it, and gofarther:// back.)
+      const to = await window.Auth.oauthStart(p, inDesktop || !!window.gfPhone);
+      if (window.gfPhone) { if (to) window.gfPhone.signIn(to); return; }
       // In the desktop app the provider's page opens in the computer's browser, which hands back through gofarther://.
       if (inDesktop) { if (to) window.open(location.origin + to, '_blank'); say('Finish signing in in your browser.', true); }
       else location.href = to;
@@ -273,6 +284,7 @@
     $('gfMfaOut').addEventListener('click', async () => { if (busy) return; busy = true; draw(); await window.Auth.signOut().catch(() => false); busy = false; step = 1; mfaClear(); say(''); draw(); });
     // SIGN OUT, from the settings screen's Profile (2026-12-11; it was the account menu's last item).
     window.gfSignOut = async (o) => {
+      if (window.gfPhone) await window.gfPhone.signingOut(); // (its notifications stop first)
       const done = await window.Auth.signOut();
       // (Not confirmed by the server: signed out here, and told so, as the reference app's /logout says where to revoke it.)
       if (done === false) { try { sessionStorage.setItem('gf_out_note', '1'); } catch (e) {} }

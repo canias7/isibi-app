@@ -3,6 +3,7 @@
 // The page's safety headers: scripts only from here, calls only to here and to
 // sign-in (Supabase), fonts from Google, never inside another site's frame.
 import { homePage, landingFile, LANDING_FILE } from "./coder-landing.mjs";
+import { previewHost } from "./coder-apppreview.mjs";
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -12,7 +13,8 @@ const CSP = [
   // (A video Mate made on this computer is read by the desktop app as a data: address. 2026-12-25.)
   "media-src 'self' data:",
   // The page talks only to its own address (sign-in goes through the Worker).
-  "connect-src 'self'",
+  // (And, for a Mate's voice chat, straight to Grok's live voice with a pass from the Worker: public/mate-voice.js.)
+  "connect-src 'self' wss://api.x.ai",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -34,7 +36,7 @@ export function withPageHeaders(res, opts = {}) {
  * THE APP'S OWN PAGES' ADDRESSES (the owner, 2026-11-29: each sidebar page its own address, gofarther.dev/tools): the app's
  * page is served at each, in Coder's tab and in Gloopy's (/gloopy/settings), so a reload or a link opens that page.
  */
-export const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
+export const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/plans", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
 export const isAppPath = (p) => { const x = String(p || "").replace(/\/+$/, "") || "/"; return x === "/" || x === "/gloopy" || APP_PATHS.includes(x) || APP_PATHS.some((a) => x === "/gloopy" + a); };
 
 /**
@@ -48,7 +50,7 @@ export const PAGE_CONTENT_PATH = /^\/page\/([A-Za-z0-9]{22})\/content$/;
 export const PAGE_FRAME_SANDBOX = "allow-scripts allow-forms allow-popups allow-modals allow-downloads";
 export function pageWrapperHtml() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="referrer" content="no-referrer">' +
-    '<title>Page · Go Farther</title><link rel="icon" href="/icons/icon-192.png"><script src="/page-frame.js"></script>' +
+    '<title>Page · Go Farther</title><link rel="icon" href="/icons/icon-192.png"><script src="/page-frame.js"></script><link rel="stylesheet" href="/phone-app.css"><script src="/phone-app.js"></script>' +
     '<style>:root{--bg:#fff;--bar:#f7f7f5;--line:#e6e6e3;--ink:#1f1f1e;--soft:#6b6b68;--btn:#fff;--sw:#d9d5ce}' +
     '@media (prefers-color-scheme:dark){:root{--bg:#1f1f1e;--bar:#262624;--line:#3a3a37;--ink:#f1f0ec;--soft:#a5a49f;--btn:#30302e;--sw:#6f6c66}}' +
     'html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
@@ -144,6 +146,12 @@ export function servePageWrapper() {
 export const SPLIT_PANE_PATH = "/pane";
 /** The page or one of its files, with the safety headers. */
 export async function servePage(request, env) {
+  // (THE APP PREVIEW, 2026-12-25, src/coder-apppreview.mjs: with its own domain set, the page may show those addresses in a frame.)
+  const res = await servedPage(request, env), host = previewHost(env), csp = res.headers.get("content-security-policy");
+  if (host && csp) res.headers.set("content-security-policy", csp + "; frame-src 'self' https://*." + host);
+  return res;
+}
+async function servedPage(request, env) {
   const path = new URL(request.url).pathname;
   if (isAppPath(path)) return withPageHeaders(await homePage(request, env));
   if (LANDING_FILE.test(path)) return withPageHeaders(await landingFile(request, env));

@@ -1,0 +1,35 @@
+/* A CLOUD CHAT'S TERMINAL PANE (2026-12-25; cloud-term.js): only its place, its messages and the phone's row of keys. The rest is the
+   local terminal's look (.cd-tp in coder.css), its dark colours too. */
+body:has(#gfApp) .ct-pane { top: 62px; right: 10px; bottom: 10px; width: var(--ct-w, min(max(340px, 34vw), 560px)); }
+body:has(#gfApp) .ct-pane .cd-tp-head { cursor: default; }
+body:has(#gfApp) .ct-pane .ct-keys { display: none; }
+#gfApp .cd-title-menu .ct-item { display: none; }
+body:has(#gfApp) .ct-say { position: absolute; left: 16px; right: 16px; bottom: 14px; z-index: 3; padding: 9px 12px; border-radius: 10px; background: #f6f4f0; color: #3a3733; font: 13px/1.45 Inter, system-ui, sans-serif; }
+body:has(#gfApp) .ct-say[hidden] { display: none; }
+body:has(#gfApp) .ct-say.is-only { top: 60px; bottom: auto; }
+body:has(#gfApp) .ct-say button { margin-left: 6px; padding: 3px 10px; border: 1px solid #d9d4ca; border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+html[data-theme="dark"] body:has(#gfApp) .ct-say { background: #333230; color: #e4e1dc; }
+html[data-theme="dark"] body:has(#gfApp) .ct-say button { border-color: #55524d; }
+@media (min-width: 901px) {
+  #gfApp.has-ct .cd { padding-right: calc(var(--ct-w, 34vw) + 20px); box-sizing: border-box; }
+  #gfApp.has-ct .cd > .cd-head { margin-right: calc(-1 * (var(--ct-w, 34vw) + 20px)); }
+}
+/* On a narrow window it covers the chat; on a phone it is the whole screen, with the keys its keyboard lacks just above it. */
+@media (max-width: 900px) { body:has(#gfApp) .ct-pane { z-index: 90; width: min(var(--ct-w, 340px), calc(100vw - 20px)); } body:has(#gfApp) .ct-pane .cd-tp-edge { display: none; } }
+@media (max-width: 640px) {
+  #gfApp .cd-head .cd-hbtn.cd-term-btn.ct-btn { display: none; }
+  #gfApp .cd-title-menu .ct-item { display: block; }
+  body:has(#gfApp) .cd-tp.ct-pane { inset: 0 0 var(--ct-kb, 0px) 0; width: auto; border: 0; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top) 0 0; }
+  body:has(#gfApp) .ct-pane .ct-big { display: none; }
+  body:has(#gfApp) .ct-pane .cd-tp-head { padding: 10px 12px; font-size: 16px; }
+  body:has(#gfApp) .ct-pane .cd-tp-ib { width: 40px; height: 40px; font-size: 22px !important; }
+  body:has(#gfApp) .ct-pane .cd-tp-tab button { padding: 9px 8px; }
+  body:has(#gfApp) .ct-pane .cd-tp-x { inset: 8px 4px 4px 10px; }
+  body:has(#gfApp) .ct-pane .ct-say:not(.is-only) { bottom: 66px; }
+  body:has(#gfApp) .ct-pane .ct-keys { display: flex; flex: none; gap: 6px; padding: 7px 8px calc(7px + env(safe-area-inset-bottom)); border-top: 1px solid #eeeae3; overflow-x: auto; }
+  body:has(#gfApp) .ct-keys button { flex: 1 0 auto; min-width: 38px; height: 40px; padding: 0 9px; border: 0; border-radius: 9px; background: #f1eee8; color: #1f1e1c; font: 500 14px Inter, system-ui, sans-serif; touch-action: manipulation; }
+  body:has(#gfApp) .ct-keys button.on { background: #1f1e1c; color: #fff; }
+  html[data-theme="dark"] body:has(#gfApp) .ct-pane .ct-keys { border-color: #3a3835; }
+  html[data-theme="dark"] body:has(#gfApp) .ct-keys button { background: #3a3835; color: #edeceb; }
+  html[data-theme="dark"] body:has(#gfApp) .ct-keys button.on { background: #edeceb; color: #1f1e1c; }
+}

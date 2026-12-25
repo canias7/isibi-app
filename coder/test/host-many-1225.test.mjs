@@ -3,7 +3,7 @@
 // computer's files, as the disk of the real one would: nothing here starts a real computer.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, existsSync, rmSync, mkdirSync, symlinkSync, linkSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { checkConfig } from "../host/config.mjs";
@@ -11,6 +11,7 @@ import { makePool, RETRY_IMAGE_MS } from "../host/pool.mjs";
 import { AGAIN_AWAY_MS, AGAIN_BACK_MS } from "../host/places.mjs";
 import { openStore, machineName } from "../host/store.mjs";
 import { backupAll, restore, opensWith } from "../host/backup.mjs";
+import { copyOf } from "../host/disks.mjs";
 import { microvmDriver } from "../host/driver-microvm.mjs";
 import { startNoted, healthOf } from "../host/health.mjs";
 import { systemsInUse, tidy } from "../host/tidy.mjs";
@@ -197,4 +198,47 @@ test("tidying keeps the system in use, the one before and any a computer runs; w
   const calls = [], go = () => tidy({ config: checkConfig({ dataDir: dir }), run: async (...a) => { calls.push(a.flat().slice(0, 9).join(" ")); return { out: "Total reclaimed space: 1.5GB" }; }, now: () => Date.now() + 2 * HOUR, updateLog: join(dir, "none"), work: dir });
   assert.match(await go(), /2 old systems, Docker's old images, Docker's build store \(3 GB\)/); assert.deepEqual(readdirSync(s).filter((f) => /ext4/.test(f)), ["s2.ext4", "s4.ext4", "s5.ext4"]); assert.ok(calls.some((c) => /keep-storage 20GB/.test(c))); assert.ok(calls.some((c) => /vacuum-size=500M/.test(c)));
   writeFileSync(join(dir, "host.json"), "{"); assert.equal(systemsInUse(dir), null); await go(); assert.equal(readdirSync(s).filter((f) => /ext4/.test(f)).length, 3);
+});
+
+// ── AN ACCOUNT IS DELETED: EVERY COPY OF ITS COMPUTERS, AND NOTHING ELSE ──
+const copyName = (id, at) => machineName(id) + "-" + new Date(at).toISOString().replace(/[-:]|\.\d+/g, "") + ".glbak";
+const nightly = (r, dir) => backupAll({ pool: r.pool, driver: r.m.driver, dir, dataDir: r.dir, pass: KEY, now: () => new Date(r.t) });
+test("a deleted account: its computers of both kinds, its put-away copy and its nightly copies go; another's never, nor files that only look like its", async () => {
+  const to = temp(), r = await two({ backupDir: to }); r.t += 1000; await r.use("c"); assert.equal(r.pool.look("a").state, "away");
+  assert.equal((await nightly(r, to)).copies.length, 3); r.t += DAY; await nightly(r, to);
+  const a = machineName("a"), b = machineName("b"), of = (n) => readdirSync(to).filter((f) => f.startsWith(n)), hers = of(b).length; assert.ok(of(a).length >= 1 && hers >= 1);
+  // Its half-written ones, its other kind's, a link of that name; and what is not its: other names around it, a folder, a link the other way.
+  const secret = join(temp(), "family.txt"); writeFileSync(secret, "keep"); const late = copyName("a", r.t - 1000), k = copyName("a:coder", r.t - 5000);
+  writeFileSync(join(to, late + ".part"), "half"); writeFileSync(join(to, k), "coder's"); symlinkSync(secret, join(to, copyName("a", r.t - 2000))); writeFileSync(join(r.dir, "away", a + "-5.glbak.part"), "half");
+  const others = ["x" + late, late + ".txt", late.slice(0, -1), a + "-notes.glbak", a, a.slice(0, -1) + "-20261224T040000Z.glbak", late.toUpperCase(), "photo.jpg", copyName("b", r.t - 3000) + ".part"]; for (const f of others) writeFileSync(join(to, f), "x");
+  const folder = copyName("a", r.t - 4000); mkdirSync(join(to, folder)); writeFileSync(join(to, folder, "in"), "x"); linkSync(join(to, of(b).find((f) => copyOf(f))), join(to, "hard")); symlinkSync(join(to, late + ".txt"), join(to, copyName("b", r.t - 6000)));
+  const store = r.store.data; store.copies = { left: ["a", "b"] };
+  assert.equal((await r.pool.eraseAccount("a")).ok, true);
+  assert.deepEqual(readdirSync(to).filter((f) => (copyOf(f) || {}).name === a), [folder], "a folder is never one of its copies"); assert.ok(!existsSync(join(to, k))); assert.equal(readFileSync(secret, "utf8"), "keep", "what a link leads to stays"); for (const f of others) assert.ok(existsSync(join(to, f)), f); assert.ok(of(b).length >= hers);
+  assert.deepEqual(r.away().filter((f) => f.startsWith(a)), []); assert.deepEqual([r.store.data.gone, r.store.data.copies.left, r.pool.status().goneCopies], [[], ["b"], undefined]); assert.ok(!r.pool.ids().includes("a")); assert.equal(r.files("b") || r.away().some((f) => f.startsWith(b)) ? 1 : 0, 1);
+});
+test("the disk with the copies is away: remembered, also over a restart and a power cut, and done once it is back; an empty folder is not taken for it", async () => {
+  const at = temp(), to = join(at, "d"), off = join(at, "off"), r = rig({ backupDir: to }); mkdirSync(to); await r.use("a"); await r.use("b"); r.t += 11 * MIN; await r.sweep(); await nightly(r, to);
+  renameSync(to, off); mkdirSync(to); // (the disk is taken out: its empty folder stays)
+  r.t += HOUR; assert.equal((await r.pool.eraseAccount("a")).ok, true); assert.deepEqual(r.pool.status().goneCopies, [to]); assert.ok(!JSON.stringify(r.store.data.gone).includes('"a"'), "a computer's name, not whose it was");
+  assert.match(healthOf({ config: r.config, status: r.pool.status() }).text, /Copies of deleted accounts are still on a disk that is not connected/);
+  r.boot(); await r.pool.start(); assert.equal(r.store.data.gone.length > 0, true, "after a restart too"); r.pool.disks.look(); assert.equal(readdirSync(off).filter(copyOf).length, 2);
+  // (Somebody new with the same name since then keeps what is newer.)
+  await r.use("a"); r.t += DAY; writeFileSync(join(off, copyName("a", r.t)), "newer");
+  rmSync(to, { recursive: true }); r.pool.disks.look(); renameSync(off, to); r.pool.disks.look();
+  assert.deepEqual(readdirSync(to).filter(copyOf).sort(), [copyName("a", r.t), copyName("b", 1_800_000_000_000 + 11 * MIN)].sort()); assert.equal(r.store.data.gone.length, 0); assert.equal(r.pool.status().goneCopies, undefined);
+});
+test("copies from before the disks were known; records that can't be written: not said done; a disk nobody has a record of goes too", async () => {
+  const to = temp(), r = rig({ backupDir: to }); await r.use("a"); r.t += HOUR; writeFileSync(join(to, copyName("a", r.t)), "old"); r.t += HOUR;
+  const save = r.store.save; r.store.save = () => { throw new Error("full"); }; assert.equal((await r.pool.eraseAccount("a")).ok, false); assert.ok(r.files("a"), "nothing was begun"); r.store.save = save;
+  delete r.store.data.machines.a; assert.equal((await r.pool.eraseAccount("a")).ok, true); assert.equal(r.files("a"), undefined); assert.deepEqual(readdirSync(to).filter(copyOf), []);
+  assert.equal(copyOf("gl-0123456789abcdef0123-20261225T040506Z.glbak").at, Date.UTC(2026, 11, 25, 4, 5, 6)); for (const f of ["../gl-0123456789abcdef0123-20261225T040506Z.glbak", "gl-0123456789abcdef0123-20261225T040506Z.glbak\n", "gl-0123456789abcdef01234-20261225T040506Z.glbak"]) assert.equal(copyOf(f), null);
+});
+test("deleted while its nightly copy is made; put-away copies on a disk of their own that is away", async () => {
+  const to = temp(), r = await two(); r.m.slowOut = 60; const run = nightly(r, to); await pause(20); assert.equal((await r.pool.eraseAccount("a")).ok, true); await run; assert.deepEqual(readdirSync(to).map((f) => (copyOf(f) || {}).name).filter(Boolean), [machineName("b")]);
+  const at = temp(), dir = join(at, "x"), q = await two({ awayDir: dir }); await q.use("c"); assert.equal(readdirSync(dir).length, 1); renameSync(dir, dir + "2"); assert.equal((await q.pool.eraseAccount("a")).ok, true); assert.equal(q.store.data.gone.length, 1); q.pool.disks.look(); renameSync(dir + "2", dir); q.pool.disks.look(); assert.deepEqual(readdirSync(dir), []); assert.equal(q.store.data.gone.length, 0);
+});
+test("a nightly copy is not written into the empty folder of a disk that is not connected", async () => {
+  const to = temp(), r = await two(); await nightly(r, to); for (const f of readdirSync(to)) rmSync(join(to, f)); r.store.data.copyDisks[0].apart = true;
+  await assert.rejects(nightly(r, to), /is not connected/); assert.deepEqual(readdirSync(to), []); r.store.data.copyDisks[0].apart = false; assert.equal((await nightly(r, to)).copies.length, 2, "one on this machine's own disk that was emptied goes on");
 });
