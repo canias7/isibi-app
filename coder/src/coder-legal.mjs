@@ -59,8 +59,10 @@ const PRIVACY = page("Privacy Policy", `
 <p>We do not sell your data. We do not show ads, and we do not use your data for advertising.</p>
 <h2>Deleting your account</h2>
 <p>You can delete your account yourself: in the Go Farther app, open Profile, then Delete account, and type DELETE to confirm. This removes what your account has on Go Farther: settings, connectors, plugins, pages, chat records and cloud chats with their files, and the account can't be signed in to again. The cloud computers we run for your account are deleted too, with every copy of them; a copy on a backup disk that isn't connected at that moment is deleted once it is. Chats, memory and files on your computer aren't touched; Delete data on this computer, in Profile, removes the chats and memory there. You can also email us (see Contact below) from the email you sign in with.</p>
+<h2>Your rights</h2>
+<p>You can see and change your settings, and delete chats or your whole account, yourself. Depending on where you live, the law may also give you the right to ask for a copy of your data, to have it corrected or deleted, or to object to how it is used. To ask, open a Coder chat, type /feedback, and write what you need.</p>
 <h2>Changes</h2>
-<p>If this policy changes, the date at the top changes too.</p>`, UPDATED.privacy);
+<p>If this policy changes, the new text is on this page and the date at the top changes too. Look here from time to time.</p>`, UPDATED.privacy);
 
 const TERMS = page("Terms of Service", `
 <p>These terms cover your use of Go Farther (gofarther.dev, including its desktop and phone apps). By using it, you agree to them.</p>

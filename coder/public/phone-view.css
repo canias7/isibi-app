@@ -107,6 +107,7 @@ html.ph #gfGloopyApp .cd-scr.ph-scr { position: fixed; inset: 0; width: auto; z-
 .ph-scr-mid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 8px 12px; }
 html.ph #gfGloopyApp .ph-scr .cd-scr-pic { max-width: calc((100vh - 230px) * 1.6); border-radius: 16px; border-color: var(--ph-ln); background: var(--ph-bx); }
 .ph-cap { margin: 0; min-height: 22px; text-align: center; font: 15px/1.45 Inter, system-ui, sans-serif; color: var(--ph-dm); overflow-wrap: anywhere; }
+.ph-scr > .cd-scr-touch { flex: none; box-sizing: border-box; padding: 6px 14px 0; }
 .ph-scr-btns { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 10px 14px 18px; }
 .ph-scr-btns button { min-height: 48px; padding: 10px 26px; border: 0; border-radius: 99px; font: 600 16px Inter, system-ui, sans-serif; cursor: pointer; }
 .ph-scr-btns button:disabled { opacity: .5; }
@@ -116,8 +117,9 @@ html.ph #gfGloopyApp .ph-scr .cd-scr-pic { max-width: calc((100vh - 230px) * 1.6
 /* A low window (a phone on its side, or the keyboard up): the picture gives its room to the words. */
 @media (max-height: 520px) {
   html.ph .ph-top { padding-top: 4px; padding-bottom: 0; } html.ph .gf-tab:not([hidden]) { min-height: 38px; flex-direction: row; gap: 8px; } html.ph .gf-recents { flex: 1 1 0; overflow-y: auto; }
-  .ph-mini { height: 84px; } .ph-scr-btns { padding: 4px 14px 8px; } .ph-scr-btns button { min-height: 40px; }
+  .ph-mini { height: 84px; } .ph-scr-top { min-height: 44px; padding-top: 0; padding-bottom: 0; } .ph-scr-btns { padding: 6px 14px 8px; } .ph-scr-btns button { min-height: 40px; }
   html.ph #gfGloopyApp .ph-scr .cd-scr-pic { max-width: max(220px, calc((100vh - 170px) * 1.6)); }
+  html.ph #gfGloopyApp .ph-scr:has(> .cd-scr-touch) .cd-scr-pic { max-width: max(160px, calc((100vh - 190px) * 1.6)); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .ph-sheet { animation: ph-up .2s ease-out; } .ph-draw { animation: ph-in .2s ease-out; } .ph-veil { animation: ph-fade .2s ease-out; }

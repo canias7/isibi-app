@@ -318,15 +318,14 @@
         '<label class="gls-l" for="glsName">Name</label><input id="glsName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Inbox" value="' + esc(g ? nameOf(g) : '') + '">' +
         '<label class="gls-l" for="glsJob">Its job</label><textarea id="glsJob" class="gls-in" rows="2" maxlength="2000" placeholder="Read my email every morning and tell me what matters.">' + esc((g && g.job) || '') + '</textarea>' +
         (g && X.voice && X.voice() ? '<details class="mv-ed"><summary>Its voice</summary>' + X.voice().fields(g) + '</details>' : '') +
-        // (The choice is the one kept by runs-on.js. A website has no Local: its button says so and offers the app.)
-        (L ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'local', here) + '</div></fieldset>' : web ? '<div class="gls-ro"></div>' : oldApp ? '<p class="gls-sub">Runs in the cloud. To have one on this computer, update the desktop app: in its menu, Check for Updates.</p>' : '') +
+        // (The choice is the one kept by runs-on.js. A website has the cloud only: it says so.)
+        (L ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'local', here) + '</div></fieldset>' : web ? '<div class="gls-ro"><span class="gls-l">Runs on</span>' + R.html('gloopy') + '</div>' : oldApp ? '<p class="gls-sub">Runs in the cloud. To have one on this computer, update the desktop app: in its menu, Check for Updates.</p>' : '') +
         '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>' +
         (g && SH && !S.glOff ? '<button type="button" class="gls-link gls-sharel" data-share>Share this Mate</button>' : '') +
         (g ? '<button type="button" class="gls-del">' + (main ? 'Clear this chat' : 'Delete ' + esc(nameOf(g))) + '</button>' : ''));
       const $ = (s) => d.box.querySelector(s), name = $('#glsName'), go = $('[type="submit"]');
       const V = g && X.voice && X.voice(), vs = V && $('.mv-ed'), vs0 = vs && JSON.stringify(V.read(vs)); if (vs) V.bind(vs);
       d.box.querySelectorAll('[name="glsShape"]').forEach((r) => { r.onchange = () => { $('.gls-big').innerHTML = fig(96, r.value); }; });
-      if (web) { const put = () => { const b = $('.gls-ro'); if (!d.box.isConnected) return window.removeEventListener('gf:runs-on', put); b.innerHTML = '<span class="gls-l">Runs on</span>' + R.html('gloopy'); }; window.addEventListener('gf:runs-on', put); put(); }
       if (L && R) d.box.querySelectorAll('[name="glsWhere"]').forEach((r) => { r.onchange = () => R.set('gloopy', r.value); });
       name.focus(); if (g) name.select();
       let busy = false;

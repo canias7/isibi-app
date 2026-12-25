@@ -164,7 +164,8 @@ test("VB3b New chat's box has the same dictation: the mic, Space held and tapped
     assert.equal(heard(), 1);
     // Another chat opened while it records: the recording ends and its words go nowhere.
     await p.click("#cdMic"); await p.waitForSelector("#cdVoiceRow"); await p.click('.gf-item[data-chat="local-shop1"]'); await p.waitForSelector("#cdIn");
-    await p.waitForSelector("#cdVoiceRow", { state: "detached" }); await p.waitForTimeout(600); assert.equal((await p.inputValue("#cdIn")).split("readme").length, 2, "nothing added to what was in the box"); assert.equal(heard(), 1);
+    await p.waitForSelector("#cdVoiceRow", { state: "detached" }); await p.waitForTimeout(600); assert.equal(await p.inputValue("#cdIn"), "", "nothing in the other chat's box"); assert.equal(heard(), 1);
+    await newChat(); assert.equal(await box(), "Please check the readme please and thanks", "New chat's words are still in its own box, and nothing added");
     // Space: held, and tapped with the box empty.
     await p.evaluate(() => window.CoderVoice.save({ enabled: true, mode: "hold" })); await newChat(); await p.fill("#cdNlIn", ""); await p.focus("#cdNlIn");
     for (let i = 0; i < 12; i++) { await p.keyboard.down(" "); await p.waitForTimeout(30); } await p.waitForSelector("#cdVoiceRow"); await p.waitForTimeout(400); await p.keyboard.up(" ");

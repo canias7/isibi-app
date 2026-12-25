@@ -106,6 +106,10 @@ sideways, tablet and computer sizes, light and dark. Both offer cloud chats only
 - While Mate uses its computer, a small live picture sits at the top of its chat; a tap fills the screen, with Take control and Stop. It takes one
   picture every few seconds, less than the full screen's live view, and stops when it isn't looked at.
 - Mate's Settings fill the screen under Back: its pages are tabs in a row, and only the page below them scrolls. A Mate's phone steps have a small phone icon.
+- What you typed or attached stays with its chat. New chat starts empty and keeps its own words, and going back brings the others back, for Coder and Mate. A Mate's unsent words are also back after a reload.
+- On the website and in the phone app **Cloud** under the box is a plain label, as there is nothing to choose. The desktop app keeps its menu.
+- A new chat's two tabs fit on a small phone and with large words. With the phone on its side, the row to type into Mate's screen stays in sight.
+- The privacy page says what rights a person may have and how to ask (/feedback in a Coder chat), and where changes to it show.
 - A notification or a link still opens its chat directly. Tests: `phone-list-1225`. The code is `coder/public/phone-view.js` and `.css`.
 
 New in the phone apps:
