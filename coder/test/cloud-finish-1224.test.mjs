@@ -43,14 +43,16 @@ test("CF1 the machine lists, reads and packs a chat's folder: no links out of it
   } finally { rmSync(dir, { recursive: true, force: true }); rmSync(out, { recursive: true, force: true }); }
 });
 
+/** (A phone opens on the list of chats, 2026-12-25: on to the new chat.) */
+const toChat = (p) => p.evaluate(() => window.gfPhoneUI && window.gfPhoneUI.listOpen() && window.dispatchEvent(new CustomEvent("gf:side", { detail: false })));
 for (const phone of [false, true]) test("CF2 Files in a cloud chat" + (phone ? " on a phone" : "") + ": the tree, one file, Copy, Download, and a sleeping computer said to be waking", skip, async () => {
   const R = await world(); try {
     R.answer = async (q) => (said(q, /make it/) && !tooled(q) ? run("mkdir -p src && printf 'export const a = 1;\\n' > src/cart.js && printf 'K=1' > .env") : say("All done."));
-    const o = await openPage(await browser(), R, { phone }), { p } = o;
+    const o = await openPage(await browser(), R, { phone }), { p } = o; await toChat(p);
     await p.click('[data-cl-repo="ana/shop"]'); await o.send("make it"); await o.see("All done."); await o.idle(); await p.waitForTimeout(800);
-    const open = async () => { if (phone) { await p.click("#cdChatMore"); await p.click(".cf-item"); } else await p.click("#cfBtn"); };
+    const open = async () => { if (phone) { await p.click("#cdPhMore"); await p.click('.ph-sheet button:has-text("Files")'); } else await p.click("#cfBtn"); };
     // (On a phone Files is in the chat's menu: a folder button in the header too pushed the menu onto a second row.)
-    if (phone) { assert.equal(await p.locator("#cfBtn:visible").count(), 0); const [m, c] = [await p.locator("#cdChatMore").boundingBox(), await p.locator("#cdChanges").boundingBox()]; assert.ok(Math.abs(m.y + m.height / 2 - c.y - c.height / 2) < 12, "the menu is on the header's first row"); }
+    if (phone) { assert.equal(await p.locator("#cfBtn:visible").count(), 0); }
     await open(); await p.click('#cfPane [data-cf="dir"][data-f="src"]'); await p.click('#cfPane [data-f="src/cart.js"]');
     await p.waitForFunction(() => /export const a = 1;/.test(document.querySelector("#cfPane .cd-fv-code")?.innerText || ""));
     const t = await p.innerText("#cfPane"); assert.match(t, /View only/); assert.match(t, /1 line/); if (!phone) assert.match(t, /1 file that holds keys isn’t shown/); assert.doesNotMatch(t, /\.env/);
@@ -130,7 +132,7 @@ test("CF6 a repository's instruction file changed meanwhile is not written over"
 for (const phone of [false, true]) test("CF7 the Memory page" + (phone ? " on a phone" : "") + ": Edit a memory, one changed meanwhile, a repository's CODER.md, and a chat with no repository", skip, async () => {
   const R = await world(); try {
     R.answer = async () => say("Hello.");
-    const o = await openPage(await browser(), R, { phone }), { p } = o;
+    const o = await openPage(await browser(), R, { phone }), { p } = o; await toChat(p);
     await p.click('[data-cl-repo="ana/shop"]'); await o.send("hi"); await o.see("Hello."); await o.idle(); await p.waitForTimeout(800);
     const sid = await R.scratch("u1"); await R.send(sid, "A poem"); await R.until(sid);
     await put(R, "coder/u1/memory/ana__shop.files.json", { "m.md": "Use pnpm" }); await put(R, "coder/u1/memory/scratch-" + sid + ".files.json", { "p.md": "No rhyme" });

@@ -81,6 +81,18 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_mates", label: "Hand work to another Mate", hint: "Passes a job to the Mate it belongs to, in a group or on its own", tools: ["hand_over"], does: "hand work to another of your Mates" },
   { key: "t_offer", label: "Suggest routines", hint: "Offers to do again by itself what you ask for often", tools: ["suggest_routine"], does: "suggest a routine", gone: true },
   { key: "t_react", label: "Reactions", hint: "Reacts to your messages and quotes them", tools: ["react"], does: "react to your message", gone: true },
+  // (What it does on the person's phone, 2026-12-25: gloopy-phonetools.mjs. Each says so in its hint.)
+  { key: "t_phcal", label: "See your calendar", hint: "Phone only. Reads the events in your phone’s calendar", tools: ["phone_calendar"], does: "look at your phone’s calendar for this job", job: true },
+  { key: "t_phcaladd", label: "Add and change events", hint: "Phone only. Never invites anyone", tools: ["phone_calendar"], when: (a) => a.op === "add" || a.op === "change", does: "add or change an event on your phone" },
+  { key: "t_phcaldel", label: "Delete events", hint: "Phone only. One event at a time", tools: ["phone_calendar"], when: (a) => a.op === "delete", does: "delete an event on your phone" },
+  { key: "t_phcontact", label: "Find people in your contacts", hint: "Phone only. Looks, never changes them", tools: ["phone_contacts"], does: "look in your phone’s contacts for this job", job: true },
+  { key: "t_phremind", label: "See your reminders", hint: "Phone only, on an iPhone", tools: ["phone_reminders"], does: "look at your phone’s reminders for this job", job: true },
+  { key: "t_phremadd", label: "Add and change reminders", hint: "Phone only, on an iPhone. Ticks them off too", tools: ["phone_reminders"], when: (a) => a.op === "add" || a.op === "change", does: "add or change a reminder on your phone" },
+  { key: "t_phremdel", label: "Delete reminders", hint: "Phone only, on an iPhone", tools: ["phone_reminders"], when: (a) => a.op === "delete", does: "delete a reminder on your phone" },
+  { key: "t_phalarm", label: "Alarms and timers", hint: "Phone only. Sets them, and cancels the ones it set", tools: ["phone_alarm"], does: "use your phone’s alarms" },
+  { key: "t_phplace", label: "See where you are", hint: "Phone only. Your location once, when a job needs it", tools: ["phone_location"], does: "see where your phone is" },
+  { key: "t_phphoto", label: "Ask you for a photo", hint: "Phone only. You take or pick it yourself", tools: ["phone_photo"], does: "ask you for a photo" },
+  { key: "t_phopen", label: "Open maps, calls and messages", hint: "Phone only. Ready to go, you press the last button", tools: ["phone_open"], does: "open a screen on your phone" },
   { key: "t_new", label: "Make another Mate", hint: "A new one in your list, when you ask for it", tools: ["new_gloopy"], does: "make another Mate" },
   { key: "t_outside", label: "Files outside its folder", hint: "Files and folders anywhere else on your computer", tools: [], does: "use files outside its folder" },
 ].map((p) => Object.freeze({ ...p, tools: Object.freeze(p.tools) })));
