@@ -29,7 +29,13 @@ import { runReviewJobs } from "./src/coder-review.mjs";
 import { handleWake, WAKE_PATH } from "./src/coder-watch.mjs";
 import { controlKeySync } from "./src/coder-control.mjs";
 import { StoreError, STORE_TROUBLE } from "./src/coder-store.mjs";
+import { voiceLine, VOICE_LINE_PATH } from "./src/plan-voice.mjs";
+import { plansOn } from "./src/plan-config.mjs";
+import { handlePlan, PLAN_PATH, PLAN_DONE_PATH, donePage } from "./src/plan-routes.mjs";
 import { handleRemote, REMOTE_PREFIX } from "./src/coder-remote.mjs";
+
+/** Each account's plan and use, one object an account (2026-12-25, src/plan-ledger.mjs; the binding PLAN_ACCOUNT). */
+export { PlanAccount } from "./src/plan-ledger.mjs";
 
 /** The key that locked Coder's cloud machine's control panel (src/coder-control.mjs); kept for the code that still imports it. */
 export { controlKeySync };
@@ -139,6 +145,13 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === DESKTOP_VAULT_PATH) {
       // A SAVED LOGIN OR CARD FOR GLOOPY ON THE PERSON'S COMPUTER (2026-12-24): the desktop app's main process only, as above.
       res = await handleDesktopVault(request, env, { authUser: (r) => authUser(r, env), coderAllowed, readPermissions });
+    } else if (url.pathname === VOICE_LINE_PATH) {
+      // VOICE MODE'S TALK, COUNTED (2026-12-25, src/plan-voice.mjs): a WebSocket, with the pass the app was given.
+      res = await voiceLine(request, env, ctx);
+      if (res.status === 101) return res;
+    } else if (url.pathname === PLAN_PATH || url.pathname.startsWith(PLAN_PATH + "/")) {
+      // THE PLAN (2026-12-25, src/plan-routes.mjs): what the account has and used, buying, and the payment service's news.
+      res = await handlePlan(request, env, ctx, { authUser: (r) => authUser(r, env), coderAllowed });
     } else if (url.pathname === EGRESS_PATH) {
       // KEYS ADDED HERE, never on the machine (2026-11-06, like Claude Code): a job's pass, not a user.
       res = await handleEgress(request, env);
@@ -148,7 +161,7 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === MODEL_PATH) {
       // YOUR GROK KEY STAYS HERE (2026-11-07, like Claude Code): the machine's AI calls, with its job's pass.
       // (A LOCAL CHAT, 2026-11-30: from the desktop app's runner, with the person's sign-in and the app's credential.)
-      res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalModel(request, env, { authUser: (r) => authUser(r, env), coderAllowed }) : await handleModel(request, env);
+      res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalModel(request, env, { authUser: (r) => authUser(r, env), coderAllowed }, { ctx }) : await handleModel(request, env, { ctx });
     } else if (url.pathname === DESKTOP_GIT_PATH) {
       // (Asked by desktop apps from before 2026-12-24: there is no token for the computer's git any more.)
       res = handleDesktopGitToken(request);
@@ -169,9 +182,12 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === MARKETPLACE_PATH && (request.method === "GET" || request.method === "HEAD")) {
       // CODER'S OWN PLUGIN MARKETPLACE (owner, 2026-12-09): the Plugins page's default marketplace.
       res = serveMarketplace(request);
+    } else if (url.pathname === PLAN_DONE_PATH && plansOn(env)) {
+      // AFTER PAYING FROM THE DESKTOP APP (2026-12-25): a small page in the computer's browser that says to go back to the app.
+      res = donePage();
     } else if (isLegalPath(url.pathname)) {
       // THE PRIVACY POLICY AND TERMS (2026-12-13, src/coder-legal.mjs): public, for Google's sign-in consent screen.
-      res = handleLegal(request, url.pathname);
+      res = handleLegal(request, url.pathname, { plans: plansOn(env) });
     } else if (isGitSource(url.pathname)) {
       // THE SOURCE OF THE GIT THE WINDOWS APP CARRIES (owner, 2026-12-14, src/coder-git-source.mjs): the list and the written
       // offer at /download/git-source, each file a redirect to our own release; GPLv2 needs it from us once Coder is sold.

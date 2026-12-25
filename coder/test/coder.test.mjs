@@ -460,7 +460,7 @@ test("CD15 the page: sign-in then Coder, served by Coder's own Worker with its s
   assert.match(W, /res = await servePage\(request, env\);/);
   const { servePage } = await import("../src/coder-page.mjs");
   const P = readFileSync(HERE("src/coder-page.mjs"), "utf8");
-  assert.match(P, /"connect-src 'self'",/, "the page talks only to its own address");
+  assert.match(P, /"connect-src 'self' wss:\/\/api\.x\.ai",/, "the page talks only to its own address, and to the live voice");
   assert.doesNotMatch(readFileSync(HERE("public/auth.js"), "utf8"), /supabase\.co|apikey/i, "the page never talks to Supabase itself");
   const served = [];
   const env = { ASSETS: { fetch: async (req) => { served.push(new URL(req.url).pathname); return new URL(req.url).pathname === "/" ? new Response("<!doctype html>", { headers: { "content-type": "text/html" } }) : new Response("nope", { status: 404 }); } } };
