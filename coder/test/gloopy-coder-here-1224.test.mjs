@@ -7,14 +7,14 @@ const SRC = readFileSync(new URL("../public/gloopy-coder.js", import.meta.url), 
 const G = "local-gloopy1", G2 = "local-gloopy2";
 /** The page's part with Coder's side made up: `chats[id]` = its events; `turns` = what was started. */
 function here({ store = new Map() } = {}) {
-  const win = {}, h = { chats: {}, turns: [], asked: [], trustAnswer: false, refuse: false, n: 0, store, folders: [{ path: "/w/shop", trusted: false }, { path: "/w/blog", trusted: true }], needs: new Set() };
+  const win = {}, h = { chats: {}, turns: [], asked: [], trustAnswer: false, refuse: false, n: 0, answers: [], stopped: [], card: { type: "permission", pid: "p1", lines: ["ls"] }, store, folders: [{ path: "/w/shop", trusted: false }, { path: "/w/blog", trusted: true }], needs: new Set() };
   const localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) };
   vm.runInNewContext(SRC, { window: win, document: { addEventListener() {} }, history: {}, location: {}, localStorage, setTimeout: () => 1, clearTimeout() {}, queueMicrotask, console, URL, encodeURIComponent, JSON, Date, Math, Object, Array, Set, Map, Promise, String, Number });
   const S = { projects: [G, G2].map((id) => ({ id, gloopy: { name: "Money" } })) }, LT = new Map();
   h.S = S; h.LT = LT;
   h.C = win.makeGloopyCoder({ S, LT, ENDING: new Set(), call: async (p) => { const id = decodeURIComponent(p.split("/")[2]); return h.chats[id] ? { status: 200, data: { project: { id, title: h.chats[id].title }, events: h.chats[id].events } } : { status: 404 }; },
     turn: async (id, o) => { if (h.refuse) return false; h.turns.push([id, o]); if (o.fromGloopy) { LT.set(id, {}); h.chats[id].events.push({ type: "chatmsg", text: o.text }); } return true; },
-    scratch: async () => ({ path: "/scratch/" + ++h.n, trusted: true }), waiting: (id) => h.needs.has(id), title: (p) => p.title, told() {}, reattach: async () => {}, gone: async (id) => !h.chats[id], free: () => true,
+    scratch: async () => ({ path: "/scratch/" + ++h.n, trusted: true }), waiting: (id) => h.needs.has(id), evs: (id) => (h.chats[id] || { events: [] }).events, card: (id) => (h.needs.has(id) ? h.card : null), answer: async (id, a) => { h.answers.push([id, a]); return { ok: true }; }, stop: async (id) => { h.stopped.push(id); LT.delete(id); return true; }, title: (p) => p.title, told() {}, reattach: async () => {}, gone: async (id) => !h.chats[id], free: () => true,
     create: async (folder) => { const id = "local-c" + Object.keys(h.chats).length; h.chats[id] = { folder, events: [] }; return { project: { id } }; }, named: (p, t) => { h.chats[p.id].title = t; },
     folder: async (n) => h.folders.find((f) => f.path === n || f.path.endsWith("/" + n)) || null, askTrust: async (f) => { h.asked.push(f.path); return h.trustAnswer; } });
   h.end = (id, e = { type: "done", text: "Built." }) => { LT.delete(id); h.chats[id].events.push(e); };
@@ -59,4 +59,22 @@ test("GX4 a question of Coder's is only the person's; a follow-up while it works
   assert.match((await h.C.ask(G2, { op: "send", chat: a.chat, message: "x" })).error, /no chat with that id/); assert.match((await h.C.ask(a.chat, { op: "state" })).error, /only a Mate/, "a Coder chat can't");
   h.S.projects = [{ id: "local-other", gloopy: { name: "Theirs" } }]; const n = h.turns.length; h.end(a.chat); await h.C._tick(); assert.equal(h.turns.length, n, "another account on this computer"); assert.deepEqual({ ...(await h.C.states([a.chat])) }, {});
   h.S.projects = [{ id: G, gloopy: { name: "Money" } }]; delete h.chats[a.chat]; assert.equal((await h.state(a.chat)).state, "deleted"); await h.C._tick(); assert.equal(h.turns.length, n, "nothing told of it"); assert.match((await h.C.ask(G, { op: "send", chat: a.chat, message: "x" })).error, /deleted that chat/);
+});
+
+test("GX5 its card and its result reach the Mate's chat; the person's answer goes on; stop; one app, one chat (2026-12-25)", async () => {
+  const h = here(), a = await h.start("Tracker"), P = "https://gofarther.dev/page/" + "a".repeat(22); h.chats[a.chat].events.push({ type: "bash", verb: "Wrote", command: "C:\\w\\index.html" });
+  assert.equal((await h.state(a.chat)).now, "Wrote index.html"); h.needs.add(a.chat); const s = await h.state(a.chat); assert.deepEqual([s.state, s.kind, s.card.pid], ["needs", "permission", "p1"]);
+  assert.ok((await h.C.answer(a.chat, { pid: "p1", choice: "yes" })).ok); assert.equal(h.answers.length, 1); assert.ok((await h.C.answer("local-c9", { pid: "p1", choice: "yes" })).error); assert.equal(h.answers.length, 1, "only of its own chats"); h.needs.clear();
+  h.chats[a.chat].events.push({ type: "page", id: "x", title: "Tracker", version: 1, pageLink: P }, { type: "page", id: "x", title: "Tracker", version: 2, pageLink: P }); h.end(a.chat); await h.C._tick();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.turns.at(-1)[1].byCoder.pages)), [{ id: "x", title: "Tracker", version: 2, link: P, shared: false }]);
+  assert.match((await h.start("tracker")).error, /already have a chat “Tracker”/); assert.equal(Object.keys(h.chats).length, 1);
+  await h.C.ask(G, { op: "send", chat: a.chat, message: "blue" }); const n = h.turns.length; assert.equal((await h.C.ask(G, { op: "stop", chat: a.chat })).state, "stopped"); assert.deepEqual(h.stopped, [a.chat]); await h.C._tick(); assert.equal(h.turns.length, n, "not told as news");
+  assert.match((await h.C.ask(G2, { op: "stop", chat: a.chat })).error, /no chat with that id/);
+});
+
+test("GX6 files go with the task, never into the browser's store; lost by a reload, that is said (2026-12-25)", async () => {
+  const f = [{ name: "plan.txt", data: "TW9uIGxlZ3M=" }], h = here(), a = await h.start("One", { attach: f }); assert.deepEqual(JSON.parse(JSON.stringify(h.turns[0][1].localFiles)), [{ name: "plan.txt", size: 9, data: f[0].data }]);
+  await h.C.ask(G, { op: "send", chat: a.chat, message: "also this", attach: f }); assert.ok(![...h.store.values()].join().includes(f[0].data)); h.end(a.chat);
+  const again = here({ store: h.store }); again.chats = h.chats; await again.C._tick(); assert.equal(again.turns[0][1].localFiles, undefined); assert.match(again.turns[0][1].text, /^also this\n\n\(A file meant to come with this could not be passed on/);
+  h.trustAnswer = true; const b = await h.start("Shop", { folder: "shop", attach: f }); await h.C.trust(b.chat); assert.equal(h.turns.at(-1)[1].localFiles.length, 1, "kept while the folder waits for its yes");
 });

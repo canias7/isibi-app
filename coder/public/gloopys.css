@@ -221,3 +221,26 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-coder-st.is-working i { animation: gls-pulse 1.4s ease-in-out infinite; }
 @keyframes gls-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .gls-coder-st.is-working i { animation: none; } }
+/* (What it is doing now, on the same line; Coder's card, answered here; what came of it. 2026-12-25.) */
+#gfGloopyApp.gls .gls-coder-st > span { min-width: 0; overflow-wrap: anywhere; }
+#gfGloopyApp.gls .gls-coder-st em { font-style: normal; font-weight: 400; color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-coder .gls-coder-st.is-off { color: var(--gl-dm); font-weight: 400; } .gls-coder-st.is-off i { animation: none; }
+.gls-cc { margin-top: 8px; }
+.gls-cc p { margin: 0; overflow-wrap: anywhere; } .gls-cc .gls-cy { margin-top: 6px; font-size: 13.5px; color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-cw { box-sizing: border-box; max-width: 100%; max-height: 190px; margin: 8px 0 0; padding: 8px 11px; overflow: auto; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--gl-tx) 7%, transparent); color: var(--gl-tx); font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gls-cw:focus-visible, .gls-cp:focus-visible, .gls-cl:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 1px; }
+.gls-cq { min-width: 0; margin: 10px 0 0; padding: 0; border: 0; } .gls-cq legend { padding: 0; margin-bottom: 4px; }
+.gls-cq label { display: flex; align-items: flex-start; gap: 9px; padding: 5px 0; cursor: pointer; } .gls-cq label > span { min-width: 0; overflow-wrap: anywhere; }
+.gls-cq label input { flex: none; width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--gl-you); }
+.gls-cq .gls-in { margin-top: 6px; } .gls-cq:disabled { opacity: .6; }
+.gls-cc .gls-err { margin-top: 8px; }
+.gls-cr + .gls-cr { margin-top: 16px; }
+#gfGloopyApp.gls .gls-cr { margin-top: 10px; } #gfGloopyApp.gls .gls-coder-r > .gls-cr:first-child { margin-top: 0; }
+#gfGloopyApp.gls .gls-cp { position: relative; display: block; box-sizing: border-box; width: 300px; max-width: 100%; aspect-ratio: 3 / 2; margin: 0 0 9px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--gl-on); cursor: pointer; }
+.gls-cp iframe { position: absolute; left: 0; top: 0; width: 900px; height: 600px; border: 0; transform: scale(.3334); transform-origin: 0 0; pointer-events: none; opacity: 0; transition: opacity .15s; } .gls-cp iframe.is-shown { opacity: 1; }
+.gls-cr > b { display: block; overflow-wrap: anywhere; } .gls-cr > small { display: block; font-size: 12.5px; color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-cl { display: block; font-size: 13.5px; color: var(--gl-tx); overflow-wrap: anywhere; }
+.gls-cpic { display: block; width: 300px; max-width: 100%; height: auto; margin-top: 10px; border-radius: 12px; }
+#gfGloopyApp.gls .gls-coder .cd-secret-btns > button { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+/* (With its card open the title says it already; still there for a screen reader.) */
+#gfGloopyApp.gls .gls-coder-st.is-card { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }

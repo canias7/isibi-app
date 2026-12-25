@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Ask Mate for an app and Coder builds it
+
+- Mate never builds an app itself. Ask it for an app, a site, a game or any coding and it hands the job to Coder with everything you said, and
+  the files and pictures you gave. Mate still makes simple reports.
+- **In Mate's chat** you see "Coder is building: Workout tracker" with what Coder is doing now, and Open in Coder.
+- **Coder's questions come to you there too.** A step to allow, a plan or a question shows in Mate's chat with its buttons; you can answer there
+  or in Coder. Mate can't answer for you, and Coder's own permissions decide what is asked. A secret key and "Trust this folder?" open in Coder.
+- **When it's ready:** a preview, its address, Open and Copy link, or a picture. "Make it blue" goes to the same Coder chat, and the
+  address and the saved data stay. "Stop it" stops Coder.
+- **The address** is one of Coder's Pages: private until you share it. It works on a phone and can keep a small amount of data.
+- It works from a schedule, and on the computer too (Local Mate gives it to Local Coder). It is off for as long as Mate and Coder's cloud are.
+- Tests: `mate-coder-apps-1225`, `gloopy-coder-1224`, `gloopy-coder-here-1224`, `gloopy-coder-page-1224`.
+
 ## 2026-12-25: Mate chooses how hard to think, by itself
 
 - Every message to Mate starts on low effort. Mate raises it when the job needs it (medium for several sites, forms or long jobs; high for money,
