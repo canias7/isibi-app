@@ -17,7 +17,7 @@ async function bodyOf(res) {
   if (!res.body || !/event-stream/.test(res.headers.get("content-type") || "")) return Buffer.from(await res.arrayBuffer());
   const rd = res.body.getReader(), out = [], from = Date.now(); let got = false;
   while (Date.now() - from < 4000) {
-    const x = await Promise.race([rd.read(), new Promise((r) => setTimeout(() => r(null), got ? 250 : 4000))]);
+    const x = await Promise.race([rd.read().catch(() => null), new Promise((r) => setTimeout(() => r(null), got ? 250 : 4000))]);
     if (!x || x.done) break;
     out.push(Buffer.from(x.value)); got = got || /data: /.test(out.at(-1).toString());
   }

@@ -8582,7 +8582,7 @@
       // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
       (p && REMOTE_SHOWN && DESKTOP_REMOTE && p.where === 'local' && localHere(p) && !isPrivate(p) ? '<label class="cd-rc-sw-wrap" data-tip="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
-      (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') + chatMoreHTML(p) +
+      (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') + cloudPaneBits(p, 'button') + chatMoreHTML(p) +
     '</div>' +
     (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
     // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
@@ -8822,11 +8822,14 @@
   /** A Coder chat that runs in the cloud: it can be archived from its menus (a chat on a computer can't: owner, 2026-12-11). */
   const isCloudChat = (x) => !GLOOPY && !!x && x.where !== 'local' && !isPrivateId(x.id);
   const archItemHTML = (x) => '<button type="button" role="menuitem" data-' + (x.archived ? 'unarchive' : 'archive') + '="' + esc(x.id) + '">' + (x.archived ? 'Unarchive' : 'Archive') + '</button>';
+  /** ITS TERMINAL AND ITS APP'S PREVIEW (2026-12-25: cloud-term.js, cloud-preview.js): their buttons, or on a phone their lines in ⋯. */
+  const CLOUD_PANES = () => (GLOOPY || typeof window === 'undefined' ? [] : [window.gfCloudTerm, window.gfCloudPreview].filter(Boolean));
+  const cloudPaneBits = (p, what) => (S.cloudOn && isCloudChat(p) ? CLOUD_PANES().map((x) => x[what](p)).join('') : '');
   /** THE OPEN CLOUD CHAT'S ⋯, at the bar's right end (2026-12-24): what its row's ⋯ has, for the chat on screen. */
   function chatMoreHTML(p) {
     if (!isCloudChat(p)) return '';
     return '<span class="cd-title-wrap cd-chatmore"><button type="button" class="cd-hbtn cd-more-btn" id="cdChatMore" aria-label="More for this chat" aria-haspopup="menu" aria-expanded="' + !!S.titleMenu + '" data-tip="More">' + SIDE_ICON.more + '</button>' +
-      (S.titleMenu ? '<span class="cd-title-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">Rename</button>' + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">Delete</button></span>' : '') + '</span>';
+      (S.titleMenu ? '<span class="cd-title-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">Rename</button>' + cloudPaneBits(p, 'menuItem') + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">Delete</button></span>' : '') + '</span>';
   }
   /** In place of the message box of an archived cloud chat: it can be read, and takes no message until it is unarchived. */
   const archivedBoxHTML = (p) => '<div class="cd-composewrap"><p class="cd-local-away cd-arch" id="cdArchived" role="status">This chat is archived. Unarchive it to send a message.<button type="button" class="cd-btn-2" data-unarchive="' + esc(p.id) + '">Unarchive</button></p></div>';
@@ -13860,6 +13863,10 @@
   // (THE CHAT'S CLOUD ENVIRONMENT, beside "Cloud": its button, menu and form are cloud-env.js. 2026-12-24.)
   const cloudEnvControlHTML = () => (window.gfCloudEnv ? window.gfCloudEnv.html(CL().repo) : '');
   if (!GLOOPY && window.gfCloudEnv) window.gfCloudEnv.use(call);
+  if (CLOUD_PANES().length === 2) {
+    window.gfCloudTerm.use({ call, icon: ICON.term }); window.gfCloudPreview.use({ call, icon: SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') });
+    for (const n of ['gf:cloud-term', 'gf:cloud-preview']) window.addEventListener(n, () => { S.titleMenu = false; if (S.root && S.phase === 'chat') draw(); });
+  }
   if (!GLOOPY && typeof window !== 'undefined') window.addEventListener('gf:cloud-env', () => { if (S.root && S.phase === 'pick') draw(); });
   const CL = () => (S.cl = S.cl || { repo: '', branch: '', def: '', branches: null, tab: 'gh', open: false, menu: '', q: '', cid: '', more: [], adding: false });
   /** At most this many repositories beside a chat's first one (as the server's). */
@@ -19509,6 +19516,7 @@
     morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() ? ' scr-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
       (scrOn() && S.project ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
+    for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
     if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); }
     // (An open page stays over the chat when the chat is drawn again under it.)
     { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }
