@@ -6035,7 +6035,7 @@ async function gloopySchedules(g) {
     const a = body.add, chat = await theirs(a.chat);
     if (!chat) return json({ error: "Choose which Mate." }, 400);
     let made;
-    try { made = await change((d) => addSchedule(d, checkSchedule({ name: a.name || lastLine(a.task).slice(0, 60), task: a.task, time_zone: a.time_zone, every: a.every, time: a.time, days: a.days, day: a.day, hours: a.hours, until: a.until, at: a.at }, now), now, chat)); } catch (err) { if (err instanceof StoreError) throw err; return json({ error: String((err && err.message) || err).slice(0, 300) }, 400); }
+    try { made = await change((d) => addSchedule(d, checkSchedule({ name: a.name || [...lastLine(a.task)].slice(0, 60).join(""), task: a.task, time_zone: a.time_zone, every: a.every, time: a.time, days: a.days, day: a.day, hours: a.hours, until: a.until, at: a.at }, now), now, chat)); } catch (err) { if (err instanceof StoreError) throw err; return json({ error: String((err && err.message) || err).slice(0, 300) }, 400); }
     return out({ added: made.id });
   }
   // A SCHEDULE CHANGED by the owner: its name, its task, or when it runs (the same words as Gloopy's schedule tool:

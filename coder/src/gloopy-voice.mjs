@@ -16,6 +16,7 @@ import { voicePass } from "./coder-voice-live.mjs";
 import { gate } from "./plan-meter.mjs";
 import { plansOn } from "./plan-config.mjs";
 import { lastLine } from "../container/gloopy-chats.mjs";
+import { oneLine } from "../container/mate-core.mjs";
 
 /** The longest one talk may be, how long nothing may happen in it before it ends by itself, and when one not heard of is taken as gone. */
 export const TALK_MAX_MS = 60 * 60_000, TALK_QUIET_MS = 10 * 60_000, TALK_GONE_MS = 90_000;
@@ -41,7 +42,7 @@ export async function mateVoiceRoute(request, env, bucket, uid, now = Date.now()
     if (b.op === "start") {
       if (!MATE.test(String(b.mate || ""))) return json({ error: "Say which Mate." }, 400);
       let busy = null;
-      const name = String(b.name || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 40);
+      const name = oneLine(b.name, 40);
       await updateJson(bucket, key, (t) => {
         const on = t && t.id && t.id !== b.talk && now - Number(t.beat) < TALK_GONE_MS && now - Number(t.at) < TALK_MAX_MS;
         busy = on && b.take !== true ? t : null;

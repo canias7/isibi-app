@@ -44,7 +44,7 @@ test("GP4 made with who it is and whom to greet, up to five by asking and never 
   const { H, log, S } = here({ projects: [G("local-b", "Post", 2), G("local-a", "Money", 1)], tasks: [{ name: "post", folder: "/g", gloopy: "local-b", schedule: {}, enabled: true }] });
   assert.equal(H.first().id, "local-a"); const r = await H.create({ name: "Rosa", job: "Orders", look: { color: "pink" }, person: "Sam" }); assert.ok(r.id); const b = log.find((x) => x[0] === "POST")[2]; assert.deepEqual([b.where, b.folder, b.gloopy.name, b.person], ["local", "/g", "Rosa", "Sam"]);
   const n = S.projects.length; await H.adds([{ name: "money", job: "x" }, ...["A", "B", "C", "D", "E", "F"].map((x) => ({ name: x, job: "x" }))]); assert.equal(S.projects.length, n + 4);
-  log.length = 0; await H.remove("local-b"); assert.deepEqual(log.map((x) => x[0]), ["end", "DELETE", "remove"]); assert.ok(!S.projects.some((p) => p.id === "local-b"));
+  log.length = 0; await H.remove("local-b"); assert.deepEqual(log.map((x) => x[0]), ["end", "DELETE", "remove", "DELETE"]); assert.equal(log.at(-1)[1], "/gloopy/share?chat=local-b", "the link that shared it stops"); assert.ok(!S.projects.some((p) => p.id === "local-b"));
 });
 test("GP5 Coder's lists, search, split view and Schedule page leave a Mate out, and opening one goes to Mate's page", () => {
   for (const s of ["live = coderChats().filter(", "kept = coderChats().filter(", "pinned = coderChats().filter(", "const vmChats = () => coderChats()", "const splitAskChats = (self) => coderChats()", "const chatPeerList = (self) => coderChats()", "const openAny = (id) => (isGloopyChat(id) ? ghOpen(id) : openProject(id));", ".filter(lscMine)"]) assert.ok(PAGE.includes(s), s);

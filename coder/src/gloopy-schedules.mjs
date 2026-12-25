@@ -208,7 +208,7 @@ export function testText(s, now = Date.now()) {
 export function addSchedule(data, spec, now = Date.now(), chat = "") {
   const s = cleanSchedule(spec);
   if (!s) throw new Error("that schedule could not be read");
-  if (ofMate(data, chat).length >= SCHEDULES_MAX) throw new Error("Mate has " + SCHEDULES_MAX + " schedules already: ask it to stop one first");
+  if (ofMate(data, chat).length >= SCHEDULES_MAX) throw new Error("Mate has " + SCHEDULES_MAX + " schedules already. Delete one first.");
   const next = nextRun(s, now);
   if (next === null) throw new Error("that schedule's time has passed");
   const item = { id: "s" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), ...s, next, last: 0, runs: 0, at: now, ...(chatOf({ chat }) !== GLOOPY_CHAT ? { chat } : {}) };

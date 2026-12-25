@@ -2,7 +2,8 @@
 // where the job says so, asks for the person's email or calendar and when they want to hear from it. What was said is told to
 // Gloopy with the person's first message (`note`), so it doesn't greet twice.
 
-const line = (v, max) => [...String(v == null ? "" : v).replace(/[\p{Cc}\p{Cf}<>]+/gu, " ").replace(/\s+/g, " ").trim()].slice(0, max).join("");
+import { visible } from "../container/mate-core.mjs";
+const line = (v, max) => [...visible(v, " ").replace(/[<>]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, max).join("");
 /** The job's first word, when it is something one does: then "I'll …" reads right; anything else is quoted as the job. */
 const DOES = new Set("add analyze answer arrange ask back be book brief build buy call check clean collect compare cook count create decide design draft edit explain file find fix follow gather get give go handle help hunt improve invoice keep learn list listen look make manage monitor order organise organize pay plan post practice prepare proofread publish read record remember remind reply report research review run save schedule search send share shop sort start study suggest summarise summarize take teach tell test track translate update warn watch write".split(" "));
 /** The person's words turned round to Gloopy's: "read my email and tell me" becomes "read your email and tell you". */

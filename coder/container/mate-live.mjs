@@ -1,8 +1,9 @@
 // A LIVE PAGE (2026-12-25): a page Mate made may hold values read again from a connected app, and buttons that run one of the person's
 // routines or one action in a connected app. What each one does is declared here, kept by the Worker beside the page and shown to the
 // person before a button does anything; the page's own code only ever names one of them by its id.
+import { visible } from "./mate-core.mjs";
 export const VALUES_MAX = 20, BUTTONS_MAX = 10, INPUT_MAX = 4000;
-const ID = /^[a-z][\w-]{0,39}$/i, words = (t, max) => String(t == null ? "" : t).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
+const ID = /^[a-z][\w-]{0,39}$/i, words = (t, max) => visible(t, " ").replace(/\s+/g, " ").trim().slice(0, max);
 /** The page tool's `live`: what to put in the page's HTML goes with it. */
 export const LIVE_PARAM = Object.freeze({ type: "object", description: "publish: what stays alive in the page. In the HTML give an element data-live=\"<value id>\" (its text is replaced each time the value is read; write the value of now inside) and a <button data-run=\"<button id>\">. Such a page shows no pictures from the internet. An update keeps what it had unless you give this again; {} takes it all away. (Tabs and filters need no `live`: <button data-tab=\"a\"> with <section data-panel=\"a\">, and <input data-filter=\"#id\"> for the rows or items inside that element.)", properties: {
   values: { type: "array", maxItems: VALUES_MAX, items: { type: "object", properties: { id: { type: "string" }, name: { type: "string", description: "what it is, a few words" }, tool: { type: "string", description: "a connected app's tool that only reads, by the full name you call it (mcp__...)" }, input: { type: "object" }, pick: { type: "string", description: "where the value is in the tool's JSON answer, as in items.0.total; items.length counts" } }, required: ["id", "name", "tool"] } },
