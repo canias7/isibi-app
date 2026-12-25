@@ -226,8 +226,8 @@ button.ms-row:hover { background: var(--ms-hov); }
 .ms-seg [aria-checked="true"] { background: var(--ms-box); box-shadow: 0 1px 3px rgba(0, 0, 0, .16); }
 .ms-line { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 0; border: 0; border-bottom: 1px solid var(--ms-ln); background: none; text-align: left; cursor: pointer; }
 .ms-line small { display: block; font-size: 13px; color: var(--ms-dm); }
-.ms-hours { display: flex; gap: 14px; padding-top: 12px; color: var(--ms-dm); }
-.ms-hours .ms-inp { width: 118px; margin: 0 0 0 4px; color: var(--ms-tx); }
+.ms-hours { display: flex; flex-wrap: wrap; gap: 8px 14px; padding-top: 12px; color: var(--ms-dm); }
+.ms-hours .ms-inp { width: 128px; padding: 0 8px; margin: 0 0 0 4px; font-size: 14px !important; color: var(--ms-tx); }
 html[data-theme="dark"] .ms-hours .ms-inp { color-scheme: dark; }
 .ms-see { min-height: 120px; display: grid; place-items: center; }
 .ms-see img { max-width: 100%; max-height: 66vh; border-radius: 12px; }
