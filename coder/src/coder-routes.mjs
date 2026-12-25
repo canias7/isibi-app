@@ -318,6 +318,8 @@ import { bodyUpTo } from "./host-cloud.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix } from "./coder-mentions.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
 import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, markSeen, markLeft, keepNews, closeNews, readNews, brokeOff, brokePush } from "./coder-push.mjs";
+import { cloudTerm } from "./coder-cloudterm.mjs";
+import { chatPreview } from "./coder-apppreview.mjs";
 import { listEnvs, readEnvData, writeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
 import { environmentRoutes, reachRunning as reachEnv, secretFrom, secretsWithout, secretList } from "./coder-envroutes.mjs";
 import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
@@ -2931,6 +2933,10 @@ export async function handleCoder(request, env, ctx, deps) {
 
   if (!action && request.method === "GET") return json({ ok: true, project: (await compactOffFor(env, bucket, uid, meta)) ? { ...meta, compactOff: true } : meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), shellHistory: await shellHistoryOf(bucket, uid, meta.repo), suggestCards: await readSuggestCards(bucket, uid, id) });
 
+  // THE CHAT'S TERMINAL AND ITS APP'S PREVIEW (2026-12-25): coder-cloudterm.mjs, coder-apppreview.mjs.
+  if (action === "term") return cloudTerm({ request, url, env, bucket, uid, id, meta, what: parts[3] || "", call });
+  if (action === "preview") return chatPreview({ request, env, uid, id, meta, call });
+
   // THE BROWSER PAGE (owner, 2026-11-30): this chat's own browser, watched and taken over, on its own machine.
   if (action === "browser" && !isGloopy(meta)) {
     const awake = typeof deps.awake === "function" ? () => deps.awake(uid + "-" + id) : null;
@@ -4714,7 +4720,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     // (And a paused turn's record: coder-park.mjs.)
     // (And what else is the chat's own: its side questions, cards, waiting lines and shared copy. 2026-12-24.)
-    for (const k of ["meta.json", "messages.json", "events.json", "parked.json", "queue.json", "btw.json", "suggest-cards.json", "page-lines.json", "shared.json"]) if (typeof bucket.delete === "function") await bucket.delete(keyOf(uid, id, k));
+    for (const k of ["meta.json", "messages.json", "events.json", "parked.json", "queue.json", "btw.json", "suggest-cards.json", "page-lines.json", "shared.json", "term.json"]) if (typeof bucket.delete === "function") await bucket.delete(keyOf(uid, id, k));
     await dropLive(bucket, uid, id).catch(() => {});
     // (And its pictures, kept apart from the saved chat: coder-live.mjs.)
     await dropPics(bucket, uid, id).catch(() => {});

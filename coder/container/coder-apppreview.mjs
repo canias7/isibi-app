@@ -83,7 +83,7 @@ export function makePreview({ inRoom = () => false, uid = null, only = null, wai
     const c = await asked("ports"); let s = ""; for await (const d of c) s += d;
     try { return JSON.parse(s); } catch { return []; }
   }
-  const ports = async () => { const l = portsOf(await rows().catch(() => []), mine); return only ? l.filter(only) : l; };
+  const ports = async () => { const l = await rows().catch(() => []); return portsOf(only ? l.filter((r) => only(r.port)) : l, mine); };
   async function to(port) {
     if (!inRoom()) return reach(port);
     if (!(await doorUp())) throw new Error("no way in");

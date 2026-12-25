@@ -2,6 +2,7 @@
 // by Coder's own Worker. Any path that is not a file gets the page.
 // The page's safety headers: scripts only from here, calls only to here and to
 // sign-in (Supabase), fonts from Google, never inside another site's frame.
+import { previewHost } from "./coder-apppreview.mjs";
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -141,6 +142,12 @@ export function servePageWrapper() {
 export const SPLIT_PANE_PATH = "/pane";
 /** The page or one of its files, with the safety headers. */
 export async function servePage(request, env) {
+  // (THE APP PREVIEW, 2026-12-25, src/coder-apppreview.mjs: with its own domain set, the page may show those addresses in a frame.)
+  const res = await servedPage(request, env), host = previewHost(env), csp = res.headers.get("content-security-policy");
+  if (host && csp) res.headers.set("content-security-policy", csp + "; frame-src 'self' https://*." + host);
+  return res;
+}
+async function servedPage(request, env) {
   const path = new URL(request.url).pathname;
   if (path !== "/" && isAppPath(path)) return withPageHeaders(await env.ASSETS.fetch(new Request(new URL("/", request.url), request)));
   // SPLIT VIEW'S SECOND PANE (2026-12-15): the app's page at /pane, which only gofarther.dev's own page may show in a frame.

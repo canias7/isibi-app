@@ -41,7 +41,7 @@ export async function rig({ remote, github = null, live = null, over = {}, users
   const machine = async (name, kind) => {
     if (machines.has(name)) return machines.get(name);
     const chats = new Map(), all = [];
-    const service = async (id) => { if (!chats.has(id)) { const t = () => mkdtempSync(join(tmpdir(), "ccl-")); const x = await listen(createApp({ ...(remote ? { remote } : {}), ...(live ? { liveFetch: live(r) } : {}), root: t(), gitRoot: t(), memRoot: t(), bgRoot: t(), filesFetch: (u, o) => handleCoder(new Request(u, o), r.env, {}, r.deps), send: async (req) => { if (/most likely send you next/.test(String(req.messages.at(-1).content))) return say("NONE"); r.seen.push({ ...req, chat: id, machine: name }); if (r.hold && r.hold(id)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req, id); } })); chats.set(id, x); all.push(x); } return chats.get(id); };
+    const service = async (id) => { if (!chats.has(id)) { const t = () => mkdtempSync(join(tmpdir(), "ccl-")); const app = createApp({ previewOnly: (port) => port === r.previewPort, ...(remote ? { remote } : {}), ...(live ? { liveFetch: live(r) } : {}), root: t(), gitRoot: t(), memRoot: t(), bgRoot: t(), filesFetch: (u, o) => handleCoder(new Request(u, o), r.env, {}, r.deps), send: async (req) => { if (/most likely send you next/.test(String(req.messages.at(-1).content))) return say("NONE"); r.seen.push({ ...req, chat: id, machine: name }); if (r.hold && r.hold(id)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req, id); } }); const x = await listen(app); x.app = app; chats.set(id, x); all.push(x); } return chats.get(id); };
     const front = await listen(async (req, res) => {
       const bits = []; for await (const c of req) bits.push(c); const body = Buffer.concat(bits), out = (st, d) => { res.writeHead(st, { "content-type": "application/json" }); res.end(JSON.stringify(d)); };
       const m = /^\/c\/([a-z0-9-]+)(\/.*)$/.exec(req.url);
@@ -53,9 +53,11 @@ export async function rig({ remote, github = null, live = null, over = {}, users
       if (own[2] === "/turn" && r.turnSays) return out(...r.turnSays);
       const a = await fetch((await service(own[1])).url + own[2], { method: req.method, headers: { "content-type": "application/json" }, body: req.method === "GET" ? undefined : body }).catch(() => null);
       if (!a) { res.destroy(); return; } // (the rig is being stopped while a look still waits)
+      // (What comes as it is said, a terminal's: passed on as it comes.)
+      if (/event-stream/.test(a.headers.get("content-type") || "")) { res.writeHead(a.status, { "content-type": "text/event-stream" }); res.on("close", () => a.body.cancel().catch(() => {})); try { for await (const p of a.body) res.write(p); } catch { /* the page went away */ } return res.end(); }
       res.writeHead(a.status, { "content-type": a.headers.get("content-type") || "application/json" }); res.end(Buffer.from(await a.arrayBuffer().catch(() => new ArrayBuffer(0))));
     });
-    machines.set(name, { url: front.url, stop: () => { for (const x of [...all, front]) { x.s.closeAllConnections(); x.s.close(); } } });
+    machines.set(name, { url: front.url, stop: () => { for (const x of [...all, front]) { if (x.app) x.app.closeAll(); x.s.closeAllConnections(); x.s.close(); } } });
     return machines.get(name);
   };
   const driver = { name: "pretend", refuse: () => "", image: () => "s1", async ready() {}, async create(m) { r.driverLog.push("create " + m.account + " " + m.kind); }, async start(m) { r.driverLog.push("start " + m.account + " " + m.kind); return { url: (await machine(m.name, m.kind)).url, how: "" }; }, async sleep(m) { r.driverLog.push("sleep " + m.account + " " + m.kind); return true; }, async kill() {}, async remove(m) { r.driverLog.push("remove " + m.account + " " + m.kind); }, async list() { return []; }, async alive() { return true; } };
