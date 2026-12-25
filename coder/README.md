@@ -4905,7 +4905,8 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   Less, or from the year to the month, from the end of what is paid (a Stripe subscription schedule), and can be taken back until then.
 - **Who pays and who uses are apart:** a record belongs to the account that pays, and says how much each person used. `payerOf()` in
   `plan-ledger.mjs` is the one place that says who pays for a person. For the Team plan: `TEAM` (seats, their prices and use), `teamPriceNames()`,
-  `teamPaid()` (call it when a team is paid for: the payer's personal plan ends, and what is left is
+  `giveOnce()` in `plan-ledger.mjs` (more for one person for one month, never twice
+  for the same key), `teamPaid()` (call it when a team is paid for: the payer's personal plan ends, and what is left is
   moved as credit to the team's own Stripe customer (`to`), for its next bill, unless
   `TEAM.endsPersonal` is false), and the page calls `window.gfTeam.create({ every, note })` (`note`: that, in words, to show before paying); `/plans?for=business` or
   `gfPlan.show('plans', 'business')` opens the Business side.
@@ -4925,7 +4926,8 @@ tried again for two weeks (Billing > Revenue recovery > Retries); the email befo
 `https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `invoice.paid`,
 `invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the three secrets in GitHub (`STRIPE_PRICES` is one line:
 `pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, pack=price_…`; a team adds `team_standard_month`,
-`team_standard_year`, `team_premium_month`, `team_premium_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
+`team_standard_year`, `team_premium_month`, `team_premium_year`,
+`team_premium_plus_month`, `team_premium_plus_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
 `CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
 
 ## Deploy

@@ -131,7 +131,7 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === ENV_PATH) {
       // WHAT A CHAT'S RUNNER ASKS CODER'S SERVER (src/coder-envapi.mjs): a cloud job's, with its job's pass.
       // (A LOCAL CHAT'S, 2026-12-04: from the desktop app's runner, with the person's sign-in and the app's credential: pages.)
-      res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalEnv(request, env, { authUser: (r) => authUser(r, env), coderAllowed, cloudPaused: true, ctx }) : await handleEnvApi(request, env);
+      res = request.headers.get(DESKTOP_HEADER) !== null ? await handleLocalEnv(request, env, { authUser: (r) => authUser(r, env), coderAllowed, cloudPaused: true }) : await handleEnvApi(request, env);
     } else if (url.pathname.startsWith(REMOTE_PREFIX)) {
       // REMOTE CONTROL (2026-12-10, src/coder-remote.mjs): the desktop app publishes connected chats and pulls the phone's commands.
       res = await handleRemote(request, env, { authUser: (r) => authUser(r, env), coderAllowed });

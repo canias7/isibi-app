@@ -13,7 +13,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
 - **Personal: Pro $20, Max $100, Ultra $200 a month**, plus tax. Same features in all three; only the usage changes (1x, 5x, 10x).
-- **Business:** Team shows its prices (from $100; Standard seat $30, Premium seat $100) and "Coming soon". Custom has a "Contact sales" form that
+- **Business:** Team shows its prices (from $100; Standard seat $30, Premium seat $100 or $200) and "Coming soon". Custom has a "Contact sales" form that
   arrives like a feedback report. No free trial.
 - **Monthly or yearly.** A year costs ten months: $200, $1,000, $2,000 ("Save 17%"). The usage still comes month by month.
 - **Changing:** up starts at once and only the difference is paid; down starts when what is paid for ends, and can be taken back until then.
