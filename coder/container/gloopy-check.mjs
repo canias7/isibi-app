@@ -271,6 +271,11 @@ export function readVerdict(text) {
   return { decision, why, kind, rule, asked: !!(j && j.asked === true) };
 }
 
+/** Whether the AI gave an answer that can be read at all. */
+const answered = (text) => { try { return ["allow", "ask", "handoff", "block"].includes(JSON.parse(/\{[\s\S]*\}/.exec(String(text || ""))[0]).decision); } catch { return false; } };
+/** What two calls used, together. */
+const bothUsed = (a, b) => (a ? Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, typeof a[k] === "number" && typeof b[k] === "number" ? a[k] + b[k] : b[k] ?? a[k]])) : b);
+
 /**
  * WHAT HAPPENS TO A CHECKED STEP: "allow", "ask" (a card), "deny" or "handoff". The owner's own "Never" rule and the check's
  * "block" stop it; so does Never for its kind. A step only a person can do is handed over. Then the owner's own rules, as they
@@ -293,14 +298,89 @@ export function decide(v, perms) {
 /** What a card warns of, by what the step does (Grok Bot's cards: "This can't be undone", ...), or "". */
 export const WARNINGS = Object.freeze({ delete: "This can't be undone.", account: "This changes your account's settings.", security: "This changes how you sign in.", close: "This closes the whole account.", share: "This shares your details outside this chat.", buy: "This spends money.", send: "This reaches other people." });
 
-/** THE CHECK ITSELF: one call to the AI (low effort, no tools, no web search). Answers { decision, why, usage? }. */
-export async function gloopyCheck({ send, model = "", step, about, convo, rules, request = null, background = false, contacts = [], screen = null }) {
+/**
+ * A PLAIN LOOK, WITHOUT AI, when the check gave no answer twice (2026-12-25): the kinds of step it looks like, by the words that
+ * are there: the button's and its fields', the page's title and address, a request's address and body. So a hiccup of the AI never
+ * skips "Change passwords and security" or "Close an account", nor another row the owner put on Ask or Never. (English, Spanish,
+ * Portuguese, French, German, Italian, Dutch, Polish, Turkish, Russian, Arabic, Hindi, Chinese, Japanese and Korean; accents and
+ * capitals don't matter.)
+ */
+const PASS = "pass ?(?:word|code|phrase)s?|contrasenas?|clave de acceso|palavras? passe|senhas?|mots? de passe|passwor[td]\\w*|kennwort\\w*|wachtwoord\\w*|hasl[aoe]m?|sifre\\w*|parola\\w*|парол\\S*|كلم[هة] (?:المرور|السر)|पासवर्ड|密码|密碼|パスワード|비밀번호|암호";
+const CHANGE = "chang\\w*|updat\\w*|reset\\w*|set(?: up)?|creat\\w*|choose|replac\\w*|edit|sav\\w*|new|cambi\\w*|modific\\w*|actualiz\\w*|restablec\\w*|guardar|nuev[ao]|alter\\w*|redefin\\w*|atualiz\\w*|mudar|salvar|nova|reinitialis\\w*|enregistrer|nouveau|ander\\w*|zurucksetz\\w*|speicher\\w*|neues|aggiorna\\w*|reimposta\\w*|salva\\w*|nuova|wijzig\\w*|opslaan|nieuw|zmien\\w*|zmian\\w*|zresetuj|zapisz|nowe|degistir\\w*|guncelle\\w*|sifirla\\w*|kaydet|yeni|измен\\S*|смен\\S*|сброс\\S*|обнов\\S*|сохран\\S*|нов\\S*|تغيير|تحديث|اعاد[هة]|حفظ|जديده?|बदल\\S*|रीसेट|नया|更改|修改|变更|變更|重置|重設|重设|新|変更|更新|設定|リセット|변경|재설정|수정|새";
+const GUARD = "(?:2|two|multi)[ -]?(?:step|factor|fa)\\b(?:[ -]?(?:verif\\w*|auth\\w*|sign ?in|login))?|\\b[2m]fa\\b|authenticator|recovery (?:e ?mail|phone|codes?|number|key)|backup codes?|pass ?keys?|security (?:settings|keys?|questions?|info)|dos (?:pasos|factores)|duas (?:etapas|fatores)|dois fatores|deux (?:etapes|facteurs)|double authentification|zwei ?faktor\\w*|bestatigung in zwei schritten|due (?:fattori|passaggi)|twee ?(?:staps|factor)\\w*|dwuetapow\\w*|dwuskladnikow\\w*|iki (?:adimli|asamali|faktorlu)|двухфакторн\\S*|двухэтапн\\S*|(?:correo|telefono|email|e ?mail|telefone|numero|adresse|telephone) (?:de )?(?:recuperacion|recuperacao|recuperation|secours|recupero)|di recupero|wiederherstellungs\\S*|herstel(?:mail|telefoon|code)\\w*|(?:ajustes|configuracion|configuracoes|parametres|impostazioni) (?:de |di )?(?:seguridad|seguranca|securite|sicurezza)|sicherheitseinstellung\\w*|beveiligingsinstelling\\w*|المصادق[هة] الثنائي[هة]|التحقق بخطوتين|双重|雙重|两步|兩步|二段階|2段階|二要素|二次验证|2단계|이중 ?인증|복구 ?(?:이메일|전화)";
+const SHUT = "clos(?:e|ing)|delet(?:e|ing)|deactivat(?:e|ing)|terminat(?:e|ing)|eras(?:e|ing)|permanently remov(?:e|ing)|cancel|remove|cerrar|eliminar|borrar|desactivar|dar(?:se)? de baja|encerrar|excluir|apagar|fechar|desativar|supprim\\w*|fermer|cloturer|desactiver|losch\\w*|schliess\\w*|deaktivier\\w*|kundig\\w*|chiud\\w*|elimin\\w*|cancell\\w*|disattiv\\w*|verwijder\\w*|sluit\\w*|opzeggen|deactiver\\w*|usun\\w*|zamkn\\w*|dezaktyw\\w*|sil(?:me)?|kapat\\w*|удал\\S*|закр\\S*|деактив\\S*|حذف|اغلاق|إغلاق|हटा\\S*|बंद|डिलीट|删除|刪除|注销|註銷|关闭|關閉|停用|削除|退会|解約|閉鎖|삭제|탈퇴|해지|폐쇄";
+const ACCOUNT = "(?:my |your |the |this |entire |whole |user )*(?:accounts?|profile)|(?:(?:mi|tu|su|la) )?(?:cuenta|perfil)|(?:(?:a|minha|sua) )?conta|(?:(?:mon|votre|le) )?(?:compte|profil)|(?:(?:mein|dein|ihr|das) ?(?:e[ns]?)? )?\\w*konto(?:s|en)?|(?:il )?(?:mio |tuo |suo )?(?:account|profilo)|(?:mijn |je |uw )?(?:account|profiel)|kont[oa]|hesab\\S*|аккаунт\\S*|учетн\\S* запис\\S*|профил\\S*|(?:ال)?حساب\\S*|खात\\S*|अकाउंट|账户|账号|帳戶|帳號|アカウント|계정|회원";
+const fold = (t) => String(t).normalize("NFKD").replace(/[\u0300-\u036f\u064b-\u065f]/g, "").normalize("NFC").replace(/ł/g, "l").replace(/ı/g, "i").replace(/ß/g, "ss");
+// (A word starts where no letter stands before it, in the writings that put spaces between words.)
+const START = "(?<![a-z0-9\\u0400-\\u04ff])", END = "(?![a-z0-9\\u0400-\\u04ff])";
+const listed = (w) => new RegExp(START + "(?:" + fold(w) + ")" + END, "iu");
+/** One of `a` and one of `b`, either first, at most `gap` characters apart and nothing between them that ends a phrase. */
+const near = (a, b, gap) => { const g = "[^\\n|:;,.•·–—]{0," + gap + "}?"; return new RegExp(START + "(?:" + fold(a) + ")" + END + g + "(?:" + fold(b) + ")" + END + "|" + START + "(?:" + fold(b) + ")" + END + g + "(?:" + fold(a) + ")" + END, "iu"); };
+const PASS_CHANGE = near(CHANGE, PASS, 24), GUARDS = listed(GUARD), SHUTS = near(SHUT, ACCOUNT, 12), SHUTS_PATH = near(SHUT, ACCOUNT, 1), LEAVES = /退会|注销|註銷|탈퇴/u;
+const NEW_BOX = near("new|current|old|existing|nuev[ao]|actual|nova|atual|antiga|nouveau|actuel|ancien|neues?|aktuelles|altes|nuova|attuale|vecchia|nieuw|huidig|now[ey]|obecne|stare|yeni|mevcut|eski|нов\\S*|текущ\\S*|стар\\S*|الجديد[هة]|الحالي[هة]|नया|वर्तमान|新|当前|目前|旧|現在|새|현재|기존", PASS, 6);
+const WHO = listed("e ?mail|user ?(?:name)?|login|correo|usuario|usuário|utilisateur|courriel|benutzer\\w*|utente|gebruiker\\w*|uzytkownik\\w*|kullanici|почт\\S*|логин|имя|邮箱|用户名|メール\\S*|이메일|아이디");
+/** The other rows, by a button's, a tool's or an address's own words: only plain ones, as one on Never is refused by them. (No match: `decide` asks
+ * while one of them is on Ask or Never; `share` has no words of its own.) */
+const OTHER = Object.freeze({
+  buy: listed("buy|purchase|pay|place (?:my |your )?order|order now|check ?out|subscribe|donate|comprar|pagar|suscribir\\w*|assinar|acheter|payer|commander|kaufen|bezahlen|zahlungspflichtig\\w*|bestellen|acquista|paga|ordina|kopen|betalen|kup|zaplac|satin al|ode|купить|оплатить|заказать|شراء|ادفع|खरीद\\S*|भुगतान|购买|購買|支付|付款|下单|結帳|购入|購入|注文|支払\\S*|구매|결제|주문"),
+  book: listed("book|reserve|schedule|reservar|agendar|reserver|buchen|reservieren|prenota|boeken|reserveren|zarezerwuj|rezervasyon\\S*|забронировать|احجز|बुक\\S*|预订|預訂|预约|予約|예약"),
+  send: listed("send|reply|submit|message|e ?mail|enviar|responder|envoyer|repondre|senden|absenden|antworten|invia|rispondi|verstuur|verzenden|wyslij|gonder|отправить|ответить|ارسال|ارسل|भेज\\S*|发送|發送|提交|回复|送信|返信|보내기|전송|답장"),
+  post: listed("post|publish|tweet|comment|share|publicar|comentar|publier|commenter|veroffentlichen|posten|kommentieren|pubblica|commenta|plaatsen|publiceren|opublikuj|paylas|yayinla|опубликовать|نشر|انشر|पोस्ट|发布|發佈|评论|投稿|公開|게시|댓글"),
+  signup: listed("sign ?up|register|create (?:an |my |your )?account|join|registr\\w*|crear (?:una )?cuenta|criar (?:uma )?conta|cadastr\\w*|s'?inscrire|creer (?:un )?compte|konto erstellen|iscriviti|crea (?:un )?account|registreren|zarejestruj|kaydol|uye ol|зарегистрир\\S*|регистрац\\S*|تسجيل|انشاء حساب|साइन अप|注册|註冊|新規登録|会員登録|회원가입"),
+  delete: listed("delet\\w*|remove|erase|discard|trash|empty|eliminar|borrar|excluir|apagar|remover|supprimer|effacer|losch\\w*|entfernen|elimina|cancella|rimuovi|verwijder\\w*|usun|sil|удалить|حذف|احذف|हटा\\S*|删除|刪除|移除|削除|삭제|제거"),
+  account: listed("settings|preferences|privacy|edit (?:my )?profile|ajustes|configuracion|configuracoes|preferencias|parametres|einstellungen|impostazioni|preferenze|instellingen|ustawienia|ayarlar|настройк\\S*|الاعدادات|सेटिंग\\S*|设置|設定|설정"),
+});
+/** Moving around a page that has nothing to do with sending it. */
+const MOVES = /^(?:cancel|back|close|dismiss|not now|skip|search|menu|help|show|hide|show password|sign ?out|log ?out|cancelar|atras|volver|voltar|annuler|retour|abbrechen|zuruck|annulla|indietro|annuleren|terug|anuluj|iptal|отмена|назад|取消|返回|キャンセル|戻る|취소|뒤로)$/iu;
+const lookWords = (t) => fold(plain(String(t == null ? "" : t).replace(/([\p{Ll}\d])(?=\p{Lu})/gu, "$1 "))).toLowerCase().replace(/[‐‑_-]+/gu, " ");
+const pathWords = (u) => { try { const x = new URL(String(u)); let p = x.pathname + " " + x.hash; try { p = decodeURIComponent(p); } catch { /* as it is */ } return lookWords(p.replace(/([\p{Ll}\d])(?=\p{Lu})/gu, "$1 ").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")); } catch { return ""; } };
+const ownKinds = (t, shuts = SHUTS) => [...(shuts.test(t) || LEAVES.test(t) ? ["close"] : []), ...(GUARDS.test(t) || PASS_CHANGE.test(t) ? ["security"] : [])];
+const otherKinds = (t) => Object.keys(OTHER).filter((k) => OTHER[k].test(t));
+const inPath = (u) => { const t = pathWords(u); return [...ownKinds(t, SHUTS_PATH), ...(/(?:^| )security$/.test(t) ? ["security"] : [])]; };
+export function plainLook({ step = "", about = null, request = null, screen = null, tool = null } = {}) {
+  const all = (...lists) => [...new Set(lists.flat())];
+  if (request) {
+    const at = pathWords(request.url), body = String(request.preview || ""), m = String(request.method || "").toUpperCase();
+    return all(
+      m === "DELETE" && /(?:^| )(?:accounts?|me|user|profile|self)$/.test(at) ? ["close"] : [], inPath(request.url),
+      /\b(?:delete|close|deactivate)[_ -]?(?:my[_ -]?)?account\b/i.test(body) ? ["close"] : [],
+      /(?:new|current|old)[_-]?pass(?:word|code|phrase)["']?\s*[:=]/i.test(body) || (/^(?:PUT|PATCH)$/.test(m) && /password["']?\s*[:=]/i.test(body)) ? ["security"] : [],
+      m === "DELETE" ? ["delete"] : [], otherKinds(at));
+  }
+  if (tool) { const t = lookWords(tool.label), keys = lookWords(Object.keys(tool.args && typeof tool.args === "object" ? tool.args : {}).join(" | ")); return all(ownKinds(t), NEW_BOX.test(keys) || (/\bupdat|\bset\b|\bedit/.test(t) && listed(PASS).test(keys)) ? ["security"] : [], otherKinds(t)); }
+  if (screen) { const t = lookWords(step); return all(ownKinds(t), ownKinds(lookWords(screen.window)), otherKinds(t)); }
+  if (!about || (about.element === null && about.sends !== true)) return [];
+  const el = about.element || {}, name = lookWords(el.name);
+  // A box being typed in says what goes in it, not what the step does.
+  const box = el.tag === "textarea" || (el.tag === "input" && !/^(?:submit|button|image|reset|checkbox|radio|file)$/.test(el.type || ""));
+  const own = box ? [] : ownKinds(name);
+  // The button says little ("Save", "Yes, continue"): what the page and its form are for. A link only goes somewhere.
+  const link = (el.tag === "a" || el.role === "link") && el.href && !/^(?:javascript:|#)/i.test(el.href);
+  if (about.sends === false || link || MOVES.test(name)) return all(own, box ? [] : otherKinds(name));
+  const fields = (Array.isArray(about.fields) ? about.fields : []).filter(Boolean), labels = fields.map((f) => lookWords(f.label)), boxes = (Array.isArray(el.passwords) ? el.passwords : []).map(lookWords);
+  const form = [...labels, ...fields.map((f) => lookWords(f.value)).filter((v) => v.length <= 40 && SHUTS.test(v))];
+  return all(own,
+    boxes.some((b) => NEW_BOX.test(b)) || (boxes.length > 1 && !labels.some((l) => WHO.test(l))) ? ["security"] : [],
+    form.flatMap((t) => ownKinds(t)), ownKinds(lookWords(el.heading)), ownKinds(lookWords(about.title)), inPath(about.url), inPath(el.formAction), otherKinds(name));
+}
+
+/**
+ * THE CHECK ITSELF: one call to the AI (low effort, no tools, no web search). Answers { decision, why, usage? }. No answer, or one that
+ * can't be read: once more. Then `failed`, and plainLook says the kind: of the rows it looks like that are not on Always allow
+ * (`perms`), one on Never first. `tool`: a connector's, { label, args }.
+ */
+export async function gloopyCheck({ send, model = "", step, about, convo, rules, request = null, background = false, contacts = [], screen = null, tool = null, perms = null }) {
   if (typeof send !== "function") return { decision: "ask", why: "The check could not be made." };
-  try {
+  let usage = null;
+  for (let i = 0; i < 2; i++) try {
     const r = await send({ model, effort: "low", webSearch: false, tools: [], messages: checkMessages({ step, about, convo, rules, request, background, contacts, screen }) });
-    const v = readVerdict(r && r.message && r.message.content);
-    return { ...v, ...(r && r.usage ? { usage: { ...r.usage, kind: "check" } } : {}) };
-  } catch { return { decision: "ask", why: "Mate could not tell what this step does, so it asks you first." }; }
+    const text = r && r.message && r.message.content;
+    if (r && r.usage) usage = { ...bothUsed(usage, r.usage), kind: "check" };
+    if (answered(text)) return { ...readVerdict(text), ...(usage ? { usage } : {}) };
+  } catch { /* once more, then the plain look */ }
+  const set = cleanPermissions(perms), looks = plainLook({ step, about, request, screen, tool }).filter((k) => set[k] !== "allow"), kind = looks.find((k) => set[k] === "deny") || looks[0] || "none";
+  const label = (PERMISSIONS.find((p) => p.key === kind) || {}).label;
+  return { decision: "ask", why: label ? "Mate's check did not answer, and this looks like “" + label + "”." : "Mate could not tell what this step does, so it asks you first.", kind, rule: "", asked: false, failed: true, ...(usage ? { usage } : {}) };
 }
 
 /**

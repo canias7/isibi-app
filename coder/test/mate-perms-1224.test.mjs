@@ -9,6 +9,7 @@ import { runCoder } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, hereTools } from "../container/gloopy-agent.mjs";
 import { TOOL_PERMISSIONS, PERMISSIONS, ALL_KEYS, PERMISSION_KEYS, KIND_OF_TOOL, FIRST_ROWS, goneTools, cleanPermissions, permissionLines, toolPermission } from "../container/gloopy-permissions.mjs";
 import { coderTool } from "../container/gloopy-coder.mjs";
+import { plainLook } from "../container/gloopy-check.mjs";
 import { handleCoder } from "../src/coder-routes.mjs";
 import { oneSite } from "./fixtures/one-site.mjs";
 import { EFFORT_TOOL_NAME } from "../container/gloopy-effort.mjs";
@@ -171,4 +172,51 @@ test("MP6 the page: Permissions under Plugins in the sidebar; every tool with th
     await p.setViewportSize({ width: 390, height: 800 }); assert.deepEqual((await heads()).map((h) => h[0]), ["What Mate does for you", "Its tools", "Gmail", "Calendar"]); assert.equal(await p.evaluate(() => { const w = document.querySelector(".gls-page"); return w.scrollWidth <= w.clientWidth; }), true);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
+});
+test("MP12 the check gives no answer: asked once more; then the button's, page's and form's own words say whether a row on Ask or Never is meant (a card, or not done), and any other step goes ahead with no question", async () => {
+  const run = async (el, { answers = [], permissions = {}, page = {}, extra = {} } = {}) => {
+    const acted = [], events = []; let i = 0, asked = 0;
+    const steps = [say("", [call("browser", { action: "click", ref: "e1" }, "k1")]), say("ok")];
+    const hub = { act: async (a) => { acted.push(a); return { text: "Did it" }; }, describe: async () => ({ element: { role: "button", tag: "button", form: true, ...el }, url: "https://shop.example/x", host: "shop.example", frameHost: "shop.example", title: "Shop", ...page }) };
+    const out = await runCoder({ send: async (q) => { if ((q.tools || []).length) return steps[Math.min(i++, 1)]; const a = answers[asked++]; if (!a) throw new Error("HTTP 503"); return say(a); }, exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), browser: hub },
+      { text: "go", system: GLOOPY_SYSTEM, tools: ALL_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions, ...extra });
+    return { did: acted.length, asked, card: events.find((e) => e.type === "approval"), reply: String((out.messages.find((m) => m.tool_call_id === "k1") || {}).content) };
+  };
+  let t = await run({ name: "Next" }); assert.deepEqual([t.did, t.asked, t.card], [1, 2, undefined], "tried twice, then done with no question");
+  t = await run({ name: "Next" }, { answers: ["hm"] }); assert.deepEqual([t.did, t.asked], [1, 2], "an answer that can't be read is none");
+  t = await run({ name: "Go on" }, { answers: [null, '{"decision":"allow","kind":"close","why":"It closes the account."}'] }); assert.deepEqual([t.did, t.asked, t.card.why], [0, 2, "It closes the account."], "the second answer counts");
+  for (const [el, page, label] of [[{ name: "Eliminar mi cuenta" }, {}, "Close an account"], [{ name: "Save" }, { title: "Change your password" }, "Change passwords and security"], [{ name: "Yes" , heading: "Delete your account?" }, {}, "Close an account"], [{ name: "Speichern", passwords: ["Aktuelles Passwort", "Neues Passwort"] }, {}, "Change passwords and security"]]) {
+    t = await run(el, { page }); assert.equal(t.did, 0, el.name); assert.equal(t.card.why, "Mate's check did not answer, and this looks like “" + label + "”."); assert.ok(t.card.warn);
+    const key = label === "Close an account" ? "close" : "security";
+    t = await run(el, { page, permissions: { [key]: "deny" } }); assert.deepEqual([t.did, t.card], [0, undefined], el.name); assert.match(t.reply, /the owner's settings never allow this/);
+    assert.equal((await run(el, { page, permissions: { [key]: "allow" } })).did, 1, "on Always allow it is done");
+  }
+  // Any other row: Never is never skipped, and Ask asks.
+  t = await run({ name: "Place order" }, { permissions: { buy: "deny" } }); assert.deepEqual([t.did, t.card], [0, undefined]);
+  t = await run({ name: "Place order" }, { permissions: { buy: "ask" } }); assert.equal(t.did, 0); assert.ok(t.card);
+  assert.equal((await run({ name: "Place order" })).did, 1);
+  t = await run({ name: "Place order" }, { extra: { sites: [{ host: "shop.example", mode: "ask" }] } }); assert.equal(t.did, 0, "a site on Ask first asks"); assert.ok(t.card);
+});
+test("MP13 the plain look: the main languages, a request's address and body, a connector's tool, the screen; and none of the ordinary words beside them", () => {
+  const own = (o) => plainLook(o).filter((k) => k === "security" || k === "close").join("+");
+  const button = (name, o = {}) => own({ about: { element: { name, tag: "button", ...o.el }, title: o.title || "Shop", url: o.url || "https://a.example/x", fields: o.fields, sends: o.sends ?? true } });
+  for (const n of ["Change password", "Cambiar contraseña", "Alterar senha", "Changer le mot de passe", "Passwort ändern", "Modifica password", "Wachtwoord wijzigen", "Zmień hasło", "Şifreyi değiştir", "Изменить пароль", "تغيير كلمة المرور", "पासवर्ड बदलें", "修改密码", "パスワードを変更", "비밀번호 변경", "Turn off two-step verification", "Add recovery email"]) assert.equal(button(n), "security", n);
+  for (const n of ["Delete account", "Close your account permanently", "Darse de baja de la cuenta", "Excluir conta", "Supprimer mon compte", "Konto löschen", "Elimina account", "Account verwijderen", "Usuń konto", "Hesabımı kapat", "Удалить аккаунт", "إغلاق الحساب", "खाता हटाएं", "注销账号", "退会する", "회원 탈퇴"]) assert.equal(button(n), "close", n);
+  for (const n of ["Next", "Place order", "Sign in", "Create account", "Delete photo", "My account", "Save", "Cancel order", "Forgot password?", "Cerrar sesión", "Kontakt löschen", "Silver account", "保存", "설정"]) assert.equal(button(n), "", n);
+  assert.equal(button("Confirm", { url: "https://a.example/account/delete" }), "close"); assert.equal(button("Confirm", { url: "https://a.example/account/orders/cancel" }), "");
+  assert.equal(button("Sign up", { el: { passwords: ["Password", "Confirm password"] }, fields: [{ label: "Email", value: "a@b.c" }] }), ""); assert.equal(button("Sign in", { el: { passwords: ["Password"] } }), "");
+  assert.equal(button("Cancel", { title: "Change password" }), "", "leaving the page"); assert.equal(button("Send", { fields: [{ label: "Message", value: "How do I change my password? I would rather delete my account" }] }), "", "a letter about it is not it");
+  const req = (method, url, preview = "") => own({ request: { method, url: "https://api.a.example/" + url, preview } });
+  assert.deepEqual([req("DELETE", "v1/me"), req("DELETE", "v1/items/3"), req("POST", "v1/changePassword"), req("PATCH", "v1/user", '{"password":"x"}'), req("POST", "login", '{"password":"x"}')], ["close", "", "security", "security", ""]);
+  const tool = (label, args = {}) => own({ tool: { label, args } }); assert.deepEqual([tool("Admin: reset_password"), tool("Admin: delete_account"), tool("Mail: send_email", { body: "change password" })], ["security", "close", ""]);
+  const screen = (step, window) => own({ step, screen: { window } }); assert.deepEqual([screen("Click “OK”", "Change Password"), screen("Click “Delete account”", "Shop"), screen("Click “Save”", "Text Editor")], ["security", "close", ""]);
+});
+test("MP14 in a real page, the app's own browser tells the plain look the same: a form's password boxes and what its dialog is called", { skip: pw ? false : "no browser" }, async () => {
+  const { ABOUT_JS } = createRequire(import.meta.url)("../desktop/gloopy-pane.js"), b = await require(pw).chromium.launch();
+  try {
+    const p = await b.newPage(); await p.setContent('<form><h2>Your  sign-in</h2><label>Current password <input type=password value=hunter2></label><input type=password placeholder="New password"><button id=a>Save</button></form><div role=dialog aria-label="Delete your account?"><button id=b>Yes</button></div><button id=c>Next</button>');
+    const at = (id) => p.evaluate(([js, i]) => new Function("el", js)(document.getElementById(i)), [ABOUT_JS, id]), look = async (id) => plainLook({ about: { element: await at(id), title: "Shop", url: "https://a.example/x", fields: [], sends: true } });
+    const a = await at("a"); assert.deepEqual([a.passwords, a.heading], [["Current password", "New password"], "Your sign-in"]); assert.doesNotMatch(JSON.stringify(a), /hunter2/);
+    assert.ok((await look("a")).includes("security")); assert.ok((await look("b")).includes("close")); assert.deepEqual(await look("c"), []);
+  } finally { await b.close(); }
 });
