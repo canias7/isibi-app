@@ -37,7 +37,7 @@ let fresh = 0;
 const madeBy = async () => (fresh ? (await import("../../container/server.mjs?again=" + fresh)).createApp : createApp);
 export const LINKED = (url) => ({ GLOOPY_ON: "on", GLOOPY_HOST_URL: url, GLOOPY_HOST_SECRET: SECRET, GLOOPY_USERS: "me@x.y, two@x.y" });
 export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "three@x.y" } } = {}) {
-  const r = { seen: [], gates: [], hold: null, answer: () => say("Done."), up: true, skew: 0, driverLog: [], calls: [] };
+  const r = { seen: [], gates: [], lost: [], hold: null, answer: () => say("Done."), up: true, skew: 0, driverLog: [], calls: [] };
   const machines = new Map(), on = new Set();
   const machine = async (name) => {
     if (machines.has(name)) return machines.get(name);
@@ -73,13 +73,13 @@ export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3
   r.open = () => { r.hold = null; for (const g of r.gates.splice(0)) g(); };
   // THE COMPUTER STOPS IN THE MIDDLE: its service alone (it starts again at once, on the same disk) or, `whole`, the computer too, which
   // then sleeps until the next message wakes it. The job it ran is gone either way.
-  r.crash = async ({ whole = false } = {}) => { for (const [name, x] of [...machines]) { await x.m.again(); if (whole) { on.delete(name); x.m.off = true; x.srv.closeAllConnections(); } } r.hold = null; r.gates.splice(0); };
+  r.crash = async ({ whole = false } = {}) => { for (const [name, x] of [...machines]) { await x.m.again(); if (whole) { on.delete(name); x.m.off = true; x.srv.closeAllConnections(); } } r.hold = null; r.lost.push(...r.gates.splice(0)); };
   let at = 0;
   r.tickAsk = async ({ secret = SECRET, now, body = '{"ready":[]}' } = {}) => { at = Math.max(at + 1, now === undefined ? Date.now() : now); return new Request("https://gofarther.dev" + TICK_PATH, { method: "POST", headers: await signAsk(secret, TO_WORKER, { method: "POST", path: TICK_PATH, account: "", body }, { now: now === undefined ? at : now }), body }); };
   r.tick = async (o) => { const res = await handleCoder(await r.tickAsk(o), r.env, {}, r.deps); return { status: res.status, ...(await res.json()) }; };
   // (Ticks until every chat is still, as the host does with every tab closed.)
   r.settle = async () => { for (let i = 0; i < 100; i++) { await sleep(40); await r.tick(); const busy = [...r.bucket.m.keys()].filter((k) => /\/gloopy-[^/]+\/meta\.json$/.test(k)).some((k) => r.bucket.read(k).status === "running"); if (!busy && ![...r.bucket.m.keys()].some((k) => k.startsWith("coder/gloopy-waiting/"))) return; } throw new Error("never still: " + JSON.stringify([...r.bucket.m.keys()].filter((k) => k.startsWith("coder/gloopy-waiting/") || /\/gloopy-[^/]+\/meta\.json$/.test(k)).map((k) => [k, r.bucket.read(k)])).slice(0, 1500)); };
   r.schedule = (uid, over2) => { const s = { id: "s" + Math.random().toString(36).slice(2, 12).padEnd(10, "0"), name: "News", task: "Read the news.", tz: "UTC", every: "day", time: "09:00", next: Date.now() - 1000, at: Date.now() - 86400000, last: 0, runs: 0, ...over2 }; return s; };
-  r.stop = () => { r.open(); door.closeAllConnections(); door.close(); for (const m of machines.values()) { m.srv.closeAllConnections(); m.srv.close(); } };
+  r.stop = () => { r.open(); for (const g of r.lost.splice(0)) g(); /* (a crashed job's model call ends too, or its look for a Stop keeps this process alive) */ door.closeAllConnections(); door.close(); for (const m of machines.values()) { m.srv.closeAllConnections(); m.srv.close(); } };
   return r;
 }

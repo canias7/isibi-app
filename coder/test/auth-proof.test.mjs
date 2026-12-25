@@ -484,7 +484,7 @@ function runCall(answers, { token = "A1", renewTo = "A2", ended = true, Auth, dr
   };
   const fetch = async (url, init) => { s.sent.push({ url, headers: { ...init.headers } }); const [status, json] = answers.shift(); return new Response(JSON.stringify(json), { status }); };
   // (privCall: a private chat's calls are the page's own, 2026-12-19; none here, and no chat here is private. storeCall: a chat kept on this computer, 2026-12-24; a browser here.)
-  s.call = new Function("API", "window", "fetch", "S", "sessionStorage", "privCall", "isPrivate", "storeCall", fn + "\nreturn call;")("/api/coder", { Auth: s.Auth }, fetch, { draft, unsent }, session, () => null, () => false, async () => null);
+  s.call = new Function("API", "window", "fetch", "S", "sessionStorage", "privCall", "isPrivate", "storeCall", "netBack", fn + "\nreturn call;")("/api/coder", { Auth: s.Auth }, fetch, { draft, unsent }, session, () => null, () => false, async () => null, () => {});
   return s;
 }
 /** public/app.js (the sign-in card) with a tiny stand-in page. */
