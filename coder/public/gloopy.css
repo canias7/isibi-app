@@ -14,6 +14,7 @@ svg.st-gloopy{display:block;overflow:visible}
 .is-looking .gg-jump{translate:calc(var(--ex,0px)*.55) calc(var(--ey,0px)*.35)}
 .gg-lid{animation:gg-blink 4.6s steps(1) var(--gg,0s) infinite}
 html[data-theme="dark"] .gg-body{stroke:#8a8a8a;stroke-width:.5;paint-order:stroke}
+html[data-theme="dark"] :is(.gf-tab,.gf-place) .gg-body{stroke:#b4b4b4}
 @media (hover:hover){:is(button,label,li,.gls-hi,.gls-big):hover>svg.st-gloopy,:is(button,label,li,.gls-hi,.gls-big):hover>:is(.gls-g,span)>svg.st-gloopy,:is(label,.gls-big):hover .gls-g>svg.st-gloopy{animation:gg-hop .36s steps(4) 1}}
 @keyframes gg-blink{0%,96%{opacity:1}97%,99%{opacity:0}100%{opacity:1}}
 @keyframes gg-glance{0%,40%{transform:none}41%,52%{transform:translate(.9px,0)}53%,70%{transform:none}71%,82%{transform:translate(-.9px,0)}83%,100%{transform:none}}

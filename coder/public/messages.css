@@ -1,6 +1,6 @@
 /* MESSAGES (2026-12-25; messages.js): a team's people write to each other. Like the chats on a phone: the list in the sidebar, the open chat at the
    right. The dark colours are here too, from html[data-theme], as team.css does. */
-html { --ms-bg: #fbfbfb; --ms-side: #f5f5f5; --ms-tx: #1e1e1e; --ms-dm: #676767; --ms-ln: #d9d9d9; --ms-on: #e5e5e5; --ms-hov: #ededed; --ms-b: #eeeeee; --ms-bln: #d1d1d1; --ms-me: #1e1e1e; --ms-metx: #ffffff; --ms-medm: #c1c1c1; --ms-meln: #484848; --ms-box: #ffffff; --ms-bad: #b3261e; --ms-ok: #2b8a57; --ms-av: #e2e2e2; --ms-shade: rgba(30, 30, 30, .32); --ms-find: #f6e3b4; }
+html { --ms-bg: #fbfbfb; --ms-side: #f7f7f7; --ms-tx: #1e1e1e; --ms-dm: #676767; --ms-ln: #d9d9d9; --ms-on: #e5e5e5; --ms-hov: #ededed; --ms-b: #eeeeee; --ms-bln: #d1d1d1; --ms-me: #1e1e1e; --ms-metx: #ffffff; --ms-medm: #c1c1c1; --ms-meln: #484848; --ms-box: #ffffff; --ms-bad: #b3261e; --ms-ok: #2b8a57; --ms-av: #e2e2e2; --ms-shade: rgba(30, 30, 30, .32); --ms-find: #f6e3b4; }
 html[data-theme="dark"] { --ms-bg: #1b1b1b; --ms-side: #202020; --ms-tx: #efefef; --ms-dm: #a4a4a4; --ms-ln: #3a3a3a; --ms-on: #393939; --ms-hov: #2e2e2e; --ms-b: #323232; --ms-bln: #4b4b4b; --ms-me: #efefef; --ms-metx: #1b1b1b; --ms-medm: #545454; --ms-meln: #bfbfbf; --ms-box: #262626; --ms-bad: #ff9d92; --ms-ok: #7fcf9f; --ms-av: #404040; --ms-shade: rgba(0, 0, 0, .55); --ms-find: #5c4a1e; }
 .ms, .ms * { box-sizing: border-box; }
 .ms { font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; color: var(--ms-tx); text-align: left; }
@@ -15,11 +15,12 @@ html[data-theme="dark"] { --ms-bg: #1b1b1b; --ms-side: #202020; --ms-tx: #efefef
 .ms-spot { position: relative; color: #1e1e1e; }
 html[data-theme="dark"] .ms-spot { color: #efefef; }
 .ms-dot { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--ms-tx); color: var(--ms-bg); font: 600 10.5px/17px "DM Sans", "DM Sans wait", system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px var(--ms-side); }
-.gf-tab .ms-dot { top: -3px; right: -4px; }
+.gf-tab .ms-dot, .gf-place .ms-dot { top: 3px; right: auto; left: calc(50% + 6px); opacity: 1; }
 
 /* While it shows: the sidebar is its list, with the person's line under it as everywhere; Coder's page stays laid out under it, not shown. */
-html.gf-msg .gf-col > :not(#gfMsgSide, #gfUpd, .gf-me, .gf-colbrand) { display: none !important; }
+html.gf-msg .gf-col > :not(#gfMsgSide, #gfUpd, .gf-me, .gf-colbrand, #phNav, #gfTeamNav) { display: none !important; }
 html:not(.gf-msg) #gfMsgSide { display: none; }
+html.gf-msg:not(.ph) .gf-col > #gfTeamNav { display: none !important; }
 html.gf-msg body:not(.cd-set-open) .gf-shell > .gf-app:not(#gfMessages), html.gf-msg #gfSplit { visibility: hidden; flex: 0 0 0; width: 0; max-width: 0; overflow: hidden; }
 html.gf-msg body.cd-set-open #gfMessages { display: none; }
 
@@ -269,21 +270,12 @@ html.gf-msg-narrow .ms-toast { left: 12px; right: 12px; top: calc(10px + env(saf
 html.gf-msg-narrow .ms-box .ms-ib, html.gf-msg-narrow .ms-send { width: 42px; height: 42px; }
 .ms-box textarea::placeholder { white-space: nowrap; }
 /* THE PHONE LAYOUT (phone-view.css): the list over the whole screen, the places under it; a chat covers both. */
-html.ph .gf-tab.ms-spot::before { content: "Messages"; }
-html.ph .gf-tab.ms-spot { order: 3; }
-html.ph .gf-tab.ms-spot > svg { width: 27px; height: 27px; }
-html.ph .gf-tab.ms-spot .ms-dot { top: 0; right: calc(50% - 26px); }
-@media (max-height: 520px) { html.ph .gf-tab.ms-spot .ms-dot { right: auto; left: calc(50% - 30px); } }
 html.ph.gf-msg body .gf-sidewrap { visibility: hidden; }
 html.ph.gf-msg:not(.gf-msg-chat) body:not(.cd-set-open) .gf-sidewrap { visibility: visible; transform: none; }
 html.ph.gf-msg .gf-col .ms-side { position: relative; inset: auto; display: flex; padding: 0 8px; }
-html.ph .gf-col .ms-h { gap: 10px; padding: 14px 10px 8px 0; margin-top: -6px; }
-html.ph .gf-col .ms-h .ms-ib svg { width: 25px; height: 25px; }
-html.ph .gf-col .ms-h h1 { font: 700 30px/1.2 "DM Sans", "DM Sans wait", system-ui, sans-serif; letter-spacing: -.045em; }
-html.ph .gf-col .ms-h .ms-ib { width: 44px; height: 44px; }
+html.ph .gf-col .ms-h, html.ph .gf-col .ms-find > .ms-ib { display: none; } /* (the menu's own top has the name and +) */
 html.ph .gf-col .ms-find { padding: 4px 10px 10px; }
 html.ph .gf-col .ms-find label { min-height: 42px; border-radius: 12px; background: var(--ph-bx); }
-html.ph .gf-col .ms-find > .ms-ib { position: absolute; top: 11px; right: 18px; width: 38px; height: 38px; min-width: 0; min-height: 0; border-radius: 50%; background: var(--ph-on); color: var(--ph-onx) !important; }
 html.gf-msg-narrow .ms-time { display: none; } /* (a phone: in the menu of a held message) */
 .ms-mt { display: none; margin: 0; padding: 4px 12px 2px; font-size: 12px; color: var(--ms-dm); }
 html.gf-msg-narrow .ms-mt { display: block; }

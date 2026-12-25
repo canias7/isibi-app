@@ -1,4 +1,4 @@
-// THE PAGE ON A PHONE (2026-12-25; public/phone-view.js, phone-view.css): the list first, the menu under the three lines, the panel from
+// THE PAGE ON A PHONE (2026-12-25; public/phone-view.js, phone-view.css): ready to type first, the one menu with the list in it, the panel from
 // the bottom, a chat's own bar, and Mate's live picture. A real browser at a phone's width; the server is a stand-in, no AI call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,45 +11,69 @@ let B = null;
 const browser = async () => (B = B || await chromium.launch({ args: ["--no-sandbox"] }));
 test.after(async () => { if (B) await B.close(); });
 const seen = (o) => `try{if(!localStorage.getItem('gf_mate_seen'))localStorage.setItem('gf_mate_seen',${JSON.stringify(JSON.stringify(o))})}catch(e){};`;
-async function phone({ start = "/gloopy", api: o = {}, init = "", rows = start.startsWith("/gloopy") ? ".gls-bot.ph-row" : ".gf-item.ph-row", ...rest } = {}) {
-  const { api, st } = phoneApi(o), x = await site(await browser(), { width: 393, height: 852, start, api, ready: false, init, ...rest });
-  x.page.setDefaultTimeout(15000); if (rows) await x.page.waitForSelector(rows);
+/** Signed in at a phone's width; `menu`: with the menu opened, as its round button does. */
+async function phone({ menu = true, start = "/gloopy", api: o = {}, init = "", last = start.startsWith("/gloopy") ? "" : "coder", rows = start.startsWith("/gloopy") ? ".gls-bot.ph-row" : ".gf-item.ph-row", ...rest } = {}) {
+  const { api, st } = phoneApi(o), x = await site(await browser(), { width: 393, height: 852, start, api, ready: false, init: init + (last ? ";try{if(!localStorage.getItem('gf_last_place'))localStorage.setItem('gf_last_place','" + last + "')}catch(e){};" : ""), ...rest });
+  x.page.setDefaultTimeout(15000); if (rows && menu) { await x.page.tap(".gf-app:not([hidden]) #cdMenu"); await x.page.waitForSelector(rows); await x.page.waitForTimeout(260); }
   const p = x.page, listed = () => p.evaluate(() => window.gfPhoneUI.listOpen());
   return { ...x, p, st, listed, text: (s) => p.locator(s).allInnerTexts().then((l) => l.map((t) => t.replace(/\s+/g, " ").trim())), at: (want) => p.waitForFunction((w) => window.gfPhoneUI.listOpen() === w, want), end: async () => { assert.deepEqual(x.errors, []); await x.ctx.close(); } };
 }
+/** From the menu to the other place's: its button closes it, the place's tab at the bottom, and that place's own menu. */
+const go = async (x, a) => { const { p } = x; await p.tap("#gfSideBtn"); await x.at(false); await p.tap('.gf-tab[data-agent="' + a + '"]'); await p.tap(a === "coder" ? "#gfApp #cdMenu" : "#gfGloopyApp #cdMenu"); await x.at(true); };
 const fits = async (p, what) => { const m = await misfits(p); assert.deepEqual({ wide: m.wide, out: m.out, small: m.small }, { wide: 0, out: [], small: [] }, what); };
 
-test("PV1 it opens on the list: Mates and groups by time with their last words, a green dot at work and a black one for what is new; Mate and Coder at the bottom, nothing else; the last place is remembered", skip, async () => {
+test("PV1 the menu: its pages, search, Mates and groups by time with their last words, a green dot at work and a black one for what is new, the person; no tabs in it; the last place is remembered", skip, async () => {
   const x = await phone({ api: { groups: GROUPS }, init: seen({ "gloopy-inbox": 1, "gloopy-rosa": Date.now(), "gloopy-money": Date.now(), "gloopy-main": Date.now() }) }), { p } = x;
   assert.equal(await p.locator("#phTitle").innerText(), "Mates");
   assert.deepEqual(await x.text(".gls-bot.ph-row b"), ["Travel", "Miami trip", "Rosa", "Inbox", "Money", "Mate"]);
   assert.match((await x.text('[data-gl="gloopy-travel"]'))[0], /^Travel now Working on it…$/);
   assert.equal(await p.locator('[data-gl="gloopy-travel"] .ph-dot').count(), 1);
   assert.deepEqual(await p.locator(".ph-row:has(.ph-new) b").allInnerTexts(), ["Miami trip", "Inbox"]);
-  for (const s of [".gf-nav", ".gls-nv", ".gf-me", ".gf-colbrand"]) for (const n of await p.locator(s).all()) assert.equal(await n.isVisible(), false, s);
-  const b = await p.evaluate(() => [...document.querySelectorAll(".gf-tab")].map((t) => [t.dataset.agent, Math.round(t.getBoundingClientRect().left), t.getBoundingClientRect().bottom]));
-  assert.ok(b.find((t) => t[0] === "gloopy")[1] < b.find((t) => t[0] === "coder")[1]); assert.ok(b.every((t) => t[2] > 800));
+  assert.deepEqual(await x.text("#phNav button"), ["Schedule", "Plugins", "Permissions", "Settings"]); assert.match((await x.text(".gf-me"))[0], /Ana Silva/);
+  for (const s of [".gf-nav", ".gls-nv", ".gf-gear", ".gf-colbrand", "#glsNew", "#gfTabScreen"]) for (const n of await p.locator(s).all()) assert.equal(await n.isVisible(), false, s);
+  await p.waitForFunction(() => [...document.querySelectorAll(".gf-tab")].every((t) => getComputedStyle(t).visibility === "hidden")); // (the places' tabs are on the screens under the menu, not in it)
   await fits(p, "list");
   // (Clear of the notch and the home bar.)
   const c = await x.ctx.newCDPSession(p); await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34, topMax: 59, bottomMax: 34 } }); await p.waitForTimeout(200);
-  assert.ok(await p.evaluate(() => document.querySelector("#phTitle").getBoundingClientRect().top >= 59 && [...document.querySelectorAll(".gf-tab")].every((t) => t.getBoundingClientRect().bottom <= innerHeight - 34)));
+  assert.ok(await p.evaluate(() => document.querySelector("#phTitle").getBoundingClientRect().top >= 59 && document.querySelector(".gf-me").getBoundingClientRect().bottom <= innerHeight - 24));
   await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, topMax: 0, bottomMax: 0 } });
   await p.fill(".gls-sr input", "hotel"); await p.waitForFunction(() => document.querySelectorAll(".gls-bot.ph-row").length === 1); await p.fill(".gls-sr input", "");
-  await p.tap('.gf-tab[data-agent="coder"]'); await p.waitForSelector(".gf-item.ph-row"); assert.equal(await p.locator("#phTitle").innerText(), "Coder"); assert.equal(await x.listed(), true);
-  await p.goto(new URL("/", p.url()).href); await p.waitForSelector(".gf-item.ph-row"); assert.equal(await p.locator("#phTitle").innerText(), "Coder");
-  await p.tap('.gf-tab[data-agent="gloopy"]'); await p.waitForSelector(".gls-bot.ph-row");
-  await p.goto(new URL("/", p.url()).href); await p.waitForSelector(".gls-bot.ph-row"); assert.equal(await p.locator("#phTitle").innerText(), "Mates");
+  await go(x, "coder"); await p.waitForSelector(".gf-item.ph-row"); assert.equal(await p.locator("#phTitle").innerText(), "Coder"); assert.equal(await x.listed(), true);
+  await p.tap("#gfSideBtn"); await x.at(false); await p.waitForSelector("#gfApp .ph-home, #gfApp.ph-home");
+  await p.goto(new URL("/", p.url()).href); await p.waitForSelector("#gfApp .ph-home, #gfApp.ph-home"); assert.equal(await x.listed(), false); await p.tap("#gfApp #cdMenu"); await x.at(true);
+  await go(x, "gloopy"); await p.waitForSelector(".gls-bot.ph-row");
+  await p.tap("#gfSideBtn"); await x.at(false); await p.waitForSelector("#gfGloopyApp #cdIn");
+  await p.goto(new URL("/", p.url()).href); await p.waitForSelector("#gfGloopyApp #cdIn"); assert.equal(await x.listed(), false);
   await x.end();
 });
 
-test("PV2 the three lines: each place's own menu and the person; a page closes back to the list, by its button and by Back", skip, async () => {
+test("PV1b in a chat with a Mate and in a group the places' tabs stay at the bottom, under the box: to Coder and back, the chat still open; hidden with the keyboard; the last message is never under the box or the tabs, on a small phone too", skip, async () => {
+  for (const [width, height] of [[393, 852], [320, 568]]) for (const [id, inside, name] of [["gloopy-inbox", "#gfGloopyApp .cd-ai", "Inbox"], ["group-miami", "#gfGloopyApp .mg-log .cd-ai", "Miami trip"]]) {
+    const x = await phone({ api: { groups: GROUPS } }), { p } = x, tag = name + " " + width; await p.setViewportSize({ width, height });
+    const row = id === "group-miami" ? '.gls-bot[data-group]' : '[data-gl="' + id + '"]', coder = '.gf-tab[data-agent="coder"]', grp = id === "group-miami", box = grp ? "#mgIn" : "#gfGloopyApp #cdIn", mates = '.gf-tab[data-agent="gloopy"]', title = async () => (await x.text(grp ? ".mg-t b" : "#gfGloopyApp .cd-head .ph-who"))[0];
+    await p.tap(row); await x.at(false); await p.waitForSelector(inside); await p.waitForFunction((s) => getComputedStyle(document.querySelector(s)).visibility === "visible", coder); assert.match(await title(), new RegExp("^" + name), tag);
+    /** The box over the tabs, both whole in the window; the last message ends over the box once the chat is at its end. */
+    const lay = () => p.evaluate((g) => { const l = document.querySelector(g ? "#gfGloopyApp .mg-log" : "#gfGloopyApp #cdLog"), r = (e) => e.getBoundingClientRect(); l.scrollTop = 1e6; const f = r(document.querySelector(g ? ".mg-box" : "#gfGloopyApp #cdForm")), t = [...document.querySelectorAll(".gf-tab[data-agent]")].filter((e) => getComputedStyle(e).visibility === "visible" && r(e).width).map(r), all = [...l.querySelectorAll(".cd-ai, .cd-bubble")].map((e) => r(e).bottom); return { log: r(l).bottom, last: all.length ? Math.max(...all) : 0, top: f.top, form: f.bottom, tab: t.length ? Math.min(...t.map((b) => b.top)) : null, end: t.length ? Math.max(...t.map((b) => b.bottom)) : null, h: innerHeight }; }, grp);
+    const long = "One more line of a long answer. ".repeat(60); await p.evaluate(([t, g]) => { const e = document.createElement("div"); e.className = "cd-ai"; e.textContent = t; document.querySelector(g ? "#gfGloopyApp .mg-log" : "#gfGloopyApp #cdLog").lastElementChild.append(e); }, [long, grp]);
+    const a = await lay(); assert.ok(a.last > 0 && a.last <= a.top + 1 && a.log <= a.top + 1 && a.form <= a.tab && a.end <= a.h, tag + " " + JSON.stringify(a)); await fits(p, tag);
+    // The keyboard: the window gets low while the box is written in. The tabs give way, the box sits right over it; put away, they are back.
+    await p.tap(box); await p.setViewportSize({ width, height: height - 290 }); await p.waitForFunction((s) => getComputedStyle(document.querySelector(s)).visibility === "hidden", coder); await p.waitForTimeout(100); const k = await lay(); assert.ok(k.tab === null && k.h - k.form < 24 && k.log <= k.top + 1, tag + " " + JSON.stringify(k));
+    await p.evaluate(() => document.activeElement.blur()); await p.setViewportSize({ width, height }); await p.waitForFunction((s) => getComputedStyle(document.querySelector(s)).visibility === "visible", coder);
+    assert.equal(await p.getAttribute(mates, "aria-current"), "page"); await p.tap(coder); await p.waitForSelector("#gfApp .ph-home, #gfApp.ph-home, #gfApp #cdForm"); assert.equal(await p.isVisible("#gfGloopyApp"), false); assert.equal(await x.listed(), false);
+    await p.tap(mates); await p.waitForSelector(inside); assert.match(await title(), new RegExp("^" + name), tag + ": the chat is still open"); assert.equal(await x.listed(), false);
+    await x.end();
+  }
+});
+
+test("PV2 each place's own pages in the menu, and the person; a page closes back to the menu, by its button and by Back; Escape and the round button close the menu", skip, async () => {
   const x = await phone(), { p } = x;
-  await p.tap("#phMenu"); assert.deepEqual(await x.text(".ph-draw [data-go]:not(.ph-who)"), ["Schedule", "Plugins", "Permissions", "Settings"]); assert.match((await x.text(".ph-draw .ph-who"))[0], /Ana Silva/);
-  await p.keyboard.press("Escape"); assert.equal(await p.locator(".ph-draw").count(), 0); assert.equal(await p.evaluate(() => document.activeElement.id), "phMenu");
-  for (const go of ["schedule", "permissions", "skills"]) { await p.tap("#phMenu"); await p.tap('.ph-draw [data-go="' + go + '"]'); await p.waitForSelector(".cd-page"); await x.at(false); await p.tap(".cd-page-back"); await x.at(true); assert.equal(await p.locator(".cd-page").count(), 0); }
-  await p.tap('.gf-tab[data-agent="coder"]'); await p.waitForSelector(".gf-item.ph-row");
-  await p.tap("#phMenu"); assert.deepEqual(await x.text(".ph-draw [data-go]:not(.ph-who)"), ["Pages", "Schedule", "Plugins", "Memory", "Permissions", "Settings"]);
-  await p.tap('.ph-draw [data-go="pages"]'); await p.waitForSelector(".cd-page"); await fits(p, "pages"); await p.goBack(); await x.at(true); await p.waitForFunction(() => !document.querySelector(".cd-page"));
+  assert.deepEqual(await x.text("#phNav [data-go]"), ["Schedule", "Plugins", "Permissions", "Settings"]); assert.equal(await p.getAttribute("#gfSideBtn", "aria-label"), "Close the menu");
+  await p.keyboard.press("Escape"); await x.at(false); await p.tap("#gfGloopyApp #cdMenu"); await x.at(true); await p.tap("#gfSideBtn"); await x.at(false); assert.equal(await p.evaluate(() => document.activeElement.id), "cdMenu"); await p.tap("#gfGloopyApp #cdMenu"); await x.at(true);
+  await p.tap(".gf-me"); await p.waitForSelector(".cd-page"); await p.goBack(); await x.at(true); await p.waitForFunction(() => !document.querySelector(".cd-page"));
+  for (const to of ["schedule", "permissions", "skills"]) { await p.tap('#phNav [data-go="' + to + '"]'); await p.waitForSelector(".cd-page"); await x.at(false); await p.tap(".cd-page-back"); await x.at(true); assert.equal(await p.locator(".cd-page").count(), 0); }
+  await go(x, "coder"); await p.waitForSelector(".gf-item.ph-row");
+  assert.deepEqual(await x.text("#phNav [data-go]"), ["Pages", "Schedule", "Plugins", "Memory", "Permissions", "Settings"]);
+  await p.tap('#phNav [data-go="pages"]'); await p.waitForSelector(".cd-page"); await fits(p, "pages"); await p.goBack(); await x.at(true); await p.waitForFunction(() => !document.querySelector(".cd-page"));
   await x.end();
 });
 
@@ -66,11 +90,11 @@ test("PV3 +: in Mate a panel with New Mate and New group, the same before there 
   const z = await phone({ start: "/" }); await z.p.tap("#phAdd"); await z.at(false); await z.p.waitForSelector("#gfApp .cd-title-bar"); assert.equal(await z.p.locator("#gfApp .cd-title-bar").innerText(), "New chat"); await z.p.tap("#gfApp #cdMenu"); await z.at(true); await z.end();
 });
 
-test("PV4 a chat: the arrow, its figure, name and state, three dots, no buttons at the bottom; the arrow, Back and the app's own back all lead to the list, which has nothing new for what was read", skip, async () => {
+test("PV4 a chat: the arrow, its figure, name and state, three dots, the places' tabs at the bottom; the arrow, Back and the app's own back all lead to the menu, which has nothing new for what was read; from the menu over a running chat the app's own back leaves the app", skip, async () => {
   const x = await phone({ start: "/gloopy", ua: ANDROID_UA, init: shell() + ";" + seen({ "gloopy-inbox": 1 }) }), { p } = x;
   assert.equal(await p.locator('[data-gl="gloopy-inbox"] .ph-new').count(), 1);
   const open = async () => { await p.tap('[data-gl="gloopy-inbox"]'); await x.at(false); await p.waitForFunction(() => /Inbox/.test((document.querySelector("#gfGloopyApp .ph-who") || {}).innerText || "")); };
-  await open(); assert.match((await x.text("#gfGloopyApp .cd-head .ph-who"))[0], /^Inbox Ready$/); await p.waitForFunction(() => getComputedStyle(document.querySelector(".gf-tab")).visibility === "hidden"); await fits(p, "chat");
+  await open(); assert.match((await x.text("#gfGloopyApp .cd-head .ph-who"))[0], /^Inbox Ready$/); await p.waitForFunction(() => getComputedStyle(document.querySelector(".gf-tab[data-agent]")).visibility === "visible"); await fits(p, "chat");
   await p.tap("#gfGloopyApp #cdMenu"); await x.at(true); assert.equal(await p.locator('[data-gl="gloopy-inbox"] .ph-new').count(), 0);
   await open(); await p.goBack(); await x.at(true);
   await open(); await p.evaluate(() => window.__native.fire("App", "backButton", { canGoBack: true })); await x.at(true); await p.waitForTimeout(300);
@@ -135,27 +159,27 @@ test("PV7 Coder's list: Pinned, Today, This week, Earlier; title, time, Working,
   await x.end();
 });
 
-test("PV8 a link or a notice opens its chat, not the list, and its arrow then leads to the list; loaded again in a chat, the chat stays", skip, async () => {
+test("PV8 a link or a notice opens its chat, and its arrow then leads to the menu; loaded again in a chat, the chat stays", skip, async () => {
   const x = await phone({ start: "/?chat=c3", rows: "" }), { p } = x; await p.waitForFunction(() => /contact form/.test((document.querySelector("#gfApp .ph-who") || {}).innerText || "")); assert.equal(await x.listed(), false); await p.tap("#gfApp #cdMenu"); await x.at(true); await p.waitForSelector(".gf-item.ph-row"); await x.end();
-  const y = await phone({ start: "/schedule", rows: "" }); await y.p.waitForSelector(".cd-page"); assert.equal(await y.listed(), false); await y.p.tap(".cd-page-back"); await y.at(true); await y.end();
+  const y = await phone({ start: "/schedule", rows: "" }); await y.p.waitForSelector(".cd-page"); assert.equal(await y.listed(), false); await y.p.tap(".cd-page-back"); await y.p.waitForFunction(() => !window.CoderPage.cur); assert.equal(await y.listed(), false, "opened by itself: under it is the empty home"); await y.end();
 });
 
 test("PV9 empty, still loading, failed and offline say so in the list; small phone, big words, sideways and dark fit; nothing shines white in the dark", skip, async () => {
   const e = await phone({ start: "/", rows: ".gf-recents .gf-none", api: { chats: () => [] } }); await e.p.waitForFunction(() => /No chats yet/.test(document.querySelector(".gf-recents").innerText)); assert.match((await e.text(".gf-recents"))[0], /Press \+ to start one\./); await e.end();
-  let down = true; const f = await phone({ rows: ".gls-none", api: { answer: (k) => (down && /^GET \/gloopy/.test(k) ? "offline" : undefined) } }); await f.p.waitForSelector("#phRetry"); await fits(f.p, "offline"); down = false; await f.p.tap("#phRetry"); await f.p.waitForSelector(".gls-bot.ph-row"); assert.equal(await f.listed(), true); await f.end();
+  let down = true; const f = await phone({ rows: ".gls-none", api: { answer: (k) => (down && /^GET \/gloopy/.test(k) ? "offline" : undefined) } }); await f.p.waitForSelector("#phRetry"); await f.p.waitForTimeout(260); await fits(f.p, "offline"); down = false; await f.p.tap("#phRetry"); await f.p.waitForSelector(".gls-bot.ph-row"); assert.equal(await f.listed(), true); await f.end();
   for (const [n, o] of [["small", { width: 320, height: 568 }], ["big words", { width: 360, height: 740, init: "document.addEventListener('DOMContentLoaded',()=>{document.documentElement.style.zoom=1.3});" }], ["sideways", { width: 740, height: 360 }], ["dark", { dark: true, ua: IOS_UA, init: shell() }]]) {
     const x = await phone({ reduced: true, ...o, api: { groups: GROUPS, ...o.api } }), { p } = x; if (n !== "big words") await fits(p, n + " list");
-    if (n === "dark") assert.deepEqual(await p.evaluate(() => [".gf-sidewrap", ".gf-rail"].map((s) => { const c = getComputedStyle(document.querySelector(s)).backgroundColor.match(/\d+/g).map(Number); return c[0] < 80; })), [true, true]);
-    await p.tap("#phMenu"); if (n !== "big words") await fits(p, n + " menu"); await p.keyboard.press("Escape"); await p.tap("#phAdd"); await p.waitForSelector(".ph-sheet"); await p.keyboard.press("Escape");
+    if (n === "dark") assert.deepEqual(await p.evaluate(() => [".gf-sidewrap", ".gf-tab.on", ".gf-rb", ".gf-me"].map((s) => { const c = getComputedStyle(document.querySelector(s)).backgroundColor.match(/\d+/g).map(Number); return c[0] < 80; })), [true, true, true, true]);
+    await p.tap("#gfSideBtn"); await x.at(false); await p.waitForTimeout(260); if (n !== "big words") await fits(p, n + " home"); await p.tap("#gfGloopyApp #cdMenu"); await x.at(true); await p.waitForTimeout(260); await p.tap("#phAdd"); await p.waitForSelector(".ph-sheet"); await p.keyboard.press("Escape");
     await p.tap('[data-gl="gloopy-travel"]'); await p.waitForSelector("#cdMini"); if (n !== "big words") await fits(p, n + " chat"); assert.equal(await p.locator("#gfGloopyApp #cdIn").isVisible(), true, n);
     await p.tap("#cdMini"); await p.waitForSelector("#cdPhX"); const b = await p.locator("#cdWebTake").boundingBox(); assert.ok(b.y + b.height <= p.viewportSize().height + 1, n + " Take control is on the screen"); await x.end();
   }
 });
 
-test("PV10 a tablet, a computer and the desktop app keep their left side and their bars; a window made wider in the list shows the chat", skip, async () => {
+test("PV10 a tablet, a computer and the desktop app keep their left side and their bars; a window made wider in the menu shows the chat", skip, async () => {
   for (const [width, ua] of [[820, IOS_UA], [1280, ""], [700, "Mozilla/5.0 Chrome/140.0 GoFartherDesktop/1.5.0"]]) {
-    const { api } = phoneApi(), x = await site(await browser(), { width, height: 900, ua, api, start: "/", touch: false }), p = x.page;
-    assert.deepEqual(await p.evaluate(() => [document.documentElement.classList.contains("ph"), !!document.querySelector("#phTop") && getComputedStyle(document.querySelector("#phTop")).display !== "none", document.querySelector("#gfApp").inert]), [false, false, false], String(width)); await x.ctx.close();
+    const { api } = phoneApi(), x = await site(await browser(), { width, height: 900, ua, api, start: "/", touch: false, init: "try{localStorage.setItem('gf_last_place','coder')}catch(e){}" }), p = x.page;
+    assert.deepEqual(await p.evaluate(() => [document.documentElement.classList.contains("ph"), ["#phTitle", "#phAdd", "#phNav"].some((s) => document.querySelector(s) && getComputedStyle(document.querySelector(s)).display !== "none"), document.querySelector("#gfApp").inert]), [false, false, false], String(width)); await x.ctx.close();
   }
-  const x = await phone(); await x.p.setViewportSize({ width: 1100, height: 800 }); await x.p.waitForFunction(() => !document.documentElement.classList.contains("ph") && !document.querySelector("#gfGloopyApp").inert); await x.p.waitForSelector("#gfGloopyApp #cdIn"); assert.equal(await x.p.locator("#phTop").isVisible(), false); await x.end();
+  const x = await phone(); await x.p.setViewportSize({ width: 1100, height: 800 }); await x.p.waitForFunction(() => !document.documentElement.classList.contains("ph") && !document.querySelector("#gfGloopyApp").inert); await x.p.waitForSelector("#gfGloopyApp #cdIn"); assert.equal(await x.p.locator("#phTitle").isVisible(), false); assert.equal(await x.p.evaluate(() => document.querySelector(".gf-rail").previousElementSibling.className), "gf-sidetop", "the tabs are back in the side menu"); await x.end();
 });

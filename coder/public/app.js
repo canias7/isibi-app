@@ -60,11 +60,15 @@
     if (push && agentNow() !== agent && window.CoderPage) window.CoderPage.close(true);
     // (On a phone Mate and Coder are two buttons under the list: Back doesn't go through them. phone-view.js, 2026-12-25.)
     const PH = window.gfPhoneUI, small = !!PH && PH.on();
-    if (push && agentNow() !== agent) { try { history[small ? 'replaceState' : 'pushState'](small ? null : {}, '', agent === 'gloopy' ? '/gloopy' : '/'); } catch (e) {} }
-    document.querySelectorAll('.gf-tab').forEach((t) => t.classList.toggle('on', t.dataset.agent === agent));
+    if (push && agentNow() !== agent) { try { history[small ? 'replaceState' : 'pushState'](small ? history.state : {}, '', agent === 'gloopy' ? '/gloopy' : '/'); } catch (e) {} }
+    document.querySelectorAll('.gf-tab').forEach((t) => { const now = t.dataset.agent === agent; t.classList.toggle('on', now); if (now) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
+    const was = !coderMounted && !gloopyMounted ? '' : $('gfApp').hidden ? 'gloopy' : 'coder';
     $('gfApp').hidden = agent !== 'coder';
     $('gfGloopyApp').hidden = agent !== 'gloopy';
-    $('gfAgentName').textContent = agent === 'gloopy' ? 'Mate' : 'Coder';
+    $('gfAgentName').textContent = agent === 'gloopy' ? 'Mates' : 'Coder';
+    document.querySelector('.gf-rec').textContent = agent === 'gloopy' ? 'Your Mates' : 'Recents';
+    if (agent !== 'gloopy') $('gfTopRight').textContent = ''; // (Coder has New chat instead)
+    keepPlace(agent);
     if (agent === 'coder') {
       if (!coderMounted) { coderMounted = true; window.CoderView.mount($('gfApp'), { tools: $('gfColTools'), recents: $('gfRecents') }); }
       else window.CoderView.drawSide();
@@ -75,9 +79,26 @@
     }
     if (!small) sideOpen(false);
     if (PH) PH.place(agent);
+    if (was !== agent) window.dispatchEvent(new CustomEvent('gf:agent', { detail: agent }));
   }
-  // (Narrow, the left side is the list a phone opens on: phone-view.js.)
+  // (Narrow, the left side slides in over the page; on a phone it is the menu: phone-view.js.)
   function sideOpen(on) { document.body.classList.toggle('gf-side-open', !!on); }
+  // WHERE AN ACCOUNT OPENS (2026-12-25): its first sign-in in this browser or app opens on Mates, when they are on for it; after that,
+  // the place it was in last. An address that names a chat or a page, and words waiting for Coder's box, win.
+  const placeKey = () => 'gf_place_' + ((window.Auth.userId && window.Auth.userId()) || (window.Auth.email() || '').toLowerCase());
+  let opened = false;
+  const keepPlace = (agent) => { if (!opened) return; if (window.gfOne) agent = window.gfOne.place() === 'assistant' ? 'gloopy' : 'coder'; try { localStorage.setItem(placeKey(), agent); } catch (e) { /* none */ } };
+  async function openFirst(known) {
+    const q = new URLSearchParams(location.search), one = !!window.gfOne; let last = '', ask = '';
+    try { last = localStorage.getItem(placeKey()) || localStorage.getItem('gf_last_place') || ''; ask = sessionStorage.getItem('gf_ask') || ''; } catch (e) { /* none */ }
+    const go = (agent, sure) => { opened = sure !== false; if (agent !== agentNow()) { if (one) return window.gfOne.begin('assistant'); try { history.replaceState(history.state, '', '/gloopy'); } catch (e) { /* the address stays */ } } pick(agent, false); opened = true; };
+    const plain = agentNow() === 'coder' && location.pathname === '/' && ![...q.keys()].length && !ask && (!one || window.gfOne.place() === 'coder');
+    if (!plain || last === 'coder') return go(agentNow());
+    if (last === 'gloopy' && !one) return go('gloopy');
+    // (Whether they are on is the server's to say; a slow answer is not waited for.)
+    const yes = await Promise.race([Promise.resolve(known).then(() => window.GloopyView.there()).catch(() => false), new Promise((ok) => setTimeout(ok, 3000))]);
+    if (!opened) go(yes ? 'gloopy' : 'coder', yes !== undefined);
+  }
   // THE FIRST PAGE IN A BROWSER (2026-12-25, landing-boot.js): 'front' (the page), 'signin' (the card under its top bar), '' (the app).
   const land = (to) => { if (window.gfLanding) window.gfLanding.show(to); };
   function showApp() {
@@ -91,27 +112,33 @@
     addEventListener('gf-profile', () => { meFoot(); if (window.gfTeam) window.gfTeam.draw(); });
     if (window.gfTeam) window.gfTeam.start();
     if (window.gfProfile) window.gfProfile.load();
-    $('gfTabGloopy').innerHTML = window.gloopyHTML(34);
+    $('gfTabGloopy').innerHTML = window.gloopyHTML(25);
     // CODER'S LOGO, </_ (the owner, 2026-12-12; the typewriter before), in place of the laptop emoji.
-    if (window.coderLogoHTML) $('gfTabCoder').innerHTML = window.coderLogoHTML(34);
-    document.querySelectorAll('.gf-tab').forEach((t) => t.addEventListener('click', () => pick(t.dataset.agent, true)));
+    if (window.coderLogoHTML) $('gfTabCoder').innerHTML = window.gloopyHTML(25, 'coder');
+    document.querySelectorAll('.gf-tab[data-agent]').forEach((t) => t.addEventListener('click', () => { opened = true; pick(t.dataset.agent, true); }));
+    // (Screen control is the desktop apps': its tab is there, faint, and says so.)
+    let tip = 0; $('gfTabScreen').addEventListener('click', (e) => {
+      const at = e.currentTarget.getBoundingClientRect(), old = document.querySelector('.gf-tabtip'), t = document.createElement('span'); if (old) old.remove();
+      t.className = 'gf-tabtip'; t.setAttribute('role', 'status'); document.body.append(t); t.textContent = e.currentTarget.getAttribute('aria-label');
+      t.style.top = at.bottom + 8 + 'px'; t.style.left = Math.max(8, at.left + at.width / 2 - t.offsetWidth / 2) + 'px'; clearTimeout(tip); tip = setTimeout(() => t.remove(), 3500);
+    });
     // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): the gear, the avatar and the name all open it, at Profile.
     // (The small account menu is gone; Sign out is on Profile.)
     // (With teams, the name and the avatar open the switch between Personal and the teams: team.js, 2026-12-25. The gear stays Settings.)
-    const openSettings = (e) => { e.stopPropagation(); if (e.currentTarget !== $('gfGear') && window.gfTeam && window.gfTeam.menu()) return; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:settings')); };
+    const openSettings = (e) => { e.stopPropagation(); if (e.currentTarget !== $('gfGear') && window.gfTeam && window.gfTeam.menu()) return; if (window.gfPhoneUI && window.gfPhoneUI.on()) window.gfPhoneUI.arm(); else window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:settings')); };
     $('gfGear').addEventListener('click', openSettings);
     $('gfMeAv').addEventListener('click', openSettings);
     $('gfEmail').addEventListener('click', openSettings);
     $('gfEmail').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSettings(e); } });
     $('gfScrim').addEventListener('click', () => sideOpen(false));
     const PH = window.gfPhoneUI;
-    addEventListener('gf:side', (e) => (PH && PH.on() ? PH.side(e.detail !== false) : sideOpen(e.detail !== false)));
+    $('gfSideBtn').addEventListener('click', () => (PH && PH.on() ? PH.close() : sideOpen(false)));
+    addEventListener('gf:side', (e) => { const on = e.detail !== false; if (PH && PH.on()) return PH.side(on); sideOpen(on); });
     addEventListener('popstate', () => { pick(agentNow(), false); if (PH) PH.popped(); });
     if (PH) PH.start();
-    pick(agentNow(), false);
     // GLOOPY NEEDS YOU (the docs, 2026-11-10): the mark on its tab, asked for when the page opens and when you come back.
-    const attention = () => { if (window.GloopyView && window.GloopyView.attention) window.GloopyView.attention().catch(() => {}); };
-    attention();
+    const attention = () => (window.GloopyView && window.GloopyView.attention ? window.GloopyView.attention().catch(() => {}) : null);
+    openFirst(attention());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') attention(); });
   }
   function showGate() {

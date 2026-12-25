@@ -2,7 +2,7 @@
    voice's fields. Colours are the Mates' own (gloopys.css), light and dark. */
 #gfGloopyApp.mv-on :is(.cd-log, .cd-foot, .cd-bottom, .cd-compose, .gls-wh) { visibility: hidden; }
 #gfGloopyApp.mv-on :is(.cd-log, .cd-foot, .cd-bottom, .cd-compose, .gls-wh) * { visibility: hidden; }
-html.mv-live :is(#cdMic, #cdVoiceMode) { display: none; }
+html.mv-live :is(#cdMic, #cdVoiceMode) { display: none !important; }
 .mv { position: fixed; z-index: 40; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; overflow: auto; background: var(--gl-bg); color: var(--gl-tx); font: 15px/1.45 "DM Sans", "DM Sans wait", system-ui, sans-serif; --mv: 0; }
 .mv-mid { flex: 1; min-height: min-content; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 20px 12px; text-align: center; }
 .mv-mid h2 { position: relative; margin: 46px 0 0; max-width: 100%; font: 700 22px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; }

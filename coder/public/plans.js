@@ -24,6 +24,8 @@
   const usd = (c) => '$' + (c % 100 ? (c / 100).toFixed(2) : c / 100);
   const why = (r) => (r.data && typeof r.data.error === 'string' && r.data.error) || (r.status ? 'That didn’t work. Try again.' : 'Go Farther could not be reached. Check your connection.');
   const tell = () => { window.dispatchEvent(new CustomEvent('gf:plan')); };
+  // (Asking the Owner for more, from this page: its line with the day shows at once. 2026-12-25.)
+  let toldAsk = ''; window.addEventListener('gf:plan', () => { const now = T() && T().asked ? T().answer(T().asked) : '', fresh = now !== toldAsk; toldAsk = now; if (fresh && page) draw(); });
   async function call(path, body) { if (!ask) return { status: 0, data: null }; try { return (await ask('/plan' + path, body ? { method: 'POST', body: JSON.stringify(body) } : undefined)) || { status: 0 }; } catch (e) { return { status: 0, data: null }; } }
 
   function take(r) {

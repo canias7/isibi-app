@@ -46,8 +46,10 @@ const answer = (req) => {
   const u = new URL(req.url), json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
   if (u.hostname !== "gofarther.dev") return json({}, 503);
   // (The case "signin-old": the page of a site not updated yet, which has no sign-in card in this app.)
-  if (u.pathname === "/auth.js" && CASE === "signin-old") return new Response(fs.readFileSync(path.join(PUB, "auth.js"), "utf8").replace("typeof ONE.signin === 'function'", "false"), { headers: { "content-type": "text/javascript" } });
-  if (u.pathname === "/auth.js" && !OUT) return new Response(AUTH, { headers: { "content-type": "text/javascript" } });
+  // (An account's first opening is on Mates, 2026-12-25; the cases use Coder's chats, so they start where they were last: there.)
+  const COD = CASE ? "try { if (!localStorage.getItem('gf_last_place')) localStorage.setItem('gf_last_place', 'coder'); } catch (e) { /* none */ }\n" : "", js1 = (s) => new Response(COD + s, { headers: { "content-type": "text/javascript; charset=utf-8" } }), auth = () => fs.readFileSync(path.join(PUB, "auth.js"), "utf8");
+  if (u.pathname === "/auth.js" && CASE === "signin-old") return js1(auth().replace("typeof ONE.signin === 'function'", "false"));
+  if (u.pathname === "/auth.js") return js1(OUT ? auth() : AUTH);
   if (u.pathname.startsWith("/api/")) {
     if (server.mode === "api-off") return Response.error(); // (the page is there, Coder's server is not)
     if (seen && seen.asked) seen.asked.push(req.method + " " + u.pathname);
@@ -71,6 +73,8 @@ const js = (wc, s) => Promise.race([wc.executeJavaScript(s), new Promise((_, no)
 const until = async (f, what, ms = 25000 * SLOW) => { const t = Date.now(); for (;;) { let v = null; try { v = await f(); } catch { /* not yet */ } if (v) return v; if (Date.now() - t > ms) throw new Error("waited for " + what); await wait(100); } };
 const click = async (wc, s) => { const r = await js(wc, "(() => { const b = document.querySelector(" + JSON.stringify(s) + ").getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()"); const z = wc.getZoomFactor(), at = { x: Math.round(r.x * z), y: Math.round(r.y * z) }; wc.sendInputEvent({ type: "mouseMove", ...at }); wc.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...at }); wc.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...at }); await wait(300); };
 const shot = async (n, wc) => { if (SHOTS) { await wait(500); fs.writeFileSync(path.join(SHOTS, n + ".png"), (await wc.capturePage()).toPNG()); } };
+/** An account's first opening is on Mates (2026-12-25): from there to Coder, whose chats the tests use. Gives the place it opened on. */
+const toCoder = async (p) => { await until(() => js(p, "document.documentElement.dataset.place === 'assistant' && !!document.querySelector('#gfGloopyApp #cdForm')"), "the first place"); await until(() => win() && win().isVisible(), "the window"); await click(p, "#gfPlaces [data-place=coder]"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); return "assistant"; };
 const TITLE = "Go Farther", win = () => BaseWindow.getAllWindows().find((x) => x.getTitle() === TITLE && !x.isDestroyed() && !(x instanceof BrowserWindow));
 const rect = (wc, s) => js(wc, "(() => { const b = document.querySelector(" + JSON.stringify(s) + ").getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(Math.round); })()");
 
@@ -87,7 +91,7 @@ const FAKE_LINE = `(() => {
 if (process.env.ONE_VIEW_VOICE || CASE) app.on("browser-window-created", (_e, w) => w.webContents.on("dom-ready", () => { if (w.webContents.getURL().endsWith("voice.html")) js(w.webContents, FAKE_LINE).catch(() => {}); }));
 /** Coder's voice and Screen control's, one after the other, with the stand-in line. */
 async function voices(o) {
-  const p = await until(page, "the page"); if (process.env.ONE_VIEW_THEME) await until(() => js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'), true"), "the theme"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
+  const p = await until(page, "the page"); if (process.env.ONE_VIEW_THEME) await until(() => js(p, "window.gfTheme.set('" + process.env.ONE_VIEW_THEME + "'), true"), "the theme"); await toCoder(p); await until(() => win() && win().isVisible(), "the window");
   const now = () => js(over().webContents, "window.__lines.now()"), text = (s) => js(p, "(document.querySelector(" + JSON.stringify(s) + ") || {}).innerText || ''");
   { const i = await js(p, "window.gofartherDesktop.local.info()"); LOCAL.forEach((c) => { c.computerId = i.computerId; });
     // (This computer's chats are in its own files, chat-store.js, since 2026-12-24.)
@@ -142,7 +146,7 @@ async function moves(o) {
     const real = screen.getPrimaryDisplay(), half = Math.floor(real.bounds.width / 2), H = real.bounds.height, mk = (id, x) => ({ ...real, id, bounds: { x, y: 0, width: half, height: H }, workArea: { x, y: 0, width: half, height: H }, size: { width: half, height: H }, workAreaSize: { width: half, height: H } });
     const two = [mk(1, 0), mk(2, half)]; screen.getAllDisplays = () => two; screen.getPrimaryDisplay = () => two[0]; screen.getDisplayMatching = (r) => (r.x + r.width / 2 >= half ? two[1] : two[0]);
   }
-  const p = await until(page, "the page"); await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats"); await until(() => win() && win().isVisible(), "the window");
+  const p = await until(page, "the page"); await toCoder(p); await until(() => win() && win().isVisible(), "the window");
   const w = win(), pic = async (n) => { if (SHOTS && MAC) await wait(3000); if (SHOTS && MAC) await sh("screencapture", ["-x", path.join(SHOTS, n + ".png")]); if (SHOTS && WIN) { await wait(700); const r = await WIN.picture(path.join(SHOTS, n + ".png")); if (!r.ok) o.picSaid = r.err; } };
   const here = async () => { const c = w.getContentBounds(), z = p.getZoomFactor(), r = await rect(p, "#gfPlaces [data-place=assistant]"); return [c.x + r[0] * z, c.y + r[1] * z].map(Math.round); };
   o.states = [];
@@ -193,7 +197,7 @@ async function moves(o) {
       await shot("off", v.webContents); return done(o);
     }
     const p = await until(page, "the page");
-    await until(() => js(p, "!!document.querySelector('.gf-item[data-chat=c1]')"), "the chats");
+    o.first = await toCoder(p);
     const theme = process.env.ONE_VIEW_THEME; if (theme) await js(p, "window.gfTheme.set('" + theme + "'); 0");
     await until(() => win() && win().isVisible(), "the window");
     const w = win(), of = () => ({ window: w.isVisible(), voice: !!(over() && over().isVisible()) });

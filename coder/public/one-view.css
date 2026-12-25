@@ -1,29 +1,31 @@
 /* ONE APP, THREE PLACES (2026-12-22; one-view.js). Every rule is under html.gf-one, which only the desktop app's new layout sets
    (its switch is off by default). Today's colours; the dark ones are here too, from html[data-theme]: this sheet is not one of
    those coder-dark.css is made from. */
-html.gf-one { --o-in: 0px; --o-top: calc(62px + var(--o-in)); --o-w: 300px; --o-line: #e6e6e6; --o-text: #1e1e1e; --o-dim: #676767; --o-sq: #fcfcfc; --o-on: #e5e5e5; --o-tile: #1e1e1e; --o-tilet: #ffffff; }
-html.gf-one[data-theme="dark"] { --o-line: #3d3d3d; --o-text: #efefef; --o-dim: #9c9c9c; --o-sq: #2d2d2d; --o-on: #3c3c3c; --o-tile: #1b1b1b; --o-tilet: #ffffff; }
+html.gf-one { --o-in: 0px; --o-top: calc(78px + var(--o-in)); --o-w: 276px; --o-side: #f7f7f7; --o-line: #e6e6e6; --o-text: #1e1e1e; --o-dim: #676767; --o-sq: #fcfcfc; --o-on: #e9e9e9; --o-hov: #efefef; }
+html.gf-one[data-theme="dark"] { --o-side: #262626; --o-line: #3d3d3d; --o-text: #efefef; --o-dim: #9c9c9c; --o-sq: #2d2d2d; --o-on: #3c3c3c; --o-hov: #333333; }
 
-/* The three squares: free-standing, above the sidebar, centred on its width; not part of it. */
+/* The places' tabs: over the sidebar's top row, left of its +; not part of it (Settings, over the whole window, shows them too). */
 html.gf-one .gf-shell { position: relative; }
 .gf-places { display: none; }
-html.gf-one .gf-places { display: flex; justify-content: center; gap: 12px; position: absolute; z-index: 45; left: 0; top: calc(12px + var(--o-in)); width: var(--o-w); pointer-events: none; }
-.gf-place { pointer-events: auto; width: 38px; height: 38px; box-sizing: border-box; padding: 0; border: 1px solid var(--o-line); border-radius: 12px; display: grid; place-items: center; background: var(--o-sq); color: var(--o-text); cursor: pointer; }
-.gf-place svg { width: 18px; height: 18px; }
-.gf-place:hover { background: var(--o-on); }
-.gf-place[aria-current] { background: var(--o-on); border-color: var(--o-on); }
-/* (Coder's is its logo: the black tile with the white mark.) */
-.gf-place[data-place="coder"] svg { box-sizing: border-box; width: 24px; height: 24px; padding: 3px; border-radius: 6px; background: var(--o-tile); color: var(--o-tilet); }
+html.gf-one .gf-places { display: flex; gap: 6px; position: absolute; z-index: 45; left: 16px; top: calc(16px + var(--o-in)); width: calc(var(--o-w) - 84px); pointer-events: none; }
+.gf-place { position: relative; pointer-events: auto; flex: 1 1 0; min-width: 0; height: 44px; box-sizing: border-box; padding: 0; border: 0; border-radius: 24px; display: grid; place-items: center; background: none; color: var(--o-text); cursor: pointer; }
+.gf-place > * { opacity: .55; }
+.gf-place svg { width: 25px; height: 25px; }
+.gf-place[data-place="screen"] svg { width: 23px; height: 23px; }
+.gf-place:hover { background: var(--o-hov); }
+.gf-place[aria-current] { background: var(--o-on); }
+.gf-place[aria-current] > *, .gf-place.needs-you > * { opacity: 1; }
 .gf-place:focus-visible { outline: 2px solid var(--o-text); outline-offset: 2px; }
 
-/* The sidebar's panel starts under them. */
-html.gf-one body .gf-sidewrap { flex-direction: column; box-sizing: border-box; width: var(--o-w); margin-top: var(--o-top); border-top: 1px solid var(--o-line); border-right: 1px solid var(--o-line); border-radius: 0 20px 0 0; overflow: hidden; }
-html.gf-one body .gf-sidewrap .gf-rail, html.gf-one body .gf-sidewrap .gf-colbrand { display: none; }
-html.gf-one body .gf-sidewrap .gf-col { width: auto; flex: 1; padding-top: 10px; }
+/* The sidebar leaves them their room. */
+html.gf-one body .gf-sidewrap { width: var(--o-w); padding-top: var(--o-in); }
+html.gf-one body .gf-sidewrap .gf-rail { display: none; }
+html.gf-one body .gf-sidewrap .gf-col { margin-top: 70px; }
+html.gf-one .gf-sidetop { top: calc(16px + var(--o-in)); }
 
-/* Settings (over the whole window) has the same squares above its own menu. */
+/* Settings (over the whole window) has the same tabs above its own menu. */
 html.gf-one body.cd-set-open .gf-places { z-index: 61; }
-html.gf-one #gfApp .cd-set-page .cd-set-nav { width: var(--o-w); margin-top: var(--o-top); border-top: 1px solid var(--o-line); border-radius: 0 20px 0 0; }
+html.gf-one #gfApp .cd-set-page .cd-set-nav { width: var(--o-w); border-top: var(--o-top) solid var(--o-side); background: var(--o-side); }
 
 /* The Assistant's side: a sidebar with only the profile and Settings, which are the whole app's, "Coming soon" at the right (until the server has said whether Gloopy is on).
    Coder's page stays laid out, only not shown (Settings, which is drawn in it, is). */
@@ -98,8 +100,13 @@ html[data-theme="dark"] #gfApp .cd-vbtn.gf-cv-b:hover, html[data-theme="dark"] #
 
 /* A small window (or the page zoomed in): the sidebar slides in over the chat, under the squares, which stay. */
 @media (max-width: 760px) {
+  html.gf-one { --o-top: calc(62px + var(--o-in)); }
+  html.gf-one .gf-places { top: calc(9px + var(--o-in)); }
+  html.gf-one body .gf-sidewrap { top: var(--o-top); padding-top: 0; }
+  html.gf-one body .gf-sidewrap .gf-col { margin-top: 0; }
+  html.gf-one .gf-sidetop { position: relative; top: 0; justify-content: flex-end; }
   html.gf-one :is(#gfApp, #gfGloopyApp) { padding-top: var(--o-top); box-sizing: border-box; }
-  html.gf-one #gfApp .cd-set-page .cd-set-nav { width: auto; margin-top: 0; border-radius: 0; }
+  html.gf-one #gfApp .cd-set-page .cd-set-nav { width: auto; border-top: 0; }
   html.gf-one :is(#gfApp, #gfGloopyApp) .cd-page { top: var(--o-top); }
   html.gf-one .gf-soon { left: 0; }
   html.gf-one.gf-one-away body .gf-sidewrap { top: auto; margin: 0; transform: none; border: 0; border-radius: 0; background: none; box-shadow: none; transition: none; z-index: 3; }

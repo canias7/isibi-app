@@ -20,7 +20,7 @@ test("VP1 the squares over white, black and busy text, light and dark: the icon 
       await p.evaluate(([style, text]) => {
         const back = document.createElement("pre"); back.style.cssText = "position:fixed;inset:0;margin:0;z-index:-1;font:700 13px/13px monospace;" + style; back.textContent = /color:#(fff|000)$/.test(style) && /;/.test(style) ? text : "";
         document.body.append(back); document.body.classList.add("on");
-        const el = document.getElementById("places"); el.hidden = false; el.style.cssText = "left:81px;top:60px;transition:none"; el.innerHTML = window.VoicePlaces.html("screen");
+        const el = document.getElementById("places"); el.hidden = false; el.style.cssText = "left:16px;top:60px;transition:none;--plc-w:60px"; el.innerHTML = window.VoicePlaces.html("screen");
       }, [css, TEXT]);
       await p.waitForTimeout(500); // (the side's shade fades in)
       const png = (await p.screenshot()).toString("base64");
@@ -29,13 +29,13 @@ test("VP1 the squares over white, black and busy text, light and dark: the icon 
         const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const g = c.getContext("2d"); g.drawImage(im, 0, 0);
         const lum = (r, G, B) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(G) + 0.0722 * f(B); };
         return [...document.querySelectorAll(".plc")].map((x) => {
-          const r = x.getBoundingClientRect(), d = g.getImageData(Math.round(r.left), Math.round(r.top), 38, 38).data, edge = [], all = [];
-          for (let y = 3; y < 35; y++) for (let i = 3; i < 35; i++) { const o = (y * 38 + i) * 4, l = lum(d[o], d[o + 1], d[o + 2]); all.push(l); if ((y < 8 || y > 29 || i < 8 || i > 29) && !((y < 8 || y > 29) && (i < 8 || i > 29))) edge.push(l); }
+          const r = x.getBoundingClientRect(), d = g.getImageData(Math.round(r.left), Math.round(r.top), 60, 44).data, edge = [], all = [];
+          for (let y = 3; y < 41; y++) for (let i = 3; i < 57; i++) { if ((y < 14 || y > 29) && (i < 16 || i > 43)) continue; const o = (y * 60 + i) * 4, l = lum(d[o], d[o + 1], d[o + 2]); all.push(l); if (y < 8 || y > 35 || i < 15 || i > 45) edge.push(l); }
           const on = x.hasAttribute("aria-current"), ink = on ? Math.min(...all) : Math.max(...all), worst = on ? Math.min(...edge) : Math.max(...edge);
           return { at: [r.left, r.top, r.width, r.height], on, contrast: (Math.max(ink, worst) + 0.05) / (Math.min(ink, worst) + 0.05), spread: (Math.max(...edge) + 0.05) / (Math.min(...edge) + 0.05) };
         });
       }, png);
-      assert.deepEqual(got.map((x) => x.at), [[81, 60, 38, 38], [131, 60, 38, 38], [181, 60, 38, 38]]);
+      assert.deepEqual(got.map((x) => x.at), [[16, 60, 60, 44], [82, 60, 60, 44], [148, 60, 60, 44]]);
       assert.deepEqual(got.map((x) => x.on), [false, true, false]);
       got.forEach((x, i) => { if (x.contrast < 7 || x.spread > 1.5) bad.push([colorScheme, name, i, x.contrast.toFixed(1), x.spread.toFixed(2)].join(" ")); });
       await ctx.close();

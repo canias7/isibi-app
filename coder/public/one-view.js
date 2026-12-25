@@ -16,10 +16,9 @@
   // desktop/one-view.js. `side`: the page's own sidebar and chat show; `soon`: an empty sidebar and these words at the right;
   // `away`: the app shows something else (the voice view).
   const PLACES = [
-    // (The Assistant's icon is a placeholder until it has its own.)
-    { id: 'assistant', name: 'Mate', soon: 'Coming soon', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 16v4M17 18h4"/></svg>' },
-    { id: 'screen', name: 'Screen control', away: true, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>' },
-    { id: 'coder', name: 'Coder', side: true, icon: '<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M30 34L14 50l16 16"/><path d="M42 70l16-40"/><path d="M66 70h20"/></svg>' },
+    { id: 'assistant', name: 'Mates', soon: 'Coming soon', icon: '<svg viewBox="-.5 -.5 13 13" aria-hidden="true"><path class="gg-body" d="M6 0h2v1.03h-2zM5 1h2v1.03h-2zM4 2h4v1.03h-4zM2 3h8v1.03h-8zM1 4h10v1.03h-10zM1 5h10v1.03h-10zM1 6h10v1.03h-10zM1 7h10v1.03h-10zM0 8h12v1.03h-12zM0 9h12v1.03h-12zM0 10h2v1.03h-2zM3 10h4v1.03h-4zM8 10h4v1.03h-4zM4 11h2v1.03h-2zM9 11h2v1.03h-2z"/><path class="gg-white" d="M3 5h2v1.03h-2zM7 5h2v1.03h-2zM3 6h2v1.03h-2zM7 6h2v1.03h-2z"/></svg>' },
+    { id: 'screen', name: 'Screen control', away: true, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/></svg>' },
+    { id: 'coder', name: 'Coder', side: true, icon: '<svg viewBox="-.5 -.5 13 13" aria-hidden="true"><path class="gg-body" d="M1 1h10v1.03h-10zM0 2h12v1.03h-12zM0 3h12v1.03h-12zM0 4h12v1.03h-12zM0 5h12v1.03h-12zM0 6h12v1.03h-12zM0 7h12v1.03h-12zM0 8h12v1.03h-12zM0 9h12v1.03h-12zM0 10h12v1.03h-12zM1 11h10v1.03h-10z"/><path class="gg-white" d="M3 3h1v1.03h-1zM7 3h1v1.03h-1zM2 4h1v1.03h-1zM7 4h1v1.03h-1zM1 5h1v1.03h-1zM6 5h1v1.03h-1zM2 6h1v1.03h-1zM5 6h1v1.03h-1zM3 7h1v1.03h-1zM5 7h1v1.03h-1zM8 7h3v1.03h-3z"/></svg>' },
   ];
   const known = (id) => PLACES.find((p) => p.id === id);
   // THE ASSISTANT IS GLOOPY (2026-12-24) once it has a computer for this account: its chat and the sidebar show, as Coder's do.
@@ -52,7 +51,7 @@
   /** The window shows this place. */
   function show(id) {
     const p = known(id); if (!p || p.away) return;
-    if (id === now) return;
+    if (id === now) { if (id === 'assistant' && !gloopy) gloopyLook(); return; } // (pressed again: it may be there by now)
     if (!sided(p) || gloopy) shutPage(); // (a page or Settings open over Coder closes, as going to another chat does)
     now = id; lent = false; draw();
     if (gloopy) window.gfPick(id === 'assistant' ? 'gloopy' : 'coder'); else if (id === 'assistant') gloopyLook();
@@ -80,7 +79,7 @@
     if (!known(id)) return;
     picked = id;
     const quiet = id !== 'coder' ? quietDictation() : null;
-    if (id === now) { if (document.body.classList.contains('cd-set-open')) shutPage(); return; }
+    if (id === now) { if (document.body.classList.contains('cd-set-open')) shutPage(); return show(id); }
     if (!sided(known(now)) && document.body.classList.contains('cd-set-open')) shutPage(); // (Settings opened from the Assistant)
     show(id);
     // (Screen control's voice opens the microphone: only once a dictation has let go of it. Another place picked meanwhile wins.)
@@ -204,8 +203,8 @@
   function tellSquares() {
     const f = nav.firstElementChild && nav.firstElementChild.getBoundingClientRect();
     if (!f || !f.width) return;
-    const dark = root.dataset.theme === 'dark', k = f.left + ',' + f.top + ',' + dark; if (k === told) return;
-    told = k; Promise.resolve(one.squares({ x: f.left, y: f.top, dark })).catch(() => {});
+    const dark = root.dataset.theme === 'dark', k = f.left + ',' + f.top + ',' + f.width + ',' + dark; if (k === told) return;
+    told = k; Promise.resolve(one.squares({ x: f.left, y: f.top, w: f.width, dark })).catch(() => {});
   }
   window.addEventListener('resize', tellSquares);
   new MutationObserver(tellSquares).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
@@ -272,6 +271,8 @@
     places: PLACES, place: () => now, to, voice,
     /** Something of Coder's was asked for by name (a chat's notification): its side shows. */
     coder: () => { show('coder'); Promise.resolve(one.go('coder')).catch(() => {}); },
+    /** The app just opened: the place this account was in last (app.js). The window is not brought to the front for it. */
+    begin: (id) => { show(id); Promise.resolve(one.place(id)).then((r) => { if (r && r.place !== id && r.place !== 'screen' && !document.hidden) return one.go(id); }).catch(() => {}); },
     setLook: (v) => { Promise.resolve(one.setLook(v)).catch(() => {}); },
     profile(into) {
       if (!box.isConnected) { Object.assign(T, { tf: null, setup: null, open: '', busy: '', err: '' }); paint(); call(() => one.twoFactor()).then((r) => { T.tf = r; paint(); }); }

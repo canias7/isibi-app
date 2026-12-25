@@ -43,11 +43,14 @@
 #gfGloopyApp .mg .mg-thread { display: flex; flex-direction: column; box-sizing: border-box; width: 100%; margin: 0 auto; min-height: 100%; }
 .mg-hi { margin: auto; text-align: center; padding: 20px 0; } .mg-hi > .gls-g { margin: 0 5px; }
 .mg-hi h2 { margin: 10px 0 0; font: 700 22px/1.4 "DM Sans", "DM Sans wait", system-ui, sans-serif; overflow-wrap: anywhere; } .mg-hi p { margin: 4px 0 0; color: var(--gl-dm); }
-.mg-row { display: flex; align-items: flex-end; gap: 9px; }
+.mg-row { display: flex; align-items: flex-start; gap: 0; }
 .mg-row.is-first { margin-top: 8px; }
-.mg-face { flex: none; width: 30px; display: grid; place-items: center; padding-bottom: 3px; }
-.mg-row:has(+ .mg-row:not(.is-first)) .mg-face { visibility: hidden; }
-.mg-row:has(.mg-re) .mg-face { padding-bottom: 23px; }
+/* (On a computer the face of the one who speaks, beside the first bubble, and your picture at the right; on a phone the names alone.) */
+.mg-face { flex: none; width: 42px; padding: 26px 0 0 1px; }
+.mg-row:not(.is-first) .mg-face > * { visibility: hidden; }
+html:not(.ph) #gfGloopyApp .mg .mg-thread > .cd-user { position: relative; padding-right: 42px; } #gfGloopyApp .mg .cd-uav { right: 0; }
+html:not(.ph) #gfGloopyApp .mg .mg-thread > .mg-q.is-you { margin-right: 46px; } html:not(.ph) #gfGloopyApp .mg .mg-thread > .mg-re.is-you { margin-right: 54px; }
+html.ph .mg-face { display: none; }
 .mg-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
 .mg-name { margin: 0 0 3px 15px; font-size: 12.5px; color: var(--gl-dm); }
 .mg-need p { margin: 0; } .mg-need .gls-pill { margin-top: 9px; } .mg-need small { color: var(--gl-dm); font-size: 12.5px; }
