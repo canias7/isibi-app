@@ -19,7 +19,7 @@ const walk = (name, o, f) => test(name, { timeout: 120_000 }, async (t) => {
   // (A reload on the desktop opens the app's own first place: Mate's is one press away, as for a person.)
   x.reload = async () => { await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForFunction(() => window.GloopyView && document.querySelector(".gf-place, .gf-tab")); await p.waitForTimeout(800); if (!(await p.locator("#gfGloopyApp.gls #cdForm").isVisible())) { await p.evaluate(() => window.GloopyView.attention()); await p.evaluate((ph) => document.querySelector(ph ? '.gf-tab[data-agent="gloopy"]' : '.gf-place[data-place="assistant"]').click(), x.phone); } };
   x.steps = (l) => { let i = 0; r.answer = (q) => ((q.tools || []).length ? l[Math.min(i++, l.length - 1)] : ok()); };
-  x.make = async (n, job) => { await x.side(); await p.click(x.phone ? "#phAdd" : "#glsNew"); await p.fill("#glsName", n); await p.fill("#glsJob", job); await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction((w) => document.querySelector(".gls-me b, .gls-head .ph-who b")?.textContent === w, n); };
+  x.make = async (n, job) => { await x.side(); await p.click(x.phone ? "#phAdd" : "#glsNew"); await p.click(x.phone ? '.ph-sheet button:has-text("New Mate")' : '[data-new="mate"]'); await p.fill("#glsName", n); await p.fill("#glsJob", job); await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction((w) => document.querySelector(".gls-me b, .gls-head .ph-who b")?.textContent === w, n); };
   try { await f(x, t).catch(async (e) => { console.log((await p.innerText("body")).slice(-900).replace(/\n+/g, " | ")); throw e; }); assert.deepEqual(x.errors.filter((e) => !/sandboxed/.test(e)), []); } finally { await x.end(); await b.close(); }
 });
 const DESK = {};
@@ -41,7 +41,7 @@ walk("MP1: the same card open in two windows is one answer, and the other window
 
 walk("MP2: with the keyboard alone: a Mate made, a message, Stop, an OK given, its page of permissions and back", DESK, async (x) => {
   const { p, r } = x, to = async (sel) => { for (let i = 0; i < 80; i++) { if (await p.evaluate((s) => !!document.activeElement?.matches(s), sel)) return; await p.keyboard.press("Tab"); } assert.fail("not reached by Tab: " + sel); };
-  await to("#glsNew"); await p.keyboard.press("Enter"); await to("#glsName"); await p.keyboard.type("Kay"); await to("#glsJob"); await p.keyboard.type("Keys"); await to('.gls-dlg [type="submit"]'); await p.keyboard.press("Enter");
+  await to("#glsNew"); await p.keyboard.press("Enter"); await to('[data-new="mate"]'); await p.keyboard.press("Enter"); await to("#glsName"); await p.keyboard.type("Kay"); await to("#glsJob"); await p.keyboard.type("Keys"); await to('.gls-dlg [type="submit"]'); await p.keyboard.press("Enter");
   await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Kay");
   r.hold = (q) => (q.tools || []).length > 0; x.steps([say("never")]); await to("#cdIn"); await p.keyboard.type("long job"); await p.keyboard.press("Enter"); await r.gate(); await to("#cdStop"); await p.keyboard.press("Enter"); await p.waitForFunction(() => !document.querySelector("#gfGloopyApp #cdStop:not([hidden])")); r.open(); await r.settle();
   await to("#glsPerm"); await p.keyboard.press("Enter"); await p.waitForSelector(".gls-perm"); await to('[name="t_bash"]'); await p.keyboard.press("ArrowRight"); await p.waitForFunction(() => document.querySelector('[name="t_bash"][value="ask"]').checked && !document.querySelector('[name="t_bash"]').closest("fieldset").disabled);

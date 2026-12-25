@@ -51,7 +51,7 @@ test("several Mates: made with a name, a look and a job, changed, listed the las
     assert.match(r.words()[0], /You are "Tooth fairy"[\s\S]*Look after my dentist visits\./);
     r.answer = writes("MEMORY.md", "Name: Ana"); const n0 = r.seen.length; await r.send(plain.id, "I am Ana"); await r.until(plain.id);
     assert.equal(r.bucket.m.get("coder/u1/gloopy/" + GLOOPY_ID + ".md").text.trim(), "Name: Ana", "shared");
-    assert.ok(!r.seen.slice(n0).some((q) => JSON.stringify(q.messages).includes("4 May") || JSON.stringify(q.messages).includes("dentist")), "another's memory, job and talk are never seen");
+    assert.ok(!r.seen.slice(n0).some((q) => JSON.stringify(q.messages).includes("4 May") || JSON.stringify(q.messages).includes("Remember my visit")), "another's memory and talk are never seen (its name and job are: work can be handed to it, 2026-12-25)");
     r.answer = () => say("Hi."); let n = r.seen.length; await r.send(a.id, "Hello again"); await r.until(a.id);
     assert.match(JSON.stringify(r.seen.slice(n)), /THE SHARED NOTES about the owner were changed by another Mate/);
     assert.ok(JSON.stringify(r.seen.slice(n)).includes("Remember my visit"), "one long conversation");
