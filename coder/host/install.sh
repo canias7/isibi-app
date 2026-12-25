@@ -8,6 +8,11 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); coder=$(dirname "$here")
 for c in node nft ip systemctl fallocate curl; do command -v "$c" >/dev/null || { echo "$c is missing: see README.md, step 2" >&2; exit 1; }; done
 [ -d /run/systemd/system ] || { echo "systemd is not running (on WSL: README.md, step 1)" >&2; exit 1; }
+# (From an older folder than the one the updates use, the program here would become an old one.)
+from=$(cat /etc/gloopy/source 2>/dev/null || true); root=$(dirname "$coder")
+if [ "${GLOOPY_FROM_HERE:-}" != 1 ] && [ -n "$from" ] && [ "$from" != "$root" ] && [ -e "$from/coder/host/install.sh" ]; then
+  case "$here" in /opt/*) ;; *) echo "This host is kept up to date from $from, not from here. After a change of settings: sudo gloopy-host install. To install this folder's code all the same: sudo GLOOPY_FROM_HERE=1 ./install.sh" >&2; exit 1 ;; esac
+fi
 id gloopy >/dev/null 2>&1 || useradd --system --home-dir /var/lib/gloopy --no-create-home --shell /usr/sbin/nologin gloopy
 getent group kvm >/dev/null || groupadd --system kvm
 # The program, owned by root: what runs can't change it.
@@ -17,6 +22,11 @@ cp -r "$here" /opt/gloopy.new/coder/host; cp -r "$coder/src" /opt/gloopy.new/cod
 mkdir -p /opt/gloopy.new/coder/desktop; cp "$coder/desktop/agent-signing-key.js" /opt/gloopy.new/coder/desktop/
 printf '{"type":"module","private":true}\n' > /opt/gloopy.new/coder/package.json
 chown -R root:root /opt/gloopy.new; chmod -R u=rwX,go=rX /opt/gloopy.new
+# (The settings read by the new program before it takes the old one's place: a wrong one stops here, with nothing changed.
+# Any kind of computer can get any slot, so each slot's limit is the biggest kind's.)
+sizes=$(cd /opt/gloopy.new/coder/host && node --input-type=module -e 'import { loadConfig } from "/opt/gloopy.new/coder/host/config.mjs"; const c = loadConfig(), m = Object.values(c.machines); console.log(c.maxComputers + 1, Math.max(...m.map((x) => x.memoryMb)) + c.overheadMb, Math.max(...m.map((x) => x.cpus)), c.logsMb)')
+read -r slots memory cpus logs <<< "$sizes"
+[ -n "$logs" ] || { echo "the settings could not be read: nothing was changed" >&2; exit 1; }
 # (The program before stays beside it: `gloopy-host update` goes back to it when the new one doesn't work.)
 rm -rf /opt/gloopy.before; [ ! -d /opt/gloopy ] || mv /opt/gloopy /opt/gloopy.before; mv /opt/gloopy.new /opt/gloopy
 printf '#!/bin/sh\nexec node /opt/gloopy/coder/host/main.mjs "$@"\n' > /usr/local/bin/gloopy-host; chmod 755 /usr/local/bin/gloopy-host
@@ -27,8 +37,6 @@ case "$here" in /opt/*) ;; *) dirname "$coder" > /etc/gloopy/source; chmod 644 /
 [ -e /etc/gloopy/host.json ] || { printf '{\n}\n' > /etc/gloopy/host.json; chmod 644 /etc/gloopy/host.json; }
 [ -e /etc/gloopy/secrets.env ] || { (umask 077; printf 'GLOOPY_HOST_SECRET=\nGLOOPY_BACKUP_KEY=\n' > /etc/gloopy/secrets.env); }
 chown root:root /etc/gloopy/secrets.env; chmod 600 /etc/gloopy/secrets.env
-# (Any kind of computer can get any slot, so each slot's limit is the biggest kind's.)
-read -r slots memory cpus logs <<< "$(node --input-type=module -e 'import { loadConfig } from "/opt/gloopy/coder/host/config.mjs"; const c = loadConfig(), m = Object.values(c.machines); console.log(c.maxComputers + 1, Math.max(...m.map((x) => x.memoryMb)) + c.overheadMb, Math.max(...m.map((x) => x.cpus)), c.logsMb)')"
 # A user, a folder and a socket's place for each computer (one more than maxComputers: the self-check's).
 install -d -m 755 -o gloopy -g gloopy /var/lib/gloopy /var/lib/gloopy/system
 install -d -m 755 -o root -g root /var/lib/gloopy/vm

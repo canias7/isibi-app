@@ -17,7 +17,7 @@ for (const [path, title, sections] of [
     const html = await res.text();
     assert.match(html, new RegExp(`<h1>${title}</h1>`));
     for (const s of sections) assert.ok(html.includes(`<h2>${s.replace("'", "'")}</h2>`), s);
-    assert.match(html, /Last updated: 2026-12-24/);
+    assert.match(html, /Last updated: 2026-12-2[45]/);
     assert.match(html, /Contact: see the support email on gofarther\.dev/);
     assert.match(html, /href="https:\/\/gofarther\.dev\/"/);
     assert.doesNotMatch(html, /<script|Claude|Anthropic|@[a-z0-9-]+\.[a-z]/i);
@@ -26,6 +26,7 @@ for (const [path, title, sections] of [
 
 test("privacy names the facts", async () => {
   const html = await (await call("/privacy")).text();
+  for (const s of ["encrypted backup copies of that computer", "a file you delete can stay in older copies until newer ones take their place", "are deleted too, with every copy of them", "a copy on a backup disk that isn't connected at that moment is deleted once it is"]) assert.ok(html.includes(s), s);
   for (const s of ["Supabase", "Google, Apple or GitHub", "name, email address and profile picture", "Cloudflare R2", "kept only on your own computer, in plain files", "It has no title and none of what was said", "parts of the files read or changed", "pass through our server", "history is stored with your account", "never put on the computer the chat runs on", "turned on account by account", "technically able to open it", "Keep chats for", "A private chat", "a third-party AI model provider", "only if you choose to connect it", "do not sell", "ads"]) assert.ok(html.includes(s), s);
 });
 

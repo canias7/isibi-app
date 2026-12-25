@@ -12,6 +12,7 @@ import { pipeline } from "node:stream/promises";
 import { createGzip, createGunzip } from "node:zlib";
 import { dirname, join, sep } from "node:path";
 import { machineName, settleDir } from "./store.mjs";
+import { copyOf } from "./disks.mjs";
 
 const HEAD = Buffer.from("GLBAK1\n"), PIECE = 1 << 20;
 export const KEY_MIN = 20;
@@ -91,8 +92,10 @@ export async function opensWith(file, pass) {
 
 export async function backupAll({ pool, driver, dir, dataDir, pass, keep = 7, only = null, now = () => new Date(), log = () => {} }) {
   keyOf(pass, Buffer.alloc(16));
+  if (pool.disks) pool.disks.mustBeHere(dir);
   const place = checkPlace(dir, dataDir), out = [];
-  for (const f of readdirSync(place.dir)) if (/\.glbak\.part$/.test(f)) rmSync(join(place.dir, f), { force: true }); // (one a power cut left half way)
+  if (pool.disks) pool.disks.remember(place.dir, !place.sameDisk);
+  for (const f of readdirSync(place.dir)) if ((copyOf(f) || {}).part) rmSync(join(place.dir, f), { force: true }); // (one a power cut left half way)
   for (const id of only ? [only] : pool.ids()) {
     const name = machineName(id), named = (at) => join(place.dir, name + "-" + at.toISOString().replace(/[-:]|\.\d+/g, "") + ".glbak");
     let file = named(now()), r;
@@ -107,6 +110,8 @@ export async function backupAll({ pool, driver, dir, dataDir, pass, keep = 7, on
       r = await pool.alone(id, async (rec) => (rec.made === false ? { ok: false, why: "empty" } : { bytes: await writeCopy({ driver, rec, id, file, pass }) }));
       if (r.why === "empty") continue;
     }
+    // (Its account was deleted meanwhile.)
+    if (r.ok && !pool.ids().includes(id)) { rmSync(file, { force: true }); continue; }
     if (r.ok) for (const old of readdirSync(place.dir).filter((f) => mine(name).test(f)).sort().slice(0, -keep)) rmSync(join(place.dir, old));
     log("copy of " + name + ": " + (r.ok ? Math.round(r.bytes / 1048576) + " MB" : r.why === "busy" ? "busy, next time" : r.say || r.why));
     out.push({ name, id, ...r, ...(r.ok ? { file } : {}) });

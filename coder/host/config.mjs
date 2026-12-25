@@ -50,6 +50,7 @@ export const DEFAULTS = Object.freeze({
   backupDir: "",           // another disk; empty: none unless the command names a folder
   backupKeep: 7,           // copies kept for each account
   backupHour: -1,          // 0 to 23: the hour of the nightly copy; -1: only when asked
+  windowsDisk: "/mnt/c",   // on WSL: the Windows disk this Linux lives on, looked at by `health` and `update`; empty: not looked at
   // ── Tidying (tidy.mjs) ──
   logsMb: 500,             // this machine's logs, all together
   buildCacheGb: 20,        // what Docker keeps so that the next build is quick
@@ -88,7 +89,7 @@ export function checkConfig(raw = {}) {
   if (!Array.isArray(c.ownerAccounts) || c.ownerAccounts.some((x) => !/^[\w-]{1,100}$/.test(String(x)))) bad.push('"ownerAccounts" must be a list of account ids');
   if (!Array.isArray(c.dns) || !c.dns.length || c.dns.some((x) => !/^\d{1,3}(\.\d{1,3}){3}$/.test(String(x)))) bad.push('"dns" must be a list of IPv4 addresses');
   for (const k of ["dataDir", "runDir"]) if (!/^\/[\w.-]+(\/[\w.-]+)*$/.test(String(c[k]))) bad.push('"' + k + '" must be a full path');
-  for (const k of ["backupDir", "awayDir"]) if (c[k] && !/^\/[\w./ -]+$/.test(String(c[k]))) bad.push('"' + k + '" must be a full path');
+  for (const k of ["backupDir", "awayDir", "windowsDisk"]) if (c[k] && !/^\/[\w./ -]+$/.test(String(c[k]))) bad.push('"' + k + '" must be a full path');
   if (!/^[a-z0-9][\w./:-]{0,200}$/.test(String(c.image))) bad.push('"image" is not an image name');
   // (Never open to the network: only the tunnel on this same machine connects to it.)
   if (!["127.0.0.1", "::1"].includes(c.listen)) bad.push('"listen" must be 127.0.0.1 (the tunnel connects from this machine)');

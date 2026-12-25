@@ -24,7 +24,7 @@ const gb = (mb) => Math.round(mb / 102.4) / 10, many = (n, one, more = one + "s"
 /** What to do about a line of the check that is not right, when its own words don't say. */
 const DO = { "Disk": "sudo gloopy-host tidy, then look what else fills this disk", "The clock and the Worker": "", "Firecracker": "sudo ./image/firecracker.sh in the project's coder/host folder", "KVM": "", "Network rules": "", "GLOOPY_HOST_SECRET": "type it into /etc/gloopy/secrets.env, then sudo systemctl restart gloopy-host" };
 /** { ok, text }. `status`: what the running host says of itself, or { away }. `checks`: check.mjs look(). */
-export function healthOf({ config, status, checks = [], freeGb = null, now = Date.now() }) {
+export function healthOf({ config, status, checks = [], freeGb = null, windowsGb = null, now = Date.now() }) {
   const wrong = [], notes = [];
   if (status.away) wrong.push("The host is not running, so nobody can use the cloud. Type: sudo systemctl start gloopy-host   (why it stopped: journalctl -u gloopy-host -n 30)");
   for (const c of checks) if (!c.ok) wrong.push(c.name + ": " + c.say + (DO[c.name] ? ". Type: " + DO[c.name] : ""));
@@ -34,6 +34,8 @@ export function healthOf({ config, status, checks = [], freeGb = null, now = Dat
   if (status.newestSystemBad) wrong.push("The newest system does not start (" + status.newestSystemBad + "). Every computer keeps the one before, so nobody is affected.");
   if (status.recordsUnsaved) wrong.push("The records can't be written: the disk is full. Make room, and it goes on by itself.");
   if (on && status.started && status.started.crashes > 2) wrong.push("The host stopped without warning " + status.started.crashes + " times today (journalctl -u gloopy-host -p err).");
+  // (A write that Windows has no room for breaks files inside this Linux.)
+  if (windowsGb !== null && windowsGb < 20) wrong.push("Windows' own disk has only " + Math.round(windowsGb) + " GB free, and this Ubuntu's disk is a file on it that grows. Make room on it soon: when it is full, the computers' files can be damaged.");
   const copies = status.copies || {}, p = status.places || {};
   if (copies.dir && (copies.failed || copies.why)) wrong.push("The last copies did not all work" + (copies.why ? " (" + copies.why + ")" : ": " + many(copies.failed, "computer") + " without one") + ".");
   const lines = [];
@@ -44,9 +46,10 @@ export function healthOf({ config, status, checks = [], freeGb = null, now = Dat
     lines.push("Memory: " + gb(status.usedMemoryMb) + " of " + gb(status.totalMemoryMb) + " GB in use." + (status.waiting ? " " + many(status.waiting, "computer waits", "computers wait") + " in line" + (status.line && status.line.length ? ", the first for " + span(status.line[0].minutes * 60_000) : "") + "." : " Nobody waits."));
     if (link.lastOk) lines.push("The website: answered " + span(now - link.lastOk) + " ago.");
   }
-  if (freeGb !== null) lines.push("Disk: " + Math.round(freeGb) + " GB free.");
+  if (freeGb !== null) lines.push("Disk: " + Math.round(freeGb) + " GB free" + (windowsGb !== null ? "; Windows' own disk: " + Math.round(windowsGb) + " GB" : "") + ".");
   if (on) lines.push("Copies on another disk: " + (!copies.dir ? "none are made (README.md, \"Backups on another disk\")" : copies.hour < 0 ? "only when you ask" : copies.at ? "last made " + span(now - copies.at) + " ago, " + many(copies.made || 0, "computer") + (copies.left && copies.left.length ? "; " + copies.left.length + " busy, tried again" : "") : "the first comes tonight") + ".");
   if (on && p.most && !checks.some((c) => c.name === "GLOOPY_BACKUP_KEY" && c.ok && /is set$/.test(c.say))) notes.push("Without GLOOPY_BACKUP_KEY no computer can be put away, so once " + p.most + " are made the next person waits.");
+  if (status.goneCopies) notes.push("Copies of deleted accounts are still on a disk that is not connected (" + status.goneCopies.join(", ") + "). They are deleted by themselves once it is.");
   const newer = list.filter((c) => c.newerImage).length;
   if (newer) notes.push(many(newer, "computer takes", "computers take") + " the newest system at the next start.");
   const code = checks.find((c) => c.name === "Newer code by itself"); if (code && /^not yet/.test(code.say)) notes.push("New code by itself: " + code.say + ".");

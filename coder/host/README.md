@@ -124,7 +124,7 @@ sudo ./install.sh               # users, folders and services; starts nothing
 
 Sizes are kept by kind of computer: `{ "machines": { "gloopy": { "memoryMb": 6144 }, "coder": { "memoryMb": 12288 } } }`. A kind
 that is `false` is not made here: `{ "machines": { "coder": false } }`. A total smaller than one computer of a kind also means none. After changing a size or
-`maxComputers`, run `sudo ./install.sh` again.
+`maxComputers`, run `sudo gloopy-host install`.
 
 Two secrets go into `/etc/gloopy/secrets.env` (`sudo nano /etc/gloopy/secrets.env`). Make each with
 `openssl rand -hex 32`. Never send them to anybody, in a chat either.
@@ -227,10 +227,16 @@ Everything goes on by itself once there is room.
 night (seven are kept). Then let the program write there: `sudo systemctl edit gloopy-host`, and add `[Service]` and
 `ReadWritePaths=/mnt/d/gloopy-backups`. A copy on the same disk doesn't help when that disk breaks. The copies of computers that are put
 away (`/var/lib/gloopy/away`) are their only ones on this machine; the nightly backup copies them too.
+When the disk is not connected, no copy is made (never into its empty folder), and `health` says so.
+
+**When an account is deleted** its computers go, with every copy of them: those put away, and the backups in each folder this host ever wrote them to
+(`backupDir`, and what was named with `--to`). A disk that is not connected then is remembered and done once it is back; until then `health` names it.
+The host knows its disks by a small file it leaves in the folder (`.gloopy-copies`: leave it there). Copies you moved somewhere else yourself
+are yours to delete.
 
 ### Limits you can change
 
-In `host.json`, then `sudo systemctl restart gloopy-host` (for `logsMb` and `maxComputers`: `sudo ./install.sh` first).
+In `host.json`, then `sudo systemctl restart gloopy-host` (for `logsMb` and `maxComputers`: `sudo gloopy-host install` first).
 
 | Setting | Default | What it is |
 |---|---|---|
@@ -252,14 +258,23 @@ sudo gloopy-host update
 
 It gets the newest code, builds the computers' system, tries it with a practice computer that is nobody's, puts everything in place, starts the host
 again and looks whether it works. It says each step in plain words; the long log is `/var/log/gloopy-update.log`. A few minutes, or half an hour
-when much is new; it needs 45 GB of free disk.
+when much is new (up to an hour the first time). It needs 45 GB of free disk here, and 35 GB on Windows' own disk (`windowsDisk` in `host.json` when this Ubuntu is
+not on C:). It says so and stops when there is less, when Docker is not running, or when everybody's computers leave no memory for it.
+
+- **The window can be closed.** From step 2 on it goes on by itself. The same line again shows how far it is. If Windows or the power stops it in
+  the middle, nothing is lost: everything runs as before, and the same line starts over.
+- **The project's folder is only read.** When files in it were changed by hand, they stay as they are: the update keeps a copy of its own in
+  `/usr/local/src/gofarther`, without those changes, and uses that one from then on.
 
 - **No job is stopped.** Computers that run go on, and each takes the new system by itself once it is idle.
 - **When something is wrong, everything goes back** to how it was: the program, the system, the kernel and Firecracker.
 - A computer that doesn't start with the new system starts with the one it had. When two don't and none did, nobody gets it, and `health` says so.
 
-Coming from a version without this command, once: `cd isibi-app && git pull && cd coder/host && sudo ./image/build.sh && sudo ./image/build-rootfs.sh && sudo ./install.sh && sudo systemctl restart gloopy-host`.
-(`update` finds the project's folder where `install.sh` last ran.)
+**Coming from a version without this command**, paste this once, as one line. It is the same update, and can be pasted again at any time:
+
+```
+sudo sh -c 'd=/usr/local/src/gofarther; [ -d $d ] || { rm -rf $d.new && git clone -b main --depth 1 https://github.com/canias7/isibi-app $d.new && mv $d.new $d; } && exec node $d/coder/host/update.mjs'
+```
 
 **New code by itself.** Each deploy of the website also publishes the code Coder and Gloopy run, signed. The computers look for it when they
 start, soon after they wake, and once an hour, and check the signature with the public key in their system. After one practice start it is used:
@@ -324,7 +339,7 @@ Ubuntu again, and `sudo gloopy-host check --boot`. What runs in the computers st
 
 ## For developers
 
-`main.mjs` the commands · `config.mjs` settings · `pool.mjs` who is awake, who waits and whose turn is over · `places.mjs` putting away and bringing back · `health.mjs` · `update.mjs` · `tidy.mjs` · `store.mjs` records ·
+`main.mjs` the commands · `config.mjs` settings · `pool.mjs` who is awake, who waits and whose turn is over · `places.mjs` putting away and bringing back · `disks.mjs` where the copies are, and those of deleted accounts · `health.mjs` · `update.mjs` · `tidy.mjs` · `store.mjs` records ·
 `server.mjs` the signed door · `ticker.mjs` the every-minute tick · `net.mjs` the network rules · `backup.mjs` ·
 `check.mjs` the self-check · `driver-microvm.mjs`, `driver-container.mjs` · `image/` the computer's system (`image/guest/code-updates.mjs`: the newest signed code; `mate-code.mjs`: when Gloopy's service moves to it) · `systemd/`.
 
