@@ -8,7 +8,7 @@ import { put, say } from "./fixtures/cloud-rig.mjs";
 import { writeSchedules, readSchedules } from "../src/gloopy-schedules.mjs";
 import { GLOOPY_ID } from "../container/gloopy-chats.mjs";
 import { voicePass, readPass, voiceLine, talkMeter, VOICE_LINE_PATH } from "../src/plan-voice.mjs";
-import { VOICE_MINUTE, VOICE_TEXT, PLAN } from "../src/plan-config.mjs";
+import { VOICE_MINUTE, VOICE_TEXT, PLAN, monthOf } from "../src/plan-config.mjs";
 import { accountDeleteRoute } from "../src/coder-account-delete.mjs";
 import { handleLegal } from "../src/coder-legal.mjs";
 import { apiErrorText } from "../container/coder-model.mjs";
@@ -18,7 +18,7 @@ import { planEnv, planSpace, member, KEYS } from "./plan-fakes.mjs";
 import { fakeStripe } from "./plan-stripe-fake.mjs";
 
 const plansOnIn = (r, mode = "on") => { Object.assign(r.env, { CODER_PLANS: mode, PLAN_ACCOUNT: planSpace(), XAI_API_KEY: "k", ...KEYS, CODER_USERS: "everyone" }); };
-const burn = async (env, uid = "u1") => { await account(env, uid, "open", { id: "all", est: 1 }); await account(env, uid, "close", { id: "all", ticks: PLAN.month }); };
+const burn = async (env, uid = "u1") => { await account(env, uid, "open", { id: "all", est: 1 }); await account(env, uid, "close", { id: "all", ticks: monthOf("pro") }); };
 
 test("Mate: no plan starts nothing and keeps everything readable; with a plan it works; off, as before", async () => {
   const r = await rig(); try {
