@@ -160,7 +160,7 @@ run("cancelled: it runs to its paid end, then it is read only, and nobody is cha
   w.forward(31 * DAY); w.stripe.renew(); await ana.get("/team/" + t.id + "?fresh=1");
   assert.equal((await ana.get("/team/" + t.id)).d.state, "ended"); assert.equal(w.stripe.total(), n);
   // Begun again: the same team.
-  const c = await ana.post("/team/" + t.id + "/checkout", { kind: "team", every: "month" }); w.stripe.pay(c.d.url);
+  const c = await ana.post("/team/" + t.id + "/checkout", { kind: "team", every: "month" }); w.stripe.pay(c.d.url); assert.match(w.stripe.sessions.at(-1).asked.success_url, /\/team\/billing$/, "back to the team, not to making one");
   assert.equal((await ana.get("/team/" + t.id + "?fresh=1")).d.state, "active");
 });
 run("ran out: ask for more, once a day; a bigger seat, more once, or wait; the person sees the answer", async (w) => {
