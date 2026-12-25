@@ -1,0 +1,57 @@
+/* TALKING WITH A MATE (2026-12-25, mate-voice.js): the talk in the Mate's own place, the small bar while typing or elsewhere, and the
+   voice's fields. Colours are the Mates' own (gloopys.css), light and dark. */
+#gfGloopyApp.mv-on :is(.cd-log, .cd-foot, .cd-bottom, .cd-compose, .gls-wh) { visibility: hidden; }
+#gfGloopyApp.mv-on :is(.cd-log, .cd-foot, .cd-bottom, .cd-compose, .gls-wh) * { visibility: hidden; }
+html.mv-live :is(#cdMic, #cdVoiceMode) { display: none; }
+.mv { position: fixed; z-index: 40; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; overflow: auto; background: var(--gl-bg); color: var(--gl-tx); font: 15px/1.45 Inter, system-ui, sans-serif; --mv: 0; }
+.mv-mid { flex: 1; min-height: min-content; width: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 20px 12px; text-align: center; }
+.mv-mid h2 { position: relative; margin: 46px 0 0; max-width: 100%; font: 700 22px/1.4 Inter, system-ui, sans-serif; overflow-wrap: anywhere; }
+.mv-fig { position: relative; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: default; border-radius: 50%; }
+.mv-fig::before { content: ""; position: absolute; inset: -16%; border-radius: 50%; background: var(--gl-it); opacity: calc(.35 + var(--mv) * .65); transform: scale(calc(.86 + var(--mv) * .2)); transition: transform .12s linear, opacity .12s linear; }
+.mv[data-mood="off"] .mv-fig::before { opacity: .25; transform: scale(.86); }
+.mv-fig > .gls-g { position: relative; transform-origin: 50% 55%; transition: transform .1s linear; }
+.mv[data-mood="talk"] .mv-fig { cursor: pointer; }
+.mv[data-mood="talk"] .mv-fig > .gls-g { transform: translateY(calc(var(--mv) * -2%)) scale(calc(1 - var(--mv) * .05), calc(1 + var(--mv) * .12)); }
+.mv[data-mood="listen"] .mv-fig > .gls-g { transform: scale(calc(1 + var(--mv) * .05)); }
+.mv-fig:focus-visible, .mv-bar button:focus-visible, .mv-pill button:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) { .mv:is([data-mood="wait"], [data-mood="think"]) .mv-fig::before { animation: mv-breath 1.6s ease-in-out infinite; } @keyframes mv-breath { 50% { transform: scale(1); opacity: .8; } } }
+@media (prefers-reduced-motion: reduce) { .mv-fig::before, .mv .mv-fig > .gls-g { transform: none !important; } }
+.mv-st { margin: 4px 0 0; color: var(--gl-dm); font-size: 16px; }
+.mv-sub { margin: 6px 0 0; min-height: 21px; max-width: 420px; color: var(--gl-dm); font-size: 14px; }
+.mv-note { margin: 10px 0 18px; max-width: 400px; color: var(--gl-dm); font-size: 16px; }
+.mv-row, .mv-card > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.mv-card { box-sizing: border-box; width: min(400px, 100%); margin-top: 16px; padding: 14px 18px 16px; border-radius: 19px; background: var(--gl-it); display: flex; flex-direction: column; gap: 6px; text-align: left; }
+.mv-card small { color: var(--gl-dm); font-size: 13px; }
+.mv-card b { font-weight: 600; overflow-wrap: anywhere; }
+.mv-card p { margin: 0; color: var(--gl-dm); font-size: 14px; overflow-wrap: anywhere; }
+.mv-card p[role="alert"] { color: var(--gl-bad); }
+.mv-card > div { justify-content: flex-start; margin-top: 8px; }
+.mv:has(.mv-pop) .mv-mid { padding-bottom: 150px; }
+.mv-foot { position: sticky; bottom: 0; padding: 8px 16px max(22px, env(safe-area-inset-bottom)); }
+.mv-bar { display: flex; gap: 14px; }
+.mv-bar button { width: 54px; height: 54px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--gl-it); color: var(--gl-tx); cursor: pointer; }
+.mv-bar button:hover { background: var(--gl-on); }
+.mv-bar button[aria-pressed="true"], .mv-bar button.is-end { background: var(--gl-you); color: var(--gl-yout); }
+.mv-pop { position: fixed; left: auto; bottom: 94px; z-index: 1; align-self: center; box-sizing: border-box; width: min(290px, calc(100vw - 32px)); padding: 10px 16px 16px; border-radius: 18px; background: var(--gl-bg); box-shadow: 0 0 0 1px var(--gl-ln), 0 12px 34px #00000026; }
+.mv-set { display: flex; flex-direction: column; }
+.mv-set .gls-in { width: 100%; }
+.mv-set output { float: right; font-weight: 400; color: var(--gl-dm); }
+.mv-set input[type="range"] { width: 100%; margin: 6px 0 2px; accent-color: var(--gl-tx); }
+.mv-v { display: flex; gap: 8px; align-items: center; }
+.mv-v > select { flex: 1; min-width: 0; }
+.mv-v .gls-pill { flex: none; display: inline-flex; gap: 6px; align-items: center; }
+.mv-ed { margin-top: 14px; }
+.mv-ed > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+#gfGloopyApp.mv-typ .cd-log::before { content: ""; display: block; flex: none; height: 40px; }
+.mv-pill { box-sizing: border-box; width: max-content; position: fixed; z-index: 60; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 4px; border-radius: 22px; background: var(--gl-you); color: var(--gl-yout); font: 14px/1.4 Inter, system-ui, sans-serif; box-shadow: 0 6px 20px #00000033; }
+.mv-pill button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 18px; }
+.mv-pill button:hover { background: color-mix(in srgb, var(--gl-yout) 16%, transparent); }
+.mv-pill > button:not(.mv-back) { flex: none; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; }
+.mv-pill > button svg:not(.st-gloopy) { width: 17px; height: 17px; }
+.mv-back { min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; text-align: left; }
+.mv-back .gls-g { width: 28px; height: 28px; border-radius: 50%; background: var(--gl-bg); }
+.mv-back b { font-weight: 600; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-back span[role] { min-width: 0; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv-pill[data-mood="off"] .mv-back span[role] { white-space: normal; }
+.mv-pill button:focus-visible { outline-color: var(--gl-yout); outline-offset: -2px; }
+@media (max-height: 560px) { .mv-fig .st-gloopy { width: 84px; height: 84px; } .mv-mid h2 { margin-top: 12px; } }

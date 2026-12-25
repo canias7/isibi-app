@@ -3461,7 +3461,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   /** What Gloopy is told when a checked step is not done (a Never rule, the kind's setting, or the check's block). */
   const notDone = (v, step) => "not done: " + (v.rule === "deny" ? "one of the owner's rules says never to do this" : v.decision === "block" ? "the check stopped it (" + v.why + ")" : "the owner's settings never allow this (" + permissionLabel(v.kind) + ")") + ": " + step + ". Don't do it another way; tell the owner " + (v.decision === "block" && v.rule !== "deny" ? "what happened." : "it is turned off in Mate's settings.");
   /** A card's extra words: a warning by what it does, and whether one of the owner's own rules is why it asks. */
-  const cardBits = (v) => ({ ...(WARNINGS[v.kind] ? { warn: WARNINGS[v.kind] } : {}), ...(v.rule === "ask" || v.rule === "when_asked" ? { byRule: true } : {}) });
+  const cardBits = (v) => ({ ...(typeof v.kind === "string" && v.kind ? { cat: v.kind } : {}), ...(WARNINGS[v.kind] ? { warn: WARNINGS[v.kind] } : {}), ...(v.rule === "ask" || v.rule === "when_asked" ? { byRule: true } : {}) });
   // AUTOMATION WRITES, CHECKED (the docs, 2026-11-10; Grok Bot's Auto Review covers "changes to routines and event
   // triggers"): a repeating schedule or a webhook the owner's settings keep with no card is looked at first: one a page or a
   // file asked for is not set up, and one of the owner's own rules may ask. The look itself never asks (2026-12-25). Answers { d: "allow" | "ask" |
@@ -8478,7 +8478,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         else if (denied.has(step)) { no(noAgain(step)); continue; }
         else if (subagent || asHelper) { no("not done: this tool (" + t.label + ") needs the owner's OK, and a helper can't ask. Say in your answer what is needed, so Mate can do it."); continue; }
         else if (localGloopy) {
-          const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: "", url: "", why: "Your Permissions page says to ask first.", ...(what ? { detail: what.slice(0, 1500) } : {}) });
+          const ans = await hereCard(c, i, reply, { kind: "step", cat: "tool", what: step, site: "", url: "", why: "Your Permissions page says to ask first.", ...(what ? { detail: what.slice(0, 1500) } : {}) });
           if (ans.end !== undefined) return ans.end;
           if (ans.no) { no(ans.no); continue; }
           if (t.job) granted.push(want);

@@ -31,6 +31,15 @@ export const cleanLook = (v, was = DEFAULT_LOOK) => {
   const o = v && typeof v === "object" ? v : {}, old = was && typeof was === "object" ? was : DEFAULT_LOOK;
   return { shape: typeof o.shape === "string" && /^[a-z][a-z0-9-]{0,23}$/.test(o.shape) ? o.shape : old.shape || DEFAULT_LOOK.shape, color: typeof o.color === "string" && /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/.test(o.color) ? o.color : old.color || DEFAULT_LOOK.color };
 };
+/** How a Mate sounds (its Edit window; the voice chat, public/mate-voice.js, and its phone calls): Grok's voices, the languages they are
+ *  told to expect ("" finds out by itself), and the speeds they take. */
+export const MATE_VOICES = Object.freeze(["eve", "ara", "rex", "leo", "sal", "carina", "zagan", "helix", "orion", "luna", "iris", "altair", "zenith", "perseus", "helios", "lux", "kepler", "rigel", "cosmo", "celeste", "ursa", "sirius", "lumen", "castor", "naksh", "atlas"]);
+export const MATE_LANGS = Object.freeze(["", "en", "ar-EG", "ar-SA", "ar-AE", "bn", "zh", "fr", "de", "hi", "id", "it", "ja", "ko", "pt-BR", "pt-PT", "ru", "es-MX", "es-ES", "tr", "vi"]);
+export const DEFAULT_SOUND = Object.freeze({ voice: "ara", lang: "", speed: 1 });
+export const cleanSound = (v, was = DEFAULT_SOUND) => {
+  const o = v && typeof v === "object" ? v : {}, old = was && typeof was === "object" ? { ...DEFAULT_SOUND, ...was } : DEFAULT_SOUND, n = Number(o.speed);
+  return { voice: MATE_VOICES.includes(o.voice) ? o.voice : old.voice, lang: MATE_LANGS.includes(o.lang) ? o.lang : old.lang, speed: typeof o.speed === "number" && n >= 0.7 && n <= 1.5 ? Math.round(n * 10) / 10 : old.speed };
+};
 /** What the person set of a Gloopy, checked: { set } with only what was given, or { error }. */
 export function gloopyFields(b, was = null) {
   const set = {};
@@ -40,6 +49,11 @@ export function gloopyFields(b, was = null) {
     const l = b.look, ok = l && typeof l === "object" && ["shape", "color"].some((k) => l[k] !== undefined) && ["shape", "color"].every((k) => l[k] === undefined || cleanLook({ [k]: l[k] }, { shape: "", color: "" })[k] === l[k]);
     if (!ok) return { error: "Give look: a shape and a color, each one short word (a color may be #rrggbb)." };
     set.look = cleanLook(l, was && was.look);
+  }
+  if (b.sound !== undefined) {
+    const s = b.sound, now = cleanSound(s, was && was.sound);
+    if (!s || typeof s !== "object" || !["voice", "lang", "speed"].some((k) => s[k] !== undefined) || ["voice", "lang"].some((k) => s[k] !== undefined && now[k] !== s[k]) || (s.speed !== undefined && (typeof s.speed !== "number" || Math.abs(now.speed - s.speed) > 0.051))) return { error: "Give sound: a voice, a language and a speed from 0.7 to 1.5." };
+    set.sound = now;
   }
   return { set };
 }
