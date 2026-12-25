@@ -5423,7 +5423,7 @@ test("GL109 (2026-11-10) the owner: \"all of it\": Mate's helpers get a browser 
   assert.match(ui, /'<p>Helper ' \+ w\.lane \+ '’s own tab: you can watch it\. Mate’s page is the one you can take over\.<\/p><\/div><\/div>'/);
   assert.match(ui, /if \(w\.lane\) \{ w\.lane = 0; w\.hash = ''; if \(S\.webAbort\) S\.webAbort\.abort\(\); \}/, "taking over is of Mate's own page");
   // Moving to another tab cancels the look for the last one, and a look's answer for another tab is never shown.
-  assert.match(ui, /if \(live && ctrl && !S\.webNoStream\) streamed = await webStream\(w, ctrl\);\n\s+if \(!streamed && S\.web === w && !\(ctrl && ctrl\.signal\.aborted\)\) r = await call\(webPath\(\) \+ \(q \? '\?' \+ q : ''\), ctrl \? \{ signal: ctrl\.signal \} : undefined\);\n\s+\} finally \{ S\.webLooking = false; S\.webAbort = null; \}/);
+  assert.match(ui, /if \(live && ctrl && !S\.webNoStream && !w\.mini\) streamed = await webStream\(w, ctrl\);\n\s+if \(!streamed && S\.web === w && !\(ctrl && ctrl\.signal\.aborted\)\) r = await call\(webPath\(\) \+ \(q \? '\?' \+ q : ''\), ctrl \? \{ signal: ctrl\.signal \} : undefined\);\n\s+\} finally \{ S\.webLooking = false; S\.webAbort = null; \}/);
   assert.match(ui, /if \(\(ctrl && ctrl\.signal\.aborted\) \|\| \(w\.lane \|\| 0\) !== asked\) next = 0;/);
   assert.match(ui, /w\.paused = false; if \(S\.webAbort\) S\.webAbort\.abort\(\); draw\(\); webTick\(\); \}\);/);
 });
@@ -6231,7 +6231,7 @@ test("GL121 (2026-11-12) the hand-off card shows Mate's browser live, as Grok Bo
   assert.ok(ui.includes("(S.web && !S.web.card ? gloopyWinHTML() : '')"));
   assert.ok(ui.includes("const w = S.web, open = !!(w && !w.card);"));
   assert.ok(ui.includes("on('#cdWeb', 'click', () => (GW.moved ? (GW.moved = false) : S.web && S.web.card ? (S.web.card = false, S.web.touched = Date.now(), GW.pos = null, GW.big = bwPhone(), draw()) : S.web ? webClose() : webOpen(false)));"));
-  assert.ok(ui.includes("S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take };"));
+  assert.ok(ui.includes("S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take, mini: !!mini, of: S.project.id };"));
   assert.ok(ui.includes("if (ho && w.shot && ho.getAttribute('src') !== w.shot) ho.setAttribute('src', w.shot);\n    if (before === shape && !img && ho && w.card) return;"), "the card's picture changes in place, the chat is not redrawn for it");
   assert.ok(ui.includes("(S.running || w.working || Date.now() - w.touched <= (w.control || w.card ? WEB_HOLD_MS : WEB_WATCH_MS));"), "it waits for you as long as taking over does, then pauses");
   assert.ok(ui.includes("w.lane || 0, !!w.card, (w.tabs && w.tabs.length ? w.tabs.map((x) => x.id + (x.on ? '*' : '') + x.title).join('\\n') : w.title || ''), !!S.webTerm, (w.lanes || []).map((x) => x.id).join(','), w.route || '', w.key ? w.key.site : ''].join('|')"), "the tabs (or the one tab's title) and the terminal redraw the view");
