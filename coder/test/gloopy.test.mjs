@@ -6199,7 +6199,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   const { readFileSync } = await import("node:fs");
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
-  assert.ok(ui.includes("out.push('<div class=\"cd-ai\">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));"));
+  assert.ok(ui.includes("out.push('<div class=\"cd-ai\"' + (MM() ? MM().its(e) : '') + '>' + prose(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));"));
   assert.match(ui, /e\.shots\.filter\(\(u\) => typeof u === 'string' && u\.length <= 60000 && \/\^data:image\\\/jpeg;base64,\[A-Za-z0-9\+\/\]\+=\*\$\/\.test\(u\)\)\.slice\(0, 2\)/, "only the machine's own small JPEGs, two at most");
   assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));\n"));
   assert.match(ui, /      if \(e\.type === 'text' && e\.quiet === true\) return;\n(      (\/\/[^\n]*|if \(!GLOOPY [^\n]*)\n)*      flush\(\);/, "a quiet line is left out of the chat");
@@ -6293,7 +6293,7 @@ test("GL122 (2026-11-12) the whole computer in Mate's live view, as Grok Bot's (
   bucket.m.set(metaKey, JSON.stringify({ ...meta(), status: "running" }));
   assert.equal((await act({ command: "ls" })).status, 409, "not while Mate works");
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.ok(routes.includes("...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : [])];"), "told at its next message (with a setting changed meanwhile, GL145)");
+  assert.ok(routes.includes("...(meta.used === true ? [GLOOPY_USED_NOTE] : []), ...(Array.isArray(meta.ran) && meta.ran.length ? [ranNote(meta.ran)] : []), ...(changedNote(changed) ? [changedNote(changed)] : []), ...(reacted.length ? [reactNote(reacted)] : [])];"), "told at its next message (with a setting changed meanwhile, GL145)");
   assert.ok(routes.includes("used: false, ran: [], marks,"), "and then forgotten");
   // The page: the tab strip (Terminal last), the address row above the page (read-only while watching), the terminal.
   const ui = readFileSync(new URL("../public/coder.js", import.meta.url), "utf8");
