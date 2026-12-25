@@ -82,7 +82,7 @@ export const PLAN = Object.freeze({
   /** The small notice shows from here. */
   noticeAt: 0.8,
   /** Days a plan goes on after a renewal that wasn't paid, and the most use it gives in them (whatever the plan: nobody has paid for it yet). */
-  graceDays: 7,
+  graceDays: 14,
   graceMost: dollars(5),
   /** What was already working when a limit is reached may finish: for this long, and for at most this much more. */
   finishMs: 30 * 60 * 1000,

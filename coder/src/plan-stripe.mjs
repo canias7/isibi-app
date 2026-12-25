@@ -162,7 +162,8 @@ export async function checkout(env, uid, { kind, plan, every, email, app, origin
       line_items: { 0: { price, quantity: 1 } }, expires_at: Math.floor(t.until / 1000),
       success_url: app ? origin + "/plan-done" : origin + "/plans?paid=" + (pack ? "pack" : "plan"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/settings/plan" : "/plans"),
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { uid, plan } } }),
-      ...(managed(env) ? { managed_payments: { enabled: true } } : word(env, "STRIPE_TAX").toLowerCase() === "on" ? { automatic_tax: { enabled: true }, customer_update: { address: "auto" } } : {}),
+      // (Address and tax number: Managed Payments asks for them by itself, and takes none of these settings.)
+      ...(managed(env) ? { managed_payments: { enabled: true } } : { billing_address_collection: "required", tax_id_collection: { enabled: true }, customer_update: { address: "auto", name: "auto" }, ...(word(env, "STRIPE_TAX").toLowerCase() === "on" ? { automatic_tax: { enabled: true } } : {}) }),
     }, { ...o, once: "checkout-" + uid + "-" + t.n });
     await account(env, uid, "bought", { n: t.n, session: s.id });
     if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url))) throw new StripeError(200, "no page");
@@ -242,22 +243,31 @@ export async function stay(env, uid, { fetchFn = fetch } = {}) {
 }
 
 /**
- * THE PLAN ENDED NOW, AND WHAT IS LEFT OF IT CREDITED: the price of the days not gone by is put on the customer's balance at Stripe, which
- * comes off their next bill by itself. For somebody who goes from a personal plan to a team they pay for (call it once the team is paid
- * for). Nothing is credited for a renewal that was never paid. Asked twice, it is done once. → { ok, credited }
+ * THE PLAN ENDED NOW, AND WHAT IS LEFT OF IT CREDITED: the price of the days not gone by. Stripe keeps it as credit for the customer (it doesn't
+ * go back to the card), and takes it off that customer's next bill by itself. `to`: another customer to give it to, the team's: a team has a
+ * customer of its own, so its bills, refunds and disputes never touch a personal plan's, and "one subscription for each customer" never stops it.
+ * Nothing is credited for a renewal that was never paid. Safe to call again: a credit is made once and moved once. → { ok, credited, moved }
  */
-export async function endWithCredit(env, uid, { fetchFn = fetch } = {}) {
+export async function endWithCredit(env, uid, { to = "", fetchFn = fetch } = {}) {
   const o = { fetchFn };
   await reconcile(env, uid, o);
-  const { sub } = await account(env, uid, "who"), paid = !!sub && (sub.status === "active" || sub.status === "ending");
-  if (!sub || !(paid || sub.status === "past_due" || sub.status === "unpaid")) return { ok: true, credited: false };
-  await endNow(env, { id: sub.id }, o, paid ? { prorate: true, invoice_now: true } : null);
-  await reconcile(env, uid, o);
-  return { ok: true, credited: paid };
+  const { sub, customer } = await account(env, uid, "who"), paid = !!sub && (sub.status === "active" || sub.status === "ending"), open = paid || (!!sub && sub.status === "past_due");
+  if (open) { await endNow(env, { id: sub.id }, o, paid ? { prorate: true, invoice_now: true } : null); await reconcile(env, uid, o); }
+  let moved = false;
+  if (sub && customer && to && to !== customer) {
+    const c = await stripe(env, "GET", "/customers/" + customer, { expand: { 0: "invoice_credit_balance" } }, o), left = c.invoice_credit_balance || (c.currency ? { [c.currency]: c.balance } : {});
+    // (Given first, then taken: cut off in between, the same two marks finish it the next time and give nothing twice.)
+    for (const [currency, n] of Object.entries(left)) if (n < 0) {
+      const mark = "credit-" + sub.id + "-" + currency;
+      await stripe(env, "POST", "/customers/" + to + "/balance_transactions", { amount: n, currency, description: "What was left of your personal plan" }, { ...o, once: mark + "-give" });
+      await stripe(env, "POST", "/customers/" + customer + "/balance_transactions", { amount: -n, currency, description: "Moved to your team" }, { ...o, once: mark + "-take" });
+      moved = true;
+    }
+  }
+  return { ok: true, credited: paid, moved };
 }
-
-/** A TEAM WAS PAID FOR by this person: what happens to their personal plan (TEAM.endsPersonal). Safe to call again. */
-export async function teamPaid(env, uid, o = {}) { return TEAM.endsPersonal ? endWithCredit(env, uid, o) : { ok: true, credited: false }; }
+/** A TEAM WAS PAID FOR by this person (`to`: the team's customer at Stripe): what happens to their personal plan (TEAM.endsPersonal). Safe to call again. */
+export async function teamPaid(env, uid, o = {}) { return TEAM.endsPersonal ? endWithCredit(env, uid, o) : { ok: true, credited: false, moved: false }; }
 
 /** Stripe's own page for the account's invoices, receipts and card. */
 export async function portal(env, uid, { origin }, { fetchFn = fetch } = {}) {

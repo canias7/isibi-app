@@ -41,7 +41,7 @@ async function setUp(state, o = {}) {
     if (state === "used" || state === "week") for (const [id, who, n] of [["a", "coder", 0.21], ["b", "mate", 0.09], ["c", "voice", 0.03]]) { await account(env, "u1", "open", { id, est: 1, who }); await account(env, "u1", "close", { id, ticks: Math.round(monthOf("pro") * n) }); }
     if (state === "week") await use(0.1);
     if (state === "ending") await ask("/cancel", "POST");
-    if (state === "past_due" || state === "unpaid") { const s = S.subs[0], i = s.items.data[0], now = Math.floor(Date.now() / 1000); i.current_period_start = now - (state === "unpaid" ? 9 : 2) * 86400; i.current_period_end = i.current_period_start + 30 * 86400; s.status = "past_due"; await ask("?fresh=1"); }
+    if (state === "past_due" || state === "unpaid") { const s = S.subs[0], i = s.items.data[0], now = Math.floor(Date.now() / 1000); i.current_period_start = now - (state === "unpaid" ? 16 : 2) * 86400; i.current_period_end = i.current_period_start + 30 * 86400; s.status = "past_due"; await ask("?fresh=1"); }
     if (state === "refunded") { c.refunded = true; await ask("?fresh=1"); }
     if (state === "disputed") { S.fight(c, "needs_response"); await ask("?fresh=1"); }
   }

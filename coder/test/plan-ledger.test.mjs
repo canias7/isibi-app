@@ -53,8 +53,8 @@ test("packs come after what is included, oldest first, and don't end with the mo
   assert.ok(L.may(s, {}, END + 90 * DAY_MS).ok);
 });
 test("a failed payment: seven days as before, then paused; a dispute pauses at once; cancelled runs to its end", () => {
-  const p = member("past_due"); assert.equal(L.view(p, T + 6 * DAY_MS).state, "past_due"); assert.ok(L.may(p, {}, T + 6 * DAY_MS).ok);
-  const x = L.may(p, {}, T + 7 * DAY_MS); assert.equal(x.stop.which, "past_due"); assert.equal(L.view(p, T + 7 * DAY_MS).state, "unpaid");
+  const p = member("past_due"); assert.equal(L.view(p, T + 13 * DAY_MS).state, "past_due"); assert.ok(L.may(p, {}, T + 13 * DAY_MS).ok);
+  const x = L.may(p, {}, T + 14 * DAY_MS); assert.equal(x.stop.which, "past_due"); assert.equal(L.view(p, T + 14 * DAY_MS).state, "unpaid");
   const d = member("disputed"); assert.equal(L.may(d, {}, T).stop.which, "stopped");
   const c = member("ending"); assert.ok(L.may(c, {}, END - 1).ok); assert.ok(!L.may(c, {}, END).ok);
 });
@@ -118,8 +118,8 @@ test("from the month to the year in the middle: a new month starts; what was use
 });
 test("not paid yet: a renewal holds little whatever the plan, a bigger plan isn't given, a payment that fails in the middle has its own days", () => {
   const s = member("past_due", { plan: "ultra" }); assert.equal(L.room(s, T).left, PLAN.graceMost); L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, status: "active" } }, T); assert.equal(L.room(s, T).left, dollars(80));
-  const t = member(), at = T + 20 * DAY_MS; L.apply(t, { seq: 2, customer: "cus", sub: { ...t.sub, status: "past_due", plan: "ultra" } }, at); assert.equal(t.sub.plan, "pro"); assert.equal(L.view(t, at).state, "past_due"); assert.equal(L.view(t, at).graceUntil, at + 7 * DAY_MS);
-  L.apply(t, { seq: 3, customer: "cus", sub: { ...t.sub, status: "past_due" } }, at + DAY_MS); assert.equal(L.view(t, at).graceUntil, at + 7 * DAY_MS, "asked again, it doesn't start again");
+  const t = member(), at = T + 20 * DAY_MS; L.apply(t, { seq: 2, customer: "cus", sub: { ...t.sub, status: "past_due", plan: "ultra" } }, at); assert.equal(t.sub.plan, "pro"); assert.equal(L.view(t, at).state, "past_due"); assert.equal(L.view(t, at).graceUntil, at + 14 * DAY_MS);
+  L.apply(t, { seq: 3, customer: "cus", sub: { ...t.sub, status: "past_due" } }, at + DAY_MS); assert.equal(L.view(t, at).graceUntil, at + 14 * DAY_MS, "asked again, it doesn't start again");
 });
 test("a dear call starts only when all of what it will cost is left, also side by side, and is told so", () => {
   const s = member(); use(s, W - dollars(1), T, { turn: "a" }); const dear = (id, c) => L.open(s, { id, est: dollars(c), whole: true, turn: "a" }, T);
