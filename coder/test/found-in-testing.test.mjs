@@ -2014,15 +2014,15 @@ test("CD259 after each write or edit of a file a language server takes, its new 
     assert.match(await write({ path: "w.py", content: "ok = 1\nBAD here\n", check: true }), /^The file w\.py has been updated successfully\. \(file state is current in your context — no need to Read it back\)$/);
     assert.match(await write({ path: "notes.md", content: "BAD\n", check: true }), /^File created successfully at: notes\.md \(file state[^\n]*\)$/, "no server for Markdown");
     assert.match((await news()).note, /^<new-diagnostics>The following new diagnostic issues were detected:\n\nw\.py:\n {2}✘ \[Line 2:1\] bad thing: BAD here \[fake-bad\] \(Fake\)<\/new-diagnostics>$/);
-    // Through Coder's app: the note at the step after the report came in (its report comes 0.9 seconds after the text: the
+    // Through Coder's app: the note at the step after the report came in (its report comes 3 seconds after the text: the
     // step after the next one), the chat's row, and the owner's values hidden when saved.
-    // (The stand-in command between the two steps takes 3.5 seconds, not 1.2: the report is due at 0.9, and on a slow machine
-    // it came later than 1.2, so the step after had no note yet.)
-    await writeFile(scriptFile, JSON.stringify({ slowReport: 900 }));
+    // (Both with room for a slow machine: the write itself once took longer than the 0.9 seconds this was, so its report was in a step
+    // early; and the stand-in command between the two steps takes 6.5 seconds, so the step after has it.)
+    await writeFile(scriptFile, JSON.stringify({ slowReport: 3000 }));
     const { runCoder } = await import("../container/coder-agent.mjs");
     const events = [];
     let k = 0;
-    const out = await runCoder({ exec: machine(dir, async (command) => { if (/^sleep /.test(command)) await wait(3500); return { code: 0, output: "" }; }, env), emit: (e) => events.push(e), lsp: { start: async () => true, alive: () => keeper.exitCode === null }, send: async () => (++k === 1 ? say("", [call("write", { path: "job.py", content: "BAD sk-secret-123\n" }, "w1")]) : k === 2 ? say("", [call("bash", { command: "sleep 1.2", description: "Wait" }, "b1")]) : say("Done.")) }, { text: "write job.py" });
+    const out = await runCoder({ exec: machine(dir, async (command) => { if (/^sleep /.test(command)) await wait(6500); return { code: 0, output: "" }; }, env), emit: (e) => events.push(e), lsp: { start: async () => true, alive: () => keeper.exitCode === null }, send: async () => (++k === 1 ? say("", [call("write", { path: "job.py", content: "BAD sk-secret-123\n" }, "w1")]) : k === 2 ? say("", [call("bash", { command: "sleep 1.2", description: "Wait" }, "b1")]) : say("Done.")) }, { text: "write job.py" });
     const at = out.messages.findIndex((m) => m.role === "tool" && m.tool_call_id === "w1");
     assert.doesNotMatch(out.messages[at].content, /new-diagnostics/, "not in the write's answer");
     const note = out.messages.find((m) => m.role === "user" && /new-diagnostics/.test(String(m.content)));

@@ -9,6 +9,10 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: A command's card shows everything again
+
+- When Coder asks to run a command that holds an invisible character, or that starts with a comment line, its card opens by itself again, so nothing in it is missed. A long command cut in the line always has "Show command". Test: `perm-card-hidden-1207`.
+
 ## 2026-12-25: Messages for teams (built, switched off)
 
 - **Nothing changes yet.** It has its own switch besides the Team one, so it can be changed or taken out without touching anything else.

@@ -258,7 +258,9 @@
   "on=true": "github-ai-live",
   "pr": "github-ai-live",
   "pr (missing)": "github-ai-live",
-  "pr (wrong type)": "params-live"
+  "pr (wrong type)": "params-live",
+  "repo": "autofix.test",
+  "repo (wrong type)": "autofix.test"
  },
  "bash": {
   "(unknown key)": "params-live",
