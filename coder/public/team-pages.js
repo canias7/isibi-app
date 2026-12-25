@@ -199,7 +199,7 @@
       wire: (w) => { w.box.querySelectorAll('[data-f]').forEach((x) => { x.oninput = () => { st[x.dataset.f] = x.value; }; }); w.box.querySelectorAll('[data-side]').forEach((x) => { x.onclick = () => { st.kind = x.dataset.side; w.draw(); }; }); },
       buttons: () => [[k ? 'Save' : 'Share', async () => { const r = await api('/' + st.kind, st.kind === 'connector' ? { name: st.name, url: st.url } : { name: st.name, description: st.description, body: st.body }); if (r.status !== 200) return why(r); S.s = r.data; draw(); }, 'main'], ['Cancel']] });
   }
-  async function shared(path, body) { const r = await api(path, body); if (r.status === 200) { S.s = r.data; S.x = ''; load(); } else { S.err = why(r); T.window({ title: 'That didn’t work', body: () => '<p>' + esc(S.err) + '</p>', buttons: () => [['OK', null, 'main']] }); } draw(); }
+  async function shared(path, body) { const r = await api(path, body); if (r.status === 200) { S.s = r.data; S.x = ''; load(); if (body.key === 'messages') T.load(); } else { S.err = why(r); T.window({ title: 'That didn’t work', body: () => '<p>' + esc(S.err) + '</p>', buttons: () => [['OK', null, 'main']] }); } draw(); }
   /** The person's own chats here, one after the other, put in one file. */
   async function copy() {
     if (S.copy) return; const out = [], v = S.v; let at = '', n = 0; S.copy = 'Saving…'; S.x = ''; draw();

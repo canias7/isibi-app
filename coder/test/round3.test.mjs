@@ -74,8 +74,8 @@ test("CD511 a failed Grok call is tried again as Claude Code does (the owner: \"
   assert.equal(all500.calls, 11);
   assert.match(String(all500.err && all500.err.message), /^AI call failed: 500 boom 500$/);
   assert.deepEqual(all500.waits, [500, 1000, 2000, 4000, 8000, 16000, 32000, 32000, 32000, 32000]);
-  assert.deepEqual(all500.told.slice(0, 3), ["API error · Retrying in 1s · attempt 1/10", "API error · Retrying in 1s · attempt 2/10", "AI call failed: 500 boom 500 · Retrying in 2s · attempt 3/10"]);
-  assert.equal(all500.told[9], "AI call failed: 500 boom 500 · Retrying in 32s · attempt 10/10");
+  assert.deepEqual(all500.told.slice(0, 3), ["The AI isn't answering. Trying again in 1s (1 of 10)", "The AI isn't answering. Trying again in 1s (2 of 10)", "The AI isn't answering. Trying again in 2s (3 of 10)"]);
+  assert.equal(all500.told[9], "The AI isn't answering. Trying again in 32s (10 of 10)");
   // Twice an error, then an answer (the live test's "Internal error during token generation" twice).
   const twice = await run([500, 500, "ok"]);
   assert.deepEqual([twice.calls, twice.r && twice.r.message.content], [3, "hi"]);

@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Everything built tonight, used together as one person: what was found and fixed
+
+- **When the AI can't be reached**, Coder and Mate say so in plain words and what to do. The codes stay in the logs.
+- **"Connection lost" goes away by itself** once the connection is back. What you typed stays in the box.
+- **@ your Mate in a team chat, then Allow on its card:** the answer now comes back to the team chat. It said the answer was somewhere else.
+- **The Owner switches Messages off:** it is off at once for everybody, with one line that says so. On again, nothing is lost.
+- **Little notes in Messages** no longer fill the whole height of the window.
+- **Every window has its buttons in one order:** Cancel first, the main button last at the right.
+- **Mate, Coder and Messages keep their order** at the top when you go from Personal to a team.
+- **The Profile page names your plan or seat** once plans are on. Until then it says "Free while testing", as before.
+- **After paying,** the page looks again every 4 seconds, not 15.
+- **Small things:** times are written one way on every page, a table looks right in the list of Mates, Mate's pages start at the same height as Coder's,
+  and Sign out has room under it on the phone.
+- **Speed:** with 200 chats, 30 Mates and 20 team chats, a chat opens in about a quarter of a second. A part that is off asks the server once, no more.
+- Nothing is turned on by this: Plans, Teams and Messages are still off.
+
 ## 2026-12-25: A command's card shows everything again
 
 - When Coder asks to run a command that holds an invisible character, or that starts with a comment line, its card opens by itself again, so nothing in it is missed. A long command cut in the line always has "Show command". Test: `perm-card-hidden-1207`.

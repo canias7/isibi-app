@@ -119,10 +119,10 @@ export function fromResponsesOutput(j) {
  * xAI answered "Internal error during token generation" twice in a row and Coder, which tried once more, gave up; read from
  * Claude Code 2.1.322's own program): 10 more tries by default (its CLAUDE_CODE_MAX_RETRIES, at most 15; here
  * CODER_MAX_RETRIES), for 408, 409, 429, any 5xx and a connection that failed; each after the server's retry-after, else
- * 500 ms doubling each time up to 32 seconds, with up to a quarter more at random. While it waits, the chat says so in its
- * words: "API error · Retrying in 1s · attempt 1/10", the error itself from the third try on.
+ * 500 ms doubling each time up to 32 seconds, with up to a quarter more at random. While it waits, the chat says so in
+ * plain words (retryLine, 2026-12-25; until then with the error itself).
  */
-export const CUT_OFF_ERROR = "API Error: Grok's response exceeded the output token maximum. Reply continue to ask for the rest.";
+export const CUT_OFF_ERROR = "The answer got too long and was cut off. Send \u201ccontinue\u201d for the rest.";
 export const MAX_RETRIES = 10, MAX_RETRIES_CLAMP = 15, RETRY_BASE_MS = 500, RETRY_MAX_MS = 32_000;
 export const retryable = (status) => status === 408 || status === 409 || status === 429 || status >= 500;
 export function maxRetriesOf(env) {
@@ -154,20 +154,26 @@ export function apiErrorText(e, clean = (x) => x) {
   if (status >= 400) return "API Error: " + status + (text ? " " + text : "");
   return "The AI could not be reached: " + msg.slice(0, 220);
 }
-/** THE SAME FOR MATE (2026-12-25), whose reader is anyone: no codes, no counts, and what to do next. The day's calls used up, and a refused request, say why. */
-export function mateErrorText(e, clean = (x) => x) {
-  const t = apiErrorText(e, clean), status = Number((/^API Error: (\d{3})/.exec(t) || [])[1]) || 0;
-  if (/^You have used today's/.test(t)) return t;
+/** WHAT THE CHAT SAYS OF IT, Coder's and Mate's (2026-12-25): no codes and no counts, and what to do next. The words above stay
+ *  for the turn's record (its `why`) and a helper's report. The day's calls or the plan used up, and a refused request, say why. */
+export function plainErrorText(e, clean = (x) => x) {
+  if (e && (e.noResponse || e.streamIdle)) return "The AI stopped answering. Your message is still in the chat: send \u201ctry again\u201d.";
+  const t = apiErrorText(e, clean), status = (e && Number.isInteger(e.status) && e.status) || Number((/^API Error: (\d{3})/.exec(t) || [])[1]) || 0;
+  if (/^You have used today's/.test(t) || status === 402) return t;
   if (/Repeated 529|\(429\)/.test(t)) return "The AI is busy right now. Try again in a minute.";
   if (t === "Request timed out") return "The AI took too long to answer. Try again in a moment.";
   if (status >= 500 || !/^API Error/.test(t)) return "The AI could not be reached. Try again in a few minutes.";
-  return "The AI didn't take this message" + (t.replace(/^API Error: \d* ?/, "") ? ": " + t.replace(/^API Error: \d* ?/, "") : ".");
+  // (Its own words, taken out of the JSON they came in; with none to read, the line ends there.)
+  const said = t.replace(/^API Error: \d* ?/, ""), m = /"(?:message|error)"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(said);
+  const why = m ? m[1].replace(/\\n/g, " ").replace(/\\(.)/g, "$1") : /[{}<>]/.test(said) ? "" : said;
+  return "The AI didn't take this message" + (why ? ": " + why : ". Try saying it another way.");
 }
 /** Its line while the call is tried again: one the second time, one when it goes on longer; "" for the others. */
 export const mateRetryLine = ({ attempt }) => (attempt === 2 ? "The AI isn't answering. Trying again\u2026" : attempt === 6 ? "Still no answer. Trying for a few more minutes\u2026" : "");
+/** Coder's: at every try, with how long it waits. */
 export const retryLine = ({ attempt, maxRetries, waitMs, error }) =>
-  (attempt >= Math.min(3, maxRetries) || /^(?:AI call failed: 429|Connection error)/.test(String(error || "")) ? String(error || "API error").replace(/\s+/g, " ").slice(0, 300) : "API error") +
-  " · Retrying in " + Math.max(1, Math.ceil((Number(waitMs) || 0) / 1000)) + "s · attempt " + attempt + "/" + maxRetries;
+  (/^AI call failed: (?:429|529)/.test(String(error || "")) ? "The AI is busy right now." : "The AI isn't answering.") +
+  " Trying again in " + Math.max(1, Math.ceil((Number(waitMs) || 0) / 1000)) + "s (" + attempt + " of " + maxRetries + ")";
 
 /**
  * A streamed Responses answer (server-sent events) read to its end: the final response object, as `r.json()` gives without

@@ -156,7 +156,7 @@ run("on a narrow screen of the website: both sides", "none", { at: "/plans?for=b
   await p.setViewportSize({ width: 390, height: 844 }); await see("For your company"); assert.equal(new URL(p.url()).search, ""); await shot(p, "business-narrow-web"); await p.click('[data-pl="side:personal"]'); await see("Get Ultra"); await p.click('[data-pl="every:year"]'); await see("$2,000"); await shot(p, "personal-year-narrow-web");
 });
 run("a team can be made: Create a team opens the team's own page, by the month or the year", "none", { at: "/plans" }, async ({ p, see }) => {
-  await see("Get Pro"); await p.evaluate(() => { window.gfTeam = { create: (o) => { window.made = o; }, label: () => "" }; window.gfPlan.show("plans", "business"); }); await see("For your company"); assert.ok(await p.isDisabled(".pl-card[data-plan=team] .pl-btn"), "not while it isn't open");
+  await see("Get Pro"); await p.evaluate(() => { window.gfTeam = { create: (o) => { window.made = o; }, label: () => "", strip: () => "" }; window.gfPlan.show("plans", "business"); }); await see("For your company"); assert.ok(await p.isDisabled(".pl-card[data-plan=team] .pl-btn"), "not while it isn't open");
 });
 run("with a plan: which card is yours, going up on Stripe's page, back, it is so", "used", { at: "/plans" }, async ({ p, see, k, posts }) => {
   await see("Your plan", ".pl-card[data-plan=pro]"); await shot(p, "have-pro-web"); await p.click('[data-pl="up:max"]'); await p.waitForURL("https://billing.stripe.com/**"); assert.deepEqual(posts.at(-1)[2], { plan: "max", every: "month", app: false });

@@ -3381,6 +3381,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-rows > .cd-set-row { padding: 13px 18px; margin: 0; }
 #gfApp .cd-set-out { border: 1px solid #dcd8d0; background: #fff; color: #1f1e1d; font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 9px; cursor: pointer; }
 #gfApp .cd-set-out:hover:not(:disabled) { background: #f3f1ed; }
+#gfApp .cd-set-out + .cd-set-card { margin-top: 16px; }
 /* SETTINGS, ACTIVITY (2026-12-19): a plain list, newest first, in the settings' white card; the result a coloured word. */
 #gfApp .cd-set-page[data-page="activity"] .cd-set-body, #gfApp .cd-set-page[data-page="activity"] .cd-set-title { max-width: 980px; }
 #gfApp .cd-act-top { margin: 0 0 14px; color: #6b665e; font-size: 13.5px; }

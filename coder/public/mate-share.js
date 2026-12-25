@@ -19,11 +19,11 @@
     const NEVER = '<p class="gls-sub">Never in the link: your chats, its memory, files, sign-ins and keys.</p>';
     /** One part, with all of its words under it. `sw`: its switch, or "". */
     const part = (kind, id, name, sub, text, sw) => '<li><div><b>' + esc(name) + '</b><small>' + esc(sub) + '</small>' + (text ? '<details><summary>Show all of it</summary><pre>' + esc(text) + '</pre></details>' : '') + '</div>' + (sw === null ? '' : '<input type="checkbox" class="cd-switch" role="switch" data-kind="' + kind + '" value="' + esc(id) + '" aria-label="Share ' + esc(name) + '"' + (sw ? ' checked' : '') + '>') + '</li>';
-    const face = (m) => '<div class="ms-face">' + fig(64, shapeOf(m)) + '<b>' + esc(m.name) + '</b></div><p class="ms-job">' + (m.job ? esc(m.job).replace(/\n/g, '<br>') : 'It has no job yet.') + '</p>';
+    const face = (m) => '<div class="msh-face">' + fig(64, shapeOf(m)) + '<b>' + esc(m.name) + '</b></div><p class="msh-job">' + (m.job ? esc(m.job).replace(/\n/g, '<br>') : 'It has no job yet.') + '</p>';
 
     // ── SHARE ONE ──
     async function share(g) {
-      const local = isLocal(g), m = { name: nameOf(g), job: g.job || '', look: g.look }, d = dialog('Share ' + m.name, '<div class="ms-body"><p class="gls-sub" role="status">Loading…</p></div>', 'ms-dlg'), body = d.box.querySelector('.ms-body');
+      const local = isLocal(g), m = { name: nameOf(g), job: g.job || '', look: g.look }, d = dialog('Share ' + m.name, '<div class="msh-body"><p class="gls-sub" role="status">Loading…</p></div>', 'msh-dlg'), body = d.box.querySelector('.msh-body');
       let o = null, busy = false; d.box.onsubmit = (e) => { e.preventDefault(); if (o) save(); };
       const at = '/gloopy/share?chat=' + encodeURIComponent(g.id), r = await call(at); if (!d.box.isConnected) return;
       if (r.status !== 200 || !r.data) { body.innerHTML = '<p class="gls-err" role="alert">' + esc(say(r, 'It could not be read. Check your connection and try again.')) + '</p>'; return; }
@@ -32,11 +32,11 @@
       function paint(said) {
         const L = o.link, has = (l, n) => !!(l || []).some((x) => x.name === n);
         body.innerHTML = face(m) + '<p class="gls-sub">Whoever has the link gets a copy of this. What they do with it doesn’t change yours.</p>' +
-          (o.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="gls-list ms-l">' + o.schedules.map((x) => part('schedules', x.id, x.name, cap(x.when) + '. Arrives switched off.', x.task, L ? has(L.mate.schedules, x.name) : true)).join('') + '</ul>' : '') +
-          (o.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="gls-list ms-l">' + o.skills.map((x) => part('skills', x.name, x.name, x.description, x.body, L ? has(L.mate.skills, x.name) : x.used)).join('') + '</ul>' : '') + NEVER +
-          (L ? '<div class="ms-link"><input class="gls-in" readonly aria-label="The link" value="' + esc(L.url) + '"><button type="button" class="gls-pill is-main" data-copy>Copy</button></div>' : '') +
+          (o.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="gls-list msh-l">' + o.schedules.map((x) => part('schedules', x.id, x.name, cap(x.when) + '. Arrives switched off.', x.task, L ? has(L.mate.schedules, x.name) : true)).join('') + '</ul>' : '') +
+          (o.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="gls-list msh-l">' + o.skills.map((x) => part('skills', x.name, x.name, x.description, x.body, L ? has(L.mate.skills, x.name) : x.used)).join('') + '</ul>' : '') + NEVER +
+          (L ? '<div class="msh-link"><input class="gls-in" readonly aria-label="The link" value="' + esc(L.url) + '"><button type="button" class="gls-pill is-main" data-copy>Copy</button></div>' : '') +
           '<p class="gls-err" role="alert" hidden></p>' + (L ? '<div class="gls-row"><span role="status">' + esc(said || '') + '</span><button type="button" class="gls-del" data-del>Delete link</button><button type="submit" class="gls-pill">Update link</button></div>' : '<button type="submit" class="gls-pill is-main is-wide">Create link</button>');
-        const c = body.querySelector('[data-copy]'), i = body.querySelector('.ms-link input');
+        const c = body.querySelector('[data-copy]'), i = body.querySelector('.msh-link input');
         if (c) { i.onfocus = () => i.select(); c.onclick = async () => { try { await navigator.clipboard.writeText(L.url); c.textContent = 'Copied'; } catch (e) { i.focus(); i.select(); c.textContent = 'Copy it yourself'; } setTimeout(() => { if (c.isConnected) c.textContent = 'Copy'; }, 1800); }; }
         const x = body.querySelector('[data-del]'); if (x) x.onclick = async () => { if (busy || !(await ask('Delete the link?', 'Nobody can add ' + m.name + ' from it any more. Copies already added stay.', 'Delete'))) return; busy = true; const q = await call(at, { method: 'DELETE' }); busy = false; if (q.status !== 200) return d.err(say(q, 'It could not be deleted. Try again.')); o.link = null; paint(); };
       }
@@ -53,15 +53,15 @@
     // ── ADD ONE FROM A LINK ──
     async function arrived() {
       const id = waiting(); if (!id) return; const drop = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* none */ } };
-      const d = dialog('Add this Mate?', '<div class="ms-body"><p class="gls-sub" role="status">Loading…</p></div>', 'ms-dlg'), body = d.box.querySelector('.ms-body'); let mate = null, busy = false; drop();
+      const d = dialog('Add this Mate?', '<div class="msh-body"><p class="gls-sub" role="status">Loading…</p></div>', 'msh-dlg'), body = d.box.querySelector('.msh-body'); let mate = null, busy = false; drop();
       const off = S.glOff || S.glCloud === false && !LOCAL(), bad = (t) => { body.innerHTML = '<p class="gls-p" role="alert">' + esc(t) + '</p><div class="gls-row"><button type="submit" class="gls-pill is-main">OK</button></div>'; }; d.box.onsubmit = (e) => { e.preventDefault(); if (!mate) d.close(); };
       if (off) return bad('Mate isn’t switched on for your account yet. Open the link again once it is.');
       const r = await call('/gloopy/share/' + id); if (!d.box.isConnected) return;
       if (r.status !== 200 || !r.data) return bad(say(r, 'The link could not be read. Check your connection and open it again.'));
       mate = r.data.mate;
       body.innerHTML = face(mate) + (r.data.mine ? '<p class="gls-sub">This is your own link. Adding it makes a second copy.</p>' : '<p class="gls-sub">Someone shared how this Mate is set up. Read it before you add it: it will work for you, in your account.</p>') +
-        (mate.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="gls-list ms-l">' + mate.schedules.map((x) => part('', '', x.name, cap(x.when) + '. Switched off until you turn it on.', x.task, null)).join('') + '</ul>' : '') +
-        (mate.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="gls-list ms-l">' + mate.skills.map((x) => part('', '', x.name, x.description, x.body, null)).join('') + '</ul>' : '') +
+        (mate.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="gls-list msh-l">' + mate.schedules.map((x) => part('', '', x.name, cap(x.when) + '. Switched off until you turn it on.', x.task, null)).join('') + '</ul>' : '') +
+        (mate.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="gls-list msh-l">' + mate.skills.map((x) => part('', '', x.name, x.description, x.body, null)).join('') + '</ul>' : '') +
         '<p class="gls-err" role="alert" hidden></p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-main">Add</button></div>';
       body.querySelector('[data-no]').onclick = d.close; const go = body.querySelector('[type="submit"]'); (matchMedia('(hover: hover)').matches ? go : Object.assign(d.box, { tabIndex: -1 })).focus({ preventScroll: true });
       d.box.onsubmit = async (e) => {
@@ -81,16 +81,16 @@
     // ── BRING A MEMORY OVER: a text to give another assistant, its answer pasted, each line looked at before it is kept ──
     /** `read()` → the notes all Mates have; `save(text)` → { ok } or { error }; `done()`. */
     async function bring({ read, save, done }) {
-      const M = await import('/mate-core.js'), d = dialog('Bring memory over', '<div class="ms-body"></div>', 'ms-dlg'), body = d.box.querySelector('.ms-body'); let facts = null, text = '', left = '', busy = false;
+      const M = await import('/mate-core.js'), d = dialog('Bring memory over', '<div class="msh-body"></div>', 'msh-dlg'), body = d.box.querySelector('.msh-body'); let facts = null, text = '', left = '', busy = false;
       const first = () => {
-        body.innerHTML = '<p class="gls-p"><b>1.</b> Copy this and send it to the assistant you use now.</p><div class="ms-copy"><p>' + esc(M.IMPORT_ASK) + '</p><button type="button" class="gls-pill" data-copy>Copy</button></div><p class="gls-p"><label for="msIn"><b>2.</b> Paste its answer here, or any text about you.</label></p><textarea id="msIn" class="gls-in" rows="7" placeholder="- I live in Miami&#10;- I like short answers"></textarea><p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">Review</button>';
+        body.innerHTML = '<p class="gls-p"><b>1.</b> Copy this and send it to the assistant you use now.</p><div class="msh-copy"><p>' + esc(M.IMPORT_ASK) + '</p><button type="button" class="gls-pill" data-copy>Copy</button></div><p class="gls-p"><label for="msIn"><b>2.</b> Paste its answer here, or any text about you.</label></p><textarea id="msIn" class="gls-in" rows="7" placeholder="- I live in Miami&#10;- I like short answers"></textarea><p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">Review</button>';
         const i = body.querySelector('#msIn'), c = body.querySelector('[data-copy]'); i.value = text; c.onclick = async () => { try { await navigator.clipboard.writeText(M.IMPORT_ASK); c.textContent = 'Copied'; } catch (e) { c.textContent = 'Could not copy'; } setTimeout(() => { if (c.isConnected) c.textContent = 'Copy'; }, 1800); };
         if (text) i.focus(); else c.focus();
       };
       const second = () => {
-        body.innerHTML = '<p class="gls-p">All your Mates will remember this. Take off what you don’t want.</p>' + (left ? '<p class="gls-sub">' + esc(left) + '</p>' : '') + (facts.length ? '<ul class="gls-list ms-facts">' + facts.map((f, i) => '<li><div>' + esc(f) + '</div><button type="button" class="gls-ib" data-rm="' + i + '" aria-label="Take off: ' + esc(f.slice(0, 60)) + '" data-tip="Take off"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>').join('') + '</ul>' : '<p class="gls-none">Nothing is left.</p>') +
+        body.innerHTML = '<p class="gls-p">All your Mates will remember this. Take off what you don’t want.</p>' + (left ? '<p class="gls-sub">' + esc(left) + '</p>' : '') + (facts.length ? '<ul class="gls-list msh-facts">' + facts.map((f, i) => '<li><div>' + esc(f) + '</div><button type="button" class="gls-ib" data-rm="' + i + '" aria-label="Take off: ' + esc(f.slice(0, 60)) + '" data-tip="Take off"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>').join('') + '</ul>' : '<p class="gls-none">Nothing is left.</p>') +
           '<p class="gls-err" role="alert" hidden></p><div class="gls-row"><button type="button" class="gls-pill" data-back>Back</button><button type="submit" class="gls-pill is-main"' + (facts.length ? '' : ' disabled') + '>Remember ' + facts.length + (facts.length === 1 ? ' line' : ' lines') + '</button></div>';
-        body.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.rm), top = body.querySelector('.ms-facts').scrollTop; facts.splice(i, 1); second(); const l = body.querySelector('.ms-facts'); if (l) l.scrollTop = top; const n = body.querySelectorAll('[data-rm]'); (n[Math.min(i, n.length - 1)] || body.querySelector('[data-back]')).focus({ preventScroll: true }); }; });
+        body.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.rm), top = body.querySelector('.msh-facts').scrollTop; facts.splice(i, 1); second(); const l = body.querySelector('.msh-facts'); if (l) l.scrollTop = top; const n = body.querySelectorAll('[data-rm]'); (n[Math.min(i, n.length - 1)] || body.querySelector('[data-back]')).focus({ preventScroll: true }); }; });
         body.querySelector('[data-back]').onclick = () => { facts = null; first(); };
       };
       d.box.onsubmit = async (e) => {

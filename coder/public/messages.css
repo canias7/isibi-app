@@ -287,3 +287,4 @@ html.ph .gf-col .ms-find > .ms-ib { position: absolute; top: 11px; right: 18px; 
 html.gf-msg-narrow .ms-time { display: none; } /* (a phone: in the menu of a held message) */
 .ms-mt { display: none; margin: 0; padding: 4px 12px 2px; font-size: 12px; color: var(--ms-dm); }
 html.gf-msg-narrow .ms-mt { display: block; }
+.ms-side.is-none .ms-find { display: none; }

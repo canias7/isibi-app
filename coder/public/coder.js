@@ -866,8 +866,14 @@
     if (r.status === 402 && window.gfPlan) window.gfPlan.refused(data);
     if (r.status === 403 && data.place && window.gfSecurity) window.gfSecurity.stopped(data);
     if (r.status === 403 && data && data.place && window.gfTeam) window.gfTeam.refused(data);
+    netBack();
     return { status: r.status, data };
   }
+  // THE CONNECTION IS BACK (2026-12-25): "Connection lost" stayed over the box until the next send. The next answer from the server,
+  // or the browser's own word, takes it away (not within its first seconds: it has to be read). What was typed is still in the box.
+  let lostAt = 0;
+  function lost(say) { if (/^Connection lost/.test(say)) lostAt = Date.now(); return say; }
+  function netBack() { if (!/^Connection lost/.test(S.error || '') || Date.now() - lostAt < 5000) return; S.error = ''; if (S.root && S.root.isConnected) draw(); }
 
   // DISCONNECT GITHUB (like the reference app's, under its connectors): Coder forgets its copy of the sign-in; it is not cancelled
   // on GitHub (the reference app: "the token remains valid on GitHub. To invalidate the token itself, revoke it on GitHub").
@@ -3287,6 +3293,10 @@
       const av = box.querySelector('.cd-set-av'); if (av && P) P.paint(av);
       const rm = box.querySelector('#cdSetPhotoRm'); if (rm) rm.hidden = !who().photoUrl;
     };
+    // (The plan in use, once the server said; while there are none: free.)
+    const planName = () => (window.gfPlan && window.gfPlan.name && window.gfPlan.name()) || 'Free while testing';
+    const planTold = () => { if (!box.isConnected) return window.removeEventListener('gf:plan', planTold); const b = box.querySelector('#cdSetPlan'); if (b) b.textContent = planName(); };
+    window.addEventListener('gf:plan', planTold);
     const paint = () => {
       const w = who();
       box.innerHTML =
@@ -3304,7 +3314,7 @@
         '<div class="cd-set-card cd-set-rows">' +
           '<div class="cd-set-kv"><span>Signed in with</span><b id="cdSetProv">' + esc(SET_PROVIDER[prov] || 'Email') + '</b></div>' +
           '<div class="cd-set-kv"><span>GitHub</span>' + (gh !== null ? '<b class="cd-set-ok" id="cdSetGhLogin">Connected as ' + esc(gh) + '</b>' : '<b class="cd-set-no" id="cdSetGhLogin">Not connected</b>') + '</div>' +
-          '<div class="cd-set-kv"><span>Plan</span><b>Free while testing</b></div>' +
+          '<div class="cd-set-kv"><span>Plan</span><b id="cdSetPlan">' + esc(planName()) + '</b></div>' +
         '</div>' +
         '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>';
       if (window.gfOne) window.gfOne.profile(box); // (the new layout: two-factor and the deletions, one-view.js)
@@ -4491,7 +4501,7 @@
   const GSET_RULE_ORDER = ['ask', 'allow', 'deny', 'handoff', 'when_asked'];
   const GSET_RULE_HINTS = { ask: 'Mate stops and asks you when a step fits one of these.', allow: 'Mate goes ahead without asking when a step fits one of these.', deny: 'Mate never takes a step that fits one of these. Never always wins.', handoff: 'Mate leaves a step that fits one of these to you.', when_asked: 'Mate takes a step that fits one of these only when your own message asks for it.' };
   const GSET_RULE_EXAMPLES = { ask: 'buy anything over $50', allow: 'read pages on news sites', deny: 'delete anything in my email', handoff: 'pay for something', when_asked: 'post on social media' };
-  const gsetWhen = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const gsetWhen = (t) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   async function showGloopySettings() {
     const H = typeof GLS === 'function' && GLS() ? window.gfLocalGloopys : null, here = !!(S.project && S.project.here);
     if (!S.project && !H) return;
@@ -4594,7 +4604,7 @@
       const hit = (xs) => !q || xs.some((x) => String(x || '').toLowerCase().includes(q));
       const bar = '<div class="cd-vault-bar"><span class="cd-vault-tabs" role="tablist">' + [['logins', 'Logins', all.length], ['cards', 'Cards', cards.length], ['contacts', 'Contact info', contacts.length], ...(st.keys ? [['keys', 'Keys', st.keys.length]] : []), ...(window.MateShop ? [['purchases', 'Purchases', '']] : [])].map(([k, label, n]) => '<button type="button" role="tab" class="cd-vault-tab' + (v.tab === k ? ' is-on' : '') + '" data-vault-tab="' + k + '" aria-selected="' + (v.tab === k ? 'true' : 'false') + '">' + label + (n === '' ? '' : ' <i>' + n + '</i>') + '</button>').join('') + '</span><input id="gsVaultQ" class="cd-vault-q" type="search" placeholder="Search Vault" value="' + esc(v.q) + '" aria-label="Search Vault" autocomplete="off"></div>';
       const list = (rows, more) => '<div class="cd-gset-card cd-vault-card"><ul class="cd-gset-list cd-vault-list">' + rows.slice(0, 200).join('') + '</ul></div>' + (more || '');
-      if (v.tab === 'purchases') return '<section class="cd-vault">' + head + bar + '<div class="ms-purchases"></div></section>';
+      if (v.tab === 'purchases') return '<section class="cd-vault">' + head + bar + '<div class="msp-purchases"></div></section>';
       if (v.tab === 'cards') {
         if (st.cards === null) return '<section class="cd-vault">' + head + bar + '<p class="cd-gset-none">Your cards couldn’t be loaded. Close this and try again.</p></section>';
         const shown = cards.filter((c) => hit([c.brand, c.last4, c.nickname, c.hint, c.name])).slice().reverse();
@@ -4605,7 +4615,7 @@
         return '<section class="cd-vault">' + head + bar + (v.open === 'new-card' ? cardForm(null) : '') +
           (!cards.length ? '<p class="cd-gset-none cd-vault-empty">No cards yet. Add one with New item, or keep “Save to your Vault” ticked on a card form.</p>'
             : !shown.length ? '<p class="cd-gset-none cd-vault-empty">No card matches “' + esc(v.q.trim()) + '”.</p>' : list(shown.map(row))) +
-          '<p class="cd-vault-foot">Mate never sees a saved card’s number or security code. It sees each card’s name, last 4 digits and hints, so it can pick the right one, and its computer fills the card in. A saved card fills in at checkout without asking you; with Buy or pay on Ask (in Permissions), you still see each order and choose Pay or Cancel.</p><div class="ms-accounts"></div></section>';
+          '<p class="cd-vault-foot">Mate never sees a saved card’s number or security code. It sees each card’s name, last 4 digits and hints, so it can pick the right one, and its computer fills the card in. A saved card fills in at checkout without asking you; with Buy or pay on Ask (in Permissions), you still see each order and choose Pay or Cancel.</p><div class="msp-accounts"></div></section>';
       }
       if (v.tab === 'keys' && st.keys) {
         const shown = st.keys.filter((k) => hit([k.name, ...(k.hosts || [])]));
@@ -4696,7 +4706,7 @@
         '<button type="button" class="cd-gset-x" data-gs="close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
       { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own && st.page === 'phone') window.gfPhoneTools.settings(own, call); else if (own) GL[st.page](own, st); const pcs = box.querySelector('.gls-pcs'); if (pcs && GL && GL.computer && S.many && !S.glOff) GL.computer(pcs, !!st.pcs); st.pcs = !!pcs; }
       // (Purchases, and the payment accounts under Cards: gloopy-shop.js. Asked again when its tab opens, not at each redraw.)
-      { const at = st.page === 'vault' ? st.vault.tab : '', X = { call, base, q: st.vault.q, fresh: st.shopAt !== at }, a = box.querySelector('.ms-purchases'), c = box.querySelector('.ms-accounts'); st.shopAt = at; if (window.MateShop && a) window.MateShop.purchases(a, X); if (window.MateShop && c) window.MateShop.wallets(c, X); const tab = box.querySelector('.cd-vault-tab.is-on'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft + tab.offsetWidth - tab.parentNode.offsetLeft - tab.parentNode.clientWidth; }
+      { const at = st.page === 'vault' ? st.vault.tab : '', X = { call, base, q: st.vault.q, fresh: st.shopAt !== at }, a = box.querySelector('.msp-purchases'), c = box.querySelector('.msp-accounts'); st.shopAt = at; if (window.MateShop && a) window.MateShop.purchases(a, X); if (window.MateShop && c) window.MateShop.wallets(c, X); const tab = box.querySelector('.cd-vault-tab.is-on'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft + tab.offsetWidth - tab.parentNode.offsetLeft - tab.parentNode.clientWidth; }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
       // (On a phone the pages are tabs in a row that scrolls: it stays where it was, and a tab just chosen comes to its middle.)
       { const n = box.querySelector('.cd-gset-nav'), on = n && n.querySelector('.is-on'); if (n) n.scrollLeft = same || !on ? along : on.offsetLeft + on.offsetWidth / 2 - n.clientWidth / 2; st.drawn = st.page; }
@@ -5268,10 +5278,11 @@
   function sendFailText(r, back) {
     const own = (r && r.data && r.data.error) || '';
     const tail = back ? ' Your message is back in the box.' : ' Your message is still in the box.';
-    if (!r || !r.status) return 'Connection lost: check your internet connection and any VPN or proxy you use, then send your message again.' + tail;
+    if (!r || !r.status) return 'Connection lost: check your internet, then send your message again.' + tail;
     // (The cloud computer's disk is full: said plainly, 2026-12-24. Waiting a moment does not help, so it is not "Server error".)
     if (r.status === 507 && own) return own + tail;
-    if (r.status >= 500) return 'Server error: wait a moment, then send your message again.' + tail + (own ? ' (' + own + ')' : '');
+    // (What the server said, when it is written for people: a code, a failure's own text or bare lower-case words are not.)
+    if (r.status >= 500) return (/^[A-Z][^{}<>]*$/.test(own) && !/\b[45]\d\d\b|\w(?:Error|Exception)\b|HTTP/.test(own) ? own.replace(/([^.!?…])$/, '$1.') : 'Something went wrong on our side. Wait a moment, then send your message again.') + tail;
     return (own || 'The message was not sent.') + tail;
   }
 
@@ -5344,7 +5355,7 @@
     // (THE LAST CHAT'S BACKGROUND WORK GOES WITH IT, 2026-12-22: a chat on this computer whose own program was not running kept
     // showing the last chat's commands and helpers, their count and their Stop, whose ids ("job1") are the same in every chat.)
     if (!(S.project && S.project.id === id)) { S.background = undefined; S.bgFinished = undefined; S.bgErr = ''; if (S.bgPanel) { stopBgTr(); S.bgPanel = null; S.bgTr = null; S.bgMenu = false; } }
-    S.phase = 'chat'; S.project = null; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; S.changesRepo = ''; S.repoAdd = null; S.repoErr = ''; sideShut(own); draw();
+    S.phase = 'chat'; S.project = null; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = lost((S.sendFailed && S.sendFailed[id]) || ''); if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; S.changesRepo = ''; S.repoAdd = null; S.repoErr = ''; sideShut(own); draw();
     const seq = S.openSeq = (S.openSeq || 0) + 1;
     // (Split view: the other pane lets go of this chat's running turn first, so one page follows it: splitTake.)
     // (Only when split view is on: a single chat opens exactly as before.)
@@ -5581,7 +5592,7 @@
       // (The job had just ended, so the server started this message as a new job: it was sent, and the chat is followed.)
       if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { sentOut(); S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
       S.sendNext = null; if (was && S.draft && S.draft !== was) S.draft = was + '\n' + S.draft;
-      S.error = sendFailText(q, false);
+      S.error = lost(sendFailText(q, false));
       return draw();
     }
     if (GLOOPY) desktopRouteKick();
@@ -5630,7 +5641,7 @@
     if (r.status !== 200) {
       S.events = S.events.slice(0, base).concat(closed);
       S.draft = text; S.pics = pics; S.attach = att; if (replyTo) S.replyTo = replyTo;
-      S.error = sendFailText(r, true);
+      S.error = lost(sendFailText(r, true));
       // (A "connect GitHub" refusal stays a line under the box, never a wall over the app: GitHub is optional. 2026-12-04.)
       // (No answer at all: the message may have started a job all the same, so the chat is looked at once.)
       if (r.status === 0 && S.project) { const cid = S.project.id; setTimeout(() => { if (S.project && S.project.id === cid && !S.running && !S.sending) reloadChat(cid); }, 1500); }
@@ -7087,7 +7098,7 @@
       return !f ? '' : f.ok ? '<p class="cd-filled is-ok">' + ICON.check + 'Filled into the page. Secret values were never shown to Mate.</p>'
         : '<p class="cd-filled is-no">Could not fill into the page' + (f.why ? ': ' + esc(f.why) : '') + '. Nothing you typed was shown to Mate.</p>';
     };
-    const until = (i, e) => (cardOpen(i, e) && Number(e.expires) > 0 ? '<p class="cd-card-until">Waits for you until ' + esc(new Date(Number(e.expires)).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })) + '</p>' : '');
+    const until = (i, e) => (cardOpen(i, e) && Number(e.expires) > 0 ? '<p class="cd-card-until">Waits for you until ' + esc(new Date(Number(e.expires)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</p>' : '');
     const gone = (i, e) => { const x = !S.events.slice(i + 1).some((y) => y.type === 'user') && expiredOf(i, e); return x ? '<p class="cd-card-expired">' + esc(x.text || 'Expired.') + '</p>' : ''; };
     // Redrawn when the soonest open card's time is up.
     const soon = S.events.map((e, i) => (['approval', 'signin', 'pay', 'handoff', 'key'].includes(e.type) && cardOpen(i, e) && Number(e.expires) > 0 ? Number(e.expires) : 0)).filter(Boolean).sort((a, b) => a - b)[0];
@@ -7570,7 +7581,7 @@
         const newest = !S.events.slice(i + 1).some((x) => x.type === 'signins');
         const d = newest && S.signins ? S.signins : { sites: e.sites || [], saved: e.saved || [] };
         const HOW = { form: 'You signed in on the card', saved: 'With your saved login', code: 'With a code', 'took over': 'You signed in yourself' };
-        const when = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
         out.push('<div class="cd-sched cd-signins"><div class="cd-sched-head"><b>Where Mate is signed in</b></div>' +
           (d.sites.length ? d.sites.map((x) => '<div class="cd-sched-row"><div class="cd-sched-t"><b>' + esc(x.site) + '</b><small>' + esc(HOW[x.how] || 'Signed in') + (x.at ? ' · ' + esc(when(x.at)) : '') + '</small></div>' + (newest ? '<div class="cd-sched-btns"><button type="button" class="cd-card-no cd-sched-btn" data-signout="' + esc(x.site) + '">Sign out</button></div>' : '') + '</div>').join('')
             : '<p class="cd-sched-none">Mate hasn’t signed in anywhere for you yet.</p>') +
@@ -7591,7 +7602,7 @@
         const newest = !S.events.slice(i + 1).some((x) => x.type === 'schedules');
         if (newest && !S.sched && !S.schedLoading && S.project) { S.schedLoading = true; call('/projects/' + encodeURIComponent(S.project.id) + '/schedules').then((r) => { S.schedLoading = false; if (r.status === 200 && r.data) { S.sched = { items: r.data.schedules || [], paused: !!r.data.paused, log: r.data.log || [] }; draw(); } }); }
         const d = newest && S.sched ? S.sched : { items: e.items || [], paused: !!e.paused, log: e.log || [] };
-        const when = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
         out.push('<div class="cd-sched"><div class="cd-sched-head"><b>Your schedules</b>' +
           (newest ? '<button type="button" class="cd-card-no cd-sched-btn" data-sched-all="' + (d.paused ? 'resume' : 'pause') + '">' + (d.paused ? 'Resume all' : 'Pause all') + '</button>' : '') + '</div>' +
           (d.paused ? '<p class="cd-sched-paused">Paused: no schedule, wake-up or webhook call runs until you resume.</p>' : '') +

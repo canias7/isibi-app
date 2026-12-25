@@ -34,7 +34,8 @@ export const LINKED = (url) => ({ CODER_CLOUD_ON: "on", GLOOPY_HOST_URL: url, GL
 // `remote`: where the machines clone from (a folder of bare repositories); `github`: (path, init) → GitHub's answer.
 // `app`: more of the machine's own settings.
 // `live`: (rig) → how a machine sends its steps as it works (none by default, as before).
-export async function rig({ remote, app = null, github = null, live = null, over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "three@x.y" } } = {}) {
+// `real`: the machines ask the AI through the Worker, as in life (fixtures/joined.mjs answers in the AI's place).
+export async function rig({ real = false, remote, app = null, github = null, live = null, over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "three@x.y" } } = {}) {
   const r = { seen: [], gates: [], hold: null, answer: () => say("Done."), up: true, skew: 0, driverLog: [], calls: [], dropped: [], turnSays: null };
   const machines = new Map();
   const listen = async (h) => { const s = http.createServer(h); await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); return { s, url: "http://127.0.0.1:" + s.address().port }; };
@@ -42,7 +43,7 @@ export async function rig({ remote, app = null, github = null, live = null, over
   const machine = async (name, kind) => {
     if (machines.has(name)) return machines.get(name);
     const chats = new Map(), all = [];
-    const service = async (id) => { if (!chats.has(id)) { const t = () => mkdtempSync(join(tmpdir(), "ccl-")); const made = createApp({ previewOnly: (port) => port === r.previewPort, ...(app || {}), ...(remote ? { remote } : {}), ...(live ? { liveFetch: live(r) } : {}), root: t(), gitRoot: t(), memRoot: t(), bgRoot: t(), filesFetch: (u, o) => handleCoder(new Request(u, o), r.env, {}, r.deps), send: async (req) => { if (/most likely send you next/.test(String(req.messages.at(-1).content))) return say("NONE"); r.seen.push({ ...req, chat: id, machine: name }); if (r.hold && r.hold(id)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req, id); } }), x = await listen(made); x.app = made; chats.set(id, x); all.push(x); } return chats.get(id); };
+    const service = async (id) => { if (!chats.has(id)) { const t = () => mkdtempSync(join(tmpdir(), "ccl-")); const made = createApp({ previewOnly: (port) => port === r.previewPort, ...(app || {}), ...(remote ? { remote } : {}), ...(live ? { liveFetch: live(r) } : {}), root: t(), gitRoot: t(), memRoot: t(), bgRoot: t(), filesFetch: (u, o) => handleCoder(new Request(u, o), r.env, {}, r.deps), send: real ? null : async (req) => { if (/most likely send you next/.test(String(req.messages.at(-1).content))) return say("NONE"); r.seen.push({ ...req, chat: id, machine: name }); if (r.hold && r.hold(id)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req, id); } }), x = await listen(made); x.app = made; chats.set(id, x); all.push(x); } return chats.get(id); };
     const front = await listen(async (req, res) => {
       const bits = []; for await (const c of req) bits.push(c); const body = Buffer.concat(bits), out = (st, d) => { res.writeHead(st, { "content-type": "application/json" }); res.end(JSON.stringify(d)); };
       const m = /^\/c\/([a-z0-9-]+)(\/.*)$/.exec(req.url);

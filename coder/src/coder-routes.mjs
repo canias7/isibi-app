@@ -3615,7 +3615,7 @@ export async function handleCoder(request, env, ctx, deps) {
       if (body.fromGithub !== true && !isGloopy(meta)) autoUpdatePlugins(bucket, uid, { fetchFn }).catch(() => {});
       } catch (e) {
         await notStarted();
-        return json({ error: "Coder's machine could not be started (" + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200) + "). Try again in a minute." }, 502);
+        console.log("coder: the machine did not start: " + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200)); return json({ error: "Your cloud computer could not be started. Try again in a minute." }, 502);
       }
       if (!r.ok) {
         await notStarted();

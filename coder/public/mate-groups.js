@@ -130,7 +130,7 @@
       const r = await api('/gloopy/groups/' + v.id, undefined, v.local);
       if (V !== v) return;
       if (r.status === 404) { v.g = { ...v.g, events: v.g.events || [], queue: [], now: null }; v.gone = true; v.err = 'That group was deleted.'; paint(); S.mgroups = S.mgroups.filter((x) => x.id !== v.id); return G.drawSide(); }
-      if (r.status === 200 && r.data && r.data.group) { v.lost = false; if (!v.sending) take(r.data.group); } else { v.lost = true; paint(); }
+      if (r.status === 200 && r.data && r.data.group) { v.lost = false; if (v.cutAt && Date.now() - v.cutAt > 5000) { v.cutAt = 0; if (/^Connection lost/.test(v.err)) { v.err = ''; paint(); } } if (!v.sending) take(r.data.group); } else { v.lost = true; paint(); }
       next();
     }
     /** Looked at again: often while one of them speaks, now and then otherwise. */
@@ -217,7 +217,7 @@
       const ok = r.status === 200 && r.data && r.data.group; if (ok) v.unsent = null;
       if (V !== v) { if (!ok) drafts.set(v.id, { text, files, reply }); return; }
       if (ok) { take(r.data.group); return next(); }
-      v.err = r.status ? say(r, 'It could not be sent. Try again.') : 'Connection lost: check your internet connection, then send it again.';
+      v.err = r.status ? say(r, 'It could not be sent. Try again.') : 'Connection lost: check your internet, then send it again.'; if (!r.status) v.cutAt = Date.now();
       if (!box.value) box.value = text; v.files = files; v.reply = reply; grow(); paint(); next();
     }
     async function stop() {

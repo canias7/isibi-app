@@ -340,19 +340,19 @@ test("B4-1 a failed call says what kind of failure it was, in Claude Code's word
   assert.equal(M.apiErrorText(E("fetch failed")), "The AI could not be reached: fetch failed");
 });
 
-test("B4-2 a refused call in the chat shows Claude Code's words, not 'could not be reached'", async () => {
+test("B4-2 a refused call in the chat says it in plain words", async () => {
   const c = chat();
   const r = await c.run([say("x")], { text: "go", vars: {}, fail: () => Object.assign(new Error("AI call failed: 503 busy"), { status: 503 }) });
   const err = r.events.find((e) => e.type === "error");
-  assert.match(err.text, /^API Error: 503 busy\. This is a server-side issue/);
+  assert.match(err.text, /^The AI could not be reached\. Try again in a few minutes\.$/);
 });
 
-test("B4-3 a too-long chat whose summary fails for another reason names that reason (Claude Code's errors.md)", async () => {
+test("B4-3 a too-long chat whose summary fails for another reason says so, and what to do", async () => {
   const c = chat({ summary: () => Object.assign(new Error("AI call failed: 503 unavailable"), { status: 503 }) });
   const tooLong = Object.assign(new Error("AI call failed: 400 This model's maximum prompt length is 500000 but the request contains 512000 tokens."), { status: 400 });
   const r = await c.run([say("x")], { text: "go", vars: {}, fail: () => tooLong });
   const err = r.events.find((e) => e.type === "error");
-  assert.equal(err.text, "Prompt is too long · automatic compaction failed: AI call failed: 503 unavailable");
+  assert.equal(err.text, "This chat got too long, and making it shorter didn't work. Try again in a moment, or start a new chat.");
 });
 
 test("B4-4 a repository that starts in Plan stays in Plan when Auto mode is off (Claude Code's starting-mode order)", async () => {
@@ -381,7 +381,7 @@ test("B5-1 a picture Grok refuses is removed, the note shown, and the turn goes 
   const refuse = () => Object.assign(new Error("400 Bad Request: the image could not be processed (dimensions too large)"), { status: 400 });
   const c = chat();
   const r = await c.run([say("", [call("read", { file_path: "shot.png" }, "r1")]), say("all done")], { text: "look", fail: (n) => (n === 2 ? refuse() : null) });
-  assert.ok(r.events.some((e) => e.type === "note" && e.text === "API Error: an image in the conversation could not be processed and was removed."));
+  assert.ok(r.events.some((e) => e.type === "note" && e.text === "A picture in this chat could not be read, so it was taken out."));
   assert.ok(!r.events.some((e) => e.type === "error"));
   assert.equal(r.r.summary, "all done");
   assert.equal(c.sent.length, 3);

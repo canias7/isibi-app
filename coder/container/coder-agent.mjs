@@ -26,7 +26,7 @@ import { isMemoryPath, isMemoryDir, memoryDirOf, ownMemoryWrite, memoryOffWrite,
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
 export { viewedFile };
-import { retryLine, mateRetryLine, mateErrorText, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAuthorLine, CO_AUTHOR_DEFAULT_RE, uniqToolsByName } from "./coder-model.mjs";
+import { retryLine, mateRetryLine, plainErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAuthorLine, CO_AUTHOR_DEFAULT_RE, uniqToolsByName } from "./coder-model.mjs";
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar, hideValues, realValues, marksIn } from "./coder-checks.mjs";
@@ -3196,7 +3196,9 @@ export const TOOLS_V = createHash("sha256").update(JSON.stringify([...STOCK_TOOL
 // A PICTURE THE AI SERVICE REFUSED (Claude Code's errors page: "an image in the conversation could not be processed and was
 // removed", and the conversation goes on): a 400-type error that names an image or a picture.
 export const imageRefused = (e) => { const m = String((e && e.message) || e || ""); const st = Number(e && e.status) || 0; return !(st >= 500) && !(st && st !== 400 && st !== 413 && st !== 422) && /\b(?:image|picture|img)s?\b/i.test(m) && /\b400\b|invalid|could not|unable|unsupported|too (?:large|big)|exceed|dimension|decode|process|refus|reject|bad request/i.test(m) && !tooLongError(e); };
-export const IMAGE_REMOVED_NOTE = "API Error: an image in the conversation could not be processed and was removed.";
+/** The chat is too long, and its summary could not be made (the reason stays in the turn's record). */
+export const COMPACT_FAILED = "This chat got too long, and making it shorter didn't work. Try again in a moment, or start a new chat.";
+export const IMAGE_REMOVED_NOTE = "A picture in this chat could not be read, so it was taken out.";
 /**
  * Removes the refused picture from the conversation (in place): the newest one, pictures Coder read before the owner's own.
  * Answers whether one was removed.
@@ -7661,7 +7663,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         emit({ type: "note", text: IMAGE_REMOVED_NOTE });
         rounds--; continue;
       }
-      emit({ type: "error", text: failWhy ? "Prompt is too long \u00b7 automatic compaction failed: " + failWhy : offered ? mateErrorText(e, scrub) : apiErrorText(e, scrub) });
+      emit({ type: "error", text: failWhy ? COMPACT_FAILED : plainErrorText(e, scrub) });
       // STOPFAILURE HOOKS (Claude Code: "Runs when the turn ends due to an API error"; "Output and exit code are ignored"),
       // matched on the error's kind (rate_limit, server_error, …).
       if (hookList.length) { const why = scrub(String((e && e.message) || e)).slice(0, 2000); try { await runHooks("StopFailure", stopFailureKind(e), { error: stopFailureKind(e), error_details: why, last_assistant_message: why }); } catch { /* ignored */ } }
