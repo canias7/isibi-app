@@ -61,6 +61,7 @@
  *
  * No Node module here: Coder's Worker loads this file, through the summaries' module (coder-compact.mjs).
  */
+import { PHONE_HINTS } from "./gloopy-phone.mjs";
 import { inputErrorText, typeIssue, valueIssue } from "./coder-zodtext.mjs";
 import { PLUGIN_DEFERRED, PLUGIN_HINTS } from "./coder-plugin-names.mjs";
 import { EXTRA_DEFERRED, EXTRA_HINTS } from "./coder-extra-names.mjs";
@@ -132,6 +133,7 @@ export const SEARCH_HINTS = Object.freeze({
   schedule: "do something later or on repeat: a reminder, a wake-up, a recurring job",
   new_gloopy: "make another Mate (assistant, bot, agent) with its own name and job",
   webhook: "start work when another service calls a web address (webhook)",
+  ...PHONE_HINTS,
 });
 
 /**

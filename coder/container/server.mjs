@@ -57,6 +57,7 @@ import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
+import { phoneTools, phoneLine, askPhone } from "./gloopy-phone.mjs";
 import { cleanPermissions } from "./gloopy-permissions.mjs";
 import { GLOOPY_SYSTEM, SCREEN_RULES, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE, thumbOf } from "./gloopy-browser.mjs";
@@ -9337,6 +9338,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         const r = await (filesFetch || fetch)(filesAt("gloopy-coder"), { method: "POST", headers: { "content-type": "application/json", ...jobHeaders }, body: JSON.stringify(a) }).catch(() => null);
         return (r && (await r.json().catch(() => null))) || null;
       }) });
+      // (THE PERSON'S PHONE, gloopy-phone.mjs: asked of the Worker, which asks the phone; only when the account has one with the app.)
+      if (gloopy && phoneTools(body.phone).length && jobHeaders && eg && /^https?:\/\//.test(String(eg.url))) {
+        const its = phoneTools(body.phone);
+        Object.assign(gloopyOpts, { system: gloopyOpts.system + phoneLine(body.phone), tools: [...gloopyOpts.tools, ...its], holdBack: [...gloopyOpts.holdBack, ...its.map((x) => x.function.name)], phone: (name, args, stopped) => askPhone({ stopped, post: async (b) => {
+          const r = await (filesFetch || fetch)(filesAt("gloopy-phone"), { method: "POST", headers: { "content-type": "application/json", ...jobHeaders }, body: JSON.stringify(b), signal: AbortSignal.timeout(40_000) }).catch(() => null);
+          return (r && r.status < 500 && (await r.json().catch(() => null))) || null;
+        } }, name, args) });
+      }
       if (gHere && gHere.coder) Object.assign(hereOpts, { system: hereOpts.system + CODER_LINE, tools: [...hereOpts.tools, coderTool({ here: true })], coderChats: toCoder(async (a) => { const v = await chatAsker(t)("coder", { ask: a }, 60_000); return (v && v.coder) || null; }) });
       // (THE FIRST GLOOPY ON THIS COMPUTER MAKES ANOTHER WHEN ASKED, and the account's skills are its own there too. 2026-12-24.)
       if (gHere && gHere.others) Object.assign(hereOpts, { tools: [...hereOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...hereOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: gHere.others });
