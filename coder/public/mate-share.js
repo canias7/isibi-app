@@ -63,7 +63,7 @@
         (mate.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="gls-list ms-l">' + mate.schedules.map((x) => part('', '', x.name, cap(x.when) + '. Switched off until you turn it on.', x.task, null)).join('') + '</ul>' : '') +
         (mate.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="gls-list ms-l">' + mate.skills.map((x) => part('', '', x.name, x.description, x.body, null)).join('') + '</ul>' : '') +
         '<p class="gls-err" role="alert" hidden></p><div class="gls-row"><button type="button" class="gls-pill" data-no>Cancel</button><button type="submit" class="gls-pill is-main">Add</button></div>';
-      body.querySelector('[data-no]').onclick = d.close; const go = body.querySelector('[type="submit"]'); go.focus({ preventScroll: true });
+      body.querySelector('[data-no]').onclick = d.close; const go = body.querySelector('[type="submit"]'); (matchMedia('(hover: hover)').matches ? go : Object.assign(d.box, { tabIndex: -1 })).focus({ preventScroll: true });
       d.box.onsubmit = async (e) => {
         e.preventDefault(); if (busy) return; busy = true; go.disabled = true; d.err('');
         const P = window.gfProfile, who = P && P.get ? String(P.get().name || '').split(' ')[0] : '', person = who ? who[0].toUpperCase() + who.slice(1) : '', R = window.gfRunsOn, here = !!LOCAL() && (S.glCloud === false || (R && R.now('gloopy') === 'local'));
@@ -83,7 +83,7 @@
     async function bring({ read, save, done }) {
       const M = await import('/mate-core.js'), d = dialog('Bring memory over', '<div class="ms-body"></div>', 'ms-dlg'), body = d.box.querySelector('.ms-body'); let facts = null, text = '', left = '', busy = false;
       const first = () => {
-        body.innerHTML = '<p class="gls-p"><b>1.</b> Copy this and send it to the assistant you use now.</p><div class="ms-ask"><p>' + esc(M.IMPORT_ASK) + '</p><button type="button" class="gls-pill" data-copy>Copy</button></div><p class="gls-p"><label for="msIn"><b>2.</b> Paste its answer here, or any text about you.</label></p><textarea id="msIn" class="gls-in" rows="7" placeholder="- I live in Miami&#10;- I like short answers"></textarea><p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">Look at it first</button>';
+        body.innerHTML = '<p class="gls-p"><b>1.</b> Copy this and send it to the assistant you use now.</p><div class="ms-copy"><p>' + esc(M.IMPORT_ASK) + '</p><button type="button" class="gls-pill" data-copy>Copy</button></div><p class="gls-p"><label for="msIn"><b>2.</b> Paste its answer here, or any text about you.</label></p><textarea id="msIn" class="gls-in" rows="7" placeholder="- I live in Miami&#10;- I like short answers"></textarea><p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">Review</button>';
         const i = body.querySelector('#msIn'), c = body.querySelector('[data-copy]'); i.value = text; c.onclick = async () => { try { await navigator.clipboard.writeText(M.IMPORT_ASK); c.textContent = 'Copied'; } catch (e) { c.textContent = 'Could not copy'; } setTimeout(() => { if (c.isConnected) c.textContent = 'Copy'; }, 1800); };
         if (text) i.focus(); else c.focus();
       };

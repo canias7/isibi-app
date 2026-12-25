@@ -10,9 +10,9 @@
     const el = document.createElement('span'); el.className = 'ml-bar'; el.innerHTML = '<span role="status"></span>' + (values.length ? '<button type="button" class="ml-re">Refresh</button>' : ''); bar.append(el);
     const said = el.firstChild, re = el.querySelector('.ml-re');
     const words = (t) => { said.textContent = t; };
-    const age = () => { const at = Math.min(...values.map((v) => v.at || 0)), bad = values.filter((v) => v.error); words(!values.length ? '' : bad.length ? (bad.length === values.length ? 'Not refreshed' : bad.length + ' not refreshed') : at ? 'Read ' + new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''); said.title = bad.map((v) => v.name + ': ' + v.error).join('\n'); };
+    const age = () => { const at = Math.min(...values.map((v) => v.at || 0)), bad = values.filter((v) => v.error); words(!values.length ? '' : bad.length ? (bad.length === values.length ? 'Not refreshed' : bad.length + ' not refreshed') : at ? 'Updated ' + new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''); said.title = bad.map((v) => v.name + ': ' + v.error).join('\n'); };
     async function refresh(force) {
-      if (off || busy || !values.length) return; busy = true; if (re) re.disabled = true; if (force) words('Reading…');
+      if (off || busy || !values.length) return; busy = true; if (re) re.disabled = true; if (force) words('Updating…');
       const r = await call({ refresh: id, ...(force ? { force: true } : {}) }).catch(() => null); busy = false; if (off) return; if (re) re.disabled = false;
       if (r && r.status === 200 && r.data && r.data.live) { values = r.data.live.values; send({ values }); age(); } else { words('Not refreshed'); said.title = (r && r.data && r.data.error) || 'Check your connection and try again.'; }
     }

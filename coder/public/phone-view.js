@@ -83,7 +83,7 @@
   function add() {
     if (agent() !== 'gloopy') return press('cdSideNew');
     const G = groups(); if (!G) return press('glsNew');
-    sheet([{ icon: fig(38, 'fox'), name: 'New Mate', note: 'Its own name, job and memory', go: () => press('glsNew') }, { icon: pair(42, 'cat', 'owl'), name: 'New group', note: 'Put 2 to 6 Mates in one chat', go: () => G.create() }], 'New');
+    sheet([{ icon: fig(42, 'fox'), name: 'New Mate', note: 'Its own name, job and memory', go: () => press('glsNew') }, { icon: pair(42, 'cat', 'owl'), name: 'New group', note: 'Put 2 to 6 Mates in one chat', go: () => G.create() }], 'New');
   }
 
   // ── A PANEL OVER THE PAGE ── from the bottom, or the menu from the left: a tap beside it, Escape, the phone's Back or a pull closes it.

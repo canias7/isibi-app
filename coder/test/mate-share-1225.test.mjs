@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as M from "../container/mate-core.mjs";
 import { cleanMate } from "../src/mate-share.mjs";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { rig, say } from "./fixtures/mate-rig.mjs";
 import { oneSite } from "./fixtures/one-site.mjs";
@@ -62,8 +63,19 @@ test("SH5 a link opened: what it is, nothing added before Add; then the copy; a 
   await p.click('.ms-dlg [type="submit"]'); await p.waitForSelector('.gls-dlg.is-small:has-text("You already have minutes as your own skill")'); await p.click('.gls-dlg.is-small [type="submit"]'); await p.waitForFunction(() => document.querySelector("#gfGloopyApp .gls-me b")?.textContent === "Rosa"); await end();
   const y = await open({ link: true }); await y.p.waitForSelector('.ms-dlg:has-text("whoever made it deleted it")'); await y.p.click('.ms-dlg [type="submit"]'); assert.equal(await y.p.locator(".gls-dlg").count(), 0); await y.end();
 });
+test("SH5b on a phone the question opens with no button ringed, as if chosen; a keyboard starts inside it", { skip }, async () => {
+  const { p, inside, end } = await open({ width: 390, height: 844, touch: true, on: false, link: true, set: (g) => { g.link = { mate: { name: "Rosa", shape: "cat", job: "Find me good flights", schedules: [], skills: [] } }; } }); await p.waitForSelector('.ms-dlg .ms-job');
+  assert.equal(await p.evaluate(() => document.activeElement.className.includes("ms-dlg")), true); assert.ok(await inside());
+  await p.keyboard.press("Tab"); assert.ok(await p.evaluate(() => !!document.activeElement.closest(".ms-dlg button, .ms-dlg summary"))); await end();
+});
+test("SH7 the sharing and the shopping screens never style each other: no class name of one is in the other's file", () => {
+  const names = (f) => new Set((readFileSync(new URL("../public/" + f, import.meta.url), "utf8").match(/\.m[a-z]-[a-z0-9]+/g) || []));
+  const shop = names("gloopy-shop.css"); assert.deepEqual([...names("mate-groups.css"), ...names("mate-live.css")].filter((n) => shop.has(n)), []);
+});
 test("SH6 a memory brought over: the text to copy, the answer pasted, lines taken off, then kept for every Mate", { skip }, async () => {
-  const { p, g, inside, end } = await open({}); await p.click("#gfGear"); await p.click(".cd-gset-navb:has-text(\"Memory\")"); await p.click("[data-bring]"); await p.waitForSelector(".ms-ask"); await p.click('.ms-dlg [type="submit"]'); await p.waitForSelector('.gls-err:has-text("Paste the answer first.")');
+  const { p, g, inside, end } = await open({}); await p.click("#gfGear"); await p.click(".cd-gset-navb:has-text(\"Memory\")"); assert.ok(await p.evaluate(() => document.querySelector("[data-bring]").getBoundingClientRect().bottom <= document.querySelector(".cd-gset-body").getBoundingClientRect().bottom - 12), "clear of the edge"); await p.click("[data-bring]"); await p.waitForSelector(".ms-copy");
+  assert.ok(await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), box = r(".ms-copy"), t = r(".ms-copy p"), b = r(".ms-copy button"); return t.left >= box.left + 10 && t.top >= box.top + 8 && t.right <= box.right - 10 && document.querySelector(".ms-copy p").scrollHeight <= t.height + 1 && b.top >= t.bottom + 6 && b.bottom <= box.bottom - 8; }), "the text and Copy have room in their box");
+  await p.click('.ms-dlg [type="submit"]'); await p.waitForSelector('.gls-err:has-text("Paste the answer first.")');
   await p.fill("#msIn", "- Lives in Miami\n- Has a dog\n- password: hunter2"); await p.click('.ms-dlg [type="submit"]'); await p.waitForSelector(".ms-facts li"); assert.equal(await p.locator(".ms-facts li").count(), 2); assert.match(await p.innerText(".ms-dlg"), /1 line was left out: it looks like a password or a key/); assert.ok(await inside());
   await p.click('[data-rm="1"]'); assert.equal(await p.innerText('.ms-dlg [type="submit"]'), "Remember 1 line"); await p.click('.ms-dlg [type="submit"]'); await p.waitForSelector(".ms-dlg", { state: "detached" }); assert.match(g.notes, /^Lives in Austin\.\n\n## Brought from another assistant[^\n]*\n- Lives in Miami\n$/); await end();
 });
