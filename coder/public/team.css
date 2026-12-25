@@ -1,5 +1,5 @@
 /* TEAMS (2026-12-25; team.js, team-pages.js). The dark colours are here too, from html[data-theme], as plans.css does. */
-html { --tm-bg: #ffffff; --tm-ln: #e6e3dc; --tm-tx: #1f1e1d; --tm-dm: #6b665e; --tm-av: #e0dbd0; --tm-on: #e5ddd6; --tm-dk: #1f1e1d; --tm-dkt: #ffffff; --tm-tr: #e3dfd7; --tm-near: #b4531f; --tm-bad: #b3261e; --tm-ok: #23764a; --tm-chat: #efece6; --tm-shade: rgba(31, 30, 29, .32); --tm-note: #f3f1ec; }
+html { --tm-bg: #ffffff; --tm-ln: #e6e3dc; --tm-tx: #1f1e1d; --tm-dm: #6b665e; --tm-av: #e0dbd0; --tm-on: #e3ded5; --tm-dk: #1f1e1d; --tm-dkt: #ffffff; --tm-tr: #e3dfd7; --tm-near: #b4531f; --tm-bad: #b3261e; --tm-ok: #23764a; --tm-chat: #efece6; --tm-shade: rgba(31, 30, 29, .32); --tm-note: #f3f1ec; }
 html[data-theme="dark"] { --tm-bg: #2e2d2b; --tm-ln: #43413c; --tm-tx: #eeece6; --tm-dm: #a8a49c; --tm-av: #4a4741; --tm-on: #3f3c38; --tm-dk: #eeece6; --tm-dkt: #1f1e1d; --tm-tr: #45433e; --tm-near: #f0925c; --tm-bad: #ff9d92; --tm-ok: #7fcf9f; --tm-chat: #3a3835; --tm-shade: rgba(0, 0, 0, .55); --tm-note: #363431; }
 .tm-page, .tm-win, .tm-menu { box-sizing: border-box; font: 14px/1.5 Inter, system-ui, sans-serif; color: var(--tm-tx); text-align: left; }
 .tm-page *, .tm-win *, .tm-menu * { box-sizing: border-box; }

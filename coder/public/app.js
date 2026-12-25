@@ -44,7 +44,8 @@
       if (B && B.open) B.open({ url: u.href }); else window.open(u.href, '_blank', 'noopener');
     }, true);
   }
-  let step = 1;         // 1: the email, 2: the emailed code, 3: two-factor (the authenticator app's code, 2026-12-19)
+  let step = 1;         // 1: the email, 2: the emailed code, 3: two-factor (the authenticator app's code, 2026-12-19), 4: their company's sign-in
+  let company = '';     // (step 4: its web domain)
   let codeType = 'email';
   let busy = false;
 
@@ -135,9 +136,9 @@
   // ONE CARD FOR SIGNING IN AND SIGNING UP (the owner, 2026-11-15: "no passwords, just email codes pls"): the email, then
   // the code we send it; a new email's first code makes its account.
   function draw() {
-    const mfa = step === 3;
-    $('gfTitle').textContent = mfa ? 'Two-factor authentication' : step === 2 ? 'Check your email' : 'Sign in';
-    $('gfSub').textContent = mfa ? 'Enter the 6-digit code from your authenticator app.' : step === 2 ? 'We sent a code to ' + $('gfMail').value.trim() + '.' : 'New here? Signing in makes your account.';
+    const mfa = step === 3, co = step === 4;
+    $('gfTitle').textContent = co ? 'Sign in through your company' : mfa ? 'Two-factor authentication' : step === 2 ? 'Check your email' : 'Sign in';
+    $('gfSub').textContent = co ? 'People at ' + company + ' sign in on their company’s own page.' : mfa ? 'Enter the 6-digit code from your authenticator app.' : step === 2 ? 'We sent a code to ' + $('gfMail').value.trim() + '.' : 'New here? Signing in makes your account.';
     $('gfProviders').hidden = step !== 1;
     $('gfOr').hidden = step !== 1;
     $('gfSmall').hidden = step !== 1;
@@ -145,9 +146,12 @@
     $('gfStep2').hidden = step !== 2;
     $('gfStep3').hidden = !mfa;
     $('gfMfaActs').hidden = !mfa;
+    $('gfCoActs').hidden = !co;
+    $('gfCoMail').hidden = !$('gfMail').value.trim();
+    $('gfCoMail').disabled = $('gfCoBack').disabled = busy;
     $('gfCodeActs').hidden = step !== 2;
     $('gfLegal').hidden = mfa;
-    $('gfGo').textContent = busy ? 'One moment\u2026' : mfa ? 'Verify' : step === 2 ? 'Sign in' : 'Continue with email';
+    $('gfGo').textContent = busy ? 'One moment\u2026' : co ? 'Continue to your company' : mfa ? 'Verify' : step === 2 ? 'Sign in' : 'Continue with email';
     $('gfGo').disabled = busy;
     $('gfResend').disabled = busy;
     $('gfMfaOut').disabled = busy;
@@ -203,6 +207,28 @@
       else location.href = to;
     } catch (err) { say((err && err.message) || 'Something went wrong.'); }
   }
+  // THROUGH THEIR COMPANY: this page goes there; the apps open it beside them and are brought back by their own link.
+  async function toCompany() {
+    const inPhone = /GoFartherApp\//.test(navigator.userAgent);
+    if (inPhone && !window.gfPhone) throw new Error('Update the Go Farther app to sign in through your company, or open gofarther.dev in your browser.');
+    const mail = $('gfMail').value.trim(), url = await window.Auth.ssoStart(mail ? { email: mail } : { domain: company }, inDesktop ? 'desktop' : inPhone ? 'phone' : 'web');
+    if (inPhone) window.gfPhone.signIn(url); // (the sheet on top of the app; phone-app.js brings the end back)
+    else if (!inDesktop) { location.href = url; return; }
+    say('Finish signing in in your browser.', true);
+  }
+  /** `/?company=<domain>` (the link a company puts on its own page of apps), and what the sign-in service says when an answer was no good. */
+  function companyReturn() {
+    if (!location.search && !/gf_sso/.test(location.hash || '')) return false;
+    const q = new URLSearchParams(location.search), h = new URLSearchParams(String(location.hash || '').slice(1)), W = window.gfSecurity;
+    const name = String(q.get('company') || '').toLowerCase(), bad = [q.get('error'), q.get('error_code')].join(' ').trim(), w = h.get('gf_sso');
+    if (!name && !bad && !w) return false;
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    if (!name && !w && !/saml|sso|server_error|invalid_request|validation|access_denied/.test(bad)) return false;
+    step = 1; openSignin();
+    if (/^[a-z0-9.-]{4,253}$/.test(name)) { $('gfMail').value = ''; company = name; step = 4; draw(); }
+    else say(W ? W.words(w || 'refused') : 'Sign-in didn’t finish. Try again.');
+    return true;
+  }
   // BACK FROM THE PROVIDER: #gf_oauth=<id> (signed in), #gf_oauth_off=<provider>, #gf_oauth_error=1.
   async function oauthReturn() {
     const hash = String(location.hash || '');
@@ -234,6 +260,7 @@
         await window.Auth.mfaVerify(code, $('gfTrust').checked);
         busy = false; return showApp();
       }
+      if (step === 4) { await toCompany(); busy = false; return draw(); }
       if (step === 2) {
         await window.Auth.verifyCode(email, $('gfCode').value.trim(), codeType);
         busy = false;
@@ -243,6 +270,7 @@
       if (!email) throw new Error('Enter your email.');
       if (!window.Auth.cleanEmail(email)) throw new Error('Enter a valid email.');
       const r = await window.Auth.sendCode(email);
+      if (r && r.step === 'company') { company = String(r.domain || ''); step = 4; busy = false; return draw(); }
       codeType = (r && r.type) || 'email'; step = 2; $('gfCode').value = '';
     } catch (err) {
       // THE CODE'S TICKET RAN OUT (15 minutes), or too many tries: back to the email (the audit, 2026-11-06).
@@ -254,13 +282,15 @@
     if (step === 2) $('gfCode').focus();
     if (step === 3) boxes()[0].focus();
   }
+  // (Their own account and Personal place, whatever their company does.)
+  async function mailInstead() { if (busy) return; step = 2; $('gfCode').value = ''; await resend(); if ($('gfMsg').textContent && !$('gfMsg').classList.contains('gf-ok')) { step = 4; draw(); } else say(''); }
   // A NEW CODE for the same email (Supabase sends at most one a minute; Coder's Worker five per 15 minutes).
   async function resend() {
     if (busy) return;
     say('');
     busy = true; draw();
     try {
-      const r = await window.Auth.sendCode($('gfMail').value.trim());
+      const r = await window.Auth.sendCode($('gfMail').value.trim(), true);
       codeType = (r && r.type) || 'email'; $('gfCode').value = '';
       say('We sent a new code.', true);
     } catch (err) { say((err && err.message) || 'Something went wrong.'); }
@@ -271,6 +301,8 @@
   document.addEventListener('DOMContentLoaded', () => {
     $('gfForm').addEventListener('submit', submit);
     $('gfResend').addEventListener('click', resend);
+    $('gfCoMail').addEventListener('click', mailInstead);
+    $('gfCoBack').addEventListener('click', () => { if (busy) return; step = 1; say(''); draw(); $('gfMail').focus(); });
     $('gfBack').addEventListener('click', () => { if (busy) return; step = 1; $('gfCode').value = ''; say(''); draw(); $('gfMail').focus(); });
     // (Two-factor's boxes and "Cancel and sign out".)
     $('gfCbs').addEventListener('input', (e) => { const b = e.target.closest('.gf-cb'); if (!b) return; const v = b.value; b.value = ''; say(''); mfaFill(Number(b.dataset.gcb), v); });
@@ -330,7 +362,7 @@
       try { outNote = sessionStorage.getItem('gf_out_note'); sessionStorage.removeItem('gf_out_note'); } catch (e) {}
       if (outNote === 'deleted') { step = 1; openSignin(); say('Your account was deleted.', true); }
       else if (outNote) { step = 1; openSignin(); say(OUT_NOTE); }
-      oauthReturn();
+      if (!companyReturn()) oauthReturn();
       // (The desktop app brings a finished sign-in back by changing the address's #.)
       addEventListener('hashchange', () => { if (!window.Auth.isSignedIn()) oauthReturn(); });
     }

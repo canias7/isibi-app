@@ -863,6 +863,7 @@
       end();
     }
     if (r.status === 402 && window.gfPlan) window.gfPlan.refused(data);
+    if (r.status === 403 && data.place && window.gfSecurity) window.gfSecurity.stopped(data);
     if (r.status === 403 && data && data.place && window.gfTeam) window.gfTeam.refused(data);
     return { status: r.status, data };
   }
@@ -1121,7 +1122,7 @@
     if (DESKTOP_LOCAL && !PANE && typeof DESKTOP_LOCAL.dropPrivate === 'function') Promise.resolve().then(() => DESKTOP_LOCAL.dropPrivate()).catch(() => null);
     const g = await call('/github');
     if (g.status === 404) { S.phase = 'off'; return draw(); }
-    if (g.status === 403) { S.phase = 'error'; S.error = 'Coder is not open to this account yet.'; return draw(); }
+    if (g.status === 403) { S.phase = 'error'; S.error = (g.data && g.data.place && g.data.error) || 'Coder is not open to this account yet.'; return draw(); }
     // (Coder's server can't be reached, but this computer keeps its chats: they open all the same. GitHub's state is asked again
     // when it is needed, ghEnsure. 2026-12-24.)
     if (g.status !== 200) {
@@ -1222,7 +1223,7 @@
     const away = !off && mine && (!g.status || g.status >= 500);
     if ((off || away) && mine && GL) { S.many = true; S.cards = []; S.logins = []; const id = await GL.load({}); return id ? openProject(id, true) : GL.none(); }
     if (off) { S.phase = 'error'; S.error = g.data.error || 'Mate is not on yet.'; return draw(); }
-    if (g.status === 403) { S.phase = 'error'; S.error = 'Mate is not open to this account yet.'; return draw(); }
+    if (g.status === 403) { S.phase = 'error'; S.error = (g.data && g.data.place && g.data.error) || 'Mate is not open to this account yet.'; return draw(); }
     if (g.status !== 200 || !g.data || !g.data.gloopy) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Mate could not be reached.'; return draw(); }
     S.webOK = g.data.browser === true; S.screenOK = g.data.screen === true; S.many = !!GL && (S.screenOK || mine === true);
     S.cards = Array.isArray(g.data.cards) ? g.data.cards : [];
@@ -14183,6 +14184,7 @@
   }
   if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); window.gfPlan.onFree((name) => { if (DESKTOP_SCHED) Promise.resolve(DESKTOP_SCHED.runNow(name)).catch(() => {}); }); }
   if (!GLOOPY && window.gfTeam) window.gfTeam.use(call, PAGE.mount); // (Personal and teams: team.js, 2026-12-25)
+  if (!GLOOPY && window.gfSecurity) window.gfSecurity.use(call); // (A team’s security: team-security.js, 2026-12-25)
   if (window.gfPlan) window.addEventListener('gf:plan', () => { if (S.root && S.root.isConnected && S.phase === 'chat') draw(); });
   // (ITS FILES PANE, to look at: cloud-files.js. 2026-12-24.)
   if (!GLOOPY && typeof window !== 'undefined' && window.gfCloudFiles) {

@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Teams, a secure workspace: company sign-in and two steps for everyone (built, switched off)
+
+- **Off with the teams.** Nothing changes for anybody until teams are switched on.
+- **Security, in the team's Settings**, for the team's owner only. **Two-step sign-in for everyone:** one switch, and a list of who has it. Someone
+  without it sets it up before the team opens; their Personal place stays open.
+- **Company sign-in** with Google, Microsoft, Okta or another: prove the web domain, copy two values, connect, test, turn on. The owner keeps a
+  way back in, so nobody is locked out. New people come only when invited, unless the owner lets them join by themselves (each can add a seat).
+- **Signing in:** type the work email and press "Continue to your company". It works on the website, the desktop app and the phone app.
+- **Personal stays private.** The company's sign-in opens the team and nothing else, even when the email is the same.
+- **Leaving is at once:** removed from the team, or the company's sign-in off, and the next click is refused.
+- **Lost phone:** the owner can ask for someone's second step to come off. It takes 24 hours, and the person is told and can stop it.
+- **To switch it on:** Supabase's Pro plan with SAML on, one address on its list, one key on the Worker, a new desktop app build. The
+  steps and the price are in `coder/README.md`, "A team's security".
+- Tests: `team-secure-1225`, `team-security-page-1225`.
+
 ## 2026-12-25: Teams (built, switched off)
 
 - **Nothing changes yet.** The Plans page still says "Coming soon" for Team until the switch is turned on.
@@ -25,7 +40,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   everybody (each connector, computer use, voice, plugins); people then see "Turned off by your team's owner".
 - **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
 - **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
-- Not in it yet: signing in with the company's account and two steps for everybody (a place is ready in Settings), and messages between people.
+- Not in it yet: messages between people.
+
 ## 2026-12-25: The new first page of gofarther.dev
 
 - Someone who isn't signed in now sees the approved page: "Your next idea, a little farther.", a window that plays the real app at work, what Coder and

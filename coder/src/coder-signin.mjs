@@ -24,6 +24,7 @@
 // are sent one (2026-12-18). Both counts are kept in
 // CODER_BUCKET, so without the bucket nobody can sign in (fail closed).
 import { openToEmail } from "./coder-open.mjs";
+import { companyDoor, afterCode } from "./team-sso.mjs";
 import { accountDeleted, DELETED_WORDS } from "./coder-account-scope.mjs";
 import { cleanEmail } from "./coder-email.mjs";
 import { plainSigninError, supabaseErrorText } from "./coder-signin-words.mjs";
@@ -66,7 +67,7 @@ function why(d, fallback) {
 /** The words for a wrong (or run out) email code. Supabase answers both the same way. */
 export const WRONG_CODE = "That code isn't right. Check it, or send a new one.";
 
-export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
+export async function handleSignin(request, env, { fetchFn = fetch, remember } = {}) {
   if (request.method !== "POST") return json({ error: "method" }, 405);
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return json({ error: "sign-in is not set up" }, 503);
   const action = new URL(request.url).pathname.replace(/^\/api\/auth\/?/, "");
@@ -91,6 +92,10 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
       if (!email) return json({ error: "Enter a valid email." }, 400);
       // No proof key or bucket, no sign-in (fail closed), before Supabase is asked anything.
       if (!(await proofReady(env)) || !env.CODER_BUCKET) return json({ error: "sign-in is not set up" }, 503);
+      // THIS ADDRESS'S COMPANY SIGNS ITS PEOPLE IN (2026-12-25, team-sso.mjs): said by the server to a page that knows the step and
+      // did not ask for a code all the same (`company`: true). A code still opens the person's own account and Personal place.
+      const door = body.company === true ? await companyDoor(env, email).catch(() => null) : null;
+      if (door) return json({ ok: true, step: "company", domain: door.domain });
       // CODES FROM ONE INTERNET ADDRESS (20 an hour, 2026-12-18), then FIVE CODES PER EMAIL PER 15 MINUTES, counted before
       // Supabase is asked to send one.
       const ip = String(request.headers.get("cf-connecting-ip") || "").slice(0, 64);
@@ -136,6 +141,7 @@ export async function handleSignin(request, env, { fetchFn = fetch } = {}) {
       if (!proof) return json({ error: "Sign-in did not finish. Try again." }, 502);
       // A right code: the count starts again.
       await clearCodeCount(env, email);
+      await afterCode(env, s, { remember }).catch(() => {});
       return json({ ok: true, session: s, proof });
     }
     if (action === "refresh") {

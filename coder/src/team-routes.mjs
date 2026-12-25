@@ -25,6 +25,7 @@ import { readShared, setSharedPerm, setPart, changeShared, shutKey, PARTS } from
 import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
 import { chatLine, readChat } from "./team-chats.mjs";
 import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
+import { closeSecurity, resetOf } from "./team-secure-routes.mjs";
 import { closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, teamBills, teamCheckout, teamPortal, teamRenew } from "./team-stripe.mjs";
 import { isPhoneApp } from "./plan-routes.mjs";
 import { planFor } from "./coder-account-delete.mjs";
@@ -42,6 +43,7 @@ const newSecret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new U
 const SECRET = /^[\w-]{32}$/, UID = /^[\w-]{16,80}$/;
 const listKey = (uid) => "coder/" + uid + "/teams.json";
 const WHY = {
+  two: ["They need to turn on two-step sign-in first. Your team asks for it.", 409], mailless: ["They sign in through your company only. The owner needs an email sign-in too.", 409],
   role: ["You can’t do that in this team.", 403], gone: ["That is not there any more.", 404], name: ["Give the team a name.", 400], email: ["Check the email addresses.", 400], kind: ["Pick a kind of seat.", 400],
   unpaid: ["This team is read only until its owner pays.", 409], full: ["This team is full.", 409], day: ["Too many invites today. Try again tomorrow.", 429], seat: ["There is no free seat of that kind. The team’s owner can add one.", 409],
   premium: ["Give them a Premium seat first, then hand the team over.", 409], owner: ["Hand the team over to somebody else first.", 409], fixed: ["The owner’s seat is always Premium.", 409], amount: ["Pick one of the amounts.", 400], cap: ["That is over a limit set for packs.", 400], have: ["This team is paid for already, or a payment is being sorted out.", 409], plan: ["Packs are for a team with a running plan.", 409],
@@ -66,7 +68,7 @@ async function deletedOf(env, bucket, uid, now) {
   for (const id of (await listOf(bucket, uid)).teams) { const r = await team(env, id, "over", { by: uid }, now); if (r.owner && r.deleted && now < r.until) out.push({ id, name: r.name, until: r.until }); else if (r.owner && r.deleted && !r.erased) await eraseDue(env, now, { only: id }).catch(() => {}); }
   return out;
 }
-const noted = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => { const l = (d && Array.isArray(d.teams) && d.teams) || []; return l.includes(id) ? undefined : { ...d, teams: [...l, id].slice(-50) }; }, { fallback: {}, tries: 10 });
+export const noted = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => { const l = (d && Array.isArray(d.teams) && d.teams) || []; return l.includes(id) ? undefined : { ...d, teams: [...l, id].slice(-50) }; }, { fallback: {}, tries: 10 });
 const draftIs = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => ({ teams: [], ...d, draft: id }), { fallback: {}, tries: 10 });
 const shortOf = (p) => ({ id: p.team, name: p.teamName, role: p.role, place: p.place, me: p.name, pic: p.pic, uid: p.uid, state: p.state, works: p.works, agreed: p.agreed, ...(p.askVer ? { askVer: p.askVer } : {}), kind: p.kind, readable: p.readVer, readBy: p.role === "owner" ? "" : isPremium(p.kind) ? "owner" : "premium", readers: p.readers, owner: p.owner, people: p.people, ...(p.asks ? { asks: p.asks } : {}), ...(p.ask ? { ask: p.ask } : {}), ...(p.stop ? { stop: p.stop } : {}) });
 const originOf = (env) => String(env.APP_ORIGIN || "https://gofarther.dev").replace(/\/+$/, "");
@@ -85,8 +87,9 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
   let b = {}; if (m === "POST") { try { b = (await request.json()) || {}; } catch { b = {}; } }
   try {
     if (!parts.length) {
-      if (m === "GET") { const made = await began(url.searchParams.get("paid") === "1"), deleted = await deletedOf(env, bucket, user.id, now); return json({ ok: true, on: true, ...(deleted.length ? { deleted } : {}), ...(made ? { made } : {}), make: mayMake && !phone, ...(free ? { free: true } : {}), teams: (await teamsOf(env, bucket, user, request)).map(shortOf), ...(phone ? {} : { prices: pricesOut() }) }); }
+      if (m === "GET") { const made = await began(url.searchParams.get("paid") === "1"), deleted = await deletedOf(env, bucket, user.id, now); return json({ ok: true, on: true, ...(deleted.length ? { deleted } : {}), ...(made ? { made } : {}), make: mayMake && !phone && !(user.how && user.how.sso), ...(await resetOf(env, user.id, now).then((r) => (r ? { reset: r } : {}))), ...(free ? { free: true } : {}), teams: (await teamsOf(env, bucket, user, request)).map(shortOf), ...(phone ? {} : { prices: pricesOut() }) }); }
       if (m !== "POST") return json({ error: "method" }, 405);
+      if (user.how && user.how.sso) return json({ error: "Sign in with a code sent to your email to make a team of your own." }, 403);
       if (phone || !mayMake) return json({ error: "A team can’t be made here just now." }, 403);
       if (!cleanTeamName(b.name)) return refuse("name");
       const mine = await teamsOf(env, bucket, user, request);
@@ -117,7 +120,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       await pushSeats(env, id);
       return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
     }
-    const me = await memberNow(env, id, { uid: user.id }, { user, request }), by = user.id, boss = can(me, "run"), sees = can(me, "see"), owner = can(me, "bill");
+    const me = await memberNow(env, id, { uid: user.id }, { user, request }), by = me.uid, boss = can(me, "run"), sees = can(me, "see"), owner = can(me, "bill");
     const seen = async (extra = {}) => json({ ...(await shown(id, by)), ...extra });
     if (m === "GET") {
       if (what === "") {
@@ -193,6 +196,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         if (cleanTeamName(b.confirm) !== me.teamName) return json({ error: "Type the team’s name to delete it." }, 400);
         // (Not renewed from now on; ended for good when the days to change one's mind are over, with everything in it.)
         try { await teamRenew(env, id, false, o); } catch { return json({ error: "The team’s plan could not be cancelled just now, so nothing was deleted. Try again in a minute." }, 502); }
+        // (The company's sign-in ends and its domains are free again; brought back, the team sets them up anew.)
+        await closeSecurity(env, id, by, o).catch((e) => console.log("team security: " + String(e.name)));
         const seats = (await team(env, id, "seats", {}, now)).seats, no = await ask("drop", {});
         if (no) return no;
         await putJson(bucket, TEAM_ERASE + id + ".json", { at: now + TEAM.undoMs });

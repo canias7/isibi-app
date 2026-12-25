@@ -17,6 +17,7 @@ import { openToEmail } from "./coder-open.mjs";
 import { accountDeleted } from "./coder-account-scope.mjs";
 import { PROOF_HEADER, proofOk, proofFor, proofParts, sessionIdOf, aalOf, verifiedTotp, makeTrust, readTrust, makePass, readPass, trustText, keyHashOf, deviceSigOk, takeMfaTry, clearMfaCount, TRUST_SKEW_MS } from "./coder-auth.mjs";
 import { sessionOf } from "./coder-signin.mjs";
+import { secondStepOff } from "./team-secure-routes.mjs";
 
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 export const MFA_ACTIONS = ["status", "enroll", "enable", "verify", "trust", "off"];
@@ -79,7 +80,12 @@ export async function handleMfa(request, env, { fetchFn = fetch, now = Date.now(
     const aal = aalOf(token);
     const passOk = async () => { const p = await readPass(env, proofParts(proof).pass, now); return !!p && p.s === sid && p.u === u.id && two.some((f) => f.id === p.f); };
 
-    if (action === "status") return json({ ok: true, on: two.length > 0, needed: two.length > 0 && aal !== "aal2" && !(await passOk()) });
+    if (action === "status") {
+      const needed = two.length > 0 && aal !== "aal2" && !(await passOk());
+      // (Lost, and their team's owner asked a day ago for it to come off: team-secure-routes.mjs.)
+      if (needed && (await secondStepOff(env, u.id, token, { fetchFn, now }).catch(() => false))) return json({ ok: true, on: false, needed: false });
+      return json({ ok: true, on: two.length > 0, needed });
+    }
 
     /** One code check counted for this account: null when it may go on, else the refusal. */
     const count = async () => {
@@ -139,6 +145,7 @@ export async function handleMfa(request, env, { fetchFn = fetch, now = Date.now(
       if (r.res) return r.res;
       // TRUST THIS COMPUTER FOR 30 DAYS: the computer's public key, kept by its SHA-256 in the trust.
       const key = body.trust && typeof body.trust.key === "string" && /^[A-Za-z0-9_-]{40,400}$/.test(body.trust.key) ? body.trust.key : "";
+      await secondStepOff(env, u.id, token, { used: true, fetchFn, now }).catch(() => false);
       const trust = key ? await makeTrust(env, { uid: u.id, factor: two[0].id, keyHash: await keyHashOf(key) }, now) : "";
       return done(r.s, trust ? { trust } : {});
     }

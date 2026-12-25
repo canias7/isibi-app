@@ -38,6 +38,10 @@ export const PLACE_WORDS = Object.freeze({
   agree: "Others can read what you ask Coder and Mate in this team. See who, and say that you agree, before you write here.",
   unpaid: "This team is read only until its owner pays. Everything is still here, and you can save a copy of your work.",
   owner: "Your team’s owner looks after that.",
+  sso: "This team is opened with your company’s sign-in. Sign in there to go on.",
+  ssooff: "Your company’s sign-in is switched off for this team. Sign in with a code sent to your email instead.",
+  mfa: "This team asks everyone for two-step sign-in. Set it up to open the team. Your Personal place stays open.",
+  personal: "You came in through your company, which opens your team only. For your Personal place, sign in with a code sent to your email.",
 });
 /** Why a call for a team's place is refused. Thrown where the caller expects a person, and answered in one place (worker.js wentWrong). */
 export class PlaceStop extends Error {
@@ -45,6 +49,14 @@ export class PlaceStop extends Error {
 }
 /** (Not 401: this is no sign-out.) */
 export const stopAnswer = (e) => new Response(JSON.stringify({ error: PLACE_WORDS[e.why], place: e.why, ...(e.person ? { team: e.person.team, teamName: e.person.teamName, owner: e.person.owner, ...(e.why === "agree" ? { ver: e.person.askVer, readers: e.person.readers } : {}) } : {}) }), { status: 403, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+/** What a team may know of the session that asks (coder-auth.mjs puts it on the user, team-secure.mjs gate() reads it). Unknown: nothing passed. */
+export async function sessionFacts(user) {
+  const h = (user && user.how) || {};
+  return { uid: String((user && user.id) || ""), sid: h.sid ? await sidHash(h.sid) : "", two: h.two === true, sso: typeof h.sso === "string" && h.sso ? h.sso : null };
+}
+/** (Only a hash of a session's id is kept in a team.) */
+export const sidHash = async (sid) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("team-session:" + sid)))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 /**
  * IS THIS PERSON IN THIS TEAM NOW? THE ONE CHECK every team call goes through: a page's or the app's call in the team's place
@@ -55,15 +67,16 @@ export const stopAnswer = (e) => new Response(JSON.stringify({ error: PLACE_WORD
 export async function memberNow(env, teamId, who, how = null) {
   if (!teamsOn(env)) throw new PlaceStop("off");
   if (!TEAM_ID.test(String(teamId || ""))) throw new PlaceStop("gone");
-  const { person } = await team(env, teamId, "member", who);
+  const { person, stop } = await team(env, teamId, "member", { ...who, how: how ? await sessionFacts(how.user) : null });
   if (!person || person.team !== teamId || teamOf(person.place) !== teamId) throw new PlaceStop("gone");
+  if (stop) throw new PlaceStop(stop, person);
   return person;
 }
 
 /** The signed-in person in one of their teams' places: the user everything below works with. Throws PlaceStop when they are not in it. */
 export async function enterPlace(env, user, teamId, request = null) {
   const person = await memberNow(env, teamId, { uid: user.id }, { user, request });
-  return { id: person.place, email: user.email, person: user.id, place: person };
+  return { id: person.place, email: user.how && user.how.sso ? person.email : user.email, person: user.id, place: person };
 }
 
 /** What may still be done in a place where nothing new may be written: stopping what runs, and taking a copy. */

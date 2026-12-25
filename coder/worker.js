@@ -33,7 +33,9 @@ import { voiceLine, VOICE_LINE_PATH } from "./src/plan-voice.mjs";
 import { plansOn, teamsOn } from "./src/plan-config.mjs";
 import { handlePlan, PLAN_PATH, PLAN_DONE_PATH, donePage } from "./src/plan-routes.mjs";
 import { PlaceStop, stopAnswer } from "./src/team-place.mjs";
-import { handleTeam, TEAM_PATH } from "./src/team-routes.mjs";
+import { handleTeam, noted, TEAM_PATH } from "./src/team-routes.mjs";
+import { handleSso, isSsoPath, companyUser } from "./src/team-sso.mjs";
+import { handleSecure, isSecurePath } from "./src/team-secure-routes.mjs";
 import { handleRemote, REMOTE_PREFIX } from "./src/coder-remote.mjs";
 
 /** Each account's plan and use, one object an account (2026-12-25, src/plan-ledger.mjs; the binding PLAN_ACCOUNT). */
@@ -99,6 +101,8 @@ export default {
   },
 };
 
+/** (A team somebody is in by coming in through their company is on their own list too.) */
+const teamKept = (env, uid, id) => noted(env.CODER_BUCKET, uid, id);
 /** The answer for an error no route caught: 400 for a broken address, 503 "try again" for storage, 500 for anything else. */
 export function wentWrong(e, request, env) {
   const headers = { "content-type": "application/json", "cache-control": "no-store", ...(PAGE_RUNTIME_PATH.test(new URL(request.url).pathname) ? { "access-control-allow-origin": "*" } : corsHeaders(request, env)) };
@@ -124,11 +128,14 @@ async function answer(request, env, ctx) {
     if (isOAuthPath(url.pathname)) {
       // SIGN IN WITH APPLE, GOOGLE OR GITHUB (2026-12-11): coder-oauth.mjs.
       res = await handleOAuth(request, env);
+    } else if (isSsoPath(url.pathname)) {
+      // SIGN IN THROUGH A COMPANY (2026-12-25): src/team-sso.mjs.
+      res = await handleSso(request, env, { remember: teamKept });
     } else if (url.pathname.startsWith("/api/auth/mfa/")) {
       // TWO-FACTOR WITH AN AUTHENTICATOR APP (2026-12-19): src/coder-twofactor.mjs.
       res = await handleMfa(request, env);
     } else if (url.pathname.startsWith("/api/auth/")) {
-      res = await handleSignin(request, env);
+      res = await handleSignin(request, env, { remember: teamKept });
     } else if (url.pathname === WAKE_PATH && env.CODER_ON === "on") {
       // A CHAT WOKEN AT ONCE (Bash docs pass 8): its machine says a background command ended or a monitor printed.
       const m = machinesFor(env, ctx);
@@ -180,9 +187,12 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === LIVE_PIC_PATH) {
       // A CODER CHAT'S PICTURES, KEPT APART FROM ITS SAVED CHAT (2026-11-14, the Worker's memory): the job's own pass too.
       res = await handleLivePic(request, env);
+    } else if (isSecurePath(url.pathname)) {
+      // A TEAM'S SECURITY (2026-12-25, src/team-secure-routes.mjs): two-step sign-in for everyone and the company's own sign-in.
+      res = await handleSecure(request, env, { authUser: (r) => authUser(r, env, { own: true }), coderAllowed });
     } else if (url.pathname === TEAM_PATH || url.pathname.startsWith(TEAM_PATH + "/")) {
       // TEAMS (2026-12-25, src/team-routes.mjs): as the person themselves, whichever place the page is in.
-      res = await handleTeam(request, env, ctx, { authUser: (r) => authUser(r, env, { own: true }), coderAllowed });
+      res = await handleTeam(request, env, ctx, { authUser: async (r) => { const u = await authUser(r, env, { own: true }); return u && u.how && u.how.sso ? companyUser(env, u, url.pathname) : u; }, coderAllowed });
     } else if (url.pathname.startsWith("/api/coder/")) {
       const m = machinesFor(env, ctx);
       res = await handleCoder(request, env, ctx, { authUser: (r) => authUser(r, env), container: m.container, dropMachine: m.drop, cloudPaused: true });
