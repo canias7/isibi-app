@@ -67,11 +67,11 @@
       for (let n = 0; n < k.parts; n++) {
         st.busy = 'Sending the files…'; st.pct = Math.round(5 + (90 * n) / k.parts); paint();
         const d = await H.desk.handoffPart({ token: L.token, n }).catch(() => null); if (!d || !d.ok) return fail('The files couldn’t be read. Try again.', true);
-        let r = null; for (let i = 0; i < 3 && !(r && r.status === 200); i++) { if (i) await new Promise((ok) => setTimeout(ok, 1500 * i)); r = await H.call('/projects/' + made.id + '/handoff', { method: 'POST', body: JSON.stringify({ part: { id: L.token, n, of: k.parts, data: d.data } }) }).catch(() => null); if (r && r.status >= 400 && r.status < 500) break; }
+        let r = null; for (let i = 0; i < 3 && !(r && r.status === 200); i++) { if (i) await new Promise((ok) => setTimeout(ok, 1500 * i)); r = await H.call('/projects/' + made.id + '/continue', { method: 'POST', body: JSON.stringify({ part: { id: L.token, n, of: k.parts, data: d.data } }) }).catch(() => null); if (r && r.status >= 400 && r.status < 500) break; }
         if (!r || r.status !== 200) return fail((r && r.data && r.data.error) || 'The files didn’t reach your cloud computer. Check your connection.');
       }
       st.busy = 'Opening the cloud chat…'; st.pct = 97; paint();
-      const w = await H.call('/projects/' + made.id + '/handoff', { method: 'POST', body: JSON.stringify({ words: st.words, title: st.p.title || '', pack: k.parts ? L.token : '', files: L.count }) }).catch(() => null);
+      const w = await H.call('/projects/' + made.id + '/continue', { method: 'POST', body: JSON.stringify({ words: st.words, title: st.p.title || '', pack: k.parts ? L.token : '', files: L.count }) }).catch(() => null);
       if (!w || w.status !== 200) return fail((w && w.data && w.data.error) || 'The cloud chat couldn’t be made. Check your connection.');
       await H.call('/projects/' + encodeURIComponent(id) + '/local-save', { method: 'POST', body: JSON.stringify({ after: true, events: [{ at: Date.now(), type: 'note', text: 'Continued in the cloud.', cloudChat: made.id }] }) }).catch(() => {});
       st.sending = false; end(); H.known({ ...made, title: st.p.title || made.title || '', at: new Date().toISOString() }); H.open(made.id);

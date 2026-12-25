@@ -54,6 +54,6 @@ test("the screen says what goes and what stays; nothing is sent until its button
 
 test("it breaks off: said, with nothing left behind in the cloud, and again works; dark", opt, async (t) => {
   const o = await app(t, { dark: true }), { p, R } = o; await o.start(); await shot(o, "continue-screen-dark");
-  o.over = (m, q) => (/\/handoff$/.test(q) ? { status: 502, body: { error: "The files didn’t reach your cloud computer. Try again." } } : null); await p.locator('.cc-box [data-c="yes"]').click(); await o.see("The files didn’t reach your cloud computer", 20000).catch(async () => assert.fail(await p.evaluate(() => document.body.innerText) + JSON.stringify(o.asked.slice(-8)).slice(0, 1500))); await shot(o, "continue-error-dark");
+  o.over = (m, q) => (/\/continue$/.test(q) ? { status: 502, body: { error: "The files didn’t reach your cloud computer. Try again." } } : null); await p.locator('.cc-box [data-c="yes"]').click(); await o.see("The files didn’t reach your cloud computer", 20000).catch(async () => assert.fail(await p.evaluate(() => document.body.innerText) + JSON.stringify(o.asked.slice(-8)).slice(0, 1500))); await shot(o, "continue-error-dark");
   assert.equal([...R.bucket.m.keys()].some((k) => /u1\/chat-.*meta/.test(k)), false); o.over = null; await p.locator('.cc-box [data-c="yes"]').click(); await o.see("Continued from a chat on your computer"); assert.deepEqual(o.errors, []);
 });

@@ -3055,7 +3055,7 @@ export async function handleCoder(request, env, ctx, deps) {
 
   // THE CHAT'S TERMINAL AND ITS APP'S PREVIEW (2026-12-25): coder-cloudterm.mjs, coder-apppreview.mjs.
   if (action === "term") return cloudTerm({ request, url, env, bucket, uid, id, meta, what: parts[3] || "", call });
-  if (action === "handoff") return cloudHandoff({ request, bucket, uid, id, meta, post, save: (m) => saveMeta(bucket, uid, m) });
+  if (action === "continue") return cloudHandoff({ request, bucket, uid, id, meta, post, save: (m) => saveMeta(bucket, uid, m) });
   if (action === "preview") return chatPreview({ request, env, uid, id, meta, call });
 
   // THE BROWSER PAGE (owner, 2026-11-30): this chat's own browser, watched and taken over, on its own machine.

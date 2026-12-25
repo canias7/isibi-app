@@ -67,7 +67,7 @@ test("the words: only the person's and Coder's, keys hidden, the newest when the
 });
 
 test("the whole way: sent to a new cloud chat, there for its first message, only by its owner and only before it began", async (t) => {
-  const r = await rig(); t.after(() => r.stop()); const d = box(t), h = maker(); put(d, "shop/index.html", "<h1>Bread</h1>"); const L = await h.look({ folder: d }), k = await h.pack({ token: L.token }), id = await r.scratch(), P = "projects/" + id + "/handoff";
+  const r = await rig(); t.after(() => r.stop()); const d = box(t), h = maker(); put(d, "shop/index.html", "<h1>Bread</h1>"); const L = await h.look({ folder: d }), k = await h.pack({ token: L.token }), id = await r.scratch(), P = "projects/" + id + "/continue";
   const ask = (body, user) => r.json(P, { method: "POST", body, user }); assert.equal((await ask({ words: [] }, "u2")).status, 404);
   for (const [n, data] of parts(h, L.token, k).entries()) assert.equal((await ask({ part: { id: L.token, n, of: k.parts, data } })).ok, true);
   assert.equal((await ask({ words: [{ who: "you", text: "Make a bread shop", at: 1 }, { who: "coder", text: "Made it.", at: 2 }], title: "Bread shop", pack: L.token, files: 1 })).ok, true);
@@ -78,5 +78,5 @@ test("the whole way: sent to a new cloud chat, there for its first message, only
   const res = await r.go("projects/" + id + "/term/stream"), rd = res.body.getReader(); let s = ""; for (const e = Date.now() + 8000; Date.now() < e && !/Bread<\/h1>/.test(s);) { const x = await rd.read(); if (x.done) break; s += new TextDecoder().decode(x.value); } await rd.cancel(); assert.match(s, /<h1>Bread<\/h1>/);
   assert.equal((await ask({ words: [] })).status, 409, "it has begun");
   // The files never came: the first message says so and Coder does not begin.
-  const b = await r.scratch(); await r.json("projects/" + b + "/handoff", { method: "POST", body: { words: [], pack: "ef".repeat(6), files: 2 } }); const sent = await r.send(b, "go on"); await r.until(b).catch(() => {}); assert.match(JSON.stringify([sent, (await r.json("projects/" + b)).events]), /are not on the cloud computer/);
+  const b = await r.scratch(); await r.json("projects/" + b + "/continue", { method: "POST", body: { words: [], pack: "ef".repeat(6), files: 2 } }); const sent = await r.send(b, "go on"); await r.until(b).catch(() => {}); assert.match(JSON.stringify([sent, (await r.json("projects/" + b)).events]), /are not on the cloud computer/);
 });

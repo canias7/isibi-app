@@ -1,4 +1,4 @@
-// CONTINUE IN CLOUD, THE WORKER'S PART (2026-12-25): /projects/<id>/handoff, for a cloud chat that has had no message yet, by its owner.
+// CONTINUE IN CLOUD, THE WORKER'S PART (2026-12-25): /projects/<id>/continue, for a cloud chat that has had no message yet, by its owner.
 //
 //   POST { part: { id, n, of, data } }      a part of the packed files, passed on to the chat's computer and not kept here
 //   POST { words, title, pack, files }      what was said in the local chat (the person's words and Coder's answers, never what commands
