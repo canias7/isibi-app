@@ -6201,7 +6201,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.ok(ui.includes("out.push('<div class=\"cd-ai\">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));"));
   assert.match(ui, /e\.shots\.filter\(\(u\) => typeof u === 'string' && u\.length <= 60000 && \/\^data:image\\\/jpeg;base64,\[A-Za-z0-9\+\/\]\+=\*\$\/\.test\(u\)\)\.slice\(0, 2\)/, "only the machine's own small JPEGs, two at most");
-  assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));\n"));
+  assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results, !!(S.project && S.project.here && schedWaiting(S.events || []))));\n"));
   assert.match(ui, /      if \(e\.type === 'text' && e\.quiet === true\) return;\n(      (\/\/[^\n]*|if \(!GLOOPY [^\n]*)\n)*      flush\(\);/, "a quiet line is left out of the chat");
   assert.match(GLOOPY_SYSTEM, /Its card shows your browser live, so a QR code can be scanned right from it: hand it off rather than telling the\n  owner to look at your browser\./);
   assert.match(css, /\.cd-result-pics img \{[^}]*width: min\(320px, 100%\)/);
@@ -6213,6 +6213,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   const words = (turn, results = {}) => /<span class="cd-status-t">([^<]*)<\/span>/.exec(statusLine(turn, results))[1];
   assert.equal(words([{ type: "text", text: "On it, opening the order form now. Then the rest." }, { type: "bash", id: "x", verb: "Opening", command: "shop.example" }]), "On it, opening the order form now.");
   assert.equal(words([{ type: "bash", id: "x", verb: "Opening", command: "shop.example\nmore" }]), "Opening shop.example");
+  assert.match(statusLine([{ type: "text", text: "On it." }], {}, true), /Waiting for you/, "a Mate on this computer asks in the middle of its work");
   assert.equal(words([{ type: "bash", id: "x", verb: "Opening", command: "shop.example" }], { x: { type: "result" } }), "Thinking");
   assert.match(statusLine([], {}), /^<div class="cd-status" role="status"><span class="cd-spin" aria-hidden="true"><\/span>/);
 });

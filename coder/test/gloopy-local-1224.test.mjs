@@ -419,6 +419,17 @@ test("GH29 every row that applies here holds: Never refuses with no card, Ask is
     }
   } finally { c.done(); void home; }
 });
+test("GH31 the rows of what it can make, watch, compare and call hold here too: Never refuses with no card, Ask is one card for that row", async () => {
+  const c = computer();
+  const one = { t_image: ["create_image", { prompt: "a red cat" }], t_video: ["create_video", { prompt: "a red cat walks" }], t_watch: ["watch", { action: "add", what: "page", url: "https://shop.example.com/lamp", prompt: "Tell me", name: "Lamp" }], t_options: ["options", { title: "Lamps", items: [{ name: "Lamp" }] }], t_call: ["phone_call", { op: "start", number: "+14155550123", goal: "Book a table" }], t_meet: ["meeting", { op: "join", url: "https://meet.google.com/abc-defg-hij" }] };
+  try {
+    for (const [key, [name, args]] of Object.entries(one)) {
+      const steps = [call("tool_search", { query: "select:" + name }, "c0"), call(name, args), say("ok")], bro = () => ({ browser: G.makeGloopyBrowser(pane().ask), conn: async (u, init) => { const b = JSON.parse(init.body); return Response.json(b.list ? { connectors: [] } : { ok: true, skills: [] }); } });
+      let x = await run(c, steps, { gloopy: { permissions: { [key]: "deny" } }, ...bro() }); assert.equal(x.cards.length, 0, key); assert.match(x.tools.at(-1), /Permissions page never allows/, key);
+      x = await run(c, steps, { gloopy: { permissions: { [key]: "ask" } }, answers: () => ({ choice: "no" }), ...bro() }); assert.deepEqual(x.cards.map((k) => k.perm), [key], key + JSON.stringify([x.cards, x.tools])); assert.equal(x.st.result.status, "done", key);
+    }
+  } finally { c.done(); }
+});
 test("GH30 its plugins: the account's only, not this computer's own servers; each tool by its own choice, its step by the page's rows, and a file it sends by Files outside its folder", async () => {
   const c = computer(), ran = [];
   // (A server of Coder's set up on this computer has no row on Mate's page, so Mate has none of it.)
