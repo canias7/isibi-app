@@ -389,7 +389,7 @@ import { authNotesOf, readConnectors, connectorOut, setPerms, permOf, unsetPerm,
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
-import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
+import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, GITHUB_UNREACHED, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
 
 /** The paused cloud chats only: a person's local chats have no cap (2026-12-16). */
 const MAX_PROJECTS = 50;
@@ -4422,7 +4422,7 @@ export async function handleCoder(request, env, ctx, deps) {
       if (at.unpushed > 0) { const pu = await pushExtra(at.repo); if (pu.why) return json({ error: "The branch could not be pushed first: " + pu.why }, 502); meta = pu.meta; at.pushed = true; }
       if (!at.pushed) return json({ error: "Coder has not saved any changes to " + at.repo + " yet." }, 400);
       let pr = at.pr ? await prStillOpen(t.token, at.repo, at.pr, fetchFn) : null, made = null;
-      if (!pr) { made = await openPullRequest(t.token, at.repo, { head: at.branch, base: at.base, title: "Coder: " + commitTitle(meta.summary || meta.title || "changes"), body: String(meta.summary || "").slice(0, 4000) + madeWith(await chatLinkFor(env, bucket, uid, meta, id), meta.attribution), draft: ask.draft === true }, fetchFn).catch(() => null); pr = made && made.number ? made : null; }
+      if (!pr) { made = await openPullRequest(t.token, at.repo, { head: at.branch, base: at.base, title: "Coder: " + commitTitle(meta.summary || meta.title || "changes"), body: String(meta.summary || "").slice(0, 4000) + madeWith(await chatLinkFor(env, bucket, uid, meta, id), meta.attribution), draft: ask.draft === true }, fetchFn).catch(() => ({ why: GITHUB_UNREACHED })); pr = made && made.number ? made : null; }
       if (!pr) return json({ error: "GitHub would not open the pull request: " + prFailNote(at.repo, at.base, at.branch, made, "there may be nothing new on the branch compared with " + at.base) }, 502);
       const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, prs: { ...(cur.prs || {}), [at.repo]: pr }, at: Date.now() }));
       return res || json({ ok: true, url: pr.url, number: pr.number, project: next });
@@ -4436,7 +4436,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!meta.pushed) return json({ error: "Coder has not saved any changes to GitHub yet." }, 400);
     let pr = meta.pr ? await prStillOpen(t.token, meta.repo, meta.pr, fetchFn) : null;
     let made = null;
-    if (!pr) { made = await openPullRequest(t.token, meta.repo, { head: meta.branch, base: meta.base, title: "Coder: " + commitTitle(meta.summary || meta.title || "changes"), body: String(meta.summary || "").slice(0, 4000) + madeWith(await chatLinkFor(env, bucket, uid, meta, id), meta.attribution), draft: ask.draft === true }, fetchFn).catch(() => null); pr = made && made.number ? made : null; }
+    if (!pr) { made = await openPullRequest(t.token, meta.repo, { head: meta.branch, base: meta.base, title: "Coder: " + commitTitle(meta.summary || meta.title || "changes"), body: String(meta.summary || "").slice(0, 4000) + madeWith(await chatLinkFor(env, bucket, uid, meta, id), meta.attribution), draft: ask.draft === true }, fetchFn).catch(() => ({ why: GITHUB_UNREACHED })); pr = made && made.number ? made : null; }
     if (!pr) return json({ error: "GitHub would not open the pull request: " + prFailNote(meta.repo, meta.base, meta.branch, made, "there may be nothing new on the branch compared with " + meta.base) }, 502);
     const next = { ...meta, pr, at: Date.now() };
     await saveMeta(bucket, uid, next);

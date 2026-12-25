@@ -9,6 +9,19 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: The rest used together: pull requests, schedules, Mate and Coder, deleting, reading, the keyboard
+
+Used on this side with a pretend AI, payment and GitHub, in a browser. Not yet tried on the live site.
+
+- **An open Mate chat now shows work that starts by itself**: a schedule, its card, Coder's report. Before, you had to reload.
+- **The Schedule list says "Needs your answer"** when a run waits for you. Before, it had a check mark.
+- **Create PR** says when GitHub could not be reached. Before, it said there may be nothing new.
+- **Reading a teammate's chat**: what a Mate asked Coder is shown, "From Mate". Lines from private messages are taken out there too. A card is no longer counted as a step.
+- **Delete account** says that your chats in a team stay with the team. After it, your name and picture are gone from that browser too, and the sign-in page always says the account was deleted.
+- **Keyboard**: on a page over a chat (Team, Schedule, Plans), Tab no longer goes through the hidden chat's buttons. Esc closes a new task's window, unless you wrote something in it.
+- **Small phones and a phone on its side**: a cut title, a switch on the wrong line and the Messages number over its word are fixed.
+- Tests: `coder/test/joined-more-1225.test.mjs`.
+
 ## 2026-12-25: Everything built tonight, used together as one person: what was found and fixed
 
 - **When the AI can't be reached**, Coder and Mate say so in plain words and what to do. The codes stay in the logs.

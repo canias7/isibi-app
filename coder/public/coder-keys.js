@@ -45,7 +45,8 @@
   const surface = (e) => { for (let p = e; p && p !== D.body; p = p.parentElement) if (p.matches && p.matches(MENU + ', ' + DIALOG + ', .cd-page') && !inPage(p)) return p; return null; };
   const isMenu = (e) => e.matches(MENU), covers = (e) => e.getAttribute('aria-modal') === 'true';
   const alike = (a, b) => a.tagName === b.tagName && (a.id || '') === (b.id || '') && (a.getAttribute('class') || '').split(' ')[0] === (b.getAttribute('class') || '').split(' ')[0] && (a.dataset.page || '') === (b.dataset.page || '') && a.getAttribute('aria-label') === b.getAttribute('aria-label');
-  let open = []; // [{ e, from }]
+  const words = (e) => JSON.stringify([...e.querySelectorAll('input, textarea')].map((x) => x.value));
+  let open = []; // [{ e, from, was }]
   const top = () => open.length ? open[open.length - 1].e : null;
 
   let key = false, last = null, from = null, pressAt = 0, pressed = '', letter = false, timer = 0, shuts = null;
@@ -96,7 +97,7 @@
     open = open.filter((o) => now.includes(o.e));
     const soon = Date.now() - pressAt < 4000;
     for (const e of fresh) {
-      open.push({ e, from: back || from }); back = null;
+      open.push({ e, from: back || from, was: e.matches('.cd-sc-form') ? words(e) : '' }); back = null;
       if (e.contains(D.activeElement)) continue;
       const word = typing(D.activeElement) && usable(D.activeElement);
       // (A panel beside the chat, Changes say, opened from the message box leaves the cursor there; one that opened by itself too.)
@@ -153,6 +154,8 @@
     }
     // (Changes and Files beside the chat, with the keyboard in them: closed, as their ✕ does. Not while words are typed there.)
     if (was.id === 'cdSidePane') { const x = was.querySelector('.cd-sp-x'), a = D.activeElement; if (x && !e.defaultPrevented && seen(was) && was.contains(a) && !typing(a)) x.click(); return; }
+    // (A scheduled task's window: closed as its ✕ does, unless something was written in it.)
+    if (was.matches('.cd-sc-form')) { const o = open.find((x) => x.e === was), x = was.querySelector('[data-sc-fx], [data-lsc-fx]'); if (o && x && !e.defaultPrevented && seen(was) && top() === was && o.was === words(was)) x.click(); return; }
     if (!isMenu(was) || !seen(was)) return;
     const o = open.find((x) => x.e === was), b = o && find(o.from);
     if (b && b.getAttribute('aria-expanded') === 'true') b.click();

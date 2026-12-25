@@ -2602,6 +2602,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 @media (max-width: 520px) { #gfApp .cd-lsc-sched { justify-content: flex-start; } #gfApp .cd-sc-ifoot { flex-wrap: wrap; justify-content: flex-start; } #gfApp .cd-sc-ifoot .cd-sc-idot { display: none; } #gfApp .cd-sc-frow { flex-wrap: wrap; } #gfApp .cd-sc-frow .cd-sc-pick { min-width: 0; max-width: 100%; } #gfApp .cd-sc-ftrig > .cd-sc-flab { flex: 1 0 100%; padding-top: 0; } }
 @media (max-width: 1300px) { #gfApp .cd-sc-dh { flex-wrap: wrap; } #gfApp .cd-sc-dh > :first-child { flex: 1 0 100%; } } /* (its name on a line of its own) */
 @media (max-width: 520px) { #gfApp .cd-sc-dh .cd-sc-runnow { margin-right: 40px; } } /* (Active and its switch stay together) */
+@media (max-width: 360px) { #gfApp .cd-sc-dh .cd-sc-runnow { margin-right: 0; } #gfApp .cx-seg button { padding: 6px 11px; } }
 /* (Why a run did not happen, whole: it was cut after a word or two.) */
 #gfApp .cd-sc-run { flex-wrap: wrap; } #gfApp .cd-sc-run .cd-sc-run-t { flex: 0 1 auto; }
 #gfApp .cd-sc-run[data-tip] .cd-sc-run-w { flex: 1 1 160px; white-space: normal; overflow-wrap: anywhere; }
