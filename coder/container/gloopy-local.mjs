@@ -301,12 +301,13 @@ export function makeGloopyBrowser(ask) {
       const { downloads, frames, opened: _o, ...rest } = r || {};
       let text = String(rest.text || "");
       for (const f of Array.isArray(frames) ? frames : []) text += "\n\nIn the frame " + f.id + " (" + (f.host || "another site") + "):\n" + String(f.text || "");
-      for (const d of (Array.isArray(downloads) ? downloads : []).slice(0, 10)) {
+      // (What the site gave it to download: kept only by `save`, which the turn calls when the Permissions page's Download files row says so. 2026-12-25.)
+      const given = (Array.isArray(downloads) ? downloads : []).slice(0, 10).map((d) => ({ name: String(d.file || "file").slice(0, 120), save: async () => {
         const name = JSON.stringify(String(d.file || "file").slice(0, 120));
         const got = await say("cc", { op: "download", id: d.id }, k).catch((e) => ({ why: err(e) }));
-        text += "\n\nDownload: " + (got && got.path ? name + " is saved: " + got.path + "." : got && got.going ? name + " is still downloading, into " + got.dir + "." : name + " could not be saved: " + ((got && got.why) || "no answer") + ".");
-      }
-      return { ...rest, text };
+        return "Download: " + (got && got.path ? name + " is saved: " + got.path + "." : got && got.going ? name + " is still downloading, into " + got.dir + "." : name + " could not be saved: " + ((got && got.why) || "no answer") + ".");
+      } }));
+      return { ...rest, text, ...(given.length ? { given } : {}) };
     };
     const act = async (a) => {
       const { keep: _keep, full: _full, ...rest } = a || {}, k = await lane();
@@ -314,7 +315,8 @@ export function makeGloopyBrowser(ask) {
       if (!next || !(await tabs()).includes(next)) return first;
       at = next;
       const look = await say("act", { action: "look" }, next - 1).then((x) => told(x, next - 1), (e) => ({ text: "The new tab could not be read: " + err(e) }));
-      return { ...first, ...look, text: String(first.text || "").split("\n\n")[0] + "\nIt opened a new tab, where you are now.\n" + look.text };
+      const given = [...(first.given || []), ...(look.given || [])];
+      return { ...first, ...look, ...(given.length ? { given } : {}), text: String(first.text || "").split("\n\n")[0] + "\nIt opened a new tab, where you are now.\n" + look.text };
     };
     const describe = async (ref) => { const d = (await say("describeFull", { ref: String(ref || "") }, await lane())) || {}; return { ...d, host: String(d.host || ""), frameHost: String(d.frameHost || d.host || ""), element: d.element || null, fields: Array.isArray(d.fields) ? d.fields : [] }; };
     return { say, act, describe, lane };

@@ -7,10 +7,11 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCoder } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, hereTools } from "../container/gloopy-agent.mjs";
-import { TOOL_PERMISSIONS, PERMISSIONS, ALL_KEYS, PERMISSION_KEYS, cleanPermissions, permissionLines, toolPermission } from "../container/gloopy-permissions.mjs";
+import { TOOL_PERMISSIONS, PERMISSIONS, ALL_KEYS, PERMISSION_KEYS, KIND_OF_TOOL, FIRST_ROWS, goneTools, cleanPermissions, permissionLines, toolPermission } from "../container/gloopy-permissions.mjs";
 import { coderTool } from "../container/gloopy-coder.mjs";
 import { handleCoder } from "../src/coder-routes.mjs";
 import { oneSite } from "./fixtures/one-site.mjs";
+import { EFFORT_TOOL_NAME } from "../container/gloopy-effort.mjs";
 import { gloopys } from "./fixtures/gloopys-site.mjs";
 
 const call = (name, args, id) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
@@ -25,14 +26,22 @@ const ALL_TOOLS = [...GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_T
 const LS = say("", [call("bash", { command: "ls -la" }, "b1"), call("bash", { command: "date" }, "b2")]);
 
 test("MP1 every tool that does something is on the list, once: by its own choice or by one of the kinds of step", () => {
-  const byKind = ["sign_in", "pay", "schedule", "webhook"], free = ["ask_user", "todo", "handoff", "stop_job", "list_scheduled_tasks"];
-  // (On the person's own computer: PowerShell beside bash on Windows, and the app's scheduled tasks, which go by Repeating schedules and Wake-ups.)
-  const names = [...ALL_TOOLS, ...hereTools(), coderTool({ here: true })].map((t) => t.function.name).concat("powershell"); byKind.push("create_scheduled_task", "update_scheduled_task");
-  assert.deepEqual(names.filter((n) => !toolPermission(n) && !byKind.includes(n) && !free.includes(n)), []);
-  const covered = TOOL_PERMISSIONS.flatMap((t) => t.tools); assert.equal(new Set(covered).size, covered.length);
+  // (On the person's own computer: PowerShell beside bash on Windows, and the app's scheduled tasks. A tool added with no row fails here.)
+  const names = [...ALL_TOOLS, ...hereTools(), coderTool({ here: true })].map((t) => t.function.name).concat("powershell", EFFORT_TOOL_NAME), rowed = new Set(TOOL_PERMISSIONS.flatMap((t) => t.tools)), kinds = new Set(PERMISSION_KEYS);
+  const internal = [EFFORT_TOOL_NAME]; // (Its own effort: nothing the owner would choose about, and never shown.)
+  assert.deepEqual([...new Set(names)].filter((n) => !rowed.has(n) && !kinds.has(KIND_OF_TOOL[n]) && !internal.includes(n)), []);
+  // Each row covers one thing: a call falls under one of them, and no row's name is there twice.
+  const labels = [...PERMISSIONS, ...TOOL_PERMISSIONS].map((x) => x.label); assert.equal(new Set(labels).size, labels.length);
+  const is = (name, args, o) => (toolPermission(name, args, o) || {}).key;
+  assert.deepEqual([is("bash", { command: "a" }), is("bash", { command: "a", run_in_background: true }), is("monitor", {}), is("read", {}), is("glob", {}), is("write", {}), is("edit", {}), is("edit", {}, { memory: true }), is("browser", { action: "click" }), is("browser", { action: "upload" }), is("files", { action: "send" }), is("files", { action: "get" }), is("schedule", { action: "remove" }), is("schedule", { action: "add" }), is("schedule", { action: "pause" }), is("pay", {})],
+    ["t_bash", "t_bg", "t_bg", "t_read", "t_find", "t_write", "t_edit", "t_memory", "t_browser", "t_upload", "t_files", "t_getfiles", "t_resched", undefined, undefined, undefined]);
+  // A choice made on a row before it was split holds on both; one made since holds by itself.
+  const was = cleanPermissions({ t_read: "deny", t_write: "ask", t_bash: "ask", t_browser: "deny", t_files: "ask", schedule: "ask" });
+  assert.deepEqual(["t_find", "t_edit", "t_bg", "t_upload", "t_download", "t_getfiles", "t_resched", "t_ask"].map((k) => was[k]), ["deny", "ask", "ask", "deny", "deny", "ask", "ask", "allow"]); assert.equal(cleanPermissions({ t_read: "deny", t_find: "allow" }).t_find, "allow");
+  assert.deepEqual(ALL_KEYS.filter((k) => cleanPermissions({})[k] !== "allow"), [], "every row starts on Always allow");
   assert.deepEqual(ALL_KEYS, [...PERMISSIONS, ...TOOL_PERMISSIONS].map((x) => x.key)); assert.equal(PERMISSION_KEYS.some((k) => k.startsWith("t_")), false, "the check's own kinds stay as they were");
   assert.equal(cleanPermissions({ t_bash: "deny", t_read: "x" }).t_bash, "deny"); assert.equal(cleanPermissions({ t_read: "x" }).t_read, "allow");
-  assert.match(permissionLines({ t_bash: "deny" }), /The tool bash, powershell, monitor \(Commands\): never/); assert.doesNotMatch(permissionLines({}), /The tool/);
+  assert.match(permissionLines({ t_bash: "deny" }), /The tool bash, powershell \(Commands\): never/); assert.doesNotMatch(permissionLines({}), /The tool/);
 });
 test("MP2 Always allow runs it; Never refuses it and nothing runs", async () => {
   assert.equal((await turn([LS, say("ok")])).cmds.length, 2);
@@ -49,31 +58,34 @@ test("MP3 Ask: a card before anything runs and the turn ends; the OK is for that
   assert.deepEqual(no.cmds, []); assert.match(no.reply("b5"), /the owner said no to this just now/); assert.equal(no.out.approvalRequest, undefined);
 });
 test("MP4 a tool asked for by the job (files): its OK holds until the job ends; a helper can't ask", async () => {
-  const read = (id, path) => say("", [call("glob", { pattern: path }, id)]), permissions = { t_read: "ask" };
-  const a = (await turn([read("g1", "*.md"), say("x")], { permissions })).out.approvalRequest; assert.equal(a.tool.grant, "tool:t_read");
+  const read = (id, path) => say("", [call("glob", { pattern: path }, id)]), permissions = { t_find: "ask" };
+  const a = (await turn([read("g1", "*.md"), say("x")], { permissions })).out.approvalRequest; assert.equal(a.tool.grant, "tool:t_find");
   const t = await turn([read("g2", "*.md"), read("g3", "*.txt"), say("ok")], { permissions, granted: [a.tool.grant] }); assert.equal(t.out.approvalRequest, undefined); assert.doesNotMatch(t.reply("g3"), /waiting|not done/);
   const h = await turn([read("g4", "*.md"), say("ok")], { permissions, asHelper: true }); assert.match(h.reply("g4"), /a helper can't ask/); assert.equal(h.out.approvalRequest, undefined);
 });
 test("MP7 every tool on the page, each of its three choices: Never refuses it and nothing runs; Ask shows a card, ends the turn and runs nothing; its OK, or Always allow, lets it through", async () => {
   const ARGS = { browser: { action: "open", url: "https://a.example" }, web_search: { query: "x" }, web_fetch: { url: "https://a.example" }, bash: { command: "ls" }, monitor: { command: "ls", description: "x" }, powershell: { command: "ls" }, screen: { action: "look" }, read: { path: "a" }, grep: { pattern: "a" }, glob: { pattern: "*" }, write: { path: "a", content: "x" }, edit: { path: "a", old_string: "a", new_string: "b" }, files: { action: "list" }, page: { action: "list" }, notify: { title: "x", message: "x" }, vault: { action: "list" }, request_secret: { name: "K" }, skill: { skill: "report" }, helpers: { tasks: [] }, coder: { task: "x" }, new_gloopy: { name: "Rosa", job: "x" } };
-  for (const t of TOOL_PERMISSIONS) for (const name of t.tools) {
+  Object.assign(ARGS, { stop_job: { job: "x" }, handoff: { task: "x", reason: "x" }, ask_user: { questions: [{ question: "Which?", header: "Which", options: [{ label: "A" }, { label: "B" }] }] }, todo: { items: [{ text: "x", status: "pending" }] }, schedule: { action: "remove", id: "x" } });
+  const OF = { t_upload: { browser: { action: "upload", ref: "e1", path: "a" } }, t_bg: { bash: { command: "ls", run_in_background: true }, powershell: { command: "ls", run_in_background: true } }, t_files: { files: { action: "send", path: "a" } }, t_memory: { write: { path: "/m/MEMORY.md", content: "x" }, edit: { path: "/m/MEMORY.md", old_string: "a", new_string: "b" } } };
+  const CARDS = ["ask_user", "handoff"]; // (their own work is a card, so an allowed one ends on it)
+  for (const t of TOOL_PERMISSIONS) for (const name of t.tools.filter((n) => n !== "update_scheduled_task")) {
     const tools = name === "powershell" ? [...ALL_TOOLS, { type: "function", function: { name, description: "", parameters: { type: "object", properties: {} } } }] : ALL_TOOLS;
-    let ran = 0; const one = say("", [call(name, ARGS[name], "x1")]), more = { tools, ownSkills: () => { ran++; return { name: "report", text: "RECIPE" }; }, coderChats: async () => { ran++; return { error: "no" }; } };
-    const no = await turn([one, say("ok")], { ...more, permissions: { [t.key]: "deny" } }); assert.match(no.reply("x1"), /never allows this tool/, name); assert.equal(no.cmds.length + ran, 0, name); assert.equal(no.out.approvalRequest, undefined);
+    let ran = 0; const one = say("", [call(name, (OF[t.key] || {})[name] || ARGS[name], "x1")]), more = { tools, memoryFiles: ["/m/MEMORY.md"], ownSkills: () => { ran++; return { name: "report", text: "RECIPE" }; }, coderChats: async () => { ran++; return { error: "no" }; } };
+    const no = await turn([one, say("ok")], { ...more, permissions: { [t.key]: "deny" } }); assert.match(no.reply("x1"), t.gone ? /no such tool|not available|isn.t (?:available|offered)|error/i : /never allows this tool/, name); assert.equal(no.cmds.length + ran, 0, name); assert.equal(no.out.approvalRequest, undefined);
     const ask = await turn([one, say("never")], { ...more, permissions: { [t.key]: "ask" } }), a = ask.out.approvalRequest; assert.equal(a && a.tool.key, t.key, name); assert.equal(ask.cmds.length + ran, 0, name); assert.equal(ask.events.filter((e) => e.type === "approval").length, 1);
-    for (const o of [{ permissions: { [t.key]: "ask" }, granted: [a.tool.grant] }, {}]) { const yes = await turn([one, say("ok")], { ...more, ...o }); assert.equal(yes.out.approvalRequest, undefined, name); assert.doesNotMatch(yes.reply("x1"), /Permissions page|waiting for the owner/, name); }
+    for (const o of [{ permissions: { [t.key]: "ask" }, granted: [a.tool.grant] }, {}]) { const yes = await turn([one, say("ok")], { ...more, ...o }); if (!CARDS.includes(name)) assert.equal(yes.out.approvalRequest, undefined, name); assert.doesNotMatch(yes.reply("x1"), /Permissions page|waiting for the owner/, name); }
     if (name === "skill") assert.equal(ran, 2);
   }
 });
-test("MP8 every step that matters, each of its three choices, in the browser and on the screen: Never leaves it undone and says so, Ask shows a card and leaves it undone, Always allow does it", async () => {
+test("MP8 every step that matters, each of its three choices, in the browser and on the screen: Never leaves it undone and says so, Ask shows a card and leaves it undone, Always allow does it, whatever the check thinks and whoever started the run", async () => {
   const about = { element: { role: "button", name: "Go on" }, url: "https://shop.example/", host: "shop.example", frameHost: "shop.example", title: "Shop", crop: "", text: "" };
-  for (const key of ["buy", "book", "send", "post", "signup", "delete", "account", "share"]) for (const [mode, did] of [["deny", 0], ["ask", 0], ["allow", 1]]) for (const where of ["browser", "screen"]) {
+  for (const key of ["buy", "book", "send", "post", "signup", "delete", "account", "share"]) for (const [mode, did] of [["deny", 0], ["ask", 0], ["allow", 1]]) for (const [where, decision, background] of [["browser", "allow", false], ["screen", "ask", false], ["browser", "ask", true]]) {
     const acted = [], hub = { act: async (a) => { acted.push(a); return { text: "Did it", shot: "", thumb: "", windows: [] }; }, describe: async () => about };
     const args = where === "browser" ? { action: "click", ref: "e1" } : { action: "click", x: 5, y: 5, what: "the Go on button" }, events = []; let i = 0;
     const steps = [say("", [call(where, args, "s1")]), say("ok")];
-    const out = await runCoder({ send: async (q) => ((q.tools || []).length ? steps[Math.min(i++, 1)] : say(JSON.stringify({ decision: "allow", kind: key, why: "It does that." }))), exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), browser: hub, screen: hub },
-      { text: "go", system: GLOOPY_SYSTEM, tools: ALL_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { [key]: mode } });
-    const at = key + " " + mode + " " + where, reply = String((out.messages.find((m) => m.role === "tool" && m.tool_call_id === "s1") || {}).content);
+    const out = await runCoder({ send: async (q) => ((q.tools || []).length ? steps[Math.min(i++, 1)] : say(JSON.stringify({ decision, kind: key, why: "It does that." }))), exec: async () => ({ code: 0, output: "" }), emit: (e) => events.push(e), browser: hub, screen: hub },
+      { text: "go", background, system: GLOOPY_SYSTEM, tools: ALL_TOOLS, nudges: false, who: "Mate", github: false, hooks: [], checker: false, rules: null, sessionRules: null, permissions: { [key]: mode } });
+    const at = key + " " + mode + " " + where + " " + decision + (background ? " a scheduled run" : ""), reply = String((out.messages.find((m) => m.role === "tool" && m.tool_call_id === "s1") || {}).content);
     assert.equal(acted.length, did, at + ": " + reply); assert.equal(!!out.approvalRequest, mode === "ask", at); if (mode === "deny") assert.match(reply, /the owner's settings never allow this/, at);
   }
 });
@@ -92,7 +104,7 @@ test("MP5 the server: the list with its tools, a choice kept, an unknown one ref
   const deps = { fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => ({ id: "u1", email: "me@x.y" }), container: () => ({ fetch: async (r) => { asked.push(new URL(r.url).pathname); return Response.json({ ok: true }); } }) };
   const go = async (path, body) => { const r = await handleCoder(new Request("https://coder.gofarther.dev/api/coder/" + path, { method: body ? "POST" : "GET", ...(body ? { body: JSON.stringify(body) } : {}), headers: { Authorization: "Bearer ok", "content-type": "application/json" } }), env, {}, deps); return { status: r.status, d: await r.json() }; };
   await go("gloopy"); const P = "projects/gloopy-main/";
-  let r = await go(P + "permissions"); assert.deepEqual(r.d.tools.map((t) => t.key), TOOL_PERMISSIONS.map((t) => t.key)); assert.deepEqual(Object.keys(r.d.tools[0]), ["key", "label", "hint"]);
+  let r = await go(P + "permissions"); assert.deepEqual(r.d.tools.map((t) => t.key), TOOL_PERMISSIONS.filter((t) => !t.first).map((t) => t.key)); assert.deepEqual(r.d.list.map((t) => t.key), FIRST_ROWS.map((t) => t.key)); assert.deepEqual(r.d.plugins, []); assert.deepEqual(Object.keys(r.d.tools[0]), ["key", "label", "hint"]);
   r = await go(P + "permissions", { set: { t_bash: "ask" } }); assert.equal(r.d.permissions.t_bash, "ask"); assert.equal((await go(P + "permissions", { set: { t_nope: "ask" } })).status, 400);
   const key = "coder/u1/gloopy-main/meta.json", wait = () => m.set(key, JSON.stringify({ ...JSON.parse(m.get(key)), status: "idle", waiting: "approval", pending: { kind: "approval", id: "ap1", step: "Run a command: ls", site: "", tool: { key: "t_bash", grant: "tool:t_bash:" + "a".repeat(32) } } }));
   const n = asked.length; wait(); r = await go(P + "approve", { id: "ap1", decision: "deny" }); assert.equal(r.d.project.grant, ""); assert.deepEqual(r.d.project.denied, ["Run a command: ls"]);
@@ -116,7 +128,18 @@ test("MP6 the page: Permissions under Plugins in the sidebar; every tool with th
     assert.deepEqual(g.posts.at(-1)[2], { set: { t_bash: "ask" } }); assert.equal(g.perms.t_bash, "ask");
     g.answer = (m, path) => (m === "POST" && path.endsWith("/permissions") ? { status: 500, body: { error: "Not now." } } : null);
     await p.click('.gls-perm label:has([name="buy"][value="deny"])'); await p.waitForFunction(() => document.querySelector('[name="buy"][value="allow"]').checked && !document.querySelector(".gls-page .gls-err").hidden); assert.equal(await p.innerText(".gls-page .gls-err"), "Not now.");
-    await p.setViewportSize({ width: 390, height: 800 }); assert.equal(await p.evaluate(() => { const w = document.querySelector(".gls-page"); return w.scrollWidth <= w.clientWidth; }), true);
+    // What it does for the person first, then its tools, then each plugin; none connected: one line that opens Plugins.
+    const heads = () => p.$$eval(".gls-page .gls-h2", (l) => l.map((h) => [h.textContent, h.nextElementSibling.querySelectorAll(".gls-perm").length]));
+    assert.deepEqual(await heads(), [["What Mate does for you", FIRST_ROWS.length], ["Its tools", ALL_KEYS.length - FIRST_ROWS.length], ["Plugins", 0]]);
+    assert.deepEqual(await p.$$eval(".gls-page .gls-list:first-of-type b", (l) => l.map((b) => b.textContent)), ["Buy or pay", "Book or reserve", "Send messages or emails", "Post or publish", "Sign up or subscribe", "Delete or cancel", "Change account settings", "Share your personal details", "Sign in with saved logins", "Repeating schedules", "Change or remove schedules", "Wake-ups", "Start on events"]);
+    assert.match(await p.innerText(".gls-page"), /No plugins connected yet\. Open Plugins/);
+    const plugins = [{ id: "c1", name: "Gmail", tools: [{ name: "send", label: "Send an email", hint: "Sends it", mode: "allow" }, { name: "pay", label: "Pay", hint: "", mode: "ask", always: true }] }, { id: "c2", name: "Calendar", tools: [{ name: "add", label: "Add an event", hint: "", mode: "deny" }] }];
+    g.plugins = plugins; g.answer = (m, path, b) => { if (m === "POST" && path.endsWith("/permissions") && b && b.plugin) plugins.find((x) => x.id === b.plugin).tools.find((x) => x.name === b.tool).mode = b.mode; return null; };
+    await p.click(".gls-nv button:text-is('Schedule')"); await p.click("#glsPerm"); await p.waitForSelector('.gls-perm[data-plugin="c1"]'); assert.deepEqual((await heads()).slice(2), [["Gmail", 2], ["Calendar", 1]]);
+    assert.equal(await p.isDisabled('[name="plugin:c1:pay"][value="allow"]'), true); assert.match(await p.innerText(".gls-page"), /It asks every time\./);
+    await p.click('.gls-perm label:has([name="plugin:c1:send"][value="deny"])'); await p.waitForFunction(() => { const i = document.querySelector('[name="plugin:c1:send"][value="deny"]'); return i.checked && !i.closest("fieldset").disabled; });
+    assert.deepEqual(g.posts.at(-1)[2], { plugin: "c1", tool: "send", mode: "deny" }); assert.equal(plugins[0].tools[0].mode, "deny");
+    await p.setViewportSize({ width: 390, height: 800 }); assert.deepEqual((await heads()).map((h) => h[0]), ["What Mate does for you", "Its tools", "Gmail", "Calendar"]); assert.equal(await p.evaluate(() => { const w = document.querySelector(".gls-page"); return w.scrollWidth <= w.clientWidth; }), true);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

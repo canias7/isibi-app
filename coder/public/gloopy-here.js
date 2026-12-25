@@ -52,7 +52,7 @@
     const forIt = (t) => String(t || '').replace(/\bCoder\b/g, 'Mate').replace(/\bthis chat’s folders?\b|\bthis chat's folders?\b/g, 'its own folder');
     const obj = String(line.obj || ''), cmd = e.tool === 'bash' || e.tool === 'powershell', file = String(e.path || '').split(/[\\/]/).filter(Boolean).pop() || '';
     const cut = (t) => (t.length > 160 ? t.slice(0, 159) + '…' : t), what = cmd ? 'Run this command' : (forIt(line.verb) + (obj ? ' ' + cut(obj) : '')).trim();
-    const head = dir ? 'Open ' + short(dir) + '?' : /[?.!]$/.test(what) ? what : what + (hand ? '' : '?');
+    const head = dir ? 'Open ' + short(dir) + '?' : line.file && line.ask ? line.ask.replace(/`/g, '') : /[?.!]$/.test(what) ? what : what + (hand ? '' : '?');
     // (A folder's question says in a few words what it is for; a command is shown whole, and a file's change line by line.)
     const forWhat = !dir ? '' : cmd ? 'To run this:' : (/write|edit/.test(String(e.tool)) ? 'To save ' : 'To read ') + (file || obj || 'what is in it') + '.';
     const more = [...(dir ? [forWhat] : (line.detail || []).map(forIt))].filter((x, i, l) => x && x !== head && l.indexOf(x) === i);
@@ -218,7 +218,7 @@
       // (Always allow on its card: the Permissions page's choice becomes that, for all the person's Mates, and then this step goes on.)
       if (act === 'answer' && b.choice === 'always') {
         const run = LT.get(id), card = run && run.evs.find((e) => e && e.type === 'permission' && e.pid === b.pid);
-        if (card && card.perm) { const r = await perms(srv('/projects/' + MAIN + '/permissions', { method: 'POST', body: JSON.stringify({ set: { [card.perm]: 'allow' } }) })).catch(() => null); if (!r || r.status !== 200) return bad(503, 'Your choice could not be saved, so nothing was done. Try again, or choose Allow.'); }
+        if (card && card.perm) { const r = await perms(srv('/projects/' + MAIN + '/permissions', { method: 'POST', body: JSON.stringify(/^plugin:/.test(card.perm) ? { plugin: card.perm.split(':')[1], tool: card.perm.split(':').slice(2).join(':'), mode: 'allow' } : { set: { [card.perm]: 'allow' } }) })).catch(() => null); if (!r || r.status !== 200) return bad(503, 'Your choice could not be saved, so nothing was done. Try again, or choose Allow.'); }
       }
       if (act === 'answer') { const r = await X.ltCall(id, 'POST', '/' + act, b).catch(() => null); return r ? { status: r.status, data: r.body || {} } : bad(503, 'The desktop app did not answer.'); }
       if (act === 'permissions' && post) return perms(srv('/projects/' + MAIN + '/permissions', init));

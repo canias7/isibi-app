@@ -1,7 +1,7 @@
 // SEVERAL GLOOPYS, made up, for the page's tests and pictures: what the server answers for one-site.mjs's `gloopy`, kept in memory
 // and changed by the page's own requests. No network, no model, no computer.
 import { hello } from "../../src/gloopy-hello.mjs";
-import { PERMISSIONS, TOOL_PERMISSIONS, permissionOn, cleanPermissions } from "../../container/gloopy-permissions.mjs";
+import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_KEYS, permissionOn, cleanPermissions } from "../../container/gloopy-permissions.mjs";
 export const MAIN = "gloopy-main";
 export function gloopys({ now = Date.now(), pic = "", empty = false, schedules = [], files = [], local = false, plugins = null } = {}) {
   const at = (h, m, d = 0) => { const t = new Date(now); t.setDate(t.getDate() - d); t.setHours(h, m, 0, 0); return t.getTime() > now ? now - 6e4 : t.getTime(); };
@@ -42,7 +42,7 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
     }
     if (action === "permissions") {
       if (b.set) g.perms = cleanPermissions({ ...g.perms, ...b.set });
-      return say({ ok: true, permissions: cleanPermissions(g.perms), list: PERMISSIONS, tools: TOOL_PERMISSIONS, on: Object.fromEntries([...PERMISSIONS, ...TOOL_PERMISSIONS].map((x) => [x.key, permissionOn(x.key)]).filter((x) => x[1])), modes: ["ask", "allow", "deny"] });
+      return say({ ok: true, permissions: cleanPermissions(g.perms), list: FIRST_ROWS, tools: TOOL_PERMISSIONS.filter((t) => !t.first), plugins: g.plugins || [], on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter((x) => x[1])), modes: ["ask", "allow", "deny"] });
     }
     if (action === "files") { if (b.remove) g.files = g.files.filter((x) => x.id !== b.remove); return path.split("/")[4] ? r.fulfill({ status: 200, contentType: "text/plain", body: "hello" }).catch(() => {}) : say({ ok: true, files: g.files }); }
     if (action === "screen") return say({ ok: true, view: "screen", hash: "a1", ...(u.searchParams.get("since") ? { same: true } : { shot: pic }), w: 1280, h: 800, control: false, working: false });
