@@ -780,6 +780,7 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
     if (!ses) throw new Error("The browsing data could not be cleared.");
     await ses.clearStorageData();
     for (const f of ["clearCache", "clearAuthCache"]) if (typeof ses[f] === "function") await ses[f]();
+    if (mine && typeof gloopy.cleared === "function") gloopy.cleared();
     return { ok: true };
   }
 
@@ -1627,6 +1628,8 @@ function makePane({ View, win, desk, send = () => {}, partition = "persist:previ
   async function forAgent({ chat, folder, op, args, lane, helper = "" }) {
     if (op === "endHelper" || op === "endHelpers") return endHelpers(chat, folder, op === "endHelper" ? String(helper || " ") : "");
     helper = String(helper || "");
+    // (Where Mate was signed in, for Settings' list: only ever from a chat of its own. gloopy-signins.js.)
+    if (op === "signed") return { ok: isGloopy(folder) && typeof gloopy.signed === "function" && gloopy.signed(String((args && args.site) || ""), String((args && args.how) || "")) === true };
     const h = hub(folder, chat, helper), s = setOf(chat, folder, helper);
     // (These touch no page, so a frozen one holds up none of them.)
     if (op === "cc" && NO_PAGE.includes(String((args && args.op) || ""))) return stepOf(h, op, args, lane);

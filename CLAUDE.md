@@ -26,9 +26,9 @@ Coder and for Gloopy, each account with one machine for Coder and another for
 Gloopy (`coder/host/`). The desktop app offers Local and Cloud; the website and
 the phone app offer cloud chats only. Gloopy is called **Mate** in everything
 people read; the code keeps the name Gloopy.
-Gloopy on the person's own computer is built too, behind its own switch, off
-(`gloopy-here.*`, `gloopy-local.mjs`), and so is Gloopy handing coding work to
-Coder (`gloopy-coder.*`).
+Mate on the person's own computer (`gloopy-here.*`, `gloopy-local.mjs`) is on in
+the desktop app from 0.1.98, and a Mate can hand coding work to Coder
+(`gloopy-coder.*`).
 Remote Control is hidden, not deleted. Keep Gloopy's code (owner, 2026-12-13:
 "Dont delete gooopy code tho").
 
@@ -44,7 +44,7 @@ Remote Control is hidden, not deleted. Keep Gloopy's code (owner, 2026-12-13:
 | `coder/host/` | Gloopy's host (2026-12-24): the program that runs Gloopy's computers, one for each account, on the owner's own Linux machine; its setup guide is `coder/host/README.md`. On while `GLOOPY_ON` and its companions are set on the Worker (`coder/src/gloopy-cloud.mjs`) |
 | `coder/host/` | The program for the owner's own computer that runs the cloud machines: one microVM per account for Coder and one for Gloopy, their sizes, sleep, backups and network rules. Set-up steps: `coder/host/README.md`. On since 2026-12-24 |
 | `coder/test/` | `npm test` from `coder/` |
-| `coder/desktop/` | The desktop app for Mac and Windows (Electron): gofarther.dev in its own window, and where every local chat runs (`local.js` starts the agent, `agent-ota.js` fetches its newest code, `remote.js` is Remote Control, `scheduled.js` the Schedule page's tasks, `updater.js` app updates; `gloopy-home.js` Gloopy on the person's own computer, off by default; `one-view.js` the switch for the new three-place layout, off by default); `npm test` from `coder/desktop/` |
+| `coder/desktop/` | The desktop app for Mac and Windows (Electron): gofarther.dev in its own window, and where every local chat runs (`local.js` starts the agent, `agent-ota.js` fetches its newest code, `remote.js` is Remote Control, `scheduled.js` the Schedule page's tasks, `updater.js` app updates; `gloopy-home.js` Mate on the person's own computer, on; `background.js` going on with the window closed; `gloopy-signins.js` where its browser is signed in; `one-view.js` the three-place layout, on); `npm test` from `coder/desktop/` |
 | `coder/mobile/` | The phone app for iPhone and Android (Capacitor): gofarther.dev in its own app (what the page does with the phone: `coder/public/phone-app.js`; the layout at a phone's width, there and on the website: `phone-view.js`); how to build it, notifications and store steps: `coder/mobile/README.md`; `npm test` from `coder/mobile/` |
 | `coder/make-*.mjs`, `coder/test-copy.mjs` | Helper scripts: the agent bundle for installed apps, the dark style sheet (run `node make-dark-css.mjs` from `coder/` after changing `coder.css`), the guide as text for the agent, the tools' sizes, and the two test copies' settings |
 | `docs/` | `owner-preferences.md`, `owner-notes.md` (and `owner-notes/` by month), `future-changes.md`, `target/` (the owner-approved target video and frames, 2026-12-12), `screens/` (screenshots the notes point to), older plans and comparisons |

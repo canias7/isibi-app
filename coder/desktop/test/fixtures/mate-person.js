@@ -1,0 +1,95 @@
+// LOCAL MATE USED LIKE A PERSON (2026-12-25; mate-local-1225.test): what each run of gloopy-app-electron.js does with `GLOOPY_FLOW=p-…`,
+// in the real app, at its limits. The AI's steps are by a word in the message (`GLOOPY_BYWORDS`).
+"use strict";
+const path = require("path"), fs = require("fs");
+
+/** Several Mates at once, a line of messages waiting, and one deleted while it works: each message has its own answer. */
+exports.many = async (c) => {
+  const { out, js, until, look, make, wait, HOME } = c, ids = [c.money];
+  for (const [n, s] of [["Café Zoë", "bunny"], ["Inbox & <b>bold</b>", "cat"], ["Fourth", "robot"]]) ids.push(await make(n, "Job of " + n, s));
+  out.names = await c.names();
+  const post = (id, t) => js("window.gfLocalGloopys.api('/projects/" + id + "/message', { method: 'POST', body: " + JSON.stringify(JSON.stringify({ text: t })) + " }).then((r) => r.status)");
+  // All four at the same moment, while each works.
+  out.posted = await Promise.all(ids.map((id, i) => post(id, "together-" + (i + 1))));
+  const chat = (id) => js("window.gfLocalGloopys.api('/projects/" + id + "').then((r) => ({ at: r.data.project.status, q: (r.data.queue || []).length, talk: (r.data.events || []).filter((e) => (e.type === 'user' || e.type === 'text' || e.type === 'done') && e.text && !e.hello).map((e) => (e.type === 'user' ? 'me: ' : 'it: ') + e.text) }))");
+  const rest = (id, w) => until(async () => { const x = await chat(id); return x.at === "idle" && !x.q && x.talk.some((t) => t.startsWith("it: ") && t.includes(w)) ? x.talk : null; }, "the answer " + w, 90000 * c.SLOW);
+  out.most = await js("window.CoderView._state && (window.GloopyView._state.gloopys || []).length");
+  out.together = []; for (const [i, id] of ids.entries()) out.together.push(await rest(id, "answer-together-" + (i + 1)));
+  // One after another: the answer to N is N's.
+  out.row = []; for (let i = 1; i <= 8; i++) { await post(ids[1], "row-" + i + "-"); const t = await rest(ids[1], "answer-row-" + i + "-"); out.row.push(t.slice(-2)); }
+  // Many while it works: none lost, none twice, in order.
+  await post(ids[2], "busy-start"); await wait(700); for (let i = 1; i <= 6; i++) await post(ids[2], "waiting-" + i + "-"); out.line = await rest(ids[2], "answer-waiting-6-");
+  // What each shows when it is opened is its own.
+  for (const [i, id] of ids.entries()) { await js("window.GloopyView.show('" + id + "'), true"); await until(() => js("window.GloopyView._state.project && window.GloopyView._state.project.id === '" + id + "' && document.querySelector('#gfGloopyApp').innerText.includes('answer-together-" + (i + 1) + "')"), "chat " + i); (out.shown = out.shown || []).push([...new Set((await look()).text.match(/answer-together-\d/g))]); }
+  await c.shot("many");
+  // Deleted while it works.
+  await post(ids[3], "long-one"); await until(async () => (await chat(ids[3])).at === "running", "it works"); await wait(1500);
+  out.gone = await js("window.gfLocalGloopys.remove('" + ids[3] + "')"); await js('window.GloopyView.heard(), true'); await wait(1500); const root = path.join(HOME, ".coder", "projects");
+  out.left = fs.readdirSync(root).flatMap((d) => fs.readdirSync(path.join(root, d))).filter((f) => f.includes(ids[3])); out.names2 = await c.names(); out.wrote = fs.existsSync(path.join(HOME, "Documents", "Mate", "late.txt"));
+};
+
+/** The Permissions page and the cards: Not now, Allow, Always allow (a folder, a row), Never, and the never list. */
+exports.asks = async (c) => {
+  const { out, js, until, press, send, card, idle, look, shot, wait } = c;
+  const nocard = () => js("!document.querySelector('#gfGloopyApp .gls-ok:not(.is-done)')"), choose = (x) => press('.gls-ok:not(.is-done) [data-perm-choice="' + x + '"]');
+  await send("ask-no"); out.c1 = await card(); await choose("no"); await idle("After no.");
+  await send("ask-once"); out.c2 = await card(); await choose("yes"); await idle("After once.");
+  await send("ask-again"); out.c3 = await card(); await choose("allowFolder"); await idle("After again.");
+  await send("ask-same"); await idle("After same."); out.c4 = await nocard(); out.allowed = (await js("window.gofartherDesktop.local.gloopy()")).allowed.map((x) => x.label);
+  // A row on Ask: its card, and Always allow on it changes the page's row.
+  await c.setPerms({ t_bash: "ask" }); await send("cmd-ask"); out.c5 = await card(); await shot("card-command"); await choose("always"); await idle("After cmd."); out.row = await js("fetch('/api/coder/projects/gloopy-main/permissions').then((r) => r.json()).then((d) => d.permissions.t_bash)");
+  await send("cmd-free"); await idle("After free."); out.c6 = await nocard();
+  // Files outside its folder on Never: also the folder allowed before; on Always allow: no question anywhere, but the never list.
+  await c.setPerms({ t_outside: "deny" }); await send("out-never"); await idle("After never."); out.c7 = await nocard();
+  await c.setPerms({ t_outside: "allow" }); await send("out-allow"); await idle("After allow."); out.c8 = await nocard();
+  await send("key-tries"); await idle("After keys."); out.c9 = await nocard();
+  out.chat = await look();
+  // The page itself, with the row and its sign.
+  await js("document.querySelector('#glsPerm').click(), true"); await until(() => js("document.querySelectorAll('.gls-perm').length > 5"), "the Permissions page"); out.perms = await js("[...document.querySelectorAll('.gls-perm')].map((r) => [r.closest('li').innerText.replace(/\\s+/g, ' ').trim(), (r.querySelector('input:checked') || {}).value])"); await shot("permissions");
+  await js("(() => { const r = document.querySelector('[name=\"t_outside\"]'); r.closest('.gls-perm').scrollIntoView({ block: 'center' }); return true; })()"); await wait(300); await shot("permissions-outside");
+};
+
+/** Its folder deleted, moved and full of things; odd names; big files. */
+exports.files = async (c) => {
+  const { out, js, send, idle, HOME, until, shot, wait } = c, dir = () => js("window.gofartherDesktop.local.gloopy().then((g) => g.folder)");
+  const mate = await dir();
+  await send("make-odd"); await idle("Odd made."); out.odd = fs.readdirSync(mate).filter((x) => !x.startsWith(".")).sort();
+  fs.writeFileSync(path.join(mate, "huge.log"), Buffer.alloc(60 * 1024 * 1024, "line of a log\n")); await send("read-huge"); await idle("Huge read.");
+  fs.mkdirSync(path.join(mate, "many")); for (let i = 0; i < 3000; i++) fs.writeFileSync(path.join(mate, "many", "f" + i + ".txt"), "x"); await send("list-many"); await idle("Many listed.");
+  await js("window.dispatchEvent(new CustomEvent('gf:settings')), true"); await until(() => js("!!document.querySelector('.cd-gset-nav')"), "Settings"); await js("[...document.querySelectorAll('.cd-gset-nav button')].find((b) => b.innerText.trim() === 'Files').click(), true"); await until(() => js("/Show in folder/.test((document.querySelector('.gls-set') || {}).innerText || '')"), "Files"); out.page = (await js("document.querySelector('.gls-set').innerText")).slice(0, 400); await shot("files-many"); await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true"); await wait(400);
+  // Deleted by the person.
+  fs.rmSync(mate, { recursive: true, force: true }); await send("after-delete"); await idle("Still here."); out.again = [fs.existsSync(path.join(mate, "back.txt")), await dir() === mate];
+  // Moved away with Documents: a new one is made and the chat goes on.
+  fs.renameSync(path.join(HOME, "Documents"), path.join(HOME, "Old papers")); await send("after-move"); await idle("Moved on."); const now = await dir(); out.moved = [now !== "" && fs.existsSync(path.join(now, "moved.txt")), path.relative(HOME, now)];
+};
+
+/** The window closed: the app goes on, a job finishes, a schedule runs, and all of it is there when the window opens. Then the AI out of reach. */
+exports.shut = async (c) => {
+  const { out, js, send, idle, until, wait, money, look, shot, aiDown } = c, win = () => c.BaseWindow.getAllWindows().find((w) => w.isVisible());
+  await send("slow-job"); await until(() => js("window.GloopyView._state.running"), "it works"); const w = win(); out.before = !!w; w.close(); await wait(2500); out.hidden = [w.isDestroyed(), w.isDestroyed() ? null : w.isVisible()];
+  await until(() => js("window.GloopyView._state.events.some((e) => /Slow done/.test(e.text || ''))"), "the job done with the window closed");
+  const api = (b) => js("window.gfLocalGloopys.schedules('/projects/gloopy-main/schedules', { method: 'POST', body: " + JSON.stringify(JSON.stringify(b)) + " }, async () => ({ status: 503, data: {} })).then((r) => r.data)");
+  out.job = (await api({ add: { chat: money, task: "tick-task: look at my totals", every: "day", time: "08:00" } })).schedules.map((s) => s.when); out.tasks = await js("window.gofartherDesktop.scheduled.list().then((l) => (l.tasks || l).map((t) => t.name))"); await js("window.gofartherDesktop.scheduled.runNow('" + out.tasks[0] + "'), true").catch(() => {});
+  await until(() => js("window.GloopyView._state.events.some((e) => /Ticked/.test(e.text || ''))"), "the schedule with the window closed"); out.stillHidden = !w.isVisible();
+  require("electron").app.emit("activate"); await wait(800); if (!w.isVisible()) w.show(); out.back = await look(); await shot("after-closed");
+  // Nothing to reach: said in plain words, the message kept, and the next one works.
+  aiDown(true); await send("down-now"); await until(() => js("!window.GloopyView._state.running && !window.GloopyView._state.sending && !!document.querySelector('#gfGloopyApp .cd-err')"), "the error", 120000 * c.SLOW); out.down = await look(); await shot("error-ai"); aiDown(false); await send("up-now"); await idle("Up again."); out.up = await look();
+};
+
+/** Settings: where its browser here is signed in, signing it out of one, and what it remembers. */
+exports.kept = async (c) => {
+  const { out, js, until, press, send, idle, shot, wait } = c, { session, app } = require("electron"), S = require("../../gloopy-signins.js");
+  await send("remember-tea"); out.card = await c.card(); await press('.gls-ok:not(.is-done) [data-perm-choice="yes"]'); await idle("Noted.");
+  // (Its browser's profile, as the app names it: the one the list on this computer is kept for.)
+  const part = "persist:gloopy-" + require("../../account-data.js").nameOf(c.USER.id);
+  const ses = session.fromPartition(part), list = S.makeSignins({ file: path.join(app.getPath("userData"), "gloopy-signins.json"), session: () => ses });
+  for (const h of ["shop.example", "mail.example"]) { await ses.cookies.set({ url: "https://" + h + "/", name: "sid", value: "x", expirationDate: Date.now() / 1000 + 9999 }); list.note(part, h, h === "shop.example" ? "saved" : "form"); }
+  const page = async (name) => { await js("[...document.querySelectorAll('.cd-gset-nav button')].find((b) => b.innerText.trim() === '" + name + "').click(), true"); await wait(600); return js("document.querySelector('.cd-gset-body').innerText"); };
+  await js("window.dispatchEvent(new CustomEvent('gf:settings')), true"); await until(() => js("!!document.querySelector('.cd-gset-nav')"), "Settings");
+  out.tabs = await js("[...document.querySelectorAll('.cd-gset-nav button')].map((b) => b.innerText.trim())");
+  out.browser = await page("This computer"); await js("(() => { document.querySelector('[data-here-out]').scrollIntoView({ block: 'center' }); return true; })()"); await wait(300); await shot("browser-signed-in");
+  await press('[data-here-out="shop.example"]'); await until(() => js("!document.querySelector('[data-here-out=\"shop.example\"]') && /Signed Mate out/.test(document.body.innerText)"), "signed out");
+  out.jar = (await ses.cookies.get({})).map((x) => x.domain); out.after = await js("[...document.querySelectorAll('[data-here-out]')].map((b) => b.dataset.hereOut)");
+  await page("Memory"); await until(() => js("document.querySelectorAll('.gls-set textarea').length === 2"), "its memory"); out.memory = await js("[...document.querySelectorAll('.gls-set textarea')].map((t) => [t.closest('form').querySelector('label').innerText, t.value])"); await shot("memory-page");
+  await js("(() => { const t = document.querySelectorAll('.gls-set textarea')[1]; t.value = '- likes green tea'; t.closest('form').requestSubmit(); return true; })()"); await until(() => js("[...document.querySelectorAll('.gls-set form [role=status]')].some((x) => x.innerText === 'Saved')"), "saved");
+};

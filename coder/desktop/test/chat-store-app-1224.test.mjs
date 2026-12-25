@@ -48,7 +48,7 @@ test("CA3 the test buttons' suite own-dry: one job on each system, no key in it,
   for (const f of ["test-mac.yml", "test-windows.yml"]) {
     const y = readFileSync(new URL("../../../.github/workflows/" + f, import.meta.url), "utf8").replace(/\r\n/g, "\n"), job = jobsOf(y).get("owndry") || "";
     assert.ok(suitesOf(y).includes("own-dry"), f); assert.match(job, /\n {4}if: \$\{\{ inputs\.suite == 'own-dry' \}\}\n/); assert.doesNotMatch(job, /secrets\./);
-    for (const t of ["chat-store-1224", "chat-store-app-1224", "gloopy-app-1224"]) assert.ok(job.includes("test/" + t + ".test.mjs"), f + " runs " + t);
-    assert.equal(job.split('OWN_DRY: "1"').length, 3); assert.match(job, /upload-artifact@v4/);
+    for (const t of ["chat-store-1224", "chat-store-app-1224", "gloopy-home-1224", "gloopy-app-1224", "mate-local-1225"]) assert.ok(job.includes("test/" + t + ".test.mjs"), f + " runs " + t);
+    assert.equal(job.split('OWN_DRY: "1"').length, 4); assert.match(job, /upload-artifact@v4/);
   }
 });

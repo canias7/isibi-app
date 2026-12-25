@@ -878,16 +878,18 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
 /**
  * A TURN OF GLOOPY'S ON THIS COMPUTER (2026-12-24): what is changed in what the page sent. Its plugins, hooks, instructions,
  * personal settings and allow rules are Coder's, so they stay out; a Never of the person's own stays. Its folder's settings are
- * never trusted, as it can write them itself. Manual or Auto, no other mode.
+ * never trusted, as it can write them itself. It has no Manual or Auto: its Permissions page decides (2026-12-25).
  */
-export function gloopyTurn(b, { dirs = [], places = [], home = "", platform = process.platform, folder = "" } = {}) {
+export function gloopyTurn(b, { dirs: dirs0 = [], places = [], home = "", platform = process.platform, folder = "" } = {}) {
   const r = b.rules && typeof b.rules === "object" ? b.rules : {}, g = b.gloopy && typeof b.gloopy === "object" ? b.gloopy : {};
+  // ("Files outside its folder" on Never: its own folder only, the ones allowed before too.)
+  const dirs = g.permissions && g.permissions.t_outside === "deny" ? [] : dirs0;
   const list = (x, n) => (Array.isArray(x) ? x : []).slice(0, n);
   return {
     pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: Array.isArray(b.ownerSkills) ? b.ownerSkills : [], connectorSkills: [], failedPlugins: [], skillDirs: [], personalWorkflows: null, userSettings: null,
     personal: "", personalRules: {}, shell: "", agent: undefined, secScan: false, goal: null, allowBypass: false, kind: "",
     prefs: { ...(b.prefs && b.prefs.autoMemoryOff === true ? { autoMemoryOff: true } : {}) },
-    mode: b.mode === "auto" ? "auto" : "default",
+    mode: "auto",
     rules: { allow: [], ask: [], deny: [...list(r.deny, 500), ...neverRules(places)], dirs: dirs.slice(), trust: false },
     gloopyHere: {
       coder: g.coder === true, places, home, platform, folder, dirs: dirs.slice(),
@@ -1296,8 +1298,8 @@ export async function makeLocalRunner({ folder, extra = [], vars = null, worktre
         }
         if (typeof wake === "function" && CHAT_ID.test(String(body.project || ""))) S.noteWake(String(body.project), { url: LOCAL_WAKE_URL, chat: String(body.project), turn: "", pass: "local" });
       }
-      // (Gloopy here: Manual or Auto, and rules changed while it works never leave out the ones for what it never opens.)
-      if (gl && p === "/mode" && body && !["default", "auto"].includes(body.mode)) return { status: 400, body: { ok: false, why: "Mate works in Manual or Auto here" } };
+      // (Gloopy here: it has no mode, and rules changed while it works never leave out the ones for what it never opens.)
+      if (gl && p === "/mode") return { status: 200, body: { ok: true, mode: "auto" } };
       if (gl && p === "/rules" && body && typeof body === "object") b = { ...body, ...(body.rules && typeof body.rules === "object" ? { rules: gloopyTurn({ rules: body.rules }, { ...gl, places: glPlaces, home: realHome, platform, folder: real }).rules } : {}) };
       if (p === "/mode" && body && typeof body === "object" && body.mode === "bypassPermissions" && !info.bypass) return { status: 400, body: { ok: false, why: "Bypass permissions is not allowed" } };
       return callIn(app, { method, path, body: b });
