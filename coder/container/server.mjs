@@ -53,6 +53,8 @@ import { normMode, MODES, ruleSaved, gitRepoTop, setRepoOf, fileToolDecision, ex
 setRepoOf((d) => gitRepoTop(d, existsSync));
 import { webFetchSettings } from "./coder-webfetch.mjs";
 import { scrubVars, scriptCapsIn } from "./coder-scrub.mjs";
+import { TERMS, termsOn, makeTerms } from "./coder-term.mjs";
+import { makePreview } from "./coder-apppreview.mjs";
 import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-config.mjs";
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
@@ -71,7 +73,7 @@ import { CLOUD_AUTOCOMPACT_PCT } from "./coder-compact.mjs";
 import { cleanEnv, PROJECT_ID, PROJECT_ROOT, APT_NAME_RE, DEV_HOME, SETUP_SCRIPT_MAX, scrub, PROC_WRAPPERS, ccDuration, movedSoFar, utf8Partial, secretVar, setHiddenValues, hidesValues, hideValues, hideForPage, mapStrings, HIDDEN_VALUES_NOTE } from "./coder-checks.mjs";
 import { bashEndBytes } from "./coder-checks.mjs";
 import { startProxy, okHost, firewall, blockedNote } from "./coder-proxy.mjs";
-import { makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRIV } from "./coder-room.mjs";
+import { ROOM_NS, makeRoom, roomArgs, roomGate, roomInternet, gateForApt, NSENTER, SETPRIV } from "./coder-room.mjs";
 import { SHOWN_AT, keptKey, keptAt, useKept, startMark, keepSetup } from "./coder-setup-kept.mjs";
 import { sandboxBase, makeLower, makeUpper, layerDir, startSandbox, sandboxArgs, sandboxWhy, SBX_BASE, SBX_RANGE } from "./coder-sandbox.mjs";
 import { pauseAI, endOthers, resumeAI, aiProcesses, markOf, TASK_MARK } from "./coder-freeze.mjs";
@@ -6727,7 +6729,7 @@ export function resumeFrom(x) {
 export function queuedFrom(list) {
   return (Array.isArray(list) ? list : []).filter((q) => q && typeof q.qid === "string" && /^q[0-9a-z]{6,20}$/.test(q.qid) && typeof q.text === "string" && q.text.trim()).slice(0, 20).map((q) => ({ qid: q.qid, text: q.text.slice(0, QUEUE_TEXT_MAX), at: Number(q.at) || Date.now(), read: false }));
 }
-export function busyState(map, now = Date.now(), jobs = JOBS) {
+export function busyState(map, now = Date.now(), jobs = JOBS, terms = TERMS) {
   let working = 0, unsaved = 0, workingMs = 0, unsavedMs = 0;
   for (const t of map.values()) {
     if (t.running) { working++; workingMs = Math.max(workingMs, now - (Number(t.started) || now)); }
@@ -6743,6 +6745,8 @@ export function busyState(map, now = Date.now(), jobs = JOBS) {
   // (Helpers a turn left running, and those Coder is not told of yet: background-helpers-1130.)
   // (Their times count too, so one that ended and was never told stops holding the machine after TELL_WAIT_MS. 1130b.)
   for (const r of HELPERS.values()) { if (!r.end) { background++; backgroundMs = Math.max(backgroundMs, now - (Number(r.at) || now)); } else if (!r.told) { untold++; untoldMs = Math.max(untoldMs, now - (Number(r.end.at) || now)); } }
+  // (An open terminal, until it is closed for not being used: coder-term.mjs.)
+  for (const x of termsOn(terms)) { background++; backgroundMs = Math.max(backgroundMs, x.idle || 0); }
   return { busy: working + unsaved + background + untold > 0, working, unsaved, workingMs: Math.max(0, workingMs), unsavedMs: Math.max(0, unsavedMs), background, untold, backgroundMs: Math.max(0, backgroundMs), untoldMs: Math.max(0, untoldMs), bgMaxMs: PREFS.bgMaxMs };
 }
 
@@ -7079,7 +7083,8 @@ export async function quietly({ keep = true, midTurn = false, uid = RUN_UID, gid
   const kept = keep && PREFS.endDetached === false ? [...KEPT_MARKS] : [];
   if (keep) kept.push(...SCREEN_MARKS);
   // The chats' language-server keepers (LSP_KEEPERS): kept by their process group, as a running background command is.
-  const keepers = keep ? [...LSP_KEEPERS.keys()].filter((k) => keeperAlive(k)).map((k) => LSP_KEEPERS.get(k)) : [];
+  // (And the person's own open terminals, coder-term.mjs: with every group of programs started in them.)
+  const keepers = keep ? [...[...LSP_KEEPERS.keys()].filter((k) => keeperAlive(k)).map((k) => LSP_KEEPERS.get(k)), ...termsOn().filter((x) => x.pid)] : [];
   const endAll = (why) => {
     for (const j of JOBS.values()) if (!j.end) { j.stopping ||= why; try { killGroup(j.pid, "SIGKILL"); } catch { /* gone */ } }
     const ok = (deps.kill || killUser)(uid, gid);
@@ -7095,7 +7100,7 @@ export async function quietly({ keep = true, midTurn = false, uid = RUN_UID, gid
     const boxPid = box && Number.isInteger(box.pid) && box.pid > 0 ? box.pid : 0;
     const p = await (deps.pause || pauseAI)({ uid, gid, boxPid, box: [SBX_BASE, SBX_BASE + SBX_RANGE] });
     if (!p || !p.ok) { finish(); return null; }
-    const all = [...[...JOBS.values()].filter((j) => !j.end), ...[...LSP_KEEPERS.values()]];
+    const all = [...[...JOBS.values()].filter((j) => !j.end), ...[...LSP_KEEPERS.values()], ...termsOn()];
     let went = false;
     return () => { if (went) return; went = true; (deps.resume || resumeAI)(p.procs, { boxPid }); if (!deps.pause) wakeStarters(all); finish(); };
   }
@@ -7114,7 +7119,7 @@ export async function quietly({ keep = true, midTurn = false, uid = RUN_UID, gid
     if (!endAll("lost")) { finish(); return null; }
     return finish;
   }
-  await endOthers(p.procs, new Set([...live.map((j) => j.pid), ...keepers.map((k) => k.pid)]), { spare: boxKept ? new Set([boxKept.pid]) : new Set(), keepMarks: new Set([...live.map((j) => j.mark).filter(Boolean), ...kept]) });
+  await endOthers(p.procs, new Set([...live.map((j) => j.pid), ...keepers.flatMap((k) => (k.child ? treeOf(k.pid).groups : [k.pid]))]), { spare: boxKept ? new Set([boxKept.pid]) : new Set(), keepMarks: new Set([...live, ...keepers].map((j) => j.mark).filter(Boolean).concat(kept)) });
   let went = false;
   return () => { if (went) return; went = true; resumeAI(p.procs, { boxPid: boxKept ? boxKept.pid : 0 }); wakeStarters([...live, ...keepers]); finish(); };
 }
@@ -7142,7 +7147,7 @@ export function wakeStarters(jobs, { cont = (pid) => { try { process.kill(pid, "
 /** Why the gate didn't start when the environment's CODER_TEST_NETWORK_GATE_FAIL switch is on (a test of its failing closed). */
 export const GATE_TEST_FAIL = "switched off for a test: the environment sets CODER_TEST_NETWORK_GATE_FAIL";
 
-export function createApp({ kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", memDir: localMemDir = "", localCheckpoints = null, localEnv = null, localLaunch = null, localInfo = null, localMcp = null, localServer = null, previewHub = null, onTurnEnd = null, gloopyAllow = null } = {}) {
+export function createApp({ previewOnly = null, kept = null, gitVia = false, modelVia = false, liveFetch = null, setupRoot = null, streamMs = SCREEN_STREAM_MS, root = PROJECT_ROOT, env = process.env, send = null, remote = DEFAULT_REMOTE, gitRoot = GIT_ROOT, memRoot = MEM_ROOT, bgRoot = BG_DIR, proxyDir = "/srv/coder-proxy", proxyOpts = {}, apt = null, home = null, room = false, sandbox = false, data = null, image = "", tools = "", parkMs = 0, checker = false, hookQuietMs = 10_000, idlePromptMs = IDLE_PROMPT_MS, browserRoot = null, vaultFetch = null, filesFetch = null, localDir = "", memDir: localMemDir = "", localCheckpoints = null, localEnv = null, localLaunch = null, localInfo = null, localMcp = null, localServer = null, previewHub = null, onTurnEnd = null, gloopyAllow = null } = {}) {
   // LOCAL MODE (2026-11-30, docs/local-mode-plan.md, phase 2): the desktop app runner (coder-local.mjs) works in ONE folder
   // on the person own computer (its real path): every chat of the runner works there, never in root/<chat>; root is its parent.
   // (Gloopy's computer as a plain container, only for the host's own owner's trials: a container can't make that sandbox, and
@@ -7220,6 +7225,71 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       ...(process.env.CODER_CODE_AT ? [{ src: process.env.CODER_CODE_AT, mode: "ro" }] : [])];
     return (await startSandbox({ ...up, binds })) || noBox(sandboxWhy());
   };
+  // (Made once, whoever asks first: a job, or a terminal opened as one starts.)
+  let boxP = null;
+  const boxNow = () => (BOX ? Promise.resolve(BOX) : (boxP ||= openBox().then((b) => (BOX = b)).finally(() => { boxP = null; })));
+  /**
+   * THE WALLS A TERMINAL IS OPENED IN (coder-term.mjs, 2026-12-25), never less than Coder's commands have. While a job runs: that job's own
+   * sandbox, room and variables. With none: the same set up as at a job's start, from what Coder's Worker sent; where a limited network
+   * can't be set up, no terminal is opened at all. `body.setup`, `secrets` (where saved keys apply, never the keys) and `egress` as a job's.
+   */
+  const termWalls = async (project, body) => {
+    let t = turns.get(project);
+    for (const until = Date.now() + 60_000; t && t.running && !(t.timing && t.timing.box) && Date.now() < until; t = turns.get(project)) await new Promise((ok) => setTimeout(ok, 150));
+    if (t && t.running) {
+      if (!(t.timing && t.timing.box)) return { why: "the chat is still being set up. Try again in a moment" };
+      if (t.boxDown) return { why: t.boxDown };
+      return { box: t.box, room: t.room, env: { ...t.extraEnv } };
+    }
+    const setup = (body && body.setup) || {}, env = safeVars(setup.vars);
+    if (setup.vars && varOn(setup.vars.CODER_SUBPROCESS_ENV_SCRUB)) scrubVars(env);
+    const list = (Array.isArray(body.secrets) ? body.secrets : []).filter((s) => s && ((Array.isArray(s.hosts) && s.hosts.some(okPattern)) || okHost(s.host))).slice(0, 20);
+    const githubOn = !!body.repo && !!(body.egress && typeof body.egress.pass === "string" && body.egress.pass);
+    const nn = normNetwork(setup.network), net = { ...nn, limited: (await noLink(nn)) || netWalled(nn) };
+    let px = null, inRoom = false;
+    try {
+      if (list.length || net.limited || githubOn) {
+        px = await proxyFor();
+        px.setNetwork(net); px.setSecrets(list); px.setEgress(body.egress || null); px.setGithub(githubOn);
+        if (typeof px.setRepos === "function") px.setRepos([body.repo, ...(Array.isArray(body.repos) ? body.repos : [])].filter((x) => typeof x === "string" && x));
+        if (githubOn && !env.GH_TOKEN && !env.GITHUB_TOKEN) Object.assign(env, { GH_TOKEN: "proxy-injected", GITHUB_TOKEN: "proxy-injected" });
+        Object.assign(env, px.env(), net.limited ? { CODER_NET_LIMITED: "1" } : {});
+      }
+      if (net.limited) fwOn = firewall(true, RUN_UID); else if (fwOn) fwOn = !firewall(false, RUN_UID);
+      inRoom = await enterRoom(px, net.limited);
+      if (net.limited && room && Number.isInteger(RUN_UID) && !inRoom) throw new Error("no room");
+    } catch { return { why: "this chat's network settings could not be set up on the computer" }; }
+    if (room) gateForApt(net.limited && px ? "http://127.0.0.1:" + px.port : "");
+    const box = inRoom ? await boxNow() : null;
+    if (sandbox && data && !box) return { why: saidWhy || "the chat's walls could not be set up" };
+    return { box, room: inRoom, env };
+  };
+  /** A shell in them. */
+  const termStart = async (project, body, command, x) => {
+    const dir = projectDir(project);
+    if (await projectDirProblem(dir, root)) return { why: "no-folder" };
+    for (let i = 0; i < 4; i++) {
+      const w = await termWalls(project, body); if (w.why) return w;
+      // (A job that starts or ends just now pauses everything, and may end a sandbox nothing runs in: the walls are looked at again.)
+      if (PAUSED) { await PAUSED.done; continue; }
+      if ((w.box && w.box !== BOX) || (turns.get(project) || {}).running && !(turns.get(project).timing || {}).box) continue;
+      const pre = commandBase(home, dir), mark = newMark(), env = { ...pre, ...w.env, PATH: pre.PATH, HOME: pre.HOME, TERM: "xterm-256color", COLORTERM: "truecolor", ...(w.box ? { CODER_SANDBOX: "1" } : {}), [TASK_MARK]: mark };
+      for (const k of ["GIT_EDITOR", ...Object.keys(AGENT_MARK)]) delete env[k];
+      const line = command(body.setup && body.setup.vars && body.setup.vars.CODER_SHELL ? shellOf(body.setup.vars.CODER_SHELL) : "bash"), o = { env, detached: true, stdio: ["pipe", "pipe", "pipe"] }, g = RUN_GID ?? RUN_UID;
+      const child = w.box ? spawn(NSENTER, sandboxArgs(w.box.pid, dir, line), { ...o, cwd: "/" })
+        : w.room ? spawn(NSENTER, roomArgs(RUN_UID, g, line), { ...o, cwd: dir })
+        : spawn("bash", ["-c", line], { ...o, cwd: dir, ...(Number.isInteger(RUN_UID) ? { uid: RUN_UID, gid: g } : {}) });
+      return { child, box: !!w.box, mark };
+    }
+    return { why: "the computer is busy. Try again" };
+  };
+  const termStop = (x, hard) => {
+    if (!x.pid) return;
+    const tree = treeOf(x.pid); signalTree(tree, hard ? "SIGKILL" : "SIGHUP"); endMarked(x.mark, hard ? "SIGKILL" : "SIGHUP", { skipGroup: x.pid });
+    if (!hard) setTimeout(() => { signalTree(stillOf(tree), "SIGKILL"); endMarked(x.mark, "SIGKILL"); }, 1500).unref?.();
+  };
+  const terms = LOCAL ? null : makeTerms({ start: termStart, stop: termStop });
+  const preview = LOCAL ? null : makePreview({ inRoom: () => room && Number.isInteger(RUN_UID) && existsSync(ROOM_NS), uid: RUN_UID, ...(previewOnly ? { only: previewOnly } : {}) });
   // GLOOPY'S BROWSER (owner, 2026-11-09: "Ok do that": approvals and the private sign-in form; gloopy-browser.mjs): run by
   // this service as its own user (the image's gloopyweb), in a folder only that user can read (on the kept disk when there
   // is one), so the AI's commands, as dev or in the admin sandbox, can neither drive it past the checks nor read its
@@ -8001,7 +8071,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (up && (await useKept({ key: keepAs, upper: up.upper, home }))) keptFrom = at;
       }
     }
-    if (t.room && !BOX) BOX = await openBox();
+    if (t.room && !BOX) await boxNow();
     t.box = t.room ? BOX : null;
     t.timing.box = Date.now();
     // NEVER OUTSIDE THE ADMIN SANDBOX WHEN IT SHOULD BE ON (fix 7 of the owner's "Yes all 7", 2026-11-13; Claude Code's strict
@@ -9578,6 +9648,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // (Also when the chat's background commands still run after its job: Claude Code's sessions "follow the new setting
         // within about a minute"; Bash docs pass 8.)
         const bgRunning = [...JOBS.values()].some((j) => j.project === project && !j.end);
+        // (An open terminal alone: the room and the gate, which are its walls, take the new setting. A setting that can't be put up
+        // closes it.)
+        if ((!t || (!t.running && !bgRunning)) && terms && terms.any(project)) {
+          const w = await termWalls(project, body);
+          if (w.why) for (const x of terms.list(project).terms) terms.close(project, { id: x.id });
+          return send(w.why ? 500 : 200, { ok: !w.why, applied: !w.why, ...(w.why ? { why: w.why } : {}) });
+        }
         if (!t || (!t.running && !bgRunning)) return send(200, { ok: true, applied: false });
         const list = (Array.isArray(body.secrets) ? body.secrets : []).filter((s) => s && ((Array.isArray(s.hosts) && s.hosts.some(okPattern)) || okHost(s.host))).slice(0, 20);
         const nn = normNetwork(body.setup && body.setup.network);
@@ -9625,6 +9702,18 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         t.events.push({ at: Date.now(), type: "note", text: envChangeText(was, sig, nn, list.length) });
         return send(200, { ok: true, applied: true });
       }
+      // THE PERSON'S TERMINAL AND PREVIEW IN A CLOUD CHAT (2026-12-25: coder-term.mjs, coder-apppreview.mjs). A local chat's are the desktop app's.
+      if (terms && /^\/term(\/|$)/.test(url.pathname)) {
+        const what = req.method + " " + url.pathname;
+        if (what === "GET /term") return send(200, terms.list(project));
+        if (what === "GET /term/stream") return terms.stream(project, res, { at: url.searchParams.get("at") || "", ms: Number(url.searchParams.get("ms")) || undefined });
+        if (what === "POST /term/open") return send(200, await terms.open(project, body));
+        if (what === "POST /term/input") return send(200, terms.input(project, body));
+        if (what === "POST /term/resize") return send(200, terms.resize(project, body));
+        if (what === "POST /term/close") return send(200, terms.close(project, body));
+      }
+      if (preview && url.pathname === "/preview" && req.method === "GET") return send(200, await preview.list());
+      if (preview && url.pathname === "/preview" && req.method === "POST") return await preview.pass(body, res);
       // /list-agents AND /peers (2026-12-15; the reference's "List the subagents, agent team teammates, and other Claude Code
       // sessions Claude can message, with the name to use for each"; "The first line, when present, is this session's own
       // name"): this chat's own name and ref and the owner's other open chats on this computer, in list_agents' rows
@@ -10200,6 +10289,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       return send(404, { error: "not found" });
     } catch (e) { return send(500, { error: String((e && e.message) || e).slice(0, 200) }); }
   };
+  handle.closeAll = () => { if (terms) terms.end(); if (preview) preview.end(); };
   handle.idleNow = (project) => idleNow(project, turns.get(project));
   handle.browserQuit = async () => { if (hub) await hub.quit(); };
   handle.sessionEnd = sessionEnd;
@@ -10239,6 +10329,7 @@ if (import.meta.url === "file://" + process.argv[1]) {
     const hard = setTimeout(() => process.exit(0), 61_000);
     if (typeof hard.unref === "function") hard.unref();
     // (Gloopy's browser closed well meanwhile, at most 6 seconds: what keeps it signed in is written down. 2026-12-24.)
+    app.closeAll();
     const web = Promise.race([Promise.resolve().then(() => app.browserQuit()).catch(() => {}), new Promise((ok) => setTimeout(ok, 6000))]);
     Promise.resolve().then(() => app.sessionEnd("other", { signal: sig })).then((n) => { if (n) console.log("coder: " + sig + ": ran " + n + " SessionEnd hook(s)"); }, () => {}).then(() => web).finally(() => process.exit(0));
   };
