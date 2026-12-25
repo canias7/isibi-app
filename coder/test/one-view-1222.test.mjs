@@ -38,7 +38,7 @@ test("O1 nothing overlaps at 1440x900, 1280x720, 1920x1080 and small: the square
 test("O2 the squares: Assistant, Screen control, Coder; icons only, named, with tooltips; not in the sidebar; the same list as the voice view's and the app's", { skip }, async () => {
   const { p, ctx } = await site({});
   const seen = await p.$$eval(".gf-place", (bs) => bs.map((b) => [b.dataset.place, b.getAttribute("aria-label"), b.dataset.tip, b.textContent.trim(), b.getAttribute("aria-current")]));
-  assert.deepEqual(seen, [["assistant", "Assistant", "Assistant", "", null], ["screen", "Screen control", "Screen control", "", null], ["coder", "Coder", "Coder", "", "page"]]);
+  assert.deepEqual(seen, [["assistant", "Mate", "Mate", "", null], ["screen", "Screen control", "Screen control", "", null], ["coder", "Coder", "Coder", "", "page"]]);
   const VP = require("../desktop/voice-places.js").LIST;
   assert.deepEqual(VP.map((x) => [x.id, x.name]), seen.map((x) => [x[0], x[1]]));
   assert.deepEqual(await p.$$eval(".gf-place svg", (s) => s.map((x) => x.innerHTML)), await p.evaluate((l) => l.map((h) => { const d = document.createElement("div"); d.innerHTML = h; return d.firstElementChild.innerHTML; }), VP.map((x) => x.icon)), "the same drawings");
@@ -57,7 +57,7 @@ test("O3 the Assistant before the server has said whether Mate is on: an empty s
     const { p, ctx, errors } = await site({ open: "c1", dark, gloopy: {} });
     await p.fill("#cdIn", "half a mess"); const foot = await box(p, ".gf-me");
     await p.click(sq("assistant"));
-    assert.match(await p.innerText("#gfSoon"), /^Assistant\s+Coming soon$/);
+    assert.match(await p.innerText("#gfSoon"), /^Mate\s+Coming soon$/);
     assert.equal(await p.$eval("#gfColTools", (e) => getComputedStyle(e).visibility), "hidden");
     assert.equal(await p.$eval("#cdForm", (e) => getComputedStyle(e).visibility), "hidden");
     assert.deepEqual(await p.evaluate(() => window.__one.calls), [["go", "assistant"]]);
@@ -66,7 +66,7 @@ test("O3 the Assistant before the server has said whether Mate is on: an empty s
     for (const [press, page] of [["#gfGear", "settings"], ["#gfEmail", "profile"]]) {
       await p.click(press); await p.waitForSelector('.cd-set-page'); await p.waitForFunction((x) => { const b = document.querySelector('.cd-set-nav .is-on, .cd-set-nav [aria-current]'); return b && b.dataset.set === x; }, page);
       assert.equal(await p.isVisible(".cd-set-page"), true); assert.deepEqual(await covered(p, "#gfPlaces"), []);
-      await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); assert.match(await p.innerText("#gfSoon"), /^Assistant/);
+      await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.body.classList.contains("cd-set-open")); assert.match(await p.innerText("#gfSoon"), /^Mate/);
     }
     await p.evaluate(() => { window.__one.calls.length = 0; });
     await p.keyboard.type("x");

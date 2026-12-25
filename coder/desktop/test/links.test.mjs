@@ -42,9 +42,9 @@ test("a page's own link opens in the computer's browser, not over the chat (2026
 
 test("D1b Connect GitHub's return to coder.gofarther.dev stays in the window (owner, 2026-12-10); nothing else there does", async () => {
   const { isAppPage } = createRequire(import.meta.url)("../links.js");
-  for (const u of ["https://coder.gofarther.dev/api/coder/github/callback?code=abc&state=x.1.y", "https://coder.gofarther.dev/api/coder/connectors/callback?code=1&state=2"])
+  for (const u of ["https://coder.gofarther.dev/api/coder/github/callback?code=abc&state=x.1.y", "https://coder.gofarther.dev/api/coder/connectors/callback?code=1&state=2", "https://coder.gofarther.dev/api/coder/gloopy-pay/callback?code=1&state=2", "https://login.link.com/auth?client_id=x", "https://accounts.shop.app/oauth/authorize?client_id=x"])
     assert.equal(isInsideApp(u), true, u);
-  for (const u of ["https://coder.gofarther.dev/", "https://coder.gofarther.dev/api/coder/github/start", "https://coder.gofarther.dev/page/x", "http://coder.gofarther.dev/api/coder/github/callback", "https://coder.gofarther.dev.evil.com/api/coder/github/callback"])
+  for (const u of ["https://coder.gofarther.dev/", "https://coder.gofarther.dev/api/coder/github/start", "https://app.link.com/activity/approve/x", "https://login.link.com.evil.com/auth", "https://coder.gofarther.dev/page/x", "http://coder.gofarther.dev/api/coder/github/callback", "https://coder.gofarther.dev.evil.com/api/coder/github/callback"])
     assert.equal(isInsideApp(u), false, u);
   assert.equal(isAppPage("https://coder.gofarther.dev/api/coder/github/callback?code=1"), false);
   // The Worker's return address must be one the app keeps inside.

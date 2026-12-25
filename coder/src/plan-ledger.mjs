@@ -19,7 +19,7 @@ const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))
 /** (A payment service can be late with its news of a new month: the plan goes on this long past the end it last told us.) */
 export const LATE_NEWS_MS = 2 * DAY_MS;
 
-export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, week: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0 });
+export const fresh = () => ({ v: 1, free: false, customer: "", sub: null, loose: 0, month: null, week: null, packs: [], more: { on: false, cap: PLAN.packCents }, tries: [], open: {}, turns: {}, days: {}, people: {}, extras: {}, seq: 0, applied: 0, seen: [], mates: [], buyN: 0 });
 
 /** Is a paid plan running now, and as what: "active", "ending" (cancelled, runs to its end), "past_due" in its days of grace; else "". */
 export function running(s, now) {
@@ -64,10 +64,28 @@ export function roll(s, now) {
   if (!s.week || s.week.start !== ws) s.week = { start: ws, end: ws + WEEK_MS, used: 0 };
   s.week.end = Math.min(ws + WEEK_MS, end);
 }
+/**
+ * MORE FOR ONE MONTH, ONCE (a team's "Give more once"): `ticks` on top of what the month holds, for the whole record, or with `who` for one of its
+ * people. `key` names the gift (the request it answers): the same key again adds nothing. `month`: the start of the month it is meant for; when
+ * that is over, nothing is given. It ends with its month. → { ok, had } or { ok: false, why }
+ */
+export function give(s, { key, ticks, who = "", month } = {}, now) {
+  roll(s, now);
+  if (!key || !(n(ticks) > 0)) return { ok: false, why: "bad" };
+  if (Object.hasOwn(s.extras, key)) return { ok: true, had: true };
+  if (!running(s, now)) return { ok: false, why: "none" };
+  if (month && month !== s.month.start) return { ok: false, why: "month" };
+  for (const [k, x] of Object.entries(s.extras)) if (x.at < now - 100 * DAY_MS) delete s.extras[k];
+  s.extras[key] = { who: String(who), month: s.month.start, ticks: n(ticks), at: now };
+  return { ok: true, had: false };
+}
+/** What was given for this month: to the whole record, or to one of its people. */
+export const extraOf = (s, who = "") => Object.values(s.extras).reduce((a, x) => a + (s.month && x.month === s.month.start && x.who === who ? x.ticks : 0), 0);
+
 /** The most this month and this week hold. (A renewal not paid yet holds little, whatever the plan.) */
 function maxOf(s, now) {
-  const m = s.month, w = Math.round(m.full * PLAN.weekShare), grace = running(s, now) === "past_due" && (!s.sub.since || s.sub.since === s.sub.start);
-  return grace ? { month: Math.min(m.max, PLAN.graceMost), week: Math.min(w, PLAN.graceMost) } : { month: m.max, week: w };
+  const m = s.month, w = Math.round(m.full * PLAN.weekShare), more = extraOf(s), grace = running(s, now) === "past_due" && (!s.sub.since || s.sub.since === s.sub.start);
+  return grace ? { month: Math.min(m.max, PLAN.graceMost), week: Math.min(w, PLAN.graceMost) } : { month: m.max + more, week: w + more };
 }
 
 const packsLeft = (s) => s.packs.reduce((a, p) => a + (p.gone ? 0 : p.left), 0);
@@ -285,6 +303,7 @@ export function seat(s, { sub, full, part, packs = [], free } = {}, now) {
 export function leave(s, a, now) { sweep(s, now); roll(s, now); const left = s.month && running(s, now) ? Math.max(0, s.month.max - s.month.used) : 0; if (s.month) s.month.max -= left; return { ok: true, left }; }
 
 const OPS = {
+  give: (s, a, now) => give(s, a, now),
   open: (s, a, now) => open(s, a, now),
   close: (s, a, now) => close(s, a, now),
   // (A call whose cost comes later under another name: a video being made. Moved only if that name is free.)
@@ -350,3 +369,5 @@ export async function account(env, uid, op, args = {}, now = Date.now()) {
 export async function payerOf(env, person) { return String(person); }
 /** One of the counting ops (open, close, rename, may) for a person, on the record of whoever pays for them. */
 export async function usage(env, person, op, args = {}, now = Date.now()) { return account(env, await payerOf(env, person), op, { ...args, by: String(person) }, now); }
+/** give() for a person, on the record of whoever pays for them. */
+export async function giveOnce(env, person, { key, ticks, month } = {}, now = Date.now()) { const payer = await payerOf(env, person); return account(env, payer, "give", { key, ticks, month, who: payer === String(person) ? "" : String(person) }, now); }

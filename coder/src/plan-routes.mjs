@@ -56,7 +56,7 @@ async function viewOf(env, user, phone) {
   return { late, out: { ...out,
     plans: PLANS.map((p) => ({ id: p.id, name: p.name, head: p.head, about: p.about, ...(p.best ? { best: true } : {}), use: p.use || p.times + "x the usage of " + PLANS[0].name, price: both((e) => money(priceOf(p.id, e))), ...(now ? { move: both((e) => moveOf(now, { plan: p.id, every: e })) } : {}) })),
     gives: givesNow(), save: yearSave(),
-    team: { open: canSellTeams(env), price: both((e) => money(priceFor(seatBy(TEAM.owner).cents, e))), seats: TEAM.seats.map((x) => ({ id: x.id, name: x.name, ...(x !== TEAM.seats[0] ? { use: timesOf(x.times / TEAM.seats[0].times) } : {}), ...(x.sees ? { sees: x.sees } : {}), price: both((e) => money(priceFor(x.cents, e))) })), most: TEAM.maxPeople, ...(now && canSellTeams(env) ? { note: teamNote(planBy(now.plan).name) } : {}), ...(canSellTeams(env) ? { gives: TEAM.gives, strong: TEAM.strong } : {}) },
+    team: { open: canSellTeams(env), price: both((e) => money(priceFor(seatBy(TEAM.owner).cents, e))), seats: TEAM.seats.map((x) => ({ id: x.id, name: x.name, price: both((e) => money(priceFor(x.cents, e))) })), kinds: kindsOf(both), most: TEAM.maxPeople, ...(now && canSellTeams(env) ? { note: teamNote(planBy(now.plan).name) } : {}), ...(canSellTeams(env) ? { gives: TEAM.gives, strong: TEAM.strong } : {}) },
     pack: { price: money(PLAN.packCents), share: Math.round((packOf() / monthOf(mine ? mine.id : PLANS[0].id)) * 100), cents: PLAN.packCents, max: PLAN.packCapMax }, bills: view.customer } };
 }
 
@@ -112,8 +112,14 @@ export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now
 
 /** Said before a team is paid for, to somebody with a personal plan. */
 export const teamNote = (name) => (TEAM.endsPersonal ? "You have the " + name + " plan. It ends when you pay for a team, and what is left of it comes off your team's next bill. Your personal chats and files stay readable; to write there again you need a personal plan." : "You have the " + name + " plan. It goes on beside your team, and you pay for both.");
-/** "3x the usage", or "more than 3x the usage". */
-const timesOf = (n) => (n % 1 > 0.01 ? "more than " : "") + Math.floor(n + 0.001) + "x the usage";
+/** The kinds of seat as the card lists them, a kind's sizes together: "$100 or $200", "about 3x or 7x the usage" (as many times the first kind's). */
+function kindsOf(both) {
+  const first = TEAM.seats[0];
+  return [...new Set(TEAM.seats.map((x) => x.name))].map((name) => {
+    const xs = TEAM.seats.filter((x) => x.name === name), n = xs.map((x) => x.times / first.times), or = (l) => l.join(" or ");
+    return { name, price: both((e) => or(xs.map((x) => money(priceFor(x.cents, e))))), ...(xs.includes(first) ? {} : { use: (n.every((y) => Math.abs(y - Math.round(y)) < 0.01) ? "" : "about ") + or(n.map((y) => Math.round(y) + "x")) + " the usage" }), ...(xs[0].sees ? { sees: xs[0].sees } : {}) };
+  });
+}
 const picked = (b) => !!planBy(b.plan) && EVERY.includes(b.every);
 /** A Custom plan asked for: kept and emailed as a feedback report is, with area "Sales". */
 async function contact(request, env, ctx, user, b) {

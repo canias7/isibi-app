@@ -179,6 +179,30 @@ const Auth = (() => {
     return false;
   }
 
+  // TWO-FACTOR IN THE PROFILE, ON THE WEBSITE AND THE PHONE (2026-12-24): the desktop app does these steps itself
+  // (desktop/account.js twoFactor); here the page asks the same routes with its own session, and keeps the new one a right code
+  // gives. Every check stays the server's. One at a time with a renewal, which would use the token this replaces.
+  const locked = (f) => (navigator.locks && navigator.locks.request ? navigator.locks.request('gf-token-refresh', f) : f());
+  async function tfAsk(action, body, keeps) {
+    if (DESK) return { error: 'Two-factor is in the desktop app’s Profile.' };
+    if (!(await accessToken())) return { error: 'Sign in again.' };
+    return locked(async () => {
+      const s = load(); if (!s || s.mfa) return { error: 'Sign in again.' };
+      try {
+        const d = await post('mfa/' + action, body, s.access_token, s.proof);
+        if (!keeps) return d;
+        if (!usable({ ...d.session, proof: d.proof })) return { error: 'Something went wrong. Try again.' };
+        save({ ...d.session, proof: d.proof }); return { ok: true };
+      } catch (e) { return { error: e.message }; }
+    });
+  }
+  const twoFactor = {
+    status: () => tfAsk('status', {}).then((d) => (d.error ? d : { on: d.on === true })),
+    enroll: () => tfAsk('enroll', {}),
+    enable: (factorId, code) => tfAsk('enable', { factorId, code }, true),
+    disable: (code) => tfAsk('off', { code }, true),
+  };
+
   // SIGN IN WITH APPLE, GOOGLE OR GITHUB (2026-12-11; the Worker's side: src/coder-oauth.mjs). The page makes a secret,
   // keeps it here, and sends only its SHA-256 to the start; the finished sign-in is handed out only with the secret.
   const OAUTH_KEY = 'gf_oauth_k';
@@ -311,7 +335,7 @@ const Auth = (() => {
     appNote: () => { const n = appNote; appNote = ''; return n; },
     /** A browser's sign-in came back needing its two-factor code, or didn't finish; or a sign-out wasn't confirmed. */
     onApp: (fn) => { if (APP && APP.onSignin) APP.onSignin((v) => { if (v.mfa) appWaits = true; fn(v); }); },
-    sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded, mfaVerify, needMfa, cleanEmail,
+    sendCode, verifyCode, oauthStart, oauthClaim, refresh, accessToken, signOut, end, justEnded, mfaVerify, needMfa, twoFactor, cleanEmail,
     isSignedIn: () => !!session && !session.mfa,
     /** Signed in, waiting for the two-factor code. */
     mfaPending: () => appWaits || (!!session && !!session.mfa),
