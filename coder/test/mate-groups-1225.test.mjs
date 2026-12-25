@@ -120,3 +120,27 @@ test("MG8: work handed over outside a group goes to the other's own chat, as no 
     await r.send(ids[0], "Again"); await r.settle(); assert.equal(r.events(ids[0]).filter((e) => e.type === "handed").length, had);
   } finally { r.stop(); }
 });
+
+test("MG9: a routine suggested: a card, never a schedule by itself; one at a time; Add makes it, Dismiss is remembered; Never offers none", { timeout: 60_000 }, async () => {
+  const r = await rig(); try {
+    const { ids } = await made(r), card = (id) => r.events(id).filter((e) => e.type === "routine"), offer = (name, task) => call("suggest_routine", { name, task, every: "week", days: ["mon"], time: "09:00" }, "r" + name.length);
+    let next = null; r.answer = (q) => (!(q.tools || []).length ? say("{}") : q.messages.at(-1).role === "tool" ? say("Here.") : next && q.tools.some((t) => t.function.name === "suggest_routine") ? say("", [next]) : say("No tool."));
+    next = offer("Sales summary", "Read the week's sales and sum them up"); await r.send(ids[0], "Weekly sales please"); await r.settle(); assert.equal(card(ids[0]).length, 1);
+    const plans = async () => (await r.json("projects/gloopy-main/schedules")).schedules; assert.equal((await plans()).length, 0, "nothing by itself");
+    next = offer("Other thing entirely", "Water the garden plants"); await r.send(ids[1], "x"); await r.settle(); assert.equal(card(ids[1]).length, 0, "one at a time");
+    const id = card(ids[0])[0].id, go = (o) => r.json("gloopy/routines", { method: "POST", body: { id, ...o } }); assert.equal((await go({ do: "add" })).status, 200); const l = await plans(); assert.equal(l.length, 1); assert.equal(l[0].chat, ids[0]); assert.equal((await go({ do: "add" })).status, 409, "once"); assert.equal((await plans()).length, 1); assert.ok(r.events(ids[0]).some((e) => e.type === "routine_done" && e.did === "add"));
+    await r.send(ids[1], "y"); await r.settle(); const c2 = card(ids[1])[0]; assert.ok(c2); assert.equal((await r.json("gloopy/routines", { method: "POST", user: "u2", body: { id: c2.id, do: "add" } })).status, 409); await r.json("gloopy/routines", { method: "POST", body: { id: c2.id, do: "dismiss" } });
+    await r.send(ids[1], "z"); await r.settle(); assert.equal(card(ids[1]).length, 1, "dismissed stays dismissed"); assert.equal((await plans()).length, 1);
+  } finally { r.stop(); }
+});
+
+test("MG10: reactions and replies: kept beside the chat, told with the next message and only once, never as the person's words; no turn starts", { timeout: 60_000 }, async () => {
+  const r = await rig(); try {
+    const { ids } = await made(r), P = "projects/" + ids[0]; r.answer = (q) => ((q.tools || []).length ? say("The rent is $900.") : say("{}")); await r.send(ids[0], "rent?"); await r.settle();
+    const e = (await r.json(P)).events.findLast((x) => ["text", "done"].includes(x.type)), turn = r.meta(ids[0]).turn, react = (b) => r.json(P + "/react", { method: "POST", body: b });
+    assert.equal((await react({ at: e.at, emoji: "👍" })).status, 200); assert.equal((await react({ at: e.at, emoji: "two words" })).status, 400); assert.equal((await react({ at: 5, emoji: "👍" })).status, 409); assert.equal((await r.json(P)).events.findLast((x) => x.at === e.at).react, "👍"); assert.equal(r.meta(ids[0]).turn, turn);
+    await r.json(P + "/message", { method: "POST", body: { text: "Pay it", reply: { who: "Rosa", text: "The rent is $900." } } }); await r.settle();
+    const seen = r.words().join("\n"); assert.match(seen, /👍/); assert.match(seen, /The rent is \$900/); assert.deepEqual(r.events(ids[0]).findLast((x) => x.type === "user").reply, { who: "Rosa", text: "The rent is $900." }); assert.equal(r.events(ids[0]).findLast((x) => x.type === "user").text, "Pay it", "shown without the note");
+    const reacts = () => JSON.stringify(r.words()).split("👍").length; const n = reacts(); await r.send(ids[0], "ok"); await r.settle(); assert.ok(reacts() >= n); assert.equal((await react({ at: e.at, emoji: "" })).status, 200); assert.equal((await r.json(P)).events.findLast((x) => x.at === e.at).react, undefined);
+  } finally { r.stop(); }
+});

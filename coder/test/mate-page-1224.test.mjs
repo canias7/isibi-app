@@ -22,7 +22,7 @@ const walk = (name, o, f) => test(name, { timeout: 120_000 }, async (t) => {
   // (A reload on the desktop opens the app's own first place: Mate's is one press away, as for a person.)
   x.reload = async () => { await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForFunction(() => window.GloopyView && document.querySelector(".gf-place, .gf-tab")); await p.waitForTimeout(800); if (!(await p.locator("#gfGloopyApp.gls #cdForm").isVisible())) { await p.evaluate(() => window.GloopyView.attention()); await p.evaluate((ph) => document.querySelector(ph ? '.gf-tab[data-agent="gloopy"]' : '.gf-place[data-place="assistant"]').click(), x.phone); } };
   x.steps = (l) => { let i = 0; r.answer = (q) => ((q.tools || []).length ? l[Math.min(i++, l.length - 1)] : ok()); };
-  x.make = async (n, job) => { await x.side(); await p.click("#glsNew"); await p.fill("#glsName", n); await p.fill("#glsJob", job); await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction((w) => document.querySelector(".gls-me b")?.textContent === w, n); };
+  x.make = async (n, job) => { await x.side(); await p.click("#glsNew"); await p.click('[data-new="mate"]'); await p.fill("#glsName", n); await p.fill("#glsJob", job); await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction((w) => document.querySelector(".gls-me b")?.textContent === w, n); };
   try { await f(x, t).catch(async (e) => { console.log((await p.innerText("body")).slice(-900).replace(/\n+/g, " | ")); throw e; }); assert.deepEqual(x.errors.filter((e) => !/sandboxed/.test(e)), []); } finally { await x.end(); await b.close(); }
 });
 const DESK = {}, PHONE = { width: 390, height: 844, on: false };

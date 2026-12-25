@@ -9330,7 +9330,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // (The first Gloopy can make another when the owner asks: the Worker sends the names of those there are.)
       if (gloopy && body.self && Array.isArray(body.self.others)) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...gloopyOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: body.self.others.filter((x) => typeof x === "string").slice(0, 100) });
       // (THE OTHER MATES, a routine to suggest, a reaction or a quote: mate-social.mjs.)
-      if (social) { const o = gloopy ? gloopyOpts : hereOpts; Object.assign(o, { social, replied: cleanReply(body.reply), system: o.system + SOCIAL_LINE, tools: [...o.tools, ...social.tools], holdBack: [...o.holdBack, ...social.names.filter((n) => n === "suggest_routine")] }); }
+      if (social) { const o = gloopy ? gloopyOpts : hereOpts; Object.assign(o, { social, replied: cleanReply(body.reply), system: o.system + SOCIAL_LINE, tools: [...o.tools, ...social.tools] }); }
       // (CODING HANDED TO CODER, gloopy-coder.mjs: in the cloud asked of the Worker, only when it says this account has Coder's cloud; on
       // this computer asked of the page, which starts a local chat. A project or folder only when the person named it.)
       const toCoder = (go) => async (args) => {

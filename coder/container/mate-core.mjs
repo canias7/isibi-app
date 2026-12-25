@@ -187,7 +187,7 @@ export const ownOf = (t) => (isPassed(t) ? ownerPart(t) : String(t || ""));
 /** The message a new one answers: { who, text, at } or null. */
 export function cleanReply(r) {
   if (!r || typeof r !== "object" || !oneLine(plainText(r.text), 300)) return null;
-  return { who: oneLine(r.who, 40), text: oneLine(plainText(r.text), 300), at: Number(r.at) > 0 ? Number(r.at) : 0 };
+  return { who: oneLine(r.who, 40), text: oneLine(plainText(r.text), 300), ...(Number(r.at) > 0 ? { at: Number(r.at) } : {}) };
 }
 /** Put after the person's message (the checks leave such a note out of their own words). */
 export const replyNote = (r) => (r ? "\n\n(Note from Mate's app, not the owner: this message answers " + (r.who === "You" ? "an earlier one of the owner's own" : "one of yours") + ": “" + r.text + "”)" : "");

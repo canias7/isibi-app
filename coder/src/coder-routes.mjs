@@ -37,6 +37,7 @@ import { openToEmail } from "./coder-open.mjs";
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
 import { groupRoutes, groupTold, movePerson, keepHands, handsLeft, mateGone } from "./mate-groups.mjs";
+import { shareRoutes, dropLink } from "./mate-share.mjs";
 import { routinesForTurn, keepRoutine, answerRoutine, routineGone } from "./mate-routines.mjs";
 import { cleanReply, replyNote, reactNote, oneEmoji, oneLine, plainText, TURNS_MAX, GROUP_ID } from "../container/mate-core.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
@@ -2410,11 +2411,12 @@ export async function handleCoder(request, env, ctx, deps) {
   }
 
   // GROUP CHATS of the person's own Mates (2026-12-25, mate-groups.mjs), and the answer to a routine one suggested (mate-routines.mjs).
-  if (parts[0] === "gloopy" && ["groups", "routines"].includes(parts[1]) && !gloopyPaused) {
+  if (parts[0] === "gloopy" && ["groups", "routines", "share"].includes(parts[1]) && !gloopyPaused) {
     if (parts[1] === "routines") {
       if (parts.length !== 2 || request.method !== "POST") return json({ error: "not found" }, 404);
       const r = await answerRoutine(bucket, user, await request.json().then((x) => x || {}).catch(() => ({}))); return json(r.body, r.status);
     }
+    if (parts[1] === "share") return shareRoutes({ request, parts, bucket, user, chats: (await gloopyChats(bucket, uid)).map((c) => ({ ...c, name: gloopyEntry(c).name })), origin: new URL(request.url).origin, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) });
     return groupRoutes({ request, parts, bucket, user, coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), mates: await matesOf(bucket, uid), filesOf: () => readFiles(bucket, uid), goOn: (p) => { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p.catch(() => {})); return p; } });
   }
 
@@ -5014,6 +5016,7 @@ async function deleteGloopyChat(g) {
   // (Its schedules and webhooks go with it: another Gloopy would have run them.)
   if (id !== GLOOPY_ID) {
     await mateGone(bucket, uid, id, meta.name || "Mate").catch(() => {});
+    await dropLink(bucket, uid, id).catch(() => {});
     const sd = await readSchedules(bucket, uid), left = sd.items.filter((x) => chatOf(x) !== id);
     if (left.length !== sd.items.length) await writeSchedules(bucket, uid, g.user.email, { ...sd, items: left });
     for (const w of await readWebhooks(bucket, uid)) if (w.chat === id) await removeWebhook(bucket, uid, w.id);
