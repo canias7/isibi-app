@@ -124,7 +124,8 @@ export const reportShown = ({ title, state }) => (state === "done" ? "Coder fini
 export function ownPart(text) {
   const t = ownOf(String(text || ""));
   if (t.startsWith(REPORT_HEAD) || isLineReport(t) || t.startsWith(PHONE_HEAD) || /^\(Note from /.test(t) || /^\(Scheduled run of “[^\n]*”: the wake-up you set /.test(t)) return "";
-  return (t.startsWith("(Event: ") ? t.split("\n\nWHAT CAME WITH THE CALL")[0] : t).replace(/\n\n\(Note from (?:Mate's|Coder's) app[\s\S]*$/, "").trim();
+  // (A message from a team chat brings what other people wrote there along, last: messages-ai.mjs, askText.)
+  return (t.startsWith("(Event: ") ? t.split("\n\nWHAT CAME WITH THE CALL")[0] : t).replace(/\n\n\[\[team messages [a-z0-9]*\]\][\s\S]*$/, "").replace(/\n\n\(Note from (?:Mate's|Coder's) app[\s\S]*$/, "").trim();
 }
 /** The person's own words in a conversation. */
 export function personWords(messages, now = "") {
