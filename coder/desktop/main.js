@@ -697,7 +697,7 @@ const GH = require("./gloopy-home.js");
 const GLOOPY_LOCAL = GH.isOn({ env: process.env, file: path.join(app.getPath("userData"), "gloopy-local.json") });
 let gloopyCtl = null;
 const gloopyGuard = () => [app.getPath("userData")];
-const gloopyHome = () => gloopyCtl || (gloopyCtl = GH.makeGloopyHome({ on: GLOOPY_LOCAL, file: path.join(app.getPath("userData"), "gloopy-folders.json"), home: os.homedir(), documents: () => { try { return app.getPath("documents"); } catch { return ""; } },
+const gloopyHome = () => gloopyCtl || (gloopyCtl = GH.makeGloopyHome({ on: GLOOPY_LOCAL, file: path.join(app.getPath("userData"), "gloopy-folders.json"), home: os.homedir(), owner: () => { const s = account().pageSession(), uid = s && s.user && s.user.id; return uid ? { id: require("./account-data.js").nameOf(uid), place: !!s.place } : null; }, documents: () => { try { return app.getPath("documents"); } catch { return ""; } },
   // (Not a folder that is, or holds, one of the places Gloopy never opens: container/gloopy-local.mjs, asked here too.)
   check: async (d) => { const m = await import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "gloopy-local.mjs")).href); return m.folderToAllow(d, { home: os.homedir(), places: m.neverPlaces({ home: os.homedir(), guard: gloopyGuard() }) }) !== ""; } }));
 const gloopyForLocal = { on: () => GLOOPY_LOCAL, is: (f) => gloopyHome().is(f), ready: () => { const f = gloopyHome().ensure(); if (f) fold().gloopy(f); return f; }, allowed: () => gloopyHome().allowed(), allow: async (d) => { const ok = await gloopyHome().allow(d); if (ok && win && !win.isDestroyed()) win.webContents.send("local:gloopyFolders"); return ok; }, guard: gloopyGuard };

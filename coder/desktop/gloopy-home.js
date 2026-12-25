@@ -27,9 +27,10 @@ const RUNS = /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr|pif
 
 /**
  * `file`: where the folder and the allowed ones are remembered (userData/gloopy-folders.json). `documents()`: the system's Documents
- * folder (on Windows the one OneDrive may have moved), or "". `check(dir)`: false for a folder that must never be allowed for good.
+ * folder (on Windows the one OneDrive may have moved), or "". `owner()`: { id, place } of who is signed in: the mark says whose folder it
+ * is, so another account, or a team's place, on this computer gets a folder of its own (2026-12-25). `check(dir)`: false for a folder that must never be allowed for good.
  */
-function makeGloopyHome({ file, on = true, documents = () => "", home: homeSaid = "", paths = pathReal, fs = fsReal, check = async () => true }) {
+function makeGloopyHome({ file, on = true, documents = () => "", home: homeSaid = "", paths = pathReal, fs = fsReal, check = async () => true, owner = () => null }) {
   const win = paths.sep === "\\";
   const same = (p) => { const s = paths.normalize(String(p || "")); const t = s.length > 3 ? s.replace(/[\\/]+$/, "") : s; return win ? t.toLowerCase() : t; };
   const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
@@ -41,14 +42,21 @@ function makeGloopyHome({ file, on = true, documents = () => "", home: homeSaid 
   /** The folder is at `at` now; where it was is kept, so the chats and jobs that name the old place still find it. */
   const moveTo = (kept, at) => { const was = [kept.folder, ...kept.was].filter((x, i, l) => x && same(x) !== same(at) && l.findIndex((y) => same(y) === same(x)) === i).slice(0, 20); write({ folder: at, allowed: kept.allowed, ...(was.length ? { was } : {}) }); return at; };
   const write = (v) => writeWhole(file, JSON.stringify(v));
-  const marked = (p) => { try { return fs.statSync(paths.join(p, MARK)).isFile(); } catch { return false; } };
-  const mark = (p) => { try { fs.writeFileSync(paths.join(p, MARK), "This is Mate's folder. What Mate makes on this computer is saved here.\n", { flag: "wx" }); } catch (e) { if (!e || e.code !== "EEXIST") throw e; } };
+  const who = () => { const o = owner() || {}; return { id: String(o.id || ""), place: o.place === true }; };
+  /** Marked as Mate's, and not as somebody else's. One from before the mark said whose is an account's own, never a team's. */
+  const ownerIn = (p) => (/^For: (\S+)$/m.exec(fs.readFileSync(paths.join(p, MARK), "utf8")) || [])[1] || "";
+  const marked = (p) => { try { const o = ownerIn(p), w = who(); return o ? !w.id || o === w.id : !w.place; } catch { return false; } };
+  const mark = (p) => {
+    const w = who(), f = paths.join(p, MARK), line = w.id ? "For: " + w.id + "\n" : "";
+    try { fs.writeFileSync(f, "This is Mate's folder. What Mate makes on this computer is saved here.\n" + line, { flag: "wx" }); return; } catch (e) { if (!e || e.code !== "EEXIST") throw e; }
+    if (line && !ownerIn(p)) fs.appendFileSync(f, line);
+  };
   const show = (p) => (home && (same(p) === same(home) || same(p).startsWith(same(home) + paths.sep)) ? "~" + p.slice(home.length) : p);
   /** Gloopy's folder, made when it isn't there: in Documents, or in the home folder when there is none. "" when neither can be written. */
   function ensure() {
     if (!on) return "";
     const kept = read();
-    if (kept.folder && isDir(kept.folder)) return kept.folder;
+    if (kept.folder && isDir(kept.folder)) { try { if (marked(kept.folder)) mark(kept.folder); } catch { /* as it was */ } return kept.folder; }
     const docs = String(documents() || "");
     // (Deleted or moved by the person: made again where it was, if that place is still there; else where a new one goes.)
     const tops = [...(kept.folder && isDir(paths.dirname(kept.folder)) ? [paths.dirname(kept.folder)] : []), ...(docs && isDir(docs) && same(docs) !== same(home) ? [docs] : []), ...(home && isDir(home) ? [home] : [])];
