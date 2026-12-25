@@ -349,13 +349,13 @@
         (r.phase === 'busy' ? '<p class="mv-note">You are in a voice chat with ' + esc(r.busy) + ' in another window or on another device.</p><div class="mv-row"><button type="button" class="gls-pill is-main" data-mv="take">Move it here</button><button type="button" class="gls-pill" data-mv="shut">Not now</button></div>'
           : r.ended ? '<p class="mv-note" role="alert">' + esc(r.note) + '</p><div class="mv-row">' + (r.retryOk ? '<button type="button" class="gls-pill is-main" data-mv="again">' + (r.at && r.info ? 'Talk again' : 'Try again') + '</button>' : '') + '<button type="button" class="gls-pill" data-mv="shut">Close</button></div>'
           : '<p class="mv-st" role="status">' + word() + '</p><p class="mv-sub"' + (r.note ? ' role="alert"' : '') + '>' + esc(r.note || (r.card ? '' : r.work || r.running ? 'Working on it in the background' : '')) + '</p>' + cardHTML()) + '</div>' +
-        (end ? '' : '<div class="mv-foot">' + '<div class="mv-bar">' + btn('opt', 'Voice, speed and language', 'tune', 'aria-haspopup="true" aria-expanded="' + r.pop + '"') + btn('mute', r.muted ? 'Unmute' : 'Mute', r.muted ? 'off' : 'mic', 'aria-pressed="' + r.muted + '"') + btn('keys', 'Back to typing', 'keys') + btn('end', 'End voice chat', 'x', 'class="is-end"') + '</div></div>');
+        (end ? '' : '<div class="mv-foot">' + '<div class="mv-bar">' + btn('opt', 'Voice, speed and language', 'tune', 'aria-haspopup="true" aria-expanded="' + r.pop + '"').replace(r.pop ? / data-tip="[^"]*"/ : /$^/, '') + btn('mute', r.muted ? 'Unmute' : 'Mute', r.muted ? 'off' : 'mic', 'aria-pressed="' + r.muted + '"') + btn('keys', 'Back to typing', 'keys') + btn('end', 'End voice chat', 'x', 'class="is-end"') + '</div></div>');
     }
     const barHTML = () => { const r = R; return '<button type="button" class="mv-back" data-mv="back">' + X.fig(22, r.g) + '<b>' + esc(name()) + '</b><span role="status">' + esc(r.ended ? r.note : r.card ? 'Needs you' : word()) + '</span></button>' + (r.ended || r.phase === 'busy' ? btn('shut', 'Close', 'x') : btn('mute', r.muted ? 'Unmute' : 'Mute', r.muted ? 'off' : 'mic', 'aria-pressed="' + r.muted + '"') + btn('end', 'End voice chat', 'x')); };
     const put = (el, h, r) => { if (el._h === h) return; const a = el.contains(document.activeElement) ? document.activeElement.closest('[data-mv]') : null, k = a && a.dataset.mv; el._h = h; el.querySelectorAll(':scope > :not(.mv-pop)').forEach((x) => x.remove()); el.insertAdjacentHTML('afterbegin', h); if (k) { const b = el.querySelector('[data-mv="' + k + '"]') || el.querySelector('[data-mv="mute"],[data-mv="again"],[data-mv="shut"]'); if (b) b.focus(); } };
     function paint() {
       const r = R, on = !!r, full = shows(); document.documentElement.classList.toggle('mv-live', live());
-      const root = X.root(); if (root) root.classList.toggle('mv-on', full);
+      const root = X.root(); if (root) { root.classList.toggle('mv-on', full); root.classList.toggle('mv-typ', on && !full); }
       if (!on) { if (box) box.remove(); if (bar) bar.remove(); box = bar = null; return; }
       if (full) {
         if (bar) { bar.remove(); bar = null; }

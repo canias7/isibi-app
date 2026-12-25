@@ -145,3 +145,14 @@ test("VP13 its voice, language and speed in its Edit window, with a sample; kept
 });
 /** Half a second of a tone, as a wav file. */
 function wav() { const n = 12000, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(24000, 24); b.writeUInt32LE(48000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40); for (let i = 0; i < n; i++) b.writeInt16LE(Math.sin(i / 9) * 5000, 44 + i * 2); return b.toString("base64"); }
+test("VP15 under the page's real safety headers, over a real server: the microphone's part loads and hears, the voice's address is allowed and no other is", { skip }, async () => {
+  const [{ createServer }, { readFileSync }, { withPageHeaders }] = await Promise.all([import("node:http"), import("node:fs"), import("../src/coder-page.mjs")]);
+  const head = Object.fromEntries(withPageHeaders(new Response("", { headers: { "content-type": "text/html" } })).headers), srv = createServer((q, r) => { const js = q.url.endsWith(".js"); r.writeHead(200, { ...head, "content-type": js ? "text/javascript" : "text/html" }); r.end(js ? readFileSync(join(here, "../public/mate-voice-worklet.js")) : "<p>page</p>"); });
+  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok)); const own = await require(pw).chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required", "--no-proxy-server", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] }), p = await own.newPage(); // (No outside name is found: nothing is ever called.)
+  try {
+    await p.goto("http://127.0.0.1:" + srv.address().port + "/"); assert.match(head["content-security-policy"] || "", /connect-src 'self' wss:\/\/api\.x\.ai;/);
+    assert.equal(await p.evaluate(async () => { const c = new AudioContext(); await c.audioWorklet.addModule("/mate-voice-worklet.js"); const n = new AudioWorkletNode(c, "mate-tap"), o = c.createOscillator(); o.connect(n); o.start(); return new Promise((ok) => { n.port.onmessage = (e) => { ok(e.data.length); c.close(); }; setTimeout(() => ok(0), 8000); }); }), 960, "40 ms at 24 kHz");
+    const bad = (u) => p.evaluate((u) => new Promise((ok) => { document.addEventListener("securitypolicyviolation", (e) => ok(e.blockedURI.slice(0, 20)), { once: true }); try { new WebSocket(u); } catch { ok("thrown"); } setTimeout(() => ok(""), 1200); }), u);
+    assert.equal(await bad("wss://api.x.ai/v1/realtime"), ""); assert.match(await bad("wss://other.example/x"), /^wss:.*other/);
+  } finally { await own.close(); srv.close(); }
+});
