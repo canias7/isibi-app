@@ -692,7 +692,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
      calling them when necessary") the environment tools and request_secret are held back too (`DEFERRED_TOOLS`), about
      8,400 of the 13,000 tokens of tools every call carried; Claude Code's cloud sends its remote tools upfront, Coder
      doesn't, for the cost. Tests: `test/tool-search.test.mjs`.
-     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, vault, schedule, webhook,
+     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, options, vault, schedule, webhook,
      monitor, stop_job and request_secret (`GLOOPY_HELD_BACK` in `gloopy-agent.mjs`, given by the machine with Gloopy's
      own jobs, not its helpers'; runCoder's `holdBack`), about 3,200 tokens lighter every call with tool_search's own
      ~350. The same note and tool_search; a loaded one stays for the chat (its record, kept by summaries); Gloopy's one
@@ -4382,6 +4382,20 @@ scan that holds the command and asks.
 
 Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; the card in the browser).
 
+## Cloud chats: files, memory and activity (2026-12-24)
+
+- **Files** (`public/cloud-files.js`, `.css`; `GET /projects/:id/workfiles`; the machine's `POST /files`, `container/coder-cloudfiles.mjs`):
+  the list (5,000 files at most, no links, key files counted but never named or served: `isKeyPath`), one file's text (4 MB, 5,000 lines),
+  its bytes (`save=1`, 25 MB) and everything as a zip (`zip=1`, 30 MB). `awake=1` answers from the host without waking the machine.
+  For a chat with no repository, `/changes` is the machine's `made`: every file as new.
+- **Memory's Edit**: `POST /memory` `{ item, repo?, was, text }` (`src/coder-memory.mjs`), written only while the stored text is still `was`,
+  else 409 with `now`. A repository's `CODER.md` and rules go through `/projects/:id/memfile` with `was`. The scope of a chat with no
+  repository is `scratch-<chat>`, valid only while that chat is the account's own.
+- **Activity**: `GET /activity` (`src/coder-cloudactivity.mjs`) reads the saved steps of the newest 60 cloud chats through the same rules as
+  the computer's log (`container/coder-activity-steps.mjs`). A result carries `decidedBy` when the checker or a hook decided. A hook run
+  that decided no step has no line.
+- **Two-factor** on the page: `Auth.twoFactor` in `public/auth.js` over `/api/auth/mfa/*`; every check is the server's.
+
 ## GitHub in cloud chats (2026-12-24)
 
 `src/coder-ghcloud.mjs`, with `coder-mentions.mjs`, `coder-schedules.mjs` and `coder-cloud.mjs`. Only for accounts Coder's cloud is open to
@@ -5124,3 +5138,25 @@ the Manual list. `applyToolChoices` returns the Manual list's rules with `forAut
   row aside.
 
 Tests: `test/permissions-1215.test.mjs`.
+
+## Mate's shopping, booking and paying (2026-12-25)
+
+- **Results** (`container/gloopy-buying.mjs`, tool `options`): rows in the chat with a picture, price and Choose. A price is refused unless it is
+  in something Mate read in that chat. Pictures come through `/api/coder/gloopy-pic/<signature>/<address>`, for signed addresses only.
+- **Orders** (`src/gloopy-purchases.mjs`): `pay` writes the order down in `coder/<uid>/gloopy/purchases.json` before anything is paid, with its
+  total read from the page. An order goes `ready`, `placing`, then `paid` or `failed`. The last button is pressed only for a `ready` order, once.
+  While one is `placing`, nothing else is bought at that shop until its page (or the person, in Vault, Purchases) says how it went. The Permissions
+  choices and the spending limits are checked on the server at each step, and a saved card leaves the Vault only for a `ready` order at that shop.
+- **Other currencies** are compared with a limit by the European Central Bank's daily rates (public, no key), kept for a day.
+- **Switches, all off until set on the Worker:**
+
+| Name | What it turns on |
+|---|---|
+| `SHOP_SEARCH` = `on` | Product search in Shop's catalogue for agents (no key, no cost) |
+| `DUFFEL_KEY` (secret) | Flight search with Duffel |
+| `DUFFEL_STAYS` = `on` | Hotel search with Duffel Stays (after Duffel opens it for the account) |
+| `LINK_CLIENT_ID`, `LINK_PUBLISHABLE_KEY`, `LINK_CLIENT_SECRET` (secret) | Paying with Link |
+| `SHOP_PAY_CLIENT_ID`, `SHOP_PAY_CLIENT_SECRET` (secret) | Paying with Shop Pay, at shops that aren't on Shopify |
+
+  Link and Shop Pay return to `https://coder.gofarther.dev/api/coder/gloopy-pay/callback` (`src/gloopy-wallets.mjs`).
+- Tests: `test/mate-shop-1225.test.mjs`, `test/mate-shop-page-1225.test.mjs` (`SHOTS=<folder>` keeps its pictures).

@@ -9,6 +9,7 @@ import { cleanNative, nativeReady } from "../src/coder-push-native.mjs";
 import { notifyOwner, readPush } from "../src/coder-push.mjs";
 import { isAppNonce, stateNonce } from "../src/coder-appback.mjs";
 import { planFor } from "../src/coder-account-delete.mjs";
+import { walletStart, walletFinish, walletList } from "../src/gloopy-wallets.mjs";
 import { bucketOf } from "./fixtures/cloud-rig.mjs";
 
 const ec = generateKeyPairSync("ec", { namedCurve: "P-256" }), rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -161,4 +162,17 @@ test("AB2 a connector's sign-in started in the app: back to the app, finished th
   assert.match((await go(env, "connectors/callback?error=access_denied&state=" + s3, { user: null, fetchFn })).headers.get("location"), /^gofarther:\/\/back\?connector=failed/);
   const s2 = await again(app);
   assert.equal((await go(env, "connectors/finish", { body: { code: "c1", state: s2 }, fetchFn })).status, 200); assert.equal(await status(), "ok");
+});
+
+test("AB3 a payment account connected in the app: back to the app with nothing kept, finished there only by the account that started it, and never one from the website", async () => {
+  const env = { ...BASE(), GLOOPY_ON: "on", LINK_CLIENT_ID: "lc", LINK_CLIENT_SECRET: "ls", LINK_PUBLISHABLE_KEY: "pk" }, told = [];
+  const fetchFn = async (u) => { told.push(String(u)); return Response.json({ access_token: "at", refresh_token: "rt", expires_in: 3600, scope: "payment_methods.agentic userinfo:read" }); };
+  const start = async (app) => new URL((await walletStart(env, U1, "link", Date.now(), { app })).url).searchParams.get("state"), on = async (u) => (await walletList(env, env.CODER_BUCKET, u))[0].connected;
+  const state = await start(true), back = await go(env, "gloopy-pay/callback?code=good&state=" + encodeURIComponent(state), { user: null, fetchFn }), to = new URL(back.headers.get("location"));
+  assert.equal(back.status, 302); assert.equal(to.protocol + "//" + to.host, "gofarther://back"); assert.deepEqual(Object.fromEntries(to.searchParams), { pay: "finish", code: "good", state }); assert.deepEqual(told, []);
+  const fin = (u, s, o = {}) => walletFinish(env, env.CODER_BUCKET, u, { code: "good", state: s }, { fetchFn, ...o });
+  assert.equal(await fin(U2, state), ""); assert.equal(await fin(U1, "junk"), ""); assert.equal(await fin(U1, state, { now: Date.now() + 3600e3 }), ""); assert.deepEqual(told, []);
+  const web = await start(false); assert.equal(await fin(U1, web), "", "one from the website keeps its own check"); assert.deepEqual(told, []);
+  assert.match((await go(env, "gloopy-pay/callback?code=good&state=" + encodeURIComponent(web), { user: null, fetchFn })).headers.get("location"), /^https:\/\/gofarther\.dev\/\?pay=failed$/);
+  assert.equal(await on(U1), false); assert.equal(await fin(U1, state), "link"); assert.equal(await on(U1), true); assert.equal(await on(U2), false);
 });

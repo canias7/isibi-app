@@ -25,7 +25,7 @@ function fakeBucket() {
 const req = (method, body) => new Request("https://x.test/api/coder/memory", { method, ...(body ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) });
 
 // ── 1. PERSONAL INSTRUCTIONS ──
-test("MEM1 personal instructions: kept per account, read back; saved only from Coder's chat, refused over 40,000 characters (view-only page since 2026-12-02)", async () => {
+test("MEM1 personal instructions: kept per account, read back; saved from Coder's chat or the page's Edit (2026-12-24), refused over 40,000 characters", async () => {
   const b = fakeBucket(), url = new URL("https://x.test/api/coder/memory");
   assert.equal(personalKey("u1"), "coder/u1/instructions/CODER.md");
   assert.equal(PERSONAL_MAX, 40000);
@@ -40,8 +40,11 @@ test("MEM1 personal instructions: kept per account, read back; saved only from C
   assert.equal(await readPersonal(b, "u1"), "Always use pnpm.", "kept as it was");
   await savePersonalFromJob(b, "u1", {}, { "CODER.md": "Always use pnpm." });
   assert.equal(b.m.has(personalKey("u1")), false, "a removed file removes it");
+  const kept = JSON.stringify([...b.m]);
   r = await memoryRoute(req("POST", { personal: "x" }), b, "u1", url);
-  assert.equal(r.status, 405, "the page saves nothing");
+  assert.equal(r.status, 400, "a save that names no file saves nothing");
+  assert.equal((await memoryRoute(req("POST", { item: "personal", was: "", text: "x".repeat(PERSONAL_MAX + 1) }), b, "u1", url)).status, 400, "Edit has the same limit");
+  assert.equal(JSON.stringify([...b.m]), kept);
 });
 
 test("MEM2 personal instructions load before the repository's, under their own heading, comments left out", async () => {
@@ -77,14 +80,22 @@ test("MEM3 the auto memory toggle is the account's autoMemoryEnabled (on by defa
   assert.match(server, /const memVars = withRepoOwn\(insVars, \{ \.\.\.insMine\.user, \.\.\.\(body\.prefs && body\.prefs\.autoMemoryOff === true \? \{ CODER_AUTO_MEMORY_ENABLED: "false" \} : \{\}\) \}\);/);
 });
 
-test("MEM4 /memory's files: MEMORY.md and topic files read with the chats' keys; nothing saved through the route", async () => {
+test("MEM4 /memory's files: MEMORY.md and topic files read with the chats' keys; only an open file is saved over, and only while it is what was opened", async () => {
   const b = fakeBucket(), url = new URL("https://x.test/api/coder/memory?repo=ana/shop");
   b.m.set("coder/u1/memory/ana__shop.md", "- [Testing](feedback_testing.md) — run all tests");
   b.m.set("coder/u1/memory/ana__shop.files.json", JSON.stringify({ "feedback_testing.md": "Run the full suite.", "../x.md": "no" }));
   const got = await (await memoryRoute(req("GET"), b, "u1", url)).json();
   assert.equal(got.memory, "- [Testing](feedback_testing.md) — run all tests");
   assert.deepEqual(got.memoryFiles, { "feedback_testing.md": "Run the full suite." });
-  for (const m of ["POST", "PUT"]) assert.equal((await memoryRoute(req(m, { repo: "ana/shop", name: "feedback_testing.md", text: "" }), b, "u1", url)).status, 405);
+  const kept = JSON.stringify([...b.m]), item = "mem:feedback_testing.md";
+  for (const [m, body, status] of [["PUT", { repo: "ana/shop", item, was: "Run the full suite.", text: "x" }, 405], ["POST", { repo: "ana/shop", name: "feedback_testing.md", text: "" }, 400],
+    ["POST", { repo: "ana/shop", item, was: "Older text.", text: "x" }, 409], ["POST", { repo: "ana/shop", item: "mem:new.md", was: null, text: "x" }, 409], ["POST", { repo: "ana/shop", item: "mem:../x.md", was: "no", text: "x" }, 404], ["DELETE", { repo: "ana/shop", item }, 405]])
+    assert.equal((await memoryRoute(req(m, body), b, "u1", url)).status, status, m + " " + JSON.stringify(body));
+  assert.equal(JSON.stringify([...b.m]), kept, "nothing was written");
+  assert.equal((await memoryRoute(req("POST", { repo: "ana/shop", item, was: "Run the full suite.", text: "Run the quick tests." }), b, "u2", url)).status, 409, "another account's own memory has no such file");
+  assert.equal(JSON.stringify([...b.m]), kept);
+  assert.equal((await memoryRoute(req("POST", { repo: "ana/shop", item, was: "Run the full suite.", text: "Run the quick tests." }), b, "u1", url)).status, 200);
+  assert.match(JSON.parse(b.m.get("coder/u1/memory/ana__shop.files.json"))["feedback_testing.md"], /Run the quick tests\./);
 });
 
 // (MEM5: the old Memory screen; replaced by test/memory-page-1201.test.mjs, 2026-12-02.)

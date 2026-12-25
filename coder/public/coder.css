@@ -3386,6 +3386,7 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-act-top { margin: 0 0 14px; color: #6b665e; font-size: 13.5px; }
 #gfApp .cd-act-bar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 #gfApp .cd-act-tabs { flex: none; width: 280px; margin: 0; }
+#gfApp .cd-act-where { margin-bottom: 12px; }
 #gfApp .cd-act-search { flex: 1 1 auto; width: auto; min-width: 0; }
 #gfApp .cd-act-list { background: #fff; border: 1px solid #e8e5df; border-radius: 12px; overflow: hidden; }
 #gfApp .cd-act-row { display: grid; grid-template-columns: 116px minmax(0, 1.1fr) minmax(0, 2.6fr) 96px 112px; gap: 14px; align-items: baseline; width: 100%; box-sizing: border-box; padding: 10px 16px; border: 0; background: none; text-align: left; font: inherit; font-size: 13.5px; color: #1f1e1d; cursor: pointer; }
@@ -3865,8 +3866,10 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-mini.cd-set-red { background: #b3261e; border-color: #b3261e; color: #fff; }
 #gfApp .cd-set-mini.cd-set-red:disabled { opacity: .45; cursor: default; }
 #gfApp .cd-set-err { color: #b3261e; font-size: 13px; margin-top: 6px; }
-#gfApp .cd-set-del { margin-top: 16px; }
-#gfApp .cd-set-del > .cd-set-delbox { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 18px 16px; border-top: 0 !important; }
+#gfApp .cd-set-acct { margin-top: 16px; }
+#gfApp :is(.cd-set-del, .cd-set-tf) > .cd-set-delbox { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 18px 16px; border-top: 0 !important; }
+#gfApp .cd-set-qr { background: #fff; padding: 8px; border-radius: 10px; }
+#gfApp .cd-set-delbox code { overflow-wrap: anywhere; }
 #gfApp .cd-set-delbox p { margin: 0; font-size: 13.5px; line-height: 1.45; color: #6b665e; }
 #gfApp .cd-set-delbox input { font: inherit; font-size: 14px; width: 230px; max-width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #dcd8d0; border-radius: 9px; background: #fff; color: #1f1e1d; }
 #gfApp .cd-set-mini.cd-set-red { background: #b3261e; border-color: #b3261e; color: #fff; }

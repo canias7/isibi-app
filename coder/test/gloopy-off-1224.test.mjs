@@ -33,7 +33,7 @@ const near = (a, b) => Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < 120 && 
 test("OF1 the place shows Mate's own screens: the sidebar, its hello, the box with +, mic and voice, the computer icon, one quiet line; nothing made up, nothing past the edge", { skip }, async () => {
   for (const o of [{}, { dark: true }, { width: 640, height: 760 }]) {
     const { p, end } = await open(o);
-    assert.equal(await p.isVisible("#gfSoon"), false); assert.equal(await p.getAttribute(sq("assistant"), "aria-label"), "Assistant"); assert.equal(await p.locator(".gf-place-g").count(), 0, "its square as it was");
+    assert.equal(await p.isVisible("#gfSoon"), false); assert.equal(await p.getAttribute(sq("assistant"), "aria-label"), "Mate"); assert.equal(await p.locator(".gf-place-g").count(), 0, "its square as it was");
     for (const s of ["#cdAttach", "#cdMic", "#cdVoiceMode", "#cdPc"]) assert.equal(await p.isVisible(G + s), true, s);
     assert.equal(await p.innerText(G + ".gls-hi"), "Mate"); assert.ok(await p.innerText(G + ".gls-fun")); assert.equal(await p.locator(G + ".cd-ai, " + G + ".cd-start").count(), 0); assert.equal(await p.innerText(G + ".gls-wh"), "Cloud\n" + SAID); assert.equal(await p.innerText(G + ".gls-head small"), "", "not Ready");
     assert.equal(await p.locator("[data-gl]").count(), 0);

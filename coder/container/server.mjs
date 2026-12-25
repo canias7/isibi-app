@@ -61,12 +61,14 @@ import { watchTools, WATCH_LINE } from "./gloopy-watch.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
 import { LINE_TOOLS, LINE_TOOL_NAMES, LINE_LINES, lineReport } from "./gloopy-lines.mjs";
 import { cleanPermissions } from "./gloopy-permissions.mjs";
+import { FIND_TOOL } from "./gloopy-buying.mjs";
 import { GLOOPY_SYSTEM, SCREEN_RULES, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE, thumbOf } from "./gloopy-browser.mjs";
 import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
 import { previewNote } from "./coder-preview.mjs";
 import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
+import { listWork, readWork, bytesOf, zipWork, madeWork } from "./coder-cloudfiles.mjs";
 import { placeOf, OWN_MEMORY_FILE, BROWSER_MOVED } from "./gloopy-chats.mjs";
 import { shieldBox, localGloopySystem } from "./gloopy-local.mjs";
 import { coderSend, coderModel, pickModel, coAuthorLine, CODER_MODELS } from "./coder-model.mjs";
@@ -4936,7 +4938,9 @@ export async function newMemoryFile(dir, name, { root = PROJECT_ROOT } = {}) {
  * the file a plain file with one name; anything else is refused. The Worker then saves the change to the chat's branch.
  */
 export const isRepoInstructionFile = (name) => name === "CODER.md" || name === ".coder/CODER.md" || isMemoryNewFile(name);
-export async function repoMemoryFile(dir, op, name = "", text = "", { root = PROJECT_ROOT } = {}) {
+// `was` (2026-12-24, the Memory page's Edit): the text the change was made from, null for a file that was not there. When the file is
+// another one by now nothing is written: { ok: false, changed: true, now }.
+export async function repoMemoryFile(dir, op, name = "", text = "", { root = PROJECT_ROOT, was } = {}) {
   const bad = await projectDirProblem(dir, root);
   if (bad) return { ok: false, why: bad };
   const plainDir = async (d, make) => {
@@ -4979,6 +4983,10 @@ export async function repoMemoryFile(dir, op, name = "", text = "", { root = PRO
     return { ok: true, deleted: name };
   }
   if (op !== "write") return { ok: false, why: "unknown change" };
+  if (was !== undefined) {
+    const now = st ? await readPlain(name) : null;
+    if (now !== was) return { ok: false, changed: true, now, why: "it was changed meanwhile" };
+  }
   const tmp = join(dir, dirname(name), "." + basename(name) + ".coder-" + process.pid + "-" + Date.now());
   let fh;
   try {
@@ -8301,9 +8309,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     let hookBase = "/api/coder/gloopy-hook/";
     try { if (body.egress && typeof body.egress.url === "string" && /^https?:\/\//.test(body.egress.url)) hookBase = new URL(body.egress.url).origin + "/api/coder/gloopy-hook/"; } catch { /* the relative address */ }
     // (Gloopy's context as pieces, for its conversation, not its system message: 2026-11-15, the owner: "yes pls".)
-    const gloopyNow = (memoryNow, ownNow = typeof body.ownMemory === "string" ? body.ownMemory : "") => gloopyContextPieces({ skills: skillsOf, ...(self ? { self: { name: self.name, job: self.job, news: self.news === true, memFile: ownFile, memory: ownNow } } : {}), memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
+    const gloopyNow = (memoryNow, ownNow = typeof body.ownMemory === "string" ? body.ownMemory : "") => gloopyContextPieces({ skills: skillsOf, ...(self ? { self: { name: self.name, job: self.job, news: self.news === true, memFile: ownFile, memory: ownNow } } : {}), memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), accounts: Array.isArray(body.accounts) ? body.accounts : [], contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
     const hereBrowser = !!(gHere && previewHub);
-    const hereNow = (memoryNow, ownNow = "") => gloopyContextPieces({ skills: skillsOf, ...(ownHere ? { self: { name: gHere.self.name, job: gHere.self.job, memFile: ownHere, memory: ownNow } } : {}), memFile, memory: memOn ? memoryNow : "", workDir: gHere.folder, machine: "", awayH, browser: hereBrowser, schedules: [], ownerZone: gHere.zone, permissions: gHere.permissions, rules: gHere.browserRules, sites: gHere.sites, pages: [], savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: contactsOf(gHere), webhooks: [], files: [], background: body.background === true });
+    const hereNow = (memoryNow, ownNow = "") => gloopyContextPieces({ skills: skillsOf, ...(ownHere ? { self: { name: gHere.self.name, job: gHere.self.job, memFile: ownHere, memory: ownNow } } : {}), memFile, memory: memOn ? memoryNow : "", workDir: gHere.folder, machine: "", awayH, browser: hereBrowser, schedules: [], ownerZone: gHere.zone, permissions: gHere.permissions, rules: gHere.browserRules, sites: gHere.sites, pages: [], savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), accounts: Array.isArray(gHere.accounts) ? gHere.accounts : [], contacts: contactsOf(gHere), webhooks: [], files: [], background: body.background === true });
     // A SAVED LOGIN (2026-11-09; src/gloopy-vault.mjs): this service asks Coder's Worker for the one login of the site the
     // browser is on, with this job's own pass, and types it into the page itself; nothing of it reaches the AI.
     const eg = body.egress && typeof body.egress === "object" ? body.egress : null;
@@ -8357,18 +8365,20 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // saved in Vault fills in at checkout without asking you each time"): fetched from the owner's Vault by this service,
     // with this job's pass (never by the AI), and typed into the page's card fields. One kept without its security code,
     // on a page that asks for one, is not typed (`needCode`): the card form asks for the code.
-    const payWithSaved = async ({ site, refs = {}, id = "" }) => {
+    const payWithSaved = async ({ site, refs = {}, id = "", order = "", account = "" }) => {
       if (!eg || typeof eg.url !== "string" || !/^https?:\/\//.test(eg.url)) return { ok: false, why: "the owner's Vault can't be reached from this computer" };
       let r;
-      try { r = await vaultAsk({ card: { ...(id ? { id } : {}), site } }); } catch { return { ok: false, why: "the owner's Vault can't be reached from this computer" }; }
-      const card = r && r.ok ? await r.json().catch(() => null) : null;
-      if (!card || typeof card.number !== "string" || !card.number) return { ok: false, why: r && r.status === 403 ? "the owner's settings never allow buying or paying" : "no saved card fits" };
+      try { r = await vaultAsk({ card: { ...(id ? { id } : {}), site, order, ...(account ? { account } : {}) } }); } catch { return { ok: false, why: "the owner's Vault can't be reached from this computer" }; }
+      const card = r ? await r.json().catch(() => null) : null;
+      if (!r.ok || !card || typeof card.number !== "string" || !card.number) return { ok: false, why: card && card.error && r.status !== 404 ? String(card.error).slice(0, 300) : r && r.status === 403 ? "the owner's settings never allow buying or paying" : "no saved card fits" };
       if (refs.cvc && !card.cvc) return { ok: false, needCode: true, id: String(card.id || ""), label: String(card.label || "") };
       try {
         const done = await browserHub().fillCard({ site, card: { number: card.number, month: card.month, year: card.year, cvc: card.cvc || "", name: card.name || "", postal: card.postal || "" }, numberRef: refs.number, expRef: refs.exp || "", monthRef: refs.month || "", yearRef: refs.year || "", cvcRef: refs.cvc || "", nameRef: refs.name || "", postalRef: refs.postal || "" });
         return { ok: true, id: String(card.id || ""), label: String(card.label || ""), title: String(done.title || "").slice(0, 300), url: String(done.url || "").slice(0, 500) };
       } catch (e) { return { ok: false, id: String(card.id || ""), label: String(card.label || ""), why: String((e && e.message) || e).slice(0, 300) }; }
     };
+    // AN ORDER OR A BOOKING, WRITTEN DOWN AND LOOKED AFTER BY CODER'S WORKER (gloopy-buying.mjs, src/gloopy-purchases.mjs).
+    const shopAsk = async (purchase) => { const r = await vaultAsk({ purchase }), d = await r.json().catch(() => null); return d && typeof d === "object" ? d : { error: "the owner's list of purchases can't be reached" }; };
     // THE OWNER'S CONTACT INFO KEPT OR CHANGED, AND A CARD'S NICKNAME OR HINTS (owner, 2026-11-13; Grok Bot's "A Bot can change
     // contact info, and an entry's nickname and hints, when you ask"): in the owner's Vault, by Coder's Worker.
     const vaultSay = async (body2) => {
@@ -8537,6 +8547,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         } catch { act = null; }
       }
       t.act = act;
+      // (A CLOUD CHAT'S ACTIVITY, 2026-12-24, is read from its saved steps: who let a step run or stopped it, when that was not a rule,
+      // goes on its result as `decidedBy`. src/coder-cloudactivity.mjs.)
+      const decided = LOCAL || gloopy ? null : new Map();
+      const decidedHint = (h) => { try { if (!h || !h.id) return; if (h.type === "checker") decided.set(String(h.id), "checker"); else if (h.type === "hook" && ["allow", "approve", "deny", "block"].includes(String(h.decision || ""))) decided.set(String(h.id), "hook"); } catch { /* only the list */ } };
       // (THE SECURITY REVIEW'S BASELINE, Settings' "Security review after each turn": the work tree as a git tree before the
       // turn changes anything, with the person's own git and a throwaway copy of their index (coder-secreview.mjs
       // snapshotTree); none outside a git repository, so no review there, as Claude Code's skips. Not for a job from GitHub.)
@@ -8545,7 +8559,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       const secBaseP = secOn ? snapshotTree(dir, { run: secGit, env: LOCAL_ENV || process.env }).catch(() => null) : Promise.resolve(null);
       let secHanded = false;
       const turnDeps = {
-        ...(act ? { activity: (h) => act.hint(h) } : {}),
+        ...(act ? { activity: (h) => act.hint(h) } : decided ? { activity: decidedHint } : {}),
         send: timedSend(t.timing, ((f) => hiddenSend(dbg ? dbg.send(f) : f))(via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars)))),
         pluginSkillRan: (name) => { void monStart({ skill: String(name || "") }); },
         // (Mate's Permissions page changed while it works: the newest choices, sent to /permissions below.)
@@ -9254,7 +9268,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // THE ANSWER SHOWN ENDS THE WAIT (the owner, 2026-11-18: "do it claude code way"; a one-line answer kept the chat busy
         // ~12 s more while the next-message suggestion was asked for; Claude Code makes it "a short background request"):
         // once Coder's answer is out, the page is told the job has answered, and the suggestion comes after it.
-        emit: (e) => { if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (t.after) sayAfter(t); if (dbg) dbg.event(e); if (act) { act.event(e); if (e && e.type === "mode" && e.mode) ACTIVITY_MODES.set(project, String(e.mode)); } if (e && e.type === "done" && !gloopy) t.answerDone = true; },
+        emit: (e) => { if (decided && e && e.type === "result" && decided.has(String(e.id))) e.decidedBy = decided.get(String(e.id)); if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (t.after) sayAfter(t); if (dbg) dbg.event(e); if (act) { act.event(e); if (e && e.type === "mode" && e.mode) ACTIVITY_MODES.set(project, String(e.mode)); } if (e && e.type === "done" && !gloopy) t.answerDone = true; },
         // THE NEXT-MESSAGE SUGGESTION IN THE BACKGROUND (2026-12-14; Claude Code's "a short background request" after it responds):
         // in a local chat the turn ends without waiting for it. It is made here and, when it comes, added to the ended turn's
         // steps, where the page looks for it (/state `suggesting`). A new turn of this chat cuts it off (its request aborted)
@@ -9298,11 +9312,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ...(gloopy ? { writes: t.writes } : {}),
         // THE OWNER'S VAULT (owner, 2026-11-12: "yes do 1 and 2"): a login's nickname or hints changed when they ask.
         ...(gloopy && eg && typeof eg.url === "string" && /^https?:\/\//.test(eg.url) ? { vault: { edit: vaultEdit, contact: (x) => vaultSay({ contact: x }), card: (x) => vaultSay({ cardEdit: x }) } } : {}),
+        ...(gloopy && eg && typeof eg.url === "string" && /^https?:\/\//.test(eg.url) ? { shop: shopAsk, shopChat: String(eg.chat || "").split("/").pop() } : gHere && previewHub ? { shop: previewHub.shop } : {}),
         // The order Gloopy is paying for (the order card, the receipt line).
         ...(gloopy || gHere ? { order: { get: (site) => { const o = orders.get(project); return o && (!site || o.site === site) && Date.now() - o.at < ORDER_MS ? o : null; }, set: (o) => { orders.set(project, { ...o, at: Date.now() }); }, done: () => { orders.delete(project); } } } : {}),
         // A file to upload made ready (fix 3, 2026-11-10), and downloads finished since the last step (fix 2): only from a
         // browser already running (none is started to be asked).
-        ...(gloopy && hasBrowser ? { browser: { act: async (a) => { notWhileOwner(); browserBy = project; await handing; return browserHub().act(a); }, describe: async (ref) => { notWhileOwner(); await handing; return browserHub().describe(ref); }, signInSaved: (x) => { notWhileOwner(); return signInSaved(x); }, payWithSaved: (x) => { notWhileOwner(); return payWithSaved(x); }, makeLogin: (x) => { notWhileOwner(); return makeLogin(x); }, stage: (x) => { notWhileOwner(); return browserHub().stage(x); }, collect: async () => ((await browserHub().running().catch(() => false)) ? browserHub().collect() : null),
+        ...(gloopy && hasBrowser ? { browser: { words: async () => { await handing; return String(((await browserHub().cc("words")) || {}).words || ""); }, act: async (a) => { notWhileOwner(); browserBy = project; await handing; return browserHub().act(a); }, describe: async (ref) => { notWhileOwner(); await handing; return browserHub().describe(ref); }, signInSaved: (x) => { notWhileOwner(); return signInSaved(x); }, payWithSaved: (x) => { notWhileOwner(); return payWithSaved(x); }, makeLogin: (x) => { notWhileOwner(); return makeLogin(x); }, stage: (x) => { notWhileOwner(); return browserHub().stage(x); }, collect: async () => ((await browserHub().running().catch(() => false)) ? browserHub().collect() : null),
           // GLOOPY'S HELPERS' OWN TABS (2026-11-10): each helper's steps in a tab of its own; closed when they are done.
           lane: (k) => ({ act: (a) => { browserBy = project; return browserHub().act(a, k); }, describe: (ref) => browserHub().describe(ref, k) }),
           closeLanes: async () => ((await browserHub().running().catch(() => false)) ? browserHub().closeLanes() : null) } } : {}),
@@ -9340,6 +9355,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       } : {};
       // (On a machine with a screen of its own: the screen tool, held back until needed, and when to use it.)
       if (gloopy && onScreen) Object.assign(gloopyOpts, { system: GLOOPY_SYSTEM + SCREEN_RULES, tools: [...GLOOPY_TOOLS, SCREEN_TOOL], holdBack: [...GLOOPY_HELD_BACK, SCREEN_TOOL.function.name] });
+      // (The official search services, only while Coder's server has one on: src/gloopy-search.mjs.)
+      { const on = gloopy ? body.finders : gHere ? gHere.finders : null, o = gloopy ? gloopyOpts : hereOpts; if (Array.isArray(on) && on.length && o.tools) Object.assign(o, { tools: [...o.tools, FIND_TOOL], holdBack: [...o.holdBack, FIND_TOOL.function.name] }); }
       // (The first Gloopy can make another when the owner asks: the Worker sends the names of those there are.)
       if (gloopy && body.self && Array.isArray(body.self.others)) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...gloopyOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: body.self.others.filter((x) => typeof x === "string").slice(0, 100) });
       // (CODING HANDED TO CODER, gloopy-coder.mjs: in the cloud asked of the Worker, only when it says this account has Coder's cloud; on
@@ -9914,13 +9931,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           try { return send(200, { done: true, did: (await screenHub().act(p.args, { cwd: projectDir(project), expect: p.expect || { id: -1 } })).did, title: "", url: "" }); }
           catch (e) { return send(200, { done: false, why: String((e && e.message) || e).slice(0, 300) }); }
         }
-        if (cardMoved(project)) return send(200, { done: false, why: BROWSER_MOVED });
+        // (`pressed: false`: surely not. A failure that may have come after the press doesn't say so: an order is then looked for first.)
+        if (cardMoved(project)) return send(200, { done: false, pressed: false, why: BROWSER_MOVED });
         try {
           // `keep`: what the step downloads waits in the browser, for Gloopy's next turn (fix 2).
           const r = await browserHub().act({ ...p.args, keep: true });
           const line = (k) => ((new RegExp("^" + k + ": (.*)$", "m").exec(r.text) || [])[1] || "").slice(0, 500);
           return send(200, { done: true, did: line("Did"), title: line("Page"), url: line("Address") });
-        } catch (e) { return send(200, { done: false, why: String((e && e.message) || e).slice(0, 300) }); }
+        } catch (e) { const why = String((e && e.message) || e).slice(0, 300); return send(200, { done: false, ...(/^the page changed since your last look/.test(why) ? { pressed: false } : {}), why }); }
       }
       // THE BROWSER PAGE (owner, 2026-11-30): the owner's live view of CODER'S OWN browser in this chat, and taking it over.
       // A look never starts the browser; the owner's input only while they have it.
@@ -10188,7 +10206,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           if (t && t.running) return send(409, { ok: false, why: "busy" });
           const go = await quietly();
           if (!go) return send(200, { ok: false, why: NOT_STOPPED });
-          try { return send(200, await repoMemoryFile(projectDir(project), op, name, typeof body.text === "string" ? body.text : "", { root })); } finally { go(); }
+          try { return send(200, await repoMemoryFile(projectDir(project), op, name, typeof body.text === "string" ? body.text : "", { root, ...(typeof body.was === "string" || body.was === null ? { was: body.was } : {}) })); } finally { go(); }
         }
         if (!isMemoryNewFile(name)) return send(400, { ok: false, why: "not a file /memory can create" });
         if (t && t.running) return send(409, { ok: false, why: "busy" });
@@ -10201,6 +10219,18 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repo)) return send(400, { ok: false, why: "bad repository" });
         const r = await localChanges({ dir: Number.isInteger(body.slot) && body.slot >= 1 && body.slot <= 99 ? extraDir(root, project, { slot: body.slot }, 0) : projectDir(project), repo, against: String(body.against || ""), ...gitFrom(body, { via: gitVia, remote }), gitRoot, root }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
         return send(r.ok ? 200 : 409, r);
+      }
+      // THE CHAT'S FILES, TO LOOK AT (coder-cloudfiles.mjs, 2026-12-24): a cloud chat's only; a local chat's Files pane is the desktop app's.
+      if (url.pathname === "/files" && req.method === "POST" && !LOCAL) {
+        const dir = Number.isInteger(body.slot) && body.slot >= 1 && body.slot <= 99 ? extraDir(root, project, { slot: body.slot }, 0) : projectDir(project);
+        // (No folder yet: a chat that has not worked here.)
+        if (await projectDirProblem(dir, root)) return send(200, { ok: true, none: true, files: [], cut: false, hidden: 0 });
+        const raw = (b) => { res.writeHead(200, { "content-type": "application/octet-stream", "x-coder-machine": "1" }); res.end(b); };
+        if (body.op === "list") return send(200, { ok: true, ...(await listWork(dir)) });
+        if (body.op === "read") return send(200, await readWork(dir, body.file));
+        if (body.op === "made") return send(200, await madeWork(dir));
+        if (body.op === "bytes" || body.op === "zip") { const r = body.op === "zip" ? await zipWork(dir) : await bytesOf(dir, body.file); return r.ok ? raw(r.bytes) : send(409, r); }
+        return send(400, { ok: false, why: "unknown look" });
       }
       if (url.pathname === "/patch" && req.method === "POST") {
         const r = await localPatch({ dir: projectDir(project), base: String(body.base || "main"), gitRoot, root, remote }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));

@@ -472,7 +472,7 @@ test("GL16 (2026-11-09) the job loop checks a step that could change something: 
   assert.equal(g.seen.length, 1, "the turn ended on the card");
   const card = events.find((e) => e.type === "approval");
   assert.match(card.id, /^ap[a-z0-9]+$/);
-  assert.deepEqual({ ...card, id: "", at: 0 }, { type: "approval", id: "", at: 0, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart", why: "This would place the order and charge your card." });
+  assert.deepEqual({ ...card, id: "", at: 0 }, { type: "approval", id: "", at: 0, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart", why: "This would place the order and charge your card.", warn: "This spends money." }, "(2026-12-25: a last button counts as buying even when the check names no kind)");
   assert.deepEqual(out.approvalRequest, { id: card.id, args: { action: "click", ref: "e5" }, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart" });
   assert.equal(events.find((e) => e.type === "result" && e.id === "c2").label, "Asked you first: " + STEP_ORDER);
   assert.match(out.messages.find((m) => m.tool_call_id === "c2").content, /^waiting for the owner's OK to: Click the button “Place order” \(This would place the order and charge your card\.\)\. Your turn ends here/);
@@ -2082,7 +2082,7 @@ test("GL51 (2026-11-09) Mate's pay tool: at a checkout it asks the owner for a c
   assert.ok(GLOOPY_TOOL_NAMES.includes("pay") && BROWSER_TOOL_NAMES.includes("pay"));
   // (2026-11-13: also a saved card's pick, the order's items and ship-to, and afterwards its result; checked in code.)
   assert.equal(PAY_TOOL.function.parameters.required, undefined);
-  assert.deepEqual(Object.keys(PAY_TOOL.function.parameters.properties), ["number_ref", "expiry_ref", "month_ref", "year_ref", "cvc_ref", "name_ref", "postal_ref", "total", "reason", "card", "items", "ship_to", "result", "note"]);
+  assert.deepEqual(Object.keys(PAY_TOOL.function.parameters.properties), ["number_ref", "expiry_ref", "month_ref", "year_ref", "cvc_ref", "name_ref", "postal_ref", "total", "reason", "card", "items", "ship_to", "result", "note", "currency", "kind", "delivery", "cancellation", "account", "again"]);
   assert.match(GLOOPY_SYSTEM, /At a checkout the owner asked for, use pay: a card they saved fills in straight from their Vault \(else they give one on a private form\) and it goes into the page; you never see it\. Then check the page and place the order yourself \(that click is checked like any purchase\), and after it, use pay with result\. Never type card numbers yourself\. Type the owner's shipping and billing details from THE OWNER'S CONTACT INFO; when they give you new ones, save them with vault once the task is done and say so\./);
   const run = async (args, extra = {}, els = PAY_ELS) => { const ev = []; const g = scripted([say("", [call("pay", args, "p1")]), say("Waiting for your card.")]); const out = await runCoder({ send: g.send, exec: async () => ({ code: 0, output: "" }), browser: fakeBrowser(els), emit: (e) => ev.push(e) }, { text: "buy the Strider Red", ...GLOOPY, ...extra }); return { out, ev, g, said: (out.messages.find((m) => m.tool_call_id === "p1") || {}).content }; };
   let { out, ev, g, said } = await run(PAY_ARGS);
@@ -5807,7 +5807,7 @@ test("GL115 (2026-11-11) Mate's browser through the owner's own computer, on the
   // The live view.
   assert.match(ui, /w\.route = d\.route === 'desktop' \|\| d\.route === 'cloud' \? d\.route : '';/);
   assert.match(ui, /\(w\.route === 'desktop' && !w\.lane \? '<span class="cd-web-route" data-tip="Sites see your computer’s internet connection">Through your computer<\/span>' : ''\)/);
-  assert.match(ui, /\(w\.lanes \|\| \[\]\)\.map\(\(x\) => x\.id\)\.join\(','\), w\.route \|\| '', w\.key \? w\.key\.site : ''\]\.join\('\|'\)/, "(and a page waiting for your security key: GL119)");
+  assert.match(ui, /\(w\.lanes \|\| \[\]\)\.map\(\(x\) => x\.id\)\.join\(','\), w\.route \|\| '', w\.key \? w\.key\.site : '', !!w\.mini\]\.join\('\|'\)/, "(and a page waiting for your security key: GL119)");
   const css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /\.cd-web-route\{/);
 });
@@ -5843,7 +5843,7 @@ test("GL116 (2026-11-11) live test: a secure site refused for its certificate wh
   assert.match(server, /send\(200, \{ \.\.\.\(await browserHub\(\)\.input\(body\)\), control: true, working: false \}\); \}\n\s+catch \(e\) \{ return send\(200, \{ error: String\(\(e && e\.message\) \|\| e\)\.slice\(0, 700\), control: true \}\); \}/);
   assert.ok((CERT + ROUTE_CERT_NOTE).length < 700);
   const agent = await readFile(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
-  assert.match(agent, /try \{ r = await hub\.act\(act\); \} catch \(e\) \{ no\("error: " \+ String\(\(e && e\.message\) \|\| e\)\.slice\(0, 700\)\); continue; \}/);
+  assert.match(agent, /try \{ r = await hub\.act\(act\); \} catch \(e\) \{ no\("error: " \+ String\(\(e && e\.message\) \|\| e\)\.slice\(0, 700\) \+ \(placing \? buying\.UNSURE : ""\)\); continue; \}/);
 });
 
 test("GL117 (2026-11-11) live test: when the link to the owner's computer ends, Mate's computer notes why (cut off, closed by the app with its code, a message too big, not a WebSocket message, gone quiet, or turned off here) and the live view's data carries it; a link gone quiet with no goodbye (a laptop asleep) is let go; the link never keeps Mate's computer awake; turning routing off lets the owner's computer go, not only leaves it unused", async () => {
@@ -7569,11 +7569,14 @@ test("GL140 (2026-11-13) the Vault's cards and contact info on Coder's Worker (o
   const turnNo = meta().turn, pass = await egressPass(env, "u1/" + GLOOPY_ID, turnNo);
   const job = { "x-coder-chat": "u1/" + GLOOPY_ID, "x-coder-turn": String(turnNo), "x-coder-egress": pass };
   const vault = (body, headers = job) => handleCoder(new Request("https://coder.gofarther.dev/api/coder/gloopy-vault", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }), env, {}, deps);
-  assert.deepEqual(await (await vault({ card: { site: "shop.example" } })).json(), { ok: true, id: c2, label: "Mastercard ending 4444", number: "5555555555554444", month: 1, year: 2031, cvc: "777", name: "", postal: "" }, "the default card");
-  assert.equal((await (await vault({ card: { id: c1, site: "shop.example" } })).json()).label, "Visa ending 4242", "the one named");
-  assert.equal((await vault({ card: { site: "shop.example" } }, { ...job, "x-coder-egress": "nope" })).status, 403, "only a running job's pass");
+  // (2026-12-25: and only for an order written down first, at that shop.)
+  assert.equal((await vault({ card: { site: "shop.example" } })).status, 409, "no order, no card");
+  const order = (await (await vault({ purchase: { op: "start", site: "shop.example", kind: "buy", what: "Strider Red", total: { amount: 7200, currency: "EUR" }, items: [{ name: "Strider Red", quantity: 1, price: "€72.00" }], delivery: "Tue", cancel: "30 days" } })).json()).order.id;
+  assert.deepEqual(await (await vault({ card: { site: "shop.example", order } })).json(), { ok: true, id: c2, label: "Mastercard ending 4444", number: "5555555555554444", month: 1, year: 2031, cvc: "777", name: "", postal: "" }, "the default card");
+  assert.equal((await (await vault({ card: { id: c1, site: "shop.example", order } })).json()).label, "Visa ending 4242", "the one named");
+  assert.equal((await vault({ card: { site: "shop.example", order } }, { ...job, "x-coder-egress": "nope" })).status, 403, "only a running job's pass");
   await post("permissions", { set: { buy: "deny" } });
-  assert.equal((await vault({ card: { site: "shop.example" } })).status, 403, "never while paying is off");
+  assert.equal((await vault({ card: { site: "shop.example", order } })).status, 403, "never while paying is off");
   await post("permissions", { set: { buy: "allow" } });
   // Gloopy keeps contact info, and changes a card's nickname or hints (nothing else of it).
   d = await (await vault({ contact: { add: { name: "Bo Example", line1: "9 Oak Ave", city: "Portland", country: "United States" } } })).json();
@@ -7631,7 +7634,7 @@ test("GL141 (2026-11-13) on the page (owner: \"yes if dots and bot have it do it
     "else if (e.type === 'approval' && e.order && typeof e.order === 'object') {",
     "'<p class=\"cd-order-row\"><span>Pay with</span><b>' + esc(o.payWith || 'The card in the payment form') + '</b></p>'",
     "'<p class=\"cd-order-row is-total\"><span>Total</span><b>' + esc(o.total || '') + '</b></p>'",
-    "data-approve=\"deny\" data-card=\"' + esc(e.id) + '\">Cancel</button><button type=\"button\" class=\"cd-card-yes\" data-approve=\"once\" data-card=\"' + esc(e.id) + '\">Pay ' + esc(o.total || '') + '</button>",
+    "data-approve=\"deny\" data-card=\"' + esc(e.id) + '\">Cancel</button><button type=\"button\" class=\"cd-card-yes\" data-approve=\"once\" data-card=\"' + esc(e.id) + '\">' + (o.now ? 'Go on at ' + esc(o.now) : 'Pay ' + esc(o.total || '')) + '</button>",
     "'Paid with ' + esc(done.payWith || o.payWith || 'your card')",
     "Cancelled. Nothing was charged.",
     "else if (e.type === 'paid') {",
@@ -7800,7 +7803,7 @@ test("GL142 (2026-11-13) found in the live test of paying with a saved card (own
   const once = /if \(orderBefore\(i\)\.some\([^\n]*\) return;/.exec(ui)[0];
   const shown = (events, i) => new Function("S", "i", "e", helpers + "\n" + once.replace(/return;$/, "return false;") + " return true;")({ events }, i, events[i]);
   const paidOn = (events, i) => new Function("S", "i", helpers + " return orderAfter(i).find((x) => x.type === 'paid') || null;")({ events }, i);
-  assert.ok(ui.includes("const after = orderAfter(i), done = after.find((x) => x.type === 'paid');"), "the order card's own result");
+  assert.ok(ui.includes("const after = orderAfter(i), done = after.find((x) => x.type === 'paid' && !x.purchase);"), "the order card's own result");
   const fill = (t) => ({ type: "pay", site: "shop.example", total: t, filled: true });
   const card = (t) => ({ type: "approval", id: "a" + t, site: "shop.example", order: { total: t } });
   const paidEv = (t, site = "shop.example") => ({ type: "paid", ok: false, site, total: t });
