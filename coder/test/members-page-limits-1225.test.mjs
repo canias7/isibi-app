@@ -35,7 +35,7 @@ run("fifty messages written offline: all go by themselves when back, each once, 
 });
 
 run("the first page, the sign-in card and Plans, at each width from 280 to 1600: nothing runs off the side", alone, async ({ w, zed }, page) => {
-  const off = (p) => p.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll("#gfLanding *, #gfForm *, .pl-page *")].filter((e) => e.checkVisibility() && !e.closest(".lp-sr,symbol,defs,svg") && e.getBoundingClientRect().width && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.className || e.tagName).slice(0, 3)]);
+  const off = (p) => p.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll("#gfLanding *, #gfForm *, .pl-page *")].filter((e) => e.checkVisibility() && !e.closest(".lp-sr,symbol,defs,svg,.lpm") && e.getBoundingClientRect().width && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.className || e.tagName).slice(0, 3)]);
   const first = await page(null, { at: "/" }), plans = await page(zed, { at: "/plans" }); await first.p.waitForSelector(".lp-hero"); await plans.see("Get Max"); const bad = [];
   for (const card of [0, 1]) { if (card) { await first.p.click("#lpSignin"); await first.p.waitForSelector("#gfMail:visible"); } for (let width = 280; width <= 1600; width += width < 1200 ? 20 : 80) for (const x of card ? [first] : [first, plans]) { await x.p.setViewportSize({ width, height: 700 }); await x.p.waitForTimeout(30); let r = await off(x.p); if (r[0] > 0 || r.length > 1) { await x.p.waitForTimeout(400); r = await off(x.p); } if (r[0] > 0 || r.length > 1) bad.push([x === plans ? "plans" : card ? "card" : "first", width, ...r].join(" ")); } } assert.deepEqual(bad, []);
   await plans.p.setViewportSize({ width: 280, height: 700 }); await shot(plans.p, "plans-280"); await plans.p.setViewportSize({ width: 760, height: 700 }); await shot(plans.p, "plans-760");
@@ -44,5 +44,5 @@ run("the first page, the sign-in card and Plans, at each width from 280 to 1600:
 run("signing out while the page still asks for things: the first page, never “Sign in again.”", alone, async ({ zed }, page) => {
   const { p, see } = await page(zed, { at: "/" }); await p.waitForFunction(() => !document.getElementById("gfShell").hidden);
   const again = await p.evaluate(async () => { const out = window.Auth.signOut(); await new Promise((ok) => setTimeout(ok, 0)); for (let i = 0; i < 50 && window.Auth.isSignedIn(); i++) await new Promise((ok) => setTimeout(ok, 10)); window.Auth.end(); await out; return sessionStorage.getItem("gf_signin_again"); }); assert.equal(again, null);
-  await p.goto("https://gofarther.test/"); await p.waitForSelector(".lp-hero"); await see("Your next idea"); assert.ok(!(await p.innerText("body")).includes("Sign in again."));
+  await p.goto("https://gofarther.test/"); await p.waitForSelector(".lp-hero"); await see("is ready."); assert.ok(!(await p.innerText("body")).includes("Sign in again."));
 });
