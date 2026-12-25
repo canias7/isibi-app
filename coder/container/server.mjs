@@ -4526,7 +4526,7 @@ export async function pushMidTurn({ body, project, root, gitRoot, gitVia, remote
     const main = { ...(await pushRepo({ dir: join(root, project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: msg, ...commitMarks(body.chatUrl, attribution, body.coAuthor), ...g, gitRoot, root })), ...(attribution ? { attribution } : {}) };
     const extra = [];
     for (const [i, x] of extraRepos(body).entries()) {
-      const xdir = join(root, project + "-x" + (i + 1));
+      const xdir = extraDir(root, project, x, i);
       if (!(await stat(join(gitDirFor(xdir, gitRoot), "HEAD")).then(() => true, () => false))) continue;
       const r = await pushRepo({ dir: xdir, repo: x.repo, branch: x.branch, message: msg, trailer: [chatTrailer(body.chatUrl), coAuthorTrailer(body.coAuthor)], noPush: x.readOnly === true, ...g, gitRoot, root }).catch((e) => ({ ok: false, pushed: false, why: String((e && e.message) || e).slice(0, 200) }));
       extra.push({ repo: x.repo, ...r });
@@ -6106,8 +6106,10 @@ export function lastJobOf(body) {
 export function extraRepos(body) {
   const ok = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/, br = /^[A-Za-z0-9._/-]{1,100}$/;
   return (Array.isArray(body && body.extra) ? body.extra : []).filter((x) => x && ok.test(String(x.repo)) && br.test(String(x.base || "main")) && br.test(String(x.branch || "")) && !String(x.branch).includes("..")).slice(0, 3)
-    .map((x) => ({ repo: String(x.repo), base: String(x.base || "main"), branch: String(x.branch), ...(x.readOnly === true ? { readOnly: true } : {}) }));
+    .map((x) => ({ repo: String(x.repo), base: String(x.base || "main"), branch: String(x.branch), ...(Number.isInteger(x.slot) && x.slot >= 1 && x.slot <= 99 ? { slot: x.slot } : {}), ...(x.readOnly === true ? { readOnly: true } : {}) }));
 }
+/** The folder of one of the chat's other repositories: its own `slot`, which it keeps when another is taken out, else its place `i`. */
+export const extraDir = (root, project, x, i) => join(root, project + "-x" + ((x && x.slot) || i + 1));
 /** What Coder is told about them. */
 export function extrasNote(extras) {
   if (!extras.length) return "";
@@ -7463,7 +7465,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (All at once, 2026-11-16; said in the chat in their order, as before.)
     const extras = [];
     const extraDone = await Promise.all(extraRepos(body).map(async (x, i) => {
-      const xdir = join(root, project + "-x" + (i + 1));
+      const xdir = extraDir(root, project, x, i);
       try {
         const p = await prepareRepo({ dir: xdir, repo: x.repo, base: x.base, branch: x.branch, ...gitFrom(body, { via: gitVia, remote }), gitRoot, root, noPush: x.readOnly === true, refresh: body.fetch !== false });
         return { x, xdir, p };
@@ -9306,10 +9308,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // GLOOPY'S TURN (merged with main, 2026-11-13): its own instructions, tools, cards and settings on the same engine.
       // Coder's own hooks and Auto checker are Coder's, so not used for it (Gloopy has its own permissions, checks and
       // monitor), and its browser rules go as `browserRules`, apart from Coder's permission rules.
-      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: [body.grant, ...(Array.isArray(body.grants) ? body.grants : [])].filter((x) => typeof x === "string" && x).slice(0, 30).map((x) => x.slice(0, 300)), schedules, permissions, pages, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 10) : [], files: fileList, helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + home0 + "/helpers/ (write makes the folder; give the file tools full paths)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
+      // (WHAT IT REMEMBERS, by its own row on the Permissions page: on Never, or on Ask without the person's OK, nothing it wrote in its
+      // notes is kept, however it wrote it; the next job has them as they were. 2026-12-25.)
+      const notesKept = () => { if (!gloopy) return true; const m = cleanPermissions(t.permsNow || permissions).t_memory; return m === "allow" || (m === "ask" && [body.grant, ...(Array.isArray(body.grants) ? body.grants : [])].includes("tool:t_memory")); };
+      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", memoryFiles: [memFile, self ? ownFile : ""], ownEffort: { start: typeof body.effortLevel === "string" ? body.effortLevel : "" }, browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: [body.grant, ...(Array.isArray(body.grants) ? body.grants : [])].filter((x) => typeof x === "string" && x).slice(0, 30).map((x) => x.slice(0, 300)), schedules, permissions, pages, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 10) : [], files: fileList, helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + home0 + "/helpers/ (write makes the folder; give the file tools full paths)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
       // GLOOPY ON THE PERSON'S OWN COMPUTER (2026-12-24, gloopy-local.mjs): the same, over an ordinary local turn, whose checker, rules and
       // mode stay. No screen, webhook, cloud file or page tool; its schedules are the app's own tasks.
       const hereOpts = gHere ? {
+        ownEffort: {}, memoryFiles: [memFile, ownHere],
         system: localGloopySystem(GLOOPY_SYSTEM, { folder: gHere.folder, allowed: gHere.dirs, platform: gHere.platform, shell: plan && !plan.tools.bash ? "powershell" : "bash", browser: hereBrowser }),
         gloopyHere: { places: gHere.places, home: gHere.home, platform: gHere.platform }, zone: gHere.zone, browserRules: gHere.browserRules, sites: gHere.sites, monitor: false, granted: [], permissions: gHere.permissions,
         savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: gHere.permissions && gHere.permissions.share === "deny" ? [] : contactsOf(gHere),
@@ -9361,9 +9367,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         .finally(() => { t.settling = true; return asksSettled(t).then(() => { t.over = true; }); })
         // The last steps are sent BEFORE the end is handed out, so the Worker never saves the job while some are on their way.
         // Gloopy's copy is brought up to date first too, while this job's pass still holds (at most 30 seconds).
-        .then(async (r) => { const memory = memOn ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
+        .then(async (r) => { const memory = memOn && notesKept() ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
         // (Its own memory, among several Gloopys: 2026-12-24.)
-        .then(async (r) => (self ? { ...r, ownMemory: await readMemory(ownFile) } : r))
+        .then(async (r) => (self && notesKept() ? { ...r, ownMemory: await readMemory(ownFile) } : r))
         .catch((e) => crashed(e, false))
         .then(async (result) => {
           let dirty = true;
@@ -10158,7 +10164,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (url.pathname === "/diff" && req.method === "POST") {
         const repo = String(body.repo || "");
         if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repo)) return send(400, { ok: false, why: "bad repository" });
-        const r = await localChanges({ dir: projectDir(project), repo, against: String(body.against || ""), ...gitFrom(body, { via: gitVia, remote }), gitRoot, root }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
+        const r = await localChanges({ dir: Number.isInteger(body.slot) && body.slot >= 1 && body.slot <= 99 ? extraDir(root, project, { slot: body.slot }, 0) : projectDir(project), repo, against: String(body.against || ""), ...gitFrom(body, { via: gitVia, remote }), gitRoot, root }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
         return send(r.ok ? 200 : 409, r);
       }
       if (url.pathname === "/patch" && req.method === "POST") {
@@ -10173,12 +10179,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // (`commitOnly`: the turn's end commits here and pushes nothing; owner, 2026-11-16.)
         const commitOnly = body.commitOnly === true;
         const attribution = attributionOf(projectDir(project), body);
-        const main0 = await pushRepo({ dir: projectDir(project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: String(body.message || ""), ...commitMarks(body.chatUrl, attribution, body.coAuthor), noPush: body.noPush === true, commitOnly, ...gitFrom(body, { via: gitVia, remote }), gitRoot, root });
+        // (`onlyExtra`: one of the chat's other repositories alone, its pull request's or before it is taken out of the chat.)
+        const only = typeof body.onlyExtra === "string" && body.onlyExtra ? body.onlyExtra : "";
+        const main0 = only ? { ok: true, pushed: false } : await pushRepo({ dir: projectDir(project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: String(body.message || ""), ...commitMarks(body.chatUrl, attribution, body.coAuthor), noPush: body.noPush === true, commitOnly, ...gitFrom(body, { via: gitVia, remote }), gitRoot, root });
         const main = attribution ? { ...main0, attribution } : main0;
         // The chat's other repositories are saved the same way, each to the chat's branch in its own repository.
         const extra = [];
         for (const [i, x] of extraRepos(body).entries()) {
-          const xdir = join(root, project + "-x" + (i + 1));
+          if (only && x.repo !== only) continue;
+          const xdir = extraDir(root, project, x, i);
           if (!(await stat(join(gitDirFor(xdir, gitRoot), "HEAD")).then(() => true, () => false))) continue;
           const r = await pushRepo({ dir: xdir, repo: x.repo, branch: x.branch, message: String(body.message || ""), trailer: [chatTrailer(body.chatUrl), coAuthorTrailer(body.coAuthor)], noPush: x.readOnly === true, commitOnly, ...gitFrom(body, { via: gitVia, remote }), gitRoot, root }).catch((e) => ({ ok: false, pushed: false, why: String((e && e.message) || e).slice(0, 200) }));
           extra.push({ repo: x.repo, ...r });

@@ -15,7 +15,7 @@ import { phoneKey, sendNative } from "./coder-push-native.mjs";
 export const PUSH_HOSTS = /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
 /** The owner looking at a chat this recently (its page visible and focused) gets no push about it. */
 export const PRESENCE_MS = 45_000;
-/** A job this long or longer that finishes is worth a push ("a long-running task finishes"). */
+/** A Mate job this long or longer that finishes is worth a push. (A Coder chat's every finish is, since 2026-12-24.) */
 export const LONG_JOB_MS = 3 * 60_000;
 export const MAX_DEVICES = 10;
 /** Pushes one job may ask for itself (the notify tool). */
@@ -23,6 +23,9 @@ export const NOTIFY_MAX = 3;
 const VAPID_KEY = "coder/push/vapid.json";
 export const pushKey = (uid) => "coder/" + uid + "/push.json";
 export const seenKey = (uid) => "coder/" + uid + "/seen.json";
+/** What the account's cloud chats had to tell lately, for its open pages and the desktop app (keepNews). */
+export const newsKey = (uid) => "coder/" + uid + "/news.json";
+export const NEWS_KEEP = 20, NEWS_MAX_AGE_MS = 24 * 3600_000;
 
 const te = new TextEncoder();
 export const b64u = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
@@ -169,6 +172,62 @@ export async function notifyOwner(env, uid, { kind, title, body, chat = "" }, { 
   return { sent, gone: gone.length };
 }
 
+/**
+ * THE OWNER IS LOOKING AT A CHAT, or stopped looking (2026-12-24). A page's live stream says "looking" for minutes with the word
+ * it began with (`began`): one that began before the page said it stopped no longer counts. Leaving a chat is told at once, so a
+ * turn that ends a moment later is told too (PRESENCE_MS alone kept it quiet for 45 seconds).
+ */
+export async function markSeen(bucket, uid, id, { now = Date.now(), began = now } = {}) {
+  const was = await readJson(bucket, seenKey(uid));
+  if (was && was.left === id && began <= Number(was.at)) return;
+  if (!was || was.id !== id || now - Number(was.at) > 15_000) await bucket.put(seenKey(uid), JSON.stringify({ id, at: now }), { httpMetadata: { contentType: "application/json" } });
+}
+export async function markLeft(bucket, uid, id, now = Date.now()) {
+  const was = await readJson(bucket, seenKey(uid));
+  if (was && was.id && was.id !== id) return;
+  await bucket.put(seenKey(uid), JSON.stringify({ id: "", left: id, at: now }), { httpMetadata: { contentType: "application/json" } });
+}
+const readJson = async (bucket, key) => { const o = await bucket.get(key); if (!o) return null; try { return JSON.parse(await o.text()); } catch { return null; } };
+
+/** The steps a cloud chat waits on the owner with, each closed by its own `permanswer`. */
+const ASKS = new Set(["question", "permission", "secret", "writeask", "runask", "elicit"]);
+/**
+ * THE CLOUD CHATS' NEWS, KEPT FOR THE PAGES THAT ARE OPEN (2026-12-24): the desktop app has no push of its own, and the sidebar
+ * showed "Waiting for you" only for the chat on screen. `events`: a chat's new steps; `told`: what of them is worth telling
+ * (pushesFor, secrets already hidden). Kept: which chats wait on a card now (`asks`), and the last NEWS_KEEP things to tell.
+ */
+export async function keepNews(bucket, uid, chat, events, told, now = Date.now()) {
+  const list = (Array.isArray(events) ? events : []).filter((e) => e && (ASKS.has(e.type) || ["permanswer", "done", "error", "stopped", "user"].includes(e.type)));
+  if (!list.length && !told.length) return;
+  await updateJson(bucket, newsKey(uid), (rec) => {
+    const asks = { ...((rec && rec.asks) || {}) }, news = rec && Array.isArray(rec.news) ? rec.news : [], had = asks[chat];
+    for (const e of list) {
+      if (ASKS.has(e.type) && e.pid) asks[chat] = { pid: String(e.pid), at: now };
+      else if (e.type === "permanswer" ? asks[chat] && asks[chat].pid === String(e.pid) : e.type !== "error" && !ASKS.has(e.type)) delete asks[chat];
+    }
+    if (!told.length && JSON.stringify(had) === JSON.stringify(asks[chat])) return undefined;
+    // (Two in the same millisecond keep their order: each is a little later than the last.)
+    let at = Math.max(now, ...news.map((n) => Number(n.at) + 1));
+    const add = told.map((t) => ({ id: chat, at: at++, what: t.kind === "actions" ? "ask" : t.end ? "end" : "tell", kind: t.kind, title: String(t.title || "").slice(0, 120), body: String(t.body || "").replace(/\s+/g, " ").trim().slice(0, 240) }));
+    return { asks, news: [...news.filter((n) => now - Number(n.at) < NEWS_MAX_AGE_MS), ...add].slice(-NEWS_KEEP) };
+  }).catch(() => {});
+}
+/** A chat whose job is over (saved, stopped or lost) waits on no card any more; a deleted one leaves nothing here. */
+export async function closeNews(bucket, uid, chat, { gone = false } = {}) {
+  await updateJson(bucket, newsKey(uid), (rec) => (rec && ((rec.asks && rec.asks[chat]) || (gone && (rec.news || []).some((n) => n.id === chat))) ? { asks: Object.fromEntries(Object.entries(rec.asks || {}).filter(([k]) => k !== chat)), news: (rec.news || []).filter((n) => !gone || n.id !== chat) } : undefined)).catch(() => {});
+}
+export async function readNews(bucket, uid, now = Date.now()) {
+  const rec = await readJson(bucket, newsKey(uid));
+  return { asks: Object.keys((rec && rec.asks) || {}), news: ((rec && rec.news) || []).filter((n) => now - Number(n.at) < NEWS_MAX_AGE_MS) };
+}
+/** A Coder turn that ended with an error, no answer after it: its words, else "". */
+export function brokeOff(events) {
+  const last = (Array.isArray(events) ? events : []).filter((e) => e && ["done", "error", "stopped", "question", "permission", "secret"].includes(e.type)).at(-1);
+  return last && last.type === "error" ? String(last.text || "It ended with an error.") : "";
+}
+/** The push for such a turn. */
+export const brokePush = (meta, text) => ({ kind: "decides", end: true, title: "Coder stopped · " + String((meta && (meta.title || meta.repo)) || "a chat").slice(0, 80), body: text });
+
 /** One line for a card that waits: what Coder wants to do. */
 export function permissionLine(e) {
   const cut = (s) => String(s || "").replace(/\s+/g, " ").trim().slice(0, 160);
@@ -181,7 +240,7 @@ export function permissionLine(e) {
 /**
  * WHAT A JOB'S NEW STEPS ASK TO BE PUSHED (they reach Coder's Worker every few seconds as the job goes):
  * Coder's own `notify` (asked for, or news worth it), its question, a key it needs or an environment change it
- * proposes (actions required), and the end of a long job. At most a few.
+ * proposes (actions required), and the end of the turn (a Mate's: of a long one only). At most a few.
  */
 export function pushesFor(events, meta, now = Date.now()) {
   const name = String((meta && (meta.title || meta.repo)) || "a chat").slice(0, 80);
@@ -216,7 +275,8 @@ export function pushesFor(events, meta, now = Date.now()) {
     // A CONNECTOR'S QUESTION FOR THE OWNER (MCP elicitation; Claude Code's cloud says "Claude needs your input" and "Answer the
     // MCP server's question to continue"), and which connector asks.
     else if (e.type === "elicit") out.push({ kind: "actions", title: who + " needs your input" + tail, body: "Answer the MCP server's question to continue" + (e.connector ? " (" + String(e.connector).slice(0, 80) + ")" : "") });
-    else if (e.type === "done" && meta && now - Number(meta.at || now) >= LONG_JOB_MS) out.push({ kind: "decides", title: who + " finished" + tail, body: e.text || "" });
+    // (EVERY FINISH OF A CODER CHAT, 2026-12-24, as the desktop app tells it; an owner looking at the chat is told nothing.)
+    else if (e.type === "done" && meta && (!gl || now - Number(meta.at || now) >= LONG_JOB_MS)) out.push({ kind: "decides", ...(gl ? {} : { end: true }), title: who + " finished" + tail, body: e.text || "" });
   }
   return out.slice(0, NOTIFY_MAX + 1);
 }

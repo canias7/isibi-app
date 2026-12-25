@@ -1113,11 +1113,18 @@ pause below. Coder's cloud chats have a switch of their own.
   says to do still goes through Gloopy's permissions and checks. The Plugins page is Coder's, with one list for both.
 
 **Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
-page: each tool, then each kind of step that matters, on Always allow, Ask or Never. The agent reads the choice at every step: a change is
+page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The
+page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too. A row is one line of `TOOL_PERMISSIONS`; every
+tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate. The agent reads the choice at every step: a change is
 pushed to a turn at work (`POST /permissions` of the machine service and of the local runner), so it counts from its next step. An OK for a
 tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
 Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) on Schedule.
+
+**Mate's effort** (`container/gloopy-effort.mjs`, 2026-12-25): each job starts on low; Mate sets it with the internal tool `effort`, and the
+app raises it after two failed or repeated steps and for a step that buys, books, signs up, deletes or changes an account. It lasts over the
+job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off: one fixed level, no tool. The chat's record keeps
+`usage.each`, every call's `[effort, in, cached, out, reasoning, costTicks]`. Tests: `test/mate-effort-1225.test.mjs`.
 - **"Runs on" in New Gloopy** keeps the last choice (`runs-on.js`); on the website it is that button, with "Open desktop app"
   beside Local; the phone shows none.
 - Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,
@@ -3285,7 +3292,7 @@ menu's **Notifications** panel turns them on for a device (the page's service
 worker, `public/sw.js`, shows a push and opens its chat; it caches nothing) and
 holds Claude Code's two switches: **Push when Coder decides** (Coder's `notify`
 tool, for "notify me when the tests finish", at most 3 a job; and the end of a
-job of 3 minutes or more) and **Push when actions are required** (its question,
+job: every one of Coder's since 2026-12-24, Mate's of 3 minutes or more) and **Push when actions are required** (its question,
 a key it needs, an environment change it proposes). They go out as the job's
 steps reach the Worker (`handleLive`), each step once, never about a chat the
 owner is looking at (the page's polls say so while visible and focused). A
@@ -3299,6 +3306,18 @@ phone apps (from 1.1) get theirs through Apple's and Google's services
 (`src/coder-push-native.mjs`, 2026-12-25), off until their keys exist: the steps
 are in `mobile/README.md`. A phone belongs to one account at a time
 (`coder/push/<hash>.json`), and gives up its place when it signs out.
+For cloud chats the desktop app and every open page read `GET /push/news` (2026-12-24; `keepNews`): which chats wait on a card
+(the dot in the list) and the last 20 things to tell, kept as the steps arrive, so a chat not on screen is told in the desktop app
+too. A page that stops looking at a chat says so at once (`POST /push/away`).
+
+**An archived cloud chat** (2026-12-24): archiving stops its job, background commands and Auto-fix; a message to it is refused (409,
+`ARCHIVED_SAID`) until it is unarchived; its own timers are skipped, and a scheduled task's run in it reads Cancelled. Files stay.
+
+**Several repositories in one cloud chat** (2026-12-24): `repos` in `POST /projects`, or `POST`/`DELETE /projects/:id/repos` between
+jobs; up to 3 beside the first, each with its own starting branch. On the machine each has its own folder (`<chat>-x<slot>`), kept when another is taken
+out (`withRepo`, `withoutRepo`). `meta.repoWork` counts what GitHub does not have of each; taking one out or deleting the chat
+pushes that first. `?repo=` on changes, branches and the pull request picks one of them. Auto-fix is for the first one only.
+
 
 **The phone apps' side of the page** (2026-12-25): `public/phone-app.js`, only in
 an app of version 1.1 or later (`window.gfPhone`): links, sign-ins in the browser

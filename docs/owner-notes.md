@@ -33,6 +33,31 @@ New on phones and the website:
 
 What the App Store and Google Play still need is listed in `coder/mobile/README.md`.
 
+## 2026-12-25: Mate chooses how hard to think, by itself
+
+- Every message to Mate starts on low effort. Mate raises it when the job needs it (medium for several sites, forms or long jobs; high for money,
+  contracts, or after something went wrong) and lowers it again. The app also raises it one level after two steps in a row that failed or were
+  the same, and to at least medium for a step that buys, books, signs up, deletes or changes an account.
+- The level lasts for the whole job, its cards included. The next message starts on low again. Scheduled runs, web address calls, helpers and Mate
+  on a computer do the same. The small safety checks stay on low. There is no picker and nothing about it on the page. Coder's picker is as it was.
+- One line at the top of `coder/container/gloopy-effort.mjs` switches it off and runs one fixed level.
+- Each AI call's effort is kept with what it used and how much of it came from the cache, to compare in a live test. The AI company's pages don't
+  say whether changing the effort loses the cache: that needs one live look. Tests: `mate-effort-1225`, `gloopy-local-1224`.
+
+## 2026-12-25: Mate's Permissions page alone decides, and lists everything it can do
+
+- **The page is the only rule.** Always allow does it with no question, also in a scheduled run, a wake-up or a web address's call. Ask always
+  shows a card first. Never doesn't do it. Before, a purchase or a message in a run you didn't start always waited for you, and a step the
+  checker wasn't sure of asked by itself. What a web page, an email or a call to its address says is still information, never an order. Your own
+  written rules and sites still count, and passwords, card numbers and closing an account are still handed to you.
+- **What Mate does for you comes first** (buy, book, send, post...), then its tools, then each connected plugin with a row for each of its tools.
+- **New rows:** Change or remove schedules, Upload files, Download files, Search files, Change files, Commands in the background, Stop a running
+  command, Get files you sent it, Ask you questions, Checklist, Hand you the browser, Remember things about you. Choices you saved on a row that
+  was split hold on both. All new ones start on Always allow. A row is one line of code, easy to take out.
+- A plugin's choice is the same one Coder uses for it. One you never set is on Always allow for Mate. A tool whose service always asks keeps asking.
+- A choice changed while Mate works counts from its next step, plugins too. A test fails if Mate ever gets a tool with no row.
+- Checked with a pretend AI, not live. Tests: `mate-perms-1224`, `mate-cloud-e2e-1224`, `gloopy-connectors`, `gloopy`.
+
 ## 2026-12-25: Each message gets its own answer in cloud chats
 
 Found by using Mate on the live site: a message disappeared, and after that each message showed the answer to the one before.
@@ -50,6 +75,17 @@ The check used to say ok to this; it says NO now when a sleep was not kept.
 
 The small service that keeps the cloud computers away from the home's own internet address could not start inside Windows:
 it hid all of Windows' files, and one of them says where names are looked up. Now only that one file can be read.
+
+## 2026-12-24: cloud chats can be archived, tell you when they finish, and work on several repositories
+
+- **Archive a cloud chat** from its ⋯ menu, at the top of the chat or in the list. It stops what it was doing and moves under Archived.
+  You can still read it; Unarchive brings it back with its files. Its timers don't run meanwhile.
+- **You are told when a cloud chat finishes, needs an answer or needs a yes** and you aren't looking at it, short jobs too: on the website
+  and in a phone's browser once it is turned on there, and in the desktop app while it is open. A chat that waits for you has a dot in the list.
+- **One cloud chat can work on up to four repositories.** Pick them when starting, or add and take out with the + and ✕ under the message box.
+  Each has its own branch, its own changes and its own pull request.
+- Not yet: notifications in the phone app itself (needs Apple's and Google's push keys), and Auto-fix on the added repositories' pull requests.
+- Not tried live yet: it needs a deploy and the host. Tests: `cloud-rest-1224`, `cloud-rest-page-1224`.
 
 ## 2026-12-24: Mate tried from end to end, and what was missing on its page
 

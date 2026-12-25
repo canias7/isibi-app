@@ -340,25 +340,30 @@
         d.close();
       };
     }
-    // ── PERMISSIONS (2026-12-24): every tool, then the steps that matter, each Always allow, Ask or Never ──
+    // ── PERMISSIONS (2026-12-24): what it does for the person first, then its tools, then each plugin's, each Always allow, Ask or Never ──
     const PERM_WORDS = [['allow', 'Always allow'], ['ask', 'Ask'], ['deny', 'Never']];
     async function permissions() {
       shutSide();
       const wrap = document.createElement('div'), at = '/projects/' + MAIN + '/permissions'; wrap.className = 'gls-page';
       window.CoderPage.mount(wrap, 'mate-permissions', () => wrap.remove());
       let d = null, bad = '';
-      const row = (x) => '<li><div><b>' + esc(x.label) + '</b><small>' + esc(x.hint) + '</small></div><fieldset class="gls-perm"><legend class="gls-sr-only">' + esc(x.label) + '</legend>' +
-        PERM_WORDS.map((m) => '<label><input type="radio" name="' + esc(x.key) + '" value="' + m[0] + '"' + (d.permissions[x.key] === m[0] ? ' checked' : '') + '><span>' + m[1] + '</span></label>').join('') + '</fieldset></li>';
-      const group = (t, l) => '<h2 class="gls-h2">' + t + '</h2><ul class="gls-list">' + l.map(row).join('') + '</ul>';
+      // (`x.at`: a plugin's tool, { plugin, tool }; `x.always`: its service asks every time, so it is never on Always allow.)
+      const row = (x) => '<li><div><b>' + esc(x.label) + '</b><small>' + esc(x.hint) + (x.always ? (x.hint ? ' ' : '') + 'It asks every time.' : '') + '</small></div><fieldset class="gls-perm"' + (x.at ? ' data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '') + '><legend class="gls-sr-only">' + esc(x.label) + '</legend>' +
+        PERM_WORDS.map((m) => '<label><input type="radio" name="' + esc(x.key) + '" value="' + m[0] + '"' + ((x.at ? x.mode : d.permissions[x.key]) === m[0] ? ' checked' : '') + (x.always && m[0] === 'allow' ? ' disabled' : '') + '><span>' + m[1] + '</span></label>').join('') + '</fieldset></li>';
+      const group = (t, l) => '<h2 class="gls-h2">' + esc(t) + '</h2><ul class="gls-list">' + l.map(row).join('') + '</ul>';
+      const plug = (c) => group(c.name, c.tools.map((t) => ({ ...t, key: 'plugin:' + c.id + ':' + t.name, at: { plugin: c.id, tool: t.name } })));
+      const plugs = () => (d.plugins && d.plugins.length ? d.plugins.map(plug).join('') : '<h2 class="gls-h2">Plugins</h2><p class="gls-sub">No plugins connected yet. <button type="button" class="gls-lnk" data-plugins>Open Plugins</button></p>');
+      const kept = (g, key) => { if (!g.plugin) return d.permissions[key]; const c = (d.plugins || []).find((x) => x.id === g.plugin), t = c && c.tools.find((x) => x.name === g.tool); return t ? t.mode : ''; };
       function paint() {
         wrap.innerHTML = '<div class="gls-ph"><h1>Permissions</h1></div><p class="gls-sub">What your Mates may do on their own. Ask shows you a card first. For all your Mates.</p><p class="gls-err" role="alert"' + (bad ? '' : ' hidden') + '>' + esc(bad) + '</p>' +
-          (d ? group('Tools', d.tools || []) + group('Steps that matter', d.list || []) + '<p class="gls-sub">Each connector’s own tools are set in Plugins, Connectors.</p>' : S.glOff ? '<p class="gls-none">' + OFF + '. Its permissions will be listed here.</p>' : bad ? '' : '<p class="gls-sub" role="status">Loading…</p>');
+          (d ? group('What Mate does for you', d.list || []) + group('Its tools', d.tools || []) + plugs() : S.glOff ? '<p class="gls-none">' + OFF + '. Its permissions will be listed here.</p>' : bad ? '' : '<p class="gls-sub" role="status">Loading…</p>');
+        { const b = wrap.querySelector('[data-plugins]'); if (b) b.onclick = () => X.plugins(); }
         wrap.querySelectorAll('.gls-perm input').forEach((i) => { i.onchange = async () => {
-          const f = i.closest('fieldset'); f.disabled = true;
-          const r = await call(at, { method: 'POST', body: JSON.stringify({ set: { [i.name]: i.value } }) }), ok = r.status === 200 && r.data && r.data.permissions, e = wrap.querySelector('.gls-err');
+          const f = i.closest('fieldset'), g = f.dataset; f.disabled = true;
+          const r = await call(at, { method: 'POST', body: JSON.stringify(g.plugin ? { plugin: g.plugin, tool: g.tool, mode: i.value } : { set: { [i.name]: i.value } }) }), ok = r.status === 200 && r.data && r.data.permissions, e = wrap.querySelector('.gls-err');
           if (ok) d = r.data;
           // (Not kept: the choice goes back to what it was, and says so.)
-          f.querySelectorAll('input').forEach((x) => { x.checked = d.permissions[i.name] === x.value; }); f.disabled = false;
+          f.querySelectorAll('input').forEach((x) => { x.checked = kept(g, i.name) === x.value; }); f.disabled = false;
           e.textContent = ok ? '' : say(r, 'That did not work. Try again.'); e.hidden = ok;
           const c = f.querySelector('input:checked'); if (c && wrap.isConnected) c.focus();
         }; });

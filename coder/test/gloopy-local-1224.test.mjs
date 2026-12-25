@@ -335,3 +335,14 @@ test("GH24 the page changed while it works here: its next step goes by the new c
     assert.equal((await r.call("POST", "/permissions", { project: "gloopy-here1", permissions: {} })).body.notRunning, true);
   } finally { await r.close(); c.done(); }
 });
+test("GH25 it chooses its own effort here too: low at first, what it set for the rest of the job, low again at the next message", async () => {
+  const c = computer(), sent = []; let i = 0;
+  const steps = [call("effort", { level: "high" }, "e1"), call("bash", { command: "echo one" }, "b1"), say("ok"), say("hello")];
+  const r = await RUN.makeLocalRunner({ folder: c.dir, home: c.home, login: {}, env: { PATH: process.env.PATH, HOME: "/wrong", SHELL: "/bin/bash", CODER_ENABLE_PROMPT_SUGGESTION: "false" }, platform: "linux", gloopy: { dirs: [], guard: [] }, send: async (q) => { if (!(q.tools || []).length) return say('{"decision":"allow","kind":"none","why":""}'); sent.push(q.effort); return steps[Math.min(i++, 3)]; } });
+  try {
+    for (const n of [1, 2]) { await r.call("POST", "/turn", { project: "gloopy-here1", text: "do it", messages: [], mode: "auto", effort: "high", gloopy: {}, rules: { allow: ["Bash(*)"], trust: true } });
+      let st; for (let k = 0; k < 500; k++) { st = (await r.call("GET", "/state?project=gloopy-here1&since=0")).body; if (st.result) break; await sleep(20); }
+      if (n === 1) assert.doesNotMatch(JSON.stringify(st.events), /effort/); await r.call("POST", "/done", { project: "gloopy-here1" }); }
+    assert.deepEqual(sent, ["low", "high", "high", "low"]);
+  } finally { await r.close(); c.done(); }
+});

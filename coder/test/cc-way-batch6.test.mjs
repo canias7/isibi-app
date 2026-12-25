@@ -112,8 +112,8 @@ function fakeBucket() {
     async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
 }
 
-test("M-d-48 a repository added to a chat that is already going, between jobs, as Claude Code adds one to a running cloud session: refused only while Coder works, waits on a card or rewinds; the next job carries it; taking one away stays a before-the-first-message thing", async () => {
-  const { handleCoder, extraFor, REPO_ADD_BUSY, REPO_REMOVE_LATE } = await import("../src/coder-routes.mjs");
+test("M-d-48 a repository added to a chat that is already going, between jobs, as Claude Code adds one to a running cloud session: refused only while Coder works, waits on a card or rewinds; the next job carries it; taking one out goes between jobs too (2026-12-24)", async () => {
+  const { handleCoder, extraFor, REPO_ADD_BUSY, REPO_REMOVE_BUSY } = await import("../src/coder-routes.mjs");
   const { saveConnection } = await import("../src/coder-github.mjs");
   const uid = "user-1234567890abcdef", id = "shop-b6r";
   const bucket = fakeBucket();
@@ -141,10 +141,12 @@ test("M-d-48 a repository added to a chat that is already going, between jobs, a
   const p = (await ok.json()).project;
   assert.deepEqual(p.repos, [{ repo: "ana/api", base: "main" }]);
   assert.deepEqual(extraFor(p), [{ repo: "ana/api", base: "main", branch: "coder/" + id }]);
-  // Taking it away after the first message: refused, in plain words.
-  const gone = await go("projects/" + id + "/repos?repo=ana%2Fapi", { method: "DELETE" });
-  assert.equal(gone.status, 409);
-  assert.equal((await gone.json()).error, REPO_REMOVE_LATE);
+  // Taking it out after the first message (since 2026-12-24, cloud-rest-1224.test.mjs): not while Coder works, else at once.
+  const out = () => go("projects/" + id + "/repos?repo=ana%2Fapi", { method: "DELETE" });
+  await setMeta({ status: "running", at: Date.now(), repos: p.repos });
+  const gone = await out(); assert.equal(gone.status, 409); assert.equal((await gone.json()).error, REPO_REMOVE_BUSY);
+  await setMeta({ repos: p.repos });
+  const went = await out(); assert.equal(went.status, 200); assert.deepEqual((await went.json()).project.repos, []);
   // The page: "+ Repository" shows after the first message too (not while Coder works), the list loads for a chat that has
   // started, and the × to take one away stays before the first message only.
   // The page: the "+ Repository" chip and its × were cloud chats' and are gone (2026-12-03, cloud parts deleted from the

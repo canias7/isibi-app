@@ -89,7 +89,7 @@ export function savedEffort(saved) {
  * tokens and how many of those xAI's prompt cache served, their output and reasoning tokens, their cost in xAI's ticks
  * (10,000,000,000 to the dollar), the efforts sent ("default" when none was) and the efforts xAI said it used. The auto
  * mode checker's calls are counted apart (`checker`). To check, with the owner's word of 2026-11-10, that the effort is
- * really Low and that the cache works.
+ * really Low and that the cache works. Mate's also keep `each`: [effort, in, cached, out, reasoning, costTicks] of every call.
  */
 /**
  * THE OWNER'S SETTINGS (owner, 2026-11-10: "do the 2 u left out optional, the setting put it in settings"), kept on the
@@ -264,13 +264,15 @@ export const machinePrefs = (saved) => { const p = prefsOf(saved); return { bgMa
 export const machineAutoMode = (saved) => { const a = autoModeSetting(prefsOf(saved).autoMode); return a.ok && a.value ? a.value : null; };
 /** The owner's hooks as Coder's machine takes them (`{ hooks, disableAllHooks }`), or null. */
 export const machineHooks = (saved) => { const h = hooksSetting(prefsOf(saved).hooks); return h.ok && h.value ? h.value : null; };
-export function usageSummary(list, turn) {
+export function usageSummary(list, turn, { each = false } = {}) {
   const all = (Array.isArray(list) ? list : []).filter((u) => u && typeof u === "object").slice(0, 5000);
   const add = (arr, k) => arr.reduce((n, u) => n + (Number.isFinite(Number(u[k])) && Number(u[k]) > 0 ? Math.round(Number(u[k])) : 0), 0);
   const kinds = (arr, f) => [...new Set(arr.map(f).filter(Boolean))].slice(0, 5);
   const part = (arr) => ({ calls: arr.length, in: add(arr, "in"), cached: add(arr, "cached"), out: add(arr, "out"), reasoning: add(arr, "reasoning"), costTicks: add(arr, "cost_ticks"), efforts: kinds(arr, (u) => String(u.effort || "default").slice(0, 20)), said: kinds(arr, (u) => (typeof u.effortSaid === "string" ? u.effortSaid.slice(0, 20) : "")) });
   const check = all.filter((u) => u.kind === "check");
-  return { turn: Number(turn) || 0, ...part(all.filter((u) => u.kind !== "check")), ...(check.length ? { checker: part(check) } : {}) };
+ const n = (v) => Math.max(0, Math.round(Number(v)) || 0), work = all.filter((u) => u.kind !== "check");
+  // (`each`, Mate's: every call in order, with the effort it ran on and what of its input the cache served, to compare them. 2026-12-25.)
+  return { turn: Number(turn) || 0, ...part(work), ...(check.length ? { checker: part(check) } : {}), ...(each ? { each: work.slice(0, 200).map((u) => [String(u.effort || "default").slice(0, 20), n(u.in), n(u.cached), n(u.out), n(u.reasoning), n(u.cost_ticks)]) } : {}) };
 }
 /**
  * WHAT FILLS THE CONVERSATION, KEPT ON THE CHAT FOR /context (batch 7 of "Go Claude Code way", MISS-62): the machine's
@@ -315,7 +317,7 @@ import { ghAutoRoute, seesRepo } from "./coder-ghcloud.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix } from "./coder-mentions.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
-import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, takePhone, dropPhone } from "./coder-push.mjs";
+import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, markSeen, markLeft, keepNews, closeNews, readNews, brokeOff, brokePush, takePhone, dropPhone } from "./coder-push.mjs";
 import { nativeReady, cleanNative } from "./coder-push-native.mjs";
 import { listEnvs, readEnvData, writeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
 import { environmentRoutes, reachRunning as reachEnv, secretFrom, secretsWithout, secretList } from "./coder-envroutes.mjs";
@@ -330,7 +332,7 @@ import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile,
 import { ATTACH_FILE_MAX, keepAttach, attachOf, attachedFor } from "./coder-attach.mjs";
 import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, writeWebhooks, hookAddress, hookKey, callHasKey, webhooksForTurn, callData, eventText } from "./gloopy-webhooks.mjs";
 // (Gloopy's own modes for what it may do, Ask, Always allow or Deny, named apart from Coder's permission modes: merged 2026-11-13.)
-import { PERMISSIONS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions } from "../container/gloopy-permissions.mjs";
+import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
 import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl } from "./coder-artifacts.mjs";
@@ -352,7 +354,7 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, catalogEntryOf, logoOf, addConnector, removeConnector, finishSignIn, signInNonce, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { authNotesOf, readConnectors, connectorOut, setPerms, permOf, unsetPerm, asksAlways, suggestConnectors, CATALOG, catalogEntryOf, logoOf, addConnector, removeConnector, finishSignIn, signInNonce, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
 import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
 /** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
 const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
@@ -445,7 +447,7 @@ export function pushWanted(result, meta) {
 }
 /** Is the safety net's background push due for this chat (never a read-only one)? */
 export function safetyPushDue(meta, now = Date.now()) {
-  const n = Number(meta && meta.unpushed) || 0;
+  const n = unpushedIn(meta);
   if (!n || meta.readOnly) return false;
   const since = Number(meta.unpushedSince) || 0;
   return n >= PUSH_AFTER_COMMITS || (since > 0 && now - since >= PUSH_AFTER_MS);
@@ -498,9 +500,11 @@ export async function pushChat(env, bucket, uid, id, meta, post, { note = true, 
   const bad = (Array.isArray(p.extra) ? p.extra : []).filter((x) => !x.ok).map((x) => x.repo + ": " + String(x.why || "the push failed").slice(0, 120));
   const cur = (await getJson(bucket, keyOf(uid, id, "meta.json"), null)) || meta;
   const left = Number(p.unpushed) || 0;
-  const next = { ...cur, attribution: p.attribution && typeof p.attribution === "object" ? p.attribution : null, pushed: cur.pushed || !!p.pushed || !!p.sha, unpushed: left, unpushedSince: left ? cur.unpushedSince || Date.now() : 0, commits: (Array.isArray(cur.commits) ? cur.commits : []).map((c) => (c && c.local ? { ...c, local: undefined } : c)) };
+  const next = { ...cur, attribution: p.attribution && typeof p.attribution === "object" ? p.attribution : null, pushed: cur.pushed || !!p.pushed || !!p.sha, unpushed: left, ...extraWork(cur, p.extra), commits: (Array.isArray(cur.commits) ? cur.commits : []).map((c) => (c && c.local ? { ...c, local: undefined } : c)) };
+  const all = unpushedIn(next);
+  next.unpushedSince = all ? cur.unpushedSince || Date.now() : 0;
   await saveMeta(bucket, uid, next);
-  if (typeof mark === "function") await Promise.resolve(mark(left)).catch(() => {});
+  if (typeof mark === "function") await Promise.resolve(mark(all)).catch(() => {});
   const text = (p.pushed ? pushedNote(meta, null) : "Nothing new to push: GitHub already has the branch " + meta.branch) + (bad.length ? " · not pushed in " + bad.join("; ") : "");
   if (note && p.pushed && cur.status !== "running") {
     const ev = await getJson(bucket, keyOf(uid, id, "events.json"), []);
@@ -508,7 +512,48 @@ export async function pushChat(env, bucket, uid, id, meta, post, { note = true, 
   }
   return { ok: true, pushed: !!p.pushed, project: next, text };
 }
-export const extraFor = (meta) => (Array.isArray(meta && meta.repos) ? meta.repos : []).slice(0, 3).map((r) => ({ repo: r.repo, base: r.base, branch: meta.branch, ...(r.readOnly ? { readOnly: true } : {}) }));
+export const extraFor = (meta) => (Array.isArray(meta && meta.repos) ? meta.repos : []).slice(0, 3).map((r) => ({ repo: r.repo, base: r.base, branch: meta.branch, ...(r.slot ? { slot: r.slot } : {}), ...(r.readOnly ? { readOnly: true } : {}) }));
+/**
+ * EACH OF THE CHAT'S OTHER REPOSITORIES KEEPS ITS OWN FOLDER ON THE MACHINE (2026-12-24, so one can be taken out of a chat that is
+ * going): folder n is the repository's `slot`, or its place in the list when it says none. `meta.repoSlots`: every repository the
+ * chat has had and its folder, never given to another one; one added back finds its work there.
+ */
+const slotsOf = (meta) => ({ ...((meta && meta.repoSlots) || {}), ...Object.fromEntries((Array.isArray(meta && meta.repos) ? meta.repos : []).map((r, i) => [r.repo, r.slot || i + 1])) });
+const placed = (repos, slots) => repos.map(({ slot: _s, ...r }, i) => (slots[r.repo] === i + 1 ? r : { ...r, slot: slots[r.repo] }));
+export const REPO_SLOTS_MAX = 9;
+/** The chat with `x` ({ repo, base, readOnly? }) beside its repositories, or null when it has had too many. */
+export function withRepo(meta, x) {
+  const slots = slotsOf(meta), list = Array.isArray(meta.repos) ? meta.repos : [];
+  if (!slots[x.repo]) { const n = Math.max(0, ...Object.values(slots)) + 1; if (n > REPO_SLOTS_MAX) return null; slots[x.repo] = n; }
+  const repos = placed([...list, x], slots);
+  return { ...meta, repos, ...(repos.every((r) => !r.slot) && Object.keys(slots).length === repos.length ? {} : { repoSlots: slots }) };
+}
+export function withoutRepo(meta, repo) {
+  const slots = slotsOf(meta), list = Array.isArray(meta.repos) ? meta.repos : [];
+  return { ...meta, repos: placed(list.filter((r) => r.repo !== repo), slots), repoSlots: slots };
+}
+/** What GitHub does not have yet of the chat's other repositories, from the machine's answers to a save: `{ repoWork }`, or nothing. */
+export function extraWork(meta, answers) {
+  const work = { ...((meta && meta.repoWork) || {}) };
+  for (const x of Array.isArray(answers) ? answers : []) {
+    if (!x || typeof x.repo !== "string" || x.kept) continue;
+    const was = work[x.repo] || {};
+    const left = !x.ok ? Math.max(Number(x.unpushed) || 0, x.changed || x.sha ? 1 : 0, Number(was.unpushed) || 0) : x.local ? Number(x.unpushed) || 0 : 0;
+    work[x.repo] = { unpushed: left, pushed: !!was.pushed || (!!x.ok && !x.local && (!!x.pushed || !!x.sha)) };
+  }
+  return Object.keys(work).length ? { repoWork: work } : {};
+}
+/** Commits only on Coder's machine, in all of the chat's repositories. */
+export const unpushedIn = (meta) => (Number(meta && meta.unpushed) || 0) + (Array.isArray(meta && meta.repos) ? meta.repos : []).reduce((n, r) => n + (r.readOnly ? 0 : Number(((meta.repoWork || {})[r.repo] || {}).unpushed) || 0), 0);
+/** One of the chat's repositories by name ("" or its first one: the chat itself): { repo, base, readOnly, pushed, unpushed, pr, extra } or null. */
+export function repoOf(meta, name) {
+  const want = String(name || "").trim();
+  if (!want || want === meta.repo) return { repo: meta.repo, base: meta.base, readOnly: !!meta.readOnly, pushed: !!meta.pushed, unpushed: Number(meta.unpushed) || 0, pr: meta.pr || null };
+  const i = (Array.isArray(meta.repos) ? meta.repos : []).findIndex((r) => r.repo === want), r = i < 0 ? null : meta.repos[i];
+  if (!r) return null;
+  const w = (meta.repoWork || {})[want] || {};
+  return { repo: r.repo, base: r.base, readOnly: !!r.readOnly, pushed: !!w.pushed || !!(meta.prs || {})[want], unpushed: Number(w.unpushed) || 0, pr: (meta.prs || {})[want] || null, extra: true, slot: r.slot || i + 1 };
+}
 export const REVIEWS = {
   code: { label: "Review", text: "Review the changes on this chat's branch compared with BASE_BRANCH (git diff BASE_BRANCH...HEAD). Look for bugs, broken edge cases, missing tests and anything a careful reviewer would flag. Run the tests if there are any. Do NOT change any files: answer with a short list of findings, most serious first, each with the file and line and a one-line fix. If everything looks fine, say so." },
   security: { label: "Security review", text: "Do a security review of the changes on this chat's branch compared with BASE_BRANCH (git diff BASE_BRANCH...HEAD): injection, unsafe input handling, secrets in code, auth or permission mistakes, unsafe dependencies, path traversal, XSS, SSRF. Do NOT change any files: answer with a short list of real risks, most serious first, each with the file and line, why it matters and a one-line fix. If you find nothing serious, say so." },
@@ -1060,6 +1105,7 @@ export async function dropChatRecords(bucket, uid, id, meta) {
   for (const k of ["messages.json", "events.json", "queue.json", "parked.json", "hide.json", "suggest-cards.json", "btw.json", "page-lines.json", "shared.json", ...(isGloopy(meta) ? ["memory.md"] : [])]) await bucket.delete(keyOf(uid, id, k)).catch(() => {});
   await dropLive(bucket, uid, id).catch(() => {});
   await dropPics(bucket, uid, id).catch(() => {});
+  await closeNews(bucket, uid, id, { gone: true });
   await dropBranchRecords(bucket, uid, id, meta).catch(() => {});
   if (meta && meta.visibility === "public") { const sh = await getJson(bucket, sharedKey(id), null).catch(() => null); if (sh && sh.uid === uid) await bucket.delete(sharedKey(id)).catch(() => {}); }
   // (The record last: a delete cut off halfway leaves a chat that is still listed, and the next read finishes it.)
@@ -1285,6 +1331,10 @@ async function closeParkedWith(bucket, uid, meta, how) {
   return { meta: next, shown };
 }
 /** The user's chats, newest first, read from each chat's own meta.json. */
+/** What an archived cloud chat answers to a message. */
+export const ARCHIVED_SAID = "This chat is archived. Unarchive it to send a message.";
+/** A Coder chat that runs in the cloud (not on a computer, not Mate's). */
+export const cloudChat = (meta) => !!meta && meta.where !== "local" && !isGloopy(meta);
 /** The chat's pull request if it is still open on GitHub; null when merged, closed or gone. */
 export async function prStillOpen(token, repo, pr, fetchFn = fetch) {
   if (!pr || !pr.number) return null;
@@ -1461,8 +1511,22 @@ export function queuedMarks(events, messages, meta) {
 }
 /** Adding a repository while Coder works (batch 6, M-d-48): it is opened by the next job, so not in the middle of one. */
 export const REPO_ADD_BUSY = "Coder is still working: add the repository once it is done.";
-/** Taking one away after the first message (batch 6, M-d-48): as Claude Code, a repository stays in the session once added. */
-export const REPO_REMOVE_LATE = "a repository can't be taken out of this chat after its first message; start a new chat without it";
+/** Taking one out meanwhile (2026-12-24). */
+export const REPO_REMOVE_BUSY = "Coder is still working: take the repository out once it is done.";
+/** A repository beside the chat's own, checked with GitHub as the owner: `{ x: { repo, base, readOnly? } }` or `{ res }`. */
+async function extraRepoFor(token, want, { env, fetchFn }) {
+  const repo = String((want && want.repo) || "").trim(), base0 = want && typeof want.base === "string" ? want.base : "";
+  if (!REPO.test(repo)) return { res: json({ error: "pick one of your GitHub repositories" }, 400) };
+  // Any repository this user can read (owner item 5, like the chat's own): one they cannot push to is read-only.
+  const r = await repoAccess(token, repo, { fetchFn });
+  if (!r.ok) return { res: json({ error: "GitHub shows you no repository named " + repo + ". For a private one, add it to Coder in GitHub first.", install: installUrl(env) }, 404) };
+  const base = base0 || String(r.data.default_branch || "main");
+  if (!BRANCH.test(base) || base.startsWith("coder/")) return { res: json({ error: base0 ? "pick one of " + repo + "'s branches" : "this repository's main branch has a name Coder cannot use" }, 400) };
+  if (base0 && base0 !== r.data.default_branch && !(await ghRead(token, "/repos/" + repo + "/branches/" + encodeURIComponent(base0), { fetchFn })).ok) return { res: json({ error: repo + " has no branch named " + base0 }, 404) };
+  return { x: { repo, base, ...(r.readOnly ? { readOnly: true } : {}) } };
+}
+/** At most this many beside the chat's own. */
+export const REPOS_MORE = 3;
 /** What Rewind says to a code restore asked of a message sent while Coder worked (audit M-a-16, as Claude Code guides). */
 /** AFTER A REWIND, READ BEFORE PUBLISHING (pages B, 2026-12-07): what Coder saw of a file before the rewind is out of date. */
 export const REWIND_REREAD = "Before publishing any of these files as a page (or with edits on a publish), read the file again: what you saw of it earlier is out of date.";
@@ -2205,6 +2269,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // NOTIFICATIONS (owner item 8, like Claude Code's "Push when Claude decides" and "Push when actions
   // required"): this account's devices (each a browser's push subscription, kept sealed) and its two switches.
   if (parts[0] === "push") {
+    // What the cloud chats had to tell lately, for the desktop app and the sidebar (coder-push.mjs keepNews).
+    if (parts[1] === "news" && request.method === "GET") return json({ ok: true, ...(await readNews(bucket, uid)) });
     const cfg = await readPush(env, bucket, uid);
     if (parts.length === 1 && request.method === "GET") return json({ ok: true, key: (await vapidKeys(env, bucket)).publicKey, decides: cfg.decides, actions: cfg.actions, devices: cfg.subs.length, native: nativeReady(env) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -2227,6 +2293,8 @@ export async function handleCoder(request, env, ctx, deps) {
       const next = await changePush(env, bucket, uid, (c) => ({ ...c, ...(typeof body.decides === "boolean" ? { decides: body.decides } : {}), ...(typeof body.actions === "boolean" ? { actions: body.actions } : {}) }));
       return json({ ok: true, decides: next.decides, actions: next.actions });
     }
+    // (The page stopped looking at this chat: another one opened, the window left. markLeft.)
+    if (parts[1] === "away") { if (/^[a-z0-9][a-z0-9-]{2,60}$/.test(String(body.id || ""))) await markLeft(bucket, uid, String(body.id)); return json({ ok: true }); }
     if (parts[1] === "test") {
       const r = await notifyOwner(env, uid, { kind: "decides", title: "Coder", body: "Notifications are on for this device." }, { fetchFn, force: true });
       return json({ ok: true, sent: r.sent, ...(r.why ? { why: r.why } : {}) });
@@ -2373,7 +2441,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const chats = await gloopyChats(bucket, uid);
     if (url.searchParams.get("brief") === "1") { const w = g.pending || g.waiting ? null : chats.find((c) => c.status !== "running" && (c.pending || c.waiting)); if (w) g = w; }
     if (url.searchParams.get("brief") === "1") return json({ ok: true, gloopy: { id: g.id, status: g.status, waiting: g.waiting || null, pending: g.pending ? { kind: g.pending.kind } : null } });
-    return json({ ok: true, gloopy: g, chats: chats.map(gloopyEntry), events: await getJson(bucket, keyOf(uid, GLOOPY_ID, "events.json"), []), rules: await readRules(bucket, uid), sites: await readSites(bucket, uid), logins: loginList(await readLogins(env, bucket, uid)), cards: cardList(await readCards(env, bucket, uid)), contacts: contactList(await readContacts(env, bucket, uid)), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), files: filesForTurn(await readFiles(bucket, uid)), keys: secretList((await readEnvData(env, bucket, uid, GLOOPY_ENV)).secrets).map((x) => ({ id: x.id, name: x.name, host: x.host, hosts: x.hosts })), browser: !!gcloud, screen: !!gcloud, schedules: schedulesForTurn(await readSchedules(bucket, uid)), permissions: await readPermissions(bucket, uid), permissionList: PERMISSIONS, pages: await readPages(bucket, uid) });
+    return json({ ok: true, gloopy: g, chats: chats.map(gloopyEntry), events: await getJson(bucket, keyOf(uid, GLOOPY_ID, "events.json"), []), rules: await readRules(bucket, uid), sites: await readSites(bucket, uid), logins: loginList(await readLogins(env, bucket, uid)), cards: cardList(await readCards(env, bucket, uid)), contacts: contactList(await readContacts(env, bucket, uid)), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), files: filesForTurn(await readFiles(bucket, uid)), keys: secretList((await readEnvData(env, bucket, uid, GLOOPY_ENV)).secrets).map((x) => ({ id: x.id, name: x.name, host: x.host, hosts: x.hosts })), browser: !!gcloud, screen: !!gcloud, schedules: schedulesForTurn(await readSchedules(bucket, uid)), permissions: await readPermissions(bucket, uid), permissionList: FIRST_ROWS.map(({ key, label, hint }) => ({ key, label, hint })), pages: await readPages(bucket, uid) });
   }
 
   // THE CODER CHATS IT STARTED (src/gloopy-coder.mjs), for their bubbles: GET ?chats=<id>,<id> → each { title, state }.
@@ -2519,6 +2587,17 @@ export async function handleCoder(request, env, ctx, deps) {
     if (r.readOnly && body.needPush === true) return json({ error: "Coder cannot write to " + repo + ": add it to Coder in GitHub first", install: installUrl(env) }, 403);
     const base = typeof body.base === "string" && BRANCH.test(body.base) ? body.base : String(r.data.default_branch || "main");
     if (!BRANCH.test(base)) return json({ error: "this repository's main branch has a name Coder cannot use" }, 400);
+    // SEVERAL REPOSITORIES FROM THE START (`repos`: [{ repo, base? }], 2026-12-24): each checked as the first one is; one GitHub
+    // does not show, and no chat is made.
+    const more = [];
+    for (const w of Array.isArray(body.repos) ? body.repos : []) {
+      const name = String((w && w.repo) || "").trim().toLowerCase();
+      if (name === repo.toLowerCase() || more.some((x) => x.repo.toLowerCase() === name)) continue;
+      if (more.length >= REPOS_MORE) return json({ error: "at most " + REPOS_MORE + " more repositories in one chat" }, 400);
+      const got = await extraRepoFor(t.token, w, { env, fetchFn });
+      if (got.res) return got.res;
+      more.push(got.x);
+    }
     let id = projectIdFor(repo);
     // Never on top of an existing chat or someone's branch.
     for (let k = 0; k < 5 && ((await bucket.get(keyOf(uid, id, "meta.json"))) || (await bucket.get(branchKey(repo, "coder/" + id)))); k++) id = projectIdFor(repo);
@@ -2531,7 +2610,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // runs"): the one picked on the new chat's page, else the account's last pick (never Plan, which is for one chat).
     const picks = await settingsOf(bucket, uid);
     const mode = cloudMode(body.mode, picks);
-    let meta = { id, name: repo, repo, title: "", base, branch: "coder/" + id, turn: 0, saved: 0, status: "idle", pr: null, at: Date.now(), envId, mode, ...(body.modePicked === true ? { modePicked: true } : {}), ...autoOn, ...(r.readOnly ? { readOnly: true } : {}) };
+    let meta = { id, name: repo, repo, title: "", base, branch: "coder/" + id, turn: 0, saved: 0, status: "idle", pr: null, at: Date.now(), envId, mode, ...(body.modePicked === true ? { modePicked: true } : {}), ...autoOn, ...(r.readOnly ? { readOnly: true } : {}), ...(more.length ? { repos: more } : {}) };
     // FOR A PULL REQUEST THAT IS THERE (`pr`, 2026-12-24, src/coder-ghcloud.mjs): the chat works on its branch, with Auto-fix on, as
     // when the person asks for that in a chat (autofixFor). Refused (a fork's, closed, another chat's): no chat is made.
     if (Number.isInteger(body.pr) && body.pr > 0) {
@@ -2624,6 +2703,25 @@ export async function handleCoder(request, env, ctx, deps) {
       if (b && b.running === false) return true;
     }
     return st.running === false;
+  };
+  /** The chat's background commands stopped, as their own Stop does (an archived chat's). */
+  const stopBackground = async (list) => { for (const b of bgListOf(list)) await self("/background", { id: b.id }).catch(() => null); };
+  /** One of the chat's other repositories pushed on its own: { meta } once GitHub has its commits, or { why }. */
+  const pushExtra = async (repo) => {
+    const p = pushAnswer(await post("/push", { project: id, repo: meta.repo, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn), message: "", ...(await commitWho(env, bucket, uid, meta, id)), extra: extraFor(meta), onlyExtra: repo }).then((r) => r.json()).catch(() => ({ ok: false, why: "Coder's machine could not be reached" })));
+    const x = (Array.isArray(p.extra) ? p.extra : []).find((y) => y && y.repo === repo);
+    if (!x || !x.ok) return { why: String((x && x.why) || p.why || p.error || "Coder's machine has no copy of it now").split("\n")[0].trim().slice(0, 200) };
+    const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, ...extraWork(cur, [x]) }));
+    if (res) return { why: "the chat could not be saved" };
+    await markUnpushed(unpushedIn(next));
+    return { meta: next };
+  };
+  /** A turn that broke off, told: the open pages and the desktop app (keepNews), and the devices with notifications on. */
+  const tellBroke = async (text) => {
+    const p = brokePush(meta, text);
+    await closeNews(bucket, uid, id); await keepNews(bucket, uid, id, [], [p]);
+    const work = notifyOwner(env, uid, { ...p, chat: id }, { fetchFn }).catch(() => null);
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work); else await work;
   };
   const saveNow = async () => { await self("/state?since=1000000000").catch(() => null); return getJson(bucket, metaKey, null); };
   /**
@@ -2921,6 +3019,8 @@ export async function handleCoder(request, env, ctx, deps) {
     let closedShown = [];
     const startRun = (async () => {
       let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
+      // (AN ARCHIVED CHAT TAKES NO MESSAGE, whoever sends it: the person, a scheduled prompt, auto-fix, a background command. 2026-12-24.)
+      if (meta.archived) return json({ error: ARCHIVED_SAID, archived: true }, 409);
       // THE WORKER'S OWN STEP TIMES (2026-11-16: "asked" was still 1.5-2 s live): ms since `gotAt`, kept as timing.w.*.
       const wt = {}, mark = (k) => { wt[k] = Date.now() - gotAt; };
       const soon = (f) => { const q = Promise.resolve().then(f); q.catch(() => {}); return q; };
@@ -3460,7 +3560,8 @@ export async function handleCoder(request, env, ctx, deps) {
   if (action === "stream" && request.method === "GET") {
     const enc = new TextEncoder();
     let since = Math.max(0, Number(url.searchParams.get("since")) || 0), turn = Number(url.searchParams.get("turn")) || 0;
-    const seenQ = url.searchParams.get("seen") === "1" ? "&seen=1" : "";
+    // (`seenAt`: when this connection began. The page may stop looking while it is still open: markSeen.)
+    const seenQ = url.searchParams.get("seen") === "1" ? "&seen=1&seenAt=" + Date.now() : "";
     const { readable, writable } = new TransformStream();
     const w = writable.getWriter();
     const run = async () => {
@@ -3488,10 +3589,7 @@ export async function handleCoder(request, env, ctx, deps) {
 
   if (action === "state" && request.method === "GET") {
     // THE OWNER IS LOOKING AT THIS CHAT (its page visible and focused): no push about it for a while (item 8).
-    if (url.searchParams.get("seen") === "1") {
-      const was = await getJson(bucket, seenKey(uid), null);
-      if (!was || was.id !== id || Date.now() - Number(was.at) > 15_000) await putJson(bucket, seenKey(uid), { id, at: Date.now() }).catch(() => {});
-    }
+    if (url.searchParams.get("seen") === "1") await markSeen(bucket, uid, id, { began: Number(url.searchParams.get("seenAt")) || Date.now() }).catch(() => {});
     const since = Math.max(0, Number(url.searchParams.get("since")) || 0);
     // A MESSAGE STILL STARTING (claimStart, 2026-11-13, as Gloopy's): nothing to show yet, and the chat's machine is not
     // asked (it knows only the job before). A start that never finished (its request was cut off half-way) is undone after
@@ -3530,6 +3628,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const free = async (why) => {
       // What the job saved as it went is put back in the chat (like Claude Code); the page then loads the saved chat.
       const { steps, ev, idle, readQids } = await endLostJob(env, bucket, uid, meta, { type: "error", text: why });
+      await tellBroke(why);
       if (await sendQueuedNext(readQids)) return json({ ok: true, events: [ev], next: since, running: false, project: (await getJson(bucket, metaKey, idle)) || idle, reload: true });
       return json({ ok: true, events: [ev], next: since, running: false, project: idle, ...(steps.length ? { reload: true } : {}) });
     };
@@ -3621,6 +3720,8 @@ export async function handleCoder(request, env, ctx, deps) {
       // (The repository's attribution keys, as the machine read them at the last save: M-c-40.)
       let attribution = meta.attribution && typeof meta.attribution === "object" ? meta.attribution : null;
       const extraNotes = [];
+      // (What each of the chat's other repositories has that GitHub does not: extraWork.)
+      let work = meta.repoWork || null;
       // What an auto-fix asked for in the chat changes on the chat (autofixFor).
       const afMeta = {};
       let afPending = null;
@@ -3638,6 +3739,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // (A mid-turn push that found nothing new still means GitHub has the branch: a pull request queued for the turn's end
         // opens on it.)
         if (m && typeof m === "object") pushed = true;
+        if (m && Array.isArray(m.extra)) work = extraWork({ repoWork: work }, m.extra).repoWork || work;
         for (const x of m && Array.isArray(m.extra) ? m.extra : []) if (x && !x.ok) extraNotes.push("Not sent to GitHub in " + String(x.repo).slice(0, 100) + ": " + String(x.why || "the push failed").slice(0, 160));
       }
       if (!meta.readOnly && Array.isArray(res.midPushes) && res.midPushes.some((m) => m && m.pushed === true)) {
@@ -3654,6 +3756,7 @@ export async function handleCoder(request, env, ctx, deps) {
         const p = pushAnswer(p0);
         if (p && p.ok !== false) attribution = p.attribution && typeof p.attribution === "object" ? p.attribution : null;
         // THE CHAT'S OTHER REPOSITORIES (2026-11-06): each saved to the chat's branch in its own repository, and its pull request when Coder was asked for one.
+        work = extraWork({ repoWork: work }, p.extra).repoWork || work;
         for (const x of Array.isArray(p.extra) ? p.extra : []) {
           const line = !x.ok ? "Not sent to GitHub in " + x.repo + ": " + String(x.why || "the push failed").slice(0, 160) : x.kept ? (x.changed ? keptNote(x.repo) : "") : x.local ? "" : x.pushed ? "Pushed to the branch " + meta.branch + " in " + x.repo : "";
           if (line) extraNotes.push(line);
@@ -3863,7 +3966,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const knownShas = new Set((Array.isArray(meta.commits) ? meta.commits : []).map((c) => c && c.sha));
       const firstNew = meta.restoredPrior && typeof meta.restoredPrior === "object" ? commits.find((c) => c && !knownShas.has(c.sha)) : null;
       if (firstNew) commits = commits.map((c) => (c === firstNew ? { ...c, prior: meta.restoredPrior } : c));
-      const ended = { ...meta, ...modeNow, ...hookTitle, ...planTitle, ...(sessionRules ? { sessionRules } : {}), ...(typeof s.result.modelKept === "string" && s.result.modelKept ? { lastModel: s.result.modelKept.slice(0, 100) } : {}), background, saved: meta.turn, ...(cwd ? { cwd } : {}), attribution, pr, prs, pushed, commits, ...(firstNew ? { restoredPrior: undefined } : {}), unpushed, unpushedSince: unpushed ? unpushedSince : 0, refetch: false, ...(keptHere ? { kept: true } : {}), waiting: asked ? asked.type : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), usage: usageSummary(s.result.usage, meta.turn), ...(contextKept(s.result.context) ? { context: contextKept(s.result.context) } : {}), summary: String(s.result.summary || "").slice(0, 4000) || meta.summary || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), jobReplyTo: null, ...afMeta, convoEnded: undefined, ...goalAfter(meta.goal, s.result.goal) };
+      const ended = { ...meta, ...modeNow, ...hookTitle, ...planTitle, ...(sessionRules ? { sessionRules } : {}), ...(typeof s.result.modelKept === "string" && s.result.modelKept ? { lastModel: s.result.modelKept.slice(0, 100) } : {}), background, saved: meta.turn, ...(cwd ? { cwd } : {}), attribution, pr, prs, pushed, commits, ...(work ? { repoWork: work } : {}), ...(firstNew ? { restoredPrior: undefined } : {}), unpushed, unpushedSince: unpushed ? unpushedSince : 0, refetch: false, ...(keptHere ? { kept: true } : {}), waiting: asked ? asked.type : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), usage: usageSummary(s.result.usage, meta.turn), ...(contextKept(s.result.context) ? { context: contextKept(s.result.context) } : {}), summary: String(s.result.summary || "").slice(0, 4000) || meta.summary || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), jobReplyTo: null, ...afMeta, convoEnded: undefined, ...goalAfter(meta.goal, s.result.goal) };
       // A JOB PAUSED ON A CARD LEFT OPEN (coder-park.mjs; Claude Code: "Questions stay open until you answer them", and in its
       // cloud "you can still answer when you come back"): the chat is idle, waiting on that card (`parked`, `waiting` for the
       // notifications), its record kept beside the chat for the answer that takes the turn up again.
@@ -3872,12 +3975,18 @@ export async function handleCoder(request, env, ctx, deps) {
       Object.assign(ended, parkRec ? { status: "idle", parked: parkedMeta(parkRec), waiting: parkRec.kind } : { parked: null, ...(s.result.status === "parked" ? { status: "idle" } : {}) });
       // THE TURN'S STEP TIMES (2026-11-15): the Worker's (got, asked, machine) and the machine's (got, clone, setup, began,
       // first model request and answer, answered, ended), and when it was saved; kept with the chat and logged.
+      if (unpushedIn(ended)) ended.unpushedSince = ended.unpushedSince || Date.now();
       ended.timing = turnTiming(meta.timing, s.result.timing, Date.now());
       // (Saved in the background: the save's own lines wait with the chat for the page's next look.)
       ended.endNote = bg ? { turn: meta.turn, events: fresh.slice(own0) } : null;
+      // (Archived or unarchived while this save was on its way: as it is now, not as this request read it.)
+      { const rec = await getJson(bucket, metaKey, null); if (rec) { if (rec.archived) ended.archived = rec.archived; else delete ended.archived; } }
+      if (ended.archived && background.length) await stopBackground(background);
       console.log("coder: turn timing " + id + " #" + meta.turn + " " + JSON.stringify(ended.timing));
       await saveMeta(bucket, uid, ended);
-      if ((Number(meta.unpushed) || 0) !== ended.unpushed) await markUnpushed(ended.unpushed);
+      if (unpushedIn(meta) !== unpushedIn(ended)) await markUnpushed(unpushedIn(ended));
+      // (No card waits any more; a turn that broke off is told here, since no "done" said it is over.)
+      { const broke = ended.archived || parkRec ? "" : brokeOff(fresh.slice(0, own0)); if (broke) await tellBroke(hideIn([{ text: broke }], hidden)[0].text); else await closeNews(bucket, uid, id); }
       // (The check already failing when auto-fix was turned on: its fix starts now the chat is saved, the way a new failure's does.)
       if (afPending && ended.autofix === true) {
         const go = startAutofix(env, { fetchFn, cloudPaused: coderPaused, ...(ccloud ? { cloud: ccloud, installToken: deps.installToken, allowed: (email) => coderAllowed(env, { email }) && ccloud.allowed({ email }) } : {}), coder: (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }) }, afPending).catch((e) => console.log("coder: auto-fix at start " + id + ": " + String((e && e.message) || e).slice(0, 200)));
@@ -4091,12 +4200,16 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!meta.repo || meta.where === "local") return json({ ok: true, pr: null });
     const t = await userToken(env, bucket, uid, { fetchFn });
     if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
-    let n = meta.pr ? Number(meta.pr.number) : 0;
-    if (!n && meta.pushed && meta.branch) { const hit = ((await prStatuses(t.token, meta.repo, fetchFn).catch(() => null)) || []).find((x) => x.branch === meta.branch); n = hit ? hit.number : 0; }
+    // (`repo`: one of the chat's other repositories, each with a pull request of its own. 2026-12-24.)
+    const at = repoOf(meta, url.searchParams.get("repo"));
+    if (!at) return json({ error: "that repository is not in this chat" }, 404);
+    let n = at.pr ? Number(at.pr.number) : 0;
+    if (!n && at.pushed && meta.branch) { const hit = ((await prStatuses(t.token, at.repo, fetchFn).catch(() => null)) || []).find((x) => x.branch === meta.branch); n = hit ? hit.number : 0; }
     if (!n) return json({ ok: true, pr: null });
-    const pr = await prLine(t.token, meta.repo, n, fetchFn);
+    const pr = await prLine(t.token, at.repo, n, fetchFn);
     if (!pr) return json({ error: "GitHub did not show the pull request" }, 502);
-    if (!meta.pr) await updateJson(bucket, metaKey, (m) => (m && !m.pr ? { ...m, pr: { number: pr.number, url: pr.url } } : undefined)).catch(() => {});
+    if (at.extra && !at.pr) await updateJson(bucket, metaKey, (m) => (m && !(m.prs || {})[at.repo] ? { ...m, prs: { ...(m.prs || {}), [at.repo]: { number: pr.number, url: pr.url } } } : undefined)).catch(() => {});
+    if (!at.extra && !meta.pr) await updateJson(bucket, metaKey, (m) => (m && !m.pr ? { ...m, pr: { number: pr.number, url: pr.url } } : undefined)).catch(() => {});
     return json({ ok: true, pr });
   }
   // CREATE PULL REQUEST (the user's button): the open one when there is one,
@@ -4104,10 +4217,22 @@ export async function handleCoder(request, env, ctx, deps) {
   if (action === "pr" && request.method === "POST") {
     // (`draft`: opened as a draft, from the arrow by the button.)
     const ask = (await request.json().catch(() => null)) || {};
-    if (meta.readOnly) return json({ error: noPrNote(meta.repo) }, 409);
+    const at = repoOf(meta, ask.repo);
+    if (!at) return json({ error: "that repository is not in this chat" }, 404);
+    if (at.readOnly) return json({ error: noPrNote(at.repo) }, 409);
     if (meta.status === "running") return json({ error: "Coder is still working. Try again when it is done." }, 409);
     const t = await userToken(env, bucket, uid, { fetchFn });
     if (!t) return json({ error: "Connect GitHub again first." }, 401);
+    // ONE OF THE CHAT'S OTHER REPOSITORIES (2026-12-24): the same, in it.
+    if (at.extra) {
+      if (at.unpushed > 0) { const pu = await pushExtra(at.repo); if (pu.why) return json({ error: "The branch could not be pushed first: " + pu.why }, 502); meta = pu.meta; at.pushed = true; }
+      if (!at.pushed) return json({ error: "Coder has not saved any changes to " + at.repo + " yet." }, 400);
+      let pr = at.pr ? await prStillOpen(t.token, at.repo, at.pr, fetchFn) : null, made = null;
+      if (!pr) { made = await openPullRequest(t.token, at.repo, { head: meta.branch, base: at.base, title: "Coder: " + commitTitle(meta.summary || meta.title || "changes"), body: String(meta.summary || "").slice(0, 4000) + madeWith(await chatLinkFor(env, bucket, uid, meta, id), meta.attribution), draft: ask.draft === true }, fetchFn).catch(() => null); pr = made && made.number ? made : null; }
+      if (!pr) return json({ error: "GitHub would not open the pull request: " + prFailNote(at.repo, at.base, meta.branch, made, "there may be nothing new on the branch compared with " + at.base) }, 502);
+      const { next, res } = await changeMeta(bucket, metaKey, (cur) => ({ ...cur, prs: { ...(cur.prs || {}), [at.repo]: pr }, at: Date.now() }));
+      return res || json({ ok: true, url: pr.url, number: pr.number, project: next });
+    }
     // WHAT IS ONLY ON CODER'S MACHINE IS PUSHED FIRST (owner, 2026-11-16).
     if (Number(meta.unpushed) > 0) {
       const pu = await pushChat(env, bucket, uid, id, meta, post, { mark: markUnpushed });
@@ -4195,14 +4320,22 @@ export async function handleCoder(request, env, ctx, deps) {
     return json({ ok: true, answer: a, thread: next.filter((x) => (x.h || "") === scope).slice(-BTW_KEEP).map(({ h: _h, ...x }) => x) });
   }
 
-  // ARCHIVE A CHAT, AS CLAUDE CODE ON THE WEB ARCHIVES A SESSION (round 6, 2026-11-21): only a mark on the chat. It leaves
-  // the main list and is shown under Archived, where it can be opened or unarchived; nothing of it is deleted or stopped.
+  // ARCHIVE A CHAT, AS CLAUDE CODE ON THE WEB ARCHIVES A SESSION (round 6, 2026-11-21): a mark on the chat. It leaves the main
+  // list and is shown under Archived, where it can be opened, unarchived or deleted; nothing of it is deleted. (A CLOUD CHAT,
+  // 2026-12-24: what it was doing stops too, as an archived cloud session's does: its turn, a card it waited on, its background
+  // commands. Marked first, so what waits in line does not go out as the turn ends. It takes no message until unarchived.)
   if (action === "archive" && request.method === "POST") {
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     if (typeof body.archived !== "boolean") return json({ error: "say archived: true or false" }, 400);
     const at = Date.now();
     const { next, res } = await changeMeta(bucket, metaKey, (cur) => { const n = { ...cur }; if (body.archived) n.archived = at; else delete n.archived; return n; });
     if (res) return res;
+    if (body.archived && cloudChat(next)) {
+      await stopBackground(next.background);
+      // (Then saved, as the page does by looking on after a Stop: nobody looks at a chat that was just archived.)
+      if (next.status === "running" || parkedOf(next)) { await self("/stop", {}).catch(() => null); for (let i = 0, m = await saveNow(); m && m.status === "running" && i < 8; i++) { await new Promise((r) => setTimeout(r, 400)); m = await saveNow(); } }
+      return json({ ok: true, project: (await getJson(bucket, metaKey, null)) || next });
+    }
     return json({ ok: true, project: next });
   }
 
@@ -4345,12 +4478,14 @@ export async function handleCoder(request, env, ctx, deps) {
   if (action === "branches" && request.method === "GET") {
     const t = await userToken(env, bucket, uid, { fetchFn });
     if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
-    const r = await ghRead(t.token, "/repos/" + meta.repo + "/branches?per_page=100", { fetchFn });
+    const at = repoOf(meta, url.searchParams.get("repo"));
+    if (!at) return json({ error: "that repository is not in this chat" }, 404);
+    const r = await ghRead(t.token, "/repos/" + at.repo + "/branches?per_page=100", { fetchFn });
     if (!r.ok || !Array.isArray(r.data)) return json({ error: "GitHub could not list the branches" }, 502);
     // `all`: for Compare against, every branch but this chat's own (other chats' too); else none of Coder's.
     const all = url.searchParams.get("all") === "1";
     const names = r.data.map((b) => String((b && b.name) || "")).filter((n) => BRANCH.test(n) && (all ? n !== meta.branch : !n.startsWith("coder/")));
-    return json({ ok: true, base: meta.base, branches: [...new Set([meta.base, ...names])].slice(0, 100) });
+    return json({ ok: true, base: at.base, branches: [...new Set([at.base, ...names])].slice(0, 100) });
   }
   // SEVERAL REPOSITORIES IN ONE CHAT, like Claude Code (its docs, read 2026-11-06:
   // "You can add multiple repositories"; owner: "Finish all this"): up to 3 more,
@@ -4358,34 +4493,40 @@ export async function handleCoder(request, env, ctx, deps) {
   // the chat's branch. ADDED MID-CHAT TOO, between jobs (batch 6, M-d-48; Claude
   // Code adds a repository to a cloud session that is already going: its changelog,
   // "when Claude adds a repository to a cloud session"): the next job opens it next
-  // to the others. Taken away only before the first message (Claude Code has no
-  // remove, and a repository the chat worked in keeps its branch and commits).
+  // to the others. TAKEN OUT between jobs too (2026-12-24): what only Coder's
+  // machine has of it is pushed first, its branch and pull request stay on
+  // GitHub, and its folder on the machine is kept (withoutRepo).
   if (action === "repos" && (request.method === "POST" || request.method === "DELETE")) {
-    if (request.method === "DELETE" && meta.turn > 0) return json({ error: REPO_REMOVE_LATE }, 409);
-    if (meta.status === "running" || startingOf(meta) || rewindingOf(meta)) return json({ error: REPO_ADD_BUSY }, 409);
-    if (parkedOf(meta)) return json({ error: "Coder is waiting for your answer on its card: add the repository once it is done." }, 409);
-    const list = Array.isArray(meta.repos) ? meta.repos : [];
-    if (request.method === "DELETE") {
-      const gone = String(url.searchParams.get("repo") || "");
-      const next = { ...meta, repos: list.filter((r) => r.repo !== gone) };
-      await saveMeta(bucket, uid, next);
-      return json({ ok: true, project: next });
+    const out = request.method === "DELETE";
+    if (isNoRepo(meta) || !meta.repo) return json({ error: "This chat has no repository. Start a new chat with the repositories you want." }, 409);
+    if (meta.archived) return json({ error: ARCHIVED_SAID, archived: true }, 409);
+    if (meta.status === "running" || startingOf(meta) || rewindingOf(meta)) return json({ error: out ? REPO_REMOVE_BUSY : REPO_ADD_BUSY }, 409);
+    if (parkedOf(meta)) return json({ error: "Coder is waiting for your answer on its card: " + (out ? "take the repository out" : "add the repository") + " once it is done." }, 409);
+    // (Said in the chat, once it has begun: what Coder works on from the next message.)
+    const saySo = async (text) => { if (meta.turn > 0) await updateJson(bucket, keyOf(uid, id, "events.json"), (ev) => [...(Array.isArray(ev) ? ev : []), { at: Date.now(), type: "github", text }].slice(-MAX_EVENTS), { fallback: [] }).catch(() => {}); };
+    const events = async () => (meta.turn > 0 ? { events: await getJson(bucket, keyOf(uid, id, "events.json"), []) } : {});
+    if (out) {
+      const at = repoOf(meta, url.searchParams.get("repo"));
+      if (!at || !at.extra) return json({ error: at ? "this chat began with " + meta.repo + ": it can't be taken out" : "that repository is not in this chat" }, at ? 409 : 404);
+      if (at.unpushed > 0 && !at.readOnly) { const pu = await pushExtra(at.repo); if (pu.why) return json({ error: at.repo + " has work that is not on GitHub yet, and it could not be pushed (" + pu.why + "). It stays in the chat." }, 409); }
+      const { next, res } = await changeMeta(bucket, metaKey, (cur) => withoutRepo(cur, at.repo));
+      if (res) return res;
+      await saySo("Took " + at.repo + " out of this chat." + (at.pushed || at.unpushed > 0 ? " Its branch " + meta.branch + " stays on GitHub." : ""));
+      return json({ ok: true, project: next, ...(await events()) });
     }
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-    const repo = String(body.repo || "").trim();
-    if (!REPO.test(repo)) return json({ error: "pick one of your GitHub repositories" }, 400);
-    if (repo.toLowerCase() === String(meta.repo).toLowerCase() || list.some((r) => r.repo.toLowerCase() === repo.toLowerCase())) return json({ error: repo + " is already in this chat" }, 400);
-    if (list.length >= 3) return json({ error: "at most 3 more repositories in one chat" }, 400);
+    const list = Array.isArray(meta.repos) ? meta.repos : [], repo = String(body.repo || "").trim();
+    if (REPO.test(repo) && [meta.repo, ...list.map((r) => r.repo)].some((r) => String(r).toLowerCase() === repo.toLowerCase())) return json({ error: repo + " is already in this chat" }, 400);
+    if (list.length >= REPOS_MORE) return json({ error: "at most " + REPOS_MORE + " more repositories in one chat" }, 400);
     const t = await userToken(env, bucket, uid, { fetchFn });
     if (!t) return json({ error: "connect GitHub first", connect: true }, 409);
-    // Any repository this user can read (owner item 5, like the chat's own): one they cannot push to is read-only.
-    const r = await repoAccess(t.token, repo, { fetchFn });
-    if (!r.ok) return json({ error: "GitHub shows you no repository named " + repo + ". For a private one, add it to Coder in GitHub first.", install: installUrl(env) }, 404);
-    const base = String(r.data.default_branch || "main");
-    if (!BRANCH.test(base)) return json({ error: "this repository's main branch has a name Coder cannot use" }, 400);
-    const next = { ...meta, repos: [...list, { repo, base, ...(r.readOnly ? { readOnly: true } : {}) }] };
-    await saveMeta(bucket, uid, next);
-    return json({ ok: true, project: next });
+    const got = await extraRepoFor(t.token, { repo, base: body.base }, { env, fetchFn });
+    if (got.res) return got.res;
+    if (!withRepo(meta, got.x)) return json({ error: "This chat has had " + REPO_SLOTS_MAX + " other repositories already. Start a new chat for this one." }, 409);
+    const { next, res } = await changeMeta(bucket, metaKey, (cur) => ((cur.repos || []).some((r) => r.repo === got.x.repo) || (cur.repos || []).length >= REPOS_MORE ? cur : withRepo(cur, got.x) || cur));
+    if (res) return res;
+    await saySo("Added " + got.x.repo + " (from " + got.x.base + ")." + (got.x.readOnly ? " It is read-only for you: changes stay in this chat." : "") + " Coder opens it with your next message.");
+    return json({ ok: true, project: next, ...(await events()) });
   }
   // RENAME THE CHAT from the page (the title's ▾ menu, like Claude Code's; 2026-11-15): plain text, 1-80 characters.
   // (Only the owner's own chats: another account's chat is not under their key, so it is "no such project" above.)
@@ -4523,23 +4664,26 @@ export async function handleCoder(request, env, ctx, deps) {
     // COMPARE AGAINST ANOTHER BRANCH, like Claude Code ("the diff view compares the session's changes
     // against its base branch by default. To compare against any other branch in the repository, select
     // Compare against and pick one": its docs, read 2026-11-07; owner, item 4).
-    const against = String(url.searchParams.get("against") || "").trim() || meta.base;
+    // (`repo`: one of the chat's other repositories, 2026-12-24.)
+    const at = repoOf(meta, url.searchParams.get("repo"));
+    if (!at) return json({ error: "that repository is not in this chat" }, 404);
+    const against = String(url.searchParams.get("against") || "").trim() || at.base;
     if (!BRANCH.test(against) || against.includes("..") || against.startsWith("-") || against.startsWith("/")) return json({ error: "that is not a branch name" }, 400);
     // A READ-ONLY CHAT (owner item 5): its branch is only on Coder's machine, so the machine shows it, as
     // GitHub's compare would (like Claude Code, whose diff view also shows what is not pushed yet).
     // (And a chat with commits not pushed yet, owner 2026-11-16: its machine has them, woken from its kept disk if asleep;
     // if it cannot answer, GitHub's copy is shown with a note.)
     let localWhy = "";
-    if (meta.readOnly || Number(meta.unpushed) > 0) {
-      const r = await post("/diff", { project: id, repo: meta.repo, against, git: await gitAccess(env, uid, id, meta.turn) }).then((x) => x.json()).catch(() => null);
+    if (at.readOnly || at.unpushed > 0) {
+      const r = await post("/diff", { project: id, repo: at.repo, ...(at.extra ? { slot: at.slot } : {}), against, git: await gitAccess(env, uid, id, meta.turn) }).then((x) => x.json()).catch(() => null);
       if (r && r.ok) {
         const files = (Array.isArray(r.files) ? r.files : []).slice(0, 100).map((f) => ({ path: String(f.path || ""), add: f.add | 0, del: f.del | 0, patch: typeof f.patch === "string" ? f.patch.slice(0, 20000) : "" }));
-        return json({ ok: true, against, files, add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), local: true, ...(meta.readOnly ? {} : { unpushed: Number(meta.unpushed) || 0 }) });
+        return json({ ok: true, against, files, add: files.reduce((n, f) => n + f.add, 0), del: files.reduce((n, f) => n + f.del, 0), local: true, ...(at.readOnly ? {} : { unpushed: at.unpushed }) });
       }
-      if (meta.readOnly) return json({ error: "Coder's machine could not show the changes" + (r && r.why ? ": " + String(r.why).slice(0, 200) : "") }, 502);
-      localWhy = "Showing what GitHub has: Coder's machine could not show its " + meta.unpushed + " unpushed commit" + (meta.unpushed === 1 ? "" : "s") + " just now.";
+      if (at.readOnly) return json({ error: "Coder's machine could not show the changes" + (r && r.why ? ": " + String(r.why).slice(0, 200) : "") }, 502);
+      localWhy = "Showing what GitHub has: Coder's machine could not show its " + at.unpushed + " unpushed commit" + (at.unpushed === 1 ? "" : "s") + " just now.";
     }
-    const c = await gh(t.token, "/repos/" + meta.repo + "/compare/" + encodeURIComponent(against) + "..." + encodeURIComponent(meta.branch), { fetchFn });
+    const c = await gh(t.token, "/repos/" + at.repo + "/compare/" + encodeURIComponent(against) + "..." + encodeURIComponent(meta.branch), { fetchFn });
     const noteOn = localWhy ? { note: localWhy } : {};
     if (c.status === 404) return json({ ok: true, against, files: [], add: 0, del: 0, ...noteOn });
     if (!c.ok || !c.data) return json({ error: "GitHub could not show the changes" }, 502);
@@ -4566,9 +4710,10 @@ export async function handleCoder(request, env, ctx, deps) {
     // comes back. Only this chat's records go, below.
     // ITS UNPUSHED WORK GOES TO GITHUB FIRST (owner, 2026-11-16): the machine's disk, the only place it is, goes below. If the
     // push fails, the chat is kept unless the page says to delete it anyway (`?force=1`).
-    if (Number(meta.unpushed) > 0 && !meta.readOnly && url.searchParams.get("force") !== "1") {
+    if (unpushedIn(meta) > 0 && !meta.readOnly && url.searchParams.get("force") !== "1") {
       const pu = await pushChat(env, bucket, uid, id, meta, post, { note: false, mark: markUnpushed });
-      if (!pu.ok) return json({ error: "This chat has " + meta.unpushed + " commit" + (meta.unpushed === 1 ? "" : "s") + " not pushed to GitHub, and the push failed (" + pu.why + "). Delete it anyway to lose them.", unpushed: meta.unpushed }, 409);
+      const left = pu.ok ? unpushedIn(pu.project) : unpushedIn(meta);
+      if (left) return json({ error: "This chat has " + left + " commit" + (left === 1 ? "" : "s") + " not pushed to GitHub, and the push failed (" + (pu.ok ? pu.text : pu.why) + "). Delete it anyway to lose them.", unpushed: left }, 409);
     }
     // (THE JOB IS STOPPED ONLY ONCE NOTHING CAN REFUSE THE DELETE, live test, 2026-11-21: a refused delete had already stopped
     // the chat, so it stayed in Recents looking stopped.)
@@ -4596,6 +4741,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // (Not for a local chat: it never had one.)
     if (meta.where !== "local" && typeof deps.dropMachine === "function") await deps.dropMachine(uid + "-" + id).catch(() => {});
     if (meta.where !== "local") await leaveCloudLine(bucket, uid, id).catch(() => {});
+    await closeNews(bucket, uid, id, { gone: true });
     if (meta.scratch === true) for (const k of [memoryKey(uid, chatScope(meta)), memoryFilesKey(uid, chatScope(meta)), rulesKey(uid, chatScope(meta))]) await bucket.delete(k).catch(() => {});
     return json({ ok: true });
   }
@@ -4642,6 +4788,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (meta.status === "running" && (!st || st.running === false)) {
       // What the job saved as it went is kept (like Claude Code).
       const { readQids } = await endLostJob(env, bucket, uid, meta, { type: "stopped" });
+      await closeNews(bucket, uid, id);
       await sendQueuedNext(readQids);
       // The page loads the saved chat (it no longer waits for a machine that is gone).
       return json({ ok: true, reload: true });
@@ -4821,11 +4968,13 @@ async function startGloopy(g) {
   const run = sched && sched.id ? { id: sched.id } : carried;
   // THE TOOLS THEY ALLOWED FOR THIS JOB (the Permissions page's Ask, 2026-12-24): one OK holds until the job ends, so through the job's
   // later cards and questions too; their own next message begins another job.
-  const grants = body.card === true || (!sched && meta.waiting === "question" && !meta.pending) ? [...new Set([...(Array.isArray(meta.jobOks) ? meta.jobOks : []), meta.grant].filter((x) => JOB_OK.test(String(x || ""))))].slice(0, 30) : [];
+  // (The same job as before its card or question: what was allowed for it holds, and Mate's effort is as it left it.)
+  const sameJob = body.card === true || (!sched && meta.waiting === "question" && !meta.pending), effortLevel = sameJob && typeof meta.effortLevel === "string" ? meta.effortLevel : "";
+  const grants = sameJob ? [...new Set([...(Array.isArray(meta.jobOks) ? meta.jobOks : []), meta.grant].filter((x) => JOB_OK.test(String(x || ""))))].slice(0, 30) : [];
   // (THE MESSAGE ITSELF IS KEPT WITH THE CHAT until its answer is saved, 2026-12-25: a computer that stops before it sent a step
   // took the message with it: endLostJob. `took`: its computer has it: gloopyState.)
   const shownText = text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)");
-  const next = { ...meta, jobOks: grants, turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, startAt: Date.now(), ...(mid ? { mid } : {}), waiting: null, pending: null, note: "", grant: "", used: false, ran: [], marks, ...(!sched || !(sched.coder || sched.wake) ? { chainFrom: meta.turn + 1 } : {}), asked: sched ? null : { turn: meta.turn + 1, at: Date.now(), text: shownText }, took: 0, bg: !!sched, denied, run, ...(tz ? { tz } : {}) };
+  const next = { ...meta, effortLevel, jobOks: grants, turn: meta.turn + 1, status: "running", at: Date.now(), starting: null, start: claim.id, startAt: Date.now(), given: typeof meta.grant === "string" ? meta.grant : "", ...(mid ? { mid } : {}), waiting: null, pending: null, note: "", grant: "", used: false, ran: [], marks, ...(!sched || !(sched.coder || sched.wake) ? { chainFrom: meta.turn + 1 } : {}), asked: sched ? null : { turn: meta.turn + 1, at: Date.now(), text: shownText }, took: 0, bg: !!sched, denied, run, ...(tz ? { tz } : {}) };
   const rules = await readRules(bucket, uid);
   // GLOOPY'S KEYS (2026-11-09, as Coder's): its machine gets where they apply and this job's pass for the Worker's egress,
   // which adds them; their values are kept sealed here to hide them in its chat.
@@ -4849,7 +4998,7 @@ async function startGloopy(g) {
   if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch }).catch(() => {}));
   let r;
   try {
-    r = await post("/turn", { agent: "gloopy", ...(g.ccloud ? { coder: true } : {}), self, ownMemory, ownerSkills: await ownerSkills(bucket, uid, { commands: false }).catch(() => []), start: claim.id, ...connOn, background: !!sched, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", text: text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), shown: sched ? (sched.coder ? reportShown(sched.coder) : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid)), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
+    r = await post("/turn", { agent: "gloopy", ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), self, ownMemory, ownerSkills: await ownerSkills(bucket, uid, { commands: false }).catch(() => []), start: claim.id, ...connOn, background: !!sched, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", text: text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), shown: sched ? (sched.coder ? reportShown(sched.coder) : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid)), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
   } catch (e) {
     await notStarted();
     return json({ error: "Mate's computer could not be started (" + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200) + "). Try again in a minute." }, 502);
@@ -5084,12 +5233,14 @@ async function gloopyState(g) {
     if (Array.isArray(s.result.pageRequests) && s.result.pageRequests.length) await keepPages(bucket, uid, s.result.pageRequests);
     // Schedules Gloopy stopped in this turn come off now, and the ones it set are kept when the owner's settings allow
     // them with no card (2026-11-09).
-    const stopped = Array.isArray(s.result.scheduleRemovals) ? s.result.scheduleRemovals.filter((x) => typeof x === "string") : [];
+    const change = (await readPermissions(bucket, uid)).t_resched, may = change === "allow" || (change === "ask" && String(meta.given || "").startsWith("tool:t_resched"));
+    const stopped = may && Array.isArray(s.result.scheduleRemovals) ? s.result.scheduleRemovals.filter((x) => typeof x === "string") : [];
     const wakes = Array.isArray(s.result.scheduleAdds) ? s.result.scheduleAdds : [];
     // Schedules Gloopy paused or set going again, and changed, when the owner asked (the audit, 2026-11-10): a change kept
-    // only as the owner's settings, as kept here, allow it with no card; going again not while they say never.
+    // only as the owner's settings, as kept here, allow it (Change or remove schedules: Always allow, or Ask and they said yes to it
+    // for this run); going again, or changed, not while the kind itself is on Never.
     const pauses = Array.isArray(s.result.schedulePauses) ? s.result.schedulePauses.filter((x) => x && typeof x.id === "string").slice(0, 20) : [];
-    const edits = Array.isArray(s.result.scheduleEdits) ? s.result.scheduleEdits.filter((x) => x && typeof x.id === "string").slice(0, 10) : [];
+    const edits = change === "allow" && Array.isArray(s.result.scheduleEdits) ? s.result.scheduleEdits.filter((x) => x && typeof x.id === "string").slice(0, 10) : [];
     if (stopped.length || wakes.length || pauses.length || edits.length) {
       const sd = await readSchedules(bucket, uid), perms = await readPermissions(bucket, uid), at = Date.now();
       const modeOf = (once) => (once ? perms.wake : perms.schedule);
@@ -5097,11 +5248,11 @@ async function gloopyState(g) {
       const had = new Set(sd.items);
       addFromTurn(sd, wakes, perms, at);
       if (id !== GLOOPY_ID) for (const x of sd.items) if (!had.has(x)) x.chat = id; // (each runs in the chat it was set in)
-      for (const p of pauses) { const it = sd.items.find((x) => !x.event && x.id === p.id); if (it && (p.paused === true || modeOf(Number.isFinite(it.once)) !== "deny")) setPaused(sd, it.id, p.paused === true, at); }
+      for (const p of pauses) { const it = sd.items.find((x) => !x.event && x.id === p.id); if (it && (p.paused === true || (may && modeOf(Number.isFinite(it.once)) !== "deny"))) setPaused(sd, it.id, p.paused === true, at); }
       for (const e of edits) {
         const it = sd.items.find((x) => !x.event && x.id === e.id);
         const spec = e.spec ? cleanSchedule(e.spec) : null;
-        if (!it || modeOf(spec ? Number.isFinite(spec.once) : Number.isFinite(it.once)) !== "allow") continue;
+        if (!it || modeOf(spec ? Number.isFinite(spec.once) : Number.isFinite(it.once)) === "deny") continue;
         try { editSchedule(sd, it.id, { name: String(e.name || ""), task: String(e.task || ""), spec }, at); } catch { /* its time has passed */ }
       }
       await writeSchedules(bucket, uid, user.email, sd);
@@ -5135,7 +5286,7 @@ async function gloopyState(g) {
     const paused = st === "done" && typeof s.result.paused === "string" && s.result.paused ? "Paused by its monitor: " + s.result.paused.slice(0, 200) : "";
     if (meta.run && typeof meta.run.id === "string") await endRun(bucket, uid, meta.run.id, paused ? "failed" : st === "done" ? (waits ? "waiting" : "succeeded") : "failed", paused || (st === "done" ? (waits ? "It is waiting for your answer." : "") : RUN_FAILED[st] || String(s.result.summary || "Something went wrong.").slice(0, 200)));
     // (What the message's AI calls used, as Coder's chats keep it: `usage`, 2026-11-15, the owner: "yes pls".)
-    const ended = { ...meta, asked: null, marks, notesMark, saved: meta.turn, ...(cwd ? { cwd } : {}), waiting: asked ? asked.type : null, pending: want, run: waits ? meta.run || null : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), summary: String(s.result.summary || "").slice(0, 4000) || meta.summary || "", last: lastLine((want && want.step) || (asked && asked.text) || s.result.summary) || meta.last || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), usage: usageSummary(s.result.usage, meta.turn) };
+    const ended = { ...meta, asked: null, marks, notesMark, saved: meta.turn, ...(cwd ? { cwd } : {}), waiting: asked ? asked.type : null, pending: want, run: waits ? meta.run || null : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), summary: String(s.result.summary || "").slice(0, 4000) || meta.summary || "", last: lastLine((want && want.step) || (asked && asked.text) || s.result.summary) || meta.last || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), usage: usageSummary(s.result.usage, meta.turn, { each: true }), effortLevel: ["low", "medium", "high"].includes(s.result.effortLevel) ? s.result.effortLevel : "" };
     await saveMeta(bucket, uid, ended);
     // (The other Gloopys the owner asked the first one to make: its `new_gloopy` tool.)
     if (id === GLOOPY_ID && Array.isArray(s.result.gloopyAdds) && s.result.gloopyAdds.length) {
@@ -5615,10 +5766,21 @@ async function tellPermissions(g, permissions) {
 async function gloopyPermissions(g) {
   const { request, bucket, uid } = g;
   const now = await readPermissions(bucket, uid);
-  const out = (p) => json({ ok: true, permissions: p, list: PERMISSIONS, tools: TOOL_PERMISSIONS.map(({ key, label, hint }) => ({ key, label, hint })), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING });
+  // (Each plugin connected, with its tools: the choices are the connector's own, the same Coder has; one nobody set is on Always
+  // allow for Mate. `always`: its service asks for the owner's OK every time, so it can't be on Always allow. 2026-12-25.)
+  const plugins = async () => (await readConnectors(bucket, uid)).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = unsetPerm(c, t) ? "allow" : permOf(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : asks ? "ask" : p, ...(asks ? { always: true } : {}) }; }) }));
+  const row = ({ key, label, hint }) => ({ key, label, hint });
+  const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING });
   if (request.method === "GET") return out(now);
   if (request.method !== "POST") return json({ error: "Mate has no permissions " + request.method }, 400);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
+  // A PLUGIN'S TOOL: { plugin: its id, tool, mode }.
+  if (typeof body.plugin === "string") {
+    const c = (await readConnectors(bucket, uid)).find((x) => x.id === body.plugin), t = c && (c.tools || []).find((x) => x.name === body.tool);
+    if (!t || !GLOOPY_MODES.includes(body.mode) || (body.mode === "allow" && asksAlways(c, t))) return json({ error: t ? "That can't be chosen for this tool." : "That plugin or tool is not there any more. Open this page again." }, 400);
+    await setPerms(bucket, uid, c.id, { tool: t.name, perm: body.mode === "deny" ? "block" : body.mode });
+    return out(now);
+  }
   const set = body.set && typeof body.set === "object" ? body.set : {};
   const bad = Object.entries(set).find(([k, v]) => !ALL_KEYS.includes(k) || !GLOOPY_MODES.includes(v));
   if (bad || !Object.keys(set).length) return json({ error: "Give set: one or more of " + ALL_KEYS.join(", ") + ", each ask, allow or deny." }, 400);
@@ -5630,7 +5792,7 @@ async function gloopyPermissions(g) {
   // Kept for Gloopy's next message (changedNote): what the owner changed, as it is now.
   if (Object.keys(diff).length) await tellPermissions(g, next);
   if (Object.keys(diff).length) { const was = await getJson(bucket, gloopyChangedKey(uid), {}); await putJson(bucket, gloopyChangedKey(uid), { ...(was && typeof was === "object" ? was : {}), ...diff }); }
-  return json({ ...(await out(next).json()), ...(meta && meta !== before ? { closed: true, project: meta } : {}) });
+  return json({ ...(await (await out(next)).json()), ...(meta && meta !== before ? { closed: true, project: meta } : {}) });
 }
 
 /**

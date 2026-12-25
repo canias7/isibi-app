@@ -125,6 +125,11 @@ const putFound = (to, from, more = []) => { for (const k of [...FOUND, ...more])
 export const PERMS = ["allow", "ask", "block"];
 export const permOf = (c, t) => { const p = c && c.perms && c.perms[t.name]; return PERMS.includes(p) ? p : t.readOnly ? "allow" : "ask"; };
 
+/** A tool its maker marked always-ask, or one of a connector that moves real money and isn't read-only: asks every time. */
+export const asksAlways = (c, t) => !!t.always || (!t.readOnly && CATALOG.some((k) => k.askWrites && k.url === c.url));
+/** Whether the owner never chose for this tool (for Mate it is then on Always allow: gloopy-permissions.mjs). */
+export const unsetPerm = (c, t) => !PERMS.includes(c && c.perms && c.perms[t.name]);
+
 /** Set one tool's permission, or a whole group's ("read" or "write"). Gives the connector, or null. */
 export async function setPerms(bucket, uid, id, { tool = "", group = "", perm }) {
   if (!PERMS.includes(perm)) return null;
@@ -231,7 +236,7 @@ export async function setConnectorState(bucket, uid, id, { disabled, seen }) {
 /** What the page is shown of a connector: never its sign-in. */
 export function connectorOut(c) {
   const k = catalogEntryOf(c.url);
-  return { id: c.id, name: c.name, url: c.url, about: c.about || (k ? k.about : ""), custom: !k, ...(logoOf(c.url) ? { logo: logoOf(c.url) } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+  return { id: c.id, name: c.name, url: c.url, about: c.about || (k ? k.about : ""), custom: !k, ...(logoOf(c.url) ? { logo: logoOf(c.url) } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(unsetPerm(c, t) ? { unset: true } : {}), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */
@@ -298,10 +303,10 @@ export function toolsFor(list, off = [], toolsOff = [], { allOff = false } = {})
       map[name] = { id: c.id, tool: t.name };
       const params = t.inputSchema && typeof t.inputSchema === "object" && t.inputSchema.type === "object" ? t.inputSchema : { type: "object", properties: {} };
       // Real money (Robinhood: CATALOG askWrites): every tool that is not read-only asks the owner each time, even in Auto.
-      const always = t.always || (!t.readOnly && CATALOG.some((k) => k.askWrites && k.url === c.url));
+      const always = asksAlways(c, t);
       // (`connector`: the connector's name, its MCP server's in the hooks' mcp_server: D2 of recheck 3. `server` is its id.
       // `tool`: the tool's own name, for its display name on the permission card, as Claude Code makes it: round 6.)
-      tools.push({ name, label: c.name + ": " + (t.title || t.name), readOnly: !!t.readOnly, perm: permOf(c, t), server: c.id, connector: c.name, tool: t.name, ...(c.status === "error" ? { failed: true } : {}), ...(always ? { always: true } : {}), ...(t.alwaysLoad ? { alwaysLoad: true } : {}), ...(t.maxChars ? { maxChars: t.maxChars } : {}), ...(typeof t.searchHint === "string" && t.searchHint ? { searchHint: t.searchHint } : {}),
+      tools.push({ name, label: c.name + ": " + (t.title || t.name), readOnly: !!t.readOnly, perm: permOf(c, t), ...(unsetPerm(c, t) ? { unset: true } : {}), server: c.id, connector: c.name, tool: t.name, ...(c.status === "error" ? { failed: true } : {}), ...(always ? { always: true } : {}), ...(t.alwaysLoad ? { alwaysLoad: true } : {}), ...(t.maxChars ? { maxChars: t.maxChars } : {}), ...(typeof t.searchHint === "string" && t.searchHint ? { searchHint: t.searchHint } : {}),
         description: ("From the " + c.name + " connector (MCP). " + String(t.description || t.title || t.name)).slice(0, DESCRIPTION_MAX), parameters: params });
     }
   }
@@ -1830,7 +1835,7 @@ export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(
   if (!meta || String(meta.turn) !== turn) return answer({ error: "that chat has moved on" }, 403);
   let body = null;
   try { body = JSON.parse((await request.text()).slice(0, 2_000_000)); } catch { body = null; }
-  return mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn, now, pollMs });
+  return mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn, now, pollMs, cloud: true });
 }
 
 /**
@@ -1838,7 +1843,7 @@ export async function handleMcp(request, env, { fetchFn = fetch, now = Date.now(
  * chat's runner on the person's computer (src/coder-local.mjs handleLocalMcp, the desktop app's credential). An answer to a
  * connector's question, an mcp_tool hook's call, or a tool call to one of the chat's connectors.
  */
-export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn = fetch, now = Date.now(), pollMs = 0 } = {}) {
+export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetchFn = fetch, now = Date.now(), pollMs = 0, cloud = false } = {}) {
   // THE OWNER'S ANSWER TO A CONNECTOR'S QUESTION (MCP elicitation, src/coder-elicit.mjs): kept for the call that waits on it.
   if (body && body.answer && typeof body.answer === "object") { const k = await keepAnswer(bucket, uid, id, body.answer); return answer(k, k.error ? 400 : 200); }
   // AN MCP_TOOL HOOK'S CALL (fix round 4, CL4): { hook: { server, tool, args, timeoutMs } }, only to a connector this chat
@@ -1847,6 +1852,12 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   if (!body || typeof body.tool !== "string") return answer({ error: "that tool call could not be read" }, 400);
   const which = await jobTool(bucket, uid, id, turn, body.tool);
   if (!which) return answer({ error: "not one of this job's connector tools" }, 403);
+  // MATE'S PERMISSIONS PAGE CHANGED WHILE IT WORKS (2026-12-25): its tools came with the turn, so what was allowed then is looked at
+  // again here. A cloud Mate's own card makes its call from the Worker, never through here; on this computer the card is the app's.
+  if (meta && meta.kind === "gloopy") {
+    const c = (await readConnectors(bucket, uid)).find((x) => x.id === which.id), p = c && c.perms && c.perms[which.tool];
+    if (p === "block" || (cloud && p === "ask")) return answer({ text: "not done: the owner just set this plugin's tool to " + (p === "ask" ? "Ask" : "Never") + " on their Permissions page. " + (p === "ask" ? "Say what you were about to do and stop; it asks them on a card in your next message." : "Don't do it another way; tell them it is set to Never there."), isError: true });
+  }
   // A JOB THAT CAN ASK THE OWNER (`ask`, Coder's own chats) gets the call as a stream: the server's questions as they come,
   // then its answer (src/coder-elicit.mjs). Any other gets the answer alone, and a question is cancelled.
   // (The chat's working folders, which the machine sends with each call: the session's roots, Claude Code's roots/list.)

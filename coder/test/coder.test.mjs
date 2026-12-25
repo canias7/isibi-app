@@ -537,8 +537,8 @@ test("CD17 chats: each is its own session (two on one repo get their own id and 
   assert.deepEqual((await (await go("projects/" + b.id + "/branches?all=1")).json()).branches, ["main", "release-2.4", "coder/other-chat"]);
   assert.deepEqual((await (await go("projects/" + b.id + "/branches")).json()).branches, ["main", "release-2.4"]);
   const ui2 = readFileSync(HERE("public/coder.js"), "utf8");
-  assert.match(ui2, /'<div class="cd-compare"><label for="cdCompare">Compare against<\/label><select id="cdCompare">'/);
-  assert.match(ui2, /'\/changes' \+ \(S\.compareAgainst \? '\?against=' \+ encodeURIComponent\(S\.compareAgainst\) : ''\)/);
+  assert.match(ui2, /'<div class="cd-compare">' \+ [^\n]*'<label for="cdCompare">Compare against<\/label><select id="cdCompare">'/);
+  assert.match(ui2, /'\/changes' \+ qs\(\{ against: S\.compareAgainst, repo: S\.changesRepo \}\)/);
   // REMOVE: an idle chat goes from the list; a running one too (live test, 2026-11-21, like Claude Code): its job is
   // stopped first, as Stop does, it leaves the watch list, and only its own records go.
   const P = "coder/user-1234567890abcdef/";
