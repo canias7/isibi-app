@@ -6,7 +6,8 @@
 // cut off before that is counted from what was sent and what came. While plans are off, `metered` IS the fetch it was given.
 //
 // test/plan-paths.test.mjs reads src/ and fails when a file reaches the AI without this.
-import { plansMode, freeEmail, tokensCost, SPOKEN_CHAR, PICTURE, VIDEO_SECOND, VIDEO_LITE_SECOND } from "./plan-config.mjs";
+import { freeHere } from "./team-place.mjs";
+import { plansMode, tokensCost, SPOKEN_CHAR, PICTURE, VIDEO_SECOND, VIDEO_LITE_SECOND } from "./plan-config.mjs";
 import { usage } from "./plan-ledger.mjs";
 
 const AI = /^https:\/\/api\.x\.ai\/v1\//;
@@ -121,7 +122,7 @@ export async function hold(env, uid, { est, turn = "", who = "coder", email, ctx
   if (mode === "off" || !uid) return { close: async () => {} };
   const id = crypto.randomUUID();
   let r;
-  try { r = await usage(env, uid, "open", { id, est, turn, who, ...(whole ? { whole } : {}), quiet: mode !== "on", ...(email !== undefined ? { free: freeEmail(env, email) } : {}) }, now); }
+  try { r = await usage(env, uid, "open", { id, est, turn, who, ...(whole ? { whole } : {}), quiet: mode !== "on", ...(email !== undefined ? { free: freeHere(env, uid, email) } : {}) }, now); }
   catch (e) { if (mode === "on") return { down: true, stop: null, close: async () => {} }; return { close: async () => {} }; }
   if (!r.ok) return { stop: r.stop, close: async () => {} };
   let done = false;
@@ -200,7 +201,7 @@ export function startsWork(method, parts) {
 export async function gate(env, uid, email, { mate = "" } = {}) {
   if (plansMode(env) !== "on") return null;
   let r;
-  try { r = await usage(env, uid, "may", { ...(email === undefined ? {} : { free: freeEmail(env, email) }), ...(mate ? { mate } : {}) }); }
+  try { r = await usage(env, uid, "may", { ...(email === undefined ? {} : { free: freeHere(env, uid, email) }), ...(mate ? { mate } : {}) }); }
   catch { return plain({ error: DOWN, retry: true }, 503); }
   return r.ok ? null : plain(stopBody(r.stop), 402);
 }

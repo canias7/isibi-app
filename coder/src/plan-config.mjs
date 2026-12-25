@@ -41,11 +41,12 @@ export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["M
 export const SCREEN_CONTROL_SHOWN = false;
 export const givesNow = () => GIVES.filter(([name]) => SCREEN_CONTROL_SHOWN || name !== "Screen control");
 /**
- * THE TEAM PLAN's numbers. `people`: how many are inside the first price. `seats`: the kinds of seat, each one's price for a person more and
- * its use, as so many times the first personal plan's; the same features in both. A seat with no price yet (null) is not shown and not sold. `open`: a team can be made (until
- * then its card says "Coming soon" and lists only its price). `gives`: what its card lists then; `strong`: the one in bold.
+ * THE TEAM PLAN's numbers. A team starts at its Owner's own seat (`cents`), a Premium one, always. `seats`: the kinds of seat for
+ * everybody added, each one's price and its use, as so many times the first personal plan's; the same features in both. `maxPeople`:
+ * the Owner and invites that wait counted. `graceDays`: a team goes on this long after a renewal that wasn't paid. `personal`: what becomes of the Owner's own Personal plan when their team starts: "keep" (it
+ * goes on, for their Personal place) or "end" (it stops at the end of what is paid). `gives`: what its card lists; `strong`: the one in bold. Whether teams are on: teamsOn below.
  */
-export const TEAM = Object.freeze({ open: false, cents: 10000, people: 1, maxPeople: 100, seats: Object.freeze([Object.freeze({ id: "standard", name: "Standard", cents: 3000, times: 1 }), Object.freeze({ id: "premium", name: "Premium", cents: null, times: null })]), strong: "Secure workspace with SAML SSO and MFA", gives: Object.freeze(["Everything in Personal for each person", "Secure workspace with SAML SSO and MFA", "See who is working and on what", "Invite and remove people", "Shared plugins, skills and permissions"]) });
+export const TEAM = Object.freeze({ graceDays: 14, personal: "keep", cents: 10000, people: 1, maxPeople: 100, seats: Object.freeze([Object.freeze({ id: "standard", name: "Standard", cents: 3000, times: 1.5 }), Object.freeze({ id: "premium", name: "Premium", cents: 10000, times: 5 })]), strong: "Secure workspace with SAML SSO and MFA", gives: Object.freeze(["Everything in Personal for each person", "Secure workspace with SAML SSO and MFA", "See who is working and on what", "Invite and remove people", "Shared plugins, skills and permissions"]) });
 
 export const EVERY = Object.freeze(["month", "year"]);
 /** The seats that have a price. */
@@ -55,6 +56,8 @@ export const planBy = (id) => PLANS.find((p) => p.id === id) || null;
 /** A price in cents for a month or a year. */
 export const priceFor = (cents, every) => (every === "year" ? cents * YEAR_PAYS : cents);
 export const priceOf = (id, every) => priceFor(planBy(id).cents, every);
+/** The AI use one month of a seat in a team holds. */
+export const seatUse = (id, margin = MARGIN) => Math.round(seatBy(id).times * dollars(PLANS[0].cents / 100) * (1 - margin));
 /** The AI use one month of a plan holds, and a pack. */
 export const monthOf = (id, margin = MARGIN) => Math.round((planBy(id) || PLANS[0]).times * dollars(PLANS[0].cents / 100) * (1 - margin));
 export const packOf = (margin = MARGIN) => Math.round(dollars(PLAN.packCents / 100) * (1 - margin));
@@ -91,7 +94,9 @@ export const NEEDS = Object.freeze(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"
 export const PRICE_NAMES = Object.freeze([...PLANS.flatMap((p) => EVERY.map((e) => p.id + "_" + e)), "pack"]);
 /** The Team plan's, in the same line: team_month, team_year (the first price), then for each seat with a price team_standard_month, … Not needed until a team can be made. */
 export const teamPriceNames = () => EVERY.flatMap((e) => ["team_" + e, ...seatsNow().map((x) => "team_" + x.id + "_" + e)]);
-export const canSellTeams = (env) => { const p = pricesOf(env); return TEAM.open && canSell(env) && teamPriceNames().every((n) => p[n]); };
+/** Teams are switched on (the Worker variable CODER_TEAMS: "on"; anything else is off: no address answers, no screen shows them, and the card says "Coming soon"). */
+export const teamsOn = (env) => !!(env && env.TEAM && env.CODER_BUCKET && word(env, "CODER_TEAMS").toLowerCase() === "on");
+export const canSellTeams = (env) => { const p = pricesOf(env); return teamsOn(env) && canSell(env) && teamPriceNames().every((n) => p[n]); };
 export function pricesOf(env) {
   const out = {};
   for (const x of word(env, "STRIPE_PRICES").split(/[\s,]+/)) { const m = /^([a-z_]{1,40})=(price_\w{1,100})$/.exec(x); if (m) out[m[1]] = m[2]; }

@@ -21,7 +21,7 @@ export const PREFIXES = ["coder/", "coder-shared/", "coder-feedback/"];
 /** App-wide config: not about a person, kept. */
 export const KEEP = new Set(["coder/push/vapid.json"]);
 /** Coder's own top-level folders under coder/: everything in them is per person (keyed by uid, email, login or repo). */
-export const PERSON_DIRS = new Set(["review", "people", "teams", "push", "logins", "signin-codes", "signin-sends", "page-links", "page-invites", "page-wakes", "trigger-hooks", "trigger-gh", "trigger-due", "running-jobs", "background-watch", "autofix-watch", "cron-due", "github-jobs", "github-threads", "github-branches", "gh-auto-repos", "gloopy-hooks", "gloopy-due", "gloopy-waiting", "gloopy-runs", "gloopy-erase", "gloopy-coder", "gloopy-lines", "gloopy-watch", "gloopy-watch-gh", "gloopy-once", "cloud-waiting", "cloud-drop", "oauth", "fly-machines", "fly-spares"]);
+export const PERSON_DIRS = new Set(["review", "people", "teams", "team-erase", "push", "logins", "signin-codes", "signin-sends", "page-links", "page-invites", "page-wakes", "trigger-hooks", "trigger-gh", "trigger-due", "running-jobs", "background-watch", "autofix-watch", "cron-due", "github-jobs", "github-threads", "github-branches", "gh-auto-repos", "gloopy-hooks", "gloopy-due", "gloopy-waiting", "gloopy-runs", "gloopy-erase", "gloopy-coder", "gloopy-lines", "gloopy-watch", "gloopy-watch-gh", "gloopy-once", "cloud-waiting", "cloud-drop", "oauth", "fly-machines", "fly-spares"]);
 /** Where a deleted account's mark is kept: coder/deleted/<uid>.json { at }. Never deleted by either way of deleting. */
 export const DELETED_DIR = "deleted";
 /** A share record at the top of coder-shared/ (sub-folders such as voice-samples/ are app-wide, kept). */

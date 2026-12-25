@@ -14,6 +14,7 @@
 // `runNowPerHour` (30) Run now and API fires an hour for each task, and `accountRunNowPerHour` (100) an hour of each across
 // the account, past which the action fails until the hour resets.
 
+import { placeShut } from "./team-place.mjs";
 import { ghEventMatches, ghFiltersMatch, ghSourceOf } from "../container/coder-schedule.mjs";
 import { readConnectors } from "./coder-mcp.mjs";
 import { eventTrusted, seesRepo } from "./coder-ghcloud.mjs";
@@ -459,7 +460,7 @@ export async function triggerHookCall(request, env, deps, hook, now = Date.now()
   const no = (status, message) => reply({ error: { message } }, status);
   if (!HOOK_RX.test(String(hook || ""))) return no(404, "There is no scheduled task at this address.");
   const rec = await getJson(bucket, TRIGGER_HOOKS + hook + ".json", null);
-  if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid)) return no(404, "There is no scheduled task at this address.");
+  if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid) || (await placeShut(env, rec.uid))) return no(404, "There is no scheduled task at this address.");
   // (`deps.cloud`: the task's account must still be one the cloud is open to.)
   if (deps.cloud && !deps.cloud.allowed({ email: rec.email })) return cloudTasksStopped();
   const raw = await request.text();

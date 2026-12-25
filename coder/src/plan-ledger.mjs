@@ -9,7 +9,7 @@
 //
 // A call is `open`ed before it goes out, with a guess of its cost that holds its place, and `close`d with its real cost. A call
 // never closed (the Worker stopped, the network went) is counted at its guess after a while (sweep), so nothing is free.
-import { PLAN, PLANS, EVERY, MARGIN, monthOf, packOf, planBy, WEEK_MS, DAY_MS } from "./plan-config.mjs";
+import { TEAM, PLAN, PLANS, EVERY, MARGIN, monthOf, packOf, planBy, WEEK_MS, DAY_MS } from "./plan-config.mjs";
 
 /** A call not closed after this long is counted at its guess (an AI call is ended by its caller long before). */
 export const LOST_MS = 75 * 60 * 1000;
@@ -26,10 +26,11 @@ export function running(s, now) {
   const p = s.sub;
   if (!p || !p.start) return "";
   if (PAID.has(p.status)) return now < p.end + (p.status === "ending" ? 0 : LATE_NEWS_MS) ? p.status : "";
-  if (p.status === "past_due") return now < (p.since || p.start) + PLAN.graceDays * DAY_MS ? "past_due" : "";
+  if (p.status === "past_due") return now < (p.since || p.start) + graceOf(p) ? "past_due" : "";
   return "";
 }
 
+const graceOf = (p) => (p.plan === "team" ? TEAM.graceDays : PLAN.graceDays) * DAY_MS;
 /** The same day `k` months later (the 31st: the last day of a shorter month). */
 export function addMonths(t, k) {
   const d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth() + k, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
@@ -45,17 +46,18 @@ function monthAt(p, now) {
 /** The month and the week of now: started again when their time is up. */
 export function roll(s, now) {
   if (!running(s, now)) return;
-  const p = s.sub, plan = planBy(p.plan) ? p.plan : PLANS[0].id, [start, end] = monthAt(p, now), was = s.month;
+  const p = s.sub, seat = p.plan === "team" ? s.seat : null, plan = seat ? "team" : planBy(p.plan) ? p.plan : PLANS[0].id, [start, end] = monthAt(p, now), was = s.month;
   if (!was || was.start !== start) {
     // (The month is a new one before the last was over: the plan went from the month to the year. The money for the days left was given
     // back, so what was used past the days gone by comes along.)
     const early = was && was.sub === p.id && start > was.start && start < was.end - DAY_MS;
-    const used = early ? Math.max(0, was.used - Math.round((was.max * (start - was.start)) / (was.end - was.start))) : 0, full = monthOf(plan);
+    const used = early ? Math.max(0, was.used - Math.round((was.max * (start - was.start)) / (was.end - was.start))) : 0, full = seat ? seat.full : monthOf(plan);
     s.month = { start, end, used, sub: p.id, plan, margin: MARGIN, full, max: full };
   }
   const m = s.month; m.end = end;
   // (Another plan in the middle of a month: it holds the difference for the days left, as the difference in price is for those days.)
-  if (m.plan !== plan) {
+  if (seat) m.full = seat.full;
+  else if (m.plan !== plan) {
     const full = monthOf(plan, m.margin), left = Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
     m.max = Math.max(0, m.max + Math.round((full - m.full) * left)); m.full = full; m.plan = plan;
   }
@@ -179,7 +181,7 @@ export function view(s, now) {
   return {
     state,
     ...(on ? { month: { used: pct(s.month.used, most.month), resetsAt: s.month.end }, week: { used: pct(s.week.used, most.week), resetsAt: s.week.end } } : {}),
-    ...(p ? { plan: p.plan, every: p.every, start: p.start, end: p.end, ...(p.next && on ? { next: p.next } : {}), ...(p.status === "past_due" ? { graceUntil: (p.since || p.start) + PLAN.graceDays * DAY_MS } : {}) } : {}),
+    ...(p ? { plan: p.plan, every: p.every, start: p.start, end: p.end, ...(p.next && on ? { next: p.next } : {}), ...(p.status === "past_due" ? { graceUntil: (p.since || p.start) + graceOf(p) } : {}) } : {}),
     packs: { left: packed.length ? pct(packsLeft(s), packed.reduce((a, x) => a + x.ticks, 0)) : 0, count: packed.filter((x) => x.left > 0).length },
     more: { on: s.more.on, cap: s.more.cap, spent: spentOnPacks(s, now) },
     parts: all ? Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round((v / all) * 100)])) : {},
@@ -244,6 +246,12 @@ export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
     s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}) };
   }
   else if (!sub && s.sub) s.sub = { ...s.sub, status: "ended" };
+  takePacks(s, packs);
+  if (running(s, now)) s.loose = 0;
+  roll(s, now);
+  return { ok: true };
+}
+function takePacks(s, packs) {
   const had = new Map(s.packs.map((p) => [p.id, p]));
   for (const p of packs) {
     const old = had.get(p.id);
@@ -252,10 +260,30 @@ export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
     else s.packs.push({ id: String(p.id), session: String(p.session || ""), ticks: packOf(), left: packOf(), cents: n(p.cents), at: p.at, ...(p.gone ? { gone: true } : {}) });
   }
   s.packs.sort((a, b) => a.at - b.at);
+}
+/**
+ * A SEAT IN A TEAM (2026-12-25, src/team-ledger.mjs): a person's place in a team has its own record here, and the team says what is in
+ * it: whether it is paid (`sub`), a month's whole use (`full`), what this month gave (`part`: each thing in its list counts once), and
+ * the packs bought for this person. Sent again and again, it ends in the same place.
+ */
+export function seat(s, { sub, full, part, packs = [], free } = {}, now) {
+  s.free = free === true;
+  s.seat = { id: 0, ...(s.seat || {}), full: n(full) };
+  if (!sub) { if (s.sub) s.sub = { ...s.sub, status: "ended" }; return { ok: true }; }
+  if (!STATUSES.has(sub.status) || !(sub.start > 0) || !(sub.end > sub.start)) return { ok: false, why: "sub" };
+  s.sub = { id: String(sub.id), status: sub.status, plan: "team", every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(sub.status === "past_due" ? { since: sub.start } : {}) };
+  takePacks(s, packs);
   if (running(s, now)) s.loose = 0;
   roll(s, now);
+  if (part && s.month && s.month.start === part.start) for (const g of part.list) {
+    if (!(g.id > s.seat.id)) continue;
+    s.month.max = g.how === "whole" ? n(g.ticks) : g.how === "on" ? s.month.used + n(g.ticks) : s.month.max + n(g.ticks);
+    s.seat.id = g.id;
+  }
   return { ok: true };
 }
+/** The seat given up: what was left of this month's use, which goes to whoever sits there next. */
+export function leave(s, a, now) { sweep(s, now); roll(s, now); const left = s.month && running(s, now) ? Math.max(0, s.month.max - s.month.used) : 0; if (s.month) s.month.max -= left; return { ok: true, left }; }
 
 const OPS = {
   open: (s, a, now) => open(s, a, now),
@@ -271,6 +299,8 @@ const OPS = {
   customer: (s, a) => { if (!s.customer) s.customer = String(a.id || ""); return { ok: true, customer: s.customer }; },
   seq: (s) => ({ ok: true, seq: (s.seq += 1), customer: s.customer }),
   apply: (s, a, now) => apply(s, a, now),
+  seat: (s, a, now) => seat(s, a, now),
+  leave: (s, a, now) => leave(s, a, now),
   seen: (s, a) => { const had = s.seen.includes(a.id); if (!had && a.keep) s.seen = [...s.seen, a.id].slice(-100); return { ok: true, had }; },
 };
 

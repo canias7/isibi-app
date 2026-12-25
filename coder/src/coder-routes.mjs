@@ -349,7 +349,8 @@ import { inviteRoute } from "./coder-artifact-invite.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
-import { placeStop, stopAnswer } from "./team-place.mjs";
+import { leaveAll } from "./team-routes.mjs";
+import { placeShut, placeStop, stopAnswer } from "./team-place.mjs";
 import { permsHere, sharedFor } from "./team-shared.mjs";
 import { markChat } from "./team-chats.mjs";
 import { rememberPerson, peekNotices, dropNotices } from "./coder-artifact-share.mjs";
@@ -2152,6 +2153,10 @@ export async function handleCoder(request, env, ctx, deps) {
   // DELETE YOUR OWN ACCOUNT (owner, 2026-12-19; src/coder-account-delete.mjs): the desktop app's Profile → Delete account,
   // with "DELETE" typed. Only this signed-in account's own data; it can't sign in again afterwards.
   if (parts[0] === "account" && parts[1] === "delete" && parts.length === 2) {
+    // (Asked from a team's place, or by a team's owner: nothing is deleted. A member's teams keep what was made in them.)
+    if (user.place) return json({ error: "Go to your Personal place to delete your account." }, 409);
+    const no = request.method === "POST" ? await leaveAll(env, bucket, user) : null;
+    if (no) return json({ error: no }, 409);
     const gone = await accountDeleteRoute(request, env, bucket, user, { fetchFn });
     // (Its Gloopy's computer goes too, at the host's next tick; asked for even while the switch is off, for when it is on.)
     if (gone.status === 200 && env.GLOOPY_HOST_URL) await putJson(bucket, ERASE_PREFIX + uid + ".json", { at: Date.now() }).catch(() => {});
@@ -6267,7 +6272,7 @@ async function gloopyHookCall(request, env, ctx, deps, bucket, hook) {
   const no = (status, error) => json({ error }, status);
   if (!HOOK_ID.test(String(hook || ""))) return no(404, "There is no webhook at this address.");
   const rec = await getJson(bucket, HOOK_PREFIX + hook + ".json", null);
-  if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid)) return no(404, "There is no webhook at this address.");
+  if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid) || (await placeShut(env, rec.uid))) return no(404, "There is no webhook at this address.");
   // (Read only as far as its limit: nobody has shown the webhook's key yet.)
   const raw = await bodyUpTo(request, HOOK_BODY_MAX);
   if (!raw) return no(413, "The call's body is over 64 KB.");
