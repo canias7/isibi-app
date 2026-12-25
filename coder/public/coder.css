@@ -1188,7 +1188,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-run-wait{color:#8a5a00;font-weight:600}
 .cd-sched-btns{flex-wrap:wrap;justify-content:flex-end;max-width:56%}
 @media (max-width: 640px) { .cd-sched-btns { max-width: none; justify-content: flex-start; } }
-.cd-note .cd-resume{font:inherit;font-size:13px;font-weight:600;border-radius:999px;padding:5px 14px;margin-left:8px;cursor:pointer;vertical-align:middle}
+.cd-note .cd-resume,.cd-err .cd-resume{font:inherit;font-size:13px;font-weight:600;border-radius:999px;padding:5px 14px;margin-left:8px;cursor:pointer;vertical-align:middle}
 
 /* GLOOPY'S SETTINGS (2026-11-10), laid out as Grok Bot's (2026-11-12): a menu down the left (each page an icon and its
    name, the open one on a grey pill), the page on the right (its title, small grey labels over white cards, each row a

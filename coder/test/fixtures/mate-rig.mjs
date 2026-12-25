@@ -32,19 +32,23 @@ export function bucketOf() {
     async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
 }
 
+// (Each start of the service after a crash is a module of its own: it knows nothing of the jobs before.)
+let fresh = 0;
+const madeBy = async () => (fresh ? (await import("../../container/server.mjs?again=" + fresh)).createApp : createApp);
 export const LINKED = (url) => ({ GLOOPY_ON: "on", GLOOPY_HOST_URL: url, GLOOPY_HOST_SECRET: SECRET, GLOOPY_USERS: "me@x.y, two@x.y" });
 export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3: "three@x.y" } } = {}) {
   const r = { seen: [], gates: [], hold: null, answer: () => say("Done."), up: true, skew: 0, driverLog: [], calls: [] };
   const machines = new Map(), on = new Set();
   const machine = async (name) => {
     if (machines.has(name)) return machines.get(name);
-    const t = () => mkdtempSync(join(tmpdir(), "glc-"));
-    const srv = http.createServer(createApp({ root: t(), gitRoot: t(), memRoot: t(), bgRoot: t(), send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } }));
+    const t = () => mkdtempSync(join(tmpdir(), "glc-")), dirs = { root: t(), gitRoot: t(), memRoot: t(), bgRoot: t() };
+    const app = (make) => make({ ...dirs, send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } });
+    const m = { app: app(await madeBy()), off: false, async again() { fresh++; m.app = app(await madeBy()); } }, srv = http.createServer((q, s) => (m.off ? q.socket.destroy() : m.app(q, s)));
     await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
-    machines.set(name, { srv, url: "http://127.0.0.1:" + srv.address().port });
+    machines.set(name, { srv, m, url: "http://127.0.0.1:" + srv.address().port });
     return machines.get(name);
   };
-  const driver = { name: "pretend", refuse: () => "", image: () => "s1", async ready() {}, async create(m) { r.driverLog.push("create " + m.account); }, async start(m) { r.driverLog.push("start " + m.account); on.add(m.name); return { url: (await machine(m.name)).url, how: "" }; }, async sleep(m) { r.driverLog.push("sleep " + m.account); on.delete(m.name); }, async close(m) { on.delete(m.name); }, async kill(m) { on.delete(m.name); }, async alive(m) { return on.has(m.name); }, async address(m) { return machines.get(m.name).url; }, async list() { return []; }, async renew(m, how) { r.driverLog.push(how + " " + m.account); }, async remove(m) { r.driverLog.push("remove " + m.account); } };
+  const driver = { name: "pretend", refuse: () => "", image: () => "s1", async ready() {}, async create(m) { r.driverLog.push("create " + m.account); }, async start(m) { r.driverLog.push("start " + m.account); on.add(m.name); const c = await machine(m.name); c.m.off = false; return { url: c.url, how: "" }; }, async sleep(m) { r.driverLog.push("sleep " + m.account); on.delete(m.name); }, async close(m) { on.delete(m.name); }, async kill(m) { on.delete(m.name); }, async alive(m) { return on.has(m.name); }, async address(m) { return machines.get(m.name).url; }, async list() { return []; }, async renew(m, how) { r.driverLog.push(how + " " + m.account); }, async remove(m) { r.driverLog.push("remove " + m.account); } };
   r.pool = makePool({ config: checkConfig(over), driver, store: memoryStore(), freeDiskGb: async () => 500, now: () => Date.now() + r.skew, askBusy });
   const door = makeServer({ pool: r.pool, secret: SECRET, started: Date.now() - 5000 });
   await new Promise((ok) => door.listen(0, "127.0.0.1", ok));
@@ -65,11 +69,14 @@ export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3
   r.words = () => r.seen.map((q) => q.messages.slice(q.messages.findLastIndex((m) => m.role === "assistant") + 1).filter((m) => m.role === "user").map((m) => String(m.content)).join("\n"));
   r.gate = async (n = 1) => { for (let i = 0; i < 300 && r.gates.length < n; i++) await sleep(20); assert.ok(r.gates.length >= n, "the job is working"); };
   r.open = () => { r.hold = null; for (const g of r.gates.splice(0)) g(); };
+  // THE COMPUTER STOPS IN THE MIDDLE: its service alone (it starts again at once, on the same disk) or, `whole`, the computer too, which
+  // then sleeps until the next message wakes it. The job it ran is gone either way.
+  r.crash = async ({ whole = false } = {}) => { for (const [name, x] of [...machines]) { await x.m.again(); if (whole) { on.delete(name); x.m.off = true; x.srv.closeAllConnections(); } } r.hold = null; r.gates.splice(0); };
   let at = 0;
   r.tickAsk = async ({ secret = SECRET, now, body = '{"ready":[]}' } = {}) => { at = Math.max(at + 1, now === undefined ? Date.now() : now); return new Request("https://gofarther.dev" + TICK_PATH, { method: "POST", headers: await signAsk(secret, TO_WORKER, { method: "POST", path: TICK_PATH, account: "", body }, { now: now === undefined ? at : now }), body }); };
   r.tick = async (o) => { const res = await handleCoder(await r.tickAsk(o), r.env, {}, r.deps); return { status: res.status, ...(await res.json()) }; };
   // (Ticks until every chat is still, as the host does with every tab closed.)
-  r.settle = async () => { for (let i = 0; i < 100; i++) { await sleep(40); await r.tick(); const busy = [...r.bucket.m.keys()].filter((k) => /\/gloopy-[^/]+\/meta\.json$/.test(k)).some((k) => r.bucket.read(k).status === "running"); if (!busy && ![...r.bucket.m.keys()].some((k) => k.startsWith("coder/gloopy-waiting/"))) return; } throw new Error("never still"); };
+  r.settle = async () => { for (let i = 0; i < 100; i++) { await sleep(40); await r.tick(); const busy = [...r.bucket.m.keys()].filter((k) => /\/gloopy-[^/]+\/meta\.json$/.test(k)).some((k) => r.bucket.read(k).status === "running"); if (!busy && ![...r.bucket.m.keys()].some((k) => k.startsWith("coder/gloopy-waiting/"))) return; } throw new Error("never still: " + JSON.stringify([...r.bucket.m.keys()].filter((k) => k.startsWith("coder/gloopy-waiting/") || /\/gloopy-[^/]+\/meta\.json$/.test(k)).map((k) => [k, r.bucket.read(k)])).slice(0, 1500)); };
   r.schedule = (uid, over2) => { const s = { id: "s" + Math.random().toString(36).slice(2, 12).padEnd(10, "0"), name: "News", task: "Read the news.", tz: "UTC", every: "day", time: "09:00", next: Date.now() - 1000, at: Date.now() - 86400000, last: 0, runs: 0, ...over2 }; return s; };
   r.stop = () => { r.open(); door.closeAllConnections(); door.close(); for (const m of machines.values()) { m.srv.closeAllConnections(); m.srv.close(); } };
   return r;

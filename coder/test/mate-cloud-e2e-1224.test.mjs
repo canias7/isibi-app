@@ -67,3 +67,36 @@ test("ME5 the model fails: said in plain words in the chat, the message kept, an
     r.answer = () => say("Hi!"); await r.send(GLOOPY_ID, "again"); await r.until(GLOOPY_ID); assert.match(JSON.stringify(r.events(GLOOPY_ID)), /Hi!/);
   } finally { r.stop(); }
 });
+const users = (r) => r.events(GLOOPY_ID).filter((e) => e.type === "user").map((e) => e.text);
+for (const whole of [false, true]) test("ME6 " + (whole ? "the computer itself" : "its service") + " stops in the middle: said within seconds, the message kept, the one that waited goes out by itself, and the next one works", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); r.hold = (q) => (q.tools || []).length > 0; r.answer = () => say("Fine.");
+    await r.send(GLOOPY_ID, "open the news"); await r.gate(); assert.equal(r.meta(GLOOPY_ID).asked.text, "open the news", "kept with the chat while it works");
+    // (A reload while it works: what the page draws the message from.)
+    assert.equal((await r.json("projects/" + GLOOPY_ID)).project.asked.text, "open the news");
+    const at = Date.now(); await r.crash({ whole }); const s = await r.until(GLOOPY_ID); assert.ok(Date.now() - at < 10_000);
+    assert.equal(s.reload, true); assert.deepEqual(users(r), ["open the news"]); const e = r.events(GLOOPY_ID).at(-1); assert.equal(e.lost, true); assert.match(e.text, /^Mate's computer stopped while it was working/); assert.equal(r.meta(GLOOPY_ID).status, "idle");
+    await r.send(GLOOPY_ID, "are you there?"); await r.until(GLOOPY_ID); assert.deepEqual(users(r), ["open the news", "are you there?"]); assert.match(JSON.stringify(r.events(GLOOPY_ID).at(-1)), /Fine/); assert.equal(r.meta(GLOOPY_ID).asked, null);
+    assert.match(JSON.stringify(r.seen.at(-1).messages), /your computer stopped during the last job.*open the news/); assert.doesNotMatch(JSON.stringify(r.seen.at(-1).messages), /Coder's machine/);
+    // One waits while it works, and the computer stops: it goes out by itself, once.
+    const before = r.seen.length; r.hold = (q) => (q.tools || []).length > 0; await r.send(GLOOPY_ID, "third"); await r.gate(); await r.send(GLOOPY_ID, "fourth"); await r.crash({ whole }); await r.settle();
+    assert.deepEqual(users(r), ["open the news", "are you there?", "third", "fourth"]); assert.deepEqual(r.queue(GLOOPY_ID), []); assert.ok(r.seen.length > before + 1);
+  } finally { r.stop(); }
+});
+test("ME7 the computer stops and is looked at by the page and the host at once: its end is written once; Stop pressed instead keeps the message too", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); r.hold = (q) => (q.tools || []).length > 0; await r.send(GLOOPY_ID, "one"); await r.gate(); await r.crash({ whole: true });
+    await Promise.all([r.state(GLOOPY_ID), r.state(GLOOPY_ID), r.tick()]); await r.until(GLOOPY_ID); assert.deepEqual(users(r), ["one"]); assert.equal(r.events(GLOOPY_ID).filter((e) => e.lost).length, 1);
+    r.hold = (q) => (q.tools || []).length > 0; await r.send(GLOOPY_ID, "two"); await r.gate(); await r.crash({ whole: true }); await r.json(P + "stop", { method: "POST", body: {} }); await r.until(GLOOPY_ID);
+    assert.deepEqual(users(r), ["one", "two"]); assert.equal(r.events(GLOOPY_ID).at(-1).type, "stopped"); await r.send(GLOOPY_ID, "three"); await r.until(GLOOPY_ID); assert.deepEqual(users(r), ["one", "two", "three"]);
+  } finally { r.stop(); }
+});
+test("ME8 one look missed while it works ends nothing", async () => {
+  const r = await rig();
+  try {
+    await r.go("gloopy"); r.hold = (q) => (q.tools || []).length > 0; await r.send(GLOOPY_ID, "long one"); await r.gate(); const peek = r.pool.peek; let away = 1; r.pool.peek = (id) => (away-- > 0 ? null : peek(id));
+    assert.equal((await r.state(GLOOPY_ID)).running, true); assert.equal(r.meta(GLOOPY_ID).status, "running"); r.open(); await r.until(GLOOPY_ID); assert.equal(r.events(GLOOPY_ID).filter((e) => e.lost).length, 0);
+  } finally { r.stop(); }
+});

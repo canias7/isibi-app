@@ -25,7 +25,7 @@
     const { S, call, esc } = X;
     const shapeOf = (g) => (g && g.look && SHAPES.some((c) => c[0] === g.look.shape) ? g.look.shape : 'drip');
     const fig = (h, shape) => '<span class="gls-g" aria-hidden="true">' + (typeof window.gloopyHTML === 'function' ? window.gloopyHTML(h, shape) : '') + '</span>';
-    const nameOf = (g) => (g && (g.name || g.title)) || 'Mate';
+    const nameOf = (g) => { const n = (g && (g.name || g.title)) || 'Mate'; return n === 'Gloopy' && g.id === 'gloopy-main' ? 'Mate' : n; }; // (its first name, until 2026-12-24)
     /** The open one; while its chat is being read, as the list knows it. */
     const cur = () => S.project || list().find((x) => x.id === S.opening) || null;
     const nowName = () => nameOf(cur());
@@ -134,7 +134,7 @@
     // ── THE CHAT'S BAR ──
     function state() {
       if (S.glOff) return '';
-      if (S.running) return X.asks && X.asks() ? 'Waiting for you' : 'Working';
+      if (S.running || (S.sending && S.project && S.sendingFor === S.project.id)) return X.asks && X.asks() ? 'Waiting for you' : 'Working';
       if (S.project && X.waits(S.project)) return 'Waiting for you';
       return (S.queue || []).length ? 'Waiting for its computer' : 'Ready';
     }

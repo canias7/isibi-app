@@ -1004,8 +1004,9 @@ export const rmDenied = (why) => why === RM_UNCHECKED_NO_RM ? why : RM_HEAD + RM
  * Claude Code to try starting the sandbox again. Changing sandbox settings is for the user or their administrator to decide,
  * not you. So is running this command, or one that does the same, through another tool or program."), and what the chat shows.
  */
-export const boxDownTold = (why) => "The command did not run. Coder's admin sandbox is on, so no command may run outside the sandbox, and the sandbox failed to start in this session (" + why + "). The owner can send another message to try starting the sandbox again, or start a new chat. Changing the sandbox is for the owner to decide, not you. So is running this command, or one that does the same, through another tool or program.";
-export const boxDownShown = (why) => "Coder's admin sandbox could not start on this chat's machine (" + why + "), so no command runs in this chat until it does. Send another message to try again; if it keeps failing, start a new chat.";
+// (`mate`: said of its own computer, in its own words; the why is in the machine's log. 2026-12-25.)
+export const boxDownTold = (why, mate = false) => mate ? "The command did not run: the safe space your commands run in could not start on your computer (" + why + "). It is tried again with the owner's next message. Your other tools work. Do not run this command, or one that does the same, through another tool or program." : "The command did not run. Coder's admin sandbox is on, so no command may run outside the sandbox, and the sandbox failed to start in this session (" + why + "). The owner can send another message to try starting the sandbox again, or start a new chat. Changing the sandbox is for the owner to decide, not you. So is running this command, or one that does the same, through another tool or program.";
+export const boxDownShown = (why, mate = false) => mate ? "Mate's computer can't run commands right now: the safe space they run in did not start. The rest works, and it tries again with your next message. If this stays, restart the computer in Settings, under Computer." : "Coder's admin sandbox could not start on this chat's machine (" + why + "), so no command runs in this chat until it does. Send another message to try again; if it keeps failing, start a new chat.";
 export const BOX_DOWN_OWN = "Not run: Coder's admin sandbox could not start on this chat's machine.";
 /**
  * A BACKGROUND COMMAND'S NOTICE (Claude Code 2.1.319's words in a session whose background commands go on after its answer,
@@ -8825,7 +8826,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
         // retry outside it, and not an excluded command (sbx.why "excluded"); once said, it is found in the conversation.
         if (sbx && sbx.on && sbx.why === "unavailable" && !sbx.required && !sbx.unsupported && !wantsOutside && !c.ps && !c.monitor && !convo.some((m) => m && m.role === "tool" && typeof m.content === "string" && m.content.startsWith(SANDBOX_OFF_MARK))) { refuse(sandboxOffTold(sbx.detail)); continue; }
         // NOT WITHOUT THE ADMIN SANDBOX (fix 7; deps.boxDown: why it could not start on a machine made for one).
-        if (typeof deps.boxDown === "string" && deps.boxDown) { refuse(boxDownTold(deps.boxDown)); continue; }
+        if (typeof deps.boxDown === "string" && deps.boxDown) { refuse(boxDownTold(deps.boxDown, deps.boxMate === true)); continue; }
         // (A FOREGROUND sleep OF 25 SECONDS OR MORE: refused from 2026-12-04 to 2026-12-20, as Claude Code 2.1.319 to 2.1.348 did;
         // it runs now, 2.1.349. sleepBlockFor answers "".)
         const psSleep = c.ps && !inBg ? psSleepWhat(command, SLEEP_BLOCK_S) : "";

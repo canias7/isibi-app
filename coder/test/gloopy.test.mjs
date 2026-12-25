@@ -5176,7 +5176,7 @@ test("GL105 (2026-11-10) the owner: \"all of it\": your choice for each site (Al
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8"), css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(ui, /\(S\.project \? '<button type="button" class="cd-hbtn cd-web-btn" id="cdGset">' \+ ICON\.sliders \+ 'Settings<\/button>' : ''\)/);
   assert.match(ui, /on\('#cdGset', 'click', \(\) => \{ showGloopySettings\(\); \}\);/);
-  assert.match(ui, /const \[pr, rr, sr, or, gr, cr, kr\] = await Promise\.all\(\[call\(base \+ '\/permissions'\), call\(base \+ '\/rules'\), call\(base \+ '\/sites'\), call\(base \+ '\/options'\), call\(base \+ '\/signins'\), call\(base \+ '\/cards'\), call\(base \+ '\/contacts'\)\]\);/);
+  assert.match(ui, /const \[pr, rr, sr, or, gr, cr, kr, yr\] = await Promise\.all\(\[call\(base \+ '\/permissions'\), call\(base \+ '\/rules'\), call\(base \+ '\/sites'\), call\(base \+ '\/options'\), call\(base \+ '\/signins'\), call\(base \+ '\/cards'\), call\(base \+ '\/contacts'\), here \? \{ status: 0 \} : call\(base \+ '\/secret'\)\]\);/);
   // (Since 2026-11-12, GL133: rules sit under their kind, each with its own Add rule, as Grok Bot's.)
   for (const words of ["What Mate may do on its own", "Your rules", "When Mate wants to", "Add rule", "Save rule", "Sites", "Add site", "No sites yet."]) assert.ok(ui.includes(words), words);
   assert.match(ui, /else if \(t\.dataset\.site\) save\('\/sites', \{ set: \{ host: t\.dataset\.site, mode: t\.value \} \}/);
@@ -5546,12 +5546,12 @@ test("GL111 (2026-11-11) the docs check: a screenshot's time is given in the own
   assert.match(server, /const gloopyOpts = gloopy \? \{ system: GLOOPY_SYSTEM, zone: typeof body\.ownerZone === "string" \? body\.ownerZone\.slice\(0, 64\) : "",/);
   const agent = await readFile(new URL("../container/coder-agent.mjs", import.meta.url), "utf8");
   // (Gloopy's browser rules are `browserRules` since the merge with main, 2026-11-13: `rules` are Coder's permission rules.)
-  assert.match(agent, /asHelper: true, ownerSaid: said, browserRules, permissions: perms, granted: granted\.filter\(.*?\), sites, background, monitor, model, effort, zone, github: false/);
+  assert.match(agent, /asHelper: true, ownerSaid: said, browserRules, permissions: permsNow\(\), granted: granted\.filter\(.*?\), sites, background, monitor, model, effort, zone, github: false/);
 });
 
 test("GL112 (2026-11-11) the docs check: Mate's Settings has a Browser section (both apps keep the browser's sign-ins in their settings; Mate had them only by typing /signins): where its browser is signed in, how and when, Sign out for each site or any other, and the saved logins to forget, through the Worker's own routes", async () => {
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, /call\(base \+ '\/options'\), call\(base \+ '\/signins'\), call\(base \+ '\/cards'\), call\(base \+ '\/contacts'\)\]\);/, "the sign-ins are asked for with the rest");
+  assert.match(ui, /call\(base \+ '\/options'\), call\(base \+ '\/signins'\), call\(base \+ '\/cards'\), call\(base \+ '\/contacts'\), here \? \{ status: 0 \} : call\(base \+ '\/secret'\)\]\);/, "the sign-ins are asked for with the rest");
   assert.match(ui, /signins: gr\.status === 200 && gr\.data \? \{ sites: gr\.data\.sites \|\| \[\], saved: gr\.data\.saved \|\| \[\] \} : null,/);
   assert.match(ui, /'<section><h3 class="cd-gset-sl">Browser<\/h3><div class="cd-gset-card"><div class="cd-gset-row">' \+ what\('Where Mate’s browser is signed in', 'Signing out of a site removes its cookies from Mate’s browser and from the copy kept for it\.'\)/);
   assert.match(ui, /data-gs-signout="' \+ esc\(x\.site\) \+ '"/);
@@ -6860,7 +6860,7 @@ test("GL133 (2026-11-12) Mate's Settings laid out as Grok Bot's (owner: \"yes ma
   assert.match(ui, /const GSET_PAGES = \[\n    \['perms', 'Permissions', GSET_ICON\(/);
   assert.match(ui, /page: GSET_PAGES\.some\(\(\[k\]\) => k === S\.gsetPage\) \? S\.gsetPage : 'perms', ruleOpen: '', siteOpen: false,/);
   assert.deepEqual(eval(ui.match(/const GSET_RULE_ORDER = (\[[^\]]*\]);/)[1]), ["ask", "allow", "deny", "handoff", "when_asked"], "Ask first first, as Grok Bot's Always Ask");
-  for (const bit of [".cd-gset-navb.is-on{background:#eaeaea}", ".cd-gset-card{background:#fff;border:1px solid #f0f0f0;border-radius:11px;", ".cd-gset-tog:checked{background:#1680f3}", ".cd-gset .cd-gset-pill,", "@media (max-width:640px){\n  .cd-gset-wrap{padding:0;align-items:flex-end}"]) assert.ok(css.includes(bit), bit);
+  for (const bit of [".cd-gset-navb.is-on{background:#eaeaea}", ".cd-gset-card{background:#fff;border:1px solid #f0f0f0;border-radius:11px;", ".cd-gset-tog:checked{background:#1f1e1d}", ".cd-gset .cd-gset-pill,", "@media (max-width:640px){\n  .cd-gset-wrap{padding:0;align-items:flex-end}"]) assert.ok(css.includes(bit), bit);
   // Found live on the test copy: the grey scrollbar ran up beside ×; rules sat level with their kinds; on a phone, the line
   // under the tabs stopped short of ×.
   for (const bit of [".cd-gset-body,.cd-gset-nav{scrollbar-width:thin;scrollbar-color:#d6d6d6 transparent}", ".cd-gset-kind .cd-gset-list{margin:0 0 6px 14px}", "  .cd-gset-main{border-top:1px solid #f0f0f0}\n"]) assert.ok(css.includes(bit), bit);

@@ -4943,22 +4943,30 @@
       if (k && seen.has(k)) continue;
       if (k) seen.add(k);
       if (e && e.type === 'user') {
-        const i = have.findIndex((x) => x && x.local && x.text === e.text);
+        const i = have.findIndex((x) => x && x.local && (x.text === e.text || (x.cut && String(e.text).startsWith(x.text))));
         if (i >= 0) { have[i] = have[i].thumbs ? { ...e, thumbs: have[i].thumbs } : e; continue; }
       }
       out.push(e);
     }
     return out;
   }
+  // MATE'S COMPUTER STOPPED IN THE MIDDLE (2026-12-25): on the chat's last line, one press goes on: the message again when nothing was done yet
+  // (its words only: pictures and files are gone with it), else from where it stopped.
+  function lostButton(i) {
+    const before = S.events.slice(0, i), u = before.findLastIndex((e) => e && e.type === 'user');
+    const asked = u >= 0 && !before.slice(u + 1).some((e) => e && e.type !== 'note' && e.type !== 'thinking' && !e.once) ? before[u] : null;
+    const again = asked && typeof asked.text === 'string' && !asked.images && !(asked.files || []).length && !/^\(see the (picture|attached files?)\)$/.test(asked.text);
+    return '<button type="button" class="cd-card-no cd-resume" data-resume="' + (again ? 'again' : 'lost') + '">' + (again ? 'Try again' : 'Resume') + '</button>';
+  }
   function withPending(p, events) {
-    if (GLOOPY || !p || p.status !== 'running') return events;
+    if (!p || p.status !== 'running') return events;
     const a = p.asked && Number(p.asked.turn) === Number(p.turn) ? p.asked : p.starting && typeof p.starting.text === 'string' ? p.starting : null;
     const text = a && typeof a.text === 'string' ? a.text.trim() : '';
     if (!text) return events;
     const at = Number(a.at) > 0 ? Number(a.at) : Date.now();
     const last = events.filter((e) => e && e.type === 'user').pop();
     if (last && last.text === text && Number(last.at || 0) >= at - 2000) return events;
-    return events.concat([{ type: 'user', text, at, local: true, ...(/^! /.test(text) ? { shell: true } : {}) }]);
+    return events.concat([{ type: 'user', text, at, local: true, ...(a.text.length >= 4000 ? { cut: true } : {}), ...(/^! /.test(text) ? { shell: true } : {}) }]);
   }
   async function openProject(id, own) {
     navMark(own);
@@ -5170,7 +5178,7 @@
     // A MESSAGE SENT WHILE THE FIRST IS STILL ON ITS WAY (the frontend audit of 2026-11-24: Send stayed greyed out, with no
     // Stop, for the 5-40 s a message's start takes, the machine's setup too): it waits for Coder as one sent while it works
     // does (the reference app: Enter queues while the reference app works). The Worker has already marked the chat as starting.
-    const onWay = !GLOOPY && S.sending && S.sendingFor === S.project.id;
+    const onWay = S.sending && S.sendingFor === S.project.id;
     if (S.sending && !onWay) return;
     // WHILE CODER WORKS, A MESSAGE WAITS FOR IT (the reference app's queue): shown in grey at the end of the chat, with ✕ to take it
     // back, until Coder reads it, which it does once its running tool calls finish; what is left goes out when it is done.
@@ -5533,11 +5541,13 @@
   }
 
   // WHY A STEP WAS NOT RUN, in one line: its own reason, else the first line of what it reported ("Not run: you said no.").
-  function notRunWhy(r) {
+  function notRunWhy(r, max = 200) {
     const t = typeof (r && r.notRun) === 'string' && r.notRun.trim() ? r.notRun : String((r && r.output) || '');
-    return t.split('\n').map((x) => x.trim()).find(Boolean) ? t.split('\n').map((x) => x.trim()).find(Boolean).replace(/^Not run:\s*/i, '').replace(/^(Not done: .*? on this computer), whatever the settings\. Don't look .*$/, '$1.').slice(0, 200) : '';
+    return t.split('\n').map((x) => x.trim()).find(Boolean) ? t.split('\n').map((x) => x.trim()).find(Boolean).replace(/^Not run:\s*/i, '').replace(/^(Not done: .*? on this computer), whatever the settings\. Don't look .*$/, '$1.').slice(0, max) : '';
   }
-  const notRunLine = (r) => (notRunWhy(r) ? '<small class="cd-st-why">' + esc(notRunWhy(r)) + '</small>' : '');
+  // (In a Mate's chat the reason has its own line under the step, whole, and the row is the step's: whyLine. 2026-12-25.)
+  const whyLine = (r) => { const t = GLOOPY && !(r && typeof r.notRun === 'string' && r.notRun) ? notRunWhy(r, 2000) : ''; return t ? '<div class="cd-notrun">Not run · ' + esc(t) + '</div>' : ''; };
+  const notRunLine = (r) => (!GLOOPY && notRunWhy(r) ? '<small class="cd-st-why">' + esc(notRunWhy(r)) + '</small>' : '');
   // ── DRAWING ───────────────────────────────────────────────────────────────
   const ICON = {
     eye: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -6132,7 +6142,9 @@
       // no usable answer"), the full message when the step is opened.
       (r && typeof r.notRun === 'string' && r.notRun ? '<div class="cd-notrun">Not run · ' + esc(r.notRun) + '</div>' : '') +
       // THE PICTURE A READ OPENED, small, under its step (the owner, 2026-11-08: "Fix those 3"; like the reference app's).
-      stepPics(r) +
+      (state === 'bad' && !rej && r && r.ran === false ? whyLine(r) : '') +
+      // (Not the page's picture a second time when it is under the answer already.)
+      stepPics(r, S.events) +
       // WHAT A WRITE CHANGED, under its step (the owner, 2026-11-09: "Go ahead and do those"; like the reference app's).
       stepChange(r, key) +
       // THE FILES A COMMAND CHANGED, under its step (the reference app's bashEditDiff, with CODER_BASH_EDIT_DIFF on).
@@ -6320,9 +6332,10 @@
     return list.length ? '<div class="cd-result-pics">' + list.map((u) => '<img src="' + u + '" alt="The page Mate’s browser ended on" loading="lazy">').join('') + '</div>' : '';
   }
   /** The small copies of the pictures a step opened: only JPEG data URLs, as Coder's machine makes them. */
-  function stepPics(r) {
+  function stepPics(r, shown = null) {
     // (A GIF Coder's browser recorded, 2026-11-30: the GIF itself, up to 400,000 characters, moving in the step.)
-    const list = r && Array.isArray(r.thumbs) ? r.thumbs.filter((u) => typeof u === 'string' && ((u.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(u)) || (u.length <= 400000 && /^data:image\/gif;base64,[A-Za-z0-9+/]+=*$/.test(u)))).slice(0, 4) : [];
+    const under = GLOOPY && shown ? new Set(shown.flatMap((e) => (e && e.type === 'done' && Array.isArray(e.shots) ? e.shots : []))) : null;
+    const list = r && Array.isArray(r.thumbs) ? r.thumbs.filter((u) => typeof u === 'string' && !(under && under.has(u)) && ((u.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(u)) || (u.length <= 400000 && /^data:image\/gif;base64,[A-Za-z0-9+/]+=*$/.test(u)))).slice(0, 4) : [];
     return list.length ? '<div class="cd-cmd-pics">' + list.map((u) => '<img src="' + u + '" alt="' + (u.startsWith('data:image/gif') ? 'The GIF Coder’s browser recorded' : 'The picture Coder opened') + '" loading="lazy">').join('') + '</div>' : '';
   }
 
@@ -6873,7 +6886,9 @@
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
-      else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
+      // (About its computer, the same line as before: said once in the chat.)
+      else if (GLOOPY && e.once && S.events.slice(0, i).some((x) => x && x.once && x.text === e.text)) return;
+      else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + (GLOOPY && e.lost && !S.running && !S.sending && i === S.events.length - 1 ? ' ' + lostButton(i) : '') + '</div>');
       // (the reference app's plugin and skill cards: coder-plugins.js, 2026-11-23.)
       else if (!GLOOPY && window.CoderPluginsUI && (e.type === 'plugins_suggest' || e.type === 'skills_suggest' || e.type === 'skills_propose' || e.type === 'guide_shared')) out.push(window.CoderPluginsUI.cardHTML(e));
       // (THE ROLE PICKER IS GONE since 2026-12-22: an old chat's says what was picked, in words, or nothing.)
@@ -7270,7 +7285,8 @@
     // THE ANSWER AS GROK WRITES IT (2026-11-29, the owner: "make it arrive little by little"): its words so far, drawn as the
     // answer is (markdown as it comes), until the answer's own step takes its place.
     if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
-    if (S.running && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));
+    // (Mate's too while its message is on its way, 2026-12-25: a slow start showed the message and nothing after it.)
+    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
     // "Needs your input" line says it waits for you, as the reference app's question does.
     else if (waitsOnYou()) { /* nothing more */ }
@@ -11042,7 +11058,9 @@
   }
   const bgFocus = (sel) => { const el = S.root && S.root.querySelector('.cd-bgp ' + sel); if (el) try { el.focus({ preventScroll: true }); } catch (e) { /* not focusable now */ } };
   // (The panel opened: the chat's finished shells and monitors are asked for, for its Finished section. Live fixes 1130b.)
-  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } if (Array.isArray(r.data.background)) S.background = r.data.background; if (S.project.where === 'local' && Number.isFinite(Number(r.data.untold))) S.bgUntold = Number(r.data.untold); if (r.data.project) S.project = r.data.project; if (!S.running || S.bgPanel) draw(); }
+  // (A Mate in the cloud has none, and is not asked: every load got a refusal. 2026-12-25.)
+  const bgNone = () => GLOOPY && !(S.project && S.project.where === 'local');
+  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id || bgNone()) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } if (Array.isArray(r.data.background)) S.background = r.data.background; if (S.project.where === 'local' && Number.isFinite(Number(r.data.untold))) S.bgUntold = Number(r.data.untold); if (r.data.project) S.project = r.data.project; if (!S.running || S.bgPanel) draw(); }
   function closeBgPanel() { clearTimeout(S.bgPanelT); S.bgPanelT = 0; S.bgErr = ''; stopBgTr(); clearInterval(S.bgClockT); S.bgClockT = 0; S.bgPanel = null; S.bgTr = null; S.bgMenu = false; draw(); }
   // (The Show menu: arrow keys, Home and End move between its choices, Enter picks one, Esc or a click elsewhere closes it.)
   function bgMenuClose(back) { if (!S.bgMenu) return; S.bgMenu = false; draw(); if (back) bgFocus('[data-bg-showmenu]'); }
@@ -11151,6 +11169,7 @@
       if (l.status === 200 && l.data && l.data.project && turnMark(l.data.project) !== was) return reloadChat(id);
       return startBgWatch();
     }
+    if (bgNone()) { S.background = []; return; }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background');
     if (!S.project || S.project.id !== id || S.running) return;
     // (A LOCAL CHAT: news Coder was not told of starts the turn that tells it, here; its runner holds no saved chat to reload.)
@@ -13243,7 +13262,7 @@
           ? '<button type="submit" class="cd-send" aria-label="Reply" data-tip="Answer the question above" disabled>' + ICON.send + '</button>'
           : waitsOnYou()
           ? '<button type="submit" class="cd-send" aria-label="Reply" data-tip="Your message is the answer to Coder\'s question"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button>'
-          : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (!GLOOPY && S.sending && S.project && S.sendingFor === S.project.id)
+          : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (S.sending && S.project && S.sendingFor === S.project.id)
           ? // (ONE BUTTON, as the reference app's: Stop while the box is empty, Send ↑ once there is text, which queues it. The form's
           // has-text class picks which shows, as you type.)
           (window.gfOne && !GLOOPY ? vmodeHTML() : '') + '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? 'Mate' : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
@@ -19608,7 +19627,10 @@
     on('[data-web-lane]', 'click', (e) => { const w = S.web; if (!w || w.control) return; const k = Number(e.currentTarget.dataset.webLane) || 0; if ((w.lane || 0) === k) return; w.lane = k; w.hash = ''; w.shot = ''; w.marking = false; w.touched = Date.now(); w.paused = false; if (S.webAbort) S.webAbort.abort(); draw(); webTick(); });
     on('#cdView', 'click', (e) => { if (e.target === e.currentTarget) { S.view = null; draw(); } });
     on('[data-sched-pause]', 'click', (e) => schedCall({ pause: e.currentTarget.dataset.schedPause }, e.currentTarget));
-    on('[data-resume]', 'click', (e) => { e.currentTarget.disabled = true; send('Carry on with what you were doing when I stopped you.'); });
+    on('[data-resume]', 'click', (e) => {
+      const b = e.currentTarget, u = S.events.filter((x) => x && x.type === 'user').pop(); b.disabled = true;
+      send(b.dataset.resume === 'again' && u ? u.text : b.dataset.resume === 'lost' ? 'Your computer stopped. Carry on with what you were doing.' : 'Carry on with what you were doing when I stopped you.');
+    });
     // EDIT, in the owner's own words (Grok Bot's Edit starts "Edit your routine:" in the box); DELETE, once they say so.
     on('[data-sched-edit]', 'click', (e) => {
       S.draft = 'Edit your schedule “' + e.currentTarget.dataset.schedEdit + '”: '; draw();
