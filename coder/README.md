@@ -1069,7 +1069,7 @@ page loads the saved chat. Only the real service sends (`createApp`'s
 `GLOOPY_ON` = `on`, `GLOOPY_HOST_URL`, `GLOOPY_HOST_SECRET` and an email (or `everyone`: all who may use Coder) in `GLOOPY_USERS`; anything else is exactly the
 pause below. Coder's cloud chats have a switch of their own.
 - **The link.** The Worker signs each request to the host (HMAC, two minutes, used once) and checks the host's signed
-  answer; the host signs its tick the same way. The host answers at `/v1/gloopy/box/<path>`, `/v1/gloopy/status`,
+  answer; the host signs its tick the same way. `GET projects/<chat>/line` (`src/cloud-line.mjs`) gives the page (`public/wait-line.js`) a waiting chat's place in the host's line. The host answers at `/v1/gloopy/box/<path>`, `/v1/gloopy/status`,
   `/v1/gloopy/renew` and `/v1/erase` (`gloopy` is the kind of computer).
 - **Several Gloopys, one computer** (`container/gloopy-chats.mjs`). Each is one chat's record with a `name`, a `look` ({ shape,
   color }: short words, the page says which there are), a `job`, one long conversation and a memory of its own

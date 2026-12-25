@@ -37,6 +37,7 @@ import { openToEmail } from "./coder-open.mjs";
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
+import { lineView } from "./cloud-line.mjs";
 import { coderCloudOf, dropCloudChat, readCloudLine, joinCloudLine, leaveCloudLine, cloudWaitWords, cloudShortWords, DISK_FULL } from "./coder-cloud.mjs";
 import { gloopyCloudOf, hostTick, joinLine, leaveLine, readLine, moveLine, waitWords, shortWords, ERASE_PREFIX } from "./gloopy-cloud.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID, newGloopyChatId, gloopyFields, cleanLook, lastLine, SHAPES, nextShape, MAIN_LOOK, DEFAULT_LOOK } from "../container/gloopy-chats.mjs";
@@ -2846,7 +2847,7 @@ export async function handleCoder(request, env, ctx, deps) {
     const r = await call("/health", { method: "GET" });
     if (r.ok) return null;
     const d = await r.json().catch(() => ({}));
-    return { why: String(d.why || "error"), place: Number(d.place) || 0 };
+    return { why: d.turn === true ? "turn" : String(d.why || "error"), place: Number(d.place) || 0 };
   };
   /** A typed message kept in the chat's queue (once: `mid`): { queue } or { error }. A first message names the chat, so it shows in the list. */
   const keepForCloud = async ({ said, shell = null, mid = "" }) => {
@@ -2871,7 +2872,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!fromQueue) { kept = await keepForCloud({ said, shell, mid }); if (kept.error) return json({ error: kept.error }, 429); }
     if (await joinCloudLine(bucket, user, id, w.why)) {
       const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-      await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: cloudWaitWords(w) }].slice(-MAX_EVENTS));
+      await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: cloudWaitWords({ why: w.why }) }].slice(-MAX_EVENTS));
     }
     // (From the queue: not started, so it stays there.)
     if (!kept) return json({ waiting: true, why: w.why, ...(w.place ? { place: w.place } : {}), error: cloudShortWords(w) }, 503);
@@ -3001,6 +3002,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (action === "signout" && request.method === "POST") { let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; } const r = await signGloopyOut(g, b.site); return r.ok ? json({ ok: true, said: r.said, sites: await readSignins(bucket, uid), project: await getJson(bucket, keyOf(uid, id, "meta.json"), meta) }) : json({ error: r.error }, r.status || 400); }
     if (action === "signins" && request.method === "GET") return json({ ok: true, sites: await readSignins(bucket, uid), saved: loginList(await readLogins(env, bucket, uid)) });
     if (action === "computer") return gloopyComputer(g);
+    if (action === "line" && request.method === "GET") return lineView({ bucket, uid, id, cloud: g.gcloud, read: readLine, who: "Mate" });
     // A new name, or the chat deleted (2026-12-24). The first chat is emptied, never gone: schedules may run in it.
     if (!action && request.method === "DELETE") return deleteGloopyChat(g);
     if (!action && request.method === "POST") {
@@ -4072,6 +4074,8 @@ export async function handleCoder(request, env, ctx, deps) {
     }
   }
 
+  // ITS PLACE IN THE LINE for a cloud computer (wait-line.js).
+  if (action === "line" && request.method === "GET") return lineView({ bucket, uid, id, cloud: ccloud, read: readCloudLine, who: "Coder" });
   // TAKE BACK A MESSAGE WAITING FOR CODER (Claude Code: "To take a queued message back, click the ✕ on it. The text returns to
   // the message box … If Claude has already read the message, it stays in the conversation").
   if (action === "queue" && request.method === "POST") {
@@ -5074,7 +5078,7 @@ async function gloopyReady(g) {
   const r = await g.call("/health", { method: "GET" });
   if (r.ok) return null;
   const d = await r.json().catch(() => ({}));
-  return d.waiting === true ? { why: String(d.why || "error"), place: Number(d.place) || 0 } : { why: "error" };
+  return d.waiting === true ? { why: d.turn === true ? "turn" : String(d.why || "error"), place: Number(d.place) || 0 } : { why: "error" };
 }
 /** A typed message kept in the chat's queue (once: `mid`). */
 async function keepForLater(g, meta, { text, mid, card = false }) {
@@ -5104,9 +5108,10 @@ async function waitForComputer(g, meta, w, { body, text, mid, sched, plain }) {
     if (kept.error) return json({ error: kept.error }, 429);
     queue = kept.queue;
   }
+  // (Without its number: the page shows that one as it goes down, public/wait-line.js.)
   if (await joinLine(bucket, user, id, w.why)) {
     const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: waitWords(w) }].slice(-MAX_EVENTS));
+    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: waitWords({ why: w.why }) }].slice(-MAX_EVENTS));
   }
   // (From the queue: not started, so it stays there.)
   if (!queue) return json({ waiting: true, why: w.why, ...(w.place ? { place: w.place } : {}), error: shortWords(w) }, 503);

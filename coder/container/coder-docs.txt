@@ -899,7 +899,9 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - It sleeps when nothing is running and wakes with your next message. Files stay; a server a chat was running has to be started again.
 
-- When all the computers are busy, your message waits in line and goes out by itself. The chat says so.
+- When all the computers are busy, your message waits in line and goes out by itself. The chat shows your number in the line. While others wait, everyone takes turns: after half an hour your computer makes way once its job is done. A running job is never cut short.
+
+- A computer you haven't used for a while may be put away, with everything on it. It comes back when you write; that takes a few minutes, and the chat says so.
 
 - Deleting a cloud chat deletes its folder there. A branch on GitHub stays.
 

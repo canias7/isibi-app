@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: The cloud computers' machine takes more people, updates with one line and starts again by itself
+
+- **More people than places.** Ten computers have a place on the machine. Before, a place was somebody's for ever and the eleventh person was
+  refused. Now the computer unused for longest is put away as an encrypted copy, checked before its place is freed, and comes back with
+  everything on it when its owner writes. One that runs, or has work not saved, is never put away. This needs `GLOOPY_BACKUP_KEY` on the machine.
+- **Turns.** While somebody waits, a computer awake for 30 minutes sleeps once its job is done. A job is never cut short. In a test with 25 accounts at
+  once, all got their turns.
+- **The chat shows your number in the line** ("Number 2 of 5 in line"), for Coder's cloud chats and for Mate, and says it when your computer is on its way back.
+- **One line updates everything:** `sudo gloopy-host update`. It tries the new system with a practice computer first and puts everything back when
+  something is wrong. **One line says how it is,** in plain words: `sudo gloopy-host health`.
+- **After a power cut or a Windows restart** it starts again by itself and says why. Old systems and logs are cleaned each night.
+- **Mate's computers take new code by themselves too,** as Coder's do, once the signing key is made (your press: `coder/README.md`, "Signed agent updates").
+- Still to try on the real PC: putting a computer away and bringing it back, the update, and the small Windows script that keeps Ubuntu on. Here only
+  pretend computers could be used. Steps: `coder/host/README.md`. Tests: `host-many-1225`, `host-update-1225`, `wait-line-1225`.
+
 ## 2026-12-25: when Mate's safety check gets no answer from the AI
 
 - Before most steps that matter, a second, short AI call looks at what the step does. When that call fails, Mate now **tries it once more**.

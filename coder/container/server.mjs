@@ -6420,6 +6420,8 @@ export function dataDirs(data, { setupRoot = SETUP_ROOT, owner = 0, dev = DEV } 
  * WAS THIS MACHINE'S OWN DISK KEPT since it last started? A mark left on that
  * disk at each start says so; it is shown on /health.
  */
+/** Which code this service runs, as the program that starts it wrote it down (host/image/guest/mate-code.mjs), for the host's status. */
+export function codeSays(file = process.env.CODER_CODE_SAYS) { if (!file) return {}; try { return { code: JSON.parse(readFileSync(file, "utf8")) }; } catch { return {}; } }
 /**
  * THIS IMAGE'S OWN NAME for the admin sandbox's layer (one per Coder version), when no image
  * name is given (CODER_IMAGE_REF): a hash of Coder's own code here.
@@ -9564,7 +9566,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (!want && env && env.CODER_DATA) return send(503, { error: "this machine has no control key" });
       if (want && req.headers["x-coder-key"] !== want) return send(403, { error: "not allowed" });
       // Asked before this machine is put to sleep (busyState), with how long the Worker has not asked it for anything.
-      if (url.pathname === "/busy" && req.method === "GET") return send(200, { ...busyState(turns), idleMs: Math.max(0, Date.now() - lastAsked) });
+      if (url.pathname === "/busy" && req.method === "GET") return send(200, { ...busyState(turns), idleMs: Math.max(0, Date.now() - lastAsked), ...codeSays() });
       // ROUTING TURNED OFF, told by the Worker at once (2026-11-11): the owner's computer is let go now (also while the
       // owner has control), so new pages go straight out; the browser drops its proxy at its next start. Not counted as
       // use (it never keeps this machine awake).
