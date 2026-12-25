@@ -4,7 +4,7 @@
 // ONE RULE KEEPS IT RIGHT: news from Stripe (a webhook) is never believed for what it says, only for who it is about. Whatever
 // the news, the customer's whole truth is read again (`truth`) and put in the account's record under a number taken before the
 // reading, so news that comes twice, late or in the wrong order ends in the same place.
-import { PLAN, PLANS, EVERY, canSell, pricesOf, priceOf, planBy, moveOf } from "./plan-config.mjs";
+import { PLAN, PLANS, TEAM, EVERY, canSell, pricesOf, priceOf, planBy, moveOf } from "./plan-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { teamNews } from "./team-stripe.mjs";
 
@@ -24,7 +24,7 @@ export async function stripe(env, method, path, params = null, { fetchFn = fetch
   const q = params ? form(params).toString() : "";
   let r;
   try {
-    r = await fetchFn(API + path + (method === "GET" && q ? "?" + q : ""), { method, signal: AbortSignal.timeout(20_000), headers: { authorization: "Bearer " + word(env, "STRIPE_SECRET_KEY"), "stripe-version": VERSION, ...(method === "POST" ? { "content-type": "application/x-www-form-urlencoded" } : {}), ...(once ? { "idempotency-key": once } : {}) }, ...(method === "POST" ? { body: q } : {}) });
+    r = await fetchFn(API + path + (method !== "POST" && q ? "?" + q : ""), { method, signal: AbortSignal.timeout(20_000), headers: { authorization: "Bearer " + word(env, "STRIPE_SECRET_KEY"), "stripe-version": VERSION, ...(method === "POST" ? { "content-type": "application/x-www-form-urlencoded" } : {}), ...(once ? { "idempotency-key": once } : {}) }, ...(method === "POST" ? { body: q } : {}) });
   } catch { throw new StripeError(0, "unreachable"); }
   const j = await r.json().catch(() => null);
   // (Stripe's own message can name a customer: only its code is kept, for the log.)
@@ -101,9 +101,9 @@ export async function truth(env, customer, { fetchFn = fetch } = {}) {
 }
 
 /** A subscription ended at once. (A change waiting on it holds it: let go first.) */
-async function endNow(env, s, o) {
+async function endNow(env, s, o, body = null) {
   await unplan(env, s, o).catch((e) => { if (e.status !== 404) throw e; });
-  await stripe(env, "DELETE", "/subscriptions/" + s.id, null, o).catch((e) => { if (e.status !== 404) throw e; });
+  await stripe(env, "DELETE", "/subscriptions/" + s.id, body, o).catch((e) => { if (e.status !== 404) throw e; });
 }
 /** The change waiting on a subscription taken back; the subscription goes on as it is. */
 async function unplan(env, s, o) {
@@ -244,6 +244,24 @@ export async function stay(env, uid, { fetchFn = fetch } = {}) {
   await reconcile(env, uid, { fetchFn });
   return { ok: true };
 }
+
+/**
+ * THE PLAN ENDED NOW, AND WHAT IS LEFT OF IT CREDITED: the price of the days not gone by is put on the customer's balance at Stripe, which
+ * comes off their next bill by itself. For somebody who goes from a personal plan to a team they pay for (call it once the team is paid
+ * for). Nothing is credited for a renewal that was never paid. Asked twice, it is done once. → { ok, credited }
+ */
+export async function endWithCredit(env, uid, { fetchFn = fetch } = {}) {
+  const o = { fetchFn };
+  await reconcile(env, uid, o);
+  const { sub } = await account(env, uid, "who"), paid = !!sub && (sub.status === "active" || sub.status === "ending");
+  if (!sub || !(paid || sub.status === "past_due" || sub.status === "unpaid")) return { ok: true, credited: false };
+  await endNow(env, { id: sub.id }, o, paid ? { prorate: true, invoice_now: true } : null);
+  await reconcile(env, uid, o);
+  return { ok: true, credited: paid };
+}
+
+/** A TEAM WAS PAID FOR by this person: what happens to their personal plan (TEAM.endsPersonal). Safe to call again. */
+export async function teamPaid(env, uid, o = {}) { return TEAM.endsPersonal ? endWithCredit(env, uid, o) : { ok: true, credited: false }; }
 
 /** Stripe's own page for the account's invoices, receipts and card. */
 export async function portal(env, uid, { origin }, { fetchFn = fetch } = {}) {

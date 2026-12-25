@@ -1,9 +1,9 @@
 // THE CHATS OF A TEAM'S PLACES (2026-12-25): that work is being done (which chat, when, never its words), the mark that says which
-// yes a chat was made under, and what the Owner is shown when they open one.
+// yes a chat was made under, and what a reader is shown when they open one.
 //
-// WHO CAN BE READ. Only while "Owner can read team chats" is on, only chats made after their person agreed to it (`teamRead`, put on
-// the chat by this server when it is made, so a chat from before has none, whatever is said in it later), and only chats that run
-// here: a chat on a person's own computer keeps its words there, and nothing here asks for them.
+// WHO CAN BE READ (the rule is team-ledger.mjs's, `openChat`): by the Owner, everybody's, and by a Premium seat, a Standard seat's; chats made after that person agreed
+// (`teamRead`, put on the chat by this server when it is made, so a chat from before has none, whatever is said in it later), and only
+// chats that run here: a chat on a person's own computer keeps its words there, and nothing here asks for them.
 import { getJson, putJson } from "./coder-store.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
 import { team } from "./team-ledger.mjs";
@@ -29,7 +29,7 @@ export async function markChat(env, bucket, user, method, parts, url, now = Date
   await tell(env, uid, id, "cloud", now);
   if (!ver) return;
   const meta = await getJson(bucket, metaKey(uid, id), null);
-  // (Anything already in it: it was begun before, perhaps before the yes.)
+  // (Anything already in it: it was begun before, perhaps before the yes, or on a Premium seat.)
   if (!meta || meta.where === "local" || meta.teamRead || Number(meta.turn) > 0) return;
   for (const f of ["events.json", "messages.json"]) { const had = await getJson(bucket, "coder/" + uid + "/" + id + "/" + f, []); if (Array.isArray(had) ? had.length : had) return; }
   await putJson(bucket, metaKey(uid, id), { ...meta, teamRead: ver });
@@ -43,16 +43,16 @@ export async function localWork(env, user, chat, now = Date.now()) {
   return null;
 }
 
-/** One chat for the team's pages: its title and where it stands. A chat on a computer: its folder's name only (all that is known here). */
+/** One chat for the team's pages: its title and where it stands. A chat on a computer: that there is one. */
 export async function chatLine(bucket, place, c) {
   const m = await getJson(bucket, metaKey(place, c.id), null).catch(() => null);
   const base = { id: c.id, kind: c.kind, where: c.where, at: c.at };
   if (!m) return { ...base, title: c.where === "local" ? "A chat on their computer" : "A deleted chat", gone: c.where !== "local" };
-  if (c.where === "local") return { ...base, title: String(m.name || "").slice(0, 120) || "A chat on their computer", local: true };
+  if (c.where === "local") return { ...base, title: "A chat on their computer", local: true };
   return { ...base, title: String(c.kind === "mate" ? m.name || "Mate" : m.title || m.name || "New chat").slice(0, 120), ...(m.repo ? { repo: m.repo } : {}), running: m.status === "running", at: Math.max(c.at, Number(m.at) || 0), read: Number(m.teamRead) || 0 };
 }
 
-// WHAT THE OWNER SEES OF A CHAT: a list of what may pass, not of what may not. The person's messages, the answers, one line for
+// WHAT A READER SEES OF A CHAT: a list of what may pass, not of what may not. The person's messages, the answers, one line for
 // each step; never a step's output, a card's details, a file, the Vault or a login. Anything that looks like a key is hidden.
 const clip = (v, n) => { const s = hideKeys(String(v == null ? "" : v)).text; return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 const SECRET_TOOL = /vault|login|password|secret|card_|credential|contacts/i;
@@ -69,7 +69,7 @@ export function readable(events) {
   }
   return out.slice(-2000);
 }
-/** The chat, asked for by the Owner: { chat, events } or { why }. Written down in the team's list before a word is read. */
+/** The chat, asked for by a reader: { chat, events } or { why }. Written down in the team's list before a word is read. */
 export async function readChat(env, bucket, teamId, { by, uid, place, id }, now = Date.now()) {
   if (!CHAT.test(String(id || "")) || !isPlace(place)) return { why: "gone" };
   const meta = await getJson(bucket, metaKey(place, id), null);

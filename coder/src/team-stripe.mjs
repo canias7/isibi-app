@@ -2,15 +2,15 @@
 // same rule that news is only ever a reason to read the whole truth again, and the same words for it.
 //
 // ONE BILL A TEAM. The customer and the subscription belong to the team (their `team` mark), not to its Owner's own account, so an
-// Owner's Personal plan and the team never mix. The subscription has the team's price once (the Owner's seat) and, for the others,
-// each kind of seat with how many.
+// Owner's Personal plan and the team never mix. The subscription has each kind of seat with how many, the Owner's
+// Premium one among them.
 //   somebody joins          their seat is charged at once, for the days left of what is paid; not paid: they don't get in
 //   a seat made Premium     the difference is charged at once, for the days left
 //   somebody leaves, or     nothing is given back: the seat is there until the paid month or year ends, and the next bill is
 //   goes to Standard        for the seats needed then
 // WHAT IS PAID FOR UNTIL THEN is written on the subscription itself in the same call that changes it (`paid`, with the start of the
 // paid time it is about), so what was charged and what is known of it can never come apart.
-import { EVERY, PLAN, pricesOf, priceFor, TEAM as PRICE } from "./plan-config.mjs";
+import { EVERY, PLAN, pricesOf } from "./plan-config.mjs";
 import { KINDS, covers, seatCents, teamCents } from "./team-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { team } from "./team-ledger.mjs";
@@ -19,8 +19,6 @@ import { stripe, StripeError, CHECKOUT_MS, all, pageSetUp, payWay, priceRight, s
 const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
 const ALIVE = new Set(["active", "trialing", "past_due", "unpaid"]);
 const same = (a, b) => KINDS.every((k) => a[k] === b[k]);
-/** How many of a kind are on the bill as that kind's price: the Owner's Premium one is the team's own price. */
-const rows = (n) => ({ standard: n.standard, premium: n.premium - 1 });
 const PAID = /^standard:(\d{1,3}),premium:(\d{1,3})$/;
 const mark = (sub, n) => ({ paid: "standard:" + n.standard + ",premium:" + n.premium, paid_from: String(sub.start / 1000) });
 
@@ -50,16 +48,28 @@ export async function teamTruth(env, customer, { fetchFn = fetch } = {}) {
   const ours = subs.filter((s) => s.metadata && s.metadata.plan === "team" && s.status !== "incomplete" && s.status !== "incomplete_expired").sort((a, b) => b.created - a.created);
   const s = ours.find((x) => ALIVE.has(x.status)) || ours[0] || null;
   if (!s) return { sub: null, packs, refundedSub: "" };
-  const items = (s.items && s.items.data) || [], one = (n) => items.find((i) => EVERY.some((e) => P[n + "_" + e] && idOf(i.price) === P[n + "_" + e])), base = one("team") || items[0] || {};
+  const P1 = (i) => EVERY.map((e) => KINDS.map((k) => P["team_" + k + "_" + e])).flat().includes(idOf(i.price));
+  const items = ((s.items && s.items.data) || []).filter(P1), one = (n) => items.find((i) => EVERY.some((e) => P[n + "_" + e] && idOf(i.price) === P[n + "_" + e])), base = items[0] || {};
   const start = ms(base.current_period_start || s.current_period_start), end = ms(base.current_period_end || s.current_period_end);
   const of = (k) => { const i = one("team_" + k); return i ? Number(i.quantity) || 0 : 0; }, id = (n) => (one(n) || {}).id || "";
-  const seats = { standard: of("standard"), premium: 1 + of("premium") }, m = PAID.exec(String(s.metadata.paid || "")), about = ms(s.metadata.paid_from) === start;
+  const seats = { standard: of("standard"), premium: of("premium") }, m = PAID.exec(String(s.metadata.paid || "")), about = ms(s.metadata.paid_from) === start;
   const paid = m && about ? { standard: Math.max(Number(m[1]), seats.standard), premium: Math.max(Number(m[2]), seats.premium) } : seats;
   const mine = charges.filter((c) => c.paid && !packPays.has(idOf(c.payment_intent))), now = mine.filter((c) => ms(c.created) >= start - 120_000);
   let status = s.status === "past_due" || s.status === "unpaid" ? "past_due" : ALIVE.has(s.status) ? (s.cancel_at_period_end || s.cancel_at ? "ending" : "active") : "ended", refundedSub = "";
   if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
   else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open")) status = "disputed";
-  return { sub: { id: s.id, status, every: idOf(base.price) === P.team_year || (base.price && base.price.recurring && base.price.recurring.interval === "year") ? "year" : "month", start, end: Math.max(end, start + 1), seats, paid, items: { team: base.id || "", standard: id("team_standard"), premium: id("team_premium") } }, packs, refundedSub };
+  return { sub: { id: s.id, status, every: KINDS.some((k) => idOf(base.price) === P["team_" + k + "_year"]) ? "year" : "month", start, end: Math.max(end, start + 1), seats, paid, items: { standard: id("team_standard"), premium: id("team_premium") } }, packs, refundedSub };
+}
+
+/** What Stripe holds for a person's own account (their ended plan's days left) put on the team's instead: asked twice, it is moved once. */
+export async function creditTo(env, uid, id, { fetchFn = fetch } = {}) {
+  const o = { fetchFn }, from = (await account(env, uid, "who")).customer, to = (await team(env, id, "who")).customer;
+  if (!from || !to || from === to) return;
+  const credit = -Number((await stripe(env, "GET", "/customers/" + from, null, o)).balance) || 0;
+  if (!(credit > 0)) return;
+  const move = (customer, amount, once) => stripe(env, "POST", "/customers/" + customer + "/balance_transactions", { amount, currency: "usd", description: "Left of the Personal plan" }, { ...o, once: once + id });
+  await move(to, -credit, "credit-in-");
+  await move(from, credit, "credit-out-");
 }
 
 /** Every place's own meter made to hold its seat (or one person's). A place nobody sits in holds nothing. */
@@ -81,7 +91,7 @@ export async function reconcileTeam(env, id, { fetchFn = fetch } = {}) {
 
 /** The bill's rows made `n`; `paid`: what is paid for until the end of the paid time, once this is done. */
 function setRows(env, sub, n, paid, how, o) {
-  const P = pricesOf(env), want = rows(n), now = rows(sub.seats), items = [];
+  const P = pricesOf(env), want = n, now = sub.seats, items = [];
   for (const k of KINDS) if (want[k] !== now[k]) items.push(!want[k] ? { id: sub.items[k], deleted: true } : sub.items[k] ? { id: sub.items[k], quantity: want[k] } : { price: P["team_" + k + "_" + sub.every], quantity: want[k] });
   return stripe(env, "POST", "/subscriptions/" + sub.id, { ...(items.length ? { items } : {}), metadata: mark(sub, paid), ...how }, o);
 }
@@ -130,7 +140,7 @@ export async function payYearly(env, id, { fetchFn = fetch } = {}) {
     const w = await team(env, id, "who");
     if (!w.sub || w.sub.status !== "active" || w.sub.every === "year") return { why: "none" };
     if (!(await pricesRight(env, "year", o))) return { why: "price" };
-    const want = rows(w.want), items = [{ id: w.sub.items.team, price: P.team_year }];
+    const want = w.want, items = [];
     for (const k of KINDS) if (want[k] || w.sub.items[k]) items.push(!want[k] ? { id: w.sub.items[k], deleted: true } : { ...(w.sub.items[k] ? { id: w.sub.items[k] } : {}), price: P["team_" + k + "_year"], quantity: want[k] });
     try { await stripe(env, "POST", "/subscriptions/" + w.sub.id, { items, metadata: { paid: "", paid_from: "" }, proration_behavior: "always_invoice", payment_behavior: "error_if_incomplete" }, o); }
     catch (e) { if (e instanceof StripeError && e.status === 402) return { why: "card" }; throw e; }
@@ -141,7 +151,7 @@ export async function payYearly(env, id, { fetchFn = fetch } = {}) {
 /** What going from the seats paid for to `n` costs now, in cents before tax, for the question before it. */
 export const costNow = (sub, paid, n, now) => Math.max(0, Math.round((teamCents(n, sub.every) - teamCents(paid, sub.every)) * Math.min(1, Math.max(0, (sub.end - now) / (sub.end - sub.start)))));
 
-const pricesRight = async (env, every, o) => { const P = pricesOf(env); return (await Promise.all([priceRight(env, P["team_" + every], priceFor(PRICE.cents, every), every, o), ...KINDS.map((k) => priceRight(env, P["team_" + k + "_" + every], seatCents(k, every), every, o))])).every(Boolean); };
+const pricesRight = async (env, every, o) => { const P = pricesOf(env); return (await Promise.all(KINDS.map((k) => priceRight(env, P["team_" + k + "_" + every], seatCents(k, every), every, o)))).every(Boolean); };
 async function customerOf(env, id, email, o) {
   const w = await team(env, id, "who");
   if (w.customer) return w.customer;
@@ -162,12 +172,11 @@ export async function teamCheckout(env, id, { by, kind, every = "month", uid = "
   for (const s of await all(env, "/checkout/sessions", { customer, status: "open" }, o)) if (s.metadata && s.metadata.kind === meta.kind && (s.metadata.person || "") === (meta.person || "") && s.metadata.n !== String(t.n)) await stripe(env, "POST", "/checkout/sessions/" + s.id + "/expire", {}, o).catch((e) => { if (e.status === 0 || e.status >= 500) throw e; closed = false; });
   if (!closed) { await reconcileTeam(env, id, o); const again = await ask(t.until); if (!again.ok) return { why: again.why }; }
   try {
-    const more = rows(t.seats);
     const s = await stripe(env, "POST", "/checkout/sessions", {
       mode: pack ? "payment" : "subscription", customer, client_reference_id: id, metadata: meta,
-      line_items: pack ? [{ price: P.pack, quantity: 1 }] : [{ price: P["team_" + every], quantity: 1 }, ...KINDS.filter((k) => more[k] > 0).map((k) => ({ price: P["team_" + k + "_" + every], quantity: more[k] }))],
+      line_items: pack ? [{ price: P.pack, quantity: 1 }] : KINDS.filter((k) => t.seats[k] > 0).map((k) => ({ price: P["team_" + k + "_" + every], quantity: t.seats[k] })),
       expires_at: Math.floor(t.until / 1000),
-      success_url: app ? origin + "/plan-done" : origin + (pack ? "/team/usage?paid=1" : "/plans?paid=team"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/team/usage" : "/plans?side=business"),
+      success_url: app ? origin + "/plan-done" : origin + (pack ? "/team/usage?paid=1" : "/plans?paid=team"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/team/usage" : "/plans?for=business"),
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { team: id, plan: "team" } } }),
       ...payWay(env),
     }, { ...o, once: "team-checkout-" + id + "-" + t.n });

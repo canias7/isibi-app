@@ -4,8 +4,8 @@
 //
 // A PERSON'S PLACE IN A TEAM IS AN ACCOUNT OF ITS OWN (src/team-place.mjs): `place`, an id no sign-in ever has. It is made once for
 // a person and kept, so somebody who comes back finds their work there.
-import { TEAM, KINDS, teamCents } from "./team-config.mjs";
-import { PLAN, seatBy, seatUse } from "./plan-config.mjs";
+import { TEAM, KINDS, teamCents, seatCents } from "./team-config.mjs";
+import { PLAN, seatBy, seatMonthOf } from "./plan-config.mjs";
 import { LATE_NEWS_MS, addMonths } from "./plan-ledger.mjs";
 
 export const ROLES = Object.freeze(["owner", "admin", "member"]);
@@ -14,7 +14,7 @@ const text = (v, max) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").repla
 export const cleanEmail = (v) => { const e = String(v || "").trim().toLowerCase(); return e.length <= 200 && /^[^\s@<>()[\]\\,;:"]+@[a-z0-9][a-z0-9.-]*\.[a-z]{2,63}$/.test(e) ? e : ""; };
 export const cleanTeamName = (v) => text(v, 60);
 
-export const freshTeam = () => ({ v: 1, id: "", name: "", at: 0, deleted: 0, free: false, people: {}, invites: [], sent: { day: "", n: 0 }, read: { on: false, ver: 0, at: 0 }, opens: [], log: [], more: { on: false, cap: 10 * PLAN.packCents, each: 2 * PLAN.packCents }, asks: {}, bill: { customer: "", sub: null, packs: [], seq: 0, applied: 0, seen: [], buyN: 0, tries: [], up: null, lock: 0 }, paid: null, month: null, grantN: 0 });
+export const freshTeam = () => ({ v: 1, id: "", name: "", at: 0, deleted: 0, free: false, people: {}, invites: [], wants: [], sent: { day: "", n: 0 }, opens: [], log: [], more: { on: false, cap: 10 * PLAN.packCents, each: 2 * PLAN.packCents }, asks: {}, bill: { customer: "", sub: null, packs: [], seq: 0, applied: 0, seen: [], buyN: 0, tries: [], up: null, lock: 0 }, paid: null, month: null, grantN: 0 });
 
 const on = (p) => !!p && !p.removed;
 export const active = (s) => Object.values(s.people).filter(on).sort((a, b) => a.joined - b.joined);
@@ -56,7 +56,7 @@ function roll(s, now) {
   const had = s.paid && s.paid.start === p.start ? s.paid.n : null, n = { ...p.paid }, m = useMonth(p, now), up = s.bill.up;
   s.paid = { start: p.start, end: p.end, n };
   // (A new paid month or year: who was to go to the other kind goes, if its seat is there.)
-  if (!had) for (const x of active(s)) if (x.next && active(s).filter((y) => y.kind === x.next).length < n[x.next]) { x.kind = x.next; delete x.next; }
+  if (!had) for (const x of active(s)) if (x.next && active(s).filter((y) => y.kind === x.next).length < n[x.next]) { x.kind = x.next; delete x.next; if (isRead(x)) down(x); }
   // (Somebody's seat made Premium: paid for just now.)
   let moved = null;
   if (had && up && n[up.to] === had[up.to] + 1 && n[up.from] === had[up.from] - 1) {
@@ -67,16 +67,16 @@ function roll(s, now) {
   if (!s.month || s.month.start !== m.start) {
     s.month = { ...m, spare: { standard: [], premium: [] } };
     const free = { ...n };
-    for (const x of active(s)) { delete x.part; give(s, x, "whole", free[x.kind]-- > 0 ? seatUse(x.kind) : 0); }
-    for (const k of KINDS) for (let i = 0; i < free[k]; i++) s.month.spare[k].push(seatUse(k));
+    for (const x of active(s)) { delete x.part; give(s, x, "whole", free[x.kind]-- > 0 ? seatMonthOf(x.kind) : 0); }
+    for (const k of KINDS) for (let i = 0; i < free[k]; i++) s.month.spare[k].push(seatMonthOf(k));
     return;
   }
   s.month.end = m.end;
   if (!had) return;
   const share = Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
-  if (moved) { give(s, moved, "add", Math.floor((seatUse(up.to) - seatUse(up.from)) * share)); return; }
+  if (moved) { give(s, moved, "add", Math.floor((seatMonthOf(up.to) - seatMonthOf(up.from)) * share)); return; }
   for (const k of KINDS) {
-    for (let i = had[k]; i < n[k]; i++) s.month.spare[k].push(Math.floor(seatUse(k) * share));
+    for (let i = had[k]; i < n[k]; i++) s.month.spare[k].push(Math.floor(seatMonthOf(k) * share));
     if (n[k] < had[k]) s.month.spare[k] = s.month.spare[k].sort((a, b) => b - a).slice(0, n[k] - had[k]);
   }
 }
@@ -100,21 +100,39 @@ const no = (why) => ({ ok: false, why });
 const over = (by, to) => !!by && !!to && by.uid !== to.uid && rank(by.role) > rank(to.role);
 const runs = (by) => !!by && by.role !== "member";
 const ownerOf = (s) => Object.values(s.people).find((p) => p.role === "owner") || null;
+const when = (v) => Math.max(0, Math.floor(Number(v) || 0));
+/** What a teammate is shown of somebody. */
+const card = (p) => ({ uid: p.uid, name: nameOf(p), role: p.role, does: p.does || "", pic: p.pic || 0, here: on(p) });
 export const nameOf = (p) => (p ? p.name || p.email.split("@")[0] || "Someone who left" : "");
-/** (The Owner reads, so is not asked.) */
-const agreedNow = (s, p) => p.role === "owner" || !!(p.agreed && p.agreed.ver === s.read.ver);
+// WHO READS WHAT PEOPLE ASKED CODER AND MATE HERE. The Owner: everybody's. A Premium seat: that of people on Standard seats. Nobody
+// else, whatever their role; and nobody the Owner's. Everybody but the Owner is told who, and says that they agree, before they write
+// (`agreed`): each yes is kept with what it was a yes to (`yes[ver]`: which Owner, and whether Premium seats too), and a chat has the mark
+// of the yes it was begun under. `ver` goes up, and they are asked again, when more people could read than they said yes to: down from a
+// Premium seat, and another Owner. `std`: the first such number of their time on this Standard seat; what is older is not for Premium seats.
+const reads = (p) => p.kind === "premium", isRead = (p) => p.kind === "standard";
+const askAgain = (p) => { p.ver = (p.ver || 0) + 1; };
+const down = (p) => { askAgain(p); p.std = p.ver; };
+const yesOf = (p, ver) => (p.yes && Object.hasOwn(p.yes, String(ver)) ? p.yes[ver] : null);
+const agreedNow = (p) => p.role === "owner" || !!yesOf(p, p.ver);
+/** May `me` read `p`'s chats at all? */
+const mayRead = (me, p) => me !== p && p.role !== "owner" && (me.role === "owner" || (reads(me) && isRead(p)));
+/** …and one begun under this yes? */
+const opensTo = (me, p, ver) => { const y = mayRead(me, p) && yesOf(p, ver); return !!y && (me.role === "owner" ? y.owner === me.uid : y.premium === true && ver >= (p.std || 1)); };
+const openVers = (me, p) => Object.keys(p.yes || {}).map(Number).filter((v) => opensTo(me, p, v));
+/** Who can read what `p` writes now, by name, the Owner first. */
+const readers = (s, p) => active(s).filter((x) => mayRead(x, p)).sort((a, b) => rank(b.role) - rank(a.role)).map(nameOf);
 
 /**
  * A NEW TEAM. Unless it is free it is a DRAFT until it is paid for: nobody is in it (`member`), it is in no list, and begun again it
  * is the same one with what was typed last. `invite`: who to invite the moment it starts (`began`).
  */
-export function make(s, { id, uid, email, name, team: called, place, free, invite: first = null }, now) {
+export function make(s, { id, uid, email, name, pic, team: called, place, free, invite: first = null }, now) {
   if (s.id && !(draft(s) && s.people[uid])) return no("have");
   const n = cleanTeamName(called);
   if (!n) return no("name");
   Object.assign(s, { id, name: n, at: now, free: free === true });
   s.first = first;
-  s.people[uid] = { uid, email: cleanEmail(email), name: text(name, 60), role: "owner", kind: TEAM.ownerSeat, place: s.people[uid] ? s.people[uid].place : place, joined: now, removed: 0, chats: [] };
+  s.people[uid] = { uid, email: cleanEmail(email), name: text(name, 60), pic: when(pic), role: "owner", kind: TEAM.ownerSeat, place: s.people[uid] ? s.people[uid].place : place, joined: now, removed: 0, chats: [] };
   return { ok: true };
 }
 const draft = (s) => !s.free && !s.bill.sub;
@@ -122,8 +140,8 @@ const draft = (s) => !s.free && !s.bill.sub;
 export function member(s, { uid, place } = {}, now) {
   const p = !s.id || s.deleted || draft(s) ? null : uid ? who(s, uid) : active(s).find((x) => x.place === place);
   if (!p) return { ok: true, person: null };
-  const state = teamState(s, now), agreed = !s.read.on || agreedNow(s, p);
-  return { ok: true, person: { uid: p.uid, email: p.email, name: nameOf(p), role: p.role, kind: p.kind, place: p.place, team: s.id, teamName: s.name, state, works: WORKS.has(state), agreed, askVer: agreed ? 0 : s.read.ver, readVer: s.read.on && agreed && p.role !== "owner" ? s.read.ver : 0, owner: nameOf(ownerOf(s)), people: active(s).length } };
+  const state = teamState(s, now), agreed = agreedNow(p);
+  return { ok: true, person: { uid: p.uid, email: p.email, name: nameOf(p), pic: p.pic || 0, role: p.role, kind: p.kind, place: p.place, team: s.id, teamName: s.name, state, works: WORKS.has(state), agreed, askVer: agreed ? 0 : p.ver, readVer: p.role !== "owner" && agreed ? p.ver : 0, readers: readers(s, p), owner: nameOf(ownerOf(s)), people: active(s).length } };
 }
 /** Whether links and passes made for this place still work. (A former member's shared pages may be kept open by the team.) */
 export function placeOpen(s, { place, shared } = {}) {
@@ -145,15 +163,21 @@ export function invite(s, { by, emails, role, kind, hashes, ids }, now) {
   if (inside) return { ...no("inside"), email: inside };
   // (Somebody already invited gets a new link; the one before stops working.)
   const others = waiting(s, now).filter((i) => !list.includes(i.email));
-  if (active(s).length + others.length + list.length > TEAM.max) return { ...no("full"), max: TEAM.max };
-  // WHO MAY ADD TO THE BILL: the Owner's invite is charged for when the person joins; an Admin fills seats that are paid for already.
+  if (active(s).length + others.length + s.wants.filter((x) => !list.includes(x.email)).length + list.length > TEAM.max) return { ...no("full"), max: TEAM.max };
+  // WHO MAY ADD TO THE BILL: the Owner alone; their invite is charged for when the person joins. An Admin fills seats that are paid for and
+  // free; for more, the Owner is asked, and nothing is sent until their yes (`answer`).
   const pay = me.role === "owner";
-  if (!pay && !s.free && taken(s)[kind] + others.filter((i) => !i.pay && i.kind === kind).length + list.length > s.paid.n[kind]) return no("seat");
+  if (!pay && !s.free && taken(s)[kind] + others.filter((i) => !i.pay && i.kind === kind).length + list.length > s.paid.n[kind]) {
+    s.wants = [...s.wants.filter((x) => !list.includes(x.email)), ...list.map((email, k) => ({ id: ids[k], email, kind, by: me.uid, at: now }))];
+    const o = ownerOf(s);
+    return { ok: true, asked: list, team: s.name, from: nameOf(me), owner: o.email, every: s.bill.sub.every };
+  }
   const day = new Date(now).toISOString().slice(0, 10);
   if (s.sent.day !== day) s.sent = { day, n: 0 };
   if (s.sent.n + list.length > TEAM.invitesPerDay) return no("day");
   s.sent.n += list.length;
   s.invites = s.invites.filter((i) => i.used || !list.includes(i.email));
+  s.wants = s.wants.filter((x) => !list.includes(x.email));
   list.forEach((e, k) => s.invites.push({ id: ids[k], hash: hashes[k], email: e, role, kind, pay, by: me.uid, at: now, until: now + TEAM.inviteMs }));
   s.invites = s.invites.slice(-INVITES_KEPT);
   for (const e of list) note(s, now, by, "invited", e, kind);
@@ -173,6 +197,15 @@ export function again(s, { by, id, hash }, now) {
   Object.assign(i, { hash, at: now, until: now + TEAM.inviteMs });
   return { ok: true, team: s.name, from: nameOf(me), email: i.email };
 }
+/** The Owner's answer to an Admin who wants to add somebody: yes makes it the Owner's own invite (`invite`), no takes it off. The Admin may take back their own. */
+export function answer(s, { by, id, yes, hash }, now) {
+  const me = who(s, by), w = s.wants.find((x) => x.id === id);
+  if (!runs(me) || (me.role !== "owner" && (yes || (w && w.by !== by)))) return no("role");
+  if (!w) return no("gone");
+  if (yes) return { ...invite(s, { by, emails: [w.email], role: "member", kind: w.kind, hashes: [hash], ids: [w.id] }, now), email: w.email };
+  s.wants = s.wants.filter((x) => x !== w);
+  return { ok: true };
+}
 export function cancel(s, { by, id }, now) {
   const me = who(s, by), i = s.invites.find((x) => x.id === id && !x.used);
   if (!runs(me) || (i && i.role === "admin" && me.role !== "owner")) return no("role");
@@ -186,20 +219,22 @@ export function look(s, { hash, email }, now) {
   if (i.used) return no("used");
   if (i.until <= now) return no("old");
   if (i.email !== cleanEmail(email)) return no("other");
-  return { ok: true, team: { id: s.id, name: s.name, owner: nameOf(ownerOf(s)), from: nameOf(s.people[i.by]), role: i.role, read: s.read.on ? s.read.ver : 0, people: active(s).length } };
+  return { ok: true, team: { id: s.id, name: s.name, owner: nameOf(ownerOf(s)), from: nameOf(s.people[i.by]), role: i.role, kind: i.kind, readers: readers(s, { kind: i.kind, role: i.role }), people: active(s).length } };
 }
-export function accept(s, { hash, email, uid, name, place, agree: yes }, now) {
+export function accept(s, { hash, email, uid, name, pic, place }, now) {
   const i = hash ? s.invites.find((x) => x.hash === hash) : null, seen = look(s, { hash, email }, now);
   if (!seen.ok) { const p = who(s, uid); return i && i.used === uid && p ? { ok: true, already: true, place: p.place } : seen; }
   if (who(s, uid)) return no("inside");
   if (!WORKS.has(teamState(s, now))) return no("unpaid");
-  if (s.read.on && yes !== s.read.ver) return { ...no("agree"), ver: s.read.ver };
   roll(s, now);
   if (active(s).length >= TEAM.max) return { ...no("full"), max: TEAM.max };
   // (No free seat: one is paid for first, then this is asked again. An invite that may not add to the bill waits for a seat.)
   if (!s.free && taken(s)[i.kind] + (i.pay ? kept(s, now, i.kind, i) : 0) >= s.paid.n[i.kind]) return { ...no("seat"), ...(i.pay ? { need: { ...s.paid.n, [i.kind]: s.paid.n[i.kind] + 1 } } : {}) };
   const old = Object.hasOwn(s.people, uid) ? s.people[uid] : null;
-  const p = { uid, email: i.email, name: text(name, 60) || (old && old.name) || "", role: i.role, kind: i.kind, place: old ? old.place : place, joined: now, removed: 0, chats: (old && old.chats) || [], ...(s.read.on ? { agreed: { ver: s.read.ver, at: now } } : {}) };
+  const p = { uid, email: i.email, name: text(name, 60) || (old && old.name) || "", pic: when(pic), ...(old && old.does ? { does: old.does } : {}), role: i.role, kind: i.kind, place: old ? old.place : place, joined: now, removed: 0, chats: (old && old.chats) || [], ...(old && old.ver ? { ver: old.ver, std: old.std, yes: old.yes } : {}) };
+  // (Back again: their yes from before holds, if it was to the same people.)
+  const was = yesOf(p, p.ver);
+  if (isRead(p) && !(old && isRead(old))) down(p); else if (!p.ver || !was || was.owner !== ownerOf(s).uid) askAgain(p);
   s.people[uid] = p;
   i.used = uid; i.usedAt = now;
   note(s, now, uid, "joined");
@@ -227,7 +262,7 @@ export function freed(s, { uid, left }) {
   delete p.part;
   return { ok: true };
 }
-const leftOf = (left) => Math.min(seatUse("premium"), Math.max(0, Math.floor(Number(left) || 0)));
+const leftOf = (left) => Math.min(seatMonthOf("premium"), Math.max(0, Math.floor(Number(left) || 0)));
 /**
  * ANOTHER KIND OF SEAT for somebody. More: at once, in a free Premium seat (`left`: what they had left goes back to the one they
  * leave), or "seat": it must be paid for first (what it takes is in `need`, and the move is made when it is paid: `roll`). Less:
@@ -242,7 +277,7 @@ export function setKind(s, { by, uid, kind, left }, now) {
   if (!WORKS.has(teamState(s, now))) return no("unpaid");
   roll(s, now);
   if (p.kind === kind) { delete p.next; return { ok: true }; }
-  if (s.free) { p.kind = kind; note(s, now, by, "seat", uid, kind); return { ok: true }; }
+  if (s.free) { p.kind = kind; if (isRead(p)) down(p); note(s, now, by, "seat", uid, kind); return { ok: true }; }
   if (seatBy(kind).times < seatBy(p.kind).times) { p.next = kind; note(s, now, by, "seat later", uid, kind); return { ok: true, at: s.paid.end }; }
   const from = p.kind;
   if (taken(s)[kind] + kept(s, now, kind) < s.paid.n[kind]) {
@@ -264,7 +299,7 @@ export function setRole(s, { by, uid, role }, now) {
   p.role = role;
   return { ok: true };
 }
-/** Handed over, to an Admin: the old Owner is an Admin then. Reading is off again: everybody's yes named the Owner before. */
+/** Handed over, to an Admin: the old Owner is an Admin then. */
 export function hand(s, { by, uid }, now) {
   const me = who(s, by), p = who(s, uid);
   if (!me || me.role !== "owner" || !p || p === me) return no("role");
@@ -273,8 +308,9 @@ export function hand(s, { by, uid }, now) {
   me.role = "admin"; p.role = "owner";
   // (The Owner's seat is Premium: a new Owner with a Standard one changes seats with the old. This month's use stays with each.)
   if (p.kind !== TEAM.ownerSeat) { me.kind = p.kind; p.kind = TEAM.ownerSeat; }
+  // (Everybody is told who reads now, and asked again; what they wrote before is not for the new Owner.)
+  for (const x of active(s)) if (x !== p) { if (x === me && isRead(x)) down(x); else askAgain(x); }
   delete p.next; delete me.next;
-  if (s.read.on) s.read = { on: false, ver: s.read.ver, at: now };
   return { ok: true };
 }
 export function setTeam(s, { by, name, more }, now) {
@@ -294,33 +330,25 @@ export function setTeam(s, { by, name, more }, now) {
   s.name = n;
   return { ok: true };
 }
-/** "Owner can read team chats". Turned on again: everybody is asked again. */
-export function setRead(s, { by, on: turn }, now) {
-  const me = who(s, by);
-  if (!me || me.role !== "owner") return no("role");
-  if ((turn === true && !s.read.on) || (turn === false && s.read.on)) note(s, now, by, turn ? "reading on" : "reading off");
-  if (turn === true && !s.read.on) s.read = { on: true, ver: s.read.ver + 1, at: now };
-  else if (turn === false && s.read.on) s.read = { on: false, ver: s.read.ver, at: now };
-  return { ok: true };
-}
+/** "I agree". */
 export function agree(s, { uid, ver }, now) {
   const p = who(s, uid);
   if (!p) return no("gone");
   // (A yes to an older question, or to none, is no yes.)
-  if (!s.read.on || ver !== s.read.ver) return no("old");
-  p.agreed = { ver, at: now };
+  if (p.role === "owner" || ver !== p.ver) return no("old");
+  if (!agreedNow(p)) p.yes = { ...p.yes, [ver]: { at: now, owner: ownerOf(s).uid, premium: isRead(p) } };
   return { ok: true };
 }
 /**
- * A CHAT ABOUT TO BE OPENED BY THE OWNER: allowed or not and, if it is, written down first, where everybody in the team can see
- * it. `chatVer`: the yes the chat was made under (put on the chat when it was made); a chat from before has none.
+ * A CHAT ABOUT TO BE READ by the Owner or a Premium seat: allowed or not and, if it is, written down first, where the person whose chat
+ * it is can see it. `chatVer`: the yes the chat was made under (put on the chat when it was made); a chat from before has none.
  */
 export function openChat(s, { by, uid, chat, chatVer, title }, now) {
   const me = who(s, by), p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null;
-  if (!me || me.role !== "owner") return no("role");
+  if (!me) return no("reader");
   if (!p) return no("gone");
-  if (!s.read.on) return no("off");
-  if (!(chatVer > 0) || chatVer !== s.read.ver) return no("before");
+  if (!mayRead(me, p)) return no("reader");
+  if (!(chatVer > 0) || !opensTo(me, p, chatVer)) return no("before");
   // (Read on in the same sitting, as it is written: one opening.)
   const last = s.opens.findLast((o) => o.chat === chat && o.uid === uid && o.by === me.uid);
   if (last && now - last.last < 10 * 60 * 1000) last.last = now;
@@ -347,24 +375,27 @@ export const teamPacks = (s, now) => {
   return { all: Object.values(each).reduce((a, b) => a + b, 0), each };
 };
 
-/** What the team's pages show. Members see who is in it, what the Owner may read and what was opened; never use, bills or invites. */
+/**
+ * What the team's pages show. Everybody sees who is in it, who can read chats and which of theirs were opened. A Premium seat also sees who
+ * works on what; use, invites and the list of changes are the Owner's and the Admins', the bill the Owner's.
+ */
 export function view(s, { by }, now) {
   const me = who(s, by);
   if (!s.id || !me) return no("gone");
   roll(s, now);
-  const state = teamState(s, now), boss = runs(me), owner = me.role === "owner", spent = teamPacks(s, now), name = (uid) => nameOf(s.people[uid]) || "Someone who left", p = s.bill.sub, next = want(s);
+  const state = teamState(s, now), boss = runs(me), sees = boss || reads(me), owner = me.role === "owner", spent = teamPacks(s, now), name = (uid) => nameOf(s.people[uid]) || "Someone who left", p = s.bill.sub, next = want(s);
   const inv = (i) => ({ id: i.id, email: i.email, role: i.role, kind: i.kind, at: i.at, until: i.until });
   return {
-    ok: true, id: s.id, name: s.name, state, works: WORKS.has(state), me: { uid: me.uid, role: me.role, agreed: !s.read.on || agreedNow(s, me) }, max: TEAM.max,
-    read: { on: s.read.on, ver: s.read.ver },
-    people: active(s).map((x) => ({ uid: x.uid, name: nameOf(x), email: x.email, role: x.role, kind: x.kind, joined: x.joined, ...(x.next && p ? { next: { kind: x.next, at: p.end } } : {}), ...(s.read.on ? { agreed: agreedNow(s, x) } : {}), ...(boss ? { place: x.place, chats: x.chats, ask: s.asks[x.uid] || 0, packs: spent.each[x.uid] || 0 } : {}) })),
-    // (Everybody sees when a chat of theirs was opened; the Owner and Admins see the whole list, with a chat's name only for the Owner.)
-    opens: s.opens.filter((o) => boss || o.uid === me.uid).slice(-OPENS_SHOWN).reverse().map((o) => ({ at: o.at, by: name(o.by), who: name(o.uid), mine: o.uid === me.uid, ...(owner || o.uid === me.uid ? { title: o.title } : {}) })),
+    ok: true, id: s.id, name: s.name, state, works: WORKS.has(state), me: { uid: me.uid, role: me.role, kind: me.kind, reads: reads(me), sees, agreed: agreedNow(me), ver: me.ver || 0 }, max: TEAM.max, readers: readers(s, me),
+    people: active(s).map((x) => ({ uid: x.uid, name: nameOf(x), pic: x.pic || 0, does: x.does || "", email: x.email, role: x.role, kind: x.kind, joined: x.joined, ...(x.next && p ? { next: { kind: x.next, at: p.end } } : {}), ...(x.role === "owner" ? {} : { agreed: agreedNow(x) }), ...(sees ? { place: x.place, chats: x.chats, may: mayRead(me, x), open: openVers(me, x) } : {}), ...(boss ? { ask: s.asks[x.uid] || 0, packs: spent.each[x.uid] || 0 } : {}) })),
+    // (Everybody sees when a chat of theirs was opened, and a reader what they opened; the Owner and Admins the whole list, without the other chats' names.)
+    opens: s.opens.filter((o) => boss || o.uid === me.uid || o.by === me.uid).slice(-OPENS_SHOWN).reverse().map((o) => ({ at: o.at, by: name(o.by), who: name(o.uid), mine: o.uid === me.uid, ...(o.by === me.uid || o.uid === me.uid ? { title: o.title } : {}) })),
     ...(boss ? {
+      wants: s.wants.map((x) => ({ id: x.id, email: x.email, kind: x.kind, at: x.at, by: name(x.by), mine: x.by === me.uid, cents: seatCents(x.kind, p && p.every) })),
       invites: waiting(s, now).map(inv), late: s.invites.filter((i) => !i.used && !i.cancelled && i.until <= now).map(inv),
-      left: Object.values(s.people).filter((x) => x.removed).map((x) => ({ uid: x.uid, name: nameOf(x), email: x.email, removed: x.removed, place: x.place, pagesOpen: x.pagesOpen === true, chats: x.chats })),
+      left: Object.values(s.people).filter((x) => x.removed).map((x) => ({ uid: x.uid, name: nameOf(x), pic: x.pic || 0, email: x.email, removed: x.removed, place: x.place, kind: x.kind, may: mayRead(me, x), open: openVers(me, x), pagesOpen: x.pagesOpen === true, chats: x.chats })),
       log: s.log.slice(-LOG_SHOWN).reverse().map((x) => ({ ...x, by: name(x.by), ...(x.to ? { to: Object.hasOwn(s.people, x.to) ? name(x.to) : x.to } : {}) })),
-      count: active(s).length + waiting(s, now).length, seats: taken(s), more: { ...s.more, spent: spent.all }, ...(s.paid ? { spare: Object.fromEntries(KINDS.map((k) => [k, Math.max(0, s.paid.n[k] - taken(s)[k] - kept(s, now, k))])) } : {}),
+      count: active(s).length + waiting(s, now).length + s.wants.length, seats: taken(s), more: { ...s.more, spent: spent.all }, ...(s.paid ? { spare: Object.fromEntries(KINDS.map((k) => [k, Math.max(0, s.paid.n[k] - taken(s)[k] - kept(s, now, k))])) } : {}),
     } : {}),
     ...(owner ? { bill: { every: p && p.every === "year" ? "year" : "month", next, paid: s.paid ? s.paid.n : null, cents: teamCents(s.paid ? s.paid.n : next, p && p.every), nextCents: teamCents(next, p && p.every), customer: !!s.bill.customer, ...(p ? { start: p.start, end: p.end, status: p.status, graceUntil: p.start + TEAM.graceMs } : {}) } } : {}),
   };
@@ -373,7 +404,7 @@ export function view(s, { by }, now) {
 export function seats(s, a, now) {
   roll(s, now);
   const p = s.bill.sub, gone = !!s.deleted;
-  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", start: p.start, end: p.end, every: p.every } : null, full: seatUse(x.kind), part: on(x) && !gone ? x.part || null : null, packs: s.bill.packs.filter((k) => k.uid === x.uid) })) };
+  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", start: p.start, end: p.end, every: p.every } : null, full: seatMonthOf(x.kind), part: on(x) && !gone ? x.part || null : null, packs: s.bill.packs.filter((k) => k.uid === x.uid) })) };
 }
 
 const clean = (c) => ({ standard: Math.max(0, Math.min(TEAM.max, Math.floor(Number(c && c.standard) || 0))), premium: Math.max(1, Math.min(TEAM.max, Math.floor(Number(c && c.premium) || 0))) });
@@ -413,8 +444,13 @@ export function buy(s, { by, kind, every = "", uid = "", until }, now) {
 export function bought(s, { n: k, session }) { const b = s.bill, t = b.tries.find((x) => x.n === k); if (t) { if (session) t.session = session; else b.tries = b.tries.filter((x) => x !== t); } return { ok: true }; }
 
 const OPS = {
-  make, member, open: placeOpen, invite, again, cancel, look, accept, remove, freed, kind: setKind, role: setRole, hand, set: setTeam, read: setRead, agree, chat: openChat, did, view, seats, apply: applyBill, buy, bought,
+  make, member, open: placeOpen, invite, answer, again, cancel, look, accept, remove, freed, kind: setKind, role: setRole, hand, set: setTeam, agree, chat: openChat, did, view, seats, apply: applyBill, buy, bought,
   ask: (s, { uid }, now) => { if (!who(s, uid)) return no("gone"); s.asks[uid] = now; return { ok: true }; },
+  // THEIR OWN NAME, PICTURE AND WHAT THEY DO, as the team sees them (team-profile.mjs); an Admin can only take one away.
+  profile: (s, a) => { const p = who(s, a.uid); if (!p) return no("gone"); p.name = text(a.name, 60); p.pic = when(a.pic); if (a.does !== undefined) p.does = text(a.does, 60); return { ok: true, does: p.does || "" }; },
+  clear: (s, { by, uid, what }, now) => { const me = who(s, by), p = who(s, uid); if (!over(me, p)) return no("role"); if (what === "photo") p.pic = 0; else if (what === "name") { p.name = ""; p.does = ""; } else return no("gone"); note(s, now, by, what + " cleared", uid); return { ok: true, place: p.place }; },
+  card: (s, { uid }) => { const p = !s.deleted && Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null; return p ? { ok: true, place: p.place, card: card(p) } : no("gone"); },
+  cards: (s) => ({ ok: true, cards: s.deleted ? [] : active(s).map(card) }),
   began: (s) => { const f = draft(s) ? null : s.first; if (f) s.first = null; return { ok: true, invite: f || null }; },
   note: (s, a, now) => { note(s, now, a.by, String(a.what), "", a.detail); return { ok: true }; },
   // Deleted: every place shuts at once. For a while the Owner can bring it back; then what is in them is erased (src/team-routes.mjs),
@@ -425,7 +461,7 @@ const OPS = {
   rest: (s, a, now) => { return s.deleted && now >= s.deleted + TEAM.undoMs ? { ok: true, places: Object.values(s.people).filter((x) => !x.erased).map((x) => ({ uid: x.uid, place: x.place })) } : no("role"); },
   erased: (s, { place }) => { const p = Object.values(s.people).find((x) => x.place === place); if (p && s.deleted) p.erased = 1; return { ok: true }; },
   // (A person deleted their own account: the team keeps the work, not who they were.)
-  forget: (s, { uid }) => { const p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null; if (p && (p.removed || s.deleted)) Object.assign(p, { name: "Someone who left", email: "" }); return { ok: true }; },
+  forget: (s, { uid }) => { const p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null; if (p && (p.removed || s.deleted)) Object.assign(p, { name: "Someone who left", email: "", pic: 0, does: "" }); return { ok: true }; },
   who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), paid: s.paid ? s.paid.n : null, owner: (ownerOf(s) || {}).uid || "" }; },
   customer: (s, a) => { if (!s.bill.customer) s.bill.customer = String(a.id || ""); return { ok: true, customer: s.bill.customer }; },
   seq: (s) => ({ ok: true, seq: (s.bill.seq += 1), customer: s.bill.customer }),

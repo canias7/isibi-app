@@ -15,7 +15,8 @@
 // can't load falls back to the letter.
 (() => {
   const API = '/api/coder/profile';
-  const KEY = 'gf_profile_v1';
+  // (A team's place has its own: public/team-place.js.)
+  const KEY = 'gf_profile_v1' + (window.Auth && window.Auth.team && window.Auth.team() ? '.' + window.Auth.team() : '');
   const SIZE = 256, MAX_BYTES = 60 * 1024;
   const A = () => window.Auth || {};
   const email = () => { try { return (A().email && A().email()) || ''; } catch (e) { return ''; } };

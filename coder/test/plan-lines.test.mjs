@@ -6,7 +6,7 @@ import { rig, sleep } from "./fixtures/cloud-rig.mjs";
 import { fakeLines, SocketPair, PHONE_ENV, MEET_ENV, uses } from "./fixtures/fake-lines.mjs";
 import { handleCoder } from "../src/coder-routes.mjs";
 import { lineAsk } from "../container/gloopy-lines.mjs";
-import { dollars, PLAN, ABROAD_MINUTE } from "../src/plan-config.mjs";
+import { dollars, ABROAD_MINUTE, monthOf } from "../src/plan-config.mjs";
 import { lineStart, lineOver, lineCost, lineDropped } from "../src/plan-lines.mjs";
 import { account } from "../src/plan-ledger.mjs";
 import { planEnv, planSpace, member, KEYS } from "./plan-fakes.mjs";
@@ -23,7 +23,7 @@ async function on(mode = "on", paid = true) {
   // (As if it had last been asked about long ago.)
   r.old = async (id, set = {}) => { const k = "coder/u1/gloopy/lines/" + M + "/" + id + ".json", d = r.bucket.read(k); await r.bucket.put(k, JSON.stringify({ ...d, lookedAt: 0, ...(d.tellAt ? { tellAt: 1 } : {}), ...set })); };
   r.plan = () => r.env.PLAN_ACCOUNT.of("u1") || {}; r.used = () => (r.plan().month || {}).used || 0; r.lines = () => Object.values(r.plan().days || {}).reduce((a, d) => a + (d.lines || 0), 0);
-  r.burn = async () => { await account(r.env, "u1", "open", { id: "all", est: 1 }); await account(r.env, "u1", "close", { id: "all", ticks: PLAN.month }); };
+  r.burn = async () => { await account(r.env, "u1", "open", { id: "all", est: 1 }); await account(r.env, "u1", "close", { id: "all", ticks: monthOf("pro") }); };
   return r;
 }
 
@@ -47,14 +47,14 @@ test("no plan, or used up: nothing is dialled or joined, and Mate is told why; o
     const a = await r.ask(MEET()); await r.burn(); assert.match((await r.ask(CALL)).error, /You've used/); assert.equal(r.f.calls.length, 0);
     const [bot] = [...r.f.guests.keys()], now = Date.now(); r.f.stage(bot, "in_call_recording", null, now - 3_600_000); await r.old(a.id); assert.equal((await r.look(a.id)).state, "on");
     r.f.stage(bot, "call_ended", "call_ended_by_host", now); r.f.stage(bot, "done", null, now); await r.old(a.id); await r.look(a.id); await r.old(a.id); assert.equal((await r.look(a.id)).state, "done");
-    assert.equal(r.used(), PLAN.month + dollars(0.65)); await r.look(a.id); assert.equal(r.used(), PLAN.month + dollars(0.65));
+    assert.equal(r.used(), monthOf("pro") + dollars(0.65)); await r.look(a.id); assert.equal(r.used(), monthOf("pro") + dollars(0.65));
   } finally { r.stop(); }
 });
 test("a meeting booked for later holds nothing till then; used up by then, it is called off and says why", async () => {
   const r = await on(); try {
     const at = Date.now() + 3 * 3_600_000, a = await r.ask(MEET(at)); assert.equal(a.state, "planned", JSON.stringify(a)); assert.equal(Object.values(r.plan().open)[0].est, 0); await r.burn();
     await r.old(a.id); assert.equal((await r.look(a.id)).state, "planned", "not before its time"); await r.old(a.id, { joinAt: Date.now() + 60_000 });
-    const d = await r.look(a.id); assert.equal(d.state, "failed"); assert.match(d.why, /You've used/); assert.equal(r.f.guests.size, 0); assert.equal(r.used(), PLAN.month);
+    const d = await r.look(a.id); assert.equal(d.state, "failed"); assert.match(d.why, /You've used/); assert.equal(r.f.guests.size, 0); assert.equal(r.used(), monthOf("pro"));
   } finally { r.stop(); }
 });
 test("the chat deleted while one goes on: what it came to so far is counted", async () => {

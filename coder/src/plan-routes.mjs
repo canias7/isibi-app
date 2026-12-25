@@ -11,7 +11,7 @@
 //   POST /api/coder/plan/webhook    the payment service's signed news (no sign-in)
 // THE PHONE APPS are told the plan and its use only: no price, no page to pay on, nothing that points to one. The app stores'
 // rules allow an account's plan from the web to work there, not selling it (README.md, "Memberships").
-import { PLAN, PLANS, EVERY, TEAM, seatBy, seatsNow, canSellTeams, givesNow, plansOn, freeEmail, money, planBy, priceOf, priceFor, yearSave, monthOf, packOf, moveOf } from "./plan-config.mjs";
+import { PLAN, PLANS, EVERY, TEAM, seatBy, canSellTeams, givesNow, plansOn, freeEmail, money, planBy, priceOf, priceFor, yearSave, monthOf, packOf, moveOf } from "./plan-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { stopWords } from "./plan-meter.mjs";
 import { checkout, change, stay, portal, renew, reconcile, webhook } from "./plan-stripe.mjs";
@@ -56,7 +56,7 @@ async function viewOf(env, user, phone) {
   return { late, out: { ...out,
     plans: PLANS.map((p) => ({ id: p.id, name: p.name, head: p.head, about: p.about, ...(p.best ? { best: true } : {}), use: p.use || p.times + "x the usage of " + PLANS[0].name, price: both((e) => money(priceOf(p.id, e))), ...(now ? { move: both((e) => moveOf(now, { plan: p.id, every: e })) } : {}) })),
     gives: givesNow(), save: yearSave(),
-    team: { open: canSellTeams(env), price: both((e) => money(priceFor(TEAM.cents, e))), seats: seatsNow().map((x) => ({ id: x.id, name: x.name, price: both((e) => money(priceFor(x.cents, e))) })), people: TEAM.people, most: TEAM.maxPeople, ...(canSellTeams(env) ? { gives: TEAM.gives, strong: TEAM.strong } : {}) },
+    team: { open: canSellTeams(env), price: both((e) => money(priceFor(seatBy(TEAM.owner).cents, e))), seats: TEAM.seats.map((x) => ({ id: x.id, name: x.name, ...(x !== TEAM.seats[0] ? { use: timesOf(x.times / TEAM.seats[0].times) } : {}), price: both((e) => money(priceFor(x.cents, e))) })), most: TEAM.maxPeople, ...(now && canSellTeams(env) ? { note: teamNote(planBy(now.plan).name) } : {}), ...(canSellTeams(env) ? { gives: TEAM.gives, strong: TEAM.strong } : {}) },
     pack: { price: money(PLAN.packCents), share: Math.round((packOf() / monthOf(mine ? mine.id : PLANS[0].id)) * 100), cents: PLAN.packCents, max: PLAN.packCapMax }, bills: view.customer } };
 }
 
@@ -110,6 +110,10 @@ export async function handlePlan(request, env, ctx, deps, { fetchFn = fetch, now
   }
 }
 
+/** Said before a team is paid for, to somebody with a personal plan. */
+export const teamNote = (name) => (TEAM.endsPersonal ? "You have the " + name + " plan. It ends when you pay for a team, and what is left of it comes off your team's next bill. Your personal chats and files stay readable; to write there again you need a personal plan." : "You have the " + name + " plan. It goes on beside your team, and you pay for both.");
+/** "3x the usage", or "more than 3x the usage". */
+const timesOf = (n) => (n % 1 > 0.01 ? "more than " : "") + Math.floor(n + 0.001) + "x the usage";
 const picked = (b) => !!planBy(b.plan) && EVERY.includes(b.every);
 /** A Custom plan asked for: kept and emailed as a feedback report is, with area "Sales". */
 async function contact(request, env, ctx, user, b) {

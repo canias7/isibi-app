@@ -35,7 +35,7 @@ export function bucket() {
 
 const DAY = 86400;
 /** Every price by its name in STRIPE_PRICES. */
-export const PRICES = Object.fromEntries([...PLANS.flatMap((p) => EVERY.map((e) => [p.id + "_" + e, priceOf(p.id, e)])), ["pack", PLAN.packCents], ...EVERY.flatMap((e) => [["team_" + e, priceFor(TEAM.cents, e)], ...TEAM.seats.map((x) => ["team_" + x.id + "_" + e, priceFor(x.cents, e)])])]);
+export const PRICES = Object.fromEntries([...PLANS.flatMap((p) => EVERY.map((e) => [p.id + "_" + e, priceOf(p.id, e)])), ["pack", PLAN.packCents], ...EVERY.flatMap((e) => TEAM.seats.map((x) => ["team_" + x.id + "_" + e, priceFor(x.cents, e)]))]);
 export const PRICE_LINE = Object.keys(PRICES).map((k) => k + "=price_" + k).join(",");
 
 export function stripe({ now = () => Date.now() } = {}) {
@@ -49,7 +49,7 @@ export function stripe({ now = () => Date.now() } = {}) {
   const charge = (customer, amount, extra = {}) => { const c = { id: id("ch"), object: "charge", customer, amount, paid: true, refunded: false, disputed: false, payment_intent: id("pi"), metadata: {}, created: sec(), ...extra }; S.charges.push(c); S.invoices.push({ id: id("in"), customer, created: sec(), total: amount, status: "paid", hosted_invoice_url: "https://invoice.stripe.com/i/" + S.n }); return c; };
   const period = (s, start, end) => { for (const i of s.items.data) { i.current_period_start = start; i.current_period_end = end; } s.p = { start, end }; };
   S.fetch = async (url, init = {}) => {
-    const u = new URL(url), path = u.pathname.replace("/v1", ""), m = init.method || "GET", b = nest(new URLSearchParams(m === "POST" ? init.body : u.search));
+    const u = new URL(url), path = u.pathname.replace("/v1", ""), m = init.method || "GET", b = nest(new URLSearchParams(m !== "GET" ? init.body || "" : u.search));
     S.asked.push({ m, path, b });
     if (S.down) throw new Error("down");
     const idem = init.headers["idempotency-key"];
@@ -58,6 +58,7 @@ export function stripe({ now = () => Date.now() } = {}) {
     let x;
     if ((x = /^\/prices\/price_(.+)$/.exec(path))) return PRICES[x[1]] ? Response.json({ id: "price_" + x[1], product: "prod_" + x[1], currency: "usd", unit_amount: PRICES[x[1]], recurring: x[1] === "pack" ? null : { interval: everyOf(x[1]), interval_count: 1 } }) : no(404, "resource_missing");
     if (path === "/customers" && m === "POST") { const c = { id: id("cus"), object: "customer", email: b.email, metadata: b.metadata || {} }; S.customers[c.id] = c; return done(c); }
+    if ((x = /^\/customers\/(\w+)\/balance_transactions$/.exec(path))) { const c = S.customers[x[1]]; c.balance = (c.balance || 0) + Number(b.amount); return done({ id: id("cbtxn") }); }
     if ((x = /^\/customers\/(.+)$/.exec(path))) return S.customers[x[1]] ? Response.json(S.customers[x[1]]) : no(404, "resource_missing");
     if (path === "/checkout/sessions" && m === "POST") { const s = { id: id("cs"), mode: b.mode, customer: b.customer, metadata: b.metadata, status: "open", payment_status: "unpaid", payment_intent: null, created: sec(), expires_at: Number(b.expires_at), asked: b }; s.url = "https://checkout.stripe.com/c/" + s.id; S.sessions.push(s); return done(s); }
     if (path === "/checkout/sessions") return Response.json(page(S.sessions.filter((s) => s.customer === b.customer && (!b.status || s.status === b.status))));
@@ -65,7 +66,7 @@ export function stripe({ now = () => Date.now() } = {}) {
     if (path === "/subscriptions") return Response.json(page(S.subs.filter((s) => s.customer === b.customer)));
     if ((x = /^\/subscriptions\/(\w+)$/.exec(path))) {
       const s = S.subs.find((y) => y.id === x[1]); if (!s) return no(404, "resource_missing");
-      if (m === "DELETE") { if (s.status === "canceled") return no(404, "resource_missing"); s.status = "canceled"; return Response.json(s); }
+      if (m === "DELETE") { if (s.status === "canceled") return no(404, "resource_missing"); s.status = "canceled"; if (b.prorate === "true") S.customers[s.customer].balance = (S.customers[s.customer].balance || 0) - Math.round(worth(s) * (s.p.end - sec()) / (s.p.end - s.p.start)); return Response.json(s); }
       if (m === "GET") return Response.json({ ...s, default_payment_method: { card: { brand: "visa", last4: "4242" } } });
       const t = structuredClone(s);
       for (const [k, v] of Object.entries(b.metadata || {})) if (v === "") delete t.metadata[k]; else t.metadata[k] = v;
@@ -92,7 +93,7 @@ export function stripe({ now = () => Date.now() } = {}) {
     return no(404, "no_such_address");
   };
   S.pay = (url) => {
-    const s = S.sessions.find((y) => y.url === url || y.id === url);
+    const s = S.sessions.find((y) => y.url === url || y.id === url || String(url).startsWith(y.url));
     if (!s || s.status !== "open") return false;
     Object.assign(s, { status: "complete", payment_status: "paid" });
     if (s.mode === "payment") { const c = charge(s.customer, PLAN.packCents); s.payment_intent = c.payment_intent; return c; }

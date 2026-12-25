@@ -10,7 +10,7 @@ export const TEAM = Object.freeze({
   /** The most people in one team, its Owner and the invites that wait among them. */
   max: PRICE.maxPeople,
   /** The Owner's seat: the one a team starts with. */
-  ownerSeat: "premium",
+  ownerSeat: PRICE.owner,
   /** Packs of more use, bought by the Owner for a person: the most a month the Owner may set, in cents. */
   packCapMax: 200000,
   /** An invite can be used for this long. */
@@ -31,5 +31,5 @@ export const KINDS = Object.freeze(["standard", "premium"]);
 export const seatsAll = (c) => c.standard + c.premium;
 export const covers = (have, need) => KINDS.every((k) => need[k] <= have[k]);
 /** What a team with these seats pays, in cents before tax: a month, or a year. */
-export const teamCents = (c, every = "month") => priceFor(PRICE.cents + (Math.max(1, c.premium) - 1) * seatBy("premium").cents + c.standard * seatBy("standard").cents, every);
+export const teamCents = (c, every = "month") => priceFor(Math.max(1, c.premium) * seatBy("premium").cents + c.standard * seatBy("standard").cents, every);
 export const seatCents = (kind, every = "month") => priceFor(seatBy(kind).cents, every);

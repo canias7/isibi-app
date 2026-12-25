@@ -177,12 +177,17 @@ run("more use for one person: off until the owner turns it on, inside both limit
 run("a person's own plan and the team's are two things", async (w) => {
   const ana = w.as("ana"), c = await ana.post("/plan/checkout", { kind: "plan", plan: "pro", every: "month" });
   w.stripe.pay(c.d.url); await ana.get("/plan?fresh=1");
+  w.forward(15 * DAY);
   const t = await w.team(ana);
-  assert.equal((await ana.get("/plan")).d.plan.id, "pro");
+  // It ends as the team starts, and what is left of it comes off the team's next bill, once.
+  assert.equal((await ana.get("/plan")).d.state, "ended");
+  const held = Object.values(w.stripe.customers).filter((x) => x.balance).map((x) => [x.metadata.team || "", x.balance]);
+  assert.deepEqual(held, [[t.id, -1000]]);
+  await ana.get("/team?paid=1"); assert.equal(Object.values(w.stripe.customers).reduce((a, x) => a + (x.balance || 0), 0), -1000);
   const inTeam = (await ana.get("/plan", { team: t.id })).d;
   assert.equal(inTeam.team.name, "Sunny Shop"); assert.equal(inTeam.plan, undefined); assert.equal(inTeam.plans, undefined);
   assert.equal((await ana.post("/plan/checkout", { kind: "plan", plan: "max", every: "month" }, { team: t.id })).status, 403);
   assert.equal((await ana.post("/plan/cancel", {}, { team: t.id })).status, 403);
   await used(w, t.place, 50);
-  assert.equal((await ana.get("/plan")).d.month.used, 0);
+  assert.ok(!((await ana.get("/plan")).d.month || {}).used);
 });

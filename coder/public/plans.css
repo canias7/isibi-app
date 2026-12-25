@@ -18,6 +18,7 @@ html[data-theme="dark"] { --pl-bg: #2e2d2b; --pl-ln: #43413c; --pl-tx: #eeece6; 
 .pl-every .is-on { color: var(--pl-tx); font-weight: 600; border-bottom-color: var(--pl-tx); }
 .pl-save { margin-left: 5px; font-size: 13px; font-weight: 500; color: var(--pl-ok); }
 .pl-page .pl-lead { margin: 0 auto 14px; color: var(--pl-dm); max-width: 620px; text-align: center; }
+.pl-page .pl-lead.pl-note { margin: 22px auto 0; }
 .pl-fix { display: flex; justify-content: center; margin: 0 0 20px; }
 .pl-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
 .pl-cards.is-two { grid-template-columns: repeat(2, minmax(0, 354px)); justify-content: center; }
