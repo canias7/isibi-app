@@ -50,6 +50,7 @@ test("each pull request has its own switch, its own tries and only its own news;
   }
   assert.match(asked(r)[0], new RegExp("AUTO-FIX for pull request #21 in ana/web, on " + br + "\\. It is one of this chat's other repositories: work in ana/web's own folder")); assert.match(asked(r)[0], /tests broke in ana\/web/);
   assert.ok(!g.has("ana/shop", "nothing")); assert.equal(g.show("ana/shop", br, "s.txt"), "s");
+  assert.match(said(r, id), /"Auto-fix #21 in ana\/web: The check \\"tests\\" failed/, "the chat says which one");
   // Three in a row: web's stops. Shop's, turned on now, has its own three.
   await g.fails("ana/web", 21, "tests", 604); await settle(r); assert.equal(asked(r).length, 3);
   assert.equal((await fix(r, id)).project.autofix, true); does(r, [], "Fixed.");
