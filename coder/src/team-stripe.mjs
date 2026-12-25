@@ -14,7 +14,7 @@ import { EVERY, PLAN, pricesOf } from "./plan-config.mjs";
 import { KINDS, counts, covers, seatCents, teamCents } from "./team-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { team } from "./team-ledger.mjs";
-import { stripe, StripeError, CHECKOUT_MS, all, pageSetUp, payWay, priceRight, stripePage } from "./plan-stripe.mjs";
+import { stripe, StripeError, CHECKOUT_MS, all, onePage, pageSetUp, payWay, priceRight, stopsAt, stripePage, unpaidNow } from "./plan-stripe.mjs";
 
 const ms = (s) => (Number(s) || 0) * 1000, idOf = (x) => (typeof x === "string" ? x : x && x.id ? String(x.id) : "");
 const ALIVE = new Set(["active", "trialing", "past_due", "unpaid"]);
@@ -58,7 +58,7 @@ export async function teamTruth(env, customer, { fetchFn = fetch } = {}) {
   let status = s.status === "past_due" || s.status === "unpaid" ? "past_due" : ALIVE.has(s.status) ? (s.cancel_at_period_end || s.cancel_at ? "ending" : "active") : "ended", refundedSub = "";
   if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
   else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open")) status = "disputed";
-  return { sub: { id: s.id, status, every: KINDS.some((k) => idOf(base.price) === P["team_" + k + "_year"]) ? "year" : "month", start, end: Math.max(end, start + 1), seats, paid, items: Object.fromEntries(KINDS.map((k) => [k, id("team_" + k)])) }, packs, refundedSub };
+  return { sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), every: KINDS.some((k) => idOf(base.price) === P["team_" + k + "_year"]) ? "year" : "month", start, end: Math.max(end, start + 1), seats, paid, items: Object.fromEntries(KINDS.map((k) => [k, id("team_" + k)])) }, packs, refundedSub };
 }
 
 /** Every place's own meter made to hold its seat (or one person's). A place nobody sits in holds nothing. */
@@ -152,7 +152,7 @@ async function customerOf(env, id, email, o) {
 export async function teamCheckout(env, id, { by, kind, every = "month", uid = "", cents = 0, email, app, origin, again = false }, { fetchFn = fetch, now = Date.now() } = {}) {
   const o = { fetchFn }, P = pricesOf(env), pack = kind === "pack";
   if (!(pack ? await priceRight(env, P.pack, PLAN.packCents, "", o) : await pricesRight(env, every, o))) return { why: "price" };
-  const customer = await customerOf(env, id, email, o), ask = (until) => team(env, id, "buy", { by, kind, every: pack ? "" : every, uid, cents: pack ? cents : 0, until }, now);
+  const customer = await customerOf(env, id, email, o), ask = (until) => team(env, id, "buy", { by, kind, every: pack ? "" : every, uid, cents: pack ? cents : 0, back: (app ? "app" : "") + (again ? "again" : ""), until }, now);
   await reconcileTeam(env, id, o);
   const t = await ask(now + CHECKOUT_MS);
   if (!t.ok) return { why: t.why };
@@ -170,6 +170,8 @@ export async function teamCheckout(env, id, { by, kind, every = "month", uid = "
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { team: id, plan: "team" } } }),
       ...payWay(env),
     }, { ...o, once: "team-checkout-" + id + "-" + t.n });
+    const other = await onePage(env, customer, meta, s, o);
+    if (other) { await team(env, id, "bought", { n: t.n }); return { why: other }; }
     await team(env, id, "bought", { n: t.n, session: s.id });
     return { url: stripePage(s.url) };
   } catch (e) { if ([400, 402, 404].includes(e.status) && !/^idempotency/.test(e.code)) await team(env, id, "bought", { n: t.n }); throw e; }
@@ -194,8 +196,8 @@ export async function teamBills(env, id, { fetchFn = fetch } = {}) {
 /** Not renewed (it runs to its paid end, then it is read only), or renewed after all. */
 export async function teamRenew(env, id, on, { fetchFn = fetch } = {}) {
   const { sub } = await team(env, id, "who");
-  if (!sub || !["active", "ending", "past_due"].includes(sub.status)) return { why: "none" };
-  if (!on && sub.status === "past_due") await stripe(env, "DELETE", "/subscriptions/" + sub.id, null, { fetchFn });
+  if (!sub || !(on ? ["active", "ending", "past_due"] : ["active", "ending", "past_due", "disputed"]).includes(sub.status)) return { why: "none" };
+  if (!on && (sub.status === "past_due" || (sub.status === "disputed" && (await unpaidNow(env, sub.id, { fetchFn }))))) await stripe(env, "DELETE", "/subscriptions/" + sub.id, null, { fetchFn });
   else await stripe(env, "POST", "/subscriptions/" + sub.id, { cancel_at_period_end: !on }, { fetchFn });
   await reconcileTeam(env, id, { fetchFn });
   return { ok: true };

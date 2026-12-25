@@ -207,7 +207,8 @@
         if (team !== A.team) return;
         if (r && r.status === 200) { A.pend = A.pend.filter((x) => x !== p && x.nonce !== p.nonce); if (r.data.quiet) A.said.set(r.data.m.id, r.data.quiet.map((q) => QUIET[q.why](q)).join(' ')); take(r.data.m); (r.data.ais || []).forEach(take); }
         // (No answer: it stays, and goes again by itself once there is a connection. Refused: it says why, and waits for you.)
-        else if (!r || !r.status || r.status >= 500) { p.off = true; keepPend(); draw(); clearTimeout(flushT); flushT = setTimeout(flush, 10000); return; } else p.err = why(r);
+        // (Too many in one minute, as after a while offline: the rest wait their turn, in order, and go by themselves too.)
+        else if (!r || !r.status || r.status >= 500 || (r.data && r.data.why === 'slow')) { p.off = true; keepPend(); draw(); clearTimeout(flushT); flushT = setTimeout(flush, 10000); return; } else p.err = why(r);
         const stick = atEnd(); keepPend(); draw(); if (stick) toEnd();
       }
     } finally { sending = false; }

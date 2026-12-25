@@ -367,7 +367,7 @@ import { inviteRoute } from "./coder-artifact-invite.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
-import { leaveAll } from "./team-routes.mjs";
+import { dropDraft, leaveAll, mayLeaveAll } from "./team-routes.mjs";
 import { placeShut, placeStop, stopAnswer } from "./team-place.mjs";
 import { permsHere, sharedFor, partStop, connectorOff, TEAM_OFF } from "./team-shared.mjs";
 import { markChat } from "./team-chats.mjs";
@@ -2204,9 +2204,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "account" && parts[1] === "delete" && parts.length === 2) {
     // (Asked from a team's place, or by a team's owner: nothing is deleted. A member's teams keep what was made in them.)
     if (user.place) return json({ error: "Go to your Personal place to delete your account." }, 409);
-    const no = request.method === "POST" ? await leaveAll(env, bucket, user) : null;
-    if (no) return json({ error: no }, 409);
-    const gone = await accountDeleteRoute(request, env, bucket, user, { fetchFn });
+    const gone = await accountDeleteRoute(request, env, bucket, user, { fetchFn, teams: { may: () => mayLeaveAll(env, bucket, user), draft: (o) => dropDraft(env, bucket, user, o), leave: () => leaveAll(env, bucket, user) } });
     // (Its Gloopy's computer goes too, at the host's next tick; asked for even while the switch is off, for when it is on.)
     if (gone.status === 200 && env.GLOOPY_HOST_URL) await putJson(bucket, ERASE_PREFIX + uid + ".json", { at: Date.now() }).catch(() => {});
     return gone;

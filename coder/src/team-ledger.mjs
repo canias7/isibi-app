@@ -174,7 +174,9 @@ export function invite(s, { by, emails, kind, hashes, ids }, now) {
   s.sent.n += list.length;
   s.invites = s.invites.filter((i) => i.used || !list.includes(i.email));
   list.forEach((e, k) => s.invites.push({ id: ids[k], hash: hashes[k], email: e, kind, by: me.uid, at: now, until: now + TEAM.inviteMs }));
-  s.invites = s.invites.slice(-INVITES_KEPT);
+  // (The oldest go, and never one that still waits: its link would stop working without a word.)
+  const live = new Set(waiting(s, now)), dead = s.invites.filter((i) => !live.has(i)), drop = new Set(dead.slice(0, Math.max(0, s.invites.length - INVITES_KEPT)));
+  s.invites = s.invites.filter((i) => !drop.has(i));
   for (const e of list) note(s, now, by, "invited", e, kind);
   return { ok: true, team: s.name, from: nameOf(me) };
 }
@@ -378,7 +380,7 @@ export function view(s, { by }, now) {
       log: s.log.slice(-LOG_SHOWN).reverse().map((x) => ({ ...x, by: name(x.by), ...(x.to ? { to: Object.hasOwn(s.people, x.to) ? name(x.to) : x.to } : {}) })),
       count: active(s).length + waiting(s, now).length, seats: taken(s), more: { ...s.more, spent: spent.all }, ...(s.paid ? { spare: Object.fromEntries(KINDS.map((k) => [k, Math.max(0, s.paid.n[k] - taken(s)[k])])) } : {}),
     } : {}),
-    ...(owner ? { bill: { every: p && p.every === "year" ? "year" : "month", next, paid: s.paid ? s.paid.n : null, cents: teamCents(s.paid ? s.paid.n : next, p && p.every), nextCents: teamCents(next, p && p.every), customer: !!s.bill.customer, ...(p ? { start: p.start, end: p.end, status: p.status, graceUntil: p.start + TEAM.graceMs } : {}) } } : {}),
+    ...(owner ? { bill: { every: p && p.every === "year" ? "year" : "month", next, paid: s.paid ? s.paid.n : null, cents: teamCents(s.paid ? s.paid.n : next, p && p.every), nextCents: teamCents(next, p && p.every), customer: !!s.bill.customer, ...(p ? { start: p.start, end: p.end, status: p.status, ...(p.stops ? { stops: true } : {}), graceUntil: p.start + TEAM.graceMs } : {}) } } : {}),
   };
 }
 /** What each place's own meter must hold (src/plan-ledger.mjs, "seat"): sent after every change, again and again without harm. */
@@ -395,7 +397,7 @@ export function applyBill(s, { seq, customer, sub, packs = [] }, now) {
   if (!b.customer || customer !== b.customer) return no("customer");
   if (!(seq > b.applied)) return { ok: true, old: true };
   b.applied = seq;
-  if (sub && sub.start > 0 && sub.end > sub.start) b.sub = { id: String(sub.id), status: String(sub.status), start: sub.start, end: sub.end, every: sub.every === "year" ? "year" : "month", seats: clean(sub.seats), paid: clean(sub.paid), items: Object.fromEntries(KINDS.map((k) => [k, String((sub.items && sub.items[k]) || "")])) };
+  if (sub && sub.start > 0 && sub.end > sub.start) b.sub = { id: String(sub.id), status: String(sub.status), ...(sub.stops ? { stops: true } : {}), start: sub.start, end: sub.end, every: sub.every === "year" ? "year" : "month", seats: clean(sub.seats), paid: clean(sub.paid), items: Object.fromEntries(KINDS.map((k) => [k, String((sub.items && sub.items[k]) || "")])) };
   else if (!sub && b.sub) b.sub = { ...b.sub, status: "ended" };
   const had = new Set(b.packs.map((p) => p.id));
   b.packs = packs.filter((p) => Object.hasOwn(s.people, String(p.uid)));
@@ -404,8 +406,8 @@ export function applyBill(s, { seq, customer, sub, packs = [] }, now) {
   return { ok: true };
 }
 /** A page to pay on about to be made: for the team, or a pack for a person. The same rules as an account's own (tryBuy). */
-export function buy(s, { by, kind, every = "", uid = "", cents = 0, until }, now) {
-  const me = who(s, by), b = s.bill, key = every || uid + ":" + cents;
+export function buy(s, { by, kind, every = "", uid = "", cents = 0, back = "", until }, now) {
+  const me = who(s, by), b = s.bill, key = (every || uid + ":" + cents) + (back ? ":" + back : "");
   if (!can(me, "bill")) return no("role");
   b.tries = b.tries.filter((t) => t.until > now);
   const state = teamState(s, now);
@@ -442,13 +444,20 @@ const OPS = {
   note: (s, a, now) => { note(s, now, a.by, String(a.what), "", a.detail); return { ok: true }; },
   // Deleted: every place shuts at once. For a while the Owner can bring it back; then what is in them is erased (src/team-routes.mjs),
   // one place at a time.
-  undo: (s, { by }, now) => { const p = Object.hasOwn(s.people, String(by)) ? s.people[by] : null; if (!s.deleted || !p || p.role !== "owner") return no("role"); if (now >= s.deleted + TEAM.undoMs) return no("gone"); s.deleted = 0; note(s, now, by, "brought back"); return { ok: true }; },
+  undo: (s, { by }, now) => { const p = Object.hasOwn(s.people, String(by)) ? s.people[by] : null; if (!s.deleted || !p || p.role !== "owner") return no("role"); if (now >= s.deleted + TEAM.undoMs) return no("gone"); const renews = s.renews === true; s.deleted = 0; delete s.renews; note(s, now, by, "brought back"); return { ok: true, renews }; },
   over: (s, { by }) => { const p = Object.hasOwn(s.people, String(by)) ? s.people[by] : null; return { ok: true, id: s.id, name: s.name, owner: !!p && p.role === "owner", deleted: s.deleted, until: s.deleted ? s.deleted + TEAM.undoMs : 0, erased: !!s.deleted && Object.values(s.people).every((x) => x.erased) }; },
-  drop: (s, { by }, now) => { const me = who(s, by); if (!me || me.role !== "owner") return no("role"); s.deleted = now; note(s, now, by, "deleted"); return { ok: true }; },
+  // (`renews`: whether the plan was to go on when it was deleted. Brought back, one that was cancelled before stays cancelled.)
+  drop: (s, { by, renews }, now) => { const me = who(s, by); if (!me || me.role !== "owner") return no("role"); s.deleted = now; s.renews = renews === true; note(s, now, by, "deleted"); return { ok: true }; },
   rest: (s, a, now) => { return s.deleted && now >= s.deleted + TEAM.undoMs ? { ok: true, places: Object.values(s.people).filter((x) => !x.erased).map((x) => ({ uid: x.uid, place: x.place })) } : no("role"); },
-  erased: (s, { place }) => { const p = Object.values(s.people).find((x) => x.place === place); if (p && s.deleted) p.erased = 1; return { ok: true }; },
+  erased: (s, { place }) => { const p = Object.values(s.people).find((x) => x.place === place); if (p && s.deleted) {
+    Object.assign(p, { erased: 1, chats: [] });
+    // (The last one: who they were goes too. What stays says only that there was a team, and that it is gone.)
+    if (Object.values(s.people).every((x) => x.erased)) { for (const x of Object.values(s.people)) Object.assign(x, { name: "", email: "", pic: 0, does: "", yes: {} }); Object.assign(s, { name: "", invites: [], opens: [], log: [], asks: {}, first: null }); }
+  } return { ok: true }; },
+  // (A team never paid for, whose person deletes their account: nothing of it stays.)
+  forsake: (s, { by }) => { if (!s.id || s.deleted || !draft(s) || !Object.hasOwn(s.people, String(by))) return no("have"); const { bill } = s; Object.assign(s, freshTeam(), { bill, first: null }); return { ok: true }; },
   // (A person deleted their own account: the team keeps the work, not who they were.)
-  forget: (s, { uid }) => { const p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null; if (p && (p.removed || s.deleted)) Object.assign(p, { name: "Someone who left", email: "", pic: 0, does: "" }); return { ok: true }; },
+  forget: (s, { uid }) => { const p = Object.hasOwn(s.people, String(uid)) ? s.people[uid] : null; if (p && (p.removed || s.deleted)) { const was = p.email; Object.assign(p, { name: "Someone who left", email: "", pic: 0, does: "" }); if (was) { s.invites = s.invites.filter((i) => i.email !== was); for (const x of s.log) if (x.to === was) x.to = p.uid; } } return { ok: true }; },
   who: (s, a, now) => { roll(s, now); return { ok: true, id: s.id, name: s.name, customer: s.bill.customer, sub: s.bill.sub, state: teamState(s, now), deleted: s.deleted, want: want(s), here: taken(s), paid: s.paid ? s.paid.n : null, owner: (ownerOf(s) || {}).uid || "" }; },
   customer: (s, a) => { if (!s.bill.customer) s.bill.customer = String(a.id || ""); return { ok: true, customer: s.bill.customer }; },
   seq: (s) => ({ ok: true, seq: (s.bill.seq += 1), customer: s.bill.customer }),

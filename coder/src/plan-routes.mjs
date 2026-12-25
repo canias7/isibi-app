@@ -29,6 +29,7 @@ const WHY = {
   off: "Turn on Buy more first.",
   cap: "That would go over the monthly limit you set for packs. Nothing was bought.",
   price: "Plans can't be bought just now. Nothing was charged.",
+  newer: "Another payment page was opened a moment ago. Pay there, or try again here.",
   none: "There is nothing to change here.",
   same: "That is the plan you have.",
   ending: "Your plan is cancelled. Keep it first, then change it.",

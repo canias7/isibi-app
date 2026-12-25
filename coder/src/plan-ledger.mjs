@@ -199,6 +199,9 @@ export function view(s, now) {
     state,
     ...(on ? { month: { used: pct(s.month.used, most.month), resetsAt: s.month.end }, week: { used: pct(s.week.used, most.week), resetsAt: s.week.end } } : {}),
     ...(p ? { plan: p.plan, every: p.every, start: p.start, end: p.end, ...(p.next && on ? { next: p.next } : {}), ...(p.status === "past_due" ? { graceUntil: (p.since || p.start) + PLAN.graceDays * DAY_MS } : {}) } : {}),
+    // (Free now, and a plan bought before that is still charged for: the page says so, or nobody would know to cancel it.)
+    ...(p && p.plan !== "team" && s.free && ["active", "past_due", "disputed"].includes(p.status) && !p.stops && (p.status !== "active" || on) ? { pays: true } : {}),
+    ...(p && p.status === "disputed" && p.stops ? { stops: true } : {}),
     packs: { left: packed.length ? pct(packsLeft(s), packed.reduce((a, x) => a + x.ticks, 0)) : 0, count: packed.filter((x) => x.left > 0).length },
     more: { on: s.more.on, cap: s.more.cap, spent: spentOnPacks(s, now) },
     parts: all ? Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round((v / all) * 100)])) : {},
@@ -260,7 +263,7 @@ export function apply(s, { seq, customer, sub, packs = [] } = {}, now) {
     const next = sub.next && planBy(sub.next.plan) && EVERY.includes(sub.next.every) ? { plan: sub.next.plan, every: sub.next.every, at: n(sub.next.at) || sub.end } : null;
     // (Since when it is not paid: its renewal, or a payment in the middle that failed.)
     const since = !late ? 0 : was && was.status === "past_due" && was.start === sub.start ? was.since || sub.start : now - sub.start < 3 * DAY_MS || !was || was.start !== sub.start ? sub.start : now;
-    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}) };
+    s.sub = { id: String(sub.id), status: sub.status, plan, every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(next ? { next } : {}), ...(late ? { since } : {}), ...(sub.stops ? { stops: true } : {}) };
   }
   else if (!sub && s.sub) s.sub = { ...s.sub, status: "ended" };
   takePacks(s, packs);

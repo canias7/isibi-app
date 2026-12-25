@@ -120,7 +120,7 @@ html[data-theme="dark"] .lp-dark { border: solid var(--l); border-width: 1px 0; 
   .lp-win { max-width: 390px; margin: auto; }
   .lp-win video { aspect-ratio: 39 / 70; }
   .lp-sec { padding: 76px 0; }
-  .lp-say, .lp-cards { grid-template-columns: 1fr; gap: 24px; }
+  .lp-say, .lp-cards { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .lp-say p { font-size: 22px; }
   .lp-card { padding: 28px; min-height: 380px; }
   .lp-plans { grid-template-columns: 1fr; }
@@ -135,5 +135,6 @@ html[data-theme="dark"] .lp-dark { border: solid var(--l); border-width: 1px 0; 
   html.gf-signin-view #gfLanding .dl-app span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 370px) { #gfLanding .lp-hero h1 { font-size: 44px; } .lp-tabs button { padding: 9px 20px; } .lp-foot nav { gap: 18px; } }
+@media (max-width: 300px) { #gfLanding .lp-hero h1 { font-size: 40px; } #gfLanding .lp-card h3 { font-size: 38px; } .lp-tabs button { padding: 9px 16px; } }
 @media (prefers-reduced-motion: reduce) { #gfLanding *, #gfLanding *::before { animation: none !important; transition: none !important; } html.gf-front { scroll-behavior: auto; } }
 @media (max-width: 560px) { .lp-ph { display: inline; } .lp-wd { display: none; } #gfLanding .lp-hero h1 { font-size: min(12vw, 58px); line-height: 1.1; } }

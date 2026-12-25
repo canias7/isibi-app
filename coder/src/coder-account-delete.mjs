@@ -138,7 +138,7 @@ async function takeTry(bucket, uid, now) {
  * POST /api/coder/account/delete. `user` is the signed-in account ({ id, email }), already checked by handleCoder.
  * deps: { fetchFn, now }.
  */
-export async function accountDeleteRoute(request, env, bucket, user, { fetchFn = fetch, now = Date.now() } = {}) {
+export async function accountDeleteRoute(request, env, bucket, user, { fetchFn = fetch, now = Date.now(), teams = null } = {}) {
   if (request.method !== "POST") return json({ error: "method" }, 405);
   const uid = user && typeof user.id === "string" ? user.id : "";
   if (!ACCOUNT_ID.test(uid)) return json({ error: "sign in first" }, 401);
@@ -147,9 +147,14 @@ export async function accountDeleteRoute(request, env, bucket, user, { fetchFn =
   try { body = (await request.json()) || {}; } catch { body = {}; }
   if (!body || body.confirm !== CONFIRM_WORD) return json({ error: "Type DELETE to confirm." }, 400);
 
+  // (`teams`, src/team-routes.mjs: an Owner hands over first. Only once all of this is sure do they leave any team: there is no way back in.)
+  const no = teams ? await teams.may() : null;
+  if (no) return json({ error: no }, 409);
   // ITS PLAN ENDS FIRST (2026-12-25, plan-stripe.mjs): nobody is charged for an account that is gone. Not told: nothing is deleted.
-  try { await closePlan(env, uid, { fetchFn }); }
+  try { if (teams) await teams.draft({ fetchFn }); await closePlan(env, uid, { fetchFn }); }
   catch { return json({ error: "Your plan could not be cancelled just now, so nothing was deleted. Try again in a minute." }, 502); }
+  const late = teams ? await teams.leave() : null;
+  if (late) return json({ error: late }, 409);
   const p = await planFor(env, bucket, uid, user.email);
   for (const [k, v] of Object.entries(p.rewrite)) { try { await bucket.put(k, JSON.stringify(v), JSON_TYPE); } catch { /* left: a second ask tries again */ } }
   let failed = await removeAll(bucket, p.remove);
