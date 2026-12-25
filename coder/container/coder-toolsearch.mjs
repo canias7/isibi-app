@@ -61,6 +61,7 @@
  *
  * No Node module here: Coder's Worker loads this file, through the summaries' module (coder-compact.mjs).
  */
+import { PHONE_HINTS } from "./gloopy-phonetools.mjs";
 import { inputErrorText, typeIssue, valueIssue } from "./coder-zodtext.mjs";
 import { PLUGIN_DEFERRED, PLUGIN_HINTS } from "./coder-plugin-names.mjs";
 import { EXTRA_DEFERRED, EXTRA_HINTS } from "./coder-extra-names.mjs";
@@ -91,6 +92,8 @@ export const SEARCH_HINTS = Object.freeze({
   exit_plan_mode: "present plan for approval and start coding (plan mode only)",
   // (Coder's own words for the six held back since 2026-11-15: Claude Code has no hint for its remote tools.)
   request_secret: "ask the owner for an API key or token a host needs",
+  options: "show results to choose from: products, hotels, flights, restaurant tables, tickets, shopping",
+  find_offers: "search shops, hotels and flights directly for prices",
   // (Claude Code's own for its NotebookEdit, which it holds back too: batch 5.)
   notebook_edit: "edit Jupyter notebook cells (.ipynb)",
   // (Coder's words for Claude Code's SendUserFile, held back as it is: batch 8.)
@@ -132,6 +135,7 @@ export const SEARCH_HINTS = Object.freeze({
   schedule: "do something later or on repeat: a reminder, a wake-up, a recurring job",
   new_gloopy: "make another Mate (assistant, bot, agent) with its own name and job",
   webhook: "start work when another service calls a web address (webhook)",
+  ...PHONE_HINTS,
 });
 
 /**

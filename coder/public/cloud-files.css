@@ -1,0 +1,36 @@
+/* A CLOUD CHAT'S FILES PANE (2026-12-24; cloud-files.js): only its place and what it has of its own. The rest is the local Files pane's
+   look (.cd-sp, .cd-ft, .cd-fv in coder.css), its dark colours too. */
+#gfApp .cf-pane { top: 62px; right: 10px; bottom: 10px; width: min(max(340px, 34vw), 560px); }
+#gfApp .cf-pane .cd-sp-body { overflow-x: hidden; }
+#gfApp .cf-pane .cd-ft { border-bottom: 0; }
+#gfApp .cf-pane.has-file .cd-ft { border-bottom: 1px solid; border-bottom-color: color-mix(in srgb, currentColor 10%, transparent); }
+#gfApp .cf-pane .cf-back, #gfApp .cd-title-menu .cf-item { display: none; }
+#gfApp .cf-pane .cf-acts { display: inline-flex; gap: 6px; margin-left: auto; flex: none; }
+#gfApp .cf-pane .cf-pic { cursor: default; }
+#gfApp .cf-pane select { font: inherit; color: inherit; background: none; border: 0; max-width: 150px; }
+#gfApp .cf-pane .cd-fv { padding-bottom: 12px; }
+@media (min-width: 901px) {
+  #gfApp.has-cf .cd { padding-right: calc(min(max(340px, 34vw), 560px) + 20px); box-sizing: border-box; }
+  #gfApp.has-cf .cd > .cd-head { margin-right: calc(-1 * (min(max(340px, 34vw), 560px) + 20px)); }
+}
+/* On a narrow window it covers the chat; on a phone one thing at a time: the files, or the file. */
+@media (max-width: 900px) { #gfApp .cf-pane { z-index: 90; } }
+@media (max-width: 640px) {
+  #gfApp .cd-head .cd-hbtn.cd-term-btn.cf-btn { display: none; }
+  #gfApp .cd-title-menu .cf-item { display: block; }
+  #gfApp .cf-pane { inset: 0; width: auto; border: 0; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); font-size: 15px; }
+  #gfApp .cf-pane .cd-sp-head { padding: 14px 16px 8px; }
+  #gfApp .cf-pane .cd-sp-x { font-size: 26px; padding: 4px 10px; }
+  #gfApp .cf-pane .cd-ft-row { padding-top: 11px; padding-bottom: 11px; font-size: 15px; }
+  #gfApp .cf-pane .cd-ft-search input { font-size: 16px; }
+  #gfApp .cf-pane.has-file :is(.cd-ft, .cd-ft-search) { display: none; }
+  #gfApp .cf-pane .cd-ft-search + .cd-sp-body { padding-top: 6px; }
+  #gfApp .cf-pane .cf-back { display: inline-block; }
+  #gfApp .cf-pane .cd-fv-head { flex-wrap: wrap; }
+  #gfApp .cf-pane .cd-fv-act { padding: 8px 12px; font-size: 14px; }
+}
+#gfApp .cf-pane .cd-spin { display: inline-block; vertical-align: -1px; margin-right: 4px; }
+/* The chips under the box wrap beside it, as they do beside the desktop app's panes. */
+#gfApp.has-cf .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) { flex: 1 0 100%; margin-right: 0; }
+#gfApp.has-cf .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) + * { margin-left: auto; }
+#gfApp.has-cf .cd-composewrap .cd-picks > .cd-pick-place + :is(.cd-ghline, .cd-dir-wrap) { flex: 1 0 calc(100% - 90px); max-width: calc(100% - 80px); }

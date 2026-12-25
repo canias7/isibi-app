@@ -17,7 +17,7 @@ async function bodyOf(res) {
   if (!res.body || !/event-stream/.test(res.headers.get("content-type") || "")) return Buffer.from(await res.arrayBuffer());
   const rd = res.body.getReader(), out = [], from = Date.now(); let got = false;
   while (Date.now() - from < 4000) {
-    const x = await Promise.race([rd.read(), new Promise((r) => setTimeout(() => r(null), got ? 250 : 4000))]);
+    const x = await Promise.race([rd.read().catch(() => null), new Promise((r) => setTimeout(() => r(null), got ? 250 : 4000))]);
     if (!x || x.done) break;
     out.push(Buffer.from(x.value)); got = got || /data: /.test(out.at(-1).toString());
   }
@@ -40,15 +40,18 @@ export async function world({ connected = true } = {}) {
   return R;
 }
 
-/** The page, on the website or the phone. `o.over(method, path, body)` may answer a call itself: { status, body }. */
-export async function openPage(b, R, { phone = false, dark = false, at = "/" } = {}) {
+/** The page, on the website or the phone. `o.over(method, path, body)` may answer a call itself: { status, body }. `session`: the real
+ *  auth.js, signed in with this kept session, in place of the stand-in. `init`: a script run before the page's own. */
+export async function openPage(b, R, { phone = false, dark = false, at = "/", session = null, init = null, over = null } = {}) {
   const ctx = await b.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 820 }, isMobile: phone, hasTouch: phone, serviceWorkers: "block", colorScheme: dark ? "dark" : "light", permissions: ["clipboard-read", "clipboard-write"], ...(phone ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 GoFartherMobile/1.0" } : {}) });
   if (dark) await ctx.addInitScript(() => localStorage.setItem("gf_theme", "dark"));
-  const o = { ctx, errors: [], asked: [], over: null };
+  if (session) await ctx.addInitScript((s) => localStorage.setItem("gf_session_v1", s), JSON.stringify(session));
+  if (init) await ctx.addInitScript(init);
+  const o = { ctx, errors: [], asked: [], over };
   await ctx.route("**/*", async (route) => {
     const q = route.request(), u = new URL(q.url());
     if (u.host !== "gofarther.test") return /^(data|blob):/.test(q.url()) ? route.continue() : route.abort();
-    if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: AUTH });
+    if (u.pathname === "/auth.js" && !session) return route.fulfill({ contentType: "text/javascript", body: AUTH });
     if (u.pathname.startsWith("/api/")) {
       const p = u.pathname.replace(/^\/api\/coder\//, "") + u.search, body = q.postDataBuffer(), text = body ? body.toString() : "";
       o.asked.push([q.method(), p, text]);

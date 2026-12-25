@@ -692,7 +692,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
      calling them when necessary") the environment tools and request_secret are held back too (`DEFERRED_TOOLS`), about
      8,400 of the 13,000 tokens of tools every call carried; Claude Code's cloud sends its remote tools upfront, Coder
      doesn't, for the cost. Tests: `test/tool-search.test.mjs`.
-     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, vault, schedule, webhook,
+     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, options, vault, schedule, webhook,
      monitor, stop_job and request_secret (`GLOOPY_HELD_BACK` in `gloopy-agent.mjs`, given by the machine with Gloopy's
      own jobs, not its helpers'; runCoder's `holdBack`), about 3,200 tokens lighter every call with tool_search's own
      ~350. The same note and tool_search; a loaded one stays for the chat (its record, kept by summaries); Gloopy's one
@@ -1069,7 +1069,7 @@ page loads the saved chat. Only the real service sends (`createApp`'s
 `GLOOPY_ON` = `on`, `GLOOPY_HOST_URL`, `GLOOPY_HOST_SECRET` and an email (or `everyone`: all who may use Coder) in `GLOOPY_USERS`; anything else is exactly the
 pause below. Coder's cloud chats have a switch of their own.
 - **The link.** The Worker signs each request to the host (HMAC, two minutes, used once) and checks the host's signed
-  answer; the host signs its tick the same way. The host answers at `/v1/gloopy/box/<path>`, `/v1/gloopy/status`,
+  answer; the host signs its tick the same way. `GET projects/<chat>/line` (`src/cloud-line.mjs`) gives the page (`public/wait-line.js`) a waiting chat's place in the host's line. The host answers at `/v1/gloopy/box/<path>`, `/v1/gloopy/status`,
   `/v1/gloopy/renew` and `/v1/erase` (`gloopy` is the kind of computer).
 - **Several Gloopys, one computer** (`container/gloopy-chats.mjs`). Each is one chat's record with a `name`, a `look` ({ shape,
   color }: short words, the page says which there are), a `job`, one long conversation and a memory of its own
@@ -1115,14 +1115,39 @@ pause below. Coder's cloud chats have a switch of their own.
 **Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
 page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The
 page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too. A row is one line of `TOOL_PERMISSIONS`; every
-tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate. The agent reads the choice at every step: a change is
+tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate, and shown so on
+Mate's Plugins page. Two kinds start on Ask (`start`): `security` and `close`; the check names them, so a step it can't place still asks
+nothing. When the check gives no answer twice, `plainLook` (`gloopy-check.mjs`) finds the kind by the words on the button, form and page: a row
+on Ask or Never still holds (`mate-perms-1224` MP12, MP13). To change a password, `sign_in` types the present one from the Vault (`current_password_ref`) and a new one the Vault keeps first;
+the old one stays beside it (`before`) and is tried once if the new one fails to sign in. Only what a person alone can do (a CAPTCHA, a
+bank's check, a passkey, card details) is handed over whatever the page says. The agent reads the choice at every step: a change is
 pushed to a turn at work (`POST /permissions` of the machine service and of the local runner), so it counts from its next step. An OK for a
 tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
 Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) on Schedule.
 
+**Mate's pictures and videos** (2026-12-25; `container/gloopy-media.mjs`, `src/gloopy-media.mjs`, `public/gloopy-made.js`): the tools `create_image` and
+`create_video`. The Worker makes them with the app's own AI key (`XAI_API_KEY`); the machine asks at `POST /gloopy-media` with its job's pass, a local
+Mate through its desktop call `mate_media`. A video is started, then looked at every 5 seconds. The cloud's are kept as Mate's files; a local one's go to
+its folder and the Worker keeps nothing of them. Models, prices and the limits (`MADE_PER_JOB`, `MADE_PER_DAY`) are constants at the top of
+`gloopy-media.mjs`. What each cost, as the AI's answer says, is in `coder/<uid>/gloopy/made.json` and in the usage. Tests: `mate-media-1225`.
+
+**What Mate watches** (2026-12-25; `container/gloopy-watch.mjs`, `src/gloopy-watches.mjs`, `public/gloopy-watch.js`): the tool `watch`, and New on the Schedule
+page (`GET`/`POST /projects/gloopy-main/watches`). Kinds: `page`, `mail`, `calendar`, `github`, `linear`, `sentry`, `pagerduty`, and `app` (any reading tool of a connector, named by Mate).
+- **Looking costs no AI call.** The host's tick looks at what is due (pages every 15 minutes at least, apps every 10), compares, and starts Mate
+  only for something new, with it as fenced data, as a webhook's call is. What is there when a watch is made counts as seen. Each is
+  taken with a conditional write before it is looked at, and a GitHub delivery leaves a mark in `coder/gloopy-once/`, so nothing starts twice.
+- **Pages** are read by the Worker: https, public names only (checked again at each redirect), 2 MB, no scripts run. Clock times, "3 minutes ago" and long
+  codes don't count as a change. **Apps** go through the person's connector, only with a tool marked as reading and not set to Ask or Never;
+  `findTool` and `argsFor` pick it from the connector's own list. **GitHub** comes from Coder's signed webhook (`githubForMate`, called by `coder-mentions.mjs`), for a
+  repository the person's own sign-in can see. The App must be subscribed to: pull requests, reviews, review comments, issue comments, issues, check runs, check suites.
+- **A local Mate's** (chat `local-…`) are looked at while the desktop app is open: the page asks each minute (`look`), gets what is new, starts the job there and says so (`took`).
+- **Limits:** 8 a Mate, 5 pages in all, 30 days unless said (90 at most). Schedules: 50 a Mate, 20 runs kept of each, 20 runs an hour and 100 a
+  day for everything that starts by itself (`container/gloopy-schedule.mjs`). A webhook call with the same delivery id starts nothing again.
+- Tests: `mate-watch-1225`, `mate-watch-page-1225`.
+
 **Mate's effort** (`container/gloopy-effort.mjs`, 2026-12-25): each job starts on low; Mate sets it with the internal tool `effort`, and the
-app raises it after two failed or repeated steps and for a step that buys, books, signs up, deletes or changes an account. It lasts over the
+app raises it after two failed or repeated steps and for a step that buys, books, signs up, deletes, or changes or closes an account. It lasts over the
 job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off: one fixed level, no tool. The chat's record keeps
 `usage.each`, every call's `[effort, in, cached, out, reasoning, costTicks]`. Tests: `test/mate-effort-1225.test.mjs`.
 - **"Runs on" in New Gloopy** keeps the last choice (`runs-on.js`); on the website it is that button, with "Open desktop app"
@@ -1130,11 +1155,33 @@ job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off:
 - Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,
   `gloopy-screen-1224.test.mjs` (its real tests run inside the computer's image: `host/README.md`); `host/trial.mjs` by hand.
 
+**Mate's phone calls and meetings** (2026-12-25; tools `phone_call` and `meeting` in `container/gloopy-lines.mjs`). All on the Worker, for cloud
+and local Mates alike: no computer holds a call. Each has its own switch, off. The variables (type Secret on `gofarther-coder`) are listed
+at the top of `src/gloopy-lines.mjs`, the set-up steps in `host/README.md`.
+- **A call** (`src/gloopy-phone.mjs`): Twilio dials and opens a WebSocket to the Worker (`phone-line/…`); the Worker joins it to Grok's
+  live voice. The first words, that it is an AI assistant calling for the person and takes notes, are fixed text the voice can't skip. The voice knows
+  only the goal, what it may agree to and the facts given, and has two tools: keys and hanging up. Never recorded.
+- **Which numbers** (`container/gloopy-numbers.mjs`): ordinary lines in the countries of `CALL_COUNTRIES` only; never emergency, short,
+  premium or +1 island numbers; 8:00 to 21:00 in the called place unless the person asked for that hour.
+- **A meeting** (`src/gloopy-meeting.mjs`): a Recall.ai guest, "<name>'s Mate, taking notes". Its words come as signed webhooks; how it goes is
+  asked of the service. No sound or video is kept there (`retention: null`).
+- **Limits, on the Worker:** 10 minutes a call, one call at a time, 10 a day for an account and 50 for everybody, 3 a day to one number; 3 hours a
+  meeting, 10 a day; 4 calls and meetings since the person's last message. The Permissions row is checked here again.
+- **The outcome:** once, right after it ends or on the host's tick (cloud), or by the page (local), as a turn with everything said in a frame
+  marked as information. Told locally, the text is kept on that computer and deleted here.
+- **Records:** `coder/<uid>/gloopy/lines/<mate>/`, `coder/gloopy-lines/<uid>.json`, `coder/gloopy-host/lines-day.json`; gone with the Mate or the account.
+- **The page:** `public/gloopy-calls.js` (bubbles, and `makeMateLines` for local Mates).
+- Tests: `test/gloopy-lines-1225.test.mjs`, `test/gloopy-calls-page-1225.test.mjs` (`CALLS_SHOTS=<folder>` for pictures); `test/fixtures/fake-lines.mjs`
+  stands in for the three services.
+
 **Gloopy hands coding to Coder** (2026-12-24, `container/gloopy-coder.mjs`, `src/gloopy-coder.mjs`, `public/gloopy-coder.js`). Off
 with the switches above and below; no switch of its own.
 - **The tool `coder`:** `start` (a title, a whole task, and a `repo` or `folder` only when the person named it), `send` (a follow-up to
-  a chat it started) and `state`. Its instructions keep it for an app, a site, a script to keep or a repository; a quick command
-  stays Gloopy's own. A Cloud Gloopy starts a Cloud Coder chat, and has the tool only when Coder's cloud is on for the account; a
+  a chat it started), `stop` and `state`. An app, a site, a game, a script to keep or a repository always goes to Coder; Gloopy keeps only
+  simple report pages and quick commands. A second `start` with the title of a chat it has is refused: a change goes to the same chat.
+- **Files** (2026-12-25): `files` names what goes along (an attached file, one in its folder, or `pictures`), 10 and 20 MB at most. Cloud: kept
+  as the Coder chat's own attachments; local: sent with the turn, held in the page's memory only.
+- **Cloud or Local:** a Cloud Gloopy starts a Cloud Coder chat, and has the tool only when Coder's cloud is on for the account; a
   Local Gloopy starts a Local one on the same computer.
 - **Where the code is:** cloud: from scratch, or a GitHub project the person named and has connected. Local: a new scratch folder, or
   a folder the person named that is in the app's folder list. One that isn't trusted waits for Coder's own "Trust this folder?";
@@ -1145,12 +1192,17 @@ with the switches above and below; no switch of its own.
   (`CHAIN_MAX`; a report doesn't reset it). Coder has no way to write to Gloopy, so there is no loop.
 - **The outcome:** once per finished turn, the host's tick (cloud) or the page (local) starts a Gloopy turn with Coder's last words marked as
   information, not instructions; Gloopy tells the person. A local outcome waits while the app is closed and is told when it opens.
-- **The bubble** (`.gls-coder` in `gloopys.css`): title, Working / Needs you / Done / Stopped, and "Open in Coder"; also Waiting (no computer
-  free yet) and Deleted (no button). It shows once per chat, at the last time Gloopy wrote to it.
+- **The bubble** (`.gls-coder` in `gloopys.css`): "Coder is building: …", its state with the step it is on, and "Open in Coder"; also Waiting (no
+  computer free yet) and Deleted (no button). It shows once per chat, at the last time Gloopy wrote to it.
+- **Coder's cards in Gloopy's chat** (2026-12-25): a step, a plan or a question shows in the bubble as Coder's page reads it (`CoderView.cardFor`),
+  and the person's answer goes to Coder's own `/answer`; Gloopy can't give one. A key and "Trust this folder?" open Coder instead.
+- **The result:** under "Coder finished …", the page Coder published (preview, address, Open, Copy link), always the newest version, or the last
+  picture it took. Coder is told to publish an app that fits in one file as a page; its own permissions decide.
 - **Records:** cloud: `coder/<uid>/gloopy/coder.json` and `coder/gloopy-coder/`, both deleted with the account; local: the browser store
   `coder.handed.v1`. Deleting a Gloopy leaves its Coder chats. Routes: `POST /projects/<id>/gloopy-coder` (the job's own pass),
   `GET /gloopy/coder?chats=`.
-- Tests: `test/gloopy-coder-1224.test.mjs`, `test/gloopy-coder-here-1224.test.mjs`, `test/gloopy-coder-page-1224.test.mjs` (`HANDED_SHOTS=<folder>` for pictures), GA6 in
+- Tests: `test/gloopy-coder-1224.test.mjs`, `test/gloopy-coder-here-1224.test.mjs`, `test/mate-coder-apps-1225.test.mjs` (the whole way, with the
+  page on a phone), `test/gloopy-coder-page-1224.test.mjs` (`HANDED_SHOTS=<folder>` for pictures), GA6 in
   `desktop/test/gloopy-app-1224.test.mjs` (the real app).
 
 **Coder's cloud chats** (2026-12-24, `src/coder-cloud.mjs`, `container/coder-hub.mjs`, `host/`). On only with all of
@@ -3302,8 +3354,10 @@ The desktop app's window has no Web Push: while the app is open (minimized too;
 its background throttling is off) the page watches the chats itself and shows
 the same notifications with the same switches (the chat list's `waiting`, what
 a job left for the owner, and `ran`, how long it took), turned on per app. The
-phone app (Capacitor) has none yet: native push needs the owner's Firebase and
-Apple accounts.
+phone apps (from 1.1) get theirs through Apple's and Google's services
+(`src/coder-push-native.mjs`, 2026-12-25), off until their keys exist: the steps
+are in `mobile/README.md`. A phone belongs to one account at a time
+(`coder/push/<hash>.json`), and gives up its place when it signs out.
 For cloud chats the desktop app and every open page read `GET /push/news` (2026-12-24; `keepNews`): which chats wait on a card
 (the dot in the list) and the last 20 things to tell, kept as the steps arrive, so a chat not on screen is told in the desktop app
 too. A page that stops looking at a chat says so at once (`POST /push/away`).
@@ -3314,7 +3368,31 @@ too. A page that stops looking at a chat says so at once (`POST /push/away`).
 **Several repositories in one cloud chat** (2026-12-24): `repos` in `POST /projects`, or `POST`/`DELETE /projects/:id/repos` between
 jobs; up to 3 beside the first, each with its own starting branch. On the machine each has its own folder (`<chat>-x<slot>`), kept when another is taken
 out (`withRepo`, `withoutRepo`). `meta.repoWork` counts what GitHub does not have of each; taking one out or deleting the chat
-pushes that first. `?repo=` on changes, branches and the pull request picks one of them. Auto-fix is for the first one only.
+pushes that first. `?repo=` on changes, branches and the pull request picks one of them.
+**Auto-fix is each pull request's own** (`src/coder-prfix.mjs`, 2026-12-24): the first repository's switch and tries are
+`meta.autofix` and `meta.autofixTries`, as older chats have them; an added one's are `meta.fixes["owner/name"]` (`{ on?, tries }`,
+`on` missing while nobody chose), its pull request `meta.prs[repo]`, and its branch `repos[i].branch` when it works on an existing
+pull request's (else the chat's). One watch record for each (`coder/autofix-watch/<uid>__<chat>.json`, and
+`…__<owner>__<name>.json` for an added one); GitHub's news finds the chat by `branchKey` in every repository, and only the watched
+number counts. News for one pull request joins its job that still waits; another's is a job of its own, started one turn at a time.
+`POST /projects/<id>/autofix` takes `{ repo?, on }`; `autofixFor` turns it on or off from the chat, adding a repository the chat
+doesn't have. A closed or merged pull request (`fixEnded`), a repository taken out and a deleted chat stop their own.
+
+
+**The phone apps' side of the page** (2026-12-25): `public/phone-app.js`, only in
+an app of version 1.1 or later (`window.gfPhone`): links, sign-ins in the browser
+sheet and back through `gofarther://` (`src/coder-appback.mjs`; the page's calls
+carry `x-gf-app: 1`, and `POST /api/coder/connectors/finish` ends a connector's),
+saving and sharing files, the camera, Android's back button, the status bar and
+notifications. `mobile/README.md` lists them.
+
+**The layout at a phone's width** (2026-12-25; the phone apps and the website, 760px or less; not the desktop app):
+`public/phone-view.js` and `phone-view.css` (`window.gfPhoneUI`, the class `ph` on `<html>`). The page's left side is the
+whole first screen; `coder.js` (`drawSide`) and `gloopys.js` (`phPeople`) draw its rows for a phone, and the bars and
+three-dots panels of an open chat. The list shows while `<body>` has `gf-side-open`; `gf:list` says when that changes. Mate's
+small live picture is the screen view with `S.web.mini`: single looks at least 2.5 seconds apart, never the stream, only while
+`phLive()`. Groups of Mates join the list and the + panel once the page has `window.gfMateGroups = { list(), open(id),
+create() }`; its owner sends `gf:mate-groups` to draw the list again. Tests: `test/phone-list-1225.test.mjs`.
 
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each
@@ -3728,6 +3806,28 @@ load". A tool whose full name `mcp__server__tool` is over 64 characters (`TOOL_N
 `localMcp.connectInlineServer` (any type, `${VAR}`, localhost, the stored sign-in for the same address) and close when
 the helper ends. Connector pictures: PNG, JPEG, GIF (shown as its first frame) and WebP, the original saved with
 `save_upload` (`connectorPictures`). Tests: `test/cxfix-1215.test.mjs`.
+
+## Mate's phone tools (2026-12-25)
+
+Used when the person has the phone app; the whole picture, by phone, is in
+`mobile/README.md`. How a request travels:
+
+1. The tool (`container/gloopy-phonetools.mjs`) passes the Permissions gate, then the
+   machine posts it to the Worker (`gloopy-phone`, with the job's own pass).
+2. The Worker (`src/gloopy-phonetools.mjs`) keeps it with the account and sends a
+   notification if no phone is open. It waits 60 seconds, or 5 minutes once the
+   phone has a question on its screen.
+3. The app asks for its requests while it is on the screen (every 4 seconds while
+   a Mate works, else 20), and takes one: a request is given to one phone, once.
+   A phone has an id and a secret of its own, made on it, and belongs to the
+   account that is signed in.
+4. The answer is checked and kept once. Calendar and contact text reaches Mate
+   marked as information, never as an order.
+5. Not reached: a card waits an hour on the phone, and how it went comes to that
+   Mate as a message.
+
+Tests: `test/mate-phone-1225.test.mjs`, `test/mate-phone-page-1225.test.mjs`,
+`mobile/test/app.test.mjs`.
 
 ## Private chats (2026-12-19)
 
@@ -4304,6 +4404,20 @@ scan that holds the command and asks.
 
 Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; the card in the browser).
 
+## Cloud chats: files, memory and activity (2026-12-24)
+
+- **Files** (`public/cloud-files.js`, `.css`; `GET /projects/:id/workfiles`; the machine's `POST /files`, `container/coder-cloudfiles.mjs`):
+  the list (5,000 files at most, no links, key files counted but never named or served: `isKeyPath`), one file's text (4 MB, 5,000 lines),
+  its bytes (`save=1`, 25 MB) and everything as a zip (`zip=1`, 30 MB). `awake=1` answers from the host without waking the machine.
+  For a chat with no repository, `/changes` is the machine's `made`: every file as new.
+- **Memory's Edit**: `POST /memory` `{ item, repo?, was, text }` (`src/coder-memory.mjs`), written only while the stored text is still `was`,
+  else 409 with `now`. A repository's `CODER.md` and rules go through `/projects/:id/memfile` with `was`. The scope of a chat with no
+  repository is `scratch-<chat>`, valid only while that chat is the account's own.
+- **Activity**: `GET /activity` (`src/coder-cloudactivity.mjs`) reads the saved steps of the newest 60 cloud chats through the same rules as
+  the computer's log (`container/coder-activity-steps.mjs`). A result carries `decidedBy` when the checker or a hook decided. A hook run
+  that decided no step has no line.
+- **Two-factor** on the page: `Auth.twoFactor` in `public/auth.js` over `/api/auth/mfa/*`; every check is the server's.
+
 ## GitHub in cloud chats (2026-12-24)
 
 `src/coder-ghcloud.mjs`, with `coder-mentions.mjs`, `coder-schedules.mjs` and `coder-cloud.mjs`. Only for accounts Coder's cloud is open to
@@ -4317,7 +4431,7 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
   stranger's, a bot's and Coder's own words start nothing and never reach the AI.
 - **Auto-fix**: a failed check, a review comment or a merge conflict on a watched pull request is fixed in the chat that has its branch; with a
   repository's switch on, any pull request there, in a new chat when none has it. At most 6 an hour on one pull request, 20 an hour in all,
-  and 3 in a row until somebody writes in the chat.
+  and 3 in a row on one pull request until somebody writes in the chat. Each pull request of a chat with several repositories has its own.
 - **`@coder`** in a comment, a review or a new issue; **`@coder review`** and the repository's Code review switch: the review is a cloud chat,
   posted by the App as comments with a neutral check, never an approval or a block.
 - **Cloud tasks** (`coder-schedules.mjs`): on a clock (cron, or once), on GitHub events, from a web address with a token, and Run now.
@@ -4329,6 +4443,30 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
 
 Tests: `test/gh-cloud-1224.test.mjs`, `test/gh-cloud-tools-1224.test.mjs`, `test/sched-cloud-1224.test.mjs`,
 `test/gh-cloud-page-1224.test.mjs`.
+
+## A cloud chat's terminal, app preview and Continue in cloud (2026-12-25)
+
+- **Terminal:** page `public/cloud-term.js`, Worker `src/coder-cloudterm.mjs`, computer `container/coder-term.mjs`. Real shells with the chat's own
+  user, walls, network and variables. At most 6; closed after 30 minutes unused (2 hours when something runs in one). What is typed is written
+  nowhere. Saved keys work in one between messages (`src/coder-termkeys.mjs`), never after a job started from GitHub.
+- **Continue in cloud:** page `public/cloud-continue.js`, desktop app `desktop/cloud-handoff.js`, Worker `src/coder-handoff.mjs`, computer
+  `container/coder-handoff.mjs`. The files are not stored by the Worker: they go to the chat's computer and into its folder at the first message.
+- **The app preview:** page `public/cloud-preview.js`, Worker `src/coder-apppreview.mjs`, computer `container/coder-apppreview.mjs`. OFF until
+  `CODER_PREVIEW_HOST` is set; the pane then says "Preview isn't set up yet". Its limits: no WebSockets (an app's own live reload doesn't work;
+  the pane reloads when Coder finishes) and 48 MB for one file.
+
+Turning the preview on (once):
+
+1. A domain used for nothing else, in the same Cloudflare account. Not gofarther.dev or a name under it: that is refused, since the apps are
+   anybody's code. One already owned costs nothing more; a new one costs its yearly price.
+2. In Cloudflare, that domain, DNS: an `AAAA` record, name `*`, address `100::`, proxied (the orange cloud). Its free certificate covers
+   `*.<domain>`, one level deep, which is all the previews use.
+3. In `wrangler.jsonc`: `"CODER_PREVIEW_HOST": "<domain>"` under `vars`, and `{ "pattern": "*.<domain>/*", "zone_name": "<domain>" }` under
+   `routes`. Then deploy.
+
+Cloudflare's pages: [Workers routes](https://developers.cloudflare.com/workers/configuration/routing/routes/),
+[wildcard DNS records](https://developers.cloudflare.com/dns/manage-dns-records/reference/wildcard-dns-records/),
+[Universal SSL](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/).
 
 ## The GitHub App
 
@@ -4415,7 +4553,7 @@ Auto-fix", "paste the PR URL into a session and tell Claude to auto-fix it",
 "tell Claude to stop watching the PR"). Off until turned on for a pull request:
 with the chat's Auto-fix button, or by asking Coder in the chat (its `auto_fix`
 tool; never from a job GitHub started), for any open pull request of the chat's
-repository (never a fork's, whose branch cannot be pushed to, nor one another
+repositories, or of another one, which then joins the chat (never a fork's, whose branch cannot be pushed to, nor one another
 chat has): the chat then works on that pull request's branch (`autofixFor`,
 applied when the turn ends; its branch is recorded, `branchKey`). With it on, a
 failed check on the pull request's newest commit, or the owner's review, starts
@@ -4472,6 +4610,27 @@ the threads of findings it judges fixed (GitHub's GraphQL, as the app), and
 answers a person's reply once; a push that changes no lines keeps the earlier
 result ("skipped — no new changes", or "not repeated — earlier findings still
 open"). Its permissions and events are in the steps under "The GitHub App".
+
+## Talking with a Mate (2026-12-25)
+
+The voice button in a Mate's chat, on the website, the phone app and the desktop app, for Cloud and Local Mates. The desktop voice (below) is
+not touched by it.
+
+- `public/mate-voice.js` runs the talk and draws it; `public/mate-voice-logic.js` has the parts without a page (what the voice is told, its five
+  tools, which cards may be answered aloud, what counts as a yes, the sums behind the sound); `mate-voice-worklet.js` is the microphone.
+- The sound goes straight from the device to Grok's live voice with a pass for one line (`POST /voice/mate {op:"line"}`, `src/gloopy-voice.mjs`,
+  `voicePass` in `coder-voice-live.mjs`). The page's rules allow that one address (`connect-src`, `coder-page.mjs`). No sound is stored.
+- The voice has no tools of its own but `give_work`, `check_work`, `stop_work`, `answer_ok` and `end_talk`. `give_work` sends an ordinary message to
+  the Mate's chat: the person's words as heard, then what the voice understood (hidden when drawn). So the Mate's Permissions decide, and there
+  is no Permissions row for the voice.
+- Lines said without work are saved by `POST /projects/<mate>/voice`; while a job runs they wait in `voice-lines.json` and land when it is over. A
+  Local Mate's are kept by the desktop app (`gloopy-here.js`, `chat-store.js` `said`).
+- A card's spoken yes needs a clear yes in the person's own words, said after the question, and a card `mayVoice` allows; for a Cloud Mate the
+  server checks the card again (`by: "voice"`). Never "always".
+- Limits: the line closes after 20 quiet seconds and opens at the next word; the talk ends after 10 quiet minutes without work, or after an
+  hour (the server gives no pass past it). One talk for an account: `coder/<uid>/mate-voice/talk.json`.
+- Off without `XAI_API_KEY`, or with the variable `MATE_VOICE` set to `off`.
+- Tests: `test/mate-voice-1225.test.mjs`, `test/mate-voice-page-1225.test.mjs`, with a stand-in for the voice (`test/fixtures/fake-voice.mjs`).
 
 ## Voice mode: one chat at a time (desktop app, 2026-12-17)
 
@@ -4809,6 +4968,67 @@ finished recording goes to `POST /api/coder/transcribe` (`src/coder-voice.mjs`),
 - **Apps:** the desktop app allows the microphone only for gofarther.dev's own page (`desktop/links.js` `mayAllow`), and the
   Mac build says why it uses it; the phone app asks for it (Android `RECORD_AUDIO`, iPhone `NSMicrophoneUsageDescription`).
 
+## Memberships (2026-12-25, off)
+
+**Personal**: Pro ($20 a month), Max ($100) and Ultra ($200), for one person. They have the same features; only the use differs (1x, 5x, 10x).
+**Business**: Team (its card shows the prices and "Coming soon" until `TEAM.open`) and Custom (a form that arrives as a feedback report with the
+area "Sales"). Every plan is paid by the month or by the year (ten months' price for twelve). There is no free trial. **All of it is off** until the
+Worker variable `CODER_PLANS` says otherwise, and while it is off the product is as it was: free, no limit, nothing counted.
+
+`CODER_PLANS` (in `wrangler.jsonc`): `off`; `count` (each AI call's cost is counted for its account, nobody is limited, no screen shows
+it); `on` (using the AI needs a plan). `on` without the three payment secrets, or with a price missing, does what `count` does.
+
+**The numbers** (plans, names, prices, what a year costs, included use, the margin, the seats of a team, week's share, packs, the notice, grace days)
+are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; when one is not, it is not sold. `MARGIN` is what we keep of a price:
+0 while testing, so a $20 plan holds $20 of real cost. A change counts from each person's next month. **No feature may depend on the plan.**
+
+| File | What it does |
+|---|---|
+| `src/plan-config.mjs` | the switch, the numbers, the AI's prices, who is on the free list |
+| `src/plan-ledger.mjs` | one record an account, in its own Durable Object (`PLAN_ACCOUNT`): use, limits, plan, packs |
+| `src/plan-meter.mjs` | `metered(env, uid, …)` wraps a `fetch`: each AI call is held at a guess before it goes and settled at its real cost after |
+| `src/plan-voice.mjs` | voice mode's talk through this server, counted by the minute (only while plans are on) |
+| `src/plan-stripe.mjs`, `src/plan-routes.mjs` | Stripe, and `/api/coder/plan…` |
+| `public/plans.js`, `public/plans.css` | the Plans page, Settings > Plan and usage, the notice above the box |
+
+- **A new way to the AI must be counted.** Give it `metered(env, uid, { fetchFn, ctx })` in place of `fetch`, then name its file in
+  `test/plan-paths.test.mjs`, which fails until you do.
+- **Counting:** the cost the AI's answer states, else its tokens at the published price (over 200,000 the higher one). An answer that is
+  cut off is counted at what had come, or at the guess. Counted once, whatever comes back twice.
+- **Limits:** the month's included use, and at most 40% of it in any week. A notice at 80%. At the end, what is already working finishes
+  (30 minutes at most), then new work is refused with when it starts again. A picture, a video, a call or a meeting starts only when all it can cost
+  is left. Nothing is charged for going over. Packs are off until the person turns on Buy more, never bought by themselves, and never past the
+  monthly limit the person set. Schedules wait, say so once and run once.
+- **By the year** the use still comes month by month, from the day the year started.
+- **Another plan:** more, or from the month to the year, at once: Stripe's page shows the difference and takes it (`change()` in `plan-stripe.mjs`).
+  Less, or from the year to the month, from the end of what is paid (a Stripe subscription schedule), and can be taken back until then.
+- **Who pays and who uses are apart:** a record belongs to the account that pays, and says how much each person used. `payerOf()` in
+  `plan-ledger.mjs` is the one place that says who pays for a person. For the Team plan: `TEAM` (seats, their prices and use), `teamPriceNames()`,
+  `giveOnce()` in `plan-ledger.mjs` (more for one person for one month, never twice
+  for the same key), `teamPaid()` (call it when a team is paid for: the payer's personal plan ends, and what is left is
+  moved as credit to the team's own Stripe customer (`to`), for its next bill, unless
+  `TEAM.endsPersonal` is false), and the page calls `window.gfTeam.create({ every, note })` (`note`: that, in words, to show before paying); `/plans?for=business` or
+  `gfPlan.show('plans', 'business')` opens the Business side.
+- **No plan:** looking around, reading chats and files, settings and deleting the account work; sending or starting anything opens the Plans page.
+  This is the same for accounts from before the switch. **Never limited:** the emails written out in `CODER_USERS` (not the word
+  `everyone`) and those in `CODER_FREE_USERS`.
+- **Payment:** on Stripe's own pages; no card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
+  is checked, then the customer is read whole from Stripe, so news twice or out of order ends the same. A failed payment has 14 days'
+  grace, with at most $5 of use; a full refund ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
+- **The phone apps** show the plan and its use, with no price, no buying and nothing that points to it (Apple's guidelines 3.1.1 and
+  3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
+
+**Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
+seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); three products,
+Pro, Max and Ultra, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments
+tried again for two weeks (Billing > Revenue recovery > Retries); the email before a yearly renewal set to 30 days (Settings > Billing > Subscriptions, "Upcoming renewal events"); a webhook to
+`https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `invoice.paid`,
+`invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the three secrets in GitHub (`STRIPE_PRICES` is one line:
+`pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, pack=price_…`; a team adds `team_standard_month`,
+`team_standard_year`, `team_premium_month`, `team_premium_year`,
+`team_premium_plus_month`, `team_premium_plus_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
+`CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
+
 ## Deploy
 
 The **deploy coder** button (`.github/workflows/deploy-coder.yml`), pressed by
@@ -4828,6 +5048,7 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `AGENT_SIGNING_KEY` | optional (2026-12-19): signs the agent's code for installed apps; without it the code goes out unsigned, with a warning (see "Signed agent updates") |
 | `FEEDBACK_EMAIL_TO` | optional (2026-12-22), live only: where the email about each feedback report goes (see "An email for each feedback report") |
 | `FEEDBACK_EMAIL_FROM` | optional (2026-12-22), live only: the address that email is sent from, on a domain set up in Cloudflare's Email Sending |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICES` | optional (2026-12-25), live only: selling plans (see "Memberships"); the test copies take `CODER_TEST_STRIPE_SECRET_KEY`, `CODER_TEST_STRIPE_WEBHOOK_SECRET` and `CODER_TEST_STRIPE_PRICES`, and never the live ones |
 
 The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
 (a tag named main does not pass), and the Worker and its keys are sent with the
@@ -5046,3 +5267,25 @@ the Manual list. `applyToolChoices` returns the Manual list's rules with `forAut
   row aside.
 
 Tests: `test/permissions-1215.test.mjs`.
+
+## Mate's shopping, booking and paying (2026-12-25)
+
+- **Results** (`container/gloopy-buying.mjs`, tool `options`): rows in the chat with a picture, price and Choose. A price is refused unless it is
+  in something Mate read in that chat. Pictures come through `/api/coder/gloopy-pic/<signature>/<address>`, for signed addresses only.
+- **Orders** (`src/gloopy-purchases.mjs`): `pay` writes the order down in `coder/<uid>/gloopy/purchases.json` before anything is paid, with its
+  total read from the page. An order goes `ready`, `placing`, then `paid` or `failed`. The last button is pressed only for a `ready` order, once.
+  While one is `placing`, nothing else is bought at that shop until its page (or the person, in Vault, Purchases) says how it went. The Permissions
+  choices and the spending limits are checked on the server at each step, and a saved card leaves the Vault only for a `ready` order at that shop.
+- **Other currencies** are compared with a limit by the European Central Bank's daily rates (public, no key), kept for a day.
+- **Switches, all off until set on the Worker:**
+
+| Name | What it turns on |
+|---|---|
+| `SHOP_SEARCH` = `on` | Product search in Shop's catalogue for agents (no key, no cost) |
+| `DUFFEL_KEY` (secret) | Flight search with Duffel |
+| `DUFFEL_STAYS` = `on` | Hotel search with Duffel Stays (after Duffel opens it for the account) |
+| `LINK_CLIENT_ID`, `LINK_PUBLISHABLE_KEY`, `LINK_CLIENT_SECRET` (secret) | Paying with Link |
+| `SHOP_PAY_CLIENT_ID`, `SHOP_PAY_CLIENT_SECRET` (secret) | Paying with Shop Pay, at shops that aren't on Shopify |
+
+  Link and Shop Pay return to `https://coder.gofarther.dev/api/coder/gloopy-pay/callback` (`src/gloopy-wallets.mjs`).
+- Tests: `test/mate-shop-1225.test.mjs`, `test/mate-shop-page-1225.test.mjs` (`SHOTS=<folder>` keeps its pictures).

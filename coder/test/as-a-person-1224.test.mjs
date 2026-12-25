@@ -83,7 +83,7 @@ test("AP4 while a permission card waits, the live stream waits too: it asked the
     while (Date.now() < end) { const x = await Promise.race([rd.read(), new Promise((r) => setTimeout(() => r(null), Math.max(1, end - Date.now())))]); if (!x || x.done) break; got += dec.decode(x.value); }
     rd.cancel().catch(() => {});
     assert.ok(got.split("data: ").length - 1 <= 2, "sent " + (got.split("data: ").length - 1) + " times in 2.5 s");
-    await p.locator("button:visible", { hasText: /^Allow/ }).first().click(); await o.see("All done."); await o.idle();
+    await p.locator("button:visible", { hasText: /^\s*Yes/ }).first().click(); await o.see("All done."); await o.idle();
     assert.deepEqual(o.errors, []);
     await o.ctx.close();
   } finally { R.stop(); }
@@ -108,12 +108,18 @@ test("AP6 a card's keys are not shown on a phone, and no dot is left alone at th
     const R = await world(); try {
       R.answer = async (q) => (q.messages.at(-1).role === "tool" ? say("All done.") : run("echo hi > made.txt"));
       const o = await openPage(await browser(), R, { phone }), { p } = o;
+      if (phone) { await p.tap("#phAdd"); await p.waitForTimeout(300); } // (the list is a phone's first screen)
       await p.click('[data-cl-repo="ana/shop"]'); await p.click("#cdNlPlan"); await p.click('[data-mdd="cdNlPlan"][data-sw="default"]');
       await o.send("make the file"); await o.see("Waiting for your approval");
       assert.equal(await p.locator(".cd-pl.is-live kbd:visible").count(), phone ? 0 : 2);
-      const d = p.locator(".cd-pl.is-live .cd-pl-d"); assert.equal(await d.locator("i:visible").count(), 0);
-      const tops = await d.locator("span").evaluateAll((xs) => xs.map((x) => Math.round(x.getBoundingClientRect().top)));
-      assert.ok(tops[1] > tops[0], "each on a line of its own");
+      assert.equal(await p.locator(".cd-pl.is-live .cd-pl-d i:visible").count(), 0);
+      // (A cloud card says the same as a local one since 2026-12-24, so this one has no such line: another card's is put in it.)
+      if (phone) {
+        await p.locator(".cd-pl.is-live").evaluate((e) => e.insertAdjacentHTML("beforeend", '<div class="cd-pl-d"><span>One part</span><i>·</i><span>Another part</span></div>'));
+        const d = p.locator(".cd-pl.is-live .cd-pl-d").last(); assert.equal(await d.locator("i:visible").count(), 0);
+        const tops = await d.locator("span").evaluateAll((xs) => xs.map((x) => Math.round(x.getBoundingClientRect().top)));
+        assert.ok(tops[1] > tops[0], "each on a line of its own");
+      }
       assert.deepEqual(o.errors, []);
       await o.ctx.close();
     } finally { R.stop(); }
@@ -217,7 +223,7 @@ test("AP13 a repository you can only read: See changes says where the work is an
     await p.click('[data-cl-repo="ana/shop"]'); await o.send("make it"); await o.see("Hello back."); await rested(p);
     assert.equal(await p.evaluate(() => window.CoderView._state.project.readOnly), true); assert.equal(await p.locator("#cdCpr, #cdCprLeft").count(), 0);
     await p.setViewportSize({ width: 390, height: 844 }); assert.ok((await p.locator(".cd-gh > svg").last().boundingBox()).width >= 14, "the GitHub sign keeps its size beside long words");
-    await p.locator("button:visible", { hasText: "See changes" }).first().click(); await o.see("this work stays on your cloud computer");
+    await p.click("#gfApp #cdPhMore"); await p.locator(".ph-sheet button", { hasText: "See changes" }).click(); await o.see("this work stays on your cloud computer");
     const [d] = await Promise.all([p.waitForEvent("download"), p.click("#cdCprPatch")]);
     assert.match(d.suggestedFilename(), /^shop-.*\.patch$/); assert.match(readFileSync(await d.path(), "utf8"), /new\.txt[\s\S]*\+hi/);
     o.over = async (m, u) => (/\/patch$/.test(u) ? { status: 502, body: { error: "Coder's machine could not make the patch" } } : null);

@@ -460,7 +460,7 @@ test("CD15 the page: sign-in then Coder, served by Coder's own Worker with its s
   assert.match(W, /res = await servePage\(request, env\);/);
   const { servePage } = await import("../src/coder-page.mjs");
   const P = readFileSync(HERE("src/coder-page.mjs"), "utf8");
-  assert.match(P, /"connect-src 'self'",/, "the page talks only to its own address");
+  assert.match(P, /"connect-src 'self' wss:\/\/api\.x\.ai",/, "the page talks only to its own address, and to the live voice");
   assert.doesNotMatch(readFileSync(HERE("public/auth.js"), "utf8"), /supabase\.co|apikey/i, "the page never talks to Supabase itself");
   const served = [];
   const env = { ASSETS: { fetch: async (req) => { served.push(new URL(req.url).pathname); return new URL(req.url).pathname === "/" ? new Response("<!doctype html>", { headers: { "content-type": "text/html" } }) : new Response("nope", { status: 404 }); } } };
@@ -2163,7 +2163,8 @@ test("CD79 (owner 2026-11-06: the phone apps) the page clears the status bar and
   const css = readFileSync(HERE("public/app.css"), "utf8");
   assert.match(css, /body \{ padding: env\(safe-area-inset-top, 0px\) env\(safe-area-inset-right, 0px\) env\(safe-area-inset-bottom, 0px\) env\(safe-area-inset-left, 0px\); \}/);
   const js = readFileSync(HERE("public/app.js"), "utf8");
-  assert.match(js, /if \(\/GoFartherApp\\\/\/\.test\(navigator\.userAgent\)\) \{/);
+  // (That is the first version of the app's; from 1.1 on, phone-app.js does it: phone-app-page-1225.test.mjs.)
+  assert.match(js, /if \(\/GoFartherApp\\\/\/\.test\(navigator\.userAgent\) && !window\.gfPhone\) \{/);
   assert.match(js, /if \(u\.hostname === 'github\.com' && GITHUB_INSIDE\.test\(u\.pathname\)\) \{ location\.href = u\.href; return; \}/);
   assert.match(js, /window\.Capacitor\.Plugins\.Browser/);
   // The same GitHub pages stay inside as in the desktop app's rules.

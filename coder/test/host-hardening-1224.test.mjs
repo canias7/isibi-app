@@ -22,7 +22,7 @@ import { bodyUpTo } from "../src/host-cloud.mjs";
 const SECRET = "test-only-secret-".repeat(3), temp = () => mkdtempSync(join(tmpdir(), "gl-hard-"));
 const read = (f) => readFileSync(new URL("../host/" + f, import.meta.url), "utf8");
 const listen = async (f) => { const s = http.createServer(f); await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); return { url: "http://127.0.0.1:" + s.address().port, stop: () => { s.closeAllConnections(); s.close(); } }; };
-const pool = (over = {}) => ({ peek: () => null, look: () => ({}), sweep: async () => {}, idsOf: () => [], async get() { throw new Error("not asked"); }, ...over });
+const pool = (over = {}) => ({ peek: () => null, look: () => ({}), sweep: async () => {}, eraseAccount: async () => ({ ok: true }), async get() { throw new Error("not asked"); }, ...over });
 async function door(p) { const s = makeServer({ pool: p, secret: SECRET, started: Date.now() - 1000 }); await new Promise((ok) => s.listen(0, "127.0.0.1", ok)); return { s, port: s.address().port, url: "http://127.0.0.1:" + s.address().port, stop: () => { s.closeAllConnections(); s.close(); } }; }
 const askDoor = async (d, path, body = "{}", account = "ann") => { const h = await signAsk(SECRET, TO_HOST, { method: "POST", path, account, body }); const r = await fetch(d.url + path, { method: "POST", headers: h, body }); const b = Buffer.from(await r.arrayBuffer()); return { status: r.status, state: r.headers.get("x-gl-state"), text: b.toString().slice(0, 200), own: await checkAnswer(SECRET, TO_HOST, { nonce: h["x-gl-nonce"], status: r.status, headers: r.headers, body: b }) }; };
 

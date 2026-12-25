@@ -294,7 +294,7 @@ test("SG-8 the app's wiring: guarded IPC; the voice no longer goes through Coder
   assert.match(vpre, /onAccount: on\("voice:account"\),/);
   assert.doesNotMatch(vpre, /access_token|refresh_token/, "no session for the overlay");
   assert.match(html, /<script src="voice-signin\.js"><\/script>\n<script src="voice-overlay\.js"><\/script>\n<script src="voice-card\.js"><\/script>/);
-  assert.match(html, /connect-src wss:\/\/api\.x\.ai;/, "the overlay's network stays as tight as it was");
+  assert.match(html, /connect-src wss:\/\/api\.x\.ai wss:\/\/coder\.gofarther\.dev wss:\/\/test\.gofarther\.dev wss:\/\/jessica\.gofarther\.dev; /, "the overlay reaches only the voice line and our own server");
   const pkg = JSON.parse(read("package.json"));
   for (const f of ["account.js", "voice-signin.js", "voice-card.js"]) assert.ok(pkg.build.files.includes(f), f);
   assert.doesNotMatch(read("account.js"), /console\.(log|error|warn)/, "tokens are never logged");

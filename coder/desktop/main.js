@@ -833,6 +833,11 @@ const dfiles = () => deskFiles || (deskFiles = makeDeskFiles({ trusted: (f) => {
 ipcMain.handle("desk:filesList", allowed((o) => dfiles().filesList(o || {})));
 ipcMain.handle("desk:fileRead", allowed((o) => dfiles().fileRead(o || {})));
 ipcMain.handle("desk:changes", allowed((o) => dfiles().changes(o || {})));
+// CONTINUE IN CLOUD (2026-12-25; cloud-handoff.js): what of a trusted folder would be sent, and that, packed, once the person said yes.
+let handoffs = null;
+const agentMod = (n) => import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), n)).href);
+const handoff = () => handoffs || (handoffs = require("./cloud-handoff").makeHandoff({ trusted: (f) => { f = String(f || ""); if (!fold().isTrusted(f)) throw new Error("Only a trusted folder can be used."); return f; }, tools: async () => ({ ...(await agentMod("coder-keyfiles.mjs")), ...(await agentMod("coder-secretscan.mjs")) }) }));
+for (const k of ["look", "pack", "part", "done"]) ipcMain.handle("desk:handoff" + k[0].toUpperCase() + k.slice(1), allowed((o) => handoff()[k](o || {})));
 // (Saving a file edited in Files, and Show in Finder, 2026-12-12: inside the trusted folder only.)
 ipcMain.handle("desk:fileWrite", allowed((o) => dfiles().fileWrite(o || {})));
 ipcMain.handle("desk:reveal", allowed((o) => { shell.showItemInFolder(dfiles().revealPath(o || {})); return { ok: true }; }));
@@ -1435,7 +1440,7 @@ const VOICE_SIGNED_OUT = "Sign in to start talking.";
 ipcMain.handle("voice:token", voiceOnly(async (o) => {
   if (!voiceOpen) return VOICE_CLOSED;
   if (!account().signedIn()) return { error: VOICE_SIGNED_OUT, signin: true };
-  const t = await account().call("/api/coder/voice/session", { model: voiceSet().get().voiceModel });
+  const t = await account().call("/api/coder/voice/session", { model: voiceSet().get().voiceModel, line: true });
   if (!voiceOpen) return VOICE_CLOSED;
   // (No internet, 2026-12-18: said as such, not as a sign-in problem.)
   if (!t || !t.token) { let online = true; try { online = require("electron").net.isOnline(); } catch { /* unknown */ } return online && !(t && t.offline) ? { error: (t && t.error) || "Voice couldn't connect. Try again." } : { error: VL.NET_LOST }; }

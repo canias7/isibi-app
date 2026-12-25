@@ -15,14 +15,14 @@ const GITHUB_INSIDE = [/^\/login(\/|$|\?)/, /^\/session(s)?(\/|$|\?)/, /^\/apps\
 // was not the app's, so the return was stopped and handed to the computer's browser, which is not signed in. Only those
 // return addresses stay inside; coder.gofarther.dev is never one of the app's own pages (isAppPage).
 const RETURN_HOSTS = new Set(["coder.gofarther.dev"]);
-const RETURN_PATHS = /^\/api\/coder\/(github|connectors)\/callback\/?$/;
+const RETURN_PATHS = /^\/api\/coder\/(github|connectors|gloopy-pay)\/callback\/?$/;
 
 // THE APP'S OWN PAGES, BY NAME (the safety audit, 2026-12-13). gofarther.dev also serves pages the AI wrote, under
 // /api/coder/artifact-page/, /artifact-files/, /artifact/, /gloopy-page/ and /page/<link>/content. Being on gofarther.dev is
 // therefore not enough to be "the app": only these addresses are (the same list the Worker serves the app's page at,
 // src/coder-page.mjs APP_PATHS and isAppPath; a test keeps the two, and preload.js's copy, the same). Anything not on the
 // list is not the app: it gets no bridge and is never loaded in the app's window.
-const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
+const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/plans", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
 // (And the pages the app's page opens at an address of its own that the Worker serves without naming it: Remote Control,
 // the feedback report, Gloopy's profile. public/coder.js PAGE.mount: '/' + the page's key. The test lists them from the page.)
 const MORE_PATHS = ["/remote", "/feedback-write", "/profile"];
@@ -30,6 +30,8 @@ const isAppPath = (p) => { const x = String(p || "").replace(/\/+$/, "") || "/";
 // (An invite link's own small page, gofarther.dev/invite/<token>: the app's own HTML, so it may show in the window; it is
 // not on the list above, so it gets no bridge.)
 const INVITE_PATH = /^\/invite\/[A-Za-z0-9]{22}\/?$/;
+
+const PAY_INSIDE = new Set(["login.link.com", "accounts.shop.app"]);
 
 const parse = (raw) => { try { const u = new URL(String(raw)); return u.protocol === "https:" && !u.username && !u.password && !u.port ? u : null; } catch { return null; } };
 
@@ -40,6 +42,8 @@ function isInsideApp(raw) {
   if (!u) return false;
   if (APP_HOSTS.has(u.hostname)) return isAppPath(u.pathname) || INVITE_PATH.test(u.pathname) || RETURN_PATHS.test(u.pathname);
   if (RETURN_HOSTS.has(u.hostname)) return RETURN_PATHS.test(u.pathname);
+  // (A payment account's sign-in, 2026-12-25: it must come back to the app, which holds this browser's half of it. src/gloopy-wallets.mjs)
+  if (PAY_INSIDE.has(u.hostname)) return true;
   if (u.hostname === "github.com") return GITHUB_INSIDE.some((re) => re.test(u.pathname));
   return false;
 }

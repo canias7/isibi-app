@@ -1106,8 +1106,8 @@ test("CD227 the picture a read opens is shown in the chat, small, under its step
   assert.match(ev2.find((e) => e.type === "result").thumbs[0], THUMB_RE);
   // The page: only a JPEG data URL becomes a picture.
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
-  const a = ui.indexOf("  function stepPics(r) {"), b = ui.indexOf("\n  }\n", a);
-  const stepPics = new Function("return " + ui.slice(a, b + 4).trim())();
+  const a = ui.indexOf("  function stepPics(r, shown = null) {"), b = ui.indexOf("\n  }\n", a);
+  const stepPics = new Function("GLOOPY", "return " + ui.slice(a, b + 4).trim())(false);
   assert.equal(stepPics({ thumbs: [result.thumbs[0]] }), '<div class="cd-cmd-pics"><img src="' + result.thumbs[0] + '" alt="The picture Coder opened" loading="lazy"></div>');
   assert.equal(stepPics({ thumbs: ["javascript:alert(1)", "data:image/svg+xml;base64,PHN2Zz4=", 'data:image/jpeg;base64,AA" onerror="x'] }), "", "nothing else is drawn");
   assert.equal(stepPics(null), "");
@@ -1862,7 +1862,7 @@ test("CD256 the chat shows a write's change under its step (the owner, 2026-11-0
   const ui = readFileSync(HERE("public/coder.js"), "utf8");
   const css = readFileSync(HERE("public/coder.css"), "utf8");
   assert.match(ui, /changeCounts\(r\) \+ tail \+/);
-  assert.match(ui, /stepPics\(r\) \+\n\s+\/\/ WHAT A WRITE CHANGED[^\n]*\n\s+stepChange\(r, key\) \+/);
+  assert.match(ui, /stepPics\(r, S\.events\) \+\n\s+\/\/ WHAT A WRITE CHANGED[^\n]*\n\s+stepChange\(r, key\) \+/);
   const fn = ui.slice(ui.indexOf("  function stepChange(r, key) {"), ui.indexOf("  /** The small copies of the pictures"));
   assert.ok(fn.length > 200);
   assert.doesNotMatch(fn.replace(/esc\([^)]*\)/g, ""), /\+ l\b|\+ l\.slice|innerHTML/, "every line of the file goes through esc");

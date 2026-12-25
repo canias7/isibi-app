@@ -14,10 +14,15 @@ import { newKey } from "./store.mjs";
 
 /** Memory this machine can give out now, without swapping (Linux's own estimate). */
 export const freeMemoryMb = (text = readFileSync("/proc/meminfo", "utf8")) => Math.floor(Number(/^MemAvailable:\s+(\d+)/m.exec(text)[1]) / 1024);
+/** On WSL: what is free on the Windows disk this Linux's own disk is a file on (config.mjs windowsDisk), in GB; elsewhere null. */
+export function windowsFreeGb(config, version = (() => { try { return readFileSync("/proc/version", "utf8"); } catch { return ""; } })()) {
+  if (!config.windowsDisk || !/microsoft/i.test(version)) return null;
+  try { const s = statfsSync(config.windowsDisk); return (s.bavail * s.bsize) / 2 ** 30; } catch { return null; }
+}
 /** What the computers' kernel can do: a TUN device (Full internet and Docker in a chat), looked for in the kernel itself. */
 export function kernelSay(file) {
   let k; try { k = readFileSync(file); } catch { throw new Error("there is none yet: run sudo ./image/build-rootfs.sh"); }
-  if (!k.includes("Universal TUN/TAP device driver")) throw new Error("it has no TUN device, so chats with Full internet reach websites only, and Docker in a chat has no network: run sudo ./image/build-rootfs.sh, which builds one that has it");
+  if (!k.includes("Universal TUN/TAP device driver")) throw new Error("it has no TUN device, so chats with Full internet reach websites only, and Docker in a chat has no network: run sudo gloopy-host update, which builds one that has it");
   return ((/Linux version (\S+)/.exec(k.subarray(Math.max(0, k.indexOf("Linux version ")), k.indexOf("Linux version ") + 80).toString("latin1")) || [])[1] || "ready") + ", with a TUN device";
 }
 export const gb = (mb) => Math.round(mb / 102.4) / 10;
@@ -30,13 +35,13 @@ export function awakeWords(c) {
   if (k) out.push(g && k.memoryMb + g.memoryMb <= c.totalMemoryMb ? "one of Coder's and one of Mate's" : fitsAtOnce(c, "coder") + " of Coder's");
   return out.join(", or ") + " awake at once" + (k ? "" : "; none of Coder's: one takes " + gb(DEFAULTS.machines.coder.memoryMb) + " GB");
 }
-export async function look({ config, driver, env = process.env, run = realRun, fetchFn = fetch, now = Date.now, totalMb = totalmem() / 1048576, freeMb = freeMemoryMb, awakeMb = 0, uid = userInfo().uid, kvmNested = (k) => { try { return readFileSync("/sys/module/" + k + "/parameters/nested", "utf8"); } catch { return ""; } }, secretsText = () => { try { return readFileSync("/etc/gloopy/secrets.env", "utf8"); } catch { return ""; } }, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; } }) {
+export async function look({ config, driver, env = process.env, status = null, run = realRun, fetchFn = fetch, now = Date.now, totalMb = totalmem() / 1048576, freeMb = freeMemoryMb, awakeMb = 0, uid = userInfo().uid, kvmNested = (k) => { try { return readFileSync("/sys/module/" + k + "/parameters/nested", "utf8"); } catch { return ""; } }, secretsText = () => { try { return readFileSync("/etc/gloopy/secrets.env", "utf8"); } catch { return ""; } }, freeGb = (d) => { const s = statfsSync(d); return (s.bavail * s.bsize) / 2 ** 30; } }) {
   const out = [], add = (ok, name, say) => out.push({ ok, name, say });
   const tries = async (name, f) => { try { add(true, name, await f()); } catch (e) { add(false, name, String(e.message || e).slice(0, 300)); } };
   add(Number(process.versions.node.split(".")[0]) >= 22, "Node", process.versions.node + " (22 or newer)");
   // (`sudo gloopy-host check` is root's, for a moment. What counts is the user the service runs as, and the secrets it is given.)
   if (uid === 0 && config.driver === "microvm") {
-    await tries("No admin rights", async () => { const u = (await run("systemctl", ["show", "-p", "User", "--value", "gloopy-host.service"])).out.trim(); if (!u || u === "root" || u === "0") throw new Error("the host would run as root: run install.sh again"); return "the host runs as " + u; });
+    await tries("No admin rights", async () => { const u = (await run("systemctl", ["show", "-p", "User", "--value", "gloopy-host.service"])).out.trim(); if (!u || u === "root" || u === "0") throw new Error("the host would run as root: run sudo gloopy-host install"); return "the host runs as " + u; });
     env = { ...secretsIn(secretsText()), ...env };
   } else add(uid !== 0, "No admin rights", uid === 0 ? "this runs as root: run the host as its own user (install.sh makes it)" : "runs as " + userInfo().username);
   add(secretOk(env[SECRETS.link]), SECRETS.link, secretOk(env[SECRETS.link]) ? "is set" : "is missing or shorter than 32 characters");
@@ -66,7 +71,7 @@ export async function look({ config, driver, env = process.env, run = realRun, f
     // (A computer that could make computers of its own reaches far more of this machine's kernel: Firecracker's own guide says to turn it off.)
     await tries("No virtualization inside a computer", async () => {
       const on = ["kvm_intel", "kvm_amd"].find((k) => /^[Y1]/.test(kvmNested(k)));
-      if (on) throw new Error("a computer could use it: run install.sh again, then restart this Linux (on Windows: wsl --shutdown)");
+      if (on) throw new Error("a computer could use it: run sudo gloopy-host install, then restart this Linux (on Windows: wsl --shutdown)");
       return "off";
     });
     await tries("Firecracker", async () => (await run("firecracker", ["--version"])).out.split("\n")[0]);
@@ -78,6 +83,20 @@ export async function look({ config, driver, env = process.env, run = realRun, f
   // (Without a TUN device a chat with Full internet has no direct link: it goes through the gate, websites only.)
   if (config.driver === "microvm") await tries("The computers' kernel", async () => kernelSay(join(config.dataDir, "system", "vmlinux")));
   await tries("The computers' system", async () => { await driver.ready(); return driver.image().slice(0, 40); });
+  // (After a restart of this machine nobody types anything: systemd must be told to start each of these.)
+  if (config.driver === "microvm") await tries("Starts by itself", async () => {
+    const off = [];
+    for (const u of UNITS) { const said = (await run("systemctl", ["is-enabled", u], { okCodes: [0, 1, 4] })).out.trim(); if (/^(disabled|masked|not-found|)$/.test(said)) off.push(u); }
+    if (off.length) throw new Error(off.join(", ") + " would not start after a restart: run sudo gloopy-host install");
+    return "after a restart of this Linux";
+  });
+  await tries("The tunnel", async () => {
+    const said = (await run("systemctl", ["is-active", "cloudflared"], { okCodes: [0, 1, 3, 4] })).out.trim();
+    if (/^(inactive|failed|activating|unknown|)$/.test(said)) throw new Error("cloudflared is not running, so the website can't reach this machine: sudo systemctl restart cloudflared (README.md, step 6)");
+    return "is running";
+  });
+  if (status && status.started) add(true, "Last start", status.started.words);
+  add(true, "Newer code by itself", keyThere() ? "the signing key is in this code" : "not yet: the signing key is not made (coder/README.md, \"Signed agent updates\"). Until then `sudo gloopy-host update` brings new code");
   await tries("The clock and the Worker", async () => {
     const r = await fetchFn(config.workerUrl + "/health", { signal: AbortSignal.timeout(10_000) });
     const off = Math.abs(now() - Date.parse(r.headers.get("date") || "")) / 1000;
@@ -87,23 +106,29 @@ export async function look({ config, driver, env = process.env, run = realRun, f
   return out;
 }
 
-/** The walls and the sleep, tried for real with one computer in the spare slot, of each kind in turn. */
-export async function bootCheck({ config, driver, log = () => {} }) {
+export const UNITS = ["gloopy-net.service", "gloopy-host.service", "gloopy-home.timer", "gloopy-tidy.timer"];
+/** Whether this code has the public key newer code is checked with (install.sh brings the file along). */
+export function keyThere(file = new URL("../desktop/agent-signing-key.js", import.meta.url)) { try { return !/^const AGENT_PUBLIC_KEY = ""/m.test(readFileSync(file, "utf8")); } catch { return false; } }
+
+/** The walls and the sleep, tried for real with one computer in the spare slot, of each kind in turn. `image`, `memoryMb`: with that system, in at most that much memory. */
+export async function bootCheck({ config, driver, log = () => {}, image = "", memoryMb = 0 }) {
   const out = [];
-  for (const kind of Object.keys(config.machines)) for (const x of await bootOne({ config, driver, kind, log })) out.push({ ...x, name: (kind === "gloopy" ? "" : "Coder's: ") + x.name });
+  for (const kind of Object.keys(config.machines)) for (const x of await bootOne({ config, driver, kind, log, image, memoryMb })) out.push({ ...x, name: (kind === "gloopy" ? "" : "Coder's: ") + x.name });
   return out;
 }
-async function bootOne({ config, driver, kind, log }) {
+async function bootOne({ config, driver, kind, log, image, memoryMb }) {
   const out = [], add = (ok, name, say) => out.push({ ok, name, say });
   const m = { name: "gl-selfcheck", slot: config.maxComputers + 1, key: newKey(), ...config.machines[kind], kind, diskGb: 5, account: "self-check" };
+  if (memoryMb && memoryMb < m.memoryMb) m.memoryMb = memoryMb;
+  const how = image ? { image } : {};
   const listener = net.createServer((s) => s.end()); // (a service of this machine's, open on every address)
   await new Promise((ok) => listener.listen(0, "0.0.0.0", ok));
   const port = listener.address().port;
   try {
     let t = Date.now();
     await driver.create(m);
-    const one = await driver.start(m);
-    m.image = driver.image();
+    const one = await driver.start(m, how);
+    m.image = image || driver.image();
     add(true, "Start", "a new computer in " + (Date.now() - t) + " ms"); log("started");
     const mine = Object.values(networkInterfaces()).flat().filter((a) => a && a.family === "IPv4" && !a.internal).map((a) => a.address);
     let gateway = ""; try { gateway = /default via (\S+)/.exec((await realRun("ip", ["route"])).out)[1]; } catch { /* none */ }
@@ -126,7 +151,7 @@ async function bootOne({ config, driver, kind, log }) {
       const d = await ask("POST", "/drop", '{"chat":"check-a"}'); add(d.ok === true, "Deleting a chat", d.ok ? "its files are gone" : String(d.error));
     }
     t = Date.now(); await driver.sleep(m); add(!(await driver.alive(m)), "Sleep", Date.now() - t + " ms");
-    t = Date.now(); const two = await driver.start(m);
+    t = Date.now(); const two = await driver.start(m, how);
     // (From its disk, the programs that ran in it are gone: its sleep did not keep them.)
     const kept = two.how !== "from its disk"; add(kept, "Wake", Date.now() - t + " ms, " + (two.how || "") + (kept ? "" : ": its sleep was not kept, the reason is in the lines above"));
     const well = await fetch(two.url + "/busy", { headers: { "x-coder-key": m.key } }).then((x) => x.status, () => 0);

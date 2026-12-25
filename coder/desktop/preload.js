@@ -11,7 +11,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 // (/api/coder/artifact-page/..., /page/<link>/content...). A document at any address not on this list gets no bridge at all,
 // even as the window's top document. The same list as links.js APP_PATHS (this file runs sandboxed and cannot load links.js;
 // a test keeps the copies the same). main.js refuses such a document's calls as well (links.js fromAppFrame).
-const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
+const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/plans", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
 const MORE_PATHS = ["/remote", "/feedback-write", "/profile"];
 const appAddress = (loc) => {
   try {
@@ -186,6 +186,11 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     changes: (o) => ipcRenderer.invoke("desk:changes", { folder: String((o && o.folder) || "") }),
     fileWrite: (o) => ipcRenderer.invoke("desk:fileWrite", { folder: String((o && o.folder) || ""), file: String((o && o.file) || ""), text: String((o && o.text) || ""), expect: o && typeof o.expect === "string" ? o.expect : null, force: !!(o && o.force) }),
     reveal: (o) => ipcRenderer.invoke("desk:reveal", { folder: String((o && o.folder) || ""), file: String((o && o.file) || "") }),
+    // (Continue in cloud, 2026-12-25; cloud-handoff.js.)
+    handoffLook: (o) => ipcRenderer.invoke("desk:handoffLook", { folder: String((o && o.folder) || ""), github: !!(o && o.github === true) }),
+    handoffPack: (o) => ipcRenderer.invoke("desk:handoffPack", { token: String((o && o.token) || "") }),
+    handoffPart: (o) => ipcRenderer.invoke("desk:handoffPart", { token: String((o && o.token) || ""), n: Number(o && o.n) }),
+    handoffDone: (o) => ipcRenderer.invoke("desk:handoffDone", { token: String((o && o.token) || "") }),
     termStart: (o) => ipcRenderer.invoke("desk:termStart", { id: String((o && o.id) || ""), folder: String((o && o.folder) || ""), cols: Number((o && o.cols) || 0), rows: Number((o && o.rows) || 0) }),
     termInput: (o) => ipcRenderer.invoke("desk:termInput", { id: String((o && o.id) || ""), data: String((o && o.data) || "") }),
     termResize: (o) => ipcRenderer.invoke("desk:termResize", { id: String((o && o.id) || ""), cols: Number((o && o.cols) || 0), rows: Number((o && o.rows) || 0) }),

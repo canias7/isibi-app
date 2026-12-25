@@ -7,6 +7,7 @@
 // machine, even one with the master key, could at most make AI calls for its
 // own chat's job until the pass ends, never take the key itself.
 import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
+import { metered } from "./plan-meter.mjs";
 
 export const MODEL_PATH = "/api/coder/model";
 /**
@@ -230,7 +231,7 @@ export async function modelAccess(env, uid, id, turn, now = Date.now()) {
  * shape), with the pass in X-Coder-Chat, -Turn, -Until and -Model. Only the
  * chat's current job, only Coder's own models.
  */
-export async function handleModel(request, env, { fetchFn = fetch, now = Date.now() } = {}) {
+export async function handleModel(request, env, { fetchFn = fetch, now = Date.now(), ctx } = {}) {
   if (request.method !== "POST") return answer("method", 405);
   const bucket = env && env.CODER_BUCKET;
   if (!bucket) return answer("storage is not available", 503);
@@ -257,7 +258,9 @@ export async function handleModel(request, env, { fetchFn = fetch, now = Date.no
   if (made.error) return answer(made.error, made.status);
   const sendOn = made.bytes;
   let r;
-  try { r = await fetchFn(CODER_ENDPOINT, { method: "POST", body: sendOn, headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
+  // (Counted for the account, and stopped at its plan's limit: plan-meter.mjs.)
+  const send = metered(env, uid, { fetchFn, turn: id + "/" + turn, who: meta.kind === "gloopy" || meta.agent === "gloopy" ? "mate" : "coder", ctx });
+  try { r = await send(CODER_ENDPOINT, { method: "POST", body: sendOn, headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
   catch { return answer("xAI could not be reached", 502); }
   // Only xAI's answer and its type come back (nothing of the key).
   // (Its "wait this long" and "don't retry" marks too, so Coder's machine follows them, as Claude Code does.)

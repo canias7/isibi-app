@@ -1,7 +1,7 @@
 // MATE CHOOSES ITS OWN EFFORT (2026-12-25). Effort is a setting of each AI call: how much Grok thinks before it answers. A job starts
 // on low; Mate raises or lowers it with a small tool of its own when it sees what the job needs; the app raises it a level by itself
-// when two steps in a row went wrong or were the same, and to at least medium for a step that buys, books, signs up, deletes or changes
-// an account. The level lasts until the job ends (its cards and questions included); the next message starts on low again. The person
+// when two steps in a row went wrong or were the same, and to at least medium for a step that buys, books, signs up, deletes, or changes
+// or closes an account. The level lasts until the job ends (its cards and questions included); the next message starts on low again. The person
 // never sees any of it: no picker, no step in the chat. The small check calls stay on low whatever the level (gloopy-check.mjs).
 
 /** "auto": Mate chooses. "low", "medium" or "high": every job runs on that one level, and Mate has no tool for it. */
@@ -10,7 +10,7 @@ export const MATE_EFFORT = "auto";
 export const EFFORT_LEVELS = Object.freeze(["low", "medium", "high"]);
 export const EFFORT_TOOL_NAME = "effort";
 /** The kinds of step (gloopy-permissions.mjs) that get at least medium. */
-export const EFFORT_KINDS = Object.freeze(["buy", "book", "signup", "delete", "account"]);
+export const EFFORT_KINDS = Object.freeze(["buy", "book", "signup", "delete", "account", "security", "close"]);
 /** How many steps in a row must have failed, or been the same again, before the app raises it. */
 export const EFFORT_FAILS = 2;
 

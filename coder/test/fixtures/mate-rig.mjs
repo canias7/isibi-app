@@ -25,9 +25,9 @@ export function bucketOf() {
   const m = new Map(); let n = 0;
   const cond = (o, k) => { const h = o && o.onlyIf instanceof Headers ? o.onlyIf : null, cur = m.get(k); if (!h) return true; if (h.get("if-none-match") === "*") return !cur; const e = h.get("if-match"); return !e || (cur && '"' + cur.etag + '"' === e); };
   return { m, read: (k) => (m.has(k) ? JSON.parse(m.get(k).text) : null),
-    async get(k) { const o = m.get(k); return o ? { etag: o.etag, httpEtag: '"' + o.etag + '"', size: o.text.length, text: async () => o.text, json: async () => JSON.parse(o.text), arrayBuffer: async () => Buffer.from(o.text) } : null; },
+    async get(k, how) { const o = m.get(k), g = how && how.range; if (o && o.raw) { const b = g ? o.raw.subarray(g.offset, g.offset + g.length) : o.raw; return { etag: o.etag, httpEtag: '"' + o.etag + '"', size: b.length, body: b, text: async () => o.text, arrayBuffer: async () => b }; } return o ? { etag: o.etag, httpEtag: '"' + o.etag + '"', size: o.text.length, text: async () => o.text, json: async () => JSON.parse(o.text), arrayBuffer: async () => Buffer.from(o.text) } : null; },
     async head(k) { return m.has(k) ? { etag: m.get(k).etag } : null; },
-    async put(k, v, o) { if (!cond(o, k)) return null; m.set(k, { text: typeof v === "string" ? v : Buffer.from(v).toString("latin1"), etag: "e" + ++n }); return { etag: "e" + n, httpEtag: '"e' + n + '"' }; },
+    async put(k, v, o) { if (!cond(o, k)) return null; m.set(k, { text: typeof v === "string" ? v : Buffer.from(v).toString("latin1"), ...(typeof v === "string" ? {} : { raw: Buffer.from(v) }), etag: "e" + ++n }); return { etag: "e" + n, httpEtag: '"e' + n + '"' }; },
     async delete(k) { for (const x of [].concat(k)) m.delete(x); },
     async list({ prefix = "" } = {}) { return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }; } };
 }
@@ -43,8 +43,8 @@ export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3
     if (machines.has(name)) return machines.get(name);
     const t = () => mkdtempSync(join(tmpdir(), "glc-")), dirs = { root: t(), gitRoot: t(), memRoot: t(), bgRoot: t() };
     // (What its service asks of the Worker, files, the Vault and copies, goes to this one: never out to the internet. 2026-12-25.)
-    const worker = async (u, o) => handleCoder(new Request(String(u), { ...o, body: o && o.body ? await new Response(o.body).arrayBuffer() : undefined }), r.env, {}, r.deps);
-    const app = (make) => make({ ...dirs, filesFetch: worker, vaultFetch: worker, send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } });
+    const toWorker = async (u, o) => handleCoder(new Request(String(u), { ...o, body: o && o.body ? await new Response(o.body).arrayBuffer() : undefined }), r.env, {}, r.deps);
+    const app = (make) => make({ ...dirs, filesFetch: toWorker, vaultFetch: toWorker, send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } });
     const m = { app: app(await madeBy()), off: false, async again() { fresh++; m.app = app(await madeBy()); } }, srv = http.createServer((q, s) => (m.off ? q.socket.destroy() : m.app(q, s)));
     await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
     machines.set(name, { srv, m, url: "http://127.0.0.1:" + srv.address().port });
@@ -58,7 +58,7 @@ export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3
   r.bucket = bucketOf();
   r.env = { CODER_ON: "on", CODER_USERS: Object.values(users).join(","), CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: r.bucket, ...LINKED(r.url) };
   r.deps = { cloudPaused: true, container: () => { throw new Error("Coder's cloud is paused: no machine of its own"); }, authUser: async (req) => { const uid = req.headers.get("x-user") || "u1"; return { id: uid, email: users[uid] }; },
-    fetchFn: async (u, o) => { if (String(u).startsWith(r.url)) { r.calls.push(new URL(String(u)).pathname); if (r.before) await r.before(new URL(String(u)).pathname); if (!r.up) throw new Error("connect ECONNREFUSED"); return fetch(u, o); } return new Response("{}", { status: 404 }); } };
+    fetchFn: async (u, o) => { if (String(u).startsWith(r.url)) { r.calls.push(new URL(String(u)).pathname); if (r.before) await r.before(new URL(String(u)).pathname); if (!r.up) throw new Error("connect ECONNREFUSED"); return fetch(u, o); } if (r.world) { const a = await r.world(String(u), o); if (a) return a; } return new Response("{}", { status: 404 }); } };
   r.go = (p, { user = "u1", method = "GET", body } = {}) => handleCoder(new Request("https://gofarther.dev/api/coder/" + p, { method, headers: { Authorization: "Bearer ok", "content-type": "application/json", "x-user": user }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), r.env, {}, r.deps);
   r.json = async (...a) => { const res = await r.go(...a); return { status: res.status, ...(await res.json().catch(() => ({}))) }; };
   r.send = (id, text, o = {}) => r.json("projects/" + id + "/message", { method: "POST", body: { text, ...o.body }, user: o.user });

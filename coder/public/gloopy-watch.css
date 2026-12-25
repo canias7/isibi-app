@@ -1,0 +1,11 @@
+/* What Mate watches, on the Schedule page (2026-12-25; gloopy-watch.js). The colours are gloopys.css's own, light and dark. */
+.gls-list li small.glw-bad { color: var(--gl-bad); white-space: normal; }
+.glw-ev[hidden], .glw-ready[hidden], .glw-times[hidden] { display: none; }
+.gls-when > div { flex: 1; min-width: 0; }
+.glw-on { margin-top: 13px; } .glw-on legend.gls-l { margin-top: 0; } .glw-on legend { padding: 0; }
+.glw-again { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; font-size: 14px; cursor: pointer; }
+.glw-ready { margin-top: 10px; }
+.glw-runs { margin-top: 14px; font-size: 13.5px; color: var(--gl-dm); } .glw-runs summary { cursor: pointer; }
+.glw-runs ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 180px; overflow: auto; }
+.glw-runs li { display: flex; flex-wrap: wrap; gap: 2px 10px; padding: 5px 0; } .glw-runs li b { font-weight: 500; color: var(--gl-tx); } .glw-runs li span { flex: 1; } .glw-runs li small { flex-basis: 100%; }
+@media (max-width: 640px) { .gls-list li[data-watch] > div > span, .gls-list li[data-watch] small { white-space: normal; } }

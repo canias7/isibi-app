@@ -40,10 +40,12 @@ export const EVENTS = [
   { type: "text", text: "Fixed. The error had no space kept for it, so the form moved down each time it appeared. It now has its own line under the password box.\n\n```diff\n- .error { display: none; }\n+ .error { min-height: 20px; visibility: hidden; }\n```\n\nAll 24 tests pass. Want me to do the same on the sign-up page?" },
   { type: "done", text: "Done." },
 ];
-export async function oneSite(browser, { on = true, dark = true, width = 1440, height = 900, scale = 1, open = "", place = "", update = false, platform = "darwin", gloopy = null, tz = undefined } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, serviceWorkers: "block", timezoneId: tz, colorScheme: dark ? "dark" : "light" });
+export async function oneSite(browser, { on = true, dark = true, width = 1440, height = 900, scale = 1, open = "", place = "", update = false, platform = "darwin", gloopy = null, tz = undefined, web = !on && width <= 760, ua = "", touch = false, init = "" } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, serviceWorkers: "block", timezoneId: tz, ...(ua ? { userAgent: ua } : {}), ...(touch ? { hasTouch: true, isMobile: true } : {}), colorScheme: dark ? "dark" : "light" });
   await ctx.addInitScript((d) => { try { if (d && !localStorage.getItem("gf_theme")) localStorage.setItem("gf_theme", "dark"); } catch { /* none */ } }, dark);
-  await ctx.addInitScript(bridge({ on, place, update, platform }));
+  // (`web`: the website or the phone app, with no desktop app around it; a phone's width without the app's new layout is one.)
+  if (!web) await ctx.addInitScript(bridge({ on, place, update, platform }));
+  if (init) await ctx.addInitScript(init);
   const errors = [];
   await ctx.route("https://gofarther.test/**", async (route) => {
     const u = new URL(route.request().url()), m = route.request().method();

@@ -17,7 +17,7 @@
   // `away`: the app shows something else (the voice view).
   const PLACES = [
     // (The Assistant's icon is a placeholder until it has its own.)
-    { id: 'assistant', name: 'Assistant', soon: 'Coming soon', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 16v4M17 18h4"/></svg>' },
+    { id: 'assistant', name: 'Mate', soon: 'Coming soon', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 16v4M17 18h4"/></svg>' },
     { id: 'screen', name: 'Screen control', away: true, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>' },
     { id: 'coder', name: 'Coder', side: true, icon: '<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M30 34L14 50l16 16"/><path d="M42 70l16-40"/><path d="M66 70h20"/></svg>' },
   ];
@@ -98,8 +98,9 @@
   nav.addEventListener('click', (e) => { const b = e.target.closest('[data-place]'); if (b) to(b.dataset.place); });
   // (`top`: on a Mac with the window filling the screen, the menu bar's height, kept free above the icons; desktop/main.js oneTop.)
   const inset = (n) => { root.style.setProperty('--o-in', (Number(n) || 0) + 'px'); tellSquares(); };
-  one.onPlace((id, top) => { inset(top); if (id !== 'coder') quietDictation(); show(id); });
-  if (one.onQuiet) one.onQuiet(() => quietDictation()); // (the window closed, the computer asleep or locked)
+  one.onPlace((id, top) => { inset(top); if (id !== 'coder') quietDictation(); if (id === 'screen') mateHush(); show(id); });
+  const mateHush = (t) => { const v = window.gfMateVoice; if (v && v.on()) return v.end(t); }; // (a Mate's voice chat: Screen control has the microphone, or nobody is there)
+  if (one.onQuiet) one.onQuiet(() => { quietDictation(); mateHush('The voice chat ended while the app was closed or the computer locked.'); }); // (the window closed, the computer asleep or locked)
   Promise.resolve(one.place()).then((r) => { if (r) { inset(r.top); show(r.place); } }, () => {});
   // (Coder's keys, Esc that stops a job say, do nothing while another side shows.)
   window.addEventListener('keydown', (e) => { if (!sided(known(now)) && !nav.contains(e.target) && !document.body.classList.contains('cd-set-open') && !(e.target.closest && e.target.closest('.gf-me'))) e.stopImmediatePropagation(); }, true);
@@ -148,7 +149,7 @@
       if (V.on || V.busy) return;
       V.busy = true;
       try {
-        await quietDictation(); // (one user of the microphone at a time)
+        await quietDictation(); await mateHush(); // (one user of the microphone at a time)
         const r = await Promise.resolve(one.voice('start')).catch(() => null);
         if (r && r.on) turned(true); else if (r && r.error) tip(r.error);
       } finally { V.busy = false; }

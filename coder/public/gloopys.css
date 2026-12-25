@@ -31,6 +31,19 @@ body.gls-side .gf-me { border-top: 0; }
 .gls-who em { display: block; font-style: normal; font-size: 13.5px; color: var(--gl-dm); }
 .gls-sr button:hover, .gls-nv button:hover, .gls-bot:hover { background: color-mix(in srgb, var(--gl-on) 55%, transparent); }
 .gls-bot[aria-current] { background: var(--gl-on); }
+.gls-one { flex: none; position: relative; display: flex; }
+.gls-one > .gls-bot { flex: 1; min-width: 0; }
+.gls-one > .gls-more { position: absolute; top: 50%; right: 8px; margin-top: -16px; }
+@media (hover: hover) {
+  .gls-one > .gls-more { opacity: 0; }
+  .gls-one:is(:hover, :focus-within, :has([aria-expanded])) > .gls-more { opacity: 1; }
+  .gls-one:is(:hover, :focus-within, :has([aria-expanded])) > .gls-bot { padding-right: 46px; }
+}
+@media (hover: none) { .gls-one > .gls-more { width: 40px; height: 44px; margin-top: -22px; right: 4px; } .gls-one > .gls-bot { padding-right: 48px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } }
+.gls-menu { position: fixed; z-index: 190; min-width: 168px; padding: 6px; border-radius: 14px; background: var(--gl-bg); box-shadow: 0 0 0 1px var(--gl-ln), 0 12px 34px #00000026; }
+.gls-menu button { width: 100%; display: flex; align-items: center; gap: 11px; padding: 8px 11px; border: 0; border-radius: 9px; background: none; color: var(--gl-tx); font: 15px/1.45 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; }
+.gls-menu button:is(:hover, :focus-visible) { background: var(--gl-on); outline: 0; }
+.gls-menu .is-bad { color: var(--gl-bad); }
 .gls-none { margin: 4px 14px; font: 13.5px/1.45 Inter, system-ui, sans-serif; color: var(--gl-dm); }
 .gf-recents > .gls-none { text-align: center; }
 .gls-sr button:focus-visible, .gls-nv button:focus-visible, .gls-bot:focus-visible, .gls-me:focus-visible, .gls-pc:focus-visible, .gls-x:focus-visible, .gls-pill:focus-visible, .gls-ib:focus-visible, .gls-link:focus-visible, .gls-del:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: -1px; }
@@ -146,6 +159,8 @@ html[data-theme="dark"] .gls-veil { background: #00000070; }
 .gls-cols input, .gls-seg input, .gls-days input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .gls-cols label > span { height: 38px; border-radius: 10px; display: grid; place-items: center; }
 .gls-cols input:checked + span { background: var(--gl-on); }
+/* (Thirty icons all moving made this window slow on a busy computer: the one chosen moves, and the one under the pointer. 2026-12-25.) */
+.gls-cols label:not(:hover) input:not(:checked) + span :is(svg, svg *) { animation: none !important; }
 .gls-cols input:focus-visible + span, .gls-seg input:focus-visible + span, .gls-days input:focus-visible + span { outline: 2px solid var(--gl-tx); outline-offset: 1px; }
 .gls-l { display: block; padding: 0; font-size: 13px; color: var(--gl-dm); margin: 13px 0 5px; }
 .gls-in { box-sizing: border-box; display: block; width: 100%; min-width: 0; background: var(--gl-bx); border: 1px solid var(--gl-ln); border-radius: 12px; padding: 9px 13px; font: 15px/1.45 Inter, system-ui, sans-serif; color: var(--gl-tx); color-scheme: light; }
@@ -228,3 +243,48 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-coder-st.is-working i { animation: gls-pulse 1.4s ease-in-out infinite; }
 @keyframes gls-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .gls-coder-st.is-working i { animation: none; } }
+
+/* ── Its phone calls and meetings (gloopy-calls.js): the same bubble, with the words as they are said ── */
+#gfGloopyApp.gls .gls-line { width: 420px; max-width: min(88%, 420px); min-width: 0; }
+#gfGloopyApp.gls .gls-line :is(.gls-line-no, .gls-line-sub) { margin: 2px 0 0; font-size: 13.5px; color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-line .gls-coder-st + p { margin-top: 6px; }
+#gfGloopyApp.gls .gls-line .gls-coder-st span { font-variant-numeric: tabular-nums; }
+#gfGloopyApp.gls .gls-line .gls-line-words { max-height: 210px; overflow-y: auto; overscroll-behavior: contain; margin: 10px 0 0; border-top: 1px solid var(--gl-ln); border-bottom: 1px solid var(--gl-ln); padding: 8px 0; font-size: 14px; }
+#gfGloopyApp.gls .gls-line .gls-line-words p { margin: 0 0 6px; font: inherit; overflow-wrap: anywhere; }
+#gfGloopyApp.gls .gls-line .gls-line-words p:last-child { margin: 0; }
+#gfGloopyApp.gls .gls-line .gls-line-words .is-keys { color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-line details { margin: 8px 0 0; }
+#gfGloopyApp.gls .gls-line summary { cursor: pointer; font-size: 14px; color: var(--gl-dm); padding: 3px 0; }
+#gfGloopyApp.gls .gls-line details .gls-line-words { max-height: 340px; }
+#gfGloopyApp.gls .gls-line .gls-line-err { margin: 8px 0 0; font-size: 14px; color: var(--gl-bad); }
+#gfGloopyApp.gls .gls-line :is(summary, .gls-line-words):focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 2px; border-radius: 4px; }
+#gfGloopyApp.gls .gls-line-take { margin: 10px 0 0; }
+#gfGloopyApp.gls .gls-line-take label { display: block; font-size: 13.5px; color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-line-take input { box-sizing: border-box; display: block; width: 100%; margin: 4px 0 0; padding: 8px 12px; border: 1px solid var(--gl-ln); border-radius: 10px; background: var(--gl-bx); color: var(--gl-tx); font: 16px/1.4 Inter, system-ui, sans-serif; }
+#gfGloopyApp.gls .gls-line-take input:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 1px; }
+.gls-list small.gls-notyet { font-weight: 600; color: var(--gl-tx); }
+#gfGloopyApp.gls .gls-line :is(details, .gls-line-take label) + .gls-line-sub { margin-top: 8px; }
+
+/* (What it is doing now, on the same line; Coder's card, answered here; what came of it. 2026-12-25.) */
+#gfGloopyApp.gls .gls-coder-st > span { min-width: 0; overflow-wrap: anywhere; }
+#gfGloopyApp.gls .gls-coder-st em { font-style: normal; font-weight: 400; color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-coder .gls-coder-st.is-off { color: var(--gl-dm); font-weight: 400; } .gls-coder-st.is-off i { animation: none; }
+.gls-cc { margin-top: 8px; }
+.gls-cc p { margin: 0; overflow-wrap: anywhere; } .gls-cc .gls-cy { margin-top: 6px; font-size: 13.5px; color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-cw { box-sizing: border-box; max-width: 100%; max-height: 190px; margin: 8px 0 0; padding: 8px 11px; overflow: auto; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--gl-tx) 7%, transparent); color: var(--gl-tx); font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gls-cw:focus-visible, .gls-cp:focus-visible, .gls-cl:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 1px; }
+.gls-cq { min-width: 0; margin: 10px 0 0; padding: 0; border: 0; } .gls-cq legend { padding: 0; margin-bottom: 4px; }
+.gls-cq label { display: flex; align-items: flex-start; gap: 9px; padding: 5px 0; cursor: pointer; } .gls-cq label > span { min-width: 0; overflow-wrap: anywhere; }
+.gls-cq label input { flex: none; width: 17px; height: 17px; margin: 3px 0 0; accent-color: var(--gl-you); }
+.gls-cq .gls-in { margin-top: 6px; } .gls-cq:disabled { opacity: .6; }
+.gls-cc .gls-err { margin-top: 8px; }
+.gls-cr + .gls-cr { margin-top: 16px; }
+#gfGloopyApp.gls .gls-cr { margin-top: 10px; } #gfGloopyApp.gls .gls-coder-r > .gls-cr:first-child { margin-top: 0; }
+#gfGloopyApp.gls .gls-cp { position: relative; display: block; box-sizing: border-box; width: 300px; max-width: 100%; aspect-ratio: 3 / 2; margin: 0 0 9px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--gl-on); cursor: pointer; }
+.gls-cp iframe { position: absolute; left: 0; top: 0; width: 900px; height: 600px; border: 0; transform: scale(.3334); transform-origin: 0 0; pointer-events: none; opacity: 0; transition: opacity .15s; } .gls-cp iframe.is-shown { opacity: 1; }
+.gls-cr > b { display: block; overflow-wrap: anywhere; } .gls-cr > small { display: block; font-size: 12.5px; color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-cl { display: block; font-size: 13.5px; color: var(--gl-tx); overflow-wrap: anywhere; }
+.gls-cpic { display: block; width: 300px; max-width: 100%; height: auto; margin-top: 10px; border-radius: 12px; }
+#gfGloopyApp.gls .gls-coder .cd-secret-btns > button { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+/* (With its card open the title says it already; still there for a screen reader.) */
+#gfGloopyApp.gls .gls-coder-st.is-card { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }

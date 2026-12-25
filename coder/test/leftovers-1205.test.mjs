@@ -44,7 +44,11 @@ test("LO3 the Memory page's code: no Edit button and nothing that saves; /memory
   assert.ok(MEMFN.length > 2000);
   // (The page edits again since 2026-12-16, owner: "SURE LET IT EDIT TOO", through the desktop app's writer only:
   // memedit-1216.test.mjs. The old ways stay gone: the memorySave call, the Worker, the chat's runner, askArea.)
-  for (const bad of ["memorySave", "saveFolderFile", "askArea(", "method: 'POST'", "'POST'"]) assert.equal(MEMFN.includes(bad), false, bad);
+  // (2026-12-24: a cloud chat's auto memory switch saves one setting of the account; that one call is the only POST here.)
+  const SWITCH = "await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { autoMemoryEnabled: on } }) })";
+  assert.equal(MEMFN.split(SWITCH).length, 2);
+  const NOSWITCH = MEMFN.replace(SWITCH, "");
+  for (const bad of ["memorySave", "saveFolderFile", "askArea(", "method: 'POST'", "'POST'"]) assert.equal(NOSWITCH.includes(bad), false, bad);
   // /memory in a local chat (owner, 2026-12-05): the auto memory switch and the way to the view-only Memory page. The box
   // with a file's text and Save is gone from the page, with its call that wrote the file.
   const LM = PAGE.slice(PAGE.indexOf("  async function localMemory() {"), PAGE.indexOf("  // /add-dir <path> IN A LOCAL CHAT"));

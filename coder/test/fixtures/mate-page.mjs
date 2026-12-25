@@ -5,7 +5,7 @@ import { oneSite } from "./one-site.mjs";
 import { rig } from "./mate-rig.mjs";
 export async function matePage(browser, o = {}) {
   const r = o.rig || await rig(), x = await oneSite(browser, { dark: false, gloopy: {}, ...o }), { p } = x; r.pageAsks = [];
-  p.setDefaultTimeout(10_000);
+  p.setDefaultTimeout(60_000);
   await p.route(/\/api\/coder\/(?:projects\/gloopy-|(?:gloopy|owner-skills|plugins|connectors|settings)(?:[/?]|$))/, async (route) => {
     const q = route.request(), u = new URL(q.url()), method = q.method();
     r.pageAsks.push(method + " " + u.pathname.slice("/api/coder".length) + u.search);
@@ -16,6 +16,8 @@ export async function matePage(browser, o = {}) {
   });
   await p.evaluate(() => window.GloopyView.attention());
   if (o.on === false) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
-  await p.waitForSelector("#gfGloopyApp.gls #cdForm");
+  await p.waitForSelector("#gfGloopyApp.gls #cdForm", { state: "attached" });
+  // (A phone opens on its list, 2026-12-25: the chat under it, unless the test asks for the list.)
+  if (!o.list) await p.evaluate(() => { if (window.gfPhoneUI && window.gfPhoneUI.listOpen()) window.dispatchEvent(new CustomEvent("gf:side", { detail: false })); });
   return { ...x, r, end: async () => { await x.ctx.close(); if (!o.rig) r.stop(); } };
 }

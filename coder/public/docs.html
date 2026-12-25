@@ -109,6 +109,8 @@
       <a href="#cloud-chats">Local and cloud chats</a>
       <a class="dc-sub" href="#cl-choose">Choosing where a chat runs</a>
       <a class="dc-sub" href="#cl-code">What a cloud chat works on</a>
+      <a class="dc-sub" href="#cl-term">Terminal and Preview</a>
+      <a class="dc-sub" href="#cl-continue">Continue a local chat in the cloud</a>
       <a class="dc-sub" href="#cl-archive">Archiving a cloud chat</a>
       <a class="dc-sub" href="#cl-told">Being told when it's done</a>
       <a class="dc-sub" href="#cl-env">Cloud environments</a>
@@ -131,6 +133,7 @@
       <a class="dc-sub" href="#vm-places">The three places</a>
       <a class="dc-sub" href="#vm-start">Signing in, and your profile</a>
       <a class="dc-sub" href="#vm-chat">Coder's voice</a>
+      <a class="dc-sub" href="#vm-mate">Talking with a Mate</a>
       <a class="dc-sub" href="#vm-over">Screen control's voice</a>
       <a class="dc-sub" href="#vm-other">When another chat needs you</a>
       <a class="dc-sub" href="#vm-approve">Approvals out loud</a>
@@ -399,7 +402,8 @@
           <li><b>Settings</b>, <b>Activity</b> lists what Coder did in your chats on this computer, newest first: each command, file edit, read of a file outside the chat's folder, web fetch or search, connector call, hook run and mode change, with when, which chat, the result and who decided.</li>
           <li>The result is a coloured word: <b>Allowed</b>, <b>Asked</b> (with your answer, yes or no) or <b>Blocked</b>. Who decided: <b>You</b> (your answer on a card, or a mode you picked), <b>Your rules</b> (your permission rules, your settings or the chat's mode, with nothing to ask), the <b>Auto checker</b>, <b>A hook</b>, or a <b>Safety rule</b> built into Coder.</li>
           <li>Pick <b>All</b>, <b>Blocked</b> or <b>Asked</b>, or search. Click a line to open its chat. <b>All</b> shows the newest 2,000 lines; <b>Blocked</b> and <b>Asked</b> go further back. The page shows what was there when you opened it: open it again for newer lines.</li>
-          <li>It is kept only on your computer, in <code>~/.coder/activity.jsonl</code>, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than 30 days (or <code>cleanupPeriodDays</code> in your settings file, if you set it) are removed, and the file stays under about 10 MB.</li>
+          <li>For local chats it is kept only on your computer, in <code>~/.coder/activity.jsonl</code>, never on our server. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than 30 days (or <code>cleanupPeriodDays</code> in your settings file, if you set it) are removed, and the file stays under about 10 MB.</li>
+          <li>In the desktop app, <b>Local</b> and <b>Cloud</b> at the top choose which chats' activity you see. The website and the phone show your cloud chats'. A cloud chat's lines are read from the chat itself, so they appear when Coder has finished a message and go when you delete the chat. They cover your newest 60 cloud chats, as far back as <b>Keep chats for</b>.</li>
         </ul>
 
         <h3 id="bash-where">Where commands run</h3>
@@ -683,7 +687,7 @@
 
         <h3 id="gh-pr">Pull requests</h3>
         <ul>
-          <li>The line at the end of a cloud chat has <b>Create PR</b>, with a <b>Draft</b> switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the <b>Auto-fix</b> switch.</li>
+          <li>The line at the end of a cloud chat has <b>Create PR</b>, with a <b>Draft</b> switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the <b>Auto-fix</b> switch. In a chat with several repositories, each has a line of its own.</li>
           <li>Ask for one in the chat: "Open a pull request." Coder shows you its title and description, pushes the chat's branch when you say yes, and opens it. It never merges one; you do that on GitHub.</li>
           <li>A pull request you ask for is a normal one, ready for review. For a draft, say so: "Open a draft pull request." The card tells you when it is a draft.</li>
           <li>When Coder works without you, in a scheduled task, after a background command or in auto-fix, it opens a <b>draft</b>, so nobody is asked to review work you haven't seen. If you write in the chat while it works, it counts you as there.</li>
@@ -692,11 +696,18 @@
 
         <h3 id="gh-autofix">Auto-fix</h3>
         <ul>
-          <li>Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. Turn it on for a project in Plugins, Connectors, GitHub, with the switch in the chat, or ask: "Watch this pull request and fix what fails." It also fixes a merge conflict.</li>
+          <li>Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. It also fixes a merge conflict. It needs Coder's GitHub app on the repository.</li>
+          <li><b>Each pull request has its own switch,</b> on its line in the chat. You can also ask: "Watch this pull request and fix what fails." To have every pull request of a project looked after, turn it on in Plugins, Connectors, GitHub.</li>
+          <li><b>For a pull request that is there already,</b> paste its address in a cloud chat and say "auto-fix it". Coder then works on that pull request's branch. If its repository isn't in the chat, it is added. A pull request from a fork, or in a repository you can't push to, can't be auto-fixed.</li>
+          <li><b>To stop,</b> turn the switch off, or tell Coder to stop watching it. The chat's other pull requests go on. It also stops when the pull request is merged or closed, and when you take its repository out of the chat, or archive or delete the chat.</li>
+          <li>When the fix is clear, Coder makes it, pushes it and says in the chat what it did. When a comment can be read in more than one way, or the change would be large, it asks you first. When there is nothing to change, it says so and goes on.</li>
+          <li>When several things happen at once, they wait in line in the same chat and are done one at a time.</li>
+          <li>Coder may answer in a review comment's thread. The answer is posted from your GitHub account, marked as written by Coder.</li>
           <li>It answers review comments by you, and by teammates who can push to the project. Coder asks GitHub about that when it first sees each comment. Comments by anyone else, and by bots, are ignored and Coder never reads them. So is a comment whose writer GitHub can't tell it about.</li>
-          <li><b>Teammates' comments use your Grok,</b> just like yours. There is a limit: at most 6 fixes an hour on one pull request and 20 an hour in all. After 3 in a row Coder waits until you write in the chat. What comes in meanwhile is picked up afterwards.</li>
+          <li><b>Teammates' comments use your Grok,</b> just like yours. There is a limit: at most 6 fixes an hour on one pull request and 20 an hour in all. After 3 in a row on the same pull request, Coder waits until you write in the chat. What comes in meanwhile is picked up afterwards.</li>
           <li>A teammate's comment counts only as a request about that pull request's code. It can't change your settings, rules, secrets or other branches, and the chat's mode still decides what Coder asks you about. Coder's answer says whose comment it was.</li>
           <li>Only review comments count: those on a line, and a review's own text. An approval, or a comment in the pull request's conversation, starts nothing.</li>
+          <li><b>Check your project's own automation first.</b> If something there runs when a pull request gets a comment (Atlantis, Terraform Cloud, or a GitHub Action started by comments), an answer Coder posts can start it. Leave Auto-fix off where a comment can deploy something or run with special rights.</li>
           <li>It works in the cloud, with your computer off too. It starts within a minute or so of GitHub's news. When the cloud computer is busy, the work waits and starts by itself.</li>
         </ul>
 
@@ -852,13 +863,73 @@
           <li>A local chat shows only on its own computer. A cloud chat shows everywhere you sign in; in the desktop app's list it has a small cloud beside its name.</li>
         </ul>
 
+        <h3 id="cl-phone">The phone app</h3>
+        <ul>
+          <li>Go Farther for iPhone and Android has the same cloud chats as the website, for Coder and for Mate. What you start on one goes on on the other.</li>
+          <li>On a phone, in the app and on the website, you start on a list: your Mates, or Coder's chats by day. <b>Mate</b> and <b>Coder</b> at the bottom switch between them. A green dot means it is working, a black dot that there is something new. <b>+</b> makes a new Mate or starts a new Coder chat.</li>
+          <li>The three lines at the top left open the menu: <b>Schedule</b>, <b>Plugins</b>, <b>Permissions</b> and <b>Settings</b>, and in Coder also <b>Pages</b> and <b>Memory</b>.</li>
+          <li>In a chat, the arrow goes back to the list, and the three dots have the rest: rename, share, archive, delete, or a Mate's name, icon and job. Hold a chat or a Mate in the list for the same.</li>
+          <li>While Mate uses its computer, a small live picture shows at the top of its chat. Tap it to see it full screen, with <b>Take control</b> and <b>Stop</b>.</li>
+          <li>Signing in with Google, GitHub or Apple, <b>Connect GitHub</b> and a connector's sign-in open in a sheet on top of the app, and it closes by itself when you're done.</li>
+          <li><b>+</b> attaches a photo you take now, one you have, or a file. A file a chat made: on an iPhone, <b>Download</b> opens the share menu, with Save to Files; on Android it goes into your Downloads, with a <b>Share</b> button.</li>
+          <li>When notifications are on for the app, Settings, <b>General</b>, <b>Notifications</b> has <b>On for this phone</b>. Pressing a notification opens its chat.</li>
+          <li>On Mate's screen, after <b>Take control</b>, a row under the picture lets you type into the page, press Enter or Tab, and scroll.</li>
+          <li>The small flag under an answer reports it to Go Farther. Take out anything private first.</li>
+          <li>To delete your account on your phone or on the website: Settings, <b>Profile</b>, <b>Delete account</b>, then type DELETE. In the phone app the Privacy Policy and Terms are there too.</li>
+        </ul>
+
+        <h3 id="cl-phone-tools">What Mate can do on your phone</h3>
+        <ul>
+          <li>With Go Farther open on your phone, a Mate can use some of it when you ask: <i>what's on Friday?</i>, <i>add dentist on Tuesday at 9</i>, <i>what's Ana's number?</i>, <i>wake me at 7</i>. You can ask from any device; the phone does it.</li>
+          <li><b>Calendar</b>: see, add, change and delete events. It invites nobody, and it leaves events that repeat or have other people in them for you. <b>Contacts</b>: find a person's number or email. <b>Location</b>: where the phone is, once. <b>Photos</b>: a card asks you for one, and you take or pick it.</li>
+          <li><b>Reminders</b>: on an iPhone. Android has no reminders list, so Mate can put an event with an alert in your calendar instead.</li>
+          <li><b>Alarms and timers</b>: on Android in your Clock app, up to 24 hours ahead; change or cancel one there. On an iPhone they need iOS 26 or newer, and Mate can list and cancel the ones it set.</li>
+          <li><b>Maps, calls and messages</b>: Mate opens the screen with everything filled in. You press the last button; it never calls or texts by itself.</li>
+          <li>The phone asks you the first time a thing is needed. If you say no, Mate says so and goes on without it. You can change it later in the phone's own settings.</li>
+          <li>Mate's Settings, <b>This phone</b>, has a switch for each thing on that phone. On the website the same place is <b>Your phone</b> and lists your phones. To be asked before each use, or never allow one, use the <b>Phone only</b> rows on the <b>Permissions</b> page.</li>
+          <li>When the phone isn't reachable, Mate tells you. What it wanted to do waits there for an hour: open the app and a card asks <b>Do it now</b> or <b>Not now</b>.</li>
+          <li><b>From other apps:</b> share text, a link, pictures or files to <b>Mate</b> and choose which Mate. It lands in the message box and you send it. On an iPhone, open Go Farther after sharing.</li>
+          <li><b>Hold the app's icon</b> for <b>Ask Mate</b>. On an iPhone (iOS 16 or newer), say <i>Ask Go Farther</i> to Siri or add <b>Ask Mate</b> in the Shortcuts app; the app opens and your question is sent.</li>
+        </ul>
+
         <h3 id="cl-code">What a cloud chat works on</h3>
         <ul>
           <li><b>A GitHub repository:</b> choose it in the middle of the screen (search yours, or open any public one), and the branch to start from under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.</li>
-          <li><b>Several repositories:</b> once one is chosen, <b>Add repository</b> puts up to three more in the same chat, each with the branch it starts from. Coder can change all of them in one go. Each has the chat's branch in its own repository, its own changes (<b>See changes</b> has a repository list) and its own pull request line.</li>
-          <li>In a chat that is going, the repositories are listed under the message box. The <b>+</b> adds one: click a name to start from its default branch, or the branch icon beside it to pick another. The <b>✕</b> takes one out; its branch and pull request stay on GitHub. Both wait until Coder has finished its message, and the first repository can't be taken out. Auto-fix looks after the first repository's pull request only.</li>
+          <li><b>Several repositories:</b> once one is chosen, <b>Add repository</b> puts up to three more in the same chat, each with the branch it starts from. Coder can change all of them in one go. Each has the chat's branch in its own repository, its own changes (<b>See changes</b> has a repository list), and its own pull request line with its own <b>Auto-fix</b> switch.</li>
+          <li>In a chat that is going, the repositories are listed under the message box. The <b>+</b> adds one: click a name to start from its default branch, or the branch icon beside it to pick another. The <b>✕</b> takes one out; its branch and pull request stay on GitHub. Both wait until Coder has finished its message, and the first repository can't be taken out. Taking one out stops its Auto-fix.</li>
           <li><b>Start from scratch:</b> an empty folder. GitHub isn't needed, and it is what you get when you just start typing. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.</li>
           <li>Each cloud chat has its own folder, so two chats never change each other's files.</li>
+        </ul>
+
+        <h3 id="cl-term">Terminal and Preview</h3>
+        <ul>
+          <li><b>Terminal</b>, the button at the top of a cloud chat (on a phone, in its <b>⋯</b> menu), opens a real terminal in the chat's folder on your cloud computer. It has the same variables and network access as Coder's commands. <b>+</b> opens another, up to six. <kbd>Ctrl</kbd>+<kbd>`</kbd> opens and closes the pane. On a phone, a row of keys has Esc, Tab, Ctrl and the arrows.</li>
+          <li>It opens once the chat has its folder, so after your first message. What you type isn't kept in the chat. Close the pane or reload the page and the terminal is still there; one you don't use for 30 minutes closes by itself, or after 2 hours when something is running in it.</li>
+          <li><b>Preview</b>, the globe beside it, shows the web app Coder started in the chat, live. It opens only for you. You can reload it, see it at a phone's size or open it in a new tab. When Coder finishes a message, the preview loads again.</li>
+        </ul>
+
+        <h3 id="cl-continue">Continue a local chat in the cloud</h3>
+        <ul>
+          <li>In the desktop app, open a local chat's <b>⋯</b> menu in the list, then <b>Continue in cloud</b>. A screen shows what would be sent: the files, their size and the chat's words. Nothing is sent until you choose <b>Send and continue</b>.</li>
+          <li>Files that may hold keys (.env, key files, a file with something in it that looks like a key), installed packages, build output and what .gitignore leaves out stay on your computer. At most 40 MB is sent.</li>
+          <li>When the folder is a GitHub repository you use in Coder, the cloud chat starts from GitHub and gets only what you changed. If not, it starts from scratch with a copy of the folder.</li>
+          <li>The local chat stays as it is, with a link to the cloud one. Without this, a local chat's history never leaves your computer.</li>
+        </ul>
+
+        <h3 id="cl-files">Looking at a cloud chat's files</h3>
+        <ul>
+          <li>The folder button at the top of a cloud chat opens <b>Files</b>; on a phone it is in the chat's <b>⋯</b> menu. Open a folder, or search, and click a file to see it. <b>Copy</b> copies its text and <b>Download</b> saves it (up to 25 MB). With several repositories, choose one at the top.</li>
+          <li>It is for looking only. To change a file, ask Coder.</li>
+          <li>Files that hold keys, such as <code>.env</code>, aren't shown and can't be downloaded. The pane says how many there are.</li>
+          <li>If your cloud computer is asleep, opening Files wakes it. The pane says so and shows the files when it is up.</li>
+          <li>In a chat started from scratch, <b>See changes</b> shows everything Coder made, and <b>Download everything</b> saves it as one zip file, up to 30 MB, without the files that hold keys.</li>
+        </ul>
+
+        <h3 id="cl-memory">What cloud chats remember</h3>
+        <ul>
+          <li><b>Memory</b>, on the website, the phone and in the desktop app under <b>Cloud chats' memory</b>, has your personal instructions and rules for cloud chats, and what Coder remembers about each repository. A chat started from scratch has its own memory, listed under <b>No repository</b>.</li>
+          <li><b>Edit</b> changes any of them. If Coder or another device changed it while you were typing, nothing is lost: choose <b>Discard my changes</b> to see the newer text, or <b>Save over it</b>.</li>
+          <li>A repository's own <code>CODER.md</code> and rules are there too, as your newest cloud chat in that repository has them. What you save goes on that chat's branch.</li>
         </ul>
 
         <h3 id="cl-archive">Archiving a cloud chat</h3>
@@ -891,7 +962,8 @@
         <ul>
           <li>All your cloud chats with Coder share one computer, with 16 GB of memory and up to 50 GB of storage. Nobody else's chats are on it. Mate has another one.</li>
           <li>It sleeps when nothing is running and wakes with your next message. Files stay; a server a chat was running has to be started again.</li>
-          <li>When all the computers are busy, your message waits in line and goes out by itself. The chat says so.</li>
+          <li>When all the computers are busy, your message waits in line and goes out by itself. The chat shows your number in the line. While others wait, everyone takes turns: after half an hour your computer makes way once its job is done. A running job is never cut short.</li>
+          <li>A computer you haven't used for a while may be put away, with everything on it. It comes back when you write; that takes a few minutes, and the chat says so.</li>
           <li>Deleting a cloud chat deletes its folder there. A branch on GitHub stays.</li>
           <li><b>Manual</b>, <b>Plan</b> and <b>Auto</b> work as in a local chat, with the same lists on the Permissions page. In Auto the safety checker looks at Coder's actions there too.</li>
           <li>Private chats are for local chats only.</li>
@@ -1018,13 +1090,31 @@
 
       <section id="voice">
         <h2>The app's three places, and the voice</h2>
-        <p class="dc-lead">Three square icons at the top left of the desktop app switch between its places: the Assistant (Mate, not switched on yet), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.</p>
+        <p class="dc-lead">Three square icons at the top left of the desktop app switch between its places: Mate, Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.</p>
+
+        <h3 id="mate-more">What Mate can make and watch</h3>
+        <ul>
+          <li><b>Pictures:</b> ask for one, or send a picture and say what to change. Five shapes: square, 4:3, 3:4, 16:9 and 9:16. <b>Videos:</b> 1 to 15 seconds (6 unless you say), from words, a first picture or pictures to go by. They show in the chat with <b>Download</b>. A job makes at most 10 pictures and 3 videos, a day at most 50 and 10.</li>
+          <li><b>Watching a page:</b> say “tell me when this is back in stock”, or press <b>New</b> on the Schedule page and choose <b>A web page changes</b>. Mate looks every 15 minutes or less often, at up to 5 pages. It works for pages anyone can open without signing in.</li>
+          <li><b>Starting on something new:</b> new email, a calendar event, GitHub (pull requests, reviews, comments, issues, checks), Linear, Sentry and PagerDuty. Connect the app in Plugins first. Apps are looked at every 10 minutes; GitHub starts it at once.</li>
+          <li>Each one is on the Schedule page with a switch, <b>Change</b> and <b>Delete</b>, and when it was last checked. It stops by itself after 30 days, or the time you choose (90 days at most). One Mate watches at most 8 things.</li>
+          <li>A Mate on your computer looks only while the desktop app is open.</li>
+          <li><b>Create pictures</b>, <b>Create videos</b> and <b>Watch for changes</b> each have a row on the Permissions page: Always allow, Ask or Never.</li>
+        </ul>
+
+        <h3 id="mate-shop">Shopping and booking with Mate</h3>
+        <ul>
+          <li>Ask “find me a desk lamp under $60” or “a hotel in Lisbon in May”. The picks come as rows with picture, price and rating: <b>Choose</b> one, or <b>Compare</b> them side by side.</li>
+          <li><b>Spending limits</b> on the Permissions page, for one purchase and for one month, are off until you switch them on. An order over a limit isn’t placed.</li>
+          <li>What it bought is in Settings, <b>Vault</b>, <b>Purchases</b>. If the connection drops while an order is being placed, Mate buys nothing more from that shop until it is known how it ended.</li>
+        </ul>
 
         <h3 id="vm-places">The three places</h3>
         <ul>
           <li>The app opens on <b>Coder</b>: a normal window with your chats. Going to another place only hides it: its chats keep working and still notify you.</li>
           <li><b>Screen control</b> is a voice over your whole screen that works in your other apps. Clicking its icon turns it on. Leaving it, with another icon or the <b>✕</b> at the top right, turns it off and stops what it was doing. The icons stay in the same spot on the screen when you switch.</li>
-          <li><b>Assistant</b> is Mate, your own assistant. It isn’t switched on yet: you can open its screens and look around, and anything that would need it says so.</li>
+          <li><b>Mate</b> is your own assistant: it does tasks for you on the web, in your connected apps and on its own computer.</li>
+          <li><b>Mate's phone calls and meetings</b>, once they are set up for your account: ask “Call the restaurant and move my table to 8”, or paste a Google Meet, Zoom or Teams link (“join my 10 o'clock” works with your calendar connected). A call shows live in the chat, with <b>Hang up</b> and <b>Take over</b>; a meeting's notes come when it ends. Somebody in the meeting has to let Mate in, and some meetings refuse guests like it. Both have their own row in Permissions.</li>
           <li>Your name and picture at the bottom left open your profile, and the gear opens Settings.</li>
           <li>Closing the window quits the app on Windows; on a Mac the app stays in the Dock.</li>
           <li><b>Quitting while Coder works:</b> however you quit (the menu, Ctrl+Q or Cmd+Q, the window’s own close button on Windows, the tray, the Dock, or restarting to update), the app asks “Coder is still working. Quit anyway?”, and says how many chats are working when there is more than one. <b>Keep working</b> (Enter or Escape) leaves everything as it is; <b>Quit</b> stops the work. A chat's turn, its background commands, helpers and workflows, and a scheduled task that is running count; a chat that only waits for your answer doesn't. If the work ends while the question is open, the app quits by itself. Shutting down the computer is never held up.</li>
@@ -1035,7 +1125,7 @@
         <ul>
           <li>You sign in to Go Farther once, for everything in it. Signed out, the app's window shows a sign-in card: type your email, press <b>Continue with email</b>, and type the 6-digit code we email you (pasting it works too). <b>Send a new code</b> sends another; <b>Use another email</b> goes back. Once you're in, Coder opens.</li>
           <li><b>Two-factor authentication</b> (optional, with an authenticator app such as Google Authenticator, 1Password or Authy): turn it on in Settings, <b>Profile</b>, <b>Two-factor</b>. It shows a QR code: scan it with your authenticator app (or type the key shown under <b>Can't scan?</b> into the app), type the 6-digit code the app shows, and press <b>Turn on</b>. Turning it on signs you out on your other computers and browsers. From then on, after Google, GitHub or the email code, the card asks for the 6-digit code from your authenticator app (it goes as soon as the sixth digit is typed; pasting works). The voice and Coder don't start until it's right. <b>Trust this computer for 30 days</b> (on unless you switch it off) skips the code on this computer for 30 days: the trust is tied to a key that only this computer holds, sealed with its own keychain, so it does nothing on any other computer. <b>Cancel and sign out</b> goes back to the start. To turn two-factor off, press <b>Turn off</b> there, and type a current code. There are no text-message codes and no recovery codes: if you lose your phone, use <b>Contact us</b> on the card. The website asks for the same code after you sign in there.</li>
-          <li>Settings, <b>Profile</b> has your name and photo, how you signed in, GitHub, your plan, <b>Sign out</b>, <b>Two-factor</b>, <b>Delete data on this computer</b> and <b>Delete account</b>. On the website and the phone, Profile has your name and photo, <b>Sign out</b> and <b>Delete account</b>. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages, the chats' records and cloud chats), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use <b>Delete data on this computer</b> for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.</li>
+          <li>Settings, <b>Profile</b> has your name and photo, how you signed in, GitHub, your plan, <b>Sign out</b>, <b>Two-factor</b>, <b>Delete data on this computer</b> and <b>Delete account</b>. On the website and the phone, Profile has your name and photo, <b>Sign out</b>, <b>Two-factor</b> and <b>Delete account</b>. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages, the chats' records and cloud chats, with your cloud computers and every copy of them), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use <b>Delete data on this computer</b> for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.</li>
           <li>Signing out signs you out everywhere, and the sign-in card comes back. Go Farther keeps you signed in between starts, sealed with your computer's own keychain.</li>
         </ul>
 
@@ -1051,6 +1141,15 @@
           <li>One voice at a time: starting one ends the other, and a dictation stops first. It also stops when the computer sleeps or is locked, and when you close the window.</li>
         </ul>
 
+        <h3 id="vm-mate">Talking with a Mate</h3>
+        <ul>
+          <li>Once Mate is switched on for your account: press the voice button in a Mate's message box, on the website, the phone app or the desktop app. It stays quiet until you talk, and stops the moment you talk over it or press its figure.</li>
+          <li>It answers simple things itself. Real work goes to the Mate as a message in the same chat, with its memory, tools and your Permissions. It goes on while you talk, and the voice tells you shortly when it is done.</li>
+          <li>When a step needs your OK, the card is on the screen, and for ordinary steps a clear "yes" or "no" is enough. Paying, booking, passwords, signing in and deleting are only answered on the screen.</li>
+          <li><b>Mute</b>, <b>Back to typing</b> (the talk goes on under a small bar) and <b>End</b> are at the bottom, with <b>Voice, speed and language</b>. Each Mate has its own voice, also in its Edit window, where <b>Listen</b> plays it.</li>
+          <li>What was said is in the Mate's chat afterwards as ordinary messages. The sound isn't kept.</li>
+          <li>One talk at a time. It ends by itself after ten quiet minutes with no work going on, after an hour, when a phone call takes the microphone, when the computer is locked, or after two minutes with the phone app in the background.</li>
+        </ul>
         <h3 id="vm-over">Screen control's voice</h3>
         <ul>
           <li>A wave shows at the bottom of the screen. The round buttons left of it are <b>Transcript</b> and the microphone; right of it are the screen helper's model (Grok 4.7) and effort (Low, Medium, High or Extra high).</li>
