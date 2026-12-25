@@ -12,13 +12,15 @@ import { SHOWN_TOOL_ROWS as TOOL_ROWS, SHOWN_TOOL_GROUPS as TOOL_CHOICE_GROUPS }
 
 const read = (p) => readFileSync(new URL("../public/" + p, import.meta.url), "utf8");
 
-test("settings: the account pop-up, More and Plugins' drop-down are gone; no Delete account", () => {
+test("settings: the account pop-up, More and Plugins' drop-down are gone", () => {
   const html = read("index.html"), js = read("coder.js"), app = read("app.js");
   assert.doesNotMatch(html, /id="gfMenu"|id="gfOut"|id="gfSettings"/);
   assert.doesNotMatch(app, /gfMenu/);
   // (A new More, holding Permissions, came back to the sidebar on 2026-12-17 at the owner's word: perm-sidebar-1217.)
   assert.doesNotMatch(js, /SIDE_PLUGINS|sidePlugins|gf-sinfo/);
-  assert.doesNotMatch(js + app, /Delete account/);
+  // (Delete account, 2026-12-24: there was no way to delete one when this was written; the server has had one since 2026-12-19, and the
+  // Privacy page sends people to it. In an app window from before the new layout the voice view's own Profile has it: as-a-person-1224 AP15.)
+  assert.match(js, /else if \(!window\.gofartherDesktop\) deleteRow\(\);/);
   assert.match(js, /\['Account', \[\['profile', 'Profile'/);
   // (Connectors left Settings on 2026-12-12: only the Plugins page's Connectors tab.)
   // (Memory and GitHub left Settings on 2026-12-13: Memory is in the sidebar, GitHub on Plugins > Connectors.)
@@ -89,7 +91,7 @@ test("settings: gear opens Profile full page; menu moves between sections with a
     assert.equal(await page.textContent("#cdSetProv"), "Google");
     assert.equal(await page.textContent("#cdSetGhLogin"), "Connected as ana");
     assert.match(await page.textContent(".cd-set-profile"), /Free while testing/);
-    assert.doesNotMatch(await page.textContent(".cd-set-page"), /Delete account/);
+    assert.equal(await page.locator("#cdSetDelOpen").count(), 1); assert.equal(await page.locator("#cdSetDelGo").count(), 0); // (one press only opens it)
     await shot(page, "profile");
     await page.click('.cd-set-item[data-set="settings"]');
     await page.waitForSelector(".cd-set-page .cd-settings #cdSetStop");

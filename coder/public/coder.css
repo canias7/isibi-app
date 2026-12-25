@@ -41,6 +41,7 @@
 .cd-done { display: flex; gap: 10px; align-items: flex-start; border-left: 3px solid #11845b; padding: 4px 0 4px 12px; }
 .cd-done p { margin: 0 0 6px; }
 .cd-gh { display: flex; gap: 8px; align-items: center; color: #374151; font-size: 13px; padding: 4px 0; overflow-wrap: anywhere; }
+.cd-gh > svg { flex: none; }
 .cd-err, .cd-errbar { color: #b42318; padding: 4px 0; font-size: 13px; }
 .cd-errbar { max-width: 760px; margin: 0 auto 6px; width: calc(100% - 40px); box-sizing: border-box; }
 /* The last answer is not saved yet (2026-12-13): the error bar's look, with "Save now" at its right. */
@@ -1039,6 +1040,8 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-mem-side { display: flex; flex-direction: column; min-height: 0; background: #faf9f7; border-right: 1px solid #ece9e3; padding: 20px 0 0; }
 .cd-mem-side > * { margin-left: 16px; margin-right: 16px; }
 .cd-mem-h1 { font-size: 18px; font-weight: 700; margin-top: 0; margin-bottom: 14px; }
+.cd-mem-place { align-self: flex-start; border: 0; background: none; padding: 0; margin-top: -6px; margin-bottom: 12px; font: inherit; font-size: 13px; color: #2a62d4; cursor: pointer; }
+.cd-mem-place:hover { text-decoration: underline; }
 .cd-mem-tabs { display: flex; gap: 2px; padding: 3px; background: #f0ede7; border-radius: 10px; margin-bottom: 10px; }
 .cd-mem-tabs button { flex: 1; border: 0; background: none; padding: 7px 6px; border-radius: 8px; font: inherit; font-size: 14px; color: #6b6a68; cursor: pointer; }
 .cd-mem-tabs button[aria-selected="true"] { background: #fff; color: #1f1e1d; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
@@ -1531,6 +1534,12 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-title-menu { position: absolute; top: 100%; left: 0; z-index: 30; margin-top: 4px; min-width: 120px; padding: 4px; border-radius: 8px; border: 1px solid #e0dbd2; background: #fff; color: #0d1b2a; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
 #gfApp .cd-title-menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 13.5px; }
 #gfApp .cd-title-menu button:hover { background: #f3f0ea; }
+/* An open cloud chat's ⋯ at the bar's right end, and the line in place of an archived chat's message box (2026-12-24). */
+#gfApp .cd-chatmore { margin-left: 0; flex: none; }
+#gfApp .cd-chatmore .cd-title-menu { left: auto; right: 0; min-width: 160px; }
+#gfApp .cd-title-sep { display: block; height: 1px; background: #e6e2db; margin: 4px 2px; }
+#gfApp .cd-title-menu .cd-title-del { color: #cf222e; }
+#gfApp .cd-local-away.cd-arch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 /* INLINE RENAME (2026-12-11): the title becomes a box in place, same font; a small grey hint sits under it. */
 #gfApp .cd-title-bar[role="button"] { cursor: text; border-radius: 6px; padding: 2px 6px; margin: 0 -6px; }
 #gfApp .cd-title-bar[role="button"]:hover { background: rgba(127,127,127,.12); }
@@ -2543,6 +2552,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-sc-trigs { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 #gfApp .cd-sc-trig { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #gfApp .cd-sc-tic { display: inline-flex; color: #6b6a68; }
+#gfApp .cd-sc-tic svg { width: 16px; height: 16px; }
 #gfApp .cd-sc-env { color: #55534f; background: #faf9f5; }
 #gfApp .cd-sc-adv { cursor: pointer; padding: 10px 0 0; border-top: 1px solid #ece9e3; }
 #gfApp .cd-sc-flab { display: flex; flex-direction: column; font-weight: 500; flex: none; }
@@ -2585,7 +2595,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 #gfApp .cd-lsc-wt .cd-sc-hint { flex-basis: 100%; margin-top: 0; }
 /* "When it needs my OK" (2026-12-19): the row like Worktree's; a run that skipped steps lists them under its line. */
 #gfApp .cd-lsc-onask { justify-content: flex-start; }
-@media (max-width: 520px) { #gfApp .cd-lsc-sched { justify-content: flex-start; } #gfApp .cd-sc-ifoot { flex-wrap: wrap; justify-content: flex-start; } #gfApp .cd-sc-ifoot .cd-sc-idot { display: none; } #gfApp .cd-sc-frow { flex-wrap: wrap; } #gfApp .cd-sc-frow .cd-sc-pick { min-width: 0; max-width: 100%; } }
+@media (max-width: 520px) { #gfApp .cd-lsc-sched { justify-content: flex-start; } #gfApp .cd-sc-ifoot { flex-wrap: wrap; justify-content: flex-start; } #gfApp .cd-sc-ifoot .cd-sc-idot { display: none; } #gfApp .cd-sc-frow { flex-wrap: wrap; } #gfApp .cd-sc-frow .cd-sc-pick { min-width: 0; max-width: 100%; } #gfApp .cd-sc-ftrig > .cd-sc-flab { flex: 1 0 100%; padding-top: 0; } }
 @media (max-width: 1300px) { #gfApp .cd-sc-dh { flex-wrap: wrap; } #gfApp .cd-sc-dh > :first-child { flex: 1 0 100%; } } /* (its name on a line of its own) */
 @media (max-width: 520px) { #gfApp .cd-sc-dh .cd-sc-runnow { margin-right: 40px; } } /* (Active and its switch stay together) */
 /* (Why a run did not happen, whole: it was cut after a word or two.) */
@@ -3815,6 +3825,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-cpr-go:disabled { opacity: .45; cursor: default; }
 #gfApp .cd-cpr-note, #gfApp .cd-cpr-err { margin: 2px 0 0; font: 13px/1.5 Inter, system-ui, sans-serif; color: #6b6a68; }
 #gfApp .cd-cpr-err { color: #b3382c; }
+#gfApp .cd-cpr-patch { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 16px; font: 13px/1.5 Inter, system-ui, sans-serif; color: #6b6a68; }
+#gfApp .cd-cpr-patcherr { padding: 0 16px 8px; }
 /* CHAT AVATARS (owner-approved look, 2026-12-12): your round picture right of your message; Coder's round </_ logo once per
    turn on the left, the rest of the turn lined up after it. */
 #gfApp .cd-av-on { padding-left: 42px; }
@@ -3847,6 +3859,15 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-mini { border: 1px solid #dcd8d0; background: #fff; color: #1f1e1d; font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
 #gfApp .cd-set-mini-dark { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
 #gfApp .cd-set-err { color: #b3261e; font-size: 13px; margin-top: 6px; }
+#gfApp .cd-set-del { margin-top: 16px; }
+#gfApp .cd-set-del > .cd-set-delbox { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 18px 16px; border-top: 0 !important; }
+#gfApp .cd-set-delbox p { margin: 0; font-size: 13.5px; line-height: 1.45; color: #6b665e; }
+#gfApp .cd-set-delbox input { font: inherit; font-size: 14px; width: 230px; max-width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #dcd8d0; border-radius: 9px; background: #fff; color: #1f1e1d; }
+#gfApp .cd-set-mini.cd-set-red { background: #b3261e; border-color: #b3261e; color: #fff; }
+#gfApp .cd-set-red:disabled { opacity: .45; cursor: default; }
+@media (--gf-dark) {
+  #gfApp .cd-set-mini.cd-set-red { background: #b3261e; border-color: #b3261e; color: #fff; }
+}
 /* SETTINGS, GENERAL (owner's design "1", 2026-12-13): grey uppercase section labels, each section a white rounded card of
    rows (title and one line on the left, the control on the right, thin lines between), switches in place of checkboxes. */
 #gfApp .cd-set-genpart > .cd-set-head { margin: 22px 0 8px; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #706c65; }
@@ -4056,5 +4077,58 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 #gfApp .cd-cl-menu .cd-nl-note { margin: 6px 9px; font-size: 13px; line-height: 1.45; color: #706c65; }
 #gfApp .cd-nl.is-cloud .cd-nl-fchip { max-width: 240px; }
 #gfApp .cd-picks .cd-pick-place svg { flex: none; }
+/* (Beside an open pane, 2026-12-24: Local stood alone at the right above the folder's name; they share a line.) */
+#gfApp.has-pane .cd-composewrap .cd-picks > .cd-pick-place + :is(.cd-ghline, .cd-dir-wrap) { flex: 1 0 calc(100% - 90px); max-width: calc(100% - 80px); }
 #gfApp .cd-center #cdOpenApp { margin-top: 14px; }
 @media (max-width: 640px) { #gfApp .cd-nl .cd-nl-left { position: relative; } #gfApp .cd-nl .cd-nl-left > .cd-nl-wrap { position: static; } }
+/* SEVERAL REPOSITORIES IN A CLOUD CHAT (2026-12-24): the added ones on the new chat's screen, and every one under the box. */
+#gfApp .cd-cl-more { width: 520px; max-width: 100%; margin: 0 auto 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; }
+#gfApp .cd-cl-mrow { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 10px 2px 12px; font: 14px Inter, system-ui, sans-serif; color: #0d1b2a; }
+#gfApp .cd-cl-mrow > svg { flex: none; width: 16px; height: 16px; }
+#gfApp .cd-cl-mrow > .cd-ell { flex: 1 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-cl-mrow > .cd-nl-chip { flex: 0 1 auto; min-width: 0; max-width: 50%; }
+#gfApp .cd-cl-mrow > .cd-nl-x { width: 24px; height: 24px; margin: 0; }
+#gfApp .cd-cl-mmenu { width: 100%; max-height: 220px; overflow-y: auto; padding: 0 4px 6px 34px; text-align: left; }
+#gfApp .cd-cl-add { align-self: center; display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; border-radius: 9px; padding: 7px 12px; cursor: pointer; font: 14px Inter, system-ui, sans-serif; color: #4b4740; }
+#gfApp .cd-cl-add:hover { background: #ecebe6; }
+#gfApp .cd-cl-addh { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 4px 0 12px; font: 14px Inter, system-ui, sans-serif; color: #4b4740; }
+#gfApp .cd-chatrepos { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; min-width: 0; max-width: 100%; margin-right: auto; }
+#gfApp .cd-chatrepos > .cd-ghline { margin-right: 0; max-width: 100%; min-height: 26px; box-sizing: border-box; }
+#gfApp .cd-composewrap .cd-picks > .cd-chatrepos.has-more { flex: 1 0 100%; order: -1; }
+#gfApp .cd-repo-add > span { display: none; }
+#gfApp .cd-chatmore .cd-title-menu button { font-family: Inter, system-ui, sans-serif; }
+#gfApp .cd-composewrap .cd-picks > .cd-chatrepos + * { margin-left: auto; }
+#gfApp .cd-chatrepos .cd-nl-x { margin: 0; }
+#gfApp .cd-chatrepos .cd-nl-x:disabled, #gfApp .cd-repo-add:disabled { opacity: .4; cursor: default; }
+#gfApp .cd-repo-addw { display: inline-flex; }
+#gfApp .cd-composewrap .cd-picks > .cd-chatrepos { position: relative; }
+#gfApp .cd-repo-add { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: none; color: #4b5563; cursor: pointer; }
+#gfApp .cd-repo-add:hover:not(:disabled), #gfApp .cd-repo-add[aria-expanded="true"] { background: #ecebe6; }
+#gfApp .cd-repo-menu { max-height: min(340px, 50vh); overflow-y: auto; }
+#gfApp .cd-repo-row { display: flex; align-items: center; min-width: 0; }
+#gfApp .cd-repo-row > .cd-nl-item { flex: 1 1 auto; width: auto; }
+#gfApp .cd-repo-row > .cd-nl-x { width: 30px; height: 30px; margin: 0; }
+#gfApp .cd-repo-row > .cd-nl-x svg { width: 14px; height: 14px; }
+#gfApp .cd-repo-err { flex: 1 0 100%; margin: 2px 8px; font: 13px/1.5 Inter, system-ui, sans-serif; color: #b3382c; }
+#gfApp .cd-cpr-repo { font-weight: 500; color: #1f1e1d; }
+@media (max-width: 720px) {
+  #gfApp .cd-chatrepos.has-more > .cd-ghline { flex: 1 0 100%; }
+  #gfApp .cd-chatrepos .cd-ghmore .cd-nl-x { width: 28px; height: 28px; margin-left: auto; }
+  #gfApp .cd-cpr { flex-wrap: wrap; }
+  #gfApp .cd-cpr-t { flex: 1 1 calc(100% - 40px); }
+  #gfApp .cd-compare { flex-wrap: wrap; }
+  #gfApp .cd-compare label { flex: 0 0 auto; }
+  #gfApp .cd-chatrepos.has-more .cd-repo-add { width: auto; gap: 6px; padding: 0 8px; font: 13px Inter, system-ui, sans-serif; }
+  #gfApp .cd-chatrepos.has-more .cd-repo-add > span { display: inline; }
+}
+
+
+/* NO KEYBOARD (2026-12-24): a phone's cards don't show the keys that answer them; and a card's short lines stand one under the other there, with no
+   dot left alone at the end of a line. */
+@media (hover: none) and (pointer: coarse) { #gfApp .cd-pl .cd-perm-opt.cd-pl-btn kbd, #gfApp .cd-perm-opt kbd, #gfApp .cd-ask-go kbd, body .gf-search-k { display: none; } }
+@media (max-width: 640px) { #gfApp .cd-pl-d:not(.cd-pl-stack) { flex-direction: column; flex-wrap: nowrap; gap: 0; } #gfApp .cd-pl-d:not(.cd-pl-stack) i { display: none; } }
+/* SETTINGS ON A PHONE (2026-12-24): a menu beside a long explanation goes under it when there is no room, and none is wider than its card; a number's
+   box looks like the menus; and the page's first heading is not stuck to the line above it. */
+#gfApp .cd-set-gcard .cd-set-row input[type="number"] { flex: none; box-sizing: border-box; width: 96px; font: inherit; font-size: 13px; border: 1px solid #e0dbd2; border-radius: 8px; padding: 6px 8px; background: #fff; color: #1f1e1d; }
+#gfApp .cd-set-genpart > .cd-set-head:first-child { margin-top: 18px; }
+@media (max-width: 520px) { #gfApp .cd-set-gcard .cd-set-row { flex-wrap: wrap; row-gap: 8px; } #gfApp .cd-set-gcard .cd-set-row > span:first-child { flex: 1 1 180px; } #gfApp .cd-set-gcard .cd-set-row select { max-width: 100%; min-width: 0; text-overflow: ellipsis; } }

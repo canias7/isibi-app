@@ -189,6 +189,8 @@ export async function backgroundCheck(env, deps, key, now = Date.now()) {
   out.checked = 1;
   if (res && res.status === 404) { await bucket.delete(key); out.left = 1; return out; }
   if (!st || st.ok !== true) return out;
+  // (Archived: nothing of it is told to Coder any more, and it leaves the list.)
+  if (st.project && st.project.archived) { await bucket.delete(key); out.left = 1; return out; }
   const running = st.running === true || (st.project && st.project.status === "running");
   if (Number(st.untold) > 0 && !running) {
     const r = await deps.coder(new Request(base + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fromBackground: true }) }), user).catch(() => null);

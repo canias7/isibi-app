@@ -398,7 +398,18 @@ test("E4 a helper's plan card: two choices, \"Yes, and switch to Auto for this s
       await p.waitForSelector(".cd-plan.is-live", { timeout: 15000 });
       assert.deepEqual(await choices(p), ["Yes, and switch to Auto for this session", "No"]);
       assert.equal(await p.locator(".cd-plan.is-live .cd-plan-keys").count(), 0);
+      // (2026-12-24: it does what it says. It sent the other choice, and the chat went to Manual.)
+      await p.locator(".cd-plan.is-live button", { hasText: "Yes, and switch to Auto for this session" }).click();
+      await p.waitForFunction(() => window.CoderView._state.project.mode === "auto");
+      for (let i = 0; i < 50 && !stub.calls.some((c) => c[1] === "/answer"); i++) await p.waitForTimeout(100);
+      assert.equal(stub.calls.find((c) => c[1] === "/answer")[3].choice, "auto");
     } finally { await ctx.close(); }
+    // (Auto switched off in Settings: Manual is what is offered.)
+    const off = await site(browser, { runner: stub.handler, prefs: { autoOff: true } });
+    try {
+      await first(off.p); await send(off.p, "go"); await off.p.waitForSelector(".cd-plan.is-live", { timeout: 15000 });
+      assert.deepEqual(await choices(off.p), ["Yes, and switch to Manual for this session", "No"]);
+    } finally { await off.ctx.close(); }
   });
 });
 

@@ -4526,7 +4526,7 @@ export async function pushMidTurn({ body, project, root, gitRoot, gitVia, remote
     const main = { ...(await pushRepo({ dir: join(root, project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: msg, ...commitMarks(body.chatUrl, attribution, body.coAuthor), ...g, gitRoot, root })), ...(attribution ? { attribution } : {}) };
     const extra = [];
     for (const [i, x] of extraRepos(body).entries()) {
-      const xdir = join(root, project + "-x" + (i + 1));
+      const xdir = extraDir(root, project, x, i);
       if (!(await stat(join(gitDirFor(xdir, gitRoot), "HEAD")).then(() => true, () => false))) continue;
       const r = await pushRepo({ dir: xdir, repo: x.repo, branch: x.branch, message: msg, trailer: [chatTrailer(body.chatUrl), coAuthorTrailer(body.coAuthor)], noPush: x.readOnly === true, ...g, gitRoot, root }).catch((e) => ({ ok: false, pushed: false, why: String((e && e.message) || e).slice(0, 200) }));
       extra.push({ repo: x.repo, ...r });
@@ -6106,8 +6106,10 @@ export function lastJobOf(body) {
 export function extraRepos(body) {
   const ok = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/, br = /^[A-Za-z0-9._/-]{1,100}$/;
   return (Array.isArray(body && body.extra) ? body.extra : []).filter((x) => x && ok.test(String(x.repo)) && br.test(String(x.base || "main")) && br.test(String(x.branch || "")) && !String(x.branch).includes("..")).slice(0, 3)
-    .map((x) => ({ repo: String(x.repo), base: String(x.base || "main"), branch: String(x.branch), ...(x.readOnly === true ? { readOnly: true } : {}) }));
+    .map((x) => ({ repo: String(x.repo), base: String(x.base || "main"), branch: String(x.branch), ...(Number.isInteger(x.slot) && x.slot >= 1 && x.slot <= 99 ? { slot: x.slot } : {}), ...(x.readOnly === true ? { readOnly: true } : {}) }));
 }
+/** The folder of one of the chat's other repositories: its own `slot`, which it keeps when another is taken out, else its place `i`. */
+export const extraDir = (root, project, x, i) => join(root, project + "-x" + ((x && x.slot) || i + 1));
 /** What Coder is told about them. */
 export function extrasNote(extras) {
   if (!extras.length) return "";
@@ -7463,7 +7465,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (All at once, 2026-11-16; said in the chat in their order, as before.)
     const extras = [];
     const extraDone = await Promise.all(extraRepos(body).map(async (x, i) => {
-      const xdir = join(root, project + "-x" + (i + 1));
+      const xdir = extraDir(root, project, x, i);
       try {
         const p = await prepareRepo({ dir: xdir, repo: x.repo, base: x.base, branch: x.branch, ...gitFrom(body, { via: gitVia, remote }), gitRoot, root, noPush: x.readOnly === true, refresh: body.fetch !== false });
         return { x, xdir, p };
@@ -9647,9 +9649,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const until = Date.now() + waitMs;
           while (Date.now() < until && (t.suggesting || secBusy(project)) && t.events.length <= since) await new Promise((ok) => setTimeout(ok, 100));
         }
+        // (A card that already waits is no news, 2026-12-24: while one did, every look was answered at once, and the live stream asked again
+        // and again, some 70 times a second, until it was answered.)
         if (waitMs && t.running && !t.result && !t.answerDone && t.events.length <= since) {
-          const until = Date.now() + waitMs, prog = t.progress && t.progress.at, draft = t.drafting && t.drafting.at;
-          while (Date.now() < until && t.running && !t.result && !t.answerDone && t.events.length <= since && (t.progress && t.progress.at) === prog && (t.drafting && t.drafting.at) === draft && !(t.asking)) await new Promise((ok) => setTimeout(ok, 100));
+          const until = Date.now() + waitMs, prog = t.progress && t.progress.at, draft = t.drafting && t.drafting.at, card = t.asking;
+          while (Date.now() < until && t.running && !t.result && !t.answerDone && t.events.length <= since && (t.progress && t.progress.at) === prog && (t.drafting && t.drafting.at) === draft && t.asking === card) await new Promise((ok) => setTimeout(ok, 100));
         }
         // (`asking`: the card a step waits on now, for Coder's Worker before it makes an environment card's change: A5.)
         // (`answered`: the answer's last steps are all sent; the turn is only being tidied up. 2026-11-16.)
@@ -10162,7 +10166,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       if (url.pathname === "/diff" && req.method === "POST") {
         const repo = String(body.repo || "");
         if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repo)) return send(400, { ok: false, why: "bad repository" });
-        const r = await localChanges({ dir: projectDir(project), repo, against: String(body.against || ""), ...gitFrom(body, { via: gitVia, remote }), gitRoot, root }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
+        const r = await localChanges({ dir: Number.isInteger(body.slot) && body.slot >= 1 && body.slot <= 99 ? extraDir(root, project, { slot: body.slot }, 0) : projectDir(project), repo, against: String(body.against || ""), ...gitFrom(body, { via: gitVia, remote }), gitRoot, root }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
         return send(r.ok ? 200 : 409, r);
       }
       if (url.pathname === "/patch" && req.method === "POST") {
@@ -10177,12 +10181,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // (`commitOnly`: the turn's end commits here and pushes nothing; owner, 2026-11-16.)
         const commitOnly = body.commitOnly === true;
         const attribution = attributionOf(projectDir(project), body);
-        const main0 = await pushRepo({ dir: projectDir(project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: String(body.message || ""), ...commitMarks(body.chatUrl, attribution, body.coAuthor), noPush: body.noPush === true, commitOnly, ...gitFrom(body, { via: gitVia, remote }), gitRoot, root });
+        // (`onlyExtra`: one of the chat's other repositories alone, its pull request's or before it is taken out of the chat.)
+        const only = typeof body.onlyExtra === "string" && body.onlyExtra ? body.onlyExtra : "";
+        const main0 = only ? { ok: true, pushed: false } : await pushRepo({ dir: projectDir(project), repo: String(body.repo || ""), branch: String(body.branch || "coder/" + project), message: String(body.message || ""), ...commitMarks(body.chatUrl, attribution, body.coAuthor), noPush: body.noPush === true, commitOnly, ...gitFrom(body, { via: gitVia, remote }), gitRoot, root });
         const main = attribution ? { ...main0, attribution } : main0;
         // The chat's other repositories are saved the same way, each to the chat's branch in its own repository.
         const extra = [];
         for (const [i, x] of extraRepos(body).entries()) {
-          const xdir = join(root, project + "-x" + (i + 1));
+          if (only && x.repo !== only) continue;
+          const xdir = extraDir(root, project, x, i);
           if (!(await stat(join(gitDirFor(xdir, gitRoot), "HEAD")).then(() => true, () => false))) continue;
           const r = await pushRepo({ dir: xdir, repo: x.repo, branch: x.branch, message: String(body.message || ""), trailer: [chatTrailer(body.chatUrl), coAuthorTrailer(body.coAuthor)], noPush: x.readOnly === true, commitOnly, ...gitFrom(body, { via: gitVia, remote }), gitRoot, root }).catch((e) => ({ ok: false, pushed: false, why: String((e && e.message) || e).slice(0, 200) }));
           extra.push({ repo: x.repo, ...r });

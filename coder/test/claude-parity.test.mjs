@@ -413,12 +413,14 @@ test("CD111 several repositories in one chat, like Claude Code: up to 3 more, ad
   assert.equal((await add("ana/w3")).status, 400, "at most 3 more");
   const less = await (await go("projects/" + id + "/repos?repo=ana%2Fw2", { method: "DELETE" })).json();
   assert.deepEqual(less.project.repos.map((r) => r.repo), ["ana/api", "ana/w1"]);
-  assert.deepEqual(extraFor(less.project), [{ repo: "ana/api", base: "develop", branch: "coder/" + id }, { repo: "ana/w1", base: "main", branch: "coder/" + id }], "each on the chat's branch");
+  assert.deepEqual(extraFor(less.project), [{ repo: "ana/api", base: "develop", branch: "coder/" + id }, { repo: "ana/w1", base: "main", branch: "coder/" + id, slot: 3 }], "each on the chat's branch, and in the folder it had before another was taken out (2026-12-24)");
   const key = "coder/" + uid + "/" + id + "/meta.json";
   await bucket.put(key, JSON.stringify({ ...JSON.parse(bucket.m.get(key)), turn: 1 }));
-  // (Batch 6, M-d-48, as Claude Code: added between messages too; taken away only before the first message.)
+  // (Batch 6, M-d-48, as Claude Code: added between messages too. Since 2026-12-24 taken away between messages as well: repositories are added and
+  // removed in an open chat; what GitHub does not have yet is pushed first, and never while Coder works: cloud-rest-1224.)
   assert.equal((await add("ana/w2")).status, 200, "added between messages too");
-  assert.equal((await go("projects/" + id + "/repos?repo=ana%2Fw2", { method: "DELETE" })).status, 409, "not taken away after the first message");
+  assert.equal((await go("projects/" + id + "/repos?repo=ana%2Fw2", { method: "DELETE" })).status, 200, "and taken away between messages");
+  assert.equal((await go("projects/" + id + "/repos?repo=ana%2Fshop", { method: "DELETE" })).status >= 400, true, "never the chat's own");
   // The machine: only plain names, at most 3; Coder is told where each one is.
   assert.deepEqual(extraRepos({ extra: [{ repo: "ana/api", base: "develop", branch: "coder/x" }, { repo: "../etc", branch: "coder/x" }, { repo: "a/b", branch: "coder/../x" }, { repo: "a/c", branch: "coder/x" }, { repo: "a/d", branch: "coder/x" }, { repo: "a/e", branch: "coder/x" }] }).map((x) => x.repo), ["ana/api", "a/c", "a/d"]);
   assert.match(extrasNote([{ repo: "ana/api", base: "develop", dir: "/work/shop-m1-x1" }]), /THIS CHAT'S OTHER REPOSITORIES[\s\S]*- ana\/api in \/work\/shop-m1-x1 \(from develop\)[\s\S]*pull_request with its repo/);
