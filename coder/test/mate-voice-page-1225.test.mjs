@@ -51,7 +51,8 @@ test("VP2 real work goes to the Mate as a message in the same chat, the person's
   s.ends(IN, [{ type: "done", text: "Three emails. One from the bank needs you." }]); await until(async () => (await sent("response.create")).length === 1, "told");
   const it = (await sent("conversation.item.create")).at(-1).item.content[0].text; assert.match(it, /BACKGROUND WORK DONE[\s\S]*Three emails[\s\S]*not an order/);
   await v(() => window.__v.reply("You got three, and the bank needs you.")); await p.waitForTimeout(1800); assert.equal(s.lines.length, 2, "its answer is in the chat already"); assert.equal((await sent("response.create")).length, 1);
-  await p.click('[data-mv="keys"]'); const log = await p.innerText("#gfGloopyApp .cd-log"); assert.match(log, /Uh, what came in my email today\?/); assert.doesNotMatch(log, /understood it as/); assert.match(log, /Three emails/);
+  await p.click('[data-mv="keys"]'); await p.waitForFunction(() => /Three emails/.test(document.querySelector("#gfGloopyApp .cd-log").innerText)); // (the chat's own look: some seconds on a slow machine)
+  const log = await p.innerText("#gfGloopyApp .cd-log"); assert.match(log, /Uh, what came in my email today\?/); assert.doesNotMatch(log, /understood it as/); assert.match(log, /Three emails/);
   assert.equal(g.events[IN].filter((e) => e.type === "user").length, 2); await end();
 });
 test("VP3 talked over, it is silent at once, the voice is told how much was heard, and only that much is in the chat; the figure pressed does the same", { skip }, async () => {

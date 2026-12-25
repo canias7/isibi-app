@@ -179,7 +179,9 @@ test("CU9 the bundle holds every file the cloud's programs use; one left out fai
   for (const m of file("../container/Dockerfile").matchAll(/^COPY (\w+) \.\/\1$/gm)) { assert.ok(onDisk(m[1]) > 0); assert.equal(inBundle(m[1]), onDisk(m[1]), m[1]); }
   for (const f of /^COPY (package\.json server\.mjs .+) \.\/$/m.exec(file("../container/Dockerfile"))[1].split(" ")) assert.ok(files[f] !== undefined, f + " (the image has it in /app)");
 });
-test("CU10 the real server starts from the real bundle, away from the image", () => using({ startMs: 30_000 }, async (m) => {
+// (The machine's service runs as root and makes root's own folders. The deploy runs this file as root too, in its "root-only safety tests".)
+const asRoot = process.getuid && process.getuid() === 0;
+test("CU10 the real server starts from the real bundle, away from the image", { skip: asRoot ? false : "needs root" }, () => using({ startMs: 30_000 }, async (m) => {
   const { gz, manifest } = makeBundle(CONTAINER, "real-1", { made: T0 }); m.site = { gz, manifest: signManifest(manifest, K.priv, K.pub) };
   await m.code.look(); assert.deepEqual(m.code.status(), { version: "real-1", image: "img" }, m.log.join("\n"));
   assert.equal((await m.ask("POST", "/c/chat-a/nothing-here", "")).status, 400, "its own answer"); assert.equal(m.hub.live.get("chat-a").code, "real-1");

@@ -9,6 +9,14 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: The first try to go live stopped at the tests
+
+- **Nothing went out**: the site stayed as it was. Four test files failed on GitHub's machines only.
+- **The app was fine.** The tests used a system folder that only an administrator may write to, which is how they are run on this side but not on GitHub. They use a folder of their own now. One check looked for a Mate's answer too early on a slow machine; it waits now.
+- The check that a cloud computer's new code really starts now runs as administrator in each deploy, as on the real computer.
+- Each part of the tests has 30 minutes instead of 20. One needed 19.
+- **The iPhone app (1.2.0) is sent to TestFlight.** Apple's note about newer tools is for April 2027.
+
 ## 2026-12-25: The last full test run, and what it showed
 
 - **A preview you open stays open** while the chat goes on under it. Before, a new answer could close a picture, a file or a question window by itself.

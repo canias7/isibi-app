@@ -158,7 +158,7 @@ test("RN5 the deploy: live only from main and the secrets are checked first; fou
   // Chromium is still kept between deploys, in every part.
   assert.match(t, /uses: actions\/cache@v4\n\s+with:\n\s+path: ~\/\.cache\/ms-playwright\n\s+key: playwright-chromium-\d+\.\d+\.\d+-\$\{\{ runner\.os \}\}/);
   // The root-only tests: their own job.
-  assert.match(job("root-tests"), /CODER_TESTS_NEED_ROOT=1 node --test test\/root-safety\.test\.mjs test\/room\.test\.mjs test\/sandbox\.test\.mjs\n/);
+  assert.match(job("root-tests"), /CODER_TESTS_NEED_ROOT=1 node --test test\/root-safety\.test\.mjs test\/room\.test\.mjs test\/sandbox\.test\.mjs test\/cloud-code-updates-1224\.test\.mjs\n/);
   // The deploy itself: only after all of them, and every deploying step is in it and nowhere else.
   const d = job("deploy");
   assert.match(d, /\n    needs: \[tests, root-tests\]\n/);
