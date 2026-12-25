@@ -1,10 +1,9 @@
-// A TEAM'S SECURITY ON THE PAGE (2026-12-25): the two rows under Settings > Security with their steps, what somebody sees when their team
+// A TEAM'S SECURITY ON THE PAGE (2026-12-25): the rows under Security in the team's Settings with their steps, what somebody sees when their team
 // asks for something more before it opens, and the notice that a second step is about to come off. The server decides everything
 // (src/team-secure-routes.mjs, team-sso.mjs); this draws what it said and asks it again.
 //
-//   gfSecurity.use(call, mount)   the page's own request function (path under /api/coder, options) -> { status, data }, and its page opener
-//   gfSecurity.on() / show()      a team's Owner: Settings has Security; it is opened
-//   gfSecurity.draw(el, team)     the rows, into the team's Settings (for its Owner alone)
+//   gfSecurity.use(call)          the page's own request function (path under /api/coder, options) -> { status, data }
+//   gfSecurity.draw(el, team)     the rows, into the team's Settings (team-pages.js, for its Owner alone)
 //   gfSecurity.stopped(data)      a call was refused with { place }: true when it is one of these, and shown
 //   gfSecurity.notice(reset)      the person's own second step will come off: said on every device, with "Keep it on"
 //   gfSecurity.words(w)           why a company's sign-in did not finish
@@ -215,21 +214,23 @@
     if (stop && stop.place === d.place && dlg) return true;
     stop = { ...d }; st.err = stop.said || ''; drawStop(); return true;
   }
-  const personal = () => (window.gfTeams && window.gfTeams.personal ? bt('s_me', 'Go to Personal') : '');
+  const personal = () => (window.gfTeam ? bt('s_me', 'Go to Personal') : '');
   function drawStop() {
     const n = stop.teamName || 'Your team';
     st.at = 'stop';
     if (stop.place === 'sso') return show(n + ' uses company sign-in', '<p>Sign in through your company to open the team. It lasts 12 hours.</p><p class="ts-dm">Your Personal place stays open.</p>' + (st.wait ? '<p class="ts-dm" role="status">Finish in your browser, then come back here.</p>' : ''), (st.wait ? bt('s_again', 'I’m done', 'is-main') : bt('s_sso', 'Continue to your company', 'is-main')) + (personal() || bt('s_out', 'Sign out')), { stuck: true });
-    if (stop.place !== 'mfa') return show(stop.place === 'personal' ? 'This is for your Personal place' : 'Company sign-in is off', '<p>' + esc(stop.error) + '</p>', bt('s_out', 'Sign out', 'is-main') + (stop.place === 'personal' ? bt('close', 'Back to the team') : ''), { stuck: stop.place !== 'personal' });
+    if (stop.place !== 'mfa') return show(stop.place === 'personal' ? 'This is for your Personal place' : 'Company sign-in is off', '<p>' + esc(stop.error) + '</p>', (stop.place === 'personal' && window.gfTeam ? bt('s_team', 'Back to the team', 'is-main') + bt('s_out', 'Sign out') : bt('s_out', 'Sign out', 'is-main')) + (stop.place === 'personal' ? '' : personal()), { stuck: true });
     const t = TF();
     if (!t || !tf) return show(n + ' asks for two-step sign-in', '<p>When you sign in, you also enter a code from an app on your phone. Set it up once to open the team.</p><p class="ts-dm">You need an authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password. Your Personal place stays open.</p>', (t ? bt('s_tf', 'Set it up', 'is-main') : '<p class="ts-dm">Set it up under Settings, Profile.</p>') + (personal() || bt('s_out', 'Sign out')), { stuck: true });
     show('Scan this with your authenticator app', '<img class="ts-qr" alt="The code to scan" src="' + esc(tf.qr) + '">' + copy('Or type this key', tf.secret) + '<label class="ts-lb">The 6-digit code it shows<input class="ts-in" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" value="' + esc(st.form.code || '') + '"></label>', bt('s_code', 'Turn on', 'is-main') + bt('s_nottf', 'Back'), { stuck: true });
   }
   VIEWS.stop = drawStop;
+  async function goPlace(key, where) { st.busy = key; st.err = ''; drawStop(); const t = await where(); const bad = t === undefined ? 'Go Farther could not be reached. Check your connection.' : await window.gfTeam.go(t); st.busy = ''; if (bad) { st.err = bad; drawStop(); } }
   const STOP = {
     s_sso: () => leave(stop.team).then(() => { if (stop) drawStop(); }),
     s_again: async () => { st.busy = 's_again'; drawStop(); const r = await call('mine', null, stop.team); st.busy = ''; st.wait = false; if (r.status === 200) location.reload(); else { st.err = why(r); drawStop(); } },
-    s_me: () => { stop = null; close(); window.gfTeams.personal(); },
+    s_me: () => goPlace('s_me', async () => null),
+    s_team: () => goPlace('s_team', async () => { const T = window.gfTeam; if (!T.list) await T.load(); return ((T.list && T.list.teams) || [])[0]; }),
     s_out: () => { if (window.gfSignOut) window.gfSignOut(); },
     s_nottf: () => { tf = null; st.err = ''; drawStop(); },
     s_tf: async () => { st.busy = 's_tf'; st.err = ''; drawStop(); const r = await Promise.resolve(TF().enroll()).catch(() => null); st.busy = ''; if (r && r.qr) { tf = r; st.form.code = ''; } else st.err = (r && r.error) || 'That didn’t work. Try again.'; drawStop(); },
@@ -258,29 +259,22 @@
     if (test) came = test; else if (one !== 'ok') st.back = one;
   })();
 
-  // ── Settings > Security ── (The team's own Settings page draws the same rows with draw().)
-  let mount = null, teams = [], listed = false;
-  const boss = () => teams.filter((t) => t.role === 'owner');
-  async function list() { if (!ask) return; const r = await Promise.resolve(ask('/team')).catch(() => null); if (r && r.status === 200 && r.data && Array.isArray(r.data.teams)) { teams = r.data.teams; notice(r.data.reset); } listed = !!r && r.status > 0; }
-  window.addEventListener('gf:plan', () => { if (!listed && window.gfPlan && window.gfPlan.on()) { listed = true; list(); } });
-  async function showPage() {
-    const wrap = document.createElement('div'), el = document.createElement('div'), key = (e) => { if (e.key === 'Escape' && !dlg) shut(); }, shut = () => { document.removeEventListener('keydown', key); close(); box = null; wrap.remove(); };
-    wrap.className = 'cd-sure ts-wrap'; el.className = 'cd-sure-box ts-page'; wrap.append(el);
-    document.addEventListener('keydown', key); mount(wrap, 'security', shut);
-    const top = document.createElement('div'), rowsEl = document.createElement('div'); el.append(top, rowsEl); rowsEl.innerHTML = '<div class="ts-say" aria-busy="true">One moment…</div>'; rowsEl.classList.add('ts');
-    await list(); if (!wrap.isConnected) return;
-    const mine = boss(), at = (/~([0-9a-f]{12})$/.exec((window.Auth && window.Auth.proof()) || '') || [])[1], now = mine.find((t) => t.id === at) || mine[0];
-    if (!now) { rowsEl.innerHTML = '<div class="ts-say">' + (listed ? 'Only a team’s owner can change this.' : 'Go Farther could not be reached. Check your connection.') + '</div>'; return; }
-    if (mine.length > 1) { top.className = 'ts'; top.innerHTML = '<label class="ts-lb" style="max-width:320px">Team<select class="ts-pick">' + mine.map((t) => '<option value="' + esc(t.id) + '"' + (t === now ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') + '</select></label>'; top.querySelector('select').addEventListener('change', (e) => window.gfSecurity.draw(rowsEl, e.target.value)); }
-    window.gfSecurity.draw(rowsEl, now.id);
+  // ── In the team's Settings ── (team-pages.js hands over a new empty box each time it draws them again.)
+  let at = 0;
+  function draw(el, team) {
+    if (id !== team) { v = null; failed = ''; id = team; at = 0; }
+    if (box !== el) { box = el; el.classList.add('ts'); el.addEventListener('click', click); rows(); }
+    if (Date.now() - at < 4000) return;
+    at = Date.now();
+    load().then(() => { if (!came || !v) return; const w = came; came = ''; st.err = st.ok = ''; st.step = v.sso.on ? 0 : w === 'ok' ? 4 : 3; open('sso'); if (w === 'ok') { if (v.sso.on) st.ok = 'It works.'; } else st.err = words(w); paint(); });
   }
+  const T = window.gfTeam;
+  if (T) T.security = (el, view) => draw(el, view.id);
+  // (The list of the person's teams says whether their own second step is about to come off: team.js asks for it.)
+  window.addEventListener('gf:plan', () => { if (T && T.list) notice(T.list.reset); });
 
   window.gfSecurity = {
-    use: (f, m) => { ask = f; mount = m; }, on: () => boss().length > 0, show: showPage,
-    draw(el, team) {
-      if (id !== team) { v = null; id = team; } box = el; el.classList.add('ts'); if (!el.dataset.ts1) { el.dataset.ts1 = '1'; el.addEventListener('click', click); }
-      rows(); load().then(() => { if (!came || !v) return; const w = came; came = ''; st.err = st.ok = ''; st.step = v.sso.on ? 0 : w === 'ok' ? 4 : 3; open('sso'); if (w === 'ok') { if (v.sso.on) st.ok = 'It works.'; } else st.err = words(w); paint(); });
-    },
+    use: (f) => { ask = f; }, draw,
     stopped: (d) => { const s = st.back; st.back = ''; return stopped(s && d ? { ...d, said: words(s) } : d); },
     notice, words,
   };

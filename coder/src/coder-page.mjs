@@ -11,7 +11,8 @@ const CSP = [
   // (A video Mate made on this computer is read by the desktop app as a data: address. 2026-12-25.)
   "media-src 'self' data:",
   // The page talks only to its own address (sign-in goes through the Worker).
-  "connect-src 'self'",
+  // (And, for a Mate's voice chat, straight to Grok's live voice with a pass from the Worker: public/mate-voice.js.)
+  "connect-src 'self' wss://api.x.ai",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -33,7 +34,7 @@ export function withPageHeaders(res, opts = {}) {
  * THE APP'S OWN PAGES' ADDRESSES (the owner, 2026-11-29: each sidebar page its own address, gofarther.dev/tools): the app's
  * page is served at each, in Coder's tab and in Gloopy's (/gloopy/settings), so a reload or a link opens that page.
  */
-export const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/settings/security", "/plans", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
+export const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/plans", "/team", "/team/people", "/team/person", "/team/usage", "/team/shared", "/team/billing", "/team/settings", "/team/new", "/team/you", "/team-invite", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
 export const isAppPath = (p) => { const x = String(p || "").replace(/\/+$/, "") || "/"; return x === "/" || x === "/gloopy" || APP_PATHS.includes(x) || APP_PATHS.some((a) => x === "/gloopy" + a); };
 
 /**

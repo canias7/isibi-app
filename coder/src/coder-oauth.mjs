@@ -121,7 +121,7 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     if (!d || !(now < d.x)) { if (o) await bucket.delete(key); return json({ error: "Sign-in didn't finish. Try again." }, 401); }
     if (d.h !== (await sha256(k))) return json({ error: "Sign-in didn't finish. Try again." }, 401);
     await bucket.delete(key); // once
-    return json({ ok: true, session: d.session, proof: d.proof, ...(d.team ? { team: d.team } : {}) });
+    return json({ ok: true, session: d.session, proof: d.proof, ...(d.team ? { team: d.team, place: d.place } : {}) });
   }
   return json({ error: "not found" }, 404);
 }

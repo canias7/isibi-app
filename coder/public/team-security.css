@@ -1,17 +1,15 @@
 /* A TEAM'S SECURITY (2026-12-25; team-security.js). The dark colours are here too, from html[data-theme], as plans.css does. */
 html { --ts-bg: #ffffff; --ts-ln: #e6e2db; --ts-ed: #d6d0c7; --ts-tx: #1f1e1c; --ts-dm: #6b665f; --ts-dk: #1f1e1c; --ts-dkt: #ffffff; --ts-off: #d8d3cb; --ts-hv: #f3f1ed; --ts-bad: #b3341e; --ts-ok: #23754a; --ts-scr: rgba(30, 28, 25, .32); }
 html[data-theme="dark"] { --ts-bg: #2e2d2b; --ts-ln: #43413c; --ts-ed: #55524c; --ts-tx: #eeece6; --ts-dm: #a8a49c; --ts-dk: #eeece6; --ts-dkt: #1f1e1d; --ts-off: #55524c; --ts-hv: #3a3936; --ts-bad: #ff9d92; --ts-ok: #7fcfa3; --ts-scr: rgba(0, 0, 0, .55); }
-.ts, .ts-dlg { box-sizing: border-box; font: 15px/1.45 Inter, system-ui, sans-serif; color: var(--ts-tx); text-align: left; }
+.ts, .ts-dlg { box-sizing: border-box; font: 14px/1.5 Inter, system-ui, sans-serif; color: var(--ts-tx); text-align: left; }
 .ts *, .ts-dlg * { box-sizing: border-box; }
 .ts p, .ts-dlg p { margin: 0; }
-/* (On a page of its own: plain, as the other settings are.) */
-.cd-sure-box.ts-page { max-width: 640px; box-shadow: none; border: 0; padding: 0; background: none; }
-.ts-row { display: flex; align-items: center; gap: 13px; padding: 15px 0; border-bottom: 1px solid var(--ts-ln); min-height: 72px; }
+.ts-row { display: flex; align-items: center; gap: 13px; padding: 11px 0; border-bottom: 1px solid var(--ts-ln); min-height: 66px; }
 .ts-g { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ts-g b { display: block; font-weight: 600; }
 .ts-g small, .ts-dm { color: var(--ts-dm); font-size: 13px; }
 .ts-g small { display: block; }
-.ts-bt { border: 1px solid var(--ts-ed); background: var(--ts-bg); color: var(--ts-tx); border-radius: 99px; min-height: 40px; padding: 8px 19px; font: 500 15px/1.4 Inter, system-ui, sans-serif; cursor: pointer; flex: none; }
+.ts-bt { border: 1px solid var(--ts-ed); background: var(--ts-bg); color: var(--ts-tx); border-radius: 99px; min-height: 38px; padding: 8px 17px; font: 500 14px/1.3 Inter, system-ui, sans-serif; cursor: pointer; flex: none; }
 .ts-bt:hover:not(:disabled) { background: var(--ts-hv); }
 .ts-bt.is-main { background: var(--ts-dk); color: var(--ts-dkt); border-color: var(--ts-dk); }
 .ts-bt.is-main:hover:not(:disabled) { background: var(--ts-dk); opacity: .88; }

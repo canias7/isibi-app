@@ -20,11 +20,12 @@ let B = null;
 test.after(async () => { if (B) await B.close(); });
 
 /** The page in one place, signed in as `who` (or not). `as`: who signs in at the company, or null: it says no. */
-async function open(w, { who = null, where = "web", dark = false, at = "/settings/security", as = null, app = "0.2.0", init = null } = {}) {
+async function open(w, { who = null, where = "web", dark = false, at = "/team/settings", as = null, app = "0.2.0", init = null } = {}) {
   B = B || await chromium.launch({ executablePath: existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined, args: ["--no-sandbox"] });
   const phone = where === "phone", errors = [], ctl = { as, down: false, hold: null, asked: [] };
   const ctx = await B.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 860 }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: phone, isMobile: phone, userAgent: "Mozilla/5.0 " + (phone ? "(iPhone) GoFartherApp/" + app : "(Macintosh)"), locale: "en-US" });
-  await ctx.addInitScript(([s, d]) => { if (location.host !== "gofarther.test") return; if (d) localStorage.setItem("gf_theme", "dark"); if (s && !sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("gf_session_v1", s); } }, [who ? JSON.stringify({ ...who.session, proof: who.proof }) : "", dark]);
+  const [proof, team] = who ? who.proof.split("~") : [], place = team ? JSON.stringify({ id: team, uid: Object.values(w.kept(team).people).find((x) => x.uid === who.uid).place, person: who.uid }) : "";
+  await ctx.addInitScript(([s, d, pl]) => { if (location.host !== "gofarther.test") return; if (d) localStorage.setItem("gf_theme", "dark"); if (s && !sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("gf_session_v1", s); if (pl) localStorage.setItem("gf_in_team", pl); } }, [who ? JSON.stringify({ ...who.session, proof }) : "", dark, place]);
   if (phone) await ctx.addInitScript(() => { window.sheet = []; window.Capacitor = { Plugins: { Browser: { open: (o) => { window.sheet.push(o.url); }, close: async () => { window.sheet.push("closed"); } }, App: { addListener: (n, f) => { window.appLink = (url) => f({ url }); }, getLaunchUrl: async () => null } } }; });
   if (init) await ctx.addInitScript(init);
   await ctx.route(APP + "/**", async (route) => {
@@ -59,11 +60,13 @@ const run = (name, f) => test(name, { skip: !chromium && "playwright not install
   const w = world(), all = [], go = async (o) => { const x = await open(w, o); all.push(x); return x; };
   try { await f(w, go); for (const x of all) assert.deepEqual(x.errors, []); } finally { for (const x of all) await x.ctx.close(); w.close(); }
 });
+/** Somebody signed in with their email account, in the team. */
+const inside = (p, id) => ({ session: p.session, uid: p.uid, proof: p.proof.split("~")[0] + "~" + id });
 const LOOKS = [["web", false], ["web", true], ["phone", false], ["phone", true]];
 
 for (const [where, dark] of LOOKS) run("set up from nothing to on, " + where + (dark ? ", dark" : ""), async (w, go) => {
   const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"); await w.join(t.owner, t.id, "leo@sunny-shop.com"); await w.join(t.owner, t.id, "sam@freelance.dev");
-  const x = await go({ who: t.owner, where, dark, as: { email: "ana@sunny-shop.com" } }), { p, see, press, shot, fits } = x;
+  const x = await go({ who: inside(t.owner, t.id), where, dark, as: { email: "ana@sunny-shop.com" } }), { p, see, press, shot, fits } = x;
   await see("People sign in with Google, Microsoft or Okta"); await see("1 of 3 people have it"); await shot("01-security"); await fits();
   await press("Set up", ".ts"); await see("Prove your company’s web domain"); await shot("02-domain");
   await p.fill('[name="domain"]', "gmail.com"); await press("Add"); await see("gmail.com", ".ts-err"); await shot("02-domain-refused");
@@ -77,7 +80,7 @@ for (const [where, dark] of LOOKS) run("set up from nothing to on, " + where + (
   await see("Connected to idp.sunny-shop.com"); await shot("07-test"); await press("Test sign-in");
   // (The phone app and the desktop app open the company's page beside them; the website goes there and comes back to this page.)
   if (where === "phone") { const url = await p.waitForFunction(() => window.sheet[0]).then((h) => h.jsonValue()); const r = await w.call(w.company(url, { email: "ana@sunny-shop.com" })); assert.match(r.raw, /All done.*gofarther:\/\/back/s); await p.evaluate(() => window.appLink("gofarther://back")); }
-  await see("It works"); await see("ana@sunny-shop.com", ".ts-dlg"); await shot("08-works"); await fits(); assert.equal(new URL(p.url()).pathname + new URL(p.url()).hash, "/settings/security");
+  await see("It works"); await see("ana@sunny-shop.com", ".ts-dlg"); await shot("08-works"); await fits(); assert.equal(new URL(p.url()).pathname + new URL(p.url()).hash, "/team/settings");
   await press("Turn on"); await see("Everyone uses it"); await shot("09-manage"); await fits();
   await x.flip("Everyone uses company sign-in"); await see("the team closes for them"); await see("sam@freelance.dev", ".ts-dlg"); await shot("10-need"); await press("Turn on"); await p.waitForSelector('[data-ts="need"][aria-checked="true"]');
   await x.flip("New people join by themselves"); await see("without an invite"); await shot("11-join"); await press("Turn on"); await p.waitForSelector('[data-ts="join"][aria-checked="true"]');
@@ -85,17 +88,17 @@ for (const [where, dark] of LOOKS) run("set up from nothing to on, " + where + (
   await see("On for sunny-shop.com. Everyone uses it"); await shot("13-on");
   await x.flip("Two-step sign-in for everyone"); await see("Who has two-step sign-in"); await see("Not yet", ".ts-dlg"); await shot("14-who"); await fits(); await press("Done");
   await press("See list", ".ts"); await see("ana proved sunny-shop.com"); await shot("15-events"); await fits(); await p.keyboard.press("Escape"); await p.waitForFunction(() => !document.querySelector(".ts-dlg"));
-  assert.equal(await p.evaluate(() => !!document.querySelector(".ts-page")), true, "Escape closes the dialog, not the page under it");
+  assert.equal(await p.evaluate(() => !!document.querySelector("[data-tm-security] .ts-row")), true, "Escape closes the dialog, not the page under it");
   const S = w.kept(t.id).sec; assert.deepEqual([S.sso.on, S.sso.need, S.sso.join, S.mfa.on], [true, true, true, true]);
 });
 
 run("loading, out of reach, not switched on, and somebody else's", async (w, go) => {
   const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), pro = await w.join(t.owner, t.id, "pro@sunny-shop.com", "premium"), leo = await w.join(t.owner, t.id, "leo@sunny-shop.com");
-  const x = await go({ who: t.owner }); await x.see("Company sign-in (SAML SSO)");
-  let free; x.ctl.hold = new Promise((ok) => { free = ok; }); await x.p.reload(); await x.see("One moment…", ".ts-page"); await x.shot("20-loading"); x.ctl.down = true; x.ctl.hold = null; free();
+  const x = await go({ who: inside(t.owner, t.id) }); await x.see("Company sign-in (SAML SSO)");
+  let free; x.ctl.hold = new Promise((ok) => { free = ok; }); await x.p.reload(); await x.see("One moment…", ".ts"); await x.shot("20-loading"); x.ctl.down = true; x.ctl.hold = null; free();
   await x.see("Check your connection."); await x.shot("21-out-of-reach"); x.ctl.down = false; await x.press("Try again", ".ts"); await x.see("Company sign-in (SAML SSO)");
   w.env.SUPABASE_SERVICE_KEY = ""; await x.p.reload(); await x.see("Not switched on at Go Farther yet"); await x.press("Set up", ".ts"); await x.see("isn’t switched on at Go Farther yet"); await x.shot("22-not-ready"); w.env.SUPABASE_SERVICE_KEY = "service-key-never-shown";
-  for (const who of [pro, leo]) { const m = await go({ who }); await m.see("Only a team’s owner can change this."); if (who === leo) await m.shot("24-not-owner"); assert.equal(m.ctl.asked.some((q) => /security/.test(q)), false); }
+  for (const who of [pro, leo]) { const m = await go({ who: inside(who, t.id) }); await m.p.waitForSelector("#gfShell:not([hidden])"); await m.p.waitForTimeout(1500); assert.equal((await m.p.innerText("body")).includes("Company sign-in (SAML SSO)"), false); if (who === leo) await m.shot("24-not-owner"); assert.equal(m.ctl.asked.some((q) => /security/.test(q)), false); }
 });
 
 for (const [where, dark] of LOOKS) run("signing in through the company, " + where + (dark ? ", dark" : ""), async (w, go) => {
@@ -108,7 +111,7 @@ for (const [where, dark] of LOOKS) run("signing in through the company, " + wher
   await p.click("#gfGo");
   if (where === "phone") { const url = await p.waitForFunction(() => window.sheet[0]).then((h) => h.jsonValue()); await see("Finish signing in in your browser."); await shot("31-card-browser"); const r = await w.call(w.company(url, x.ctl.as)); assert.equal(r.status, 200); const link = /gofarther:\/\/signin\?id=[\w-]{43}/.exec(r.raw)[0];
     await p.evaluate(() => window.appLink("gofarther://signin?id=../../x")); await p.evaluate((u) => window.appLink(u), link); }
-  await p.waitForSelector("#gfShell:not([hidden])"); const s = await p.evaluate(() => JSON.parse(localStorage.getItem("gf_session_v1"))); assert.ok(s.proof.endsWith("~" + t.id)); assert.equal(s.user.email, "leo@sunny-shop.com");
+  await p.waitForSelector("#gfShell:not([hidden])"); const s = await p.evaluate(() => JSON.parse(localStorage.getItem("gf_session_v1"))); assert.equal(s.proof.includes("~"), false); assert.ok((await p.evaluate(() => window.Auth.proof())).endsWith("~" + t.id)); assert.equal(s.user.email, "leo@sunny-shop.com");
   for (let i = 0; i < 50 && !x.ctl.asked.includes("GET /api/coder/projects"); i++) await p.waitForTimeout(100); assert.ok(x.ctl.asked.includes("GET /api/coder/projects")); await p.waitForTimeout(500); assert.equal(await p.locator(".ts-dlg").count(), 0, "and their team is open");
 });
 run("signing in: the company's own link, a refusal, and an app from before", async (w, go) => {
@@ -121,13 +124,13 @@ run("signing in: the company's own link, a refusal, and an app from before", asy
 });
 
 for (const [where, dark] of LOOKS) run("a team that asks for more, " + where + (dark ? ", dark" : ""), async (w, go) => {
-  const t = await w.withSso(), leo = await w.join(t.owner, t.id, "leo@sunny-shop.com"), here = (p) => ({ session: p.session, proof: p.proof.split("~")[0] + "~" + t.id });
+  const t = await w.withSso(), leo = await w.join(t.owner, t.id, "leo@sunny-shop.com"), here = (p) => inside(p, t.id);
   await w.sec(t.owner, t.id, "sso", { need: true });
   const x = await go({ who: here(leo), where, dark, at: "/", as: { email: "leo@sunny-shop.com" } }), { p, see, press, shot } = x;
   await see("Sunny Shop uses company sign-in"); await shot("40-needs-company"); await x.fits(); await p.keyboard.press("Escape"); await see("Sunny Shop uses company sign-in");
   await press("Continue to your company");
   if (where === "phone") { const url = await p.waitForFunction(() => window.sheet[0]).then((h) => h.jsonValue()); await see("I’m done"); await shot("41-needs-company-browser"); await press("I’m done"); await p.waitForSelector(".ts-err"); await w.call(w.company(url, x.ctl.as)); await press("I’m done"); }
-  await p.waitForFunction(() => !document.querySelector(".ts-dlg") && !document.getElementById("gfShell").hidden && !location.hash); await p.waitForTimeout(600); assert.equal(await p.locator(".ts-dlg").count(), 0);
+  await p.waitForFunction(() => !document.querySelector(".ts-dlg") && document.getElementById("gfShell") && !document.getElementById("gfShell").hidden && !location.hash); await p.waitForTimeout(600); assert.equal(await p.locator(".ts-dlg").count(), 0);
   // Two steps asked for: set up here, and the team opens.
   await w.sec(t.owner, t.id, "sso", { need: false }); await w.sec(t.owner, t.id, "mfa", { on: true, also: true });
   await p.reload(); await see("Sunny Shop asks for two-step sign-in"); await shot("42-needs-two"); await x.fits(); await press("Set it up"); await see("Scan this with your authenticator app"); await shot("43-two-code"); await x.fits();

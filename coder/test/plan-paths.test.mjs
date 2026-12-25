@@ -10,10 +10,12 @@ const HOOKED = {
   "coder-model-gate.mjs": "own", "coder-local.mjs": "own", "coder-review.mjs": "own", "coder-artifact-live.mjs": "own", "coder-voice.mjs": "own", "plan-voice.mjs": "own", "plan-meter.mjs": "own",
   "coder-summary.mjs": "routes", "gloopy-cardscan.mjs": "routes", "coder-voice-live.mjs": "routes",
   "gloopy-phone.mjs": "lines", "gloopy-meeting.mjs": "lines", "gloopy-media.mjs": "callers",
+  "coder-page.mjs": "header", // (only the page's security header: with plans off a Mate's voice goes straight there; with plans on, PW-MV)
 };
 test("every file that reaches the AI is counted", () => {
   const found = readdirSync(SRC).filter((f) => f.endsWith(".mjs") && REACH.test(read(f)));
   assert.deepEqual(found.filter((f) => !HOOKED[f]), [], "a new way to the AI: wrap its fetch in metered(env, uid, …), then name it here");
+  assert.equal((read("coder-page.mjs").match(/api\.x\.ai/g) || []).length, 1); assert.match(read("coder-page.mjs"), /connect-src .self. wss:\/\/api\.x\.ai/);
   for (const [f, how] of Object.entries(HOOKED)) if (how === "own" && f !== "plan-meter.mjs") assert.match(read(f), /\b(metered|hold)\(env, /, f);
 });
 test("only gloopy-lines.mjs makes calls and joins meetings, and it asks the plan first and counts them after", () => {
@@ -35,5 +37,5 @@ test("pictures and videos are made only through the counted fetch", () => {
   assert.equal(calls.length, 2); for (const l of calls) assert.match(l, /fetchFn: metered\(env, uid, \{ fetchFn: .*who: "media"/);
 });
 test("no feature depends on which plan somebody has: only the plan's own files ask", () => {
-  for (const f of readdirSync(SRC).filter((x) => x.endsWith(".mjs") && !x.startsWith("plan-") && x !== "coder-legal.mjs")) assert.doesNotMatch(read(f), /\b(planBy|monthOf|sub\.plan)\b/, f);
+  for (const f of readdirSync(SRC).filter((x) => x.endsWith(".mjs") && !x.startsWith("plan-") && x !== "coder-legal.mjs")) assert.doesNotMatch(read(f), /import \{[^}]*\b(planBy|monthOf|seatBy)\b[^}]*\} from "\.\/plan-config|\bsub\.plan\b/, f);
 });

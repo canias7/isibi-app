@@ -92,7 +92,8 @@ export async function placeStop(env, user, method, parts) {
   try { person = await memberNow(env, teamOf(user.id), { place: user.id }); } catch (e) { if (e instanceof PlaceStop) return e; throw e; }
   user.place = person; user.person = person.uid;
   if (method === "GET" || method === "HEAD") return parts[2] === "local-setup" ? mayWrite(person) : null;
-  return STILL(parts) ? null : mayWrite(person);
+  // (Their own name and picture can be put there before they agree to who reads their chats.)
+  return STILL(parts) || (parts[0] === "profile" && person.works) ? null : mayWrite(person);
 }
 /** May new work be written here? Null, or why not. */
 export const mayWrite = (person) => (!person.works ? new PlaceStop("unpaid", person) : !person.agreed ? new PlaceStop("agree", person) : null);

@@ -7,7 +7,9 @@
   "server": {
     "url": "https://gofarther.dev",
     "allowNavigation": [
-      "github.com"
+      "github.com",
+      "login.link.com",
+      "accounts.shop.app"
     ],
     "errorPath": "offline.html"
   },

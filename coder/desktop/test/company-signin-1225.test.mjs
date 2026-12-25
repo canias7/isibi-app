@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const { makeAccount } = require("../account.js");
 const read = (f) => nodefs.readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
-const TEAM = "0123456789ab", PROOF = "p".repeat(43) + "~" + TEAM;
+const TEAM = "0123456789ab", PLACE = "00000000-0000-8000-8000-0123456789ab", PROOF = "p".repeat(43), IN = PROOF + "~" + TEAM;
 
 function setUp(answers) {
   const calls = [], safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from("x" + s), decryptString: (b) => b.toString().slice(1) };
@@ -31,7 +31,7 @@ test("back from the company: only with the secret this app kept, once; the sessi
   let h = "";
   const { a, calls } = setUp({
     "/api/auth/sso/start": (b) => { h = b.h; return [200, { url: "https://login.company.test/in" }]; },
-    "/api/auth/oauth/claim": (b) => (crypto.createHash("sha256").update(b.k).digest("base64url") === h ? [200, { session, proof: PROOF }] : [403, { error: "no" }]),
+    "/api/auth/oauth/claim": (b) => (crypto.createHash("sha256").update(b.k).digest("base64url") === h ? [200, { session, proof: PROOF, place: { id: TEAM, uid: PLACE }, team: { id: TEAM, name: "Sunny Shop" } }] : [403, { error: "no" }]),
     "/api/auth/mfa/status": () => [200, { needed: false }],
   });
   assert.match((await a.oauthClaim("x".repeat(43))).error, /didn't finish/, "a link nobody here asked for signs nobody in"); assert.equal(calls.length, 0);
@@ -40,7 +40,8 @@ test("back from the company: only with the secret this app kept, once; the sessi
   const start = calls.find((c) => c.p === "/api/auth/sso/start").body; assert.equal(start.from, "desktop"); assert.match(start.h, /^[\w-]{43}$/); assert.equal("k" in start, false, "the secret itself is not sent");
   assert.equal(a.oauthWaiting(), true); assert.equal((await a.oauthClaim("y".repeat(43))).ok, true); assert.equal(a.signedIn(), true);
   await a.call("GET", "/api/coder/me").catch(() => null);
-  assert.ok(calls.filter((c) => c.h["x-coder-proof"]).every((c) => c.h["x-coder-proof"] === PROOF)); assert.ok(calls.some((c) => c.h["x-coder-proof"]));
+  const s = a.pageSession(); assert.equal(s.proof, IN); assert.equal(s.user.id, PLACE, "in the team from the start: what this computer keeps is kept for that place"); assert.equal(s.place.id, TEAM);
+  assert.ok(calls.filter((c) => c.h["x-coder-proof"]).every((c) => c.h["x-coder-proof"] === (c.p.startsWith("/api/auth/") ? PROOF : IN))); assert.ok(calls.some((c) => c.h["x-coder-proof"] === IN));
   assert.match((await a.oauthClaim("y".repeat(43))).error, /didn't finish/, "once");
 });
 
@@ -48,18 +49,17 @@ test("the window: the company's page opens outside, only where links out may go,
   const main = read("main.js"), pre = read("preload.js"), sso = /\n  sso: async[^\n]+/.exec(main)[0];
   assert.match(sso, /isSafeOutside\(r\.url\)/); assert.ok(sso.indexOf("isSafeOutside") < sso.indexOf("openOutside(r.url)")); assert.doesNotMatch(sso, /o\.url/);
   assert.match(main, /o\.company === true/); assert.match(pre, /company: !!o && o\.company === true/);
-  assert.ok(require("../links.js").APP_PATHS.includes("/settings/security"));
+  assert.ok(require("../links.js").APP_PATHS.includes("/team/settings"));
 });
 
-test("a trusted computer whose pass ran out gets a new one for the same team: only the old pass is left out, here and on the page", async () => {
+test("a trusted computer whose pass ran out gets a new one: only the old pass is left out", async () => {
   const exp = Math.floor(Date.now() / 1000) + 3600, session = { access_token: "h." + b64({ sub: "c1", session_id: "s1", exp }) + ".s", refresh_token: "r1", expires_at: exp, user: { id: "c1", email: "leo@sunny-shop.com" } };
   let asked = "";
   const { a, calls } = setUp({
     "/api/auth/signin": () => [200, { ticket: "t", type: "email" }], "/api/auth/verify": () => [200, { session, proof: PROOF }], "/api/auth/mfa/status": () => [200, { needed: true }],
-    "/api/auth/mfa/verify": () => [200, { session, proof: "p".repeat(43) + ".old-pass~" + TEAM, trust: "trusted" }],
-    "/api/auth/mfa/trust": () => { asked = calls[calls.length - 1].h["x-coder-proof"]; return [200, { proof: "p".repeat(43) + ".new-pass~" + TEAM }]; },
+    "/api/auth/mfa/verify": () => [200, { session, proof: "p".repeat(43) + ".old-pass", trust: "trusted" }],
+    "/api/auth/mfa/trust": () => { asked = calls[calls.length - 1].h["x-coder-proof"]; return [200, { proof: "p".repeat(43) + ".new-pass" }]; },
   });
   await a.sendCode("leo@sunny-shop.com"); assert.equal((await a.verify("123456")).mfa, true); assert.equal((await a.mfaVerify("654321", true)).ok, true);
-  assert.equal(await a.checkCode(), true); assert.equal(asked, PROOF); assert.equal(a.pageSession().proof, "p".repeat(43) + ".new-pass~" + TEAM);
-  const cut = "String(s.proof).replace(/\\.[^~]*/, "; for (const f of ["account.js", "../public/auth.js"]) assert.ok(read(f).includes(cut), f);
+  assert.equal(await a.checkCode(), true); assert.equal(asked, PROOF); assert.equal(a.pageSession().proof, "p".repeat(43) + ".new-pass");
 });

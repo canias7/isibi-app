@@ -12,7 +12,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 ## 2026-12-25: Teams, a secure workspace: company sign-in and two steps for everyone (built, switched off)
 
 - **Off with the teams.** Nothing changes for anybody until teams are switched on.
-- **Settings > Security**, for the team's owner only. **Two-step sign-in for everyone:** one switch, and a list of who has it. Someone
+- **Security, in the team's Settings**, for the team's owner only. **Two-step sign-in for everyone:** one switch, and a list of who has it. Someone
   without it sets it up before the team opens; their Personal place stays open.
 - **Company sign-in** with Google, Microsoft, Okta or another: prove the web domain, copy two values, connect, test, turn on. The owner keeps a
   way back in, so nobody is locked out. New people come only when invited, unless the owner lets them join by themselves (each can add a seat).
@@ -24,25 +24,29 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   steps and the price are in `coder/README.md`, "A team's security".
 - Tests: `team-secure-1225`, `team-security-page-1225`.
 
-## 2026-12-25: Ask Mate for an app and Coder builds it
+## 2026-12-25: Teams (built, switched off)
 
-- Mate never builds an app itself. Ask it for an app, a site, a game or any coding and it hands the job to Coder with everything you said, and
-  the files and pictures you gave. Mate still makes simple reports.
-- **In Mate's chat** you see "Coder is building: Workout tracker" with what Coder is doing now, and Open in Coder.
-- **Coder's questions come to you there too.** A step to allow, a plan or a question shows in Mate's chat with its buttons; you can answer there
-  or in Coder. Mate can't answer for you, and Coder's own permissions decide what is asked. A secret key and "Trust this folder?" open in Coder.
-- **When it's ready:** a preview, its address, Open and Copy link, or a picture. "Make it blue" goes to the same Coder chat, and the
-  address and the saved data stay. "Stop it" stops Coder.
-- **The address** is one of Coder's Pages: private until you share it. It works on a phone and can keep a small amount of data.
-- It works from a schedule, and on the computer too (Local Mate gives it to Local Coder). It is off for as long as Mate and Coder's cloud are.
-- Tests: `mate-coder-apps-1225`, `gloopy-coder-1224`, `gloopy-coder-here-1224`, `gloopy-coder-page-1224`.
-
+- **Nothing changes yet.** The Plans page still says "Coming soon" for Team until the switch is turned on.
+- **A team is a place of its own.** Bottom left, a person goes from Personal to the team and back. Chats, memory, connectors, Mates, schedules and
+  files of one never show in the other, on every device. The desktop app's local chats too.
+- **Making one:** Plans, Business, Create a team, name, people, monthly or yearly, pay. The team opens by itself once it is really paid.
+- **Three kinds of people.** The Owner (one) has the money, the people, the seats and the settings. Premium has more usage and can read what Standard people ask the
+  AI. Standard uses Coder and Mate. The Owner reads both; nobody reads the Owner.
+- **Everybody is told first.** Before writing in a team a person sees who can read, by name, and presses "I agree". They see each time a chat was opened.
+  Personal, chats on their own computer, passwords and saved logins can never be read.
+- **Seats:** $100 to start (your seat), then $30, $100 or $200 a person, a year for ten months' price. A person is added to the bill when they join. Up to 100 people.
+- **When somebody runs out** only they stop. They ask you, and you give a bigger seat, more once, or let them wait. Nothing is ever charged by itself.
+- **The team's pages:** Overview, People, Usage, Shared (connectors, skills, what Mate may do), Billing and Settings. In Settings you can switch parts off for
+  everybody (each connector, computer use, voice, plugins); people then see "Turned off by your team's owner".
+- **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
+- **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
+- Not in it yet: messages between people.
 
 ## 2026-12-25: Memberships (built, switched off)
 
 - **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
 - **Personal: Pro $20, Max $100, Ultra $200 a month**, plus tax. Same features in all three; only the usage changes (1x, 5x, 10x).
-- **Business:** Team shows its prices (from $100; Standard seat $30, Premium seat $100) and "Coming soon". Custom has a "Contact sales" form that
+- **Business:** Team shows its prices (from $100; Standard seat $30, Premium seat $100 or $200) and "Coming soon". Custom has a "Contact sales" form that
   arrives like a feedback report. No free trial.
 - **Monthly or yearly.** A year costs ten months: $200, $1,000, $2,000 ("Save 17%"). The usage still comes month by month.
 - **Changing:** up starts at once and only the difference is paid; down starts when what is paid for ends, and can be taken back until then.
@@ -150,6 +154,42 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Checked with a pretend AI and a real browser, not live. Tests: `mate-perms-1224`, `gloopys-page-1224`, `mate-page-1224`,
   `gloopy-connectors`, `gloopy`, `model-gate`.
 
+## 2026-12-25: Mate shops, books and pays, with a list, limits and never twice
+
+- **Results you can choose from.** Products, hotels, flights and tables show as rows in the chat: picture, name, price, rating, where from, the
+  link and Choose. Compare puts them side by side. The app refuses a price Mate didn't read, and says when prices were read.
+- **Every order is written down before it is paid:** the shop, the items, the total, the delivery and the cancellation rule. The app checks the
+  total against the page itself, right before the last button.
+- **If the price went up** since you chose it, by more than tax or delivery would explain, Mate asks you first, on Always allow too.
+- **Never twice.** If the connection drops at the last button, Mate buys nothing more from that shop until it has looked whether the order went
+  through, or you say so. The same thing isn't bought again within 12 hours unless you ask for another one.
+- **A receipt in the chat** ("Bought: … $…"), and a list of everything bought and booked in Settings, Vault, Purchases, with the month's total.
+- **Spending limits** on the Permissions page: for one purchase and for one month, each with its own switch, off to start with. They are checked on
+  the server, so Mate can't get around them. A saved card now leaves the Vault only for an order written down at that shop.
+- **Built, and off until you set them up:** Shop's product search, Duffel's flight and hotel search, and paying with Link or Shop Pay (you approve
+  each order on their page, and Mate gets a card for that order only). Until then the Vault says "Not available yet".
+- **Not possible:** 1Password fills in logins only, never cards, and is open only to partners. Shop Pay can't pay shops on Shopify this way unless
+  Shopify approves us. No restaurant service lets anyone book through it without a deal, so Mate books tables on their websites.
+- Two new rows on the Permissions page: Show results to choose from, and Search shops and travel services.
+- Not tried live yet: no real shop, wallet or search service was used. Tests: `mate-shop-1225`, `mate-shop-page-1225`.
+
+## 2026-12-25: Voice chat with a Mate
+
+- **The voice button in a Mate's chat starts a talk**, on the website, the phone app and the desktop app, with Cloud and Local Mates. Its figure
+  moves while it talks and listens. Mute, Back to typing, End, and a small panel for its voice, speed and language. No transcript box: what was
+  said is in the chat afterwards as ordinary messages. The sound isn't kept.
+- **The voice is light.** It chats and answers simple things. Real work goes to the Mate as a message in the same chat, so it has the same
+  memory, tools and Permissions. The talk goes on meanwhile, and the voice says the result shortly when it is done. It never speaks first and
+  never checks in during a silence.
+- **Cards:** they show on the screen. A clear spoken yes or no works for ordinary steps, once. Paying, booking, passwords, signing in, deleting
+  and commands are only answered on the screen; the server checks this too.
+- **Each Mate has its own voice, language and speed**, in its Edit window, with a sample to listen to.
+- **No cost by mistake:** the line to the voice closes after 20 quiet seconds and opens again at your next word. A talk ends after ten quiet
+  minutes with no work going on, or after an hour. One talk at a time for an account; another window asks before it takes over.
+- Said plainly on the screen: microphone refused or missing, not set up, no internet (it comes back by itself), a phone call, screen locked, the app in the background.
+- A Local Mate needs the next desktop app version to keep its voice choice and to remember small talk; the cloud ones don't.
+- Tested with a pretend voice, no paid call. Not tried yet with the real voice or on a real phone. Tests: `mate-voice-1225`, `mate-voice-page-1225`.
+
 ## 2026-12-25: Mate chooses how hard to think, by itself
 
 - Every message to Mate starts on low effort. Mate raises it when the job needs it (medium for several sites, forms or long jobs; high for money,
@@ -196,6 +236,23 @@ Coder's cloud chats had the same mistake and have the same fix. It is tested, an
   stays.
 - The guide now says how Coder answers (clear, unclear, nothing to do), and warns about projects where a comment can start a deployment.
 - Not changed: merging stays yours. Not tried live: it needs the cloud computer on. Tests: `autofix-each-1224`, `cloud-rest-page-1224` (CR6).
+
+## 2026-12-24: What cloud chats still missed
+
+- **Files.** A cloud chat has a Files button at the top (in the ⋯ menu on a phone): browse the folder, open a file, copy it or download it. It is
+  for looking only. A sleeping cloud computer is woken and the pane says so. Files with keys are left out, and it says how many.
+- **Started from scratch.** See changes said "connect GitHub again" there. Now it shows everything Coder made, and Download everything saves it as
+  one zip, up to 30 MB, without the files with keys.
+- **Memory.** Cloud memory, instructions and rules have an Edit button, and so do a repository's `CODER.md` and rules (saved to its newest cloud
+  chat's branch). If the file changed while you typed, it says so and asks before saving over it. Chats without a repository are under "No
+  repository".
+- **Activity** has Local and Cloud in the desktop app. The website and the phone show the cloud chats' activity.
+- **Two-factor** can be turned on and off in Profile on the website and the phone, with the same steps as in the desktop app. The sign-in checks
+  are as they were.
+- **Permission cards** in a cloud chat have the same answers as a local chat's: "Yes" and "No, and tell Coder what to do differently".
+- **Phone:** the notifications row says "On for this phone" on every phone and tablet.
+- **Push with several repositories:** when one of them couldn't be pushed, the page says which. It said nothing before.
+- How it is built: `coder/README.md` ("Cloud chats: files, memory and activity"). Tests: `cloud-finish-1224`.
 
 ## 2026-12-24: Coder's cloud computer keeps its running programs when it sleeps
 

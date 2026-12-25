@@ -692,7 +692,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
      calling them when necessary") the environment tools and request_secret are held back too (`DEFERRED_TOOLS`), about
      8,400 of the 13,000 tokens of tools every call carried; Claude Code's cloud sends its remote tools upfront, Coder
      doesn't, for the cost. Tests: `test/tool-search.test.mjs`.
-     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, vault, schedule, webhook,
+     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, options, vault, schedule, webhook,
      monitor, stop_job and request_secret (`GLOOPY_HELD_BACK` in `gloopy-agent.mjs`, given by the machine with Gloopy's
      own jobs, not its helpers'; runCoder's `holdBack`), about 3,200 tokens lighter every call with tool_search's own
      ~350. The same note and tool_search; a loaded one stays for the chat (its record, kept by summaries); Gloopy's one
@@ -4364,6 +4364,20 @@ scan that holds the command and asks.
 
 Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; the card in the browser).
 
+## Cloud chats: files, memory and activity (2026-12-24)
+
+- **Files** (`public/cloud-files.js`, `.css`; `GET /projects/:id/workfiles`; the machine's `POST /files`, `container/coder-cloudfiles.mjs`):
+  the list (5,000 files at most, no links, key files counted but never named or served: `isKeyPath`), one file's text (4 MB, 5,000 lines),
+  its bytes (`save=1`, 25 MB) and everything as a zip (`zip=1`, 30 MB). `awake=1` answers from the host without waking the machine.
+  For a chat with no repository, `/changes` is the machine's `made`: every file as new.
+- **Memory's Edit**: `POST /memory` `{ item, repo?, was, text }` (`src/coder-memory.mjs`), written only while the stored text is still `was`,
+  else 409 with `now`. A repository's `CODER.md` and rules go through `/projects/:id/memfile` with `was`. The scope of a chat with no
+  repository is `scratch-<chat>`, valid only while that chat is the account's own.
+- **Activity**: `GET /activity` (`src/coder-cloudactivity.mjs`) reads the saved steps of the newest 60 cloud chats through the same rules as
+  the computer's log (`container/coder-activity-steps.mjs`). A result carries `decidedBy` when the checker or a hook decided. A hook run
+  that decided no step has no line.
+- **Two-factor** on the page: `Auth.twoFactor` in `public/auth.js` over `/api/auth/mfa/*`; every check is the server's.
+
 ## GitHub in cloud chats (2026-12-24)
 
 `src/coder-ghcloud.mjs`, with `coder-mentions.mjs`, `coder-schedules.mjs` and `coder-cloud.mjs`. Only for accounts Coder's cloud is open to
@@ -4532,6 +4546,27 @@ the threads of findings it judges fixed (GitHub's GraphQL, as the app), and
 answers a person's reply once; a push that changes no lines keeps the earlier
 result ("skipped — no new changes", or "not repeated — earlier findings still
 open"). Its permissions and events are in the steps under "The GitHub App".
+
+## Talking with a Mate (2026-12-25)
+
+The voice button in a Mate's chat, on the website, the phone app and the desktop app, for Cloud and Local Mates. The desktop voice (below) is
+not touched by it.
+
+- `public/mate-voice.js` runs the talk and draws it; `public/mate-voice-logic.js` has the parts without a page (what the voice is told, its five
+  tools, which cards may be answered aloud, what counts as a yes, the sums behind the sound); `mate-voice-worklet.js` is the microphone.
+- The sound goes straight from the device to Grok's live voice with a pass for one line (`POST /voice/mate {op:"line"}`, `src/gloopy-voice.mjs`,
+  `voicePass` in `coder-voice-live.mjs`). The page's rules allow that one address (`connect-src`, `coder-page.mjs`). No sound is stored.
+- The voice has no tools of its own but `give_work`, `check_work`, `stop_work`, `answer_ok` and `end_talk`. `give_work` sends an ordinary message to
+  the Mate's chat: the person's words as heard, then what the voice understood (hidden when drawn). So the Mate's Permissions decide, and there
+  is no Permissions row for the voice.
+- Lines said without work are saved by `POST /projects/<mate>/voice`; while a job runs they wait in `voice-lines.json` and land when it is over. A
+  Local Mate's are kept by the desktop app (`gloopy-here.js`, `chat-store.js` `said`).
+- A card's spoken yes needs a clear yes in the person's own words, said after the question, and a card `mayVoice` allows; for a Cloud Mate the
+  server checks the card again (`by: "voice"`). Never "always".
+- Limits: the line closes after 20 quiet seconds and opens at the next word; the talk ends after 10 quiet minutes without work, or after an
+  hour (the server gives no pass past it). One talk for an account: `coder/<uid>/mate-voice/talk.json`.
+- Off without `XAI_API_KEY`, or with the variable `MATE_VOICE` set to `off`.
+- Tests: `test/mate-voice-1225.test.mjs`, `test/mate-voice-page-1225.test.mjs`, with a stand-in for the voice (`test/fixtures/fake-voice.mjs`).
 
 ## Voice mode: one chat at a time (desktop app, 2026-12-17)
 
@@ -4905,7 +4940,8 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   Less, or from the year to the month, from the end of what is paid (a Stripe subscription schedule), and can be taken back until then.
 - **Who pays and who uses are apart:** a record belongs to the account that pays, and says how much each person used. `payerOf()` in
   `plan-ledger.mjs` is the one place that says who pays for a person. For the Team plan: `TEAM` (seats, their prices and use), `teamPriceNames()`,
-  `teamPaid()` (call it when a team is paid for: the payer's personal plan ends, and what is left is
+  `giveOnce()` in `plan-ledger.mjs` (more for one person for one month, never twice
+  for the same key), `teamPaid()` (call it when a team is paid for: the payer's personal plan ends, and what is left is
   moved as credit to the team's own Stripe customer (`to`), for its next bill, unless
   `TEAM.endsPersonal` is false), and the page calls `window.gfTeam.create({ every, note })` (`note`: that, in words, to show before paying); `/plans?for=business` or
   `gfPlan.show('plans', 'business')` opens the Business side.
@@ -4925,8 +4961,49 @@ tried again for two weeks (Billing > Revenue recovery > Retries); the email befo
 `https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `invoice.paid`,
 `invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the three secrets in GitHub (`STRIPE_PRICES` is one line:
 `pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, pack=price_…`; a team adds `team_standard_month`,
-`team_standard_year`, `team_premium_month`, `team_premium_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
+`team_standard_year`, `team_premium_month`, `team_premium_year`,
+`team_premium_plus_month`, `team_premium_plus_year`); the Privacy and Terms lines read by a lawyer (they show only once plans are on); then
 `CODER_PLANS` to `count` for a while, and `on`. Stripe's customer pages are set up by the code itself.
+
+
+## Teams (2026-12-25, off)
+
+A company's own place in Go Farther. **All of it is off** until `CODER_TEAMS` in `wrangler.jsonc` is `on`; while it is off the Plans page says
+"Coming soon", and the page and the apps are as they were. It is sold only while `CODER_PLANS` is `on` too and `STRIPE_PRICES` has the team's prices
+(`team_standard_month`, `team_standard_year`, `team_premium_month`, `team_premium_year`, `team_premium_plus_month`, `team_premium_plus_year`). With
+plans off, the accounts on the free list can make a free team to try it.
+
+**A place of its own.** Everything Coder and Mate keep is kept under an account's id. A person in a team has one more id there, their *place* (a UUID
+version 8 whose first twelve letters are the team's), so every record, chat, memory, connector, schedule, machine and page of the team is apart from
+Personal without any feature knowing about teams. The page says which place it is in by adding `~<team>` to its proof (`x-coder-proof`). The Worker then
+asks the team, on every request, whether this person is in it: `memberNow` in `src/team-place.mjs` is **the one check**; a sign-in rule for a team
+(SAML SSO, two steps) goes there, as a `PlaceStop`. What was signed earlier (links, webhooks, machines' passes, voice) asks `placeShut`.
+
+**Owner, Premium, Standard.** Who may do what is one table, `CAN` in `src/team-ledger.mjs`. The Owner reads the cloud chats of Premium and Standard
+seats, a Premium seat those of Standard ones, nobody the Owner's; only chats begun after their person pressed "I agree" to being read by those people
+(`teamRead` on the chat), never a local one's words, and each opening is listed for that person.
+
+**Money.** Each seat's use is an account's own meter (`src/plan-ledger.mjs`), so one person running out never stops another. The prices and the included use
+are `TEAM` in `src/plan-config.mjs`; nothing about money is written twice. Seats are paid for when somebody joins; fewer count from the next renewal.
+"Give more once" is a paid pack for one person and one month, inside the monthly most the Owner set for the team and for each person.
+
+**What the team can use.** Owner's switches, everything on at first (`off` in `coder/teams/<team>.json`, `src/team-shared.mjs`): each connector, connectors
+by address, plugins people install, Mates' computer use, voice, and Messages once `CODER_MESSAGES` is `on`. A new part that can be switched off gets
+a row in `PARTS` and asks `offHere`. A connector or plugin that runs on a person's own computer from their own files is out of the Worker's reach.
+
+| File | What it does |
+|---|---|
+| `src/team-config.mjs` | the numbers of a team that aren't prices: people, invites, days |
+| `src/team-ledger.mjs` | one record a team, in its Durable Object (`TEAM`): people, invites, seats, bill, asks, who opened what |
+| `src/team-place.mjs` | places, the one check, and when a place is shut |
+| `src/team-routes.mjs` | `/api/coder/team…`; `src/team-parts.mjs`, `src/team-mail.mjs` help it |
+| `src/team-stripe.mjs` | paying: checkout, seats, yearly, packs, what Stripe says now |
+| `src/team-chats.mjs`, `src/team-profile.mjs`, `src/team-shared.mjs` | reading chats; name and picture (`teammate` gives one to a teammate); what is shared and what is off |
+| `public/team.js`, `public/team-pages.js`, `public/team.css` | the switch, the yes, invites and making a team; the team's pages. `gfTeam.security` draws its Security (`team-security.js`) |
+| `desktop/account.js` `setPlace` | the whole app goes to one place, local chats too |
+
+Tests: `test/team-seats.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
+Privacy and Terms show only while teams are on, and are a draft for a lawyer.
 
 ## Deploy
 
@@ -4947,7 +5024,7 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `AGENT_SIGNING_KEY` | optional (2026-12-19): signs the agent's code for installed apps; without it the code goes out unsigned, with a warning (see "Signed agent updates") |
 | `FEEDBACK_EMAIL_TO` | optional (2026-12-22), live only: where the email about each feedback report goes (see "An email for each feedback report") |
 | `FEEDBACK_EMAIL_FROM` | optional (2026-12-22), live only: the address that email is sent from, on a domain set up in Cloudflare's Email Sending |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICES` | optional (2026-12-25), live only: selling plans (see "Memberships"); the test copies take the same names with `CODER_TEST_` in front, and never the live ones |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICES` | optional (2026-12-25), live only: selling plans (see "Memberships"); the test copies take `CODER_TEST_STRIPE_SECRET_KEY`, `CODER_TEST_STRIPE_WEBHOOK_SECRET` and `CODER_TEST_STRIPE_PRICES`, and never the live ones |
 
 The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
 (a tag named main does not pass), and the Worker and its keys are sent with the
@@ -5130,8 +5207,8 @@ does the codes; only the Worker talks to Supabase (`src/coder-twofactor.mjs`, th
 
 ## A team's security: company sign-in and two steps for everyone (2026-12-25, off)
 
-Off with the teams (`CODER_TEAMS`). Settings > Security for a team's Owner and Admins; `public/team-security.js` draws it (`draw(el, team)`
-puts the same rows on the team's own Settings page).
+Off with the teams (`CODER_TEAMS`). Security in the team's own Settings, for its Owner alone; `public/team-security.js` draws it, through
+`gfTeam.security` (`team-pages.js`).
 
 **Where the rules are**
 
@@ -5147,7 +5224,7 @@ puts the same rows on the team's own Settings page).
   address outside the domains the team proved is refused, whatever the company says. One team has a domain at a time; public mail domains
   are refused.
 - A company account and an email account with the same address are two accounts, and are never joined. The team's record knows both as one
-  person with one place. A company session's proof names its team (`<proof>~<team>`); it opens nothing else, and never Personal.
+  person with one place. A company session comes with its team's place, and the server refuses it anywhere else, Personal too.
 - The company's own id for a person is pinned the first time. Another id at the same address is refused until the Owner lets it in.
 - A company sign-in lasts 12 hours (`SSO_MS`). Schedules go on for 7 days after a person's last one (`WORK_MS`). Being removed, switching it
   off and disconnecting end access on the next call.
@@ -5209,3 +5286,25 @@ the Manual list. `applyToolChoices` returns the Manual list's rules with `forAut
   row aside.
 
 Tests: `test/permissions-1215.test.mjs`.
+
+## Mate's shopping, booking and paying (2026-12-25)
+
+- **Results** (`container/gloopy-buying.mjs`, tool `options`): rows in the chat with a picture, price and Choose. A price is refused unless it is
+  in something Mate read in that chat. Pictures come through `/api/coder/gloopy-pic/<signature>/<address>`, for signed addresses only.
+- **Orders** (`src/gloopy-purchases.mjs`): `pay` writes the order down in `coder/<uid>/gloopy/purchases.json` before anything is paid, with its
+  total read from the page. An order goes `ready`, `placing`, then `paid` or `failed`. The last button is pressed only for a `ready` order, once.
+  While one is `placing`, nothing else is bought at that shop until its page (or the person, in Vault, Purchases) says how it went. The Permissions
+  choices and the spending limits are checked on the server at each step, and a saved card leaves the Vault only for a `ready` order at that shop.
+- **Other currencies** are compared with a limit by the European Central Bank's daily rates (public, no key), kept for a day.
+- **Switches, all off until set on the Worker:**
+
+| Name | What it turns on |
+|---|---|
+| `SHOP_SEARCH` = `on` | Product search in Shop's catalogue for agents (no key, no cost) |
+| `DUFFEL_KEY` (secret) | Flight search with Duffel |
+| `DUFFEL_STAYS` = `on` | Hotel search with Duffel Stays (after Duffel opens it for the account) |
+| `LINK_CLIENT_ID`, `LINK_PUBLISHABLE_KEY`, `LINK_CLIENT_SECRET` (secret) | Paying with Link |
+| `SHOP_PAY_CLIENT_ID`, `SHOP_PAY_CLIENT_SECRET` (secret) | Paying with Shop Pay, at shops that aren't on Shopify |
+
+  Link and Shop Pay return to `https://coder.gofarther.dev/api/coder/gloopy-pay/callback` (`src/gloopy-wallets.mjs`).
+- Tests: `test/mate-shop-1225.test.mjs`, `test/mate-shop-page-1225.test.mjs` (`SHOTS=<folder>` keeps its pictures).

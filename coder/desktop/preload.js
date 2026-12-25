@@ -11,7 +11,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 // (/api/coder/artifact-page/..., /page/<link>/content...). A document at any address not on this list gets no bridge at all,
 // even as the window's top document. The same list as links.js APP_PATHS (this file runs sandboxed and cannot load links.js;
 // a test keeps the copies the same). main.js refuses such a document's calls as well (links.js fromAppFrame).
-const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/settings/security", "/plans", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
+const APP_PATHS = ["/tools", "/permissions", "/settings", "/notifications", "/pages", "/schedule", "/plugins", "/plugins/skills", "/plugins/connectors", "/plugins/commands", "/plugins/helpers", "/plugins/hooks", "/memory", "/connectors", "/permission-rules", "/settings/profile", "/settings/notifications", "/settings/general", "/settings/activity", "/settings/plan", "/plans", "/team", "/team/people", "/team/person", "/team/usage", "/team/shared", "/team/billing", "/team/settings", "/team/new", "/team/you", "/team-invite", "/settings/appearance", "/settings/tools", "/settings/permissions", "/settings/memory", "/settings/github", "/settings/connectors"];
 const MORE_PATHS = ["/remote", "/feedback-write", "/profile"];
 const appAddress = (loc) => {
   try {
@@ -39,6 +39,8 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     get: () => ipcRenderer.invoke("account:page"),
     refresh: (refused) => ipcRenderer.invoke("account:pageRefresh", String(refused || "")),
     signOut: () => ipcRenderer.invoke("account:pageSignOut"),
+    // (Personal or one of the person's teams, for the whole app: 2026-12-25.)
+    setPlace: (id) => ipcRenderer.invoke("account:pagePlace", String(id || "")),
     // (Refused for two-factor, 2026-12-19: the app checks, and asks for the code on its card when it is needed.)
     mfa: () => ipcRenderer.invoke("account:pageMfa"),
     onChange: (fn) => { if (typeof fn === "function") ipcRenderer.on("account:changed", (_e, s) => fn(s && typeof s === "object" ? JSON.parse(JSON.stringify(s)) : null)); },

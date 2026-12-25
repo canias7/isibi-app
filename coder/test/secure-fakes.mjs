@@ -145,7 +145,8 @@ export function world(more = {}) {
     const b = await call(company(a.d.url, as)), id = (/gf_oauth=([\w-]{43})/.exec(b.to) || [])[1];
     if (!id) return { why: (/gf_sso=(\w+)/.exec(b.to) || [])[1] || b.to };
     const c = await call("/api/auth/oauth/claim", { body: { id, k: s.k } });
-    return { session: c.d.session, proof: c.d.proof, team: c.d.team, uid: c.d.session.user.id };
+    // (`proof` as the page and the apps send it: with the team they are in.)
+    return { session: c.d.session, proof: c.d.proof + "~" + c.d.place.id, place: c.d.place, team: c.d.team, uid: c.d.session.user.id };
   }
   /** The company's sign-in for the session somebody already has (or a try-out): the word it came back with. */
   async function pass(who, team, as, test = false) {

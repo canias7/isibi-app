@@ -8,7 +8,7 @@ import { account } from "../src/plan-ledger.mjs";
 
 const DAY = 86400000;
 const run = (name, fn, o) => test(name, async () => { const w = world(o); try { await fn(w); } finally { w.end(); } });
-const used = async (w, place, usd) => { await account(w.env, place, "open", { id: "c" + Math.random(), est: 1, quiet: false }); const k = "c" + Math.random(); await account(w.env, place, "open", { id: k, est: 1 }); await account(w.env, place, "close", { id: k, ticks: dollars(usd) }); };
+const used = async (w, place, usd) => { const k = "c" + Math.random(); await account(w.env, place, "open", { id: k, est: 1 }); await account(w.env, place, "close", { id: k, ticks: dollars(usd) }); };
 const part = (w, place) => { const m = w.env.PLAN_ACCOUNT.of(place).month; return Math.round((m.max / dollars(1)) * 100) / 100; };
 
 test("what a team costs: the owner's own Premium seat, then each seat by its kind", () => {
@@ -179,9 +179,10 @@ run("ran out: ask for more, once a day; a bigger seat, more once, or wait; the p
   const c = await buy(2000), c2 = await buy(2000); w.stripe.pay(c.d.url); w.stripe.pay(c2.d.url); await ana.get(url + "?fresh=1");
   assert.equal(w.stripe.charges.filter((x) => x.amount === 2000).length, 1, "pressed twice, paid once"); assert.equal((await leo.get(url)).d.me.ask.answer, "more"); assert.equal((await leo.get("/plan", o)).d.stopped, null);
   await used(w, a.place, 5); assert.equal((await buy(1000)).d.why, "cap");
-  assert.equal(w.env.PLAN_ACCOUNT.of(t.place).packs.length, 0);
+  assert.deepEqual(w.env.PLAN_ACCOUNT.of(t.place).extras, {});
   // What is not used goes away as the month starts again, and the seat is full again.
-  w.forward(30 * DAY); w.stripe.renew(); await ana.get(url + "?fresh=1"); assert.ok(w.env.PLAN_ACCOUNT.of(a.place).packs.every((p) => p.gone)); assert.equal(part(w, a.place), 30); assert.equal((await account(w.env, a.place, "view")).view.month.used, 0);
+  w.forward(30 * DAY); w.stripe.renew(); await ana.get(url + "?fresh=1"); assert.equal(part(w, a.place), 30); assert.equal((await account(w.env, a.place, "view")).view.month.used, 0);
+  await used(w, a.place, 30); assert.ok((await leo.get("/plan", o)).d.stopped, "nothing is left of what was given");
 }, { mail: true });
 run("a payment that fails gives nothing; a bigger seat said yes to twice is paid once; the $200 Premium", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), a = await w.join(t, ana, leo), url = "/team/" + t.id, up = (p, kind) => ana.post(url + "/seat", { uid: p.id, kind, pay: true }), n = w.stripe.total();

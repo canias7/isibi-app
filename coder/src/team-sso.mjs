@@ -11,8 +11,8 @@
 // place is reached with a code sent to the email, as before. Somebody signed in with their email account gets the company's pass for the
 // session they already have, and the company's own session is ended at once.
 //
-// THE PROOF OF A COMPANY SESSION NAMES ITS TEAM ("<proof>~<team id>", team-place.mjs), so every call of the page and of the apps is in
-// that one place without their doing anything; the two-factor steps keep it (coder-twofactor.mjs).
+// A company session comes with its team's place ({ id, uid }), so the page and the apps are in the team from the start, as after going
+// there by the switch (auth.js, desktop/account.js). Anywhere else such a session is refused by the server ("personal", coder-auth.mjs).
 //
 // The key that manages company sign-ins (SUPABASE_SERVICE_KEY) is used in admin() alone; no answer or log line carries it or Supabase's words.
 import { proofFor, sessionIdOf, companyOf, takeCount } from "./coder-auth.mjs";
@@ -152,7 +152,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
     // (Finished in a browser beside the app: the page there sends them back. The phone's opens the app; the computer's is told in words.)
     if (f && f.from === "phone") return notePage(ok ? "All done" : f.test ? "The test didn’t pass" : "Sign-in didn’t finish", ok ? "Go back to the Go Farther app." : SSO_WORDS[word], DESKTOP_SCHEME + "://back");
     if (f && f.from === "desktop") return notePage(ok ? "All done" : f.test ? "The test didn’t pass" : "Sign-in didn’t finish", ok ? "Go back to the Go Farther app." : SSO_WORDS[word]);
-    return go(f && f.test ? "/settings/security#gf_sso_test=" + word : "/#gf_sso=" + word);
+    return go(f && f.test ? "/team/settings#gf_sso_test=" + word : "/#gf_sso=" + word);
   };
   if (!f) return back("failed");
   if (!code || code.length > 512) return back(f.test ? "test" : url.searchParams.get("error") ? "refused" : "failed");
@@ -181,7 +181,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
     if (!proof) return back("failed");
     const id = randomId();
     // (The address shown is the one the team knows, not whatever the account was first made with.)
-    await env.CODER_BUCKET.put("coder/oauth/done/" + id + ".json", JSON.stringify({ h: f.h, session: { ...s, user: { ...s.user, email: me.email } }, proof: proof + "~" + r.team.id, team: r.team, x: now + DONE_MS }), JSON_TYPE);
+    await env.CODER_BUCKET.put("coder/oauth/done/" + id + ".json", JSON.stringify({ h: f.h, session: { ...s, user: { ...s.user, email: me.email } }, proof, place: { id: r.team.id, uid: r.place }, team: r.team, x: now + DONE_MS }), JSON_TYPE);
     keep = true;
     if (f.from === "web") return go("/#gf_oauth=" + id);
     const link = DESKTOP_SCHEME + "://signin?id=" + id, res = notePage("Signed in", f.from === "phone" ? "Go back to the Go Farther app." : "Go back to the Go Farther app. If it didn't open, press the button.", link);

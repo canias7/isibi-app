@@ -109,10 +109,13 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   // working on that page: public/coder.js gives each page the address PATHS[key], or '/' + key. The keys are read from the
   // page's own code here, so a page added later without its address on the list fails this test.)
   const page = read("../../public/coder.js");
-  const paths = new Set(["/pages", "/schedule", "/plugins", "/memory", "/permissions", "/plugins/connectors"]);
+  const paths = new Set(["/plans", "/pages", "/schedule", "/plugins", "/memory", "/permissions", "/plugins/connectors"]);
   for (const k of ["skills", "commands", "helpers", "hooks"]) paths.add("/plugins/" + k);
   assert.match(page, /\['skills', 'commands', 'helpers', 'hooks'\]\.forEach\(\(k\) => \{ PATHS\[k\] = '\/plugins\/' \+ k; \}\);/);
-  assert.match(page, /const PATHS = \{ pages: '\/pages', schedule: '\/schedule', plugins: '\/plugins', memory: '\/memory', permissions: '\/permissions', 'mate-permissions': '\/permissions' \};/); // (Permissions in the sidebar, 2026-12-17)
+  assert.match(page, /const PATHS = \{ plans: '\/plans', pages: '\/pages', schedule: '\/schedule', plugins: '\/plugins', memory: '\/memory', permissions: '\/permissions', 'mate-permissions': '\/permissions' \};/); // (Permissions in the sidebar, 2026-12-17)
+  // (A team's pages, 2026-12-25.)
+  const tm = /\n    \[((?:'[^']*'(?:, )?)+)\]\.forEach\(\(k\) => \{ PATHS\['team' \+ k\.replace\('\/', '-'\)\] = '\/team' \+ k; \}\);/.exec(page); assert.ok(tm);
+  for (const m of tm[1].matchAll(/'([^']*)'/g)) paths.add("/team" + m[1]);
   const menu = /const SET_MENU = \[([\s\S]*?)\n    \];/.exec(page)[1];
   // (A Settings section mounts under its own key and lives at /settings/<slug>: Activity, 2026-12-19.)
   const setKeys = new Set();

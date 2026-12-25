@@ -77,7 +77,7 @@ run("a company speaks only for its own domain", async (w) => {
 run("a company account opens its team, never a Personal place or another team", async (w) => {
   const t = await w.withSso(), leo = await w.join(t.owner, t.id, "leo@sunny-shop.com"), other = await w.makeTeam("mallory@evil-corp.com", "Evil");
   const c = await w.byCompany("leo@sunny-shop.com");
-  assert.notEqual(c.uid, leo.uid); assert.equal(c.team.id, t.id); assert.ok(c.proof.endsWith("~" + t.id), "its proof names its one place");
+  assert.notEqual(c.uid, leo.uid); assert.equal(c.team.id, t.id); assert.deepEqual(c.place, { id: t.id, uid: Object.values(w.kept(t.id).people).find((p) => p.email === "leo@sunny-shop.com").place }, "its one place comes with it");
   assert.equal((await w.call("/api/coder/projects", { who: c })).status, 200);
   assert.equal(await why(inTeam(w, c, t.id)), "ok");
   const place = (p) => w.call("/api/coder/team/" + t.id, { who: p }).then((r) => r.d.me);
@@ -230,7 +230,7 @@ run("the way back is used once, by whoever began it", async (w) => {
   // The phone app's: a page with a button for the app; and a renewed session is still the team's alone.
   const f = await w.call("/api/auth/sso/start", { body: { email: "leo@sunny-shop.com", h: await mine.h(), from: "phone" } }), page = await w.call(w.company(f.d.url, { email: "leo@sunny-shop.com" })); assert.equal(page.status, 200);
   const got = (await w.call("/api/auth/oauth/claim", { body: { id: /signin\?id=([\w-]{43})/.exec(page.raw)[1], k: mine.k } })).d, r2 = (await w.call("/api/auth/refresh", { body: { refresh_token: got.session.refresh_token, proof: got.proof } })).d;
-  assert.ok(r2.proof.endsWith("~" + t.id)); assert.equal((await w.call("/api/coder/projects", { who: { session: r2.session, proof: r2.proof }, team: null })).d.place, "personal");
+  assert.equal(got.place.id, t.id); assert.equal((await w.call("/api/coder/projects", { who: { session: r2.session, proof: r2.proof }, team: t.id })).status, 200); assert.equal((await w.call("/api/coder/projects", { who: { session: r2.session, proof: r2.proof }, team: null })).d.place, "personal");
   // The desktop app's: back through the app's own link.
   const d = await w.call("/api/auth/sso/start", { body: { email: "leo@sunny-shop.com", h: await mine.h(), from: "desktop" } });
   assert.match((await w.call(w.company(d.d.url, { email: "leo@sunny-shop.com" }))).to, /^gofarther:\/\/signin\?id=[\w-]{43}$/);

@@ -32,6 +32,32 @@ const Auth = (() => {
   let session = null; // { access_token, refresh_token, expires_at (ms), user: { id, email }, proof }
   let ticket = '';    // from the code being sent, for the code step (15 minutes)
 
+  // PERSONAL OR A TEAM (2026-12-25; src/team-place.mjs): where this tab is, { id: the team, uid: this person's place there, person }.
+  // Each tab keeps its own (a new one starts where the last one was). The proof sent with every call names the team, and the Worker
+  // asks each time whether this person is in it. In the desktop app the app holds it, for its local chats too; what this page
+  // remembers of it is only for its own scripts, which start before the app has answered.
+  const PLACE_KEY = 'gf_in_team', PLACE_DESK = 'gf_in_team_app';
+  const okPlace = (p) => (p && typeof p === 'object' && /^[0-9a-f]{12}$/.test(p.id) && typeof p.uid === 'string' && p.uid && typeof p.person === 'string' && p.person ? { id: p.id, uid: p.uid, person: p.person } : null);
+  let place = null;
+  const deskPlace = (() => { try { return DESK ? localStorage.getItem(PLACE_DESK) || '' : ''; } catch (e) { return ''; } })();
+  function placeNow() {
+    if (DESK) return session ? (okPlace(session.place) || {}).id || '' : deskPlace;
+    return place && session && session.user && place.person === session.user.id ? place.id : '';
+  }
+  if (!DESK) try { const t = sessionStorage.getItem(PLACE_KEY); place = okPlace(JSON.parse(t === null ? localStorage.getItem(PLACE_KEY) || 'null' : t)); } catch (e) { place = null; }
+  /** Go to a team ({ id, place }) or, with null, to Personal; then `to` opens. Throws what went wrong, in words. */
+  async function goTo(team, to) {
+    if (DESK) {
+      if (typeof DESK.setPlace !== 'function') throw new Error('Update Go Farther to use teams on this computer.');
+      const r = await Promise.resolve(DESK.setPlace(team ? team.id : '')).catch(() => null);
+      if (!r || !r.ok) throw new Error((r && r.error) || 'That didn\u2019t work. Try again.');
+    } else {
+      place = team ? okPlace({ id: team.id, uid: team.place, person: session && session.user && session.user.id }) : null;
+      try { const t = JSON.stringify(place); sessionStorage.setItem(PLACE_KEY, t); localStorage.setItem(PLACE_KEY, t); } catch (e) { throw new Error('This browser has to keep a little data to use a team.'); }
+    }
+    location.href = to || '/';
+  }
+
   const usable = (s) => (s && typeof s.access_token === 'string' && s.access_token && typeof s.proof === 'string' && s.proof ? s : null);
   function load() { if (DESK) return session; try { session = usable(JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')); } catch (e) { session = null; } return session; }
   function save(s) { session = usable(s); if (DESK) return; try { if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session)); else localStorage.removeItem(SESSION_KEY); } catch (e) {} }
@@ -143,7 +169,7 @@ const Auth = (() => {
     const at = Date.now();
     try {
       const sig = b64(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, d.priv, new TextEncoder().encode('go-farther-trust-v1\n' + sid + '\n' + uid + '\n' + at)));
-      const r = await post('mfa/trust', { trust: t, key: d.pub, at, sig }, s.access_token, String(s.proof).replace(/\.[^~]*/, ''));
+      const r = await post('mfa/trust', { trust: t, key: d.pub, at, sig }, s.access_token, String(s.proof).split('.')[0]);
       return typeof r.proof === 'string' ? r.proof : '';
     } catch (e) { if (e && e.status === 403) keepTrust(uid, ''); return ''; }
   }
@@ -238,6 +264,8 @@ const Auth = (() => {
     const d = await post('oauth/claim', { id, k: kept.k });
     save({ ...d.session, proof: d.proof });
     if (!session) throw new Error('Sign-in didn\u2019t finish. Try again.');
+    // (Signed in through a company: that opens one team, and this page is in it from the start.)
+    if (d.place) { place = okPlace({ ...d.place, person: session.user && session.user.id }); try { const t = JSON.stringify(place); sessionStorage.setItem(PLACE_KEY, t); localStorage.setItem(PLACE_KEY, t); } catch (e) { /* for as long as the page is open */ } }
     await arrived();
     return session;
   }
@@ -283,6 +311,7 @@ const Auth = (() => {
     try { token = await accessToken(); } catch (e) { token = session && session.access_token; }
     const proof = session && session.proof;
     save(null);
+    try { sessionStorage.removeItem(PLACE_KEY); localStorage.removeItem(PLACE_KEY); } catch (e) { /* tied to the person anyway */ }
     if (!token) return true;
     for (let i = 0; i < 2; i++) {
       try { const d = await post('logout', {}, token, proof); if (d && d.revoked !== false) return true; } catch (e) {}
@@ -331,6 +360,11 @@ const Auth = (() => {
     if (!APP || session) return;
     const st = await Promise.resolve(APP.signin('state')).catch(() => null) || {};
     appWaits = st.mfa === true; appNote = String(st.note || '');
+  }).then(() => {
+    // (The scripts that started before the app answered used the place this page remembered: another one now, and it loads once more.)
+    if (!session || placeNow() === deskPlace) return;
+    try { localStorage.setItem(PLACE_DESK, placeNow()); } catch (e) { return; }
+    location.reload(); return new Promise(() => {});
   }) : Promise.resolve();
   if (DESK) {
     try { localStorage.removeItem(SESSION_KEY); } catch (e) {} // (the page's own sign-in from before: the app's is used now)
@@ -353,9 +387,12 @@ const Auth = (() => {
     isSignedIn: () => !!session && !session.mfa,
     /** Signed in, waiting for the two-factor code. */
     mfaPending: () => appWaits || (!!session && !!session.mfa),
-    proof: () => (session && session.proof) || '',
+    /** (With the team's id when this tab is in a team. In the app its session has it already.) */
+    proof: () => (session && session.proof ? session.proof + (!DESK && placeNow() ? '~' + placeNow() : '') : ''),
+    /** The team this tab is in, or ''. */
+    team: placeNow, goTo, canTeam: !DESK || typeof DESK.setPlace === 'function',
     email: () => (session && session.user && session.user.email) || '',
-    userId: () => (session && session.user && session.user.id) || '',
+    userId: () => (!DESK && placeNow() ? place.uid : (session && session.user && session.user.id) || ''),
     // (For the settings screen's Profile, 2026-12-11: the name the account gave, and how it signed in, when known.)
     name: () => { const u = (session && session.user) || {}; const m = u.user_metadata || {}; return String(m.full_name || m.name || m.user_name || u.name || '').trim(); },
     provider: () => { const m = (session && session.user && session.user.app_metadata) || {}; return String(m.provider || '').toLowerCase(); },
