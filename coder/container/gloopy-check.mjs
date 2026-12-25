@@ -14,6 +14,7 @@
 // keys, other than a read, is checked the same way before the key is added.
 
 import { PERMISSIONS, PERMISSION_KEYS, cleanPermissions } from "./gloopy-permissions.mjs";
+import { ownOf } from "./mate-core.mjs";
 
 export const RULES_MAX = 20, RULE_MAX = 1000;
 /**
@@ -106,7 +107,8 @@ export function ownerWords(convo, most = 3) {
     if (/^\(Note from /.test(m.content)) continue;
     // Only the owner's own words: a note the app added to their message (a download's name, a part of a page they
     // marked, the steps they taught) is the app's and the sites', never theirs (the second docs check, 2026-11-10).
-    const own = m.content.replace(/\n\n\(Note from (?:Mate's|Coder's) app[\s\S]*$/, "").trim();
+    // (Nor what other Mates said in a group chat, or handed over: mate-core.mjs.)
+    const own = ownOf(m.content.replace(/\n\n\(Note from (?:Mate's|Coder's) app[\s\S]*$/, "")).trim();
     if (!own) continue;
     out.unshift(own.slice(0, 1500));
   }

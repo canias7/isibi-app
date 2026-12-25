@@ -67,6 +67,9 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_skill", label: "Skills", hint: "Follows a recipe you saved in Plugins, or a plugin’s", tools: ["skill"], does: "use one of your skills" },
   { key: "t_helpers", label: "Helpers", hint: "Splits a big job between up to 4 helpers", tools: ["helpers"], does: "start helpers" },
   { key: "t_coder", label: "Coder", hint: "Hands coding work to Coder", tools: ["coder"], does: "give a job to Coder" },
+  { key: "t_mates", label: "Hand work to another Mate", hint: "Passes a job to the Mate it belongs to, in a group or on its own", tools: ["hand_over"], does: "hand work to another of your Mates" },
+  { key: "t_offer", label: "Suggest routines", hint: "Offers to do again by itself what you ask for often", tools: ["suggest_routine"], does: "suggest a routine", gone: true },
+  { key: "t_react", label: "Reactions", hint: "Reacts to your messages and quotes them", tools: ["react"], does: "react to your message", gone: true },
   { key: "t_new", label: "Make another Mate", hint: "A new one in your list, when you ask for it", tools: ["new_gloopy"], does: "make another Mate" },
 ].map((p) => Object.freeze({ ...p, tools: Object.freeze(p.tools) })));
 /** The tools whose row is one of the kinds in the first group (looked at where the tool runs, for what each call would do). */

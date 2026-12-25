@@ -511,7 +511,7 @@ export const GLOOPY_CONTEXT_KEYS = Object.freeze(["e:BACK AFTER A BREAK", "s:TOD
  * the notes about the owner that all of them share. `self`: { name, job, memFile, memory, news } (`news`: another Gloopy changed
  * the shared notes since this one's last job). Only with `self`: without it there is one Gloopy, as before.
  */
-export const GLOOPY_SELF_KEYS = Object.freeze(["s:WHO YOU ARE", "i:YOUR OWN MEMORY", "e:THE SHARED NOTES CHANGED"]);
+export const GLOOPY_SELF_KEYS = Object.freeze(["s:WHO YOU ARE", "i:YOUR OWN MEMORY", "e:THE SHARED NOTES CHANGED", "s:THE OTHER MATES"]);
 function selfParts({ self = null, memFile = "", now = Date.now() } = {}) {
   if (!self || typeof self !== "object") return [];
   const own = String(self.memory || "").slice(0, GLOOPY_NOTES_MAX), name = String(self.name || "Mate").slice(0, 60), job = String(self.job || "").slice(0, 2000).trim();
@@ -519,6 +519,8 @@ function selfParts({ self = null, memFile = "", now = Date.now() } = {}) {
     "WHO YOU ARE: the owner has several Mates, each with its own name, job, conversation and memory. You are " + JSON.stringify(name) + ". " + (job ? "Your job, in the owner's words:\n" + job : "You have no fixed job: help with whatever the owner asks.") + "\nAll of you share one computer: its work folder, the browser's sign-ins, the owner's Vault and connectors. Another Mate may have moved a file or a page since you last worked: look before you rely on it.",
     "YOUR OWN MEMORY, which only you have, in " + self.memFile + (own.trim() ? ":\n" + own : " (empty so far).") + "\nKeep it up to date with the file tools: what your job needs, where things stand, rules the owner gave for this job, and the short dated lines of what you did (\"" + new Date(now).toISOString().slice(0, 10) + ": …\"). The notes about the owner in " + memFile + " are shared by every Mate: only facts about the owner, and rules they want all of you to keep, go there. Under 200 lines, and never a secret, in either.",
     self.news ? "THE SHARED NOTES about the owner were changed by another Mate since you last worked: read " + memFile + " again before you rely on them or change them." : "",
+    // (Those it can hand work to: mate-social.mjs.)
+    self.matesLine ? "THE OTHER MATES" + self.matesLine : "",
   ];
 }
 /** Gloopy's context as one text, as its system message had it until 2026-11-15 (and a helper's still has it). */

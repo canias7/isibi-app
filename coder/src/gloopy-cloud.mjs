@@ -17,6 +17,7 @@
 import { hostLink, waitingLine, flushChat, openTo, bodyUpTo, reply as json, readJson, keysUnder, some } from "./host-cloud.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { handedTick } from "./gloopy-coder.mjs";
+import { matesTick } from "./mate-groups.mjs";
 import { coderTick } from "./coder-cloud.mjs";
 import { runWatchedJobs } from "./coder-watch.mjs";
 import { cardHolds, runGloopySchedules, RUNS_PREFIX } from "./gloopy-schedules.mjs";
@@ -106,6 +107,8 @@ async function gloopyTick(env, bucket, cloud, coder, back, now) {
   let moved = 0;
   await some(await keysUnder(bucket, WAITING_PREFIX), async ({ key }) => { const d = await readJson(bucket, key); if (mine(d) && (await moveLine(bucket, coder, { id: d.uid, email: d.email })) === "sent") moved++; });
   out.sent = moved;
+  // (Group chats, and what one Mate handed another: mate-groups.mjs.)
+  await matesTick(bucket, coder, { only: mine });
   out.schedules = await runGloopySchedules(env, { coder }, now, { only: mine, back, once: true });
   // (Once an hour: the marks of runs from more than two days ago.)
   if (new Date(now).getUTCMinutes() === 7) for (const o of await keysUnder(bucket, RUNS_PREFIX)) { const at = Number((/-(\d{10,16})\.json$/.exec(o.key) || [])[1]); if (at && now - at > 2 * 24 * 60 * 60 * 1000) await bucket.delete(o.key).catch(() => {}); }
