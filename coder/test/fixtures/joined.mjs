@@ -51,14 +51,14 @@ export async function joined({ plans = false, teams = false, messages = false, c
   const real = globalThis.fetch, bare = { fetch: (...a) => real(...a) };
   const R = await ghRig({ real: true, app: { modelVia: true }, live: () => (u, o) => globalThis.fetch(u, o) });
   const w = talk({ real: true, mail: true, plans, teams: teams ? "on" : "off", messages: messages ? "on" : "off" }), world = globalThis.fetch;
-  const J = { w, R, ai: pretendAi(), people: new Map(), asked: [], trouble: null, rooms: [] };
+  const J = { w, R, ai: pretendAi(), people: new Map(), asked: [], trouble: null, rooms: [], again: new Map() };
   const url = R.url;
   Object.assign(w.env, { GITHUB_APP_CLIENT_ID: "x", GITHUB_APP_CLIENT_SECRET: "x", CODER_GITHUB_WEBHOOK_SECRET: R.env.CODER_GITHUB_WEBHOOK_SECRET, APP_ORIGIN: HOME, CODER_PUBLIC_URL: HOME,
     GLOOPY_HOST_URL: url, GLOOPY_HOST_SECRET: SECRET, GLOOPY_ON: cloud ? "on" : "off", GLOOPY_USERS: "everyone", CODER_CLOUD_ON: cloud ? "on" : "off", CODER_CLOUD_USERS: "everyone",
     ASSETS: { fetch: async (q) => { const f = path.join(PUB, decodeURIComponent(new URL(q.url || q).pathname)), g = existsSync(f) && !statSync(f).isDirectory() ? f : path.join(PUB, "index.html"); return g.startsWith(PUB) ? new Response(readFileSync(g), { headers: { "content-type": TYPES[path.extname(g)] || "application/octet-stream", etag: '"' + statSync(g).mtimeMs + '"' } }) : new Response("", { status: 404 }); } }, ...more });
   R.env = w.env; R.deps.fetchFn = (u, o) => globalThis.fetch(u, o); delete R.deps.authUser;
   // SIGN-IN: the code is always 123456; an address is always the same person.
-  const person = (email) => { if (!J.people.has(email)) { const p = w.as(email.split("@")[0].replace(/[^a-z]/gi, "").slice(0, 6).toLowerCase(), email); J.people.set(email, p); } return J.people.get(email); };
+  const person = (email) => { if (!J.people.has(email)) { const p = w.as(email.split("@")[0].replace(/[^a-z]/gi, "").slice(0, 6).toLowerCase() + (J.again.get(email) || ""), email); J.people.set(email, p); } return J.people.get(email); };
   const session = (p) => ({ access_token: p.token, refresh_token: "r-" + p.email, expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: p.id, email: p.email } });
   const gh = R.g.api, hub = async (p, init = {}) => {
     const j = (d) => Response.json(d);
@@ -79,13 +79,15 @@ export async function joined({ plans = false, teams = false, messages = false, c
     if (u.pathname === "/auth/v1/otp") { person((await body()).email); return Response.json({}); }
     if (u.pathname === "/auth/v1/verify") { const b = await body(); return b.token === "123456" ? Response.json(session(person(b.email))) : Response.json({ error_code: "otp_expired", msg: "Token has expired or is invalid" }, { status: 403 }); }
     if (u.pathname === "/auth/v1/token") { const b = await body(), p = J.people.get(String(b.refresh_token || "").slice(2)); return p ? Response.json(session(p)) : Response.json({ msg: "no" }, { status: 400 }); }
+    // (A sign-in deleted for good: the same address is somebody new from then on.)
+    if (u.pathname.startsWith("/auth/v1/admin/users/")) { for (const [e, p] of J.people) if (u.pathname.endsWith(p.id)) { J.people.delete(e); J.again.set(e, (J.again.get(e) || 1) + 1); } return Response.json({}); }
     if (u.pathname === "/auth/v1/logout") return new Response(null, { status: 204 });
     if (u.pathname === "/auth/v1/settings") return Response.json({ external: { google: true, github: true, apple: true, email: true } });
     return world(to, init);
   };
   J.person = person;
   /** GitHub connected for somebody (`place`: their place in a team). */
-  J.github = async (p, place = p.id) => { await w.bucket.put("coder/" + place + "/github.json", JSON.stringify({ login: "ana", at: 1, box: await seal(w.env, { access: "ana-token" }) })); };
+  J.github = async (p, place = p.id) => { await w.bucket.put("coder/" + place + "/github.json", JSON.stringify({ login: "ana", at: 1, box: await seal(w.env, { access: "ana-token" }) })); await w.bucket.put("coder/" + place + "/profile.json", JSON.stringify({ email: p.email })); await w.bucket.put("coder/logins/ana.json", JSON.stringify({ uid: place })); };
   /** The host's minute, until nothing works any more. */
   J.settle = async (n = 200) => { for (let i = 0; i < n; i++) { await sleep(40); await R.tick(); const k = w.bucket.keys("coder/"); if (!k.some((x) => /\/meta\.json$/.test(x) && (w.bucket.json(x) || {}).status === "running") && !k.some((x) => /^coder\/(gloopy|cloud)-waiting\//.test(x))) return true; } return false; };
   let beat = null; J.beat = () => { let on = false; beat = setInterval(async () => { if (on) return; on = true; await R.tick().catch(() => {}); for (const t of J.rooms) await w.pass(t).catch(() => {}); on = false; }, 1000); }; // (Every second here, every minute in life; and the timers of the teams in `rooms`.)
@@ -138,7 +140,7 @@ export async function joined({ plans = false, teams = false, messages = false, c
     p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_/.test(m.text())) x.console.push(m.text()); });
     await p.goto(HOME + at, { waitUntil: "domcontentloaded" });
     x.text = async (sel = "body") => (await p.innerText(sel)).replace(/\s+/g, " ");
-    x.see = (t, ms = 20000) => p.waitForFunction((s) => document.body.innerText.replace(/\s+/g, " ").includes(s), t, { timeout: ms }).catch(async () => { throw new Error("never saw: " + t + "\n" + (await x.text()).slice(-1500) + "\n" + x.errors.join("\n")); });
+    x.see = (t, ms = 20000) => p.waitForFunction((s) => !!document.body && document.body.innerText.replace(/\s+/g, " ").includes(s), t, { timeout: ms }).catch(async () => { throw new Error("never saw: " + t + "\n" + (await x.text()).slice(-1500) + "\n" + x.errors.join("\n")); });
     /** What is wider than the window (what scrolls sideways on its own, or is hidden, left out). */
     x.wide = () => p.evaluate(() => { const W = document.documentElement.clientWidth, l = []; for (const e of document.querySelectorAll("body *")) { const r = e.getBoundingClientRect(); if (!r.width || !r.height || (r.left >= -1 && r.right <= W + 1) || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue; let q = e.parentElement, in_ = false; for (; q && q !== document.body; q = q.parentElement) { const o = getComputedStyle(q); if (/auto|scroll|hidden|clip/.test(o.overflowX)) { in_ = true; break; } } if (!in_) l.push((e.id || String(e.className)).slice(0, 40) + ":" + Math.round(r.left) + "-" + Math.round(r.right)); } return l; });
     /** Signed in by hand, as a person. */

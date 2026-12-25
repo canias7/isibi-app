@@ -18,8 +18,8 @@ import { memberNow, PlaceStop, stopAnswer, TEAM_ID } from "./team-place.mjs";
 import { MFA_NEEDED } from "./coder-routes.mjs";
 import { sniffImage } from "./coder-profile.mjs";
 import { getJson, putJson } from "./coder-store.mjs";
-import { readable } from "./team-chats.mjs";
-import { closePrivate, withoutLines, asPerson, matesOf } from "./messages-ai.mjs";
+import { readable, wordsOf } from "./team-chats.mjs";
+import { asPerson, matesOf } from "./messages-ai.mjs";
 import { offHere, TEAM_OFF } from "./team-shared.mjs";
 import { M, messagesOn, room, fileKey, picKey, shareKey } from "./messages-config.mjs";
 
@@ -121,7 +121,7 @@ export async function handleMessages(request, env, ctx, { authUser, coderAllowed
     const s = await ask("sharing", { chat: b.chat }); if (!s.ok) return refuse(s);
     const mate = /^gloopy/.test(cid), local = meta.where === "local"; let events;
     if (local) { if (!Array.isArray(b.events) || !b.events.length) return refuse({ why: "local" }); events = readable(b.events); }
-    else { const c = await closePrivate(bucket, me.place, cid, await getJson(bucket, "coder/" + me.place + "/" + cid + "/events.json", [])); events = withoutLines(readable(c.events), c.lines); }
+    else events = await wordsOf(bucket, me.place, cid);
     const title = String((mate ? meta.name : meta.title) || (local && b.title) || meta.name || "Chat").replace(/\s+/g, " ").slice(0, 120), d = { title, kind: mate ? "mate" : "coder", at: Date.now(), events };
     while (d.events.length > 1 && JSON.stringify(d).length > M.shareMax) d.events = d.events.slice(Math.ceil(d.events.length / 4));
     await putJson(bucket, shareKey(id, s.id), d);

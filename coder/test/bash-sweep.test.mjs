@@ -329,7 +329,7 @@ test("CD299 (found in the screenshots) a background command's step shows how it 
 
 test("CD300 (found while preparing the live test after deploy 75) the open chat goes on looking while a background command ended and Coder is not told yet, so the turn that tells Coder (it starts by itself, within a minute) shows without a reload; after the owner's Stop too", () => {
   const ui = page();
-  assert.match(ui, /const bgBusy = \(\) => bgList\(\)\.length \|\| S\.bgUntold > 0;[\s\S]{0,200}function startBgWatch\(\) \{ stopBgWatch\(\); if \(S\.project && !S\.running && \(bgBusy\(\) \|\| idleLook\(\)\)\) S\.bgWatch = setTimeout\(bgTick, bgHere\(\) \? \(bgBusy\(\) \? BG_LOCAL_MS : BG_LOCAL_IDLE_MS\) : BG_POLL_MS\); \}/); // (this computer's own chats sooner: late-card-1223.test.mjs)
+  assert.match(ui, /const bgBusy = \(\) => bgList\(\)\.length \|\| S\.bgUntold > 0;[\s\S]{0,900}function startBgWatch\(\) \{ stopBgWatch\(\); if \(S\.project && !S\.running && \(bgBusy\(\) \|\| idleKind\(\)\)\) S\.bgWatch = setTimeout\(bgTick, bgHere\(\) \? \(bgBusy\(\) \? BG_LOCAL_MS : BG_LOCAL_IDLE_MS\) : BG_POLL_MS\); \}/); // (this computer's own chats sooner: late-card-1223.test.mjs)
   assert.match(ui, /S\.background = r\.data\.background \|\| \[\];[\s\S]{0,200}S\.bgUntold = Number\(r\.data\.untold\) \|\| 0;/);
   assert.match(ui, /S\.bgUntold = Math\.max\(1, Number\(r\.data\.untold\) \|\| 0\);/, "a stop is told: the page waits for that turn");
   assert.match(ui, /stopBgWatch\(\); stopBgOut\(\); S\.bgOut = null; S\.bgUntold = 0;/, "another chat opened: none");

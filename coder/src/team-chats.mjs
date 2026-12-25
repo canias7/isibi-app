@@ -7,6 +7,7 @@
 import { getJson, putJson } from "./coder-store.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
 import { team } from "./team-ledger.mjs";
+import { readHanded } from "./gloopy-coder.mjs";
 import { isPlace, mayWrite, PLACE_WORDS } from "./team-place.mjs";
 import { closePrivate, withoutLines } from "./messages-ai.mjs";
 
@@ -56,19 +57,38 @@ export async function chatLine(bucket, place, c) {
 // WHAT A READER SEES OF A CHAT: a list of what may pass, not of what may not. The person's messages, the answers, one line for
 // each step; never a step's output, a card's details, a file, the Vault or a login. Anything that looks like a key is hidden.
 const clip = (v, n) => { const s = hideKeys(String(v == null ? "" : v)).text; return s.length > n ? s.slice(0, n - 1) + "…" : s; };
+const CARDS = new Set(["permission", "permanswer", "approval", "question"]);
 const SECRET_TOOL = /vault|login|password|secret|card_|credential|contacts/i;
 export function readable(events) {
   const out = [];
   for (const e of Array.isArray(events) ? events : []) {
     if (!e || typeof e !== "object") continue;
     if (e.type === "user" && typeof e.text === "string") out.push({ type: "user", text: clip(e.text, 40_000) });
+    // (What Mate passed on to Coder is that chat's question. What came from another chat stays there: that one may not be theirs to read.)
+    else if (e.type === "chatmsg" && (e.kind === "gloopy" || e.kind === "voice") && typeof e.text === "string") out.push({ type: "user", from: clip(e.from || "Mate", 60), text: clip(e.text, 40_000) });
+    else if (e.type === "chatmsg" && e.kind !== "notice") out.push({ type: "step", text: "A message from another of their chats (not shown here)" });
     else if ((e.type === "text" || e.type === "done") && typeof e.text === "string" && e.text.trim() && e.quiet !== true) out.push({ type: "text", text: clip(e.text, 60_000) });
-    else if (typeof e.tool === "string" || e.type === "bash") {
+    // (Work passed on, and what began a turn nobody wrote for: one line each.)
+    else if (e.type === "coder" && e.title) out.push({ type: "step", text: clip("Gave it to Coder: " + e.title, 200) });
+    else if (e.type === "note" && /^(Scheduled: |Coder finished )“/.test(String(e.text))) out.push({ type: "step", text: clip(e.text, 200) });
+    // (A card and its answer are no step: the step they were about has its own line.)
+    else if ((typeof e.tool === "string" || e.type === "bash") && !CARDS.has(e.type)) {
       const secret = SECRET_TOOL.test(String(e.tool || "") + " " + String(e.name || ""));
       out.push({ type: "step", text: secret ? "Used a saved login or detail (never shown)" : clip(String(e.verb || "Ran") + " " + String(e.command || e.tool || "").split("\n")[0], 200) });
     }
   }
   return out.slice(-2000);
+}
+/**
+ * A chat's words for somebody who is not its person. In one that Mate handed to Coder, Mate's task and the answers may repeat what an
+ * ask brought along from a private chat: those lines are taken from that Mate's own chat, and with that chat gone the task isn't shown.
+ */
+export async function wordsOf(bucket, place, id) {
+  const of = (x) => getJson(bucket, "coder/" + place + "/" + x + "/events.json", []), { events, lines } = await closePrivate(bucket, place, id, await of(id));
+  if (mateChat(id) || !Array.isArray(events) || !events.some((e) => e && e.type === "chatmsg" && e.kind === "gloopy")) return withoutLines(readable(events), lines);
+  const from = (await readHanded(bucket, place)).find((x) => x.chat === id), there = !!from && !!(await getJson(bucket, metaKey(place, from.gloopy), null));
+  const more = there ? (await closePrivate(bucket, place, from.gloopy, await of(from.gloopy))).lines : [];
+  return withoutLines(readable(there ? events : events.map((e) => (e && e.type === "chatmsg" && e.kind === "gloopy" ? { ...e, text: "A task from a Mate that is not there any more" } : e))), [...lines, ...more]);
 }
 /** The chat, asked for by a reader: { chat, events } or { why }. Written down in the team's list before a word is read. */
 export async function readChat(env, bucket, teamId, { by, uid, place, id }, now = Date.now()) {
@@ -81,6 +101,6 @@ export async function readChat(env, bucket, teamId, { by, uid, place, id }, now 
   if (!r.ok) return { why: r.why };
   if (r.place !== place) return { why: "gone" };
   // (What an ask from the team's Messages brought along from a private chat is nobody's to read here: src/messages-ai.mjs.)
-  const { events, lines } = await closePrivate(bucket, place, id, await getJson(bucket, "coder/" + place + "/" + id + "/events.json", []));
-  return { chat: { id, title, kind: mateChat(id) ? "mate" : "coder", at: Number(meta.at) || 0, running: meta.status === "running" }, events: withoutLines(readable(events), lines) };
+  const events = await wordsOf(bucket, place, id);
+  return { chat: { id, title, kind: mateChat(id) ? "mate" : "coder", at: Number(meta.at) || 0, running: meta.status === "running" }, events };
 }

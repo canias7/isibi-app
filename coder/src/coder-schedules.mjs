@@ -22,6 +22,7 @@ import { queueStart } from "./coder-mentions.mjs";
 import { isOwnText } from "./coder-github.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { gate } from "./plan-meter.mjs";
+import { readNews } from "./coder-push.mjs";
 import { listEnvs, envListOut } from "./coder-environments.mjs";
 import { checkTrigger, listFilter, newTriggerId, RUNS_PAGE, cronState, cronTool, cronResult } from "../container/coder-schedule.mjs";
 import { cleanCron, cleanWake, cleanTrigger, nextCron, cronLimits, cronRunText, zoneOf, triggerView, triggerNext, triggerWhen, cronJob, cronWords, iso, CRON_ID, TRIGGER_ID, HOOK_RX, HOOKS_PER_TRIGGER, RECURRING_DAYS, LOOP_KEEPALIVE_MS } from "../container/coder-schedule.mjs";
@@ -502,8 +503,9 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
   if (cloud) await openTriggers(bucket, uid, email);
   const view = async () => {
     const c = CHAT.test(chat) ? await readCrons(bucket, uid, chat) : { items: [], wake: null };
-    const t = await readTriggers(bucket, uid);
-    return { ok: true, ...(cloud ? { cloud: true } : {}), trigger_max: cronLimits(env).triggerMax, environments: envListOut(await listEnvs(bucket, uid).catch(() => [])), crons: c.items.map((x) => ({ ...cronJob(x, now), tz: x.tz, next: iso(Math.max(now, x.fire ?? x.next), x.tz) })), wake: c.wake ? { at: c.wake.at, reason: c.wake.reason } : null, triggers: t.items.map((x) => ({ ...triggerView(x, publicBase(env)), history_warning: historyWarning(x), run_counts: runCounts(x), runs: x.runs.filter((r) => r.via !== "rearm").slice(-5).reverse().map((r) => ({ at: r.at, result: r.result, via: r.via || "", chat: r.chat || "" })), hooks: x.hooks.map((h) => (h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, calls: h.calls || 0 } : { id: h.id, url: publicBase(env) + "/api/coder/trigger-hook/" + h.id, hasToken: !!h.tokenAt, calls: h.calls || 0 })) })) };
+    const t = await readTriggers(bucket, uid), asks = new Set((await readNews(bucket, uid)).asks);
+    // (`needs`: that run stands still at a card, as a task on a computer says it. 2026-12-25.)
+    return { ok: true, ...(cloud ? { cloud: true } : {}), trigger_max: cronLimits(env).triggerMax, environments: envListOut(await listEnvs(bucket, uid).catch(() => [])), crons: c.items.map((x) => ({ ...cronJob(x, now), tz: x.tz, next: iso(Math.max(now, x.fire ?? x.next), x.tz) })), wake: c.wake ? { at: c.wake.at, reason: c.wake.reason } : null, triggers: t.items.map((x) => ({ ...triggerView(x, publicBase(env)), history_warning: historyWarning(x), run_counts: runCounts(x), runs: x.runs.filter((r) => r.via !== "rearm").slice(-5).reverse().map((r) => ({ at: r.at, result: r.result, via: r.via || "", chat: r.chat || "", ...(r.chat && asks.has(r.chat) ? { needs: true } : {}) })), hooks: x.hooks.map((h) => (h.source === "github" ? { id: h.id, source: "github", repo: h.repo, events: h.events, calls: h.calls || 0 } : { id: h.id, url: publicBase(env) + "/api/coder/trigger-hook/" + h.id, hasToken: !!h.tokenAt, calls: h.calls || 0 })) })) };
   };
   // THE LIST'S FILTERS (list_triggers' enabled, recurring, include_completed): ?enabled=, ?recurring=, ?include_completed=.
   const flag = (n) => { const v = url.searchParams.get(n); return v === "true" ? true : v === "false" ? false : undefined; };
@@ -513,7 +515,8 @@ export async function schedulesRoute(request, env, uid, email, url, now = Date.n
     if (!it) return reply({ error: "no such scheduled task" }, 404);
     const status = String(url.searchParams.get("status") || "");
     const rows = [];
-    for (const r of it.runs.filter((x) => x.via !== "rearm").slice().reverse()) rows.push(await runStatus(bucket, uid, r));
+    const asks = new Set((await readNews(bucket, uid)).asks);
+    for (const r of it.runs.filter((x) => x.via !== "rearm").slice().reverse()) rows.push({ ...(await runStatus(bucket, uid, r)), ...(r.chat && asks.has(r.chat) ? { needs: true } : {}) });
     const all = rows.filter((r) => !status || r.status === status.toUpperCase());
     const from = Math.max(0, parseInt(url.searchParams.get("cursor") || "0", 10) || 0), page = all.slice(from, from + RUNS_PAGE), more = from + RUNS_PAGE < all.length;
     return reply({ ok: true, trigger_id: it.id, data: page, has_more: more, ...(more ? { next_cursor: String(from + RUNS_PAGE) } : {}) });

@@ -363,6 +363,8 @@
       // A SIGN-OUT THE SERVER DID NOT CONFIRM (L-server-16): said on the sign-in card, once.
       let outNote = null;
       try { outNote = sessionStorage.getItem('gf_out_note'); sessionStorage.removeItem('gf_out_note'); } catch (e) {}
+      // (Their name, address and picture, kept on this device by profile.js, go too. 2026-12-25.)
+      if (outNote === 'deleted') try { Object.keys(localStorage).filter((k) => k.startsWith('gf_profile_v1')).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
       if (outNote === 'deleted') { step = 1; openSignin(); say('Your account was deleted.', true); }
       else if (outNote) { step = 1; openSignin(); say(OUT_NOTE); }
       if (!companyReturn()) oauthReturn();

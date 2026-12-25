@@ -164,9 +164,11 @@
     const host = () => Array.from(document.querySelectorAll('.gf-app')).find((x) => !x.hidden) || document.body;
     // (A PHONE, 2026-12-25, phone-view.js: a page opened from the list closes to it, and is then not in the way back any more.)
     const PH = () => (typeof window !== 'undefined' && window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null);
+    // (THE CHAT UNDER A PAGE takes no key and is not read out: Tab went through all of its buttons, unseen, before the page's own. 2026-12-25.)
+    P.under = (where, on) => { for (const x of where ? where.children : []) { if (on && !x.inert && !x.matches('.cd-page, .cd-sure, [role="dialog"], [role="menu"]')) { x.inert = true; x.dataset.under = ''; } else if (!on && x.dataset.under === '') { x.inert = false; delete x.dataset.under; } } };
     P.close = (keepHash) => {
       if (typeof sureCloseAll === 'function') sureCloseAll();
-      const c = P.cur; if (!c) return; P.cur = null; c.obs.disconnect();
+      const c = P.cur; if (!c) return; P.cur = null; c.obs.disconnect(); P.under(c.where, false);
       try { c.close(); } catch (e) {}
       (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} if (x.wrap.isConnected) x.wrap.remove(); });
       if (c.wrap.isConnected) c.wrap.remove();
@@ -177,7 +179,7 @@
     // ("‹ Back to app" and Escape: the chat or page the settings were opened from.)
     P.back = () => {
       const from = P.from || (gl() ? '/gloopy' : '/'); P.from = '';
-      if (P.cur) { const c = P.cur; P.cur = null; c.obs.disconnect(); try { c.close(); } catch (e) {} (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} }); c.page.remove(); setOpen(false); }
+      if (P.cur) { const c = P.cur; P.cur = null; c.obs.disconnect(); P.under(c.where, false); try { c.close(); } catch (e) {} (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} }); c.page.remove(); setOpen(false); }
       try { if (location.pathname + location.search !== from) history[PH() ? 'replaceState' : 'pushState'](null, '', from); } catch (e) {}
       const h = P.hash(); if (!h && PH()) PH().pageClosed(); if (h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h }));
     };
@@ -207,9 +209,9 @@
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
       const where = host(); page.append(wrap); where.append(page);
       const cur = { wrap, page, hash, where, body: page, extra: [], close: close || (() => wrap.remove()) };
-      cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); cur.extra.forEach((x) => { try { x.close(); } catch (e) {} }); page.remove(); setHash(''); if (PH()) PH().pageClosed(); } });
+      cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); P.under(where, false); cur.extra.forEach((x) => { try { x.close(); } catch (e) {} }); page.remove(); setHash(''); if (PH()) PH().pageClosed(); } });
       cur.obs.observe(page, { childList: true });
-      P.cur = cur;
+      P.cur = cur; P.under(where, true);
       page.querySelector('.cd-page-back').onclick = () => P.close();
       setHash(hash);
     };
@@ -233,7 +235,7 @@
       const cur = { wrap, page, hash, where, body, set: true, extra: [], close: close || (() => wrap.remove()) };
       cur.obs = new MutationObserver(() => { if (P.cur === cur && !wrap.isConnected && !cur.extra.some((x) => x.wrap.isConnected)) P.back(); });
       cur.obs.observe(body, { childList: true });
-      P.cur = cur;
+      P.cur = cur; P.under(where, true);
       page.querySelector('.cd-set-back').onclick = () => P.back();
       page.querySelectorAll('[data-set]').forEach((b) => { b.onclick = () => { const k = b.dataset.set; if (k === hash) return; setHash(k); window.dispatchEvent(new CustomEvent('gf:route', { detail: k })); }; });
       setHash(hash);
@@ -2401,7 +2403,7 @@
     const chosen = () => tasks.find((x) => x.id === sel) || null;
     const shown = () => tasks.filter((x) => (!filter || (filter === 'on' ? x.enabled : filter === 'off' ? !x.enabled : x.last_run && x.last_run.status === 'FAILED')) && (!q || (x.name + ' ' + x.prompt + ' ' + x.repo).toLowerCase().includes(q.toLowerCase())));
     const card = (x) => '<button type="button" class="cd-sc-card' + (x.id === sel ? ' is-sel' : '') + (x.enabled ? '' : ' is-off') + '" data-sc-pick="' + esc(x.id) + '"><b>' + esc(x.name) + '</b><span class="cd-sc-when">' + esc(scWhen(x)) + '</span><span class="cd-sc-meta"><span class="cd-sc-dots">' + (x.runs || []).slice().reverse().map((r) => '<i class="' + (r.result === 'failed' ? 'is-bad' : r.result === 'skipped' ? 'is-skip' : '') + '"></i>').join('') + '</span><span>' + esc(scNext(x)) + '</span></span></button>';
-    const runRowHtml = (at, result, via, why, chat) => '<div class="cd-sc-run">' + scMark(result) + '<span class="cd-sc-run-t">' + esc(scAt(at)) + (via ? ' · ' + esc(scVia[via] || via) : '') + '</span><span class="cd-sc-run-w">' + esc(why || '') + '</span>' + (chat ? '<a href="#" class="cd-sc-link" data-sc-chat="' + esc(chat) + '">Open chat</a>' : '') + '</div>';
+    const runRowHtml = (at, result, via, why, chat, needs) => '<div class="cd-sc-run">' + (needs ? '<span class="cd-sc-skip" aria-label="Needs your answer">?</span>' : scMark(result)) + '<span class="cd-sc-run-t">' + esc(scAt(at)) + (via ? ' · ' + esc(scVia[via] || via) : '') + '</span><span class="cd-sc-run-w">' + esc(why || (needs ? 'Needs your answer' : '')) + '</span>' + (chat ? '<a href="#" class="cd-sc-link" data-sc-chat="' + esc(chat) + '">Open chat</a>' : '') + '</div>';
     // THE TASK'S FORM, NEW AND EDIT: name, instructions with the model and effort, what starts it, its repository, its connectors.
     const loadRepos = async () => { if (S.repos == null && S.github && S.github.connected) { await call('/github/repos').then(reposTake, () => reposTake(null)); if (form && body.isConnected) { keepForm(); paint(); } } };
     const repoHint = (f) => (!(S.github && S.github.connected) ? 'To work on a repository, connect GitHub on the Connectors page first.' : S.repos == null ? 'Loading your repositories…' : f.repo ? 'Each run works on a new branch of it and never on the main branch.' : 'None: each run starts in an empty folder, with the web and your connectors.');
@@ -2473,8 +2475,8 @@
         (live ? '<p class="cd-sc-dsub">' + esc(nextWords(x)) + ' · in the cloud</p>' : '<p class="cd-sc-dsub">It was made for the earlier cloud chats. ' + (DESKTOP_SCHED ? 'Make it again on the Schedule page to run it on this computer.' : 'Make it again in the desktop app to run it on your computer.') + '</p>') +
         (x.history_warning ? '<div class="cd-sc-warn" role="note">⚠ ' + esc(x.history_warning) + (last && last.chat && last.result === 'failed' ? ' <a href="#" class="cd-sc-link" data-sc-chat="' + esc(last.chat) + '">Open chat</a>' : '') + '</div>' : '') +
         '<div class="cd-sc-cols"><div class="cd-sc-hist"><h4 class="cd-sc-h4">History</h4>' +
-        (history ? history.rows.map((r) => runRowHtml(Date.parse(r.started_at), r.status, r.trigger, r.why, r.session_id)).join('') + (history.next ? '<button type="button" class="cd-sc-all" data-sc-more-runs>Show more</button>' : '')
-          : (x.runs || []).length ? (x.runs || []).slice(0, 3).map((r) => runRowHtml(r.at, r.result, r.via, '', r.chat)).join('') + (c.total > 3 ? '<button type="button" class="cd-sc-all" data-sc-all>Show all ' + c.total + ' runs</button>' : '')
+        (history ? history.rows.map((r) => runRowHtml(Date.parse(r.started_at), r.status, r.trigger, r.why, r.session_id, r.needs)).join('') + (history.next ? '<button type="button" class="cd-sc-all" data-sc-more-runs>Show more</button>' : '')
+          : (x.runs || []).length ? (x.runs || []).slice(0, 3).map((r) => runRowHtml(r.at, r.result, r.via, '', r.chat, r.needs)).join('') + (c.total > 3 ? '<button type="button" class="cd-sc-all" data-sc-all>Show all ' + c.total + ' runs</button>' : '')
           : '<p class="cd-list-none">' + (live ? 'No runs yet. Press Run now to try it.' : 'It never ran.') + '</p>') + '</div>' +
         '<div class="cd-sc-side"><div class="cd-sc-sec"><h4 class="cd-sc-h4">Instructions</h4><p>' + esc(x.prompt) + '</p></div>' +
         '<div class="cd-sc-sec"><h4 class="cd-sc-h4">Repeats</h4>' + repeats(x).map((t) => '<p>' + esc(t) + '</p>').join('') + '</div>' +
@@ -3217,7 +3219,7 @@
     del.el.className = 'cd-set-del'; del.el.id = 'cdSetDel';
     const deleteDraw = () => {
       del.el.innerHTML = '<div class="cd-set-kv"><span>Delete account</span><button type="button" class="cd-set-mini" id="cdSetDelOpen" aria-expanded="' + del.open + '"' + (del.busy ? ' disabled' : '') + '>' + (del.open ? 'Cancel' : 'Delete') + '</button></div>' +
-        (!del.open ? '' : '<div class="cd-set-delbox"><p>This removes everything your account has on Go Farther: cloud chats and their files, settings, connectors, plugins and pages. What is on GitHub or on your own computers stays. This can’t be undone.</p>' +
+        (!del.open ? '' : '<div class="cd-set-delbox"><p>This removes everything your account has on Go Farther: cloud chats and their files, settings, connectors, plugins and pages. What is on GitHub or on your own computers stays' + (window.gfTeam && window.gfTeam.list && (window.gfTeam.list.teams || []).length ? ', and so do your chats in a team, with the team' : '') + '. This can’t be undone.</p>' +
           '<input type="text" id="cdSetDelIn" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm"' + (del.busy ? ' disabled' : '') + '>' +
           (del.err ? '<span class="cd-set-err" role="alert">' + esc(del.err) + '</span>' : '') + '<button type="button" class="cd-set-mini cd-set-red" id="cdSetDelGo" disabled>' + (del.busy ? 'Deleting…' : 'Delete account') + '</button></div>');
       const g = (id) => del.el.querySelector('#' + id), i = g('cdSetDelIn');
@@ -3228,9 +3230,11 @@
       g('cdSetDelGo').onclick = async () => {
         if (del.busy || i.value.trim() !== 'DELETE') return;
         del.busy = true; del.err = ''; deleteDraw();
+        // (Said on the sign-in card also when another look at the server finds the sign-in over first. 2026-12-25.)
+        const note = (v) => { try { if (v) sessionStorage.setItem('gf_out_note', v); else sessionStorage.removeItem('gf_out_note'); } catch (e) {} }; note('deleted');
         const r = await call('/account/delete', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }).catch(() => null);
         if (r && r.status === 200 && r.data && r.data.ok === true) { if (window.gfSignOut) await window.gfSignOut({ deleted: true }); return; }
-        del.busy = false; del.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'The account could not be deleted. Try again.'; deleteDraw();
+        note(''); del.busy = false; del.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'The account could not be deleted. Try again.'; deleteDraw();
       };
     };
     // (The phone app has no page with these at its foot, and the stores want them inside it.)
@@ -11706,10 +11710,14 @@
   // page follows it. Found while preparing the live test after deploy 75: with the list empty, the page stopped looking.)
   // AN IDLE OPEN CHAT IS LOOKED AT TOO (the reference app: an open cloud session shows messages sent from another device without a
   // reload): while the tab is visible, a light look at the saved chat every 20 seconds, so a job started elsewhere (an @coder
-  // job from GitHub, auto-fix, a message from a phone) shows without a click. (Not in Gloopy's tab.)
+  // job from GitHub, auto-fix, a message from a phone) shows without a click.
   const bgBusy = () => bgList().length || S.bgUntold > 0;
-  const idleLook = () => !GLOOPY && document.visibilityState === 'visible';
-  function startBgWatch() { stopBgWatch(); if (S.project && !S.running && (bgBusy() || idleLook())) S.bgWatch = setTimeout(bgTick, bgHere() ? (bgBusy() ? BG_LOCAL_MS : BG_LOCAL_IDLE_MS) : BG_POLL_MS); }
+  // (MATE'S TOO, 2026-12-25: a schedule of its own, Coder's report or a message from the phone starts a turn there, and the open chat
+  // didn't show it, nor its card. Its saved record only, which never wakes its computer; one on this computer is told by the app.)
+  // (Its timer goes on while nobody looks, asking nothing: before, twenty seconds in another tab ended the looking until a reload.)
+  const idleKind = () => !GLOOPY || !!(S.project && S.project.where !== 'local' && !S.project.here);
+  const idleLook = () => document.visibilityState === 'visible' && idleKind() && !(GLOOPY && (!S.root || S.root.hidden));
+  function startBgWatch() { stopBgWatch(); if (S.project && !S.running && (bgBusy() || idleKind())) S.bgWatch = setTimeout(bgTick, bgHere() ? (bgBusy() ? BG_LOCAL_MS : BG_LOCAL_IDLE_MS) : BG_POLL_MS); }
   const bgHere = () => !!(S.project && S.project.where === 'local' && DESKTOP_LOCAL);
   /** What of the background list shows: the page is drawn again only when this changed, or every 20 seconds (their times). */
   const bgKey = () => JSON.stringify([bgList().map((b) => [b.id, b.desc, b.command, b.helper, b.agentId, b.model, b.ended]), (S.bgFinished || []).map((b) => b.id), S.bgUntold, lateCards().map((e) => e.pid)]);
@@ -11724,6 +11732,7 @@
     // start, so every step of the turn, the message too, was drawn twice.)
     if (!S.project || S.running || (S.sending && S.sendingFor === S.project.id)) return;
     const id = S.project.id;
+    if (!bgBusy() && !idleLook()) return startBgWatch();
     if (!bgBusy()) {
       // (AN OPEN LOCAL CHAT: messages from the owner's other chats that wait to be read wake it. coder-chatmsg.mjs, 2026-12-11.)
       if (S.project.where === 'local' && DESKTOP_LOCAL) {
@@ -19925,6 +19934,7 @@
     { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }
     drawBubble(root);
     if (PAGE.cur && PAGE.cur.where === root && !PAGE.cur.page.isConnected) { root.append(PAGE.cur.page); PAGE.cur.page.scrollTop = pageTop; if (pageFocus) try { pageFocus.focus({ preventScroll: true }); } catch (e) {} }
+    if (PAGE.cur && PAGE.cur.where === root) PAGE.under(root, true);
     // (Four times a second, so the turn's seconds never skip one: a 1-second tick drifts against the clock. 2026-12-12.)
     if (!GLOOPY && !S.metaTimer) S.metaTimer = setInterval(metaTick, 250);
     drawSide();
