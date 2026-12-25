@@ -79,9 +79,12 @@ async function body(request) { try { const b = await request.json(); return b &&
  */
 export async function voiceSessionRoute(request, env, bucket, uid, now = Date.now(), fetchFn = fetch) {
   if (request.method !== "POST") return json({ error: "POST to start a voice connection." }, 405);
+  return voicePass(env, bucket, uid, await body(request), now, fetchFn);
+}
+/** The pass itself, for every live voice in the app (a Mate's too: gloopy-voice.mjs), counted in the same day's counts. */
+export async function voicePass(env, bucket, uid, b = {}, now = Date.now(), fetchFn = fetch) {
   const key = String((env && env.XAI_API_KEY) || "");
   if (!key) return json({ error: "Voice mode is not set up on this server yet." }, 503);
-  const b = await body(request);
   const model = VOICE_LIVE_MODELS.includes(b.model) ? b.model : VOICE_LIVE_MODEL;
   const c = await count(bucket, uid, now, { sessions: 1, seconds: VOICE_CONNECTION_SECONDS }, (voiceLimitsOn(env) ? { sessions: VOICE_SESSIONS_DAY, seconds: VOICE_MINUTES_DAY * 60 } : {}));
   if (c === "down" && voiceLimitsOn(env)) return storeDown();
