@@ -74,7 +74,7 @@ The first version here: Mate and Coder in one app, with their cloud chats, live 
 | Box | File |
 |---|---|
 | Icon, 512 by 512 | `icon-512.png` |
-| Screenshots, 4 to 8 | `shot-1-mates.png` to `shot-6-new-chat.png`, 1080 by 2160 |
+| Screenshots, 4 to 8 | `shot-1-mates.png` to `shot-6-dark.png`, 1080 by 2160 |
 | Hero image, only shown for some apps | `hero-1200x675.png` |
 
 ## Binary

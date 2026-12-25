@@ -74,7 +74,7 @@ test("PH5 the notch and the home bar: the sidebar and a page's window keep clear
   const s = await site(b, { ua: PHONE_UA }), p = s.page; await p.waitForSelector("#cdLog"); await notch(s, { top: 59, bottom: 34, topMax: 59, bottomMax: 34 });
   assert.ok((await box(p, "#cdMenu")).top >= 59);
   await burger(p); await p.waitForTimeout(300);
-  assert.ok((await box(p, "#phAdd")).top >= 59 && (await box(p, "#phTitle")).top >= 59, "the list's top"); assert.ok((await box(p, '.gf-tab[data-agent="coder"]')).bottom <= 811, "the two buttons");
+  assert.ok((await box(p, "#phAdd")).top >= 59 && (await box(p, "#phTitle")).top >= 59, "the list's top"); const tab = '.gf-tab[data-agent="coder"]'; if (await p.locator(tab).isVisible()) assert.ok((await box(p, tab)).bottom <= 811, "the two buttons"); // (an account without Mate has no buttons there; phone-list-1225 has them)
   await p.tap("#phMenu"); await p.waitForTimeout(300); assert.ok((await box(p, ".ph-draw h2")).top >= 59 && (await box(p, ".ph-draw .ph-who")).bottom <= 811, "the menu"); await p.keyboard.press("Escape");
   const t = await site(b, { ua: PHONE_UA, start: "/pages" }), q = t.page; await notch(t, { top: 59, bottom: 34, topMax: 59, bottomMax: 34 });
   await q.waitForSelector(".cd-pgc-prev"); await q.locator(".cd-pgc-prev").first().click({ force: true }); await q.waitForSelector("#cdPageWin");

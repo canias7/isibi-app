@@ -4223,6 +4223,7 @@
     const cant = phone ? false : !local && (!canPush() || blocked);
     const desc = phone ? (phone.blocked ? 'Notifications are off for Go Farther in this phone’s settings.' : who + ' tells you when a long job finishes or when it needs your answer. Never about a chat you’re looking at.')
       : local ? 'The desktop app shows them while it’s open (minimized is fine).'
+      : IN_PHONE_APP ? 'The phone app can’t show notifications yet. To get them on this phone, open gofarther.dev in its browser.' // (an app from before 1.1)
       : !canPush() ? 'This browser can’t get notifications. On iPhone, add gofarther.dev to your Home Screen (Share, then Add to Home Screen) and open it from there.'
       : blocked ? 'Notifications are blocked for gofarther.dev in this browser’s settings.'
       : who + ' tells you when a ' + (GLOOPY ? 'long job' : 'chat') + ' finishes or when it needs your answer. Never about a chat you’re looking at.';
@@ -8814,7 +8815,7 @@
     const phList = () => {
       let day = ''; const by = [...live].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
       const head = (t) => '<h2 class="ph-h">' + t + '</h2>', busy = S.phase === 'loading' || (!S.projectsFailed && S.github === null && S.phase !== 'error' && S.phase !== 'off');
-      return (pinned.length ? head('Pinned') + pinned.map(phRow).join('') : '') + starting + by.map((x) => { const d = U.span(x.at), h = d === day ? '' : head(d); day = d; return h + phRow(x); }).join('') +
+      return rcSideHTML() + (pinned.length ? head('Pinned') + pinned.map(phRow).join('') : '') + starting + by.map((x) => { const d = U.span(x.at), h = d === day ? '' : head(d); day = d; return h + phRow(x); }).join('') +
         (live.length || pinned.length || starting ? '' : '<p class="gf-none" role="status">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : S.phase === 'error' || S.phase === 'off' ? esc(S.error || 'Coder is not switched on yet.') + (S.phase === 'error' ? ' <button type="button" id="cdSideListRetry">Try again</button>' : '')
           : S.projectsFailed ? (S.projectsRetrying ? '<span class="gf-loading">Loading your chats…</span>' : '<span id="cdSideListFail">Your chats could not be loaded.</span> <button type="button" id="cdSideListRetry">Try again</button>') : busy ? '<span class="gf-loading">Loading your chats…</span>' : 'No chats yet. Press + to start one.') + '</p>') +
         (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(phRow).join('') : '') : '');
