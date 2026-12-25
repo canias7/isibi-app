@@ -103,6 +103,9 @@ test("PA5 attaching on Android asks camera or files first, and the camera's phot
 test("PA6 Android's back button closes one thing at a time, then leaves the app in the background; it never stops a job", skip, async () => {
   const a = await app(), { p } = a, back = async () => { await a.fire("App", "backButton", {}); await p.waitForTimeout(150); };
   const list = (v) => p.waitForFunction((x) => window.gfPhoneUI.listOpen() === x, v);
+  // (A cloud chat's Terminal and Preview: Back shuts the pane, and the chat is still there.)
+  await p.waitForSelector("#cdMenu");
+  for (const [id, k] of [["ctPane", "ct"], ["cvPane", "cv"]]) { await p.evaluate(([i, d]) => { const old = document.getElementById(i); if (old) old.remove(); const e = document.createElement("div"); e.id = i; e.style.cssText = "position:fixed;inset:0;z-index:99"; const b = document.createElement("button"); b.dataset[d] = "shut"; b.textContent = "x"; b.onclick = () => e.remove(); e.append(b); document.body.append(e); }, [id, k]); await back(); assert.equal(await p.locator("#" + id).isVisible(), false, id); await list(false); }
   await p.waitForSelector("#cdMenu"); await back(); await list(true); await p.tap("#phMenu"); await back(); assert.equal(await p.locator(".ph-draw").count(), 0); await list(true);
   await p.tap("#phMenu"); await p.tap('.ph-draw [data-go="pages"]'); await p.waitForFunction(() => window.CoderPage.cur); await back(); await p.waitForFunction(() => !window.CoderPage.cur); await list(true);
   await p.tap("#phAdd"); await p.waitForSelector("[data-ro-btn]"); await p.click("[data-ro-btn]"); await p.waitForSelector('[role="menu"]:visible, [role="listbox"]:visible, [role="dialog"]:visible'); await back();

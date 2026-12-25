@@ -8837,9 +8837,12 @@
     if (!x) return;
     const stay = async (f) => { const listed = !here; S.phStay = true; try { await f(); } finally { S.phStay = false; } if (!listed && !(S.project && S.project.id === id && !S.project.archived && S.phase === 'chat')) U.toList(); };
     const env = !x.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(x) : '';
+    // (Each pane listens for its own button, wherever it stands.)
+    const pressed = (k) => { const b = document.createElement('button'); b.dataset[k] = 'toggle'; b.hidden = true; document.body.append(b); b.click(); b.remove(); };
     U.sheet([
       here && x.where !== 'local' && { icon: 'diff', name: S.showChanges ? 'Hide changes' : 'See changes', go: () => changesToggle() },
-      here && S.cloudOn && window.gfCloudFiles && window.gfCloudFiles.menuItem(x) && { icon: 'files', name: 'Files', go: () => { const b = document.createElement('button'); b.dataset.cf = 'toggle'; b.hidden = true; document.body.append(b); b.click(); b.remove(); } }, // (cloud-files.js opens its pane)
+      here && S.cloudOn && window.gfCloudFiles && window.gfCloudFiles.menuItem(x) && { icon: 'files', name: 'Files', go: () => pressed('cf') }, // (cloud-files.js opens its pane)
+      here && cloudPaneBits(x, 'menuItem') && { icon: 'term', name: 'Terminal', go: () => pressed('ct') }, here && cloudPaneBits(x, 'menuItem') && { icon: 'globe', name: 'Preview', go: () => pressed('cv') },
       here && !isPrivate(x) && !(keptAway(x) && x.visibility !== 'public') && { icon: 'share', name: 'Share', go: () => shareDialog() },
       !x.archived && { icon: 'pen', name: 'Rename', go: () => { if (!here) return renameChat(id); S.renaming = true; draw(); const i = S.root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } } },
       !x.archived && { icon: 'pin', name: isPinned(id) ? 'Unpin' : 'Pin', go: () => { setPinned(id, !isPinned(id)); drawSide(); } },

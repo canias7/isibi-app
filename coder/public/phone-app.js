@@ -90,6 +90,8 @@
     // (A cloud chat's Files: the open file, then the list, then the chat.)
     const F = D.getElementById('cfPane');
     if (seen(F)) { const b = [...F.querySelectorAll('[data-cf="back"], [data-cf="shut"]')].filter(seen); (b.find((e) => e.dataset.cf === 'back') || b[0] || F).click(); return 'files'; }
+    // (Its Terminal and Preview: the chat again.)
+    for (const [id, s] of [['ctPane', '[data-ct="shut"]'], ['cvPane', '[data-cv="shut"]']]) { const e = D.getElementById(id); if (seen(e)) { e.querySelector(s).click(); return 'pane'; } }
     const G = window.CoderPage;
     if (G && G.cur) { if (G.cur.set && G.back) G.back(); else G.close(); return 'page'; }
     // (A chat leads back to the list, and the list is where the app is left: phone-view.js.)

@@ -43,7 +43,7 @@ test("the terminal on a phone: from the menu, the whole screen, with the keys it
   const R = await made(t);
   for (const dark of [false, true]) {
     const o = await chat(t, R, await openPage(await browser(), R, { phone: true, dark, at: "/?chat=" + R.id })), p = o.p;
-    await p.locator("#cdChatMore").waitFor(); assert.equal(await p.locator("#ctBtn").isVisible(), false); await p.locator("#cdChatMore").click(); await shot(o, "menu-phone-" + (dark ? "dark" : "light")); await p.locator(".ct-item").click();
+    await p.locator("#cdPhMore").waitFor(); assert.equal(await p.locator("#ctBtn").isVisible(), false); await p.locator("#cdPhMore").click(); await shot(o, "menu-phone-" + (dark ? "dark" : "light")); await p.locator('.ph-sheet button:has-text("Terminal")').click();
     await p.locator("#ctPane .xterm").first().waitFor(); await p.waitForFunction(() => document.querySelector("#ctSay").hidden);
     const r = await p.locator("#ctPane").boundingBox(); assert.equal(r.width, 390); assert.ok(r.height > 780);
     if (!dark) {
@@ -90,5 +90,5 @@ test("the preview: not set up, nothing running, the app live from its own addres
   const seen = () => p.evaluate(() => ["#cfPane", "#ctPane", "#cvPane"].filter((x) => { const e = document.querySelector(x); return !!e && e.getBoundingClientRect().height > 0; }));
   for (const [b, one] of [["#cfBtn", "#cfPane"], ["#ctBtn", "#ctPane"], ["#cfBtn", "#cfPane"], ["#cvBtn", "#cvPane"]]) { await p.locator(b).click(); await p.locator(one).waitFor(); assert.deepEqual(await seen(), [one]); }
   assert.deepEqual(o.errors, []);
-  for (const [phone, dark] of [[true, false], [true, true], [false, true]]) { const x = await go(await openPage(C, R, { phone, dark, at: "/?chat=" + R.id })); if (phone) { await x.p.locator("#cdChatMore").click(); await x.p.locator(".cv-item").click(); } else await x.p.locator("#cvBtn").click(); await x.p.frameLocator("#cvBody iframe").getByText("Fresh bread").waitFor({ timeout: 20000 }); await shot(x, "preview-" + (phone ? "phone" : "web") + "-" + (dark ? "dark" : "light")); assert.deepEqual(x.errors, []); }
+  for (const [phone, dark] of [[true, false], [true, true], [false, true]]) { const x = await go(await openPage(C, R, { phone, dark, at: "/?chat=" + R.id })); if (phone) { await x.p.locator("#cdPhMore").click(); await x.p.locator('.ph-sheet button:has-text("Preview")').click(); } else await x.p.locator("#cvBtn").click(); await x.p.frameLocator("#cvBody iframe").getByText("Fresh bread").waitFor({ timeout: 20000 }); await shot(x, "preview-" + (phone ? "phone" : "web") + "-" + (dark ? "dark" : "light")); assert.deepEqual(x.errors, []); }
 });
