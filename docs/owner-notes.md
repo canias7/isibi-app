@@ -16,7 +16,11 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   scan can only read there too. /output-style, /list-agents and /sandbox are about a folder on your own computer: a cloud chat no longer offers
   them, and says so if you type one.
 - **Esc closes "No commands match"** and keeps what you typed.
-- Tests: `as-a-person-1224`.
+- **A helper's plan on your computer:** "Yes, and switch to Auto" put the chat in Manual. It now switches to Auto, as it says; with Auto off in
+  Settings the choice offers Manual.
+- The developers' notes (CLAUDE.md, `coder/README.md`) now say that cloud chats and Mate are on. Two tests that failed for reasons of their own (a
+  folder only on one computer's disk; a slow machine) are right again.
+- Tests: `as-a-person-1224`, `exitplan-1208`, `coder`, `gap-pages-sched-1222`.
 
 ## 2026-12-24: GitHub is for cloud chats; chats on your computer work on folders
 

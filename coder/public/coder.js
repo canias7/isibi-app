@@ -11424,8 +11424,10 @@
   function planOptions(e) {
     // (A CLOUD CHAT, 2026-12-24: Auto or Manual, as a local one's; the machine takes 'acceptEdits' there as Manual. No "clear context"
     // choices: that is done by the page and the desktop app together.)
-    if (!(typeof isLocalChat === 'function' && isLocalChat())) return e.agent ? [S.autoOff ? ['acceptEdits', 'Yes, and switch to Manual for this session'] : ['auto', 'Yes, and switch to Auto for this session'], ['no', 'No']] : [...(S.autoOff ? [] : [['auto', 'Yes, and use Auto']]), ['acceptEdits', 'Yes, and use Manual'], ['no', 'No, keep planning']];
-    if (e.agent) return [['acceptEdits', 'Yes, and switch to Auto for this session'], ['no', 'No']];
+    // (A HELPER'S PLAN, in both kinds of chat: the choice does what it says. A local chat's said "switch to Auto" and sent the other choice, which
+    // put the chat in Manual. 2026-12-24.)
+    if (e.agent) return [S.autoOff ? ['acceptEdits', 'Yes, and switch to Manual for this session'] : ['auto', 'Yes, and switch to Auto for this session'], ['no', 'No']];
+    if (!(typeof isLocalChat === 'function' && isLocalChat())) return [...(S.autoOff ? [] : [['auto', 'Yes, and use Auto']]), ['acceptEdits', 'Yes, and use Manual'], ['no', 'No, keep planning']];
     // (MANUAL IS BACK, the owner 2026-12-15: a local chat's plan continues in Auto or in Manual, as the reference app's.)
     if (isLocalChat()) { const pct = planClearOn(e) ? planCtxPct(e) : 0; return [...(planClearOn(e) && !S.autoOff ? [['clearAuto', 'Yes, clear context (planning used ' + pct + '%) and use Auto']] : []), ...(S.autoOff ? [] : [['auto', 'Yes, and use Auto']]), ...(planClearOn(e) ? [['clearManual', 'Yes, clear context (planning used ' + pct + '%) and use Manual']] : []), ['acceptEdits', 'Yes, and use Manual'], ['no', 'No, keep planning']]; }
     // (Two buttons, owner 2026-12-11, mockup 41-two: the old "manually approve edits" choice is gone with Manual.)
