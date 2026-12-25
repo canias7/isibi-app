@@ -837,11 +837,11 @@
     } catch (e) { return { status: 0, data: { error: (GLOOPY ? 'Mate' : 'Coder') + ' could not be reached. Check your connection.' } }; }
     if (window.gfPhone && r.ok && init && init.method === 'POST' && /\/message$/.test(path)) window.gfPhone.messageSent();
     // THE LIVE STREAM (2026-11-17): the open response itself, read by streamOnce.
-    if (init && init.stream && r.ok) return { status: r.status, data: {}, res: r };
+    // (Mate's live view asks by `look`: its server may answer with one look instead, read as any answer below.)
+    const flows = !!(init && init.stream && r.ok) && /^text\/event-stream/.test(r.headers.get('content-type') || '');
+    if (flows || (init && init.stream && !init.look && r.ok)) return { status: r.status, data: {}, res: r, ...(flows ? { stream: r } : {}) };
     // A FILE TO SAVE (a read-only chat's patch, owner item 5): handed back whole when it came.
     if (r.ok && typeof (init || {}).file === 'string') return { status: r.status, data: {}, blob: await r.blob(), name: (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || init.file };
-    // A STREAM (Gloopy's live view, 2026-11-10): handed back as it is, to be read as it comes.
-    if (r.ok && (init || {}).stream === true && /^text\/event-stream/.test(r.headers.get('content-type') || '')) return { status: r.status, data: {}, stream: r };
     const data = await r.json().catch(() => ({}));
     // TWO-FACTOR (2026-12-19): this session needs the authenticator app's code. A trusted computer gets its pass and the call is
     // tried once more; otherwise the page goes to the code step (the desktop app: its card asks for it).
@@ -7635,6 +7635,7 @@
       else if (e.type === 'note' && e.cronView && typeof e.cronView === 'object') out.push(cronViewHTML(e.cronView, i));
       // (A workflow run: one block, drawn where its first note is, from its newest one: wfHTML.)
       else if (e.type === 'note' && e.wfView && typeof e.wfView === 'object') { const w = wfLatest(); const id = String(e.wfView.runId || ''); if (w.first.get(id) === i) out.push(wfLineHTML(w.view.get(id))); }
+      else if (e.type === 'note' && typeof e.cloudChat === 'string' && !GLOOPY && window.gfCloudContinue) out.push(window.gfCloudContinue.lineHTML(e));
       else if (e.type === 'sandbox' && !GLOOPY) out.push(sbxEventHTML(e));
       else if (e.type === 'note' && !GLOOPY && (e.sbxTest === true || sbxTestText(e.text))) out.push(sbxTestHTML(noColor(e.text)));
       // (What a message waits for: the pill under it says it, with its number; this only when the pill has nothing to say, and never once it has gone. wait-line.js)
@@ -8572,7 +8573,7 @@
   // that brought nothing is not asked for again on this page.
   async function webStream(w, ctrl) {
     if (typeof TextDecoder !== 'function') return false;
-    const r = await call(webPath() + '?stream=1&since=' + encodeURIComponent(w.hash) + (scrOn() ? '&view=screen' : '') + (w.lane ? '&lane=' + w.lane : ''), { signal: ctrl.signal, stream: true });
+    const r = await call(webPath() + '?stream=1&since=' + encodeURIComponent(w.hash) + (scrOn() ? '&view=screen' : '') + (w.lane ? '&lane=' + w.lane : ''), { signal: ctrl.signal, stream: true, look: true });
     if (ctrl.signal.aborted) return true;
     if (!r.stream) {
       // A refusal (call() has dealt with it): a look is asked instead. One look's answer (Gloopy's computer asleep, or one
@@ -8826,7 +8827,7 @@
       // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
       (p && REMOTE_SHOWN && DESKTOP_REMOTE && p.where === 'local' && localHere(p) && !isPrivate(p) ? '<label class="cd-rc-sw-wrap" data-tip="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
-      (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') + (!PHU() && S.cloudOn && isCloudChat(p) && window.gfCloudFiles ? window.gfCloudFiles.button(p) : '') + chatMoreHTML(p) +
+      (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') + (!PHU() && S.cloudOn && isCloudChat(p) && window.gfCloudFiles ? window.gfCloudFiles.button(p) : '') + cloudPaneBits(p, 'button') + chatMoreHTML(p) +
     '</div>' + under();
   }
   // THE THREE DOTS IN A CHAT'S BAR ON A PHONE (2026-12-25): what the bar and the row's ⋯ have, in the panel from the bottom.
@@ -8950,7 +8951,7 @@
         // and no × on the row: Delete lives only here. Chats archived before stay readable under "Archived (N)".)
         // (A CLOUD CHAT HAS ARCHIVE, 2026-12-24, as the reference app's cloud sessions do; an archived one's ⋯ has Unarchive and Delete.)
         (S.rowMenu === x.id && x.archived && isCloudChat(x) ? '<div class="gf-rowmenu" role="menu">' + archItemHTML(x) + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
-        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button>' + (isPrivateId(x.id) ? '' : '<button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button>') + (!GLOOPY && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(x) : '') + (isCloudChat(x) ? archItemHTML(x) : '') + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
+        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button>' + (isPrivateId(x.id) ? '' : '<button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button>') + (!GLOOPY && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(x) : '') + (!GLOOPY && window.gfCloudContinue && S.cloudOn ? window.gfCloudContinue.menuItem(x) : '') + (isCloudChat(x) ? archItemHTML(x) : '') + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
       '</div>';
     // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
@@ -9098,11 +9099,14 @@
   /** A Coder chat that runs in the cloud: it can be archived from its menus (a chat on a computer can't: owner, 2026-12-11). */
   const isCloudChat = (x) => !GLOOPY && !!x && x.where !== 'local' && !isPrivateId(x.id);
   const archItemHTML = (x) => '<button type="button" role="menuitem" data-' + (x.archived ? 'unarchive' : 'archive') + '="' + esc(x.id) + '">' + (x.archived ? 'Unarchive' : 'Archive') + '</button>';
+  /** ITS TERMINAL AND ITS APP'S PREVIEW (2026-12-25: cloud-term.js, cloud-preview.js): their buttons, or on a phone their lines in ⋯. */
+  const CLOUD_PANES = () => (GLOOPY || typeof window === 'undefined' ? [] : [window.gfCloudTerm, window.gfCloudPreview].filter(Boolean));
+  const cloudPaneBits = (p, what) => (S.cloudOn && isCloudChat(p) ? CLOUD_PANES().map((x) => x[what](p)).join('') : '');
   /** THE OPEN CLOUD CHAT'S ⋯, at the bar's right end (2026-12-24): what its row's ⋯ has, for the chat on screen. */
   function chatMoreHTML(p) {
     if (!isCloudChat(p)) return '';
     return '<span class="cd-title-wrap cd-chatmore"><button type="button" class="cd-hbtn cd-more-btn" id="cdChatMore" aria-label="More for this chat" aria-haspopup="menu" aria-expanded="' + !!S.titleMenu + '" data-tip="More">' + SIDE_ICON.more + '</button>' +
-      (S.titleMenu ? '<span class="cd-title-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">Rename</button>' + (S.cloudOn && window.gfCloudFiles ? window.gfCloudFiles.menuItem(p) : '') + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">Delete</button></span>' : '') + '</span>';
+      (S.titleMenu ? '<span class="cd-title-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">Rename</button>' + (S.cloudOn && window.gfCloudFiles ? window.gfCloudFiles.menuItem(p) : '') + cloudPaneBits(p, 'menuItem') + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">Delete</button></span>' : '') + '</span>';
   }
   /** In place of the message box of an archived cloud chat: it can be read, and takes no message until it is unarchived. */
   const archivedBoxHTML = (p) => '<div class="cd-composewrap"><p class="cd-local-away cd-arch" id="cdArchived" role="status">This chat is archived. Unarchive it to send a message.<button type="button" class="cd-btn-2" data-unarchive="' + esc(p.id) + '">Unarchive</button></p></div>';
@@ -14148,6 +14152,12 @@
   // (THE CHAT'S CLOUD ENVIRONMENT, beside "Cloud": its button, menu and form are cloud-env.js. 2026-12-24.)
   const cloudEnvControlHTML = () => (window.gfCloudEnv ? window.gfCloudEnv.html(CL().repo) : '');
   if (!GLOOPY && window.gfCloudEnv) window.gfCloudEnv.use(call);
+  if (!GLOOPY && typeof window !== 'undefined' && window.gfCloudContinue) window.gfCloudContinue.use({ call, desk: DESKTOP_DESK, open: (id) => openAny(id), known: (p) => { S.projects = [{ ...entryOf(p), empty: false }, ...(S.projects || []).filter((x) => x.id !== p.id)]; drawSide(); }, shutMenu: () => { S.rowMenu = ''; S.titleMenu = false; drawSide(); },
+    can: (p) => !isPrivateId(p.id) && p.status !== 'running' && !(S.running && S.project && S.project.id === p.id) });
+  if (CLOUD_PANES().length === 2) {
+    window.gfCloudTerm.use({ call, icon: ICON.term }); window.gfCloudPreview.use({ call, icon: SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') });
+    for (const n of ['gf:cloud-term', 'gf:cloud-preview']) window.addEventListener(n, () => { S.titleMenu = false; if (S.root && S.phase === 'chat') draw(); });
+  }
   if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); window.gfPlan.onFree((name) => { if (DESKTOP_SCHED) Promise.resolve(DESKTOP_SCHED.runNow(name)).catch(() => {}); }); }
   if (window.gfPlan) window.addEventListener('gf:plan', () => { if (S.root && S.root.isConnected && S.phase === 'chat') draw(); });
   // (ITS FILES PANE, to look at: cloud-files.js. 2026-12-24.)
@@ -19838,6 +19848,7 @@
     morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + bodyHTML() + rp + '</div>' +
       (scrOn() && S.project && !S.web.mini ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
+    for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
     if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
     if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); if (MV) MV.drawn(); if (PHU() || (S.web && S.web.mini)) setTimeout(phMini, 0); }
     // (An open page stays over the chat when the chat is drawn again under it.)

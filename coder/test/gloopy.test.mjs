@@ -5462,8 +5462,8 @@ test("GL110 (2026-11-10) live test: the live view is a stream: one request carri
   assert.deepEqual(await r.json(), { ok: true, url: "https://a.example/", hash: "a1", shot: "AAAA", control: false, working: false });
   // THE PAGE: the stream first, with the sign-in proof as every call; read as it comes; a look where it can't be had.
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, /const r = await call\(webPath\(\) \+ '\?stream=1&since=' \+ encodeURIComponent\(w\.hash\) \+ \(scrOn\(\) \? '&view=screen' : ''\) \+ \(w\.lane \? '&lane=' \+ w\.lane : ''\), \{ signal: ctrl\.signal, stream: true \}\);/, "through call(), the page's only fetch");
-  assert.match(ui, /if \(r\.ok && \(init \|\| \{\}\)\.stream === true && \/\^text\\\/event-stream\/\.test\(r\.headers\.get\('content-type'\) \|\| ''\)\) return \{ status: r\.status, data: \{\}, stream: r \};/);
+  assert.match(ui, /const r = await call\(webPath\(\) \+ '\?stream=1&since=' \+ encodeURIComponent\(w\.hash\) \+ \(scrOn\(\) \? '&view=screen' : ''\) \+ \(w\.lane \? '&lane=' \+ w\.lane : ''\), \{ signal: ctrl\.signal, stream: true, look: true \}\);/, "through call(), the page's only fetch");
+  assert.match(ui, /const flows = !!\(init && init\.stream && r\.ok\) && \/\^text\\\/event-stream\//, "a stream is handed back as one; one look instead is read as any answer (PV6b)");
   assert.match(ui, /const rd = r\.stream\.body\.getReader\(\), dec = new TextDecoder\(\);/);
   assert.match(ui, /const b = webShape\(\); webTake_\(d\); webPaint\(b\);\n\s+if \(!webKeep\(w\)\) \{ ctrl\.abort\(\); return true; \}/, "each picture as it comes; stopped when the view no longer wants it");
   assert.match(ui, /if \(!got && !ctrl\.signal\.aborted\) S\.webNoStream = true;/, "a stream that brought nothing: looks");

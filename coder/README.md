@@ -4444,6 +4444,30 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
 Tests: `test/gh-cloud-1224.test.mjs`, `test/gh-cloud-tools-1224.test.mjs`, `test/sched-cloud-1224.test.mjs`,
 `test/gh-cloud-page-1224.test.mjs`.
 
+## A cloud chat's terminal, app preview and Continue in cloud (2026-12-25)
+
+- **Terminal:** page `public/cloud-term.js`, Worker `src/coder-cloudterm.mjs`, computer `container/coder-term.mjs`. Real shells with the chat's own
+  user, walls, network and variables. At most 6; closed after 30 minutes unused (2 hours when something runs in one). What is typed is written
+  nowhere. Saved keys work in one between messages (`src/coder-termkeys.mjs`), never after a job started from GitHub.
+- **Continue in cloud:** page `public/cloud-continue.js`, desktop app `desktop/cloud-handoff.js`, Worker `src/coder-handoff.mjs`, computer
+  `container/coder-handoff.mjs`. The files are not stored by the Worker: they go to the chat's computer and into its folder at the first message.
+- **The app preview:** page `public/cloud-preview.js`, Worker `src/coder-apppreview.mjs`, computer `container/coder-apppreview.mjs`. OFF until
+  `CODER_PREVIEW_HOST` is set; the pane then says "Preview isn't set up yet". Its limits: no WebSockets (an app's own live reload doesn't work;
+  the pane reloads when Coder finishes) and 48 MB for one file.
+
+Turning the preview on (once):
+
+1. A domain used for nothing else, in the same Cloudflare account. Not gofarther.dev or a name under it: that is refused, since the apps are
+   anybody's code. One already owned costs nothing more; a new one costs its yearly price.
+2. In Cloudflare, that domain, DNS: an `AAAA` record, name `*`, address `100::`, proxied (the orange cloud). Its free certificate covers
+   `*.<domain>`, one level deep, which is all the previews use.
+3. In `wrangler.jsonc`: `"CODER_PREVIEW_HOST": "<domain>"` under `vars`, and `{ "pattern": "*.<domain>/*", "zone_name": "<domain>" }` under
+   `routes`. Then deploy.
+
+Cloudflare's pages: [Workers routes](https://developers.cloudflare.com/workers/configuration/routing/routes/),
+[wildcard DNS records](https://developers.cloudflare.com/dns/manage-dns-records/reference/wildcard-dns-records/),
+[Universal SSL](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/).
+
 ## The GitHub App
 
 Registered: **gofarther-coder** (Client ID `Iv23li7CSEGqBSxEqQU7`), installable by

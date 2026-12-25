@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { site, chromium, skip as noPw, misfits } from "./phone-site.mjs";
-import { phoneApi, GROUPS, MATES, CHATS } from "./fixtures/phone-list.mjs";
+import { phoneApi, GROUPS, MATES, CHATS, SCREEN_JPEG } from "./fixtures/phone-list.mjs";
 import { shell, IOS_UA, ANDROID_UA } from "./fixtures/phone-shell.mjs";
 
 const skip = { ...noPw, timeout: 120000 };
@@ -99,6 +99,23 @@ test("PV6 tapped, it fills the screen: X, whose computer, Live, what it is doing
   // (taking control stops the job first, as on every width; handing it back leaves the picture until X)
   const y = await phone(); await y.p.tap('[data-gl="gloopy-travel"]'); await y.p.tap("#cdMini"); await y.p.tap("#cdWebTake"); await y.p.waitForSelector("#cdWebGive"); assert.equal(y.st.control, true); assert.equal(y.st.running, false); assert.equal(await y.p.locator(".ph-cap").innerText(), "");
   await y.p.tap("#cdWebGive"); await y.p.waitForSelector("#cdWebTake"); assert.equal(y.st.control, false); await y.p.tap("#cdPhX"); await y.p.waitForFunction(() => !document.querySelector(".ph-scr, .ph-mini")); await y.end();
+});
+
+test("PV6b the open picture is the live stream itself: each picture as it comes, no single looks beside it; a server that answers with one look is read too, and looked at from then on", skip, async () => {
+  for (const flows of [true, false]) {
+    const x = await phone(), { p } = x; let streams = 0, looks = 0;
+    const one = (n) => ({ ok: true, view: "screen", shot: SCREEN_JPEG, hash: "s" + n, w: 1280, h: 800, url: "https://flights.example/", title: "Page " + n, control: false, working: true });
+    await p.route("**/projects/gloopy-travel/screen**", (q) => {
+      const u = new URL(q.request().url()); if (q.request().method() !== "GET") return q.fallback();
+      if (!u.searchParams.has("stream")) { looks++; return q.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(one("look" + looks)) }); }
+      streams++; if (!flows) return q.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(one("whole")) });
+      return new Promise((r) => setTimeout(r, 300)).then(() => q.fulfill({ status: 200, contentType: "text/event-stream", body: "data: " + JSON.stringify(one(streams)) + "\n\n" })).catch(() => {});
+    });
+    await p.tap('[data-gl="gloopy-travel"]'); await p.tap("#cdMini"); await p.waitForSelector("#cdPhX"); looks = 0;
+    await p.waitForFunction(() => document.querySelector(".ph-scr img")); await p.waitForTimeout(2600);
+    if (flows) { assert.ok(streams >= 3, "streams " + streams); assert.equal(looks, 0, "no looks beside the stream"); } else { assert.equal(streams, 1, "asked once"); assert.ok(looks >= 1, "looks after that"); }
+    await p.tap("#cdPhX"); await x.end();
+  }
 });
 
 test("PV7 Coder's list: Pinned, Today, This week, Earlier; title, time, Working, project and branch; held, a chat has its menu, and deleting or renaming it stays on the list", skip, async () => {
