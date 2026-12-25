@@ -4431,12 +4431,14 @@ export async function handleCoder(request, env, ctx, deps) {
   const reachRunning = async (cur) => reachEnv({ env, bucket, uid, envId: await theEnvId(), cur, container: deps.container, own: meta });
   const saveEnv = async (e) => writeEnvData(env, bucket, uid, await theEnvId(), e);
   // A KEY FROM THE AI'S CARD, for this chat's environment (its checks: secretFrom, coder-envroutes.mjs). DELETE ?id= (or ?host=).
+  // (GET, a Mate's: which keys it has, for its Vault's Keys. Never a value.)
+  if (action === "secret" && request.method === "GET" && isGloopy(meta)) return json({ ok: true, secrets: secretList((await readEnv2()).secrets) });
   if (action === "secret" && (request.method === "POST" || request.method === "DELETE")) {
     const cur = await readEnv2();
     if (request.method === "DELETE") cur.secrets = secretsWithout(cur.secrets, url.searchParams.get("id") || url.searchParams.get("host"));
     else {
       let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
-      // (Gloopy's card replaces a site's key, as before: Gloopy has no screen to remove one.)
+      // (Gloopy's card replaces a site's key, as before; one is removed in its Vault, Keys.)
       const r = secretFrom(body, cur.secrets, { replace: isGloopy(meta) && !Array.isArray(body.hosts) });
       if (r.error) return json({ error: r.error, ...(r.existing ? { existing: r.existing } : {}) }, r.status);
       cur.secrets = [...cur.secrets.filter((s) => s.id !== r.sec.id), r.sec];

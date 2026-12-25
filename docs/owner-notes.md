@@ -9,6 +9,20 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-24: Mate tried from end to end, and what was missing on its page
+
+- **Permissions really hold.** Every tool and every kind of step was tried on Always allow, Ask and Never. Fixed: an OK for a tool was
+  forgotten at the job's next question; Windows commands and Skills were not on the list; a Mate on the computer ignored the choices for
+  schedules and wake-ups, and could ask twice for one command. A change now counts from the Mate's very next step, not its next message.
+  The page and the Vault also open for someone who only has Mates on their computer.
+- **New on the page:** Settings, Computer shows how Mate's computer is, with Update, Restart and Reset (each asks first). Settings, Files also
+  lists the pages it made. The Vault has a Keys tab to remove a key. Schedule lists the web addresses that start a job: copy the address or
+  the key, or stop it.
+- **Smaller:** the list shows sooner that another Mate is done; Mate's switches are black and white; an oversized call to a web address is
+  turned away as it arrives.
+- What every tool starts on was not changed, and Mate's switches on the server were not touched. All of this was checked with a pretend AI in
+  a real browser, not live. Tests: `mate-page-1224`, `mate-cloud-e2e-1224`, `mate-perms-1224`, `gloopy-local-1224`, `gloopy-here-1224`.
+
 ## 2026-12-24: GitHub is for cloud chats; chats on your computer work on folders
 
 - **Coder's GitHub connection belongs to cloud chats now.** Fixing failed checks, answering @coder comments, reviewing pull requests and

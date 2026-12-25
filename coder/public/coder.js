@@ -1130,7 +1130,7 @@
   }
 
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), waits: gloopyWaits, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), waits: gloopyWaits, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   const GLS = () => !!(GL && S.many);
   const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '' };
@@ -4193,7 +4193,7 @@
     const H = typeof GLS === 'function' && GLS() ? window.gfLocalGloopys : null, here = !!(S.project && S.project.here);
     if (!S.project && !H) return;
     const base = '/projects/' + encodeURIComponent(S.project ? S.project.id : 'gloopy-main');
-    const [pr, rr, sr, or, gr, cr, kr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins'), call(base + '/cards'), call(base + '/contacts')]);
+    const [pr, rr, sr, or, gr, cr, kr, yr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins'), call(base + '/cards'), call(base + '/contacts'), here ? { status: 0 } : call(base + '/secret')]);
     // (THIS COMPUTER, 2026-12-24: Manual or Auto and the folders of the Gloopys here. With one of them open, the pages about the cloud's
     // computer, its files and its memory are not shown; with the account's settings away, that page is there by itself.)
     const acct = pr.status === 200 && rr.status === 200 && sr.status === 200 && or.status === 200;
@@ -4207,6 +4207,8 @@
       // The Vault's cards and contact info (2026-11-13): never a card's number or security code, only whether one is kept.
       cards: cr.status === 200 && cr.data ? cr.data.cards || [] : null,
       contacts: kr.status === 200 && kr.data ? kr.data.contacts || [] : null,
+      // The keys given to it on its cards (its site and name, never the value), to remove one. Null: none to show here.
+      keys: yr.status === 200 && yr.data && Array.isArray(yr.data.secrets) ? yr.data.secrets : null,
       edit: '', editText: '', editMode: '', ruleText: '', ruleMode: 'ask', siteHost: '', siteMode: 'ask', outHost: '', note: '', busy: false,
       // The open page (the one you had open last, else Permissions) and the add form open on it (a rule's kind, or a site).
       page: GSET_PAGES.some(([k]) => k === S.gsetPage) ? S.gsetPage : 'perms', ruleOpen: '', siteOpen: false,
@@ -4287,7 +4289,7 @@
       if (!all) return '<section class="cd-vault">' + head + '<p class="cd-gset-none">Your Vault couldn’t be loaded. Close this and try again.</p></section>';
       const q = v.q.trim().toLowerCase();
       const hit = (xs) => !q || xs.some((x) => String(x || '').toLowerCase().includes(q));
-      const bar = '<div class="cd-vault-bar"><span class="cd-vault-tabs" role="tablist">' + [['logins', 'Logins', all.length], ['cards', 'Cards', cards.length], ['contacts', 'Contact info', contacts.length]].map(([k, label, n]) => '<button type="button" role="tab" class="cd-vault-tab' + (v.tab === k ? ' is-on' : '') + '" data-vault-tab="' + k + '" aria-selected="' + (v.tab === k ? 'true' : 'false') + '">' + label + ' <i>' + n + '</i></button>').join('') + '</span><input id="gsVaultQ" class="cd-vault-q" type="search" placeholder="Search Vault" value="' + esc(v.q) + '" aria-label="Search Vault" autocomplete="off"></div>';
+      const bar = '<div class="cd-vault-bar"><span class="cd-vault-tabs" role="tablist">' + [['logins', 'Logins', all.length], ['cards', 'Cards', cards.length], ['contacts', 'Contact info', contacts.length], ...(st.keys ? [['keys', 'Keys', st.keys.length]] : [])].map(([k, label, n]) => '<button type="button" role="tab" class="cd-vault-tab' + (v.tab === k ? ' is-on' : '') + '" data-vault-tab="' + k + '" aria-selected="' + (v.tab === k ? 'true' : 'false') + '">' + label + ' <i>' + n + '</i></button>').join('') + '</span><input id="gsVaultQ" class="cd-vault-q" type="search" placeholder="Search Vault" value="' + esc(v.q) + '" aria-label="Search Vault" autocomplete="off"></div>';
       const list = (rows, more) => '<div class="cd-gset-card cd-vault-card"><ul class="cd-gset-list cd-vault-list">' + rows.slice(0, 200).join('') + '</ul></div>' + (more || '');
       if (v.tab === 'cards') {
         if (st.cards === null) return '<section class="cd-vault">' + head + bar + '<p class="cd-gset-none">Your cards couldn’t be loaded. Close this and try again.</p></section>';
@@ -4300,6 +4302,15 @@
           (!cards.length ? '<p class="cd-gset-none cd-vault-empty">No cards yet. Add one with New item, or keep “Save to your Vault” ticked on a card form.</p>'
             : !shown.length ? '<p class="cd-gset-none cd-vault-empty">No card matches “' + esc(v.q.trim()) + '”.</p>' : list(shown.map(row))) +
           '<p class="cd-vault-foot">Mate never sees a saved card’s number or security code. It sees each card’s name, last 4 digits and hints, so it can pick the right one, and its computer fills the card in. A saved card fills in at checkout without asking you; with Buy or pay on Ask (in Permissions), you still see each order and choose Pay or Cancel.</p></section>';
+      }
+      if (v.tab === 'keys' && st.keys) {
+        const shown = st.keys.filter((k) => hit([k.name, ...(k.hosts || [])]));
+        const row = (k) => '<li class="cd-vault-item"><span class="cd-vault-ic">' + ICON.key + '</span><span class="cd-gset-text"><b class="cd-vault-nick">' + esc(k.name || k.host) + '</b><small>' + esc((k.hosts || [k.host]).join(', ')) + '</small></span>' +
+          '<span class="cd-gset-btns"><button type="button" data-key-remove="' + esc(k.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (v.sure === k.id ? 'Remove for good?' : 'Remove') + '</button></span></li>';
+        return '<section class="cd-vault">' + head + bar +
+          (!st.keys.length ? '<p class="cd-gset-none cd-vault-empty">No keys yet. When a job needs one, Mate asks for it on a card.</p>'
+            : !shown.length ? '<p class="cd-gset-none cd-vault-empty">No key matches “' + esc(v.q.trim()) + '”.</p>' : list(shown.map(row))) +
+          '<p class="cd-vault-foot">Mate never sees a key. It’s added to what it sends to that site, and to no other.</p></section>';
       }
       if (v.tab === 'contacts') {
         if (st.contacts === null) return '<section class="cd-vault">' + head + bar + '<p class="cd-gset-none">Your contact info couldn’t be loaded. Close this and try again.</p></section>';
@@ -4371,14 +4382,14 @@
       };
       const pageHTML = st.page === 'sites' ? '<h2 class="cd-gset-pt">Sites</h2>' + sec.sites()
         : st.page === 'vault' ? vaultHTML()
-        : st.page === 'computer' ? '<h2 class="cd-gset-pt">Computer</h2>' + sec.browser() + voiceSetHTML()
+        : st.page === 'computer' ? '<h2 class="cd-gset-pt">Computer</h2><div class="gls-pcs"></div>' + sec.browser() + voiceSetHTML()
         : st.page === 'here' ? '<h2 class="cd-gset-pt">This computer</h2><div class="gls-set"></div>'
         : st.page === 'files' || st.page === 'memory' ? '<h2 class="cd-gset-pt">' + (st.page === 'files' ? 'Files' : 'Memory') + '</h2><div class="gls-set"></div>'
         : '<h2 class="cd-gset-pt">Permissions</h2>' + sec.watch() + sec.perms() + sec.rules();
       box.innerHTML = '<nav class="cd-gset-nav" aria-label="Mate’s settings">' + PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + '</nav>' +
         '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>' +
         '<button type="button" class="cd-gset-x" data-gs="close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
-      { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own) GL[st.page](own, st); }
+      { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own) GL[st.page](own, st); const pcs = box.querySelector('.gls-pcs'); if (pcs && GL && GL.computer && S.many && !S.glOff) GL.computer(pcs, !!st.pcs); st.pcs = !!pcs; }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
       for (const [k, val] of typed) { const n = box.querySelector('#' + k); if (n && val) n.value = val; }
       if (focused === 'gsVaultQ') { const q = box.querySelector('#gsVaultQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
@@ -4484,6 +4495,11 @@
       else if (d.contactRemove) {
         if (st.vault.sure !== d.contactRemove) { st.vault.sure = d.contactRemove; return paint(); }
         save('/contacts', { remove: d.contactRemove }, (x) => { st.contacts = x.contacts || []; }).then((ok) => { if (ok) { Object.assign(st.vault, { sure: '', open: st.vault.open === d.contactRemove ? '' : st.vault.open }); st.note = 'Removed.'; paint(); } });
+      }
+      else if (d.keyRemove) {
+        if (st.vault.sure !== d.keyRemove) { st.vault.sure = d.keyRemove; return paint(); }
+        st.busy = true; paint();
+        call(base + '/secret?id=' + encodeURIComponent(d.keyRemove), { method: 'DELETE' }).then((r) => { st.busy = false; st.vault.sure = ''; if (r.status === 200 && r.data && !r.data.error) { st.keys = r.data.secrets || []; st.note = 'Removed.'; } else st.note = (r.data && r.data.error) || 'That could not be saved.'; paint(); });
       }
       else if (d.vault === 'cancel') { Object.assign(st.vault, { open: '', sure: '', imp: null }); paint(); }
       else if (d.vault === 'do-import') vaultImportNow();

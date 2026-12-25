@@ -1111,6 +1111,13 @@ pause below. Coder's cloud chats have a switch of their own.
   context, loaded by name with its own `skill` tool. Words only: hooks, !`commands`, model and tool settings, a plugin's helpers
   and commands do nothing; a skill with `disable-model-invocation` loads only when the person's message names it; what a skill
   says to do still goes through Gloopy's permissions and checks. The Plugins page is Coder's, with one list for both.
+
+**Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
+page: each tool, then each kind of step that matters, on Always allow, Ask or Never. The agent reads the choice at every step: a change is
+pushed to a turn at work (`POST /permissions` of the machine service and of the local runner), so it counts from its next step. An OK for a
+tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
+(`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
+Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) on Schedule.
 - **"Runs on" in New Gloopy** keeps the last choice (`runs-on.js`); on the website it is that button, with "Open desktop app"
   beside Local; the phone shows none.
 - Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,

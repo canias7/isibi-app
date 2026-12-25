@@ -296,6 +296,6 @@
       paint(); X.load().then(() => { if (box.isConnected) paint(); });
     }
 
-    return { list, open: X.open, first, create, adds, edit, remove, api, schedules, jobs, mode, setMode, settings, browser, shut, told, info: X.info, short: (d) => X.short(d) };
+    return { list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, mode, setMode, settings, browser, shut, told, info: X.info, short: (d) => X.short(d) };
   };
 })();
