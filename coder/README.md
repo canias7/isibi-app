@@ -692,7 +692,7 @@ runs on the person's computer, and on the cloud machines. The original three ste
      calling them when necessary") the environment tools and request_secret are held back too (`DEFERRED_TOOLS`), about
      8,400 of the 13,000 tokens of tools every call carried; Claude Code's cloud sends its remote tools upfront, Coder
      doesn't, for the cost. Tests: `test/tool-search.test.mjs`.
-     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, vault, schedule, webhook,
+     Gloopy too since 2026-11-15 (the owner: "yes fix it too"): its jobs hold back pay, options, vault, schedule, webhook,
      monitor, stop_job and request_secret (`GLOOPY_HELD_BACK` in `gloopy-agent.mjs`, given by the machine with Gloopy's
      own jobs, not its helpers'; runCoder's `holdBack`), about 3,200 tokens lighter every call with tool_search's own
      ~350. The same note and tool_search; a loaded one stays for the chat (its record, kept by summaries); Gloopy's one
