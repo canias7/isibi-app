@@ -2565,7 +2565,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 /* The chosen task (the owner's approved design, 2026-12-01): a heading row, its next run, then History beside the details. */
 #gfApp .cd-sc-right:not(.cd-sc-empty) { padding: 22px 26px; }
 #gfApp .cd-sc-dh { display: flex; align-items: center; gap: 10px; }
-#gfApp .cd-sc-h2 { flex: 1; min-width: 0; margin: 0; font: 600 21px Georgia, "Times New Roman", serif; color: #1f1e1d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-sc-h2 { flex: 1; min-width: 0; margin: 0; font-weight: 600; font-size: 21px; color: #1f1e1d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #gfApp .cd-sc-runnow { padding: 7px 14px; }
 #gfApp .cd-sc-active { color: #706c65; font-size: 14px; }
 #gfApp .cd-sc-dsub { margin: 14px 0 0; padding-bottom: 20px; border-bottom: 1px solid #eeebe5; color: #706c65; font-size: 14px; }
