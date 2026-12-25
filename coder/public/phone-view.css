@@ -124,3 +124,20 @@ html.ph #gfGloopyApp .ph-scr .cd-scr-pic { max-width: calc((100vh - 230px) * 1.6
   @keyframes ph-up { from { transform: translateY(60%); } } @keyframes ph-in { from { transform: translateX(-60%); } } @keyframes ph-fade { from { background: transparent; } }
 }
 @media (prefers-reduced-motion: reduce) { html.ph .gf-sidewrap { transition: none; } }
+
+/* MATE'S SETTINGS (2026-12-25): the whole screen under Back: the pages as tabs in a row, and one part that scrolls. */
+html.ph #gfGloopyApp .cd-page:has(> .cd-gset-wrap) { display: flex; flex-direction: column; overflow: hidden; background: var(--ph-bg); }
+html.ph #gfGloopyApp .cd-page:has(> .cd-gset-wrap) > .cd-page-bar { flex: none; border-bottom: 0; background: none; }
+html.ph #gfGloopyApp .cd-page > .cd-gset-wrap.cd-in-page { flex: 1; min-height: 0; display: flex; align-items: stretch; justify-content: flex-start; padding: 0; }
+html.ph #gfGloopyApp .cd-page > .cd-in-page > .cd-sure-box.cd-gset { flex: 1; min-width: 0; min-height: 0; flex-direction: column; max-width: none !important; height: auto !important; margin: 0; border: 0; border-radius: 0 !important; background: none !important; }
+html.ph .cd-in-page .cd-gset-x { display: none; }
+html.ph .cd-in-page .cd-gset-nav { position: relative; flex: none; margin: 0; padding: 0 12px 8px; border-bottom: 1px solid var(--ph-ln); }
+html.ph .cd-in-page .cd-gset-navb { min-height: 40px; padding: 0 14px; border-radius: 20px; font-size: 15px; color: var(--ph-dm); }
+html.ph .cd-in-page .cd-gset-navb.is-on { background: var(--ph-bx); color: var(--ph-tx); font-weight: 600; }
+html.ph .cd-in-page .cd-gset-main { min-height: 0; border: 0; }
+html.ph .cd-in-page .cd-gset-body { padding: 18px 18px calc(28px + env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; }
+html.ph .cd-in-page .cd-gset-pt { margin-left: 0; font-size: 20px; font-weight: 600; }
+html.ph .cd-in-page .cd-gset h3.cd-gset-sl { margin-left: 0; }
+html.ph .cd-in-page .cd-gset-card { padding: 0; border: 0; border-radius: 0; background: none; }
+html.ph .cd-in-page :is(.cd-gset-foot, .cd-vault-foot, .cd-gset-none) { margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }
+html.ph .cd-in-page .cd-gset-navb:not(.is-on):hover { background: none; }

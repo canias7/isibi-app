@@ -42,6 +42,7 @@ sideways, tablet and computer sizes, light and dark. Both offer cloud chats only
 - A chat has a back arrow, who it is, Ready or Working, and three dots with everything else. The phone's own Back leads to the list too.
 - While Mate uses its computer, a small live picture sits at the top of its chat; a tap fills the screen, with Take control and Stop. It takes one
   picture every few seconds, less than the full screen's live view, and stops when it isn't looked at.
+- Mate's Settings fill the screen under Back: its pages are tabs in a row, and only the page below them scrolls. A Mate's phone steps have a small phone icon.
 - A notification or a link still opens its chat directly. Tests: `phone-list-1225`. The code is `coder/public/phone-view.js` and `.css`.
 
 New in the phone apps:
