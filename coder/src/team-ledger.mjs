@@ -7,6 +7,7 @@
 import { TEAM, partsOf, teamCents } from "./team-config.mjs";
 import { PLAN, DAY_MS } from "./plan-config.mjs";
 import { LATE_NEWS_MS, addMonths } from "./plan-ledger.mjs";
+import { SECURE_OPS, canon, gate, leave, handBar } from "./team-secure.mjs";
 
 export const ROLES = Object.freeze(["owner", "admin", "member"]);
 const CHATS_KEPT = 30, OPENS_KEPT = 1000, OPENS_SHOWN = 200, INVITES_KEPT = 300;
@@ -19,7 +20,7 @@ export const freshTeam = () => ({ v: 1, id: "", name: "", at: 0, deleted: 0, fre
 const on = (p) => !!p && !p.removed;
 export const active = (s) => Object.values(s.people).filter(on).sort((a, b) => a.joined - b.joined);
 const waiting = (s, now) => s.invites.filter((i) => !i.used && !i.cancelled && i.until > now);
-const count = (s, now) => active(s).length + waiting(s, now).length;
+export const count = (s, now) => active(s).length + waiting(s, now).length;
 const rank = (r) => 3 - ROLES.indexOf(r);
 
 /** "free", "active", "ending", "past_due" (in its days of grace); or, read only: "new" (never paid), "unpaid", "stopped", "ended". */
@@ -46,7 +47,7 @@ function useMonth(p, now) {
  * left is there for the next person). `s.month`: this month's use: each person's part (`grant`) and, in `spare`, what is left in
  * the seats nobody sits in. A new month starts with whole parts; a seat added in the middle of one holds the days left of it.
  */
-function roll(s, now) {
+export function roll(s, now) {
   const p = s.bill.sub;
   if (!p || s.free) return;
   const had = s.paid && s.paid.start === p.start ? s.paid.n : 0, n = Math.max(TEAM.included, p.seats, had);
@@ -68,18 +69,18 @@ function roll(s, now) {
 }
 /** `whole`: a month's part from its first day. Otherwise it is on top of what this person had used before they left. */
 const grant = (s, person, ticks, whole = false) => { s.grantN += 1; person.grant = { id: s.grantN, start: s.month.start, ticks, ...(whole ? { whole: true } : {}) }; };
-function sit(s, person) {
+export function sit(s, person) {
   if (s.free || !s.month) return;
   s.month.spare.sort((a, b) => b - a);
   grant(s, person, s.month.spare.shift() || 0);
 }
 
-const who = (s, uid) => (!s.deleted && Object.hasOwn(s.people, String(uid)) && on(s.people[uid]) ? s.people[uid] : null);
-const no = (why) => ({ ok: false, why });
+export const who = (s, uid) => (!s.deleted && Object.hasOwn(s.people, String(uid)) && on(s.people[uid]) ? s.people[uid] : null);
+export const no = (why) => ({ ok: false, why });
 /** May `by` do this to `to`? The Owner may to anyone else; an Admin only to Members. */
-const over = (by, to) => !!by && !!to && by.uid !== to.uid && rank(by.role) > rank(to.role);
-const runs = (by) => !!by && by.role !== "member";
-const ownerOf = (s) => Object.values(s.people).find((p) => p.role === "owner") || null;
+export const over = (by, to) => !!by && !!to && by.uid !== to.uid && rank(by.role) > rank(to.role);
+export const runs = (by) => !!by && by.role !== "member";
+export const ownerOf = (s) => Object.values(s.people).find((p) => p.role === "owner") || null;
 export const nameOf = (p) => (p ? p.name || p.email.split("@")[0] || "Someone who left" : "");
 /** (The Owner reads, so is not asked.) */
 const agreedNow = (s, p) => p.role === "owner" || !!(p.agreed && p.agreed.ver === s.read.ver);
@@ -93,11 +94,11 @@ export function make(s, { id, uid, email, name, team: called, place, free }, now
   return { ok: true };
 }
 /** Who this is in the team, by their own account or by their place; asked before anything is done in the place. Null: not in it. */
-export function member(s, { uid, place } = {}, now) {
+export function member(s, { uid, place, how = null } = {}, now) {
   const p = !s.id || s.deleted ? null : uid ? who(s, uid) : active(s).find((x) => x.place === place);
   if (!p) return { ok: true, person: null };
-  const state = teamState(s, now), agreed = !s.read.on || agreedNow(s, p);
-  return { ok: true, person: { uid: p.uid, email: p.email, name: nameOf(p), role: p.role, place: p.place, team: s.id, teamName: s.name, state, works: WORKS.has(state), agreed, askVer: agreed ? 0 : s.read.ver, readVer: s.read.on && agreed && p.role !== "owner" ? s.read.ver : 0, owner: nameOf(ownerOf(s)), people: active(s).length } };
+  const state = teamState(s, now), agreed = !s.read.on || agreedNow(s, p), stop = gate(s, p, how, now);
+  return { ok: true, ...(stop ? { stop } : {}), person: { uid: p.uid, email: p.email, name: nameOf(p), role: p.role, place: p.place, team: s.id, teamName: s.name, state, works: WORKS.has(state), agreed, askVer: agreed ? 0 : s.read.ver, readVer: s.read.on && agreed && p.role !== "owner" ? s.read.ver : 0, owner: nameOf(ownerOf(s)), people: active(s).length } };
 }
 /** Whether links and passes made for this place still work. (A former member's shared pages may be kept open by the team.) */
 export function placeOpen(s, { place, shared } = {}) {
@@ -177,6 +178,7 @@ export function remove(s, { by, uid, pages }, now) {
   if (p.role === "owner") return no("owner");
   if (by !== uid && !over(me, p)) return no("role");
   Object.assign(p, { removed: now, role: "member", pagesOpen: by !== uid && pages === true });
+  leave(s, p);
   for (const i of s.invites) if (i.email === p.email && !i.used) i.cancelled = now;
   delete s.asks[uid];
   return { ok: true, place: p.place, grant: p.grant || null };
@@ -199,6 +201,7 @@ export function setRole(s, { by, uid, role }) {
 export function hand(s, { by, uid }, now) {
   const me = who(s, by), p = who(s, uid);
   if (!me || me.role !== "owner" || !p || p === me) return no("role");
+  const bar = handBar(s, p); if (bar) return bar;
   me.role = "admin"; p.role = "owner";
   if (s.read.on) s.read = { on: false, ver: s.read.ver, at: now };
   return { ok: true };
@@ -357,10 +360,10 @@ export class Team {
   }
   async fetch(request) {
     const { op, args = {}, now = Date.now() } = await request.json();
-    const f = Object.hasOwn(OPS, op) ? OPS[op] : null;
+    const f = Object.hasOwn(OPS, op) ? OPS[op] : Object.hasOwn(SECURE_OPS, op) ? SECURE_OPS[op] : null;
     if (!f) return Response.json(no("op"), { status: 400 });
     await this.load();
-    const was = JSON.stringify(this.s), out = f(this.s, args, now);
+    const was = JSON.stringify(this.s), out = f(this.s, canon(this.s, args), now);
     if (JSON.stringify(this.s) === was) return Response.json(out);
     try { await this.state.storage.put("s", this.s); }
     catch (e) { this.s = null; this.ready = null; throw e; }

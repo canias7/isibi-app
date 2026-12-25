@@ -85,7 +85,7 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     if (ready && ID.test(state)) {
       const key = "coder/oauth/flow/" + state + ".json";
       const o = await bucket.get(key);
-      if (o) { try { flow = JSON.parse(await o.text()); } catch { flow = null; } await bucket.delete(key); } // used once
+      if (o) { try { flow = JSON.parse(await o.text()); } catch { flow = null; } await bucket.delete(key); if (flow && flow.sso) flow = null; } // used once
     }
     const fail = (desk) => desk ? notePage("Sign-in didn't finish", "Go back to the app and try again.") : go("/#gf_oauth_error=1");
     if (!flow || !(now < flow.x) || !code || code.length > 512) return fail(flow && flow.desktop);
@@ -121,7 +121,7 @@ export async function handleOAuth(request, env, { fetchFn = fetch, now = Date.no
     if (!d || !(now < d.x)) { if (o) await bucket.delete(key); return json({ error: "Sign-in didn't finish. Try again." }, 401); }
     if (d.h !== (await sha256(k))) return json({ error: "Sign-in didn't finish. Try again." }, 401);
     await bucket.delete(key); // once
-    return json({ ok: true, session: d.session, proof: d.proof });
+    return json({ ok: true, session: d.session, proof: d.proof, ...(d.team ? { team: d.team } : {}) });
   }
   return json({ error: "not found" }, 404);
 }

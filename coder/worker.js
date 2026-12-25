@@ -32,6 +32,8 @@ import { plansOn } from "./src/plan-config.mjs";
 import { handlePlan, PLAN_PATH, PLAN_DONE_PATH, donePage } from "./src/plan-routes.mjs";
 import { PlaceStop, stopAnswer } from "./src/team-place.mjs";
 import { handleTeam, TEAM_PATH } from "./src/team-routes.mjs";
+import { handleSso, isSsoPath } from "./src/team-sso.mjs";
+import { handleSecure, isSecurePath } from "./src/team-secure-routes.mjs";
 import { handleRemote, REMOTE_PREFIX } from "./src/coder-remote.mjs";
 
 /** Each account's plan and use, one object an account (2026-12-25, src/plan-ledger.mjs; the binding PLAN_ACCOUNT). */
@@ -120,6 +122,9 @@ async function answer(request, env, ctx) {
     if (isOAuthPath(url.pathname)) {
       // SIGN IN WITH APPLE, GOOGLE OR GITHUB (2026-12-11): coder-oauth.mjs.
       res = await handleOAuth(request, env);
+    } else if (isSsoPath(url.pathname)) {
+      // SIGN IN THROUGH A COMPANY (2026-12-25): src/team-sso.mjs.
+      res = await handleSso(request, env);
     } else if (url.pathname.startsWith("/api/auth/mfa/")) {
       // TWO-FACTOR WITH AN AUTHENTICATOR APP (2026-12-19): src/coder-twofactor.mjs.
       res = await handleMfa(request, env);
@@ -176,6 +181,9 @@ async function answer(request, env, ctx) {
     } else if (url.pathname === PLAN_PATH || url.pathname.startsWith(PLAN_PATH + "/")) {
       // THE PLAN (2026-12-25, src/plan-routes.mjs): what the account has and used, buying, and the payment service's news.
       res = await handlePlan(request, env, ctx, { authUser: (r) => authUser(r, env), coderAllowed });
+    } else if (isSecurePath(url.pathname)) {
+      // A TEAM'S SECURITY (2026-12-25, src/team-secure-routes.mjs): two-step sign-in for everyone and the company's own sign-in.
+      res = await handleSecure(request, env, { authUser: (r) => authUser(r, env, { own: true }), coderAllowed });
     } else if (url.pathname === TEAM_PATH || url.pathname.startsWith(TEAM_PATH + "/")) {
       // TEAMS (2026-12-25, src/team-routes.mjs): as the person themselves, whichever place the page is in.
       res = await handleTeam(request, env, ctx, { authUser: (r) => authUser(r, env, { own: true }), coderAllowed });
