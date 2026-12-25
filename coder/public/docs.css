@@ -1,4 +1,4 @@
-@font-face { font-family: "DM Sans"; src: url("/landing/dm-sans.woff2?v=5.3.1") format("woff2"); font-weight: 100 1000; ascent-override: 94.6%; descent-override: 26.4%; line-gap-override: 0%; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url("/landing/dm-sans.woff2?v=5.3.1") format("woff2"); font-weight: 100 1000; ascent-override: 96.875%; descent-override: 24.15%; line-gap-override: 0%; font-display: swap; }
 /* CODER'S DOCS (the owner, 2026-11-08): the app's look (white, black, plain greys and DM Sans), a list of sections on the
    left, the text on the right; on a phone, the list sits above the text. Reached from the landing page's top bar. */
 * { box-sizing: border-box; }

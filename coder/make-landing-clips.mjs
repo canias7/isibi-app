@@ -153,7 +153,7 @@ async function coder(name, phone) {
       const q = route.request(), u = new URL(q.url());
       if (u.origin !== home) return /^(data|blob):/.test(q.url()) ? route.continue() : route.abort();
       if (u.pathname === "/auth.js") return route.fulfill({ contentType: "text/javascript", body: auth });
-      const h = await q.allHeaders(); for (const k of Object.keys(h)) if (k.startsWith(":")) delete h[k]; delete h["content-length"];
+      const h = await q.allHeaders().catch(() => null); if (!h) return; for (const k of Object.keys(h)) if (k.startsWith(":")) delete h[k]; delete h["content-length"];
       const own = u.pathname.startsWith("/api/coder/"), ask = new Request(q.url(), { method: q.method(), headers: h, ...(["GET", "HEAD"].includes(q.method()) ? {} : { body: q.postDataBuffer() || "" }) });
       const a = own ? await (await import("./src/coder-routes.mjs")).handleCoder(ask, R.env, ctxOf, R.deps) : await WORKER.fetch(ask, R.env, ctxOf);
       return route.fulfill({ status: a.status, headers: Object.fromEntries([...a.headers].filter(([k]) => k !== "content-encoding")), body: await bodyOf(a) }).catch(() => {});

@@ -341,7 +341,7 @@ test("page in Chromium: the sidebar's Plugins (Skills and Connectors), the plugi
     await page.waitForSelector('.cpx-panel [data-pp="install"][data-pp-name="frontend"]');
     // (A page since 2026-11-29: the panel sits on the dark page, not in a dark box.)
     assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cd-page", null]), "rgb(27, 27, 27)");
-    assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cpx-panel .cpx-btn", null]), "rgb(46, 46, 46)");
+    assert.equal(await page.evaluate(([s_, a_]) => ((el) => getComputedStyle(el).backgroundColor)(document.querySelector(s_), a_), [".cpx-panel .cpx-btn", null]), "rgb(45, 45, 45)");
     if (SHOTS) await page.locator(".cpx-panel").screenshot({ path: path.join(SHOTS, "p2-panel-plugins-dark.png") });
     await page.click('.cd-page-back');
     await page.click("#cdSidePlugins");

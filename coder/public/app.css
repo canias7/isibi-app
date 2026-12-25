@@ -1,13 +1,13 @@
 /* THE PAGE AROUND CODER: the top bar and the sign-in card. */
 /* ONE LOOK (2026-12-25): the whole app has the first page's font and plain colours; plain-colours.mjs keeps it so.
    The line's height is set to the old font's (DM Sans's own is taller), so no row or button moved. */
-@font-face { font-family: "DM Sans"; src: url("/landing/dm-sans.woff2?v=5.3.1") format("woff2"); font-weight: 100 1000; ascent-override: 94.6%; descent-override: 26.4%; line-gap-override: 0%; font-display: swap; }
+@font-face { font-family: "DM Sans"; src: url("/landing/dm-sans.woff2?v=5.3.1") format("woff2"); font-weight: 100 1000; ascent-override: 96.875%; descent-override: 24.15%; line-gap-override: 0%; font-display: swap; }
 /* (Arial at DM Sans's size, for the moment before the font is there: no line moves when it comes.) */
-@font-face { font-family: "DM Sans wait"; src: local("Arial"), local("Liberation Sans"), local("Helvetica"); size-adjust: 102%; ascent-override: 92.7%; descent-override: 25.9%; line-gap-override: 0%; }
+@font-face { font-family: "DM Sans wait"; src: local("Arial"), local("Liberation Sans"), local("Helvetica"); size-adjust: 102%; ascent-override: 95%; descent-override: 23.7%; line-gap-override: 0%; }
 * { box-sizing: border-box; }
 /* A choice of two or three: a grey pill, the chosen part white (the first page's). */
 html { --seg: #e4e4e4; --seg-tx: #5a5a5a; --seg-on: #fff; --seg-ontx: #151515; }
-html[data-theme="dark"] { --seg: #333; --seg-tx: #b8b8b8; --seg-on: #505050; --seg-ontx: #f2f2f2; }
+html[data-theme="dark"] { --seg: #2d2d2d; --seg-tx: #b8b8b8; --seg-on: #434343; --seg-ontx: #f2f2f2; }
 html, body { height: 100%; margin: 0; }
 /* Titles sit close, as the first page's do. */
 html body h1, .cd-nl-ptitle, .cd-set-title, .cd-mem-head h2, .cd-sc-h2, .cd-page .cd-in-page > .cd-sure-box > .cd-sure-title, .cd-sc-head .cd-sure-title, .cx-h, .cx-dname, .skf-title,

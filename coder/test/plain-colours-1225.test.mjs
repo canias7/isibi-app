@@ -34,7 +34,7 @@ test("PC3 red, green, amber, blue and violet stay, and so do names that only loo
 test("PC4 the font is the site's own file everywhere, and nothing asks Google for Inter", () => {
   for (const f of lookFiles()) assert.doesNotMatch(read(f), /family=Inter/, f);
   assert.match(read("public/app.css"), /@font-face \{ font-family: "DM Sans"; src: url\("\/landing\/dm-sans\.woff2/);
-  for (const f of ["public/app.css", "public/docs.css", "src/page-font.mjs", "desktop/offline.html", "desktop/voice.html", "desktop/term.html", "desktop/coder-bar.html", "desktop/computer-overlay.html", "mobile/www/offline.html"]) assert.match(read(f), /ascent-override: ?94\.6%; ?descent-override: ?26\.4%; ?line-gap-override: ?0%/, f + ": a line is as high as it was");
+  for (const f of ["public/app.css", "public/docs.css", "src/page-font.mjs", "desktop/offline.html", "desktop/voice.html", "desktop/term.html", "desktop/coder-bar.html", "desktop/computer-overlay.html", "mobile/www/offline.html"]) assert.match(read(f), /ascent-override: ?96\.875%; ?descent-override: ?24\.15%; ?line-gap-override: ?0%/, f + ": a line is as high as it was");
   assert.equal(sum("desktop/vendor/dm-sans.woff2"), sum("public/landing/dm-sans.woff2")); assert.equal(sum("mobile/www/dm-sans.woff2"), sum("public/landing/dm-sans.woff2"));
   for (const f of ["desktop/offline.html", "desktop/voice.html", "desktop/term.html"]) assert.match(read(f), /vendor\/dm-sans\.woff2|voice-panels\.css/, f);
 });

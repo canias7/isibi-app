@@ -107,7 +107,7 @@ for (const dark of [false, true]) {
       assert.equal(t.text, "Context window");
       assert.ok(t.inside, "inside the window");
       assert.ok(t.near, "under or above the circle");
-      if (dark) { assert.equal(t.bg, "rgb(37, 37, 37)"); } else { assert.equal(t.bg, "rgb(255, 255, 255)"); assert.equal(t.color, "rgb(42, 42, 42)"); }
+      if (dark) { assert.equal(t.bg, "rgb(38, 38, 38)"); } else { assert.equal(t.bg, "rgb(255, 255, 255)"); assert.equal(t.color, "rgb(42, 42, 42)"); }
       if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, "context-label-" + (dark ? "dark" : "light") + ".png") }); }
       await page.mouse.move(5, 5);
       await page.waitForTimeout(250);
