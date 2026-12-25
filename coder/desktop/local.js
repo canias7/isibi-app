@@ -171,7 +171,13 @@ function makeLocal({ server, script, execPath = process.execPath, folders, envs 
     if (readOnly) wt = false;
     // (A CHAT WITH GLOOPY, 2026-12-24: in its own folder, no worktree. Turned off, a chat there does not run as one of Coder's.)
     const gl = !!gloopy && gloopy.is(folder) === true;
-    if (gl) { if (gloopy.on() !== true) throw new Error("Mate is turned off on this computer."); wt = false; gloopy.ready(folder); }
+    if (gl) { if (gloopy.on() !== true) throw new Error("Mate is turned off on this computer."); wt = false;
+      // (Its folder may have been moved or deleted since: where it is now, made again when it is gone. Nowhere to make it: said.)
+      const at = gloopy.ready(folder);
+      if (at === "") throw new Error("Mate's folder could not be made on this computer. Check that Documents can be written to, then send your message again.");
+      if (typeof at === "string") folder = at;
+      if (runners.has(chat) && runners.get(chat).folder !== folder) stop({ chat });
+    }
     if (!readOnly && !folders.isTrusted(folder)) throw new Error("Only a trusted folder can be used.");
     for (const x of extra) if (!folders.isTrusted(x)) throw new Error("Only a trusted folder can be used.");
     if (!credential) throw new Error("Sign in to the desktop app first.");

@@ -14,7 +14,7 @@ import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_TOOL_NAMES, gloopyContext } from ".
 
 import { TOOL_PERMISSIONS } from "../container/gloopy-permissions.mjs";
 // (The tools' own choices, beside the kinds of step, 2026-12-24: test/mate-perms-1224.test.mjs.)
-const TOOLS_ALLOWED = Object.fromEntries(TOOL_PERMISSIONS.map((t) => [t.key, "allow"]));
+const TOOLS_ALLOWED = Object.fromEntries(TOOL_PERMISSIONS.map((t) => [t.key, t.key === "t_outside" ? "ask" : "allow"]));
 const call = (name, args, id = name + Math.random().toString(36).slice(2, 7)) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 // The look at a sign-in page before its card (the audit, 2026-11-10) answers "it is the real page" unless a test says
@@ -1481,7 +1481,7 @@ test("GL37 (2026-11-09) the Worker keeps the owner's permissions: listed with Ma
   assert.deepEqual(g.permissionList[0], { key: "buy", label: "Buy or pay", hint: "Orders, checkouts, payments, donations" });
   const perm = (body) => go("projects/" + GLOOPY_ID + "/permissions", body ? { method: "POST", body: JSON.stringify(body) } : {});
   let r = await (await perm()).json();
-  assert.deepEqual([r.default, r.modes, Object.keys(r.permissions).filter((k) => r.permissions[k] !== "allow")], ["allow", ["ask", "allow", "deny"], ["security", "close"]]);
+  assert.deepEqual([r.default, r.modes, Object.keys(r.permissions).filter((k) => r.permissions[k] !== "allow")], ["allow", ["ask", "allow", "deny"], ["security", "close", "t_outside"]]);
   for (const bad of [{}, { set: {} }, { set: { buy: "sometimes" } }, { set: { fly: "ask" } }]) assert.equal((await perm(bad)).status, 400, JSON.stringify(bad));
   r = await (await perm({ set: { buy: "ask", delete: "deny" } })).json();
   assert.deepEqual([r.permissions.buy, r.permissions.delete, r.permissions.send], ["ask", "deny", "allow"]);
@@ -3157,7 +3157,7 @@ test("GL68 (2026-11-10) runs the owner did not start, on Coder's Worker: the mac
   const P = await import("../container/gloopy-permissions.mjs");
   assert.equal(P.TESTING, true);
   assert.deepEqual(P.AFTER_TESTING, { buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
-  assert.deepEqual(P.ALL_KEYS.filter((k) => P.DEFAULTS[k] !== "allow"), ["security", "close"], "while testing, everything else is allowed");
+  assert.deepEqual(P.ALL_KEYS.filter((k) => P.DEFAULTS[k] !== "allow"), ["security", "close", "t_outside"], "while testing, everything else is allowed");
   const perms = await (await go("projects/" + GLOOPY_ID + "/permissions")).json();
   assert.deepEqual([perms.testing, perms.default, perms.defaults.send], [true, "allow", "allow"]);
 });
@@ -6201,7 +6201,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.ok(ui.includes("out.push('<div class=\"cd-ai\">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));"));
   assert.match(ui, /e\.shots\.filter\(\(u\) => typeof u === 'string' && u\.length <= 60000 && \/\^data:image\\\/jpeg;base64,\[A-Za-z0-9\+\/\]\+=\*\$\/\.test\(u\)\)\.slice\(0, 2\)/, "only the machine's own small JPEGs, two at most");
-  assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));\n"));
+  assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results, !!(S.project && S.project.here && schedWaiting(S.events || []))));\n"));
   assert.match(ui, /      if \(e\.type === 'text' && e\.quiet === true\) return;\n(      (\/\/[^\n]*|if \(!GLOOPY [^\n]*)\n)*      flush\(\);/, "a quiet line is left out of the chat");
   assert.match(GLOOPY_SYSTEM, /Its card shows your browser live, so a QR code can be scanned right from it: hand it off rather than telling the\n  owner to look at your browser\./);
   assert.match(css, /\.cd-result-pics img \{[^}]*width: min\(320px, 100%\)/);
@@ -6213,6 +6213,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   const words = (turn, results = {}) => /<span class="cd-status-t">([^<]*)<\/span>/.exec(statusLine(turn, results))[1];
   assert.equal(words([{ type: "text", text: "On it, opening the order form now. Then the rest." }, { type: "bash", id: "x", verb: "Opening", command: "shop.example" }]), "On it, opening the order form now.");
   assert.equal(words([{ type: "bash", id: "x", verb: "Opening", command: "shop.example\nmore" }]), "Opening shop.example");
+  assert.match(statusLine([{ type: "text", text: "On it." }], {}, true), /Waiting for you/, "a Mate on this computer asks in the middle of its work");
   assert.equal(words([{ type: "bash", id: "x", verb: "Opening", command: "shop.example" }], { x: { type: "result" } }), "Thinking");
   assert.match(statusLine([], {}), /^<div class="cd-status" role="status"><span class="cd-spin" aria-hidden="true"><\/span>/);
 });

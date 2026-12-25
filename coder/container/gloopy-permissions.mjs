@@ -90,7 +90,18 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_phphoto", label: "Ask you for a photo", hint: "Phone only. You take or pick it yourself", tools: ["phone_photo"], does: "ask you for a photo" },
   { key: "t_phopen", label: "Open maps, calls and messages", hint: "Phone only. Ready to go, you press the last button", tools: ["phone_open"], does: "open a screen on your phone" },
   { key: "t_new", label: "Make another Mate", hint: "A new one in your list, when you ask for it", tools: ["new_gloopy"], does: "make another Mate" },
+  { key: "t_outside", label: "Files outside its folder", hint: "Files and folders anywhere else on your computer", tools: [], does: "use files outside its folder" },
 ].map((p) => Object.freeze({ ...p, tools: Object.freeze(p.tools) })));
+/**
+ * WHERE A ROW APPLIES, when it is one place only (2026-12-25): "local", a Mate on the person's own computer, which has a folder of its
+ * own there; "cloud", one with a computer of its own in the cloud. The page shows a small sign on these rows; every other row holds in both.
+ */
+const ONLY = Object.freeze({ t_outside: "local", events: "cloud", t_screen: "cloud", t_files: "cloud", t_getfiles: "cloud", t_page: "cloud", t_keys: "cloud",
+  // (The phone is asked through the cloud, by a cloud Mate only.)
+  t_phcal: "cloud", t_phcaladd: "cloud", t_phcaldel: "cloud", t_phcontact: "cloud", t_phremind: "cloud", t_phremadd: "cloud", t_phremdel: "cloud", t_phalarm: "cloud", t_phplace: "cloud", t_phphoto: "cloud", t_phopen: "cloud" });
+export const permissionOn = (k) => (Object.hasOwn(ONLY, k) ? ONLY[k] : "");
+/** What starts at Ask even while everything else starts at Always allow: the rest of the person's own computer is theirs. */
+const ASK_FIRST = Object.freeze(["t_outside"]);
 /** The tools whose row is one of the kinds in the first group (looked at where the tool runs, for what each call would do). */
 export const KIND_OF_TOOL = Object.freeze({ pay: "buy", sign_in: "login", schedule: "schedule", webhook: "events", create_scheduled_task: "schedule", update_scheduled_task: "schedule", list_scheduled_tasks: "schedule" });
 /** The first group as the page shows it: the kinds, and the rows that go with them. */
@@ -122,7 +133,7 @@ export const TESTING = true;
 /** Each kind's setting once testing is over, until the owner picks their own: what could cost money, reach other people, delete or change things, or share their details asks first. */
 export const AFTER_TESTING = Object.freeze({ buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
 /** The setting of a kind the owner has not picked. (`start`: its own, while testing too.) */
-export const defaultFor = (k) => (PERMISSIONS.find((p) => p.key === k) || {}).start || (TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
+export const defaultFor = (k) => (PERMISSIONS.find((p) => p.key === k) || {}).start || (ASK_FIRST.includes(k) ? "ask" : TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
 /** The default as one word, for the settings screen ("allow" while testing; "mixed" after it: see `defaults`). */
 export const DEFAULT_MODE = TESTING ? "allow" : "mixed";
 /** Every kind's default, for the settings screen. */
@@ -137,18 +148,20 @@ export function cleanPermissions(raw) {
   return out;
 }
 
-/** Whether everything is allowed. */
-export const allAllowed = (perms) => ALL_KEYS.every((k) => cleanPermissions(perms)[k] === "allow");
+/** Whether everything is allowed (of what a Mate in the cloud can do). */
+export const allAllowed = (perms) => ALL_KEYS.filter((k) => permissionOn(k) !== "local").every((k) => cleanPermissions(perms)[k] === "allow");
 
 /** The label of a kind, for the cards and Gloopy ("Buy or pay"), or "" for none. */
 export const permissionLabel = (k) => (ALL_PERMISSIONS.find((p) => p.key === k) || {}).label || "";
 
-/** The owner's settings in Gloopy's context, one line each. */
-export function permissionLines(perms) {
+/** The owner's settings in Gloopy's context, one line each. `here`: it works on the owner's own computer, so the rows for only the cloud are left out, and the one for the rest of that computer is in. */
+export function permissionLines(perms, { here = false } = {}) {
+  const mine = (x) => permissionOn(x.key) !== (here ? "cloud" : "local");
   const p = cleanPermissions(perms);
   // NEVER, SAID BEFORE STARTING (live test, 2026-11-13: with Buy or pay on Never, Gloopy opened the shop and typed the
   // owner's address in, and only learned it couldn't pay at the card): the owner hears it first, and decides.
   const word = { allow: "always allowed: go ahead, then say what you did", ask: "ask first", deny: "never: don't do it, not even another way. If a task needs it, say so before you start, and do the rest only if the owner still wants it" };
-  const tools = TOOL_PERMISSIONS.filter((x) => p[x.key] !== "allow").map((x) => "- " + (x.tools.length ? "The tool " + x.tools.join(", ") : "Its browser") + " (" + x.label + (x.when ? ": " + x.hint.toLowerCase() : "") + "): " + (p[x.key] === "deny" ? word.deny : "just use it: the owner is asked on a card by the app"));
-  return [...PERMISSIONS.map((x) => "- " + x.label + " (" + x.hint.toLowerCase() + "): " + word[p[x.key]]), ...tools].join("\n");
+  const tools = TOOL_PERMISSIONS.filter((x) => mine(x) && x.key !== "t_outside" && p[x.key] !== "allow").map((x) => "- " + (x.tools.length ? "The tool " + x.tools.join(", ") : "Its browser") + " (" + x.label + (x.when ? ": " + x.hint.toLowerCase() : "") + "): " + (p[x.key] === "deny" ? word.deny : "just use it: the owner is asked on a card by the app"));
+  const outside = here ? ["- Files outside your folder, anywhere else on this computer: " + { allow: "always allowed: just use what the task needs", ask: "just use what the task needs: the owner is asked on a card by the app, and can allow that folder for good", deny: "never: work only in your own folder. If a task needs another place, say so" }[p.t_outside]] : [];
+  return [...PERMISSIONS.filter(mine).map((x) => "- " + x.label + " (" + x.hint.toLowerCase() + "): " + word[p[x.key]]), ...tools, ...outside].join("\n");
 }

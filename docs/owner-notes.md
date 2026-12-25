@@ -80,6 +80,27 @@ What each store still needs is listed in `coder/mobile/README.md`.
   are in `coder/README.md`, "The app preview". Until then the pane says it isn't set up yet.
 - Tests: `cloud-term-1225`, `cloud-term-worker-1225`, `cloud-term-page-1225`, `cloud-walls-1225`, `cloud-handoff-1225`,
   `cloud-continue-page-1225`.
+
+## 2026-12-25: Mate on your own computer is finished and on (in the next app release)
+
+- **New Mate now offers Local and Cloud** in the desktop app, and remembers the last choice. Local works on the person's own computer; its chats,
+  files and memory stay there. The website and the phone offer the cloud only and point to the desktop app. An app that is not updated yet
+  says to update.
+- **The Permissions page decides, the same page and choices as in the cloud.** Manual and Auto are gone for local Mate, and no safety checker asks on
+  top. New row, only for local: **Files outside its folder**, on Ask to begin with. Its card can also always allow one folder.
+- **Never, whatever the page says:** saved passwords and keys, erasing a disk or the home folder.
+- **It goes on with the window closed**, so its jobs and schedules run: by the clock on Windows, in the menu bar on a Mac, with Quit there. A switch
+  turns that off on Windows. "Start when I log in" is there too, off until pressed.
+- **Settings, This computer:** its folder, the allowed folders with Remove, where its browser is signed in with Sign out, and the background
+  switches. Files (open, show in folder) and Memory (read and change) have their own pages there.
+- **Fixed on the way:** a download the page said to ask about was kept without asking; a plugin's step (send, buy, delete...) and a file sent to a
+  plugin did not go by the page here; notes written with a command went past their row; its helpers did not follow the new row; AI trouble
+  showed codes instead of plain words; Coder's words showed in some of Mate's cards; a moved Documents folder lost its Mate folder.
+- Tried in the real app on Linux with a pretend AI: several Mates at once, eight messages in a row and six waiting (each got its own answer), stop,
+  the window closed in the middle, its folder deleted and moved, big files and odd names. The Mac and Windows buttons (suite `own-dry`) run the
+  same; not pressed yet. Not tried live with the real AI.
+- Tests: `gloopy-local-1224`, `gloopy-here-1224`, `gloopys-page-1224`, and in the desktop app `gloopy-home-1224`, `gloopy-app-1224`, `mate-local-1225`.
+
 ## 2026-12-25: Memberships (built, switched off)
 
 - **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
@@ -103,6 +124,7 @@ What each store still needs is listed in `coder/mobile/README.md`.
 - **For you to do** is in `coder/README.md`, "Memberships": the Stripe account, its prices, the webhook, three secrets, and a lawyer's look at the new
   Privacy and Terms lines.
 - Checked with a pretend Stripe and a real browser, not live. Tests: `plan-meter`, `plan-ledger`, `plan-pay`, `plan-paths`, `plan-lines`, `plan-work`, `plan-page`.
+
 ## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
 
 - **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the

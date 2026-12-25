@@ -353,7 +353,7 @@ import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile,
 import { ATTACH_FILE_MAX, keepAttach, attachOf, attachedFor } from "./coder-attach.mjs";
 import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, writeWebhooks, hookAddress, hookKey, callHasKey, webhooksForTurn, callData, eventText } from "./gloopy-webhooks.mjs";
 // (Gloopy's own modes for what it may do, Ask, Always allow or Deny, named apart from Coder's permission modes: merged 2026-11-13.)
-import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions } from "../container/gloopy-permissions.mjs";
+import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, permissionOn } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
 import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl } from "./coder-artifacts.mjs";
@@ -365,7 +365,7 @@ import { rememberPerson, peekNotices, dropNotices } from "./coder-artifact-share
 import { idleHoursOf, WATCH_IDLE_HOURS, deliverToChat, takeInbox, sweepIdle, watchesOf, chatRepliesStopped } from "./coder-page-watch.mjs";
 import { servePublicArtifact, serveArtifactDb } from "./gloopy-pages.mjs";
 import { scanCard } from "./gloopy-cardscan.mjs";
-import { vaultAnswer, gloopyLocalSetup } from "./gloopy-desktop.mjs";
+import { vaultAnswer, gloopyLocalSetup, hereOn as mateHereOn } from "./gloopy-desktop.mjs";
 import { readLogins, saveLogin, editLogin, importLogins, removeLogin, loginList, loginFor, loginSite, LOGINS_MAX, readCards, saveCard, editCard, removeCard, cardList, cardLabel, cardBrand, checkCard, cardFor, cardsForTurn, CARDS_MAX, readContacts, saveContact, editContact, removeContact, contactList, CONTACTS_MAX } from "./gloopy-vault.mjs";
 import { cleanSchedule, checkSchedule, whenLocal, whenWords, cleanWebhook, HOOK_ID, okZone } from "../container/gloopy-schedule.mjs";
 import { summarize, compactHistory, marksAfter, COMPACT_HISTORY_AT, CODER_COMPACT_SAFETY, sideAnswer, BTW_KEEP, BTW_QUESTION_MAX } from "./coder-summary.mjs";
@@ -2635,7 +2635,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (A NEW GLOOPY ON THE COMPUTER GREETS FIRST TOO, 2026-12-24: its first words, made here as the cloud's are, with no AI call. The
       // computer keeps them with the chat; nothing of them, nor which Gloopy it is, is kept here.)
       const g = keep && body.gloopy && typeof body.gloopy === "object" ? body.gloopy : null;
-      return json({ ok: true, project: keep ? keptView(meta) : meta, ...(g ? { hello: hello({ name: String(g.name || "Mate").slice(0, 60), job: String(g.job || "").slice(0, 2000), person: body.person, has: await hasOf(bucket, uid), here: true }) } : {}) });
+      return json({ ok: true, project: keep ? keptView(meta) : meta, ...(g ? { hello: hello({ name: String(g.name || "Mate").slice(0, 60), job: String(g.job || "").slice(0, 2000), person: body.person, has: await hasOf(bucket, uid), here: true, outside: (await readPermissions(bucket, uid)).t_outside }) } : {}) });
     }
     if (coderPaused) return pausedAnswer(false);
     // (NO CAP ON LOCAL CHATS, 2026-12-16, the owner: "No limit, since it is in the user's device"; Claude Code sets no limit
@@ -2761,7 +2761,7 @@ export async function handleCoder(request, env, ctx, deps) {
   }
   // (MATE'S SETTINGS WITHOUT ITS CLOUD, 2026-12-24: an account whose Mates are all on its own computer still has its Permissions, rules,
   // sites and Vault here, the ones a Local Mate goes by. Nothing here starts a machine.)
-  const settingsOnly = id === GLOOPY_ID && gloopyPaused && env.GLOOPY_LOCAL === "on" && (GLOOPY_SETTINGS.has(parts[2]) || (parts[2] === "signins" && request.method === "GET"));
+  const settingsOnly = id === GLOOPY_ID && gloopyPaused && mateHereOn(env) && (GLOOPY_SETTINGS.has(parts[2]) || (parts[2] === "signins" && request.method === "GET"));
   if (!meta && settingsOnly) meta = newGloopy();
   if (!meta) return json({ error: "no such project" }, 404);
   // GLOOPY'S MACHINE (2026-11-12): its own size, suspended when idle so it is back in under a second (2026-11-12).
@@ -5980,7 +5980,7 @@ async function gloopyPermissions(g) {
   const plugins = async () => (await readConnectors(bucket, uid)).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = unsetPerm(c, t) ? "allow" : permOf(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : asks ? "ask" : p, ...(asks ? { always: true } : {}) }; }) }));
   // (`off`: what isn't set up for this person yet, said in its row.)
   const off = linesOff(g.env, g.user), row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
-  const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING });
+  const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter(([, v]) => v)), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING });
   if (request.method === "GET") return out(now);
   if (request.method !== "POST") return json({ error: "Mate has no permissions " + request.method }, 400);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
