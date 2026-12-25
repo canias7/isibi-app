@@ -108,7 +108,7 @@ import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, p
 import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote, exitedWorktreeSince } from "./coder-context.mjs";
 import { fileNameOf } from "./gloopy-browser.mjs";
 import { screenNeedsCheck } from "./gloopy-screen.mjs";
-import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
+import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, mayAct, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanLive } from "./mate-live.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
@@ -3652,10 +3652,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // THE OWNER'S STOP WHILE GROK ANSWERS (round 6; the owner, 2026-11-14: "do what claude code does"): Claude Code 2.1.325 aborts
   // its model's request at once, keeps nothing of the answer it cut, and adds "[Request interrupted by user]" ("by the owner"
   // here, coder-parallel.mjs; its ki on an aborted stream). Coder's request goes with an abort signal, and its Stop is looked
-  // for every STOP_POLL_MS meanwhile: STOP_SEEN when the Stop came first. In Coder's own runs; Gloopy's as before.
+  // for every STOP_POLL_MS meanwhile: STOP_SEEN when the Stop came first. In Coder's own runs, and Mate's since 2026-12-25 (its answer
+  // came all the same, however long after the Stop); a helper's as before.
   const STOP_SEEN = Symbol("stopped while Grok answered"), STOP_POLL_MS = 200;
+  const helperRun = !!offered && !localGloopy && !gloopyRun;
   const sendOrStop = (req) => {
-    if (offered || typeof deps.stopped !== "function") return deps.send(req);
+    if (helperRun || typeof deps.stopped !== "function") return deps.send(req);
     const ctl = new AbortController();
     let timer = null, over = false;
     const seen = new Promise((ok) => {
@@ -7673,7 +7675,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // (The owner's Stop while Grok answered, sendOrStop: its answer is not kept, cut by the Stop or come after the Stop's time,
     // as one Claude Code's Stop would have cut; then its mark of a model's answer cut short. Round 6.)
     // (The chat's record of what that request carried goes on the mark, as its answer is not kept: the cache fix.)
-    if (!offered && (answer === STOP_SEEN || ((await stopped()) && stopSaidAt() > 0 && stopSaidAt() < answeredAt))) { convo.push({ ...interruptedNote(false), ...(tsUpfrontNew ? { toolsDeclared: tsUpfrontNew } : {}), ...(tsLocksNew ? { toolLocks: tsLocksNew, toolLocksV: TOOLS_V } : {}) }); emit({ type: "stopped" }); return end("stopped"); }
+    if (!helperRun && (answer === STOP_SEEN || ((await stopped()) && stopSaidAt() > 0 && stopSaidAt() < answeredAt))) { convo.push({ ...interruptedNote(false), ...(tsUpfrontNew ? { toolsDeclared: tsUpfrontNew } : {}), ...(tsLocksNew ? { toolLocks: tsLocksNew, toolLocksV: TOOLS_V } : {}) }); emit({ type: "stopped" }); return end("stopped"); }
     }
     // PICTURES STAY FOR THE WHOLE JOB (live test, 2026-11-05: sending them only
     // in the first round made Grok invent a picture when it answered after a few
@@ -9875,7 +9877,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // YOUR RULES APPLY TO OPENING A SITE TOO (the second docs check, 2026-11-10: Grok Bot's review "checks each action";
         // a rule such as "never open shady.example" could not stop an open): an open is checked when the owner has rules,
         // or a choice for that site.
-        if (needsCheck(act) || (act.action === "open" && (browserRules.length > 0 || siteOn))) {
+        if (needsCheck(act) || (act.action === "open" && (browserRules.length > 0 || siteOn)) || (mayAct(act) && !stepsAllowed(perms))) {
           let about = pageNow;
           if (!about) try { about = await hub.describe(act.action === "press" ? "" : String(act.ref || "")); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
           // Opening a page or going back is about the page, never the element that has the focus (live test, 2026-11-10: an

@@ -5534,6 +5534,9 @@
     // CTRL+ENTER WITH AN EMPTY BOX WHILE CODER WORKS sends what is queued right away (the reference app, 2026-12-02).
     // (And while the job paused on a permission card: the message closes it and goes out, live test 1202c B1.)
     if (!text && opts && opts.now && S.project && (S.running || (S.project.parked && S.project.parked.kind === 'permission')) && queuedNow().length) return sendQueuedNow(queuedNow()[0].qid);
+    // (ANOTHER ONE WHILE A QUEUED ONE IS STILL ON ITS WAY, 2026-12-25: it was dropped, and its words wiped from the box as the first arrived.
+    // It stays in the box and goes out right after; the same words pressed twice go once.)
+    if (S.queueSending && S.project && text && text !== S.queueText && !comments.length && !pics.length && !att.length) { S.sendNext = { id: S.project.id, text, opts, draft: S.draft }; return; }
     if ((!text && !comments.length && !pics.length && !att.length) || !S.project || S.queueSending) return;
     // (A message that goes out now is the newest word: one still held from before the chat loaded is not sent after it.)
     S.sendAfterOpen = null;
@@ -5554,26 +5557,30 @@
       if (GLOOPY && (pics.length || att.length || !text || replyTo)) { S.error = replyTo && text ? 'Mate is still working: send your reply once it is done, or take the quote off.' : att.length ? 'Mate is still working: send files once it is done.' : 'Mate is still working: send pictures once it is done.'; return draw(); }
       if (pics.length || comments.length || att.length || !text) { S.error = parkedWait ? 'Coder is waiting for your answer on its card: send pictures or line comments once it is done.' : S.ending ? 'Coder is saving to the branch: send pictures or line comments in a second, once it is saved.' : att.length ? 'Coder is still working: send files once it is done.' : 'Coder is still working: send pictures or line comments once it is done.'; return draw(); }
       // (Its own flag: the first message's S.sending is left as it is while it is still on its way.)
-      S.queueSending = true; S.error = '';
+      S.queueSending = true; S.queueText = text; S.error = '';
+      // (What is typed meanwhile stays: only the words that went are taken out of the box.)
+      const was = S.draft || '', sentOut = () => { if ((S.draft || '') === was) boxEmpty(); };
+      const nextOne = () => { const x = S.sendNext; S.sendNext = null; if (x && S.project && S.project.id === x.id && S.draft === x.draft) send(x.text, x.opts); };
       const id = S.project.id;
       // (Its own id, so the same message is never started twice: 2026-11-15.)
       const qkey = sendKey(id, text);
       const qmid = midFor(qkey);
       const q = await call('/projects/' + encodeURIComponent(id) + '/message', { method: 'POST', body: JSON.stringify({ text, mid: qmid }) });
       S.queueSending = false;
-      if (!S.project || S.project.id !== id) return draw();
+      if (!S.project || S.project.id !== id) { S.sendNext = null; return draw(); }
       if (q.status !== 200) keepMid(qkey, qmid, q); else S.unsentMid = null;
       // (Waiting but not taken by the job, or not started: said under the box, never a silent "sent". 2026-11-24.)
       if (q.status === 200 && q.data && q.data.queued) {
-        S.queue = q.data.queue || []; boxEmpty(); S.error = S.queueSaid = q.data.error ? String(q.data.error) : '';
+        S.queue = q.data.queue || []; sentOut(); S.error = S.queueSaid = q.data.error ? String(q.data.error) : '';
         // (Ctrl+Enter: queued, then everything queued goes to Coder right away, as the reference app's Ctrl+Enter.)
-        if (opts && opts.now && S.running && queuedNow().length) { draw(true); return sendQueuedNow(queuedNow()[0].qid); }
-        return draw(true);
+        if (opts && opts.now && S.running && queuedNow().length) { draw(true); return Promise.resolve(sendQueuedNow(queuedNow()[0].qid)).then(nextOne); }
+        draw(true); return nextOne();
       }
       // (The save had just ended, so it went out at once as the next message: the chat is loaded to follow it.)
-      if (q.status === 200 && q.data && q.data.reload && q.data.project) { boxEmpty(); stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return reloadChat(id); }
+      if (q.status === 200 && q.data && q.data.reload && q.data.project) { sentOut(); stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
       // (The job had just ended, so the server started this message as a new job: it was sent, and the chat is followed.)
-      if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { boxEmpty(); S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return reloadChat(id); }
+      if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { sentOut(); S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return Promise.resolve(reloadChat(id)).then(nextOne); }
+      S.sendNext = null; if (was && S.draft && S.draft !== was) S.draft = was + '\n' + S.draft;
       S.error = sendFailText(q, false);
       return draw();
     }
@@ -6501,6 +6508,8 @@
       : rej ? rejMark(REJ_FILE.test(String(e.tool || '')), rej.ans && rej.ans.comment)
       // (Not run because auto mode's check had no usable answer: dim, not an error, as the reference app shows it; Bash docs pass 8.)
       // (A step not run says why, on hover and in a short line beside it: the frontend audit of 2026-11-24.)
+      // (Set to Never on Mate's Permissions page, 2026-12-25: not done, as the person chose; no error.)
+      : GLOOPY && state === 'bad' && r && /^not done: /.test(String(r.output || '')) ? '<span class="cd-st cd-st-notrun">not done</span>'
       : state === 'bad' && r && typeof r.notRun === 'string' && r.notRun ? '<span class="cd-st cd-st-notrun" data-tip="' + esc(notRunWhy(r)) + '">not run</span>' + notRunLine(r)
       : state === 'bad' ? '<span class="cd-st cd-st-bad"' + (r.ran === false && notRunWhy(r) ? ' data-tip="' + esc(notRunWhy(r)) + '"' : '') + '>✕ ' + (r.timedOut ? 'timed out' : autoBlockOf(r) ? 'blocked' : hookBlockOf(r) ? 'blocked by hook' : r.hookDenied === true ? 'denied by hook' : r.denied === true ? 'refused' : r.ran === false ? 'not run' : e.tool ? 'error' : 'exit ' + esc(r.code)) + '</span>' + (r.ran === false && !r.timedOut && !autoBlockOf(r) && !hookBlockOf(r) && r.hookDenied !== true && r.denied !== true ? notRunLine(r) : '')
       : state === 'bg' ? '<span class="cd-st cd-st-bg"><i></i>running</span>'
@@ -7278,6 +7287,8 @@
       else if (GLS() && window.gfLineOver && window.gfLineOver(e)) out.push('<p class="gls-time">' + esc(e.text) + '</p>');
       else if (e.type === 'user' && e.sched && GLS()) out.push('<p class="gls-time">' + esc('Scheduled: ' + e.sched) + '</p>');
       else if (e.type === 'user' && (ups = userPastes(spokenText(GLOOPY && window.MateShop ? window.MateShop.words(e.text) : e.text), e.pastes), true)) userPut(out, e, i, '<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
+      // (An answer with no words, 2026-12-25: said so, never an empty bubble.)
+      else if (GLOOPY && e.type === 'done' && !String(e.text || '').trim() && !(e.shots || []).length) out.push('<div class="cd-localnote">No answer came back. Send it again.</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai"' + (MM() ? MM().its(e) : '') + '>' + prose(e.text) + '</div>' + (MM() ? MM().under(e) : '') + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
       else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
@@ -7436,7 +7447,8 @@
           // EXPIRED, IT CAN STILL BECOME A RULE (Grok Bot's "Always allow next time").
           (!live && ruleOffered && !e.byRule && e.kind !== 'connector' && e.kind !== 'tool' && expiredOf(i, e) && !S.events.slice(i + 1).some((x) => x.type === 'user') ? (S.ruleSaved === e.id ? '<p class="cd-card-until">Saved: next time Mate goes ahead.</p>' : '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-allow-next="' + esc(e.id) + '" data-step="' + esc(step + (e.site ? ' on ' + e.site : '')) + '">Always allow next time</button></div>') : '') +
           (live ? (S.cardMsg && S.cardMsg.id === e.id ? '<p class="cd-secret-err">' + esc(S.cardMsg.text) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-no" data-approve="deny" data-card="' + esc(e.id) + '">' + nay + '</button>' + (!ruleOffered || e.byRule ? '' : '<button type="button" class="cd-card-no" data-approve="always" data-card="' + esc(e.id) + '" data-tip="' + (e.kind === 'connector' ? 'Set this tool to Always allow, on the Connectors page' : e.kind === 'tool' ? 'Set this tool to Always allow, on the Permissions page' : 'Allow steps like this from now on (a rule Mate’s checks follow)') + '">Always allow</button>') + '<button type="button" class="cd-card-yes" data-approve="once" data-card="' + esc(e.id) + '">' + yes + '</button></div>' : '') + '</div>');
-        if (GLS()) out.push(GL.card(out.pop(), step));
+        // (A long command once, in full under the question, not twice: 2026-12-25.)
+        if (GLS()) out.push(GL.card(out.pop(), step.length > 120 && e.detail ? step.slice(0, 100).trimEnd() + '…' : step));
       }
       else if (e.type === 'key') {
         // YOUR SECURITY KEY FOR GLOOPY'S BROWSER (2026-11-11; Grok Bot's "Use hardware security keys"): a page there asks to
@@ -20236,7 +20248,7 @@
     const cardAnswer = async (id, a, body, failed) => {
       const r = await call(cardPath(a), { method: 'POST', body: JSON.stringify({ id, ...body }) });
       // A card whose time was up (the audit, 2026-11-10): the chat is shown again, with the card marked expired.
-      if (r.status === 409 && r.data && r.data.expired) { if (r.data.project) S.project = r.data.project; return reloadChat(S.project.id); }
+      if (r.status === 409 && r.data && r.data.expired) { if (r.data.project) S.project = r.data.project; return reloadChat(S.project.id); } /* (Answered in another window, 2026-12-25: the chat as it is now, never a card that waits for nothing.) */ if (r.status === 409 && r.data && r.data.answered && S.project) { S.cardMsg = null; const pid = S.project.id; setTimeout(() => { if (S.project && S.project.id === pid) reloadChat(pid); }, 1200); return; }
       if (r.status !== 200) { S.cardMsg = { id, text: (r.data && r.data.error) || failed }; draw(); return; }
       S.cardMsg = null; if (r.data && r.data.project) S.project = r.data.project;
       if (r.data && Array.isArray(r.data.cards)) S.cards = r.data.cards;

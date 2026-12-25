@@ -299,6 +299,12 @@ test("GC6 (2026-11-13) the Worker: a long answer is cut for Mate, and the connec
   s.answer = { content: [{ type: "text", text: "no such project" }], isError: true };
   r = await (await go("projects/" + GLOOPY_ID + "/approve", { method: "POST", body: JSON.stringify({ id: "ap2", decision: "once" }) })).json();
   assert.match(r.project.note, /, but the call failed: no such project\. Say so, or try another way if it makes sense\.\)$/);
+  // (2026-12-25) Set to Never on the Permissions page while its card waited: Allow once calls nothing, and Mate is told why.
+  await go("projects/" + GLOOPY_ID + "/message", { method: "POST", body: JSON.stringify({ text: r.said, card: true }) });
+  await endOnCard("ap3"); const n = s.calls().length;
+  await (await import("../src/coder-mcp.mjs")).setPerms(bucket, "u1", (await readConnectors(bucket, "u1"))[0].id, { tool: "create_issue", perm: "block" });
+  r = await (await go("projects/" + GLOOPY_ID + "/approve", { method: "POST", body: JSON.stringify({ id: "ap3", decision: "once" }) })).json();
+  assert.equal(s.calls().length, n); assert.match(r.project.note, /set this tool to Never on the Permissions page/);
 });
 
 test("GC9 (2026-12-25) Mate's Permissions page lists each connected plugin with a row for each of its tools: the choices are the connector's own, one nobody set is on Always allow for Mate; Never, Ask and Always allow reach its next turn, and a turn that works now too", async () => {
@@ -333,6 +339,7 @@ test("GC9 (2026-12-25) Mate's Permissions page lists each connected plugin with 
   assert.match((await ask())[0], /just set this plugin's tool to Ask/); assert.equal((await ask())[1], 0); assert.equal((await ask(meta, false))[1], 1, "on this computer the app's own card asked");
   await set("create_issue", "deny"); assert.match((await ask())[0], /to Never/); assert.equal((await ask(meta, false))[1], 0); assert.equal((await ask({ ...meta, kind: "" }))[1], 1);
   await set("create_issue", "allow"); assert.equal((await ask())[1], 1);
+  const n = s.calls().length, hooked = await mcpCallFor(env, bucket, uid, GLOOPY_ID, String(meta.turn), meta, { hook: { server: "Fake", tool: "create_issue", args: {} } }, { fetchFn: s.fetchFn, cloud: true }); assert.deepEqual([hooked.status, s.calls().length], [403, n], "Mate has no hooks");
 });
 
 // ── THE PAGE ────────────────────────────────────────────────────────────────────────────────────────────────────────

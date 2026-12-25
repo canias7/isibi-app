@@ -1849,6 +1849,8 @@ export async function mcpCallFor(env, bucket, uid, id, turn, meta, body, { fetch
   if (body && body.answer && typeof body.answer === "object") { const k = await keepAnswer(bucket, uid, id, body.answer); return answer(k, k.error ? 400 : 200); }
   // AN MCP_TOOL HOOK'S CALL (fix round 4, CL4): { hook: { server, tool, args, timeoutMs } }, only to a connector this chat
   // has: hookCall.
+  // (Mate has no hooks: 2026-12-25.)
+  if (body && body.hook && meta && meta.kind === "gloopy") return answer({ error: "not one of this job's connector tools" }, 403);
   if (body && body.hook && typeof body.hook === "object" && !Array.isArray(body.hook)) return answer(await hookCall(env, bucket, uid, id, turn, meta, body.hook, { fetchFn, now }));
   if (!body || typeof body.tool !== "string") return answer({ error: "that tool call could not be read" }, 400);
   const which = await jobTool(bucket, uid, id, turn, body.tool);
