@@ -9,10 +9,10 @@ computer (a folder they pick, or a fresh scratch folder under `~/.coder/chats/` 
 starts the agent (`container/`, through `container/coder-local.mjs`) as a child process for each open chat; nothing
 on the computer listens on the network. The agent's AI calls go to this Worker (`/api/coder/model`), which passes
 them to Grok; the Grok key never reaches the computer. Each deploy also sends the agent's newest code to installed
-apps (`make-agent-bundle.mjs`, `desktop/agent-ota.js`). A browser alone can sign in and read, but cannot run a chat.
-**Gloopy can run in the cloud again on the owner's own Linux machine** (2026-12-24), behind its own switch, off by default:
-see "Gloopy's own computers" below and `host/README.md`. **So can Coder's cloud chats** (the same day, the same machine, a switch
-of their own, off by default): see "Coder's cloud chats" below. While a switch is off its product's cloud side is paused as before
+apps (`make-agent-bundle.mjs`, `desktop/agent-ota.js`). A browser alone can sign in, read and use cloud chats, but cannot run a local chat.
+**Gloopy runs in the cloud on the owner's own Linux machine** (on since 2026-12-24, behind its own switch; the page calls it **Mate**):
+see "Gloopy's own computers" below and `host/README.md`. **So do Coder's cloud chats** (on since the same day, on the same machine, with
+a switch of their own): see "Coder's cloud chats" below. While a switch is off its product's cloud side is paused as before
 (`worker.js` always passes `cloudPaused: true`; the switch and the account list lift it for one request's account). "Paused" in the
 rows below means that. The long "How it works" section further down
 is a dated log of changes, oldest product first; much of it describes the cloud product as it was.
@@ -21,7 +21,7 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 |---|---|
 | `worker.js` | The Cloudflare Worker (`gofarther-coder`): the page and `/api/coder/*` |
 | `wrangler.jsonc` | Its config: addresses, bucket, settings (no container since 2026-12-03; migration `v2` deletes the old `CoderContainer` class) |
-| `public/` | The page: sign-in (`auth.js`, `app.js`), Coder's chat and its pages (`coder.js`, `coder.css`; `coder-dark.css` is made from `coder.css` by `make-dark-css.mjs`), the Plugins page with its Skills and Connectors tabs (`coder-plugins.js`), dictation (`coder-voice.js`), the phone pairing code (`coder-qr.js`), the sidebar's update item (`update-item.js`), pages shown and shared (`page-view.js`, `page-frame.js`, `page-share.js`, `invite-view.js`), the users' guide (`docs.html`). Gloopy's tab (`gloopy.js`, `gloopy.css`, which also draw the logo's figure) is hidden while Gloopy is paused |
+| `public/` | The page: sign-in (`auth.js`, `app.js`), Coder's chat and its pages (`coder.js`, `coder.css`; `coder-dark.css` is made from `coder.css` by `make-dark-css.mjs`), the Plugins page with its Skills and Connectors tabs (`coder-plugins.js`), dictation (`coder-voice.js`), the phone pairing code (`coder-qr.js`), the sidebar's update item (`update-item.js`), pages shown and shared (`page-view.js`, `page-frame.js`, `page-share.js`, `invite-view.js`), the users' guide (`docs.html`). Gloopy's tab (`gloopy.js`, `gloopy.css`, which also draw the logo's figure; people read "Mate") is hidden for an account Gloopy is not on for |
 | `desktop/` | The desktop app (Electron), where every chat runs: `local.js` (one runner per open chat), `agent-ota.js` (the agent's newest code), `folders.js` (trusted folders), `remote.js` (Remote Control), `scheduled.js` (the Schedule page's tasks), `memory.js` (a folder's memories for the Memory page), `updater.js` (app updates), `desk.js` / `term.js` (the terminal pane), `browser-pane.js`. See `desktop/README.md` |
 | `container/coder-local.mjs` | The local runner: the desktop app starts it in one trusted folder; it runs the same agent (`server.mjs`) with the cloud-only parts off (`LOCAL_OFF`) and talks to the app over the child process's own channel only |
 | `src/coder-local.mjs` | Local chats on the Worker: the desktop app's per-install credential (refused for anything a web page could send), and the few actions a local chat may ask of the Worker (`LOCAL_ALLOWED`) |
@@ -33,12 +33,12 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `src/coder-legal.mjs` | The public Privacy Policy and Terms pages (`/privacy`, `/terms`) |
 | `src/coder-artifact*.mjs`, `src/coder-page-*.mjs`, `src/coder-page-types/` | Pages (artifacts): stored, shared, their data, comments and types |
 | `src/coder-marketplace.mjs`, `src/coder-plugins.mjs` | Plugins, saved skills and plugin marketplaces |
-| `src/coder-routes.mjs` | `/api/coder/...`: settings, chats' records, GitHub, pages, schedule, and the cloud chats' and Gloopy's actions (paused: they answer "paused") |
+| `src/coder-routes.mjs` | `/api/coder/...`: settings, chats' records, GitHub, pages, schedule, and the cloud chats' and Gloopy's actions (they answer "paused" while their switch is off) |
 | `src/coder-kept.mjs` | The small record of a local chat whose history is kept on its computer, and the copy a shared link shows; see "Where a local chat's history is kept" |
-| `src/coder-git.mjs` | Cloud chats only (paused). Coder's git address: the machine's git goes through it with its chat's pass, and the Worker adds the GitHub login (the login never enters the machine) |
-| `src/coder-control.mjs` | Cloud chats only (paused). The key that locks a machine's control panel (made from `CODER_TOKEN_KEY`) |
-| `src/coder-live.mjs` | Cloud chats only (paused). The chat saved as it goes: the machine sends each job's steps here every few seconds; kept sealed until the job is saved, put back in the chat if the machine is lost |
-| `src/coder-watch.mjs` | Cloud chats only (paused; the Worker has no every-minute run now). The watch list: every minute, each running job is kept awake and saved when it ends, with or without an open tab |
+| `src/coder-git.mjs` | Cloud chats only. Coder's git address: the machine's git goes through it with its chat's pass, and the Worker adds the GitHub login (the login never enters the machine) |
+| `src/coder-control.mjs` | Cloud chats only. The key that locks a machine's control panel (made from `CODER_TOKEN_KEY`) |
+| `src/coder-live.mjs` | Cloud chats only. The chat saved as it goes: the machine sends each job's steps here every few seconds; kept sealed until the job is saved, put back in the chat if the machine is lost |
+| `src/coder-watch.mjs` | Cloud chats only. The watch list, gone through on the host's tick (the Worker has no every-minute run of its own): each running job is kept awake and saved when it ends, with or without an open tab |
 | `src/coder-github.mjs` | Sign in with GitHub, the user's token (encrypted), repositories, pull requests |
 | `src/coder-auth.mjs` | Go Farther sign-in (Supabase), the Worker's proof that the emailed code was taken here, and the counts of codes sent and code checks |
 | `src/coder-signin.mjs` | `/api/auth/...`: the code sent from the email alone (no password), the code taken, refresh, sign-out |
@@ -53,8 +53,8 @@ is a dated log of changes, oldest product first; much of it describes the cloud 
 | `host/` | The host (2026-12-24): the program that runs cloud computers for each account (Gloopy's, and Coder's) on the owner's own Linux machine, with its setup guide (`host/README.md`), the computers' system (`host/image/`) and a whole trial run (`host/trial.mjs`) |
 | `src/gloopy-*.mjs` | Gloopy (off unless `GLOOPY_ON` is set; `gloopy-cloud.mjs` is the switch, the line and the host's tick, `gloopy-link.mjs` the signed link; `gloopy-pages.mjs` is in use by Coder's pages). Gloopy's side of the Worker: its schedules (started by the every-minute run) and webhooks, the Vault (saved logins, cards, keys, contact info: sealed), its files in and out, its pages, the backup of its computer, and a card read from a photo |
 | `src/coder-cors.mjs` | Only gofarther.dev may call it from another address |
-| `container/` | The agent, run on the person's computer by the desktop app: the agent loop and its tools (`coder-agent.mjs`), the AI call (Grok 4.7 with an effort level), the safety checks and permissions, and the service that runs commands and file tools (`server.mjs`). `Dockerfile`, `coder-sandbox-init.sh` and `container/tools/` are the paused cloud machine's image (Ubuntu 24.04) and its helpers |
-| `container/gloopy-*.mjs` | Gloopy (paused, kept on purpose; `gloopy-browser.mjs`, `gloopy-check.mjs`, `gloopy-permissions.mjs` and `gloopy-schedule.mjs` are in use by Coder's own browser and the Worker). Gloopy on its machine: its instructions and tools (`gloopy-agent.mjs`), its own browser (`gloopy-browser.mjs`, Playwright's Chromium), the check before a step that could change something (`gloopy-check.mjs`), what it may do on its own (`gloopy-permissions.mjs`), its browser through the owner's computer (`gloopy-route.mjs`) and its schedules' times (`gloopy-schedule.mjs`) |
+| `container/` | The agent, run on the person's computer by the desktop app: the agent loop and its tools (`coder-agent.mjs`), the AI call (Grok 4.7 with an effort level), the safety checks and permissions, and the service that runs commands and file tools (`server.mjs`). `Dockerfile`, `coder-sandbox-init.sh` and `container/tools/` are the cloud machine's image (Ubuntu 24.04) and its helpers |
+| `container/gloopy-*.mjs` | Gloopy (`gloopy-browser.mjs`, `gloopy-check.mjs`, `gloopy-permissions.mjs` and `gloopy-schedule.mjs` are in use by Coder's own browser and the Worker). Gloopy on its machine: its instructions and tools (`gloopy-agent.mjs`), its own browser (`gloopy-browser.mjs`, Playwright's Chromium), the check before a step that could change something (`gloopy-check.mjs`), what it may do on its own (`gloopy-permissions.mjs`), its browser through the owner's computer (`gloopy-route.mjs`) and its schedules' times (`gloopy-schedule.mjs`) |
 | `delete-cloud-chats.mjs` | The "delete cloud chats" button's work (`.github/workflows/delete-cloud-chats.yml`): lists, or deletes on DELETE, the cloud chats' records and the Fly-only records in the bucket |
 | `delete-local-chats.mjs` | The "delete old local chats" button's work (`.github/workflows/delete-local-chats.yml`): lists, or deletes on DELETE, what local chats saved in the bucket before their history was kept on the computer; never a small record (`kept`) |
 | `make-agent-bundle.mjs`, `make-dark-css.mjs`, `make-docs-text.mjs`, `make-tool-sizes.mjs` | Helper scripts: the agent's code for installed apps (made on each deploy), `public/coder-dark.css` from `public/coder.css` (`node make-dark-css.mjs`, from this folder), the guide as text for the agent, the tools' sizes for the Permissions page |
@@ -252,8 +252,8 @@ Now (local only, since 2026-12-03):
    Permissions says to, and finishes by answering in words.
 
 Everything below this point is the dated log of changes, in the words of the day each was made. Where it says
-"Coder's machine", "the machine" or "cloud", it describes the cloud product that is paused; the same agent code now
-runs on the person's computer. The original three steps (2026-11-05), kept for the record:
+"Coder's machine", "the machine" or "cloud", it describes the cloud product as it was before 2026-12-24; the same agent code now
+runs on the person's computer, and on the cloud machines. The original three steps (2026-11-05), kept for the record:
 
 1. The user signs in, then connects GitHub: Coder sends them to GitHub's own
    sign-in, and they choose which repositories Coder may use.
@@ -3316,7 +3316,7 @@ menu's **Notifications** panel turns them on for a device (the page's service
 worker, `public/sw.js`, shows a push and opens its chat; it caches nothing) and
 holds Claude Code's two switches: **Push when Coder decides** (Coder's `notify`
 tool, for "notify me when the tests finish", at most 3 a job; and the end of a
-job of 3 minutes or more) and **Push when actions are required** (its question,
+job: every one of Coder's since 2026-12-24, Mate's of 3 minutes or more) and **Push when actions are required** (its question,
 a key it needs, an environment change it proposes). They go out as the job's
 steps reach the Worker (`handleLive`), each step once, never about a chat the
 owner is looking at (the page's polls say so while visible and focused). A
@@ -3328,6 +3328,17 @@ the same notifications with the same switches (the chat list's `waiting`, what
 a job left for the owner, and `ran`, how long it took), turned on per app. The
 phone app (Capacitor) has none yet: native push needs the owner's Firebase and
 Apple accounts.
+For cloud chats the desktop app and every open page read `GET /push/news` (2026-12-24; `keepNews`): which chats wait on a card
+(the dot in the list) and the last 20 things to tell, kept as the steps arrive, so a chat not on screen is told in the desktop app
+too. A page that stops looking at a chat says so at once (`POST /push/away`).
+
+**An archived cloud chat** (2026-12-24): archiving stops its job, background commands and Auto-fix; a message to it is refused (409,
+`ARCHIVED_SAID`) until it is unarchived; its own timers are skipped, and a scheduled task's run in it reads Cancelled. Files stay.
+
+**Several repositories in one cloud chat** (2026-12-24): `repos` in `POST /projects`, or `POST`/`DELETE /projects/:id/repos` between
+jobs; up to 3 beside the first, each with its own starting branch. On the machine each has its own folder (`<chat>-x<slot>`), kept when another is taken
+out (`withRepo`, `withoutRepo`). `meta.repoWork` counts what GitHub does not have of each; taking one out or deleting the chat
+pushes that first. `?repo=` on changes, branches and the pull request picks one of them. Auto-fix is for the first one only.
 
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each

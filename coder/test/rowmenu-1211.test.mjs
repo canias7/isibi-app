@@ -18,7 +18,7 @@ try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch 
 const skip = !chromium && "playwright not installed";
 const SHOTS = process.env.ROWMENU_SHOTS || "";
 
-test("RM0 the source: no × remove button, no Archive item, red Delete, 300px sidebar", () => {
+test("RM0 the source: no × remove button, no Archive item written in for every chat, red Delete, 300px sidebar", () => {
   assert.doesNotMatch(PAGE, /class="gf-x"/);
   assert.doesNotMatch(PAGE, /data-archive="/);
   assert.match(CSS, /\.gf-rowmenu \.gf-rowmenu-del \{ color: #cf222e; \}/);
@@ -71,7 +71,8 @@ test("RM1-RM4 the row menu in the browser", { skip }, async () => {
     assert.equal(await page.$(".gf-x"), null, "no × on the row");
     await openMenu(page, "c2");
     const items = await page.$$eval(".gf-rowmenu > *", (n) => n.map((x) => (x.getAttribute("role") === "separator" ? "---" : x.textContent)));
-    assert.deepEqual(items, ["Rename", "Pin", "---", "Delete"]);
+    // (The website's chats run in the cloud, and those can be archived since 2026-12-24.)
+    assert.deepEqual(items, ["Rename", "Pin", "Archive", "---", "Delete"]);
     assert.equal(await page.$eval(".gf-rowmenu-del", (b) => getComputedStyle(b).color), "rgb(207, 34, 46)");
     if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, "rowmenu-built-1.png") }); }
     // RM3 Pin

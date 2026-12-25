@@ -108,7 +108,7 @@ test("CD188 the owner's devices: only a browser's own push service is taken (nev
   assert.equal((await (await w.go("push/unsubscribe", { method: "POST", body: JSON.stringify({ endpoint: dev.sub.endpoint }) })).json()).devices, 0);
 });
 
-test("CD189 what a running job sends: Coder's own notify, its question, a key or an approval it needs (actions required), the end of a long job (not a short one); each new step once; none about a chat the owner is looking at; each switch respected", async () => {
+test("CD189 what a running job sends: Coder's own notify, its question, a key or an approval it needs (actions required), the end of any job, short or long (2026-12-24); each new step once; none about a chat the owner is looking at; each switch respected", async () => {
   const w = await worker();
   const L = await import("../src/coder-live.mjs");
   const dev = await fakeDevice();
@@ -132,12 +132,12 @@ test("CD189 what a running job sends: Coder's own notify, its question, a key or
   // (An environment card, from an old cloud chat's steps, sends nothing: the cards went with the cloud environments, 2026-12-05.)
   await send(3, [{ type: "secret", host: "api.stripe.com", reason: "to run the payment tests" }, { type: "envchange", kind: "allow_host", host: "registry.example.com", reason: "the private packages" }]);
   assert.deepEqual((await opened()).map((x) => x.title), ["Coder needs a key · Fix the cart"]);
-  // THE END OF A LONG JOB (5 minutes): a push. Of a short one: none.
+  // THE END OF A JOB, LONG OR SHORT: a push (since 2026-12-24 a short one's too, as the desktop app's since 2026-12-15).
   await send(5, [{ type: "done", text: "Fixed the total; all 48 tests pass." }]);
   assert.deepEqual((await opened()).map((x) => [x.title, x.body]), [["Coder finished · Fix the cart", "Fixed the total; all 48 tests pass."]]);
   await setMeta({ at: Date.now() - 20_000 });
   await send(6, [{ type: "done", text: "Quick answer." }]);
-  assert.deepEqual(await opened(), []);
+  assert.deepEqual((await opened()).map((x) => [x.title, x.body]), [["Coder finished · Fix the cart", "Quick answer."]]);
   // THE OWNER IS LOOKING AT THE CHAT (its page polled, visible and focused): no push about it.
   await setMeta();
   await w.go("projects/" + ID + "/state?since=0&seen=1").catch(() => null);

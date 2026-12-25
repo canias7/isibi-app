@@ -8,8 +8,10 @@ const read = (p) => readFileSync(new URL("../public/" + p, import.meta.url), "ut
 const js = read("coder.js"), css = read("coder.css"), dark = read("coder-dark.css");
 
 test("NC1 the chat bar: no Push, Create PR, Create draft PR, Auto-fix switch, Read-only badge or patch download", () => {
-  for (const gone of ['id="cdPush"', 'id="cdMakePr"', 'id="cdMakeDraft"', 'id="cdAutofix"', 'class="cd-ro"', 'id="cdPatch"', "Download patch",
+  for (const gone of ['id="cdPush"', 'id="cdMakePr"', 'id="cdMakeDraft"', 'id="cdAutofix"', 'class="cd-ro"', 'id="cdPatch"',
     "function pushBranch", "function downloadPatch", "PR_ASK", "not pushed to GitHub yet"]) assert.equal(js.includes(gone), false, gone);
+  // (Cloud chats are back, 2026-12-24, and Download patch with them: only for a cloud chat whose repository you can only read. as-a-person-1224 AP13.)
+  assert.equal(js.split("Download patch").length, 2); assert.match(js, /function patchHTML\(p\) \{\s*if \(GLOOPY \|\| !p\.readOnly \|\| p\.where === 'local'\) return '';/);
   // (The pull request link in the header is gone too: owner, 2026-12-11. See changes stays.)
   assert.equal(js.includes('class="cd-pr"'), false);
   assert.match(js, /id="cdChanges"/);

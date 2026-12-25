@@ -270,7 +270,7 @@ test("M12-8 Coder's Worker sends the owner as co-author with each commit it asks
   // The sign-in keeps it; the push route, the end of a job's save, Undo and Rewind all send it.
   const routes = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
   assert.match(routes, /coder\/" \+ uid \+ "\/github-who\.json", \{ id: Number\(me\.data\.id\), login/);
-  assert.equal((routes.match(/\.\.\.\(await commitWho\(env, bucket, uid, meta, id/g) || []).length, 4);
+  assert.equal((routes.match(/\.\.\.\(await commitWho\(env, bucket, uid, meta, id/g) || []).length, 5); // (+1: the push of one repository before it is taken out of the chat, 2026-12-24)
   assert.equal((routes.match(/chatUrl: chatLink, coAuthor: await coAuthorFor\(env, bucket, uid, fetchFn\)/g) || []).length, 2);
 });
 

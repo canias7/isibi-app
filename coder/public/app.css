@@ -144,6 +144,8 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 /* TYPING ON A TOUCH SCREEN: an iPhone zooms the whole page into a box whose letters are under 16px, and stays zoomed. */
 @media (hover: none) and (pointer: coarse) {
   input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, select, #gfApp #cdIn, #gfApp .cd-in-hl { font-size: 16px !important; }
+  /* (No pointer to hover a row with: its ⋯ is always there, big enough for a finger. 2026-12-24.) */
+  .gf-item .gf-more { display: block; padding: 8px 10px; margin: -8px -6px -8px 0; }
 }
 /* GLOOPY NEEDS YOU (the docs, 2026-11-10): a mark on its tab while it waits for your answer. */
 .gf-tab { position: relative; }
