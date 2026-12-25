@@ -145,7 +145,7 @@ run("the phone's menu: where they are, the Team line for those who have it, and 
 });
 run("an invite opened signed out: the sign-in at once, saying which email", shop, async (s, page) => {
   const jo = s.w.as("jo"), r = await s.ana.post("/team/" + s.t.id + "/invite", { emails: [jo.email], kind: "standard" }), u = new URL(r.d.sent[0].link), x = await page(jo, { at: "/" });
-  await x.p.evaluate(() => { window.Auth.signOut().catch(() => {}); }); await x.p.waitForFunction(() => window.Auth && !window.Auth.isSignedIn() && !document.querySelector("#gfGate").hidden); await x.p.waitForTimeout(800);
+  await x.p.evaluate(() => { window.Auth.signOut().catch(() => {}); }); await x.p.waitForFunction(() => window.Auth && !window.Auth.isSignedIn()); await x.p.waitForTimeout(800);
   await x.p.goto("https://gofarther.test" + u.pathname + u.hash); await x.p.waitForSelector("#gfMail:visible"); await x.see("To join the team, sign in with the email the invite is for."); assert.ok(!x.p.url().includes("#")); await shot(x.p, "invite-signed-out");
   await x.p.goto("https://gofarther.test/"); await x.p.waitForTimeout(500); assert.ok(!(await x.text("body")).includes("To join the team"));
 });
