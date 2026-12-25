@@ -2444,7 +2444,7 @@ export async function handleCoder(request, env, ctx, deps) {
       // (A NEW GLOOPY ON THE COMPUTER GREETS FIRST TOO, 2026-12-24: its first words, made here as the cloud's are, with no AI call. The
       // computer keeps them with the chat; nothing of them, nor which Gloopy it is, is kept here.)
       const g = keep && body.gloopy && typeof body.gloopy === "object" ? body.gloopy : null;
-      return json({ ok: true, project: keep ? keptView(meta) : meta, ...(g ? { hello: hello({ name: String(g.name || "Mate").slice(0, 60), job: String(g.job || "").slice(0, 2000), person: body.person, has: await hasOf(bucket, uid), here: true }) } : {}) });
+      return json({ ok: true, project: keep ? keptView(meta) : meta, ...(g ? { hello: hello({ name: String(g.name || "Mate").slice(0, 60), job: String(g.job || "").slice(0, 2000), person: body.person, has: await hasOf(bucket, uid), here: true, outside: (await readPermissions(bucket, uid)).t_outside }) } : {}) });
     }
     if (coderPaused) return pausedAnswer(false);
     // (NO CAP ON LOCAL CHATS, 2026-12-16, the owner: "No limit, since it is in the user's device"; Claude Code sets no limit

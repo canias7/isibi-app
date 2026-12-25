@@ -24,9 +24,9 @@ test("GP2 a job's times, there and back: every day, weekdays, some days, a day o
   same(schedOf({ every: "week", time: "09:00", days: ["thu", "mon"] }), { kind: "custom", cron: "0 9 * * 1,4" }); assert.equal(schedOf({ every: "week", days: [] }), null); assert.equal(schedOf({ at: "nonsense" }), null); assert.equal(schedOf({ at: "2027-01-02 09:30" }).at, new Date("2027-01-02T09:30").getTime());
   assert.match(wordsOf({ kind: "custom", cron: "5 4 1-7 * 1" }).when, /its own times/);
 });
-const here = ({ tasks = [], projects = [] } = {}) => {
+const here = ({ tasks = [], projects = [], more = {} } = {}) => {
   const log = [], S = { projects, localQ: [] }, SCHED = { list: async () => tasks, create: async (o) => { log.push(["create", o]); tasks.push({ enabled: true, ...o }); return {}; }, edit: async (o) => { log.push(["edit", o]); return {}; }, remove: async (n) => { log.push(["remove", n]); return {}; }, setEnabled: async (o) => { log.push(["on", o]); return {}; } };
-  const H = w.makeGloopyHere({ S, LT: new Map(), ENDING: new Map(), GH: { on: true, folder: "/g", allowed: [] }, SCHED, load: async () => {}, isHere: (f) => f === "/g", asking: () => false, goingOut: () => false, known: (...l) => { S.projects = [...S.projects, ...l]; }, end: async (id) => log.push(["end", id]), gone: (id) => { S.projects = S.projects.filter((p) => p.id !== id); }, info: async () => ({ computer: "Mac", computerId: "c1" }), signin: async () => ({ ok: true }), call: async (p, i) => { log.push([i && i.method, p, i && i.body && JSON.parse(i.body)]); return { status: 200, data: { project: { id: "local-new" + log.length, gloopy: i && i.body ? JSON.parse(i.body).gloopy : {} } } }; } });
+  const H = w.makeGloopyHere({ S, LT: new Map(), ENDING: new Map(), GH: { on: true, folder: "/g", allowed: [] }, SCHED, reattach: async () => {}, saving: () => false, load: async () => {}, isHere: (f) => f === "/g", asking: () => false, goingOut: () => false, known: (...l) => { S.projects = [...S.projects, ...l]; }, end: async (id) => log.push(["end", id]), gone: (id) => { S.projects = S.projects.filter((p) => p.id !== id); }, info: async () => ({ computer: "Mac", computerId: "c1" }), signin: async () => ({ ok: true }), call: async (p, i) => { log.push([i && i.method, p, i && i.body && JSON.parse(i.body)]); return { status: 200, data: { project: { id: "local-new" + log.length, gloopy: i && i.body ? JSON.parse(i.body).gloopy : {} } } }; }, ...more });
   return { H, log, S, tasks };
 };
 const G = (id, name, made) => ({ id, where: "local", folder: "/g", gloopy: { name, job: "", look: { color: "blue" }, made } });
@@ -56,4 +56,15 @@ test("GP6 a choice on the Permissions page reaches the Mates at work on this com
   const r = await H.perms(Promise.resolve({ status: 200, data: { permissions: { t_bash: "deny" } } }));
   assert.equal(r.status, 200); same(sent, [["local-a", "POST", "/permissions", { permissions: { t_bash: "deny" } }]]);
   await H.perms(Promise.resolve({ status: 500, data: {} })); assert.equal(sent.length, 1);
+});
+
+test("GP5 Always allow on its card: the Permissions page's row first, told to every Mate that works here, then the step; not saved, the step is not done; and what goes wrong is said in Mate's name", async () => {
+  const LT = new Map([["local-a", { evs: [{ type: "permission", pid: "p1", tool: "bash", perm: "t_bash" }, { type: "note", text: "Coder stopped on “Shop”" }, { type: "error", text: "Coder’s server could not be reached, so nothing was sent." }] }], ["local-b", { evs: [] }]]), did = [];
+  const { H } = here({ projects: [G("local-a", "Money", 1), G("local-b", "Post", 2)], more: { LT, ltCall: async (id, m, p, b) => { did.push([id, p, b.permissions ? b.permissions.t_bash : b.choice]); return { status: 200, body: { ok: true } }; }, turn: async (id, o) => { o.why = "Coder’s server is having trouble."; return false; } } });
+  let ok = false; const srv = async (p, i) => { did.push(["server", p, JSON.parse(i.body).set.t_bash]); return ok ? { status: 200, data: { permissions: { t_bash: "allow" } } } : { status: 500, data: {} }; }, answer = () => H.api("/projects/local-a/answer", { method: "POST", body: JSON.stringify({ pid: "p1", choice: "always" }) }, srv);
+  let r = await answer(); assert.equal(r.status, 503); assert.match(r.data.error, /nothing was done/); assert.equal(did.length, 1);
+  ok = true; did.length = 0; r = await answer(); assert.equal(r.status, 200);
+  same(did, [["server", "/projects/gloopy-main/permissions", "allow"], ["local-a", "/permissions", "allow"], ["local-b", "/permissions", "allow"], ["local-a", "/answer", "always"]]);
+  r = await H.api("/projects/local-a/state?since=0"); same(r.data.events.slice(1).map((e) => e.text), ["Coder stopped on “Shop”", "Go Farther’s server could not be reached, so nothing was sent."]);
+  LT.clear(); r = await H.api("/projects/local-a/message", { method: "POST", body: JSON.stringify({ text: "hi" }) }); assert.equal(r.status, 503); assert.equal(r.data.error, "Go Farther’s server is having trouble.");
 });

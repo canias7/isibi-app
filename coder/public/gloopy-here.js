@@ -130,6 +130,10 @@
     /** Gloopy's page is told its list changed. */
     const told = (id) => { const V = window.GloopyView; if (V && V.heard) V.heard(id); };
 
+    /** What went wrong, in Mate's name: the part of the page that runs every chat here is Coder's, and says so. (Not what Coder itself did for it.) */
+    const mateWords = (t) => String(t).replace(/\bCoder(’|')s server/g, 'Go Farther$1s server').replace(/\bCoder\b/g, 'Mate');
+    const worded = (l) => l.map((e) => (e && (e.type === 'error' || e.type === 'note') && typeof e.text === 'string' && /\bCoder\b/.test(e.text) && !/^Coder (finished|stopped on|could not start) “/.test(e.text) ? { ...e, text: mateWords(e.text) } : e));
+
     // ── ITS CHAT, as the server gives a cloud one's ──
     async function read(id) {
       if (ENDING.has(id)) await ENDING.get(id).catch(() => {});
@@ -143,14 +147,14 @@
       if (p.turnOpen && !busy(id) && !X.saving(id)) events = await X.cutOff(id, events, r.data.messages || []);
       shown.set(id, LT.get(id) || null);
       if (queueOf(id).length && !busy(id) && !X.goingOut(id)) X.goOn(id);
-      return ok({ project: project(p), events, queue: queueOf(id) });
+      return ok({ project: project(p), events: worded(events), queue: queueOf(id) });
     }
     /** What is new since `since`. A turn that ended, or another one begun meanwhile, has the page read the chat again. */
     async function state(id, since) {
       const run = LT.get(id), p = rows().find((x) => x.id === id);
       if (run && p && (since === 0 || shown.get(id) === run)) {
         shown.set(id, run);
-        return ok({ project: project(p), events: run.evs.slice(since), next: run.evs.length, running: true, quick: true, ending: !!run.answered, drafting: run.draft || null, queue: queueOf(id) });
+        return ok({ project: project(p), events: worded(run.evs.slice(since)), next: run.evs.length, running: true, quick: true, ending: !!run.answered, drafting: run.draft || null, queue: queueOf(id) });
       }
       // (A message that waited goes out as the turn ends: its own turn is waited for, so the chat does not look idle between them.)
       if (queueOf(id).length && !busy(id)) await sleep(60);
@@ -171,7 +175,7 @@
         return ok({ queued: true, queue: queueOf(id) });
       }
       const o = { text, items: [{ text, ...(pics.length || att.length ? { pics, att } : {}) }] };
-      if (!(await X.turn(id, o))) return bad(503, String(o.why || 'Your message could not be sent to Mate on this computer. Try again.').replace(/\bCoder\b/g, 'Mate'));
+      if (!(await X.turn(id, o))) return bad(503, mateWords(o.why || 'Your message could not be sent to Mate on this computer. Try again.'));
       for (const k of Array.isArray(b.files) ? b.files : []) files.delete(k);
       shown.set(id, LT.get(id) || null);
       return ok({ project: { ...project(p), status: 'running' } });

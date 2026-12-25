@@ -10885,7 +10885,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           // (A write's or an edit's card shows what it would change, as the normal file card does: one card, 2026-12-14.)
           const card = { tool: c.name, id: c.id, path: isRead ? landsAt || where : where, ...(isRead ? {} : { change: changeShown() }), why: landsAt && !isRead ? linkOutWhy(where, landsAt) : outsideWhy(c.name, landsAt || where), told: outsideTold(c.name, landsAt || where), ...(isRead ? {} : { out: true, ...(outAt ? { lands: outAt } : {}) }) };
           { const allowFolder = localGloopy ? folderOffer(lands || fullAt) : ""; if (allowFolder) card.allowFolder = allowFolder; }
-          if (never) return { ok: false, card: { ...card, told: outsideNeverWhy(isRead, landsAt || where) }, refuse: true };
+          if (never) return { ok: false, card: { ...card, told: localGloopy || hereHelper ? "\"Files outside its folder\" is set to Never on the Permissions page: " + (landsAt || where) + " was not " + (isRead ? "read." : "changed.") : outsideNeverWhy(isRead, landsAt || where) }, refuse: true };
           return { ok, card, refuse: !ok && isRead && m1 === "dontAsk" };
         };
         // (Its answer: `yes` (the call goes on, outside), `next` (told, the next call), or `end` (the turn ends with it).)
