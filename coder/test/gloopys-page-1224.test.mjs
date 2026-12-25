@@ -124,7 +124,7 @@ test("GS6 a Local one: Local under its box, no computer icon; the choice in New 
 test("GS6b an older desktop app, which can't have a Mate on this computer: New Mate says it runs in the cloud and how to update; no choice that does nothing", { skip }, async () => {
   const { p, end } = await open({});
   await p.evaluate(() => { window.gfRunsOn = { ...(window.gfRunsOn || {}), desktop: true, phone: false, now: () => "cloud", set() {}, html: () => "" }; window.gfMateOldApp = true; });
-  await p.click("#glsNew"); assert.match(await p.innerText(".gls-dlg"), /Runs in the cloud\. To have one on this computer, update the desktop app: in its menu, Check for Updates\./); assert.equal(await p.locator('[name="glsWhere"]').count(), 0);
+  await p.click("#glsNew"); await p.click('[data-new="mate"]'); assert.match(await p.innerText(".gls-dlg"), /Runs in the cloud\. To have one on this computer, update the desktop app: in its menu, Check for Updates\./); assert.equal(await p.locator('[name="glsWhere"]').count(), 0);
   await end();
 });
 test("GS7 no other Mates: the first one's hello and a word on +; a narrow window and a phone: nothing past the edge, the sidebar slides in and away, the screen covers the chat", { skip }, async () => {

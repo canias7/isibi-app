@@ -1079,7 +1079,7 @@ What you can do with one Mate or several, in the cloud or on your computer.
 
 ### Suggested routines
 
-- When you ask for the same thing again, Mate may show a card: Do this every Monday at 9:00? Press Add to put it on Schedule, or Dismiss. It never adds one by itself, shows one at a time, and does not offer a dismissed one again.
+- When you ask for the same thing again, Mate may show a card: Do this every Monday at 9 AM? Press Add to put it on Schedule, or Dismiss. It never adds one by itself, shows one at a time, and does not offer a dismissed one again.
 
 ### Share a Mate
 
