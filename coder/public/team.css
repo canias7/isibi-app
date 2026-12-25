@@ -155,3 +155,11 @@ textarea.tm-in { resize: vertical; }
   .tm-eye span { max-width: 38vw; }
 }
 @media (prefers-reduced-motion: no-preference) { .tm-bar i { transition: width .3s; } }
+
+/* ── The phone's menu (phone-view.js): the place under the name, and the list of places over it ── */
+.ph-draw [data-team] svg { width: 23px; height: 23px; }
+.ph-draw [data-team] .tm-n { margin-left: auto; }
+.ph-draw .ph-two { flex: 1; min-width: 0; }
+.ph-two b, .ph-two small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-two small { font-size: 13.5px; color: var(--ph-dm); }
+.ph-veil > .tm-menu { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); right: auto; top: auto; bottom: calc(78px + env(safe-area-inset-bottom, 0px)); width: min(266px, calc(82vw - 24px)); }

@@ -10,6 +10,14 @@ export const QUIET = Object.freeze({
   "POST /queue": () => ({ ok: false, asleep: true }),
   "POST /network": () => ({ ok: true, applied: false, asleep: true }),
   "POST /gloopy/route": () => ({ ok: true, route: false, asleep: true }),
+  // (A terminal and the preview, 2026-12-25: only opening one wakes a computer.)
+  "GET /term": () => ({ ok: true, terms: [], asleep: true }),
+  "GET /term/stream": () => ({ ok: false, asleep: true }),
+  "POST /term/input": () => ({ ok: false, gone: true, asleep: true }),
+  "POST /term/resize": () => ({ ok: false, gone: true, asleep: true }),
+  "POST /term/close": () => ({ ok: true, stopped: false, asleep: true }),
+  "GET /preview": () => ({ ok: true, ports: [], asleep: true }),
+  "POST /preview": () => ({ ok: false, asleep: true }),
 });
 /** A chat on a Coder machine: /c/<chat>/<path>. */
 export const CHAT_PATH = /^\/c\/([a-z0-9][a-z0-9-]{2,40})(\/.*)$/;

@@ -110,6 +110,7 @@
       "fix-pty.js",
       "desk.js",
       "desk-files.js",
+      "cloud-handoff.js",
       "sent-files.js",
       "browser-pane.js",
       "browser-secrets.js",

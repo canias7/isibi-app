@@ -15,6 +15,8 @@ import { handleMfa } from "./src/coder-twofactor.mjs";
 import { handleOAuth, isOAuthPath } from "./src/coder-oauth.mjs";
 import { handleEgress, EGRESS_PATH } from "./src/coder-egress.mjs";
 import { handleLive, LIVE_PATH, handleLivePic, LIVE_PIC_PATH } from "./src/coder-live.mjs";
+import { handlePreview, previewLabel } from "./src/coder-apppreview.mjs";
+import { coderCloudOf } from "./src/coder-cloud.mjs";
 import { handleGit, GIT_PATH } from "./src/coder-git.mjs";
 import { handleModel, MODEL_PATH } from "./src/coder-model-gate.mjs";
 import { handleLocalModel, handleLocalMcp, handleDesktopRegister, handleDesktopInstalls, DESKTOP_PATH, DESKTOP_INSTALLS_PATH, DESKTOP_HEADER } from "./src/coder-local.mjs";
@@ -110,6 +112,8 @@ export function wentWrong(e, request, env) {
 
 async function answer(request, env, ctx) {
     const url = new URL(request.url);
+    // A CLOUD CHAT'S APP, ON ITS OWN ADDRESS (2026-12-25, src/coder-apppreview.mjs): nothing else of this Worker answers there.
+    if (previewLabel(env, url.hostname)) return handlePreview(request, env, { chatOf: (uid, id) => { const c = coderCloudOf(env); return c ? c.chat(uid, id) : null; } });
     // (A PAGE'S OWN CALLS, live test 2026-12-02: a page at /page/<link> runs in an origin-null sandbox and calls its database at
     // /api/coder/artifact-db/...; that route answers its own preflight and CORS (src/gloopy-pages.mjs dbAnswer). The rest of the
     // API keeps gofarther.dev's rules.)

@@ -24,7 +24,7 @@ const busy = async (o) => {
   await s.chat("sam", "gone-aaaa5", "Old job", [["x", "y"]]); s.w.forward(20 * 60000); await s.chat("mia", "menu-aaaa2", "Summer menu", [["Fix the prices in the menu", "Done."]], { status: "running" });
   await s.spend("mia", 0.62); await s.spend("leo", 0.31); await s.spend("ana", 0.18); return s;
 };
-const menu = async (x, phone) => { if (phone) await x.p.evaluate(() => document.body.classList.add("gf-side-open")); await x.p.waitForSelector("#tmMe:not([hidden])", { state: "attached" }); await x.p.evaluate(() => document.getElementById("gfEmail").click()); await x.p.waitForSelector(".tm-menu"); };
+const menu = async (x, phone) => { if (phone) { if (!(await x.p.evaluate(() => document.body.classList.contains("gf-side-open")))) await x.p.evaluate(() => window.gfPhoneUI.toList()); await x.p.click("#phMenu"); await x.p.click(".ph-draw [data-places]"); } else { await x.p.waitForSelector("#tmMe:not([hidden])", { state: "attached" }); await x.p.evaluate(() => document.getElementById("gfEmail").click()); } await x.p.waitForSelector(".tm-menu"); };
 const into = (x, team) => x.p.waitForFunction((t) => window.Auth && window.Auth.team && window.Auth.team() === t && document.querySelector("#tmMe"), team, { timeout: 20000 });
 
 for (const [where, dark] of LOOKS) {
@@ -115,4 +115,9 @@ run("one's own profile in the team; a name is only ever words", busy, async (s, 
 run("leaving and deleting: the words before, and what is left after", busy, async (s, page) => {
   const m = await page(s.mia, { team: s.t, at: "/team/you" }); await m.see("Leave this team", ".tm-page"); const [file] = await Promise.all([m.p.waitForEvent("download"), m.p.click('[data-do="copy"]')]); assert.match(file.suggestedFilename(), /Sunny Shop chats\.txt/); await m.p.click('[data-do="leave"]'); await m.see("Your chats there stay with it"); await m.p.click(".tm-win >> text=Leave >> nth=-1"); await into(m, "");
   const x = await page(s.ana, { team: s.t, at: "/team/settings" }), { p, see } = x; await see("Delete this team", ".tm-page"); await p.click('[data-do="delete"]'); await shot(p, "delete"); await p.fill("#tmOne", "nope"); await p.click("text=Delete team"); await p.waitForFunction(() => { const e = document.querySelector(".tm-win .tm-err"); return e && !e.hidden; }); await p.fill("#tmOne", "Sunny Shop"); await p.click("text=Delete team"); await into(x, ""); await menu(x); await see("Bring back Sunny Shop", ".tm-menu"); await p.click('[data-to^="undo:"]'); await into(x, s.t.id);
+});
+run("the phone's menu: where they are, the Team line for those who have it, and the switch", busy, async (s, page) => {
+  const x = await page(s.leo, { where: "phone", team: s.t }); await into(x, s.t.id); await x.p.click("#phMenu"); await x.see("Leo Sunny Shop · Premium", ".ph-draw"); await shot(x.p, "phone-menu"); await x.p.click(".ph-draw [data-team]"); await x.see("What your team is working on.", ".tm-page"); await x.p.click(".cd-page-bar button >> nth=0"); await x.p.waitForSelector("#phMenu:visible"); // (closed: back at the list)
+  await menu(x, true); await x.p.click('.tm-menu [data-to=""]'); await into(x, ""); await x.p.click("#phMenu"); await x.see("Leo Personal", ".ph-draw"); assert.equal(await x.p.locator(".ph-draw [data-team]").count(), 0);
+  const m = await page(s.mia, { where: "phone", team: s.t }); await into(m, s.t.id); await menu(m, true); await m.p.click('.tm-menu [data-to="profile"]'); await m.see("Your profile in Sunny Shop"); assert.equal(await m.p.locator(".ph-veil").count(), 0); await m.p.keyboard.press("Escape"); await m.p.click("#phMenu"); assert.equal(await m.p.locator(".ph-draw [data-team]").count(), 0);
 });

@@ -331,7 +331,7 @@ test("copies: asleep first, a busy one next time, the newest 7 kept, never insid
   const one = await go(); assert.match(one.warning, /same disk/); assert.deepEqual(one.copies.map((c) => [c.id, c.ok, c.why]), [["ann", true, undefined], ["bob", false, "busy"]]);
   assert.ok(r.driver.log.includes("sleep ann"));
   for (let i = 0; i < 9; i++) await go();
-  const files = readdirSync(to).sort(); assert.equal(files.length, 7); assert.ok(files.every((f) => f.startsWith(machineName("ann")) && f.endsWith(".glbak")));
+  const files = readdirSync(to).filter((f) => f !== ".gloopy-copies").sort(); /* (the folder keeps its mark: host/disks.mjs) */ assert.equal(files.length, 7); assert.ok(files.every((f) => f.startsWith(machineName("ann")) && f.endsWith(".glbak")));
   assert.ok(!readFileSync(join(to, files[0])).includes("ann"));
   r.driver.files.set(machineName("ann"), "lost");
   assert.equal((await restore({ pool: r.pool, driver: r.driver, file: join(to, files.at(-1)), pass: "a long backup key for tests" })).ok, true);

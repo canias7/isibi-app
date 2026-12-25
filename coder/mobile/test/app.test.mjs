@@ -5,11 +5,12 @@ import { readFileSync, existsSync } from "node:fs";
 const read = (f) => readFileSync(new URL("../" + f, import.meta.url), "utf8");
 const png = (f) => { const b = readFileSync(new URL("../" + f, import.meta.url)); assert.equal(b.toString("latin1", 1, 4), "PNG", f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 
-test("M1 the app opens gofarther.dev, says it is the app, keeps GitHub's sign-in inside, and has an offline page", () => {
+test("M1 the app opens gofarther.dev, says it is the app, loads no other site inside it, and has an offline page", () => {
   const c = JSON.parse(read("capacitor.config.json"));
   assert.equal(c.appId, "dev.gofarther.app"); assert.equal(c.appName, "Go Farther");
   assert.equal(c.server.url, "https://gofarther.dev");
-  assert.deepEqual(c.server.allowNavigation, ["github.com", "login.link.com", "accounts.shop.app"], "sign-ins that must come back to the app");
+  // (2026-12-25: sign-in pages open in the browser sheet and come back as gofarther://, so no other site ever loads inside the app.)
+  assert.equal(c.server.allowNavigation, undefined);
   assert.equal(c.server.errorPath, "offline.html"); assert.ok(existsSync(new URL("../www/offline.html", import.meta.url)));
   assert.match(c.appendUserAgent, /^GoFartherApp\/\d+\.\d+\.\d+$/, "the page hides its download buttons and handles links");
   assert.equal(c.server.cleartext, undefined, "never plain http");
@@ -124,3 +125,96 @@ test("M6 build status: Apple's view of the latest builds (version, processing st
   assert.match(lines.join("\n"), /App GOFARTHER: 1 recent build\(s\)\n  build 12: PROCESSING, uploaded 2026-11-06T05:07:59Z/);
 });
 
+
+test("M7 (2026-12-25) one version everywhere, and each Android build newer than the last", () => {
+  const v = JSON.parse(read("package.json")).version;
+  assert.equal(JSON.parse(read("capacitor.config.json")).appendUserAgent, "GoFartherApp/" + v);
+  assert.match(read("android/app/build.gradle"), new RegExp('versionName "' + v.replace(/\./g, "\\.") + '"'));
+  assert.deepEqual([...read("ios/App/App.xcodeproj/project.pbxproj").matchAll(/MARKETING_VERSION = ([\d.]+);/g)].map((m) => m[1]), [v, v, v, v], "the app and its place in the Share sheet");
+  assert.match(read("android/app/build.gradle"), /versionCode\(\(project\.findProperty\("gfBuild"\)/);
+  assert.match(WF(), /assembleDebug/); assert.match(WF(), /gradlew --no-daemon -PgfBuild=\$\{\{ github\.run_number \}\} assembleDebug/);
+});
+
+const WF = () => readFileSync(new URL("../../../.github/workflows/build-mobile.yml", import.meta.url), "utf8");
+test("M8 (2026-12-25) the phone's side: gofarther:// comes back to the app on both; the words iPhones show before the camera, the microphone and saving a picture; the privacy file is in the app", () => {
+  const plist = read("ios/App/App/Info.plist"), droid = read("android/app/src/main/AndroidManifest.xml"), proj = read("ios/App/App.xcodeproj/project.pbxproj");
+  assert.match(plist, /<key>CFBundleURLSchemes<\/key>\s*<array>\s*<string>gofarther<\/string>/);
+  assert.match(droid, /android:scheme="gofarther"/); assert.match(droid, /android:launchMode="singleTask"/, "the same app comes back, not a second one");
+  for (const k of ["NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSPhotoLibraryAddUsageDescription"]) assert.match(plist, new RegExp("<key>" + k + "</key>\\s*<string>Go Farther [^<]{20,}</string>"));
+  assert.match(droid, /android\.media\.action\.IMAGE_CAPTURE/); assert.doesNotMatch(droid, /android\.permission\.CAMERA/, "the camera app takes the photo, so the app itself asks for no camera");
+  assert.match(read("ios/App/App/PrivacyInfo.xcprivacy"), /NSPrivacyAccessedAPICategoryFileTimestamp[\s\S]*C617\.1/);
+  assert.equal((proj.match(/PrivacyInfo\.xcprivacy in Resources/g) || []).length, 2);
+  assert.match(read("android/app/src/main/java/dev/gofarther/app/MainActivity.java"), /registerPlugin\(GoFartherPlugin\.class\)/);
+});
+
+test("M9 (2026-12-25) notifications are optional in both builds: Android's Firebase file only from its secret and only the right one; the iPhone asks for them only when Apple allowed the app ID", async () => {
+  const { execFileSync } = await import("node:child_process"), { mkdtempSync, mkdirSync, existsSync: ex } = await import("node:fs"), { join } = await import("node:path"), { tmpdir } = await import("node:os");
+  const wf = WF(), script = wf.split("- name: Put the Firebase settings in place, if there are any (notifications)\n")[1].split("        run: |\n")[1].split("      - name:")[0].split("\n").map((l) => l.replace(/^ {10}/, "")).join("\n");
+  const run = (G) => { const dir = mkdtempSync(join(tmpdir(), "fire-")); mkdirSync(join(dir, "android/app"), { recursive: true }); const file = join(dir, "android/app/google-services.json"); try { return { code: 0, out: execFileSync("bash", ["-e", "-c", script], { cwd: dir, env: { PATH: process.env.PATH, G } }).toString(), file: ex(file) }; } catch (e) { return { code: e.status, out: String(e.stdout), file: ex(file) }; } };
+  const good = (n) => JSON.stringify({ client: [{ client_info: { android_client_info: { package_name: n } } }] });
+  assert.deepEqual([run("").code, run("").file], [0, false]); assert.deepEqual([run(good("dev.gofarther.app")).code, run(good("dev.gofarther.app")).file], [0, true]);
+  for (const bad of ["nonsense", good("com.other")]) { const r = run(bad); assert.equal(r.code, 1); assert.match(r.out, /::error::GOOGLE_SERVICES_JSON is not/); assert.ok(!r.out.includes(bad), "never printed"); }
+  assert.match(read(".gitignore"), /google-services\.json/);
+  assert.match(read("ios/App/App/App.entitlements"), /<key>aps-environment<\/key>/);
+  assert.equal((read("ios/App/App.xcodeproj/project.pbxproj").match(/CODE_SIGN_ENTITLEMENTS = "\$\(GF_ENTITLEMENTS\)";/g) || []).length, 2, "empty unless the build says so");
+  assert.match(wf, /GF_ENTITLEMENTS="\$\{GF_ENTITLEMENTS:-\}"/); assert.match(wf, /run: PUSH=1 CREATE_APP=1 KEY_PATH/);
+});
+
+test("M10 (2026-12-25) the Apple check switches notifications on for the app ID once; a refusal never stops the build", async () => {
+  const { generateKeyPairSync } = await import("node:crypto"), { appleCheck } = await import("../scripts/apple-check.mjs");
+  const key = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" });
+  const go = async (has, allow) => {
+    const posts = [], log = [];
+    const fetchFn = async (url, init) => {
+      if (init.method === "POST") posts.push([url.split("/v1")[1], JSON.parse(init.body)]);
+      if (url.includes("/bundleIds?")) return Response.json({ data: [{ id: "BID9", attributes: { identifier: "dev.gofarther.app" } }] });
+      if (url.includes("/apps?")) return Response.json({ data: [{ id: "A1" }] });
+      if (url.endsWith("/bundleIds/BID9/bundleIdCapabilities")) return Response.json({ data: has ? [{ attributes: { capabilityType: "PUSH_NOTIFICATIONS" } }] : [] });
+      return allow ? Response.json({ data: {} }, { status: 201 }) : Response.json({ errors: [{ detail: "Not allowed." }] }, { status: 403 });
+    };
+    const r = await appleCheck({ kid: "K", iss: "I", key, bundleId: "dev.gofarther.app", appName: "Go Farther", push: true, fetchFn, log: (l) => log.push(l) });
+    return { r, posts, log: log.join("\n") };
+  };
+  const first = await go(false, true); assert.equal(first.r.push, true);
+  assert.deepEqual(first.posts, [["/bundleIdCapabilities", { data: { type: "bundleIdCapabilities", attributes: { capabilityType: "PUSH_NOTIFICATIONS" }, relationships: { bundleId: { data: { type: "bundleIds", id: "BID9" } } } } }]]);
+  const again = await go(true, true); assert.equal(again.r.push, true); assert.deepEqual(again.posts, []);
+  const no = await go(false, false); assert.equal(no.r.push, false); assert.equal(no.r.appExists, true); assert.match(no.log, /::warning::Notifications could not be switched on/);
+});
+
+const PT = () => read("ios/App/App/PhoneTools.swift"), DROID = () => read("android/app/src/main/java/dev/gofarther/app/PhoneToolsPlugin.java");
+test("M11 (2026-12-25) Mate's phone tools: both apps do each thing the page may ask, say why with the page's words, and are switched on in the app", async () => {
+  const { phoneAsk, PHONE_CODES } = await import("../../container/gloopy-phonetools.mjs"), S = "2026-12-27T09:00";
+  const acts = [["phone_calendar", "see"], ["phone_calendar", "add"], ["phone_calendar", "change"], ["phone_calendar", "delete"], ["phone_contacts", ""], ["phone_location", ""], ["phone_alarm", "alarm"], ["phone_alarm", "timer"], ["phone_open", "map"], ["phone_open", "call"], ["phone_open", "message"]];
+  const only = [["phone_reminders", "see"], ["phone_reminders", "add"], ["phone_reminders", "change"], ["phone_reminders", "delete"], ["phone_alarm", "list"], ["phone_alarm", "cancel"]]; // (an Android keeps no reminders, and its Clock app says nothing back)
+  const act = ([t, op]) => { const r = phoneAsk(t, { op, id: "1", title: "a", query: "a", name: "a", start: S, at: S, minutes: 5, place: "a", to: t === "phone_open" ? "+15550100" : "", text: "a" }); assert.ok(r.act, t + op + r.error); return r.act; };
+  for (const a of [...acts, ...only]) assert.ok(PT().includes('"' + act(a) + '"'), "iPhone: " + act(a)); for (const a of acts) assert.ok(DROID().includes('case "' + act(a) + '"'), "Android: " + act(a));
+  const page = readFileSync(new URL("../../public/phone-tools.js", import.meta.url), "utf8"), why = page.match(/return \[('denied'[^\]]+)\]/)[1];
+  for (const c of [...PT().matchAll(/Why\("([a-z0-9]+)"\)/g), ...DROID().matchAll(/new Why\("([a-z0-9]+)"\)/g)].map((m) => m[1])) { assert.ok(PHONE_CODES.includes(c), c); assert.ok(c === "failed" || why.includes("'" + c + "'"), "the page passes on " + c); }
+  assert.match(read("android/app/src/main/java/dev/gofarther/app/MainActivity.java"), /registerPlugin\(PhoneToolsPlugin\.class\)/); assert.match(PT(), /registerPluginInstance\(PhoneTools\(\)\)/); assert.match(read("ios/App/App/SceneDelegate.swift"), /rootViewController = MainViewController\(\)/);
+});
+
+test("M12 (2026-12-25) what the phone asks and the stores read: a plain reason for each thing on the iPhone, only the permissions used on Android, and nothing that calls, texts or follows by itself", () => {
+  const plist = read("ios/App/App/Info.plist"), droid = read("android/app/src/main/AndroidManifest.xml"), priv = read("ios/App/App/PrivacyInfo.xcprivacy");
+  for (const k of ["NSCalendarsFullAccess", "NSCalendars", "NSRemindersFullAccess", "NSReminders", "NSContacts", "NSLocationWhenInUse", "NSAlarmKit"]) assert.match(plist, new RegExp("<key>" + k + "UsageDescription</key>\\s*<string>Go Farther [^<]*only when[^<]{10,}</string>"), k);
+  assert.doesNotMatch(plist, /NSLocationAlways|UIBackgroundModes[\s\S]*location/);
+  assert.deepEqual([...droid.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1].split(".").pop()).sort(), ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "INTERNET", "MODIFY_AUDIO_SETTINGS", "READ_CALENDAR", "READ_CONTACTS", "RECORD_AUDIO", "SET_ALARM", "WRITE_CALENDAR"], "a new one is a new question at the store");
+  assert.doesNotMatch(DROID(), /ACTION_CALL\b(?!, which)|SmsManager/); assert.match(DROID(), /ACTION_DIAL/); assert.match(PT(), /MFMessageComposeViewController/);
+  for (const c of ["Contacts", "PreciseLocation", "CoarseLocation", "PhotosorVideos", "OtherUserContent"]) assert.match(priv, new RegExp("NSPrivacyCollectedDataType" + c + "<")); assert.match(priv, /CategoryUserDefaults[\s\S]*CA92\.1/); assert.doesNotMatch(priv, /Tracking<\/key>\s*<true/);
+});
+
+test("M13 (2026-12-25) from other apps: only a file another app hands over, never this app's own; nothing from Android is ever sent by itself; the iPhone's question from Siri is; shares are read once", () => {
+  const d = DROID(), swift = read("ios/App/App/Intake.swift"), sh = read("ios/App/ShareToMate/Shared.swift"), ent = read("ios/App/ShareToMate/ShareToMate.entitlements"), droid = read("android/app/src/main/AndroidManifest.xml");
+  assert.match(d, /SCHEME_CONTENT\.equals\(u\.getScheme\(\)\)[^\n]*getPackageName/); assert.doesNotMatch(d, /"send"/); assert.match(d, /FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY/);
+  assert.match(swift, /Intake\.shared\.ask\(question, mate: mate\?\.id, send: true\)/); assert.match(swift, /ask\("", mate: nil, send: false\)/); assert.equal((swift.match(/send: true/g) || []).length, 1);
+  assert.match(droid, /android:name="\.ShareToMate"[\s\S]*android\.intent\.action\.SEND_MULTIPLE/); assert.match(read("android/app/src/main/res/xml/shortcuts.xml"), /dev\.gofarther\.app\.ASK/); assert.match(d, /ASK = "dev\.gofarther\.app\.ASK"/); assert.match(read("ios/App/App/Info.plist"), /UIApplicationShortcutItemType<\/key>\s*<string>dev\.gofarther\.app\.ask</); assert.match(swift, /"dev\.gofarther\.app\.ask"/);
+  // (The app's own keychain name in both: another one, and nothing shared would ever arrive.)
+  assert.match(ent, /\$\(AppIdentifierPrefix\)dev\.gofarther\.app</); assert.match(read("ios/App/ShareToMate/Info.plist"), /GFKeychainGroup<\/key>\s*<string>\$\(AppIdentifierPrefix\)dev\.gofarther\.app</); assert.match(sh, /SecItemDelete/);
+  const proj = read("ios/App/App.xcodeproj/project.pbxproj"), used = new Set(proj.match(/\bC0DE1225[0-9A-F]{16}\b/g)); for (const i of used) assert.match(proj, new RegExp("^\\t\\t" + i + "[^\\n]*= \\{", "m"), "defined: " + i);
+  assert.match(proj, /productType = "com\.apple\.product-type\.app-extension"/); assert.equal((proj.match(/PRODUCT_BUNDLE_IDENTIFIER = dev\.gofarther\.app\.share;/g) || []).length, 2);
+});
+
+test("M14 (2026-12-25) the Apple check registers the Share sheet part's app ID once", async () => {
+  const { generateKeyPairSync } = await import("node:crypto"), { appleCheck } = await import("../scripts/apple-check.mjs"), key = generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ type: "pkcs8", format: "pem" });
+  const go = async (ids) => { const posts = []; await appleCheck({ kid: "K", iss: "I", key, bundleId: "dev.gofarther.app", appName: "Go Farther", parts: [["dev.gofarther.app.share", "Go Farther Share"]], log: () => {}, fetchFn: async (url, init) => { if (init.method === "POST") posts.push(JSON.parse(init.body).data.attributes.identifier); return Response.json({ data: url.includes("/bundleIds?") ? ids.map((identifier) => ({ id: "B", attributes: { identifier } })) : init.method === "POST" ? { id: "B" } : [{ id: "A" }] }); } }); return posts; };
+  assert.deepEqual(await go(["dev.gofarther.app"]), ["dev.gofarther.app.share"]); assert.deepEqual(await go(["dev.gofarther.app", "dev.gofarther.app.share"]), []);
+});

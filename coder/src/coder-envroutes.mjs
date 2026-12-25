@@ -144,20 +144,24 @@ export const secretsWithout = (secrets, id) => { const x = String(id || "").toLo
  * never the keys. `container`: a chat's machine by its name, for the chats that have one now; how many were reached.
  */
 export async function reachRunning({ env, bucket, uid, envId, cur, container, own = null }) {
-  let reached = 0, cursor;
+  let reached = 0, cursor; const seen = new Set();
   do {
     const page = await bucket.list({ prefix: "coder/" + uid + "/", cursor }).catch(() => ({ objects: [] }));
     for (const o of page.objects || []) {
-      const mm = /^coder\/[^/]+\/([^/]+)\/meta\.json$/.exec(o.key);
-      if (!mm || !PROJECT_ID.test(mm[1])) continue;
-      const m = own && mm[1] === own.id ? own : await bucket.get(o.key).then(async (x) => (x ? JSON.parse(await x.text()) : null)).catch(() => null);
+      const mm = /^coder\/[^/]+\/([^/]+)\/(meta|term)\.json$/.exec(o.key);
+      if (!mm || !PROJECT_ID.test(mm[1]) || seen.has(mm[1])) continue;
+      // (A chat with an open terminal has a record of it, coder-termkeys.mjs: the terminal's network changes too.)
+      const termOn = mm[2] === "term";
+      const m = own && mm[1] === own.id ? own : await bucket.get("coder/" + uid + "/" + mm[1] + "/meta.json").then(async (x) => (x ? JSON.parse(await x.text()) : null)).catch(() => null);
       // (A running job, or a chat whose background commands still run: Bash docs pass 8. A local chat has no environment here.)
       const bgOn = !!m && Array.isArray(m.background) && m.background.length > 0;
-      if (!m || m.where === "local" || (m.status !== "running" && !bgOn) || (m.envId || (await envIdOf(bucket, uid, m))) !== envId) continue;
+      if (!m || m.where === "local" || (m.status !== "running" && !bgOn && !termOn) || (m.envId || (await envIdOf(bucket, uid, m))) !== envId) continue;
+      seen.add(mm[1]);
       try {
         const chat = uid + "/" + mm[1];
         const r = await container(uid + "-" + mm[1]).fetch(new Request("http://coder/network", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: mm[1], setup: { network: cur.network }, secrets: m.jobFromGithub ? [] : machineKeyRules(cur.secrets), egress: { url: String(env.CODER_PUBLIC_URL || "https://gofarther.dev").replace(/\/+$/, "") + EGRESS_PATH, chat, turn: m.turn, pass: await egressPass(env, chat, m.turn) } }) }));
-        if (r.ok) reached++;
+        const said = r.ok && termOn ? await r.clone().json().catch(() => ({})) : null;
+        if (r.ok && !(said && said.applied === false)) reached++;
       } catch { /* that job's next message gets it anyway */ }
     }
     cursor = page.truncated ? page.cursor : undefined;
