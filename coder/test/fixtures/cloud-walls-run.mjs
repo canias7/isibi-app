@@ -1,9 +1,12 @@
 // Two cloud chats' terminals and previews behind the real walls (coder-hub.mjs), run by cloud-walls-1225.test.mjs in a room of its own
-// (/data and /run are memory there, gone when it ends). Prints one line of JSON: what was seen.
+// (/data, /run and /mnt are memory there, gone when it ends). Prints one line of JSON: what was seen.
 import http from "node:http";
-import { chownSync, mkdirSync, writeFileSync } from "node:fs";
-import { forOtherUser } from "./other-user.mjs"; // (the chats run as another user, who must be able to read the code)
-const { makeHub, canWall, canBox } = await import(forOtherUser("coder-hub.mjs"));
+import { chownSync, cpSync, mkdirSync, writeFileSync } from "node:fs";
+// (Each chat has a /tmp and a /run of its own, so code that is in /tmp is not there for its service, and the chat's computer never started:
+// a test copy kept in /tmp runs it from this room's own /mnt instead. 2026-12-25.)
+let code = new URL("../../container/", import.meta.url).pathname;
+if (code.startsWith("/tmp/")) { cpSync(code, "/mnt/coder-code", { recursive: true }); code = "/mnt/coder-code/"; }
+const { makeHub, canWall, canBox } = await import(code + "coder-hub.mjs");
 const out = (o) => { console.log("SEEN " + JSON.stringify(o)); process.exit(0); };
 const env = { PATH: process.env.PATH, CODER_DATA: "/data", CODER_RUN_UID: "1001", CODER_RUN_GID: "1001" }, key = "k".repeat(20);
 if (!canWall()) out({ skip: "no walls here" });
