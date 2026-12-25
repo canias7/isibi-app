@@ -9,7 +9,7 @@ const REACH = /api\.x\.ai|api\.grok\.com|\bCODER_ENDPOINT\b|api\.twilio\.com|rec
 const HOOKED = {
   "coder-model-gate.mjs": "own", "coder-local.mjs": "own", "coder-review.mjs": "own", "coder-artifact-live.mjs": "own", "coder-voice.mjs": "own", "plan-voice.mjs": "own", "plan-meter.mjs": "own",
   "coder-summary.mjs": "routes", "gloopy-cardscan.mjs": "routes", "coder-voice-live.mjs": "routes",
-  "gloopy-phone.mjs": "lines", "gloopy-meeting.mjs": "lines",
+  "gloopy-phone.mjs": "lines", "gloopy-meeting.mjs": "lines", "gloopy-media.mjs": "callers",
 };
 test("every file that reaches the AI is counted", () => {
   const found = readdirSync(SRC).filter((f) => f.endsWith(".mjs") && REACH.test(read(f)));
@@ -28,4 +28,12 @@ test("the routes hand on only the counted fetch, set right after the sign-in", (
   for (const w of ["voiceSessionRoute", "voiceTtsRoute", "voiceSampleRoute"]) assert.match(s, new RegExp(w + "\\(request, env, bucket, uid, Date\\.now\\(\\), fetchFn\\)"), w);
   for (const m of s.matchAll(/\b(?:summarize|sideAnswer|scanCard)\(env, [^\n]*?\{ fetchFn/g)) assert.ok(m.index > set);
   assert.equal([...s.matchAll(/\b(?:summarize|sideAnswer|scanCard)\(env, /g)].length, 3);
+});
+
+test("pictures and videos are made only through the counted fetch", () => {
+  const calls = readdirSync(SRC).filter((f) => f.endsWith(".mjs") && f !== "gloopy-media.mjs").flatMap((f) => read(f).split("\n").filter((l) => /\bmakeMedia\(/.test(l)));
+  assert.equal(calls.length, 2); for (const l of calls) assert.match(l, /fetchFn: metered\(env, uid, \{ fetchFn: .*who: "media"/);
+});
+test("no feature depends on which plan somebody has: only the plan's own files ask", () => {
+  for (const f of readdirSync(SRC).filter((x) => x.endsWith(".mjs") && !x.startsWith("plan-") && x !== "coder-legal.mjs")) assert.doesNotMatch(read(f), /\b(planBy|monthOf|sub\.plan)\b/, f);
 });
