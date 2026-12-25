@@ -1077,7 +1077,7 @@ const MON_2130 = Date.UTC(2026, 10, 9, 21, 30); // Monday 9 November 2026, 21:30
 
 test("GL29 (2026-11-09) schedule times, in the owner's time zone: once (in N minutes, or at a local time) or again and again (every N hours, day, weekday, some days of the week, a day of the month), with an end day; clock changes; anything unclear refused", () => {
   const { checkSchedule, nextRun, whenWords, whenLocal, zoned, cleanSchedule, okZone, SCHEDULES_MAX, RUNS_PER_DAY } = SCHED;
-  assert.deepEqual([SCHEDULES_MAX, RUNS_PER_DAY], [10, 24]);
+  assert.deepEqual([SCHEDULES_MAX, SCHED.RUNS_PER_HOUR, RUNS_PER_DAY], [50, 20, 100]);
   const plan = (raw, now = MON_2130) => { const s = checkSchedule({ name: "News", task: "Send me the news", ...raw }, now); const a = nextRun(s, now), b = a && nextRun(s, a); return [whenWords(s), a && whenLocal(a, s.tz), b && whenLocal(b, s.tz)]; };
   assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "weekday", time: "8:00" }), ["every weekday at 08:00 (Europe/Lisbon)", "Tue 10 Nov, 08:00", "Wed 11 Nov, 08:00"]);
   assert.deepEqual(plan({ time_zone: "America/New_York", every: "day", time: "07:30" }), ["every day at 07:30 (America/New_York)", "Tue 10 Nov, 07:30", "Wed 11 Nov, 07:30"]);
@@ -1156,10 +1156,10 @@ test("GL30 (2026-11-09) the schedule tool: a wake-up (once) is kept with no card
   assert.equal(out2.messages.find((m) => m.tool_call_id === "r1").content, "stopped: Morning news (every weekday at 08:00 (Europe/Lisbon)); it will not run again");
   assert.equal(ev2.find((e) => e.type === "result" && e.id === "r1").label, "Stopped “Morning news”");
   assert.match(out2.messages.find((m) => m.tool_call_id === "r2").content, /^error: no schedule has that id/);
-  // At most 10 in all.
-  const ten = Array.from({ length: 10 }, (_, i) => ({ id: "s" + i + "xxxx", name: "n" + i, when: "every day at 08:00 (UTC)" }));
+  // At most 50 in all.
+  const ten = Array.from({ length: 50 }, (_, i) => ({ id: "s" + i + "xxxx", name: "n" + i, when: "every day at 08:00 (UTC)" }));
   const f = scripted([say("", [call("schedule", { action: "add", name: "One more", task: "t", time_zone: "UTC", in_minutes: 10 }, "f1")]), say("Too many.")]);
-  assert.match((await runCoder({ send: f.send, exec: async () => ({ code: 0, output: "" }) }, { text: "x", ...GLOOPY, schedules: ten })).messages.find((m) => m.tool_call_id === "f1").content, /^error: you have 10 schedules already: stop one first/);
+  assert.match((await runCoder({ send: f.send, exec: async () => ({ code: 0, output: "" }) }, { text: "x", ...GLOOPY, schedules: ten })).messages.find((m) => m.tool_call_id === "f1").content, /^error: you have 50 schedules already: stop one first/);
   // Coder: no such tool.
   const c = scripted([say("", [call("schedule", { action: "list" }, "c1")]), say("Done.")]);
   assert.match((await runCoder({ send: c.send, exec: async () => ({ code: 0, output: "" }) }, { text: "x" })).messages.find((m) => m.tool_call_id === "c1").content, /^error: no such tool: schedule/);
@@ -1172,7 +1172,7 @@ test("GL30 (2026-11-09) the schedule tool: a wake-up (once) is kept with no card
   assert.match(SYS, /You only work when a message comes\. To come back to a job later on your own .* set a wake-up with schedule \(once\): it is kept at once/);
 });
 
-test("GL31 (2026-11-09) every minute, the due runs start as messages for Mate; a run waits while Mate is busy and is skipped after 30 minutes; at most 24 runs a day; one-time ones then go; the next run follows the schedule", async () => {
+test("GL31 (2026-11-09) every minute, the due runs start as messages for Mate; a run waits while Mate is busy and is skipped after 30 minutes; at most 100 runs a day; one-time ones then go; the next run follows the schedule", async () => {
   const { runGloopySchedules, readSchedules, writeSchedules, addSchedule, schedulesKey, scheduledText, LATE_MS, GLOOPY_CHAT } = await import("../src/gloopy-schedules.mjs");
   const { GLOOPY_ID } = await import("../src/coder-routes.mjs");
   assert.equal(GLOOPY_CHAT, GLOOPY_ID);
@@ -1229,13 +1229,13 @@ test("GL31 (2026-11-09) every minute, the due runs start as messages for Mate; a
   assert.equal((await runGloopySchedules(env, deps, thu)).waiting, 1);
   assert.equal((await runGloopySchedules(env, deps, thu + LATE_MS + 60_000)).skipped, 1);
   assert.match(JSON.parse(bucket.m.get("coder/u1/" + GLOOPY_ID + "/events.json")).at(-1).text, /: Mate's computer could not start it\.$/);
-  // At most 24 runs a day.
+  // At most 100 runs a day.
   answer = 200;
   const sd = await readSchedules(bucket, "u1");
-  sd.day = "2026-11-13"; sd.runs = 24;
+  sd.day = "2026-11-13"; sd.runs = 100;
   await writeSchedules(bucket, "u1", "me@x.y", sd);
   assert.equal((await runGloopySchedules(env, deps, Date.UTC(2026, 10, 13, 8, 0, 5))).skipped, 1);
-  assert.match(JSON.parse(bucket.m.get("coder/u1/" + GLOOPY_ID + "/events.json")).at(-1).text, /Mate already ran 24 scheduled tasks today, the most it runs in a day\./);
+  assert.match(JSON.parse(bucket.m.get("coder/u1/" + GLOOPY_ID + "/events.json")).at(-1).text, /Mate already ran 100 scheduled tasks today, the most it runs in a day\./);
   // No schedules left: the person's record goes.
   const none = await readSchedules(bucket, "u1");
   none.items = [];
@@ -2561,7 +2561,7 @@ test("GL57 (2026-11-09) the Worker: a webhook is kept with its address; its key 
   assert.match((await r.json()).error, /Too many calls are waiting/);
   // The day's runs, shared with schedules: once used up, a call is refused.
   sd = await readSchedules(bucket, "u1");
-  sd.items = []; sd.runs = 24;
+  sd.items = []; sd.runs = 100;
   await writeSchedules(bucket, "u1", "me@x.y", sd);
   await finish();
   r = await hit({ authorization: "Bearer " + KEY });
@@ -3360,10 +3360,10 @@ test("GL72 (2026-11-10) schedules paused, changed and kept in a history: one sch
   S2.editSchedule(kept, news.id, { spec: SCHED.checkSchedule({ name: "x", task: "y", time_zone: "Europe/Lisbon", every: "weekday", time: "07:30" }, twoDays) }, twoDays);
   assert.deepEqual([kept.items[0].name, kept.items[0].task, kept.items[0].every, kept.items[0].time, kept.items[0].next], ["x", "y", "weekday", "07:30", Date.UTC(2026, 10, 13, 7, 30)]);
   assert.throws(() => S2.editSchedule(kept, "snope", { name: "z" }, twoDays), /No schedule has that id/);
-  // The history: the last 30.
-  for (let i = 0; i < 40; i++) S2.logRun(kept, kept.items[0], "ran", "", twoDays + i);
+  // The history: the last 20 of each.
+  for (let i = 0; i < 40; i++) S2.logRun(kept, kept.items[0], "ran", "", twoDays - 864e5 + i);
   assert.equal(kept.log.length, S2.LOG_MAX);
-  assert.equal(S2.LOG_MAX, 30);
+  assert.equal(S2.LOG_MAX, 20);
   assert.equal(S2.testText({ ...kept.items[0] }, twoDays), "(Test run of “x”, every weekday at 07:30 (Europe/Lisbon): the owner started it now to try it. Do its task as it would run then. It is Thu 12 Nov, 09:00 now in Europe/Lisbon.)\n\ny");
   // The every-minute check: a paused schedule is never started, and what runs is kept in the history.
   const calls = [];

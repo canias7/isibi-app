@@ -2,7 +2,7 @@
 // scripted model, and stand-ins for the pages, the connected apps and GitHub. No network, no paid call.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rig, say, bucketOf } from "./fixtures/mate-rig.mjs";
+import { rig, say, sleep } from "./fixtures/mate-rig.mjs";
 import { ghRig, REPO } from "./fixtures/github-stand-in.mjs";
 import * as W from "../container/gloopy-watch.mjs";
 import { watchAsk, watchHere, watchesKey, readPage, githubNews, WATCH_DUE, WATCH_GH, ONCE, firstTime, dropOldMarks } from "../src/gloopy-watches.mjs";
@@ -120,7 +120,7 @@ test("MW5 new email: through the person's own connected app, once each, its word
     assert.deepEqual([r.calls2[0].name, r.calls2[0].arguments.query], ["search_threads", "from:(sam@x.y) newer_than:7d in:inbox"]);
     await r.later(); assert.equal(r.asks.length, 0);
     r.lists[MAIL.url] = { threads: [t("b", "Rent is due", 60_000), t("a", "Old", -DAY)] }; r.steps.push(say("Sam says rent is due."));
-    assert.equal((await r.later()).found, 1); await r.until(G); assert.match(r.event(), /Rent is due/); assert.doesNotMatch(r.event(), /"Old"/);
+    assert.equal((await r.later()).found, 1); await r.until(G); for (let i = 0; i < 100 && !r.event(); i++) await sleep(30); assert.match(r.event(), /Rent is due/); assert.doesNotMatch(r.event(), /"Old"/);
     const n = r.asks.length; await r.later(); await r.later(); assert.equal(r.asks.length, n, "the same email starts nothing twice"); assert.equal(r.watches()[0].times, 1);
     // Its tool set to Ask: not looked at by itself. The app signed out: said.
     await r.apps([{ ...MAIL, perms: { search_threads: "ask" } }]); await r.later(); assert.match(r.watches()[0].trouble, /not set to Always allow/);

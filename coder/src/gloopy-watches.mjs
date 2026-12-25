@@ -288,9 +288,9 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
  */
 export async function watchHere(env, bucket, { uid, email }, { chats = [], took = [] }, { fetchFn = fetch, now = Date.now() } = {}) {
   const ids = new Set((Array.isArray(chats) ? chats : []).filter(isLocalChat).slice(0, 100)), done = new Set((Array.isArray(took) ? took : []).map(String).slice(0, 100)), mine = (w) => ids.has(w.chat), events = [];
-  if (!ids.size) return { ok: true, events };
+  if (!ids.size) return { ok: true, events, any: false };
   if (done.size) await change(bucket, uid, email, (l) => { let n = 0; for (const w of l.filter(mine)) if (w.ready) { const k = w.ready.filter((e) => !done.has(e.id)); n += w.ready.length - k.length; if (k.length) w.ready = k; else delete w.ready; } return n ? n : false; }, now);
   if ((await readWatches(bucket, uid, now)).some((w) => mine(w) && going(w) && (w.until <= now || (w.kind !== "github" && w.next <= now)))) await lookAll(env, { uid, email }, { fetchFn, now, mine });
   if ((await readWatches(bucket, uid, now)).some((w) => mine(w) && (w.ready || []).some((e) => !(e.out > now - LEASE_MS)))) await change(bucket, uid, email, (l) => { events.length = 0; for (const w of l.filter(mine)) for (const e of w.ready || []) if (!(e.out > now - LEASE_MS)) { e.out = now; events.push({ id: e.id, watch: w.id, chat: w.chat, name: w.name, text: eventText(w.name, w.task, e.data, e.at, now - e.at > 5 * MIN, howOf(w.id)) }); } }, now);
-  return { ok: true, events };
+  return { ok: true, events, any: (await readWatches(bucket, uid, now)).some((w) => mine(w) && (live(w) || w.ready)) };
 }

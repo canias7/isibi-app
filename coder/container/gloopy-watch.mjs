@@ -69,7 +69,8 @@ export function checkWatch(raw, { now = Date.now(), okHost, was = null } = {}) {
   o.until = Math.min(until, (was ? was.at : now) + DAYS_MAX * DAY);
   // (Words on a page are asked about once ("tell me when it is back"); the others go on.)
   const again = pick("again"); o.again = typeof again === "boolean" ? again : !(kind === "page" && o.on[0] !== "changed");
-  o.name = one(x.name, 60) || (was && !x.task ? was.name : "") || one(task.split("\n")[0], 60);
+  const called = (t) => one(String(t).split("\n")[0], 60);
+  o.name = one(x.name, 60) || (was && was.name !== called(was.task) ? was.name : "") || called(task);
   return o;
 }
 
