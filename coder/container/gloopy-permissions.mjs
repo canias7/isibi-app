@@ -69,7 +69,7 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_skill", label: "Skills", hint: "Follows a recipe you saved in Plugins, or a plugin’s", tools: ["skill"], does: "use one of your skills" },
   { key: "t_helpers", label: "Helpers", hint: "Splits a big job between up to 4 helpers", tools: ["helpers"], does: "start helpers" },
   { key: "t_coder", label: "Coder", hint: "Hands coding work to Coder", tools: ["coder"], does: "give a job to Coder" },
-  // (What it does on the person's phone, 2026-12-25: gloopy-phone.mjs. Each says so in its hint.)
+  // (What it does on the person's phone, 2026-12-25: gloopy-phonetools.mjs. Each says so in its hint.)
   { key: "t_phcal", label: "See your calendar", hint: "Phone only. Reads the events in your phone’s calendar", tools: ["phone_calendar"], does: "look at your phone’s calendar for this job", job: true },
   { key: "t_phcaladd", label: "Add and change events", hint: "Phone only. Never invites anyone", tools: ["phone_calendar"], when: (a) => a.op === "add" || a.op === "change", does: "add or change an event on your phone" },
   { key: "t_phcaldel", label: "Delete events", hint: "Phone only. One event at a time", tools: ["phone_calendar"], when: (a) => a.op === "delete", does: "delete an event on your phone" },

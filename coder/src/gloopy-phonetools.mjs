@@ -1,5 +1,5 @@
 // MATE USES THE PERSON'S PHONE (2026-12-25): the Worker's side, between Mate's computer and the phone app's page. The words and the
-// checks both share are in container/gloopy-phone.mjs; the page's side is public/phone-tools.js.
+// checks both share are in container/gloopy-phonetools.mjs; the page's side is public/phone-tools.js.
 //
 //   coder/<uid>/gloopy/phones.json        { phones: [{ id, hash, platform, name, app, things, chat, seen, at }] }
 //   coder/<uid>/gloopy/phone-asks.json    { asks: [{ id, chat, turn, act, args, to, by, at, until, state, done?, error? }] }
@@ -12,7 +12,7 @@
 //   later: no phone could be reached; kept an hour for a card there. dropped: taken back (Stop, or the time is over).
 //   told: an answer that came after Mate had stopped waiting; Mate gets it as a message, when it is free.
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
-import { phoneAsk, cleanAnswer, phoneWords, phoneReport, forPerson, keepable, PHONE_THINGS, PHONE_CODES, PHONE_TOOL_NAMES, ASK_MS, PERSON_MS, LATER_MS, PHOTO_MAX } from "../container/gloopy-phone.mjs";
+import { phoneAsk, cleanAnswer, phoneWords, phoneReport, forPerson, keepable, PHONE_THINGS, PHONE_CODES, PHONE_TOOL_NAMES, ASK_MS, PERSON_MS, LATER_MS, PHOTO_MAX } from "../container/gloopy-phonetools.mjs";
 import { toolPermission, modeOf } from "../container/gloopy-permissions.mjs";
 
 export const phonesKey = (uid) => "coder/" + uid + "/gloopy/phones.json";

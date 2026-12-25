@@ -70,7 +70,7 @@ import { withMcpServer, guardBlock, autoIgnoresAllow, withoutAllow, hookScriptPa
 // (Claude Code's tool search in Coder's chats, its ToolSearch as tool_search: coder-toolsearch.mjs. 2026-11-14.)
 import { mateEffort, EFFORT_TOOL, EFFORT_TOOL_NAME, EFFORT_RULE } from "./gloopy-effort.mjs";
 import { TOOL_SEARCH, TOOL_SEARCH_TOOL, isDeferred, decideToolSearch, toolSearchRecord, requestTools, upfrontTools, upfrontRecord, entryName, sameTools, announcement, runToolSearch, notLoadedHint, toolSearchAnswer, stillListed, retracts, isMcpName, mcpParts, mcpDescMaxOf, XAI_TOOLS_MAX, TOOL_SEARCH_CATALOG_MAX, lockTools, heldBackRefusal } from "./coder-toolsearch.mjs";
-import { PHONE_TOOL_NAMES, phoneAsk, phoneWords, phoneSaid, phoneCard } from "./gloopy-phone.mjs";
+import { PHONE_TOOL_NAMES, phoneAsk, phoneWords, phoneSaid, phoneCard } from "./gloopy-phonetools.mjs";
 import { untrustedResults, markUntrusted, defuseMarkup, UNTRUSTED_RULE } from "./coder-untrusted.mjs";
 import { PARK_MS, PARKED_SUMMARY, STEP_SITES, Parked, parkRecord, parkAnswer, parkedRound, closeParked, keptCall, siteOfCard, wordsAfterResults } from "./coder-park.mjs";
 import { taskEndLine } from "./coder-mcp-client.mjs";
@@ -10448,7 +10448,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
         reply(said);
         continue;
       } else if (PHONE_TOOL_NAMES.includes(c.name) && typeof phone === "function") {
-        // THE PERSON'S PHONE (2026-12-25, gloopy-phone.mjs): asked, and waited for; Stop takes the request back.
+        // THE PERSON'S PHONE (2026-12-25, gloopy-phonetools.mjs): asked, and waited for; Stop takes the request back.
         const its = phoneAsk(c.name, c.args), words = its.error ? "" : plain(phoneWords(its.act, its.args));
         emit({ type: "bash", id: c.id, tool: "phone", verb: "Asked your phone", command: words });
         const r = (await Promise.resolve().then(() => phone(c.name, c.args || {}, stopped)).catch(() => null)) || { act: its.act || "" };

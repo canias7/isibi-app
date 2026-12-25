@@ -1,11 +1,11 @@
-// MATE USES THE PERSON'S PHONE (2026-12-25; container/gloopy-phone.mjs, src/gloopy-phone.mjs): the tools' checks, the request's way
+// MATE USES THE PERSON'S PHONE (2026-12-25; container/gloopy-phonetools.mjs, src/gloopy-phonetools.mjs): the tools' checks, the request's way
 // from Mate's computer through the Worker to the phone and back, and what goes wrong on it. The real Worker, host door, pool and
 // machine service, a stand-in model and a stand-in phone. The page's side: mate-phone-page-1225.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rig, say, sleep, bucketOf } from "./fixtures/cloud-rig.mjs";
-import { phoneAsk, phoneSaid, phoneTools, phoneLine, phoneCard, localTime, cleanAnswer, askPhone, PHONE_TOOLS, PHONE_TOOL_NAMES, PHONE_HINTS, PHONE_ACTS, PHONE_THINGS } from "../container/gloopy-phone.mjs";
-import { phoneJob, phonePage, phoneForTurn, phonesKey, asksKey, answerKey, REACH_MS } from "../src/gloopy-phone.mjs";
+import { phoneAsk, phoneSaid, phoneTools, phoneLine, phoneCard, localTime, cleanAnswer, askPhone, PHONE_TOOLS, PHONE_TOOL_NAMES, PHONE_HINTS, PHONE_ACTS, PHONE_THINGS } from "../container/gloopy-phonetools.mjs";
+import { phoneJob, phonePage, phoneForTurn, phonesKey, asksKey, answerKey, REACH_MS } from "../src/gloopy-phonetools.mjs";
 import { personWords } from "../container/gloopy-coder.mjs";
 import { toolPermission } from "../container/gloopy-permissions.mjs";
 import { SEARCH_HINTS } from "../container/coder-toolsearch.mjs";

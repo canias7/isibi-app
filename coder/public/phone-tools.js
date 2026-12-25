@@ -1,4 +1,4 @@
-// MATE USES THIS PHONE (2026-12-25): the page's part, between the server (src/gloopy-phone.mjs) and the app's own plugin
+// MATE USES THIS PHONE (2026-12-25): the page's part, between the server (src/gloopy-phonetools.mjs) and the app's own plugin
 // (coder/mobile: PhoneTools). While Go Farther is open on a phone it asks what a Mate wants of it, does that one thing and answers.
 // Also here: the cards for a photo and for what waited while the phone was away, "This phone" in Mate's Settings (on the website:
 // the list of your phones), and what comes in from another app's Share, Siri, Shortcuts and the icon's own menu.

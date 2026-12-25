@@ -183,7 +183,7 @@ test("M10 (2026-12-25) the Apple check switches notifications on for the app ID 
 
 const PT = () => read("ios/App/App/PhoneTools.swift"), DROID = () => read("android/app/src/main/java/dev/gofarther/app/PhoneToolsPlugin.java");
 test("M11 (2026-12-25) Mate's phone tools: both apps do each thing the page may ask, say why with the page's words, and are switched on in the app", async () => {
-  const { phoneAsk, PHONE_CODES } = await import("../../container/gloopy-phone.mjs"), S = "2026-12-27T09:00";
+  const { phoneAsk, PHONE_CODES } = await import("../../container/gloopy-phonetools.mjs"), S = "2026-12-27T09:00";
   const acts = [["phone_calendar", "see"], ["phone_calendar", "add"], ["phone_calendar", "change"], ["phone_calendar", "delete"], ["phone_contacts", ""], ["phone_location", ""], ["phone_alarm", "alarm"], ["phone_alarm", "timer"], ["phone_open", "map"], ["phone_open", "call"], ["phone_open", "message"]];
   const only = [["phone_reminders", "see"], ["phone_reminders", "add"], ["phone_reminders", "change"], ["phone_reminders", "delete"], ["phone_alarm", "list"], ["phone_alarm", "cancel"]]; // (an Android keeps no reminders, and its Clock app says nothing back)
   const act = ([t, op]) => { const r = phoneAsk(t, { op, id: "1", title: "a", query: "a", name: "a", start: S, at: S, minutes: 5, place: "a", to: t === "phone_open" ? "+15550100" : "", text: "a" }); assert.ok(r.act, t + op + r.error); return r.act; };

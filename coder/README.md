@@ -3765,9 +3765,9 @@ the helper ends. Connector pictures: PNG, JPEG, GIF (shown as its first frame) a
 Used when the person has the phone app; the whole picture, by phone, is in
 `mobile/README.md`. How a request travels:
 
-1. The tool (`container/gloopy-phone.mjs`) passes the Permissions gate, then the
+1. The tool (`container/gloopy-phonetools.mjs`) passes the Permissions gate, then the
    machine posts it to the Worker (`gloopy-phone`, with the job's own pass).
-2. The Worker (`src/gloopy-phone.mjs`) keeps it with the account and sends a
+2. The Worker (`src/gloopy-phonetools.mjs`) keeps it with the account and sends a
    notification if no phone is open. It waits 60 seconds, or 5 minutes once the
    phone has a question on its screen.
 3. The app asks for its requests while it is on the screen (every 4 seconds while

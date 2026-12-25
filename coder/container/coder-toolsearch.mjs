@@ -61,7 +61,7 @@
  *
  * No Node module here: Coder's Worker loads this file, through the summaries' module (coder-compact.mjs).
  */
-import { PHONE_HINTS } from "./gloopy-phone.mjs";
+import { PHONE_HINTS } from "./gloopy-phonetools.mjs";
 import { inputErrorText, typeIssue, valueIssue } from "./coder-zodtext.mjs";
 import { PLUGIN_DEFERRED, PLUGIN_HINTS } from "./coder-plugin-names.mjs";
 import { EXTRA_DEFERRED, EXTRA_HINTS } from "./coder-extra-names.mjs";

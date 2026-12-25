@@ -8,7 +8,7 @@
 // NO LOOPS: Coder has no way to give work to Gloopy; at most HANDED_MAX of these chats are open at once; and after CHAIN_MAX
 // requests with no word from the person (or a run of a schedule they approved) Gloopy has to wait for one.
 
-import { PHONE_HEAD } from "./gloopy-phone.mjs";
+import { PHONE_HEAD } from "./gloopy-phonetools.mjs";
 
 export const HANDED_MAX = 3;
 export const CHAIN_MAX = 5;

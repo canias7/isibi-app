@@ -9,7 +9,7 @@ import { runCoder } from "../container/coder-agent.mjs";
 import { GLOOPY_SYSTEM, GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, hereTools } from "../container/gloopy-agent.mjs";
 import { TOOL_PERMISSIONS, PERMISSIONS, ALL_KEYS, PERMISSION_KEYS, KIND_OF_TOOL, FIRST_ROWS, goneTools, cleanPermissions, permissionLines, toolPermission } from "../container/gloopy-permissions.mjs";
 import { coderTool } from "../container/gloopy-coder.mjs";
-import { PHONE_TOOLS } from "../container/gloopy-phone.mjs";
+import { PHONE_TOOLS } from "../container/gloopy-phonetools.mjs";
 import { plainLook } from "../container/gloopy-check.mjs";
 import { handleCoder } from "../src/coder-routes.mjs";
 import { oneSite } from "./fixtures/one-site.mjs";

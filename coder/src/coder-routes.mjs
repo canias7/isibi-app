@@ -37,8 +37,8 @@ import { openToEmail } from "./coder-open.mjs";
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
-import { phoneJob, phonePage, phoneForTurn, PAGE_BODY_MAX as PHONE_BODY_MAX } from "./gloopy-phone.mjs";
-import { phoneWords } from "../container/gloopy-phone.mjs";
+import { phoneJob, phonePage, phoneForTurn, PAGE_BODY_MAX as PHONE_BODY_MAX } from "./gloopy-phonetools.mjs";
+import { phoneWords } from "../container/gloopy-phonetools.mjs";
 import { lineView } from "./cloud-line.mjs";
 import { coderCloudOf, dropCloudChat, readCloudLine, joinCloudLine, leaveCloudLine, cloudWaitWords, cloudShortWords, DISK_FULL } from "./coder-cloud.mjs";
 import { gloopyCloudOf, hostTick, joinLine, leaveLine, readLine, moveLine, waitWords, shortWords, ERASE_PREFIX } from "./gloopy-cloud.mjs";
@@ -2045,7 +2045,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── GLOOPY HANDS CODING TO CODER (2026-12-24; src/gloopy-coder.mjs): asked by its machine with the running job's own pass;
   // what follows are that person's own requests to Coder. ──
   if (parts[0] === "gloopy-coder" && parts.length === 1 && request.method === "POST") return gloopyCoderAsk(request, env, ctx, deps, bucket, coderHost);
-  // ── MATE ASKS THE PERSON'S PHONE (2026-12-25; src/gloopy-phone.mjs), the same way. ──
+  // ── MATE ASKS THE PERSON'S PHONE (2026-12-25; src/gloopy-phonetools.mjs), the same way. ──
   if (parts[0] === "gloopy-phone" && parts.length === 1 && request.method === "POST") return gloopyPhoneAsk(request, env, bucket, fetchFn);
   // ── A CODER CHAT'S ATTACHED FILE, FOR ITS MACHINE (audit M-d-14; src/coder-attach.mjs): with that chat's running job's own
   // pass, as Gloopy's; nothing else is given out. ──
@@ -2485,7 +2485,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE CODER CHATS IT STARTED (src/gloopy-coder.mjs), for their bubbles: GET ?chats=<id>,<id> → each { title, state }.
   if (parts[0] === "gloopy" && parts[1] === "coder" && parts.length === 2 && request.method === "GET" && !gloopyPaused) return json({ ok: true, chats: await handedStates(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), { id: uid, email: user.email }, String(url.searchParams.get("chats") || "").split(",").slice(0, 20)) });
 
-  // THE PERSON'S PHONE (2026-12-25; src/gloopy-phone.mjs): the phone app asks here for what Mate wants of it, and answers.
+  // THE PERSON'S PHONE (2026-12-25; src/gloopy-phonetools.mjs): the phone app asks here for what Mate wants of it, and answers.
   if (parts[0] === "gloopy" && parts[1] === "phone" && !gloopyPaused) return phoneRoute(request, bucket, uid, parts.slice(2), (path, body) => handleCoder(new Request(url.origin + "/api/coder/" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), env, ctx, { ...deps, authUser: async () => user }));
 
   // SEVERAL GLOOPYS (2026-12-24, gloopy-chats.mjs): GET lists them, the last used first; POST { name?, look?, job? } makes one (with
@@ -4936,7 +4936,7 @@ async function startGloopy(g) {
   const sched = body.scheduled && typeof body.scheduled === "object" && typeof body.scheduled.name === "string" ? { id: typeof body.scheduled.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.scheduled.id) ? body.scheduled.id : "", name: body.scheduled.name.replace(/\s+/g, " ").slice(0, 60), when: String(body.scheduled.when || "").replace(/\s+/g, " ").slice(0, 120), wake: body.scheduled.wake === true, event: body.scheduled.event === true, test: body.scheduled.test === true }
     // (CODER'S OUTCOME for what it was handed, 2026-12-24, src/gloopy-coder.mjs: a run of its own too, as the person did not write it.)
     : body.fromCoder && typeof body.fromCoder === "object" ? { id: "", name: "Coder", when: "", coder: { title: String(body.fromCoder.title || ""), state: String(body.fromCoder.state || "") } }
-    // (WHAT THE PHONE SAID LATE, 2026-12-25, src/gloopy-phone.mjs: the same.)
+    // (WHAT THE PHONE SAID LATE, 2026-12-25, src/gloopy-phonetools.mjs: the same.)
     : body.fromPhone && typeof body.fromPhone === "object" ? { id: "", name: "Your phone", when: "", phone: String(body.fromPhone.words || "").replace(/\s+/g, " ").slice(0, 200) } : null;
   // THE OWNER'S COMMANDS FOR GLOOPY'S BACKGROUND WORK (the audit, 2026-11-10), as /compact is: no job runs. /pause and
   // /resume (schedules, wake-ups and webhook calls), /schedules (each one, with Run now and Pause, and the last runs).

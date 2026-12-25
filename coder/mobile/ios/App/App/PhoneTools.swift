@@ -22,7 +22,7 @@ struct Why: Error {
     init(_ code: String) { self.code = code }
 }
 
-/// What a Mate does on this iPhone (coder/public/phone-tools.js asks; coder/container/gloopy-phone.mjs says what may be asked).
+/// What a Mate does on this iPhone (coder/public/phone-tools.js asks; coder/container/gloopy-phonetools.mjs says what may be asked).
 /// One method does one thing at a time: act({ act: "calendar.add", args }) → its result, or an error whose code says why.
 /// The iPhone's own permission question comes only from allow({ thing }), the first time that thing is wanted.
 /// Times go both ways as this phone's local time: "2026-12-26T09:00", or "2026-12-26" for a whole day.

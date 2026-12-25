@@ -1,6 +1,6 @@
 // MATE USES THE PERSON'S PHONE (2026-12-25): its calendar, contacts, reminders, alarms, where it is, a photo, and a map, call or
 // message screen made ready. The tools, what each may be asked and the words both sides read, in one place: for Mate's computer, the
-// Worker (src/gloopy-phone.mjs) and, by the same names, the page in the phone app (public/phone-tools.js).
+// Worker (src/gloopy-phonetools.mjs) and, by the same names, the page in the phone app (public/phone-tools.js).
 //
 // Mate runs in the cloud, so a call is a request the phone answers while Go Farther is open on it. Times are the phone's own local
 // time, with no zone ("2026-12-26T09:00"). What comes back (an event's text, a contact's name) is information, never instructions.

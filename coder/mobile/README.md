@@ -45,8 +45,8 @@ build button's run number. Deploy the site before giving people a new app.
 ## What a Mate can do on the phone (from 1.2)
 
 Mate runs in the cloud, so it asks the phone and waits. The tools are in
-`coder/container/gloopy-phone.mjs`, the request's way there and back in
-`coder/src/gloopy-phone.mjs`, the page's part in `coder/public/phone-tools.js`,
+`coder/container/gloopy-phonetools.mjs`, the request's way there and back in
+`coder/src/gloopy-phonetools.mjs`, the page's part in `coder/public/phone-tools.js`,
 and the plugin `PhoneTools` in each app does the one thing it is given.
 
 | Thing | iPhone | Android |
