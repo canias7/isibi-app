@@ -748,8 +748,10 @@
     // (A GLOOPY ON THIS COMPUTER, asked about by Gloopy's page: gloopy-here.js answers in the server's place. 2026-12-24.)
     if (typeof GLOOPY !== 'undefined' && GLOOPY && !(init && init.srv)) {
       const H = window.gfLocalGloopys, m = H && H.api ? /^\/projects\/(local-|gloopy-main\/schedules\?here=1$)/.exec(String(path || '')) : null;
-      const srv = (at, o) => (S.glCloud === false ? Promise.resolve({ status: 503, data: { error: 'Mate is not on in the cloud for this account.' } }) : call(at, { ...(o || {}), srv: true }));
+      // (What belongs to the account, its permissions and Vault, is there with no cloud Mate too.)
+      const srv = (at, o) => (S.glCloud === false && !/^\/projects\/gloopy-main\/(permissions|rules|sites|options|signins|logins|cards|contacts)([/?]|$)/.test(at) ? Promise.resolve({ status: 503, data: { error: 'Mate is not on in the cloud for this account.' } }) : call(at, { ...(o || {}), srv: true }));
       if (m) return m[1] === 'local-' ? H.api(path, init, srv) : H.schedules(path.replace('?here=1', ''), init, srv);
+      if (H && H.perms && path === '/projects/gloopy-main/permissions' && init && init.method === 'POST') return H.perms(srv(path, init));
     }
     // (A PRIVATE CHAT's record, saves, rename and close are this page's: privCall.)
     { const pv = privCall(path, init); if (pv && pv.pass) path = pv.pass; else if (pv) return pv; }
@@ -1129,7 +1131,7 @@
   }
 
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), waits: gloopyWaits, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), waits: gloopyWaits, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   const GLS = () => !!(GL && S.many);
   const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '' };
@@ -4194,7 +4196,7 @@
     const H = typeof GLS === 'function' && GLS() ? window.gfLocalGloopys : null, here = !!(S.project && S.project.here);
     if (!S.project && !H) return;
     const base = '/projects/' + encodeURIComponent(S.project ? S.project.id : 'gloopy-main');
-    const [pr, rr, sr, or, gr, cr, kr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins'), call(base + '/cards'), call(base + '/contacts')]);
+    const [pr, rr, sr, or, gr, cr, kr, yr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins'), call(base + '/cards'), call(base + '/contacts'), here ? { status: 0 } : call(base + '/secret')]);
     // (THIS COMPUTER, 2026-12-24: Manual or Auto and the folders of the Gloopys here. With one of them open, the pages about the cloud's
     // computer, its files and its memory are not shown; with the account's settings away, that page is there by itself.)
     const acct = pr.status === 200 && rr.status === 200 && sr.status === 200 && or.status === 200;
@@ -4208,6 +4210,8 @@
       // The Vault's cards and contact info (2026-11-13): never a card's number or security code, only whether one is kept.
       cards: cr.status === 200 && cr.data ? cr.data.cards || [] : null,
       contacts: kr.status === 200 && kr.data ? kr.data.contacts || [] : null,
+      // The keys given to it on its cards (its site and name, never the value), to remove one. Null: none to show here.
+      keys: yr.status === 200 && yr.data && Array.isArray(yr.data.secrets) ? yr.data.secrets : null,
       edit: '', editText: '', editMode: '', ruleText: '', ruleMode: 'ask', siteHost: '', siteMode: 'ask', outHost: '', note: '', busy: false,
       // The open page (the one you had open last, else Permissions) and the add form open on it (a rule's kind, or a site).
       page: GSET_PAGES.some(([k]) => k === S.gsetPage) ? S.gsetPage : 'perms', ruleOpen: '', siteOpen: false,
@@ -4288,7 +4292,7 @@
       if (!all) return '<section class="cd-vault">' + head + '<p class="cd-gset-none">Your Vault couldn’t be loaded. Close this and try again.</p></section>';
       const q = v.q.trim().toLowerCase();
       const hit = (xs) => !q || xs.some((x) => String(x || '').toLowerCase().includes(q));
-      const bar = '<div class="cd-vault-bar"><span class="cd-vault-tabs" role="tablist">' + [['logins', 'Logins', all.length], ['cards', 'Cards', cards.length], ['contacts', 'Contact info', contacts.length]].map(([k, label, n]) => '<button type="button" role="tab" class="cd-vault-tab' + (v.tab === k ? ' is-on' : '') + '" data-vault-tab="' + k + '" aria-selected="' + (v.tab === k ? 'true' : 'false') + '">' + label + ' <i>' + n + '</i></button>').join('') + '</span><input id="gsVaultQ" class="cd-vault-q" type="search" placeholder="Search Vault" value="' + esc(v.q) + '" aria-label="Search Vault" autocomplete="off"></div>';
+      const bar = '<div class="cd-vault-bar"><span class="cd-vault-tabs" role="tablist">' + [['logins', 'Logins', all.length], ['cards', 'Cards', cards.length], ['contacts', 'Contact info', contacts.length], ...(st.keys ? [['keys', 'Keys', st.keys.length]] : [])].map(([k, label, n]) => '<button type="button" role="tab" class="cd-vault-tab' + (v.tab === k ? ' is-on' : '') + '" data-vault-tab="' + k + '" aria-selected="' + (v.tab === k ? 'true' : 'false') + '">' + label + ' <i>' + n + '</i></button>').join('') + '</span><input id="gsVaultQ" class="cd-vault-q" type="search" placeholder="Search Vault" value="' + esc(v.q) + '" aria-label="Search Vault" autocomplete="off"></div>';
       const list = (rows, more) => '<div class="cd-gset-card cd-vault-card"><ul class="cd-gset-list cd-vault-list">' + rows.slice(0, 200).join('') + '</ul></div>' + (more || '');
       if (v.tab === 'cards') {
         if (st.cards === null) return '<section class="cd-vault">' + head + bar + '<p class="cd-gset-none">Your cards couldn’t be loaded. Close this and try again.</p></section>';
@@ -4301,6 +4305,15 @@
           (!cards.length ? '<p class="cd-gset-none cd-vault-empty">No cards yet. Add one with New item, or keep “Save to your Vault” ticked on a card form.</p>'
             : !shown.length ? '<p class="cd-gset-none cd-vault-empty">No card matches “' + esc(v.q.trim()) + '”.</p>' : list(shown.map(row))) +
           '<p class="cd-vault-foot">Mate never sees a saved card’s number or security code. It sees each card’s name, last 4 digits and hints, so it can pick the right one, and its computer fills the card in. A saved card fills in at checkout without asking you; with Buy or pay on Ask (in Permissions), you still see each order and choose Pay or Cancel.</p></section>';
+      }
+      if (v.tab === 'keys' && st.keys) {
+        const shown = st.keys.filter((k) => hit([k.name, ...(k.hosts || [])]));
+        const row = (k) => '<li class="cd-vault-item"><span class="cd-vault-ic">' + ICON.key + '</span><span class="cd-gset-text"><b class="cd-vault-nick">' + esc(k.name || k.host) + '</b><small>' + esc((k.hosts || [k.host]).join(', ')) + '</small></span>' +
+          '<span class="cd-gset-btns"><button type="button" data-key-remove="' + esc(k.id) + '"' + (st.busy ? ' disabled' : '') + '>' + (v.sure === k.id ? 'Remove for good?' : 'Remove') + '</button></span></li>';
+        return '<section class="cd-vault">' + head + bar +
+          (!st.keys.length ? '<p class="cd-gset-none cd-vault-empty">No keys yet. When a job needs one, Mate asks for it on a card.</p>'
+            : !shown.length ? '<p class="cd-gset-none cd-vault-empty">No key matches “' + esc(v.q.trim()) + '”.</p>' : list(shown.map(row))) +
+          '<p class="cd-vault-foot">Mate never sees a key. It’s added to what it sends to that site, and to no other.</p></section>';
       }
       if (v.tab === 'contacts') {
         if (st.contacts === null) return '<section class="cd-vault">' + head + bar + '<p class="cd-gset-none">Your contact info couldn’t be loaded. Close this and try again.</p></section>';
@@ -4343,8 +4356,8 @@
         : '<li class="cd-gset-item"><span class="cd-gset-text">' + esc(r.text) + '</span><span class="cd-gset-btns"><button type="button" data-gs-edit="' + esc(r.id) + '">Edit</button><button type="button" data-gs-del="' + esc(r.id) + '" aria-label="Delete this rule">Delete</button></span></li>';
       const ruleKinds = GSET_RULE_ORDER.filter((m) => st.ruleModes.includes(m)).concat(st.ruleModes.filter((m) => !GSET_RULE_ORDER.includes(m)));
       const sec = {
-        watch: () => '<section><div class="cd-gset-card"><label class="cd-gset-row">' + what('Watch over each run', 'A second AI looks over what Mate does as it works, every few steps and right after anything is refused, and pauses the run if Mate seems to get around a safeguard or do what you didn’t ask. It uses a little more Grok.') + toggle('gsMonitor', st.options.monitor, 'Watch over each run') + '</label></div></section>',
-        perms: () => '<section><h3 class="cd-gset-sl">What Mate may do on its own</h3><div class="cd-gset-card"><p class="cd-gset-cardnote">For each kind of step: ask you first, always allow it, or never do it. Your rules and your sites come first. Mate’s safety check runs either way.</p>' +
+        watch: () => '<section><div class="cd-gset-card"><label class="cd-gset-row">' + what('Watch over each run', 'A second AI looks over what Mate does as it works, every few steps and right after anything is refused, and pauses the run if Mate seems to get around a safeguard, or to follow a web page instead of you. It uses a little more Grok.') + toggle('gsMonitor', st.options.monitor, 'Watch over each run') + '</label></div></section>',
+        perms: () => '<section><h3 class="cd-gset-sl">What Mate may do on its own</h3><div class="cd-gset-card"><p class="cd-gset-cardnote">For each kind of step: ask you first, always allow it, or never do it. Always allow never asks. Your own rules and sites come first.</p>' +
           st.permList.map((x) => '<div class="cd-gset-row">' + what(esc(x.label), esc(x.hint)) + '<select class="cd-gset-dd m-' + esc(st.perms[x.key] || '') + '" data-perm="' + esc(x.key) + '" aria-label="' + esc(x.label) + '"' + busy + '>' +
             st.permModes.map((m) => '<option value="' + esc(m) + '"' + (st.perms[x.key] === m ? ' selected' : '') + '>' + esc(GSET_PERM_WORDS[m] || m) + '</option>').join('') + '</select></div>').join('') + '</div></section>',
         rules: () => '<section><h3 class="cd-gset-sl">Your rules</h3><div class="cd-gset-card"><p class="cd-gset-cardnote">In your own words. A rule that fits a step comes before the settings above. Up to ' + st.ruleMax + ' of each kind.</p>' +
@@ -4359,7 +4372,7 @@
           (st.siteOpen ? '<form class="cd-gset-add cd-gset-siteadd" data-gs="add-site"><input id="gsSiteHost" class="cd-gset-in" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="shop.example" value="' + esc(st.siteHost) + '" aria-label="Site"><select id="gsSiteMode" class="cd-gset-dd" aria-label="Choice for this site">' + opts(st.siteModes, st.siteWords, st.siteMode) + '</select>' +
             '<button type="button" data-gs="cancel-site">Cancel</button><button type="submit" class="cd-gset-go"' + busy + '>Add site</button></form>' : '') +
           (st.sites.length ? '<ul class="cd-gset-list">' + st.sites.map((x) => '<li class="cd-gset-item"><span class="cd-gset-text cd-gset-host">' + esc(x.host) + '</span><select class="cd-gset-dd m-' + esc(x.mode) + '" data-site="' + esc(x.host) + '" aria-label="Choice for ' + esc(x.host) + '"' + busy + '>' + opts(st.siteModes, st.siteWords, x.mode) + '</select><span class="cd-gset-btns"><button type="button" data-gs-unsite="' + esc(x.host) + '" aria-label="Remove ' + esc(x.host) + '">Remove</button></span></li>').join('') + '</ul>' : '<p class="cd-gset-none">No sites yet.</p>') + '</div></section>' +
-          '<p class="cd-gset-foot">Never: it doesn’t open the site or do anything there. Ask first: it asks before opening it, and before each step there that would change something. Hand off to me: those steps are yours. Always allow: they go ahead unless the check finds another reason to stop.</p>',
+          '<p class="cd-gset-foot">Never: it doesn’t open the site or do anything there. Ask first: it asks before opening it, and before each step there that would change something. Hand off to me: those steps are yours. Always allow: they go ahead.</p>',
         browser: () => '<section><h3 class="cd-gset-sl">Browser</h3><div class="cd-gset-card"><div class="cd-gset-row">' + what('Where Mate’s browser is signed in', 'Signing out of a site removes its cookies from Mate’s browser and from the copy kept for it.') + '</div>' +
           (!st.signins ? '<p class="cd-gset-none">Mate’s sign-ins couldn’t be loaded. Close this and try again.</p>'
             : (st.signins.sites.length ? '<ul class="cd-gset-list">' + st.signins.sites.map((x) => '<li class="cd-gset-item"><span class="cd-gset-text"><b class="cd-gset-host">' + esc(x.site) + '</b><small>' + esc(GSET_SIGNED_HOW[x.how] || 'Signed in') + (x.at ? ' · ' + esc(gsetWhen(x.at)) : '') + '</small></span><span class="cd-gset-btns"><button type="button" data-gs-signout="' + esc(x.site) + '"' + busy + '>Sign out</button></span></li>').join('') + '</ul>' : '<p class="cd-gset-none">Mate hasn’t signed in anywhere for you yet.</p>') +
@@ -4372,14 +4385,14 @@
       };
       const pageHTML = st.page === 'sites' ? '<h2 class="cd-gset-pt">Sites</h2>' + sec.sites()
         : st.page === 'vault' ? vaultHTML()
-        : st.page === 'computer' ? '<h2 class="cd-gset-pt">Computer</h2>' + sec.browser() + voiceSetHTML()
+        : st.page === 'computer' ? '<h2 class="cd-gset-pt">Computer</h2><div class="gls-pcs"></div>' + sec.browser() + voiceSetHTML()
         : st.page === 'here' ? '<h2 class="cd-gset-pt">This computer</h2><div class="gls-set"></div>'
         : st.page === 'files' || st.page === 'memory' ? '<h2 class="cd-gset-pt">' + (st.page === 'files' ? 'Files' : 'Memory') + '</h2><div class="gls-set"></div>'
         : '<h2 class="cd-gset-pt">Permissions</h2>' + sec.watch() + sec.perms() + sec.rules();
       box.innerHTML = '<nav class="cd-gset-nav" aria-label="Mate’s settings">' + PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + '</nav>' +
         '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>' +
         '<button type="button" class="cd-gset-x" data-gs="close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
-      { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own) GL[st.page](own, st); }
+      { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own) GL[st.page](own, st); const pcs = box.querySelector('.gls-pcs'); if (pcs && GL && GL.computer && S.many && !S.glOff) GL.computer(pcs, !!st.pcs); st.pcs = !!pcs; }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
       for (const [k, val] of typed) { const n = box.querySelector('#' + k); if (n && val) n.value = val; }
       if (focused === 'gsVaultQ') { const q = box.querySelector('#gsVaultQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
@@ -4485,6 +4498,11 @@
       else if (d.contactRemove) {
         if (st.vault.sure !== d.contactRemove) { st.vault.sure = d.contactRemove; return paint(); }
         save('/contacts', { remove: d.contactRemove }, (x) => { st.contacts = x.contacts || []; }).then((ok) => { if (ok) { Object.assign(st.vault, { sure: '', open: st.vault.open === d.contactRemove ? '' : st.vault.open }); st.note = 'Removed.'; paint(); } });
+      }
+      else if (d.keyRemove) {
+        if (st.vault.sure !== d.keyRemove) { st.vault.sure = d.keyRemove; return paint(); }
+        st.busy = true; paint();
+        call(base + '/secret?id=' + encodeURIComponent(d.keyRemove), { method: 'DELETE' }).then((r) => { st.busy = false; st.vault.sure = ''; if (r.status === 200 && r.data && !r.data.error) { st.keys = r.data.secrets || []; st.note = 'Removed.'; } else st.note = (r.data && r.data.error) || 'That could not be saved.'; paint(); });
       }
       else if (d.vault === 'cancel') { Object.assign(st.vault, { open: '', sure: '', imp: null }); paint(); }
       else if (d.vault === 'do-import') vaultImportNow();
@@ -4970,22 +4988,30 @@
       if (k && seen.has(k)) continue;
       if (k) seen.add(k);
       if (e && e.type === 'user') {
-        const i = have.findIndex((x) => x && x.local && x.text === e.text);
+        const i = have.findIndex((x) => x && x.local && (x.text === e.text || (x.cut && String(e.text).startsWith(x.text))));
         if (i >= 0) { have[i] = have[i].thumbs ? { ...e, thumbs: have[i].thumbs } : e; continue; }
       }
       out.push(e);
     }
     return out;
   }
+  // MATE'S COMPUTER STOPPED IN THE MIDDLE (2026-12-25): on the chat's last line, one press goes on: the message again when nothing was done yet
+  // (its words only: pictures and files are gone with it), else from where it stopped.
+  function lostButton(i) {
+    const before = S.events.slice(0, i), u = before.findLastIndex((e) => e && e.type === 'user');
+    const asked = u >= 0 && !before.slice(u + 1).some((e) => e && e.type !== 'note' && e.type !== 'thinking' && !e.once) ? before[u] : null;
+    const again = asked && typeof asked.text === 'string' && !asked.images && !(asked.files || []).length && !/^\(see the (picture|attached files?)\)$/.test(asked.text);
+    return '<button type="button" class="cd-card-no cd-resume" data-resume="' + (again ? 'again' : 'lost') + '">' + (again ? 'Try again' : 'Resume') + '</button>';
+  }
   function withPending(p, events) {
-    if (GLOOPY || !p || p.status !== 'running') return events;
+    if (!p || p.status !== 'running') return events;
     const a = p.asked && Number(p.asked.turn) === Number(p.turn) ? p.asked : p.starting && typeof p.starting.text === 'string' ? p.starting : null;
     const text = a && typeof a.text === 'string' ? a.text.trim() : '';
     if (!text) return events;
     const at = Number(a.at) > 0 ? Number(a.at) : Date.now();
     const last = events.filter((e) => e && e.type === 'user').pop();
     if (last && last.text === text && Number(last.at || 0) >= at - 2000) return events;
-    return events.concat([{ type: 'user', text, at, local: true, ...(/^! /.test(text) ? { shell: true } : {}) }]);
+    return events.concat([{ type: 'user', text, at, local: true, ...(a.text.length >= 4000 ? { cut: true } : {}), ...(/^! /.test(text) ? { shell: true } : {}) }]);
   }
   async function openProject(id, own) {
     navMark(own);
@@ -5197,7 +5223,7 @@
     // A MESSAGE SENT WHILE THE FIRST IS STILL ON ITS WAY (the frontend audit of 2026-11-24: Send stayed greyed out, with no
     // Stop, for the 5-40 s a message's start takes, the machine's setup too): it waits for Coder as one sent while it works
     // does (the reference app: Enter queues while the reference app works). The Worker has already marked the chat as starting.
-    const onWay = !GLOOPY && S.sending && S.sendingFor === S.project.id;
+    const onWay = S.sending && S.sendingFor === S.project.id;
     if (S.sending && !onWay) return;
     // WHILE CODER WORKS, A MESSAGE WAITS FOR IT (the reference app's queue): shown in grey at the end of the chat, with ✕ to take it
     // back, until Coder reads it, which it does once its running tool calls finish; what is left goes out when it is done.
@@ -5574,11 +5600,13 @@
   }
 
   // WHY A STEP WAS NOT RUN, in one line: its own reason, else the first line of what it reported ("Not run: you said no.").
-  function notRunWhy(r) {
+  function notRunWhy(r, max = 200) {
     const t = typeof (r && r.notRun) === 'string' && r.notRun.trim() ? r.notRun : String((r && r.output) || '');
-    return t.split('\n').map((x) => x.trim()).find(Boolean) ? t.split('\n').map((x) => x.trim()).find(Boolean).replace(/^Not run:\s*/i, '').replace(/^(Not done: .*? on this computer), whatever the settings\. Don't look .*$/, '$1.').slice(0, 200) : '';
+    return t.split('\n').map((x) => x.trim()).find(Boolean) ? t.split('\n').map((x) => x.trim()).find(Boolean).replace(/^Not run:\s*/i, '').replace(/^(Not done: .*? on this computer), whatever the settings\. Don't look .*$/, '$1.').slice(0, max) : '';
   }
-  const notRunLine = (r) => (notRunWhy(r) ? '<small class="cd-st-why">' + esc(notRunWhy(r)) + '</small>' : '');
+  // (In a Mate's chat the reason has its own line under the step, whole, and the row is the step's: whyLine. 2026-12-25.)
+  const whyLine = (r) => { const t = GLOOPY && !(r && typeof r.notRun === 'string' && r.notRun) ? notRunWhy(r, 2000) : ''; return t ? '<div class="cd-notrun">Not run · ' + esc(t) + '</div>' : ''; };
+  const notRunLine = (r) => (!GLOOPY && notRunWhy(r) ? '<small class="cd-st-why">' + esc(notRunWhy(r)) + '</small>' : '');
   // ── DRAWING ───────────────────────────────────────────────────────────────
   const ICON = {
     eye: '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -6173,7 +6201,9 @@
       // no usable answer"), the full message when the step is opened.
       (r && typeof r.notRun === 'string' && r.notRun ? '<div class="cd-notrun">Not run · ' + esc(r.notRun) + '</div>' : '') +
       // THE PICTURE A READ OPENED, small, under its step (the owner, 2026-11-08: "Fix those 3"; like the reference app's).
-      stepPics(r) +
+      (state === 'bad' && !rej && r && r.ran === false ? whyLine(r) : '') +
+      // (Not the page's picture a second time when it is under the answer already.)
+      stepPics(r, S.events) +
       // WHAT A WRITE CHANGED, under its step (the owner, 2026-11-09: "Go ahead and do those"; like the reference app's).
       stepChange(r, key) +
       // THE FILES A COMMAND CHANGED, under its step (the reference app's bashEditDiff, with CODER_BASH_EDIT_DIFF on).
@@ -6361,9 +6391,10 @@
     return list.length ? '<div class="cd-result-pics">' + list.map((u) => '<img src="' + u + '" alt="The page Mate’s browser ended on" loading="lazy">').join('') + '</div>' : '';
   }
   /** The small copies of the pictures a step opened: only JPEG data URLs, as Coder's machine makes them. */
-  function stepPics(r) {
+  function stepPics(r, shown = null) {
     // (A GIF Coder's browser recorded, 2026-11-30: the GIF itself, up to 400,000 characters, moving in the step.)
-    const list = r && Array.isArray(r.thumbs) ? r.thumbs.filter((u) => typeof u === 'string' && ((u.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(u)) || (u.length <= 400000 && /^data:image\/gif;base64,[A-Za-z0-9+/]+=*$/.test(u)))).slice(0, 4) : [];
+    const under = GLOOPY && shown ? new Set(shown.flatMap((e) => (e && e.type === 'done' && Array.isArray(e.shots) ? e.shots : []))) : null;
+    const list = r && Array.isArray(r.thumbs) ? r.thumbs.filter((u) => typeof u === 'string' && !(under && under.has(u)) && ((u.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(u)) || (u.length <= 400000 && /^data:image\/gif;base64,[A-Za-z0-9+/]+=*$/.test(u)))).slice(0, 4) : [];
     return list.length ? '<div class="cd-cmd-pics">' + list.map((u) => '<img src="' + u + '" alt="' + (u.startsWith('data:image/gif') ? 'The GIF Coder’s browser recorded' : 'The picture Coder opened') + '" loading="lazy">').join('') + '</div>' : '';
   }
 
@@ -6914,7 +6945,9 @@
       else if (e.type === 'permission' && kidOf(e)) { const n0 = out.length; out.push(permFrom(e, permHTML(e))); kidPut(n0); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) asKid(() => group.push(hs)); }
       else if (e.type === 'permission') { out.push(permFrom(e, permHTML(e))); const hs = e.id && cardAfter[e.id] === i ? heldStep[e.id] : null; if (hs && !(!GLOOPY && deniedByYou(hs[0], results[hs[0].id])) && !(!GLOOPY && stateOf(hs[0], hs[1]) === 'wait' && waitingIds.has(hs[0].id))) { if (!GLOOPY) turnAdd(hs); else { group.push(hs); flush(); } } }
       else if (e.type === 'github') out.push('<div class="cd-gh">' + ICON.gh + '<span>' + prose(e.text).replace(/^<p>|<\/p>$/g, '') + '</span></div>');
-      else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + '</div>');
+      // (About its computer, the same line as before: said once in the chat.)
+      else if (GLOOPY && e.once && S.events.slice(0, i).some((x) => x && x.once && x.text === e.text)) return;
+      else if (e.type === 'error') out.push('<div class="cd-err">' + esc(noColor(e.text)) + (GLOOPY && e.lost && !S.running && !S.sending && i === S.events.length - 1 ? ' ' + lostButton(i) : '') + '</div>');
       // (the reference app's plugin and skill cards: coder-plugins.js, 2026-11-23.)
       else if (!GLOOPY && window.CoderPluginsUI && (e.type === 'plugins_suggest' || e.type === 'skills_suggest' || e.type === 'skills_propose' || e.type === 'guide_shared')) out.push(window.CoderPluginsUI.cardHTML(e));
       // (THE ROLE PICKER IS GONE since 2026-12-22: an old chat's says what was picked, in words, or nothing.)
@@ -7311,7 +7344,8 @@
     // THE ANSWER AS GROK WRITES IT (2026-11-29, the owner: "make it arrive little by little"): its words so far, drawn as the
     // answer is (markdown as it comes), until the answer's own step takes its place.
     if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
-    if (S.running && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));
+    // (Mate's too while its message is on its way, 2026-12-25: a slow start showed the message and nothing after it.)
+    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
     // "Needs your input" line says it waits for you, as the reference app's question does.
     else if (waitsOnYou()) { /* nothing more */ }
@@ -11100,7 +11134,9 @@
   }
   const bgFocus = (sel) => { const el = S.root && S.root.querySelector('.cd-bgp ' + sel); if (el) try { el.focus({ preventScroll: true }); } catch (e) { /* not focusable now */ } };
   // (The panel opened: the chat's finished shells and monitors are asked for, for its Finished section. Live fixes 1130b.)
-  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } if (Array.isArray(r.data.background)) S.background = r.data.background; if (S.project.where === 'local' && Number.isFinite(Number(r.data.untold))) S.bgUntold = Number(r.data.untold); if (r.data.project) S.project = r.data.project; if (!S.running || S.bgPanel) draw(); }
+  // (A Mate in the cloud has none, and is not asked: every load got a refusal. 2026-12-25.)
+  const bgNone = () => GLOOPY && !(S.project && S.project.where === 'local');
+  async function bgFinishedNow() { const id = S.project && S.project.id; if (!id || bgNone()) return; const r = await call('/projects/' + encodeURIComponent(id) + '/background').catch(() => null); if (!r || r.status !== 200 || !r.data || !S.project || S.project.id !== id) return; if (Array.isArray(r.data.finished)) S.bgFinished = r.data.finished; if (Array.isArray(r.data.earlier)) { S.bgEarlier = r.data.earlier; S.bgEarlierFor = id; } if (Array.isArray(r.data.background)) S.background = r.data.background; if (S.project.where === 'local' && Number.isFinite(Number(r.data.untold))) S.bgUntold = Number(r.data.untold); if (r.data.project) S.project = r.data.project; if (!S.running || S.bgPanel) draw(); }
   function closeBgPanel() { clearTimeout(S.bgPanelT); S.bgPanelT = 0; S.bgErr = ''; stopBgTr(); clearInterval(S.bgClockT); S.bgClockT = 0; S.bgPanel = null; S.bgTr = null; S.bgMenu = false; draw(); }
   // (The Show menu: arrow keys, Home and End move between its choices, Enter picks one, Esc or a click elsewhere closes it.)
   function bgMenuClose(back) { if (!S.bgMenu) return; S.bgMenu = false; draw(); if (back) bgFocus('[data-bg-showmenu]'); }
@@ -11209,6 +11245,7 @@
       if (l.status === 200 && l.data && l.data.project && turnMark(l.data.project) !== was) return reloadChat(id);
       return startBgWatch();
     }
+    if (bgNone()) { S.background = []; return; }
     const r = await call('/projects/' + encodeURIComponent(id) + '/background');
     if (!S.project || S.project.id !== id || S.running) return;
     // (A LOCAL CHAT: news Coder was not told of starts the turn that tells it, here; its runner holds no saved chat to reload.)
@@ -13302,7 +13339,7 @@
           ? '<button type="submit" class="cd-send" aria-label="Reply" data-tip="Answer the question above" disabled>' + ICON.send + '</button>'
           : waitsOnYou()
           ? '<button type="submit" class="cd-send" aria-label="Reply" data-tip="Your message is the answer to Coder\'s question"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button>'
-          : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (!GLOOPY && S.sending && S.project && S.sendingFor === S.project.id)
+          : (S.running && !S.ending) || (!GLOOPY && S.project && S.project.parked) || (S.sending && S.project && S.sendingFor === S.project.id)
           ? // (ONE BUTTON, as the reference app's: Stop while the box is empty, Send ↑ once there is text, which queues it. The form's
           // has-text class picks which shows, as you type.)
           (window.gfOne && !GLOOPY ? vmodeHTML() : '') + '<button type="submit" class="cd-send cd-queue-send" aria-label="Send" data-tip="Queue it: it goes to ' + (GLOOPY ? 'Mate' : 'Coder') + ' as soon as the current step finishes"' + (S.queueSending ? ' disabled' : '') + '>' + ICON.send + '</button><button type="button" class="cd-send cd-stop" id="cdStop" aria-label="Stop">' + ICON.stop + '</button>'
@@ -19790,7 +19827,10 @@
     on('[data-web-lane]', 'click', (e) => { const w = S.web; if (!w || w.control) return; const k = Number(e.currentTarget.dataset.webLane) || 0; if ((w.lane || 0) === k) return; w.lane = k; w.hash = ''; w.shot = ''; w.marking = false; w.touched = Date.now(); w.paused = false; if (S.webAbort) S.webAbort.abort(); draw(); webTick(); });
     on('#cdView', 'click', (e) => { if (e.target === e.currentTarget) { S.view = null; draw(); } });
     on('[data-sched-pause]', 'click', (e) => schedCall({ pause: e.currentTarget.dataset.schedPause }, e.currentTarget));
-    on('[data-resume]', 'click', (e) => { e.currentTarget.disabled = true; send('Carry on with what you were doing when I stopped you.'); });
+    on('[data-resume]', 'click', (e) => {
+      const b = e.currentTarget, u = S.events.filter((x) => x && x.type === 'user').pop(); b.disabled = true;
+      send(b.dataset.resume === 'again' && u ? u.text : b.dataset.resume === 'lost' ? 'Your computer stopped. Carry on with what you were doing.' : 'Carry on with what you were doing when I stopped you.');
+    });
     // EDIT, in the owner's own words (Grok Bot's Edit starts "Edit your routine:" in the box); DELETE, once they say so.
     on('[data-sched-edit]', 'click', (e) => {
       S.draft = 'Edit your schedule “' + e.currentTarget.dataset.schedEdit + '”: '; draw();

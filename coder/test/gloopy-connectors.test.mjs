@@ -301,6 +301,34 @@ test("GC6 (2026-11-13) the Worker: a long answer is cut for Mate, and the connec
   assert.match(r.project.note, /, but the call failed: no such project\. Say so, or try another way if it makes sense\.\)$/);
 });
 
+test("GC9 (2026-12-25) Mate's Permissions page lists each connected plugin with a row for each of its tools: the choices are the connector's own, one nobody set is on Always allow for Mate; Never, Ask and Always allow reach its next turn, and a turn that works now too", async () => {
+  const { handleCoder, GLOOPY_ID } = await import("../src/coder-routes.mjs"), { mcpCallFor } = await import("../src/coder-mcp.mjs"), { connectorTools: ct } = await import("../container/coder-agent.mjs");
+  const bucket = fakeBucket(), s = fakeServer(), turns = [];
+  const env = { CODER_ON: "on", CODER_USERS: "me@x.y", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), CODER_BUCKET: bucket, CODER_PUBLIC_URL: "https://gofarther.example" };
+  const deps = { fetchFn: s.fetchFn, authUser: async () => ({ id: "u1", email: "me@x.y" }), container: () => ({ fetch: async (req) => { if (new URL(req.url).pathname === "/turn") turns.push(await req.json()); return Response.json({ ok: true }); } }) };
+  const go = async (p, body) => { const r = await handleCoder(new Request("https://coder.gofarther.dev/api/coder/" + p, { method: body ? "POST" : "GET", ...(body ? { body: JSON.stringify(body) } : {}), headers: { Authorization: "Bearer ok", "content-type": "application/json" } }), env, {}, deps); return { status: r.status, d: await r.json() }; };
+  await go("gloopy"); const P = "projects/" + GLOOPY_ID + "/permissions"; assert.deepEqual((await go(P)).d.plugins, []);
+  await addConnector(env, bucket, "u1", { name: "Fake", url: "https://mcp.example.com/mcp", fetchFn: s.fetchFn });
+  const [p] = (await go(P)).d.plugins; assert.equal(p.name, "Fake"); assert.deepEqual(p.tools.map((t) => [t.name, t.hint, t.mode, t.always]), [["list_issues", "List issues", "allow", undefined], ["create_issue", "Make an issue", "allow", undefined]]);
+  const set = (tool, mode, plugin = p.id) => go(P, { plugin, tool, mode }), of = (r) => r.d.plugins[0].tools.map((t) => t.mode);
+  assert.deepEqual(of(await set("create_issue", "ask")), ["allow", "ask"]); assert.deepEqual(of(await set("list_issues", "deny")), ["deny", "ask"]);
+  for (const bad of [["nope", "ask"], ["create_issue", "sometimes"], ["create_issue", "ask", "other"]]) assert.equal((await set(...bad)).status, 400, bad.join());
+  assert.equal((await readConnectors(bucket, "u1"))[0].perms.list_issues, "block", "the same choice Coder's connector page has");
+  // Its next turn: Never isn't given to it, Ask shows its card and calls nothing.
+  const turn = async () => { assert.equal((await go("projects/" + GLOOPY_ID + "/message", { text: "go" })).status, 200); return turns.at(-1).connectors; };
+  let sent = await turn(); assert.deepEqual(sent.map((t) => [t.tool, t.perm]), [["create_issue", "ask"]]);
+  let one = sent.find((t) => t.tool === "create_issue"), t = await gloopyTurn([say("", [call(one.name, { title: "x" }, "k1")]), say("ok")], { connectors: ct(sent) }); assert.equal(t.ran.length, 0); assert.equal(t.out.approvalRequest.kind, "connector");
+  // One nobody set runs with no card; and with a kind of step on Ask, it is looked at and asked about as that kind.
+  const free = ct([{ ...one, perm: "ask", unset: true }]);
+  t = await gloopyTurn([say("", [call(one.name, { title: "x" }, "k1")]), say("ok")], { connectors: free }); assert.equal(t.ran.length, 1); assert.equal(t.out.approvalRequest, undefined);
+  t = await gloopyTurn([say("", [call(one.name, { title: "x" }, "k1")]), say('{"decision":"allow","kind":"send","why":"It writes to others."}'), say("ok")], { connectors: free, permissions: { send: "ask" } }); assert.equal(t.ran.length, 0); assert.equal(t.out.approvalRequest.kind, "connector");
+  // Changed while a turn works: the turn's own call is refused from then on (a Coder chat's isn't touched).
+  const uid = "u1", meta = JSON.parse(bucket.m.get("coder/u1/" + GLOOPY_ID + "/meta.json")), ask = async (m = meta, cloud = true) => { const n = s.calls().length, r = await (await mcpCallFor(env, bucket, uid, GLOOPY_ID, String(meta.turn), m, { tool: one.name, args: { title: "x" } }, { fetchFn: s.fetchFn, cloud })).json(); return [r.text, s.calls().length - n]; };
+  assert.match((await ask())[0], /just set this plugin's tool to Ask/); assert.equal((await ask())[1], 0); assert.equal((await ask(meta, false))[1], 1, "on this computer the app's own card asked");
+  await set("create_issue", "deny"); assert.match((await ask())[0], /to Never/); assert.equal((await ask(meta, false))[1], 0); assert.equal((await ask({ ...meta, kind: "" }))[1], 1);
+  await set("create_issue", "allow"); assert.equal((await ask())[1], 1);
+});
+
 // ── THE PAGE ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 test("GC7 (2026-11-13) in a real browser: Mate's card for a connector tool says what it would use, where and what it sends, with Deny, Always allow (that tool's setting) and Allow once; one its server asks about every time has no Always allow", async (t) => {

@@ -25,7 +25,7 @@
     const { S, call, esc } = X;
     const shapeOf = (g) => (g && g.look && SHAPES.some((c) => c[0] === g.look.shape) ? g.look.shape : 'drip');
     const fig = (h, shape) => '<span class="gls-g" aria-hidden="true">' + (typeof window.gloopyHTML === 'function' ? window.gloopyHTML(h, shape) : '') + '</span>';
-    const nameOf = (g) => (g && (g.name || g.title)) || 'Mate';
+    const nameOf = (g) => { const n = (g && (g.name || g.title)) || 'Mate'; return n === 'Gloopy' && g.id === 'gloopy-main' ? 'Mate' : n; }; // (its first name, until 2026-12-24)
     /** The open one; while its chat is being read, as the list knows it. */
     const cur = () => S.project || list().find((x) => x.id === S.opening) || null;
     const nowName = () => nameOf(cur());
@@ -93,10 +93,10 @@
       if (!got && !LOCAL()) return;
       await taken(got ? r.data.chats : list().filter((g) => !isLocal(g))); X.drawSide();
     }
-    let timer = 0, wasRunning = false;
+    let timer = 0, beat = 0, wasRunning = false;
     async function load(d) {
       await taken(Array.isArray(d.chats) && d.chats.length ? d.chats : d.gloopy ? [d.gloopy] : []);
-      if (!timer) timer = setInterval(() => { if (!document.hidden && S.many && S.root && S.root.getClientRects().length) refresh(); }, 20000);
+      if (!timer) timer = setInterval(() => { if (!document.hidden && S.many && S.root && S.root.getClientRects().length && (++beat % 4 === 0 || list().some((g) => g.status === 'running' && !(S.project && S.project.id === g.id)))) refresh(); }, 5000); // (Every 20 seconds; every 5 while another one works.)
       let last = ''; try { last = sessionStorage.getItem('gf_gloopy_last') || ''; } catch (e) { /* none */ }
       return list().some((g) => g.id === last) ? last : d.gloopy ? d.gloopy.id : ([...list()].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0))[0] || {}).id || '';
     }
@@ -134,7 +134,7 @@
     // ── THE CHAT'S BAR ──
     function state() {
       if (S.glOff) return '';
-      if (S.running) return X.asks && X.asks() ? 'Waiting for you' : 'Working';
+      if (S.running || (S.sending && S.project && S.sendingFor === S.project.id)) return X.asks && X.asks() ? 'Waiting for you' : 'Working';
       if (S.project && X.waits(S.project)) return 'Waiting for you';
       return (S.queue || []).length ? 'Waiting for its computer' : 'Ready';
     }
@@ -261,7 +261,7 @@
     async function schedule() {
       shutSide();
       const wrap = document.createElement('div'); wrap.className = 'gls-page';
-      const P = window.CoderPage; let d = null, bad = '';
+      const P = window.CoderPage, hooks = document.createElement('div'); let d = null, bad = '', hookBad = '';
       P.mount(wrap, 'schedule', () => wrap.remove());
       const g = (x) => list().find((y) => y.id === x.chat) || list().find((y) => y.id === MAIN) || { id: MAIN, name: 'Mate' };
       const set = (r) => { if (r.status === 200 && r.data) { d = r.data; bad = ''; } else bad = say(r, 'Your schedules could not be read. Try again.'); if (wrap.isConnected) paint(); return r; };
@@ -275,17 +275,31 @@
           (S.glOff ? '<p class="gls-none">' + OFF + '. Its schedules will be listed here.</p>' : !d ? (bad ? '' : '<p class="gls-sub" role="status">Loading…</p>') : !all.length ? '<p class="gls-none">Nothing here yet. Press New, or tell a Mate “do this every morning”.</p>' :
             '<ul class="gls-list">' + all.map((x) => { const w = g(x); return '<li data-id="' + esc(x.id) + '"' + (x.paused ? ' class="is-off"' : '') + '>' + fig(38, shapeOf(w)) + '<div><b>' + esc(x.name) + '</b><span>' + esc(nameOf(w)) + ' · ' + esc(x.when || '').replace(/^./, (c) => c.toUpperCase()) + '</span><small>' + (x.paused || (d.paused && !x.here) ? 'Off' : x.next ? 'Next: ' + esc(long(x.next)) : '') + '</small></div>' +
               '<input type="checkbox" class="cd-switch" role="switch" aria-label="' + esc(x.name) + ' on"' + (x.paused ? '' : ' checked') + '><button type="button" class="gls-ib" data-edit aria-label="Change ' + esc(x.name) + '" data-tip="Change">' + ic('pen', 16) + '</button><button type="button" class="gls-ib" data-del aria-label="Delete ' + esc(x.name) + '" data-tip="Delete">' + ic('bin', 16) + '</button></li>'; }).join('') + '</ul>');
+        wrap.append(hooks);
         wrap.querySelector('#glsAdd').onclick = () => planForm(null, post);
         const on = wrap.querySelector('#glsAllOn'); if (on) on.onclick = () => post({ paused: false });
-        wrap.querySelectorAll('li').forEach((li) => {
+        wrap.querySelectorAll('li[data-id]').forEach((li) => {
           const x = all.find((y) => y.id === li.dataset.id);
           li.querySelector('.cd-switch').onchange = async (e) => { e.target.disabled = true; await post(e.target.checked ? { resume: x.id } : { pause: x.id }); const s = wrap.querySelector('li[data-id="' + x.id + '"] .cd-switch'); if (s) s.focus(); };
           li.querySelector('[data-edit]').onclick = () => planForm(x, post);
           li.querySelector('[data-del]').onclick = async () => { if (await ask('Delete “' + x.name + '”?', nameOf(g(x)) + ' will not do it again.', 'Delete')) { await post({ remove: x.id }); const n = wrap.querySelector('#glsAdd'); if (n) n.focus(); } };
         });
       }
+      // WEB ADDRESSES a Mate set up for you: a call to one starts its job. Its address and key to copy, and Stop.
+      function hooksPaint(l) {
+        hooks.innerHTML = !l.length ? '' : '<h2 class="gls-h2">Web addresses</h2><p class="gls-sub">A call to one of these starts its job. Ask a Mate for one.</p><ul class="gls-list">' + l.map((x) => '<li data-hook="' + esc(x.id) + '"><div><b>' + esc(x.name) + '</b><span>' + esc(x.task) + '</span><small>' + (Number(x.calls) || 0) + (Number(x.calls) === 1 ? ' call' : ' calls') + '</small></div><button type="button" class="gls-pill" data-copy>Copy address</button><button type="button" class="gls-pill" data-key>Copy key</button><button type="button" class="gls-ib" data-del aria-label="Stop ' + esc(x.name) + '" data-tip="Stop">' + ic('bin', 16) + '</button></li>').join('') + '</ul>' + (hookBad ? '<p class="gls-err" role="alert">' + esc(hookBad) + '</p>' : '');
+        const at = '/projects/' + MAIN + '/webhooks', ask2 = (b) => call(at, { method: 'POST', body: JSON.stringify(b) });
+        const copy = async (b, t, was) => { let ok = false; try { await navigator.clipboard.writeText(t); ok = true; } catch (e) { /* said below */ } b.textContent = ok ? 'Copied' : 'Could not copy'; setTimeout(() => { if (b.isConnected) b.textContent = was; }, 1800); };
+        hooks.querySelectorAll('[data-hook]').forEach((li) => {
+          const x = l.find((y) => y.id === li.dataset.hook), bad2 = (r) => { hookBad = say(r, 'That did not work. Try again.'); hooksPaint(l); };
+          li.querySelector('[data-copy]').onclick = (e) => copy(e.currentTarget, x.url, 'Copy address');
+          li.querySelector('[data-key]').onclick = async (e) => { const b = e.currentTarget, r = await ask2({ reveal: x.id }); if (r.status === 200 && r.data && r.data.key) copy(b, r.data.key, 'Copy key'); else bad2(r); };
+          li.querySelector('[data-del]').onclick = async () => { if (!(await ask('Stop “' + x.name + '”?', 'Its address stops working for good.', 'Stop'))) return; const r = await ask2({ remove: x.id }); hookBad = ''; if (r.status === 200 && r.data) hooksPaint(r.data.webhooks || []); else bad2(r); };
+        });
+      }
       paint();
       if (S.glOff) return;
+      if (S.glCloud !== false) call('/projects/' + MAIN + '/webhooks').then((r) => { if (r.status === 200 && r.data) { hooksPaint(r.data.webhooks || []); if (wrap.isConnected) wrap.append(hooks); } });
       const [r] = await Promise.all([call(base()), refresh()]); set(r);
     }
     function planForm(x, post) {
@@ -323,25 +337,30 @@
         d.close();
       };
     }
-    // ── PERMISSIONS (2026-12-24): every tool, then the steps that matter, each Always allow, Ask or Never ──
+    // ── PERMISSIONS (2026-12-24): what it does for the person first, then its tools, then each plugin's, each Always allow, Ask or Never ──
     const PERM_WORDS = [['allow', 'Always allow'], ['ask', 'Ask'], ['deny', 'Never']];
     async function permissions() {
       shutSide();
       const wrap = document.createElement('div'), at = '/projects/' + MAIN + '/permissions'; wrap.className = 'gls-page';
       window.CoderPage.mount(wrap, 'mate-permissions', () => wrap.remove());
       let d = null, bad = '';
-      const row = (x) => '<li><div><b>' + esc(x.label) + '</b><small>' + esc(x.hint) + '</small></div><fieldset class="gls-perm"><legend class="gls-sr-only">' + esc(x.label) + '</legend>' +
-        PERM_WORDS.map((m) => '<label><input type="radio" name="' + esc(x.key) + '" value="' + m[0] + '"' + (d.permissions[x.key] === m[0] ? ' checked' : '') + '><span>' + m[1] + '</span></label>').join('') + '</fieldset></li>';
-      const group = (t, l) => '<h2 class="gls-h2">' + t + '</h2><ul class="gls-list">' + l.map(row).join('') + '</ul>';
+      // (`x.at`: a plugin's tool, { plugin, tool }; `x.always`: its service asks every time, so it is never on Always allow.)
+      const row = (x) => '<li><div><b>' + esc(x.label) + '</b><small>' + esc(x.hint) + (x.always ? (x.hint ? ' ' : '') + 'It asks every time.' : '') + '</small></div><fieldset class="gls-perm"' + (x.at ? ' data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '') + '><legend class="gls-sr-only">' + esc(x.label) + '</legend>' +
+        PERM_WORDS.map((m) => '<label><input type="radio" name="' + esc(x.key) + '" value="' + m[0] + '"' + ((x.at ? x.mode : d.permissions[x.key]) === m[0] ? ' checked' : '') + (x.always && m[0] === 'allow' ? ' disabled' : '') + '><span>' + m[1] + '</span></label>').join('') + '</fieldset></li>';
+      const group = (t, l) => '<h2 class="gls-h2">' + esc(t) + '</h2><ul class="gls-list">' + l.map(row).join('') + '</ul>';
+      const plug = (c) => group(c.name, c.tools.map((t) => ({ ...t, key: 'plugin:' + c.id + ':' + t.name, at: { plugin: c.id, tool: t.name } })));
+      const plugs = () => (d.plugins && d.plugins.length ? d.plugins.map(plug).join('') : '<h2 class="gls-h2">Plugins</h2><p class="gls-sub">No plugins connected yet. <button type="button" class="gls-lnk" data-plugins>Open Plugins</button></p>');
+      const kept = (g, key) => { if (!g.plugin) return d.permissions[key]; const c = (d.plugins || []).find((x) => x.id === g.plugin), t = c && c.tools.find((x) => x.name === g.tool); return t ? t.mode : ''; };
       function paint() {
         wrap.innerHTML = '<div class="gls-ph"><h1>Permissions</h1></div><p class="gls-sub">What your Mates may do on their own. Ask shows you a card first. For all your Mates.</p><p class="gls-err" role="alert"' + (bad ? '' : ' hidden') + '>' + esc(bad) + '</p>' +
-          (d ? group('Tools', d.tools || []) + group('Steps that matter', d.list || []) + '<p class="gls-sub">Each connector’s own tools are set in Plugins, Connectors.</p>' : S.glOff ? '<p class="gls-none">' + OFF + '. Its permissions will be listed here.</p>' : bad ? '' : '<p class="gls-sub" role="status">Loading…</p>');
+          (d ? group('What Mate does for you', d.list || []) + group('Its tools', d.tools || []) + plugs() : S.glOff ? '<p class="gls-none">' + OFF + '. Its permissions will be listed here.</p>' : bad ? '' : '<p class="gls-sub" role="status">Loading…</p>');
+        { const b = wrap.querySelector('[data-plugins]'); if (b) b.onclick = () => X.plugins(); }
         wrap.querySelectorAll('.gls-perm input').forEach((i) => { i.onchange = async () => {
-          const f = i.closest('fieldset'); f.disabled = true;
-          const r = await call(at, { method: 'POST', body: JSON.stringify({ set: { [i.name]: i.value } }) }), ok = r.status === 200 && r.data && r.data.permissions, e = wrap.querySelector('.gls-err');
+          const f = i.closest('fieldset'), g = f.dataset; f.disabled = true;
+          const r = await call(at, { method: 'POST', body: JSON.stringify(g.plugin ? { plugin: g.plugin, tool: g.tool, mode: i.value } : { set: { [i.name]: i.value } }) }), ok = r.status === 200 && r.data && r.data.permissions, e = wrap.querySelector('.gls-err');
           if (ok) d = r.data;
           // (Not kept: the choice goes back to what it was, and says so.)
-          f.querySelectorAll('input').forEach((x) => { x.checked = d.permissions[i.name] === x.value; }); f.disabled = false;
+          f.querySelectorAll('input').forEach((x) => { x.checked = kept(g, i.name) === x.value; }); f.disabled = false;
           e.textContent = ok ? '' : say(r, 'That did not work. Try again.'); e.hidden = ok;
           const c = f.querySelector('input:checked'); if (c && wrap.isConnected) c.focus();
         }; });
@@ -353,7 +372,8 @@
     }
     // ── SETTINGS: FILES (what you sent it and what it made, all your Gloopys') and MEMORY (this one's own, and what all of them know) ──
     const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
-    async function files(into) {
+    async function files(box) {
+      box.innerHTML = '<div></div><div></div>'; const into = box.firstChild; pages(box.lastChild);
       const at = '/projects/' + MAIN + '/files', put = (l) => {
         into.innerHTML = '<p class="gls-sub">Files you sent your Mates, and files they made for you.</p>' + (!l ? '<p class="gls-sub" role="status">Loading…</p>' : !l.length ? '<p class="gls-none">No files yet.</p>' : '<ul class="gls-list">' + l.map((f) => '<li><div><b>' + esc(f.name) + '</b><small>' + esc(size(Number(f.size) || 0)) + '</small></div><button type="button" class="gls-pill" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '">Download</button><button type="button" class="gls-ib" data-rm="' + esc(f.id) + '" data-name="' + esc(f.name) + '" aria-label="Delete ' + esc(f.name) + '" data-tip="Delete">' + ic('bin', 16) + '</button></li>').join('') + '</ul>') + '<p class="gls-err" role="alert" hidden></p>';
         into.querySelectorAll('[data-file-get]').forEach((b) => { b.onclick = () => X.getFile(b); });
@@ -361,6 +381,45 @@
       };
       const set = (r) => { if (!into.isConnected) return; if (r.status === 200 && r.data) return put(r.data.files || []); const p = into.querySelector('.gls-err'); p.textContent = say(r, 'That did not work. Try again.'); p.hidden = false; };
       put(null); set(await call(at));
+    }
+    /** PAGES it made, under the files: open one, or delete it. (Nothing is shown while there are none.) */
+    async function pages(into) {
+      const at = '/projects/' + MAIN + '/pages', set = (r) => {
+        if (!into.isConnected) return;
+        if (r.status !== 200 || !r.data) { const p = into.querySelector('.gls-err'); if (p) { p.textContent = say(r, 'That did not work. Try again.'); p.hidden = false; } return; }
+        const l = r.data.pages || [];
+        into.innerHTML = !l.length ? '' : '<h2 class="gls-h2">Pages</h2><ul class="gls-list">' + l.map((x) => '<li><div><b>' + esc(x.title) + '</b><small>' + esc(long(x.updated || x.at)) + '</small></div><button type="button" class="gls-pill" data-open="' + esc(x.id) + '">Open</button><button type="button" class="gls-ib" data-rm="' + esc(x.id) + '" data-name="' + esc(x.title) + '" aria-label="Delete ' + esc(x.title) + '" data-tip="Delete">' + ic('bin', 16) + '</button></li>').join('') + '</ul><p class="gls-err" role="alert" hidden></p>';
+        into.querySelectorAll('[data-open]').forEach((b) => { b.onclick = () => X.openPage(b.dataset.open); });
+        into.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = async () => { if (await ask('Delete “' + b.dataset.name + '”?', 'The page and its link go away for good.', 'Delete')) set(await call(at, { method: 'POST', body: JSON.stringify({ remove: b.dataset.rm }) })); }; });
+      };
+      set(await call(at));
+    }
+    // ── SETTINGS, COMPUTER: how its computer is, and Update, Restart and Reset ──
+    const PC = {
+      update: ['Update', 'The newest system. Everything on it is kept.', 'Update its computer?', 'It starts again with the newest system. Everything on it is kept.'],
+      recover: ['Restart', 'For when it is stuck. Its disk is checked and it starts again.', 'Restart its computer?', 'What it is doing now stops. Its files and sign-ins are kept.'],
+      reset: ['Reset', 'A new computer. Its work files and browser sign-ins are kept.', 'Reset its computer?', 'Programs it installed and anything outside its work files go away for good.'],
+    };
+    const PCIS = { awake: 'On', waking: 'Starting', asleep: 'Asleep. It wakes up when there is something to do.', sleeping: 'Asleep. It wakes up when there is something to do.', held: 'Busy for a moment', none: 'Not made yet. It starts with your first message.', offline: 'Off right now. Your messages wait for it.' };
+    let pc = null, pcSaid = '', pcBusy = false;
+    async function computer(into, again) {
+      const at = '/projects/' + MAIN + '/computer', here = () => { const n = document.querySelector('.gls-pcs'); return n || into; };
+      const row = (b, small, end) => '<div class="cd-gset-row"><span class="cd-gset-what"><b>' + esc(b) + '</b><small>' + esc(small) + '</small></span>' + end + '</div>';
+      const paint = () => {
+        const el = here(), can = pc && !['none', 'offline'].includes(pc.state);
+        el.innerHTML = '<section><h3 class="cd-gset-sl">Its computer</h3><div class="cd-gset-card">' + row('State', pc ? PCIS[pc.state] || 'On' : pcSaid ? '' : 'Loading…', '') +
+          (can ? Object.keys(PC).map((k) => row(PC[k][0], k === 'update' && pc.update ? 'A newer system is ready. Everything on it is kept.' : PC[k][1], '<button type="button" class="cd-gset-pill" data-pc="' + k + '"' + (pcBusy ? ' disabled' : '') + '>' + PC[k][0] + '</button>')).join('') : '') + '</div>' + (pcSaid ? '<p class="gls-sub" role="status">' + esc(pcSaid) + '</p>' : '') + '</section>';
+        el.querySelectorAll('[data-pc]').forEach((b) => { b.onclick = async () => {
+          const k = b.dataset.pc; if (pcBusy || !(await ask(PC[k][2], PC[k][3], PC[k][0]))) return;
+          pcBusy = true; pcSaid = 'Working on it. This can take a minute.'; paint();
+          const r = await call(at, { method: 'POST', body: JSON.stringify({ do: k }) });
+          pcBusy = false; pcSaid = r.status === 200 ? 'Done.' : say(r, 'That did not work. Try again in a minute.'); computer(here(), true);
+        }; });
+      };
+      if (!again && !pcBusy) { pcSaid = ''; pc = null; }
+      paint();
+      const r = await call(at); if (r.status === 200 && r.data && r.data.computer) pc = r.data.computer; else if (!pcSaid) pcSaid = say(r, 'It could not be read. Try again.');
+      if (here().isConnected) paint();
     }
     async function memory(into) {
       const id = S.project.id, at = '/gloopy/chats/' + encodeURIComponent(id), kinds = [['memory', 'What ' + nowName() + ' remembers', at + '/memory'], ['notes', 'What all your Mates know about you', '/gloopy/notes']];
@@ -373,6 +432,6 @@
     /** A step's card as a bubble with two buttons ("Always allow" is in Settings, under Permissions). */
     const card = (h, step) => h.replace(/^<div class="cd-secret cd-approve"><div class="cd-secret-icon">[\s\S]*?<\/div><b class="cd-secret-t">[\s\S]*?<\/b>/, () => '<div class="cd-secret cd-approve gls-ok"><small>Needs your OK</small><b class="cd-secret-t">' + esc(step.charAt(0).toUpperCase() + step.slice(1)) + '?</b>')
       .replace(/<button[^>]*data-approve="always"[^>]*>Always allow<\/button>/, '').replace(/(data-approve="deny"[^>]*>)Deny</, '$1Not now<').replace(/(data-approve="once"[^>]*>)Allow once</, '$1Allow<');
-    return { side, load, none, off, offSay, refuse, openOne, card, files, memory, refresh, head, where, hi, empty, hello, timeLine, drawn, form, schedule, permissions, name: nowName, fig, shapeOf };
+    return { side, load, none, off, offSay, refuse, openOne, card, files, memory, computer, refresh, head, where, hi, empty, hello, timeLine, drawn, form, schedule, permissions, name: nowName, fig, shapeOf };
   };
 })();

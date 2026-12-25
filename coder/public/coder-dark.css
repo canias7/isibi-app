@@ -687,6 +687,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #bbb7b3 }
 .cd-gset-dd.m-deny { color: #d96e68 }
 .cd-gset-tog { background: #3d3d3d }
 .cd-gset-tog::before { background: #252525; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25) }
+.cd-gset-tog:checked { background: #e1e0df }
 .cd-gset .cd-gset-pill,.cd-gset-btns button,.cd-gset-add button,.cd-vault-btns button { background: #2f2f2f; color: #eaeaea }
 .cd-gset .cd-gset-pill:hover,.cd-gset-btns button:hover,.cd-gset-add button:hover,.cd-vault-btns button:hover { background: #343434 }
 .cd-gset button.cd-gset-go { background: #dfdfdf; color: #212121 }

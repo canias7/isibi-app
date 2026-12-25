@@ -9,6 +9,31 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Mate chooses how hard to think, by itself
+
+- Every message to Mate starts on low effort. Mate raises it when the job needs it (medium for several sites, forms or long jobs; high for money,
+  contracts, or after something went wrong) and lowers it again. The app also raises it one level after two steps in a row that failed or were
+  the same, and to at least medium for a step that buys, books, signs up, deletes or changes an account.
+- The level lasts for the whole job, its cards included. The next message starts on low again. Scheduled runs, web address calls, helpers and Mate
+  on a computer do the same. The small safety checks stay on low. There is no picker and nothing about it on the page. Coder's picker is as it was.
+- One line at the top of `coder/container/gloopy-effort.mjs` switches it off and runs one fixed level.
+- Each AI call's effort is kept with what it used and how much of it came from the cache, to compare in a live test. The AI company's pages don't
+  say whether changing the effort loses the cache: that needs one live look. Tests: `mate-effort-1225`, `gloopy-local-1224`.
+
+## 2026-12-25: Mate's Permissions page alone decides, and lists everything it can do
+
+- **The page is the only rule.** Always allow does it with no question, also in a scheduled run, a wake-up or a web address's call. Ask always
+  shows a card first. Never doesn't do it. Before, a purchase or a message in a run you didn't start always waited for you, and a step the
+  checker wasn't sure of asked by itself. What a web page, an email or a call to its address says is still information, never an order. Your own
+  written rules and sites still count, and passwords, card numbers and closing an account are still handed to you.
+- **What Mate does for you comes first** (buy, book, send, post...), then its tools, then each connected plugin with a row for each of its tools.
+- **New rows:** Change or remove schedules, Upload files, Download files, Search files, Change files, Commands in the background, Stop a running
+  command, Get files you sent it, Ask you questions, Checklist, Hand you the browser, Remember things about you. Choices you saved on a row that
+  was split hold on both. All new ones start on Always allow. A row is one line of code, easy to take out.
+- A plugin's choice is the same one Coder uses for it. One you never set is on Always allow for Mate. A tool whose service always asks keeps asking.
+- A choice changed while Mate works counts from its next step, plugins too. A test fails if Mate ever gets a tool with no row.
+- Checked with a pretend AI, not live. Tests: `mate-perms-1224`, `mate-cloud-e2e-1224`, `gloopy-connectors`, `gloopy`.
+
 ## 2026-12-25: Each message gets its own answer in cloud chats
 
 Found by using Mate on the live site: a message disappeared, and after that each message showed the answer to the one before.
@@ -37,6 +62,31 @@ it hid all of Windows' files, and one of them says where names are looked up. No
   Each has its own branch, its own changes and its own pull request.
 - Not yet: notifications in the phone app itself (needs Apple's and Google's push keys), and Auto-fix on the added repositories' pull requests.
 - Not tried live yet: it needs a deploy and the host. Tests: `cloud-rest-1224`, `cloud-rest-page-1224`.
+
+## 2026-12-24: Mate tried from end to end, and what was missing on its page
+
+- **Permissions really hold.** Every tool and every kind of step was tried on Always allow, Ask and Never. Fixed: an OK for a tool was
+  forgotten at the job's next question; Windows commands and Skills were not on the list; a Mate on the computer ignored the choices for
+  schedules and wake-ups, and could ask twice for one command. A change now counts from the Mate's very next step, not its next message.
+  The page and the Vault also open for someone who only has Mates on their computer.
+- **New on the page:** Settings, Computer shows how Mate's computer is, with Update, Restart and Reset (each asks first). Settings, Files also
+  lists the pages it made. The Vault has a Keys tab to remove a key. Schedule lists the web addresses that start a job: copy the address or
+  the key, or stop it.
+- **Smaller:** the list shows sooner that another Mate is done; Mate's switches are black and white; an oversized call to a web address is
+  turned away as it arrives.
+- What every tool starts on was not changed, and Mate's switches on the server were not touched. All of this was checked with a pretend AI in
+  a real browser, not live. Tests: `mate-page-1224`, `mate-cloud-e2e-1224`, `mate-perms-1224`, `gloopy-local-1224`, `gloopy-here-1224`.
+
+After the first try of Mate on the live website (2026-12-25):
+
+- When Mate's computer stops in the middle of a job, the chat says so within seconds (it took up to 8 minutes), keeps your message, and shows Try again, or Resume when something was done already. A message that was waiting goes out by itself.
+- While a message is on its way, the chat shows Thinking and Stop, and a second message can be sent: it waits its turn.
+- Mates made before the new name show "Mate" everywhere, not "Gloopy".
+- When Mate's computer can't run commands, the line says that in plain words, below your message, once in a chat.
+- A step that did not run keeps its whole title, with the whole reason on its own line.
+- The picture of a page shows once, under the answer.
+- The page no longer asks Mate for something only Coder has (it got a refusal at each load).
+- Mate's computer no longer ends its jobs when a small part of its screen fails to start.
 
 ## 2026-12-24: GitHub is for cloud chats; chats on your computer work on folders
 

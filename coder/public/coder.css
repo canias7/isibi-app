@@ -1188,7 +1188,7 @@ button.cd-intr-hint:hover, button.cd-intr-hint:focus-visible { color: #57534e; }
 .cd-run-wait{color:#8a5a00;font-weight:600}
 .cd-sched-btns{flex-wrap:wrap;justify-content:flex-end;max-width:56%}
 @media (max-width: 640px) { .cd-sched-btns { max-width: none; justify-content: flex-start; } }
-.cd-note .cd-resume{font:inherit;font-size:13px;font-weight:600;border-radius:999px;padding:5px 14px;margin-left:8px;cursor:pointer;vertical-align:middle}
+.cd-note .cd-resume,.cd-err .cd-resume{font:inherit;font-size:13px;font-weight:600;border-radius:999px;padding:5px 14px;margin-left:8px;cursor:pointer;vertical-align:middle}
 
 /* GLOOPY'S SETTINGS (2026-11-10), laid out as Grok Bot's (2026-11-12): a menu down the left (each page an icon and its
    name, the open one on a grey pill), the page on the right (its title, small grey labels over white cards, each row a
@@ -1226,7 +1226,7 @@ label.cd-gset-row{cursor:pointer}
 /* Grok Bot's switch (its "Check Spelling While Typing"). */
 .cd-gset-tog{flex:none;-webkit-appearance:none;appearance:none;position:relative;width:30px;height:18px;margin:0;border-radius:999px;background:#d9d9d9;cursor:pointer;transition:background .15s}
 .cd-gset-tog::before{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
-.cd-gset-tog:checked{background:#1680f3}
+.cd-gset-tog:checked{background:#1f1e1d}
 .cd-gset-tog:checked::before{transform:translateX(12px)}
 .cd-gset-tog:focus-visible{outline:2px solid #1680f3;outline-offset:2px}
 .cd-gset-tog:disabled{cursor:default;opacity:.6}
@@ -1381,7 +1381,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 .cd-vault-tag{font-size:11.5px;font-style:normal;color:#4b4a46;background:#f1efe9;border-radius:999px;padding:2px 8px;white-space:nowrap}
 .cd-vault-tag.is-def{color:#0b57d0;background:#e8f0fe;font-weight:600}
 /* At phone size (live test, 2026-11-13): the search on its own row, so the three tabs stay on one line. */
-@media (max-width:640px){.cd-vault-bar{flex-wrap:wrap}.cd-vault-tabs{flex-wrap:nowrap}.cd-vault-q{margin-left:0;width:100%}}
+@media (max-width:640px){.cd-vault-bar{flex-wrap:wrap}.cd-vault-tabs{flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none}.cd-vault-tab{white-space:nowrap;padding:5px 9px}.cd-vault-q{margin-left:0;width:100%}}
 .cd-vault-cardt{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 6px;font-size:14px;color:#1f1e1d}
 .cd-vault-cardt small{flex-basis:100%;font-size:12px;color:#706c65}
 .cd-pay-opt em{font-style:normal;font-size:11.5px;font-weight:600;color:#0b57d0;background:#e8f0fe;border-radius:999px;padding:1px 7px}

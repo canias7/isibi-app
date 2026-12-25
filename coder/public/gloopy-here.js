@@ -195,6 +195,12 @@
       files.set(id, f);
       return ok({ file: { id, name: f.name, size: f.size } });
     }
+    /** The Permissions page's answer, a change kept: the ones that work here now go by it from their next step. */
+    async function perms(asked) {
+      const r = await asked;
+      if (r.status === 200 && r.data && r.data.permissions) for (const p of rows()) if (running(p.id)) await X.ltCall(p.id, 'POST', '/permissions', { permissions: r.data.permissions }).catch(() => null);
+      return r;
+    }
     /** What Gloopy's page asks about one of them. `srv`: its own way to the server, for what belongs to the account (the Vault, its rules). */
     async function api(path, init, srv) {
       const m = /^\/projects\/([^/?]+)(?:\/([^?]*))?(?:\?(.*))?$/.exec(String(path)), id = decodeURIComponent(m[1]), act = m[2] || '', q = new URLSearchParams(m[3] || ''), post = !!(init && init.method === 'POST');
@@ -206,6 +212,7 @@
       if (act === 'stop') return stop(id);
       if (act === 'files' && init && init.method === 'PUT') return put(init.raw);
       if (act === 'answer' || act === 'mode') { const r = await X.ltCall(id, 'POST', '/' + act, b).catch(() => null); return r ? { status: r.status, data: r.body || {} } : bad(503, 'The desktop app did not answer.'); }
+      if (act === 'permissions' && post) return perms(srv('/projects/' + MAIN + '/permissions', init));
       if (/^(permissions|rules|sites|options|signins|logins|cards|contacts|vault)(\/|$)/.test(act)) return srv('/projects/' + MAIN + '/' + act + (m[3] ? '?' + m[3] : ''), init);
       return post ? bad(409, 'That is not for a Mate on this computer.') : ok({});
     }
@@ -289,6 +296,6 @@
       paint(); X.load().then(() => { if (box.isConnected) paint(); });
     }
 
-    return { list, open: X.open, first, create, adds, edit, remove, api, schedules, jobs, mode, setMode, settings, browser, shut, told, info: X.info, short: (d) => X.short(d) };
+    return { list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, mode, setMode, settings, browser, shut, told, info: X.info, short: (d) => X.short(d) };
   };
 })();

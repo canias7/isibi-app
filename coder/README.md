@@ -1111,6 +1111,20 @@ pause below. Coder's cloud chats have a switch of their own.
   context, loaded by name with its own `skill` tool. Words only: hooks, !`commands`, model and tool settings, a plugin's helpers
   and commands do nothing; a skill with `disable-model-invocation` loads only when the person's message names it; what a skill
   says to do still goes through Gloopy's permissions and checks. The Plugins page is Coder's, with one list for both.
+
+**Mate's permissions** (`container/gloopy-permissions.mjs`, 2026-12-24): one list for every Mate, cloud and local, on the Permissions
+page: what Mate does for the person (the kinds of step), its tools, then each connected plugin's tools, on Always allow, Ask or Never. The
+page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too. A row is one line of `TOOL_PERMISSIONS`; every
+tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate. The agent reads the choice at every step: a change is
+pushed to a turn at work (`POST /permissions` of the machine service and of the local runner), so it counts from its next step. An OK for a
+tool holds until the job ends. With no cloud for the account, the list, the rules and the Vault still answer for the Mates on the computer
+(`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
+Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) on Schedule.
+
+**Mate's effort** (`container/gloopy-effort.mjs`, 2026-12-25): each job starts on low; Mate sets it with the internal tool `effort`, and the
+app raises it after two failed or repeated steps and for a step that buys, books, signs up, deletes or changes an account. It lasts over the
+job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off: one fixed level, no tool. The chat's record keeps
+`usage.each`, every call's `[effort, in, cached, out, reasoning, costTicks]`. Tests: `test/mate-effort-1225.test.mjs`.
 - **"Runs on" in New Gloopy** keeps the last choice (`runs-on.js`); on the website it is that button, with "Open desktop app"
   beside Local; the phone shows none.
 - Tests: `test/gloopy-host-1224.test.mjs`, `gloopy-cloud-1224.test.mjs`, `gloopy-place-1224.test.mjs`,

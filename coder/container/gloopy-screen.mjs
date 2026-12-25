@@ -279,7 +279,9 @@ export function makeScreenHub({ dir = "/run/gloopy-screen", appDir = "/run/gloop
   const listen = () => {
     if (watching) return;
     // THE PANEL'S BUTTONS: a name from APPS left in the folder; nothing else is read of it.
-    watching = watch(asks, () => { for (const f of readdirSync(asks)) { rmSync(join(asks, f), { force: true, recursive: true }); if (f === "browser") Promise.resolve(browser && browser()).catch(() => {}); else if (Object.hasOwn(APPS, f) && !APPS[f].needsFile) launch(f); } });
+    // (Nobody waits for this: what goes wrong here, the folder gone or a program that can't start, must never end the service.)
+    const pressed = async (f) => { rmSync(join(asks, f), { force: true, recursive: true }); if (f === "browser") await (browser && browser()); else if (Object.hasOwn(APPS, f) && !APPS[f].needsFile) launch(f); };
+    watching = watch(asks, () => { let names = []; try { names = readdirSync(asks); } catch { /* the screen starts again */ } for (const f of names) pressed(f).catch(() => {}); });
     watching.on("error", () => { watching = null; }); watching.unref();
   };
   async function begin() {
@@ -315,7 +317,7 @@ export function makeScreenHub({ dir = "/run/gloopy-screen", appDir = "/run/gloop
     if (its2.length < 20) throw new Error("this machine's screen can't keep programs apart, so it is not used");
     put(devCookie, its2, its);
     // (Started again if it ends, while this screen runs.)
-    const keep = (bin, n = 0) => long(bin, []).on("exit", () => { if (n < 5 && running()) setTimeout(() => keep(bin, n + 1), 1000).unref(); });
+    const keep = (bin, n = 0) => long(bin, []).on("exit", () => { if (n < 5 && running()) setTimeout(() => { try { keep(bin, n + 1); } catch { /* the screen has gone */ } }, 1000).unref(); });
     await cmd("xsetroot", ["-solid", "#2b3345"]).catch(() => {});
     keep("openbox"); keep("tint2");
     for (let i = 0; i < 40 && !(await windows()).some((w) => w.kind === "panel"); i++) await sleep(100);

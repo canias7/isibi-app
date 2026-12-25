@@ -57,6 +57,7 @@ import { sandboxConfig, sandboxNotes, setSandboxContext } from "./coder-sandbox-
 import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
+import { cleanPermissions } from "./gloopy-permissions.mjs";
 import { GLOOPY_SYSTEM, SCREEN_RULES, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE, thumbOf } from "./gloopy-browser.mjs";
 import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
@@ -6698,6 +6699,8 @@ export function envChangeText(was, now, nn, keys) {
   return "The environment changed: " + bits.join("; ") + ", from now on in this job.";
 }
 export const CLAIM_LEASE_MS = Number(process.env.CODER_CLAIM_LEASE_MS) || 45_000;
+/** What waited for the job's first line (the person's message), said now. */
+function sayAfter(t) { const l = t.after || []; t.after = null; for (const x of l) t.events.push({ at: Date.now(), ...x }); }
 const turns = new Map(); // project → { running, stop, events, result, started, ended, claimed }
 
 /**
@@ -7191,6 +7194,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
   // slirp4netns can't start; every command was refused). True: the room's only way out stays the gate, which lets any website
   // through, so commands work for http and https, behind the same walls, and the chat is told once.
   let linkSaid = false;
+  const NO_LINK_MATE = "Mate's computer has no direct internet link, so its commands reach any website, but no other kinds of servers.";
   const NO_LINK = "This chat's machine has no direct internet link, so commands reach any website (http and https), but nothing else, like other kinds of servers.";
   const noLink = async (nn) => {
     if (LOCAL || !room || !Number.isInteger(RUN_UID) || netWalled(nn) || !makeRoom()) return false;
@@ -7390,6 +7394,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // to its cards, /answer; `asking`: the card a step waits on.)
     const t = { running: true, stop: false, events: [], result: null, fg: new Set(), started: Date.now(), resume: null, queue: [], mode: modeIn(gloopy && body.mode === undefined ? "auto" : body.mode), answers: new Map(), asking: "", writes: { check: null }, start };
     if (gloopy) t.gloopy = true;
+    if (gloopy || gHere) t.mate = true;
     t.fgMarks = new Set();
     // THE TURN'S STEP TIMES (2026-11-15: where a message's seconds go), handed to the Worker with the result: `timing`.
     t.timing = { got: t.started };
@@ -7911,7 +7916,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // (Full with blocked sites goes through the gate too, which lets anything else through: netWalled.)
     const gateOnly = await noLink(nn);
     const net = { ...nn, limited: gateOnly || netWalled(nn) };
-    if (gateOnly && !linkSaid) { linkSaid = true; t.events.push({ at: Date.now(), type: "note", text: NO_LINK }); }
+    // ABOUT THE COMPUTER ITSELF, SAID AFTER THE PERSON'S MESSAGE (2026-12-25): it is known before the job shows that message, and stood above
+    // it once the chat was loaded again. `once`: the page shows the same line once in a Mate's chat, not at each message.
+    const say = (text, type = "note") => { (t.after ||= []).push({ type, text, ...(gloopy ? { once: true } : {}) }); };
+    if (gateOnly && !linkSaid) { linkSaid = true; say(gloopy ? NO_LINK_MATE : NO_LINK); }
     // (Settings that can't be opened any more: no internet, and why. Never a guess at what they allowed. 2026-12-24.)
     if (body.setup && body.setup.unreadable === true) t.events.push({ at: Date.now(), type: "error", text: "This chat's environment settings can't be read, so commands have no internet and none of its variables. Open Edit environment in the chat's ⋯ menu and fill them in again." });
     // (What the job starts with: a mid-job /network with the same settings says nothing. 2026-11-16.)
@@ -8002,7 +8010,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // start again, and Coder ran the next commands outside it, as `dev` without admin rights, without a word. On a machine
     // made for one (`sandbox`, a kept disk), no command of the AI's or the owner's `!` runs without it now; the chat says why.
     t.boxDown = sandbox && data && !t.box ? (t.room ? saidWhy || "it failed to start" : "the sealed network room it runs in could not be set up") : "";
-    if (t.boxDown) t.events.push({ at: Date.now(), type: "error", text: boxDownShown(t.boxDown) });
+    if (t.boxDown) say(boxDownShown(t.boxDown, gloopy), "error");
     // FOLDERS AS THE COMMANDS SEE THEM (round 5 of the live test, 2026-11-12: `/tmp/r40-extra`, made by a command, was saved
     // as a working folder and left out without a word, since the machine's own /tmp has no such folder): in the admin
     // sandbox when the commands run there (boxRealDirs), looked up while nothing of the AI's runs yet.
@@ -8521,6 +8529,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       const secBaseP = secOn ? snapshotTree(dir, { run: secGit, env: LOCAL_ENV || process.env }).catch(() => null) : Promise.resolve(null);
       let secHanded = false;
       const turnDeps = {
+        // (Mate's Permissions page changed while it works: the newest choices, sent to /permissions below.)
+        ...(gloopy || gHere ? { permissionsNow: () => t.permsNow || null } : {}),
         ...(act ? { activity: (h) => act.hint(h) } : {}),
         send: timedSend(t.timing, ((f) => hiddenSend(dbg ? dbg.send(f) : f))(via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars)))),
         pluginSkillRan: (name) => { void monStart({ skill: String(name || "") }); },
@@ -8578,7 +8588,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // (Nor for a chat with no repository, from scratch: every answer ended in a failed "Push branch" step. Live, 2026-12-24.)
         ...(body.readOnly === true || body.noRepo === true || LOCAL ? {} : { pushNow: (message) => pushMidTurn({ body, project, root, gitRoot, gitVia, remote, message }), dirtyNow: () => treeDirty([dir, ...extras.map((x) => x.dir)], gitRoot, root), pushAtEnd: process.env.CODER_PUSH_IN_TURN === "1" }),
         // (The admin sandbox could not start on a machine made for one: no command runs. Fix 7.)
-        boxDown: t.boxDown || "",
+        boxDown: t.boxDown || "", boxMate: gloopy,
         // A LOCAL CHAT'S SANDBOX, FOR THE AGENT (piece C, 2026-12-05): where a command will run, asked before its permission
         // check (sandboxPlan), and the turn's way to ask the owner about a site a sandboxed command reaches for (sandboxHostAsk).
         ...(LOCAL && LOCAL_SANDBOX ? { sandboxPlan: (command, o) => sandboxPlan(LOCAL_SANDBOX, command, { ...(o || {}), scrub: !!t.sbxScrub }), sandboxAsker: (fn) => { t.sandboxAsk = typeof fn === "function" ? fn : null; }, sandboxWaitMs: SBX_HOST_WAIT_MS } : {}),
@@ -8724,7 +8734,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           if (typeof addRoot === "string" && addRoot) { const rp = (await wtRootOf(addRoot)) || (WIN ? "" : addRoot.startsWith("/") ? addRoot : ""); if (rp && !workRoots.some((d) => rp === d || rp.startsWith(d + sep))) { workRoots.push(rp); otherRoots.push(rp); rootsToLm(); } }
           // NOT WITHOUT THE ADMIN SANDBOX (fix 7): a command, the AI's or the owner's `!`, is not started; Coder's own helpers
           // and the owner's hooks still run, as Claude Code's hooks run outside its sandbox.
-          if (t.boxDown && !tool && !hook) return { code: -1, notStarted: true, output: boxDownTold(t.boxDown) };
+          if (t.boxDown && !tool && !hook) return { code: -1, notStarted: true, output: boxDownTold(t.boxDown, gloopy) };
           // A FULL DISK BEFORE A COMMAND STARTS (Claude Code: "When the disk that holds command output is full, the command isn't
           // started"; its words, "The command was not started: …", when its output file can't be created). Coder tries a small
           // write in its folder for command output first, only when that volume is under 10 MB free (diskFullBefore); a full one
@@ -9228,7 +9238,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // THE ANSWER SHOWN ENDS THE WAIT (the owner, 2026-11-18: "do it claude code way"; a one-line answer kept the chat busy
         // ~12 s more while the next-message suggestion was asked for; Claude Code makes it "a short background request"):
         // once Coder's answer is out, the page is told the job has answered, and the suggestion comes after it.
-        emit: (e) => { if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (dbg) dbg.event(e); if (act) { act.event(e); if (e && e.type === "mode" && e.mode) ACTIVITY_MODES.set(project, String(e.mode)); } if (e && e.type === "done" && !gloopy) t.answerDone = true; },
+        emit: (e) => { if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (t.after) sayAfter(t); if (dbg) dbg.event(e); if (act) { act.event(e); if (e && e.type === "mode" && e.mode) ACTIVITY_MODES.set(project, String(e.mode)); } if (e && e.type === "done" && !gloopy) t.answerDone = true; },
         // THE NEXT-MESSAGE SUGGESTION IN THE BACKGROUND (2026-12-14; Claude Code's "a short background request" after it responds):
         // in a local chat the turn ends without waiting for it. It is made here and, when it comes, added to the ended turn's
         // steps, where the page looks for it (/state `suggesting`). A new turn of this chat cuts it off (its request aborted)
@@ -9298,10 +9308,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       // GLOOPY'S TURN (merged with main, 2026-11-13): its own instructions, tools, cards and settings on the same engine.
       // Coder's own hooks and Auto checker are Coder's, so not used for it (Gloopy has its own permissions, checks and
       // monitor), and its browser rules go as `browserRules`, apart from Coder's permission rules.
-      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: typeof body.grant === "string" && body.grant ? [body.grant.slice(0, 300)] : [], schedules, permissions, pages, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 10) : [], files: fileList, helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + home0 + "/helpers/ (write makes the folder; give the file tools full paths)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
+      // (WHAT IT REMEMBERS, by its own row on the Permissions page: on Never, or on Ask without the person's OK, nothing it wrote in its
+      // notes is kept, however it wrote it; the next job has them as they were. 2026-12-25.)
+      const notesKept = () => { if (!gloopy) return true; const m = cleanPermissions(t.permsNow || permissions).t_memory; return m === "allow" || (m === "ask" && [body.grant, ...(Array.isArray(body.grants) ? body.grants : [])].includes("tool:t_memory")); };
+      const gloopyOpts = gloopy ? { system: GLOOPY_SYSTEM, zone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 64) : "", memoryFiles: [memFile, self ? ownFile : ""], ownEffort: { start: typeof body.effortLevel === "string" ? body.effortLevel : "" }, browserRules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], monitor: body.monitor === true, granted: [body.grant, ...(Array.isArray(body.grants) ? body.grants : [])].filter((x) => typeof x === "string" && x).slice(0, 30).map((x) => x.slice(0, 300)), schedules, permissions, pages, savedLogins: savedLoginsOf(body), savedCards: gloopy ? savedCardsOf(body) : [], contacts: permissions && permissions.share === "deny" ? [] : contactsOf(body), webhooks, hookBase, workNote: workNoteFor(project), marked: body.marked || null, taught: body.taught || null, attached: gloopy && Array.isArray(body.attached) ? body.attached.filter((x) => x && typeof x.id === "string").slice(0, 10) : [], files: fileList, helper: { system: HELPER_SYSTEM, tools: HELPER_TOOLS, browserTool: HELPER_BROWSER_TOOL, context: "TODAY is " + new Date().toISOString().slice(0, 10) + " (UTC). Files you write go in " + home0 + "/helpers/ (write makes the folder; give the file tools full paths)." }, opening: body.opening === "note" ? "note" : "user", background: body.background === true, checkWrites: true, denied: Array.isArray(body.denied) ? body.denied.filter((x) => typeof x === "string").slice(-20) : [], tools: hasBrowser ? GLOOPY_TOOLS : GLOOPY_TOOLS.filter((x) => !BROWSER_TOOL_NAMES.includes(x.function.name)), holdBack: GLOOPY_HELD_BACK, nudges: false, who: "Mate", github: false, context: gloopyNow(typeof body.memory === "string" ? body.memory : ""), hooks: [], checker: false, rules: null, sessionRules: null } : {};
       // GLOOPY ON THE PERSON'S OWN COMPUTER (2026-12-24, gloopy-local.mjs): the same, over an ordinary local turn, whose checker, rules and
       // mode stay. No screen, webhook, cloud file or page tool; its schedules are the app's own tasks.
       const hereOpts = gHere ? {
+        ownEffort: {}, memoryFiles: [memFile, ownHere],
         system: localGloopySystem(GLOOPY_SYSTEM, { folder: gHere.folder, allowed: gHere.dirs, platform: gHere.platform, shell: plan && !plan.tools.bash ? "powershell" : "bash", browser: hereBrowser }),
         gloopyHere: { places: gHere.places, home: gHere.home, platform: gHere.platform }, zone: gHere.zone, browserRules: gHere.browserRules, sites: gHere.sites, monitor: false, granted: [], permissions: gHere.permissions,
         savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: gHere.permissions && gHere.permissions.share === "deny" ? [] : contactsOf(gHere),
@@ -9353,9 +9367,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         .finally(() => { t.settling = true; return asksSettled(t).then(() => { t.over = true; }); })
         // The last steps are sent BEFORE the end is handed out, so the Worker never saves the job while some are on their way.
         // Gloopy's copy is brought up to date first too, while this job's pass still holds (at most 30 seconds).
-        .then(async (r) => { const memory = memOn ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
+        .then(async (r) => { const memory = memOn && notesKept() ? await readMemory(memFile) : undefined; const memoryFiles = gloopy || !memOn ? undefined : await readMemoryFiles(memDir); if (gloopy) await Promise.race([backupGloopy().catch(() => {}), new Promise((ok) => setTimeout(ok, 30_000))]); await lastSend(); t.answerDone = true; const messages = gloopy || !Array.isArray(r && r.messages) ? r && r.messages : await picsOut(r.messages, picsTo).catch(() => r.messages); return { ...r, messages, memory, ...(memoryFiles ? { memoryFiles } : {}), ...(memStart && typeof memStart.index === "string" ? { memoryBase: memStart.index } : {}), ...(memStart && memoryFiles ? { memoryFilesBase: memoryFilesBase(memStart.files, memoryFiles) } : {}), ...(await personalBack()), cwd: t.cwd }; }, async (e) => crashed(e, true))
         // (Its own memory, among several Gloopys: 2026-12-24.)
-        .then(async (r) => (self ? { ...r, ownMemory: await readMemory(ownFile) } : r))
+        .then(async (r) => (self && notesKept() ? { ...r, ownMemory: await readMemory(ownFile) } : r))
         .catch((e) => crashed(e, false))
         .then(async (result) => {
           let dirty = true;
@@ -9377,6 +9391,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
             // wake it; and the chats waiting for its idle hear of it now, once: notify_when_idle.)
             if (!gloopy) chatTurnEnded(project, t, result);
             if (t.dbg) t.dbg.end(result && result.status);
+            sayAfter(t);
             t.result = { ...result, ...(dirty === false ? { dirty: false } : {}), background: bgRowsOf(project), hooksRunning: rewakeHooksOf(project), untold: untoldOf(project).length + helperNewsOf(project).length, readQueued: t.queue.filter((q) => q.read).map((q) => q.qid), timing: { ...t.timing } };
             // WHAT A GLOOPY TURN LEFT WAITING FOR THE OWNER (a browser step's OK, a sign-in, or a card), for /gloopy/approve,
             // /gloopy/signin or /gloopy/card; and no request of Gloopy's goes on unchecked once its turn is over.
@@ -9705,6 +9720,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (!MODES.includes(body.mode) && modeIn(body.mode) !== body.mode) return send(400, { ok: false, why: "bad mode" });
         if (!t || !t.running || t.result || t.answerDone) return send(200, { ok: false, notRunning: true });
         t.mode = body.mode;
+        return send(200, { ok: true });
+      }
+      // MATE'S PERMISSIONS, CHANGED WHILE IT WORKS (2026-12-24): its next step goes by them. Only a turn of Mate's has them.
+      if (url.pathname === "/permissions" && req.method === "POST") {
+        if (!body.permissions || typeof body.permissions !== "object" || Array.isArray(body.permissions)) return send(400, { ok: false, why: "bad permissions" });
+        if (!t || !t.running || !t.mate) return send(200, { ok: false, notRunning: true });
+        t.permsNow = cleanPermissions(body.permissions);
         return send(200, { ok: true });
       }
       // THE OWNER'S ANSWER TO A CARD (Claude Code's permission prompt: Yes, don't ask again, switch to auto mode, No with a
@@ -10191,6 +10213,9 @@ if (import.meta.url === "file://" + process.argv[1]) {
   // A NETWORK ERROR NEVER ENDS EVERY JOB (live test, 2026-11-06): a socket error
   // nobody caught (in the key/network proxy) used to stop the whole machine.
   process.on("uncaughtException", (e) => { if (e && /^E(CONNRESET|PIPE|CONNREFUSED|TIMEDOUT|HOSTUNREACH|NETUNREACH)$|^ERR_STREAM/.test(String(e.code || ""))) console.error("coder: network error, kept running:", e.code); else { console.error(e); process.exit(1); } });
+  // (A PROMISE NOBODY WAITED FOR that went wrong is logged, and the jobs go on: Node would end the service, and every job with it. As the
+  // runner on a person's computer, coder-local.mjs keepRunning. 2026-12-25.)
+  process.on("unhandledRejection", (e) => console.error("coder: an error nobody handled, kept running: " + String((e && (e.stack || e.message)) || e).slice(0, 2000)));
   // THE REAL SERVICE sends each job's steps to Coder's Worker as they come (a test's machine never does).
   // Given a disk of its own (CODER_DATA), the chat's files live there, the AI's home too; else its home is /home/dev.
   // Git goes through the Worker with each job's pass (your GitHub login never comes here).
