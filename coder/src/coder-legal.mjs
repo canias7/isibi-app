@@ -127,11 +127,11 @@ const TEAMS = {
 <p><b>If you own a team,</b> you promise that you may read what its people write to the AI, that you tell them so before they use it, in writing where the law asks for that, and that you ask for their agreement where it is needed. You don't use it to look into things you have no right to know, such as health, a union or private life.</p>
 `,
 };
-const paid = (key, teams) => { const at = PAGES[key].indexOf("<h2>Changes"); return PAGES[key].slice(0, at) + PAID[key] + (teams ? TEAMS[key] : "") + PAGES[key].slice(at); };
+const paid = (key, plans, teams) => { const at = PAGES[key].indexOf("<h2>Changes"); return PAGES[key].slice(0, at) + (plans ? PAID[key] : "") + (teams ? TEAMS[key] : "") + PAGES[key].slice(at); };
 
 export function handleLegal(request, pathname, { plans = false, teams = false } = {}) {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
-  const html = plans ? paid(LEGAL_PATHS[pathname], teams) : PAGES[LEGAL_PATHS[pathname]];
+  const html = plans || teams ? paid(LEGAL_PATHS[pathname], plans, teams) : PAGES[LEGAL_PATHS[pathname]];
   return new Response(request.method === "HEAD" ? null : html, { status: 200, headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",

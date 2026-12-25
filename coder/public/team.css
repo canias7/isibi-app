@@ -163,3 +163,4 @@ textarea.tm-in { resize: vertical; }
 .ph-two b, .ph-two small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ph-two small { font-size: 13.5px; color: var(--ph-dm); }
 .ph-veil > .tm-menu { position: absolute; left: calc(12px + env(safe-area-inset-left, 0px)); right: auto; top: auto; bottom: calc(78px + env(safe-area-inset-bottom, 0px)); width: min(266px, calc(82vw - 24px)); }
+html.ph #gfTeamNav { display: none; } /* (in that menu instead) */
