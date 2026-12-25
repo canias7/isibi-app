@@ -880,8 +880,10 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
  * personal settings and allow rules are Coder's, so they stay out; a Never of the person's own stays. Its folder's settings are
  * never trusted, as it can write them itself. It has no Manual or Auto: its Permissions page decides (2026-12-25).
  */
-export function gloopyTurn(b, { dirs = [], places = [], home = "", platform = process.platform, folder = "" } = {}) {
+export function gloopyTurn(b, { dirs: dirs0 = [], places = [], home = "", platform = process.platform, folder = "" } = {}) {
   const r = b.rules && typeof b.rules === "object" ? b.rules : {}, g = b.gloopy && typeof b.gloopy === "object" ? b.gloopy : {};
+  // ("Files outside its folder" on Never: its own folder only, the ones allowed before too.)
+  const dirs = g.permissions && g.permissions.t_outside === "deny" ? [] : dirs0;
   const list = (x, n) => (Array.isArray(x) ? x : []).slice(0, n);
   return {
     pluginHooks: [], pluginAgents: [], pluginMonitors: [], pluginFiles: [], hooks: null, ownerSkills: Array.isArray(b.ownerSkills) ? b.ownerSkills : [], connectorSkills: [], failedPlugins: [], skillDirs: [], personalWorkflows: null, userSettings: null,

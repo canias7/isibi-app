@@ -53,11 +53,11 @@ test("ME3 a choice changed on the Permissions page while Mate works holds from i
     const c = await perms(r, { t_page: "ask" }); assert.equal(c.closed, true); assert.equal(r.meta(GLOOPY_ID).pending, null);
   } finally { r.stop(); }
 });
-test("ME4 an account whose Mates are all on its own computer still has its Permissions, rules, sites and Vault; nothing else, and only with the switch for it on", async () => {
+test("ME4 an account whose Mates are all on its own computer still has its Permissions, rules, sites and Vault; nothing else, and only while it is not switched off", async () => {
   const r = await rig();
   try {
-    r.env.GLOOPY_ON = ""; assert.equal((await r.json(P + "permissions")).status, 404);
-    r.env.GLOOPY_LOCAL = "on"; let g = await r.json(P + "permissions"); assert.equal(g.status, 200); assert.equal(g.permissions.t_bash, "allow");
+    r.env.GLOOPY_ON = ""; r.env.GLOOPY_LOCAL = "off"; assert.equal((await r.json(P + "permissions")).status, 404);
+    delete r.env.GLOOPY_LOCAL; let g = await r.json(P + "permissions"); assert.equal(g.status, 200); assert.equal(g.permissions.t_bash, "allow");
     assert.equal((await perms(r, { t_bash: "ask" })).permissions.t_bash, "ask"); assert.equal((await r.json(P + "permissions")).permissions.t_bash, "ask");
     for (const a of ["rules", "sites", "options", "signins", "logins", "cards", "contacts"]) assert.equal((await r.json(P + a)).status, 200, a);
     for (const [a, o] of [["message", { method: "POST", body: { text: "hi" } }], ["schedules", {}], ["computer", {}], ["webhooks", {}]]) assert.ok((await r.json(P + a, o)).status >= 400, a);

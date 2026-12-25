@@ -3842,6 +3842,8 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
   const canAsk = () => !github && typeof deps.ask === "function";
   // GLOOPY ON THE PERSON'S OWN COMPUTER (2026-12-24, gloopy-local.mjs).
   const hereOn = !!gloopyHere && typeof gloopyHere === "object" && Array.isArray(gloopyHere.places);
+  /** One of its helpers there: the same rows, and it can ask nobody. */
+  const hereHelper = hereOn && asHelper === true;
   /** "Always allow this folder" for a path outside its folders, with where the path really leads: the folder, or "" when it can't be offered. */
   const folderOffer = (paths) => {
     if (!localGloopy || !hereOn) return "";
@@ -5227,7 +5229,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
   const guardEvery = (m) => !github && !!checker && !!ownRules.toolChoices && autoOff !== true && (m === "default" || m === "acceptEdits" || m === "plan");
   // A SPECIAL PERMISSION's value in the chat's list now: "ask" or "deny"; "" where the page sends none (Coder's own tests, a
   // job from GitHub): Coder's checks then work as before. coder-toolchoices.mjs SPECIAL_ROWS.
-  const specialOf = (k) => { if (localGloopy) return { keys: "deny", rm: "deny", outsideWrite: perms.t_outside === "allow" ? "" : perms.t_outside }[k] || ""; if (github) return ""; const sp = ownRules.toolChoices && ownRules.toolChoices.special; const v = sp && sp[k]; return v === "ask" || v === "deny" ? v : ""; };
+  const specialOf = (k) => { if (localGloopy || hereHelper) return { keys: "deny", rm: "deny", outsideWrite: perms.t_outside === "allow" ? "" : perms.t_outside }[k] || ""; if (github) return ""; const sp = ownRules.toolChoices && ownRules.toolChoices.special; const v = sp && sp[k]; return v === "ask" || v === "deny" ? v : ""; };
   // (The safety checker's Ask: a block shows the person its reason on the card, where someone can answer.)
   const checkerAsks = () => specialOf("checker") === "ask" && canAsk();
   // THE GIT PUSH ROW (Permissions page, the owner 2026-12-21, "B"): its value in the chat's list now, per shell, "ask" (the
@@ -5241,7 +5243,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
   // list, Manual Always allow / Ask / Never (Ask to start), Auto Always allow / Never (Always allow to start). It took the
   // place of General's switch, `outsideReadsAsk`, which still decides where the page sends no lists (Coder's own tests, a
   // job from GitHub). "" then.
-  const outsideReadOf = () => { if (localGloopy) return perms.t_outside; if (github) return ""; const v = ownRules.toolChoices && ownRules.toolChoices.outsideRead; return v === "allow" || v === "ask" || v === "deny" ? v : ""; };
+  const outsideReadOf = () => { if (localGloopy || hereHelper) return perms.t_outside; if (github) return ""; const v = ownRules.toolChoices && ownRules.toolChoices.outsideRead; return v === "allow" || v === "ask" || v === "deny" ? v : ""; };
   // NO VERDICT FROM THE CHECKER (Bash docs pass 8; Claude Code 2.1.322: an action a check declined to judge is "denied once,
   // noting that retrying won't help"; when a check "gave no answer", "retries now back off, and the turn stops with a message
   // after ten in a row"): `noVerdictRow` counts Coder's responses in a row that got none; an action declined once is not
@@ -10878,7 +10880,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
           // card as before.)
           const orv = isRead ? outsideReadOf() : "";
           const never = isRead ? orv === "deny" : specialOf("outsideWrite") === "deny";
-          const ok = !never && (m1 === "bypassPermissions" || (localGloopy && perms.t_outside === "allow") || netOk0 || ruleOk || (isRead && (orv === "allow" || (!orv && (outsideReadsAsk === false || m1 === "auto")) || readOpen())));
+          const ok = !never && (m1 === "bypassPermissions" || ((localGloopy || hereHelper) && perms.t_outside === "allow") || netOk0 || ruleOk || (isRead && (orv === "allow" || (!orv && (outsideReadsAsk === false || m1 === "auto")) || readOpen())));
           const outAt = isRead ? "" : landsAt || (how === "is" ? where : "");
           // (A write's or an edit's card shows what it would change, as the normal file card does: one card, 2026-12-14.)
           const card = { tool: c.name, id: c.id, path: isRead ? landsAt || where : where, ...(isRead ? {} : { change: changeShown() }), why: landsAt && !isRead ? linkOutWhy(where, landsAt) : outsideWhy(c.name, landsAt || where), told: outsideTold(c.name, landsAt || where), ...(isRead ? {} : { out: true, ...(outAt ? { lands: outAt } : {}) }) };
@@ -11061,11 +11063,12 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
         // the path the write resolves to"; "Allow rules: apply only when both the requested path and the file it resolves to
         // match", so only an Edit rule on a path that covers both skips the card, never Always allow or a rule on the whole
         // tool. A read through such a link goes ahead as the outside read it is: it asks as one when that is on (below).
-        const outErr = r && r.code !== 0 && !gloopyRun && !github && OUTSIDE_TOOLS.has(c.name) ? /^(?:error: )?that path (is|leads) outside the project\b/.exec(String(r.output || "").trim()) : null;
+        const outErr = r && r.code !== 0 && (!gloopyRun || hereHelper) && !github && OUTSIDE_TOOLS.has(c.name) ? /^(?:error: )?that path (is|leads) outside the project\b/.exec(String(r.output || "").trim()) : null;
         if (outErr) {
           const op = outsidePlan(outErr[1], netOk);
           let ok = op.ok;
           if (op.refuse) { emit({ type: "result", id: c.id, code: -1, ran: false, output: op.card.told }); reply(op.card.told); continue; }
+          if (!ok && hereHelper) { const t = "not done: that path is outside your folder, which needs the owner's OK, and a helper can't ask. Say in your answer which file is needed, so Mate can open it."; emit({ type: "result", id: c.id, code: -1, ran: false, output: t }); reply(t); continue; }
           if (!ok) {
             const ans = await outsideAnswer(op.card);
             if (ans.next) continue;

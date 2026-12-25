@@ -26,7 +26,7 @@ test("GP2 a job's times, there and back: every day, weekdays, some days, a day o
 });
 const here = ({ tasks = [], projects = [] } = {}) => {
   const log = [], S = { projects, localQ: [] }, SCHED = { list: async () => tasks, create: async (o) => { log.push(["create", o]); tasks.push({ enabled: true, ...o }); return {}; }, edit: async (o) => { log.push(["edit", o]); return {}; }, remove: async (n) => { log.push(["remove", n]); return {}; }, setEnabled: async (o) => { log.push(["on", o]); return {}; } };
-  const H = w.makeGloopyHere({ S, LT: new Map(), ENDING: new Map(), GH: { on: true, folder: "/g", allowed: [] }, SCHED, load: async () => {}, asking: () => false, goingOut: () => false, known: (...l) => { S.projects = [...S.projects, ...l]; }, end: async (id) => log.push(["end", id]), gone: (id) => { S.projects = S.projects.filter((p) => p.id !== id); }, info: async () => ({ computer: "Mac", computerId: "c1" }), signin: async () => ({ ok: true }), call: async (p, i) => { log.push([i && i.method, p, i && i.body && JSON.parse(i.body)]); return { status: 200, data: { project: { id: "local-new" + log.length, gloopy: i && i.body ? JSON.parse(i.body).gloopy : {} } } }; } });
+  const H = w.makeGloopyHere({ S, LT: new Map(), ENDING: new Map(), GH: { on: true, folder: "/g", allowed: [] }, SCHED, load: async () => {}, isHere: (f) => f === "/g", asking: () => false, goingOut: () => false, known: (...l) => { S.projects = [...S.projects, ...l]; }, end: async (id) => log.push(["end", id]), gone: (id) => { S.projects = S.projects.filter((p) => p.id !== id); }, info: async () => ({ computer: "Mac", computerId: "c1" }), signin: async () => ({ ok: true }), call: async (p, i) => { log.push([i && i.method, p, i && i.body && JSON.parse(i.body)]); return { status: 200, data: { project: { id: "local-new" + log.length, gloopy: i && i.body ? JSON.parse(i.body).gloopy : {} } } }; } });
   return { H, log, S, tasks };
 };
 const G = (id, name, made) => ({ id, where: "local", folder: "/g", gloopy: { name, job: "", look: { color: "blue" }, made } });
@@ -52,7 +52,7 @@ test("GP5 Coder's lists, search, split view and Schedule page leave a Mate out, 
 });
 test("GP6 a choice on the Permissions page reaches the Mates at work on this computer at once, and only once it is kept", async () => {
   const sent = [], S = { projects: [G("local-a", "Money", 1), G("local-b", "Post", 2)], localQ: [] }, LT = new Map([["local-a", { running: true }]]);
-  const H = w.makeGloopyHere({ S, LT, ENDING: new Map(), GH: { on: true, folder: "/g", allowed: [] }, SCHED: null, load: async () => {}, asking: () => false, goingOut: () => false, known: () => {}, ltCall: async (...a) => { sent.push(a); return { status: 200, body: {} }; } });
+  const H = w.makeGloopyHere({ S, LT, ENDING: new Map(), GH: { on: true, folder: "/g", allowed: [] }, SCHED: null, load: async () => {}, isHere: (f) => f === "/g", asking: () => false, goingOut: () => false, known: () => {}, ltCall: async (...a) => { sent.push(a); return { status: 200, body: {} }; } });
   const r = await H.perms(Promise.resolve({ status: 200, data: { permissions: { t_bash: "deny" } } }));
   assert.equal(r.status, 200); same(sent, [["local-a", "POST", "/permissions", { permissions: { t_bash: "deny" } }]]);
   await H.perms(Promise.resolve({ status: 500, data: {} })); assert.equal(sent.length, 1);
