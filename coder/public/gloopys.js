@@ -297,7 +297,7 @@
     // ── NEW GLOOPY, and the same window to change or delete one ──
     async function form(g) {
       const used = list().map(shapeOf), shape = g ? shapeOf(g) : (SHAPES.find((c) => c[0] !== 'drip' && !used.includes(c[0])) || SHAPES[1])[0];
-      const L = g ? null : LOCAL(), main = !!g && g.id === MAIN, R = window.gfRunsOn, here = !!(L && (S.glCloud === false || (R && R.now('gloopy') === 'local'))), web = !g && !!R && !R.desktop && !R.phone;
+      const L = g ? null : LOCAL(), main = !!g && g.id === MAIN, R = window.gfRunsOn, here = !!(L && (S.glCloud === false || (R && R.now('gloopy') === 'local'))), web = !g && !!R && !R.desktop && !R.phone, oldApp = !g && !L && !!R && !!R.desktop && !!window.gfMateOldApp;
       const seg = (v, n, i, on) => '<label><input type="radio" name="glsWhere" value="' + v + '"' + (on ? ' checked' : '') + (v === 'cloud' && S.glCloud === false ? ' disabled' : '') + '><span>' + ic(i, 16) + n + '</span></label>';
       const d = dialog(g ? 'Change ' + nameOf(g) : 'New Mate', '<div class="gls-big">' + fig(96, shape) + '</div>' +
         '<fieldset class="gls-cols"><legend class="gls-sr-only">Icon</legend>' + SHAPES.map((c) => '<label data-tip="' + c[1] + '"><input type="radio" name="glsShape" value="' + c[0] + '" aria-label="' + c[1] + '"' + (c[0] === shape ? ' checked' : '') + '><span>' + fig(28, c[0]) + '</span></label>').join('') + '</fieldset>' +
@@ -305,7 +305,7 @@
         '<label class="gls-l" for="glsJob">Its job</label><textarea id="glsJob" class="gls-in" rows="2" maxlength="2000" placeholder="Read my email every morning and tell me what matters.">' + esc((g && g.job) || '') + '</textarea>' +
         (g && X.voice && X.voice() ? '<details class="mv-ed"><summary>Its voice</summary>' + X.voice().fields(g) + '</details>' : '') +
         // (The choice is the one kept by runs-on.js. A website has no Local: its button says so and offers the app.)
-        (L ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'local', here) + '</div></fieldset>' : web ? '<div class="gls-ro"></div>' : '') +
+        (L ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'local', here) + '</div></fieldset>' : web ? '<div class="gls-ro"></div>' : oldApp ? '<p class="gls-sub">Runs in the cloud. To have one on this computer, update the desktop app: in its menu, Check for Updates.</p>' : '') +
         '<p class="gls-err" role="alert" hidden></p><button type="submit" class="gls-pill is-main is-wide">' + (g ? 'Save' : 'Create') + '</button>' +
         (g ? '<button type="button" class="gls-del">' + (main ? 'Clear this chat' : 'Delete ' + esc(nameOf(g))) + '</button>' : ''));
       const $ = (s) => d.box.querySelector(s), name = $('#glsName'), go = $('[type="submit"]');
@@ -364,7 +364,7 @@
       function paint() {
         const all = d ? [...(d.schedules || [])].sort((a, b) => (!!a.paused - !!b.paused) || (Number(a.next) || 9e15) - (Number(b.next) || 9e15)) : [];
         wrap.innerHTML = '<div class="gls-ph"><h1>Schedule</h1><button type="button" class="gls-pill is-main" id="glsAdd">New</button></div>' +
-          '<p class="gls-sub">Jobs your Mates do on their own' + (S.glCloud === false ? ', while this computer is on and the app is open.' : '. They run with your computer off.') + (S.glCloud === false ? '' : LOCAL() || list().some(isLocal) ? ' A Local one runs only while this computer is on and the app is open.' : '') + '</p>' +
+          '<p class="gls-sub">Jobs your Mates do on their own' + (S.glCloud === false ? ', while this computer is on and Go Farther is running. ' : LOCAL() || list().some(isLocal) ? '. A Cloud one runs with your computer off. A Local one runs while this computer is on and Go Farther is running. ' : '. They run with your computer off.') + (LOCAL() ? 'You can close the window. A job missed while the computer was off runs once when it is back.' : '') + '</p>' +
           (bad ? '<p class="gls-err" role="alert">' + esc(bad) + '</p>' : '') +
           (d && d.paused ? '<p class="gls-sub">All of them are off. <button type="button" class="gls-link" id="glsAllOn">Turn them on</button></p>' : '') +
           (S.glOff ? '<p class="gls-none">' + OFF + '. Its schedules will be listed here.</p>' : !d ? (bad ? '' : '<p class="gls-sub" role="status">Loading…</p>') : !all.length ? (ws && ws.length ? '' : '<p class="gls-none">Nothing here yet. Press New, or tell a Mate “do this every morning” or “tell me when this is back in stock”.</p>') :
@@ -460,8 +460,9 @@
       const wrap = document.createElement('div'), at = '/projects/' + MAIN + '/permissions'; wrap.className = 'gls-page';
       window.CoderPage.mount(wrap, 'mate-permissions', () => wrap.remove());
       let d = null, bad = '';
+      const on = (k) => ({ local: 'Local', cloud: 'Cloud' })[(d.on || {})[k]] || ''; // (which rows only one kind of Mate has)
       // (`x.at`: a plugin's tool, { plugin, tool }; `x.always`: its service asks every time, so it is never on Always allow.)
-      const row = (x) => '<li><div><b>' + esc(x.label) + '</b>' + (x.off ? '<small class="gls-notyet">' + esc(x.off) + '</small>' : '') + '<small>' + esc(x.hint) + (!x.at && d.team && d.team[x.key] ? ' Your team’s owner set ' + (d.team[x.key] === 'deny' ? 'Never.' : 'Ask at least.') : '') + (x.always ? (x.hint ? ' ' : '') + 'It asks every time.' : '') + '</small></div><fieldset class="gls-perm"' + (x.at ? ' data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '') + '><legend class="gls-sr-only">' + esc(x.label) + '</legend>' +
+      const row = (x) => '<li><div><b>' + esc(x.label) + (on(x.key) ? '<i class="gls-on" data-tip="' + (on(x.key) === 'Local' ? 'Only for a Mate on your computer' : 'Only for a Mate in the cloud') + '">' + on(x.key) + '</i>' : '') + '</b>' + (x.off ? '<small class="gls-notyet">' + esc(x.off) + '</small>' : '') + '<small>' + esc(x.hint) + (!x.at && d.team && d.team[x.key] ? ' Your team’s owner set ' + (d.team[x.key] === 'deny' ? 'Never.' : 'Ask at least.') : '') + (x.always ? (x.hint ? ' ' : '') + 'It asks every time.' : '') + '</small></div><fieldset class="gls-perm"' + (x.at ? ' data-plugin="' + esc(x.at.plugin) + '" data-tool="' + esc(x.at.tool) + '"' : '') + '><legend class="gls-sr-only">' + esc(x.label) + '</legend>' +
         PERM_WORDS.map((m) => '<label><input type="radio" name="' + esc(x.key) + '" value="' + m[0] + '"' + ((x.at ? x.mode : d.permissions[x.key]) === m[0] ? ' checked' : '') + ((x.always && m[0] === 'allow') || (!x.at && STEP[(d.team || {})[x.key]] > STEP[m[0]]) || (d.team && x.off && /team/.test(x.off)) ? ' disabled' : '') + '><span>' + m[1] + '</span></label>').join('') + '</fieldset></li>';
       const group = (t, l) => '<h2 class="gls-h2">' + esc(t) + '</h2><ul class="gls-list">' + l.map(row).join('') + '</ul>';
       const plug = (c) => group(c.name, c.tools.map((t) => ({ ...t, key: 'plugin:' + c.id + ':' + t.name, at: { plugin: c.id, tool: t.name } })));
@@ -490,6 +491,7 @@
     // ── SETTINGS: FILES (what you sent it and what it made, all your Gloopys') and MEMORY (this one's own, and what all of them know) ──
     const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
     async function files(box) {
+      if (isLocal(cur()) && LOCAL()) return LOCAL().files(box);
       box.innerHTML = '<div></div><div></div>'; const into = box.firstChild; pages(box.lastChild);
       const at = '/projects/' + MAIN + '/files', put = (l) => {
         into.innerHTML = '<p class="gls-sub">Files you sent your Mates, and files they made for you.</p>' + (!l ? '<p class="gls-sub" role="status">Loading…</p>' : !l.length ? '<p class="gls-none">No files yet.</p>' : '<ul class="gls-list">' + l.map((f) => '<li><div><b>' + esc(f.name) + '</b><small>' + esc(size(Number(f.size) || 0)) + '</small></div><button type="button" class="gls-pill" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '">Download</button><button type="button" class="gls-ib" data-rm="' + esc(f.id) + '" data-name="' + esc(f.name) + '" aria-label="Delete ' + esc(f.name) + '" data-tip="Delete">' + ic('bin', 16) + '</button></li>').join('') + '</ul>') + '<p class="gls-err" role="alert" hidden></p>';
@@ -539,6 +541,7 @@
       if (here().isConnected) paint();
     }
     async function memory(into) {
+      if (isLocal(cur()) && LOCAL()) return LOCAL().memory(into);
       const id = S.project.id, at = '/gloopy/chats/' + encodeURIComponent(id), kinds = [['memory', 'What ' + nowName() + ' remembers', at + '/memory'], ['notes', 'What all your Mates know about you', '/gloopy/notes']];
       into.innerHTML = '<p class="gls-sub" role="status">Loading…</p>';
       const r = await call(at); if (!into.isConnected) return;

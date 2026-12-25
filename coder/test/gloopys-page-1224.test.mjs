@@ -119,8 +119,14 @@ test("GS6 a Local one: Local under its box, no computer icon; the choice in New 
   const { p, g, pick, end } = await open({ g: { local: true }, init: "window.gfLocalGloopys = { list: () => [], create: async (o) => { window.__made = o; return { error: 'Mate is off on this computer.' }; } }" });
   assert.equal(await p.locator("#cdPc").count(), 1);
   await p.click("#glsNew"); assert.deepEqual(await p.$$eval(".gls-seg label", (l) => l.map((e) => e.textContent)), ["Cloud", "Local"]); await p.fill("#glsName", "Files"); await p.click('.gls-seg label:has([value="local"])'); await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction(() => /off on this computer/.test(document.querySelector(".gls-err").textContent)); assert.equal((await p.evaluate(() => window.__made)).name, "Files"); assert.equal(g.posts.length, 0); await p.keyboard.press("Escape");
-  await p.click("#glsSched"); await p.waitForFunction(() => /A Local one runs only while this computer is on and the app is open\./.test(document.querySelector(".gls-page").innerText)); await p.click("#gfGloopyApp .cd-page-back");
+  await p.click("#glsSched"); await p.waitForFunction(() => /A Local one runs while this computer is on and Go Farther is running\. You can close the window\./.test(document.querySelector(".gls-page").innerText)); await p.click("#gfGloopyApp .cd-page-back");
   await p.evaluate(() => { delete window.gfLocalGloopys; }); await pick(MO); await p.waitForFunction(() => document.querySelector(".gls-me b")?.textContent === "Money"); assert.equal(await p.innerText(".gls-wh"), "Local"); assert.equal(await p.locator("#cdPc").count(), 0); assert.equal(await p.innerText(".gls-head small"), "Ready");
+  await end();
+});
+test("GS6b an older desktop app, which can't have a Mate on this computer: New Mate says it runs in the cloud and how to update; no choice that does nothing", { skip }, async () => {
+  const { p, end } = await open({});
+  await p.evaluate(() => { window.gfRunsOn = { ...(window.gfRunsOn || {}), desktop: true, phone: false, now: () => "cloud", set() {}, html: () => "" }; window.gfMateOldApp = true; });
+  await p.click("#glsNew"); assert.match(await p.innerText(".gls-dlg"), /Runs in the cloud\. To have one on this computer, update the desktop app: in its menu, Check for Updates\./); assert.equal(await p.locator('[name="glsWhere"]').count(), 0);
   await end();
 });
 test("GS7 no other Mates: the first one's hello and a word on +; a narrow window and a phone: nothing past the edge, the list and a chat over it", { skip }, async () => {

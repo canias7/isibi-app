@@ -46,7 +46,7 @@ test("KS1 a new chat's record is small: only the fields that are named, no title
 
 test("KS1b a new Mate on this computer: the server writes its greeting and keeps none of it, not its name, its job or the person's", async () => {
   const b = mkBucket(), r = await go(b, "POST", "/projects", { ...NEW, gloopy: { name: "Zebrina", job: "Read my zebra emails every morning" }, person: "Zeb" });
-  assert.match(r.data.hello.events[0].text, /^Hi Zeb! I'm Zebrina/); assert.deepEqual(r.data.hello.events.map((e) => e.type), ["text", "hello", "hello"]); assert.match(r.data.hello.events[0].text, /on this computer, in my own folder, and I ask before/); assert.match(r.data.hello.events[2].text, /Keep this computer on/); assert.match(r.data.hello.note, /not the owner/);
+  assert.match(r.data.hello.events[0].text, /^Hi Zeb! I'm Zebrina/); assert.match(r.data.hello.events[0].text, /I ask before I open anything else/); assert.deepEqual(r.data.hello.events.map((e) => e.type), ["text", "hello", "hello"]); assert.match(r.data.hello.events[0].text, /on this computer, in my own folder, and I ask before/); assert.match(r.data.hello.events[2].text, /Keep this computer on/); assert.match(r.data.hello.note, /not the owner/);
   assert.deepEqual(leaks(b, ["Zeb", "zebra"]), []); assert.equal((await go(b, "POST", "/projects", NEW)).data.hello, undefined);
 });
 
@@ -390,4 +390,10 @@ test("KP12 the disk is full: a new chat works all the same, says its answer is n
     await reload(); assert.equal((await rows(p)).length, 2); assert.match((await rows(p)).find((x) => x[0] === id)[1], /ZEBRA/); await open(p, id, "Answer OKAPI 3.");
     assert.deepEqual(leaks(b, WORDS), []); assert.deepEqual(errors, []);
   });
+});
+
+test("a local Mate's first words say what its Permissions page says of the rest of the computer", async () => {
+  const { hello } = await import("../src/gloopy-hello.mjs"), t = (o) => hello({ name: "A", here: true, ...o }).events[0].text;
+  assert.match(t({}), /in my own folder, and I ask before I open anything else\./); assert.match(t({ outside: "allow" }), /in your other folders when a job needs it\./); assert.match(t({ outside: "deny" }), /nowhere else on it\./); assert.doesNotMatch(t({ here: false }), /folder/);
+  assert.match(hello({ name: "A", job: "Tell me the news every morning", here: true }).events.at(-1).text, /its window can be closed/);
 });

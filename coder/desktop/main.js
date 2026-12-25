@@ -30,6 +30,7 @@ const { makeAwake } = require("./awake");
 const { makeMemory } = require("./memory");
 const { bundledRipgrep } = require("./ripgrep");
 const { bundledTools } = require("./tool-path");
+const { makeBackground, STILL_ON } = require("./background");
 const { makeRemote, hideOnClose, loginItem, startedHidden } = require("./remote");
 const { makeLauncherSetup } = require("./launcher-setup");
 const V = require("./voice");
@@ -474,10 +475,14 @@ function oneGo(to) {
   oneTell(); trayUpdate();
 }
 /** The window's own close button (or its menu, Alt+F4). As before the voice view was the app: with Remote Control kept running
- *  it goes to the tray or menu bar; otherwise Windows quits, and a Mac keeps the app in the Dock, its chats still working. */
-function oneClosed() {
+ *  it goes to the tray or menu bar, and so it does with a Mate or a schedule on this computer (background.js); otherwise Windows
+ *  quits, and a Mac keeps the app in the Dock, its chats still working. */
+async function oneClosed() {
   const w = win; if (!w || w.isDestroyed()) return;
-  const keep = hideOnClose({ keepRunning: rc().settings().keepRunning, connected: rc().connectedCount(), quitting });
+  const stay = await bgStays();
+  if (win !== w || w.isDestroyed() || quitting) return;
+  const keep = stay || hideOnClose({ keepRunning: rc().settings().keepRunning, connected: rc().connectedCount(), quitting });
+  if (stay && Notification.isSupported() && bg().firstTime()) try { const n = new Notification(STILL_ON); n.on("click", () => oneFront()); n.show(); } catch { /* the icon is there */ }
   if (!keep && process.platform !== "darwin") { quitting = true; app.quit(); return; }
   coderVoiceStop(); // (no microphone left on with nothing showing: Coder's voice, or a dictation)
   oneQuiet();
@@ -611,7 +616,24 @@ const otaOn = () => app.isPackaged || process.env.GOFARTHER_AGENT_OTA === "1";
 const runnerScript = () => (otaOn() ? ota().script().script : packedScript());
 // REMOTE CONTROL (2026-12-10; remote.js): outbound only, signed with the desktop credential held in loc().
 let quitting = false;
-let runHidden = startedHidden(process.argv, (() => { try { return app.getLoginItemSettings(); } catch { return null; } })());
+// GOING ON WITH THE WINDOW CLOSED, and starting when the person logs in (2026-12-25; background.js).
+let bgCtl = null;
+const bg = () => bgCtl || (bgCtl = makeBackground({ file: path.join(app.getPath("userData"), "background.json") }));
+/** Whether there is something to stay for: a Mate on this computer, or a scheduled task that is on. */
+async function bgStays() {
+  if (process.platform === "darwin" || quitting || !bg().settings().keep || !account().signedIn()) return false;
+  const soon = (p) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((ok) => setTimeout(ok, 1500, null))]);
+  const [r, l] = await Promise.all([GLOOPY_LOCAL ? soon(chatStore().run({ op: "list" })) : null, soon(Promise.resolve().then(() => sc().list()))]);
+  return bg().stays({ mates: ((r && r.chats) || []).filter((x) => x && x.gloopy && !x.archived).length, tasks: (Array.isArray(l) ? l : []).filter((t) => t && t.enabled && t.nextRunAt).length, quitting });
+}
+ipcMain.handle("local:background", allowed(() => bg().settings()));
+ipcMain.handle("local:setBackground", allowed((o) => {
+  const was = bg().settings(), s = bg().set(o || {});
+  if (s.login !== was.login) { try { app.setLoginItemSettings(loginItem(s.login)); } catch { /* not on this system */ } }
+  return s;
+}));
+// (A newer Mac no longer says "opened hidden" of an app it starts at log in, only that it started it: no window then either.)
+let runHidden = startedHidden(process.argv, (() => { try { const s = app.getLoginItemSettings(); return s && s.wasOpenedAtLogin && bg().settings().login ? { wasOpenedAsHidden: true } : s; } catch { return null; } })());
 let remoteCtl = null, tray = null;
 const rc = () => remoteCtl || (remoteCtl = makeRemote({ server: HOME.replace(/\/+$/, ""), file: path.join(app.getPath("userData"), "remote.json"), local: loc(), computer: os.hostname().replace(/\.local$/, ""), version: app.getVersion(), hidden: () => runHidden }));
 /** Coder's window to the front (made again if it was off). The voice view is always up. */
@@ -670,7 +692,7 @@ onQuitting((e) => {
 
 app.whenReady().then(() => { if (!otaOn()) return; ota().check(); setInterval(() => ota().check(), 60 * 60 * 1000).unref(); });
 ipcMain.handle("local:agentVersion", allowed(() => { const s = ota().script(); return { version: s.version, from: s.from }; }));
-// GLOOPY ON THIS COMPUTER (2026-12-24; gloopy-home.js): the switch (off until it is released), its folder, the folders always allowed.
+// GLOOPY ON THIS COMPUTER (2026-12-24; gloopy-home.js): the switch (on; it can be turned off), its folder, the folders always allowed.
 const GH = require("./gloopy-home.js");
 const GLOOPY_LOCAL = GH.isOn({ env: process.env, file: path.join(app.getPath("userData"), "gloopy-local.json") });
 let gloopyCtl = null;
@@ -678,13 +700,24 @@ const gloopyGuard = () => [app.getPath("userData")];
 const gloopyHome = () => gloopyCtl || (gloopyCtl = GH.makeGloopyHome({ on: GLOOPY_LOCAL, file: path.join(app.getPath("userData"), "gloopy-folders.json"), home: os.homedir(), documents: () => { try { return app.getPath("documents"); } catch { return ""; } },
   // (Not a folder that is, or holds, one of the places Gloopy never opens: container/gloopy-local.mjs, asked here too.)
   check: async (d) => { const m = await import(require("url").pathToFileURL(path.join(path.dirname(packedScript()), "gloopy-local.mjs")).href); return m.folderToAllow(d, { home: os.homedir(), places: m.neverPlaces({ home: os.homedir(), guard: gloopyGuard() }) }) !== ""; } }));
-const gloopyForLocal = { on: () => GLOOPY_LOCAL, is: (f) => gloopyHome().is(f), ready: (f) => fold().gloopy(f), allowed: () => gloopyHome().allowed(), allow: async (d) => { const ok = await gloopyHome().allow(d); if (ok && win && !win.isDestroyed()) win.webContents.send("local:gloopyFolders"); return ok; }, guard: gloopyGuard };
+const gloopyForLocal = { on: () => GLOOPY_LOCAL, is: (f) => gloopyHome().is(f), ready: () => { const f = gloopyHome().ensure(); if (f) fold().gloopy(f); return f; }, allowed: () => gloopyHome().allowed(), allow: async (d) => { const ok = await gloopyHome().allow(d); if (ok && win && !win.isDestroyed()) win.webContents.send("local:gloopyFolders"); return ok; }, guard: gloopyGuard };
 /** Its browser's profile: this account's own, so another account signed in on this computer never finds its sign-ins. */
 const gloopyProfile = () => { const s = account().pageSession(), uid = s && s.user && s.user.id; return "persist:gloopy" + (uid ? "-" + require("./account-data.js").nameOf(uid) : ""); };
-const gloopyView = () => { const h = gloopyHome(), v = h.view(); if (v.folder) fold().gloopy(v.folder); return v; };
-ipcMain.handle("local:gloopy", allowed(() => (GLOOPY_LOCAL ? gloopyView() : { on: false })));
-ipcMain.handle("local:gloopyRemove", allowed((d) => { if (!GLOOPY_LOCAL) return { on: false }; gloopyHome().remove(String(d || "")); return gloopyView(); }));
+/** Where that browser is signed in, for Settings, and signing it out of one: gloopy-signins.js. */
+let gloopySignCtl = null;
+const gloopySigns = () => gloopySignCtl || (gloopySignCtl = require("./gloopy-signins.js").makeSignins({ file: path.join(app.getPath("userData"), "gloopy-signins.json"), session: (p) => session.fromPartition(p) }));
+ipcMain.handle("local:gloopySignins", allowed(() => ({ ok: true, sites: GLOOPY_LOCAL ? gloopySigns().list(gloopyProfile()) : [] })));
+ipcMain.handle("local:gloopySignOut", allowed(async (site) => { if (!GLOOPY_LOCAL) return { ok: false, error: "Mate is turned off on this computer." }; const p = gloopyProfile(); try { return { ...(await gloopySigns().signOut(p, site)), sites: gloopySigns().list(p) }; } catch { return { ok: false, error: "It could not be signed out. Try again." }; } }));
+const gloopyView = (make = true) => { const h = gloopyHome(), v = h.view(make); if (v.folder) fold().gloopy(v.folder); return v; };
+ipcMain.handle("local:gloopy", allowed((o) => (GLOOPY_LOCAL ? gloopyView(!(o && o.make === false)) : { on: false, turnedOff: true })));
+ipcMain.handle("local:gloopyRemove", allowed((d) => { if (!GLOOPY_LOCAL) return { on: false, turnedOff: true }; gloopyHome().remove(String(d || "")); return gloopyView(false); }));
 ipcMain.handle("local:gloopyOpen", allowed(async () => { const f = GLOOPY_LOCAL ? gloopyHome().ensure() : ""; return f ? { ok: !(await shell.openPath(f)) } : { ok: false }; }));
+ipcMain.handle("local:gloopyFiles", allowed(() => (GLOOPY_LOCAL ? gloopyHome().files() : { files: [], more: 0 })));
+ipcMain.handle("local:gloopyFile", allowed(async (o) => {
+  const f = GLOOPY_LOCAL ? gloopyHome().fileAt(String((o && o.file) || "")) : ""; if (!f) return { ok: false, error: "That file is not there now." };
+  if ((o && o.show) || GH.RUNS.test(f)) { shell.showItemInFolder(f); return { ok: true }; }
+  return (await shell.openPath(f)) ? { ok: false, error: "No app on this computer opens that file. Use Show in folder." } : { ok: true };
+}));
 const loc = () => localRun || (localRun = makeLocal({ server: HOME.replace(/\/+$/, ""), script: runnerScript, holdScript: (f) => (otaOn() ? ota().hold(f) : null), folders: fold(), envs: envList(), gloopy: gloopyForLocal, onBrowser: (o) => pane().forAgent(o), onComputer: (o) => computerForChat(o), onSched: (o) => sc().fromChat({ ...o, only: gloopyHome().is(o.folder), gloopy: (f) => gloopyHome().is(f) }), onSent: (o) => sentFiles().add(o.chat, o.paths), installFile: path.join(app.getPath("userData"), "desktop-install.json"), rgPath: bundledRipgrep({ packaged: app.isPackaged }), tools: () => bundledTools({ packaged: app.isPackaged }), computer: os.hostname().replace(/\.local$/, ""), onWake: ({ chat }) => { if (win && !win.isDestroyed()) win.webContents.send("local:wake", { chat: String(chat || "") }); } }));
 // SAVED LOCAL ENVIRONMENTS (2026-12-02; envs.js): listed (the first time, up to eight made from the folders used most in the
 // last month), created or edited, deleted. On this computer only.
@@ -822,7 +855,7 @@ const sendPage = (ch, m) => {
   if (ch === "desk:term" && m && termWins.has(m.id)) { const w = termWins.get(m.id); if (!w.isDestroyed()) w.webContents.send("termwin:data", m); if (typeof m.exit !== "number") return; } // (its end is told to the page too: the tab docks back as ended)
   if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send(ch, m);
 };
-const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win.paneHost : null), desk: desk(), send: sendPage, downloadsDir: () => app.getPath("downloads"), gloopy: { is: (f) => gloopyHome().is(f), partition: gloopyProfile, vault: (b) => loc().gloopyVault(b) }, askSite: (h) => askOpen(h) }));
+const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win.paneHost : null), desk: desk(), send: sendPage, downloadsDir: () => app.getPath("downloads"), gloopy: { is: (f) => gloopyHome().is(f), partition: gloopyProfile, vault: (b) => loc().gloopyVault(b), signed: (site, how) => gloopySigns().note(gloopyProfile(), site, how), cleared: () => gloopySigns().clear(gloopyProfile()) }, askSite: (h) => askOpen(h) }));
 const desk = () => deskTools || (deskTools = makeDesk({ folders: fold(), openPath: (f) => shell.openPath(f), send: sendPage,
   openWindow: async (url, folder) => { await pane().load(folder, url); },
   confirmSite: async (host) => (await msgBox({ type: "question", message: "Open " + host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0 }));
@@ -908,7 +941,9 @@ onQuitting(() => { if (localRun) localRun.stopAll(); if (sched) sched.stop(); if
 let sched = null;
 const schedPage = () => win && !win.isDestroyed() && isAppRoute(win.webContents.getURL());
 const sc = () => sched || (sched = makeScheduled({
-  dataFile: path.join(app.getPath("userData"), "scheduled-tasks.json"), home: os.homedir(), isTrusted: (f) => fold().isTrusted(f),
+  dataFile: path.join(app.getPath("userData"), "scheduled-tasks.json"), home: os.homedir(),
+  // (A Mate's job runs in its folder where that is now, made again when it was deleted.)
+  isTrusted: (f) => (GLOOPY_LOCAL && gloopyHome().is(f) ? !!gloopyForLocal.ready() : fold().isTrusted(f)),
   deliver: (run) => { if (!schedPage()) return false; win.webContents.send("sched:due", run); return true; },
   notify: (title, body) => { if (Notification.isSupported()) new Notification({ title, body }).show(); },
   // (A task made, changed or removed, from the page or a chat: the open Schedule page reads them again. 2026-12-15.)
