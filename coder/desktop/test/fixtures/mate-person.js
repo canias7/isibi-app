@@ -93,3 +93,23 @@ exports.kept = async (c) => {
   await page("Memory"); await until(() => js("document.querySelectorAll('.gls-set textarea').length === 2"), "its memory"); out.memory = await js("[...document.querySelectorAll('.gls-set textarea')].map((t) => [t.closest('form').querySelector('label').innerText, t.value])"); await shot("memory-page");
   await js("(() => { const t = document.querySelectorAll('.gls-set textarea')[1]; t.value = '- likes green tea'; t.closest('form').requestSubmit(); return true; })()"); await until(() => js("[...document.querySelectorAll('.gls-set form [role=status]')].some((x) => x.innerText === 'Saved')"), "saved");
 };
+
+/** Two Mates in a group, work handed on inside it and outside, a reaction, a reply and a suggested routine: all on this computer. */
+exports.together = async (c) => {
+  const { out, js, until, press, send, idle, look, make, shot, wait, money } = c, rosa = await make("Rosa", "Flights and trips", "cat"), T = JSON.stringify;
+  const group = () => js("(document.querySelector('#gfGloopyApp .mg') || {}).innerText || ''"), chat = (id) => js("window.gfLocalGloopys.api('/projects/" + id + "').then((r) => r.data.events.map((e) => ({ type: e.type, text: e.text, react: e.react, reply: e.reply, at: e.at, did: e.did })))");
+  const say = (t) => js("(() => { const i = document.querySelector('#mgIn'); i.value = " + T(t) + "; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.mg-box').requestSubmit(); return true; })()");
+  await press(".gls-sr button"); await press('[data-new="group"]'); await until(() => js("document.querySelectorAll('.mg-pick input').length === 2"), "both to pick"); await js("document.querySelectorAll('.mg-pick input').forEach((i) => i.click()), true");
+  await js("(() => { const i = document.querySelector('#mgName'); i.value = 'Miami trip'; i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()"); await press('.mg-form [type="submit"]'); await until(() => js("!!document.querySelector('#mgIn')"), "the group");
+  await say("trip-plan: flights to Miami"); await until(async () => (await group()).includes("Fits the budget"), "both answered").catch(async (e) => { await shot("group-stuck"); throw new Error(e.message.slice(0, 40) + (await group()) + (await js("JSON.stringify([Object.entries(localStorage).filter(([k]) => /gf_mates_here/.test(k)), window.CoderView._state.localQ, document.querySelector('#gfGloopyApp').innerText.slice(0,400)])")) + JSON.stringify(await chat(rosa))); }); await wait(1500); out.group = await group(); out.busy = await js("!!document.querySelector('.mg .mg-dotsy, .mg [data-typing]')"); await shot("group-local");
+  // (In each one's own chat it is a line, not a bubble of the person's.)
+  out.rosaChat = await chat(rosa); out.moneyChat = await chat(money);
+  // Outside the group: Money hands it on, and Rosa answers in her own chat.
+  await js("window.GloopyView.show(" + T(money) + "), true"); await until(() => js("window.GloopyView._state.project && window.GloopyView._state.project.id === " + T(money) + " && !document.querySelector('.mg')"), "Money's chat");
+  await send("pass-on please"); await idle("Rosa has it."); out.handed = await until(async () => { const l = await chat(rosa); return l.some((e) => /Seats looked up/.test(e.text || "")) ? l.slice(-4) : null; }, "Rosa's answer");
+  // A reaction and a reply go with the next message.
+  const at = (await chat(money)).filter((e) => e.type === "done" || e.type === "text").pop().at; out.reacted = await js("window.gfLocalGloopys.api('/projects/" + money + "/react', { method: 'POST', body: " + T(JSON.stringify({ at, emoji: "\u{1F44D}" })) + " }).then((r) => r.status)");
+  await send("again-please"); await idle("Sent again."); await until(() => js("!!document.querySelector('#gfGloopyApp .mg-routine')"), "the suggestion"); await shot("routine-local"); out.offer = await js("document.querySelector('#gfGloopyApp .mg-routine').innerText");
+  await press('[data-mg-routine="add"]'); await until(() => js("(document.querySelector('#gfGloopyApp .mg-routine') || {}).innerText.includes('Added to Schedule')"), "added"); out.jobs = await js("window.gfLocalGloopys.schedules('/projects/gloopy-main/schedules', undefined, async () => ({ status: 200, data: { ok: true, schedules: [] } })).then((r) => r.data.schedules.map((s) => s.task))");
+  out.last = await chat(money);
+};

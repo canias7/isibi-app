@@ -199,7 +199,7 @@ async function shells() {
     await shot("first"); out.empty = CLOUD ? "" : await js("(document.querySelector('.gls-start') || {}).innerText || ''");
     // NEW GLOOPY > LOCAL
     const make = async (name, job, shape, pic) => {
-      await press(CLOUD || (await names()).length ? '.gls-sr button' : '[data-gl-new]'); await until(() => js("!!document.querySelector('#glsName')"), "the form");
+      await press(CLOUD || (await names()).length ? '.gls-sr button' : '[data-gl-new]'); await press('[data-new="mate"]'); await until(() => js("!!document.querySelector('#glsName')"), "the form");
       await js("(() => { const l = document.querySelector('[name=\"glsWhere\"][value=\"local\"]'); l.click(); const c = document.querySelector('[name=\"glsShape\"][value=\"" + shape + "\"]'); c.click(); for (const [id, v] of [['glsName', " + JSON.stringify(name) + "], ['glsJob', " + JSON.stringify(job) + "]]) { const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } return true; })()");
       if (pic) { out.form = await js("(() => { const f = document.querySelector('.gls-dlg'); return { text: f.innerText, where: f.querySelector('[name=\"glsWhere\"]:checked').value, cloudOff: f.querySelector('[name=\"glsWhere\"][value=\"cloud\"]').disabled }; })()"); await shot(pic); }
       await press('.gls-dlg [type="submit"]'); await until(() => js("!document.querySelector('.gls-dlg') && window.GloopyView._state.project && window.GloopyView._state.project.name === " + JSON.stringify(name)), "the new chat: " + name);

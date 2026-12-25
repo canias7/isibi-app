@@ -266,6 +266,6 @@
     window.gfMateGroups = { list: () => S.mgroups.map((g) => ({ ...g, group: true })), open: (id) => open(id), create: () => form(null, G.newMate) };
     return { is: isGroup, load, row, rows: (q) => S.mgroups.filter((g) => fits(g, q)), cur: () => (V ? V.id : ''), open, close, plus, form, stack, count: () => S.mgroups.length,
       /** The Mate's own chat was drawn: another one opened by some other way shows in place of the group. */
-      drawn: () => { if (V && (S.opening || (S.project && S.project.id)) !== V.under) { if (!V.under && S.project) V.under = S.project.id; else close(); } } };
+      drawn: () => { if (V && (S.opening || (S.project && S.project.id)) !== V.under) { if (!V.under && S.project) V.under = S.project.id; else close(); } if (V && !V.el.isConnected) { S.root.append(V.el); S.root.classList.add('has-mg'); } } };
   };
 })();

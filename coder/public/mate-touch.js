@@ -100,7 +100,11 @@
       if (got) out.push(emo(esc, got, true, name()));
     }
     const its = (e) => (e.at && !(S.running && S.project && S.project.here) ? attr(e.at) : '');
-    const under = (e) => emo(esc, e.react, false, 'You');
+    /** The turn step `i` is in, as [from, last answer in it, or -1]: a suggested routine shows under that answer. */
+    const turnOf = (i) => { let a = i, last = -1; while (a > 0 && S.events[a].type !== 'user') a--; for (let j = a + 1; j < S.events.length && S.events[j].type !== 'user'; j++) if (['text', 'done'].includes(S.events[j].type)) last = j; return [a, last]; };
+    const under = (e) => { const i = S.events.indexOf(e), [a, last] = i < 0 ? [0, -1] : turnOf(i); return emo(esc, e.react, false, 'You') + (i >= 0 && last === i ? S.events.slice(a, i).filter((x) => x.type === 'routine').map(offer).join('') : ''); };
+    /** "every Monday at 09:00 (Europe/Madrid)", as said to a person who is there: "every Monday at 9 AM". */
+    const said = (w) => { let z = ''; try { z = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (er) { /* none */ } return String(w || 'again').replace(' (' + z + ')', '').replace(/\b(\d\d):(\d\d)\b/, (t, h, m) => new Date(2000, 0, 1, +h, +m).toLocaleTimeString([], { hour: 'numeric', ...(+m ? { minute: '2-digit' } : {}) })); };
     /** The events of its own it may leave: → html, or null when it is not one of these. */
     function line(e, i) {
       if (e.type === 'react') return '';
@@ -109,9 +113,12 @@
       if (e.type === 'note' && /^(In the group “|Handed over by )/.test(String(e.text))) return '<p class="gls-time mg-line">' + esc(e.text) + '</p>';
       if (e.type === 'routine_done') return '';
       if (e.type !== 'routine') return null;
+      return i < turnOf(i)[1] ? '' : offer(e);
+    }
+    function offer(e) {
       const done = e.did ? e : S.events.find((x) => x.type === 'routine_done' && x.id === e.id), later = Date.now() - Number(e.at || Date.now()) > 7 * 864e5;
       const st = done ? (done.did === 'add' ? 'Added to Schedule' : 'Dismissed') : later ? 'No longer offered' : '';
-      return '<div class="cd-secret gls-ok mg-routine" role="group" aria-label="A suggested routine"><small>A suggestion</small><b class="cd-secret-t">Do this ' + esc(e.when || 'again') + '?</b><p>' + esc(e.name) + '</p><p class="mg-task">' + esc(cut(String(e.task || ''), 220)) + '</p>' +
+      return '<div class="cd-secret gls-ok mg-routine" role="group" aria-label="A suggested routine"><small>A suggestion</small><b class="cd-secret-t">Do this ' + esc(said(e.when)) + '?</b><p>' + esc(e.name) + '</p><p class="mg-task">' + esc(cut(String(e.task || ''), 220)) + '</p>' +
         (st ? '<small role="status">' + st + '</small>' : (bad && bad[0] === e.id ? '<p class="gls-err" role="alert">' + esc(bad[1]) + '</p>' : '') + '<div class="cd-secret-btns"><button type="button" class="cd-card-yes" data-mg-routine="add" data-id="' + esc(e.id) + '"' + (sending === e.id ? ' disabled' : '') + '>Add</button><button type="button" class="cd-card-no" data-mg-routine="dismiss" data-id="' + esc(e.id) + '"' + (sending === e.id ? ' disabled' : '') + '>Dismiss</button></div>') + '</div>';
     }
     async function routine(id, did) {
