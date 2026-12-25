@@ -73,9 +73,10 @@ export async function shareRoutes({ request, parts, bucket, user, chats, coder, 
     // (Said, never cut off the end.)
     if (new Set(wants(b.skills)).size > SKILLS_MAX || new Set(wants(b.schedules)).size > PLANS_MAX) return json({ error: "A link holds at most " + PLANS_MAX + " schedules and " + SKILLS_MAX + " skills. Switch some off." }, 400);
     if (!was && Object.keys(mine).length >= LINKS_MAX) return json({ error: "You share " + LINKS_MAX + " Mates already: delete a link first." }, 409);
-    const now = Date.now(), rec = { uid, id: was ? was.id : newLink(), chat, mate: c.mate, at: was ? was.at : now, updated: now };
+    // (The link's name is taken first, by one writer: pressed twice at once, both make the same link, and none is left that nobody can stop.)
+    let link = was ? was.id : ""; if (!was) { const mint = newLink(); await updateJson(bucket, mineKey(uid), (m) => { const had = m && m[chat]; if (had && had !== mine[chat]) { link = had; return undefined; } link = mint; return { ...(m || {}), [chat]: mint }; }); }
+    const now = Date.now(), rec = { uid, id: link, chat, mate: c.mate, at: was ? was.at : now, updated: now };
     await putJson(bucket, linkKey(rec.id), rec);
-    if (!was) await updateJson(bucket, mineKey(uid), (m) => ({ ...(m || {}), [chat]: rec.id }));
     return json({ ok: true, link: out(rec) });
   }
   const rec = LINK_ID.test(id) ? await getJson(bucket, linkKey(id), null) : null, c = rec && rec.id === id && !(await shut(rec.uid)) ? cleanMate(rec.mate) : null;

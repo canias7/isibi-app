@@ -4,7 +4,7 @@
 // WHO MAY DO WHAT. The page's code keeps its sandbox and never holds a sign-in: it only says "button X was pressed" to the window around
 // it. That window asks the owner Run or Cancel, with the button's real work as kept here, then calls POST …/pages with the owner's own
 // sign-in. Anyone else sees the saved values, and no buttons.
-import { getJson, putJson } from "./coder-store.mjs";
+import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { readConnectors, callTool, permOf, unsetPerm } from "./coder-mcp.mjs";
 import { cleanLive, valueOf } from "../container/mate-live.mjs";
 import { PAGE_CSP, readPages } from "./gloopy-pages.mjs";
@@ -61,13 +61,14 @@ export async function livePress({ env, bucket, uid, body, on, fetchFn, now = Dat
       const got = await Promise.all(l.values.map((v) => ask(env, bucket, uid, v, { value: true, fetchFn, now, call })));
       // (An answer that fails keeps the last value, with why.)
       l.values.forEach((v, i) => { const g = got[i], t = g.error ? "" : valueOf(g.text, v.pick), was = l.now[v.id] || {}; l.now[v.id] = t ? { text: t, at: now, tried: now } : { ...was, tried: now, error: g.error || "The answer didn’t have it." }; });
-      const cur = await readLive(bucket, uid, id); if (cur) await putJson(bucket, key(uid, id), { values: cur.values, buttons: cur.buttons, now: { ...cur.now, ...l.now }, ran: cur.ran });
+      await updateJson(bucket, key(uid, id), (cur) => (cur ? { ...cur, now: { ...cur.now, ...l.now } } : undefined));
     }
     return { status: 200, body: { ok: true, live: { values: saved(l) } } };
   }
   const b = l.buttons.find((x) => x.id === body.button); if (!b) return no("That button is not there any more.", 404);
-  const ran = l.ran.filter((t) => t > now - 3600_000); if (ran.length >= RUNS_PER_HOUR) return no("Its buttons were pressed " + RUNS_PER_HOUR + " times in the last hour. Try again later.", 429);
-  await putJson(bucket, key(uid, id), { values: l.values, buttons: l.buttons, now: l.now, ran: [...ran, now] });
+  // (Counted by one writer at a time: two presses at the same moment are two.)
+  let full = false; await updateJson(bucket, key(uid, id), (cur) => { if (!cur) return undefined; const ran = (Array.isArray(cur.ran) ? cur.ran : []).filter((t) => t > now - 3600_000); full = ran.length >= RUNS_PER_HOUR; return full ? undefined : { ...cur, ran: [...ran, now] }; }, { tries: 8 });
+  if (full) return no("Its buttons were pressed " + RUNS_PER_HOUR + " times in the last hour. Try again later.", 429);
   if (b.routine) {
     if (!(await schedules()).items.some((x) => x.id === b.routine)) return no("That was deleted from your Schedule.", 404);
     const r = await runJob(b.routine), d = await r.json().catch(() => ({}));
