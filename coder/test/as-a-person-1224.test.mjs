@@ -239,6 +239,7 @@ test("AP14 work a failed push left on the cloud computer is counted, with a Push
 test("AP15 Delete account on the phone and the website: DELETE typed first, an error said plainly, then signed out and told so", skip, async () => {
   const R = await world(); try {
     const o = await openPage(await browser(), R, { phone: true, at: "/settings/profile" }), { p } = o;
+    assert.equal(await p.evaluate(() => { const k = document.querySelector(".gf-search-k"); return k ? getComputedStyle(k).display : "none"; }), "none", "no Ctrl K on a phone's search box");
     await p.waitForSelector("#cdSetDelOpen"); await p.click("#cdSetDelOpen");
     assert.equal(await p.isDisabled("#cdSetDelGo"), true); await p.fill("#cdSetDelIn", "delete"); assert.equal(await p.isDisabled("#cdSetDelGo"), true);
     o.over = async (m, u) => (u === "account/delete" ? { status: 502, body: { error: "Some of your data could not be deleted. Try again in a minute." } } : null);

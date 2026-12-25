@@ -4078,7 +4078,7 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 
 /* NO KEYBOARD (2026-12-24): a phone's cards don't show the keys that answer them; and a card's short lines stand one under the other there, with no
    dot left alone at the end of a line. */
-@media (hover: none) and (pointer: coarse) { #gfApp .cd-pl .cd-perm-opt.cd-pl-btn kbd, #gfApp .cd-perm-opt kbd, #gfApp .cd-ask-go kbd { display: none; } }
+@media (hover: none) and (pointer: coarse) { #gfApp .cd-pl .cd-perm-opt.cd-pl-btn kbd, #gfApp .cd-perm-opt kbd, #gfApp .cd-ask-go kbd, body .gf-search-k { display: none; } }
 @media (max-width: 640px) { #gfApp .cd-pl-d:not(.cd-pl-stack) { flex-direction: column; flex-wrap: nowrap; gap: 0; } #gfApp .cd-pl-d:not(.cd-pl-stack) i { display: none; } }
 /* SETTINGS ON A PHONE (2026-12-24): a menu beside a long explanation goes under it when there is no room, and none is wider than its card; a number's
    box looks like the menus; and the page's first heading is not stuck to the line above it. */
