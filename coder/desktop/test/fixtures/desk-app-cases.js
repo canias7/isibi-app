@@ -205,14 +205,14 @@ const CASES = {
     const card = (title) => until(async () => { const s = await see(); return s.card && s.title === title; }, "the card: " + title), coder = () => until(async () => { const s = await see(); return !s.card && s.coder; }, "Coder");
     const type = async (s, t) => { await click(p, s); await js(p, "document.querySelector(" + JSON.stringify(s) + ").value = ''"); await p.insertText(t); }, go = () => click(p, "#gfGo");
     const said = (re) => until(async () => re.test((await see()).msg), "the words " + re);
-    const email = async (code = "123456") => { await type("#gfMail", "sam@example.com"); await go(); await card("Check your email"); await type("#gfCode", code); await go(); };
+    const email = async (code = "123456") => { await type("#gfMail", "sam@example.com"); await go(); await card("Check your email"); await type("#gfCode", code); };
     // It opens on the card.
     await card("Sign in to meet your Mates"); await wait(300); o.first = await now(); o.providers = await js(p, "[...document.querySelectorAll('#gfProviders .gf-prov')].map((b) => b.innerText.trim())"); await shot("signin", p);
     // The Dock, the tray, the menu's New chat and a place asked for: still the card.
     app.emit("activate"); seen.tray.menu.items.find((i) => i.label === "Open Coder").click(); await js(p, "window.gofartherDesktop.one.go('screen')"); await wait(500); o.pushed = await now();
     // A wrong address, a wrong code, the right one: Coder.
     await type("#gfMail", "a@b..com"); await go(); await said(/valid email/);
-    await type("#gfMail", "sam@example.com"); await go(); await card("Check your email"); await shot("signin-code", p); await type("#gfCode", "000000"); await go(); await said(/isn't right/); await type("#gfCode", "123456"); await go(); await coder(); await wait(1500); o.in = await now(); await shot("coder-first", p);
+    await type("#gfMail", "sam@example.com"); await go(); await card("Check your email"); await shot("signin-code", p); await type("#gfCode", "000000"); await said(/isn't right/); await type("#gfCode", "123456"); await coder(); await wait(1500); o.in = await now(); await shot("coder-first", p);
     o.skip = await js(p, "(() => { const b = document.querySelector('.gf-skip').getBoundingClientRect(); return [document.activeElement.className, Math.round(b.width)]; })()");
     // The message box: the voice button in Send's place while it is empty, beside Send once there are words.
     if (!(await js(p, "!!document.querySelector('#cdNlForm')"))) { await click(p, "#cdSideNew"); await until(() => js(p, "!!document.querySelector('#cdNlForm')"), "the new chat"); }

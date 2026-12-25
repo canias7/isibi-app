@@ -107,7 +107,7 @@ for (const [where, dark] of LOOKS) run("signing in through the company, " + wher
   const type = async () => { await p.evaluate(() => { if (!document.getElementById("gfGate").classList.contains("signing")) document.getElementById("gfSignin").click(); }); await p.fill("#gfMail", "leo@sunny-shop.com"); await p.click("#gfGo"); await see("Sign in through your company"); };
   await type(); await see("People at sunny-shop.com"); await shot("30-card"); await x.fits();
   // A code all the same: their own account.
-  await p.click("#gfCoMail"); await see("Check your email"); await p.click("#gfBack"); await type();
+  await p.click("#gfCoMail"); await see("Check your email"); await p.click("#lpBack"); await type();
   await p.click("#gfGo");
   if (where === "phone") { const url = await p.waitForFunction(() => window.sheet[0]).then((h) => h.jsonValue()); await see("Finish signing in in your browser."); await shot("31-card-browser"); const r = await w.call(w.company(url, x.ctl.as)); assert.equal(r.status, 200); const link = /gofarther:\/\/signin\?id=[\w-]{43}/.exec(r.raw)[0];
     await p.evaluate(() => window.appLink("gofarther://signin?id=../../x")); await p.evaluate((u) => window.appLink(u), link); }

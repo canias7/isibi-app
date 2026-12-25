@@ -679,7 +679,7 @@ test("CD89 (the audit, 2026-11-06) the page keeps the ticket of the code sent (a
   assert.deepEqual([card.els.gfMsg.textContent, seen.length], ["Enter your email.", 0], "no email, nothing sent");
   card.els.gfMail.value = "me@example.com";
   await card.submit();
-  assert.deepEqual([card.els.gfStep1.hidden, card.els.gfStep2.hidden, card.els.gfCodeActs.hidden, card.els.gfTitle.textContent, card.els.gfSub.textContent, card.els.gfGo.textContent], [true, false, false, "Check your email", "We sent a code to me@example.com.", "Sign in"]);
+  assert.deepEqual([card.els.gfStep1.hidden, card.els.gfStep2.hidden, card.els.gfCodeActs.hidden, card.els.gfTitle.textContent, card.els.gfSub.textContent, card.els.gfGo.textContent], [true, false, false, "Check your email", "We sent a code to ", "Sign in"]);
   card.els.gfCode.value = "000000";
   await card.submit();
   assert.deepEqual([card.els.gfStep2.hidden, card.els.gfMsg.textContent], [false, "That code did not work."]);
@@ -698,7 +698,7 @@ test("CD89 (the audit, 2026-11-06) the page keeps the ticket of the code sent (a
   assert.deepEqual([card.els.gfStep1.hidden, card.els.gfStep2.hidden, card.els.gfCode.value, card.els.gfMsg.textContent], [false, true, "", "Start again: enter your email."]);
   // Use another email: from the code step back to the email.
   await card.submit();
-  card.els.gfBack.on.click[0]();
+  card.els.lpBack.on.click[0]();
   assert.deepEqual([card.els.gfStep1.hidden, card.els.gfStep2.hidden, card.els.gfCodeActs.hidden, card.els.gfMsg.textContent], [false, true, true, ""]);
   assert.deepEqual(seen.map((x) => x[0]), ["sendCode", "verify", "sendCode", "sendCode", "verify", "sendCode"]);
   assert.deepEqual(seen[1], ["verify", "me@example.com", "000000", "email"]);

@@ -102,7 +102,7 @@ test("LP3 signed out in a browser: the page; Sign in and both Get started open t
   for (const q of ["#lpSignin", "#lpStart", ".lp-end [data-signin]"]) for (const back of ["#lpBack", "browser", ".lp-top .lp-logo"]) {
     await p.locator(q).scrollIntoViewIfNeeded(); const y = await p.evaluate(() => scrollY);
     await p.click(q); await p.waitForSelector("#gfMail:visible"); assert.deepEqual(await shows(p), CARD, q); assert.equal(await p.evaluate(() => scrollY), 0);
-    await p.waitForFunction(() => document.activeElement.id === "gfMail"); assert.deepEqual(await p.evaluate(() => { const f = document.querySelector("#gfForm"); return [f.firstElementChild.textContent, f.querySelectorAll(".gf-logo, .gf-tag").length, [...f.querySelectorAll("#gfMates svg")].map((e) => e.dataset.shape).join(), Math.abs(f.querySelector("#gfMates").getBoundingClientRect().bottom - f.getBoundingClientRect().top) < 1]; }), ["Sign in to meet your Mates", 0, "robot,cat,coder,bunny", true], "three Mates and Coder's sign over the card, which starts at its title: no logo or tag of Coder's, people sign in for their Mates too"); assert.equal(await p.locator("#gfProviders button").count() >= 2, true); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("a, button")].filter((e) => e.checkVisibility() && !e.closest("#gfForm")).map((e) => e.getAttribute("aria-label") || e.textContent.trim())), ["Go Farther"], "the downloads and Docs are on the first page only");
+    await p.waitForFunction(() => document.activeElement.id === "gfMail"); assert.deepEqual(await p.evaluate(() => { const f = document.querySelector("#gfForm"); return [f.firstElementChild.textContent, f.querySelectorAll(".gf-logo, .gf-tag").length, [...f.querySelectorAll("#gfMates svg")].map((e) => e.dataset.shape).join(), Math.abs(f.querySelector("#gfMates").getBoundingClientRect().bottom - f.getBoundingClientRect().top) < 1]; }), ["Sign in to meet your Mates", 0, "robot,cat,coder,bunny", true], "three Mates and Coder's sign over the card, which starts at its title: no logo or tag of Coder's, people sign in for their Mates too"); assert.equal(await p.locator("#gfProviders button").count() >= 2, true); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("a, button")].filter((e) => e.checkVisibility() && !e.closest("#gfForm")).map((e) => e.getAttribute("aria-label") || e.textContent.trim())), ["Go Farther", "Back"], "the downloads and Docs are on the first page only");
     if (back === "browser") await p.goBack(); else await p.click(back);
     await p.waitForSelector(".lp-hero:visible"); assert.deepEqual(await shows(p), FRONT, back); assert.equal(await p.evaluate(() => scrollY), y, "the same place");
     assert.equal(await p.evaluate(() => document.activeElement.hasAttribute("data-signin")), true, "the keyboard is back on the button");
@@ -236,7 +236,7 @@ test("LP10 pressed before the app's own script is there: the card opens as soon 
 test("LP10 the sign-in card on a short laptop screen is whole, its Mates clear of the bar; in dark the page is one shade; asked for a code, the Mates stay", skip, async () => {
   for (const dark of [false, true]) {
     const { p, done } = await open({ width: 1366, height: 640, dark }); await p.click("#lpSignin"); await p.waitForSelector("#gfMail:visible");
-    const s = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), bg = (q) => getComputedStyle(document.querySelector(q)).backgroundColor; return { end: r("#gfForm").bottom <= innerHeight, clear: r("#gfMates svg").top >= r(".lp-top .lp-logo").bottom && r("#lpBack").bottom <= r("#gfTitle").top + 4 && r("#lpBack").left > r("#gfForm").left, one: bg("body") === bg("#gfGate") }; });
+    const s = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), bg = (q) => getComputedStyle(document.querySelector(q)).backgroundColor; return { end: r("#gfForm").bottom <= innerHeight, clear: r("#gfMates svg").top >= r(".lp-top .lp-logo").bottom && r("#lpBack").right < r(".lp-top .lp-logo").left && r("#lpBack").bottom < r("#gfForm").top, one: bg("body") === bg("#gfGate") }; });
     assert.deepEqual(s, { end: true, clear: true, one: true }, dark ? "dark" : "light");
     await p.fill("#gfMail", "maya@example.com"); await p.click("#gfGo"); await p.waitForSelector("#gfCode:visible"); assert.equal(await p.textContent("#gfTitle"), "Check your email"); assert.equal(await p.locator("#gfMates svg").count(), 4); await done();
   }
@@ -249,4 +249,31 @@ test("LP11 on a phone, signing in is the whole screen and not a card, in the app
       return { card: [c.backgroundColor, c.boxShadow, c.borderTopWidth, c.borderTopLeftRadius], one: bg("body") === bg("#gfGate"), color: bg("#gfGate"), whole: r("#gfMates svg").bottom <= r("#gfForm").top + 1, side: document.documentElement.scrollWidth <= innerWidth, back: b.checkVisibility() && r("#lpBack").top >= r(".lp-top .lp-logo").bottom && r("#lpBack").bottom <= r("#gfMates svg").top + 8 }; });
     assert.deepEqual(s, { card: ["rgba(0, 0, 0, 0)", "none", "0px", "0px"], one: true, color: dark ? "rgb(27, 27, 27)" : "rgb(255, 255, 255)", whole: true, side: true, back: !ua }, [ua ? "app" : "web", dark, width].join(" ")); await done();
   }
+});
+
+// THE CODE SCREEN AND THE WAY BACK (2026-12-25)
+test("LP12 the way back is at the page's top left, never on the card: from the code to the email, from the email to the first page; an app has it on the code only", skip, async () => {
+  for (const [width, height, ua] of [[1440, 900], [1200, 800], [390, 844], [390, 844, APP_UA]]) {
+    const { p, done } = await open({ width, height, ua }), name = width + (ua ? " app" : ""); if (!ua) await p.click("#lpSignin"); await p.waitForSelector("#gfMail:visible");
+    const at = () => p.evaluate(() => { const b = document.querySelector("#lpBack"), r = b.getBoundingClientRect(), f = document.querySelector("#gfForm"), m = document.querySelector("#gfMates svg").getBoundingClientRect(), l = document.querySelector(".lp-top .lp-logo"), k = l.getBoundingClientRect();
+      return { there: b.checkVisibility(), inside: f.contains(b), corner: r.left < 40 && r.top < 100, clear: r.bottom <= m.top && !(l.checkVisibility() && r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top) }; });
+    const good = { there: true, inside: false, corner: true, clear: true };
+    if (ua) assert.equal((await at()).there, false, name); else assert.deepEqual(await at(), good, name);
+    await p.fill("#gfMail", "maya@example.com"); await p.click("#gfGo"); await p.waitForSelector("#gfCode:visible"); assert.deepEqual(await at(), good, name + " code");
+    await p.click("#lpBack"); await p.waitForSelector("#gfMail:visible"); assert.equal(await p.inputValue("#gfMail"), "maya@example.com", "the address is still there");
+    if (!ua) { await p.click("#lpBack"); await p.waitForSelector(".lp-hero:visible"); } await done();
+  }
+});
+test("LP13 the code's six boxes: they show what is typed, take a pasted code with words round it, and the sixth number signs in; on a phone it is all in the middle of the screen", skip, async () => {
+  const { p, done } = await open({ width: 390, height: 844, ua: APP_UA }); await p.waitForSelector("#gfMail:visible");
+  await p.evaluate(() => { window.__codes = []; window.Auth.verifyCode = async (e, c) => { window.__codes.push(c); throw new Error("That code isn't right."); }; });
+  await p.fill("#gfMail", "maya@example.com"); await p.click("#gfGo"); await p.waitForSelector("#gfCode:visible");
+  const boxes = () => p.evaluate(() => [...document.querySelectorAll("#gfCodeSix b")].map((b) => b.textContent + (b.classList.contains("now") ? "<" : "")).join("|")), codes = () => p.evaluate(() => window.__codes);
+  assert.equal(await boxes(), "<|||||"); await p.keyboard.type("4a17"); assert.equal(await boxes(), "4|1|7|<||"); assert.deepEqual(await codes(), []);
+  assert.deepEqual(await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return [Math.abs(r("#gfMates").top - (innerHeight - r("#gfForm").bottom)) < 12, document.querySelector("#gfLegal").checkVisibility(), document.querySelector("#gfForm .gf-sub").innerText]; }), [true, false, "We sent a code to maya@example.com"]);
+  await p.click("#gfGo"); await p.waitForFunction(() => /6-digit code/.test(document.querySelector("#gfMsg").textContent)); assert.deepEqual(await codes(), [], "three numbers are not a code");
+  await p.evaluate(() => { const i = document.querySelector("#gfCode"); i.focus(); i.select(); document.execCommand("insertText", false, "Your code is 123 456."); });
+  await p.waitForFunction(() => /isn't right/.test(document.querySelector("#gfMsg").textContent)); assert.deepEqual(await codes(), ["123456"], "sent once, by itself"); assert.equal(await boxes(), "<|||||", "empty, to type it again");
+  await p.keyboard.type("654321"); await p.waitForFunction(() => window.__codes.length === 2); assert.deepEqual(await codes(), ["123456", "654321"]);
+  await p.setViewportSize({ width: 390, height: 500 }); assert.ok(await p.evaluate(() => document.querySelector("#gfGo").getBoundingClientRect().bottom <= innerHeight && document.querySelector("#gfMates svg").getBoundingClientRect().top >= 0), "with the keyboard open the boxes and the button are still in sight"); await done();
 });

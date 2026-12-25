@@ -15,15 +15,16 @@ html.gf-front { scroll-behavior: smooth; }
 /* Signing in: the same top bar, then today's card. Its own old bar and ask box are for the phone app. */
 html.gf-web #gfGate > .gf-top, html.gf-web #gfGate > .gf-ask { display: none; }
 html.gf-signin-view #gfLanding { flex: none; }
-html.gf-signin-view #gfLanding > :not(.lp-first), html.gf-signin-view .lp-hero, html.gf-signin-view .lp-see, html.gf-signin-view .lp-nav, html.gf-signin-view .lp-dl, html.gf-signin-view .lp-top [data-signin], html:not(.gf-signin-view) #lpBack { display: none !important; }
+html.gf-signin-view #gfLanding > :not(.lp-first), html.gf-signin-view .lp-hero, html.gf-signin-view .lp-see, html.gf-signin-view .lp-nav, html.gf-signin-view .lp-dl, html.gf-signin-view .lp-top [data-signin] { display: none !important; }
 html.gf-signin-view #gfGate { padding-top: 76px; }
-html.gf-signin-view .gf-card { padding-top: 54px; } /* (the way back is in its corner) */
+/* The way back: the page's own top left corner (under the logo where there is no room beside it). */
+html.gf-signin-view #gfGate { position: static; }
+html.gf-signin-view .gf-cardback { left: 28px; top: 37px; }
+@media (max-width: 1340px) { html.gf-signin-view .gf-cardback { left: 30px; top: 92px; } }
 html.gf-inapp body:has(.gf-gate.signing:not([hidden])) { background: #efefef; }
 html[data-theme="dark"].gf-inapp body:has(.gf-gate.signing:not([hidden])) { background: #1b1b1b; }
 html[data-theme="dark"] .gf-gate.signing { background: #1b1b1b; } /* (one shade with the bar above it) */
-@media (max-height: 760px) { html.gf-signin-view #gfGate { padding: 62px 16px 12px; } html.gf-signin-view .gf-card { padding-top: 46px; padding-bottom: 14px; gap: 9px; } html.gf-signin-view .gf-cardback { left: 12px; top: 8px; } html.gf-signin-view .lp-top { height: 84px; } }
-/* (Waiting for the two-factor code, "Cancel and sign out" on the card is the way back.) */
-html.gf-signin-view:has(#gfStep3:not([hidden])) #lpBack { visibility: hidden; }
+@media (max-height: 760px) { html.gf-signin-view #gfGate { padding: 62px 16px 12px; } html.gf-signin-view .gf-card { padding-top: 24px; padding-bottom: 14px; gap: 9px; } html.gf-signin-view .lp-top { height: 84px; } html.gf-signin-view .gf-cardback { top: 23px; } }
 
 #gfLanding a { color: inherit; text-decoration: none; }
 .lp-wrap { max-width: 1200px; margin: 0 auto; padding: 0 40px; }
@@ -140,8 +141,16 @@ html[data-theme="dark"] .lp-dark { border: solid var(--l); border-width: 1px 0; 
    the way back over them. */
 @media (max-width: 520px) {
   .gf-gate.signing, html.gf-signin-view body, html.gf-inapp body:has(.gf-gate.signing:not([hidden])) { background: #fff; }
-  .gf-gate.signing .gf-card { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 14px 8px 0; }
+  .gf-gate.signing .gf-card { background: none; border: 0; border-radius: 0; box-shadow: none; }
   .gf-gate.signing .gf-mates svg { margin-bottom: 0; }
-  html.gf-signin-view #gfGate { padding-top: 124px; align-items: start; }
-  html.gf-signin-view .gf-cardback { top: auto; bottom: calc(100% + 72px); left: -2px; }
+  /* In the middle of the screen; on a short one, from under the arrow down. (--bar: what is above the gate, so the middle is the screen's.) */
+  .gf-gate.signing, html.gf-signin-view #gfGate, .gf-inapp .gf-gate.signing, .gf-desktop .gf-gate.signing:not([hidden]) { --bar: 0px; display: flex !important; flex-direction: column; align-items: center; padding: 0 16px; }
+  .gf-gate.signing[hidden] { display: none !important; }
+  html.gf-signin-view #gfGate { --bar: 79px; }
+  .gf-gate.signing::before { content: ""; flex: 1 1 0; min-height: calc(120px - var(--bar)); }
+  .gf-inapp .gf-gate.signing::before { min-height: 52px; }
+  .gf-gate.signing::after { content: ""; flex: 1 1 var(--bar); min-height: 16px; }
+  .gf-gate.signing .gf-card { flex: none; padding: 14px 4px 0; margin-top: 72px; }
+  html.gf-signin-view .gf-cardback { left: 10px; top: 72px; }
+  .gf-code-six { gap: 7px; }
 }

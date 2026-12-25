@@ -81,8 +81,7 @@ async function emailCode(p) {
   await p.fill("#gfMail", "chris@example.com");
   await p.click("#gfGo");
   await p.waitForSelector("#gfStep2:not([hidden])");
-  await p.fill("#gfCode", "654321");
-  await p.click("#gfGo");
+  await p.fill("#gfCode", "654321"); // (the sixth number sends it)
 }
 const view = (p) => p.evaluate(() => ({ title: document.getElementById("gfTitle").textContent, sub: document.getElementById("gfSub").textContent, go: document.getElementById("gfGo").textContent, msg: document.getElementById("gfMsg").textContent, step3: !document.getElementById("gfStep3").hidden, providers: !document.getElementById("gfProviders").hidden, shell: !document.getElementById("gfShell").hidden, trust: document.getElementById("gfTrust").checked, out: document.getElementById("gfMfaOut").textContent, legal: !document.querySelector(".gf-legal").hidden }));
 

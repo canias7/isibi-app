@@ -41,8 +41,14 @@ body.gf-side-open .gf-sidewrap { box-shadow: 0 0 40px rgba(21, 21, 21, 0.18) }
 body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 }
 .gf-cardback { color: #b5b5b5 }
-.gf-cardback:hover { background: #323232; color: #ededed }
+.gf-cardback:hover { background: #3a3a3a; color: #ededed }
 .gf-gate.signing { background: #333333 }
+.gf-sub b { color: #ededed }
+.gf-code-six b { border: 1px solid #4a4a4a; color: #ededed; background: #262626 }
+.gf-card #gfCode:focus ~ .gf-code-six .now { border-color: #e6e6e6; box-shadow: inset 0 0 0 .5px #e6e6e6 }
+.gf-code-six i { background: #e4e4e4 }
+.gf-again { color: #a1a1a1 }
+.gf-again .gf-switch { color: #a1a1a1 }
 .gf-signin { background: #262626; border: 1px solid #3d3d3d; color: #ededed }
 .gf-signin:hover { background: #303030 }
 .gf-doclink { color: #ededed }

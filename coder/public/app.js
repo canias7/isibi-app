@@ -145,7 +145,10 @@
   function draw() {
     const mfa = step === 3, co = step === 4;
     $('gfTitle').textContent = co ? 'Sign in through your company' : mfa ? 'Two-factor authentication' : step === 2 ? 'Check your email' : 'Sign in to meet your Mates';
-    $('gfSub').textContent = co ? 'People at ' + company + ' sign in on their company’s own page.' : mfa ? 'Enter the 6-digit code from your authenticator app.' : step === 2 ? 'We sent a code to ' + $('gfMail').value.trim() + '.' : 'New here? Signing in makes your account.';
+    $('gfSub').textContent = co ? 'People at ' + company + ' sign in on their company’s own page.' : mfa ? 'Enter the 6-digit code from your authenticator app.' : step === 2 ? 'We sent a code to ' : 'New here? Signing in makes your account.';
+    $('gfSubTo').textContent = step === 2 ? $('gfMail').value.trim() : '';
+    $('lpBack').hidden = mfa || (step === 1 && inApp); // (an app opens on the email: nothing before it)
+    codeSix();
     $('gfProviders').hidden = step !== 1;
     $('gfOr').hidden = step !== 1;
     $('gfSmall').hidden = step !== 1;
@@ -157,13 +160,19 @@
     $('gfCoMail').hidden = !$('gfMail').value.trim();
     $('gfCoMail').disabled = $('gfCoBack').disabled = busy;
     $('gfCodeActs').hidden = step !== 2;
-    $('gfLegal').hidden = mfa;
+    $('gfLegal').hidden = mfa || step === 2;
     $('gfGo').textContent = busy ? 'One moment\u2026' : co ? 'Continue to your company' : mfa ? 'Verify' : step === 2 ? 'Sign in' : 'Continue with email';
     $('gfGo').disabled = busy;
     $('gfResend').disabled = busy;
     $('gfMfaOut').disabled = busy;
     document.querySelectorAll('.gf-cb').forEach((b) => { b.disabled = busy; });
   }
+  // THE EMAILED CODE'S SIX BOXES (2026-12-25): one field holds the code, so typing, pasting and a phone's own "from Mail" all work; the boxes show it. The sixth number signs in.
+  const codeNow = () => String($('gfCode').value || '').replace(/\D+/g, '').slice(0, 6);
+  function codeSix() { const c = codeNow(); $('gfCodeSix').innerHTML = [0, 1, 2, 3, 4, 5].map((i) => '<b' + (i === Math.min(c.length, 5) ? ' class="now"' : '') + '>' + (c[i] || (i === c.length ? '<i></i>' : '')) + '</b>').join(''); }
+  function codeTyped() { $('gfCode').value = codeNow(); codeSix(); say(''); if (step === 2 && !busy && codeNow().length === 6) $('gfForm').requestSubmit(); }
+  /** One step back on the card: true, or false when it is the first one. */
+  function cardBack() { if (busy) return true; if (step !== 2 && step !== 4) return false; step = 1; $('gfCode').value = ''; say(''); draw(); $('gfMail').focus(); return true; }
   /** Signed in, waiting for the two-factor code (auth.js). */
   const mfaWait = () => !!(window.Auth.mfaPending && window.Auth.mfaPending());
   // TWO-FACTOR'S SIX BOXES: typing fills them one by one, pasting fills them all, the sixth digit sends the code.
@@ -269,7 +278,9 @@
       }
       if (step === 4) { await toCompany(); busy = false; return draw(); }
       if (step === 2) {
-        await window.Auth.verifyCode(email, $('gfCode').value.trim(), codeType);
+        const code = codeNow();
+        if (code.length !== 6) throw new Error('Enter the 6-digit code from the email.');
+        await window.Auth.verifyCode(email, code, codeType);
         busy = false;
         if (mfaWait()) return mfaStep();
         return showApp();
@@ -283,6 +294,7 @@
       // THE CODE'S TICKET RAN OUT (15 minutes), or too many tries: back to the email (the audit, 2026-11-06).
       if (err && err.restart) { step = 1; $('gfCode').value = ''; }
       if (step === 3) mfaClear();
+      if (step === 2) $('gfCode').value = ''; // (a wrong code: six empty boxes, to type it again)
       say((err && err.message) || 'Something went wrong.');
     }
     busy = false; draw();
@@ -310,7 +322,9 @@
     $('gfResend').addEventListener('click', resend);
     $('gfCoMail').addEventListener('click', mailInstead);
     $('gfCoBack').addEventListener('click', () => { if (busy) return; step = 1; say(''); draw(); $('gfMail').focus(); });
-    $('gfBack').addEventListener('click', () => { if (busy) return; step = 1; $('gfCode').value = ''; say(''); draw(); $('gfMail').focus(); });
+    $('gfCode').addEventListener('input', codeTyped);
+    for (const on of ['focus', 'click', 'keyup']) $('gfCode').addEventListener(on, () => { const f = $('gfCode'), n = f.value.length; if (f.selectionStart === f.selectionEnd && f.selectionStart !== n) f.setSelectionRange(n, n); }); // (typing always goes on after the last number)
+    $('lpBack').addEventListener('click', () => { if (!cardBack() && window.gfLanding && window.gfLanding.back) window.gfLanding.back(); });
     // (Two-factor's boxes and "Cancel and sign out".)
     $('gfCbs').addEventListener('input', (e) => { const b = e.target.closest('.gf-cb'); if (!b) return; const v = b.value; b.value = ''; say(''); mfaFill(Number(b.dataset.gcb), v); });
     $('gfCbs').addEventListener('paste', (e) => { const b = e.target.closest('.gf-cb'); if (!b) return; e.preventDefault(); const d = String((e.clipboardData && e.clipboardData.getData('text')) || '').replace(/\D+/g, ''); if (d) mfaFill(d.length >= 6 ? 0 : Number(b.dataset.gcb), d); });

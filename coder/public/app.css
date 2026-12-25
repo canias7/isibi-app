@@ -115,14 +115,28 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
    The sign-in card shows only once asked for (.gf-gate.signing). */
 .gf-gate { position: relative; padding-top: 84px; }
 .gf-gate:not(.signing) .gf-card { display: none; }
-.gf-cardback { position: absolute; left: 16px; top: 16px; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: #545454; display: grid; place-items: center; padding: 0; cursor: pointer; }
-.gf-cardback:hover { background: #f1f1f1; color: #151515; }
+.gf-cardback { position: absolute; z-index: 2; left: 24px; top: 24px; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: #545454; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.gf-cardback:hover { background: #e4e4e4; color: #151515; }
+.gf-cardback[hidden], .gf-gate:not(.signing) .gf-cardback { display: none; }
 /* (The Mates over the card: the window they stand in ends at its top edge, so their feet are behind it. Room for them above.) */
 .gf-mates { position: absolute; left: 0; right: 0; bottom: 100%; height: 72px; overflow: hidden; display: flex; justify-content: center; align-items: flex-end; gap: 22px; pointer-events: none; }
 .gf-mates svg { flex: none; margin-bottom: -9px; }
 .gf-gate.signing { padding-top: 148px; background: #efefef; }
 .gf-card .gf-prov, .gf-card .gf-go { min-height: 48px; font-size: 16px; font-weight: 500; }
-.gf-card #gfMail, .gf-card #gfCode { min-height: 48px; font-size: 16px; }
+.gf-card #gfMail { min-height: 48px; font-size: 16px; }
+.gf-sub b { font-weight: 500; color: #151515; }
+/* The emailed code: six boxes, drawn under one see-through field. */
+.gf-code { position: relative; margin: 6px 0 10px; }
+.gf-card #gfCode { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; opacity: 0; z-index: 1; cursor: text; font-size: 16px; }
+.gf-code-six { display: flex; gap: 9px; }
+.gf-code-six b { flex: 1; min-width: 0; height: 62px; box-sizing: border-box; border: 1px solid #d6d6d6; border-radius: 11px; display: grid; place-items: center; font-size: 28px; font-weight: 600; color: #151515; background: #fff; }
+.gf-card #gfCode:focus ~ .gf-code-six .now { border-color: #151515; box-shadow: inset 0 0 0 .5px #151515; }
+.gf-code-six i { width: 2px; height: 28px; background: #151515; visibility: hidden; }
+.gf-card #gfCode:focus ~ .gf-code-six .now i { visibility: visible; animation: gfcar 1.1s steps(1) infinite; }
+@keyframes gfcar { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gf-code-six i { animation: none !important; } }
+.gf-again { justify-content: center; align-items: center; gap: 3px; color: #686868; font-size: 14.5px; margin: 4px 0 2px; }
+.gf-again .gf-switch { font-size: 14.5px; color: #686868; padding: 4px 2px; }
 .gf-card .gf-small { font-size: 13.5px; }
 @media (max-width: 520px) { .gf-card { padding: 28px 22px 24px; } .gf-card h1 { font-size: 24px; } .gf-sub { font-size: 15px; } .gf-mates { gap: 14px; } }
 .gf-gate.signing .gf-ask { display: none; }
@@ -136,6 +150,7 @@ body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) en
 .gf-dlrow { position: absolute; top: 90px; right: 44px; }
 .gf-inapp .gf-dlrow, .gf-inapp .gf-top, .gf-inapp .gf-ask { display: none; } /* an app opens on the sign-in card; the rest is the website's */
 .gf-inapp .gf-gate.signing { padding-top: 88px; }
+.gf-inapp .gf-cardback { left: 16px; top: 8px; } /* (the page itself already starts under the phone's own bar) */
 /* THE DESKTOP APP (owner, 2026-12-11): only the sign-in box, on a plain background. */
 .gf-desktop .gf-top, .gf-desktop .gf-dlrow, .gf-desktop .gf-ask { display: none !important; }
 .gf-desktop .gf-gate:not([hidden]) { padding-top: 88px; display: grid !important; place-items: center; }

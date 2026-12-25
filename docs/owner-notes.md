@@ -17,6 +17,11 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - In the apps, for computers and phones, this card is the first screen; the phone app no longer opens on the old ask box. The website still opens on its front page. It fits a short laptop screen and a phone, in light and dark.
 - The green "Coder" tag and the row with Coder's own logo are gone, and the card starts at "Sign in": people sign in for their Mates too.
 - The download buttons and Docs are on the website's first page only: not on the sign-in page, and no Docs link in the phone app. On the working branch, for the next update.
+- **The code screen** ("Check your email"): six boxes, one for each number. The sixth number signs in by itself, and a
+  pasted code fills them all. A wrong code empties the boxes. The Terms line and "Use another email" are gone from it.
+- **The back arrow** is at the page's top left corner and never on the card. From the code it goes to the email, and from
+  the email to the first page. The apps open on the email, so there the arrow is on the code screen only.
+- **On a phone** both screens are in the middle of the screen.
 
 ## 2026-12-25: The new look and the week's fixes go live, and 0.1.100
 
