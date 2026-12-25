@@ -151,8 +151,12 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // (A local chat's cron_create jobs kept across a restart of the app, 2026-12-21: session-crons.js.)
     // GLOOPY ON THIS COMPUTER (2026-12-24; gloopy-home.js): { on, folder, label, allowed: [{ path, label, missing }] }; { on: false } while it
     // is turned off. A folder is added only by a card's answer, never by the page; the page can take one away.
-    gloopy: () => ipcRenderer.invoke("local:gloopy"),
+    gloopy: (o) => ipcRenderer.invoke("local:gloopy", o && typeof o === "object" ? { make: o.make !== false } : undefined),
+    background: () => ipcRenderer.invoke("local:background"),
+    setBackground: (o) => ipcRenderer.invoke("local:setBackground", Object.fromEntries(["keep", "login"].filter((k) => o && typeof o[k] === "boolean").map((k) => [k, o[k]]))),
     gloopyRemove: (p) => ipcRenderer.invoke("local:gloopyRemove", String(p || "")),
+    gloopyFiles: () => ipcRenderer.invoke("local:gloopyFiles"),
+    gloopyFile: (o) => ipcRenderer.invoke("local:gloopyFile", { file: String((o && o.file) || ""), show: !!(o && o.show) }),
     gloopyOpen: () => ipcRenderer.invoke("local:gloopyOpen"),
     onGloopyFolders: (fn) => { if (typeof fn !== "function") return () => {}; const h = () => fn(); ipcRenderer.on("local:gloopyFolders", h); return () => ipcRenderer.removeListener("local:gloopyFolders", h); },
     cronsLoad: () => ipcRenderer.invoke("local:cronsLoad"),

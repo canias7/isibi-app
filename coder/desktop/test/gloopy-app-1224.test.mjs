@@ -27,7 +27,7 @@ const AGAIN_AT = SCRIPT.length - 1;
 /** Whether these commands still run, looked at for 15 seconds after the app has gone. */
 const after = ({ n, pids }) => { const t = Date.now(); let left = pids; for (;;) { const now = sleeper.sleeps(n); left = pids.filter((p) => now.includes(p)); if (!left.length || Date.now() - t > 15000) return { ran: pids.length, left, ms: Date.now() - t }; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); } };
 /** Runs the app once, or (`again`) once more over the same home and data, as when it is closed and opened. → what each run saw. */
-export function start({ on = "1", refs = ["e2", "e3"], env = {}, again = false, script = SCRIPT, then = null, label = "gloopy" } = {}) {
+export function start({ on = "", refs = ["e2", "e3"], env = {}, again = false, script = SCRIPT, then = null, label = "gloopy" } = {}) {
   const m = madeUp("gloopy-app"), { home, ud } = m;
   for (const d of [join(home, "Documents", "Taxes"), join(home, ".ssh"), join(home, ".config")]) mkdirSync(d, { recursive: true });
   writeFileSync(join(home, ".config", "user-dirs.dirs"), 'XDG_DOCUMENTS_DIR="$HOME/Documents"\n');
@@ -56,14 +56,15 @@ test("GA1 Local Mates on Mate's own page: made there, greeted, written to, a fol
   assert.deepEqual(o.job.lines, ["Scheduled: check my totals"]); assert.equal(o.job.its.at(-1), "Your total is still 41."); assert.equal(o.job.mine.length, 3, "the job's words are not shown as the person's");
   // Coder's side: none of it.
   assert.equal(o.coder.open, ""); assert.doesNotMatch(o.coderSide, /Money|Letters|Post|Mate/); assert.deepEqual(o.recent, []);
-  assert.match(slashes(o.settings), /Manual[\s\S]*~\/Documents\/Mate[\s\S]*Taxes[\s\S]*Remove/); assert.equal(o.mode, "auto");
+  assert.match(slashes(o.settings), /~\/Documents\/Mate[\s\S]*Taxes[\s\S]*Remove[\s\S]*Start when I log in/); assert.doesNotMatch(o.settings, /Manual|\bAuto\b|Coder/); assert.deepEqual(o.bg0, { keep: true, login: false, canKeep: !MAC });
+  assert.match(o.filesPage, /total\.txt[\s\S]*Show in folder/); assert.match(o.memoryPage, /What Money remembers[\s\S]*What all your Mates on this computer know about you/);
   assert.deepEqual([o.removed, o.left, o.files], [{ ok: true }, [["Money", "local"]], [true, []]], "deleted with every file of its chat");
   // The app opened again.
   const s = o.second; assert.equal(s.error, undefined, s.error); assert.deepEqual(s.names, [["Money", "local"]]); assert.deepEqual([s.again.mine, s.again.its, s.again.lines], [o.job.mine, o.job.its, o.job.lines]); assert.equal(s.said.its.at(-1), "It was 41, as before."); assert.equal(s.context, true, "what was said before is in its context");
 });
 test("GA2 with the switch off nothing of it is there: no folder made, no chat, and the page is offered none", { skip, timeout: 200000 * SLOW }, () => {
   const o = start({ on: "0", label: "GA2" }); assert.equal(o.error, undefined, o.error);
-  assert.equal(o.offered, false); assert.deepEqual(o.view, { on: false }); assert.match(o.tried.error, /turned off/); assert.deepEqual(o.docs, ["Taxes"]); assert.equal(o.contacts, false, "nothing for Mate's page either"); assert.match(o.assistant, /Mate isn’t switched on yet/); assert.deepEqual(o.tab, [true]);
+  assert.equal(o.offered, false); assert.deepEqual(o.view, { on: false, turnedOff: true }); assert.match(o.tried.error, /turned off/); assert.deepEqual(o.docs, ["Taxes"]); assert.equal(o.contacts, false, "nothing for Mate's page either"); assert.match(o.assistant, /Mate isn’t switched on yet/); assert.deepEqual(o.tab, [true]);
 });
 test("GA3 beside Mates in the cloud: all in one list, and Local is chosen in New Mate", { skip, timeout: 400000 * SLOW }, () => {
   const o = start({ env: { GLOOPY_CLOUD: "1" }, label: "GA3" }); assert.equal(o.error, undefined, o.error);

@@ -87,6 +87,7 @@
       "window-state.js",
       "one-view.js",
       "gloopy-home.js",
+      "background.js",
       "gloopy-pane.js",
       "context-menu.js",
       "quit-ask.js",

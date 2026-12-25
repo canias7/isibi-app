@@ -51,7 +51,16 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_helpers", label: "Helpers", hint: "Splits a big job between up to 4 helpers", tools: ["helpers"], does: "start helpers" },
   { key: "t_coder", label: "Coder", hint: "Hands coding work to Coder", tools: ["coder"], does: "give a job to Coder" },
   { key: "t_new", label: "Make another Mate", hint: "A new one in your list, when you ask for it", tools: ["new_gloopy"], does: "make another Mate" },
+  { key: "t_outside", label: "Files outside its folder", hint: "Files and folders anywhere else on your computer", tools: [], does: "use files outside its folder" },
 ].map((p) => Object.freeze({ ...p, tools: Object.freeze(p.tools) })));
+/**
+ * WHERE A ROW APPLIES, when it is one place only (2026-12-25): "local", a Mate on the person's own computer, which has a folder of its
+ * own there; "cloud", one with a computer of its own in the cloud. The page shows a small sign on these rows; every other row holds in both.
+ */
+const ONLY = Object.freeze({ t_outside: "local", events: "cloud", t_screen: "cloud", t_files: "cloud", t_page: "cloud", t_keys: "cloud" });
+export const permissionOn = (k) => (Object.hasOwn(ONLY, k) ? ONLY[k] : "");
+/** What starts at Ask even while everything else starts at Always allow: the rest of the person's own computer is theirs. */
+const ASK_FIRST = Object.freeze(["t_outside"]);
 /** Every choice the owner has: the kinds of step, then the tools. */
 export const ALL_PERMISSIONS = Object.freeze([...PERMISSIONS, ...TOOL_PERMISSIONS]);
 export const ALL_KEYS = Object.freeze(ALL_PERMISSIONS.map((p) => p.key));
@@ -64,7 +73,7 @@ export const TESTING = true;
 /** Each kind's setting once testing is over, until the owner picks their own: what could cost money, reach other people, delete or change things, or share their details asks first. */
 export const AFTER_TESTING = Object.freeze({ buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
 /** The setting of a kind the owner has not picked. */
-export const defaultFor = (k) => (TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
+export const defaultFor = (k) => (ASK_FIRST.includes(k) ? "ask" : TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
 /** The default as one word, for the settings screen ("allow" while testing; "mixed" after it: see `defaults`). */
 export const DEFAULT_MODE = TESTING ? "allow" : "mixed";
 /** Every kind's default, for the settings screen. */
@@ -78,18 +87,20 @@ export function cleanPermissions(raw) {
   return out;
 }
 
-/** Whether everything is allowed. */
-export const allAllowed = (perms) => ALL_KEYS.every((k) => cleanPermissions(perms)[k] === "allow");
+/** Whether everything is allowed (of what a Mate in the cloud can do). */
+export const allAllowed = (perms) => ALL_KEYS.filter((k) => permissionOn(k) !== "local").every((k) => cleanPermissions(perms)[k] === "allow");
 
 /** The label of a kind, for the cards and Gloopy ("Buy or pay"), or "" for none. */
 export const permissionLabel = (k) => (ALL_PERMISSIONS.find((p) => p.key === k) || {}).label || "";
 
-/** The owner's settings in Gloopy's context, one line each. */
-export function permissionLines(perms) {
+/** The owner's settings in Gloopy's context, one line each. `here`: it works on the owner's own computer, so the rows for only the cloud are left out, and the one for the rest of that computer is in. */
+export function permissionLines(perms, { here = false } = {}) {
+  const mine = (x) => permissionOn(x.key) !== (here ? "cloud" : "local");
   const p = cleanPermissions(perms);
   // NEVER, SAID BEFORE STARTING (live test, 2026-11-13: with Buy or pay on Never, Gloopy opened the shop and typed the
   // owner's address in, and only learned it couldn't pay at the card): the owner hears it first, and decides.
   const word = { allow: "always allowed: go ahead, then say what you did", ask: "ask first", deny: "never: don't do it, not even another way. If a task needs it, say so before you start, and do the rest only if the owner still wants it" };
-  const tools = TOOL_PERMISSIONS.filter((x) => p[x.key] !== "allow").map((x) => "- The tool " + x.tools.join(", ") + " (" + x.label + "): " + (p[x.key] === "deny" ? word.deny : "just use it: the owner is asked on a card by the app"));
-  return [...PERMISSIONS.map((x) => "- " + x.label + " (" + x.hint.toLowerCase() + "): " + word[p[x.key]]), ...tools].join("\n");
+  const tools = TOOL_PERMISSIONS.filter((x) => mine(x) && x.tools.length && p[x.key] !== "allow").map((x) => "- The tool " + x.tools.join(", ") + " (" + x.label + "): " + (p[x.key] === "deny" ? word.deny : "just use it: the owner is asked on a card by the app"));
+  const outside = here ? ["- Files outside your folder, anywhere else on this computer: " + { allow: "always allowed: just use what the task needs", ask: "just use what the task needs: the owner is asked on a card by the app, and can allow that folder for good", deny: "never: work only in your folder and the ones the owner always allows. If a task needs another place, say so" }[p.t_outside]] : [];
+  return [...PERMISSIONS.filter(mine).map((x) => "- " + x.label + " (" + x.hint.toLowerCase() + "): " + word[p[x.key]]), ...tools, ...outside].join("\n");
 }

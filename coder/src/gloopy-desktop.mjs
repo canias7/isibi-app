@@ -69,14 +69,17 @@ export async function vaultAnswer(env, bucket, uid, body, { perms, asked = false
   return it ? json({ ok: true, username: it.username, password: it.password }) : json({ error: "no login is saved for that site" }, 404);
 }
 
+/** Whether Mate on people's own computers is on: yes, unless GLOOPY_LOCAL says "off". */
+export const hereOn = (env) => !!env && String(env.GLOOPY_LOCAL || "").trim().toLowerCase() !== "off";
+
 /**
  * THE DESKTOP APP'S OWN QUESTION (its main process: no Origin, the person's sign-in and the app's credential, as for its GitHub
  * token). { site, id?, asked? } a saved login; { card: { id } }; { save, site, username, password } a new account's; and the changes
  * to a nickname, hints or contact info that Gloopy's vault tool makes.
  */
 export async function handleDesktopVault(request, env, deps) {
-  // (GLOOPY_LOCAL, the server's own switch: not "on", there is no such address. Nothing needs setting while Gloopy is off.)
-  if (!env || env.GLOOPY_LOCAL !== "on") return answer({ error: "not found" }, 404);
+  // (GLOOPY_LOCAL, the server's own switch: on with nothing set, "off" turns it off, and then there is no such address. 2026-12-25.)
+  if (!hereOn(env)) return answer({ error: "not found" }, 404);
   if (request.method !== "POST") return answer({ error: "method" }, 405);
   const bucket = env && env.CODER_BUCKET;
   if (!bucket) return answer({ error: "storage is not available" }, 503);

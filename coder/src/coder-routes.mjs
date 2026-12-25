@@ -329,7 +329,7 @@ import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile,
 import { ATTACH_FILE_MAX, keepAttach, attachOf, attachedFor } from "./coder-attach.mjs";
 import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, writeWebhooks, hookAddress, hookKey, callHasKey, webhooksForTurn, callData, eventText } from "./gloopy-webhooks.mjs";
 // (Gloopy's own modes for what it may do, Ask, Always allow or Deny, named apart from Coder's permission modes: merged 2026-11-13.)
-import { PERMISSIONS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions } from "../container/gloopy-permissions.mjs";
+import { PERMISSIONS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, permissionOn } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
 import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl } from "./coder-artifacts.mjs";
@@ -341,7 +341,7 @@ import { rememberPerson, peekNotices, dropNotices } from "./coder-artifact-share
 import { idleHoursOf, WATCH_IDLE_HOURS, deliverToChat, takeInbox, sweepIdle, watchesOf, chatRepliesStopped } from "./coder-page-watch.mjs";
 import { servePublicArtifact, serveArtifactDb } from "./gloopy-pages.mjs";
 import { scanCard } from "./gloopy-cardscan.mjs";
-import { vaultAnswer, gloopyLocalSetup } from "./gloopy-desktop.mjs";
+import { vaultAnswer, gloopyLocalSetup, hereOn as mateHereOn } from "./gloopy-desktop.mjs";
 import { readLogins, saveLogin, editLogin, importLogins, removeLogin, loginList, loginFor, loginSite, LOGINS_MAX, readCards, saveCard, editCard, removeCard, cardList, cardLabel, cardBrand, checkCard, cardFor, cardsForTurn, CARDS_MAX, readContacts, saveContact, editContact, removeContact, contactList, CONTACTS_MAX } from "./gloopy-vault.mjs";
 import { cleanSchedule, checkSchedule, whenLocal, whenWords, cleanWebhook, HOOK_ID, okZone } from "../container/gloopy-schedule.mjs";
 import { summarize, compactHistory, marksAfter, COMPACT_HISTORY_AT, CODER_COMPACT_SAFETY, sideAnswer, BTW_KEEP, BTW_QUESTION_MAX } from "./coder-summary.mjs";
@@ -2558,7 +2558,7 @@ export async function handleCoder(request, env, ctx, deps) {
   }
   // (MATE'S SETTINGS WITHOUT ITS CLOUD, 2026-12-24: an account whose Mates are all on its own computer still has its Permissions, rules,
   // sites and Vault here, the ones a Local Mate goes by. Nothing here starts a machine.)
-  const settingsOnly = id === GLOOPY_ID && gloopyPaused && env.GLOOPY_LOCAL === "on" && (GLOOPY_SETTINGS.has(parts[2]) || (parts[2] === "signins" && request.method === "GET"));
+  const settingsOnly = id === GLOOPY_ID && gloopyPaused && mateHereOn(env) && (GLOOPY_SETTINGS.has(parts[2]) || (parts[2] === "signins" && request.method === "GET"));
   if (!meta && settingsOnly) meta = newGloopy();
   if (!meta) return json({ error: "no such project" }, 404);
   // GLOOPY'S MACHINE (2026-11-12): its own size, suspended when idle so it is back in under a second (2026-11-12).
@@ -5595,7 +5595,7 @@ async function tellPermissions(g, permissions) {
 async function gloopyPermissions(g) {
   const { request, bucket, uid } = g;
   const now = await readPermissions(bucket, uid);
-  const out = (p) => json({ ok: true, permissions: p, list: PERMISSIONS, tools: TOOL_PERMISSIONS.map(({ key, label, hint }) => ({ key, label, hint })), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING });
+  const out = (p) => json({ ok: true, permissions: p, list: PERMISSIONS, on: Object.fromEntries(ALL_KEYS.map((k) => [k, permissionOn(k)]).filter(([, v]) => v)), tools: TOOL_PERMISSIONS.map(({ key, label, hint }) => ({ key, label, hint })), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING });
   if (request.method === "GET") return out(now);
   if (request.method !== "POST") return json({ error: "Mate has no permissions " + request.method }, 400);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }

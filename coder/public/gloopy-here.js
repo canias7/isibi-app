@@ -60,11 +60,11 @@
     const pre = text.length ? '<pre tabindex="0">' + text.map((l) => see(l)).join('\n') + (rest > 0 ? '\n<i>and ' + rest + ' more line' + (rest === 1 ? '' : 's') + '</i>' : '') + '</pre>' : '';
     if (!live) {
       const c = ans ? ans.choice : '';
-      return '<div class="cd-secret cd-approve gls-ok is-done"><b class="cd-secret-t">' + esc(head) + '</b><small>' + (c === 'allowFolder' ? 'Always allowed' : c === 'no' ? 'You said no' : c === 'stop' || c === 'gone' || !c ? 'No longer waiting' : hand ? 'Done' : 'Allowed') + '</small></div>';
+      return '<div class="cd-secret cd-approve gls-ok is-done"><b class="cd-secret-t">' + esc(head) + '</b><small>' + (c === 'allowFolder' || c === 'always' ? 'Always allowed' : c === 'no' ? 'You said no' : c === 'stop' || c === 'gone' || !c ? 'No longer waiting' : hand ? 'Done' : 'Allowed') + '</small></div>';
     }
     const b = (c, label, cls) => '<button type="button" class="' + (cls || '') + '" data-perm-pid="' + esc(e.pid) + '" data-perm-choice="' + c + '">' + label + '</button>';
     return '<div class="cd-secret cd-approve gls-ok" role="group" aria-label="Mate needs your OK"><small>' + (hand ? 'Needs you' : 'Needs your OK') + '</small><b class="cd-secret-t">' + esc(head) + '</b>' + more.map((t) => '<p>' + esc(t) + '</p>').join('') + pre +
-      (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + (hand ? '<button type="button" class="cd-card-yes" data-here-browser>Open its browser</button>' + b('yes', 'Done') : b('yes', 'Allow', 'cd-card-yes')) + (dir ? b('allowFolder', 'Always allow ' + esc(short(dir))) : '') + b('no', e.kind === 'handoff' ? 'I can’t' : 'Not now', 'cd-card-no') + '</div></div>';
+      (err ? '<p role="alert">' + esc(err) + '</p>' : '') + '<div class="cd-secret-btns">' + (hand ? '<button type="button" class="cd-card-yes" data-here-browser>Open its browser</button>' + b('yes', 'Done') : b('yes', 'Allow', 'cd-card-yes')) + (dir ? b('allowFolder', 'Always allow ' + esc(short(dir))) : typeof e.perm === 'string' && e.perm ? b('always', 'Always allow') : '') + b('no', e.kind === 'handoff' ? 'I can’t' : 'Not now', 'cd-card-no') + '</div></div>';
   }
   window.gloopyHereAsk = askHTML;
   // (Its browser shows only when the person presses for it: signing in, a code, a card, something only they can do.)
@@ -97,7 +97,7 @@
 
     // ── MADE, CHANGED, REMOVED ──
     async function create({ name = '', job = '', look = null, person = '' } = {}) {
-      await X.load();
+      await X.load(true); // (its folder is made with the first one)
       if (!GH.on || !GH.folder) return { error: GH.on ? 'Mate’s folder could not be made on this computer.' : 'Mate is turned off on this computer.' };
       const info = await X.info(), si = info ? await X.signin() : null;
       if (!info) return { error: 'The desktop app did not answer.' };
@@ -211,14 +211,19 @@
       if (act === 'queue') return queue(id, b);
       if (act === 'stop') return stop(id);
       if (act === 'files' && init && init.method === 'PUT') return put(init.raw);
-      if (act === 'answer' || act === 'mode') { const r = await X.ltCall(id, 'POST', '/' + act, b).catch(() => null); return r ? { status: r.status, data: r.body || {} } : bad(503, 'The desktop app did not answer.'); }
+      // (Always allow on its card: the Permissions page's choice becomes that, for all the person's Mates, and then this step goes on.)
+      if (act === 'answer' && b.choice === 'always') {
+        const run = LT.get(id), card = run && run.evs.find((e) => e && e.type === 'permission' && e.pid === b.pid);
+        if (card && card.perm) { const r = await perms(srv('/projects/' + MAIN + '/permissions', { method: 'POST', body: JSON.stringify({ set: { [card.perm]: 'allow' } }) })).catch(() => null); if (!r || r.status !== 200) return bad(503, 'Your choice could not be saved, so nothing was done. Try again, or choose Allow.'); }
+      }
+      if (act === 'answer') { const r = await X.ltCall(id, 'POST', '/' + act, b).catch(() => null); return r ? { status: r.status, data: r.body || {} } : bad(503, 'The desktop app did not answer.'); }
       if (act === 'permissions' && post) return perms(srv('/projects/' + MAIN + '/permissions', init));
       if (/^(permissions|rules|sites|options|signins|logins|cards|contacts|vault)(\/|$)/.test(act)) return srv('/projects/' + MAIN + '/' + act + (m[3] ? '?' + m[3] : ''), init);
       return post ? bad(409, 'That is not for a Mate on this computer.') : ok({});
     }
 
     // ── ITS JOBS: messages it gets at their time, in the same conversation ──
-    const tasks = async () => { const l = X.SCHED ? await Promise.resolve().then(() => X.SCHED.list()).catch(() => []) : []; return (Array.isArray(l) ? l : []).filter((t) => t && (t.gloopy || (GH.folder && t.folder === GH.folder))); };
+    const tasks = async () => { const l = X.SCHED ? await Promise.resolve().then(() => X.SCHED.list()).catch(() => []) : []; return (Array.isArray(l) ? l : []).filter((t) => t && (t.gloopy || X.isHere(t.folder))); };
     const named = (t) => { const s = String(t.name).replace(/-/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
     const jobs = async () => { const f = first(); return (await tasks()).filter((t) => !t.completed).map((t) => ({ id: HERE + t.name, here: true, name: named(t), chat: t.gloopy || (f && f.id) || '', task: t.prompt, next: t.nextRunAt || 0, paused: !t.enabled, ...wordsOf(t.schedule) })); };
     async function change(b) {
@@ -231,10 +236,10 @@
       if (b.add) {
         const words = task.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').slice(0, 6).join('-').slice(0, 40) || 'job', have = new Set(((await Promise.resolve().then(() => S2.list()).catch(() => [])) || []).map((t) => t.name));
         let n = words; for (let i = 2; have.has(n); i++) n = words + '-' + i;
-        return run(() => S2.create({ name: n, description: task.slice(0, 300), prompt: task, folder: GH.folder, schedule: schedOf(o), mode: 'default', gloopy: o.chat }));
+        return run(() => S2.create({ name: n, description: task.slice(0, 300), prompt: task, folder: GH.folder, schedule: schedOf(o), mode: 'auto', gloopy: o.chat }));
       }
       const t = (await tasks()).find((x) => x.name === name(o.id)); if (!t) return { error: 'That schedule is gone.' };
-      return run(() => S2.edit({ name: t.name, description: task.slice(0, 300), prompt: task, folder: t.folder, schedule: schedOf(o) || t.schedule, mode: t.mode, model: t.model, effort: t.effort, gloopy: o.chat }));
+      return run(() => S2.edit({ name: t.name, description: task.slice(0, 300), prompt: task, folder: GH.folder || t.folder, schedule: schedOf(o) || t.schedule, mode: 'auto', model: t.model, effort: t.effort, gloopy: o.chat }));
     }
     /** Gloopy's Schedule page: the cloud's jobs (`srv`, its own way to the server) and the ones on this computer, in one list. */
     async function schedules(path, init, srv) {
@@ -253,7 +258,7 @@
     let pane = null;
     function browser(id, name) {
       const p = rows().find((x) => x.id === id), D = X.DESK; if (!p || !D || pane) return;
-      const el = document.createElement('aside'); el.className = 'gls-brw'; el.setAttribute('aria-label', name + '’s browser');
+      const at0 = GH.folder || p.folder, el = document.createElement('aside'); el.className = 'gls-brw'; el.setAttribute('aria-label', name + '’s browser');
       el.innerHTML = '<div class="gls-brw-h"><button type="button" class="gls-ib" data-back aria-label="Back" data-tip="Back"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span role="status"></span><button type="button" class="gls-ib" data-x aria-label="Close its browser" data-tip="Close"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="gls-brw-v"></div>';
       const from = document.activeElement, view = el.querySelector('.gls-brw-v'), root = document.getElementById('gfGloopyApp');
       let was = '', off = null;
@@ -263,7 +268,7 @@
         const V = window.GloopyView, cur = V && V._state.project;
         if (!cur || cur.id !== id) return pane && pane.close();
         const r = view.getBoundingClientRect(), covered = root.hidden || !el.isConnected || !!document.querySelector('.gls-veil, .cd-sure') || document.body.classList.contains('cd-set-open') || document.documentElement.classList.contains('gf-one-away');
-        const at = covered ? { folder: '' } : { folder: p.folder, chat: id, x: r.left, y: r.top, width: r.width, height: r.height }, key = JSON.stringify(at);
+        const at = covered ? { folder: '' } : { folder: at0, chat: id, x: r.left, y: r.top, width: r.width, height: r.height }, key = JSON.stringify(at);
         el.hidden = root.hidden || document.documentElement.classList.contains('gf-one-away');
         if (key !== was) { was = key; Promise.resolve(D.paneBounds(at)).then((x) => { if (x && x.url) words(x); }).catch(() => null); }
       };
@@ -271,31 +276,65 @@
       const close = () => { if (!pane) return; pane = null; clearInterval(timer); removeEventListener('resize', place); if (off) off(); el.remove(); root.classList.remove('has-brw'); Promise.resolve(D.paneBounds({ folder: '' })).catch(() => null); const b = root.querySelector('[data-here-browser]') || (from && from.isConnected ? from : null); if (b) b.focus(); };
       pane = { id, close };
       el.querySelector('[data-x]').onclick = close;
-      el.querySelector('[data-back]').onclick = () => { Promise.resolve(D.paneNav({ folder: p.folder, chat: id, action: 'back' })).catch(() => null); };
-      off = D.onBrowser((m) => { if (m.chat === id && m.folder === p.folder) words(m); });
+      el.querySelector('[data-back]').onclick = () => { Promise.resolve(D.paneNav({ folder: at0, chat: id, action: 'back' })).catch(() => null); };
+      off = D.onBrowser((m) => { if (m.chat === id && m.folder === at0) words(m); });
       document.body.append(el); root.classList.add('has-brw'); addEventListener('resize', place); words(null); place(); el.querySelector('[data-x]').focus();
       const last = [...root.querySelectorAll('.gls-ok')].pop(); if (last) requestAnimationFrame(() => last.scrollIntoView({ block: 'center' }));
     }
     const shut = (id) => { if (pane && (!id || pane.id === id)) pane.close(); };
 
-    // ── GLOOPY'S SETTINGS, "This computer": Manual or Auto, its folder, the ones it always may use ──
-    const mode = () => X.mode() === 'auto' ? 'auto' : 'default';
-    function setMode(m) { X.setMode(m === 'auto' ? 'auto' : 'default'); for (const p of rows()) if (running(p.id)) X.ltCall(p.id, 'POST', '/mode', { mode: mode() }).catch(() => null); }
+    // ── MATE'S SETTINGS, "This computer": its folder, the ones it always may use, and going on with the window closed ──
     function settings(box) {
       const esc = X.esc, row = (b, small, end) => '<div class="cd-gset-row"><span class="cd-gset-what"><b>' + esc(b) + '</b><small>' + esc(small) + '</small></span>' + end + '</div>';
+      const sw = (k, on, label) => '<input type="checkbox" class="cd-gset-tog" role="switch" data-bg="' + k + '" aria-label="' + esc(label) + '"' + (on ? ' checked' : '') + '>';
+      let B = null, bad = '';
       const paint = () => {
-        const m = mode();
-        box.innerHTML = '<section><div class="cd-gset-card">' + row('Before it does something', m === 'auto' ? 'A safety check looks at each step. It asks you when it is not sure.' : 'It asks you before each step that changes something.', '<select class="cd-gset-dd" id="glsMode" aria-label="Before it does something"><option value="default"' + (m === 'default' ? ' selected' : '') + '>Manual</option>' + (X.autoOff() ? '' : '<option value="auto"' + (m === 'auto' ? ' selected' : '') + '>Auto</option>') + '</select>') + '</div></section>' +
-          '<section><h3 class="cd-gset-sl">Its folders</h3><div class="cd-gset-card">' + (GH.folder ? row(GH.label || GH.folder, 'Its own. It works and saves here freely; anywhere else, it asks you first.', '<button type="button" class="cd-gset-pill" id="glsOwn">Open</button>') : '<p class="cd-gset-none">Its folder could not be made on this computer.</p>') +
+        const at = box.contains(document.activeElement) ? document.activeElement.dataset.bg || '' : '';
+        box.innerHTML = '<section><h3 class="cd-gset-sl">Its folders</h3><div class="cd-gset-card">' + (GH.folder ? row(GH.label || GH.folder, 'Its own folder. It works and saves here freely.', '<button type="button" class="cd-gset-pill" id="glsOwn">Open</button>') : '<p class="cd-gset-none">It gets a folder of its own, called Mate, when you make your first Mate on this computer.</p>') +
           GH.allowed.map((f) => row(f.label || f.path, f.missing ? 'This folder is not there now.' : 'Always allowed. It reads and changes files here without asking.', '<button type="button" class="cd-gset-pill" data-off="' + esc(f.path) + '" aria-label="Remove ' + esc(f.label || f.path) + '">Remove</button>')).join('') +
-          (GH.allowed.length ? '' : '<p class="cd-gset-none">No other folder yet. Choose “Always allow” when it asks for one.</p>') + '</div></section>';
-        box.querySelector('#glsMode').onchange = (e) => { setMode(e.target.value); paint(); box.querySelector('#glsMode').focus(); };
-        const own = box.querySelector('#glsOwn'); if (own) own.onclick = () => { Promise.resolve(X.LOCAL.gloopyOpen()).catch(() => null); };
+          (GH.allowed.length ? '' : '<p class="cd-gset-none">No other folder yet. Choose “Always allow” when it asks for one.</p>') + '</div><p class="cd-gset-foot">What it does with files anywhere else is on the <button type="button" class="gls-link" id="glsToPerm">Permissions page</button>, under “Files outside its folder”. Saved passwords and keys, and erasing a disk or your home folder, are always off limits.</p></section>' +
+          (B ? '<section><h3 class="cd-gset-sl">In the background</h3><div class="cd-gset-card">' + (B.canKeep ? row('Keep running when I close the window', 'Your Mates finish their jobs and run their schedules. To quit, use the Go Farther icon by the clock.', sw('keep', B.keep, 'Keep running when I close the window')) : '') +
+            row('Start when I log in', B.canKeep ? 'It starts quietly by the clock, with no window, so schedules run without you opening it.' : 'It starts quietly in the menu bar, with no window, so schedules run without you opening it.', sw('login', B.login, 'Start when I log in')) + '</div>' + (B.canKeep ? '' : '<p class="cd-gset-foot">With the window closed your Mates go on working. To quit, use the Go Farther icon in the menu bar.</p>') + '</section>' : '') +
+          '<p class="gls-err" role="alert"' + (bad ? '' : ' hidden') + '>' + esc(bad) + '</p>';
+        const own = box.querySelector('#glsOwn'); if (own) own.onclick = async () => { const r = await Promise.resolve(X.LOCAL.gloopyOpen()).catch(() => null); bad = r && r.ok ? '' : 'Its folder could not be opened.'; if (box.isConnected) { paint(); const b = box.querySelector('#glsOwn'); if (b) b.focus(); } };
+        const to = box.querySelector('#glsToPerm'); if (to) to.onclick = () => { const V = window.GloopyView; if (V && V.permissions) V.permissions(); };
         box.querySelectorAll('[data-off]').forEach((b) => { b.onclick = async () => { b.disabled = true; await Promise.resolve(X.LOCAL.gloopyRemove(b.dataset.off)).catch(() => null); await X.load(); if (box.isConnected) paint(); }; });
+        box.querySelectorAll('[data-bg]').forEach((b) => { b.onchange = async () => { const r = await Promise.resolve(X.LOCAL.setBackground({ [b.dataset.bg]: b.checked })).catch(() => null); if (r) B = r; bad = r ? '' : 'That could not be saved. Try again.'; if (box.isConnected) { paint(); const n = box.querySelector('[data-bg="' + b.dataset.bg + '"]'); if (n) n.focus(); } }; });
+        if (at) { const n = box.querySelector('[data-bg="' + at + '"]'); if (n) n.focus(); }
       };
       paint(); X.load().then(() => { if (box.isConnected) paint(); });
+      if (typeof X.LOCAL.background === 'function') Promise.resolve(X.LOCAL.background()).then((v) => { B = v && typeof v === 'object' ? v : null; if (box.isConnected) paint(); }, () => null);
     }
 
-    return { list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, mode, setMode, settings, browser, shut, told, info: X.info, short: (d) => X.short(d) };
+    // ── SETTINGS, FILES and MEMORY of the one here: both are on this computer, and only there ──
+    const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'), day = (t) => { const d = new Date(t), today = d.toDateString() === new Date().toDateString(); return today ? 'Today ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+    async function filesOf(into) {
+      const esc = X.esc, say = (t) => { const p = into.querySelector('.gls-err'); if (p) { p.textContent = t || ''; p.hidden = !t; } };
+      into.innerHTML = '<p class="gls-sub" role="status">Loading…</p>';
+      const r = typeof X.LOCAL.gloopyFiles === 'function' ? await Promise.resolve(X.LOCAL.gloopyFiles()).catch(() => null) : null; if (!into.isConnected) return;
+      const l = (r && r.files) || [];
+      into.innerHTML = '<div class="gls-ph"><p class="gls-sub">What your Mates on this computer made, in ' + esc(GH.label || 'their folder') + '. The newest first.</p><button type="button" class="gls-pill" data-top>Open folder</button></div>' +
+        (!l.length ? '<p class="gls-none">' + (r ? 'No files yet.' : 'The files could not be read. Open the folder to see them.') + '</p>' : '<ul class="gls-list">' + l.map((f, i) => { const parts = f.file.split('/'), name = parts.pop(); return '<li><div><b>' + esc(name) + '</b><small>' + esc([parts.join('/'), day(f.at), kb(f.size)].filter(Boolean).join(' · ')) + '</small></div>' + (f.opens ? '<button type="button" class="gls-pill" data-o="' + i + '" aria-label="Open ' + esc(name) + '">Open</button>' : '') + '<button type="button" class="gls-pill" data-s="' + i + '" aria-label="Show ' + esc(name) + ' in its folder">Show in folder</button></li>'; }).join('') + '</ul>' + (r.more ? '<p class="gls-sub">And ' + r.more + ' older, in the folder.</p>' : '')) + '<p class="gls-err" role="alert" hidden></p>';
+      into.querySelector('[data-top]').onclick = async () => { const x = await Promise.resolve(X.LOCAL.gloopyOpen()).catch(() => null); say(x && x.ok ? '' : 'Its folder could not be opened.'); };
+      into.querySelectorAll('[data-o],[data-s]').forEach((b) => { b.onclick = async () => { const show = 's' in b.dataset, x = await Promise.resolve(X.LOCAL.gloopyFile({ file: l[Number(show ? b.dataset.s : b.dataset.o)].file, show })).catch(() => null); say(x && x.ok ? '' : (x && x.error) || 'That file could not be opened.'); }; });
+    }
+    async function memoryOf(into) {
+      const esc = X.esc, cur = window.GloopyView && window.GloopyView._state.project, id = cur && cur.id, name = (cur && cur.name) || 'Mate';
+      into.innerHTML = '<p class="gls-sub" role="status">Loading…</p>';
+      const r = await Promise.resolve(X.LOCAL.memory({ folder: GH.folder })).catch(() => null); if (!into.isConnected) return;
+      if (!r || !r.ok || !id) { into.innerHTML = '<p class="gls-err" role="alert">It could not be read. Try again.</p>'; return; }
+      const kinds = [['mine-' + id + '.md', 'What ' + name + ' remembers'], ['MEMORY.md', 'What all your Mates on this computer know about you']], was = {};
+      into.innerHTML = kinds.map(([f, label], i) => '<form data-i="' + i + '"><label class="gls-l" for="gls-m' + i + '">' + esc(label) + '</label><textarea class="gls-in" id="gls-m' + i + '" rows="7" maxlength="25000" placeholder="Nothing yet.">' + esc((r.files || {})[f] || '') + '</textarea><div class="gls-row"><span role="status"></span><button type="submit" class="gls-pill is-main">Save</button></div></form>').join('') + '<p class="gls-sub">Kept on this computer only.</p>';
+      kinds.forEach(([f]) => { was[f] = String((r.files || {})[f] || ''); });
+      into.querySelectorAll('form').forEach((el) => { el.onsubmit = async (e) => {
+        e.preventDefault(); e.stopPropagation(); const f = kinds[Number(el.dataset.i)][0], b = el.querySelector('button'), out = el.querySelector('[role="status"]'), t = el.querySelector('textarea'); b.disabled = true; out.textContent = '';
+        // (It may have written to it since: then what it wrote is shown, and nothing of either is lost without a word.)
+        const now = await Promise.resolve(X.LOCAL.memory({ folder: GH.folder })).catch(() => null), have = String((now && now.files && now.files[f]) || '');
+        if (now && now.ok && have !== was[f] && have !== t.value) { was[f] = have; b.disabled = false; out.textContent = 'It changed this meanwhile. Press Save again to keep yours.'; return; }
+        const x = await Promise.resolve(X.LOCAL.memorySave({ folder: GH.folder, name: f, text: t.value })).catch(() => null); b.disabled = false; if (x && x.ok) was[f] = t.value; out.textContent = x && x.ok ? 'Saved' : (x && x.why) || 'It could not be saved. Try again.';
+      }; });
+    }
+
+    return { list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, settings, files: filesOf, memory: memoryOf, browser, shut, told, info: X.info, short: (d) => X.short(d) };
   };
 })();
