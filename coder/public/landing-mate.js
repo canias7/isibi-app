@@ -71,7 +71,7 @@
       const list = $('.lpm-list'), cur = $('.lpm-m.cur'); if (cur) cur.classList.remove('cur');
       list.insertAdjacentHTML('afterbegin', row('cat', NAME, 'now', 'Hi Maya! I’m Inbox 👋', (phone() ? '' : 'cur ') + (pop ? 'new' : '')));
       $('.lpm-head').innerHTML = head('cat', NAME, 'Ready'); $('.lpm-box span').textContent = 'Message ' + NAME; $('.lpm-chat').classList.add('on');
-      $('.lpm-log').innerHTML = '<div class="lpm-hi' + (pop ? ' lpm-pop' : '') + '">' + fig(phone() ? 58 : 70, 'cat') + '<p>' + NAME + '</p></div>';
+      $('.lpm-log').innerHTML = '<div class="lpm-hi' + (pop ? ' lpm-pop' : '') + '">' + fig(phone() ? 40 : 70, 'cat') + '<p>' + NAME + '</p></div>';
     }
     const HI = ai('Hi Maya! I’m Inbox 👋 I’ll read your email every morning and tell you what matters.', 'lpm-pop'), WHEN = ai('What time do you want to hear from me?', 'lpm-pop');
     const PICKS = '<div class="lpm-picks lpm-pop"><i>7:00 AM</i><i>8:00 AM</i><i>9:00 AM</i></div>', YOU = '<div class="lpm-u lpm-pop">8:00 AM</div>';
