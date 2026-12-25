@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Memberships, teams, messages, signing in and the first page, tried at their limits
+
+- **Paying (all still off).** A plan can be cancelled while the bank looks into a payment, and it then never renews; so can a team's. Two payment pages opened in the same moment leave one to pay on. An account that is free but still pays for an old plan is told, with a Cancel button. A deleted team that is brought back keeps a cancelled plan cancelled.
+- **Deleting an account.** A wrong word, or a payment service that is down, takes nobody out of their teams any more: nothing happens until everything can. Their email goes from the team's invites and list of changes too.
+- **Messages.** Many messages written offline all go by themselves, in order, without pressing "Try again". When two people change a group's picture at once, the one who is told no has not changed it.
+- **Signing out** no longer sometimes ends on "Sign in again.", and a number marked in Settings is typed over even while something else is being saved.
+- **The first page** fits on the narrowest folding phones.
+- Tried with stand-ins for payments and the AI: nothing was charged.
+
 ## 2026-12-25: The site is live; the desktop apps go out as 0.1.99
 
 - **gofarther.dev has everything built this week.** Memberships and teams stay off. Opened as a visitor on a computer's and a phone's screen: no errors. Not tried yet: signing in there and a chat with the real AI.

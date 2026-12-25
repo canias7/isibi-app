@@ -85,12 +85,15 @@ test("SL7 the page: a setting that can't be saved goes back and says so, though 
   await pageRun({ api: async (m, path, body) => { if (path !== "/api/coder/settings") return undefined; if (m === "POST") { await new Promise((r) => setTimeout(r, 200)); if ("codeMode" in body.prefs) return { status: 503, body: { error: "Coder's storage is having trouble. Try again in a minute." } }; Object.assign(saved, body.prefs); } return { ok: true, prefs: { ...saved } }; } }, async ({ p }) => {
     await p.evaluate(() => { document.getElementById("cdSetCodeMode").click(); document.getElementById("cdSetSecReview").click(); });
     await p.focus("#cdSetChatSend"); await p.keyboard.press("ControlOrMeta+A"); await p.keyboard.type("25");
-    await p.waitForTimeout(700);
+    await p.waitForFunction(() => /storage is having trouble/.test(document.querySelector(".cd-settings").textContent)); await p.waitForTimeout(700);
     assert.deepEqual(await p.evaluate(() => [document.getElementById("cdSetCodeMode").checked, document.getElementById("cdSetSecReview").checked, document.activeElement.id, document.activeElement.value]), [false, true, "cdSetChatSend", "25"]);
     assert.match(await p.textContent(".cd-settings"), /storage is having trouble/);
     await p.keyboard.press("Tab"); await p.waitForTimeout(500); assert.equal(saved.chatSendMax, 25, "saved when you leave the field");
     await p.focus("#cdSetMcpTokens"); await p.keyboard.press("ControlOrMeta+A"); await p.keyboard.type("5"); await p.keyboard.press("Enter"); await p.waitForTimeout(500);
     assert.equal(await p.inputValue("#cdSetMcpTokens"), "25000", "below the least: the default, shown at once");
+    // (A number marked to be typed over, then an answer draws the page again before a key is pressed: it is still typed over.)
+    await p.evaluate(() => document.getElementById("cdSetSecReview").click()); await p.focus("#cdSetChatSend"); await p.keyboard.press("ControlOrMeta+A"); await p.evaluate(() => { window.__drawn = document.getElementById("cdSetChatSend"); });
+    await p.waitForFunction(() => document.getElementById("cdSetChatSend") !== window.__drawn); await p.keyboard.type("31"); assert.equal(await p.inputValue("#cdSetChatSend"), "31");
     if (process.env.SAC_SHOTS) await p.screenshot({ path: join(process.env.SAC_SHOTS, "settings.png") });
   });
 });

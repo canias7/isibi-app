@@ -10,7 +10,8 @@ const SEND_MS = 10_000;
 export const inviteUrl = (env, teamId, secret) => String((env && env.APP_ORIGIN) || "https://gofarther.dev").replace(/\/+$/, "") + "/team-invite#" + teamId + "." + secret;
 export const mailReady = (env) => !!(env && env.FEEDBACK_EMAIL && typeof env.FEEDBACK_EMAIL.send === "function" && mailAddress(env.FEEDBACK_EMAIL_FROM));
 /** (Names come from people: one plain line each, so nothing in one can look like another part of the email or be a link.) */
-const line = (v) => String(v || "").replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").replace(/https?:\/\/|www\./gi, "").replace(/\s+/g, " ").trim().slice(0, 60);
+const LINK = /https?:\/\/|www\./gi;
+const line = (v) => { let t = String(v || "").replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " "); for (let was = ""; was !== t;) { was = t; t = t.replace(LINK, ""); } return t.replace(/\s+/g, " ").trim().slice(0, 60); };
 export function inviteMail({ team, from, url, days }) {
   const t = line(team) || "a team", f = line(from) || "Somebody";
   return {

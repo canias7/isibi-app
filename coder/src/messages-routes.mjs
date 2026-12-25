@@ -91,17 +91,18 @@ export async function handleMessages(request, env, ctx, { authUser, coderAllowed
     return json(r);
   }
   if (what === "pic") {
-    const chat = q.get("chat") || "", can = await ask("mayset", { chat }); if (!can.ok) return refuse(can);
-    const b = await bytesOf(request, M.picMax), type = b && sniffImage(b); if (!type) return refuse({ why: "pic" });
+    const chat = q.get("chat") || "", b = await bytesOf(request, M.picMax), type = b && sniffImage(b); if (!type) return refuse({ why: "pic" });
+    const can = await ask("mayset", { chat, ver: Number(q.get("ver")) }); if (!can.ok) return refuse(can);
     await bucket.put(picKey(id, chat), b, { httpMetadata: { contentType: type } });
-    return send(await ask("set", { chat, ver: Number(q.get("ver")), pic: true }));
+    return send(await ask("set", { chat, placed: true, pic: true }));
   }
   let b = null; try { b = await request.json(); } catch { b = null; }
   if (!b || typeof b !== "object" || Array.isArray(b)) return refuse({ why: "bad" });
   if (what === "share") return await share(b);
   if (!POSTS.has(what)) return json({ error: "not found" }, 404);
   // (Which Mates are theirs is looked up here: never taken from what was sent.)
-  const { share: _never, own: _nor, ...args } = b;
+  const { share: _never, own: _nor, placed: _put, ...args } = b;
+  if (what === "set" && args.pic) return refuse({ why: "bad" }); // (a picture comes with its bytes, above)
   if (what === "send" && String(args.text || "").includes("@")) args.own = (await matesOf(coder, as)).mates;
   return send(await ask(what, args));
 

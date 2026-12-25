@@ -63,6 +63,8 @@ function nextOf(env, s, end) {
 }
 const period = (s) => { const i = (s.items && s.items.data && s.items.data[0]) || {}; return { start: ms(i.current_period_start || s.current_period_start), end: ms(i.current_period_end || s.current_period_end) }; };
 
+/** It won't renew. (Said beside a "disputed" one, whose own word doesn't tell.) */
+export const stopsAt = (s) => !!(s.cancel_at_period_end || s.cancel_at);
 /** What a customer has, read whole: { sub, packs, refundedSub }. `sub.status` is the ledger's word. */
 export async function truth(env, customer, { fetchFn = fetch } = {}) {
   const o = { fetchFn };
@@ -98,7 +100,7 @@ export async function truth(env, customer, { fetchFn = fetch } = {}) {
   // (The month's payment given back, or lost to the bank: the plan is over, and must not renew.)
   if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
   else if (status !== "ended" && mine.some((c) => fight.get(c.id) === "open")) status = "disputed";
-  return { sub: { id: s.id, status, ...planOf(env, s), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? nextOf(env, s, p.end) : null }, packs, refundedSub };
+  return { sub: { id: s.id, status, ...(status === "disputed" && stopsAt(s) ? { stops: true } : {}), ...planOf(env, s), start: p.start, end: Math.max(p.end, p.start + 1), next: status === "active" ? nextOf(env, s, p.end) : null }, packs, refundedSub };
 }
 
 /** A subscription ended at once. (A change waiting on it holds it: let go first.) */
@@ -140,12 +142,26 @@ export async function priceRight(env, id, cents, every, o) {
   return ok;
 }
 
+/**
+ * ONE PAGE TO PAY ON, also when two were asked for in the same moment (two tabs, a phone and a computer), before either could see the other:
+ * looked at again once this one (`mine`) is there. The one asked for last stays. → "" when that is this one, else why it was closed.
+ */
+export async function onePage(env, customer, meta, mine, o) {
+  const shut = (id) => stripe(env, "POST", "/checkout/sessions/" + id + "/expire", {}, o).then(() => true, (e) => { if (e.status === 0 || e.status >= 500) throw e; return false; });
+  const open = (await all(env, "/checkout/sessions", { customer, status: "open" }, o)).filter((s) => s.id !== mine.id && s.metadata && s.metadata.kind === meta.kind && (s.metadata.person || "") === (meta.person || ""));
+  let why = open.some((s) => Number(s.metadata.n) > meta.n) ? "newer" : "";
+  // (One that can't be closed was paid just now, or closed itself a moment ago.)
+  if (!why) for (const s of open) if (!(await shut(s.id)) && (await all(env, "/checkout/sessions", { customer, status: "complete" }, o)).some((x) => x.id === s.id)) why = "have";
+  if (why) await shut(mine.id);
+  return why;
+}
 const priceId = (env, plan, every) => pricesOf(env)[plan + "_" + every];
 /** A page to pay on: { url } or { why }. `kind`: "plan" (with `plan` and `every`: "month" or "year") or "pack". `app`: asked from the desktop app (it comes back to a small page). */
 export async function checkout(env, uid, { kind, plan, every, email, app, origin }, { fetchFn = fetch, now = Date.now() } = {}) {
-  const o = { fetchFn }, pack = kind === "pack", what = pack ? "" : plan + "-" + every, price = pack ? pricesOf(env).pack : priceId(env, plan, every);
+  const o = { fetchFn }, pack = kind === "pack", what = (pack ? "" : plan + "-" + every) + (app ? ":app" : ""), price = pack ? pricesOf(env).pack : priceId(env, plan, every);
   if (!(await priceRight(env, price, pack ? PLAN.packCents : priceOf(plan, every), pack ? "" : every, o))) return { why: "price" };
   const customer = await customerFor(env, uid, email, o);
+  // (`what` tells the app's page from the website's: each comes back to its own place, so they are not the same page.)
   // (What was paid a moment ago on another device is known before anything is offered again.)
   await reconcile(env, uid, o);
   const t = await account(env, uid, "buy", { kind: pack ? "pack" : "plan", what, until: now + CHECKOUT_MS }, now);
@@ -169,6 +185,8 @@ export async function checkout(env, uid, { kind, plan, every, email, app, origin
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { uid, plan } } }),
       ...payWay(env),
     }, { ...o, once: "checkout-" + uid + "-" + t.n });
+    const other = await onePage(env, customer, meta, s, o);
+    if (other) { await account(env, uid, "bought", { n: t.n }); return { why: other }; }
     await account(env, uid, "bought", { n: t.n, session: s.id });
     if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url))) throw new StripeError(200, "no page");
     return { url: s.url };
@@ -285,12 +303,15 @@ export async function portal(env, uid, { origin }, { fetchFn = fetch } = {}) {
   const s = await openPage(env, "bills", { customer, return_url: origin + "/settings/plan" }, { fetchFn });
   return /^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url)) ? { url: s.url } : { why: "none" };
 }
+/** Is its last payment one that failed? (Asked for one that is disputed too.) */
+export const unpaidNow = async (env, id, o) => ["past_due", "unpaid"].includes((await stripe(env, "GET", "/subscriptions/" + id, null, o)).status);
 /** Not renewed (the plan runs to its paid end), or, `on: true`, renewed after all. */
 export async function renew(env, uid, on, { fetchFn = fetch } = {}) {
   const { sub } = await account(env, uid, "who");
-  if (!sub || !["active", "ending", "past_due"].includes(sub.status)) return { why: "none" };
-  // (A plan whose payment failed has no paid days left: it ends now, so the card is not tried again.)
-  if (!on && sub.status === "past_due") await endNow(env, { id: sub.id }, { fetchFn });
+  if (!sub || !(on ? ["active", "ending", "past_due"] : ["active", "ending", "past_due", "disputed"]).includes(sub.status)) return { why: "none" };
+  // (A plan whose payment failed has no paid days left: it ends now, so the card is not tried again. One the bank is looking into is
+  // paused, and can still be stopped from being charged again.)
+  if (!on && (sub.status === "past_due" || (sub.status === "disputed" && (await unpaidNow(env, sub.id, { fetchFn }))))) await endNow(env, { id: sub.id }, { fetchFn });
   else { if (!on) await unplan(env, { id: sub.id }, { fetchFn }); await stripe(env, "POST", "/subscriptions/" + sub.id, { cancel_at_period_end: !on }, { fetchFn }); }
   await reconcile(env, uid, { fetchFn });
   return { ok: true };

@@ -306,12 +306,14 @@ const Auth = (() => {
   }
   // (L-server-16: an old token is renewed first, so the logout really ends the session; the answer is read and tried
   // again once. Answers false when the server did not confirm, so the page can say so.)
+  let leaving = false;
   async function signOut() {
     // (In the desktop app: signed out everywhere, by the app; its voice view shows its sign-in card again.)
     if (DESK) { let r = true; try { r = await DESK.signOut(); } catch (e) { r = false; } session = null; appWaits = false; return r !== false; }
     let token = null;
     try { token = await accessToken(); } catch (e) { token = session && session.access_token; }
     const proof = session && session.proof;
+    leaving = true;
     save(null);
     try { sessionStorage.removeItem(PLACE_KEY); localStorage.removeItem(PLACE_KEY); } catch (e) { /* tied to the person anyway */ }
     if (!token) return true;
@@ -327,7 +329,8 @@ const Auth = (() => {
   // reloads only when this browser really forgot the session, so it never loops.
   let ending = false;
   function end() {
-    if (ending) return;
+    // (Signed out by the person: a call still on its way is refused then, and that is no news: no “Sign in again.”)
+    if (ending || (leaving && !session)) return;
     // (In the desktop app: the app checks with Coder's server; it signs out everywhere only when the session really ended.)
     if (DESK) { ending = true; refresh(session && session.access_token).finally(() => { ending = false; }); return; }
     ending = true;

@@ -48,7 +48,7 @@ const WHY = {
   role: ["You can’t do that in this team.", 403], gone: ["That is not there any more.", 404], name: ["Give the team a name.", 400], email: ["Check the email addresses.", 400], kind: ["Pick a kind of seat.", 400],
   unpaid: ["This team is read only until its owner pays.", 409], full: ["This team is full.", 409], day: ["Too many invites today. Try again tomorrow.", 429], seat: ["There is no free seat of that kind. The team’s owner can add one.", 409],
   premium: ["Give them a Premium seat first, then hand the team over.", 409], owner: ["Hand the team over to somebody else first.", 409], fixed: ["The owner’s seat is always Premium.", 409], amount: ["Pick one of the amounts.", 400], cap: ["That is over a limit set for packs.", 400], have: ["This team is paid for already, or a payment is being sorted out.", 409], plan: ["Packs are for a team with a running plan.", 409],
-  off: ["That is switched off.", 409], price: ["Teams can’t be bought just now. Nothing was charged.", 409], none: ["There is nothing to change here.", 409], card: ["The card was refused, so nothing was changed. Check the card under Billing.", 402], busy: ["Another change is being made just now. Try again in a moment.", 409],
+  off: ["That is switched off.", 409], price: ["Teams can’t be bought just now. Nothing was charged.", 409], none: ["There is nothing to change here.", 409], inside: ["They are in this team already.", 409], newer: ["Another payment page was opened a moment ago. Pay there, or try again here.", 409], card: ["The card was refused, so nothing was changed. Check the card under Billing.", 402], busy: ["Another change is being made just now. Try again in a moment.", 409],
   old: ["That was asked anew. Read it again, then say that you agree.", 409], reader: ["You can’t read this person’s chats.", 403], before: ["This chat is from before they agreed, so it stays closed.", 403], local: ["This chat is on their own computer. Its words are never sent here.", 403],
 };
 const refuse = (why, more = {}) => json({ error: (WHY[why] || WHY.gone)[0], why, ...more }, (WHY[why] || WHY.gone)[1]);
@@ -117,7 +117,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       const r = await team(env, id, "undo", { by: user.id }, now);
       if (!r.ok) return refuse(r.why);
       await bucket.delete(TEAM_ERASE + id + ".json");
-      if (sold) await teamRenew(env, id, true, o).catch(() => {});
+      if (sold && r.renews) await teamRenew(env, id, true, o).catch(() => {});
       for (const p of (await team(env, id, "seats", {}, now)).seats) if (p.on) await bucket.delete(shutKey(p.place));
       await pushSeats(env, id);
       return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
@@ -199,10 +199,11 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         if (!owner) return refuse("role");
         if (cleanTeamName(b.confirm) !== me.teamName) return json({ error: "Type the team’s name to delete it." }, 400);
         // (Not renewed from now on; ended for good when the days to change one's mind are over, with everything in it.)
+        const plan = (await team(env, id, "who", {}, now)).sub, renews = !!plan && plan.status !== "ending" && !plan.stops;
         try { await teamRenew(env, id, false, o); } catch { return json({ error: "The team’s plan could not be cancelled just now, so nothing was deleted. Try again in a minute." }, 502); }
         // (The company's sign-in ends and its domains are free again; brought back, the team sets them up anew.)
         await closeSecurity(env, id, by, o).catch((e) => console.log("team security: " + String(e.name)));
-        const seats = (await team(env, id, "seats", {}, now)).seats, no = await ask("drop", {});
+        const seats = (await team(env, id, "seats", {}, now)).seats, no = await ask("drop", { renews });
         if (no) return no;
         await putJson(bucket, TEAM_ERASE + id + ".json", { at: now + TEAM.undoMs });
         for (const p of seats) { await putJson(bucket, shutKey(p.place), { at: now }); if (p.on) await putAway(bucket, p.place); }
@@ -442,13 +443,31 @@ export async function erasePlace(env, bucket, place, now = Date.now()) {
   if (env.PLAN_ACCOUNT) await account(env, place, "wipe");
   if (env.GLOOPY_HOST_URL) await putJson(bucket, ERASE_PREFIX + place + ".json", { at: now });
 }
-/** A person deletes their own account (coder-account-delete.mjs): an Owner hands over first; a member leaves. Null, or why not. */
-export async function leaveAll(env, bucket, user, now = Date.now()) {
+/** The teams somebody is in, for the two below. */
+async function memberOf(env, bucket, user, now) {
+  const l = await listOf(bucket, user.id), ids = l.teams, mine = [];
+  // (One paid for a moment ago is still written down as begun.)
+  for (const id of new Set([...ids, ...(TEAM_ID.test(l.draft) ? [l.draft] : [])])) { const { person } = await team(env, id, "member", { uid: user.id }, now); if (person) mine.push(person); }
+  return { ids, mine };
+}
+/** May this account be deleted? An Owner hands over first: null, or why not. Changes nothing. */
+export async function mayLeaveAll(env, bucket, user, now = Date.now()) {
   if (!teamsOn(env)) return null;
-  const ids = ((await getJson(bucket, listKey(user.id), null)) || {}).teams || [], mine = [];
-  for (const id of ids) { const { person } = await team(env, id, "member", { uid: user.id }, now); if (person) mine.push(person); }
-  const own = mine.find((p) => p.role === "owner");
-  if (own) return "You own the team “" + own.teamName + "”. Hand it over or delete it first.";
+  const own = (await memberOf(env, bucket, user, now)).mine.find((p) => p.role === "owner");
+  return own ? "You own the team “" + own.teamName + "”. Hand it over or delete it first." : null;
+}
+/** A team begun and never paid for: its page to pay on is closed, or it could still be paid for with nobody left to have it. Throws when that can't be done. */
+export async function dropDraft(env, bucket, user, o = {}) {
+  const id = teamsOn(env) ? (await listOf(bucket, user.id)).draft : "";
+  if (!TEAM_ID.test(id) || (await team(env, id, "member", { uid: user.id })).person) return;
+  await closeTeam(env, id, o);
+  await team(env, id, "forsake", { by: user.id });
+}
+/** A person deletes their own account (coder-account-delete.mjs): they leave every team they are in. Null, or why not. */
+export async function leaveAll(env, bucket, user, now = Date.now()) {
+  const no = await mayLeaveAll(env, bucket, user, now);
+  if (no || !teamsOn(env)) return no;
+  const { ids, mine } = await memberOf(env, bucket, user, now);
   for (const p of mine) { const r = await team(env, p.team, "remove", { by: user.id, uid: user.id }, now); if (r.ok) await shutPlace(env, bucket, p.team, user.id, r.place, false, now); }
   for (const id of ids) { await team(env, id, "forget", { uid: user.id }, now); await tellRoom(env, id); }
   return null;

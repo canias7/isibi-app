@@ -39,7 +39,7 @@ const PRESENT = "SELECT c.* FROM chats c WHERE c.id = ?";
 export class MessagesRoom {
   /** `coder(request, who)`: Coder's own API, asked as somebody (worker.js). */
   constructor(state, env, { coder = null } = {}) {
-    Object.assign(this, { state, env, coder, sql: state.storage.sql, rates: new Map(), tickets: new Map(), fresh: 0, syncing: null });
+    Object.assign(this, { state, env, coder, sql: state.storage.sql, rates: new Map(), tickets: new Map(), turns: new Map(), fresh: 0, syncing: null });
     this.sql.exec(TABLES);
     this.team = this.get("team", "");
     if (state.setWebSocketAutoResponse && typeof WebSocketRequestResponsePair === "function") state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -364,7 +364,8 @@ op("send", function (me, b) {
   const nonce = me.uid + " " + b.nonce, had = this.one("SELECT * FROM msgs WHERE nonce = ?", nonce);
   if (had) return had.chat === b.chat ? { ok: true, m: this.look(had, me.uid, s.since), again: true } : no("bad");
   if (this.slow(me.uid, "send")) return no("slow");
-  if (typeof b.text === "string" && b.text.length > M.textMax * 2) return no("big");
+  if (b.text != null && typeof b.text !== "string") return no("bad");
+  if (b.text && b.text.length > M.textMax * 2) return no("big");
   const text = cleanText(b.text), ids = Array.isArray(b.files) ? [...new Set(b.files.filter((x) => typeof x === "string"))] : [], share = b.share && typeof b.share === "object" ? b.share : null;
   if (text.length > M.textMax) return no("big");
   if (ids.length > M.filesPer) return no("files");
@@ -398,6 +399,7 @@ op("send", function (me, b) {
 }, { writes: true });
 op("edit", function (me, { id: mid, text: t, ver }) {
   const g = this.mine(mid, me.uid); if (!g) return no("gone");
+  if (t != null && typeof t !== "string") return no("bad");
   const { m, s } = g, text = cleanText(t);
   if (m.uid !== me.uid || !["text", "share"].includes(m.kind) || m.deleted) return no("role");
   if (text.length > M.textMax) return no("big");
@@ -475,7 +477,8 @@ op("group", function (me, b) {
 /** A group's name and picture. Two people at once: the second is told, and sees what it is now. */
 op("set", function (me, b) {
   const s = this.seat(b.chat, me.uid); if (!s) return no("gone");
-  if (Number(b.ver) !== s.ver) return no("ver", { chat: this.chatFor(b.chat, me.uid) });
+  if (b.placed === true) this.turns.delete(b.chat); // (its picture's bytes are there: what it is now was asked just before)
+  else if (Number(b.ver) !== s.ver) return no("ver", { chat: this.chatFor(b.chat, me.uid) });
   if (s.kind !== "group") return no("role");
   const name = b.name === undefined ? s.name : cleanGroup(b.name);
   if (!name) return no("name");
@@ -559,7 +562,15 @@ op("file", function (me, { id: f }) {
 op("pic", function (me, { chat }) { return this.seat(chat, me.uid) && this.one(PRESENT, chat).pic ? { ok: true } : no("gone"); }, { rate: "look" });
 op("sharing", function (me, { chat }) { return this.seat(chat, me.uid) ? { ok: true, id: id("s") } : no("gone"); }, { writes: true, rate: "share" });
 op("mayread", function (me, { chat }) { return this.seat(chat, me.uid) ? { ok: true } : no("gone"); }, { writes: true });
-op("mayset", function (me, { chat }) { const s = this.seat(chat, me.uid); return !s ? no("gone") : s.kind === "group" ? { ok: true } : no("role"); }, { writes: true });
+// (Asked before a picture's bytes are put over the one that is there: somebody who would be told that it changed meanwhile puts nothing. The
+// turn is held for whoever asked till they are done, or half a minute.)
+op("mayset", function (me, { chat, ver }) {
+  const s = this.seat(chat, me.uid); if (!s) return no("gone"); if (s.kind !== "group") return no("role");
+  const t = this.turns.get(chat), now = Date.now();
+  if (Number(ver) !== s.ver || (t && t.until > now)) return no("ver", { chat: this.chatFor(chat, me.uid) });
+  this.turns.set(chat, { uid: me.uid, until: now + 30_000 });
+  return { ok: true };
+}, { writes: true, rate: "change" });
 op("shared", function (me, { id: x }) {
   for (const m of this.rows("SELECT m.* FROM inchat i JOIN msgs m ON m.chat = i.chat AND m.n > i.since WHERE i.uid = ? AND i.out = 0 AND m.kind = 'share' AND m.deleted = 0 AND instr(m.extra, ?) > 0", me.uid, String(x || "-"))) { const e = parse(m.extra).share; if (e && e.id === x && !e.off) return { ok: true, by: this.named(m.uid), at: m.at }; }
   return no("gone");

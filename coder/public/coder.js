@@ -3034,6 +3034,8 @@
       // (Where you are stays yours, 2026-12-22: the focus, and what is half typed, were lost each time an answer drew this again.)
       const was = box.contains(document.activeElement) ? document.activeElement : null, wasId = was ? was.id : '';
       const typed = was && /^(INPUT|TEXTAREA)$/.test(was.tagName) && was.type !== 'checkbox' && was.id !== 'cdSetHooks' && was.value !== was.defaultValue ? was.value : null;
+      // (And what is marked in it, 2026-12-25: a number marked to be typed over had the new one put before it, 25 over 100 made 25100.)
+      const marked = was && /^(INPUT|TEXTAREA)$/.test(was.tagName) && was.type !== 'checkbox' && was.value && String(getSelection()) === was.value;
       box.innerHTML = '<div class="cd-sure-title">Settings</div>' +
         // (THE SANDBOX SECTION IS ONE FOLDER'S, 2026-12-05: the top line said "For all your chats" over a section that is not.)
         '<div class="cd-sure-text" id="cdSetTop">' + (DESKTOP_LOCAL ? 'For all your chats, except the Sandbox section, which is for this chat’s folder only. Changes save on their own.' : 'For all your chats. Changes save on their own.') + '</div>' +
@@ -3131,6 +3133,7 @@
       if (now) {
         now.focus({ preventScroll: true });
         if (typed !== null) { now.value = typed; let said = false; now.addEventListener('change', () => { said = true; }); now.addEventListener('blur', () => { if (!said && now.isConnected && now.value !== now.defaultValue) now.dispatchEvent(new Event('change')); }); }
+        if (marked) now.select();
       }
       if ($('cdSetTheme')) $('cdSetTheme').onchange = (e) => { if (window.gfTheme) window.gfTheme.set(e.currentTarget.value); if (window.gfOne) window.gfOne.setLook({ theme: e.currentTarget.value }); paint(); };
       $('cdSetAdv').ontoggle = (e) => { advOpen = e.currentTarget.open; };

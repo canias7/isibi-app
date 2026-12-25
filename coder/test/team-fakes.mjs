@@ -39,7 +39,7 @@ export const PRICES = Object.fromEntries([...PLANS.flatMap((p) => EVERY.map((e) 
 export const PRICE_LINE = Object.keys(PRICES).map((k) => k + "=price_" + k).join(",");
 
 export function stripe({ now = () => Date.now() } = {}) {
-  const S = { customers: {}, sessions: [], subs: [], charges: [], invoices: [], keys: {}, asked: [], n: 0, refuse: false, down: false };
+  const S = { customers: {}, sessions: [], subs: [], charges: [], invoices: [], disputes: [], keys: {}, asked: [], n: 0, refuse: false, down: false };
   const sec = () => Math.floor(now() / 1000), id = (p) => p + "_" + (++S.n), cents = (p) => PRICES[p.replace("price_", "")];
   const nest = (q) => { const o = {}; for (const [k, v] of q) { const ks = k.replace(/\]/g, "").split("["); let x = o; ks.slice(0, -1).forEach((y) => { x = x[y] = x[y] || {}; }); x[ks.at(-1)] = v; } return o; };
   const no = (status, code) => Response.json({ error: { code } }, { status }), page = (rows) => ({ object: "list", data: rows, has_more: false });
@@ -87,13 +87,13 @@ export function stripe({ now = () => Date.now() } = {}) {
     }
     if (path === "/charges") return Response.json(page(S.charges.filter((c) => c.customer === b.customer)));
     if (path === "/invoices") return Response.json(page(S.invoices.filter((c) => c.customer === b.customer).reverse()));
-    if (path === "/disputes") return Response.json(page([]));
+    if (path === "/disputes") return Response.json(page(S.disputes.filter((d) => d.charge === b.charge)));
     if (path === "/billing_portal/configurations") return Response.json(m === "POST" ? { id: "bpc_1" } : page([]));
     if (path === "/billing_portal/sessions") return Response.json({ url: "https://billing.stripe.com/p/x" });
     return no(404, "no_such_address");
   };
   S.pay = (url) => {
-    const s = S.sessions.find((y) => y.url === url || y.id === url || String(url).startsWith(y.url));
+    const s = S.sessions.find((y) => y.id === url || String(url).split("#")[0] === y.url);
     if (!s || s.status !== "open") return false;
     Object.assign(s, { status: "complete", payment_status: "paid" });
     if (s.mode === "payment") { const c = charge(s.customer, PLAN.packCents * Number(s.asked.line_items[0].quantity)); s.payment_intent = c.payment_intent; return c; }
@@ -103,6 +103,7 @@ export function stripe({ now = () => Date.now() } = {}) {
   };
   /** The paid time is over: renewed and paid, or the card refused; or ended, if it was cancelled. */
   S.renew = (ok = true) => { const s = S.subs.at(-1); if (s.cancel_at_period_end) { s.status = "canceled"; return 0; } period(s, s.p.end, s.p.end + (s.p.end - s.p.start)); s.status = ok ? "active" : "past_due"; if (ok) charge(s.customer, worth(s)); return worth(s); };
+  S.fight = (c, status) => { c.disputed = true; const d = S.disputes.find((x) => x.charge === c.id); if (d) d.status = status; else S.disputes.push({ id: id("dp"), charge: c.id, status }); };
   S.total = () => S.charges.reduce((a, c) => a + c.amount, 0);
   S.bill = () => worth(S.subs.at(-1));
   return S;
