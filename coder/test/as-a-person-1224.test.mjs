@@ -3,8 +3,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { chromium, world, openPage } from "./fixtures/cloud-page.mjs";
-import { say } from "./fixtures/cloud-rig.mjs";
-import { slashTurn } from "../src/coder-routes.mjs";
+import { say, run } from "./fixtures/cloud-rig.mjs";
+import { handleCoder, slashTurn } from "../src/coder-routes.mjs";
 
 const skip = { skip: !chromium && "playwright not installed", timeout: 180000 };
 let B = null; const browser = async () => (B = B || (await chromium.launch({ args: ["--no-sandbox"] })));
@@ -65,4 +65,24 @@ test("AP2 /copy, /diff, /fork and /security-scan do their own thing in a cloud c
 
 test("AP3 the server makes /security-scan the read-only scan in a cloud chat as in a local one", () => {
   assert.equal(slashTurn("/security-scan src").secScan, true); assert.match(slashTurn("/security-scan src").text, /src$/);
+});
+
+test("AP4 while a permission card waits, the live stream waits too: it asked the machine some 70 times a second until it was answered", skip, async () => {
+  const R = await world(); try {
+    R.answer = async (q) => (q.messages.at(-1).role === "tool" ? say("All done.") : run("echo hi > made.txt"));
+    const o = await openPage(await browser(), R), { p } = o;
+    await p.click('[data-cl-repo="ana/shop"]'); await p.click("#cdNlPlan"); await p.click('[data-mdd="cdNlPlan"][data-sw="default"]');
+    await o.send("make the file"); await o.see("Waiting for your approval");
+    const id = await p.evaluate(() => window.CoderView._state.project.id);
+    await p.waitForTimeout(1000);
+    const res = await handleCoder(new Request("https://gofarther.dev/api/coder/projects/" + id + "/stream?since=999", { headers: { "x-user": "u1" } }), R.env, { waitUntil: () => {} }, R.deps);
+    const rd = res.body.getReader(), dec = new TextDecoder(); let got = "";
+    const end = Date.now() + 2500;
+    while (Date.now() < end) { const x = await Promise.race([rd.read(), new Promise((r) => setTimeout(() => r(null), Math.max(1, end - Date.now())))]); if (!x || x.done) break; got += dec.decode(x.value); }
+    rd.cancel().catch(() => {});
+    assert.ok(got.split("data: ").length - 1 <= 2, "sent " + (got.split("data: ").length - 1) + " times in 2.5 s");
+    await p.locator("button:visible", { hasText: /^Allow/ }).first().click(); await o.see("All done."); await o.idle();
+    assert.deepEqual(o.errors, []);
+    await o.ctx.close();
+  } finally { R.stop(); }
 });

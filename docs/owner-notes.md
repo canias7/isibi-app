@@ -18,6 +18,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Esc closes "No commands match"** and keeps what you typed.
 - **A helper's plan on your computer:** "Yes, and switch to Auto" put the chat in Manual. It now switches to Auto, as it says; with Auto off in
   Settings the choice offers Manual.
+- **While a card waited for your answer in a cloud chat**, the page's live connection asked the cloud computer the same thing about 70 times
+  a second. It now waits quietly until something changes.
 - The developers' notes (CLAUDE.md, `coder/README.md`) now say that cloud chats and Mate are on. Two tests that failed for reasons of their own (a
   folder only on one computer's disk; a slow machine) are right again.
 - Tests: `as-a-person-1224`, `exitplan-1208`, `coder`, `gap-pages-sched-1222`.
