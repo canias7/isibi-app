@@ -111,7 +111,7 @@ test("PV7 Coder's list: Pinned, Today, This week, Earlier; title, time, Working,
   await hold("c2"); await p.tap('.ph-sheet button >> text="Rename"'); await p.waitForSelector("#cdSideRenameIn"); assert.equal(await x.listed(), true); await p.keyboard.press("Escape");
   await hold("c5"); await p.tap('.ph-sheet button >> text="Delete"'); await p.waitForTimeout(500); const yes = p.locator('[role="dialog"] button:visible, [role="alertdialog"] button:visible').filter({ hasText: /^Delete$/ }); if (await yes.count()) await yes.first().tap();
   await p.waitForSelector('.gf-item[data-chat="c5"]', { state: "detached" }); await p.waitForTimeout(400); assert.equal(await x.listed(), true);
-  await p.tap('.gf-item[data-chat="c3"]'); await x.at(false); await p.waitForFunction(() => /contact form/.test((document.querySelector("#gfApp .ph-who") || {}).innerText || "")); await p.tap("#gfApp #cdPhMore"); assert.deepEqual((await x.text(".ph-sheet b")).slice(0, 4), ["See changes", "Share", "Rename", "Pin"]);
+  await p.tap('.gf-item[data-chat="c3"]'); await x.at(false); await p.waitForFunction(() => /contact form/.test((document.querySelector("#gfApp .ph-who") || {}).innerText || "")); await p.tap("#gfApp #cdPhMore"); assert.deepEqual((await x.text(".ph-sheet b")).slice(0, 5), ["See changes", "Files", "Share", "Rename", "Pin"]);
   await x.end();
 });
 

@@ -21365,7 +21365,7 @@
       }
       const q = new URLSearchParams(location.search);
       // (A payment account connected in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
-      if (q.get('pay') === 'finish' && !GLOOPY) { history.replaceState(history.state, '', location.pathname); call('/projects/gloopy-main/wallets', { method: 'POST', body: JSON.stringify({ finish: { code: q.get('code') || '', state: q.get('state') || '' } }) }).then((r) => { if (window.MateShop) window.MateShop.said((r.status === 200 && r.data && r.data.done) || ''); }); }
+      if (q.get('pay') === 'finish' && !GLOOPY) { history.replaceState(history.state, '', location.pathname); call('/projects/gloopy-main/wallets', { method: 'POST', body: JSON.stringify({ finish: { code: q.get('code') || '', state: q.get('state') || '' } }) }).then((r) => { if (window.MateShop) window.MateShop.told((r.status === 200 && r.data && r.data.done) || ''); }); }
       if (q.has('github') && !GLOOPY) {
         const g = q.get('github');
         try { history.replaceState(history.state, '', location.pathname); } catch (e) {}
