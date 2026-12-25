@@ -1051,8 +1051,13 @@
   /** Whether this account's cloud chats are on, as the chats' list says (`cloud`); not known until one has come. */
   function cloudTake(d) {
     if (GLOOPY || !d || !Array.isArray(d.projects) || d.offline) return;
+    const first = S.cloudOn === undefined;
     S.cloudPaused = d.cloud !== true; S.cloudOn = d.cloud === true;
     if (window.gfRunsOn) window.gfRunsOn.can('coder', { cloud: S.cloudOn });
+    // (A PAGE OPENED BEFORE THIS WAS KNOWN, 2026-12-24: Schedule reloaded on the website said tasks run on your own computer, with
+    // no New task, until it was opened again. It is drawn again, unless something was opened or typed on it.)
+    const at = first && S.cloudOn && PAGE.cur && PAGE.cur.hash;
+    if ((at === 'schedule' || at === 'settings') && !PAGE.cur.wrap.querySelector('[role=dialog] [role=dialog]')) routeTo(at);
   }
 
   // REMOTE CONTROL IS PARKED (2026-12-24): cloud chats are what the website and the phone show. This one flag hides every way to
@@ -2395,7 +2400,7 @@
     // with and Details on the right (the layout the owner approved on 2026-12-01, without the controls that started runs).
     const repeats = (x) => {
       const out = [];
-      if (x.has_schedule) out.push('Runs ' + x.schedule + ' (' + x.timezone + ')');
+      if (x.has_schedule) out.push('Runs ' + x.schedule + (String(x.schedule).includes(x.timezone) ? '' : ' (' + x.timezone + ')'));
       for (const h of x.hooks || []) out.push(h.source === 'github' ? scGhText(h) : 'Runs when its web address is called');
       return out.length ? out : [live ? 'Only when you press Run now' : 'It had no schedule'];
     };
