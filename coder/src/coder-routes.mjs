@@ -305,6 +305,7 @@ import { localChatMeta, saveLocalTurn, localTurnMeta, LOCAL_REFUSED, livesOn } f
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { KEEP_CHATS, keepChatsOf, keepChatsAskedOf, sweepOldChats, chatPins, pinIds } from "./coder-retention.mjs";
 import { updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
+import { cloudActivity } from "./coder-cloudactivity.mjs";
 import { isKept, keptView, keptOn, keptMeta, keptRecord, snapshotOf, readSnapshot, saveSnapshot, dropSnapshot, KEPT } from "./coder-kept.mjs";
 import { PROJECT_ID, scrub, secretVar } from "../container/coder-checks.mjs";
 import { handlePluginRoutes, sharedGuide, removeGuide, isGuideId, GUIDE_GONE, ownerSkills, ownerPluginParts, readSuggestCards, autoUpdatePlugins } from "./coder-plugins.mjs";
@@ -506,7 +507,7 @@ export async function pushChat(env, bucket, uid, id, meta, post, { note = true, 
     const ev = await getJson(bucket, keyOf(uid, id, "events.json"), []);
     await putJson(bucket, keyOf(uid, id, "events.json"), [...ev, { at: Date.now(), type: "github", text }].slice(-MAX_EVENTS));
   }
-  return { ok: true, pushed: !!p.pushed, project: next, text };
+  return { ok: true, pushed: !!p.pushed, project: next, text, left: bad };
 }
 export const extraFor = (meta) => (Array.isArray(meta && meta.repos) ? meta.repos : []).slice(0, 3).map((r) => ({ repo: r.repo, base: r.base, branch: meta.branch, ...(r.slot ? { slot: r.slot } : {}), ...(r.readOnly ? { readOnly: true } : {}) }));
 /**
@@ -1716,6 +1717,8 @@ export function chatTitle(text) {
 
 /** A chat with no repository (a scheduled task's run, owner 2026-11-30): no repo, base or branch, so nothing goes to GitHub. */
 export const isNoRepo = (meta) => !!meta && meta.noRepo === true && !meta.repo;
+/** A chat's name as a file's: letters, digits and dashes. */
+const chatFileName = (t) => String(t || "").replace(/[^\w]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).toLowerCase() || "files";
 /** A cloud chat started from scratch, with no repository (2026-12-24): how it is named, and whose memory and rules it uses (its own). */
 export const SCRATCH_NAME = "From scratch";
 export const chatScope = (meta) => (meta && typeof meta.repo === "string" && meta.repo) || (isNoRepo(meta) && meta.scratch === true ? "scratch-" + meta.id : "");
@@ -2315,6 +2318,12 @@ export async function handleCoder(request, env, ctx, deps) {
   // /memory (2026-12-01, src/coder-memory.mjs): the personal instructions and a repository's auto memory, read only (view only,
   // owner 2026-12-02: Coder changes them in a chat).
   if (parts[0] === "memory" && parts.length === 1) return memoryRoute(request, bucket, uid, url);
+  // ACTIVITY'S CLOUD LIST (2026-12-24, src/coder-cloudactivity.mjs): what Coder did in this account's cloud chats and who decided.
+  if (parts[0] === "activity" && parts.length === 1) {
+    if (request.method !== "GET") return json({ error: "method" }, 405);
+    const saved = await settingsOf(bucket, uid).catch(() => ({}));
+    return json(await cloudActivity({ chats: (await listChats(bucket, uid)).filter((c) => c.where !== "local"), events: (cid) => getJson(bucket, keyOf(uid, cid, "events.json"), []), keep: keepChatsOf(saved) }));
+  }
   // /personal-workflows (2026-12-02, src/coder-workflows-personal.mjs): the owner's personal workflows, read and saved.
   if (parts[0] === "personal-workflows" && parts.length === 1) return personalWorkflowsRoute(request, bucket, uid);
   // THE TOOLS PAGE (the sidebar's More, Tools): GET its rows and the owner's choices; POST { id, value: allow | ask | deny |
@@ -4139,7 +4148,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (meta.status === "running") return json({ error: "Coder is still working. Try again when it is done." }, 409);
     const pu = await pushChat(env, bucket, uid, id, meta, post, { mark: markUnpushed });
     if (!pu.ok) return json({ error: "Not pushed: " + pu.why }, 502);
-    return json({ ok: true, pushed: pu.pushed, text: pu.text, project: pu.project });
+    return json({ ok: true, pushed: pu.pushed, text: pu.text, project: pu.project, ...(pu.left.length ? { left: pu.left } : {}) });
   }
   // /memory's NEW CLAUDE.md (2026-12-01; the memory docs: "selecting one that doesn't exist yet creates it first"): the machine
   // makes it, empty, in the chat's repository, and it is pushed to the chat's branch like the Push button's save. No AI.
@@ -4150,6 +4159,7 @@ export async function handleCoder(request, env, ctx, deps) {
     // saved to the chat's branch the same way a new one is. The next job reads them from that same checkout.
     if (body.op === "list") {
       const l = await post("/memfile", { project: id, op: "list" }).then((r) => r.json()).catch(() => null);
+      if (l && l.waiting === true) return json({ ok: false, waiting: true, error: l.error || "Your cloud computer could not be started." }, 503);
       if (!l || !l.ok) return json({ ok: false, error: "Open a chat on this repository to edit these." }, 409);
       return json({ ok: true, files: l.files || {} });
     }
@@ -4158,8 +4168,10 @@ export async function handleCoder(request, env, ctx, deps) {
       if (!(name === "CODER.md" || name === ".coder/CODER.md" || /^\.coder\/rules\/[a-z0-9][a-z0-9._-]{0,59}\.md$/.test(name)) || name.includes("..")) return json({ error: "/memory can change the repository's CODER.md, .coder/CODER.md or a rules file." }, 400);
       if (body.op === "write" && typeof body.text !== "string") return json({ error: "Send the file's text." }, 400);
       if (meta.status === "running") return json({ error: "Coder is still working. Try again when it is done." }, 409);
-      const r = await post("/memfile", { project: id, op: body.op, name, ...(body.op === "write" ? { text: body.text } : {}) }).then((x) => x.json()).catch(() => ({ ok: false, why: "Coder's machine could not be reached" }));
+      const r = await post("/memfile", { project: id, op: body.op, name, ...(body.op === "write" ? { text: body.text, ...(typeof body.was === "string" || body.was === null ? { was: body.was } : {}) } : {}) }).then((x) => x.json()).catch(() => ({ ok: false, why: "Coder's machine could not be reached" }));
       const verb = body.op === "write" ? "Saved" : "Deleted";
+      // (Changed since it was opened, by Coder or on another device: the newer text goes back, and nothing is written.)
+      if (r && r.changed === true) return json({ error: name + " was changed while you were editing.", changed: true, now: typeof r.now === "string" ? r.now : null }, 409);
       if (!r || !r.ok) return json({ error: "Not " + verb.toLowerCase() + ": " + String((r && (r.why || r.error)) || "the machine said no").slice(0, 200) }, 409);
       if (meta.readOnly) return json({ ok: true, name, text: verb + " " + name + " in this chat's copy of " + meta.repo + " (read-only: it stays on Coder's machine)." });
       const pu = await pushChat(env, bucket, uid, id, meta, post, { mark: markUnpushed });
@@ -4647,6 +4659,35 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!tree.ok && tree.status !== 409) return json({ error: "the file list could not be read from GitHub" }, 502);
     const files = tree.ok && tree.data && Array.isArray(tree.data.tree) ? tree.data.tree.filter((x) => x.type === "blob").map((x) => String(x.path)).filter((p) => !/(^|\/)(node_modules|\.git)\//.test(p)).slice(0, 5000) : [];
     return json({ ok: true, files });
+  }
+
+  // THE CHAT'S FILES ON ITS CLOUD COMPUTER, TO LOOK AT AND SAVE (2026-12-24, the Files pane; Claude Code on the web's file pane is
+  // view-only in a cloud session too): the list, one file (`file`), its bytes (`save=1`), or everything as a zip (`zip=1`). A look
+  // wakes the computer; `awake=1` only says whether it is awake, so the page can say it is waking it.
+  if (action === "workfiles" && request.method === "GET") {
+    if (isGloopy(meta)) return json({ error: "Mate has no Files pane." }, 400);
+    if (url.searchParams.get("awake")) return json({ ok: true, awake: typeof deps.awake === "function" ? await Promise.resolve(deps.awake(uid + "-" + id)).catch(() => true) : true });
+    const at = repoOf(meta, url.searchParams.get("repo"));
+    if (!at) return json({ error: "That repository is not in this chat." }, 404);
+    const file = url.searchParams.get("file") || "", zip = url.searchParams.get("zip") === "1", save = zip || url.searchParams.get("save") === "1";
+    if (save && !zip && !file) return json({ error: "Which file?" }, 400);
+    const r = await post("/files", { project: id, op: zip ? "zip" : save ? "bytes" : file ? "read" : "list", ...(file ? { file } : {}), ...(at.extra ? { slot: at.slot } : {}) }).catch(() => null);
+    if (r && r.ok && save) {
+      const name = zip ? (String(at.repo || "").split("/")[1] || chatFileName(meta.title)) + ".zip" : file.split("/").pop();
+      return new Response(r.body, { headers: { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=\"" + name.replace(/[^\w. ()-]/g, "_") + "\"", "x-content-type-options": "nosniff", "cache-control": "no-store" } });
+    }
+    const d = r ? await r.json().catch(() => null) : null;
+    if (d && d.waiting === true) return json({ error: d.error || "Your cloud computer could not be started.", waiting: true, why: d.why }, 503);
+    if (!d || (d.ok !== true && typeof d.why !== "string")) return json({ error: r && r.status === 404 ? "Your cloud computer needs its update for this. It gets it the next time it starts." : "Your cloud computer did not answer. Try again." }, 502);
+    return d.ok === true ? json(d) : json({ error: d.why }, 409);
+  }
+
+  if (action === "changes" && request.method === "GET" && meta.scratch === true) {
+    // (STARTED FROM SCRATCH, 2026-12-24: there is no branch to compare with, so what it made is every file it has. It said "connect GitHub again".)
+    const r = await post("/files", { project: id, op: "made" }).then((x) => x.json()).catch(() => null);
+    if (!r || r.ok !== true) return json({ error: (r && r.waiting === true && r.error) || "Your cloud computer could not show the files. Try again." }, 502);
+    const files = (Array.isArray(r.files) ? r.files : []).map((f) => ({ path: String(f.path || ""), add: f.add | 0, del: 0, patch: typeof f.patch === "string" ? f.patch : "" }));
+    return json({ ok: true, scratch: true, files, add: files.reduce((n, f) => n + f.add, 0), del: 0, ...(r.more > 0 ? { note: "Showing the first " + files.length + " files. The rest are in Files." } : {}) });
   }
 
   if (action === "changes" && request.method === "GET") {

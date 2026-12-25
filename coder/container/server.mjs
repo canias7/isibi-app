@@ -64,6 +64,7 @@ import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
 import { closeChromeTabs } from "./coder-chrome.mjs";
 import { previewNote } from "./coder-preview.mjs";
 import { makeTunnel, makeRouteProxy, wsAccept } from "./gloopy-route.mjs";
+import { listWork, readWork, bytesOf, zipWork, madeWork } from "./coder-cloudfiles.mjs";
 import { placeOf, OWN_MEMORY_FILE, BROWSER_MOVED } from "./gloopy-chats.mjs";
 import { shieldBox, localGloopySystem } from "./gloopy-local.mjs";
 import { coderSend, coderModel, pickModel, coAuthorLine, CODER_MODELS } from "./coder-model.mjs";
@@ -4930,7 +4931,9 @@ export async function newMemoryFile(dir, name, { root = PROJECT_ROOT } = {}) {
  * the file a plain file with one name; anything else is refused. The Worker then saves the change to the chat's branch.
  */
 export const isRepoInstructionFile = (name) => name === "CODER.md" || name === ".coder/CODER.md" || isMemoryNewFile(name);
-export async function repoMemoryFile(dir, op, name = "", text = "", { root = PROJECT_ROOT } = {}) {
+// `was` (2026-12-24, the Memory page's Edit): the text the change was made from, null for a file that was not there. When the file is
+// another one by now nothing is written: { ok: false, changed: true, now }.
+export async function repoMemoryFile(dir, op, name = "", text = "", { root = PROJECT_ROOT, was } = {}) {
   const bad = await projectDirProblem(dir, root);
   if (bad) return { ok: false, why: bad };
   const plainDir = async (d, make) => {
@@ -4973,6 +4976,10 @@ export async function repoMemoryFile(dir, op, name = "", text = "", { root = PRO
     return { ok: true, deleted: name };
   }
   if (op !== "write") return { ok: false, why: "unknown change" };
+  if (was !== undefined) {
+    const now = st ? await readPlain(name) : null;
+    if (now !== was) return { ok: false, changed: true, now, why: "it was changed meanwhile" };
+  }
   const tmp = join(dir, dirname(name), "." + basename(name) + ".coder-" + process.pid + "-" + Date.now());
   let fh;
   try {
@@ -8521,6 +8528,10 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         } catch { act = null; }
       }
       t.act = act;
+      // (A CLOUD CHAT'S ACTIVITY, 2026-12-24, is read from its saved steps: who let a step run or stopped it, when that was not a rule,
+      // goes on its result as `decidedBy`. src/coder-cloudactivity.mjs.)
+      const decided = LOCAL || gloopy ? null : new Map();
+      const decidedHint = (h) => { try { if (!h || !h.id) return; if (h.type === "checker") decided.set(String(h.id), "checker"); else if (h.type === "hook" && ["allow", "approve", "deny", "block"].includes(String(h.decision || ""))) decided.set(String(h.id), "hook"); } catch { /* only the list */ } };
       // (THE SECURITY REVIEW'S BASELINE, Settings' "Security review after each turn": the work tree as a git tree before the
       // turn changes anything, with the person's own git and a throwaway copy of their index (coder-secreview.mjs
       // snapshotTree); none outside a git repository, so no review there, as Claude Code's skips. Not for a job from GitHub.)
@@ -8531,7 +8542,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       const turnDeps = {
         // (Mate's Permissions page changed while it works: the newest choices, sent to /permissions below.)
         ...(gloopy || gHere ? { permissionsNow: () => t.permsNow || null } : {}),
-        ...(act ? { activity: (h) => act.hint(h) } : {}),
+        ...(act ? { activity: (h) => act.hint(h) } : decided ? { activity: decidedHint } : {}),
         send: timedSend(t.timing, ((f) => hiddenSend(dbg ? dbg.send(f) : f))(via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars)))),
         pluginSkillRan: (name) => { void monStart({ skill: String(name || "") }); },
         // (A LOCAL CHAT'S CHECKPOINTS, 2026-12-02: a file's state before a file tool changes it, coder-local.mjs and
@@ -9238,7 +9249,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         // THE ANSWER SHOWN ENDS THE WAIT (the owner, 2026-11-18: "do it claude code way"; a one-line answer kept the chat busy
         // ~12 s more while the next-message suggestion was asked for; Claude Code makes it "a short background request"):
         // once Coder's answer is out, the page is told the job has answered, and the suggestion comes after it.
-        emit: (e) => { if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (t.after) sayAfter(t); if (dbg) dbg.event(e); if (act) { act.event(e); if (e && e.type === "mode" && e.mode) ACTIVITY_MODES.set(project, String(e.mode)); } if (e && e.type === "done" && !gloopy) t.answerDone = true; },
+        emit: (e) => { if (decided && e && e.type === "result" && decided.has(String(e.id))) e.decidedBy = decided.get(String(e.id)); if (memNotices) for (const x of memNotices.see(e)) t.events.push({ at: e && e.at, ...x }); t.events.push(e); if (t.after) sayAfter(t); if (dbg) dbg.event(e); if (act) { act.event(e); if (e && e.type === "mode" && e.mode) ACTIVITY_MODES.set(project, String(e.mode)); } if (e && e.type === "done" && !gloopy) t.answerDone = true; },
         // THE NEXT-MESSAGE SUGGESTION IN THE BACKGROUND (2026-12-14; Claude Code's "a short background request" after it responds):
         // in a local chat the turn ends without waiting for it. It is made here and, when it comes, added to the ended turn's
         // steps, where the page looks for it (/state `suggesting`). A new turn of this chat cuts it off (its request aborted)
@@ -10155,7 +10166,7 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           if (t && t.running) return send(409, { ok: false, why: "busy" });
           const go = await quietly();
           if (!go) return send(200, { ok: false, why: NOT_STOPPED });
-          try { return send(200, await repoMemoryFile(projectDir(project), op, name, typeof body.text === "string" ? body.text : "", { root })); } finally { go(); }
+          try { return send(200, await repoMemoryFile(projectDir(project), op, name, typeof body.text === "string" ? body.text : "", { root, ...(typeof body.was === "string" || body.was === null ? { was: body.was } : {}) })); } finally { go(); }
         }
         if (!isMemoryNewFile(name)) return send(400, { ok: false, why: "not a file /memory can create" });
         if (t && t.running) return send(409, { ok: false, why: "busy" });
@@ -10168,6 +10179,18 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(repo)) return send(400, { ok: false, why: "bad repository" });
         const r = await localChanges({ dir: Number.isInteger(body.slot) && body.slot >= 1 && body.slot <= 99 ? extraDir(root, project, { slot: body.slot }, 0) : projectDir(project), repo, against: String(body.against || ""), ...gitFrom(body, { via: gitVia, remote }), gitRoot, root }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));
         return send(r.ok ? 200 : 409, r);
+      }
+      // THE CHAT'S FILES, TO LOOK AT (coder-cloudfiles.mjs, 2026-12-24): a cloud chat's only; a local chat's Files pane is the desktop app's.
+      if (url.pathname === "/files" && req.method === "POST" && !LOCAL) {
+        const dir = Number.isInteger(body.slot) && body.slot >= 1 && body.slot <= 99 ? extraDir(root, project, { slot: body.slot }, 0) : projectDir(project);
+        // (No folder yet: a chat that has not worked here.)
+        if (await projectDirProblem(dir, root)) return send(200, { ok: true, none: true, files: [], cut: false, hidden: 0 });
+        const raw = (b) => { res.writeHead(200, { "content-type": "application/octet-stream", "x-coder-machine": "1" }); res.end(b); };
+        if (body.op === "list") return send(200, { ok: true, ...(await listWork(dir)) });
+        if (body.op === "read") return send(200, await readWork(dir, body.file));
+        if (body.op === "made") return send(200, await madeWork(dir));
+        if (body.op === "bytes" || body.op === "zip") { const r = body.op === "zip" ? await zipWork(dir) : await bytesOf(dir, body.file); return r.ok ? raw(r.bytes) : send(409, r); }
+        return send(400, { ok: false, why: "unknown look" });
       }
       if (url.pathname === "/patch" && req.method === "POST") {
         const r = await localPatch({ dir: projectDir(project), base: String(body.base || "main"), gitRoot, root, remote }).catch((e) => ({ ok: false, why: String((e && e.message) || e).slice(0, 200) }));

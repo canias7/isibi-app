@@ -3760,8 +3760,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-composewrap .cd-picks { flex-wrap: wrap; gap: 2px 6px; } /* (6px as on New chat: the chips touched each other) */
 #gfApp .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) { max-width: 100%; }
 #gfApp .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) + * { margin-left: auto; }
-#gfApp.has-pane .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) { flex: 1 0 100%; margin-right: 0; }
-#gfApp.has-pane .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) + * { margin-left: auto; }
+#gfApp:is(.has-pane, .has-cf) .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) { flex: 1 0 100%; margin-right: 0; }
+#gfApp:is(.has-pane, .has-cf) .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) + * { margin-left: auto; }
 
 /* SMOOTH CHAT (owner, 2026-12-12: "not smooth"). Your sent message slides in once, in about 150 ms; Coder's words show a soft
    cursor while they come; "↓ Jump to latest" sits over the box when you have scrolled up while Coder works. */
@@ -3859,8 +3859,10 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-set-mini { border: 1px solid #dcd8d0; background: #fff; color: #1f1e1d; font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
 #gfApp .cd-set-mini-dark { background: #1f1e1d; border-color: #1f1e1d; color: #fff; }
 #gfApp .cd-set-err { color: #b3261e; font-size: 13px; margin-top: 6px; }
-#gfApp .cd-set-del { margin-top: 16px; }
-#gfApp .cd-set-del > .cd-set-delbox { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 18px 16px; border-top: 0 !important; }
+#gfApp .cd-set-acct { margin-top: 16px; }
+#gfApp :is(.cd-set-del, .cd-set-tf) > .cd-set-delbox { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 18px 16px; border-top: 0 !important; }
+#gfApp .cd-set-qr { background: #fff; padding: 8px; border-radius: 10px; }
+#gfApp .cd-set-delbox code { overflow-wrap: anywhere; }
 #gfApp .cd-set-delbox p { margin: 0; font-size: 13.5px; line-height: 1.45; color: #6b665e; }
 #gfApp .cd-set-delbox input { font: inherit; font-size: 14px; width: 230px; max-width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #dcd8d0; border-radius: 9px; background: #fff; color: #1f1e1d; }
 #gfApp .cd-set-mini.cd-set-red { background: #b3261e; border-color: #b3261e; color: #fff; }
@@ -4078,7 +4080,7 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 #gfApp .cd-nl.is-cloud .cd-nl-fchip { max-width: 240px; }
 #gfApp .cd-picks .cd-pick-place svg { flex: none; }
 /* (Beside an open pane, 2026-12-24: Local stood alone at the right above the folder's name; they share a line.) */
-#gfApp.has-pane .cd-composewrap .cd-picks > .cd-pick-place + :is(.cd-ghline, .cd-dir-wrap) { flex: 1 0 calc(100% - 90px); max-width: calc(100% - 80px); }
+#gfApp:is(.has-pane, .has-cf) .cd-composewrap .cd-picks > .cd-pick-place + :is(.cd-ghline, .cd-dir-wrap) { flex: 1 0 calc(100% - 90px); max-width: calc(100% - 80px); }
 #gfApp .cd-center #cdOpenApp { margin-top: 14px; }
 @media (max-width: 640px) { #gfApp .cd-nl .cd-nl-left { position: relative; } #gfApp .cd-nl .cd-nl-left > .cd-nl-wrap { position: static; } }
 /* SEVERAL REPOSITORIES IN A CLOUD CHAT (2026-12-24): the added ones on the new chat's screen, and every one under the box. */

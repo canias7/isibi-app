@@ -2799,7 +2799,9 @@
   // SETTINGS, ACTIVITY (2026-12-19, the owner approved it; the reference's audit events: each tool decision with its source,
   // mode changes, hook runs, connector calls and blocked actions). What Coder did in local chats on this computer and who
   // decided, read through the desktop app from ~/.coder/activity.jsonl (container/coder-activity.mjs): a plain list, newest
-  // first, with All / Blocked / Asked and a search; a row opens its chat. Kept on the computer only: the website says so.
+  // first, with All / Blocked / Asked and a search; a row opens its chat. Kept on the computer only.
+  // CLOUD CHATS TOO (2026-12-24): Local and Cloud in the desktop app; the website and the phone show the cloud chats' (GET /activity,
+  // src/coder-cloudactivity.mjs, read from the chats themselves).
   const ACT_KIND = { command: 'Command', edit: 'File edit', read: 'Read outside the folder', web: 'Web', connector: 'Connector', hook: 'Hook', mode: 'Mode change' };
   const ACT_BY = { you: 'You', rule: 'Your rules', checker: 'Auto checker', hook: 'A hook', safety: 'Safety rule' };
   const ACT_RES = { allowed: 'Allowed', asked: 'Asked', blocked: 'Blocked' };
@@ -2823,8 +2825,9 @@
     const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
     const key = (e) => { if (e.key === 'Escape' && !(e.target && e.target.id === 'cdActQ' && e.target.value)) close(); };
     document.addEventListener('keydown', key);
-    const st = { filter: 'all', q: '', items: null, older: [], more: false, days: 30, err: '' };
-    const can = !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.activity === 'function');
+    const st = { filter: 'all', q: '', items: null, older: [], more: false, days: 30, err: '', cloud: !DESKTOP_LOCAL && !!S.cloudOn, only: 0 };
+    const both = !!(DESKTOP_LOCAL && S.cloudOn);
+    let can = false; const canNow = () => { can = st.cloud || !!(DESKTOP_LOCAL && typeof DESKTOP_LOCAL.activity === 'function'); }; canNow();
     const titleOf = (x) => { const p = (S.projects || []).find((y) => y && y.id === x.chat); return (p && p.title) || x.title || 'Untitled chat'; };
     const rowHTML = (x) => '<button type="button" class="cd-act-row" data-act-chat="' + esc(x.chat || '') + '"' + (x.chat ? '' : ' disabled') + '>' +
       '<span class="cd-act-when">' + esc(actWhen(x.at)) + '</span>' +
@@ -2835,31 +2838,43 @@
     const listHTML = () => {
       if (!can) return '<p class="cd-set-fact cd-act-none" id="cdActWeb">' + esc(DESKTOP_LOCAL ? 'Update the desktop app to see Activity.' : ACT_WEB) + '</p>';
       if (st.err) return '<p class="cd-secret-err">' + esc(st.err) + '</p>';
-      if (!st.items) return '<p class="cd-set-fact cd-act-none">Reading the activity on this computer…</p>';
+      if (!st.items) return '<p class="cd-set-fact cd-act-none">' + (st.cloud ? 'Reading the activity of your cloud chats…' : 'Reading the activity on this computer…') + '</p>';
       const shown = actPick(st.filter === 'all' ? st.items : st.items.concat(st.older), st.filter, st.q);
-      if (!shown.length) return '<p class="cd-set-fact cd-act-none">' + (st.items.length ? 'Nothing matches.' : 'No activity yet. Commands, file edits, web fetches and connector calls in your chats on this computer show here.') + '</p>';
+      if (!shown.length) return '<p class="cd-set-fact cd-act-none">' + (st.items.length ? 'Nothing matches.' : 'No activity yet. Commands, file edits, web fetches and connector calls in your ' + (st.cloud ? 'cloud chats' : 'chats on this computer') + ' show here.') + '</p>';
       return '<div class="cd-act-list" role="list"><div class="cd-act-row cd-act-headrow" aria-hidden="true"><span>When</span><span>Chat</span><span>What</span><span>Result</span><span>Who decided</span></div>' + shown.map(rowHTML).join('') + '</div>';
     };
     const paintList = () => { const l = box.querySelector('.cd-act-body'); if (l) l.innerHTML = listHTML(); wireRows(); };
     const wireRows = () => box.querySelectorAll('[data-act-chat]').forEach((b) => { b.onclick = () => { const id = b.dataset.actChat; if (!id) return; close(); PAGE.close(); openAny(id); }; });
     const paint = () => {
       box.innerHTML = '<div class="cd-sure-title">Activity</div>' +
-        '<p class="cd-set-fact cd-act-top">' + esc(can ? 'What Coder did in your chats on this computer, and who decided. Kept on this computer for ' + st.days + (st.days === 1 ? ' day.' : ' days.') + (st.more ? ' All shows the newest ' + st.items.length.toLocaleString('en-US') + '; Blocked and Asked go further back.' : '') : 'What Coder did in your chats on your computer, and who decided.') + '</p>' +
+        (both ? '<div class="cd-mem-tabs cd-act-tabs cd-act-where" role="tablist" aria-label="Where the chats run">' + [['', 'Local'], ['1', 'Cloud']].map(([k, n]) => '<button type="button" role="tab" data-act-where="' + k + '" aria-selected="' + (!!k === st.cloud) + '">' + n + '</button>').join('') + '</div>' : '') +
+        '<p class="cd-set-fact cd-act-top">' + esc(st.cloud ? 'What Coder did in your cloud chats, and who decided, in the last ' + (st.days === 1 ? 'day' : st.days + ' days') + '. A chat’s lines go when the chat is deleted.' + (st.only ? ' From your newest ' + st.only + ' chats.' : '') + (st.more ? ' All shows the newest ' + (st.items || []).length.toLocaleString('en-US') + '; Blocked and Asked go further back.' : '') : can ? 'What Coder did in your chats on this computer, and who decided. Kept on this computer for ' + st.days + (st.days === 1 ? ' day.' : ' days.') + (st.more ? ' All shows the newest ' + st.items.length.toLocaleString('en-US') + '; Blocked and Asked go further back.' : '') : 'What Coder did in your chats on your computer, and who decided.') + '</p>' +
         (can ? '<div class="cd-act-bar"><div class="cd-mem-tabs cd-act-tabs" role="tablist">' + ACT_FILTERS.map(([k, n]) => '<button type="button" role="tab" data-act-filter="' + k + '" aria-selected="' + (k === st.filter) + '">' + n + '</button>').join('') + '</div>' +
           '<input class="cd-mem-search cd-act-search" id="cdActQ" type="search" placeholder="Search" aria-label="Search activity" value="' + esc(st.q) + '"></div>' : '') +
         '<div class="cd-act-body">' + listHTML() + '</div>';
       box.querySelectorAll('[data-act-filter]').forEach((b) => { b.onclick = () => { st.filter = b.dataset.actFilter; box.querySelectorAll('[data-act-filter]').forEach((y) => y.setAttribute('aria-selected', String(y === b))); paintList(); }; });
       const q = box.querySelector('#cdActQ'); if (q) q.oninput = () => { st.q = q.value; paintList(); };
+      box.querySelectorAll('[data-act-where]').forEach((b) => { b.onclick = () => { if (!!b.dataset.actWhere === st.cloud) return; st.cloud = !st.cloud; Object.assign(st, { items: null, older: [], more: false, err: '', only: 0 }); canNow(); load(); }; });
       wireRows();
     };
+    async function load() {
     paint();
     if (!can) return;
+    const cloud = st.cloud;
+    if (cloud) {
+      const r = await call('/activity'); if (!st.cloud || !wrap.isConnected) return;
+      if (r.status === 200 && r.data && r.data.ok) { const d = r.data; st.items = d.items || []; st.older = d.older || []; st.more = d.more === true; st.days = Number(d.days) || 30; st.only = d.chats || 0; }
+      else st.err = (r.data && r.data.error) || 'Coder could not be reached. Check your connection.';
+      return paint();
+    }
     try {
-      const r = await DESKTOP_LOCAL.activity({});
+      const r = await DESKTOP_LOCAL.activity({}); if (st.cloud) return;
       if (r && r.ok) { st.items = Array.isArray(r.items) ? r.items : []; st.older = Array.isArray(r.older) ? r.older : []; st.more = r.more === true; if (Number(r.days) >= 1) st.days = Number(r.days); }
       else st.err = 'The activity could not be read on this computer.' + (r && r.error ? ' ' + r.error : '');
     } catch (e) { st.err = 'The activity could not be read: the desktop app did not answer.'; }
-    if (wrap.isConnected) paint();
+    if (wrap.isConnected && !st.cloud) paint();
+    }
+    await load();
   }
   async function showSettings(part) {
     const r = await call('/settings');
@@ -3145,7 +3160,7 @@
     let out = false, editing = false, err = '', busy = '';
     // DELETE ACCOUNT ON THE WEBSITE AND THE PHONE (2026-12-24: only the desktop app had it): the same steps, DELETE typed in first.
     const del = { open: false, busy: false, err: '', el: document.createElement('div') };
-    del.el.className = 'cd-set-card cd-set-rows cd-set-del'; del.el.id = 'cdSetDel';
+    del.el.className = 'cd-set-del'; del.el.id = 'cdSetDel';
     const deleteDraw = () => {
       del.el.innerHTML = '<div class="cd-set-kv"><span>Delete account</span><button type="button" class="cd-set-mini" id="cdSetDelOpen" aria-expanded="' + del.open + '"' + (del.busy ? ' disabled' : '') + '>' + (del.open ? 'Cancel' : 'Delete') + '</button></div>' +
         (!del.open ? '' : '<div class="cd-set-delbox"><p>This removes everything your account has on Go Farther: cloud chats and their files, settings, connectors, plugins and pages. What is on GitHub or on your own computers stays. This can’t be undone.</p>' +
@@ -3164,7 +3179,59 @@
         del.busy = false; del.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'The account could not be deleted. Try again.'; deleteDraw();
       };
     };
-    const deleteRow = () => { if (!del.el.firstChild) deleteDraw(); box.append(del.el); };
+    // TWO-FACTOR ON THE WEBSITE AND THE PHONE (2026-12-24: only the desktop app had it): the desktop app's row, words and steps
+    // (one-view.js tfBody); auth.js asks the server, which does every check.
+    const tf = { open: false, busy: false, err: '', now: null, setup: null, el: document.createElement('div') };
+    tf.el.id = 'cdSetTf'; tf.el.className = 'cd-set-tf';
+    const TFA = A.twoFactor || null, tfOops = 'Something went wrong. Try again.';
+    const tfErr = (t) => '<span class="cd-set-err" role="alert">' + esc(t) + '</span>';
+    const tfCode = (label, go) => '<input type="text" id="cdSetTfIn" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="' + label + '"' + (tf.busy ? ' disabled' : '') + '>' + (tf.err ? tfErr(tf.err) : '') +
+      '<button type="button" class="cd-set-mini cd-set-mini-dark" id="cdSetTfGo"' + (tf.busy ? ' disabled' : '') + '>' + go + '</button>';
+    const tfBody = () => {
+      const n = tf.now, s = tf.setup;
+      if (!n) return '<p>Loading…</p>';
+      if (n.error) return tfErr(n.error);
+      if (n.on) return '<p>Signing in asks for the 6-digit code from your authenticator app. Enter the current code to turn it off.</p>' + tfCode('The current code', 'Turn off');
+      if (!s) return '<p>Loading…</p>';
+      if (s.error) return tfErr(s.error);
+      return '<p>Scan with your authenticator app, then enter the code it shows.</p>' + (/^data:image\/svg\+xml[;,]/.test(s.qr) ? '<img class="cd-set-qr" src="' + esc(s.qr) + '" alt="QR code for your authenticator app" width="132" height="132">' : '') +
+        '<p>Can’t scan? <code id="cdSetTfKey">' + esc(String(s.secret || '').replace(/\s+/g, '').replace(/(.{4})(?=.)/g, '$1 ')) + '</code></p>' + tfCode('The code it shows', 'Turn on');
+    };
+    const tfDraw = (focus) => {
+      const n = tf.now, on = !!(n && n.on);
+      tf.el.innerHTML = '<div class="cd-set-kv"><span>Two-factor' + (n && !n.error ? ' <b>' + (on ? 'On' : 'Off') + '</b>' : '') + '</span><button type="button" class="cd-set-mini" id="cdSetTfOpen" aria-expanded="' + tf.open + '"' + (tf.busy ? ' disabled' : '') + '>' + (tf.open ? 'Close' : on ? 'Turn off' : 'Turn on') + '</button></div>' +
+        (tf.open ? '<div class="cd-set-delbox">' + tfBody() + '</div>' : '');
+      const g = (id) => tf.el.querySelector('#' + id), i = g('cdSetTfIn');
+      if (i && focus) i.focus();
+      g('cdSetTfOpen').onclick = async () => {
+        tf.open = !tf.open; tf.err = ''; tf.setup = null;
+        if (tf.open && tf.now && tf.now.error) { tf.now = null; tfDraw(); await tfLook(); }
+        tfDraw(true); tfStart();
+      };
+      if (!i) return;
+      i.onkeydown = (e) => { if (e.key === 'Enter') g('cdSetTfGo').click(); };
+      g('cdSetTfGo').onclick = async () => {
+        const code = i.value.trim(); if (tf.busy) return;
+        if (!/^\d{6}$/.test(code)) { tf.err = 'Enter the 6-digit code from your authenticator app.'; return tfDraw(true); }
+        tf.busy = true; tf.err = ''; tfDraw();
+        const was = tf.now.on, r = await (was ? TFA.disable(code) : TFA.enable(tf.setup.factorId, code)).catch(() => ({ error: tfOops }));
+        tf.busy = false;
+        if (r && r.ok) { tf.now = { on: !was }; tf.setup = null; tf.open = false; } else tf.err = (r && r.error) || tfOops;
+        tfDraw(true);
+      };
+    };
+    /** Open and off: a new code to scan is asked for, once. */
+    const tfStart = async () => {
+      if (!tf.open || tf.asking || tf.setup || !tf.now || tf.now.on || tf.now.error) return;
+      tf.asking = true; const s = await TFA.enroll().catch(() => ({ error: tfOops })); tf.asking = false;
+      if (tf.open) { tf.setup = s; tfDraw(true); }
+    };
+    const tfLook = async () => { tf.now = await TFA.status().catch(() => ({ error: tfOops })); };
+    const acct = document.createElement('div'); acct.className = 'cd-set-card cd-set-rows cd-set-acct';
+    const deleteRow = () => {
+      if (!del.el.firstChild) { deleteDraw(); if (TFA) { tfDraw(); acct.append(tf.el); tfLook().then(() => { tfDraw(); tfStart(); }); } acct.append(del.el); }
+      box.append(acct);
+    };
     const avHTML = () => (P ? P.avatarHTML('cd-set-av') : '<span class="cd-set-av" aria-hidden="true">' + esc(who().letter) + '</span>');
     const paintWho = () => {
       const av = box.querySelector('.cd-set-av'); if (av && P) P.paint(av);
@@ -3304,17 +3371,29 @@
   let memDraft = null;
   // WHAT CLOUD CHATS REMEMBER (2026-12-24): a cloud chat saves memories ("Saved memory" in the chat), and personal instructions
   // and rules, with the account; the website's and the phone's Memory page said only that memory is on your computer. The same
-  // look as the page for this computer, to read: Coder adds, changes and deletes them in a chat. The desktop app's own page has
-  // a link here, as Schedule has to its cloud tasks.
+  // look as the page for this computer. The desktop app's own page has a link here, as Schedule has to its cloud tasks.
+  // EDIT (2026-12-24): your instructions, a rule and a memory are changed here (/memory, the account's copy); a repository's CODER.md
+  // and rules in its newest cloud chat's copy, saved to that chat's branch (/projects/<chat>/memfile). A file changed meanwhile is
+  // never saved over unasked. What you were typing is kept when you leave the page, as the page for this computer keeps it.
+  // A chat started from scratch has its own memory: "No repository" in the menu.
+  let cloudMemDraft = null;
   async function showCloudMemory() {
     if (PAGE.cur && PAGE.cur.hash === 'memory') PAGE.close(true);
     const wrap = document.createElement('div'); wrap.className = 'cd-mempage';
     const box = document.createElement('div'); box.className = 'cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
-    const st = { tab: 'ins', q: '', open: 'personal', menu: false, repo: (S.project && S.project.where !== 'local' && S.project.repo) || '', repos: [], counts: {}, d: null, err: '', auto: null, autoErr: '' };
-    const key = (e) => { if (e.key !== 'Escape') return; if (st.menu) { st.menu = false; paint(); } else close(); };
-    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    const st = { tab: 'ins', q: '', open: 'personal', menu: false, repo: (S.project && S.project.where !== 'local' && S.project.repo) || '', repos: [], scratch: [], counts: {}, d: null, err: '', auto: null, autoErr: '', edit: null, saved: '', ins: null };
+    if (!st.repo && S.project && S.project.scratch === true && S.project.where !== 'local') st.repo = 'scratch-' + S.project.id;
+    const edited = () => !!st.edit && st.edit.text !== (st.edit.was || '');
+    const key = (e) => { if (e.key !== 'Escape' || document.querySelector('.cd-sure-ask')) return; if (st.menu) { st.menu = false; paint(); } else if (!st.edit) close(); };
+    const close = () => { document.removeEventListener('keydown', key); cloudMemDraft = edited() ? { repo: st.repo, tab: st.tab, edit: st.edit } : null; wrap.remove(); };
+    const draft = cloudMemDraft; cloudMemDraft = null; if (draft) { st.repo = draft.repo; st.tab = draft.tab; st.edit = draft.edit; st.open = draft.edit.id; }
     wrap.append(box); PAGE.mount(wrap, 'memory', () => close()); document.addEventListener('keydown', key);
     const $ = (id) => box.querySelector('#' + id);
+    const leave = async () => { if (!edited() || await askSure('Discard your changes?', 'What you changed here is not saved.', 'Discard')) { st.edit = null; return true; } return false; };
+    const isScratch = (r) => /^scratch-/.test(r);
+    const nameOf = (r) => (isScratch(r) ? (st.scratch.find((x) => x.id === r) || {}).title || 'Untitled chat' : r);
+    // (A repository's own files are read from its newest cloud chat's copy.)
+    const insChat = () => (!st.repo || isScratch(st.repo) ? null : (S.projects || []).filter((x) => x.where !== 'local' && x.repo === st.repo && !x.archived && !x.empty).sort((a, b) => (b.at || 0) - (a.at || 0))[0] || null);
     const first = (t) => String(t || '').split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean) || '';
     const hit = (...xs) => !st.q || xs.join(' ').toLowerCase().includes(st.q.toLowerCase());
     const files = () => { const d = st.d || {}; return { ...(d.memory && d.memory.trim() ? { 'MEMORY.md': d.memory } : {}), ...(d.memoryFiles || {}) }; };
@@ -3328,36 +3407,69 @@
         const R = st.d.personalRules || {};
         return '<div class="cd-mem-group"><span>Personal</span></div>' + (hit('Personal instructions', st.d.personal) ? item('personal', 'Personal instructions', first(st.d.personal) || 'Not written yet', 'Always') : '') +
           (Object.keys(R).sort().filter((n) => hit(n, R[n])).map((n) => { const f = memRuleFields(R[n]); return item('rule:' + n, memTitle(n), first(f.text), f.paths.length ? f.paths.join(', ') : 'Always'); }).join('') || (st.q ? '' : none('No personal rules yet.'))) +
-          '<div class="cd-mem-group"><span>Repositories</span></div>' + none('A repository’s own instructions are its CODER.md file.');
+          (st.repo && !isScratch(st.repo) ? '<div class="cd-mem-group"><span>' + esc(st.repo) + '</span></div>' + insList() : '');
       }
-      if (!st.repo) return none(st.repos.length ? 'Pick a repository above to see what Coder remembers about it.' : 'No cloud chats in a repository yet.');
+      if (!st.repo) return none(st.repos.length ? 'Pick a repository above to see what Coder remembers about it.' : 'No cloud chats yet.');
       const F = files();
-      return Object.keys(F).sort().map((n) => [n, memFields(F[n], n)]).filter(([n, f]) => hit(n, f.name, f.description, f.text)).map(([n, f]) => item('mem:' + n, n === 'MEMORY.md' ? 'Memory index' : f.name, f.description || first(f.text), memAgo(f.modified))).join('') || none(st.q ? 'No memory matches.' : 'No memories yet in ' + st.repo + '.');
+      return Object.keys(F).sort().map((n) => [n, memFields(F[n], n)]).filter(([n, f]) => hit(n, f.name, f.description, f.text)).map(([n, f]) => item('mem:' + n, n === 'MEMORY.md' ? 'Memory index' : f.name, f.description || first(f.text), memAgo(f.modified))).join('') || none(st.q ? 'No memory matches.' : isScratch(st.repo) ? 'No memories yet from this chat.' : 'No memories yet in ' + st.repo + '.');
     };
+    const btn = (id, t) => '<p class="cd-mem-none"><button type="button" class="cd-mem-btn" id="' + id + '">' + t + '</button></p>';
+    const insList = () => {
+      const i = st.ins, c = insChat();
+      if (!c) return none('Its instructions show here once you have a cloud chat in this repository.');
+      if (!i || i.busy) return none(i && i.waking ? 'Waking your cloud computer…' : 'Loading…');
+      if (i.err) return none(i.err) + btn('cdMemInsGo', 'Try again');
+      if (i.asleep) return none('Your cloud computer is asleep.') + btn('cdMemInsGo', 'Wake it to see this repository’s files');
+      const f = i.files, names = [...new Set(['CODER.md', ...Object.keys(f)])];
+      return names.filter((n) => hit(n, f[n] || '')).map((n) => { const x = memRuleFields(f[n] || ''), rule = /\/rules\//.test(n); return item('repo:' + n, rule ? memTitle(n.split('/').pop()) : n, n in f ? first(x.text) || 'Empty' : 'Not written yet', rule && x.paths.length ? x.paths.join(', ') : 'Always'); }).join('');
+    };
+    async function insLoad(go) {
+      const c = insChat(), i = st.ins = { repo: st.repo, busy: true }; if (st.tab === 'ins') paint();
+      if (!c) return;
+      const mine = () => wrap.isConnected && st.ins === i;
+      const a = await call('/projects/' + encodeURIComponent(c.id) + '/workfiles?awake=1'); if (!mine()) return;
+      if (a.status === 200 && a.data && a.data.awake === false) { if (!go) { st.ins = { asleep: true }; return paint(); } i.waking = true; paint(); }
+      const r = await call('/projects/' + encodeURIComponent(c.id) + '/memfile', { method: 'POST', body: JSON.stringify({ op: 'list' }) }); if (!mine()) return;
+      st.ins = r.status === 200 && r.data && r.data.ok ? { files: r.data.files || {}, chat: c } : { err: (r.data && r.data.error) || 'Your cloud computer could not be reached.' };
+      paint();
+    }
     const pane = () => {
       const o = st.open || '', d = st.d; if (!d) return '';
-      const show = (title, info, text, desc) => '<div class="cd-mem-head"><h2>' + esc(title) + '</h2></div><div class="cd-mem-info">' + info + '</div>' + (desc ? '<p class="cd-mem-desc">' + esc(desc) + '</p>' : '') + '<div class="cd-mem-read" id="cdMemText">' + (String(text || '').trim() ? esc(text) : '<span class="cd-mem-none">Not written yet.</span>') + '</div>';
-      const how = ' · To change it, ask Coder in a cloud chat';
-      if (o === 'personal') return show('Personal instructions', 'Instructions · Used in every cloud chat' + how, d.personal);
-      if (o.startsWith('rule:') && (d.personalRules || {})[o.slice(5)] !== undefined) { const f = memRuleFields(d.personalRules[o.slice(5)]); return show(memTitle(o.slice(5)), 'Rule · Applies to ' + esc(f.paths.length ? f.paths.join(', ') : 'every file') + ' · Used in every cloud chat' + how, f.text); }
+      const show = (title, info, text, desc, raw) => st.edit && st.edit.id === o
+        ? '<div class="cd-mem-head"><h2>' + esc(title) + '</h2></div><div class="cd-mem-info">' + info + '</div><textarea class="cd-mem-edit" id="cdMemEdit" spellcheck="false" aria-label="' + esc(title) + '">' + esc(st.edit.text) + '</textarea>' +
+          (st.edit.warn ? '<div class="cd-mem-warn" role="alert"><span>' + esc(st.edit.warn) + '</span>' + (st.edit.now !== undefined ? '<span class="cd-mem-warn-acts"><button type="button" class="cd-mem-btn" id="cdMemDiscard">Discard my changes</button>' + (st.edit.now === null && !/^(personal|repo:)/.test(o) ? '' : '<button type="button" class="cd-mem-btn" id="cdMemOver">Save over it</button>') + '</span>' : '') + '</div>' : '') +
+          '<div class="cd-mem-edit-row"><button type="button" class="cd-mem-btn" id="cdMemCancel">Cancel</button><button type="button" class="cd-mem-btn cd-mem-primary" id="cdMemSave"' + (st.edit.busy ? ' disabled' : '') + '>' + (st.edit.busy ? 'Saving…' : 'Save') + '</button></div>'
+        : '<div class="cd-mem-head"><h2>' + esc(title) + '</h2><div class="cd-mem-acts">' + (st.saved === o ? '<span class="cd-mem-saved" role="status">Saved</span>' : '') + '<button type="button" class="cd-mem-btn" id="cdMemEditBtn">Edit</button></div></div><div class="cd-mem-info">' + info + '</div>' + (st.saved === o && st.savedWhy ? '<p class="cd-mem-desc">' + esc(st.savedWhy) + '</p>' : '') + (desc ? '<p class="cd-mem-desc">' + esc(desc) + '</p>' : '') + '<div class="cd-mem-read" id="cdMemText">' + (String(text || '').trim() ? esc(text) : '<span class="cd-mem-none">Not written yet.</span>') + '</div>';
+      if (o === 'personal') return show('Personal instructions', 'Instructions · Used in every cloud chat', d.personal);
+      if (o.startsWith('rule:') && (d.personalRules || {})[o.slice(5)] !== undefined) { const f = memRuleFields(d.personalRules[o.slice(5)]); return show(memTitle(o.slice(5)), 'Rule · Applies to ' + esc(f.paths.length ? f.paths.join(', ') : 'every file') + ' · Used in every cloud chat', f.text); }
+      if (o.startsWith('repo:') && st.ins && st.ins.files) { const t = st.ins.files[o.slice(5)], c = st.ins.chat; return show(o.slice(5), 'Repository instructions · ' + esc(st.repo) + ' · As the cloud chat “' + esc(c.title || 'Untitled chat') + '” has it; what you save goes on that chat’s branch', t); }
       const F = files(), n = o.slice(4);
-      if (o.startsWith('mem:') && n in F) { const f = memFields(F[n], n), a = memAgo(f.modified); return show(n === 'MEMORY.md' ? 'Memory index' : f.name, esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Used in cloud chats in ' + esc(st.repo) + how, f.text, f.description); }
+      if (o.startsWith('mem:') && n in F) { const f = memFields(F[n], n), a = memAgo(f.modified); return show(n === 'MEMORY.md' ? 'Memory index' : f.name, esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · ' + (isScratch(st.repo) ? 'Used only in the chat “' + esc(nameOf(st.repo)) + '”' : 'Used in cloud chats in ' + esc(st.repo)), f.text, f.description); }
       return '<div class="cd-mem-empty">' + (st.tab === 'ins' ? 'Open your instructions or a rule.' : 'Open a memory.') + '</div>';
     };
-    const menu = () => '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"><span>Repository</span> <b>' + esc(st.repo || 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
-      (st.menu ? '<div class="cd-mem-menu" role="listbox">' + (st.repos.map((x) => '<button type="button" role="option" data-repo="' + esc(x) + '"' + (x === st.repo ? ' aria-selected="true"' : '') + '><b>' + esc(x) + '</b><span>' + (x in st.counts ? esc(count(st.counts[x])) : '') + '</span></button>').join('') || none('No repositories yet.')) + '</div>' : '') + '</div>';
+    const menu = () => '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"><span>' + (isScratch(st.repo) ? 'No repository' : 'Repository') + '</span> <b>' + esc(st.repo ? nameOf(st.repo) : 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
+      (st.menu ? '<div class="cd-mem-menu" role="listbox">' + (st.repos.map(opt).join('') || none('No repositories yet.')) + scratchHTML() + '</div>' : '') + '</div>';
+    const opt = (x) => '<button type="button" role="option" data-repo="' + esc(x) + '"' + (x === st.repo ? ' aria-selected="true"' : '') + '><b>' + esc(nameOf(x)) + '</b><span>' + (x in st.counts ? esc(count(st.counts[x])) : '') + '</span></button>';
+    // (Chats started from scratch that remember something, each by its name.)
+    const scratchHTML = () => { const l = st.scratch.filter((x) => st.counts[x.id] || x.id === st.repo); return st.scratch.length ? '<div class="cd-mem-group"><span>No repository</span></div>' + (l.map((x) => opt(x.id)).join('') || none('No memories yet from chats without a repository.')) : ''; };
     const bar = () => '<div class="cd-mem-bar"><b>Auto memory in cloud chats</b><input type="checkbox" class="cd-switch" role="switch" id="cdMemAuto" aria-label="Auto memory in cloud chats"' + (st.auto ? ' checked' : '') + (st.auto === null ? ' disabled' : '') + '>' + (st.autoErr ? '<span class="cd-mem-bar-why">' + esc(st.autoErr) + '</span>' : '') + '</div>';
     const paint = () => {
       const auto = st.tab === 'auto';
-      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + (DESKTOP_LOCAL ? '<button type="button" class="cd-mem-place" id="cdMemHere">← Memory on this computer</button>' : '') + (auto ? menu() : '') +
+      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + (DESKTOP_LOCAL ? '<button type="button" class="cd-mem-place" id="cdMemHere">← Memory on this computer</button>' : '') + menu() +
         '<div class="cd-mem-tabs" role="tablist"><button type="button" role="tab" data-tab="ins" aria-selected="' + !auto + '">Instructions / Rules</button><button type="button" role="tab" data-tab="auto" aria-selected="' + auto + '">Auto memory</button></div>' +
         '<input class="cd-mem-search" id="cdMemQ" type="search" placeholder="Search" aria-label="Search" value="' + esc(st.q) + '"><div class="cd-mem-list">' + list() + '</div></div>' +
         '<div class="cd-mem-right"><div class="cd-mem-pane">' + pane() + '</div>' + (auto ? bar() : '') + '</div>';
-      if ($('cdMemHere')) $('cdMemHere').onclick = () => showMemory();
-      for (const t of box.querySelectorAll('[data-tab]')) t.onclick = () => { const k = t.getAttribute('data-tab'); if (k === st.tab) return; st.tab = k; st.q = ''; st.menu = false; st.open = k === 'ins' ? 'personal' : ''; paint(); };
+      if ($('cdMemHere')) $('cdMemHere').onclick = async () => { if (await leave()) showMemory(); };
+      for (const t of box.querySelectorAll('[data-tab]')) t.onclick = async () => { const k = t.getAttribute('data-tab'); if (k === st.tab || !(await leave())) return; st.tab = k; st.q = ''; st.menu = false; st.open = k === 'ins' ? 'personal' : ''; paint(); };
       $('cdMemQ').oninput = (e) => { st.q = e.target.value; box.querySelector('.cd-mem-list').innerHTML = list(); wireList(); };
       if ($('cdMemRepo')) $('cdMemRepo').onclick = () => { st.menu = !st.menu; paint(); };
-      for (const b of box.querySelectorAll('[data-repo]')) b.onclick = () => { st.repo = b.getAttribute('data-repo'); st.menu = false; st.open = ''; load(); };
+      for (const b of box.querySelectorAll('[data-repo]')) b.onclick = async () => { if (!(await leave())) return; st.repo = b.getAttribute('data-repo'); st.menu = false; if (st.tab === 'auto' || /^repo:/.test(st.open)) st.open = st.tab === 'ins' ? 'personal' : ''; load(); insLoad(); };
+      if ($('cdMemEditBtn')) $('cdMemEditBtn').onclick = () => { const was = rawOf(st.open); st.saved = ''; st.edit = { id: st.open, was, text: was || '', warn: '' }; paint(); $('cdMemEdit').focus(); };
+      if ($('cdMemEdit')) $('cdMemEdit').oninput = (e) => { if (st.edit) st.edit.text = e.target.value; };
+      if ($('cdMemSave')) $('cdMemSave').onclick = () => save();
+      if ($('cdMemOver')) $('cdMemOver').onclick = () => { st.edit.was = st.edit.now; save(); };
+      if ($('cdMemDiscard')) $('cdMemDiscard').onclick = async () => { const o = st.edit.id; st.edit = null; await again(o); };
+      if ($('cdMemCancel')) $('cdMemCancel').onclick = async () => { if (await leave()) paint(); };
       if ($('cdMemAuto')) $('cdMemAuto').onchange = async (e) => {
         const on = e.target.checked, r = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { autoMemoryEnabled: on } }) });
         if (r.status === 200) { st.auto = on; st.autoErr = ''; } else st.autoErr = (r.data && r.data.error) || 'It could not be saved. Try again.';
@@ -3365,18 +3477,34 @@
       };
       wireList();
     };
-    const wireList = () => { for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { st.open = b.getAttribute('data-mem'); paint(); }; if ($('cdMemAgain')) $('cdMemAgain').onclick = () => load(); };
-    async function load() {
-      const repo = st.repo; st.d = null; st.err = ''; paint();
-      const r = await call('/memory?repo=' + encodeURIComponent(repo) + '&counts=' + encodeURIComponent(st.repos.slice(0, 100).join(',')));
+    const wireList = () => { for (const b of box.querySelectorAll('[data-mem]')) b.onclick = async () => { const o = b.getAttribute('data-mem'); if (st.edit && st.edit.id === o || !(await leave())) return; st.open = o; st.saved = ''; paint(); if (matchMedia('(max-width: 640px)').matches && $('cdMemEditBtn')) box.querySelector('.cd-mem-right').scrollIntoView({ block: 'start' }); }; if ($('cdMemAgain')) $('cdMemAgain').onclick = () => load(); if ($('cdMemInsGo')) $('cdMemInsGo').onclick = () => insLoad(true); };
+    /** The file as it is kept, null when it is not there. */
+    const rawOf = (o) => { const d = st.d || {}, t = o === 'personal' ? d.personal || null : o.startsWith('rule:') ? (d.personalRules || {})[o.slice(5)] : o.startsWith('repo:') ? st.ins && st.ins.files && st.ins.files[o.slice(5)] : files()[o.slice(4)]; return typeof t === 'string' ? t : null; };
+    const again = async (o) => { if (/^repo:/.test(o)) await insLoad(true); else await load(true); };
+    async function save() {
+      const e = st.edit; if (!e || e.busy) return;
+      const o = e.id, c = st.ins && st.ins.chat, inRepo = /^repo:/.test(o);
+      e.busy = true; e.warn = ''; delete e.now; paint();
+      const r = inRepo ? await call('/projects/' + encodeURIComponent(c.id) + '/memfile', { method: 'POST', body: JSON.stringify({ op: 'write', name: o.slice(5), text: e.text, was: e.was }) })
+        : await call('/memory', { method: 'POST', body: JSON.stringify({ item: o, ...(o.startsWith('mem:') ? { repo: st.repo } : {}), was: e.was, text: e.text }) });
+      e.busy = false;
+      if (r.status === 200 && r.data && r.data.ok) { st.edit = null; st.saved = o; st.savedWhy = inRepo ? r.data.text || '' : ''; if (wrap.isConnected) await again(o); else cloudMemDraft = null; return; }
+      e.warn = (r.data && r.data.error) || 'Coder could not be reached, so nothing was saved. Try again.';
+      if (r.data && r.data.changed) e.now = typeof r.data.now === 'string' ? r.data.now : null;
+      if (wrap.isConnected) paint();
+    }
+    async function load(quiet) {
+      const repo = st.repo; if (!quiet) st.d = null; st.err = ''; paint();
+      const r = await call('/memory?repo=' + encodeURIComponent(repo) + '&counts=' + encodeURIComponent([...st.repos.slice(0, 60), ...st.scratch.map((x) => x.id)].slice(0, 100).join(',')));
       if (!wrap.isConnected || st.repo !== repo) return;
       if (r.status === 200 && r.data && r.data.ok) { st.d = r.data; st.counts = r.data.counts || {}; } else st.err = (r.data && r.data.error) || 'Coder could not be reached. Check your connection.';
       paint();
     }
     // (The repositories of the account's cloud chats, then the ones GitHub lists.)
-    const named = () => { st.repos = [...new Set([st.repo, ...(S.projects || []).filter((x) => x.where !== 'local').map((x) => x.repo), ...(S.repos || []).map((r) => r.repo)].filter(Boolean))]; if (!st.repo) st.repo = st.repos[0] || ''; };
+    const named = () => { st.scratch = (S.projects || []).filter((x) => x.where !== 'local' && !x.repo && !x.empty).map((x) => ({ id: 'scratch-' + x.id, title: x.title || 'Untitled chat' })); st.repos = [...new Set([isScratch(st.repo) ? '' : st.repo, ...(S.projects || []).filter((x) => x.where !== 'local').map((x) => x.repo), ...(S.repos || []).map((r) => r.repo)].filter(Boolean))]; if (!st.repo) st.repo = st.repos[0] || ''; };
     named();
-    if (S.repos == null) call('/github/repos').then((r) => { if (S.repos == null) reposTake(r); const had = st.repos.length; named(); if (wrap.isConnected && st.repos.length !== had) load(); });
+    if (S.repos == null) call('/github/repos').then((r) => { if (S.repos == null) reposTake(r); const had = st.repos.length; named(); if (wrap.isConnected && st.repos.length !== had && !st.edit) { load(); insLoad(); } });
+    insLoad();
     call('/settings').then((r) => { if (r.status === 200 && r.data && r.data.prefs) { st.auto = r.data.prefs.autoMemoryEnabled !== false; if (wrap.isConnected) paint(); } });
     await load();
   }
@@ -4193,7 +4321,7 @@
     const localOn = local && Notification.permission === 'granted' && localNotifyOn();
     const on = local ? localOn : !!st.sub;
     const cant = !local && (!canPush() || blocked);
-    const dev = IN_PHONE_APP || /iPhone|iPad|Android/.test(navigator.userAgent || '') ? 'phone' : 'computer';
+    const dev = IN_PHONE_APP || /iPhone|iPad|Android/.test(navigator.userAgent || '') || TOUCH_ONLY ? 'phone' : 'computer';
     const desc = local ? 'The desktop app shows them while it’s open (minimized is fine).'
       : !canPush() && IN_PHONE_APP ? 'The phone app can’t show notifications yet. To get them on this phone, open gofarther.dev in its browser' + (/iPhone|iPad/.test(navigator.userAgent || '') ? ', add it to your Home Screen (Share, then Add to Home Screen), open it from there' : '') + ' and turn them on in Settings.'
       : !canPush() ? 'This browser can’t get notifications. On iPhone, add gofarther.dev to your Home Screen (Share, then Add to Home Screen) and open it from there.'
@@ -5682,7 +5810,7 @@
     // (Only the latest pick's answer is shown: a slow answer for an earlier branch is dropped.)
     const want = S.compareAgainst || '', ask = S.changesAsk = (S.changesAsk || 0) + 1;
     // COMPARE AGAINST (like the reference app's diff view, owner item 4): the base branch unless another is picked.
-    if (!S.compareBranches && !S.compareBranchesLoading) loadCompareBranches();
+    if (!S.compareBranches && !S.compareBranchesLoading && S.project.scratch !== true) loadCompareBranches();
     const r = await call('/projects/' + encodeURIComponent(id) + '/changes' + qs({ against: S.compareAgainst, repo: S.changesRepo }));
     if (!S.project || S.project.id !== id || S.changesAsk !== ask || (S.compareAgainst || '') !== want) return;
     S.changes = r.status === 200 && r.data && Array.isArray(r.data.files) ? r.data : { files: [], add: 0, del: 0, error: (r.data && r.data.error) || '' };
@@ -8582,7 +8710,7 @@
       // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
       (p && REMOTE_SHOWN && DESKTOP_REMOTE && p.where === 'local' && localHere(p) && !isPrivate(p) ? '<label class="cd-rc-sw-wrap" data-tip="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
-      (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') + chatMoreHTML(p) +
+      (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') + (S.cloudOn && isCloudChat(p) && window.gfCloudFiles ? window.gfCloudFiles.button(p) : '') + chatMoreHTML(p) +
     '</div>' +
     (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
     // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
@@ -8826,7 +8954,7 @@
   function chatMoreHTML(p) {
     if (!isCloudChat(p)) return '';
     return '<span class="cd-title-wrap cd-chatmore"><button type="button" class="cd-hbtn cd-more-btn" id="cdChatMore" aria-label="More for this chat" aria-haspopup="menu" aria-expanded="' + !!S.titleMenu + '" data-tip="More">' + SIDE_ICON.more + '</button>' +
-      (S.titleMenu ? '<span class="cd-title-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">Rename</button>' + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">Delete</button></span>' : '') + '</span>';
+      (S.titleMenu ? '<span class="cd-title-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">Rename</button>' + (S.cloudOn && window.gfCloudFiles ? window.gfCloudFiles.menuItem(p) : '') + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">Delete</button></span>' : '') + '</span>';
   }
   /** In place of the message box of an archived cloud chat: it can be read, and takes no message until it is unarchived. */
   const archivedBoxHTML = (p) => '<div class="cd-composewrap"><p class="cd-local-away cd-arch" id="cdArchived" role="status">This chat is archived. Unarchive it to send a message.<button type="button" class="cd-btn-2" data-unarchive="' + esc(p.id) + '">Unarchive</button></p></div>';
@@ -8859,7 +8987,10 @@
     const pick = S.compareAgainst || base;
     // COMPARE AGAINST (like the reference app's diff view): the base branch, or any other of the repo's.
     // (WHICH REPOSITORY, in a chat with several. 2026-12-24.)
-    const bar = '<div class="cd-compare">' + (more.length ? '<label for="cdChRepo">Repository</label><select id="cdChRepo">' + [p.repo, ...more.map((x) => x.repo)].map((n, i) => '<option value="' + (i ? esc(n) : '') + '"' + (n === (at ? at.repo : p.repo) ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>' : '') + '<label for="cdCompare">Compare against</label><select id="cdCompare">' +
+    // (STARTED FROM SCRATCH, 2026-12-24: no branches to compare; everything it made, and all of it to download.)
+    const bar = p.scratch === true ? '<div class="cd-cpr-patch"><span>This chat has no repository, so its files stay on your cloud computer.</span><button type="button" class="cd-cpr-go" id="cdZip"' + (S.zipBusy ? ' disabled' : '') + '>' + (S.zipBusy ? 'Preparing…' : 'Download everything') + '</button></div>' +
+        (S.zipErr && S.zipErr.id === p.id ? '<p class="cd-cpr-err cd-cpr-patcherr" role="alert">' + esc(S.zipErr.text) + '</p>' : '')
+      : '<div class="cd-compare">' + (more.length ? '<label for="cdChRepo">Repository</label><select id="cdChRepo">' + [p.repo, ...more.map((x) => x.repo)].map((n, i) => '<option value="' + (i ? esc(n) : '') + '"' + (n === (at ? at.repo : p.repo) ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>' : '') + '<label for="cdCompare">Compare against</label><select id="cdCompare">' +
       list.map((b) => '<option value="' + esc(b) + '"' + (b === pick ? ' selected' : '') + '>' + esc(b) + (b === base ? ' (base)' : '') + '</option>').join('') + '</select></div>';
     // (A line that says it is loading, not a bare strip: the frontend audit of 2026-11-24.)
     if (!c) return '<div class="cd-changes">' + bar + '<p class="cd-changes-loading" role="status"><span class="cd-spin" aria-hidden="true"></span> Loading changes…</p></div>';
@@ -8867,7 +8998,7 @@
     // (Unpushed work comes from Coder's machine; when it could not answer, GitHub's copy is shown with a note.)
     const unp = c.note ? '<p class="cd-changes-note">' + esc(c.note) + '</p>' : '';
     return '<div class="cd-changes">' + bar + unp +
-      '<div class="cd-changes-sum">' + c.files.length + ' file' + (c.files.length === 1 ? '' : 's') + ' changed <span class="cd-add">+' + c.add + '</span> <span class="cd-del">−' + c.del + '</span>' + (pick !== base ? ' <span class="cd-compare-vs">compared with ' + esc(pick) + '</span>' : '') +
+      '<div class="cd-changes-sum">' + c.files.length + ' file' + (c.files.length === 1 ? '' : 's') + (p.scratch === true ? '' : ' changed') + ' <span class="cd-add">+' + c.add + '</span> <span class="cd-del">−' + c.del + '</span>' + (pick !== base ? ' <span class="cd-compare-vs">compared with ' + esc(pick) + '</span>' : '') +
         '</div>' + patchHTML(p) +
       c.files.map((f) => '<details class="cd-file" data-path="' + esc(f.path) + '"' + (S.openFiles[f.path] ? ' open' : '') + '><summary><code>' + esc(f.path) + '</code><span class="cd-add">+' + f.add + '</span><span class="cd-del">−' + f.del + '</span></summary>' +
         '<pre class="cd-diff">' + diffLines(f) + '</pre></details>').join('') +
@@ -8879,6 +9010,13 @@
     if (GLOOPY || !p.readOnly || p.where === 'local') return '';
     return '<div class="cd-cpr-patch"><span>You can only read this repository, so this work stays on your cloud computer.</span><button type="button" class="cd-cpr-go" id="cdCprPatch"' + (S.patchBusy ? ' disabled' : '') + '>' + (S.patchBusy ? 'Preparing…' : 'Download patch') + '</button></div>' +
       (S.patchErr && S.patchErr.id === p.id ? '<p class="cd-cpr-err cd-cpr-patcherr" role="alert">' + esc(S.patchErr.text) + '</p>' : '');
+  }
+  /** "Download everything": a chat started from scratch, its files as one zip. */
+  async function zipGet() {
+    const p = S.project; if (!p || S.zipBusy) return;
+    S.zipBusy = true; S.zipErr = null; draw();
+    const w = await window.gfCloudFiles.save(p, { zip: '1' }, 'files.zip');
+    S.zipBusy = false; S.zipErr = w ? { id: p.id, text: w } : null; draw();
   }
   async function patchGet() {
     const p = S.project; if (!p || S.patchBusy) return;
@@ -11458,6 +11596,8 @@
   // for the chat. (No bypass mode: its Settings switch left on 2026-12-05, the owner's word.) ──
   const LOCAL_MODE_LIST = [MODE_LIST[3], MODE_LIST[1], MODE_LIST[2], MODE_LIST[0]];
   const isLocalChat = () => !!(S.project && S.project.where === 'local' && !GLOOPY);
+  // (A CHAT OF CODER'S, HERE OR IN THE CLOUD: its permission cards ask in the same words in both. 2026-12-24.)
+  const isCoderChat = () => !!(S.project && !GLOOPY);
   // (Kept on this computer, as the local chats themselves are: the device's own storage, read and written only here.)
   // (WHAT IS KEPT FOR ONE CHAT BY ITS ID, for a private chat, stays in this page: its plan mode and its added folders were
   // written in the browser's storage and stayed there after it closed. 2026-12-22.)
@@ -11655,12 +11795,12 @@
   }
   /** A local chat's file-edit card (write, edit, notebook edit): drawn with the reference app's own words. */
   // (A helper's command ask in a local chat: Yes and No-and-tell like a file ask. Owner-approved 2026-12-11, mockup 38.)
-  function isHelperAsk(e) { return !!(e && e.agent && (e.tool === 'bash' || e.tool === 'powershell') && !e.outside && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
+  function isHelperAsk(e) { return !!(e && e.agent && (e.tool === 'bash' || e.tool === 'powershell') && !e.outside && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isCoderChat === 'function' && isCoderChat()); }
   function helperAskQ(cmd) { const w = String(cmd || '').trim().split(/\s+/)[0] || ''; return /^(rg|grep|ag|ack|find|fd|ls|tree|git\s*grep)$/.test(w) ? 'Let the helper search the code?' : /^(cat|head|tail|less|wc|sed)$/.test(w) ? 'Let the helper read this file?' : 'Let the helper run this command?'; }
   // THE COMMAND ASK, AS THE BROWSER ASK (the owner's approved flow video, 2026-12-12): Coder's own command in a local chat
   // gets the same three lines, ">_ Run <command>", its description (or a short question), then Yes and No-and-tell.
-  function isCmdAsk(e) { return !!(e && (e.tool === 'bash' || e.tool === 'powershell') && !e.outside && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
-  function isEditCard(e) { return isHelperAsk(e) || isCmdAsk(e) || !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit' || (e.tool === 'workflow' && typeof e.script === 'string' && e.script) || e.tool === 'browser_site') && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
+  function isCmdAsk(e) { return !!(e && (e.tool === 'bash' || e.tool === 'powershell') && !e.outside && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isCoderChat === 'function' && isCoderChat()); }
+  function isEditCard(e) { return isHelperAsk(e) || isCmdAsk(e) || !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit' || (e.tool === 'workflow' && typeof e.script === 'string' && e.script) || e.tool === 'browser_site') && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isCoderChat === 'function' && isCoderChat()); }
   /** A phone or a tablet with no keyboard: the keys written on buttons are left out there (coder.css, "NO KEYBOARD"). 2026-12-24. */
   const TOUCH_ONLY = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
   // THE PLAN CARD'S CHOICES (the owner, 2026-12-11, mockup 41-two): "Yes, and use Auto" and "No, keep planning"; with showClearContextOnPlanAccept on, a first choice that also
@@ -13860,6 +14000,11 @@
   // (THE CHAT'S CLOUD ENVIRONMENT, beside "Cloud": its button, menu and form are cloud-env.js. 2026-12-24.)
   const cloudEnvControlHTML = () => (window.gfCloudEnv ? window.gfCloudEnv.html(CL().repo) : '');
   if (!GLOOPY && window.gfCloudEnv) window.gfCloudEnv.use(call);
+  // (ITS FILES PANE, to look at: cloud-files.js. 2026-12-24.)
+  if (!GLOOPY && typeof window !== 'undefined' && window.gfCloudFiles) {
+    window.gfCloudFiles.use({ call, root: () => S.root, icons: { folder: KIND_FOLDER, doc: ICON.doc, search: SIDE_ICON.search } });
+    window.addEventListener('gf:cloud-files', () => { S.titleMenu = false; if (S.root && S.phase === 'chat') draw(); });
+  }
   if (!GLOOPY && typeof window !== 'undefined') window.addEventListener('gf:cloud-env', () => { if (S.root && S.phase === 'pick') draw(); });
   const CL = () => (S.cl = S.cl || { repo: '', branch: '', def: '', branches: null, tab: 'gh', open: false, menu: '', q: '', cid: '', more: [], adding: false });
   /** At most this many repositories beside a chat's first one (as the server's). */
@@ -18004,7 +18149,7 @@
     c.busy = what; c.err = ''; draw();
     const r = await call('/projects/' + encodeURIComponent(p.id) + (what === 'make' ? '/pr' : what === 'push' ? '/push' : '/autofix'), { method: 'POST', body: JSON.stringify(what === 'make' ? { draft: c.draft === true, ...(repo ? { repo } : {}) } : what === 'push' ? {} : { on }) }).catch(() => null);
     c.busy = '';
-    if (r && r.status === 200 && r.data && r.data.project) { if (S.project && S.project.id === p.id) S.project = { ...S.project, ...r.data.project }; if (what === 'push') c.at = 0; if (what === 'make') { c.pr = { number: r.data.number, url: r.data.url, state: c.draft ? 'draft' : 'open' }; c.at = 0; cprLook(true); } }
+    if (r && r.status === 200 && r.data && r.data.project) { if (S.project && S.project.id === p.id) S.project = { ...S.project, ...r.data.project }; if (what === 'push') { for (const x of cprRepos(p)) cprOf(p, x).at = 0; if (Array.isArray(r.data.left) && r.data.left.length) c.err = 'Not pushed: ' + r.data.left.join('; '); } if (what === 'make') { c.pr = { number: r.data.number, url: r.data.url, state: c.draft ? 'draft' : 'open' }; c.at = 0; cprLook(true); } }
     else c.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || (what === 'make' ? 'The pull request could not be created.' : what === 'push' ? 'The push failed. Try again.' : 'Auto-fix could not be changed.');
     draw();
   }
@@ -19505,10 +19650,12 @@
     // message never drawn twice. Nodes kept as they are through a redraw (the side pane, the Browser pane, an open page, a key
     // or question card being typed in) are left out of it.
     const lbKeep = document.getElementById('cdBrowser') || (S.deskBrEl || null);
-    const kept = [spKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept, GLOOPY ? null : keyHintKept(root)].filter(Boolean);
+    const cfKeep = root.querySelector(':scope > #cfPane');
+    const kept = [spKeep, cfKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept, GLOOPY ? null : keyHintKept(root)].filter(Boolean);
     morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() ? ' scr-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
       (scrOn() && S.project ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
+    if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
     if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); }
     // (An open page stays over the chat when the chat is drawn again under it.)
     { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }
@@ -19627,7 +19774,8 @@
       if (wireKept.length && wireKept.some((k) => k === el || k.contains(el))) { const w = WIRED.get(el) || new Set(); if (w.has(sel + '|' + ev)) return; w.add(sel + '|' + ev); WIRED.set(el, w); }
       el.addEventListener(ev, fn);
     });
-    on('#cdCprMake', 'click', () => cprDo('make')); on('#cdCprPush', 'click', () => cprDo('push')); on('#cdCprPatch', 'click', patchGet); on('#cdCprFix', 'change', (e) => cprDo('fix', e.currentTarget.checked)); on('#cdCprDraft', 'change', (e) => { const p = cprChat(); if (p) cprOf(p).draft = e.currentTarget.checked; });
+    on('#cdCprMake', 'click', () => cprDo('make')); on('#cdCprPush', 'click', () => cprDo('push')); on('#cdZip', 'click', zipGet);
+    on('#cdCprPatch', 'click', patchGet); on('#cdCprFix', 'change', (e) => cprDo('fix', e.currentTarget.checked)); on('#cdCprDraft', 'change', (e) => { const p = cprChat(); if (p) cprOf(p).draft = e.currentTarget.checked; });
     on('[data-cpr-make]', 'click', (e) => cprDo('make', false, e.currentTarget.dataset.cprMake)); on('[data-cpr-draft]', 'change', (e) => { const p = cprChat(); if (p) cprOf(p, e.currentTarget.dataset.cprDraft).draft = e.currentTarget.checked; });
     on('#cdRetry', 'click', load);
     // (The line "The last answer in this chat is not saved yet": Save now. 2026-12-13.)
