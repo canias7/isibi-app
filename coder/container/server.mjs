@@ -8310,7 +8310,13 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       try { r = await vaultAsk({ site, ...(id ? { id } : {}) }); } catch { return { ok: false }; }
       const login = r && r.ok ? await r.json().catch(() => null) : null;
       if (!login || typeof login.password !== "string" || !login.password) return { ok: false };
-      const done = await browserHub().fill({ site, userRef, passRef, submitRef, username: String(login.username || ""), password: login.password, secureOnly: true });
+      const type = (password) => browserHub().fill({ site, userRef, passRef, submitRef, username: String(login.username || ""), password, secureOnly: true });
+      let done = await type(login.password);
+      // (Mate had made a new password for it: the one from before, once, when the change never went through. Then that one is kept again.)
+      if (done.still === true && typeof login.before === "string" && login.before) {
+        done = await type(login.before).catch(() => done);
+        if (done.still !== true) await vaultAsk({ restore: String(login.id || ""), password: login.before }).catch(() => null);
+      }
       if (done.still === true) savedFailed.set(site, Date.now()); else savedFailed.delete(site);
       return { ok: true, still: done.still === true, title: String(done.title || "").slice(0, 300), url: String(done.url || "").slice(0, 500) };
     };
@@ -8325,15 +8331,15 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // A PASSWORD MADE FOR A NEW ACCOUNT (owner, 2026-11-12: "do all 5"; Grok Bot's "Vault generates the password and
     // saves the login, and the Bot never sees it"): made here, kept in the owner's Vault first (so it is never lost),
     // then typed into the page's new-password field (and its confirm field). Nothing of it reaches the AI.
-    const makeLogin = async ({ site, username = "", passRef, confirmRef = "", length, symbols }) => {
+    const makeLogin = async ({ site, username = "", passRef, confirmRef = "", currentRef = "", length, symbols }) => {
       if (!eg || typeof eg.url !== "string" || !/^https?:\/\//.test(eg.url)) return { ok: false, why: "the owner's Vault can't be reached from this computer" };
       const password = makePassword({ length, symbols });
       let r;
-      try { r = await vaultAsk({ save: true, site, username: String(username || ""), password }); } catch { r = null; }
+      try { r = await vaultAsk({ save: true, ...(currentRef ? { change: true } : {}), site, username: String(username || ""), password }); } catch { r = null; }
       const kept = r && r.ok ? await r.json().catch(() => null) : null;
-      if (!kept || !kept.ok) return { ok: false, why: r && r.status === 403 ? "the owner's settings say never to sign up" : "the owner's Vault could not keep it, so nothing was typed" };
+      if (!kept || !kept.ok) return { ok: false, why: r && r.status === 403 ? (currentRef ? "the owner's settings don't allow it" : "the owner's settings say never to sign up") : currentRef && r && r.status === 404 ? "the owner's Vault has no login for that site and username: use handoff for them to type the password they have now" : "the owner's Vault could not keep it, so nothing was typed" };
       try {
-        const done = await browserHub().fillNew({ site, passRef, confirmRef, password });
+        const done = await browserHub().fillNew({ site, passRef, confirmRef, password, ...(currentRef ? { currentRef, current: String(kept.current || "") } : {}) });
         return { ok: true, id: String(kept.id || ""), title: String(done.title || "").slice(0, 300), url: String(done.url || "").slice(0, 500) };
       } catch (e) { return { ok: false, kept: true, why: String((e && e.message) || e).slice(0, 300) }; }
     };
@@ -8529,11 +8535,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       const secBaseP = secOn ? snapshotTree(dir, { run: secGit, env: LOCAL_ENV || process.env }).catch(() => null) : Promise.resolve(null);
       let secHanded = false;
       const turnDeps = {
-        // (Mate's Permissions page changed while it works: the newest choices, sent to /permissions below.)
-        ...(gloopy || gHere ? { permissionsNow: () => t.permsNow || null } : {}),
         ...(act ? { activity: (h) => act.hint(h) } : {}),
         send: timedSend(t.timing, ((f) => hiddenSend(dbg ? dbg.send(f) : f))(via ? coderSend(retryEnv(env, rawVars), { via }) : send ? sendFn : coderSend(retryEnv(env, rawVars)))),
         pluginSkillRan: (name) => { void monStart({ skill: String(name || "") }); },
+        // (Mate's Permissions page changed while it works: the newest choices, sent to /permissions below.)
+        ...(gloopy || gHere ? { permissionsNow: () => t.permsNow || null } : {}),
         // (A LOCAL CHAT'S CHECKPOINTS, 2026-12-02: a file's state before a file tool changes it, coder-local.mjs and
         // local-checkpoints.mjs, for /rewind's Restore code. Not on a Coder machine, whose checkpoints are its commits.)
         ...(LOCAL && !gloopy && typeof localCheckpoints === "function" ? { beforeEdit: (rel) => { const c = localCheckpoints(project); return c ? c.beforeEdit(rel) : false; } } : {}),

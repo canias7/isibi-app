@@ -22,6 +22,8 @@ export const PERMISSIONS = Object.freeze([
   { key: "signup", label: "Sign up or subscribe", hint: "New accounts, newsletters, accepting terms" },
   { key: "delete", label: "Delete or cancel", hint: "Deleting things, cancelling orders or plans, unsubscribing" },
   { key: "account", label: "Change account settings", hint: "Profile, privacy and other settings of your accounts" },
+  { key: "security", label: "Change passwords and security", hint: "A password, two-step sign-in, a recovery email or phone", start: "ask" },
+  { key: "close", label: "Close an account", hint: "Closing or deleting a whole account of yours", start: "ask" },
   { key: "share", label: "Share your personal details", hint: "Your address, phone number or other details in a form" },
   { key: "login", label: "Sign in with saved logins", hint: "Using a login you saved, without asking" },
   { key: "schedule", label: "Repeating schedules", hint: "Tasks that run every day or week (each run uses Grok)" },
@@ -97,9 +99,9 @@ export const MODES = Object.freeze(["ask", "allow", "deny"]);
 /** While the owner tests Gloopy (owner, 2026-11-09): everything is allowed. Set to false when testing is over. */
 export const TESTING = true;
 /** Each kind's setting once testing is over, until the owner picks their own: what could cost money, reach other people, delete or change things, or share their details asks first. */
-export const AFTER_TESTING = Object.freeze({ buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
-/** The setting of a kind the owner has not picked. */
-export const defaultFor = (k) => (TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
+export const AFTER_TESTING = Object.freeze({ buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
+/** The setting of a kind the owner has not picked. (`start`: its own, while testing too.) */
+export const defaultFor = (k) => (PERMISSIONS.find((p) => p.key === k) || {}).start || (TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
 /** The default as one word, for the settings screen ("allow" while testing; "mixed" after it: see `defaults`). */
 export const DEFAULT_MODE = TESTING ? "allow" : "mixed";
 /** Every kind's default, for the settings screen. */

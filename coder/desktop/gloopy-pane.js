@@ -115,15 +115,22 @@ function makeGloopyPane(P, { vault, secretFields }) {
     if (user) { bad = await boxOn(v, user, site, (el) => !el.password); if (bad) return no(bad); }
     const got = await ask({ site, ...(a.id ? { id: String(a.id) } : {}), ...(a.asked === true ? { asked: true } : {}) });
     if (got.error) return no(got.error);
-    P.remember(v, [String(got.password)]);
+    P.remember(v, [got.password, got.before].filter(Boolean).map(String));
     // (Asked of the page again: it may have gone elsewhere while the server answered.)
     if (user) { bad = await boxOn(v, user, site, (el) => !el.password); if (bad) return no(bad); const r = await P.inRef(v, user, putJs("user", [String(got.username || "")], false)); if (!r || !r.ok) return no("the username could not be typed"); }
-    if (!(await typePassword(v, pass, site, String(got.password)))) return no("the password field moved");
-    const before = v.wc.getURL();
-    if (submit) await P.click(v, submit); else await P.press(v, "Enter");
-    await P.settle(v);
-    const left = v.wc.getURL() === before ? await P.inRef(v, pass, SHOWS_JS).catch(() => null) : null;
-    return { ok: true, still: !!(left && left.password), url: v.wc.getURL(), title: v.wc.getTitle() };
+    const go = async (password) => {
+      if (!(await typePassword(v, pass, site, String(password)))) return null;
+      const before = v.wc.getURL();
+      if (submit) await P.click(v, submit); else await P.press(v, "Enter");
+      await P.settle(v);
+      const left = v.wc.getURL() === before ? await P.inRef(v, pass, SHOWS_JS).catch(() => null) : null;
+      return { still: !!(left && left.password) };
+    };
+    let r = await go(got.password);
+    if (!r) return no("the password field moved");
+    // (Mate had made a new password for it: the one from before, once, when the change never went through. Then that one is kept again.)
+    if (r.still && got.before) { r = (await go(got.before).catch(() => null)) || r; if (!r.still) await ask({ restore: String(got.id || ""), password: String(got.before) }); }
+    return { ok: true, still: r.still, url: v.wc.getURL(), title: v.wc.getTitle() };
   }
   async function make(v, a) {
     const site = String(a.site || ""), refs = [String(a.passRef || ""), String(a.confirmRef || "")].filter(Boolean), username = String(a.username || "").slice(0, 500);
@@ -131,9 +138,13 @@ function makeGloopyPane(P, { vault, secretFields }) {
     for (const ref of refs) { const bad = await boxOn(v, ref, site, (el) => el.password); if (bad) return no(bad); }
     const password = newPassword(a.length, a.symbols !== false);
     P.remember(v, [password]);
+    // (Changing a password: the one they have now too, from the Vault.)
+    const cur = String(a.currentRef || "");
+    if (cur) { const bad = refs.includes(cur) ? "that is not the right field" : await boxOn(v, cur, site, (el) => el.password); if (bad) return no(bad); }
     // (Kept first, then typed: a password that went into the form is never lost.)
-    const got = await ask({ save: true, site, username, password });
+    const got = await ask({ save: true, ...(cur ? { change: true } : {}), site, username, password });
     if (got.error) return no(got.error);
+    if (cur) { P.remember(v, [String(got.current)]); let ok = false; try { ok = await typePassword(v, cur, site, String(got.current)); } catch { ok = false; } if (!ok) return { ...no("the field for the current password moved"), kept: true }; }
     for (const ref of refs) { let ok = false; try { ok = await typePassword(v, ref, site, password); } catch { ok = false; } if (!ok) return { ...no("the password field moved"), kept: true }; }
     return { ok: true };
   }

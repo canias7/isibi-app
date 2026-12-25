@@ -1217,10 +1217,19 @@ export async function serve(dir) {
       if (!c.password) throw new Error("the confirm field is not a password field, so nothing was typed");
       if (c.origin !== pw.origin) throw new Error("the confirm field is not on the same site as the password field, so nothing was typed");
     }
+    // (Changing a password: the one they have now too, from their Vault, only on a secure page.)
+    const currentRef = x.currentRef ? needRef(x, "currentRef") : "";
+    if (currentRef) {
+      const c = await about(currentRef);
+      if (!c.password || c.origin !== pw.origin || currentRef === passRef || !x.current) throw new Error("the field for the current password is not a password field of the same form, so nothing was typed");
+      if (c.secure !== true) throw new Error("a saved login is typed only on a secure (https) page, and this one isn't, so nothing was typed");
+      typedPasswords.add(x.current);
+      await target(currentRef).fill(x.current, { timeout: 8000 });
+    }
     typedPasswords.add(x.password);
     await target(passRef).fill(x.password, { timeout: 8000 });
     if (confirmRef) await target(confirmRef).fill(x.password, { timeout: 8000 });
-    for (const r of [passRef, confirmRef].filter(Boolean)) await target(r).evaluate((n) => n.setAttribute("data-gloopy-secret", "password")).catch(() => {});
+    for (const r of [passRef, confirmRef, currentRef].filter(Boolean)) await target(r).evaluate((n) => n.setAttribute("data-gloopy-secret", "password")).catch(() => {});
     await settle();
     return { ok: true, url: page.url(), title: await page.title().catch(() => "") };
   };
@@ -1821,7 +1830,7 @@ export function makeBrowserHub({ dir, uid = null, gid = null, timeoutMs = ACT_MS
     // A code from the private sign-in card (the audit, 2026-11-10), typed into the page's code field.
     fillCode: ({ site = "", codeRef, submitRef = "", code }) => call({ action: "fillCode", site, codeRef, submitRef, code }),
     // A password made for a new account (2026-11-12), typed into its field (and its confirm field), nothing sent.
-    fillNew: ({ site = "", passRef, confirmRef = "", password }) => call({ action: "fillNew", site, passRef, confirmRef, password }),
+    fillNew: ({ site = "", passRef, confirmRef = "", password, currentRef = "", current = "" }) => call({ action: "fillNew", site, passRef, confirmRef, password, ...(currentRef ? { currentRef, current } : {}) }),
     // ITS SIGN-INS (the audit, 2026-11-10): what to keep a copy of (cookies, each site's local storage), and one site's
     // taken away (the owner signs Gloopy out of it).
     state: () => call({ action: "state" }),
