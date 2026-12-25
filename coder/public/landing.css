@@ -7,7 +7,8 @@ html[data-theme="dark"] #gfLanding { --k: #f3f3f3; --g: #acacac; --l: #343434; -
 html.gf-front #gfLanding, html.gf-signin-view #gfLanding { display: block; }
 html.gf-front #gfGate { display: none !important; }
 html.gf-front .gf-skip, html.gf-signin-view .gf-skip { display: none; } /* ("Go to the message box": there is none here.) */
-html.gf-front, html.gf-front body, html.gf-signin-view body { background: #fbfbfb; }
+html.gf-front, html.gf-front body { background: #fbfbfb; }
+html.gf-signin-view body { background: #efefef; }
 html[data-theme="dark"].gf-front, html[data-theme="dark"].gf-front body, html[data-theme="dark"].gf-signin-view body { background: #1b1b1b; }
 html.gf-front, html.gf-front body { height: auto; }
 html.gf-front { scroll-behavior: smooth; }
@@ -15,7 +16,9 @@ html.gf-front { scroll-behavior: smooth; }
 html.gf-web #gfGate > .gf-top, html.gf-web #gfGate > .gf-ask { display: none; }
 html.gf-signin-view #gfLanding { flex: none; }
 html.gf-signin-view #gfLanding > :not(.lp-first), html.gf-signin-view .lp-hero, html.gf-signin-view .lp-see, html.gf-signin-view .lp-nav, html.gf-signin-view .lp-dl, html.gf-signin-view .lp-top [data-signin], html:not(.gf-signin-view) #lpBack { display: none !important; }
-html.gf-signin-view #gfGate { padding-top: 12px; }
+html.gf-signin-view #gfGate { padding-top: 76px; }
+html[data-theme="dark"] .gf-gate.signing { background: #1b1b1b; } /* (one shade with the bar above it) */
+@media (max-height: 760px) { html.gf-signin-view #gfGate { padding: 62px 16px 12px; } html.gf-signin-view .gf-card { padding-top: 22px; padding-bottom: 18px; gap: 10px; } html.gf-signin-view .lp-top { height: 84px; } }
 /* (Waiting for the two-factor code, "Cancel and sign out" on the card is the way back.) */
 html.gf-signin-view:has(#gfStep3:not([hidden])) #lpBack { visibility: hidden; }
 

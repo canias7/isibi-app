@@ -3,8 +3,8 @@
 html, body { background: #1b1b1b; color: #ececec; }
 body { background: #1b1b1b; color: #ededed }
 .gf-top { border-bottom: 1px solid #3a3a3a; background: #262626 }
-.gf-card { background: #262626; border: 1px solid #3a3a3a; box-shadow: 0 1px 2px rgba(21, 21, 21, 0.04), 0 10px 30px rgba(21, 21, 21, 0.06) }
-.gf-sub { color: #979797 }
+.gf-card { background: #262626; box-shadow: 0 18px 50px -22px rgba(0, 0, 0, 0.22) }
+.gf-sub { color: #a1a1a1 }
 .gf-card input { border: 1px solid #404040; color: #ededed }
 .gf-card input:focus { border-color: #e6e6e6 }
 .gf-msg { color: #da746c }
@@ -40,6 +40,7 @@ body { background: #1b1b1b; color: #ededed }
 body.gf-side-open .gf-sidewrap { box-shadow: 0 0 40px rgba(21, 21, 21, 0.18) }
 body.gf-side-open .gf-scrim { background: rgba(0, 0, 0, 0.45) }
 }
+.gf-gate.signing { background: #333333 }
 .gf-signin { background: #262626; border: 1px solid #3d3d3d; color: #ededed }
 .gf-signin:hover { background: #303030 }
 .gf-doclink { color: #ededed }

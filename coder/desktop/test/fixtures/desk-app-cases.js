@@ -207,7 +207,7 @@ const CASES = {
     const said = (re) => until(async () => re.test((await see()).msg), "the words " + re);
     const email = async (code = "123456") => { await type("#gfMail", "sam@example.com"); await go(); await card("Check your email"); await type("#gfCode", code); await go(); };
     // It opens on the card.
-    await card("Sign in"); await wait(300); o.first = await now(); o.providers = await js(p, "[...document.querySelectorAll('#gfProviders .gf-prov')].map((b) => b.innerText.trim())"); await shot("signin", p);
+    await card("Sign in to meet your Mates"); await wait(300); o.first = await now(); o.providers = await js(p, "[...document.querySelectorAll('#gfProviders .gf-prov')].map((b) => b.innerText.trim())"); await shot("signin", p);
     // The Dock, the tray, the menu's New chat and a place asked for: still the card.
     app.emit("activate"); seen.tray.menu.items.find((i) => i.label === "Open Coder").click(); await js(p, "window.gofartherDesktop.one.go('screen')"); await wait(500); o.pushed = await now();
     // A wrong address, a wrong code, the right one: Coder.
@@ -219,21 +219,21 @@ const CASES = {
     const row = () => js(p, "[...document.querySelectorAll('#cdNlForm > .cd-mic, #cdNlForm > .cd-vmode, #cdNlForm > .cd-send')].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(), f = b.closest('form').getBoundingClientRect(); return [b.id || 'send', Math.round(f.right - r.right), Math.round(f.bottom - r.bottom)]; })");
     o.boxEmpty = await row(); await click(p, "#cdNlIn"); await p.insertText("hello"); await wait(200); o.boxWords = await row(); await js(p, "(() => { const b = document.querySelector('#cdNlIn'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()");
     // Out from Settings: the card again, at the page's start. (The server didn't confirm it: said once.)
-    F.unconfirmed = true; await click(p, "#gfMeAv"); await until(async () => /profile/.test((await see()).path), "the profile"); await js(p, "document.querySelector('#cdSetOut').click()"); await card("Sign in"); await said(/other devices could not/); F.unconfirmed = false; o.out = await now();
+    F.unconfirmed = true; await click(p, "#gfMeAv"); await until(async () => /profile/.test((await see()).path), "the profile"); await js(p, "document.querySelector('#cdSetOut').click()"); await card("Sign in to meet your Mates"); await said(/other devices could not/); F.unconfirmed = false; o.out = await now();
     // Two-factor: its code on the same card; and "Cancel and sign out".
-    F.mfa = true; await email(); await card("Two-factor authentication"); o.mfa = await now(); await shot("signin-mfa", p); await js(p, "document.querySelector('#gfMfaOut').click()"); await card("Sign in");
+    F.mfa = true; await email(); await card("Two-factor authentication"); o.mfa = await now(); await shot("signin-mfa", p); await js(p, "document.querySelector('#gfMfaOut').click()"); await card("Sign in to meet your Mates");
     await email(); await card("Two-factor authentication"); await click(p, ".gf-cb"); for (const c of "000000") p.sendInputEvent({ type: "char", keyCode: c }); await said(/didn't work/);
     for (const c of "654321") p.sendInputEvent({ type: "char", keyCode: c }); await coder(); o.mfaIn = await now();
     // Out from Screen control's own Profile (the voice view): it closes, the window shows the card.
-    F.mfa = false; await click(p, "#gfPlaces [data-place=screen]"); await until(() => over() && over().isVisible(), "Screen control"); await wait(800); js(over().webContents, "window.voiceApp.account.signOut(); 0").catch(() => {}); await card("Sign in"); await until(() => win().isVisible(), "the window"); await wait(300); o.outScreen = await now();
+    F.mfa = false; await click(p, "#gfPlaces [data-place=screen]"); await until(() => over() && over().isVisible(), "Screen control"); await wait(800); js(over().webContents, "window.voiceApp.account.signOut(); 0").catch(() => {}); await card("Sign in to meet your Mates"); await until(() => win().isVisible(), "the window"); await wait(300); o.outScreen = await now();
     // Google: the computer's browser, then back through the app's link; one that didn't finish says so; one with two-factor asks.
     const google = async (id) => { const n = seen.out.length; await click(p, ".gf-prov[data-provider=google]"); await until(() => seen.out.length > n, "the browser"); await said(/Finish signing in in your browser/); win().hide(); app.emit("second-instance", {}, ["app", "gofarther://signin?id=" + id.repeat(43)]); };
     await google("f"); await said(/didn't finish/); o.badBack = await now(); o.browser = seen.out.at(-1).replace(/h=[^&]+/, "h=");
-    F.mfa = true; await google("a"); await card("Two-factor authentication"); o.googleMfa = await now(); await js(p, "document.querySelector('#gfMfaOut').click()"); await card("Sign in"); F.mfa = false;
+    F.mfa = true; await google("a"); await card("Two-factor authentication"); o.googleMfa = await now(); await js(p, "document.querySelector('#gfMfaOut').click()"); await card("Sign in to meet your Mates"); F.mfa = false;
     await google("a"); await coder(); o.google = await now();
     // The session ends elsewhere; the account is deleted.
-    F.ended = true; js(p, "window.gofartherDesktop.account.refresh('" + F.token + "'); 0"); await card("Sign in"); F.ended = false; o.ended = await now();
-    await email(); await coder(); js(p, "window.gofartherDesktop.one.deleteAccount('DELETE'); 0").catch(() => {}); await card("Sign in"); await said(/was deleted/); o.deleted = await now();
+    F.ended = true; js(p, "window.gofartherDesktop.account.refresh('" + F.token + "'); 0"); await card("Sign in to meet your Mates"); F.ended = false; o.ended = await now();
+    await email(); await coder(); js(p, "window.gofartherDesktop.one.deleteAccount('DELETE'); 0").catch(() => {}); await card("Sign in to meet your Mates"); await said(/was deleted/); o.deleted = await now();
   },
 
   /** The same app with a page from before that card: the voice view's card comes, signs in, and Coder opens; again after signing out. */

@@ -126,8 +126,11 @@
     if (invited || (window.gfLanding && window.gfLanding.wants)) signinAsked();
     if (invited && !mfaWait()) say('To join the team, sign in with the email the invite is for.', true);
   }
+  // (Four Mates look over the top of the card; gloopy.js has the figures, and may come after this file.)
+  function mates() { const m = $('gfMates'); if (m && !m.firstChild && window.gloopyHTML) m.innerHTML = ['robot', 'cat', 'octopus', 'bunny'].map((k) => window.gloopyHTML(62, k)).join(''); }
+  document.addEventListener('DOMContentLoaded', mates);
   // THE LANDING PAGE: "Sign in", or sending from the ask box, opens the card.
-  function openSignin() { $('gfGate').classList.add('signing'); land('signin'); drawProviders(); draw(); setTimeout(() => $('gfMail').focus(), 0); }
+  function openSignin() { mates(); $('gfGate').classList.add('signing'); land('signin'); drawProviders(); draw(); setTimeout(() => $('gfMail').focus(), 0); }
   // What was typed in the ask box is kept for Coder's chat box after sign-in.
   function keepAsk() { try { const v = $('gfAskIn').value.trim(); if (v) { sessionStorage.setItem('gf_ask', v); sessionStorage.removeItem('gf_ask_who'); } } catch (e) { /* private mode */ } }
   // (Half way through signing in, waiting for the two-factor code: back to that step, not to the email.)
@@ -140,7 +143,7 @@
   // the code we send it; a new email's first code makes its account.
   function draw() {
     const mfa = step === 3, co = step === 4;
-    $('gfTitle').textContent = co ? 'Sign in through your company' : mfa ? 'Two-factor authentication' : step === 2 ? 'Check your email' : 'Sign in';
+    $('gfTitle').textContent = co ? 'Sign in through your company' : mfa ? 'Two-factor authentication' : step === 2 ? 'Check your email' : 'Sign in to meet your Mates';
     $('gfSub').textContent = co ? 'People at ' + company + ' sign in on their company’s own page.' : mfa ? 'Enter the 6-digit code from your authenticator app.' : step === 2 ? 'We sent a code to ' + $('gfMail').value.trim() + '.' : 'New here? Signing in makes your account.';
     $('gfProviders').hidden = step !== 1;
     $('gfOr').hidden = step !== 1;

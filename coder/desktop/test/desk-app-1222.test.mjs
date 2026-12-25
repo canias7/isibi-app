@@ -96,7 +96,7 @@ test("DA11 signing out and in as somebody else, in the new layout: the app stays
   const o = run("account", true); assert.deepEqual(o.after, [{ window: true, voice: false, mics: 0 }, { window: true, voice: false, mics: 0 }]);
 });
 test("DA13 signing in and out in the new layout: the card is in the window, never the voice view; after it, Coder; every way out comes back to it", T, () => {
-  const o = run("signin", true), card = { card: true, title: "Sign in", coder: false, icons: false, window: true, voice: false, path: "/" }, inn = { card: false, coder: true, icons: true, window: true, voice: false, place: "coder" };
+  const o = run("signin", true), card = { card: true, title: "Sign in to meet your Mates", coder: false, icons: false, window: true, voice: false, path: "/" }, inn = { card: false, coder: true, icons: true, window: true, voice: false, place: "coder" };
   const is = (k, want) => { for (const [f, v] of Object.entries(want)) assert.equal(o[k][f], v, k + "." + f + " " + JSON.stringify(o[k])); };
   assert.deepEqual(o.providers, process.platform === "darwin" ? ["Continue with Apple", "Continue with Google", "Continue with GitHub"] : ["Continue with Google", "Continue with GitHub"]);
   for (const k of ["first", "pushed", "out", "outScreen", "badBack", "ended", "deleted"]) is(k, card);
