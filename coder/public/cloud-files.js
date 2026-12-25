@@ -123,7 +123,7 @@
   }
   function toggle(on) {
     const go = typeof on === 'boolean' ? on : !(F.open && F.id === P.id);
-    if (go) { if (F.id !== P.id) Object.assign(F, { id: P.id, repo: '', dirs: {}, q: '', file: '', view: null, pic: '', note: '' }); F.open = true; load(); }
+    if (go) { if (F.id !== P.id) Object.assign(F, { id: P.id, repo: '', dirs: {}, q: '' }); Object.assign(F, { file: '', view: null, pic: '', note: '' }); F.open = true; load(); }
     else { F.open = false; F.ask++; clearTimeout(again); paint(); }
     window.dispatchEvent(new CustomEvent('gf:cloud-files'));
     if (go) { const x = document.querySelector('#cfPane .cd-sp-x'); if (x) x.focus({ preventScroll: true }); } else { const b = document.getElementById('cfBtn'); if (b) b.focus(); }
