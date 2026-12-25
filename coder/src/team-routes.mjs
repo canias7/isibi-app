@@ -349,7 +349,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       const base = { uid: p.uid, name: p.name, kind: p.kind, role: p.role, ask: p.ask, spent: p.packs };
       if (!counted) return { ...base, free: true };
       const r = await account(env, p.place, "view").catch(() => null), u = r && r.view;
-      return { ...base, ...(!u ? { down: true } : { used: u.month ? u.month.used : 0, week: u.week ? u.week.used : 0, resetsAt: u.month ? u.month.resetsAt : 0, weekResetsAt: u.week ? u.week.resetsAt : 0, stopped: u.stopped ? u.stopped.which : "", packs: u.packs }) };
+      return { ...base, ...(!u ? { down: true } : { used: u.month ? u.month.used : 0, week: u.week ? u.week.used : 0, resetsAt: u.month ? u.month.resetsAt : 0, weekResetsAt: u.week ? u.week.resetsAt : 0, stopped: u.stopped ? u.stopped.which : "" }) };
     }));
     return { free: !counted, people };
   }

@@ -65,7 +65,7 @@ export async function teamTruth(env, customer, { fetchFn = fetch } = {}) {
 export async function pushSeats(env, id, uid = "") {
   if (!env.PLAN_ACCOUNT) return;
   const r = await team(env, id, "seats", { uid });
-  for (let i = 0; i < r.seats.length; i += 10) await Promise.all(r.seats.slice(i, i + 10).map((s) => account(env, s.place, "seat", { sub: s.sub, full: s.full, part: s.part, packs: s.packs, free: r.free && s.on })));
+  for (let i = 0; i < r.seats.length; i += 10) await Promise.all(r.seats.slice(i, i + 10).map((s) => account(env, s.place, "seat", { sub: s.sub, full: s.full, part: s.part, gifts: s.gifts, free: r.free && s.on })));
 }
 /** The team's record made the same as Stripe's truth now, and every seat with it. */
 export async function reconcileTeam(env, id, { fetchFn = fetch } = {}) {

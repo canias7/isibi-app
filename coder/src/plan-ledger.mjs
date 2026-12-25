@@ -274,24 +274,24 @@ function takePacks(s, packs) {
     const old = had.get(p.id);
     // (A pack given back or fought over holds nothing; one won back holds what it had left.)
     if (old) old.gone = !!p.gone;
-    else s.packs.push({ id: String(p.id), session: String(p.session || ""), ticks: Math.round((packOf() * n(p.cents)) / PLAN.packCents), left: Math.round((packOf() * n(p.cents)) / PLAN.packCents), cents: n(p.cents), at: p.at, ...(p.gone ? { gone: true } : {}) });
+    else s.packs.push({ id: String(p.id), session: String(p.session || ""), ticks: packOf(), left: packOf(), cents: n(p.cents), at: p.at, ...(p.gone ? { gone: true } : {}) });
   }
   s.packs.sort((a, b) => a.at - b.at);
 }
 /**
  * A SEAT IN A TEAM (2026-12-25, src/team-ledger.mjs): a person's place in a team has its own record here, and the team says what is in
  * it: whether it is paid (`sub`), a month's whole use (`full`), what this month gave (`part`: each thing in its list counts once), and
- * the packs bought for this person. Sent again and again, it ends in the same place.
+ * what the Owner gave this person once (`gifts`: [{ id, cents, month, gone }], give() above). Sent again and again, it ends in the same place.
  */
-export function seat(s, { sub, full, part, packs = [], free } = {}, now) {
+export function seat(s, { sub, full, part, gifts = [], free } = {}, now) {
   s.free = free === true;
   s.seat = { id: 0, ...(s.seat || {}), full: n(full) };
   if (!sub) { if (s.sub) s.sub = { ...s.sub, status: "ended" }; return { ok: true }; }
   if (!STATUSES.has(sub.status) || !(sub.start > 0) || !(sub.end > sub.start)) return { ok: false, why: "sub" };
   s.sub = { id: String(sub.id), status: sub.status, plan: "team", every: sub.every === "year" ? "year" : "month", start: sub.start, end: sub.end, ...(sub.status === "past_due" ? { since: sub.start } : {}) };
-  takePacks(s, packs);
   if (running(s, now)) s.loose = 0;
   roll(s, now);
+  for (const g of gifts) { if (g.gone) { if (s.extras[g.id]) s.extras[g.id].ticks = 0; } else give(s, { key: g.id, ticks: (packOf() * n(g.cents)) / PLAN.packCents, month: g.month }, now); }
   if (part && s.month && s.month.start === part.start) for (const g of part.list) {
     if (!(g.id > s.seat.id)) continue;
     s.month.max = g.how === "whole" ? n(g.ticks) : g.how === "on" ? s.month.used + n(g.ticks) : s.month.max + n(g.ticks);

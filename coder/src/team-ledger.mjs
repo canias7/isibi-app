@@ -379,7 +379,7 @@ export function view(s, { by }, now) {
 export function seats(s, a, now) {
   roll(s, now);
   const p = s.bill.sub, gone = !!s.deleted;
-  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", start: p.start, end: p.end, every: p.every } : null, full: seatMonthOf(x.kind), part: on(x) && !gone ? x.part || null : null, packs: s.bill.packs.filter((k) => k.uid === x.uid).map((k) => (s.month && k.at < s.month.start ? { ...k, gone: true } : k)) })) };
+  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", start: p.start, end: p.end, every: p.every } : null, full: seatMonthOf(x.kind), part: on(x) && !gone ? x.part || null : null, gifts: s.month ? s.bill.packs.filter((k) => k.uid === x.uid && k.at >= s.month.start).map((k) => ({ id: k.id, cents: k.cents, month: s.month.start, gone: !!k.gone })) : [] })) };
 }
 
 const clean = (c) => counts((k) => Math.max(0, Math.min(TEAM.max, Math.floor(Number(c && c[k]) || 0))));
