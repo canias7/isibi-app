@@ -244,6 +244,8 @@
   const INV = 'gf_team_invite', LINK = /^#([0-9a-f]{12})\.([\w-]{32})$/;
   if (location.pathname === '/team-invite') { const m = LINK.exec(location.hash); if (m) try { sessionStorage.setItem(INV, m[1] + '.' + m[2]); history.replaceState(null, '', '/team-invite'); } catch (e) { /* read from the address below */ } }
   const invite = () => { let t = ''; try { t = sessionStorage.getItem(INV) || ''; } catch (e) { /* none */ } const m = LINK.exec('#' + t) || LINK.exec(location.hash); return m ? { team: m[1], secret: m[2] } : null; };
+  /** This page was opened from an invite. */
+  T.invited = () => location.pathname === '/team-invite' && !!invite();
   function invitePage() {
     const i = invite(), st = { d: null, err: '', busy: false };
     const forget = () => { try { sessionStorage.removeItem(INV); } catch (e) { /* gone with the tab */ } };

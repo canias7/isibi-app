@@ -251,11 +251,11 @@ test("Privacy and Terms speak of teams while teams are on, and only then", async
   for (const path of ["/privacy", "/terms"]) { assert.ok(!(await says(path, {})).includes('id="teams"')); assert.ok(!(await says(path, { plans: true })).includes('id="teams"')); for (const plans of [true, false]) assert.match(await says(path, { plans, teams: true }), /id="teams"/); }
   assert.match(await says("/privacy", { teams: true }), /can read what people with a Premium or a Standard seat ask/);
 });
-run("a Mate shared by a link from the team: it goes on after its maker left, unless the owner stops what they shared", async (w) => {
+run("a Mate shared by a link from the team: it ends when its maker is removed, unless the owner keeps what they shared", async (w) => {
   const { ana, leo, mia, url, leoAt, miaAt } = await three(w), rec = (uid, id) => w.bucket.put("coder-shared/" + id + ".json", JSON.stringify({ uid, id, chat: "x", mate: { name: "Rosa", job: "Orders", skills: [], schedules: [] }, at: 1, updated: 1 }));
   const L = "mate-" + "A".repeat(22), M = "mate-" + "B".repeat(22); await rec(leoAt.place, L); await rec(miaAt.place, M);
   const open = async (id) => (await shareRoutes({ request: new Request("https://x.test/"), parts: ["gloopy", "share", id], bucket: w.bucket, user: { id: ana.id }, chats: [], origin: "", coder: null, shut: (u) => placeShut(w.env, u, { shared: true }) })).status;
   assert.deepEqual([await open(L), await open(M)], [200, 200]);
-  await ana.post(url + "/remove", { uid: leo.id }); await ana.post(url + "/remove", { uid: mia.id, pages: true });
+  await ana.post(url + "/remove", { uid: leo.id, pages: true }); await ana.post(url + "/remove", { uid: mia.id });
   assert.deepEqual([await open(L), await open(M)], [200, 404]);
 });
