@@ -4,7 +4,7 @@
 // ONE RULE KEEPS IT RIGHT: news from Stripe (a webhook) is never believed for what it says, only for who it is about. Whatever
 // the news, the customer's whole truth is read again (`truth`) and put in the account's record under a number taken before the
 // reading, so news that comes twice, late or in the wrong order ends in the same place.
-import { PLAN, PLANS, EVERY, canSell, pricesOf, priceOf, planBy, moveOf } from "./plan-config.mjs";
+import { PLAN, PLANS, TEAM, EVERY, canSell, pricesOf, priceOf, planBy, moveOf } from "./plan-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { teamNews } from "./team-stripe.mjs";
 
@@ -13,7 +13,8 @@ const word = (env, k) => String((env && env[k]) || "").trim();
 /** Stripe as the seller of record (it works out, collects and pays sales tax, and answers disputes): on unless told "off". */
 const managed = (env) => word(env, "STRIPE_MANAGED").toLowerCase() !== "off";
 /** Who sells and works out the tax, for a page to pay on. */
-export const payWay = (env) => (managed(env) ? { managed_payments: { enabled: true } } : word(env, "STRIPE_TAX").toLowerCase() === "on" ? { automatic_tax: { enabled: true }, customer_update: { address: "auto" } } : {});
+// (Address and tax number: Managed Payments asks for them by itself, and takes none of these settings.)
+export const payWay = (env) => (managed(env) ? { managed_payments: { enabled: true } } : { billing_address_collection: "required", tax_id_collection: { enabled: true }, customer_update: { address: "auto", name: "auto" }, ...(word(env, "STRIPE_TAX").toLowerCase() === "on" ? { automatic_tax: { enabled: true } } : {}) });
 export const stripePage = (url) => { if (!/^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(url))) throw new StripeError(200, "no page"); return url; };
 /** How long a checkout page can be paid on (Stripe's shortest is 30 minutes). */
 export const CHECKOUT_MS = 31 * 60 * 1000;
@@ -24,7 +25,7 @@ export async function stripe(env, method, path, params = null, { fetchFn = fetch
   const q = params ? form(params).toString() : "";
   let r;
   try {
-    r = await fetchFn(API + path + (method === "GET" && q ? "?" + q : ""), { method, signal: AbortSignal.timeout(20_000), headers: { authorization: "Bearer " + word(env, "STRIPE_SECRET_KEY"), "stripe-version": VERSION, ...(method === "POST" ? { "content-type": "application/x-www-form-urlencoded" } : {}), ...(once ? { "idempotency-key": once } : {}) }, ...(method === "POST" ? { body: q } : {}) });
+    r = await fetchFn(API + path + (method !== "POST" && q ? "?" + q : ""), { method, signal: AbortSignal.timeout(20_000), headers: { authorization: "Bearer " + word(env, "STRIPE_SECRET_KEY"), "stripe-version": VERSION, ...(method === "POST" ? { "content-type": "application/x-www-form-urlencoded" } : {}), ...(once ? { "idempotency-key": once } : {}) }, ...(method === "POST" ? { body: q } : {}) });
   } catch { throw new StripeError(0, "unreachable"); }
   const j = await r.json().catch(() => null);
   // (Stripe's own message can name a customer: only its code is kept, for the log.)
@@ -101,9 +102,9 @@ export async function truth(env, customer, { fetchFn = fetch } = {}) {
 }
 
 /** A subscription ended at once. (A change waiting on it holds it: let go first.) */
-async function endNow(env, s, o) {
+async function endNow(env, s, o, body = null) {
   await unplan(env, s, o).catch((e) => { if (e.status !== 404) throw e; });
-  await stripe(env, "DELETE", "/subscriptions/" + s.id, null, o).catch((e) => { if (e.status !== 404) throw e; });
+  await stripe(env, "DELETE", "/subscriptions/" + s.id, body, o).catch((e) => { if (e.status !== 404) throw e; });
 }
 /** The change waiting on a subscription taken back; the subscription goes on as it is. */
 async function unplan(env, s, o) {
@@ -198,6 +199,11 @@ export async function pageSetUp(env, kind, o) {
   pages.set(key, c.id);
   return c.id;
 }
+/** One of those pages opened. (Its set-up remembered here may have been switched off there: looked up again, once.) */
+async function openPage(env, kind, body, o) {
+  const go = async () => stripe(env, "POST", "/billing_portal/sessions", { ...body, configuration: await pageSetUp(env, kind, o) }, o);
+  try { return await go(); } catch (e) { if (e.status !== 400 || !pages.size) throw e; pages.clear(); return go(); }
+}
 
 /**
  * ANOTHER PLAN, or the same paid another way. More (or by the year): { url } Stripe's page, which shows the difference, takes it and changes
@@ -219,8 +225,8 @@ export async function change(env, uid, { plan, every, app, origin }, { fetchFn =
   if (move === "now") {
     const back = app ? origin + "/plan-done" : origin + "/plans?paid=" + plan + "-" + every;
     if (idOf(live.schedule)) await unplan(env, live, o);
-    const s = await stripe(env, "POST", "/billing_portal/sessions", {
-      customer, configuration: await pageSetUp(env, "change", o), return_url: app ? origin + "/plan-done?back=1" : origin + "/plans",
+    const s = await openPage(env, "change", {
+      customer, return_url: app ? origin + "/plan-done?back=1" : origin + "/plans",
       flow_data: { type: "subscription_update_confirm", after_completion: { type: "redirect", redirect: { return_url: back } }, subscription_update_confirm: { subscription: sub.id, items: { 0: { id: item.id, price, quantity: 1 } } } },
     }, o);
     return /^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url)) ? { url: s.url } : { why: "price" };
@@ -245,11 +251,38 @@ export async function stay(env, uid, { fetchFn = fetch } = {}) {
   return { ok: true };
 }
 
+/**
+ * THE PLAN ENDED NOW, AND WHAT IS LEFT OF IT CREDITED: the price of the days not gone by. Stripe keeps it as credit for the customer (it doesn't
+ * go back to the card), and takes it off that customer's next bill by itself. `to`: another customer to give it to, the team's: a team has a
+ * customer of its own, so its bills, refunds and disputes never touch a personal plan's, and "one subscription for each customer" never stops it.
+ * Nothing is credited for a renewal that was never paid. Safe to call again: a credit is made once and moved once. → { ok, credited, moved }
+ */
+export async function endWithCredit(env, uid, { to = "", fetchFn = fetch } = {}) {
+  const o = { fetchFn };
+  await reconcile(env, uid, o);
+  const { sub, customer } = await account(env, uid, "who"), paid = !!sub && (sub.status === "active" || sub.status === "ending"), open = paid || (!!sub && sub.status === "past_due");
+  if (open) { await endNow(env, { id: sub.id }, o, paid ? { prorate: true, invoice_now: true } : null); await reconcile(env, uid, o); }
+  let moved = false;
+  if (sub && customer && to && to !== customer) {
+    const c = await stripe(env, "GET", "/customers/" + customer, { expand: { 0: "invoice_credit_balance" } }, o), left = c.invoice_credit_balance || (c.currency ? { [c.currency]: c.balance } : {});
+    // (Given first, then taken: cut off in between, the same two marks finish it the next time and give nothing twice.)
+    for (const [currency, n] of Object.entries(left)) if (n < 0) {
+      const mark = "credit-" + sub.id + "-" + currency;
+      await stripe(env, "POST", "/customers/" + to + "/balance_transactions", { amount: n, currency, description: "What was left of your personal plan" }, { ...o, once: mark + "-give" });
+      await stripe(env, "POST", "/customers/" + customer + "/balance_transactions", { amount: -n, currency, description: "Moved to your team" }, { ...o, once: mark + "-take" });
+      moved = true;
+    }
+  }
+  return { ok: true, credited: paid, moved };
+}
+/** A TEAM WAS PAID FOR by this person (`to`: the team's customer at Stripe): what happens to their personal plan (TEAM.endsPersonal). Safe to call again. */
+export async function teamPaid(env, uid, o = {}) { return TEAM.endsPersonal ? endWithCredit(env, uid, o) : { ok: true, credited: false, moved: false }; }
+
 /** Stripe's own page for the account's invoices, receipts and card. */
 export async function portal(env, uid, { origin }, { fetchFn = fetch } = {}) {
   const { customer } = await account(env, uid, "who");
   if (!customer) return { why: "none" };
-  const s = await stripe(env, "POST", "/billing_portal/sessions", { customer, configuration: await pageSetUp(env, "bills", { fetchFn }), return_url: origin + "/settings/plan" }, { fetchFn });
+  const s = await openPage(env, "bills", { customer, return_url: origin + "/settings/plan" }, { fetchFn });
   return /^https:\/\/([\w-]+\.)*stripe\.com\//.test(String(s.url)) ? { url: s.url } : { why: "none" };
 }
 /** Not renewed (the plan runs to its paid end), or, `on: true`, renewed after all. */

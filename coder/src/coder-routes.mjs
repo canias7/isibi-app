@@ -46,6 +46,7 @@ import { coderCloudOf, dropCloudChat, readCloudLine, joinCloudLine, leaveCloudLi
 import { gloopyCloudOf, hostTick, joinLine, leaveLine, readLine, moveLine, waitWords, shortWords, ERASE_PREFIX } from "./gloopy-cloud.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID, newGloopyChatId, gloopyFields, cleanLook, lastLine, SHAPES, nextShape, MAIN_LOOK, DEFAULT_LOOK } from "../container/gloopy-chats.mjs";
 import { reviewMdScope } from "../container/coder-reviewmd.mjs";
+import { profileInPlace } from "./team-profile.mjs";
 import { profileRoute } from "./coder-profile.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
 import { metered, gate, startsWork } from "./plan-meter.mjs";
@@ -2380,6 +2381,7 @@ export async function handleCoder(request, env, ctx, deps) {
   }
 
   // THE PROFILE'S OWN NAME AND PHOTO (owner, 2026-12-12; src/coder-profile.mjs): the signed-in user's own, nobody else's.
+  if (parts[0] === "profile" && parts.length <= 2 && user.place) return profileInPlace(env, request, bucket, user.place, parts);
   if (parts[0] === "profile" && parts.length <= 2) return profileRoute(request, bucket, uid, parts);
   // THE MODEL LIST AND THE USER'S PICK (kept on their account).
   if (parts[0] === "settings") {

@@ -16,15 +16,15 @@ export function planSpace() {
   };
   return ns;
 }
-export const KEYS = { STRIPE_SECRET_KEY: "sk_test_fake", STRIPE_WEBHOOK_SECRET: "whsec_fake", STRIPE_PRICE_INDIVIDUAL: "price_ind", STRIPE_PRICE_PACK: "price_pack" };
+export const KEYS = { STRIPE_SECRET_KEY: "sk_test_fake", STRIPE_WEBHOOK_SECRET: "whsec_fake", STRIPE_PRICES: ["pro", "max", "ultra"].flatMap((p) => ["month", "year"].map((e) => p + "_" + e + "=price_" + p + "_" + e)).join(", ") + ", pack=price_pack" };
 export const planEnv = (mode = "on", more = {}) => ({ CODER_ON: "on", CODER_PLANS: mode, CODER_USERS: "owner@x.test,everyone", XAI_API_KEY: "k", PLAN_ACCOUNT: planSpace(), ...KEYS, ...more });
 
 /** An account with a running plan. */
-export async function member(env, uid = "u1", status = "active", now = Date.now()) {
+export async function member(env, uid = "u1", status = "active", now = Date.now(), plan = "pro") {
   const ask = (op, args) => account(env, uid, op, args, now);
   await ask("customer", { id: "cus_" + uid });
   const { seq } = await ask("seq");
-  await ask("apply", { seq, customer: "cus_" + uid, sub: { id: "sub_" + uid, status, start: now - 1000, end: now + 30 * 86400000 } });
+  await ask("apply", { seq, customer: "cus_" + uid, sub: { id: "sub_" + uid, status, plan, every: "month", start: now - 1000, end: now + 30 * 86400000 } });
   return env;
 }
 

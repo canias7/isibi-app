@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { metered, bodyTokens, usageCost, gate, hold } from "../src/plan-meter.mjs";
-import { plansMode, tokensCost, freeEmail, TICKS, PLAN, SPOKEN_CHAR } from "../src/plan-config.mjs";
+import { plansMode, tokensCost, freeEmail, TICKS, PLAN, SPOKEN_CHAR, monthOf } from "../src/plan-config.mjs";
 import { LOST_MS, account } from "../src/plan-ledger.mjs";
 import { planEnv, sse, callBody, AI_URL, member } from "./plan-fakes.mjs";
 
@@ -36,7 +36,7 @@ test("200 calls at the same time are all counted", async () => {
   assert.equal(spent(env), 200_000);
 });
 test("many at once can't run past the week by more than what may finish", async () => {
-  const env = await member(planEnv()); let sent = 0; const h0 = await hold(env, "u1", { est: 1 }); await h0.close(PLAN.month * PLAN.weekShare - TICKS);
+  const env = await member(planEnv()); let sent = 0; const h0 = await hold(env, "u1", { est: 1 }); await h0.close(monthOf("pro") * PLAN.weekShare - TICKS);
   const go = metered(env, "u1", { fetchFn: async () => { sent++; await new Promise((ok) => setTimeout(ok, 5)); return sse({ ticks: TICKS / 10 }); } });
   const rs = await Promise.all(Array.from({ length: 200 }, async () => { const r = await go(AI_URL, post("x".repeat(100_000))); await r.text(); return r.status; }));
   assert.ok(rs.includes(402)); assert.ok(sent < 60, sent + " went out");
@@ -110,9 +110,9 @@ test("the free list: the emails written out, never the word everyone", () => {
 test("someone on the free list is counted and never stopped, also where only the account is known", async () => {
   const env = planEnv();
   assert.equal(await gate(env, "o", "owner@x.test"), null);
-  const go = metered(env, "o", { fetchFn: async () => sse({ ticks: PLAN.month }) });
+  const go = metered(env, "o", { fetchFn: async () => sse({ ticks: monthOf("pro") }) });
   for (let i = 0; i < 3; i++) assert.equal((await (await go(AI_URL, post())).text()).length > 0, true);
-  assert.equal(await gate(env, "o"), null); assert.equal(spent(env, "o"), 3 * PLAN.month);
+  assert.equal(await gate(env, "o"), null); assert.equal(spent(env, "o"), 3 * monthOf("pro"));
 });
 test("the refusal is plain, names no price and is not tried again", async () => {
   const env = await member(planEnv());

@@ -8,7 +8,7 @@ import { put, say } from "./fixtures/cloud-rig.mjs";
 import { writeSchedules, readSchedules } from "../src/gloopy-schedules.mjs";
 import { GLOOPY_ID } from "../container/gloopy-chats.mjs";
 import { voicePass, readPass, voiceLine, talkMeter, VOICE_LINE_PATH } from "../src/plan-voice.mjs";
-import { VOICE_MINUTE, VOICE_TEXT, PLAN } from "../src/plan-config.mjs";
+import { VOICE_MINUTE, VOICE_TEXT, PLAN, monthOf } from "../src/plan-config.mjs";
 import { accountDeleteRoute } from "../src/coder-account-delete.mjs";
 import { handleLegal } from "../src/coder-legal.mjs";
 import { apiErrorText } from "../container/coder-model.mjs";
@@ -18,7 +18,7 @@ import { planEnv, planSpace, member, KEYS } from "./plan-fakes.mjs";
 import { fakeStripe } from "./plan-stripe-fake.mjs";
 
 const plansOnIn = (r, mode = "on") => { Object.assign(r.env, { CODER_PLANS: mode, PLAN_ACCOUNT: planSpace(), XAI_API_KEY: "k", ...KEYS, CODER_USERS: "everyone" }); };
-const burn = async (env, uid = "u1") => { await account(env, uid, "open", { id: "all", est: 1 }); await account(env, uid, "close", { id: "all", ticks: PLAN.month }); };
+const burn = async (env, uid = "u1") => { await account(env, uid, "open", { id: "all", est: 1 }); await account(env, uid, "close", { id: "all", ticks: monthOf("pro") }); };
 
 test("Mate: no plan starts nothing and keeps everything readable; with a plan it works; off, as before", async () => {
   const r = await rig(); try {
@@ -90,5 +90,5 @@ test("deleting the account: the plan ends first; if that can't be done nothing i
 test("Privacy and Terms speak of paying only while plans are on", async () => {
   const get = async (p, plans) => handleLegal(new Request("https://gofarther.dev" + p), p, { plans }).text();
   for (const p of ["/terms", "/privacy"]) assert.doesNotMatch(await get(p, false), /Stripe|\$20/);
-  assert.match(await get("/terms", true), /\$20 a month, plus tax[\s\S]*renews by itself every month[\s\S]*cancel any time[\s\S]*Changes to the service/); assert.match(await get("/privacy", true), /never reaches us/); assert.doesNotMatch(await get("/terms", true), /trial/i);
+  assert.match(await get("/terms", true), /\$20 a month, or \$200 a year[\s\S]*plus tax[\s\S]*renews by itself, every month or every year[\s\S]*cancel any time[\s\S]*within 14 days of buying[\s\S]*Changes to the service/); assert.match(await get("/privacy", true), /never reaches us/); assert.doesNotMatch(await get("/terms", true), /trial/i);
 });
