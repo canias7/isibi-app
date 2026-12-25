@@ -348,7 +348,7 @@ public class PhoneToolsPlugin extends Plugin {
         return r;
     }
 
-    /** An event that may be changed here: there, not repeating, with no guests, in a calendar this phone writes in. → { start, end } */
+    /** An event that may be changed here: there, not repeating, with no guests, in a calendar this phone writes in. → { start, end, all day } */
     private long[] mine(String id) throws Why {
         if (!id.matches("\\d{1,18}")) throw new Why("gone");
         String[] want = {
@@ -358,7 +358,8 @@ public class PhoneToolsPlugin extends Plugin {
             CalendarContract.Events.RDATE,
             CalendarContract.Events.ORIGINAL_ID,
             CalendarContract.Events.CALENDAR_ACCESS_LEVEL,
-            CalendarContract.Events.OWNER_ACCOUNT
+            CalendarContract.Events.OWNER_ACCOUNT,
+            CalendarContract.Events.ALL_DAY
         };
         ContentResolver from = getContext().getContentResolver();
         String owner;
@@ -369,7 +370,7 @@ public class PhoneToolsPlugin extends Plugin {
             if (c == null || !c.moveToFirst()) throw new Why("gone");
             for (int i = 2; i <= 4; i++) if (c.getString(i) != null && !c.getString(i).isEmpty()) throw new Why("repeats");
             if (c.getInt(5) < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR) throw new Why("fixed");
-            times = new long[] { c.getLong(0), c.getLong(1) };
+            times = new long[] { c.getLong(0), c.getLong(1), c.getInt(7) };
             owner = c.getString(6);
         }
         try (
@@ -395,7 +396,7 @@ public class PhoneToolsPlugin extends Plugin {
         put(v, CalendarContract.Events.DESCRIPTION, a, "notes");
         String start = a.getString("start", "");
         String end = a.getString("end", "");
-        long last = Math.max(0, was[1] - was[0]);
+        long last = was[2] == 1 ? 3600 * 1000 : Math.max(0, was[1] - was[0]);
         // (Only a new start: it lasts as long as before. Only a new end: it starts when it did.)
         if (!start.isEmpty()) putTimes(v, start, end, last);
         else if (!end.isEmpty()) {

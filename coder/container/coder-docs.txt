@@ -857,6 +857,28 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - To delete your account on your phone or on the website: Settings, Profile, Delete account, then type DELETE.
 
+### What Mate can do on your phone
+
+- With Go Farther open on your phone, a Mate can use some of it when you ask: what's on Friday?, add dentist on Tuesday at 9, what's Ana's number?, wake me at 7. You can ask from any device; the phone does it.
+
+- Calendar: see, add, change and delete events. It invites nobody, and it leaves events that repeat or have other people in them for you. Contacts: find a person's number or email. Location: where the phone is, once. Photos: a card asks you for one, and you take or pick it.
+
+- Reminders: on an iPhone. Android has no reminders list, so Mate can put an event with an alert in your calendar instead.
+
+- Alarms and timers: on Android in your Clock app, up to 24 hours ahead; change or cancel one there. On an iPhone they need iOS 26 or newer, and Mate can list and cancel the ones it set.
+
+- Maps, calls and messages: Mate opens the screen with everything filled in. You press the last button; it never calls or texts by itself.
+
+- The phone asks you the first time a thing is needed. If you say no, Mate says so and goes on without it. You can change it later in the phone's own settings.
+
+- Mate's Settings, This phone, has a switch for each thing on that phone. On the website the same place is Your phone and lists your phones. To be asked before each use, or never allow one, use the Phone only rows on the Permissions page.
+
+- When the phone isn't reachable, Mate tells you. What it wanted to do waits there for an hour: open the app and a card asks Do it now or Not now.
+
+- From other apps: share text, a link, pictures or files to Mate and choose which Mate. It lands in the message box and you send it. On an iPhone, open Go Farther after sharing.
+
+- Hold the app's icon for Ask Mate. On an iPhone (iOS 16 or newer), say Ask Go Farther to Siri or add Ask Mate in the Shortcuts app; the app opens and your question is sent.
+
 ### What a cloud chat works on
 
 - A GitHub repository: choose it in the middle of the screen (search yours, or open any public one), and the branch to start from under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.

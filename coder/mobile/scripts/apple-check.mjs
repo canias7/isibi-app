@@ -28,7 +28,7 @@ export function appleToken({ kid, iss, key, now = Date.now() }) {
  * that"). Returns { registered, appExists, created, createError }; with `push`,
  * also { push }: whether the ID may use notifications (2026-12-25).
  */
-export async function appleCheck({ kid, iss, key, bundleId, appName, sku = "gofarther", locale = "en-US", create = false, push = false, fetchFn = fetch, log = console.log }) {
+export async function appleCheck({ kid, iss, key, bundleId, appName, sku = "gofarther", locale = "en-US", create = false, push = false, parts = [], fetchFn = fetch, log = console.log }) {
   const token = appleToken({ kid, iss, key });
   const call = async (method, path, body) => {
     const r = await fetchFn(API + path, { method, headers: { authorization: "Bearer " + token, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -49,6 +49,13 @@ export async function appleCheck({ kid, iss, key, bundleId, appName, sku = "gofa
     bundle = made.data; registered = true;
     log("Registered the app ID " + bundleId + " with Apple.");
   } else log("The app ID " + bundleId + " is already registered with Apple.");
+  // (The app's own parts, such as its place in the Share sheet, each have an app ID too.)
+  for (const [id, name] of parts) {
+    const has = await call("GET", "/bundleIds?filter[identifier]=" + encodeURIComponent(id) + "&limit=200");
+    if ((has.data || []).some((d) => d.attributes && d.attributes.identifier === id)) continue;
+    await call("POST", "/bundleIds", { data: { type: "bundleIds", attributes: { identifier: id, name, platform: "IOS" } } });
+    log("Registered the app ID " + id + " with Apple.");
+  }
   const apps = await call("GET", "/apps?filter[bundleId]=" + encodeURIComponent(bundleId) + "&limit=1");
   let appExists = (apps.data || []).length > 0, created = false, createError = "";
   log(appExists ? "The app is in App Store Connect." : "The app is not in App Store Connect yet.");
@@ -96,7 +103,7 @@ if (import.meta.url === "file://" + process.argv[1]) {
   const { KID, ISS, KEY_PATH, BUNDLE_ID = "dev.gofarther.app", APP_NAME = "Go Farther" } = process.env;
   if (process.env.STATUS === "1") {
     buildStatus({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID }).catch((e) => { console.log("::error::" + String(e.message || e)); process.exit(1); });
-  } else appleCheck({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID, appName: APP_NAME, create: process.env.CREATE_APP === "1", push: process.env.PUSH === "1" })
+  } else appleCheck({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID, appName: APP_NAME, create: process.env.CREATE_APP === "1", push: process.env.PUSH === "1", parts: [[BUNDLE_ID + ".share", APP_NAME + " Share"]] })
     .then(({ appExists, createError, push }) => {
       // (Read by the build step: only a build whose app ID may use notifications asks for them, so signing never fails over it.)
       if (push && process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, "GF_ENTITLEMENTS=App/App.entitlements\n");

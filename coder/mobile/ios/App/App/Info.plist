@@ -10,6 +10,31 @@
 	<string>Go Farther uses the camera only when you take a photo or video to attach, or to use as your profile picture.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Go Farther adds a picture to your photos only when you choose to save it.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Go Farther looks at your calendar and adds, changes or deletes events only when you ask your Mate to. What it finds goes into that chat and to the outside AI service that answers there.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Go Farther looks at your calendar and adds, changes or deletes events only when you ask your Mate to. What it finds goes into that chat and to the outside AI service that answers there.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Go Farther looks at your reminders and adds, changes or deletes them only when you ask your Mate to. What it finds goes into that chat and to the outside AI service that answers there.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Go Farther looks at your reminders and adds, changes or deletes them only when you ask your Mate to. What it finds goes into that chat and to the outside AI service that answers there.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Go Farther looks up a person’s number or email in your contacts only when you ask your Mate to. What it finds goes into that chat and to the outside AI service that answers there.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Go Farther checks where you are once, only when something you asked your Mate for needs it. What it finds goes into that chat and to the outside AI service that answers there.</string>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Go Farther sets alarms and timers only when you ask your Mate to.</string>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>dev.gofarther.app.ask</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Ask Mate</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>bubble.left</string>
+		</dict>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
