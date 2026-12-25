@@ -40,7 +40,7 @@ test("AP2 /copy, /diff, /fork and /security-scan do their own thing in a cloud c
     await o.send("/copy"); await o.see("Copied the last answer to the clipboard.");
     assert.equal(await p.evaluate(() => navigator.clipboard.readText()), "The answer.");
     await o.send("/diff"); await o.see("No changes");
-    for (const c of ["/output-style", "/list-agents", "/sandbox"]) { await o.send(c); await o.see(c + " works in a Local chat, in the desktop app."); }
+    for (const c of ["/output-style", "/list-agents"]) { await o.send(c); await o.see(c + " works in a Local chat, in the desktop app."); }
     assert.equal(asked.length, n, "none of these is the AI's");
     // (What only a folder on your own computer has is not offered in the / list either.)
     await p.fill("#cdIn", "/");
@@ -99,4 +99,21 @@ test("AP5 a live stream over a message that is still starting says so once and r
     assert.match(got, /"phase":"container"/); assert.equal(got.split("data: ").length - 1, 1, "the same thing is said once");
     assert.ok(reads < 60, reads + " reads in 2 s");
   } finally { R.stop(); }
+});
+
+test("AP6 a card's keys are not shown on a phone, and no dot is left alone at the end of its line", skip, async () => {
+  for (const phone of [false, true]) {
+    const R = await world(); try {
+      R.answer = async (q) => (q.messages.at(-1).role === "tool" ? say("All done.") : run("echo hi > made.txt"));
+      const o = await openPage(await browser(), R, { phone }), { p } = o;
+      await p.click('[data-cl-repo="ana/shop"]'); await p.click("#cdNlPlan"); await p.click('[data-mdd="cdNlPlan"][data-sw="default"]');
+      await o.send("make the file"); await o.see("Waiting for your approval");
+      assert.equal(await p.locator(".cd-pl.is-live kbd:visible").count(), phone ? 0 : 2);
+      const d = p.locator(".cd-pl.is-live .cd-pl-d"); assert.equal(await d.locator("i:visible").count(), 0);
+      const tops = await d.locator("span").evaluateAll((xs) => xs.map((x) => Math.round(x.getBoundingClientRect().top)));
+      assert.ok(tops[1] > tops[0], "each on a line of its own");
+      assert.deepEqual(o.errors, []);
+      await o.ctx.close();
+    } finally { R.stop(); }
+  }
 });

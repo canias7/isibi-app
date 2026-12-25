@@ -4058,3 +4058,8 @@ html.gf-pane #gfApp .cd-head { padding: 12px 24px; }
 #gfApp .cd-picks .cd-pick-place svg { flex: none; }
 #gfApp .cd-center #cdOpenApp { margin-top: 14px; }
 @media (max-width: 640px) { #gfApp .cd-nl .cd-nl-left { position: relative; } #gfApp .cd-nl .cd-nl-left > .cd-nl-wrap { position: static; } }
+
+/* NO KEYBOARD (2026-12-24): a phone's cards don't show the keys that answer them; and a card's short lines stand one under the other there, with no
+   dot left alone at the end of a line. */
+@media (hover: none) and (pointer: coarse) { #gfApp .cd-pl .cd-perm-opt.cd-pl-btn kbd, #gfApp .cd-perm-opt kbd, #gfApp .cd-ask-go kbd { display: none; } }
+@media (max-width: 640px) { #gfApp .cd-pl-d:not(.cd-pl-stack) { flex-direction: column; flex-wrap: nowrap; gap: 0; } #gfApp .cd-pl-d:not(.cd-pl-stack) i { display: none; } }

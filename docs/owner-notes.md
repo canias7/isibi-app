@@ -15,6 +15,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **/copy, /diff, /fork and /security-scan now work in cloud chats** as they do on your computer; they went to the AI as plain words. The security
   scan can only read there too. /output-style, /list-agents and /sandbox are about a folder on your own computer: a cloud chat no longer offers
   them, and says so if you type one.
+- **On a phone, a permission card no longer shows keyboard keys**, and its lines no longer end in a loose dot.
 - **Esc closes "No commands match"** and keeps what you typed.
 - **A helper's plan on your computer:** "Yes, and switch to Auto" put the chat in Manual. It now switches to Auto, as it says; with Auto off in
   Settings the choice offers Manual.
