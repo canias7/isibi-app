@@ -3326,6 +3326,14 @@ carry `x-gf-app: 1`, and `POST /api/coder/connectors/finish` ends a connector's)
 saving and sharing files, the camera, Android's back button, the status bar and
 notifications. `mobile/README.md` lists them.
 
+**The layout at a phone's width** (2026-12-25; the phone apps and the website, 760px or less; not the desktop app):
+`public/phone-view.js` and `phone-view.css` (`window.gfPhoneUI`, the class `ph` on `<html>`). The page's left side is the
+whole first screen; `coder.js` (`drawSide`) and `gloopys.js` (`phPeople`) draw its rows for a phone, and the bars and
+three-dots panels of an open chat. The list shows while `<body>` has `gf-side-open`; `gf:list` says when that changes. Mate's
+small live picture is the screen view with `S.web.mini`: single looks at least 2.5 seconds apart, never the stream, only while
+`phLive()`. Groups of Mates join the list and the + panel once the page has `window.gfMateGroups = { list(), open(id),
+create() }`; its owner sends `gf:mate-groups` to draw the list again. Tests: `test/phone-list-1225.test.mjs`.
+
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each
 person's list of MCP servers (the gear's menu, Connectors: Yours, Discover, a page

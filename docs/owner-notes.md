@@ -15,6 +15,18 @@ The phone apps were last built on 6 November, before cloud chats and Mate. They 
 site goes live first, then the build button. In them and on the website every main screen was walked at phone, small phone,
 sideways, tablet and computer sizes, light and dark. Both offer cloud chats only.
 
+**The phone layout** (the approved picture; the phone apps and the website at a phone's width, nothing else changes):
+
+- The app opens on a list, as a messages app does: **Mates** at the top, Search, then each Mate with its figure, the time and its last words, or
+  "Working on it…" with a green dot. A black dot means something new. Two buttons at the bottom, **Mate** and **Coder**; the last one used opens next time.
+- Schedule, Plugins, Permissions and Settings are under the three lines at the top (Coder also has Pages and Memory), with your name at the bottom.
+- **+** makes a new Mate, or a group once groups are on the site. In Coder it starts a new chat. Coder's list is by day, each chat with its
+  repository and branch.
+- A chat has a back arrow, who it is, Ready or Working, and three dots with everything else. The phone's own Back leads to the list too.
+- While Mate uses its computer, a small live picture sits at the top of its chat; a tap fills the screen, with Take control and Stop. It takes one
+  picture every few seconds, less than the full screen's live view, and stops when it isn't looked at.
+- A notification or a link still opens its chat directly. Tests: `phone-list-1225`. The code is `coder/public/phone-view.js` and `.css`.
+
 New in the phone apps:
 
 - Signing in with Google, GitHub or Apple, Connect GitHub and connectors open on top of the app and come back to it.
@@ -27,7 +39,6 @@ New in the phone apps:
 
 New on phones and the website:
 
-- **Delete account** in Settings, Profile, with the desktop app's words. Both stores ask for it inside the app.
 - Mate's screen: after Take control there is a row to type and scroll. On a phone there was no way to type.
 - A tapped button's label no longer stays on top of the next button.
 
