@@ -19,7 +19,7 @@ const READ_MAX = 20 * 1024 * 1024;
 /** How many paths a chat keeps (the oldest go first), and how many chats. */
 const PER_CHAT = 500;
 const CHATS_MAX = 2000;
-const PICTURES = Object.freeze({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" });
+const PICTURES = Object.freeze({ png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", mp4: "video/mp4" }); // (mp4: a video Mate made, 2026-12-25.)
 const pictureType = (p) => PICTURES[String(path.extname(String(p || "")).slice(1)).toLowerCase()] || "";
 
 /**

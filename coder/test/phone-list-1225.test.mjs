@@ -30,6 +30,10 @@ test("PV1 it opens on the list: Mates and groups by time with their last words, 
   const b = await p.evaluate(() => [...document.querySelectorAll(".gf-tab")].map((t) => [t.dataset.agent, Math.round(t.getBoundingClientRect().left), t.getBoundingClientRect().bottom]));
   assert.ok(b.find((t) => t[0] === "gloopy")[1] < b.find((t) => t[0] === "coder")[1]); assert.ok(b.every((t) => t[2] > 800));
   await fits(p, "list");
+  // (Clear of the notch and the home bar.)
+  const c = await x.ctx.newCDPSession(p); await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34, topMax: 59, bottomMax: 34 } }); await p.waitForTimeout(200);
+  assert.ok(await p.evaluate(() => document.querySelector("#phTitle").getBoundingClientRect().top >= 59 && [...document.querySelectorAll(".gf-tab")].every((t) => t.getBoundingClientRect().bottom <= innerHeight - 34)));
+  await c.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 0, topMax: 0, bottomMax: 0 } });
   await p.fill(".gls-sr input", "hotel"); await p.waitForFunction(() => document.querySelectorAll(".gls-bot.ph-row").length === 1); await p.fill(".gls-sr input", "");
   await p.tap('.gf-tab[data-agent="coder"]'); await p.waitForSelector(".gf-item.ph-row"); assert.equal(await p.locator("#phTitle").innerText(), "Coder"); assert.equal(await x.listed(), true);
   await p.goto(new URL("/", p.url()).href); await p.waitForSelector(".gf-item.ph-row"); assert.equal(await p.locator("#phTitle").innerText(), "Coder");

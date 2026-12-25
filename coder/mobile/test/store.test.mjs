@@ -50,6 +50,6 @@ test("ST4 the Galaxy Store's texts fit its boxes and name no other store or phon
   for (const n of ["name", "short", "description", "new"]) assert.doesNotMatch(box(n), /google|play store|iphone|ios\b|apple|android|samsung|galaxy|beta|\btest(ing)? version/i, n);
   assert.deepEqual(size("store/icon-512.png"), [512, 512]); assert.deepEqual(size("store/hero-1200x675.png"), [1200, 675]);
   const shots = [...md.matchAll(/shot-\d-[a-z-]+\.png/g)].map((m) => m[0]); assert.ok(shots.length >= 2);
-  for (const f of ["shot-1-mates", "shot-2-mate-at-work", "shot-3-live", "shot-4-coder", "shot-5-coder-chat", "shot-6-new-chat"]) { const [w, h] = size("store/" + f + ".png"); assert.ok(Math.min(w, h) >= 320 && Math.max(w, h) <= 3840 && h <= 2 * w, f + " " + w + "x" + h); }
+  for (const f of ["shot-1-mates", "shot-2-mate-at-work", "shot-3-live", "shot-4-coder", "shot-5-new-mate", "shot-6-dark"]) { const [w, h] = size("store/" + f + ".png"); assert.ok(Math.min(w, h) >= 320 && Math.max(w, h) <= 3840 && h <= 2 * w, f + " " + w + "x" + h); }
   for (const f of ["icon-512.png", "hero-1200x675.png"]) assert.ok(statSync(at("store/" + f)).size <= 1024 * 1024, f);
 });

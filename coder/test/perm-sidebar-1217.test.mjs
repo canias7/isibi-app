@@ -108,7 +108,7 @@ async function open(browser, store, { width = 1280, height = 900, at = "/", dark
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto("https://gofarther.test" + at, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
+  await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000, state: "attached" });
   return { page, errors, ctx };
 }
 const PM = '.cd-page[data-page="permissions"]';

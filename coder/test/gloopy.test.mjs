@@ -1078,7 +1078,7 @@ const MON_2130 = Date.UTC(2026, 10, 9, 21, 30); // Monday 9 November 2026, 21:30
 
 test("GL29 (2026-11-09) schedule times, in the owner's time zone: once (in N minutes, or at a local time) or again and again (every N hours, day, weekday, some days of the week, a day of the month), with an end day; clock changes; anything unclear refused", () => {
   const { checkSchedule, nextRun, whenWords, whenLocal, zoned, cleanSchedule, okZone, SCHEDULES_MAX, RUNS_PER_DAY } = SCHED;
-  assert.deepEqual([SCHEDULES_MAX, RUNS_PER_DAY], [10, 24]);
+  assert.deepEqual([SCHEDULES_MAX, SCHED.RUNS_PER_HOUR, RUNS_PER_DAY], [50, 20, 100]);
   const plan = (raw, now = MON_2130) => { const s = checkSchedule({ name: "News", task: "Send me the news", ...raw }, now); const a = nextRun(s, now), b = a && nextRun(s, a); return [whenWords(s), a && whenLocal(a, s.tz), b && whenLocal(b, s.tz)]; };
   assert.deepEqual(plan({ time_zone: "Europe/Lisbon", every: "weekday", time: "8:00" }), ["every weekday at 08:00 (Europe/Lisbon)", "Tue 10 Nov, 08:00", "Wed 11 Nov, 08:00"]);
   assert.deepEqual(plan({ time_zone: "America/New_York", every: "day", time: "07:30" }), ["every day at 07:30 (America/New_York)", "Tue 10 Nov, 07:30", "Wed 11 Nov, 07:30"]);
@@ -1157,10 +1157,10 @@ test("GL30 (2026-11-09) the schedule tool: a wake-up (once) is kept with no card
   assert.equal(out2.messages.find((m) => m.tool_call_id === "r1").content, "stopped: Morning news (every weekday at 08:00 (Europe/Lisbon)); it will not run again");
   assert.equal(ev2.find((e) => e.type === "result" && e.id === "r1").label, "Stopped “Morning news”");
   assert.match(out2.messages.find((m) => m.tool_call_id === "r2").content, /^error: no schedule has that id/);
-  // At most 10 in all.
-  const ten = Array.from({ length: 10 }, (_, i) => ({ id: "s" + i + "xxxx", name: "n" + i, when: "every day at 08:00 (UTC)" }));
+  // At most 50 in all.
+  const ten = Array.from({ length: 50 }, (_, i) => ({ id: "s" + i + "xxxx", name: "n" + i, when: "every day at 08:00 (UTC)" }));
   const f = scripted([say("", [call("schedule", { action: "add", name: "One more", task: "t", time_zone: "UTC", in_minutes: 10 }, "f1")]), say("Too many.")]);
-  assert.match((await runCoder({ send: f.send, exec: async () => ({ code: 0, output: "" }) }, { text: "x", ...GLOOPY, schedules: ten })).messages.find((m) => m.tool_call_id === "f1").content, /^error: you have 10 schedules already: stop one first/);
+  assert.match((await runCoder({ send: f.send, exec: async () => ({ code: 0, output: "" }) }, { text: "x", ...GLOOPY, schedules: ten })).messages.find((m) => m.tool_call_id === "f1").content, /^error: you have 50 schedules already: stop one first/);
   // Coder: no such tool.
   const c = scripted([say("", [call("schedule", { action: "list" }, "c1")]), say("Done.")]);
   assert.match((await runCoder({ send: c.send, exec: async () => ({ code: 0, output: "" }) }, { text: "x" })).messages.find((m) => m.tool_call_id === "c1").content, /^error: no such tool: schedule/);
@@ -1173,7 +1173,7 @@ test("GL30 (2026-11-09) the schedule tool: a wake-up (once) is kept with no card
   assert.match(SYS, /You only work when a message comes\. To come back to a job later on your own .* set a wake-up with schedule \(once\): it is kept at once/);
 });
 
-test("GL31 (2026-11-09) every minute, the due runs start as messages for Mate; a run waits while Mate is busy and is skipped after 30 minutes; at most 24 runs a day; one-time ones then go; the next run follows the schedule", async () => {
+test("GL31 (2026-11-09) every minute, the due runs start as messages for Mate; a run waits while Mate is busy and is skipped after 30 minutes; at most 100 runs a day; one-time ones then go; the next run follows the schedule", async () => {
   const { runGloopySchedules, readSchedules, writeSchedules, addSchedule, schedulesKey, scheduledText, LATE_MS, GLOOPY_CHAT } = await import("../src/gloopy-schedules.mjs");
   const { GLOOPY_ID } = await import("../src/coder-routes.mjs");
   assert.equal(GLOOPY_CHAT, GLOOPY_ID);
@@ -1230,13 +1230,13 @@ test("GL31 (2026-11-09) every minute, the due runs start as messages for Mate; a
   assert.equal((await runGloopySchedules(env, deps, thu)).waiting, 1);
   assert.equal((await runGloopySchedules(env, deps, thu + LATE_MS + 60_000)).skipped, 1);
   assert.match(JSON.parse(bucket.m.get("coder/u1/" + GLOOPY_ID + "/events.json")).at(-1).text, /: Mate's computer could not start it\.$/);
-  // At most 24 runs a day.
+  // At most 100 runs a day.
   answer = 200;
   const sd = await readSchedules(bucket, "u1");
-  sd.day = "2026-11-13"; sd.runs = 24;
+  sd.day = "2026-11-13"; sd.runs = 100;
   await writeSchedules(bucket, "u1", "me@x.y", sd);
   assert.equal((await runGloopySchedules(env, deps, Date.UTC(2026, 10, 13, 8, 0, 5))).skipped, 1);
-  assert.match(JSON.parse(bucket.m.get("coder/u1/" + GLOOPY_ID + "/events.json")).at(-1).text, /Mate already ran 24 scheduled tasks today, the most it runs in a day\./);
+  assert.match(JSON.parse(bucket.m.get("coder/u1/" + GLOOPY_ID + "/events.json")).at(-1).text, /Mate already ran 100 scheduled tasks today, the most it runs in a day\./);
   // No schedules left: the person's record goes.
   const none = await readSchedules(bucket, "u1");
   none.items = [];
@@ -1477,7 +1477,7 @@ test("GL37 (2026-11-09) the Worker keeps the owner's permissions: listed with Ma
   const go = (path, init = {}) => handleCoder(new Request("https://coder.gofarther.dev/api/coder/" + path, { ...init, headers: { Authorization: "Bearer ok", "content-type": "application/json" } }), env, {}, deps);
   const g = await (await go("gloopy")).json();
   assert.equal(g.permissions.buy, "allow");
-  assert.equal(g.permissionList.length, 15); // (with Change passwords and security and Close an account, and Change or remove schedules, since 2026-12-25)
+  assert.equal(g.permissionList.length, 17); // (with phone calls, meetings, passwords, closing an account and schedules, since 2026-12-25)
   assert.deepEqual(g.permissionList[0], { key: "buy", label: "Buy or pay", hint: "Orders, checkouts, payments, donations" });
   const perm = (body) => go("projects/" + GLOOPY_ID + "/permissions", body ? { method: "POST", body: JSON.stringify(body) } : {});
   let r = await (await perm()).json();
@@ -2562,12 +2562,12 @@ test("GL57 (2026-11-09) the Worker: a webhook is kept with its address; its key 
   assert.match((await r.json()).error, /Too many calls are waiting/);
   // The day's runs, shared with schedules: once used up, a call is refused.
   sd = await readSchedules(bucket, "u1");
-  sd.items = []; sd.runs = 24;
+  sd.items = []; sd.runs = 100;
   await writeSchedules(bucket, "u1", "me@x.y", sd);
   await finish();
   r = await hit({ authorization: "Bearer " + KEY });
   assert.equal(r.status, 429);
-  assert.match((await r.json()).error, /most scheduled tasks and events for today/);
+  assert.match((await r.json()).error, /most scheduled tasks and events for now/);
   sd.runs = 0;
   await writeSchedules(bucket, "u1", "me@x.y", sd);
   // Too big; the owner's settings say Never.
@@ -2811,7 +2811,7 @@ test("GL62 (2026-11-09) on the page: in Mate's chat the clip attaches documents 
   assert.match(ui, /\.\.\.\(raw \? \{ 'content-type': raw\.type \|\| 'application\/octet-stream', 'x-file-name': encodeURIComponent\(raw\.name \|\| 'file'\) \}/);
   assert.match(ui, /if \(\(S\.attach \|\| \[\]\)\.some\(\(f\) => f\.up\)\) return note\('Wait for the file to finish attaching\.'\);/);
   assert.match(ui, /\.\.\.\(att\.length \? \{ files: att\.map\(\(f\) => f\.id\) \} : \{\}\)/);
-  assert.match(ui, /else if \(e\.type === 'file'\) \{[\s\S]{0,1200}data-file-get="' \+ esc\(e\.id\) \+ '" data-file-name="' \+ esc\(e\.name \|\| 'file'\) \+ '">Download<\/button>/);
+  assert.match(ui, /else if \(e\.type === 'file'\) \{[\s\S]{0,1400}data-file-get="' \+ esc\(e\.id\) \+ '" data-file-name="' \+ esc\(e\.name \|\| 'file'\) \+ '">Download<\/button>/);
   assert.match(ui, /const r = await call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/files\/' \+ encodeURIComponent\(id\), \{ file: name \}\);/);
   assert.match(ui, /const a = document\.createElement\('a'\); a\.href = href; a\.download = name;/);
   assert.match(ui, /Array\.isArray\(e\.files\) && e\.files\.length \? '<div class="cd-user-files">'/);
@@ -3362,10 +3362,10 @@ test("GL72 (2026-11-10) schedules paused, changed and kept in a history: one sch
   S2.editSchedule(kept, news.id, { spec: SCHED.checkSchedule({ name: "x", task: "y", time_zone: "Europe/Lisbon", every: "weekday", time: "07:30" }, twoDays) }, twoDays);
   assert.deepEqual([kept.items[0].name, kept.items[0].task, kept.items[0].every, kept.items[0].time, kept.items[0].next], ["x", "y", "weekday", "07:30", Date.UTC(2026, 10, 13, 7, 30)]);
   assert.throws(() => S2.editSchedule(kept, "snope", { name: "z" }, twoDays), /No schedule has that id/);
-  // The history: the last 30.
-  for (let i = 0; i < 40; i++) S2.logRun(kept, kept.items[0], "ran", "", twoDays + i);
-  assert.equal(kept.log.length, S2.LOG_MAX);
-  assert.equal(S2.LOG_MAX, 30);
+  // The history: the last 20 of each.
+  for (let i = 0; i < 40; i++) S2.logRun(kept, kept.items[0], "ran", "", twoDays - 864e5 + i);
+  assert.equal(kept.log.filter((l) => l.id === news.id).length, S2.LOG_MAX);
+  assert.equal(S2.LOG_MAX, 20);
   assert.equal(S2.testText({ ...kept.items[0] }, twoDays), "(Test run of “x”, every weekday at 07:30 (Europe/Lisbon): the owner started it now to try it. Do its task as it would run then. It is Thu 12 Nov, 09:00 now in Europe/Lisbon.)\n\ny");
   // The every-minute check: a paused schedule is never started, and what runs is kept in the history.
   const calls = [];
@@ -3723,7 +3723,7 @@ test("GL78 (2026-11-10) on the page: answers with a table show a table (Coder's 
   assert.equal(box.prose("a | b in a sentence"), "<p>a | b in a sentence</p>", "a bar in words is not a table");
   assert.match(css, /\.cd-table\{overflow-x:auto/);
   // Preview: on PDFs and pictures only; the viewer over the chat with Download; Escape closes it.
-  assert.match(ui, /const viewable = \/\^\(pdf\|png\|jpe\?g\|gif\|webp\)\$\/i\.test\(ext\);/);
+  assert.match(ui, /const viewable = \/\^\(pdf\|png\|jpe\?g\|gif\|webp\)\$\/i\.test\(ext\) \|\| \(GLOOPY/);
   assert.match(ui, /data-file-view="' \+ esc\(e\.id\) \+ '" data-file-name="' \+ esc\(e\.name \|\| 'file'\) \+ '">Preview<\/button>/);
   assert.match(ui, /\(v\.type === 'application\/pdf' \? '<iframe src="' \+ esc\(v\.url\) \+ '"/);
   assert.match(ui, /call\('\/projects\/' \+ encodeURIComponent\(S\.project\.id\) \+ '\/files\/' \+ encodeURIComponent\(id\) \+ '\/view'\)/);

@@ -75,7 +75,7 @@ The first version here: Mate and Coder in one app, with their cloud chats, live 
 | Box | File |
 |---|---|
 | Icon, 512 by 512 | `icon-512.png` |
-| Screenshots, 4 to 8 | `shot-1-mates.png` to `shot-6-new-chat.png`, 1080 by 2160 |
+| Screenshots, 4 to 8 | `shot-1-mates.png` to `shot-6-dark.png`, 1080 by 2160 |
 | Hero image, only shown for some apps | `hero-1200x675.png` |
 
 ## Binary
@@ -106,6 +106,9 @@ else:
 | Voice recordings (only while voice typing is on) | the app's work; shared with the AI service |
 | Other info: code from a repository the person connects | the app's work; shared with the AI service |
 | Device or other IDs (only if notifications are on) | sending notifications |
+
+When Mate's phone calls and meetings are switched on, add phone number and voice
+files for them (the Privacy Policy already describes both).
 
 Not for ads, not for tracking, not sold. People can delete it: a chat at any
 time, the whole account in Settings, Profile.

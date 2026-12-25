@@ -144,7 +144,7 @@ async function openApp(browser, { width = 1280, height = 800, scale = 1, failPho
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#gfMeAv");
+  await page.waitForSelector("#gfMeAv", { state: "attached" });
   return { page, errors, ctx, store };
 }
 // A real picture to upload: 400×300, made in the page (a face-ish circle on a colour), as PNG bytes.
