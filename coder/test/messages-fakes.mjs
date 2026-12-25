@@ -92,7 +92,7 @@ export function talk({ real = false, messages = "on", ...o } = {}) {
     const a = { p, get: (x) => p.get(base + x), post: (x, b) => p.post(base + x, b), start: async () => (await p.get(base + "/start")).d,
       say: async (chat, text, more = {}) => p.post(base + "/send", { chat, text, nonce: "nonce-" + (++n) + "-xx", ...more }),
       dm: async (q) => (await p.post(base + "/dm", { uid: q.id })).d.id, group: async (name, ...ps) => (await p.post(base + "/group", { name, people: ps.map((x) => x.id) })).d.id,
-      all: async () => (await a.start()).chats.find((c) => c.kind === "all").id, msgs: async (chat) => (await p.get(base + "/chat?id=" + chat)).d.msgs,
+      all: async () => (await a.start()).chats.find((c) => c.kind === "all").id, find: async (q, before) => p.post(base + "/find", { q, ...(before ? { before } : {}) }), msgs: async (chat) => (await p.get(base + "/chat?id=" + chat)).d.msgs,
       file: async (chat, name, bytes, more = "") => { const r = await w.raw(p, base + "/files?chat=" + chat + more, bytes, name); return r; },
       /** An open line: what came in is in `.got`. */
       async line({ since = 0, vis = true, chat = "" } = {}) {
@@ -106,7 +106,10 @@ export function talk({ real = false, messages = "on", ...o } = {}) {
   };
   /** A call with bytes. */
   w.raw = async (p, path, bytes, name) => {
-    const { proofFor } = await import("../src/coder-auth.mjs"), r = await w.fetch(new Request("https://coder.test/api/coder" + path, { method: "POST", headers: { authorization: "Bearer " + p.token, "x-coder-proof": await proofFor(w.env, "sid-" + p.name), "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(name || "") }, body: bytes }));
+    const { proofFor } = await import("../src/coder-auth.mjs"), n = new TextEncoder().encode(name || "");
+    // (A file goes with its name before its bytes, as the page sends it.)
+    if (path.includes("/files?")) bytes = Buffer.concat([Buffer.from([n.length >> 8, n.length & 255]), n, typeof bytes === "string" ? Buffer.from(bytes) : bytes]);
+    const r = await w.fetch(new Request("https://coder.test/api/coder" + path, { method: "POST", headers: { authorization: "Bearer " + p.token, "x-coder-proof": await proofFor(w.env, "sid-" + p.name), "content-type": "application/octet-stream" }, body: bytes }));
     return { status: r.status, d: await r.json() };
   };
   return w;

@@ -9,6 +9,15 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Team messages are stored encrypted
+
+- **Everything people write or put in a team's Messages is now encrypted before it is stored:** messages, edits, reactions, files and their names, group names and pictures, shared chats, a Mate's answers. Someone looking into the storage sees scrambled data. Still off, like Messages itself.
+- **It is not end-to-end encryption.** Our server holds the key, so we could technically open them. The page now says "Private to you two" and "Private to this group", and no longer that only those people can read it.
+- **The Privacy page** has a part about it, shown only while Messages are on: who can read them, that we hold the key, that we don't look unless the law makes us or someone reports abuse, and what goes to a Mate and the AI when somebody writes @.
+- **Not in it:** what somebody asks a Mate with @ is also in their own chat with that Mate, which is stored as before.
+- **Nothing to set up:** it uses the secret `CODER_TOKEN_KEY` that is already there. That secret must never be lost or replaced, or old messages can't be opened again.
+- Searching a very long chat takes a little longer, as each message is opened to look in it.
+
 ## 2026-12-25: The first page's new headline
 
 - "Your new team of @mates is ready." replaces "Your next idea, a little farther." on the first page, in the tab's title and in the picture shown when the

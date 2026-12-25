@@ -5106,7 +5106,7 @@ its own files below, the lines that name `messages` in `worker.js`, `coder.js`, 
 the calls to `tellRoom`, `renewLines` and `closePrivate` in the teams' files. The Durable Object class `TeamRoom` then needs a deletion migration.
 
 **One room a team.** `TeamRoom` (a SQLite Durable Object) keeps the team's chats and messages, puts them in one order, and holds the open lines
-(hibernating WebSockets). Files, groups' pictures and shared copies are in the bucket under `coder/teamroom-<team>/`. Every request goes through the
+(hibernating WebSockets). Files, groups' pictures and shared copies are in the bucket under `coder/teamroom-<team>/`, sealed like the rest (below). Every request goes through the
 teams' one check (`memberNow`) and then the room's own: is this person in this chat. Anything else is "not found", the same for a chat that isn't there.
 
 **Never twice, never out of order.** A message carries a number its writer made (`nonce`), so sending it again changes nothing. Every change gets the
@@ -5115,7 +5115,30 @@ next `rev`; a page that was away asks for what came after the last one it has. W
 **Signing in still counts.** An open line carries nothing after ten minutes: the page takes a new one, and so passes the teams' check again. When
 the Owner changes how people sign in (`src/team-secure-routes.mjs`), every line is closed at once (`renewLines`).
 
-**Nobody reads what they are not in**, the Owner included; there is no address for it. Someone added to a group sees what is written from then on.
+**In the app nobody reads what they are not in**, the Owner included; there is no address for it. Someone added to a group sees what is written from then on.
+
+**Stored encrypted, not end-to-end** (`src/messages-seal.mjs`). The room and the Worker seal everything people write or put there before it is kept, and
+open it for the people in that chat. AES-256-GCM with a key for each team, made (HKDF-SHA256) from the secret `CODER_TOKEN_KEY`; each value has its own
+random 12 bytes, a version number, and is tied to its team, chat, record, writer and field, so nothing opens in another's place. Files are sealed in parts
+of 1 MB, so any stretch can be asked for (`Range`).
+
+| Kept | Sealed | Plain, and why |
+|---|---|---|
+| Room, `msgs` | the words (`text`); in `extra` files' names and kinds, notes, a Mate's name, answer, state, pages and error, a shared chat's title | ids, chat, writer, time, order (`n`, `rev`), kind, version, edited, deleted, the sender's number, which message it answers, a shared copy's id: to put in order, look up and check who may see it. `low` is empty |
+| Room, `reacts`, `chats`, `files`, `jobs` | the reaction; a group's name; a file's name, kind and picture size; a Mate's name and what it was sent | who, when, which chat; a file's length (the team's limit); a Mate's chat id and turn |
+| Room, `people`, `inchat`, `kv` | | the team's list as the team itself keeps it (names, roles), who is in which chat, read up to where, notification choices, quiet hours, counters |
+| Bucket | files, groups' pictures, shared copies | the address (ids only), length and time. The kind is always `application/octet-stream` |
+| Not kept | | a push is encrypted to the device and sent at once; searches and files' names go in the body, never in an address or header, which the Worker's logs keep; the logs never hold words |
+
+- **An ask of a Mate leaves Messages.** The message, its files and the lines it replies to are kept in that person's own chat with the Mate
+  (`coder/<place>/…`), stored like every other chat with the AI, and go to the AI provider.
+- **The key.** `CODER_TOKEN_KEY` must not be lost or replaced: what is sealed with it can never be opened with another one. When it is missing or is
+  another one than the room was sealed with (`kv.seal` tells), Messages answer "can't be opened right now" (503) and keep nothing. For a new key, give it a
+  new version number in `messages-seal.mjs` and keep the old one for reading.
+- **Damaged or moved in the storage:** the message says that it can't be read; it is never empty. What can't be seen: a row that was deleted, or an older
+  version of the same message put back.
+- **One turn at a time.** Sealing waits, so each thing asked of the room has its `turn`; what it writes is sealed first and then written in one go.
+- **A search** opens messages one by one, at most 10,000 (or 8 MB) for one question; the page asks on from `next`.
 
 **@ calls the writer's own Mates only**, by the names they gave them; `@Coder` is only text. The Mate gets the message and those before it in its chain
 of replies (at most 20), marked as things others wrote, in its own ordinary chat: its person's usage, permissions and questions. The room follows it and puts the answer in the
@@ -5124,13 +5147,14 @@ chat. In that Mate chat, a Premium reader sees "Part of a private conversation" 
 | File | What it does |
 |---|---|
 | `src/messages-config.mjs` | the switch, the limits, where files are kept |
+| `src/messages-seal.mjs` | sealing and opening words and files |
 | `src/messages-room.mjs` | the room: chats, messages, lines, leaving, deleting, a person's copy |
 | `src/messages-routes.mjs` | `/api/coder/messages…`: the checks, files, sharing |
 | `src/messages-ai.mjs` | handing a message to a Mate and following it; copies of shared chats |
 | `src/messages-notify.mjs` | who is told of what; do not disturb |
 | `public/messages.js`, `public/messages.css` | the place, its list, the chat |
 
-Tests: `test/messages.test.mjs`, `test/messages-ai.test.mjs`, `test/messages-page.test.mjs` (scripted answers, no AI call). The guide's part is in
+Tests: `test/messages.test.mjs`, `test/messages-sealed-1225.test.mjs` (what is in the storage), `test/messages-ai.test.mjs`, `test/messages-page.test.mjs` (scripted answers, no AI call). The guide's part is in
 `docs.html` in a comment, to be shown when it is turned on.
 
 **What it costs in a month**, by Cloudflare's price pages read on 2026-12-25

@@ -65,7 +65,7 @@ run("PRIVATE MEANS PRIVATE: the team's Owner, asking the server directly, gets t
     const none = asks("c0000", "m0000", "f0000")[i], real = await A[how](path, body && body.chat === "ALL" ? { ...body, chat: all } : body), made = await A[how](none[1], none[2] && none[2].chat === "ALL" ? { ...none[2], chat: all } : none[2]);
     assert.ok(real.status >= 400, path); assert.deepEqual(real, made, path);
   }
-  const seen = JSON.stringify([await A.start(), (await A.get("/changes?since=1")).d, (await A.get("/find?q=cake")).d, (await A.get("/find?q=she")).d, (await A.get("/export")).d, a.got, (await ana.get("/team/" + t.id)).d, (await ana.get("/team/" + t.id + "/person?uid=" + leo.id)).d]);
+  const seen = JSON.stringify([await A.start(), (await A.get("/changes?since=1")).d, (await A.find("cake")).d, (await A.find("she")).d, (await A.get("/export")).d, a.got, (await ana.get("/team/" + t.id)).d, (await ana.get("/team/" + t.id + "/person?uid=" + leo.id)).d]);
   for (const x of ["must not know", "Cake", "cake", "Surprise", d, g]) assert.ok(!seen.includes(x), x);
 });
 run("a group is for the people in it: who comes later sees nothing from before, who goes sees nothing at all", async (w) => {
@@ -74,7 +74,7 @@ run("a group is for the people in it: who comes later sees nothing from before, 
   assert.equal((await A.post("/add", { chat: g, people: [mia.id] })).status, 200);
   await L.say(g, "about that", { reply: old.id });
   const seen = await I.msgs(g); assert.deepEqual(words(seen), ["about that"]); assert.deepEqual(seen.at(-1).reply, { id: "", uid: "", text: "", gone: "early" });
-  assert.ok(!JSON.stringify([seen, (await I.get("/find?q=before")).d, (await I.get("/changes?since=1")).d]).includes("before Mia"));
+  assert.ok(!JSON.stringify([seen, (await I.find("before")).d, (await I.get("/changes?since=1")).d]).includes("before Mia"));
   assert.equal((await I.post("/react", { id: old.id, emoji: "👍", on: true })).status, 404);
   assert.equal((await I.post("/out", { chat: g, uid: leo.id })).status, 403, "only its maker or the team's owner");
   const i = await I.line(); assert.equal((await A.post("/out", { chat: g, uid: mia.id })).status, 200);
@@ -193,8 +193,8 @@ run("a team that is not paid for: everything can still be read and saved, nothin
 });
 run("found by words, only in one's own chats; archived comes back with a new message", async (w) => {
   const { A, L, I, leo } = await shop(w), d = await A.dm(leo), all = await A.all(); await A.say(d, "The Blue sign"); await A.say(all, "a blue door"); await A.say(all, "100% sure_");
-  assert.deepEqual((await L.get("/find?q=BLUE")).d.found.map((m) => m.text), ["a blue door", "The Blue sign"]); assert.deepEqual((await I.get("/find?q=blue")).d.found.map((m) => m.text), ["a blue door"]);
-  assert.equal((await A.get("/find?q=" + encodeURIComponent("%_"))).d.found.length, 0); assert.equal((await A.get("/find?q=" + encodeURIComponent("0%"))).d.found.length, 1);
+  assert.deepEqual((await L.find("BLUE")).d.found.map((m) => m.text), ["a blue door", "The Blue sign"]); assert.deepEqual((await I.find("blue")).d.found.map((m) => m.text), ["a blue door"]);
+  assert.equal((await A.find("%_")).d.found.length, 0); assert.equal((await A.find("0%")).d.found.length, 1);
   await L.post("/own", { chat: d, archived: true }); assert.equal((await L.start()).chats.find((c) => c.id === d).archived, true); await A.say(d, "hey"); assert.equal((await L.start()).chats.find((c) => c.id === d).archived, false);
 });
 

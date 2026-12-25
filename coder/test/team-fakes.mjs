@@ -22,7 +22,7 @@ export function bucket() {
   const out = (k, o) => ({ key: k, httpEtag: '"' + o.v + '"', etag: String(o.v), size: o.b.length, uploaded: new Date(o.at), customMetadata: o.custom || {}, httpMetadata: o.http || {}, body: new Response(o.b).body, text: async () => new TextDecoder().decode(o.b), json: async () => JSON.parse(new TextDecoder().decode(o.b)), arrayBuffer: async () => o.b.slice().buffer });
   return {
     m, json: (k) => (m.has(k) ? JSON.parse(new TextDecoder().decode(m.get(k).b)) : undefined), keys: (p = "") => [...m.keys()].filter((k) => k.startsWith(p)),
-    async get(k) { return m.has(k) ? out(k, m.get(k)) : null; }, async head(k) { return m.has(k) ? out(k, m.get(k)) : null; },
+    async get(k, { range } = {}) { const x = m.get(k); return x ? out(k, range ? { ...x, b: x.b.slice(range.offset || 0, range.length === undefined ? undefined : (range.offset || 0) + range.length) } : x) : null; }, async head(k) { return m.has(k) ? out(k, m.get(k)) : null; },
     async put(k, x, o = {}) {
       const c = o.onlyIf instanceof Headers ? o.onlyIf : null, had = m.get(k), b = await bytes(x);
       if (c && ((c.get("if-match") && (!had || c.get("if-match") !== '"' + had.v + '"')) || (c.get("if-none-match") && had))) return null;
