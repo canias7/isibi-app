@@ -42,7 +42,9 @@ export async function rig({ over = {}, users = { u1: "me@x.y", u2: "two@x.y", u3
   const machine = async (name) => {
     if (machines.has(name)) return machines.get(name);
     const t = () => mkdtempSync(join(tmpdir(), "glc-")), dirs = { root: t(), gitRoot: t(), memRoot: t(), bgRoot: t() };
-    const app = (make) => make({ ...dirs, send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } });
+    // (What its service asks of the Worker, files, the Vault and copies, goes to this one: never out to the internet. 2026-12-25.)
+    const worker = async (u, o) => handleCoder(new Request(String(u), { ...o, body: o && o.body ? await new Response(o.body).arrayBuffer() : undefined }), r.env, {}, r.deps);
+    const app = (make) => make({ ...dirs, filesFetch: worker, vaultFetch: worker, send: async (req) => { r.seen.push(req); if (r.hold && r.hold(req)) await new Promise((ok) => r.gates.push(ok)); return r.answer(req); } });
     const m = { app: app(await madeBy()), off: false, async again() { fresh++; m.app = app(await madeBy()); } }, srv = http.createServer((q, s) => (m.off ? q.socket.destroy() : m.app(q, s)));
     await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
     machines.set(name, { srv, m, url: "http://127.0.0.1:" + srv.address().port });

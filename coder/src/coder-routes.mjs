@@ -5287,8 +5287,8 @@ async function gloopyState(g) {
     if (meta.run && typeof meta.run.id === "string") await endRun(bucket, uid, meta.run.id, paused ? "failed" : st === "done" ? (waits ? "waiting" : "succeeded") : "failed", paused || (st === "done" ? (waits ? "It is waiting for your answer." : "") : RUN_FAILED[st] || String(s.result.summary || "Something went wrong.").slice(0, 200)));
     // (What the message's AI calls used, as Coder's chats keep it: `usage`, 2026-11-15, the owner: "yes pls".)
     const ended = { ...meta, asked: null, marks, notesMark, saved: meta.turn, ...(cwd ? { cwd } : {}), waiting: asked ? asked.type : null, pending: want, run: waits ? meta.run || null : null, ran: Math.max(0, Date.now() - Number(meta.at || Date.now())), summary: String(s.result.summary || "").slice(0, 4000) || meta.summary || "", last: lastLine((want && want.step) || (asked && asked.text) || s.result.summary) || meta.last || "", status: s.result.status === "done" ? "idle" : s.result.status, at: Date.now(), usage: usageSummary(s.result.usage, meta.turn, { each: true }), effortLevel: ["low", "medium", "high"].includes(s.result.effortLevel) ? s.result.effortLevel : "" };
-    // (A name, job or icon changed while this was saved stays, and a chat deleted meanwhile is not made again.)
-    await updateJson(bucket, g.metaKey, (cur) => (cur ? { ...ended, ...Object.fromEntries(["name", "title", "job", "look"].filter((k) => cur[k] !== undefined).map((k) => [k, cur[k]])) } : undefined));
+    // (A name, job or icon changed while this was saved stays, and a chat deleted or cleared meanwhile is not made again.)
+    await updateJson(bucket, g.metaKey, (cur) => (cur && cur.turn === meta.turn ? { ...ended, ...Object.fromEntries(["name", "title", "job", "look"].filter((k) => cur[k] !== undefined).map((k) => [k, cur[k]])) } : undefined));
     // (The other Gloopys the owner asked the first one to make: its `new_gloopy` tool.)
     if (id === GLOOPY_ID && Array.isArray(s.result.gloopyAdds) && s.result.gloopyAdds.length) {
       let n = (await gloopyChats(bucket, uid)).length;
@@ -5684,7 +5684,8 @@ async function answerCard(g, action, body, meta, p) {
   if (!next) return json({ error: STORE_TROUBLE, retry: true }, 503);
   // The form's result goes back to the open page too, which shows it on the card at once (live test, 2026-11-13: "Could not
   // fill into the page" showed only after a reload, as the page's chat updates carry the machine's steps, not this).
-  return json({ ok: true, said, project: next, ...(filledEv ? { filled: filledEv } : {}), ...(action === "card" ? { cards: cardList(await readCards(env, bucket, uid)) } : {}) });
+  // (Its line in the chat stays a line: a long command is on its card in full.)
+  return json({ ok: true, said: said.length > 160 ? said.slice(0, 140).trimEnd() + "…" : said, project: next, ...(filledEv ? { filled: filledEv } : {}), ...(action === "card" ? { cards: cardList(await readCards(env, bucket, uid)) } : {}) });
 }
 
 /**

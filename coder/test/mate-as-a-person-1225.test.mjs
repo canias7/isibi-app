@@ -56,3 +56,26 @@ walk("MP3: three Mates busy, the person in Coder in the middle and back: each ha
   await p.click('.gf-place:not([data-place="assistant"])'); await p.waitForTimeout(500); r.open(); await r.settle(); await p.click('.gf-place[data-place="assistant"]');
   for (const n of ["Ben", "Ann", "Cy"]) { await p.click('.gls-bot:has-text("' + n + '")'); await x.see("Done for ask-" + n, 40000); assert.equal((await p.innerText("#gfGloopyApp")).split("Done for ask-" + n).length - 1 <= 2, true); }
 });
+
+walk("MP4: Stop while Mate thinks ends it at once and its late answer never comes; an answer with no words says so; a file it makes arrives", DESK, async (x) => {
+  const { p, r } = x; await x.make("Rosa", "Reports"); const box = () => p.innerText("#gfGloopyApp");
+  r.hold = (q) => (q.tools || []).length > 0; x.steps([say("A late answer.")]); await x.send("Do a long thing"); await r.gate(); await p.click("#gfGloopyApp #cdStop");
+  await x.see("Ready"); r.open(); await r.settle(); await p.waitForTimeout(1500); assert.doesNotMatch(await box(), /A late answer/);
+  r.answer = () => say(""); await x.send("say nothing"); await x.see("No answer came back. Send it again."); assert.equal(await p.locator("#gfGloopyApp .cd-ai").evaluateAll((l) => l.filter((e) => !e.textContent.trim()).length), 0);
+  x.steps([say("", [call("bash", { command: "echo a,b > report.csv" }, "f1")]), say("", [call("files", { action: "send", path: "report.csv", name: "Report.csv" }, "f2")]), say("Here it is.")]);
+  await x.send("Make the report"); await x.see("Here it is."); await r.settle(); const sent = (await r.json("gloopy/chats")).chats.map((c) => c.id).flatMap((id) => r.events(id)).filter((e) => e.type === "result" && e.id === "f2"); assert.equal(sent[0].code, 0, sent[0].output); await p.waitForSelector("#gfGloopyApp :text('Report.csv')");
+});
+
+walk("MP5: on a phone a long name stays in one line with the buttons in reach, a table's words stay whole, a long command is on its card once, Never is not an error, an answered question is one quiet line", { width: 390, height: 844, on: false }, async (x) => {
+  const { p, r } = x, name = "A name forty characters long, exactly so"; await x.make(name, "Trips");
+  const h = await p.evaluate(() => { const y = (s) => document.querySelector("#gfGloopyApp " + s).getBoundingClientRect(); return [y(".gls-head").height, y("#cdMenu").top, y(".gls-me").bottom - y(".gls-head").bottom, y("#cdPc").right <= innerWidth]; });
+  assert.equal(h[0], 55); assert.ok(h[2] <= 0, String(h)); assert.equal(h[3], true); await p.click("#gfGloopyApp .gls-me"); await p.keyboard.press("Escape");
+  x.steps([say("| Day | Place | Cost | Notes |\n|---|---|---|---|\n| Mon | Lisbon | €120 | Take the early train, it is cheaper |")]); await x.send("Plan"); await p.waitForSelector("#gfGloopyApp .cd-table td");
+  assert.deepEqual(await p.$$eval("#gfGloopyApp .cd-table td", (l) => l.slice(0, 3).map((e) => { const g = document.createRange(); g.selectNodeContents(e); return new Set([...g.getClientRects()].map((q) => q.top)).size; })), [1, 1, 1]);
+  await r.settle(); const set = (m) => r.json("projects/gloopy-main/permissions", { method: "POST", body: { set: { t_bash: m } } }); await set("ask");
+  x.steps([say("", [call("bash", { command: "echo start " + "word ".repeat(40) + "END" }, "b1")]), say("Left it.")]); await x.send("Tidy"); await p.waitForSelector('#gfGloopyApp [data-approve="deny"]');
+  assert.equal((await p.innerText("#gfGloopyApp .gls-ok")).split("END").length, 2, "the whole command once"); await p.click('#gfGloopyApp [data-approve="deny"]'); await x.see("Left it."); await r.settle(); assert.ok((await p.$$eval("#gfGloopyApp .cd-user .cd-bubble", (l) => l.map((e) => e.innerText))).every((t) => t.length < 200));
+  await set("deny"); x.steps([say("", [call("bash", { command: "ls" }, "n1")]), say("Commands are off.")]); await x.send("List"); await x.see("Commands are off."); assert.doesNotMatch(await p.innerText("#gfGloopyApp .cd-log"), /✕ error/); await r.settle();
+  x.steps([say("", [call("ask_user", { questions: [{ question: "Which hotel?", header: "Hotel", options: [{ label: "Cheap", description: "far" }, { label: "Nice", description: "near" }] }] }, "q1")]), say("Nice, then.")]);
+  await x.send("Book"); await p.click('#gfGloopyApp .cd-ask-row:has-text("Nice")'); await p.click("#gfGloopyApp .cd-ask-go"); await x.see("Nice, then."); assert.equal(await p.$eval("#gfGloopyApp .cd-qline-show", (e) => getComputedStyle(e).borderTopWidth), "0px");
+});

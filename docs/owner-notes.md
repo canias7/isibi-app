@@ -14,6 +14,10 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **A card open in two windows** is one answer. The other window now shows the chat as it is, not an error.
 - **The first Mate, cleared, keeps its name, job and icon.** It went back to being called Mate. A name changed while Mate is answering stays too.
 - **Two choices changed quickly on the Permissions page both hold**, and so do two logins, cards or contacts saved in the Vault at the same moment.
+- **Stop works while Mate is thinking.** Before, its whole answer still came, however long it took.
+- **On a phone, a Mate with a long name** no longer pushes the top bar's buttons out of place, and a table keeps its words whole.
+- **In the chat:** a long command is on its card once, not twice; something set to Never says "not done", not "error"; an answer with no words says
+  "No answer came back. Send it again."; an answered question is one quiet line.
 - **A schedule you stop stays stopped** when a call to Mate's web address comes in at that moment.
 - **Ask and Never also cover single keys** that do something on a page, and addresses that do something when they are opened.
 - **A plugin's tool set to Never while its card waits** is not used by an Allow once pressed after that.

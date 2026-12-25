@@ -3626,10 +3626,12 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
   // THE OWNER'S STOP WHILE GROK ANSWERS (round 6; the owner, 2026-11-14: "do what claude code does"): Claude Code 2.1.325 aborts
   // its model's request at once, keeps nothing of the answer it cut, and adds "[Request interrupted by user]" ("by the owner"
   // here, coder-parallel.mjs; its ki on an aborted stream). Coder's request goes with an abort signal, and its Stop is looked
-  // for every STOP_POLL_MS meanwhile: STOP_SEEN when the Stop came first. In Coder's own runs; Gloopy's as before.
+  // for every STOP_POLL_MS meanwhile: STOP_SEEN when the Stop came first. In Coder's own runs, and Mate's since 2026-12-25 (its answer
+  // came all the same, however long after the Stop); a helper's as before.
   const STOP_SEEN = Symbol("stopped while Grok answered"), STOP_POLL_MS = 200;
+  const helperRun = !!offered && !localGloopy && !gloopyRun;
   const sendOrStop = (req) => {
-    if (offered || typeof deps.stopped !== "function") return deps.send(req);
+    if (helperRun || typeof deps.stopped !== "function") return deps.send(req);
     const ctl = new AbortController();
     let timer = null, over = false;
     const seen = new Promise((ok) => {
@@ -7641,7 +7643,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
     // (The owner's Stop while Grok answered, sendOrStop: its answer is not kept, cut by the Stop or come after the Stop's time,
     // as one Claude Code's Stop would have cut; then its mark of a model's answer cut short. Round 6.)
     // (The chat's record of what that request carried goes on the mark, as its answer is not kept: the cache fix.)
-    if (!offered && (answer === STOP_SEEN || ((await stopped()) && stopSaidAt() > 0 && stopSaidAt() < answeredAt))) { convo.push({ ...interruptedNote(false), ...(tsUpfrontNew ? { toolsDeclared: tsUpfrontNew } : {}), ...(tsLocksNew ? { toolLocks: tsLocksNew, toolLocksV: TOOLS_V } : {}) }); emit({ type: "stopped" }); return end("stopped"); }
+    if (!helperRun && (answer === STOP_SEEN || ((await stopped()) && stopSaidAt() > 0 && stopSaidAt() < answeredAt))) { convo.push({ ...interruptedNote(false), ...(tsUpfrontNew ? { toolsDeclared: tsUpfrontNew } : {}), ...(tsLocksNew ? { toolLocks: tsLocksNew, toolLocksV: TOOLS_V } : {}) }); emit({ type: "stopped" }); return end("stopped"); }
     }
     // PICTURES STAY FOR THE WHOLE JOB (live test, 2026-11-05: sending them only
     // in the first round made Grok invent a picture when it answered after a few
