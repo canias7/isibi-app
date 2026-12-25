@@ -13,13 +13,19 @@ export const DEFAULTS = Object.freeze({
   // ── The whole host ──
   totalMemoryMb: 24576,    // all awake computers together, of every kind, never go over this: 3 of 8 GB, or one of 16 and one of 8
   overheadMb: 384,         // what each awake computer costs this machine besides its own memory; NOT part of totalMemoryMb
-  maxComputers: 10,        // computers kept in all, of every kind, awake or asleep
+  maxComputers: 10,        // computers with a disk ready here, of every kind, awake or asleep; more accounts than that: see "Places"
   diskFloorGb: 60,         // less free than this on the host's disk: no NEW computers
   diskHardFloorGb: 10,     // less than this: none is woken either
   // ── Sleeping ──
   idleMinutes: 10,         // asleep after this long with nothing to do (never during a job)
   yieldIdleSeconds: 60,    // …or after only this long while somebody else waits for a computer
   reserveSeconds: 120,     // a freed place is kept this long for the first in line, then goes to the next
+  turnMinutes: 30,         // while somebody waits, one awake for this long sleeps once its job is done, and goes to the end of the line
+  // ── Places (places.mjs) ── When every place is taken and one more is needed, the computer unused for longest is put away as a
+  // checked, encrypted copy (GLOOPY_BACKUP_KEY must be set), and comes back whole on its next use.
+  awayAfterMinutes: 60,    // never one that was used less than this ago
+  awayAfterDays: 14,       // one unused for this long is put away before anybody needs its place; 0: only when somebody does
+  awayDir: "",             // where those copies are; empty: <dataDir>/away. Another disk must always be there: it is their only copy
   startSeconds: 75,        // how long one request waits for a computer to start (the tunnel cuts off at 100 s)
   // ── What runs the computers ──
   driver: "microvm",       // "microvm": Firecracker, a kernel of its own for each. "container": Docker, only for ownerAccounts
@@ -44,6 +50,9 @@ export const DEFAULTS = Object.freeze({
   backupDir: "",           // another disk; empty: none unless the command names a folder
   backupKeep: 7,           // copies kept for each account
   backupHour: -1,          // 0 to 23: the hour of the nightly copy; -1: only when asked
+  // ── Tidying (tidy.mjs) ──
+  logsMb: 500,             // this machine's logs, all together
+  buildCacheGb: 20,        // what Docker keeps so that the next build is quick
 });
 /** The secrets, by name only. */
 export const SECRETS = Object.freeze({ link: "GLOOPY_HOST_SECRET", backup: "GLOOPY_BACKUP_KEY" });
@@ -51,7 +60,7 @@ export const SECRETS = Object.freeze({ link: "GLOOPY_HOST_SECRET", backup: "GLOO
 const SIZES = { cpus: [1, 32], memoryMb: [512, 262144], diskGb: [5, 2000] };
 const LIMITS = {
   totalMemoryMb: [512, 1048576], overheadMb: [0, 8192], maxComputers: [1, 200], diskFloorGb: [0, 100000], diskHardFloorGb: [0, 100000],
-  idleMinutes: [1, 1440], yieldIdleSeconds: [5, 3600], reserveSeconds: [15, 1800], startSeconds: [5, 90], port: [1024, 65535], tickSeconds: [15, 300], backupKeep: [1, 365], backupHour: [-1, 23],
+  idleMinutes: [1, 1440], yieldIdleSeconds: [5, 3600], reserveSeconds: [15, 1800], turnMinutes: [1, 1440], awayAfterMinutes: [5, 100000], awayAfterDays: [0, 3650], logsMb: [50, 100000], buildCacheGb: [0, 2000], startSeconds: [5, 90], port: [1024, 65535], tickSeconds: [15, 300], backupKeep: [1, 365], backupHour: [-1, 23],
   uploadMbps: [0, 100000], downloadMbps: [0, 100000], openConnections: [0, 1000000], newConnections: [0, 100000],
 };
 /** Settings checked: a wrong one stops the host with words that say which, never silently replaced. */
@@ -79,7 +88,7 @@ export function checkConfig(raw = {}) {
   if (!Array.isArray(c.ownerAccounts) || c.ownerAccounts.some((x) => !/^[\w-]{1,100}$/.test(String(x)))) bad.push('"ownerAccounts" must be a list of account ids');
   if (!Array.isArray(c.dns) || !c.dns.length || c.dns.some((x) => !/^\d{1,3}(\.\d{1,3}){3}$/.test(String(x)))) bad.push('"dns" must be a list of IPv4 addresses');
   for (const k of ["dataDir", "runDir"]) if (!/^\/[\w.-]+(\/[\w.-]+)*$/.test(String(c[k]))) bad.push('"' + k + '" must be a full path');
-  if (c.backupDir && !/^\/[\w./ -]+$/.test(String(c.backupDir))) bad.push('"backupDir" must be a full path');
+  for (const k of ["backupDir", "awayDir"]) if (c[k] && !/^\/[\w./ -]+$/.test(String(c[k]))) bad.push('"' + k + '" must be a full path');
   if (!/^[a-z0-9][\w./:-]{0,200}$/.test(String(c.image))) bad.push('"image" is not an image name');
   // (Never open to the network: only the tunnel on this same machine connects to it.)
   if (!["127.0.0.1", "::1"].includes(c.listen)) bad.push('"listen" must be 127.0.0.1 (the tunnel connects from this machine)');

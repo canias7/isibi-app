@@ -13,9 +13,10 @@
 // passes. When one can't be made or used, the computer is closed cleanly, or started afresh from its disk; nothing on the
 // disk is lost either way.
 import http from "node:http";
-import { constants, existsSync, fstatSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync, rmSync, ftruncateSync, openSync, closeSync, statfsSync } from "node:fs";
+import { constants, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync, rmSync, ftruncateSync, openSync, closeSync, statfsSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
+import { settleDir } from "./store.mjs";
+import { dirname, join } from "node:path";
 import { run as realRun, pipe as realPipe, readUpTo, untilWell } from "./run.mjs";
 import { vmNet } from "./net.mjs";
 
@@ -28,10 +29,10 @@ export function readPlain(file, max = 65536) {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try { const s = fstatSync(fd); if (!s.isFile() || s.size > max) throw new Error(file + " is not a plain file"); return readFileSync(fd, "utf8"); } finally { closeSync(fd); }
 }
-/** Written whole, in place of whatever has that name. */
+/** Written whole, in place of whatever has that name; a power cut leaves the old or the new. */
 export function putPlain(file, data, mode = 0o660) {
   const tmp = file + "." + randomBytes(6).toString("hex");
-  try { writeFileSync(tmp, data, { mode, flag: "wx" }); renameSync(tmp, file); } catch (e) { rmSync(tmp, { force: true }); throw e; }
+  try { writeFileSync(tmp, data, { mode, flag: "wx" }); const fd = openSync(tmp, "r"); try { fsyncSync(fd); } finally { closeSync(fd); } renameSync(tmp, file); settleDir(dirname(file)); } catch (e) { rmSync(tmp, { force: true }); throw e; }
 }
 /** The disk at least this big. */
 function growDisk(file, bytes) {
@@ -81,7 +82,7 @@ export function bootCalls(m, { kernel, system, dir, limits = {} }) {
 }
 /** The page of settings its own root reads. */
 export function settingsPage(m, { system, dns, site = "" }) {
-  const s = JSON.stringify({ key: m.key, ...(m.kind && m.kind !== "gloopy" ? { kind: m.kind } : {}), ...(m.kind === "coder" && site ? { site } : {}), system, dns, renew: m.renewId || "none", keep: m.renewKeep || "all", check: m.check === true });
+  const s = JSON.stringify({ key: m.key, ...(m.kind && m.kind !== "gloopy" ? { kind: m.kind } : {}), ...(site ? { site } : {}), system, dns, renew: m.renewId || "none", keep: m.renewKeep || "all", check: m.check === true });
   if (Buffer.byteLength(s) > SETTINGS_BYTES) throw new Error("the computer's settings are too long");
   return Buffer.concat([Buffer.from(s), Buffer.alloc(SETTINGS_BYTES - Buffer.byteLength(s))]);
 }
@@ -117,6 +118,8 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
     // (Used once: renamed before it is opened, so a crash from here on can't open it again.)
     rmSync(join(dir, "snap.json"));
     renameSync(join(dir, "memory.snap"), join(dir, "memory.used")); renameSync(join(dir, "state.snap"), join(dir, "state.used"));
+    // (…and written down before it runs: after a power cut, an old memory on the disk it has changed since would damage its files.)
+    settleDir(dir);
     await api(sock(m.slot), "PUT", "/snapshot/load", { snapshot_path: join(dir, "state.used"), mem_backend: { backend_type: "File", backend_path: join(dir, "memory.used") }, resume_vm: true });
     // (A computer put to sleep before a limit was set, or with another one, gets today's.)
     const now = linkLimits(config);
@@ -144,15 +147,16 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
       // (The folder, its owner and the unit's user are made once by install.sh.)
       if (!existsSync(dir)) throw new Error("slot " + m.slot + " is not set up on this machine (run install.sh again with more slots)");
       const whose = nameIn(m.slot);
-      if (whose && whose !== m.name) throw new Error("slot " + m.slot + " holds another computer's disk");
+      if (whose && whose !== m.name && existsSync(join(dir, "disk.ext4"))) throw new Error("slot " + m.slot + " holds another computer's disk");
       const disk = join(dir, "disk.ext4");
       if (!existsSync(disk)) closeSync(openSync(disk, "wx", 0o660));
       growDisk(disk, m.diskGb * 2 ** 30);
       putPlain(join(dir, "name"), m.name);
     },
-    async start(m) {
+    /** `image`: the system it starts with (pool.mjs startIt); the newest one here when not said. */
+    async start(m, { image = "" } = {}) {
       if (!existsSync(join(config.runDir, "net-ready"))) throw new Error("the network rules are not loaded (start gloopy-net.service)");
-      const dir = dirOf(m.slot), id = systemId();
+      const dir = dirOf(m.slot), id = image || systemId();
       if (nameIn(m.slot) !== m.name) throw new Error("slot " + m.slot + " does not hold this computer");
       if (!id || !existsSync(systemFile(id))) throw new Error("the computers' system is not built yet (image/build-rootfs.sh)");
       let snap = null;
@@ -179,6 +183,8 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
         await api(s, "PUT", "/snapshot/create", { snapshot_type: "Full", snapshot_path: join(dir, "state.snap"), mem_file_path: join(dir, "memory.snap") }, { timeoutMs: 180_000 });
         await ctl("stop", m.slot, { timeoutMs: 20_000 });
         await run("fallocate", ["--dig-holes", join(dir, "memory.snap")], { timeoutMs: 180_000 }).catch(() => {});
+        // (On the disk itself first: a power cut must not leave the page below with half a memory, or with files older than it.)
+        await run("sync", [join(dir, "disk.ext4"), join(dir, "memory.snap"), join(dir, "state.snap")], { timeoutMs: 300_000 });
         // (Last: without this page the snapshot does not count.)
         putPlain(join(dir, "snap.json"), JSON.stringify({ name: m.name, system: m.image || systemId(), cpus: m.cpus, memoryMb: m.memoryMb, at: Date.now() }));
       } catch (e) {
@@ -201,15 +207,26 @@ export function microvmDriver(config, { run = realRun, pipe = realPipe, well = u
       dropSnap(dirOf(m.slot));
       m.renewId = randomBytes(8).toString("hex"); m.renewKeep = how === "reset" ? "files" : "all"; m.check = how !== "update";
     },
-    async remove(m) { const dir = dirOf(m.slot); dropSnap(dir); for (const f of ["disk.ext4", "settings.img", "name"]) rmSync(join(dir, f), { force: true }); },
+    hasImage: (id) => /^[\w.-]+$/.test(String(id)) && existsSync(systemFile(id)),
+    /** Whose disk is in which slot, as the slots themselves say. */
+    holders: () => slots().map((slot) => ({ slot, name: nameIn(slot) })).filter((x) => x.name && existsSync(join(dirOf(x.slot), "disk.ext4"))),
+    /** What a crash or a power cut left in the folder of one that is off: half a snapshot (as big as its memory), a used one, half a copy. */
+    async tidy(m) {
+      const dir = dirOf(m.slot);
+      if (nameIn(m.slot) !== m.name) return;
+      if (!existsSync(join(dir, "snap.json"))) dropSnap(dir); else for (const f of ["memory.used", "state.used"]) rmSync(join(dir, f), { force: true });
+      rmSync(join(dir, "in"), { recursive: true, force: true });
+      for (const f of readdirSync(dir)) if (/^(name|settings\.img|snap\.json)\.[0-9a-f]{12}$/.test(f)) rmSync(join(dir, f), { force: true });
+    },
+    async remove(m) { if (!m.slot || (nameIn(m.slot) && nameIn(m.slot) !== m.name)) return; const dir = dirOf(m.slot); dropSnap(dir); for (const f of ["disk.ext4", "settings.img", "name"]) rmSync(join(dir, f), { force: true }); },
     /** Which of these addresses can be opened from inside (the self-check). */
     async probe(m, to) { const r = await fetchFn(insideOf(m.slot) + "/probe", { method: "POST", redirect: "manual", headers: { "x-coder-key": m.key }, body: JSON.stringify({ to }), signal: AbortSignal.timeout(30_000) }); return JSON.parse(String((await readUpTo(r.body, 65536)) || "[]")); },
     async copyOut(m, stream) { await pipe("tar", ["-C", dirOf(m.slot), "--sparse", "-cf", "-", "disk.ext4"], { to: stream }); },
     async copyIn(m, stream) {
       const dir = dirOf(m.slot);
       dropSnap(dir);
-      mkdirSync(join(dir, "in"), { recursive: true });
-      try { await pipe("tar", ["-C", join(dir, "in"), "--sparse", "--no-same-owner", "-xf", "-", "disk.ext4"], { from: stream }); renameSync(join(dir, "in", "disk.ext4"), join(dir, "disk.ext4")); }
+      rmSync(join(dir, "in"), { recursive: true, force: true }); mkdirSync(join(dir, "in"));
+      try { await pipe("tar", ["-C", join(dir, "in"), "--sparse", "--no-same-owner", "-xf", "-", "disk.ext4"], { from: stream }); await run("sync", [join(dir, "in", "disk.ext4")], { timeoutMs: 600_000 }); renameSync(join(dir, "in", "disk.ext4"), join(dir, "disk.ext4")); settleDir(dir); }
       finally { rmSync(join(dir, "in"), { recursive: true, force: true }); }
       m.check = true;
     },
