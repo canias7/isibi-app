@@ -9,11 +9,29 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Teams (built, switched off)
+
+- **Nothing changes yet.** The Plans page still says "Coming soon" for Team until the switch is turned on.
+- **A team is a place of its own.** Bottom left, a person goes from Personal to the team and back. Chats, memory, connectors, Mates, schedules and
+  files of one never show in the other, on every device. The desktop app's local chats too.
+- **Making one:** Plans, Business, Create a team, name, people, monthly or yearly, pay. The team opens by itself once it is really paid.
+- **Three kinds of people.** The Owner (one) has the money, the people, the seats and the settings. Premium has more usage and can read what Standard people ask the
+  AI. Standard uses Coder and Mate. The Owner reads both; nobody reads the Owner.
+- **Everybody is told first.** Before writing in a team a person sees who can read, by name, and presses "I agree". They see each time a chat was opened.
+  Personal, chats on their own computer, passwords and saved logins can never be read.
+- **Seats:** $100 to start (your seat), then $30, $100 or $200 a person, a year for ten months' price. A person is added to the bill when they join. Up to 100 people.
+- **When somebody runs out** only they stop. They ask you, and you give a bigger seat, more once, or let them wait. Nothing is ever charged by itself.
+- **The team's pages:** Overview, People, Usage, Shared (connectors, skills, what Mate may do), Billing and Settings. In Settings you can switch parts off for
+  everybody (each connector, computer use, voice, plugins); people then see "Turned off by your team's owner".
+- **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
+- **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
+- Not in it yet: signing in with the company's account and two steps for everybody (a place is ready in Settings), and messages between people.
+
 ## 2026-12-25: Memberships (built, switched off)
 
 - **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
 - **Personal: Pro $20, Max $100, Ultra $200 a month**, plus tax. Same features in all three; only the usage changes (1x, 5x, 10x).
-- **Business:** Team shows its prices (from $100; Standard seat $30, Premium seat $100) and "Coming soon". Custom has a "Contact sales" form that
+- **Business:** Team shows its prices (from $100; Standard seat $30, Premium seat $100 or $200) and "Coming soon". Custom has a "Contact sales" form that
   arrives like a feedback report. No free trial.
 - **Monthly or yearly.** A year costs ten months: $200, $1,000, $2,000 ("Save 17%"). The usage still comes month by month.
 - **Changing:** up starts at once and only the difference is paid; down starts when what is paid for ends, and can be taken back until then.
@@ -139,6 +157,23 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   Shopify approves us. No restaurant service lets anyone book through it without a deal, so Mate books tables on their websites.
 - Two new rows on the Permissions page: Show results to choose from, and Search shops and travel services.
 - Not tried live yet: no real shop, wallet or search service was used. Tests: `mate-shop-1225`, `mate-shop-page-1225`.
+
+## 2026-12-25: Voice chat with a Mate
+
+- **The voice button in a Mate's chat starts a talk**, on the website, the phone app and the desktop app, with Cloud and Local Mates. Its figure
+  moves while it talks and listens. Mute, Back to typing, End, and a small panel for its voice, speed and language. No transcript box: what was
+  said is in the chat afterwards as ordinary messages. The sound isn't kept.
+- **The voice is light.** It chats and answers simple things. Real work goes to the Mate as a message in the same chat, so it has the same
+  memory, tools and Permissions. The talk goes on meanwhile, and the voice says the result shortly when it is done. It never speaks first and
+  never checks in during a silence.
+- **Cards:** they show on the screen. A clear spoken yes or no works for ordinary steps, once. Paying, booking, passwords, signing in, deleting
+  and commands are only answered on the screen; the server checks this too.
+- **Each Mate has its own voice, language and speed**, in its Edit window, with a sample to listen to.
+- **No cost by mistake:** the line to the voice closes after 20 quiet seconds and opens again at your next word. A talk ends after ten quiet
+  minutes with no work going on, or after an hour. One talk at a time for an account; another window asks before it takes over.
+- Said plainly on the screen: microphone refused or missing, not set up, no internet (it comes back by itself), a phone call, screen locked, the app in the background.
+- A Local Mate needs the next desktop app version to keep its voice choice and to remember small talk; the cloud ones don't.
+- Tested with a pretend voice, no paid call. Not tried yet with the real voice or on a real phone. Tests: `mate-voice-1225`, `mate-voice-page-1225`.
 
 ## 2026-12-25: Mate chooses how hard to think, by itself
 

@@ -86,7 +86,7 @@ test("the page is told shares and times, never what the AI costs", () => {
 
 test("the numbers: at cost while there is no margin, five and ten times the use, a year for ten months' price", () => {
   assert.equal(MARGIN, 0); assert.deepEqual(PLANS.map((p) => monthOf(p.id)), [dollars(20), dollars(100), dollars(200)]); assert.equal(PACK, dollars(10)); assert.equal(monthOf("max", 0.25), dollars(75));
-  assert.equal(seatMonthOf("standard"), dollars(30)); assert.equal(seatMonthOf("premium"), dollars(100));
+  assert.equal(seatMonthOf("standard"), dollars(30)); assert.equal(seatMonthOf("premium"), dollars(100)); assert.equal(seatMonthOf("premium_plus"), dollars(200));
   assert.equal(YEAR_PAYS, 10); assert.equal(yearSave(), 17); assert.deepEqual(PLANS.map((p) => money(priceOf(p.id, "year"))), ["$200", "$1,000", "$2,000"]);
 });
 test("which changes are made at once and which wait for the end of what is paid", () => {
@@ -129,4 +129,11 @@ test("a dear call starts only when all of what it will cost is left, also side b
 test("the record is the payer's; how much each person used is beside it", () => {
   const s = member(); use(s, 5, T, { by: "p1" }); use(s, 7, T, { by: "p2" }); use(s, 1, T, { by: "p1" }); assert.equal(s.month.used, 13); assert.equal(s.people.p1.used, 6); assert.equal(s.people.p2.used, 7);
   use(s, 3, END + 1, { by: "p1" }); use(s, 3, END + 2, { by: "p1" }); assert.equal(s.people.p1.used, 6, "a new month, counted anew");
+});
+
+test("more for one month, given once: the same gift twice adds once, it ends with its month, and a late one gives nothing", () => {
+  const s = member(); use(s, W, T); assert.equal(L.may(s, {}, T).ok, false); assert.deepEqual(L.give(s, { key: "ask-1", ticks: dollars(5), month: T }, T), { ok: true, had: false }); assert.deepEqual(L.give(s, { key: "ask-1", ticks: dollars(5), month: T }, T + 5), { ok: true, had: true });
+  assert.equal(L.room(s, T).left, dollars(5)); use(s, dollars(5), T); assert.equal(L.may(s, {}, T).ok, false); L.give(s, { key: "ask-2", ticks: dollars(3), who: "p2" }, T); assert.equal(L.extraOf(s, "p2"), dollars(3)); assert.equal(L.room(s, T).left, 0, "one person's is not everybody's");
+  L.roll(s, END + 1); assert.equal(L.room(s, END + 1).left, W); assert.equal(L.extraOf(s, "p2"), 0); assert.equal(L.give(s, { key: "ask-3", ticks: 5, month: T }, END + 1).why, "month"); assert.equal(L.give(s, { key: "ask-1", ticks: 5 }, END + 1).had, true);
+  for (const bad of [{ ticks: 5 }, { key: "x" }, { key: "x", ticks: -5 }]) assert.equal(L.give(s, bad, END + 1).why, "bad"); assert.equal(L.give(L.fresh(), { key: "x", ticks: 5 }, T).why, "none");
 });

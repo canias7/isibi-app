@@ -118,7 +118,7 @@
     const P = { cur: null };
     // (PERMISSIONS, its own page from the sidebar's More menu, owner 2026-12-17: "put it in the left bar of the chat instead of
     // settings"; it was a Settings section at /settings/permissions, which now opens it here.)
-    const PATHS = { plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
+    const PATHS = { ...Object.fromEntries(['', '/people', '/person', '/usage', '/shared', '/billing', '/settings', '/new', '/you'].map((k) => ['team' + k.replace('/', '-'), '/team' + k])), 'team-invite': '/team-invite', messages: '/messages', plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
     // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
     // Settings keeps its own Connectors section at /settings/connectors. 2026-12-12.)
     ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
@@ -849,6 +849,7 @@
       end();
     }
     if (r.status === 402 && window.gfPlan) window.gfPlan.refused(data);
+    if (r.status === 403 && data && data.place && window.gfTeam) window.gfTeam.refused(data);
     return { status: r.status, data };
   }
 
@@ -1139,7 +1140,19 @@
 
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
   const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), waits: gloopyWaits, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
+    voice: () => MV,
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
+  // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
+  const mateNow = (id) => (S.gloopys || []).find((x) => x.id === id) || (S.project && S.project.id === id ? S.project : null);
+  const MV = GL && window.makeMateVoice && window.MateVoiceLogic ? window.makeMateVoice({ S, call, esc, root: () => document.getElementById('gfGloopyApp'), name: (g) => GL.nameOf(mateNow(g.id) || g), fig: (h, g) => GL.fig(h, GL.shapeOf(mateNow(g.id) || g)), ask: (...a) => GL.ask(...a), fresh: (g) => mateNow(g.id) || g,
+    // (One user of the microphone at a time: a dictation, here or in Coder's box, and Coder's own voice, end first.)
+    quiet: async () => { try { if (voiceActive()) await voiceStop({}); const d = window.gfDictation; if (d && d.active()) await d.stop(); if (window.gfOne && window.gfOne.voice.on()) window.gfOne.voice.stop(); } catch (e) { /* none */ } },
+    reload: (id) => { if (S.project && S.project.id === id && !S.running && !S.sending) reloadChat(id); },
+    open: (g) => { const r = document.getElementById('gfGloopyApp'), t = [...document.querySelectorAll('.gf-place[data-place="assistant"], .gf-tab[data-agent="gloopy"]')].find((x) => x.getClientRects().length); if (r && r.hidden && t) t.click(); if (window.CoderPage && window.CoderPage.cur) window.CoderPage.close(); if (!S.project || S.project.id !== g.id) GL.openOne(g.id); },
+    pick: () => ({ ...(S.pick ? { model: S.pick.model, effort: S.pick.effort } : {}), tz: deviceZone() }),
+    saveSound: async (g, sound) => { const m = mateNow(g.id) || g, here = g.where === 'local' || g.here, H = window.gfLocalGloopys, r = here && H ? await H.edit(g.id, { sound }).catch(() => null) : await call('/gloopy/chats/' + encodeURIComponent(g.id), { method: 'POST', body: JSON.stringify({ sound }) }); if (!r || r.error || (r.status && r.status !== 200)) return (r && (r.error || (r.data && r.data.error))) || 'That could not be saved.'; m.sound = sound; if (S.project && S.project.id === g.id) S.project.sound = sound; return true; },
+    typing: (card) => { const r = S.root; if (!r) return; const c = card && [...r.querySelectorAll('.cd-secret, .cd-approve')].pop(); if (c) return c.scrollIntoView({ block: 'center' }); const b = r.querySelector('#cdIn') || r.querySelector('#cdVoiceMode'); if (b && !matchMedia('(pointer: coarse)').matches) b.focus(); } }) : null;
+  const spokenText = (t) => (MV ? MV.shown(t) : t);
   const GLS = () => !!(GL && S.many);
   const HB = GL && window.makeHandedBubbles ? window.makeHandedBubbles({ S, call, esc, redraw: () => draw() }) : { html: () => '', outcome: () => '' };
   // (Its phone calls and meetings: gloopy-calls.js.)
@@ -3859,7 +3872,8 @@
     document.addEventListener('keydown', key);
     const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
     const match = (x) => !st.q || (x.name + ' ' + x.url).toLowerCase().includes(st.q.toLowerCase());
-    const statusCell = (c) => c.status !== 'disabled' && cxHiddenBy(c) ? '<span class="cx-pill" data-tip="A connector on this computer points at the same address">Hidden: using the one on this computer</span>'
+    const TEAM_OFF = '<span class="pgx-st pgx-off">Turned off by your team’s owner</span>'; // (2026-12-25)
+    const statusCell = (c) => c.teamOff ? TEAM_OFF : c.status !== 'disabled' && cxHiddenBy(c) ? '<span class="cx-pill" data-tip="A connector on this computer points at the same address">Hidden: using the one on this computer</span>'
       : c.status === 'disabled' ? '<span class="cx-pill">Off</span>'
       : c.status === 'ok' ? '<span class="cx-ok" data-tip="Connected">' + CX_ICON.ok + '</span>' + (c.changes ? '<span class="cx-pill cx-pill-warn" data-tip="Its tools changed since you last looked">Tools changed</span>' : '')
       : '<span class="cx-warn" data-tip="' + esc(c.status === 'auth' ? 'Needs sign-in' : (c.error || 'Not working')) + '">' + CX_ICON.warn + '</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
@@ -3872,6 +3886,7 @@
     const hubStatus = (c) => {
       const open = '<button type="button" class="cx-btn" data-act="open" data-id="' + esc(c.id) + '">Manage</button>';
       if (c.status !== 'disabled' && cxHiddenBy(c)) return statusCell(c);
+      if (c.teamOff) return TEAM_OFF;
       if (c.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + open;
       if (c.status === 'ok') return (c.changes ? '<span class="cx-pill cx-pill-warn" data-tip="Its tools changed since you last looked">Tools changed</span>' : '<span class="pgx-st pgx-ok">Connected</span>') + open;
       if (c.status === 'auth') return '<span class="pgx-st pgx-warn">Needs sign-in</span><button type="button" class="cx-btn cx-btn-dark" data-act="check" data-id="' + esc(c.id) + '">Sign in</button>';
@@ -3918,7 +3933,7 @@
       return shown.map((c, i) => {
         const multi = c.parts.length > 1, open = multi && st.card === c.co;
         const head = i === 0 || shown[i - 1].group !== c.group ? '<div class="cx-group-h">' + esc(c.group) + ' <span class="cx-gn">' + n[c.group] + '</span></div>' : '';
-        const btn = multi
+        const btn = c.parts.every((k) => k.teamOff) ? TEAM_OFF : multi
           ? '<button type="button" class="cx-btn cx-btn-dark" data-act="card" data-co="' + esc(c.co) + '" aria-expanded="' + open + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === c.co ? 'Connecting…' : 'Connect') + '</button>'
           : '<button type="button" class="cx-btn cx-btn-dark" data-act="connect" data-url="' + esc(c.main.url) + '" data-name="' + esc(c.main.name) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === c.main.url ? 'Connecting…' : 'Connect') + '</button>';
         const row = '<div class="cx-row' + (multi ? ' cx-click cx-card' + (open ? ' cx-card-open' : '') : '') + '"' + (multi ? ' data-card="' + esc(c.co) + '" tabindex="0"' : '') + '><div class="cx-name">' + cxBadge(c.co, c.logo) + '<span><span>' + esc(c.co) + (multi ? '<span class="cx-nparts">' + c.parts.length + ' parts</span>' : '') + '</span><span class="cx-about">' + esc(c.main.about) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol">' + btn + '</div></div>';
@@ -7200,7 +7215,7 @@
       else if (e.type === 'line') { if (GLS()) out.push(LB.html(e)); }
       else if (GLS() && window.gfLineOver && window.gfLineOver(e)) out.push('<p class="gls-time">' + esc(e.text) + '</p>');
       else if (e.type === 'user' && e.sched && GLS()) out.push('<p class="gls-time">' + esc('Scheduled: ' + e.sched) + '</p>');
-      else if (e.type === 'user' && (ups = userPastes(GLOOPY && window.MateShop ? window.MateShop.words(e.text) : e.text, e.pastes), true)) out.push('<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
+      else if (e.type === 'user' && (ups = userPastes(GLOOPY && window.MateShop ? window.MateShop.words(e.text) : spokenText(e.text), e.pastes), true)) out.push('<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
       else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
@@ -7933,7 +7948,7 @@
     // (REWIND WORKING, OR WAITING FOR CODER'S END: a short grey line, audit I65 and M-b-24.)
     const busy = S.rewinding ? '<div class="cd-rewind-line" role="status">' + (S.rewinding === 'summarize' ? 'Summarizing…' : 'Rewinding…') + '</div>' : S.rewindAfter && S.running ? '<div class="cd-rewind-line" role="status">Rewind opens when Coder finishes</div>' : '';
     // (QUEUED, as the reference app's: grey, labelled "Queued", with ✕ to take it back into the box. The owner's option 3, 2026-12-02.)
-    return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Mate' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('') +
+    return busy + list.map((q) => '<div class="cd-user cd-queued"><div class="cd-queued-label">' + (S.running || (S.project && S.project.parked) ? (q.shell || q.cmd ? 'Runs when ' + (GLOOPY ? 'Mate' : 'Coder') + ' is done' : 'Queued') : 'Not sent yet') + ' <button type="button" class="cd-queued-x" data-unqueue="' + esc(q.qid) + '" aria-label="Take this message back" data-tip="Take it back to the message box">✕</button></div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(spokenText(q.text)) + '</div></div>').join('') +
       // (A LOCAL CHAT'S OWN, 2026-12-22: every message, command and "!" command that waits, the same grey line. Before, only the
       // "!" commands showed: a message typed while Coder works left the box and was nowhere until Coder read it.)
       (GLOOPY || !S.project ? [] : [...lqOutOf(S.project.id), ...localWaiting()]).map((q) => '<div class="cd-user cd-queued" data-local-wait' + (q.shell ? ' data-local-bang' : '') + '><div class="cd-queued-label">' + (q.shell || q.cmd ? (goes ? 'Runs when Coder is done' : 'Not sent yet') : goes || q.wait ? 'Queued' : 'Not sent yet') + '' + (q.out ? '' : ' <button type="button" class="cd-queued-x" data-unqueue-local="' + esc(q.lid || '') + '" aria-label="Take this ' + (q.shell || q.cmd ? 'command' : 'message') + ' back" data-tip="Take it back to the message box">✕</button>') + '</div><div class="cd-bubble' + (q.shell ? ' cd-bubble-shell' : '') + '">' + esc(q.text) + '</div></div>').join('');
@@ -7967,6 +7982,7 @@
     return '<div class="cd-head">' +
       '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
       '<span class="cd-gl-av" aria-hidden="true">' + gloopyFig(26) + '</span><b class="cd-title-bar">' + esc((S.project && S.project.title) || 'Mate') + '</b>' +
+      (S.project && window.gfTeam ? window.gfTeam.label(S.project) : '') +
       // (Its browser is the round globe button and a floating window since 2026-11-30, as Coder's: gloopyBubbleHTML.)
       // WHAT GLOOPY MAY DO (the owner, 2026-11-10: "all of it"): its settings, your rules and your sites, in one place.
       (S.project ? '<button type="button" class="cd-hbtn cd-web-btn" id="cdGset">' + ICON.sliders + 'Settings</button>' : '') +
@@ -8705,6 +8721,7 @@
         // (And a cloud chat's repository and branch, 2026-12-24: ghLineHTML.)
         // WHERE IT RUNS, LOCKED (2026-11-30, local mode): picked when the chat began; a chat can't switch.
         '' /* no Cloud/Local badge (owner, 2026-12-03: nothing from the cloud) */ : '') +
+      (isCloudChat(p) && window.gfTeam ? window.gfTeam.label(p) : '') +
       // THE CHAT'S WORKTREE (2026-11-30, the owner: in the chat, like the reference app's worktree.branch on its status line): while
       // Coder's commands are in one, its branch takes the chip's place with a small "worktree" tag; gone once Coder leaves it.
       (p && wtNow() ? '<span class="cd-branch cd-branch-wt" data-tip="' + esc('Worktree ' + wtNow().name + ' at ' + wtNow().path + (wtNow().branch ? ', on branch ' + wtNow().branch : '') + (p.branch ? ' (the chat\'s branch is ' + p.branch + (wtNow().from ? ', from ' + wtNow().from : '') + ')' : wtNow().from ? ' (from ' + wtNow().from + ')' : '')) + '">' + ICON.branch + '<span class="cd-ell">' + esc(wtNow().branch || wtNow().name) + '</span><span class="cd-wt-tag">worktree</span></span>'
@@ -13455,7 +13472,7 @@
   }
   /** Starts a recording: `via` is hold, tap or button. */
   async function voiceStart(via) {
-    if (!VOICE || voiceActive() || cvAny()) return;
+    if (!VOICE || voiceActive() || cvAny() || (window.gfMateVoice && window.gfMateVoice.on())) return;
     if (S.glOff) { S.voice.line = ''; voicePaint(); return GL.offSay(); }
     if (VF.paused(Date.now())) { S.voice.err = 'Voice input is failing repeatedly and has been paused'; return voicePaint(); }
     const i = voiceBox();
@@ -14007,13 +14024,15 @@
   // (THE CHAT'S CLOUD ENVIRONMENT, beside "Cloud": its button, menu and form are cloud-env.js. 2026-12-24.)
   const cloudEnvControlHTML = () => (window.gfCloudEnv ? window.gfCloudEnv.html(CL().repo) : '');
   if (!GLOOPY && window.gfCloudEnv) window.gfCloudEnv.use(call);
+  if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); window.gfPlan.onFree((name) => { if (DESKTOP_SCHED) Promise.resolve(DESKTOP_SCHED.runNow(name)).catch(() => {}); }); }
+  if (!GLOOPY && window.gfTeam) window.gfTeam.use(call, PAGE.mount); // (Personal and teams: team.js, 2026-12-25)
+  if (!GLOOPY && !PANE && window.gfMessages) window.gfMessages.use(call, { open: (id) => { if (/^gloopy-/.test(id)) ghOpen(id); else openProject(id); }, events: async (id) => ((await call('/projects/' + encodeURIComponent(id))).data || {}).events }); // (a team's people: messages.js)
+  if (window.gfPlan) window.addEventListener('gf:plan', () => { if (S.root && S.root.isConnected && S.phase === 'chat') draw(); });
   // (ITS FILES PANE, to look at: cloud-files.js. 2026-12-24.)
   if (!GLOOPY && typeof window !== 'undefined' && window.gfCloudFiles) {
     window.gfCloudFiles.use({ call, root: () => S.root, icons: { folder: KIND_FOLDER, doc: ICON.doc, search: SIDE_ICON.search } });
     window.addEventListener('gf:cloud-files', () => { S.titleMenu = false; if (S.root && S.phase === 'chat') draw(); });
   }
-  if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); window.gfPlan.onFree((name) => { if (DESKTOP_SCHED) Promise.resolve(DESKTOP_SCHED.runNow(name)).catch(() => {}); }); }
-  if (window.gfPlan) window.addEventListener('gf:plan', () => { if (S.root && S.root.isConnected && S.phase === 'chat') draw(); });
   if (!GLOOPY && typeof window !== 'undefined') window.addEventListener('gf:cloud-env', () => { if (S.root && S.phase === 'pick') draw(); });
   const CL = () => (S.cl = S.cl || { repo: '', branch: '', def: '', branches: null, tab: 'gh', open: false, menu: '', q: '', cid: '', more: [], adding: false });
   /** At most this many repositories beside a chat's first one (as the server's). */
@@ -14476,7 +14495,7 @@
     S, LT, ENDING: LT_ENDING, GH, call, esc, ltCall, LOCAL: DESKTOP_LOCAL, DESK: DESKTOP_DESK, SCHED: DESKTOP_SCHED, load: ghLoad, ask: storeAsk, reattach: ltReattach, saving: lsPending, readB64, lid: localLid, short: homeShort,
     info: async () => { S.local = S.local || {}; if (!S.local.info) await loadLocal(); return S.local.info || null; },
     signin: async () => DESKTOP_LOCAL.signin(await authPair()).catch(() => null),
-    known: (...ps) => { const ids = new Set(ps.map((x) => x.id)); S.projects = [...ps.map((x) => ({ ...entryOf(x), empty: false })), ...(S.projects || []).filter((x) => !ids.has(x.id))]; },
+    save: localSave, known: (...ps) => { const ids = new Set(ps.map((x) => x.id)); S.projects = [...ps.map((x) => ({ ...entryOf(x), empty: false })), ...(S.projects || []).filter((x) => !ids.has(x.id))]; },
     end: async (id) => { ltDrop(id); await DESKTOP_LOCAL.stop({ chat: id }).catch(() => null); },
     gone: (id) => { S.projects = (S.projects || []).filter((x) => x.id !== id); if (S.drafts) delete S.drafts[id]; },
     // (Coder's part of the page may not have shown yet: the model to use is read first.)
@@ -16658,7 +16677,7 @@
     if (upto || resume) call('/pages', { method: 'POST', body: JSON.stringify({ turnStarted: id, ...(upto ? { noticesUpto: upto } : {}), ...(resume ? { own: true } : {}) }) }).catch(() => null);
   }
   // (The plan's own notice in place of the red line when that is what the line is about; else the red line. plans.js, 2026-12-25.)
-  function planOrErrorHTML() { const s = window.gfPlan ? window.gfPlan.strip(S.error || '') : null; return s !== null && (s || !S.error) ? s : S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : ''; }
+  function planOrErrorHTML() { const s = (window.gfPlan ? window.gfPlan.strip(S.error || '') : null) || (window.gfTeam && !S.error && window.gfTeam.strip()) || null; return s !== null && (s || !S.error) ? s : S.error ? '<div class="cd-errbar">' + esc(S.error) + '</div>' : ''; }
   // (A SCHEDULED TASK WHOSE ACCOUNT CAN'T START ANYTHING NOW: its History says so, and it runs once when it can again.)
   async function planHeld(run) { const st = window.gfPlan ? await window.gfPlan.stoppedNow().catch(() => null) : null; if (!st) return; window.gfPlan.hold(run.name); throw new Error('Paused: ' + st.words + ' It runs once when it can again.'); }
   async function ltBgTurn(id, o) {
@@ -19696,7 +19715,7 @@
       (scrOn() && S.project ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
     if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
-    if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); }
+    if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); if (MV) MV.drawn(); }
     // (An open page stays over the chat when the chat is drawn again under it.)
     { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }
     drawBubble(root);
@@ -20612,7 +20631,7 @@
     on('#cdVoiceSend', 'click', () => voiceStop({ send: true }));
     // (Voice mode, talking back and forth, comes later: for now its button only says so. No model call.)
     on('#cdVoiceMode', 'mousedown', (e) => { if (window.gfOne) e.preventDefault(); });
-    on('#cdVoiceMode', 'click', (e) => { if (S.glOff) return GL.offSay(e.currentTarget); if (window.gfOne && !GLOOPY) { window.gfOne.voice.start(); return; } const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = PANE && document.documentElement.classList.contains('gf-pane') && window.parent.gfOne ? 'Voice mode works in the chat on the left' : 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
+    on('#cdVoiceMode', 'click', (e) => { if (S.glOff) return GL.offSay(e.currentTarget); if (window.gfOne && !GLOOPY) { window.gfOne.voice.start(); return; } if (GLS() && MV && S.project) { MV.start(mateNow(S.project.id) || S.project); return; } const b = e.currentTarget, f = b.closest('form'); if (!f || f.querySelector('.cd-vmode-tip')) return; const t = document.createElement('span'); t.className = 'cd-vmode-tip'; t.setAttribute('role', 'status'); t.textContent = PANE && document.documentElement.classList.contains('gf-pane') && window.parent.gfOne ? 'Voice mode works in the chat on the left' : 'Voice mode is coming soon'; f.appendChild(t); setTimeout(() => t.remove(), 2200); });
     on('#cdFile', 'change', (e) => { addPics(e.target.files); e.target.value = ''; });
     on('[data-unpic]', 'click', (e) => { e.stopPropagation(); S.pics.splice(Number(e.currentTarget.dataset.unpic), 1); draw(); });
     on('[data-unpaste]', 'click', (e) => { e.stopPropagation(); S.pastes.splice(Number(e.currentTarget.dataset.unpaste), 1); draw(); });
@@ -20837,10 +20856,11 @@
   // (Each page by its address: the sidebar's pages, opened again on reload and on back or forward.)
   function routeTo(h) {
     if (!S.root || !S.root.isConnected || !S.root.getClientRects().length) return false;
+    if (/^team/.test(h) && window.gfTeam) return window.gfTeam.show(h);
     const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), settings: showGloopySettings, plans: () => window.gfPlan.show('plans'), plan: () => window.gfPlan.show('plan'), connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
       profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
-      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), plan: () => window.gfPlan.show('plan'),
+      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), messages: () => { if (window.gfMessages) window.gfMessages.show(); }, plan: () => window.gfPlan.show('plan'),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'installed'); },
       pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },

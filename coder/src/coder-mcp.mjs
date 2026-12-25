@@ -12,6 +12,7 @@
 // session, each request carrying its version and Coder's capabilities, as Claude Code speaks it: src/coder-mcp-era.mjs.)
 // Its sign-in is OAuth 2.1 with PKCE, the server found from the MCP server's protected-resource metadata (RFC 9728), and
 // Coder registered as a client on the fly (RFC 7591).
+import { connectorsHere } from "./team-shared.mjs";
 import { seal, unseal } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { readJson, updateJson } from "./coder-store.mjs";
@@ -98,7 +99,7 @@ const goodList = (v) => (Array.isArray(v) ? v.filter((c) => c && typeof c.id ===
  * A person's connectors. A list that could not be read throws (2026-12-22): it was taken for "no connectors", so the page
  * showed none, and adding one at that moment wrote a list with only the new one, every other connector and its sign-in gone.
  */
-export const readConnectors = async (bucket, uid) => goodList((await readJson(bucket, listKey(uid), [])).value);
+export const readConnectors = async (bucket, uid) => connectorsHere(bucket, uid, goodList((await readJson(bucket, listKey(uid), [])).value), (url) => !!catalogEntryOf(url)); // (in a team, less what its owner has off)
 export const writeConnectors = (bucket, uid, list) => putJson(bucket, listKey(uid), list.slice(0, CONNECTORS_MAX));
 /**
  * THE LIST CHANGED AS IT IS AT THE MOMENT OF WRITING (2026-12-22): `fn(list)` changes the list it is given, or gives a new one;
@@ -235,7 +236,7 @@ export async function setConnectorState(bucket, uid, id, { disabled, seen }) {
 /** What the page is shown of a connector: never its sign-in. */
 export function connectorOut(c) {
   const k = catalogEntryOf(c.url);
-  return { id: c.id, name: c.name, url: c.url, about: c.about || (k ? k.about : ""), custom: !k, ...(logoOf(c.url) ? { logo: logoOf(c.url) } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(unsetPerm(c, t) && !asksAlways(c, t) ? { unset: true } : {}), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
+  return { id: c.id, name: c.name, url: c.url, ...(c.teamOff ? { teamOff: true } : {}), about: c.about || (k ? k.about : ""), custom: !k, ...(logoOf(c.url) ? { logo: logoOf(c.url) } : {}), auth: c.auth || "none", status: c.disabled ? "disabled" : c.status || "ok", disabled: !!c.disabled, ...(c.ownClient ? { ownClient: true } : {}), ...(c.scopes ? { scopes: c.scopes } : {}), ...(c.changes && (c.changes.added.length || c.changes.removed.length || c.changes.changed.length) ? { changes: c.changes } : {}), error: c.error || "", tools: (c.tools || []).map((t) => ({ name: t.name, title: t.title || "", description: String(t.description || "").slice(0, 300), readOnly: !!t.readOnly, perm: permOf(c, t), ...(unsetPerm(c, t) && !asksAlways(c, t) ? { unset: true } : {}), ...(t.always ? { always: true } : {}) })), prompts: (c.prompts || []).map((x) => ({ name: x.name, description: x.description, command: "/" + slug(c.name) + ":" + x.name })), resources: (c.resources || []).slice(0, 50).map((x) => ({ uri: x.uri, name: x.name, mention: "@" + slug(c.name) + ":" + x.uri })), at: c.at || 0 };
 }
 
 /** A connector's address: https only (http only for localhost tests), no user name or password in it. */

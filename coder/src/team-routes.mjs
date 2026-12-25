@@ -14,13 +14,14 @@
 //   POST /team/<id>/<what>            see the switch below
 //   POST /team/invite                 { team, secret } what an invite is for      POST /team/join  { team, secret, agree }
 // THE PHONE APPS are shown no price and no way to pay, as with an account's own plan.
+import { CATALOG } from "./coder-catalog.mjs";
 import { teamPaid } from "./plan-stripe.mjs";
 import { freeEmail, plansOn, PLAN, TEAM as PRICE, money, yearSave, seatBy, priceFor } from "./plan-config.mjs";
 import { TEAM, KINDS, ONE, isPremium, teamsOn, teamsSold, teamCents, seatCents } from "./team-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { can, team, cleanEmail, cleanTeamName } from "./team-ledger.mjs";
 import { memberNow, newPlace, newTeamId, TEAM_ID, PlaceStop, stopAnswer } from "./team-place.mjs";
-import { readShared, setSharedPerm, changeShared, shutKey } from "./team-shared.mjs";
+import { readShared, setSharedPerm, setPart, changeShared, shutKey, PARTS } from "./team-shared.mjs";
 import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
 import { chatLine, readChat } from "./team-chats.mjs";
 import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
@@ -68,7 +69,7 @@ async function deletedOf(env, bucket, uid, now) {
 }
 const noted = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => { const l = (d && Array.isArray(d.teams) && d.teams) || []; return l.includes(id) ? undefined : { ...d, teams: [...l, id].slice(-50) }; }, { fallback: {}, tries: 10 });
 const draftIs = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => ({ teams: [], ...d, draft: id }), { fallback: {}, tries: 10 });
-const shortOf = (p) => ({ id: p.team, name: p.teamName, role: p.role, place: p.place, me: p.name, pic: p.pic, uid: p.uid, state: p.state, works: p.works, agreed: p.agreed, ...(p.askVer ? { askVer: p.askVer } : {}), kind: p.kind, readable: p.readVer, readBy: p.role === "owner" ? "" : isPremium(p.kind) ? "owner" : "premium", readers: p.readers, owner: p.owner, people: p.people, ...(p.stop ? { stop: p.stop } : {}) });
+const shortOf = (p) => ({ id: p.team, name: p.teamName, role: p.role, place: p.place, me: p.name, pic: p.pic, uid: p.uid, state: p.state, works: p.works, agreed: p.agreed, ...(p.askVer ? { askVer: p.askVer } : {}), kind: p.kind, readable: p.readVer, readBy: p.role === "owner" ? "" : isPremium(p.kind) ? "owner" : "premium", readers: p.readers, owner: p.owner, people: p.people, ...(p.asks ? { asks: p.asks } : {}), ...(p.ask ? { ask: p.ask } : {}), ...(p.stop ? { stop: p.stop } : {}) });
 const originOf = (env) => String(env.APP_ORIGIN || "https://gofarther.dev").replace(/\/+$/, "");
 const both = (f) => ({ month: money(f("month")), year: money(f("year")) });
 
@@ -118,7 +119,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
     }
     const me = await memberNow(env, id, { uid: user.id }, { user, request }), by = user.id, boss = can(me, "run"), sees = can(me, "see"), owner = can(me, "bill");
-    const seen = async (extra = {}) => json({ ...(await shown(id, by, owner, boss)), ...extra });
+    const seen = async (extra = {}) => json({ ...(await shown(id, by)), ...extra });
     if (m === "GET") {
       if (what === "") {
         if (owner && sold) { try { if (url.searchParams.get("fresh") === "1") await reconcileTeam(env, id, o); await settleSeats(env, id, o); } catch (e) { console.log("team: " + String(e.message).slice(0, 120)); } }
@@ -181,6 +182,13 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         return json(await sharedOut(id, boss));
       }
       case "connector": case "skill": return await sharePart(what);
+      case "part": {
+        if (!boss) return refuse("role");
+        const one = b.url ? CATALOG.find((k) => k.url === b.url) || { name: String(b.url).slice(0, 100) } : PARTS.find((k) => k.key === b.key) || {};
+        if (!(await setPart(bucket, id, { key: String(b.key || ""), url: b.url, on: b.on }))) return json({ error: "That can’t be changed." }, 400);
+        await team(env, id, "note", { by, what: b.on ? "part on" : "part off", detail: one.label || one.name }, now);
+        return json(await sharedOut(id, boss));
+      }
       case "delete": {
         if (!owner) return refuse("role");
         if (cleanTeamName(b.confirm) !== me.teamName) return json({ error: "Type the team’s name to delete it." }, 400);
@@ -212,6 +220,14 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       const kind = String(b.kind || ""), v = await team(env, id, "view", { by }, now), who = owner && v.people.find((p) => p.uid === uid);
       if (!who) return refuse(owner ? "gone" : "role");
       const place = who.place, turn = async (left) => team(env, id, "kind", { by, uid, kind, ...(left === undefined ? {} : { left }) }, now);
+      // WHAT IT WOULD COST is said first (`look`), and again when it adds to the bill and no yes came with it: nothing is changed by asking.
+      const x = b.look === true || b.pay !== true ? await team(env, id, "look_kind", { by, uid, kind }, now) : null;
+      if (x && x.why === "seat") {
+        if (phone || !sold) return refuse(sold ? "seat" : "price");
+        const w = await team(env, id, "who", {}, now), out = { pay: money(costNow(w.sub, w.paid, x.need, now)), next: money(teamCents(x.next, w.sub.every)), every: w.sub.every, until: w.sub.end };
+        return b.look === true ? json({ ok: true, ...out }) : json({ error: "This adds to the team’s bill.", why: "pay", now: out.pay, ...out }, 409);
+      }
+      if (b.look === true) return x.ok ? json({ ok: true, pay: "", later: x.at || 0 }) : refuse(x.why);
       const go = async () => {
         let x = await turn();
         if (x.why === "left") { const l = env.PLAN_ACCOUNT ? await account(env, place, "leave") : { left: 0 }; x = await turn(l.left); if (!x.ok) await pushSeats(env, id, uid); }
@@ -220,8 +236,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       let r = await go();
       if (r.why === "seat") {
         if (phone || !sold) return refuse(sold ? "seat" : "price");
-        const w = await team(env, id, "who", {}, now);
-        if (b.pay !== true) return json({ error: "This adds to the team’s bill.", why: "pay", now: money(costNow(w.sub, w.paid, r.need, now)), next: money(teamCents(r.next, w.sub.every)), every: w.sub.every, until: w.sub.end }, 409);
+        if (b.pay !== true) return refuse("busy");
         // (Asked again under the lock: said yes to twice, it is paid for once.)
         const paid = await paySeats(env, id, async () => { const x = await turn(); return x.why === "seat" ? x.need : null; }, o);
         if (paid.why) return refuse(paid.why);
@@ -315,14 +330,15 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     if (!r.ok) return no(r.why);
     await bucket.delete(shutKey(r.place));
     await pushSeats(env, id, user.id);
+    if (sold) await settleSeats(env, id, o).catch((e) => console.log("team seats: " + String(e.message).slice(0, 120)));
     return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
   }
   function pricesOut() {
     const x = (k) => both((e) => seatCents(k, e));
     return { start: both((e) => teamCents(ONE, e)), startCents: teamCents(ONE), seats: PRICE.seats.map((s) => ({ id: s.id, name: s.name, cents: s.cents, price: x(s.id), premium: isPremium(s.id), times: Math.round((s.times / PRICE.seats[0].times) * 10) / 10 })), more: Math.floor(seatBy("premium").times / seatBy("standard").times), yearPays: priceFor(1, "year"), save: yearSave(), max: TEAM.max };
   }
-  async function shown(id, by, owner, boss) {
-    const v = await team(env, id, "view", { by }, now);
+  async function shown(id, by) {
+    const v = await team(env, id, "view", { by }, now), boss = !!v.log, owner = !!v.bill;
     // (`place` is how this server finds a person's work: no page needs anybody's but their own.)
     const row = async ({ place, chats, open, ...p }) => {
       if (!chats) return p;
@@ -349,13 +365,16 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       const base = { uid: p.uid, name: p.name, kind: p.kind, role: p.role, ask: p.ask, spent: p.packs };
       if (!counted) return { ...base, free: true };
       const r = await account(env, p.place, "view").catch(() => null), u = r && r.view;
-      return { ...base, ...(!u ? { down: true } : { used: u.month ? u.month.used : 0, week: u.week ? u.week.used : 0, resetsAt: u.month ? u.month.resetsAt : 0, weekResetsAt: u.week ? u.week.resetsAt : 0, stopped: u.stopped ? u.stopped.which : "", packs: u.packs }) };
+      return { ...base, ...(!u ? { down: true } : { used: u.month ? u.month.used : 0, week: u.week ? u.week.used : 0, resetsAt: u.month ? u.month.resetsAt : 0, weekResetsAt: u.week ? u.week.resetsAt : 0, stopped: u.stopped ? u.stopped.which : "" }) };
     }));
     return { free: !counted, people };
   }
   async function sharedOut(id, boss) {
-    const s = await readShared(bucket, id), row = ({ key, label, hint }) => ({ key, label, hint, mode: s.perms[key] || "allow" });
-    return { ok: true, can: boss, perms: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), connectors: s.connectors.map(({ name, url, on, by }) => ({ name, url, on: on !== false, by: by || "" })), skills: s.skills.map((x) => ({ name: x.name, description: x.description, on: x.on !== false, by: x.by || "", ...(boss ? { body: x.body } : {}) })) };
+    const s = await readShared(bucket, id), row = ({ key, label, hint }) => ({ key, label, hint, mode: s.perms[key] || "allow" }), off = new Set(s.off.connectors);
+    // (`parts` and `apps`: what the team can use. Messages is listed once there are any: CODER_MESSAGES.)
+    const parts = PARTS.filter((p) => p.key !== "messages" || env.CODER_MESSAGES === "on").map((p) => ({ ...p, on: s.off[p.key] !== true })), known = new Set(CATALOG.map((k) => k.url));
+    const apps = [...s.connectors.filter((c) => !known.has(c.url)).map((c) => ({ name: c.name, url: c.url, on: !off.has(c.url) })), ...CATALOG.map((k) => ({ name: k.name, url: k.url, on: !off.has(k.url) }))];
+    return { ok: true, can: boss, parts, apps, perms: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), connectors: s.connectors.map(({ name, url, on, by }) => ({ name, url, on: on !== false, by: by || "" })), skills: s.skills.map((x) => ({ name: x.name, description: x.description, on: x.on !== false, by: x.by || "", ...(boss ? { body: x.body } : {}) })) };
   }
   /** One chat of the person's own work in the team, and the name of the next: the page puts them in one file. */
   async function exported(place, at) {

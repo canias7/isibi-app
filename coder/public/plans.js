@@ -13,7 +13,7 @@
 (function () {
   'use strict';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const D = window.gofartherDesktop, LATER = 'gf_plan_seen', HELD = 'gf_plan_held';
+  const D = window.gofartherDesktop, IN = window.Auth && window.Auth.team && window.Auth.team() ? '.' + window.Auth.team() : '', LATER = 'gf_plan_seen' + IN, HELD = 'gf_plan_held' + IN;
   let ask = null, mount = null, v = null, at = 0, loading = null, failed = '', page = null, touched = 0, free = null, wasRefused = false;
   const st = { busy: '', err: '', sure: false, move: null, side: 'personal', every: '', want: '', form: null, sent: false, paid: '', until: 0, timer: 0 };
   for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { touched = Date.now(); }, true);
@@ -74,12 +74,18 @@
   const blank = (words) => '<div class="pl-say">' + words + '</div>';
   const waiting = () => blank(failed ? '<p>' + esc(failed) + '</p>' + btn('again', 'Try again') : '<p>Loading…</p>');
 
+  // IN A TEAM'S PLACE (team.js) there is nothing to buy for oneself: the seat's use, and "Ask for more".
+  const seat = () => (v && v.on && v.team && v.team.id ? v.team : null), T = () => window.gfTeam;
+  const askBtn = () => (T() ? btn('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more', { main: 1 }) : '');
+  const seatHTML = () => { const t = seat(), said = T() && T().asked ? T().answer(T().asked) : ''; return '<section class="pl-box"><h2>' + (v.state === 'free' ? 'Free' : esc(t.seat) + ' seat') + '</h2><p>' + (v.state === 'free' ? 'This team is free to use, and has no limit.' : 'In ' + esc(t.name) + '. Your team pays for it.') + '</p></section>' + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(v.stopped.words) + '</p>' : '') + (v.month ? '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and Mate share one amount. It is yours alone: nobody else in the team uses it up.</p>' + parts() + (v.stopped || near() ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '') + '</section>' : ''); };
+
   function plansHTML() {
     if (!v) return waiting();
     if (!v.on) return blank('<p>Go Farther is free for now. There is nothing to buy.</p>');
+    if (seat()) return blank('<h2>Your team pays here</h2><p>You’re in ' + esc(seat().name) + '. Plans of your own are in Personal.</p>' + btn('usage', 'Plan and usage'));
     if (/^(wait|back)-/.test(st.paid)) return blank('<h2>' + (st.paid.startsWith('wait') ? 'Finish paying in your browser' : 'Checking your payment…') + '</h2><p>' + (st.paid.startsWith('wait') ? 'The payment page is open in your browser. This page changes by itself when the payment is in.' : 'This takes a few seconds.') + '</p>' + (st.paid.startsWith('wait') ? btn('unwait', 'Back to plans') : ''));
     if (/^late-/.test(st.paid)) return blank('<h2>No payment yet</h2><p>If you paid, it can take a few minutes to show here. If you closed the payment page, nothing was charged.</p>' + btn('late', 'Look again') + btn('unwait', 'Back to plans'));
-    if (/^in-/.test(st.paid)) return blank('<h2>You’re in</h2><p>' + (st.paid === 'in-pack' ? 'Your pack is added. It’s used after your plan’s own amount, and doesn’t run out with the month.' : 'Your ' + esc(name()) + ' plan is on. It renews on ' + esc(day(v.end)) + '. Coder and Mate are ready.') + '</p>' + btn('start', 'Start', { main: 1 }) + btn('usage', 'Plan and usage'));
+    if (/^in-/.test(st.paid)) return blank('<h2>You’re in</h2><p>' + (st.paid === 'in-pack' ? 'Your pack is added. It’s used after your plan’s own amount, and doesn’t run out with the month.' : 'Your ' + esc(name()) + ' plan is on. It renews on ' + esc(day(v.end)) + '. Coder and your Mates are ready.') + '</p>' + btn('start', 'Start', { main: 1 }) + btn('usage', 'Plan and usage'));
     if (v.phone) return v.state === 'free' || running() ? blank('<h2>' + (v.state === 'free' ? 'This account is free to use' : 'You have the ' + esc(name()) + ' plan') + '</h2>' + btn('usage', 'Plan and usage')) : blank('<h2>No plan on this account</h2><p>Nothing new can be started. Your chats, files and settings are all here to read.</p><p>Plans can’t be bought in this app.</p>');
     if (st.form) return salesHTML();
     const S = v.state, mine = running(), every = st.every || (v.plan && v.plan.every) || 'month', team = st.side === 'business';
@@ -102,7 +108,7 @@
     return '<div class="pl-top"><h1>Choose your plan</h1><div class="pl-side">' + pick('side:personal', !team, 'Personal') + pick('side:business', team, 'Business') + '</div><div class="pl-every">' + pick('every:month', every === 'month', 'Monthly') + pick('every:year', every === 'year', 'Yearly <span class="pl-save">Save ' + v.save + '%</span>') + '</div></div>' +
       (said ? '<p class="pl-lead">' + esc(said) + '</p>' : '') + (fix ? '<div class="pl-fix">' + fix + '</div>' : '') + err() +
       (team ? '<div class="pl-cards is-two">' +
-        card({ id: 'team', name: 'Team', best: true, head: 'For your company', about: 'One bill for everybody.', cost: cost(v.team.price, true), list: v.team.seats.map((x) => '<b>' + esc(x.name) + ' seat</b> ' + esc(x.price[every]) + (every === 'year' ? ' a year' : '') + ' for each person' + (x.use ? ', ' + esc(x.use) : '') + (x.sees ? ', and ' + esc(x.sees) : '')).concat(v.team.open ? v.team.gives.map((x) => (x === v.team.strong ? '<b>' + esc(x) + '</b>' : esc(x))) : []) }, btn('team', v.team.open ? 'Create a team' : 'Coming soon', { main: 1, off: !v.team.open || !window.gfTeam })) +
+        card({ id: 'team', name: 'Team', best: true, head: 'For your company', about: 'One bill for everybody.', cost: cost(v.team.price, true), list: v.team.kinds.map((x) => '<b>' + esc(x.name) + ' seat</b> ' + esc(x.price[every]) + (every === 'year' ? ' a year' : '') + ' for each person' + (x.use ? ', ' + esc(x.use) : '') + (x.sees ? ', and ' + esc(x.sees) : '')).concat(v.team.open ? v.team.gives.map((x) => (x === v.team.strong ? '<b>' + esc(x) + '</b>' : esc(x))) : []) }, btn('team', v.team.open ? 'Create a team' : 'Coming soon', { main: 1, off: !v.team.open || !window.gfTeam })) +
         card({ id: 'custom', name: 'Custom', head: 'Made for you', about: 'Bigger teams and special needs.', cost: '<b>Let’s talk</b>', list: ['Everything in Team', 'More use for each person', 'Your own limits and rules', 'Help setting it up'] }, btn('sales', 'Contact sales')) + '</div>' + (v.team.note ? '<p class="pl-lead pl-note">' + esc(v.team.note) + '</p>' : '') + '<p class="pl-under">A team is up to ' + v.team.most + ' people. For more, contact sales.<br>Plus tax where it applies. Cancel any time.</p>'
         : '<div class="pl-cards">' + v.plans.map((p) => card({ ...p, tag: p.best ? 'Recommended' : '', cost: cost(p.price), list: v.gives.map((g) => '<b>' + esc(g[0]) + '</b> ' + esc(g[1])).concat('<b>' + esc(p.use) + '</b>') }, act_(p))).join('') + '</div><p class="pl-under">Every plan has the same features. Only the usage changes.' + (S === 'none' ? ' Without one, your chats and files stay readable.' : '') + '<br>Plus tax where it applies. Renews every ' + every + ' until you cancel. Cancel any time. <a href="/terms" target="_blank" rel="noopener">Terms</a></p>');
   }
@@ -114,9 +120,11 @@
   }
   const bar = (name, x) => '<div class="pl-use"><div class="pl-uset"><b>' + name + '</b><span>' + x.used + '% used</span></div><div class="pl-bar" role="progressbar" aria-label="' + name + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + x.used + '"><i style="width:' + Math.min(100, x.used) + '%"' + (x.used >= 100 ? ' class="is-full"' : x.used >= v.notice ? ' class="is-near"' : '') + '></i></div><small>Starts again ' + esc(when(x.resetsAt)) + '</small></div>';
   const PART = { coder: 'Coder', mate: 'Mate', voice: 'Voice', media: 'Pictures and videos', lines: 'Calls and meetings' };
+  const parts = () => { const ps = Object.entries(v.parts || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]); return ps.length ? '<ul class="pl-parts">' + ps.map(([k, n]) => '<li><span>' + esc(PART[k] || 'Other') + '</span><span>' + n + '%</span></li>').join('') + '</ul>' : ''; };
   function usageHTML() {
     if (!v) return waiting();
     if (!v.on) return blank('<p>Go Farther is free for now, with no limit.</p>');
+    if (seat()) return seatHTML();
     if (v.state === 'free') return '<section class="pl-box"><h2>Free account</h2><p>This account doesn’t need a plan, and has no limit.</p></section>';
     const S = v.state, buy = !v.phone;
     const words = {
@@ -133,10 +141,8 @@
     h += '</section>';
     if (v.stopped && v.stopped.words && running()) h += '<p class="pl-warn" role="status">' + esc(v.stopped.words) + '</p>';
     if (v.month) {
-      h += '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and Mate share one amount. Bigger jobs, pictures, videos, voice, phone calls and meetings use more of it.</p>';
-      const ps = Object.entries(v.parts || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-      if (ps.length) h += '<ul class="pl-parts">' + ps.map(([k, n]) => '<li><span>' + esc(PART[k] || 'Other') + '</span><span>' + n + '%</span></li>').join('') + '</ul>';
-      h += '</section>';
+      h += '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and your Mates share one amount. Bigger jobs, pictures, videos, voice, phone calls and meetings use more of it.</p>';
+      h += parts() + '</section>';
     }
     if (buy && v.more && (running() || packs())) {
       const m = v.more, can = S === 'active' || S === 'ending';
@@ -168,7 +174,7 @@
     down: (id) => { st.move = id; st.err = ''; st.every = ev(); draw(); }, nomove: () => { st.move = null; st.err = ''; draw(); }, move: () => act('move', '/change', { plan: st.move, every: ev(), app: !!D }), stay: () => act('stay', '/stay', {}),
     side: (x) => { st.side = x; st.err = ''; draw(); }, every: (x) => { st.every = x; st.err = ''; draw(); }, pack: () => act('pack', '/checkout', { kind: 'pack', app: !!D }), portal: () => act('portal', '/portal', {}),
     cancel: () => act('cancel', '/cancel', {}), resume: () => act('resume', '/resume', {}), sure: () => { st.sure = true; st.err = ''; draw(); }, keep: () => { st.sure = false; draw(); },
-    plans: () => show('plans'), usage: () => show('plan'), start: () => { st.paid = ''; if (window.CoderPage) { if (window.CoderPage.cur && window.CoderPage.cur.set) window.CoderPage.back(); else window.CoderPage.close(); } },
+    askmore: () => { if (T()) T().more(); }, plans: () => show('plans'), usage: () => show('plan'), start: () => { st.paid = ''; if (window.CoderPage) { if (window.CoderPage.cur && window.CoderPage.cur.set) window.CoderPage.back(); else window.CoderPage.close(); } },
     late: () => { st.paid = st.paid.replace(/^\w+-/, 'back-'); st.until = Date.now() + 60000; draw(); check(); }, unwait: () => { st.paid = ''; st.until = 0; clearTimeout(st.timer); draw(); },
     sales: () => { st.form = {}; st.sent = false; st.err = ''; draw(); }, unsales: () => { st.form = null; st.sent = false; st.err = ''; draw(); }, send: () => act('send', '/contact', { ...st.form }),
     close: () => { const n = near(); if (n) put(LATER, n.key); tell(); },
@@ -194,7 +200,7 @@
   }
 
   // ── THE NOTICE ABOVE THE BOX ── At the notice's share (80%), once for each week or month; when it is used up, until it starts again.
-  const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const w = v.week.used >= v.notice ? ['week', v.week] : null, m = v.month.used >= v.notice ? ['month', v.month] : null, x = m || w; return x && !(packs() > 0) ? { key: x[0] + x[1].resetsAt, words: 'You’ve used ' + x[1].used + '% of this ' + x[0] + '’s part of your plan. It starts again on ' + day(x[1].resetsAt) + '.' } : null; };
+  const near = () => { if (!v || !v.on || v.stopped || !v.month) return null; const w = v.week.used >= v.notice ? ['week', v.week] : null, m = v.month.used >= v.notice ? ['month', v.month] : null, x = m || w; return x && !(packs() > 0) ? { key: x[0] + x[1].resetsAt, words: 'You’ve used ' + x[1].used + '% of this ' + x[0] + '’s part of your ' + (seat() ? 'seat' : 'plan') + '. It starts again on ' + day(x[1].resetsAt) + '.' } : null; };
   const line = (words, a, x) => '<div class="pl-strip" role="status"><span>' + esc(words) + '</span>' + a + (x ? '<button type="button" class="pl-x" data-pl="close" aria-label="Close">×</button>' : '') + '</div>';
   const small = (a, words) => '<button type="button" class="pl-link" data-pl="' + a + '">' + words + '</button>';
   function strip(error) {
@@ -205,6 +211,7 @@
     if (own) {
       const w = v.stopped.which;
       if (w === 'none' && !about && !wasRefused) return '';
+      if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(v.stopped.words + said, w === 'week' || w === 'month' ? small('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more') : ''); }
       const can = !v.phone && (w === 'week' || w === 'month') && (v.state === 'active' || v.state === 'ending');
       return line(v.stopped.words, v.phone ? small('usage', 'Plan and usage') : w === 'none' || w === 'ended' ? small('plans', 'See plans') : can ? small('usage', 'Buy more') : small('usage', 'Plan and usage'));
     }
@@ -219,7 +226,7 @@
       if (v && v.on) v = { ...v, stopped: { ...p, words: typeof d.error === 'string' ? d.error : (d.error && d.error.message) || '' } };
       wasRefused = true; load().then(tell);
       // (Only for something the person just did: a task on a timer never changes the screen.)
-      if ((p.which === 'none' || p.which === 'ended') && Date.now() - touched < 20000 && !(page && page.box.isConnected)) setTimeout(() => show('plans'), 0);
+      if (!IN && (p.which === 'none' || p.which === 'ended') && Date.now() - touched < 20000 && !(page && page.box.isConnected)) setTimeout(() => show('plans'), 0);
     },
     stopped: () => (v && v.on && v.stopped ? { words: v.stopped.words } : null),
     async stoppedNow() { if (!v || v.on) await load(); return this.stopped(); },

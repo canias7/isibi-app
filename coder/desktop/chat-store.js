@@ -121,7 +121,7 @@ const plainName = (t) => String(typeof t === "string" ? t : "").replace(/[\u0000
 function whichGloopy(g) {
   if (!isObj(g)) return null;
   const word = (v, re, d) => (typeof v === "string" && re.test(v) ? v : d), l = isObj(g.look) ? g.look : {};
-  return { name: [...plainName(g.name)].slice(0, 40).join("") || "Mate", job: typeof g.job === "string" ? g.job.trim().slice(0, 2000) : "", look: { shape: word(l.shape, /^[a-z][a-z0-9-]{0,23}$/, "drip"), color: word(l.color, /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/, "blue") }, ...(Number(g.made) > 0 ? { made: Number(g.made) } : {}) };
+  return { name: [...plainName(g.name)].slice(0, 40).join("") || "Mate", job: typeof g.job === "string" ? g.job.trim().slice(0, 2000) : "", look: { shape: word(l.shape, /^[a-z][a-z0-9-]{0,23}$/, "drip"), color: word(l.color, /^(?:#[0-9a-f]{6}|[a-z][a-z0-9-]{0,23})$/, "blue") }, ...(isObj(g.sound) ? { sound: { voice: word(g.sound.voice, /^[a-z]{2,20}$/, "ara"), lang: word(g.sound.lang, /^(?:[a-z]{2}(?:-[A-Z]{2})?)?$/, ""), speed: Number(g.sound.speed) >= 0.7 && Number(g.sound.speed) <= 1.5 ? Number(g.sound.speed) : 1 } } : {}), ...(Number(g.made) > 0 ? { made: Number(g.made) } : {}) };
 }
 /** A chat that is working or waiting on the person is never deleted by age (src/coder-retention.mjs chatBusy). */
 const GLOOPY_LINE = 120;
@@ -309,6 +309,8 @@ function makeChatStore({ home, owner = () => "", now = () => Date.now(), fsx = f
       else { const more = b.again === true ? notYetStored(old, add) : add; if (more.length) await write(file(dir, id, STEPS), lines(keptSteps(old, more))); }
       const short = !replace && (b.after === true || b.partial === true);
       if (!short && Array.isArray(b.messages)) await write(file(dir, id, MSGS), lines(plain(keptMessages(b.messages))));
+      // (`said`: what was said in a voice chat, added to what it remembers of the talk; no turn of its own.)
+      if (b.after === true && !replace && Array.isArray(b.said)) { const said = plain(b.said.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string").slice(0, 400).map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }))); if (said.length) await write(file(dir, id, MSGS), lines(plain(keptMessages([...(await readList(dir, id, MSGS)), ...said])))); }
       return change(id, (p0) => { const last = p0.gloopy ? gloopyLast(add) : "", p = last && last !== p0.last ? { ...p0, last } : p0, next = turnMeta(p, b, at); if (p !== p0 && next === p) return { project: next }; return next === p && !(b.after === true && add.length) ? undefined : { project: next }; });
     },
     async rename({ id, title }) {

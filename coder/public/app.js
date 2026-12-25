@@ -80,7 +80,8 @@
     // THE FOOTER'S NAME AND AVATAR (2026-12-12): from window.gfProfile, the one source (the photo when there is one).
     const meFoot = () => { const P = window.gfProfile; if (!P) { $('gfEmail').textContent = mail.split('@')[0] || mail; $('gfMeAv').textContent = (mail[0] || '?').toUpperCase(); return; } $('gfEmail').textContent = P.get().name; $('gfEmail').setAttribute('aria-label', P.get().name + ', Settings'); P.paint($('gfMeAv')); };
     meFoot();
-    addEventListener('gf-profile', meFoot);
+    addEventListener('gf-profile', () => { meFoot(); if (window.gfTeam) window.gfTeam.draw(); });
+    if (window.gfTeam) window.gfTeam.start();
     if (window.gfProfile) window.gfProfile.load();
     $('gfTabGloopy').innerHTML = window.gloopyHTML(34);
     // CODER'S LOGO, </_ (the owner, 2026-12-12; the typewriter before), in place of the laptop emoji.
@@ -88,7 +89,8 @@
     document.querySelectorAll('.gf-tab').forEach((t) => t.addEventListener('click', () => pick(t.dataset.agent, true)));
     // THE SETTINGS SCREEN (owner's approved design, 2026-12-11): the gear, the avatar and the name all open it, at Profile.
     // (The small account menu is gone; Sign out is on Profile.)
-    const openSettings = (e) => { e.stopPropagation(); window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:settings')); };
+    // (With teams, the name and the avatar open the switch between Personal and the teams: team.js, 2026-12-25. The gear stays Settings.)
+    const openSettings = (e) => { e.stopPropagation(); if (e.currentTarget !== $('gfGear') && window.gfTeam && window.gfTeam.menu()) return; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); window.dispatchEvent(new CustomEvent('gf:settings')); };
     $('gfGear').addEventListener('click', openSettings);
     $('gfMeAv').addEventListener('click', openSettings);
     $('gfEmail').addEventListener('click', openSettings);

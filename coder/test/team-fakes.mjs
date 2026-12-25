@@ -49,7 +49,7 @@ export function stripe({ now = () => Date.now() } = {}) {
   const charge = (customer, amount, extra = {}) => { const c = { id: id("ch"), object: "charge", customer, amount, paid: true, refunded: false, disputed: false, payment_intent: id("pi"), metadata: {}, created: sec(), ...extra }; S.charges.push(c); S.invoices.push({ id: id("in"), customer, created: sec(), total: amount, status: "paid", hosted_invoice_url: "https://invoice.stripe.com/i/" + S.n }); return c; };
   const period = (s, start, end) => { for (const i of s.items.data) { i.current_period_start = start; i.current_period_end = end; } s.p = { start, end }; };
   S.fetch = async (url, init = {}) => {
-    const u = new URL(url), path = u.pathname.replace("/v1", ""), m = init.method || "GET", b = nest(new URLSearchParams(m !== "GET" ? init.body || "" : u.search));
+    const u = new URL(url), path = u.pathname.replace("/v1", ""), m = init.method || "GET", b = nest(new URLSearchParams(m === "POST" ? init.body || "" : u.search));
     S.asked.push({ m, path, b });
     if (S.down) throw new Error("down");
     const idem = init.headers["idempotency-key"];

@@ -135,7 +135,7 @@
     if (d.t === 'typing') { const m = A.typing.get(d.chat) || new Map(); m.set(d.uid, Date.now() + 5000); A.typing.set(d.chat, m); drawTyping(); setTimeout(drawTyping, 5100); }
   }
   /** Out of the team, or it is gone. */
-  function left(text) { drop(); const team = A.team; pops.slice().forEach((p) => p.shut()); A = { on: A.on, teams: A.teams.filter((t) => t.id !== team), team: '', ...nil(), error: text }; pics.clear(); if (shown()) address(true); drawAll(); drawSpot(); }
+  function left(text) { drop(); const team = A.team; pops.slice().forEach((p) => p.shut()); A = { on: A.on, teams: A.teams.filter((t) => t.id !== team), team: '', ...nil(), error: text }; pics.clear(); if (window.gfTeam) window.gfTeam.load(); if (shown()) address(true); drawAll(); drawSpot(); }
 
   // ── OPENING A CHAT ──
   async function load(id, o = {}) {
@@ -234,11 +234,11 @@
   function shell() {
     const el = (tag, id, cls) => { const x = document.createElement(tag); x.id = id; x.className = 'ms ' + cls; return x; };
     root = el('section', 'gfMessages', 'gf-app'); root.hidden = true; root.setAttribute('aria-label', 'Messages'); root.innerHTML = '<div class="ms-main"></div>';
-    side = el('div', 'gfMsgSide', 'ms-side'); side.innerHTML = '<div class="ms-h"><button type="button" class="ms-ib ms-bars" data-a="bars" aria-label="Menu">' + svg(I.bars) + '</button><h1>Messages</h1></div><button type="button" class="ms-link ms-teams" data-a="teams" hidden></button><div class="ms-find"><label>' + svg(I.find, 16) + '<input id="msFind" type="search" placeholder="Search" aria-label="Search messages" maxlength="100" autocomplete="off"></label>' + btn('new', 'plus', 'New chat') + '</div><div class="ms-list"></div>';
+    side = el('div', 'gfMsgSide', 'ms-side'); side.innerHTML = '<div class="ms-h"><button type="button" class="ms-ib ms-bars" data-a="bars" aria-label="Menu">' + svg(I.bars) + '</button><h1>Messages</h1></div><div class="ms-find"><label>' + svg(I.find, 16) + '<input id="msFind" type="search" placeholder="Search" aria-label="Search messages" maxlength="100" autocomplete="off"></label>' + btn('new', 'plus', 'New chat') + '</div><div class="ms-list"></div>';
     top = el('div', 'gfMsgTop', 'ms-top0'); $('#gfShell').append(root); document.body.append(top); wire(); settle();
   }
   /** The list is the sidebar's; where the sidebar slides in over the page (a phone), it is the first screen. */
-  function settle() { if (!root) return; const n = narrow(), at = n ? root : $('.gf-col'); document.documentElement.classList.toggle('gf-msg-narrow', n); if (side.parentNode !== at) { if (n) root.prepend(side); else at.insertBefore(side, $('.gf-me', at)); } }
+  function settle() { if (!root) return; const n = narrow(), at = n ? root : $('.gf-col'); document.documentElement.classList.toggle('gf-msg-narrow', n); if (side.parentNode !== at) { if (n) root.prepend(side); else at.insertBefore(side, $('#gfUpd', at)); } }
   function rowHTML(c) {
     const m = c.last, p = A.pend.filter((x) => x.chat === c.id).at(-1), d = c.id !== A.open && store.get(key('d_' + c.id), null), t = typists(c.id);
     const line = t.length ? '<em>' + esc(c.kind === 'dm' ? 'typing…' : t[0] + ' is typing…') + '</em>' : d && d.text.trim() ? '<em>Draft:</em> ' + esc(cut(plain(d.text), 60)) : p ? 'You: ' + esc(cut(plain(p.text) || 'File', 60)) : !m ? 'Say hello' : esc(cut((m.kind === 'note' ? '' : m.ai ? m.ai.name + ': ' : m.uid === A.me ? 'You: ' : c.kind === 'dm' ? '' : nameOf(m.uid) + ': ') + what(m), 80));
@@ -246,7 +246,7 @@
   }
   const set = (el, h) => { if (el && el._h !== h) { el.innerHTML = h; el._h = h; return true; } return false; };
   function drawSide() {
-    const el = $('.ms-list'); if (!el) return; const t = T(), b = $('.ms-teams'); b.hidden = A.teams.length < 2; if (t) set(b, esc(t.name) + ' ▾');
+    const el = $('.ms-list'); if (!el) return; 
     if (A.find && A.find.q.trim().length > 1) {
       const f = A.find, q = f.q.trim(), ppl = [...A.chats].filter((c) => titleOf(c).toLowerCase().includes(q.toLowerCase()));
       return set(el, ppl.map(rowHTML).join('') + (f.busy ? '<p class="ms-none">Searching…</p>' : f.error ? '<p class="ms-none">' + esc(f.error) + '</p>' : !f.found.length ? (ppl.length ? '' : '<p class="ms-none">Nothing with “' + esc(q) + '”.</p>') : f.found.map((m) => { const c = chatOf(m.chat); if (!c) return ''; const w = plain(m.text), at = Math.max(0, w.toLowerCase().indexOf(q.toLowerCase()) - 20); return '<button type="button" class="ms-row" data-c="' + esc(m.chat) + '" data-to="' + esc(m.id) + '"><span class="ms-avw">' + (m.ai ? mateFace(m.ai.shape) : avatar(m.uid)) + '</span><span class="ms-rt"><b>' + esc(from(m)) + ' <small>' + esc(titleOf(c)) + '</small></b><span>' + esc((at ? '…' : '') + cut(w.slice(at), 90)) + '</span></span><span class="ms-rm"><time>' + when(m.at) + '</time></span></button>'; }).join('') + (f.more ? '<button type="button" class="ms-link" data-a="findmore">Show older</button>' : '')));
@@ -260,7 +260,7 @@
     if (c.kind === 'dm') { const p = P(other(c)); return !p.in ? 'Not in the team any more' : [p.here ? 'Here now' : '', p.does].filter(Boolean).join(' · '); }
     const l = c.people.filter((u) => P(u).in), n = l.length; return c.kind === 'all' && n > 7 ? n + ' people' : ['You', ...l.filter((u) => u !== A.me).slice(0, 6).map((u) => P(u).name)].join(', ') + (n > 7 ? ' and ' + (n - 7) + ' more' : '');
   }
-  const mainHTML = (c) => '<header class="ms-top"><button type="button" class="ms-ib ms-tolist" data-a="list" aria-label="Back to Messages">' + svg(I.back) + '</button><button type="button" class="ms-who" data-a="details" aria-label="About this chat"></button></header><div class="ms-log" role="log" aria-label="' + esc(titleOf(c)) + '" tabindex="0"></div><div class="ms-foot"><div class="ms-state" role="status"></div><div class="ms-over"></div><div class="ms-names" role="listbox" aria-label="People and your Mates" hidden></div><form class="ms-box"><button type="button" class="ms-ib" data-a="plus" aria-label="Add">' + svg(I.plus, 20) + '</button><textarea id="msIn" rows="1" maxlength="16000" enterkeyhint="send" aria-label="Message"></textarea><button type="submit" class="ms-send" aria-label="Send" hidden>' + svg(I.send) + '</button></form><input type="file" id="msFile" multiple hidden></div>';
+  const mainHTML = (c) => '<header class="ms-top"><button type="button" class="ms-ib ms-tolist" data-a="list" aria-label="Back to Messages">' + svg(I.back) + '</button><button type="button" class="ms-who" data-a="details" aria-label="About this chat"></button></header><div class="ms-log" role="log" aria-label="' + esc(titleOf(c)) + '" tabindex="0"></div><div class="ms-foot"><div class="ms-state" role="status"></div><div class="ms-over"></div><div class="ms-names cd-mention" role="listbox" aria-label="People and your Mates" hidden></div><form class="ms-box"><button type="button" class="ms-ib" data-a="plus" aria-label="Add">' + svg(I.plus, 20) + '</button><textarea id="msIn" rows="1" maxlength="16000" enterkeyhint="send" aria-label="Message"></textarea><button type="submit" class="ms-send" aria-label="Send" hidden>' + svg(I.send) + '</button></form><input type="file" id="msFile" multiple hidden></div>';
   /** The whole of the right side, for another chat. */
   function drawAll() { if (!root) return; const c = chatOf(A.open), m = $('.ms-main'); document.documentElement.classList.toggle('gf-msg-chat', !!c); hideBar(); m._for = c ? c.id : ''; m._h = null; if (c) m.innerHTML = mainHTML(c); draw(); }
   function draw() {
@@ -326,7 +326,7 @@
   // ── ITS BUTTON AT THE TOP, beside Mate and Coder: there only in a team with Messages on ──
   function drawSpot() {
     const n = unread(), rail = $('#gfPlaces') || $('.gf-rail'), sq = !!$('#gfPlaces'); if (!rail) return;
-    if (!A.on || (!A.team && !shown())) { if (spot) spot.remove(); spot = null; return; }
+    if (!A.on || (!placed() && !shown())) { if (spot) spot.remove(); spot = null; return; }
     if (!spot) {
       spot = document.createElement('button'); spot.type = 'button'; spot.id = 'gfPlaceMessages'; spot.className = sq ? 'gf-place ms-spot' : 'gf-tab ms-spot'; if (sq) spot.dataset.place = 'messages'; else { spot.dataset.agent = 'messages'; const g = $('[data-agent="gloopy"]', rail); if (g) rail.prepend(g); }
       spot.dataset.tip = 'Messages'; spot.onclick = (e) => { e.stopPropagation(); if (shown()) { if (document.body.classList.contains('cd-set-open') && window.CoderPage) window.CoderPage.back(); return; } show({ fromClick: true }); }; rail.append(spot);
@@ -349,7 +349,7 @@
       const q = m[2].toLowerCase(), hit = (n) => n.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)), ppl = [...c.people.filter((u) => u !== A.me && P(u).in).map((u) => ({ n: P(u).name, f: avatar(u), d: P(u).does || '' })), ...(c.kind === 'dm' ? [] : [{ n: 'everyone', f: '<span class="ms-av ms-t1">' + svg(I.people, 16) + '</span>', d: 'All in this chat' }])].filter((x) => hit(x.n)).slice(0, 6), own = A.mates.filter((x) => !x.local && hit(x.name)).slice(0, 6).map((x) => ({ n: x.name, id: x.id, f: mateFace(x.shape), d: 'Your Mate' })), l = [...ppl, ...own];
       if (l.length) pick = { l, i: 0, own: ppl.length, from: t.selectionStart - m[2].length }; mates();
     }
-    el.hidden = !pick; if (pick) el.innerHTML = pick.l.map((x, i) => (i === pick.own ? '<h3>Your Mates</h3>' : i === 0 ? '<h3>People</h3>' : '') + '<button type="button" role="option" aria-selected="' + (i === pick.i) + '" data-name="' + i + '">' + x.f + '<b>' + esc(x.n) + '</b><span>' + esc(x.d) + '</span></button>').join('');
+    el.hidden = !pick; if (pick) el.innerHTML = pick.l.map((x, i) => (i === pick.own ? '<h3>Your Mates</h3>' : i === 0 ? '<h3>People</h3>' : '') + '<button type="button" role="option" tabindex="-1" class="' + (i === pick.i ? 'on' : '') + '" aria-selected="' + (i === pick.i) + '" data-name="' + i + '">' + x.f + '<b>' + esc(x.n) + '</b><span>' + esc(x.d) + '</span></button>').join('');
   }
   function choose(i) { const t = $('#msIn'), x = pick && pick.l[i]; if (!x) return; t.value = t.value.slice(0, pick.from) + x.n + ' ' + t.value.slice(t.selectionStart); const at = pick.from + x.n.length + 1; if (x.id) A.picked.set(x.id, x.n); pick = null; $('.ms-names').hidden = true; t.focus(); t.setSelectionRange(at, at); grow(); saveDraft(); }
 
@@ -462,7 +462,6 @@
   const see = (id, name) => { const s = pic(url('/files/' + id)); pop(name, '<div class="ms-see"' + (s ? '' : ' data-pic="' + esc(url('/files/' + id)) + '"') + '>' + (s ? '<img alt="' + esc(name) + '" src="' + s + '">' : '') + '</div><div class="ms-acts"><button type="button" class="ms-btn" data-save="' + esc(id) + '" data-name="' + esc(name) + '">Save</button></div>', { wide: true }); };
   async function save(id, name) { const r = await get('/files/' + encodeURIComponent(id), { file: name }).catch(() => null); if (r && r.blob) saveAs(r.blob, name); else toast(why(r)); }
   function plusMenu(b) { if (shutMenu()) return; float('<button type="button" role="menuitem" data-k="file">' + svg(I.file) + '<span>Picture or file</span></button><button type="button" role="menuitem" data-k="share">' + svg(I.chat) + '<span>A Coder or Mate chat</span></button>', 'Add', b.getBoundingClientRect(), true).onclick = (e) => { const x = e.target.closest('button'); if (!x) return; shutMenu(); if (x.dataset.k === 'file') $('#msFile').click(); else shareMine(); }; }
-  function teams(b) { if (shutMenu()) return; float(A.teams.map((t) => '<button type="button" role="menuitemradio" aria-checked="' + (t.id === A.team) + '" data-t="' + esc(t.id) + '"><span>' + esc(t.name) + '</span>' + (t.id === A.team ? svg(I.check, 16) : '') + '</button>').join(''), 'Your teams', b.getBoundingClientRect()).onclick = (e) => { const x = e.target.closest('button'); if (x) { shutMenu(); turn(x.dataset.t); } }; }
   let findT = 0;
   async function find(more) { const f = A.find; if (!f) return; const q = f.q.trim(); if (q.length < 2) return drawSide(); if (!more) { f.busy = true; f.error = ''; drawSide(); } const r = await get('/find?q=' + encodeURIComponent(q) + (more ? '&before=' + f.found.at(-1).n : '')).catch(() => null); if (A.find !== f || f.q.trim() !== q) return; f.busy = false; if (!r || r.status !== 200) f.error = why(r); else { f.found = more ? [...f.found, ...r.data.found] : r.data.found; f.more = r.data.more; } drawSide(); }
   const endFind = () => { A.find = null; $('#msFind').value = ''; drawSide(); };
@@ -470,10 +469,10 @@
   // ── WHAT IS PRESSED ──
   const ACT = {
     bars: () => window.dispatchEvent(new CustomEvent('gf:side')), list: () => { saveDraft(); A.open = ''; A.reply = A.edit = null; address(); here(); drawAll(); }, new: newChat, details, retry: () => { A.error = ''; draw(); start(); }, reload: () => load(A.open, { anew: true }), older: () => { const l = box(A.open); if (l && !l.busy) load(A.open, { before: l.low }); }, last: () => load(A.open, { anew: true }), archived: () => { A.archived = !A.archived; drawSide(); }, findmore: () => find(true),
-    unreply: () => { A.reply = null; drawBox(); saveDraft(); }, unedit: endEdit, plus: plusMenu, teams,
+    unreply: () => { A.reply = null; drawBox(); saveDraft(); }, unedit: endEdit, plus: plusMenu,
   };
   function press(e) {
-    const b = e.target.closest('button'); if (menu && !menu.el.contains(e.target) && !(b && ['plus', 'teams'].includes(b.dataset.a)) && !(b && b.closest('.ms-bar'))) shutMenu(); if (!b || b.disabled) return; const d = b.dataset;
+    const b = e.target.closest('button'); if (menu && !menu.el.contains(e.target) && !(b && b.dataset.a === 'plus') && !(b && b.closest('.ms-bar'))) shutMenu(); if (!b || b.disabled) return; const d = b.dataset;
     if (d.a && ACT[d.a]) return ACT[d.a](b); if (d.c) return openChat(d.c, d.to ? { around: d.to } : {});
     if (d.jump) { const l = box(A.open); return l && l.by.has(d.jump) ? flash(d.jump) : load(A.open, { around: d.jump }); } if (d.see) return see(d.see, d.name); if (d.save && d.name) return save(d.save, d.name); if (d.shared) return shared(d.shared);
     if (d.ai) { hide(true); if (hooks.open) hooks.open(d.ai, A.team); return; }
@@ -487,12 +486,14 @@
     if (menu && /^Arrow(Up|Down|Left|Right)$/.test(e.key)) { e.preventDefault(); const l = [...menu.el.querySelectorAll('button')], i = l.indexOf(document.activeElement); return l[(i + (/Down|Right/.test(e.key) ? 1 : -1) + l.length) % l.length].focus(); }
     if (e.key === 'Tab' && pops.length) { const l = [...pops.at(-1).el.querySelectorAll('button:not([disabled]),input,textarea')], i = l.indexOf(document.activeElement); if ((e.shiftKey && i <= 0) || (!e.shiftKey && i === l.length - 1)) { e.preventDefault(); l[e.shiftKey ? l.length - 1 : 0].focus(); } return; }
     if (e.target.id !== 'msIn') { const m = e.target.closest && e.target.closest('[data-m]'); if (m && e.target === m) { if (e.key === 'Enter') { e.preventDefault(); return openMenu(m); } if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { const l = $$('[data-m]'), n = l[l.indexOf(m) + (e.key === 'ArrowUp' ? -1 : 1)]; e.preventDefault(); if (n) n.focus(); else focusBox(); } } return; }
-    if (pick) { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pick.i = (pick.i + (e.key === 'ArrowDown' ? 1 : -1) + pick.l.length) % pick.l.length; $$('.ms-names [data-name]').forEach((x, i) => x.setAttribute('aria-selected', i === pick.i)); return; } if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) { e.preventDefault(); return choose(pick.i); } }
+    if (pick) { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pick.i = (pick.i + (e.key === 'ArrowDown' ? 1 : -1) + pick.l.length) % pick.l.length; $$('.ms-names [data-name]').forEach((x, i) => { x.classList.toggle('on', i === pick.i); x.setAttribute('aria-selected', i === pick.i); if (i === pick.i) x.scrollIntoView({ block: 'nearest' }); }); return; } if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) { e.preventDefault(); return choose(pick.i); } }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touch()) { e.preventDefault(); return submit(); }
     if (e.key === 'ArrowUp' && !e.target.value) { const l = $$('[data-m]'); if (l.length) { e.preventDefault(); l.at(-1).focus(); } }
   }
   function wire() {
-    for (const x of [root, side, top]) { if (x !== top) x.addEventListener('click', press); else x.addEventListener('click', (e) => { const b = e.target.closest('[data-save][data-name]'); if (b) save(b.dataset.save, b.dataset.name); }); x.addEventListener('keydown', keys); }
+    for (const x of [root, side, top]) { if (x !== top) x.addEventListener('click', (e) => { if (x === side || !side.contains(e.target)) press(e); }); // (on a phone the list is in the page's own part)
+       if (x === top) x.addEventListener('click', (e) => { const b = e.target.closest('[data-save][data-name]'); if (b) save(b.dataset.save, b.dataset.name); }); x.addEventListener('keydown', (e) => { if (x !== root || !side.contains(e.target)) keys(e); });
+    }
     root.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
     side.addEventListener('input', (e) => { if (e.target.id !== 'msFind') return; const q = e.target.value; if (!q.trim()) { A.find = null; return drawSide(); } if (!A.find) A.find = { q, found: [], busy: true }; A.find.q = q; clearTimeout(findT); findT = setTimeout(find, 250); drawSide(); });
     root.addEventListener('input', (e) => { if (e.target.id === 'msIn') { grow(); typing(); saveDraft(); offer(); } });
@@ -516,42 +517,46 @@
     root.addEventListener('scroll', (e) => { if (!e.target.classList || !e.target.classList.contains('ms-log')) return; hideBar(); if (menu && menu.on) shutMenu(); const l = box(A.open); if (e.target.scrollTop < 80 && l && l.loaded && l.more && !l.busy && e.target.scrollHeight > e.target.clientHeight) load(A.open, { before: l.low }); if (atEnd()) { const c = chatOf(A.open); if (c && c.unread) { read(); draw(); } } }, true);
     document.addEventListener('pointerdown', (e) => { if (menu && !menu.el.contains(e.target) && !root.contains(e.target) && !side.contains(e.target)) shutMenu(); }, true);
     // (Another place at the top, or a chat or page of Coder's in the side menu on a phone, leaves this one.)
-    document.addEventListener('click', (e) => { if (!shown() || !e.target.closest || side.contains(e.target)) return; const p = e.target.closest('.gf-place, .gf-tab'); if ((p && p !== spot) || (!p && e.target.closest('.gf-col button, .gf-col .gf-item') && !e.target.closest('.gf-me, .gf-updbox'))) hide(true); }, true);
+    document.addEventListener('click', (e) => { if (!shown() || !e.target.closest || side.contains(e.target)) return; const p = e.target.closest('.gf-place, .gf-tab'); if ((p && p !== spot) || (!p && e.target.closest('.gf-col button, .gf-col .gf-item') && !e.target.closest('.gf-me, .gf-updbox'))) hide(true); setTimeout(() => { const P = window.CoderPage; if (shown() && P && P.cur && !P.cur.set) hide(); }, 0); }, true); // (or a page opened from the person's line)
     addEventListener('keydown', (e) => { if (shown() && e.key === 'Escape' && e.target === document.body && !document.body.classList.contains('cd-set-open')) { e.stopImmediatePropagation(); keys(e); } }, true);
     addEventListener('resize', () => { settle(); });
   }
 
   // ── COMING AND GOING ──
   async function start() { if (!live()) return; const team = A.team, r = await get('/start').catch(() => null); if (team !== A.team) return; if (r && r.status === 403) return left(why(r)); if (!r || r.status !== 200) { A.error = r && r.data && r.data.error ? r.data.error : 'Messages could not be loaded.'; return draw(); } lists(r.data); A.pend = store.get(key('p'), []); fresh({ ...r.data, msgs: [] }); if (shown()) goTo(); connect(); }
-  let want = null;
+  let want = null, placeWas = '';
   /** The chat asked for, or on a wide screen the last one. */
   function goTo() { const w = want; want = null; if (w && chatOf(w)) return openChat(w, { replace: true }); if (w) toast('That chat is not there, or not for you.'); if (!A.open && !narrow()) { const x = chatOf(store.get(key('last'), '')) || sorted().find((y) => !y.archived); if (x) openChat(x.id, { replace: true }); } }
-  /** Another team's messages. */
-  function turn(id, o) { if (!A.teams.some((t) => t.id === id) || id === A.team) return; saveDraft(); drop(); pops.slice().forEach((p) => p.shut()); A = { on: A.on, teams: A.teams, team: id, ...nil() }; pics.clear(); L.tries = 0; want = (o && o.chat) || null; if (shown()) address(true); drawAll(); start(); }
-  /** The team this page is in: the one the account is switched to, else the first. */
-  function teamNow() { let t = ''; try { t = (window.gfPlace && window.gfPlace.team) || (/~([\w-]+)$/.exec(String((window.Auth && window.Auth.proof && window.Auth.proof()) || '')) || [])[1] || ''; } catch (e) { t = ''; } return (A.teams.find((x) => x.id === t) || A.teams[0] || { id: '' }).id; }
+  /** The team the page is in (team.js: the switch at the bottom left; another team is another load of the page). */
+  const inTeam = () => { try { return (window.Auth && window.Auth.team && window.Auth.team()) || ''; } catch (e) { return ''; } }, placed = () => !!A.team && A.team === inTeam();
+  /** The Team list was read again: its name, and whether it is read only now. */
+  function told() { const G = window.gfTeam; if (!G || !G.list) return; A.teams = G.list.on ? G.list.teams.filter((t) => t.stop !== 'gone' && t.stop !== 'off') : []; if (!A.team && A.teams.length) { A.team = (T0(inTeam()) || A.teams[0]).id; start(); } draw(); }
+  const T0 = (id) => A.teams.find((t) => t.id === id);
   function show(o = {}) {
-    if (!A.on) return false; if (!root) shell(); const q = new URLSearchParams(location.pathname === '/messages' ? location.search : ''), t = o.team || q.get('team') || '', c = o.chat || q.get('c') || '';
+    if (!A.on) return false; const q = new URLSearchParams(location.pathname === '/messages' ? location.search : ''), t = o.team || q.get('team') || '', c = o.chat || q.get('c') || '', to = T0(t) || T0(A.team);
+    // (A chat of a team the page is not in, from a notification: the page goes there first.)
+    if (to && to.id !== inTeam()) { if (window.gfTeam) window.gfTeam.go(to, '/messages?team=' + to.id + (c ? '&c=' + c : '')).then((bad) => { if (bad) toast(bad); }); return true; }
+    if (!root) shell();
     if (!shown()) {
       // (Coder's page is what stays under it: Settings is drawn there, and its keys and side are the app's own.)
       if (window.CoderPage && window.CoderPage.cur) { if (window.CoderPage.cur.set) window.CoderPage.back(); else window.CoderPage.close(true); }
-      if (window.gfOne && window.gfOne.to) { if (document.documentElement.dataset.place !== 'coder') window.gfOne.to('coder'); } else if ($('#gfApp').hidden) { const b = $('.gf-tab[data-agent="coder"]'); if (b) b.click(); }
+      if (window.gfOne && window.gfOne.to) { placeWas = 'coder'; if (document.documentElement.dataset.place !== 'coder') window.gfOne.to('coder'); } else if ($('#gfApp').hidden) { const b = $('.gf-tab[data-agent="coder"]'); if (b) b.click(); }
       root.hidden = false; document.documentElement.classList.add('gf-msg'); store.set('place', 1); settle();
     }
-    if (t && t !== A.team) turn(t, { chat: c }); else { want = c || null; if (A.loaded) goTo(); }
-    address(location.pathname === '/messages'); drawAll(); mark(); here(); window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); return true;
+    want = c || null; if (A.loaded) goTo();
+    address(location.pathname === '/messages'); drawAll(); toEnd(); read(); draw(); mark(); here(); window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); return true;
   }
-  function hide(leave) { if (!shown()) return; saveDraft(); shutMenu(); hideBar(); pops.slice().forEach((p) => p.shut()); if (A.open) store.set(key('last'), A.open); root.hidden = true; document.documentElement.classList.remove('gf-msg', 'gf-msg-chat'); if (leave) { store.set('place', null); if (location.pathname === '/messages') history.pushState(null, '', '/'); } mark(); here(); }
+  function hide(leave) { if (!shown()) return; saveDraft(); shutMenu(); hideBar(); pops.slice().forEach((p) => p.shut()); if (A.open) store.set(key('last'), A.open); if (narrow()) { A.open = ''; A.reply = A.edit = null; } root.hidden = true; document.documentElement.classList.remove('gf-msg', 'gf-msg-chat'); if (leave) { store.set('place', null); if (location.pathname === '/messages') history.pushState(null, '', '/'); } mark(); here(); }
   /** From coder.js: how to ask the server, and what else the page can do ({ open(chat), events(chat) }). */
   async function use(fn, h) {
     call = fn; hooks = h || {};
-    const r = await call('/messages').catch(() => null); if (!r || r.status !== 200 || !r.data.on) return;
-    const t = await call('/team').catch(() => null); A.on = true; A.teams = ((t && t.data && t.data.teams) || []).filter((x) => !x.deleted); A.team = teamNow(); drawSpot();
+    const r = await call('/messages').catch(() => null); if (!r || r.status !== 200 || !r.data.on) { if (location.pathname === '/messages') history.replaceState(null, '', '/'); return; }
+    if (window.gfTeam) await window.gfTeam.load(); A.on = true; told(); addEventListener('gf:plan', told); drawSpot();
     addEventListener('visibilitychange', () => { here(); if (seen()) { L.tries = 0; if (!L.up) { look(); connect(); } read(); draw(); } }); addEventListener('online', () => { L.tries = 0; connect(); look(); flush(); }); addEventListener('offline', drawState);
     addEventListener('popstate', () => { if (location.pathname !== '/messages') return hide(); if (!shown()) return show(); setTimeout(mark, 0); const c = new URLSearchParams(location.search).get('c') || ''; if (c === A.open) return; if (c && chatOf(c)) openChat(c, { replace: true }); else { saveDraft(); A.open = ''; drawAll(); } });
     addEventListener('gf:route', (e) => { if (shown() && e.detail !== 'messages' && !(window.CoderPage && window.CoderPage.setKeys && window.CoderPage.setKeys[e.detail])) hide(); });
-    const one = window.gofartherDesktop && window.gofartherDesktop.one; if (one && one.onPlace) { let was = document.documentElement.dataset.place; one.onPlace((id) => { if (id !== was && id !== 'screen') hide(true); was = id; }); }
-    addEventListener('pagehide', saveDraft); if (location.pathname === '/messages' || (A.team && store.get('place', 0) && location.pathname === '/' && !location.search)) show(); if (A.team) { if (!A.loaded) start(); } else drawAll();
+    const one = window.gofartherDesktop && window.gofartherDesktop.one; if (one && one.onPlace) { one.onPlace((id) => { if (id !== placeWas && id !== 'screen') hide(true); placeWas = id; }); }
+    addEventListener('pagehide', saveDraft); if (location.pathname === '/messages' || (placed() && store.get('place', 0) && location.pathname === '/' && !location.search)) show();
   }
   window.gfMessages = { use, show, hide, on: live, shown, unread };
 })();

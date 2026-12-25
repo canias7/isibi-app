@@ -7,6 +7,8 @@ import { isPlace, newPlace, newTeamId, teamOf, placeShut } from "../src/team-pla
 import { teammate, teammates } from "../src/team-profile.mjs";
 import { team } from "../src/team-ledger.mjs";
 import { eraseDue } from "../src/team-routes.mjs";
+import { ownerSkills, ownerPluginParts } from "../src/coder-plugins.mjs";
+import { readPermissions } from "../src/coder-routes.mjs";
 import { triggerHookCall } from "../src/coder-schedules.mjs";
 
 const DAY = 86400000;
@@ -22,6 +24,7 @@ run("a setting, a name and a memory of one place are not in the other, for the s
   const { leo, t } = await three(w), o = { team: t.id };
   await leo.post("/profile", { name: "Leo at home" }); await leo.post("/profile", { name: "Leo at work", does: "Orders" }, o);
   assert.equal((await leo.get("/profile")).d.name, "Leo at home"); assert.equal((await leo.get("/profile", o)).d.name, "Leo at work");
+  await leo.post("/team/" + t.id + "/agree", { ver: 1 });
   await leo.post("/settings", { instructions: "home words" }); await leo.post("/settings", { instructions: "work words" }, o);
   const inTeam = JSON.stringify((await leo.get("/settings", o)).d), own = JSON.stringify((await leo.get("/settings")).d);
   assert.ok(!inTeam.includes("home words") && !own.includes("work words"));
@@ -103,7 +106,7 @@ run("Owner, Premium, Standard: what each may do, asked of the server itself", as
 });
 run("a hundred at most, waiting invites among them, and two at once can't pass it", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id;
-  for (let i = 0; i < 4; i++) { const n = i === 3 ? 24 : 25; assert.equal((await ana.post(url + "/invite", { emails: Array.from({ length: n }, (_, k) => "p" + i + "x" + k + "@shop.test"), kind: "standard" })).status, 200); }
+  for (let i = 0; i < 5; i++) { const n = i === 4 ? 19 : 20; assert.equal((await ana.post(url + "/invite", { emails: Array.from({ length: n }, (_, k) => "p" + i + "x" + k + "@shop.test"), kind: "standard" })).status, 200); }
   const more = await ana.post(url + "/invite", { emails: ["last@shop.test"], kind: "standard" }); assert.equal(more.d.why, "full"); assert.equal(more.d.max, 100);
   assert.equal((await ana.get(url)).d.count, 100);
 });
@@ -196,3 +199,35 @@ run("free accounts can try a team while nothing is sold; everybody else can't", 
   const ana = w.as("ana"), eve = w.as("eve"), t = await w.team(ana); assert.equal(t.state, "free");
   assert.equal((await eve.post("/team", { name: "x" })).status, 403); assert.equal((await w.join(t, ana, eve)).role, "member"); assert.equal(w.stripe.asked.length, 0);
 }, { plans: false, free: "ana@shop.test" });
+run("what the team can use: the owner's switches count for everybody, on the server, and nobody else can touch them", async (w) => {
+  const { ana, leo, mia, t, url, miaAt } = await three(w), o = { team: t.id }, B = w.bucket, AIR = "https://mcp.airtable.com/mcp";
+  const yes = async (p) => p.post(url + "/agree", { ver: (await p.get("/team")).d.teams[0].askVer }); await yes(mia); await yes(leo);
+  await B.put("connectors/" + miaAt.place + ".json", JSON.stringify([{ id: "cair1234567", name: "Airtable", url: AIR, status: "ok", auth: "none", tools: [{ name: "list", readOnly: true }] }, { id: "cown1234567", name: "Own", url: "https://own.example/mcp", status: "ok", auth: "none", tools: [{ name: "go" }] }]));
+  await B.put("coder/" + miaAt.place + "/plugins.json", JSON.stringify([{ name: "kit", description: "d", skills: [{ name: "one", description: "d", body: "b" }] }]));
+  const list = async () => (await mia.get("/connectors", o)).d.connectors.map((c) => [c.name, c.status, c.teamOff === true]);
+  assert.deepEqual(await list(), [["Airtable", "ok", false], ["Own", "ok", false]], "everything is on until it is changed");
+  assert.notEqual((await mia.post("/voice/session", {}, o)).status, 403);
+  const set = async (b, by = ana) => by.post(url + "/part", b);
+  for (const p of [leo, mia]) assert.equal((await set({ key: "voice", on: false }, p)).status, 403);
+  for (const b of [{ key: "nothing", on: false }, { key: "voice" }, { url: "http://x", on: false }]) assert.equal((await set(b)).status, 400, JSON.stringify(b));
+  for (const b of [{ key: "voice", on: false }, { key: "computer", on: false }, { key: "plugins", on: false }, { key: "custom", on: false }, { url: AIR, on: false }]) assert.equal((await set(b)).status, 200);
+  for (const [m, p] of [["POST", "/voice/session"], ["POST", "/voice/tts"], ["POST", "/voice/mate"], ["GET", "/voice/sample"], ["POST", "/plugins"]]) { const r = await mia.call(m, p, m === "GET" ? undefined : { name: "kit" }, o); assert.equal(r.status, 403, p); assert.equal(r.d.error, "Turned off by your team’s owner."); }
+  assert.equal((await ana.post("/voice/session", {}, o)).status, 403, "the owner too");
+  assert.deepEqual(await list(), [["Airtable", "disabled", true], ["Own", "disabled", true]]);
+  for (const b of [["/connectors/cair1234567/state", { disabled: false }], ["/connectors", { name: "Airtable", url: AIR + "/" }], ["/connectors", { name: "New", url: "https://new.example/mcp" }]]) assert.equal((await mia.post(b[0], b[1], o)).status, 403, b[0]);
+  assert.equal((await readPermissions(B, miaAt.place)).t_screen, "deny");
+  assert.ok(!(await ownerSkills(B, miaAt.place)).some((s) => s.name === "kit:one")); assert.equal((await ownerPluginParts(B, miaAt.place)).files.length, 0);
+  // (Personal is nobody's but theirs.)
+  assert.notEqual((await mia.post("/voice/session", {})).status, 403); assert.notEqual((await readPermissions(B, mia.id)).t_screen, "deny");
+  for (const b of [{ key: "voice", on: true }, { key: "computer", on: true }, { key: "plugins", on: true }, { key: "custom", on: true }, { url: AIR, on: true }]) assert.equal((await set(b)).status, 200);
+  assert.deepEqual(await list(), [["Airtable", "ok", false], ["Own", "ok", false]], "nothing of theirs was changed"); assert.ok((await ownerSkills(B, miaAt.place)).some((s) => s.name === "kit:one"));
+  const s = (await ana.get(url + "/shared")).d; assert.ok(!s.parts.some((p) => p.key === "messages"), "Messages is listed once there are any"); assert.ok(s.apps.length > 50);
+});
+run("what the team shares reaches everybody in it, and only there", async (w) => {
+  const { ana, mia, t, url, miaAt } = await three(w), o = { team: t.id };
+  await ana.post(url + "/skill", { name: "house-style", description: "How we write", body: "Write short." }); await ana.post(url + "/connector", { name: "Stock", url: "https://stock.example/mcp" });
+  assert.deepEqual((await ownerSkills(w.bucket, miaAt.place)).map((s) => [s.name, s.source]), [["house-style", "team"]]); assert.deepEqual(await ownerSkills(w.bucket, mia.id), []);
+  const first = async (x) => (await mia.get("/connectors", x)).d.catalog[0]; assert.equal((await first(o)).group, "From your team"); assert.equal((await first(o)).name, "Stock"); assert.notEqual((await first({})).name, "Stock");
+  await ana.post(url + "/skill", { name: "house-style", on: false }); await ana.post(url + "/connector", { name: "stock", on: false });
+  assert.deepEqual(await ownerSkills(w.bucket, miaAt.place), []); assert.notEqual((await first(o)).name, "Stock");
+});

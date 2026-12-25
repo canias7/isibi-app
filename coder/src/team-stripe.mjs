@@ -53,7 +53,7 @@ export async function teamTruth(env, customer, { fetchFn = fetch } = {}) {
   const start = ms(base.current_period_start || s.current_period_start), end = ms(base.current_period_end || s.current_period_end);
   const of = (k) => { const i = one("team_" + k); return i ? Number(i.quantity) || 0 : 0; }, id = (n) => (one(n) || {}).id || "";
   const seats = counts(of), m = paidOf(s.metadata.paid), about = ms(s.metadata.paid_from) === start;
-  const paid = m && about ? counts((k) => Math.max(m[k], seats[k])) : seats;
+  const paid = m && about ? m : seats;
   const mine = charges.filter((c) => c.paid && !packPays.has(idOf(c.payment_intent))), now = mine.filter((c) => ms(c.created) >= start - 120_000);
   let status = s.status === "past_due" || s.status === "unpaid" ? "past_due" : ALIVE.has(s.status) ? (s.cancel_at_period_end || s.cancel_at ? "ending" : "active") : "ended", refundedSub = "";
   if (now.length && now.every(back)) { if (ALIVE.has(s.status)) refundedSub = s.id; status = "refunded"; }
@@ -65,7 +65,7 @@ export async function teamTruth(env, customer, { fetchFn = fetch } = {}) {
 export async function pushSeats(env, id, uid = "") {
   if (!env.PLAN_ACCOUNT) return;
   const r = await team(env, id, "seats", { uid });
-  for (let i = 0; i < r.seats.length; i += 10) await Promise.all(r.seats.slice(i, i + 10).map((s) => account(env, s.place, "seat", { sub: s.sub, full: s.full, part: s.part, packs: s.packs, free: r.free && s.on })));
+  for (let i = 0; i < r.seats.length; i += 10) await Promise.all(r.seats.slice(i, i + 10).map((s) => account(env, s.place, "seat", { sub: s.sub, full: s.full, part: s.part, gifts: s.gifts, free: r.free && s.on })));
 }
 /** The team's record made the same as Stripe's truth now, and every seat with it. */
 export async function reconcileTeam(env, id, { fetchFn = fetch } = {}) {
@@ -92,7 +92,7 @@ async function alone(env, id, fn) {
 }
 /** The bill made to renew for the seats needed then. Costs nothing, and gives nothing back. */
 export async function settleSeats(env, id, { fetchFn = fetch } = {}) {
-  const right = (w) => !w.sub || !RUNS.has(w.sub.status) || !!w.deleted || same(w.want, w.sub.seats) || !covers(w.paid, w.want);
+  const right = (w) => !w.sub || !RUNS.has(w.sub.status) || !!w.deleted || same(w.want, w.sub.seats) || !covers(w.paid, w.here);
   if (right(await team(env, id, "who"))) return;
   await alone(env, id, async () => {
     const w = await team(env, id, "who");
@@ -166,7 +166,7 @@ export async function teamCheckout(env, id, { by, kind, every = "month", uid = "
       mode: pack ? "payment" : "subscription", customer, client_reference_id: id, metadata: meta,
       line_items: pack ? [{ price: P.pack, quantity: cents / PLAN.packCents }] : KINDS.filter((k) => t.seats[k] > 0).map((k) => ({ price: P["team_" + k + "_" + every], quantity: t.seats[k] })),
       expires_at: Math.floor(t.until / 1000),
-      success_url: app ? origin + "/plan-done" : origin + (pack ? "/team/usage?paid=1" : "/plans?paid=team"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/team/usage" : "/plans?for=business"),
+      success_url: app ? origin + "/plan-done" : origin + (pack ? "/team/usage?paid=1" : "/team/new?paid=1"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/team/usage" : "/plans?for=business"),
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { team: id, plan: "team" } } }),
       ...payWay(env),
     }, { ...o, once: "team-checkout-" + id + "-" + t.n });

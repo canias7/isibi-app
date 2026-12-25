@@ -14,14 +14,50 @@ export const stricter = (a, b) => ((STRICT[b] || 0) > (STRICT[a] || 0) ? b : a);
 
 export async function readShared(bucket, teamId) {
   const d = await getJson(bucket, sharedKeyOf(teamId), null);
-  return { perms: (d && d.perms) || {}, connectors: (d && Array.isArray(d.connectors) && d.connectors) || [], skills: (d && Array.isArray(d.skills) && d.skills) || [] };
+  return { perms: (d && d.perms) || {}, connectors: (d && Array.isArray(d.connectors) && d.connectors) || [], skills: (d && Array.isArray(d.skills) && d.skills) || [], off: { ...((d && d.off) || {}), connectors: (d && d.off && Array.isArray(d.off.connectors) && d.off.connectors) || [] } };
+}
+/**
+ * WHAT THE TEAM CAN USE: everything, until the Owner switches a part off for everybody (themselves too). Kept as what is off:
+ * `computer` (Mates' mouse and keyboard on their computer's screen), `voice` (voice mode, talking with a Mate, dictation), `messages`
+ * (people writing to each other), `plugins` (plugins people install), `custom` (connectors by address that are not in the list or
+ * shared by the team) and `connectors` (their addresses). Read each time something is used, so it counts from the next step on.
+ */
+export const PARTS = [
+  { key: "computer", label: "Mates’ computer use", hint: "Mates move the mouse and type on their computer’s screen" },
+  { key: "voice", label: "Voice", hint: "Voice mode, talking with a Mate, and dictation" },
+  { key: "messages", label: "Messages", hint: "People in the team writing to each other" },
+  { key: "plugins", label: "Plugins people install", hint: "From any marketplace. Skills you share go on working" },
+  { key: "custom", label: "Connectors by address", hint: "Ones that aren’t in the list and you didn’t share" },
+];
+export const TEAM_OFF = "Turned off by your team’s owner.";
+const NONE = Object.freeze({ connectors: [] });
+export const offHere = async (bucket, uid) => (isPlace(uid) ? (await readShared(bucket, teamOf(uid))).off : NONE);
+const sameAt = (a, b) => { const k = (x) => String(x || "").toLowerCase().replace(/\/+$/, ""); return k(a) === k(b); };
+/** Whether a connector of this address is off here: by itself, or as one that is neither in the list (`listed`) nor the team's. */
+export const connectorOff = (s, url, listed) => s.off.connectors.some((x) => sameAt(x, url)) || (s.off.custom === true && !listed && !s.connectors.some((c) => c.on !== false && sameAt(c.url, url)));
+/** A place's connectors as they may be used: one the team has off reads as off, whatever its person chose. Nothing is saved. */
+export async function connectorsHere(bucket, uid, list, listed) {
+  if (!isPlace(uid) || !list.length) return list;
+  const s = await readShared(bucket, teamOf(uid));
+  return list.map((c) => (connectorOff(s, c.url, listed(c.url)) || (s.off.plugins === true && c.fromPlugin) ? { ...c, disabled: true, teamOff: true } : c));
+}
+/** A request for something the team has off: its answer, else null. */
+export async function partStop(bucket, uid, method, parts) {
+  if (!isPlace(uid)) return null;
+  const key = parts[0] === "voice" || (parts[0] === "projects" && parts[2] === "voice") ? "voice" : parts[0] === "plugins" && method === "POST" && !["marketplaces", "favorite"].includes(parts[1]) && parts[2] !== "favorite" ? "plugins" : "";
+  return key && (await offHere(bucket, uid))[key] === true ? Response.json({ error: TEAM_OFF, teamOff: key }, { status: 403, headers: { "cache-control": "no-store" } }) : null;
+}
+export async function setPart(bucket, teamId, { key, url, on }) {
+  if (typeof on !== "boolean" || !(url ? /^https:\/\/\S{3,300}$/.test(String(url)) : PARTS.some((p) => p.key === key))) return null;
+  return changeShared(bucket, teamId, (d) => { const off = { connectors: [], ...(d.off || {}) }; if (url) { off.connectors = off.connectors.filter((x) => !sameAt(x, url)); if (!on && off.connectors.length < 500) off.connectors.push(String(url)); } else if (on) delete off[key]; else off[key] = true; return { ...d, off }; });
 }
 export const sharedFor = async (bucket, uid) => (isPlace(uid) ? readShared(bucket, teamOf(uid)) : null);
 /** What Mate may do here: the person's own choices, each made as strict as the team's. */
 export async function permsHere(bucket, uid, own) {
   const p = cleanPermissions(own);
   if (!isPlace(uid)) return p;
-  const { perms } = await readShared(bucket, teamOf(uid));
+  const { perms, off } = await readShared(bucket, teamOf(uid));
+  if (off.computer === true) p.t_screen = "deny";
   for (const [k, v] of Object.entries(perms)) if (KEYS.has(k)) p[k] = stricter(p[k], v);
   return p;
 }
