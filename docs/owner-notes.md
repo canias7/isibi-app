@@ -11,7 +11,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 ## 2026-12-25: The sign-in card no longer says "Coder"
 
-- The green "Coder" tag beside the name is gone: people sign in for their Mates too. On the working branch, for the next update.
+- The green "Coder" tag and the row with Coder's own logo are gone, and the card starts at "Sign in": people sign in for their Mates too. On the working branch, for the next update.
 
 ## 2026-12-25: The new look and the week's fixes go live, and 0.1.100
 

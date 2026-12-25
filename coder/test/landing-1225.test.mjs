@@ -102,7 +102,7 @@ test("LP3 signed out in a browser: the page; Sign in and both Get started open t
   for (const q of ["#lpSignin", "#lpStart", ".lp-end [data-signin]"]) for (const back of ["#lpBack", "browser", ".lp-top .lp-logo"]) {
     await p.locator(q).scrollIntoViewIfNeeded(); const y = await p.evaluate(() => scrollY);
     await p.click(q); await p.waitForSelector("#gfMail:visible"); assert.deepEqual(await shows(p), CARD, q); assert.equal(await p.evaluate(() => scrollY), 0);
-    await p.waitForFunction(() => document.activeElement.id === "gfMail"); assert.equal((await p.innerText(".gf-cardbrand >> visible=true")).trim(), "Go Farther", "the card is for Mates and Coder alike"); assert.equal(await p.locator("#gfProviders button").count() >= 2, true);
+    await p.waitForFunction(() => document.activeElement.id === "gfMail"); assert.deepEqual(await p.evaluate(() => { const f = document.querySelector("#gfForm"); return [f.firstElementChild.textContent, f.querySelectorAll(".gf-logo, .gf-tag").length]; }), ["Sign in", 0], "the card starts at Sign in: no logo or tag of Coder's, people sign in for their Mates too"); assert.equal(await p.locator("#gfProviders button").count() >= 2, true);
     if (back === "browser") await p.goBack(); else await p.click(back);
     await p.waitForSelector(".lp-hero:visible"); assert.deepEqual(await shows(p), FRONT, back); assert.equal(await p.evaluate(() => scrollY), y, "the same place");
     assert.equal(await p.evaluate(() => document.activeElement.hasAttribute("data-signin")), true, "the keyboard is back on the button");
