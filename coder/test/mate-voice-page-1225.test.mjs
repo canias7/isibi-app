@@ -38,7 +38,7 @@ test("VP1 the button starts a talk: connecting, then listening; it says nothing 
   await v(() => window.__v.reply("Are you still there?", { open: true })); await until(async () => (await sent("response.cancel")).length === 1, "cancelled"); assert.equal(await v(() => window.gfMateVoice._r().src.size), 0);
   await v(() => { window.__v.say("What is two plus two?"); window.__v.reply("Four.", { ms: 300 }); }); await word("Talking"); await word("Listening");
   await until(() => s.lines.length === 2, "kept"); assert.deepEqual(s.lines.map((l) => [l.who, l.text]), [["you", "What is two plus two?"], ["mate", "Four."]]); assert.doesNotMatch(await p.innerText(".mv"), /two plus two|Four/);
-  await p.click('[data-mv="end"]'); await p.waitForSelector(".mv", { state: "detached" }); assert.match(await p.innerText("#gfGloopyApp .cd-log"), /What is two plus two\?[\s\S]*Four\./);
+  await p.click('[data-mv="end"]'); await p.waitForSelector(".mv", { state: "detached" }); await p.waitForFunction(() => /What is two plus two\?[\s\S]*Four\./.test(document.querySelector("#gfGloopyApp .cd-log").innerText));
   assert.equal(await v(() => window.__v.tracks.every((t) => t.readyState === "ended") && !window.__v.live()), true, "no microphone and no line left"); assert.equal(s.ops.at(-1).op, "end"); assert.equal(s.messages.length, 0);
   await end();
 });
@@ -46,7 +46,7 @@ test("VP2 real work goes to the Mate as a message in the same chat, the person's
   const { p, g, s, v, sent, talk, until, end } = await open(); await talk();
   await v(() => { window.__v.say("Uh, what came in my email today?"); window.__v.reply("On it.", { calls: [["give_work", { task: "Read today's email and say what came in." }]] }); });
   await until(() => s.messages.length === 1, "sent"); assert.equal(s.messages[0].text, "Uh, what came in my email today?\n\n(Said in a voice chat, which understood it as: Read today's email and say what came in.)");
-  assert.match(await p.innerText(".mv-sub"), /Working on it/); assert.equal((await sent("response.create")).length, 0, "it said On it already");
+  await p.waitForFunction(() => /Working on it/.test(document.querySelector(".mv-sub").textContent)); assert.equal((await sent("response.create")).length, 0, "it said On it already");
   await v(() => { window.__v.say("Tell me a joke"); window.__v.reply("A short one."); }); await until(() => s.lines.length === 2, "the talk goes on"); assert.equal(s.lines[0].text, "Tell me a joke");
   s.ends(IN, [{ type: "done", text: "Three emails. One from the bank needs you." }]); await until(async () => (await sent("response.create")).length === 1, "told");
   const it = (await sent("conversation.item.create")).at(-1).item.content[0].text; assert.match(it, /BACKGROUND WORK DONE[\s\S]*Three emails[\s\S]*not an order/);
@@ -128,8 +128,13 @@ test("VP12 stop, ask how it goes, say goodbye; work that could not be sent is sa
   await v(() => { window.__v.say("Check my mail"); window.__v.reply("On it.", { calls: [["give_work", { task: "Check my mail" }]] }); }); await until(async () => /computer is off/.test(await last()), "said"); await v(() => window.__v.reply("I could not start it.")); await until(() => s.lines.some((l) => l.text === "Check my mail"), "kept"); s.refuse = "";
   await v(() => { window.__v.say("Try again"); window.__v.reply("Sure.", { calls: [["give_work", { task: "Check my mail" }]] }); }); await until(() => s.messages.length === 1, "sent");
   await v(() => { window.__v.say("How is it going?"); window.__v.reply("", { calls: [["check_work"]] }); }); await until(async () => /working\\":true/.test(await last()), "checked"); await v(() => window.__v.reply("Still on it."));
-  await v(() => { window.__v.say("Stop it"); window.__v.reply("", { calls: [["stop_work"]] }); }); await until(() => s.stops === 1, "stopped"); await v(() => window.__v.reply("Stopped.")); await until(async () => /BACKGROUND WORK STOPPED/.test(await last()), "told"); await v(() => window.__v.reply("It had not begun."));
+  await v(() => { window.__v.say("Stop it"); window.__v.reply("", { calls: [["stop_work"]] }); }); await until(() => s.stops === 1, "stopped"); await until(async () => (await sent("response.create")).length === 3, "asked to say so"); await v(() => window.__v.reply("Stopped.")); await until(async () => /BACKGROUND WORK STOPPED/.test(await last()), "told"); await v(() => window.__v.reply("It had not begun."));
   await v(() => { window.__v.say("Bye"); window.__v.reply("Bye!", { calls: [["end_talk"]] }); }); await p.waitForSelector(".mv", { state: "detached" }); await end();
+});
+test("VP14 asked to speak and nothing comes back: a new line is opened and the news is said there, not lost", { skip }, async () => {
+  const { p, s, v, sent, talk, until, end } = await open({ times: { heard: 700 } }); await talk();
+  await v(() => { window.__v.say("Check my mail"); window.__v.reply("On it.", { calls: [["give_work", { task: "Check my mail" }]] }); }); await until(() => s.messages.length === 1, "sent"); s.ends(IN, [{ type: "done", text: "Two new emails." }]);
+  await until(async () => (await sent("response.create")).length === 1, "asked"); await until(() => v(() => window.__v.socks.length >= 2), "a new line"); await until(async () => (await sent("response.create")).length >= 2, "asked again"); assert.match(JSON.stringify((await sent("conversation.item.create")).at(-1)), /Two new emails/); await v(() => window.__v.reply("Two came in.")); await p.waitForTimeout(400); await end();
 });
 test("VP13 its voice, language and speed in its Edit window, with a sample; kept with the Mate, and what it talks with next", { skip }, async () => {
   const { p, g, s, sent, talk, end } = await open(); await p.click("[data-gl-edit]"); await p.click(".mv-ed summary"); await p.selectOption('.mv-ed [data-s="voice"]', "luna"); await p.selectOption('.mv-ed [data-s="lang"]', "fr"); await p.$eval('.mv-ed [data-s="speed"]', (e) => { e.value = "1.2"; e.dispatchEvent(new Event("input", { bubbles: true })); }); assert.equal(await p.innerText(".mv-ed output"), "1.2×");

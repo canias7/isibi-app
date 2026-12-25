@@ -19,6 +19,8 @@ const INIT = `(() => {
     for (const c of o.calls || []) V.down({ type: 'response.function_call_arguments.done', response_id: r, call_id: 'c' + ++V.n, name: c[0], arguments: JSON.stringify(c[1] || {}) });
     if (!o.open) V.down({ type: 'response.done', response: { id: r, status: 'completed' } }); return r; };
   V.done = (r, status) => V.down({ type: 'response.done', response: { id: r, status: status || 'completed' } });
+  // (The browser fetches a worklet's file past the test's made-up site: it is read through the page and given as a blob.)
+  const add = AudioWorklet.prototype.addModule; AudioWorklet.prototype.addModule = async function (u) { try { const t = await (await fetch(u)).text(); return await add.call(this, URL.createObjectURL(new Blob([t], { type: 'text/javascript' }))); } catch (e) { V.err = String(e); throw e; } };
   let ctx = null, gain = null;
   navigator.mediaDevices.getUserMedia = async () => { V.asked++; if (V.noMic) throw new DOMException('no', V.noMic); if (!ctx) { ctx = new AudioContext(); gain = ctx.createGain(); gain.gain.value = 0; const o = ctx.createOscillator(); o.frequency.value = 300; o.connect(gain); o.start(); } const d = ctx.createMediaStreamDestination(); gain.connect(d); V.tracks.push(d.stream.getTracks()[0]); return d.stream; };
   V.mic = (on) => { gain.gain.value = on ? 0.4 : 0; };

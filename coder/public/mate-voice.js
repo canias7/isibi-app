@@ -29,7 +29,7 @@
         if (!(await X.ask('End the current voice chat?', 'You are talking with ' + name() + '. Only one voice chat can be on at a time.', 'End and start'))) return;
         await end('', { quiet: true });
       }
-      close(); const r = R = fresh(g), mine = () => R === r && !r.ended;
+      close(); Object.assign(T, window.gfMateVoiceTimes || {}); const r = R = fresh(g), mine = () => R === r && !r.ended;
       const AC = window.AudioContext || window.webkitAudioContext;
       // (Made while the press still counts as one: an iPhone lets sound out only then.)
       if (AC) { try { r.ctx = new AC(); r.ctx.resume().catch(() => {}); } catch (e) { r.ctx = null; } }
@@ -111,8 +111,8 @@
     /** The line dropped by itself. */
     function lost(ws) {
       const r = R; if (!r || r.ws !== ws || r.ended) return;
-      const mid = !!(r.cur || r.talking || r.unanswered || r.asks.length); if (r.cur && r.cur.kind !== 'reply' && r.cur.again) r.reports.unshift(r.cur.again);
-      stopPlay(true); r.unanswered = mid && !(r.cur && r.cur.again); shut();
+      const mid = !!(r.cur || r.talking || r.unanswered || r.asks.length); if (r.cur && r.cur.again) r.reports.unshift(r.cur.again); r.reports.unshift(...r.asks.filter((a) => a.again).map((a) => a.again));
+      stopPlay(true); r.unanswered = !!(r.talking || r.unanswered || (r.cur && !r.cur.again) || r.asks.some((a) => !a.again)); shut();
       if (mid || r.phase === 'connecting' || r.reports.length) again(''); else paint();
     }
     function again(why) {
@@ -125,7 +125,7 @@
     const r0 = () => R;
 
     // ── WHAT COMES DOWN IT ──
-    function ask(kind, msgs, back) { const r = R; for (const m of msgs) send(m); r.asks.push({ kind, again: back }); }
+    function ask(kind, msgs, back) { const r = R; for (const m of msgs) send(m); r.asks.push({ kind, again: back }); r.askedOn = Date.now(); }
     function on(m) {
       const r = R;
       switch (m.type) {
@@ -293,6 +293,8 @@
       // (Nobody talks: the line, which costs by the minute, closes. The first word opens it again, and nothing of it is missed.)
       if (r.ready && still && !r.vad.on && !r.reports.length && now - r.last > (r.awaits ? T.waiting : T.quiet)) { shut(); paint(); }
       if (r.ready && r.silentAt && !r.cur && now - r.silentAt > T.heard) { if (!r.probeAt) { r.probeAt = now; const s = r.silentAt; send({ type: 'session.update', session: { turn_detection: { type: 'server_vad', idle_timeout_ms: null } } }); r.silentAt = s; } else if (now - r.probeAt > T.probe) { r.unanswered = true; lost(r.ws); } }
+      // (Asked to speak and nothing came: the line is dead in some way. A new one, and what was to be said is said there.)
+      if (r.ready && r.asks.length && !r.cur && now - r.askedOn > T.heard) lost(r.ws);
       if (still && !r.toolsOn && now - r.last > 1200) save();
     }
     async function beat() { const r = R; if (!live()) return; const b = await post('/voice/mate', { op: 'beat', talk: r.talk }); if (R === r && b.status === 410) end(errOf(b, 'The voice chat ended.')); }
@@ -315,7 +317,7 @@
       if (r.retryOk === undefined) r.retryOk = true;
       const fin = had ? Promise.all([save(gone ? 'gone' : true), post('/voice/mate', { op: 'end', talk: r.talk }, gone ? { keepalive: true } : {})]) : null;
       if (!text || quiet) close(); else paint();
-      if (fin && !gone) await fin;
+      if (fin && !gone) { await fin; if (r.lines.some((l) => l.sent)) X.reload(r.id); }
     }
     /** Nothing of it left on the page. */
     function close() { if (R && !R.ended && R.phase !== 'busy') return; R = null; paint(); }
