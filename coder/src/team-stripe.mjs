@@ -166,7 +166,7 @@ export async function teamCheckout(env, id, { by, kind, every = "month", uid = "
       mode: pack ? "payment" : "subscription", customer, client_reference_id: id, metadata: meta,
       line_items: pack ? [{ price: P.pack, quantity: cents / PLAN.packCents }] : KINDS.filter((k) => t.seats[k] > 0).map((k) => ({ price: P["team_" + k + "_" + every], quantity: t.seats[k] })),
       expires_at: Math.floor(t.until / 1000),
-      success_url: app ? origin + "/plan-done" : origin + (pack ? "/team/usage?paid=1" : "/plans?paid=team"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/team/usage" : "/plans?for=business"),
+      success_url: app ? origin + "/plan-done" : origin + (pack ? "/team/usage?paid=1" : "/team/new?paid=1"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/team/usage" : "/plans?for=business"),
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { team: id, plan: "team" } } }),
       ...payWay(env),
     }, { ...o, once: "team-checkout-" + id + "-" + t.n });

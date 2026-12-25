@@ -67,7 +67,7 @@ async function deletedOf(env, bucket, uid, now) {
 }
 const noted = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => { const l = (d && Array.isArray(d.teams) && d.teams) || []; return l.includes(id) ? undefined : { ...d, teams: [...l, id].slice(-50) }; }, { fallback: {}, tries: 10 });
 const draftIs = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => ({ teams: [], ...d, draft: id }), { fallback: {}, tries: 10 });
-const shortOf = (p) => ({ id: p.team, name: p.teamName, role: p.role, place: p.place, me: p.name, pic: p.pic, uid: p.uid, state: p.state, works: p.works, agreed: p.agreed, ...(p.askVer ? { askVer: p.askVer } : {}), kind: p.kind, readable: p.readVer, readBy: p.role === "owner" ? "" : isPremium(p.kind) ? "owner" : "premium", readers: p.readers, owner: p.owner, people: p.people, ...(p.stop ? { stop: p.stop } : {}) });
+const shortOf = (p) => ({ id: p.team, name: p.teamName, role: p.role, place: p.place, me: p.name, pic: p.pic, uid: p.uid, state: p.state, works: p.works, agreed: p.agreed, ...(p.askVer ? { askVer: p.askVer } : {}), kind: p.kind, readable: p.readVer, readBy: p.role === "owner" ? "" : isPremium(p.kind) ? "owner" : "premium", readers: p.readers, owner: p.owner, people: p.people, ...(p.asks ? { asks: p.asks } : {}), ...(p.ask ? { ask: p.ask } : {}), ...(p.stop ? { stop: p.stop } : {}) });
 const originOf = (env) => String(env.APP_ORIGIN || "https://gofarther.dev").replace(/\/+$/, "");
 const both = (f) => ({ month: money(f("month")), year: money(f("year")) });
 
@@ -211,6 +211,14 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       const kind = String(b.kind || ""), v = await team(env, id, "view", { by }, now), who = owner && v.people.find((p) => p.uid === uid);
       if (!who) return refuse(owner ? "gone" : "role");
       const place = who.place, turn = async (left) => team(env, id, "kind", { by, uid, kind, ...(left === undefined ? {} : { left }) }, now);
+      // WHAT IT WOULD COST is said first (`look`), and again when it adds to the bill and no yes came with it: nothing is changed by asking.
+      const x = b.look === true || b.pay !== true ? await team(env, id, "look_kind", { by, uid, kind }, now) : null;
+      if (x && x.why === "seat") {
+        if (phone || !sold) return refuse(sold ? "seat" : "price");
+        const w = await team(env, id, "who", {}, now), out = { pay: money(costNow(w.sub, w.paid, x.need, now)), next: money(teamCents(x.next, w.sub.every)), every: w.sub.every, until: w.sub.end };
+        return b.look === true ? json({ ok: true, ...out }) : json({ error: "This adds to the team’s bill.", why: "pay", now: out.pay, ...out }, 409);
+      }
+      if (b.look === true) return x.ok ? json({ ok: true, pay: "", later: x.at || 0 }) : refuse(x.why);
       const go = async () => {
         let x = await turn();
         if (x.why === "left") { const l = env.PLAN_ACCOUNT ? await account(env, place, "leave") : { left: 0 }; x = await turn(l.left); if (!x.ok) await pushSeats(env, id, uid); }
@@ -219,8 +227,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       let r = await go();
       if (r.why === "seat") {
         if (phone || !sold) return refuse(sold ? "seat" : "price");
-        const w = await team(env, id, "who", {}, now);
-        if (b.pay !== true) return json({ error: "This adds to the team’s bill.", why: "pay", now: money(costNow(w.sub, w.paid, r.need, now)), next: money(teamCents(r.next, w.sub.every)), every: w.sub.every, until: w.sub.end }, 409);
+        if (b.pay !== true) return refuse("busy");
         // (Asked again under the lock: said yes to twice, it is paid for once.)
         const paid = await paySeats(env, id, async () => { const x = await turn(); return x.why === "seat" ? x.need : null; }, o);
         if (paid.why) return refuse(paid.why);

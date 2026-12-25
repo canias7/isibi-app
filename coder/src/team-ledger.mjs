@@ -145,7 +145,7 @@ export function member(s, { uid, place } = {}, now) {
   const p = !s.id || s.deleted || draft(s) ? null : uid ? who(s, uid) : active(s).find((x) => x.place === place);
   if (!p) return { ok: true, person: null };
   const state = teamState(s, now), agreed = agreedNow(p);
-  return { ok: true, person: { uid: p.uid, email: p.email, name: nameOf(p), pic: p.pic || 0, role: p.role, kind: p.kind, place: p.place, team: s.id, teamName: s.name, state, works: WORKS.has(state), agreed, askVer: agreed ? 0 : p.ver, readVer: p.role !== "owner" && agreed ? p.ver : 0, readers: readers(s, p), owner: nameOf(ownerOf(s)), people: active(s).length } };
+  return { ok: true, person: { uid: p.uid, email: p.email, name: nameOf(p), pic: p.pic || 0, role: p.role, kind: p.kind, place: p.place, team: s.id, teamName: s.name, state, works: WORKS.has(state), agreed, askVer: agreed ? 0 : p.ver, readVer: p.role !== "owner" && agreed ? p.ver : 0, readers: readers(s, p), owner: nameOf(ownerOf(s)), people: active(s).length, ...(can(p, "run") ? { asks: active(s).filter((x) => asking(s, x, now)).length } : s.asks[p.uid] ? { ask: s.asks[p.uid] } : {}) } };
 }
 /** Whether links and passes made for this place still work. (A former member's shared pages may be kept open by the team.) */
 export function placeOpen(s, { place, shared } = {}) {
@@ -421,7 +421,9 @@ export function buy(s, { by, kind, every = "", uid = "", cents = 0, until }, now
 export function bought(s, { n: k, session }) { const b = s.bill, t = b.tries.find((x) => x.n === k); if (t) { if (session) t.session = session; else b.tries = b.tries.filter((x) => x !== t); } return { ok: true }; }
 
 const OPS = {
-  make, member, open: placeOpen, invite, again, cancel, look, accept, remove, freed, kind: setKind, hand, set: setTeam, agree, chat: openChat, did, view, seats, apply: applyBill, buy, bought,
+  make, member, open: placeOpen, invite, again, cancel, look, accept, remove, freed, kind: setKind,
+  // (What another kind of seat would take, with nothing changed.)
+  look_kind: (s, a, now) => setKind(structuredClone(s), { ...a, left: 0 }, now), hand, set: setTeam, agree, chat: openChat, did, view, seats, apply: applyBill, buy, bought,
   // "ASK FOR MORE": the Owner is told once a day at most (`tell`), and the person sees what came of it.
   ask: (s, { uid }, now) => { const p = who(s, uid), o = ownerOf(s); if (!p || p === o) return no("gone"); const a = s.asks[uid], tell = !a || now - a.at >= TEAM.askMs || (!!a.answer && a.answer !== "wait"); if (tell) s.asks[uid] = { at: now }; return { ok: true, tell, ask: s.asks[uid], owner: o.email, name: nameOf(p), team: s.name }; },
   wait: (s, { by, uid, until }, now) => { const p = who(s, uid); if (!can(who(s, by), "run")) return no("role"); if (!p || !asking(s, p, now)) return no("gone"); told(s, p, "wait", now); s.asks[uid].until = when(until); return { ok: true }; },

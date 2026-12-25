@@ -41,7 +41,7 @@ async function viewOf(env, user, phone) {
   if (user.place) {
     const { view } = await account(env, user.id, "view"), t = user.place;
     const { state, month, week, parts, stopped } = view;
-    return { late: false, out: { ok: true, on: true, notice: PLAN.noticeAt * 100, state, ...(month ? { month, week } : {}), parts, stopped: stopped ? { ...stopped, more: false, words: stopWords(stopped) } : null, team: { id: t.team, name: t.teamName, role: t.role, owner: t.owner, seat: (seatBy(t.kind) || {}).name || "" } } };
+    return { late: false, out: { ok: true, on: true, notice: PLAN.noticeAt * 100, state, ...(month ? { month, week } : {}), parts, stopped: stopped ? { ...stopped, more: false, words: stopWords(stopped) } : null, team: { id: t.team, name: t.teamName, role: t.role, owner: t.owner, kind: t.kind, seat: (seatBy(t.kind) || {}).name || "" } } };
   }
   const { view, late } = await account(env, user.id, "view", { free: freeEmail(env, user.email) });
   const v = { ...view, ...(view.stopped ? { stopped: { ...view.stopped, words: stopWords(view.stopped) } } : {}) };
