@@ -208,9 +208,9 @@ const contrast = (p) => p.evaluate(() => {
   for (let n; (n = w.nextNode());) { const e = n.parentElement; if (!n.data.trim() || !e.checkVisibility() || e.closest(".lp-sr,template") || e.getBoundingClientRect().width < 4) continue; let b = e, bg = null; while (b && !(bg = rgb(getComputedStyle(b).backgroundColor))) b = b.parentElement; const a = lum(rgb(getComputedStyle(e).color)), z = lum(bg || [255, 255, 255]), r = (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05); if (r < worst[0]) worst = [r, n.data.trim()]; }
   return worst;
 });
-test("LP9 every width, light and dark, parts off and on: nothing runs off the side, nothing jumps, the words are readable, headings in order, a ring on what the keyboard is on", skip, async () => {
+for (const [width, height] of [[320, 640], [390, 844], [820, 1180], [821, 900], [844, 390], [1130, 800], [1440, 900], [2200, 1200]]) test("LP9 " + width + " wide, light and dark, parts off and on: nothing runs off the side, nothing jumps, the words are readable, headings in order, a ring on what the keyboard is on", skip, async () => {
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-  for (const [width, height] of [[320, 640], [390, 844], [820, 1180], [821, 900], [844, 390], [1130, 800], [1440, 900], [2200, 1200]]) for (const dark of [false, true]) for (const parts of [[], ["teams", "plans"]]) {
+  for (const dark of [false, true]) for (const parts of [[], ["teams", "plans"]]) {
     const name = [width, dark ? "dark" : "light", parts.length ? "all" : "off"].join("-"), { p, done } = await open({ width, height, dark, parts, calm: true });
     await p.evaluate(() => document.fonts.ready); assert.ok(await p.evaluate(() => document.fonts.check('500 16px "DM Sans"')), "its own font");
     assert.ok((await p.evaluate(() => window.__shift)) < 0.02, name + " jumped: " + (await p.evaluate(() => window.__shift)));

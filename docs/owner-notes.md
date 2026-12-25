@@ -13,12 +13,12 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 
 - The window shows a Mate being made, the way the app does it: press +, pick a picture, give it a name and a job, Create, choose a time, and its first morning's email. It goes round by itself; the button beside the tabs pauses it.
 - It is drawn by the page itself (`coder/public/landing-mate.js`, `landing-mate.css`), so it stays sharp at any size, follows light and dark, and has its own layout on a phone. The emails in it are made up.
-- Coder's window still plays its recording. On the working branch, not live yet.
+- Coder's window still plays its recording. It goes live today.
 
 ## 2026-12-25: The first page's new headline
 
 - "Your new team of @mates is ready." replaces "Your next idea, a little farther." on the first page, in the tab's title and in the picture shown when the
-  address is shared. Three lines on a phone, two on anything wider. It is on the working branch; it goes live with the app's new look.
+  address is shared. Three lines on a phone, two on anything wider. It goes live today, before the app's own new look.
 - The app window opens on the Mates and their card comes first, then Coder's.
 - Windows and Mac 0.1.99 are both out.
 
