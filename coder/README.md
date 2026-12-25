@@ -1130,6 +1130,21 @@ tool holds until the job ends. With no cloud for the account, the list, the rule
 (`GLOOPY_SETTINGS` in `src/coder-routes.mjs`). Where the rest of Mate is on the page: its computer, Update, Restart and Reset in Settings,
 Computer; its files and pages in Settings, Files; its keys in Settings, Vault; its web addresses (webhooks) on Schedule.
 
+**Mates together, and with the person's messages** (2026-12-25).
+- **The rules** are one file, `container/mate-core.mjs`, copied to `public/mate-core.js` by `node make-mate-core.mjs` (a test compares them):
+  who answers, whose turn is next, the limits (`TURNS_MAX` 6 turns in a group without the person, `HANDS_MAX` 5 hand-overs for one message outside).
+  Who answers is picked by words in the name and the job, with no AI call.
+- **Groups:** `src/mate-groups.mjs` (`/api/coder/gloopy/groups…`, records under `coder/<uid>/gloopy/`), `public/mate-groups.js` and `.css`. A
+  member's turn is an ordinary turn in its own chat, given what was said in the group since its last one; cards and secrets stay in that chat.
+- **The tools** `hand_over`, `suggest_routine` and `react` are `container/mate-social.mjs`; an offered routine is `src/mate-routines.mjs`.
+- **On this computer:** `public/mate-here.js` answers the same requests from what this computer keeps (localStorage, by account), and the page
+  runs the turns through `gloopy-here.js`. A group moves on only while the app runs.
+- **Sharing:** `src/mate-share.mjs`, `public/mate-share.js`. `coder-shared/mate-<id>.json` holds the copy made when the person pressed the button.
+  Text that looks like a key is refused; a skill goes without its settings. Bringing a memory over is `bring()` in the same page file.
+- **Live pages:** `container/mate-live.mjs`, `src/mate-live.mjs`, `public/mate-live.js`. The page's own code gets the saved values and can ask for a
+  button by name; the window around it, never the page, talks to the server and shows Run or Cancel. Only the owner's window can.
+- Tests: `mate-groups-1225`, `mate-groups-page-1225`, `mate-share-1225`, `mate-live-1225`, `mate-here-1225`.
+
 **Mate's effort** (`container/gloopy-effort.mjs`, 2026-12-25): each job starts on low; Mate sets it with the internal tool `effort`, and the
 app raises it after two failed or repeated steps and for a step that buys, books, signs up, deletes or changes an account. It lasts over the
 job's cards (`effortLevel` in the chat's record). `MATE_EFFORT` switches it off: one fixed level, no tool. The chat's record keeps

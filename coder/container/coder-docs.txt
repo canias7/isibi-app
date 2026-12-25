@@ -1033,6 +1033,52 @@ Mate is an assistant that does jobs for you: files, the web, research, forms, re
 
 - It doesn’t use your mouse, your keyboard, your screen or your own browser.
 
+## Mates together, sharing and live pages
+
+What you can do with one Mate or several, in the cloud or on your computer.
+
+### Group chats
+
+- Press +, then New group: give it a name and pick 2 to 6 Mates. All of them are in the cloud, or all on this computer.
+
+- Write @ and a name to choose who answers. Without one, the Mate whose job fits answers. They can hand work to each other.
+
+- After 6 turns without you they stop and wait for your next message. Stop stops all of them.
+
+- When one needs your OK or a password, the group says so. You answer in that Mate’s own chat.
+
+- Press the group’s name to rename it, add or remove Mates, or delete it. Deleting it keeps the Mates.
+
+- Outside a group, ask a Mate to pass something to another by name. The other one answers in its own chat.
+
+### Replies and reactions
+
+- Point at a message, or hold it on a phone: Reply puts it above your next message, and an emoji goes under it. Mate can react to yours too, and sees your reactions with your next message.
+
+### Suggested routines
+
+- When you ask for the same thing again, Mate may show a card: Do this every Monday at 9:00? Press Add to put it on Schedule, or Dismiss. It never adds one by itself, shows one at a time, and does not offer a dismissed one again.
+
+### Share a Mate
+
+- In a Mate’s Change window, press Share this Mate. You see all that is shared before the link is made: its name, figure and job, the skills you leave in, and its schedules, switched off. Chats, memory, files, logins and keys are never in it.
+
+- Whoever opens the link sees the same list and presses Add to get their own copy. They need an account.
+
+- The link stays as you made it until you press Update. Delete link ends it; copies already added stay.
+
+### Bring your memory over
+
+- Settings, Memory, Bring memory from another assistant: copy the text it gives you into the other assistant, then paste the answer back. Any text of your own works too. You see each line and can remove some before you save. All your Mates there will know it.
+
+### Live pages
+
+- Ask a Mate in the cloud for a page with live numbers or buttons, for example “a page with this week’s sales and a button that runs my report”. Numbers refresh while you look at it. A button runs one of your schedules or one step in a connected app, and asks Run or Cancel each time.
+
+- People you share the page with see the last saved numbers and no buttons.
+
+- Each of these has its own row on the Permissions page.
+
 ## The app's three places, and the voice
 
 Three square icons at the top left of the desktop app switch between its places: the Assistant (Mate), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.

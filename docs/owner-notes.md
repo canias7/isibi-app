@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Mates in a group, replies, sharing, live pages (built, not live yet)
+
+- **Group chats:** press +, New group, pick 2 to 6 Mates. @name chooses who answers; without it, the one whose job fits. They can hand work to
+  each other. After 6 turns without you they stop and wait. Stop stops all. A card or a password is answered in that Mate's own chat.
+- **Hand-over outside a group:** one Mate can pass work to another, 5 times at most for one message of yours.
+- **Reply and react** to a message, both ways: hover on a computer, hold on a phone.
+- **Suggested routines:** "Do this every Monday at 9:00?" with Add or Dismiss. One at a time; a dismissed one is not offered again.
+- **Share a Mate** with a link: its setup only, never chats, memory, files, logins or keys. Both sides see the list first.
+- **Bring memory from another assistant:** copy a text, paste its answer, remove lines, save.
+- **Live pages:** numbers that refresh, and buttons that ask Run or Cancel. Other people see the saved numbers and no buttons. Cloud Mates only.
+- Groups, hand-overs, replies, routines, sharing and memory work for Mates on this computer too; a local group moves on only while the app runs.
+- New rows on Permissions for what Mate does by itself, all on Always allow to begin with.
+- Tried with a pretend AI only. Not tried live with the real AI.
+- Tests: `mate-groups-1225`, `mate-groups-page-1225`, `mate-share-1225`, `mate-live-1225`, `mate-here-1225`.
+
 ## 2026-12-25: Mate on your own computer is finished and on (in the next app release)
 
 - **New Mate now offers Local and Cloud** in the desktop app, and remembers the last choice. Local works on the person's own computer; its chats,

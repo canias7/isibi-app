@@ -26,6 +26,7 @@
       const got = (r) => (r && r.status === 200 && r.data && Array.isArray(r.data.groups) ? r.data.groups : null);
       const cloud = got(a) || S.mgroups.filter((g) => g.where !== 'local'), here = got(b) || [];
       S.mgroups = [...cloud, ...here.map((g) => ({ ...g, where: 'local' }))];
+      window.dispatchEvent(new CustomEvent('gf:mate-groups'));
     }
     const lineOf = (g) => (g.needs ? g.needs + ' needs you' : g.working ? g.working + ' is working…' : g.last || g.members.map(nameOf).join(', '));
     const fits = (g, q) => !q || [g.name, g.last, ...g.members.map(nameOf)].some((t) => String(t || '').toLowerCase().includes(q));
@@ -261,6 +262,8 @@
     }
 
     document.addEventListener('visibilitychange', () => { if (!document.hidden && V) look(); });
+    // (The phone's own list and + panel, phone-view.js.)
+    window.gfMateGroups = { list: () => S.mgroups.map((g) => ({ ...g, group: true })), open: (id) => open(id), create: () => form(null, G.newMate) };
     return { is: isGroup, load, row, rows: (q) => S.mgroups.filter((g) => fits(g, q)), cur: () => (V ? V.id : ''), open, close, plus, form, stack, count: () => S.mgroups.length,
       /** The Mate's own chat was drawn: another one opened by some other way shows in place of the group. */
       drawn: () => { if (V && (S.opening || (S.project && S.project.id)) !== V.under) { if (!V.under && S.project) V.under = S.project.id; else close(); } } };

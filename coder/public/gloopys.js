@@ -54,7 +54,7 @@
         const q = sd.tools.querySelector('#glsQ');
         q.oninput = () => { S.glQ = q.value; people(sd); };
         q.onkeydown = (e) => { if (e.key === 'Escape' && q.value) { e.stopPropagation(); q.value = ''; S.glQ = ''; people(sd); } else if (e.key === 'Enter' || e.key === 'ArrowDown') { const b = sd.recents.querySelector('[data-gl]'); if (b) { e.preventDefault(); if (e.key === 'Enter') b.click(); else b.focus(); } } };
-        sd.tools.querySelector('#glsNew').onclick = () => (MG && !S.glOff ? MG.plus(() => form()) : form());
+        sd.tools.querySelector('#glsNew').onclick = () => (MG && !S.glOff && !(window.gfPhoneUI && window.gfPhoneUI.on()) ? MG.plus(() => form()) : form());
         sd.tools.querySelector('#glsSched').onclick = () => schedule();
         sd.tools.querySelector('#glsPlug').onclick = () => X.plugins();
         sd.tools.querySelector('#glsPerm').onclick = () => permissions();
@@ -220,7 +220,7 @@
     });
 
     // GROUP CHATS (mate-groups.js), and replies, reactions and the lines Mates leave (mate-touch.js), 2026-12-25.
-    const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, nameOf, shapeOf, fig, dialog, ask, say, isLocal, short, long, shutSide, openOne, prose: (t) => X.prose(t), drawSide: () => X.drawSide() }) : null;
+    const MG = window.makeMateGroups ? window.makeMateGroups({ S, call, esc, list, nameOf, shapeOf, fig, dialog, ask, say, isLocal, short, long, shutSide, openOne, newMate: () => form(), prose: (t) => X.prose(t), drawSide: () => X.drawSide() }) : null;
     const SH = window.makeMateShare ? window.makeMateShare({ S, call, esc, dialog, ask, say, fig, shapeOf, nameOf, isLocal, openOne, refresh: () => refresh(), LOCAL }) : null;
     const TM = window.makeMateMarks ? window.makeMateMarks({ S, call, esc, draw: () => X.draw(), name: nowName, open: openOne, tell: (t) => X.tell(t) }) : null;
 
