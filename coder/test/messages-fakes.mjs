@@ -1,0 +1,112 @@
+// Fakes for the tests of a team's Messages: the room on a real SQLite in memory, with its open lines and its alarm; Coder and Mate
+// scripted (no AI call, no network). The people, the team and the Worker are the teams' own fakes (team-fakes.mjs).
+import { DatabaseSync } from "node:sqlite";
+import { world } from "./team-fakes.mjs";
+import { MessagesRoom } from "../src/messages-room.mjs";
+import { TeamRoom } from "../worker.js";
+
+class Sock {
+  constructor() { this.got = []; this.open = true; this.att = null; }
+  serializeAttachment(a) { this.att = structuredClone(a); } deserializeAttachment() { return this.att && structuredClone(this.att); }
+  send(s) { if (!this.open) throw new Error("closed"); this.got.push(JSON.parse(s)); if (this.onmessage) this.onmessage(s); }
+  close(code) { this.open = false; this.code = code; if (this.gone) this.gone(this); }
+}
+export function installSockets() {
+  globalThis.WebSocketPair = class { constructor() { const s = new Sock(); this[0] = s; this[1] = s; } };
+  const Real = globalThis.Response;
+  if (!Real.gf101) {
+    const R = new Proxy(Real, { construct(T, [body, init]) { return init && init.status === 101 ? { status: 101, ok: false, webSocket: init.webSocket, headers: new Headers(init.headers) } : Reflect.construct(T, [body, init]); }, get: (T, k) => (k === "gf101" ? true : T[k]) });
+    globalThis.Response = R;
+  }
+}
+/** The namespace TEAM_ROOM: each room once, kept through a "sleep" (a new object over the same storage and lines). */
+export function rooms(make) {
+  const all = new Map();
+  const build = (n) => {
+    const r = { socks: [], alarm: null, later: [] };
+    let db = new DatabaseSync(":memory:");
+    r.db = () => db;
+    r.state = {
+      waitUntil: (p) => { r.later.push(p); },
+      acceptWebSocket: (ws, tags) => { ws.tags = tags; ws.gone = (x) => { r.socks = r.socks.filter((y) => y !== x); }; r.socks.push(ws); },
+      getWebSockets: (tag) => r.socks.filter((s) => s.open && (!tag || s.tags.includes(tag))),
+      storage: {
+        sql: { exec(q, ...a) { if (!a.length && (q.match(/;/g) || []).length > 1) { db.exec(q); return { toArray: () => [] }; } const st = db.prepare(q); if (/^\s*(select|with)/i.test(q)) { const l = st.all(...a).map((x) => ({ ...x })); return { toArray: () => l }; } st.run(...a); return { toArray: () => [] }; } },
+        transactionSync(fn) { const top = !r.deep; r.deep = (r.deep || 0) + 1; const name = "s" + r.deep; db.exec("SAVEPOINT " + name); try { const v = fn(); db.exec("RELEASE " + name); return v; } catch (e) { db.exec("ROLLBACK TO " + name); db.exec("RELEASE " + name); throw e; } finally { r.deep--; void top; } },
+        setAlarm: async (t) => { r.alarm = t; }, deleteAlarm: async () => { r.alarm = null; }, deleteAll: async () => { db = new DatabaseSync(":memory:"); r.wiped = true; },
+      },
+    };
+    r.it = make(r.state);
+    r.settle = async () => { while (r.later.length) await Promise.allSettled(r.later.splice(0)); };
+    r.sleep = () => { r.it = make(r.state); };
+    /** The alarm, if it is due. */
+    r.tick = async () => { if (r.alarm === null || r.alarm > Date.now()) return false; r.alarm = null; await r.it.alarm(); await r.settle(); return true; };
+    return r;
+  };
+  return { all, idFromName: (n) => n, get(n) { if (!all.has(n)) all.set(n, build(n)); return { fetch: async (a, init) => { const r = all.get(n), out = await r.it.fetch(a instanceof Request ? a : new Request(a, init)); await r.settle(); return out; } }; } };
+}
+/**
+ * Coder and Mate, scripted: a chat is made, takes a message, and is as the test says (`ai.turn(chat, how, text)`). What was asked, and
+ * as whom, is in `ai.asked`.
+ */
+export function scripted(bucket) {
+  const S = { asked: [], n: 0, refuse: null };
+  const put = (who, id, f, v) => bucket.put("coder/" + who + "/" + id + "/" + f, JSON.stringify(v)), read = (who, id, f) => bucket.json("coder/" + who + "/" + id + "/" + f);
+  S.coder = async (req, who) => {
+    const path = new URL(req.url).pathname.replace("/api/coder", ""), b = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    S.asked.push({ m: req.method, path, b, who: who.id, person: who.person, email: who.email });
+    if (S.refuse && req.method === "POST") return Response.json(S.refuse.body, { status: S.refuse.status });
+    if (path === "/github/repos") return Response.json({ ok: true, repos: [{ repo: "sunny/website" }, { repo: "sunny/shop" }] });
+    if (req.method === "GET" && path === "/projects") return Response.json({ ok: true, projects: S.list || [] });
+    if (req.method === "GET" && path === "/gloopy/chats") return Response.json({ ok: true, chats: [] });
+    if (path === "/projects" || path === "/gloopy/chats") { const id = path === "/projects" ? "chat-" + (++S.n) : "gloopy-" + (++S.n), meta = { id, name: b.repo || "From scratch", ...(b.repo ? { repo: b.repo } : {}), status: "idle", turn: 0, at: Date.now() }; await put(who.id, id, "meta.json", meta); await put(who.id, id, "events.json", []); return Response.json({ ok: true, project: meta }); }
+    const m = /^\/projects\/([^/]+)\/(message|stop|state)$/.exec(path), id = m && m[1], meta = id && read(who.id, id, "meta.json");
+    if (!meta) return Response.json({ error: "not found" }, { status: 404 });
+    if (m[2] === "message") {
+      if (meta.status === "running") return Response.json({ error: "busy" }, { status: 409 });
+      if (meta.mid !== b.mid) { Object.assign(meta, { mid: b.mid, status: "running", turn: meta.turn + 1 }); await put(who.id, id, "events.json", [...read(who.id, id, "events.json"), { type: "user", text: b.text }]); await put(who.id, id, "meta.json", meta); }
+      return Response.json({ ok: true, project: meta });
+    }
+    if (m[2] === "stop") { await S.turn(who.id, id, "stopped", "You stopped it."); return Response.json({ ok: true }); }
+    return Response.json({ ok: true, running: meta.status === "running", asking: S.asking === id, events: [], next: 0 });
+  };
+  /** The turn ends: "done", "error" or "stopped", with these words. */
+  S.turn = async (who, id, how, text, more = []) => { await put(who, id, "events.json", [...read(who, id, "events.json"), ...more, { type: how, text }]); await put(who, id, "meta.json", { ...read(who, id, "meta.json"), status: "idle" }); };
+  return S;
+}
+/** The teams' world with Messages on. `w.ai`: the scripted Coder, unless `real` (then the Worker's own room, with Coder's real routes). */
+export function talk({ real = false, messages = "on", ...o } = {}) {
+  installSockets();
+  const w = world({ ...o, more: { CODER_MESSAGES: messages, ...(o.more || {}) } });
+  w.ai = scripted(w.bucket);
+  w.env.TEAM_ROOM = rooms((state) => (real ? new TeamRoom(state, w.env) : new MessagesRoom(state, w.env, { coder: w.ai.coder })));
+  w.room = (t) => w.env.TEAM_ROOM.all.get(t.id);
+  /** Time goes by, and the room does what is due. */
+  w.pass = async (t, ms = 0) => { w.forward(ms); const r = w.room(t); for (let i = 0; i < 3 && (await r.tick()); i++); await r.settle(); };
+  let n = 0;
+  /** `at(p, t)`: this person's Messages in team t. */
+  w.at = (p, t) => {
+    const base = "/messages/" + t.id;
+    const a = { p, get: (x) => p.get(base + x), post: (x, b) => p.post(base + x, b), start: async () => (await p.get(base + "/start")).d,
+      say: async (chat, text, more = {}) => p.post(base + "/send", { chat, text, nonce: "nonce-" + (++n) + "-xx", ...more }),
+      dm: async (q) => (await p.post(base + "/dm", { uid: q.id })).d.id, group: async (name, ...ps) => (await p.post(base + "/group", { name, people: ps.map((x) => x.id) })).d.id,
+      all: async () => (await a.start()).chats.find((c) => c.kind === "all").id, msgs: async (chat) => (await p.get(base + "/chat?id=" + chat)).d.msgs,
+      file: async (chat, name, bytes, more = "") => { const r = await w.raw(p, base + "/files?chat=" + chat + more, bytes, name); return r; },
+      /** An open line: what came in is in `.got`. */
+      async line({ since = 0, vis = true, chat = "" } = {}) {
+        const k = (await p.post(base + "/ticket")).d.ticket, r = await w.fetch(new Request("https://coder.test/api/coder" + base + "/live", { headers: { upgrade: "websocket", "sec-websocket-protocol": "gf-messages, " + k } }));
+        if (r.status !== 101) return r;
+        const ws = r.webSocket; ws.tell = async (o) => { await w.room(t).it.webSocketMessage(ws, JSON.stringify(o)); }; ws.of = (x) => ws.got.filter((y) => y.t === x);
+        ws.leave = () => { ws.open = false; w.room(t).it.webSocketClose(ws, 1006); ws.gone(ws); };
+        await ws.tell({ t: "hello", since, vis, chat }); return ws;
+      } };
+    return a;
+  };
+  /** A call with bytes. */
+  w.raw = async (p, path, bytes, name) => {
+    const { proofFor } = await import("../src/coder-auth.mjs"), r = await w.fetch(new Request("https://coder.test/api/coder" + path, { method: "POST", headers: { authorization: "Bearer " + p.token, "x-coder-proof": await proofFor(w.env, "sid-" + p.name), "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(name || "") }, body: bytes }));
+    return { status: r.status, d: await r.json() };
+  };
+  return w;
+}
+export const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);

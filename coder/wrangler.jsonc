@@ -24,6 +24,8 @@
     "CODER_PLANS": "off",
     // TEAMS (2026-12-25; src/team-config.mjs): "on" or "off". Sold only while CODER_PLANS is on and STRIPE_PRICES has the team's prices.
     "CODER_TEAMS": "off",
+    // THE TEAMS' MESSAGES (2026-12-25; src/messages-config.mjs): "on" or "off", a switch of their own. Nothing while CODER_TEAMS is "off".
+    "CODER_MESSAGES": "off",
     // Sign-in (Supabase); the anon key is the public one the browser holds.
     "SUPABASE_URL": "https://auth.gofarther.dev",
     "SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVqcnFkbW10Y3B0dmltYXpsaG9tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3ODUyNTUsImV4cCI6MjA5NDM2MTI1NX0.F-af9iC-BWTZN2hQ5cD1Keke8qXARhqPwxOgSHhNLK4",
@@ -59,11 +61,13 @@
     { "tag": "v1", "new_sqlite_classes": ["CoderContainer"] },
     { "tag": "v2", "deleted_classes": ["CoderContainer"] },
     { "tag": "v3", "new_sqlite_classes": ["PlanAccount"] },
-    { "tag": "v4", "new_sqlite_classes": ["Team"] }
+    { "tag": "v4", "new_sqlite_classes": ["Team"] },
+    { "tag": "v5", "new_sqlite_classes": ["TeamRoom"] }
   ],
   // MEMBERSHIPS (2026-12-25; src/plan-ledger.mjs): one small object for each account, where its use is counted. Unused while
   // CODER_PLANS (above) is "off". TEAM (src/team-ledger.mjs): one for each team, unused while CODER_TEAMS is "off".
-  "durable_objects": { "bindings": [{ "name": "PLAN_ACCOUNT", "class_name": "PlanAccount" }, { "name": "TEAM", "class_name": "Team" }] },
+  // TEAM_ROOM (src/messages-room.mjs): each team's Messages, unused while CODER_MESSAGES is "off".
+  "durable_objects": { "bindings": [{ "name": "PLAN_ACCOUNT", "class_name": "PlanAccount" }, { "name": "TEAM", "class_name": "Team" }, { "name": "TEAM_ROOM", "class_name": "TeamRoom" }] },
   // VOICE DICTATION (2026-12-01; src/coder-voice.mjs): Workers AI, for Whisper. No dashboard step: the binding is made on deploy.
   "ai": { "binding": "AI" },
   "observability": { "enabled": true }
