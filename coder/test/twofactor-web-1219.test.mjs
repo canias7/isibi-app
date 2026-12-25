@@ -77,7 +77,7 @@ async function page(browser, ctx, w) {
   return p;
 }
 async function emailCode(p) {
-  await p.click("#gfSignin");
+  await p.click("#lpSignin");
   await p.fill("#gfMail", "chris@example.com");
   await p.click("#gfGo");
   await p.waitForSelector("#gfStep2:not([hidden])");

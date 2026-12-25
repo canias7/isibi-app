@@ -24,7 +24,7 @@
   const seatWords = (k) => { const x = seatOf(k); return x.name + (x.price && S.v.state !== 'free' ? ' ' + x.price[every()] : x.times > 1 ? ' ' + timesWords(x) : ''); }, timesWords = (x) => (Number.isInteger(x.times) ? '' : 'about ') + Math.round(x.times) + 'x';
   const person = (uid) => S.v.people.find((p) => p.uid === uid) || (S.v.left || []).find((p) => p.uid === uid);
   const use = (uid) => (S.u && S.u.people.find((p) => p.uid === uid)) || {};
-  const bar = (u, wide) => (u.used === undefined ? '' : '<span class="tm-bar' + (wide ? ' is-wide' : '') + '" role="progressbar" aria-label="Used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + u.used + '"><i style="width:' + Math.min(100, u.used) + '%"' + (u.used >= 80 ? ' class="is-near"' : '') + '></i></span><span class="tm-used">' + u.used + '% used</span>');
+  const bar = (u, wide) => (u.used === undefined ? '' : '<span class="tm-bar' + (wide ? ' is-wide' : '') + '" role="progressbar" aria-label="Used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + u.used + '"><i style="width:' + Math.min(100, u.used) + '%"' + (u.used >= 80 ? ' class="is-near"' : '') + '></i></span><span class="tm-used">' + u.used + '% used' + '</span>' + (u.stopped === 'week' && u.used < 100 ? '<small class="tm-week">This week’s part is gone</small>' : ''));
 
   // ── ASKING ── Each page asks for what it draws, when it opens and every half minute while it is looked at.
   async function load() {
@@ -199,7 +199,7 @@
       wire: (w) => { w.box.querySelectorAll('[data-f]').forEach((x) => { x.oninput = () => { st[x.dataset.f] = x.value; }; }); w.box.querySelectorAll('[data-side]').forEach((x) => { x.onclick = () => { st.kind = x.dataset.side; w.draw(); }; }); },
       buttons: () => [[k ? 'Save' : 'Share', async () => { const r = await api('/' + st.kind, st.kind === 'connector' ? { name: st.name, url: st.url } : { name: st.name, description: st.description, body: st.body }); if (r.status !== 200) return why(r); S.s = r.data; draw(); }, 'main'], ['Cancel']] });
   }
-  async function shared(path, body) { const r = await api(path, body); if (r.status === 200) { S.s = r.data; S.x = ''; } else { S.err = why(r); T.window({ title: 'That didn’t work', body: () => '<p>' + esc(S.err) + '</p>', buttons: () => [['OK', null, 'main']] }); } draw(); }
+  async function shared(path, body) { const r = await api(path, body); if (r.status === 200) { S.s = r.data; S.x = ''; load(); } else { S.err = why(r); T.window({ title: 'That didn’t work', body: () => '<p>' + esc(S.err) + '</p>', buttons: () => [['OK', null, 'main']] }); } draw(); }
   /** The person's own chats here, one after the other, put in one file. */
   async function copy() {
     if (S.copy) return; const out = [], v = S.v; let at = '', n = 0; S.copy = 'Saving…'; S.x = ''; draw();
@@ -230,7 +230,7 @@
     if (s._h !== html) { const f = s.contains(document.activeElement) && document.activeElement.dataset.do; s.innerHTML = html; s._h = html; if (f) { const x = s.querySelector('[data-do="' + f + '"]'); if (x) x.focus(); } }
     const f = document.activeElement, k = f && S.page.contains(f) ? f.id || f.dataset.do || f.dataset.sw || f.dataset.pick : '', caret = k && f.id ? f.selectionStart : null, scroll = S.page.querySelector('.tm-chat'), down = scroll && scroll.scrollTop, end = scroll && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40;
     const body = (S.v ? tabs('tm-tabs') : '') + (S.v ? (S.err && S.key !== 'team-shared' ? '<p class="tm-warn" role="status">' + esc(S.err) + '</p>' : '') + (S.v.works || S.key === 'team-billing' ? '' : '<p class="tm-warn" role="status">This team is read only until its plan is paid.</p>') + PAGES[S.key]() : S.err ? say(S.err, btn('retry', 'Try again', { main: 1 })) : say('Loading…'));
-    if (S.page._h !== body) { S.page.innerHTML = body; S.page._h = body; if (k) { const x = [...S.page.querySelectorAll('[data-do],[data-sw],[data-pick],input[id]')].find((y) => (y.id || y.dataset.do || y.dataset.sw || y.dataset.pick) === k); if (x) { x.focus({ preventScroll: true }); if (caret !== null) x.setSelectionRange(caret, caret); } } const c = S.page.querySelector('.tm-chat'); if (c) c.scrollTop = down === null || down === undefined || end ? c.scrollHeight : down; }
+    if (S.page._h !== body) { S.page.innerHTML = body; S.page._h = body; if (k) { const x = [...S.page.querySelectorAll('[data-do],[data-sw],[data-pick],input[id]')].find((y) => (y.id || y.dataset.do || y.dataset.sw || y.dataset.pick) === k); if (x) { x.focus({ preventScroll: true }); if (caret !== null) x.setSelectionRange(caret, caret); } } const c = S.page.querySelector('.tm-chat'); if (c) c.scrollTop = down === null || down === undefined || end ? c.scrollHeight : down; const g = S.page.querySelector('.tm-tabs'), h = g && g.querySelector('.is-on'); if (h) g.scrollLeft = h.offsetLeft - g.offsetLeft - (g.clientWidth - h.offsetWidth) / 2; }
     T.faces(S.page);
     const sec = S.page.querySelector('[data-tm-security]'); if (sec && T.security) T.security(sec, S.v, { call: api, draw, window: T.window, sure: T.sure });
   }

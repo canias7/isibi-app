@@ -42,6 +42,111 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
 - Not in it yet: signing in with the company's account and two steps for everybody (a place is ready in Settings).
 
+## 2026-12-25: The new first page of gofarther.dev
+
+- Someone who isn't signed in now sees the approved page: "Your next idea, a little farther.", a window that plays the real app at work, what Coder and
+  Mates do, and "What will you make first?". **Sign in** and **Get started** open the same sign-in card as before; **Back** returns to the page. The two
+  downloads are under Sign in, icons only on a phone. Docs, Privacy and Terms are there too.
+- **The recordings** are the real page and the real Coder; only the AI's answers were written for it, so they cost nothing. Coder makes a small coffee shop
+  website, checks its menu and opens it. A Mate reads the inbox, says what matters, drafts a reply and does it again every morning. No shopping, as that isn't
+  switched on. To make them again: `node make-landing-clips.mjs` in `coder/`.
+- **Teams and Plans are hidden** until they are ready, each with its own switch on the server: `LANDING_TEAMS_ON` and `LANDING_PLANS_ON`.
+- The desktop app, the phone app and anyone signed in see what they saw before. The old "Ask Coder" box stays only in the phone app's first page.
+- Tests: `landing-1225`. The page also has a dark version, for someone who chose Dark.
+
+## 2026-12-25: Mate can use your phone
+
+With the phone app (now 1.2.0, not sent out yet) open on your phone, a Mate can use some of it when you ask, from any device:
+
+- **Calendar** (see, add, change, delete), **contacts** (find a person), **reminders** (iPhone), **alarms and timers** (Android in the Clock
+  app; iPhone from iOS 26), **location** (once), **a photo** (a card asks, you pick it), and **a map, a call or a message** opened ready. You press
+  the last button: it never calls or texts by itself.
+- Events that repeat or have other people in them are left to you, so nobody gets a surprise change. Nobody is ever invited.
+- The phone asks you the first time each thing is needed. **This phone**, in Mate's Settings, has a switch for each; on the website it is **Your
+  phone** and lists your phones. Permissions has a row for each, marked **Phone only**; all start on Always allow.
+- If the phone isn't reachable Mate says so. The request waits an hour, and a card on the phone asks **Do it now** or **Not now**.
+- **Share to Mate** from any app, **Ask Mate** when you hold the app's icon, and on an iPhone "Ask Go Farther" to Siri or in Shortcuts.
+- What stays impossible: an iPhone can't set alarms before iOS 26, Android's Clock app doesn't tell us whether an alarm was set, and nothing works
+  while the app is closed. Apple Home isn't in it.
+- New reasons shown by the phone, and what to answer in the stores' forms, are in `coder/mobile/README.md`. The Privacy page has a new part, Your phone.
+- Tests: `mate-phone-1225`, `mate-phone-page-1225`, and M11 to M14 in the phone app. Not tried on a real phone yet. No cost.
+
+## 2026-12-25: The phone apps and the website, ready for cloud chats
+
+The phone apps were last built on 6 November, before cloud chats and Mate. They are now version 1.1.0, not sent out yet: the
+site goes live first, then the build button. In them and on the website every main screen was walked at phone, small phone,
+sideways, tablet and computer sizes, light and dark. Both offer cloud chats only.
+
+**The phone layout** (the approved picture; the phone apps and the website at a phone's width, nothing else changes):
+
+- The app opens on a list, as a messages app does: **Mates** at the top, Search, then each Mate with its figure, the time and its last words, or
+  "Working on it…" with a green dot. A black dot means something new. Two buttons at the bottom, **Mate** and **Coder**; the last one used opens next time.
+- Schedule, Plugins, Permissions and Settings are under the three lines at the top (Coder also has Pages and Memory), with your name at the bottom.
+- **+** makes a new Mate, or a group once groups are on the site. In Coder it starts a new chat. Coder's list is by day, each chat with its
+  repository and branch.
+- A chat has a back arrow, who it is, Ready or Working, and three dots with everything else. The phone's own Back leads to the list too.
+- While Mate uses its computer, a small live picture sits at the top of its chat; a tap fills the screen, with Take control and Stop. It takes one
+  picture every few seconds, less than the full screen's live view, and stops when it isn't looked at.
+- Mate's Settings fill the screen under Back: its pages are tabs in a row, and only the page below them scrolls. A Mate's phone steps have a small phone icon.
+- A notification or a link still opens its chat directly. Tests: `phone-list-1225`. The code is `coder/public/phone-view.js` and `.css`.
+
+New in the phone apps:
+
+- Signing in with Google, GitHub or Apple, Connect GitHub and connectors (and payment accounts, once they are on) open on top of the app and come back to it.
+- **Download** works: Android puts the file in Downloads, the iPhone opens its share menu. Before, the apps had no way to save one.
+- Attaching on Android can take a photo. The back button closes one thing at a time and never stops a job. The clock and
+  battery at the top can be read in the dark look. After a while away, the open chat catches up at once.
+- **Notifications** when a job finishes or needs you, with a switch in Settings. They are quietly off until Apple's and
+  Google's keys are added; the short steps are in `coder/mobile/README.md`.
+- A small flag under an answer reports it, as Google Play asks.
+
+New on phones and the website:
+
+- Mate's screen: after Take control there is a row to type and scroll. On a phone there was no way to type.
+- A tapped button's label no longer stays on top of the next button.
+
+**Ready for Samsung's Galaxy Store** (first; Google Play later with the same build and the same key):
+
+- The build button has a new box, **store**: it makes the signed file for the Galaxy Store and the one for Google Play, and refuses one the
+  stores would refuse. It needs a key made once on your own computer and kept for ever; the short steps are in `coder/mobile/README.md`.
+- The texts to paste, the answers for its forms, the icon and six pictures are in `coder/mobile/store/`.
+- The app doesn't need Google's services. On a phone without them everything works, and notifications are simply not offered.
+- The Privacy Policy and Terms are inside the app now (Settings, Profile), and the policy says what the phone app uses.
+
+What each store still needs is listed in `coder/mobile/README.md`.
+
+## 2026-12-25: Cloud chats get a Terminal, a Preview and "Continue in cloud"
+
+- **Terminal:** a real terminal in the cloud chat's own folder, with the look and keys of the local one. Several tabs, still there after a reload,
+  a row of keys on the phone. It can do what Coder's commands there can and no more. It closes by itself when nobody uses it (30 minutes, or 2
+  hours when something runs in it), so it doesn't keep the cloud computer awake. What is typed is not kept.
+- **Continue in cloud:** in the desktop app, a local chat's ⋯ menu. A screen shows the files, their size and what stays (keys, packages); nothing
+  goes before "Send and continue". The new cloud chat has the words so far. The local chat stays, with a link.
+- **Preview:** the web app Coder started in the chat, live beside it, only for its owner. It is off until it has a domain of its own: the steps
+  are in `coder/README.md`, "The app preview". Until then the pane says it isn't set up yet.
+- Tests: `cloud-term-1225`, `cloud-term-worker-1225`, `cloud-term-page-1225`, `cloud-walls-1225`, `cloud-handoff-1225`,
+  `cloud-continue-page-1225`.
+
+## 2026-12-25: Mate on your own computer is finished and on (in the next app release)
+
+- **New Mate now offers Local and Cloud** in the desktop app, and remembers the last choice. Local works on the person's own computer; its chats,
+  files and memory stay there. The website and the phone offer the cloud only and point to the desktop app. An app that is not updated yet
+  says to update.
+- **The Permissions page decides, the same page and choices as in the cloud.** Manual and Auto are gone for local Mate, and no safety checker asks on
+  top. New row, only for local: **Files outside its folder**, on Ask to begin with. Its card can also always allow one folder.
+- **Never, whatever the page says:** saved passwords and keys, erasing a disk or the home folder.
+- **It goes on with the window closed**, so its jobs and schedules run: by the clock on Windows, in the menu bar on a Mac, with Quit there. A switch
+  turns that off on Windows. "Start when I log in" is there too, off until pressed.
+- **Settings, This computer:** its folder, the allowed folders with Remove, where its browser is signed in with Sign out, and the background
+  switches. Files (open, show in folder) and Memory (read and change) have their own pages there.
+- **Fixed on the way:** a download the page said to ask about was kept without asking; a plugin's step (send, buy, delete...) and a file sent to a
+  plugin did not go by the page here; notes written with a command went past their row; its helpers did not follow the new row; AI trouble
+  showed codes instead of plain words; Coder's words showed in some of Mate's cards; a moved Documents folder lost its Mate folder.
+- Tried in the real app on Linux with a pretend AI: several Mates at once, eight messages in a row and six waiting (each got its own answer), stop,
+  the window closed in the middle, its folder deleted and moved, big files and odd names. The Mac and Windows buttons (suite `own-dry`) run the
+  same; not pressed yet. Not tried live with the real AI.
+- Tests: `gloopy-local-1224`, `gloopy-here-1224`, `gloopys-page-1224`, and in the desktop app `gloopy-home-1224`, `gloopy-app-1224`, `mate-local-1225`.
+
 ## 2026-12-25: Memberships (built, switched off)
 
 - **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
@@ -65,6 +170,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **For you to do** is in `coder/README.md`, "Memberships": the Stripe account, its prices, the webhook, three secrets, and a lawyer's look at the new
   Privacy and Terms lines.
 - Checked with a pretend Stripe and a real browser, not live. Tests: `plan-meter`, `plan-ledger`, `plan-pay`, `plan-paths`, `plan-lines`, `plan-work`, `plan-page`.
+
 ## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
 
 - **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the
@@ -120,6 +226,12 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **One line updates everything:** `sudo gloopy-host update`. It tries the new system with a practice computer first and puts everything back when
   something is wrong. **One line says how it is,** in plain words: `sudo gloopy-host health`.
 - **After a power cut or a Windows restart** it starts again by itself and says why. Old systems and logs are cleaned each night.
+- **Deleting an account deletes its computers with every copy of them:** the ones put away and the nightly backups. When the backup disk is not
+  connected, it is remembered and done once it is back. The Privacy page and the guide say so. The Privacy page now also says that backups are kept.
+- **The first update of the real PC is one line to paste** (`coder/host/README.md`, "New versions"). It leaves the project's folder alone, so files
+  changed there by hand stay, and works from a copy of its own. It stops with a plain word, before anything is changed, when the disk (Windows' too),
+  the memory or Docker is not ready. The window can be closed in the middle: it goes on, and the same line shows how far it is.
+- **Waiting is said once now:** only the pill with the number, as wide as its words. The grey line that said the same above it is gone.
 - **Mate's computers take new code by themselves too,** as Coder's do, once the signing key is made (your press: `coder/README.md`, "Signed agent updates").
 - Still to try on the real PC: putting a computer away and bringing it back, the update, and the small Windows script that keeps Ubuntu on. Here only
   pretend computers could be used. Steps: `coder/host/README.md`. Tests: `host-many-1225`, `host-update-1225`, `wait-line-1225`.
@@ -147,8 +259,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   there, and Mate never sees either. The old one is kept too: if the change didn't go through, the next sign-in uses it again by itself.
   This also protects a saved password when a site refuses a new one. It needs "Sign in with saved logins" on Always allow.
 - **A plugin's tool you never chose for** now shows Always allow on Mate's Plugins page, because that is what Mate does. Coder's page is as it was.
-- **"⋯" on each Mate in the list:** Edit and Delete. Right-click still opens Edit. On a phone it always shows, and holding a finger on a Mate
-  opens it too.
+- **"⋯" on each Mate in the list:** Edit and Delete. Right-click still opens Edit. On a phone, hold a finger on a Mate
+  for the same.
 - The tools on the Permissions page are in the order of what is used most: Browser, Upload, Download, Web search, Read web pages, Commands.
 - An old test about the AI key (CD138) failed because a line had been put in front of the one it reads; the line is moved and it passes.
 - Checked with a pretend AI and a real browser, not live. Tests: `mate-perms-1224`, `gloopys-page-1224`, `mate-page-1224`,

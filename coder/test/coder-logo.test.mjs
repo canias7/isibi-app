@@ -96,9 +96,9 @@ test("TW2 (2026-12-12, the owner's new logo </_) Coder's logo is drawn once, in 
   assert.equal(js.match(/const DRAWING = \[/g).length, 1);
   for (const f of ["index.html", "app.js", "coder.js", "gloopy.js", "auth.js", "app.css", "coder.css", "gloopy.css"]) assert.doesNotMatch(read("public/" + f), /clg-/, f + " draws none of it itself");
   assert.match(ui, /const coderFig = \(h\) => \(typeof window\.coderLogoHTML === 'function' \? window\.coderLogoHTML\(h\) : ''\);/);
-  assert.match(ui, /'<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰<\/button>' \+\n\s+'<span class="cd-cl-av" aria-hidden="true">' \+ coderFig\(26\) \+ '<\/span>' \+\n\s+\(p \? \(S\.renaming[\s\S]{0,600}'<b class="cd-title-bar"/);
+  assert.match(ui, /menuBtn\('Chats'\) \+\n\s+'<span class="cd-cl-av" aria-hidden="true">' \+ coderFig\(26\) \+ '<\/span>' \+\n\s+\(p \? \(S\.renaming[\s\S]{0,600}'<b class="cd-title-bar"/);
   assert.match(ui, /\(empty && !GLOOPY && !loadingChat \? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' \+ coderFig\(120\) \+ '<\/div><b>What should we work on' \+ \(S\.project && S\.project\.repo \? ' in ' \+ esc\(S\.project\.repo\) : ''\) \+ '\?<\/b>/);
-  assert.equal(ui.match(/coderFig\(/g).length, 2, "in Coder's chat: its bar and its empty chat");
+  assert.equal(ui.match(/coderFig\(/g).length, 3, "in Coder's chat: its bar, a phone's bar (30 px, 2026-12-25) and its empty chat");
   const { window } = logoScript();
   const svg = window.coderLogoHTML(34);
   assert.match(svg, /^<svg class="cl-logo cl-mark" viewBox="0 0 100 100" width="34" height="34" aria-hidden="true" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"\/>/);

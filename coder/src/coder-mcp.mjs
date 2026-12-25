@@ -17,6 +17,7 @@ import { seal, unseal } from "./coder-github.mjs";
 import { CATALOG } from "./coder-catalog.mjs";
 import { readJson, updateJson } from "./coder-store.mjs";
 import { modelPass } from "./coder-model-gate.mjs";
+import { isAppNonce } from "./coder-appback.mjs";
 // (A connector's questions for the owner, MCP elicitation: what Coder declares, and the server's side of a request.)
 import { CLIENT_CAPS, rootsResult, rootPaths, checkElicitRequest } from "../container/coder-elicit.mjs";
 import { serverTalk, keepAnswer, streamedCall, pollAnswer, elicitKey } from "./coder-elicit.mjs";
@@ -1121,7 +1122,15 @@ async function tokenCall(endpoint, form, client, fetchFn) {
 const tokenRecord = (j, now, old = {}) => ({ access: String(j.access_token), refresh: j.refresh_token ? String(j.refresh_token) : old.refresh || "", expires: Number(j.expires_in) > 0 ? now + Number(j.expires_in) * 1000 : 0 });
 
 /** The sign-in's return: the code for a token. Gives { uid, id } of the connector now signed in, or throws. */
-export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", fetchFn = fetch, now = Date.now() }) {
+/** The random value a sign-in was started with, without using the sign-in up ("" when there is none). */
+export async function signInNonce(env, bucket, state) {
+  if (!/^[\w-]{20,64}$/.test(String(state || ""))) return "";
+  const raw = await getJson(bucket, pendingKey(state), null);
+  try { return String(((raw && raw.box && (await unseal(env, raw.box))) || {}).nonce || ""); } catch { return ""; }
+}
+// (`appFor`, 2026-12-25: the signed-in account finishing it in the phone app, whose browser sheet has no cookie of ours: only a
+// sign-in the app itself started, and only for the account that started it.)
+export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", appFor = "", fetchFn = fetch, now = Date.now() }) {
   if (!/^[\w-]{20,64}$/.test(String(state || "")) || !code) throw new Error("not a sign-in");
   const raw = await getJson(bucket, pendingKey(state), null);
   if (typeof bucket.delete === "function") await bucket.delete(pendingKey(state)).catch(() => {});
@@ -1129,7 +1138,7 @@ export async function finishSignIn(env, bucket, { state, code, nonce, iss = "", 
   const p = await unseal(env, raw.box);
   if (!p || p.until < now) throw new Error("that sign-in has ended; try again");
   // The browser that started it (its cookie), so a sign-in link made by someone else cannot attach your account to theirs.
-  if (!p.nonce || p.nonce !== nonce) throw new Error("finish the sign-in in the browser that started it");
+  if (appFor ? !isAppNonce(p.nonce) || p.uid !== appFor : !p.nonce || p.nonce !== nonce) throw new Error("finish the sign-in in the browser that started it");
   if (issMismatch(p.where, iss)) throw new Error("the sign-in's answer came from a different server");
   const j = await tokenCall(p.where.token, { grant_type: "authorization_code", code: String(code), redirect_uri: p.redirect, code_verifier: p.verifier, resource: p.where.resource }, p.client, fetchFn);
   const list = await readConnectors(bucket, p.uid);

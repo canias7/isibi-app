@@ -153,8 +153,15 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     // (A local chat's cron_create jobs kept across a restart of the app, 2026-12-21: session-crons.js.)
     // GLOOPY ON THIS COMPUTER (2026-12-24; gloopy-home.js): { on, folder, label, allowed: [{ path, label, missing }] }; { on: false } while it
     // is turned off. A folder is added only by a card's answer, never by the page; the page can take one away.
-    gloopy: () => ipcRenderer.invoke("local:gloopy"),
+    gloopy: (o) => ipcRenderer.invoke("local:gloopy", o && typeof o === "object" ? { make: o.make !== false } : undefined),
+    background: () => ipcRenderer.invoke("local:background"),
+    setBackground: (o) => ipcRenderer.invoke("local:setBackground", Object.fromEntries(["keep", "login"].filter((k) => o && typeof o[k] === "boolean").map((k) => [k, o[k]]))),
     gloopyRemove: (p) => ipcRenderer.invoke("local:gloopyRemove", String(p || "")),
+    gloopyFiles: () => ipcRenderer.invoke("local:gloopyFiles"),
+    gloopyFile: (o) => ipcRenderer.invoke("local:gloopyFile", { file: String((o && o.file) || ""), show: !!(o && o.show) }),
+    // Where its browser here is signed in: { ok, sites: [{ site, at, how }] }, and signing it out of one.
+    gloopySignins: () => ipcRenderer.invoke("local:gloopySignins"),
+    gloopySignOut: (site) => ipcRenderer.invoke("local:gloopySignOut", String(site || "")),
     gloopyOpen: () => ipcRenderer.invoke("local:gloopyOpen"),
     onGloopyFolders: (fn) => { if (typeof fn !== "function") return () => {}; const h = () => fn(); ipcRenderer.on("local:gloopyFolders", h); return () => ipcRenderer.removeListener("local:gloopyFolders", h); },
     cronsLoad: () => ipcRenderer.invoke("local:cronsLoad"),
@@ -188,6 +195,11 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     changes: (o) => ipcRenderer.invoke("desk:changes", { folder: String((o && o.folder) || "") }),
     fileWrite: (o) => ipcRenderer.invoke("desk:fileWrite", { folder: String((o && o.folder) || ""), file: String((o && o.file) || ""), text: String((o && o.text) || ""), expect: o && typeof o.expect === "string" ? o.expect : null, force: !!(o && o.force) }),
     reveal: (o) => ipcRenderer.invoke("desk:reveal", { folder: String((o && o.folder) || ""), file: String((o && o.file) || "") }),
+    // (Continue in cloud, 2026-12-25; cloud-handoff.js.)
+    handoffLook: (o) => ipcRenderer.invoke("desk:handoffLook", { folder: String((o && o.folder) || ""), github: !!(o && o.github === true) }),
+    handoffPack: (o) => ipcRenderer.invoke("desk:handoffPack", { token: String((o && o.token) || "") }),
+    handoffPart: (o) => ipcRenderer.invoke("desk:handoffPart", { token: String((o && o.token) || ""), n: Number(o && o.n) }),
+    handoffDone: (o) => ipcRenderer.invoke("desk:handoffDone", { token: String((o && o.token) || "") }),
     termStart: (o) => ipcRenderer.invoke("desk:termStart", { id: String((o && o.id) || ""), folder: String((o && o.folder) || ""), cols: Number((o && o.cols) || 0), rows: Number((o && o.rows) || 0) }),
     termInput: (o) => ipcRenderer.invoke("desk:termInput", { id: String((o && o.id) || ""), data: String((o && o.data) || "") }),
     termResize: (o) => ipcRenderer.invoke("desk:termResize", { id: String((o && o.id) || ""), cols: Number((o && o.cols) || 0), rows: Number((o && o.rows) || 0) }),

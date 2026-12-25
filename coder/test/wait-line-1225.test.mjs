@@ -17,6 +17,8 @@ const skip = { skip: !chromium && "playwright not installed", timeout: 120_000 }
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 let B = null; const browser = async () => (B = B || await chromium.launch({ args: ["--no-sandbox"] })); test.after(async () => { if (B) await B.close(); });
 const wide = (p) => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+/** The words stand once: no grey line of the chat beside the pill, which is as wide as its longest line and not wider. */
+const once = async (p) => { const s = await p.evaluate(() => { const w = document.querySelector(".wl"); return { grey: [...document.querySelectorAll(".cd-localnote")].filter((e) => e.getClientRects().length).map((e) => e.innerText), slack: w.getBoundingClientRect().right - Math.max(...[...w.querySelectorAll("b, small")].map((e) => { const q = document.createRange(); q.selectNodeContents(e); return Math.max(...[...q.getClientRects()].map((x) => x.right)); })), page: document.body.innerText.match(/goes out by itself|is kept/g) }; }); assert.deepEqual(s.grey, []); assert.ok(s.slack < 20, "wider than its words by " + s.slack); assert.equal((s.page || []).length, 1, "said once"); };
 const has = (p, re) => p.waitForFunction((s) => { const e = document.querySelector(".wl"); return e && !e.hidden && new RegExp(s).test(e.textContent); }, re.source, { timeout: 20_000 });
 /** Everything in use by others for `kind`, with `n` more in line; `open()` gives one back. */
 async function crowd(pool, kind, n) {
@@ -48,19 +50,22 @@ for (const [phone, dark] of [[false, false], [false, true], [true, false], [true
       R.answer = () => ({ message: { role: "assistant", content: "The shop has a cart now." }, usage: { in: 1, out: 1 } });
       const c = await crowd(R.pool, "coder", 2); b = await openPage(await browser(), R, { phone, dark }); const p = b.p; await b.ctx.addInitScript(() => { window.__gfWaitMs = 300; });
       await p.goto("https://gofarther.test/?chat=" + id); await p.waitForSelector("#cdIn"); await p.fill("#cdIn", "Add a cart to the shop"); await p.click(".cd-send"); await has(p, /Number 3 of 3 in line/);
-      assert.equal(await p.$eval(".wl", (e) => getComputedStyle(e).backgroundColor), "rgba(0, 0, 0, 0)", "no white card"); assert.ok(await wide(p)); if (SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: join(SHOTS, "coder-1-line-" + tag + ".png") }); }
+      assert.equal(await p.$eval(".wl", (e) => getComputedStyle(e).backgroundColor), "rgba(0, 0, 0, 0)", "no white card"); await once(p); assert.ok(await wide(p)); if (SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: join(SHOTS, "coder-1-line-" + tag + ".png") }); }
       await p.fill("#cdIn", "and also"); await c.leave(0); await has(p, /Number 2 of 2 in line/); assert.equal(await p.$eval("#cdIn", (e) => e.value), "and also", "what is typed stays"); await c.leave(1); await has(p, /You are next in line/);
-      c.open(); R.skew += 2 * 60_000; await R.pool.sweep(); await R.settle(); await p.waitForFunction(() => /The shop has a cart now/.test(document.body.innerText) && !document.querySelector(".wl:not([hidden])"), null, { timeout: 30_000 });
+      c.open(); R.skew += 2 * 60_000; await R.pool.sweep(); await R.settle(); await p.waitForFunction(() => /The shop has a cart now/.test(document.body.innerText) && !document.querySelector(".wl:not([hidden])"), null, { timeout: 30_000 }); assert.ok(!/busy right now/.test(await p.innerText("body")), "and once it has gone, no old line stays behind");
       if (SHOTS) await p.screenshot({ path: join(SHOTS, "coder-2-gone-out-" + tag + ".png") }); assert.deepEqual(b.errors, []);
     } finally { if (b) await b.ctx.close(); R.stop(); }
   });
   test("Mate: its number, its turn over, on its way back, off: each in its own words, " + tag, skip, async () => {
     const m = await matePage(await browser(), { dark, scale: 2, ...(phone ? { width: 390, height: 844 } : {}) }), { p, r } = m; try {
       await p.evaluate(() => { window.__gfWaitMs = 300; });
-      const c = await crowd(r.pool, "gloopy", 1); await p.fill("#gfGloopyApp #cdIn", "Find me a flight to Rome"); await p.click("#gfGloopyApp .cd-send"); await has(p, /Number 2 of 2 in line/); assert.ok(await wide(p)); if (SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: join(SHOTS, "mate-1-line-" + tag + ".png") }); }
+      const c = await crowd(r.pool, "gloopy", 1); await p.fill("#gfGloopyApp #cdIn", "Find me a flight to Rome"); await p.click("#gfGloopyApp .cd-send"); await has(p, /Number 2 of 2 in line/); await once(p); assert.ok(await wide(p)); if (SHOTS) { await p.waitForTimeout(400); await p.screenshot({ path: join(SHOTS, "mate-1-line-" + tag + ".png") }); }
       let say = null; await p.route(/\/projects\/gloopy-[^/]+\/line$/, (q) => { const [title, sub] = lineWords(say, "Mate"); return q.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, waiting: true, ...say, title, sub }) }); });
       for (const [n, w, re] of [["2-turn", { why: "full", place: 2, of: 4, turn: true }, /takes turns/], ["3-back", { why: "back" }, /on its way back/], ["4-off", { why: "offline" }, /off right now/]]) { say = w; await has(p, re); if (SHOTS) await p.screenshot({ path: join(SHOTS, "mate-" + n + "-" + tag + ".png") }); }
-      await p.unroute(/\/projects\/gloopy-[^/]+\/line$/); c.open(); assert.deepEqual(m.errors, []);
+      await p.unroute(/\/projects\/gloopy-[^/]+\/line$/); 
+      // (The line can't be asked: the chat's own grey line says it.)
+      await p.route(/\/projects\/gloopy-[^/]+\/line$/, (q) => q.fulfill({ status: 500, body: "{}" })); await p.reload(); await p.click('.gf-place[data-place="assistant"]'); await p.waitForSelector(".wl-note", { state: "visible", timeout: 30_000 }); assert.equal(await p.locator(".wl:not([hidden])").count(), 0);
+      c.open(); assert.deepEqual(m.errors.filter((e) => !/500/.test(e)), []);
     } finally { await m.end(); }
   });
 }

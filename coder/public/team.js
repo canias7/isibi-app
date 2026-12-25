@@ -35,7 +35,7 @@
   T.load = (paid) => {
     if (loading && !paid) return loading;
     const p = call(paid ? '?paid=1' : '').then((r) => {
-      if (r.status === 200 && r.data && r.data.ok) { const had = JSON.stringify(T.list); T.list = r.data; T.err = ''; at = Date.now(); T.asked = (mine() && mine().ask) || null; if (r.data.made) T.made = r.data.made; if (had !== JSON.stringify(T.list)) { draw(); window.dispatchEvent(new CustomEvent('gf:plan')); } } else T.err = why(r);
+      if (r.status === 200 && r.data && r.data.ok) { if (!Array.isArray(r.data.teams)) r.data = { on: false, teams: [] }; const had = JSON.stringify(T.list); T.list = r.data; T.err = ''; at = Date.now(); T.asked = (mine() && mine().ask) || null; if (r.data.made) T.made = r.data.made; if (had !== JSON.stringify(T.list)) { draw(); window.dispatchEvent(new CustomEvent('gf:plan')); } } else T.err = why(r);
       return r;
     }).finally(() => { if (loading === p) loading = null; });
     return (loading = p);
@@ -104,20 +104,25 @@
     if (T.pages) T.pages.draw();
   }
   T.draw = draw;
-  const side = (on) => window.dispatchEvent(new CustomEvent('gf:side', { detail: on }));
-  T.menu = () => {
+  // (On a phone a page that opens closes the list by itself: phone-view.js.)
+  const side = (on) => window.gfPhoneUI && window.gfPhoneUI.on() ? undefined : window.dispatchEvent(new CustomEvent('gf:side', { detail: on }));
+  /** For the phone's menu (phone-view.js): '' when there is nothing of teams, else the place they are in, and whether the Team line shows. */
+  T.where = () => { const m = mine(); return some() ? { words: m ? m.name + ' · ' + KIND(m) : here() ? 'Your team' : 'Personal', team: !!(m && !m.stop && m.kind !== 'standard'), asks: badge(m && m.asks), icon: ICON.team, updown: ICON.updown } : null; };
+  /** `at`: where to put it instead of the person's line; `done` once something of it opens. */
+  T.menu = (at, done) => {
     if (!some()) return false;
     const had = document.querySelector('.tm-menu'); if (had) { had.remove(); return true; }
     const me = window.gfProfile ? window.gfProfile.get() : { name: Au().email() }, l = T.list, box = document.createElement('div'); box.className = 'tm-menu'; box.setAttribute('role', 'menu'); box.setAttribute('aria-label', 'Personal and teams');
     const row = (k, pic, b, s, on, n) => '<button type="button" role="menuitemradio" aria-checked="' + on + '" data-to="' + k + '">' + pic + '<span class="tm-two"><b>' + esc(b) + '</b><small>' + esc(s) + '</small></span>' + badge(n) + (on ? ICON.check : '') + '</button>', act = (k, icon, words) => '<button type="button" role="menuitem" class="is-act" data-to="' + k + '">' + icon + '<span>' + esc(words) + '</span></button>', m = mine();
     box.innerHTML = row('', '<span class="tm-av" aria-hidden="true">' + esc(((here() ? Au().email() : me.name) || '?')[0].toUpperCase()) + '</span>', 'Personal', 'Only you', !here()) + l.teams.map((t) => row(t.id, sign(t.name), t.name, 'Team · ' + t.people + (t.people === 1 ? ' person' : ' people'), t.id === here(), t.asks)).join('') +
       (l.deleted || []).map((t) => act('undo:' + t.id, ICON.back, 'Bring back ' + t.name + ', until ' + day(t.until))).join('') + (m && !m.stop ? act('profile', ICON.me, 'Your profile in ' + m.name) + act('you', ICON.eye, 'You and this team') : '') + (l.make ? act('create', ICON.plus, 'Create a team') : '') + '<p class="tm-err" role="alert" hidden></p>';
-    document.querySelector('.gf-me').append(box);
-    const items = [...box.querySelectorAll('button')], off = (e) => { if (e && e.type === 'mousedown' && (box.contains(e.target) || (e.target.closest && e.target.closest('#gfEmail,#gfMeAv')))) return; box.remove(); document.removeEventListener('mousedown', off); document.removeEventListener('keydown', key, true); };
+    (at || document.querySelector('.gf-me')).append(box);
+    const items = [...box.querySelectorAll('button')], off = (e) => { if (e && e.type === 'mousedown' && (box.contains(e.target) || (e.target.closest && e.target.closest('#gfEmail,#gfMeAv,.ph-who')))) return; box.remove(); document.removeEventListener('mousedown', off); document.removeEventListener('keydown', key, true); };
     const key = (e) => { if (!box.isConnected) return document.removeEventListener('keydown', key, true); const i = items.indexOf(document.activeElement); if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); off(); $('gfEmail').focus(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); } };
     document.addEventListener('mousedown', off); document.addEventListener('keydown', key, true);
     box.onclick = async (e) => {
       e.stopPropagation(); const b = e.target.closest('[data-to]'); if (!b) return; const k = b.dataset.to, bad = (t) => { const x = box.querySelector('.tm-err'); x.textContent = t; x.hidden = !t; };
+      if (done && (/^(create|profile|you)$/.test(k) || k === here())) done();
       if (k === 'create') { off(); side(false); return T.business(l.free); }
       if (k === 'profile') { off(); T.profile(); return; }
       if (k === 'you') { off(); side(false); T.show('team-you'); return; }
@@ -152,6 +157,8 @@
     const words = m.state === 'past_due' && own ? 'The team’s last payment didn’t go through. Change the card, or the team turns read only.' : !m.works ? (own ? 'This team is read only until it’s paid. Everything is still here.' : 'This team is read only until ' + m.owner + ' pays. Everything is still here.') : '';
     return words ? '<div class="pl-strip" role="status"><span>' + esc(words) + '</span>' + link + '</div>' : '';
   };
+  /** Said before a chat on this computer is sent to the cloud (cloud-continue.js): there its words can be read. */
+  T.reads = () => { const m = mine(); return m && !m.stop && m.readBy ? ' <b>' + esc(names(m.readers)) + ' can read the cloud chat, these words too.</b>' : ''; };
   T.label = (p) => {
     const m = mine(); if (!m || m.stop || !m.readBy || !m.agreed || (p && (p.where === 'local' || p.private))) return '';
     if (p && !p.teamRead && (p.turn > 0 || p.at)) return '';

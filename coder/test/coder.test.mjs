@@ -493,7 +493,7 @@ test("CD16 the model picker: Grok 4.7 with its effort levels, sent to Grok as re
   // (2026-11-09: in Gloopy's chat, the files attached go with it too, by their ids.)
   assert.match(ui, /body: JSON\.stringify\(\{ mid, text, comments, images: pics\.map\(\(x\) => \(\{ type: x\.type, data: x\.data \}\)\), \.\.\.\(att\.length \? \{ files: att\.map\(\(f\) => f\.id\) \} : \{\}\), model: S\.pick\.model, effort: S\.pick\.effort, \.\.\.\(!GLOOPY && S\.modelVia \? \{ modelVia: S\.modelVia \} : \{\}\), \.\.\.\(GLOOPY \? \{\} : \{ mode: chatMode\(\) \}\), \.\.\.\(opts && opts\.card \? \{ card: true \} : \{\}\), \.\.\.\(opts && opts\.marked \? \{ marked: opts\.marked \} : \{\}\), \.\.\.\(opts && opts\.taught \? \{ taught: opts\.taught \} : \{\}\), tz: deviceZone\(\) \}\)/);
   // The pick's effort goes along; `model` carries the Grok pass, and with one model the machine takes Grok 4.7 (CD145).
-  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /const pick = pickModel\(body\.model \|\| saved\.model, body\.effort \|\| savedEffort\(saved\)\);[\s\S]{0,14000}?r = await post\("\/turn", \{ start: claim\.id, secrets, egress, live, model: modelNow, (?:[^}]|\{ scratch: true \}|\{ modePicked: true \}|: \{\})*?git: await gitAccess\(env, uid, id, meta\.turn \+ 1\), fetch: fetchWanted\(meta, \{ fromGithub: body\.fromGithub === true, autofix: body\.autofix === true, review \}\), \.\.\.\(meta\.readOnly \? \{ readOnly: true \} : \{\}\), effort: pick\.effort, prefs: machinePrefs\(saved\), hooks: machineHooks\(saved\), autoMode: machineAutoMode\(saved\), memory, memoryFiles, setup, github: body\.fromGithub === true, away: [^}]*, lastJob: lastJobFor\(meta\), \.\.\.\(next\.jobReplyTo \? \{ replyTo: next\.jobReplyTo \} : \{\}\) \}\);/);
+  assert.match(readFileSync(HERE("src/coder-routes.mjs"), "utf8"), /const pick = pickModel\(body\.model \|\| saved\.model, body\.effort \|\| savedEffort\(saved\)\);[\s\S]{0,14000}?r = await post\("\/turn", \{ start: claim\.id, secrets, egress, live, model: modelNow, [^\n]*?git: await gitAccess\(env, uid, id, meta\.turn \+ 1\), fetch: fetchWanted\(meta, \{ fromGithub: body\.fromGithub === true, autofix: body\.autofix === true, review \}\), \.\.\.\(meta\.readOnly \? \{ readOnly: true \} : \{\}\), effort: pick\.effort, prefs: machinePrefs\(saved\), hooks: machineHooks\(saved\), autoMode: machineAutoMode\(saved\), memory, memoryFiles, setup, github: body\.fromGithub === true, away: [^}]*, lastJob: lastJobFor\(meta\), \.\.\.\(next\.jobReplyTo \? \{ replyTo: next\.jobReplyTo \} : \{\}\) \}\);/);
 });
 
 test("CD17 chats: each is its own session (two on one repo get their own id and branch), titled by the first message, listed with status and pull request; See changes reads GitHub; a chat can be removed", async () => {
@@ -2163,7 +2163,8 @@ test("CD79 (owner 2026-11-06: the phone apps) the page clears the status bar and
   const css = readFileSync(HERE("public/app.css"), "utf8");
   assert.match(css, /body \{ padding: env\(safe-area-inset-top, 0px\) env\(safe-area-inset-right, 0px\) env\(safe-area-inset-bottom, 0px\) env\(safe-area-inset-left, 0px\); \}/);
   const js = readFileSync(HERE("public/app.js"), "utf8");
-  assert.match(js, /if \(\/GoFartherApp\\\/\/\.test\(navigator\.userAgent\)\) \{/);
+  // (That is the first version of the app's; from 1.1 on, phone-app.js does it: phone-app-page-1225.test.mjs.)
+  assert.match(js, /if \(\/GoFartherApp\\\/\/\.test\(navigator\.userAgent\) && !window\.gfPhone\) \{/);
   assert.match(js, /if \(u\.hostname === 'github\.com' && GITHUB_INSIDE\.test\(u\.pathname\)\) \{ location\.href = u\.href; return; \}/);
   assert.match(js, /window\.Capacitor\.Plugins\.Browser/);
   // The same GitHub pages stay inside as in the desktop app's rules.

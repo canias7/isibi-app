@@ -150,20 +150,26 @@ only protection"), a local chat's history is only on the computer it runs on. Co
   (`desktop/test/fixtures/real-app.mjs` starts the app; scripted model, no AI call, made-up home; pictures and `runs.log` in the
   artifact `own-dry-mac` or `own-dry-windows`).
 
-## Gloopy on the person's own computer (desktop app, 2026-12-24, off)
+## Mate on the person's own computer (desktop app, 2026-12-24; on since 2026-12-25)
 
-A chat with Gloopy that runs on the same local runner as Coder's chats. Off until it is released: `GOFARTHER_GLOOPY_LOCAL=1` (or
-`0`, which wins), or `gloopy-local.json` `{"on": true}` in the app's data folder (`desktop/gloopy-home.js isOn`).
-The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch of its own on the server: 404 unless the Worker's
-`GLOOPY_LOCAL` is `on`. It is not set, and nothing needs it until Gloopy is released; set both then.
+A chat with Mate (`gloopy-*` in the code) that runs on the same local runner as Coder's chats. On; `GOFARTHER_GLOOPY_LOCAL=0` or
+`gloopy-local.json` `{"on": false}` in the app's data folder turns it off (`desktop/gloopy-home.js isOn`). The Vault's address for the
+app (`/api/coder/desktop/gloopy-vault`) is on too, unless the Worker's `GLOOPY_LOCAL` is `off`; it still needs the person's sign-in and
+the desktop app's credential. An app from before this (0.1.97) answers that it has no local Mate, and the page asks to update it.
 
 - **Whose chat it is:** a local chat whose folder is Gloopy's own folder. The app's main process decides (`gloopy-home.js is`), never
   the page, and tells the runner in its first message (`init.gloopy`). A runner that does not answer `gloopy: true` is stopped,
   so an older copy of the agent never runs one without these checks.
-- **The folder:** `Documents/Gloopy`, or `~/Gloopy`. A small file `.gloopy-folder` marks it; a folder of that name without the mark, or
+- **The folder:** `Documents/Mate`, or `~/Mate`, made with the first local Mate. A small file `.gloopy-folder` marks it; a folder of that name without the mark, or
   a link, is left alone and the next name is used. It is never on Coder's lists of folders.
-- **Files elsewhere** ask with Coder's own cards for paths outside the project. The card also has `allowFolder`, the folder that may
-  be allowed for good: never a disk, the home folder, or one that holds a place below. The list is `gloopy-folders.json`.
+- **The Permissions page decides** (`container/gloopy-permissions.mjs`), the same rows and saved choices as in the cloud: Always allow, Ask
+  (a card in the turn, `hereCard`) or Never, with no safety checker over it and no Manual or Auto. `ONLY` says which rows are for one place (a
+  Local or Cloud sign, `permissionOn`). A choice changed while it works reaches the turn at once (`POST /permissions`). Always allow on a card
+  sets the row it asked for. A helper can ask nobody, so on Ask it doesn't do it.
+- **Files outside its folder** (`t_outside`, Local) starts on Ask. The card also has `allowFolder`, the folder that may
+  be allowed for good: never a disk, the home folder, or one that holds a place below. The list is `gloopy-folders.json`. On Never not even
+  those. A file sent to a plugin goes by the same row, a download by Download files, and its notes by Remember things about you, written
+  with a tool or a command.
 - **Never** (`container/gloopy-local.mjs`): `neverPlaces` lists the browsers' profiles, the systems' password stores, SSH, cloud and
   tool keys, and the app's data folder. Three layers use it:
   1. The file tools check the path as written and where it leads (`neverPlaceOf`); a search from above such a place is refused.
@@ -173,11 +179,11 @@ The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch
      The optional sandbox gets the same places as deny rules.
   **What gets around it.** On Windows there is no wall: a script that makes a path as it goes, a variable or encoded text is not seen.
   Everywhere: a password that the system or another program hands over when asked in a way the list does not know.
-- **Modes:** Manual (`default`) and Auto. A safety-check "no" in Auto becomes a question. Commands have no "don't ask again".
 - **The turn** (`server.mjs gHere`, `coder-agent.mjs localGloopy`): Gloopy's instructions (`localGloopySystem`) and tools
   (`gloopy-agent.mjs hereTools`), none of the project's instructions, hooks or skills; the account's skills are read by name (`skill`), without the plugins' slash commands (`commands: false` on the request). No screen, webhook, cloud file, page or
   request-key tool: a call says why. Its cards wait in the turn (`hereCard`), as every card of a local chat.
-- **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`.
+- **The browser** is the Browser pane with a profile of its own per account (`persist:gloopy-…`), `desktop/gloopy-pane.js`. Where it
+  was signed in is kept in `gloopy-signins.json` (`desktop/gloopy-signins.js`), with Sign out in Settings, This computer.
 - **The Vault:** the app's main process asks `POST /api/coder/desktop/gloopy-vault` (`src/gloopy-desktop.mjs`) and types the value into the
   box itself, after checking the site, https and the kind of box twice. The runner and the AI get only whether it worked. A box the
   person types in is marked first, so it never shows in a look at the page.
@@ -190,12 +196,15 @@ The Vault's address for the app (`/api/coder/desktop/gloopy-vault`) has a switch
   (`api`; first lines of `coder.js call`). The chat itself runs in Coder's view, which follows it but never shows it: Coder's
   Recents, search, split view, other-chat tools and Schedule page leave it out (`coderChats`), and opening one goes to Gloopy's page
   (`ghOpen`). Also there: the question bubble (`gloopyHereAsk`), its browser beside the chat (only on a press), both kinds of jobs in
-  one list (`schedules`), and Settings, "This computer" (Manual or Auto for all of them, the folders).
+  one list (`schedules`), and Settings, "This computer" (the folders, where its browser is signed in, and going on in the background).
 - **It greets first:** `POST /projects` with `gloopy` answers `hello` (`src/gloopy-hello.mjs`, `here: true`: it says it works on this computer in its own folder and asks before others) and stores none of it; the app keeps it as the chat's
   first messages. The oldest Local one has `new_gloopy`; the page makes what it asked for when the turn ends.
+- **With the window closed** (`desktop/background.js`, `background.json`): on Windows and Linux the app stays in the tray while there is a local
+  Mate or a scheduled task that is on (a switch, on), said once; a Mac stays by itself. Quit is on the tray icon. "Start when I log in"
+  is off to begin with, and starts it with no window.
 - **Keep chats for** skips them (`chat-store.js sweep`). Deleting one ends its runner, then removes its chat, memory, jobs and other files.
-- Tests: `test/gloopy-local-1224.test.mjs`, `test/gloopy-here-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` (the real app).
-  The last runs on a real Mac and Windows too (suite `own-dry`): on a Mac its GA5 checks that `sandbox-exec` stops a script that reads a
+- Tests: `test/gloopy-local-1224.test.mjs`, `test/gloopy-here-1224.test.mjs`, `desktop/test/gloopy-home-1224.test.mjs`, `desktop/test/gloopy-app-1224.test.mjs` and
+  `desktop/test/mate-local-1225.test.mjs` (the real app; the second uses it like a person, at its limits). These two run on a real Mac and Windows too (suite `own-dry`): on a Mac its GA5 checks that `sandbox-exec` stops a script that reads a
   key by a path it makes as it goes. Commands that erase are never run by any test, only read as text (GH2).
 
 ## Keep chats for: chats deleted after a time (2026-12-19)
@@ -3354,8 +3363,10 @@ The desktop app's window has no Web Push: while the app is open (minimized too;
 its background throttling is off) the page watches the chats itself and shows
 the same notifications with the same switches (the chat list's `waiting`, what
 a job left for the owner, and `ran`, how long it took), turned on per app. The
-phone app (Capacitor) has none yet: native push needs the owner's Firebase and
-Apple accounts.
+phone apps (from 1.1) get theirs through Apple's and Google's services
+(`src/coder-push-native.mjs`, 2026-12-25), off until their keys exist: the steps
+are in `mobile/README.md`. A phone belongs to one account at a time
+(`coder/push/<hash>.json`), and gives up its place when it signs out.
 For cloud chats the desktop app and every open page read `GET /push/news` (2026-12-24; `keepNews`): which chats wait on a card
 (the dot in the list) and the last 20 things to tell, kept as the steps arrive, so a chat not on screen is told in the desktop app
 too. A page that stops looking at a chat says so at once (`POST /push/away`).
@@ -3375,6 +3386,22 @@ pull request's (else the chat's). One watch record for each (`coder/autofix-watc
 number counts. News for one pull request joins its job that still waits; another's is a job of its own, started one turn at a time.
 `POST /projects/<id>/autofix` takes `{ repo?, on }`; `autofixFor` turns it on or off from the chat, adding a repository the chat
 doesn't have. A closed or merged pull request (`fixEnded`), a repository taken out and a deleted chat stop their own.
+
+
+**The phone apps' side of the page** (2026-12-25): `public/phone-app.js`, only in
+an app of version 1.1 or later (`window.gfPhone`): links, sign-ins in the browser
+sheet and back through `gofarther://` (`src/coder-appback.mjs`; the page's calls
+carry `x-gf-app: 1`, and `POST /api/coder/connectors/finish` ends a connector's),
+saving and sharing files, the camera, Android's back button, the status bar and
+notifications. `mobile/README.md` lists them.
+
+**The layout at a phone's width** (2026-12-25; the phone apps and the website, 760px or less; not the desktop app):
+`public/phone-view.js` and `phone-view.css` (`window.gfPhoneUI`, the class `ph` on `<html>`). The page's left side is the
+whole first screen; `coder.js` (`drawSide`) and `gloopys.js` (`phPeople`) draw its rows for a phone, and the bars and
+three-dots panels of an open chat. The list shows while `<body>` has `gf-side-open`; `gf:list` says when that changes. Mate's
+small live picture is the screen view with `S.web.mini`: single looks at least 2.5 seconds apart, never the stream, only while
+`phLive()`. Groups of Mates join the list and the + panel once the page has `window.gfMateGroups = { list(), open(id),
+create() }`; its owner sends `gf:mate-groups` to draw the list again. Tests: `test/phone-list-1225.test.mjs`.
 
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each
@@ -3788,6 +3815,28 @@ load". A tool whose full name `mcp__server__tool` is over 64 characters (`TOOL_N
 `localMcp.connectInlineServer` (any type, `${VAR}`, localhost, the stored sign-in for the same address) and close when
 the helper ends. Connector pictures: PNG, JPEG, GIF (shown as its first frame) and WebP, the original saved with
 `save_upload` (`connectorPictures`). Tests: `test/cxfix-1215.test.mjs`.
+
+## Mate's phone tools (2026-12-25)
+
+Used when the person has the phone app; the whole picture, by phone, is in
+`mobile/README.md`. How a request travels:
+
+1. The tool (`container/gloopy-phonetools.mjs`) passes the Permissions gate, then the
+   machine posts it to the Worker (`gloopy-phone`, with the job's own pass).
+2. The Worker (`src/gloopy-phonetools.mjs`) keeps it with the account and sends a
+   notification if no phone is open. It waits 60 seconds, or 5 minutes once the
+   phone has a question on its screen.
+3. The app asks for its requests while it is on the screen (every 4 seconds while
+   a Mate works, else 20), and takes one: a request is given to one phone, once.
+   A phone has an id and a secret of its own, made on it, and belongs to the
+   account that is signed in.
+4. The answer is checked and kept once. Calendar and contact text reaches Mate
+   marked as information, never as an order.
+5. Not reached: a card waits an hour on the phone, and how it went comes to that
+   Mate as a message.
+
+Tests: `test/mate-phone-1225.test.mjs`, `test/mate-phone-page-1225.test.mjs`,
+`mobile/test/app.test.mjs`.
 
 ## Private chats (2026-12-19)
 
@@ -4403,6 +4452,30 @@ Tests: `test/secret-commit-1219.test.mjs` (real git in a temporary repository; t
 
 Tests: `test/gh-cloud-1224.test.mjs`, `test/gh-cloud-tools-1224.test.mjs`, `test/sched-cloud-1224.test.mjs`,
 `test/gh-cloud-page-1224.test.mjs`.
+
+## A cloud chat's terminal, app preview and Continue in cloud (2026-12-25)
+
+- **Terminal:** page `public/cloud-term.js`, Worker `src/coder-cloudterm.mjs`, computer `container/coder-term.mjs`. Real shells with the chat's own
+  user, walls, network and variables. At most 6; closed after 30 minutes unused (2 hours when something runs in one). What is typed is written
+  nowhere. Saved keys work in one between messages (`src/coder-termkeys.mjs`), never after a job started from GitHub.
+- **Continue in cloud:** page `public/cloud-continue.js`, desktop app `desktop/cloud-handoff.js`, Worker `src/coder-handoff.mjs`, computer
+  `container/coder-handoff.mjs`. The files are not stored by the Worker: they go to the chat's computer and into its folder at the first message.
+- **The app preview:** page `public/cloud-preview.js`, Worker `src/coder-apppreview.mjs`, computer `container/coder-apppreview.mjs`. OFF until
+  `CODER_PREVIEW_HOST` is set; the pane then says "Preview isn't set up yet". Its limits: no WebSockets (an app's own live reload doesn't work;
+  the pane reloads when Coder finishes) and 48 MB for one file.
+
+Turning the preview on (once):
+
+1. A domain used for nothing else, in the same Cloudflare account. Not gofarther.dev or a name under it: that is refused, since the apps are
+   anybody's code. One already owned costs nothing more; a new one costs its yearly price.
+2. In Cloudflare, that domain, DNS: an `AAAA` record, name `*`, address `100::`, proxied (the orange cloud). Its free certificate covers
+   `*.<domain>`, one level deep, which is all the previews use.
+3. In `wrangler.jsonc`: `"CODER_PREVIEW_HOST": "<domain>"` under `vars`, and `{ "pattern": "*.<domain>/*", "zone_name": "<domain>" }` under
+   `routes`. Then deploy.
+
+Cloudflare's pages: [Workers routes](https://developers.cloudflare.com/workers/configuration/routing/routes/),
+[wildcard DNS records](https://developers.cloudflare.com/dns/manage-dns-records/reference/wildcard-dns-records/),
+[Universal SSL](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/).
 
 ## The GitHub App
 
@@ -5310,3 +5383,19 @@ Tests: `test/permissions-1215.test.mjs`.
 
   Link and Shop Pay return to `https://coder.gofarther.dev/api/coder/gloopy-pay/callback` (`src/gloopy-wallets.mjs`).
 - Tests: `test/mate-shop-1225.test.mjs`, `test/mate-shop-page-1225.test.mjs` (`SHOTS=<folder>` keeps its pictures).
+
+## The first page of gofarther.dev (2026-12-25)
+
+Someone signed out, in a browser, sees `#gfLanding` (`public/index.html`, `landing.css`, `landing.js`). `public/landing-boot.js` decides before the first
+paint: never in the desktop app, the phone app, an installed page or split view's pane, and never as a flash for someone signed in. **Sign in** and **Get
+started** open today's card (`app.js`), under the same top bar; Back and the browser's own Back return to the page. The phone app's own first page is still
+the older bar and ask box in `#gfGate`.
+
+- **Two parts wait behind a switch**, off until set to `on` on the Worker: `LANDING_TEAMS_ON` (Teams) and `LANDING_PLANS_ON` (Plans, with its prices), each
+  with its menu link. `src/coder-landing.mjs` writes the ones that are on into the page as it is served. To follow a feature's own switch, change its line
+  in `PARTS` there.
+- **The recordings** (`public/landing/`) are made by `node make-landing-clips.mjs` from the real page and the real agent with written answers in place of the
+  AI: no network, no cost. It needs ffmpeg, Playwright and the Inter font. It also writes the files' version into `landing.js`; the Worker lets browsers keep
+  them a year with that version, and answers in parts (`Range`), without which Safari plays no video.
+- Its font, DM Sans, is served from here; its licence is in `public/landing/dm-sans-LICENSE.txt` and the notices file.
+- Tests: `test/landing-1225.test.mjs` (`SHOTS=<folder>` saves a picture at each width).

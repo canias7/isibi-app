@@ -76,8 +76,9 @@
 
   // IN A TEAM'S PLACE (team.js) there is nothing to buy for oneself: the seat's use, and "Ask for more".
   const seat = () => (v && v.on && v.team && v.team.id ? v.team : null), T = () => window.gfTeam;
+  const seatWords = (t) => t.replace(/\byour plan\b/g, 'your seat');
   const askBtn = () => (T() ? btn('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more', { main: 1 }) : '');
-  const seatHTML = () => { const t = seat(), said = T() && T().asked ? T().answer(T().asked) : ''; return '<section class="pl-box"><h2>' + (v.state === 'free' ? 'Free' : esc(t.seat) + ' seat') + '</h2><p>' + (v.state === 'free' ? 'This team is free to use, and has no limit.' : 'In ' + esc(t.name) + '. Your team pays for it.') + '</p></section>' + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(v.stopped.words) + '</p>' : '') + (v.month ? '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and Mate share one amount. It is yours alone: nobody else in the team uses it up.</p>' + parts() + (v.stopped || near() ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '') + '</section>' : ''); };
+  const seatHTML = () => { const t = seat(), said = T() && T().asked ? T().answer(T().asked) : ''; return '<section class="pl-box"><h2>' + (v.state === 'free' ? 'Free' : esc(t.seat) + ' seat') + '</h2><p>' + (v.state === 'free' ? 'This team is free to use, and has no limit.' : 'In ' + esc(t.name) + '. Your team pays for it.') + '</p></section>' + (v.stopped && v.stopped.words ? '<p class="pl-warn" role="status">' + esc(seatWords(v.stopped.words)) + '</p>' : '') + (v.month ? '<section class="pl-box"><h2>Use</h2>' + bar('This week', v.week) + bar('This month', v.month) + '<p class="pl-fine">Coder and Mate share one amount. It is yours alone: nobody else in the team uses it up.</p>' + parts() + (v.stopped || near() ? '<div class="pl-row">' + askBtn() + '</div>' : '') + (said ? '<p class="pl-fine">' + esc(said) + '</p>' : '') + '</section>' : ''); };
 
   function plansHTML() {
     if (!v) return waiting();
@@ -211,7 +212,7 @@
     if (own) {
       const w = v.stopped.which;
       if (w === 'none' && !about && !wasRefused) return '';
-      if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(v.stopped.words + said, w === 'week' || w === 'month' ? small('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more') : ''); }
+      if (seat()) { const said = T() && T().asked ? ' ' + T().answer(T().asked) : ''; return line(seatWords(v.stopped.words) + said, w === 'week' || w === 'month' ? small('askmore', seat().role === 'owner' ? 'Get more' : 'Ask for more') : ''); }
       const can = !v.phone && (w === 'week' || w === 'month') && (v.state === 'active' || v.state === 'ending');
       return line(v.stopped.words, v.phone ? small('usage', 'Plan and usage') : w === 'none' || w === 'ended' ? small('plans', 'See plans') : can ? small('usage', 'Buy more') : small('usage', 'Plan and usage'));
     }

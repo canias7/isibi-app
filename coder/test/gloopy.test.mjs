@@ -14,7 +14,7 @@ import { GLOOPY_SYSTEM, GLOOPY_TOOLS, GLOOPY_TOOL_NAMES, gloopyContext } from ".
 
 import { TOOL_PERMISSIONS } from "../container/gloopy-permissions.mjs";
 // (The tools' own choices, beside the kinds of step, 2026-12-24: test/mate-perms-1224.test.mjs.)
-const TOOLS_ALLOWED = Object.fromEntries(TOOL_PERMISSIONS.map((t) => [t.key, "allow"]));
+const TOOLS_ALLOWED = Object.fromEntries(TOOL_PERMISSIONS.map((t) => [t.key, t.key === "t_outside" ? "ask" : "allow"]));
 const call = (name, args, id = name + Math.random().toString(36).slice(2, 7)) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } });
 const say = (content, calls = []) => ({ message: { role: "assistant", content, ...(calls.length ? { tool_calls: calls } : {}) }, usage: { in: 1, out: 1 } });
 // The look at a sign-in page before its card (the audit, 2026-11-10) answers "it is the real page" unless a test says
@@ -196,7 +196,7 @@ test("GL8 (2026-11-09) Mate's notifications say Mate and open its tab; Coder's a
   const ev = [{ type: "question", text: "Which day?" }, { type: "notify", text: "The flights are cheaper on Friday." }];
   assert.deepEqual(pushesFor(ev, { kind: "gloopy", title: "Mate", at: Date.now() }).map((p) => p.title), ["Mate needs your answer", "Mate"]);
   assert.deepEqual(pushesFor(ev, { title: "Fix the tests", repo: "ana/shop", at: Date.now() }).map((p) => p.title), ["Coder needs your answer · Fix the tests", "Coder · Fix the tests"]);
-  assert.match(readFileSync(new URL("../src/coder-push.mjs", import.meta.url), "utf8"), /url: GLOOPY_CHAT_ID\.test\(chat\) \? "\/gloopy" : chat \? "\/\?chat=" \+ encodeURIComponent\(chat\) : "\/"/);
+  assert.match(readFileSync(new URL("../src/coder-push.mjs", import.meta.url), "utf8"), /url: GLOOPY_CHAT_ID\.test\(chat\) \? "\/gloopy\?chat=" \+ encodeURIComponent\(chat\) : chat \? "\/\?chat=" \+ encodeURIComponent\(chat\) : "\/"/);
 });
 
 // ── GLOOPY'S TAB ON THE PAGE ────────────────────────────────────────────────
@@ -1481,7 +1481,7 @@ test("GL37 (2026-11-09) the Worker keeps the owner's permissions: listed with Ma
   assert.deepEqual(g.permissionList[0], { key: "buy", label: "Buy or pay", hint: "Orders, checkouts, payments, donations" });
   const perm = (body) => go("projects/" + GLOOPY_ID + "/permissions", body ? { method: "POST", body: JSON.stringify(body) } : {});
   let r = await (await perm()).json();
-  assert.deepEqual([r.default, r.modes, Object.keys(r.permissions).filter((k) => r.permissions[k] !== "allow")], ["allow", ["ask", "allow", "deny"], ["security", "close"]]);
+  assert.deepEqual([r.default, r.modes, Object.keys(r.permissions).filter((k) => r.permissions[k] !== "allow")], ["allow", ["ask", "allow", "deny"], ["security", "close", "t_outside"]]);
   for (const bad of [{}, { set: {} }, { set: { buy: "sometimes" } }, { set: { fly: "ask" } }]) assert.equal((await perm(bad)).status, 400, JSON.stringify(bad));
   r = await (await perm({ set: { buy: "ask", delete: "deny" } })).json();
   assert.deepEqual([r.permissions.buy, r.permissions.delete, r.permissions.send], ["ask", "deny", "allow"]);
@@ -3157,7 +3157,7 @@ test("GL68 (2026-11-10) runs the owner did not start, on Coder's Worker: the mac
   const P = await import("../container/gloopy-permissions.mjs");
   assert.equal(P.TESTING, true);
   assert.deepEqual(P.AFTER_TESTING, { buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
-  assert.deepEqual(P.ALL_KEYS.filter((k) => P.DEFAULTS[k] !== "allow"), ["security", "close"], "while testing, everything else is allowed");
+  assert.deepEqual(P.ALL_KEYS.filter((k) => P.DEFAULTS[k] !== "allow"), ["security", "close", "t_outside"], "while testing, everything else is allowed");
   const perms = await (await go("projects/" + GLOOPY_ID + "/permissions")).json();
   assert.deepEqual([perms.testing, perms.default, perms.defaults.send], [true, "allow", "allow"]);
 });
@@ -5423,7 +5423,7 @@ test("GL109 (2026-11-10) the owner: \"all of it\": Mate's helpers get a browser 
   assert.match(ui, /'<p>Helper ' \+ w\.lane \+ '’s own tab: you can watch it\. Mate’s page is the one you can take over\.<\/p><\/div><\/div>'/);
   assert.match(ui, /if \(w\.lane\) \{ w\.lane = 0; w\.hash = ''; if \(S\.webAbort\) S\.webAbort\.abort\(\); \}/, "taking over is of Mate's own page");
   // Moving to another tab cancels the look for the last one, and a look's answer for another tab is never shown.
-  assert.match(ui, /if \(live && ctrl && !S\.webNoStream\) streamed = await webStream\(w, ctrl\);\n\s+if \(!streamed && S\.web === w && !\(ctrl && ctrl\.signal\.aborted\)\) r = await call\(webPath\(\) \+ \(q \? '\?' \+ q : ''\), ctrl \? \{ signal: ctrl\.signal \} : undefined\);\n\s+\} finally \{ S\.webLooking = false; S\.webAbort = null; \}/);
+  assert.match(ui, /if \(live && ctrl && !S\.webNoStream && !w\.mini\) streamed = await webStream\(w, ctrl\);\n\s+if \(!streamed && S\.web === w && !\(ctrl && ctrl\.signal\.aborted\)\) r = await call\(webPath\(\) \+ \(q \? '\?' \+ q : ''\), ctrl \? \{ signal: ctrl\.signal \} : undefined\);\n\s+\} finally \{ S\.webLooking = false; S\.webAbort = null; \}/);
   assert.match(ui, /if \(\(ctrl && ctrl\.signal\.aborted\) \|\| \(w\.lane \|\| 0\) !== asked\) next = 0;/);
   assert.match(ui, /w\.paused = false; if \(S\.webAbort\) S\.webAbort\.abort\(\); draw\(\); webTick\(\); \}\);/);
 });
@@ -5462,8 +5462,8 @@ test("GL110 (2026-11-10) live test: the live view is a stream: one request carri
   assert.deepEqual(await r.json(), { ok: true, url: "https://a.example/", hash: "a1", shot: "AAAA", control: false, working: false });
   // THE PAGE: the stream first, with the sign-in proof as every call; read as it comes; a look where it can't be had.
   const ui = await readFile(new URL("../public/coder.js", import.meta.url), "utf8");
-  assert.match(ui, /const r = await call\(webPath\(\) \+ '\?stream=1&since=' \+ encodeURIComponent\(w\.hash\) \+ \(scrOn\(\) \? '&view=screen' : ''\) \+ \(w\.lane \? '&lane=' \+ w\.lane : ''\), \{ signal: ctrl\.signal, stream: true \}\);/, "through call(), the page's only fetch");
-  assert.match(ui, /if \(r\.ok && \(init \|\| \{\}\)\.stream === true && \/\^text\\\/event-stream\/\.test\(r\.headers\.get\('content-type'\) \|\| ''\)\) return \{ status: r\.status, data: \{\}, stream: r \};/);
+  assert.match(ui, /const r = await call\(webPath\(\) \+ '\?stream=1&since=' \+ encodeURIComponent\(w\.hash\) \+ \(scrOn\(\) \? '&view=screen' : ''\) \+ \(w\.lane \? '&lane=' \+ w\.lane : ''\), \{ signal: ctrl\.signal, stream: true, look: true \}\);/, "through call(), the page's only fetch");
+  assert.match(ui, /const flows = !!\(init && init\.stream && r\.ok\) && \/\^text\\\/event-stream\//, "a stream is handed back as one; one look instead is read as any answer (PV6b)");
   assert.match(ui, /const rd = r\.stream\.body\.getReader\(\), dec = new TextDecoder\(\);/);
   assert.match(ui, /const b = webShape\(\); webTake_\(d\); webPaint\(b\);\n\s+if \(!webKeep\(w\)\) \{ ctrl\.abort\(\); return true; \}/, "each picture as it comes; stopped when the view no longer wants it");
   assert.match(ui, /if \(!got && !ctrl\.signal\.aborted\) S\.webNoStream = true;/, "a stream that brought nothing: looks");
@@ -5807,7 +5807,7 @@ test("GL115 (2026-11-11) Mate's browser through the owner's own computer, on the
   // The live view.
   assert.match(ui, /w\.route = d\.route === 'desktop' \|\| d\.route === 'cloud' \? d\.route : '';/);
   assert.match(ui, /\(w\.route === 'desktop' && !w\.lane \? '<span class="cd-web-route" data-tip="Sites see your computer’s internet connection">Through your computer<\/span>' : ''\)/);
-  assert.match(ui, /\(w\.lanes \|\| \[\]\)\.map\(\(x\) => x\.id\)\.join\(','\), w\.route \|\| '', w\.key \? w\.key\.site : ''\]\.join\('\|'\)/, "(and a page waiting for your security key: GL119)");
+  assert.match(ui, /\(w\.lanes \|\| \[\]\)\.map\(\(x\) => x\.id\)\.join\(','\), w\.route \|\| '', w\.key \? w\.key\.site : '', !!w\.mini\]\.join\('\|'\)/, "(and a page waiting for your security key: GL119)");
   const css = await readFile(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.match(css, /\.cd-web-route\{/);
 });
@@ -6201,7 +6201,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   const css = readFileSync(new URL("../public/coder.css", import.meta.url), "utf8");
   assert.ok(ui.includes("out.push('<div class=\"cd-ai\">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));"));
   assert.match(ui, /e\.shots\.filter\(\(u\) => typeof u === 'string' && u\.length <= 60000 && \/\^data:image\\\/jpeg;base64,\[A-Za-z0-9\+\/\]\+=\*\$\/\.test\(u\)\)\.slice\(0, 2\)/, "only the machine's own small JPEGs, two at most");
-  assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));\n"));
+  assert.ok(ui.includes("if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results, !!(S.project && S.project.here && schedWaiting(S.events || []))));\n"));
   assert.match(ui, /      if \(e\.type === 'text' && e\.quiet === true\) return;\n(      (\/\/[^\n]*|if \(!GLOOPY [^\n]*)\n)*      flush\(\);/, "a quiet line is left out of the chat");
   assert.match(GLOOPY_SYSTEM, /Its card shows your browser live, so a QR code can be scanned right from it: hand it off rather than telling the\n  owner to look at your browser\./);
   assert.match(css, /\.cd-result-pics img \{[^}]*width: min\(320px, 100%\)/);
@@ -6213,6 +6213,7 @@ test("GL120 (2026-11-12) Grok Bot's progress and results (owner: \"yes build all
   const words = (turn, results = {}) => /<span class="cd-status-t">([^<]*)<\/span>/.exec(statusLine(turn, results))[1];
   assert.equal(words([{ type: "text", text: "On it, opening the order form now. Then the rest." }, { type: "bash", id: "x", verb: "Opening", command: "shop.example" }]), "On it, opening the order form now.");
   assert.equal(words([{ type: "bash", id: "x", verb: "Opening", command: "shop.example\nmore" }]), "Opening shop.example");
+  assert.match(statusLine([{ type: "text", text: "On it." }], {}, true), /Waiting for you/, "a Mate on this computer asks in the middle of its work");
   assert.equal(words([{ type: "bash", id: "x", verb: "Opening", command: "shop.example" }], { x: { type: "result" } }), "Thinking");
   assert.match(statusLine([], {}), /^<div class="cd-status" role="status"><span class="cd-spin" aria-hidden="true"><\/span>/);
 });
@@ -6231,10 +6232,10 @@ test("GL121 (2026-11-12) the hand-off card shows Mate's browser live, as Grok Bo
   assert.ok(ui.includes("(S.web && !S.web.card ? gloopyWinHTML() : '')"));
   assert.ok(ui.includes("const w = S.web, open = !!(w && !w.card);"));
   assert.ok(ui.includes("on('#cdWeb', 'click', () => (GW.moved ? (GW.moved = false) : S.web && S.web.card ? (S.web.card = false, S.web.touched = Date.now(), GW.pos = null, GW.big = bwPhone(), draw()) : S.web ? webClose() : webOpen(false)));"));
-  assert.ok(ui.includes("S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take };"));
+  assert.ok(ui.includes("S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take, mini: !!mini, of: S.project.id };"));
   assert.ok(ui.includes("if (ho && w.shot && ho.getAttribute('src') !== w.shot) ho.setAttribute('src', w.shot);\n    if (before === shape && !img && ho && w.card) return;"), "the card's picture changes in place, the chat is not redrawn for it");
   assert.ok(ui.includes("(S.running || w.working || Date.now() - w.touched <= (w.control || w.card ? WEB_HOLD_MS : WEB_WATCH_MS));"), "it waits for you as long as taking over does, then pauses");
-  assert.ok(ui.includes("w.lane || 0, !!w.card, (w.tabs && w.tabs.length ? w.tabs.map((x) => x.id + (x.on ? '*' : '') + x.title).join('\\n') : w.title || ''), !!S.webTerm, (w.lanes || []).map((x) => x.id).join(','), w.route || '', w.key ? w.key.site : ''].join('|')"), "the tabs (or the one tab's title) and the terminal redraw the view");
+  assert.ok(ui.includes("w.lane || 0, !!w.card, (w.tabs && w.tabs.length ? w.tabs.map((x) => x.id + (x.on ? '*' : '') + x.title).join('\\n') : w.title || ''), !!S.webTerm, (w.lanes || []).map((x) => x.id).join(','), w.route || '', w.key ? w.key.site : '', !!w.mini].join('|')"), "the tabs (or the one tab's title) and the terminal redraw the view");
   // The screen's own words, run as the page runs them; never the .cd-web class (on a phone it hides the chat, GL27).
   const fn = (name, end) => ui.slice(ui.indexOf("  function " + name + "("), ui.indexOf(end, ui.indexOf("  function " + name + "(")));
   const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;");

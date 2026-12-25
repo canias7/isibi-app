@@ -55,3 +55,12 @@ test("a call begun in one place is never tried again in the other", async () => 
   const c = a.call("/api/coder/save", {}); await new Promise((r) => setTimeout(r, 20)); await a.setPlace(""); go();
   assert.ok((await c).error); assert.deepEqual(w.seen.filter(([p]) => p === "/api/coder/save").map((x) => x[1]), ["p-ana~" + ID]);
 });
+test("Mate's folder on this computer is each place's own, and an account's from before keeps its folder", () => {
+  const { makeGloopyHome } = require("../gloopy-home.js"), top = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "mate-"))), docs = join(top, "Documents"); fs.mkdirSync(docs);
+  const at = (id, place, file = id) => makeGloopyHome({ file: join(top, file + ".json"), home: top, documents: () => docs, owner: () => (id ? { id, place } : null) });
+  const old = at("", false, "ana").ensure(); fs.writeFileSync(join(old, "private.txt"), "x"); // (made before the mark said whose)
+  const team = at("place1", true).ensure(); assert.notEqual(team, old, "a team never gets a folder that may be somebody's own"); assert.deepEqual(fs.readdirSync(team), [".gloopy-folder"]);
+  assert.equal(at("ana", false).ensure(), old); const ben = at("ben", false).ensure(); assert.ok(ben !== old && ben !== team, "another account on this computer, too");
+  for (const [id, place, f] of [["ana", false, old], ["place1", true, team], ["ben", false, ben]]) { assert.equal(at(id, place).ensure(), f); fs.rmSync(join(top, id + ".json")); assert.equal(at(id, place).ensure(), f, "found again by its mark"); }
+  assert.equal(at("ana", false).is(team), false);
+});

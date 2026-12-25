@@ -14,10 +14,15 @@ import { newKey } from "./store.mjs";
 
 /** Memory this machine can give out now, without swapping (Linux's own estimate). */
 export const freeMemoryMb = (text = readFileSync("/proc/meminfo", "utf8")) => Math.floor(Number(/^MemAvailable:\s+(\d+)/m.exec(text)[1]) / 1024);
+/** On WSL: what is free on the Windows disk this Linux's own disk is a file on (config.mjs windowsDisk), in GB; elsewhere null. */
+export function windowsFreeGb(config, version = (() => { try { return readFileSync("/proc/version", "utf8"); } catch { return ""; } })()) {
+  if (!config.windowsDisk || !/microsoft/i.test(version)) return null;
+  try { const s = statfsSync(config.windowsDisk); return (s.bavail * s.bsize) / 2 ** 30; } catch { return null; }
+}
 /** What the computers' kernel can do: a TUN device (Full internet and Docker in a chat), looked for in the kernel itself. */
 export function kernelSay(file) {
   let k; try { k = readFileSync(file); } catch { throw new Error("there is none yet: run sudo ./image/build-rootfs.sh"); }
-  if (!k.includes("Universal TUN/TAP device driver")) throw new Error("it has no TUN device, so chats with Full internet reach websites only, and Docker in a chat has no network: run sudo ./image/build-rootfs.sh, which builds one that has it");
+  if (!k.includes("Universal TUN/TAP device driver")) throw new Error("it has no TUN device, so chats with Full internet reach websites only, and Docker in a chat has no network: run sudo gloopy-host update, which builds one that has it");
   return ((/Linux version (\S+)/.exec(k.subarray(Math.max(0, k.indexOf("Linux version ")), k.indexOf("Linux version ") + 80).toString("latin1")) || [])[1] || "ready") + ", with a TUN device";
 }
 export const gb = (mb) => Math.round(mb / 102.4) / 10;
@@ -36,7 +41,7 @@ export async function look({ config, driver, env = process.env, status = null, r
   add(Number(process.versions.node.split(".")[0]) >= 22, "Node", process.versions.node + " (22 or newer)");
   // (`sudo gloopy-host check` is root's, for a moment. What counts is the user the service runs as, and the secrets it is given.)
   if (uid === 0 && config.driver === "microvm") {
-    await tries("No admin rights", async () => { const u = (await run("systemctl", ["show", "-p", "User", "--value", "gloopy-host.service"])).out.trim(); if (!u || u === "root" || u === "0") throw new Error("the host would run as root: run install.sh again"); return "the host runs as " + u; });
+    await tries("No admin rights", async () => { const u = (await run("systemctl", ["show", "-p", "User", "--value", "gloopy-host.service"])).out.trim(); if (!u || u === "root" || u === "0") throw new Error("the host would run as root: run sudo gloopy-host install"); return "the host runs as " + u; });
     env = { ...secretsIn(secretsText()), ...env };
   } else add(uid !== 0, "No admin rights", uid === 0 ? "this runs as root: run the host as its own user (install.sh makes it)" : "runs as " + userInfo().username);
   add(secretOk(env[SECRETS.link]), SECRETS.link, secretOk(env[SECRETS.link]) ? "is set" : "is missing or shorter than 32 characters");
@@ -66,7 +71,7 @@ export async function look({ config, driver, env = process.env, status = null, r
     // (A computer that could make computers of its own reaches far more of this machine's kernel: Firecracker's own guide says to turn it off.)
     await tries("No virtualization inside a computer", async () => {
       const on = ["kvm_intel", "kvm_amd"].find((k) => /^[Y1]/.test(kvmNested(k)));
-      if (on) throw new Error("a computer could use it: run install.sh again, then restart this Linux (on Windows: wsl --shutdown)");
+      if (on) throw new Error("a computer could use it: run sudo gloopy-host install, then restart this Linux (on Windows: wsl --shutdown)");
       return "off";
     });
     await tries("Firecracker", async () => (await run("firecracker", ["--version"])).out.split("\n")[0]);
@@ -82,7 +87,7 @@ export async function look({ config, driver, env = process.env, status = null, r
   if (config.driver === "microvm") await tries("Starts by itself", async () => {
     const off = [];
     for (const u of UNITS) { const said = (await run("systemctl", ["is-enabled", u], { okCodes: [0, 1, 4] })).out.trim(); if (/^(disabled|masked|not-found|)$/.test(said)) off.push(u); }
-    if (off.length) throw new Error(off.join(", ") + " would not start after a restart: run install.sh again");
+    if (off.length) throw new Error(off.join(", ") + " would not start after a restart: run sudo gloopy-host install");
     return "after a restart of this Linux";
   });
   await tries("The tunnel", async () => {

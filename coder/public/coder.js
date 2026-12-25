@@ -42,7 +42,11 @@
       if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
     }
     // The label: one for the page, placed under the control (above it when there's no room), inside the window.
-    let box = null, on = null, timer = 0;
+    let box = null, on = null, timer = 0, touched = false;
+    // (A finger's tap makes the page think a mouse stays over the button: its label then covered what was under it. 2026-12-25.)
+    document.addEventListener('touchstart', () => { touched = true; hide(); }, { capture: true, passive: true });
+    // (Until a mouse really moves: the page also makes such a mouse up when what is under the finger changes later.)
+    document.addEventListener('mousemove', (e) => { if (e.movementX || e.movementY) touched = false; }, { capture: true, passive: true });
     const hide = () => { clearTimeout(timer); timer = 0; on = null; if (box) box.classList.remove('show'); };
     const show = (el) => {
       if (!el.isConnected || !el.matches(':hover, :focus-visible')) return;
@@ -61,6 +65,7 @@
       box.style.left = Math.round(x) + 'px'; box.style.top = Math.round(y) + 'px';
     };
     document.addEventListener('mouseover', (e) => {
+      if (touched) return;
       const el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
       if (el === on) return;
       hide();
@@ -154,9 +159,11 @@
       const base = gl() ? '/gloopy' : '/';
       const want = h ? pathOf(h) : base;
       if (location.pathname === want) return;
-      try { if (h) history.pushState(null, '', want + location.search); else history.pushState(null, '', base + location.search); } catch (e) {}
+      try { if (h) history.pushState(null, '', want + location.search); else history[PH() ? 'replaceState' : 'pushState'](null, '', base + location.search); } catch (e) {}
     };
     const host = () => Array.from(document.querySelectorAll('.gf-app')).find((x) => !x.hidden) || document.body;
+    // (A PHONE, 2026-12-25, phone-view.js: a page opened from the list closes to it, and is then not in the way back any more.)
+    const PH = () => (typeof window !== 'undefined' && window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null);
     P.close = (keepHash) => {
       if (typeof sureCloseAll === 'function') sureCloseAll();
       const c = P.cur; if (!c) return; P.cur = null; c.obs.disconnect();
@@ -165,14 +172,14 @@
       if (c.wrap.isConnected) c.wrap.remove();
       c.page.remove();
       if (c.set) setOpen(false);
-      if (!keepHash) { if (c.set) P.back(); else setHash(''); }
+      if (!keepHash) { if (c.set) P.back(); else { setHash(''); if (PH()) PH().pageClosed(); } }
     };
     // ("‹ Back to app" and Escape: the chat or page the settings were opened from.)
     P.back = () => {
       const from = P.from || (gl() ? '/gloopy' : '/'); P.from = '';
       if (P.cur) { const c = P.cur; P.cur = null; c.obs.disconnect(); try { c.close(); } catch (e) {} (c.extra || []).forEach((x) => { try { x.close(); } catch (e) {} }); c.page.remove(); setOpen(false); }
-      try { if (location.pathname + location.search !== from) history.pushState(null, '', from); } catch (e) {}
-      const h = P.hash(); if (h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h }));
+      try { if (location.pathname + location.search !== from) history[PH() ? 'replaceState' : 'pushState'](null, '', from); } catch (e) {}
+      const h = P.hash(); if (!h && PH()) PH().pageClosed(); if (h) window.dispatchEvent(new CustomEvent('gf:route', { detail: h }));
     };
     P.isSet = isSet;
     P.setKeys = SET_KEYS;
@@ -181,7 +188,7 @@
     P.mount = (wrap, hash, close) => {
       if (typeof sureCloseAll === 'function') sureCloseAll();
       // (On a phone the sidebar slides away as a page opens: over Plugins it stayed open. 2026-12-22.)
-      try { window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); } catch (e) {}
+      if (PH()) PH().pageOpens(); else try { window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); } catch (e) {}
       if (P.appendNext && P.cur && P.cur.body) {
         P.appendNext = false;
         wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
@@ -195,12 +202,12 @@
       if (isSet(hash) && !wrap.classList.contains('cd-gset-wrap')) return P.mountSet(wrap, hash, close);
       P.close(true);
       const page = document.createElement('div'); page.className = 'cd-page'; page.dataset.page = hash;
-      page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>Back to chat</button></div>';
+      page.innerHTML = '<div class="cd-page-bar"><button type="button" class="cd-page-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>' + (PH() ? 'Back' : 'Back to chat') + '</button></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
       const box = wrap.querySelector('[aria-modal]'); if (box) box.removeAttribute('aria-modal');
       const where = host(); page.append(wrap); where.append(page);
       const cur = { wrap, page, hash, where, body: page, extra: [], close: close || (() => wrap.remove()) };
-      cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); cur.extra.forEach((x) => { try { x.close(); } catch (e) {} }); page.remove(); setHash(''); } });
+      cur.obs = new MutationObserver(() => { if (!wrap.isConnected && P.cur === cur) { P.cur = null; cur.obs.disconnect(); cur.extra.forEach((x) => { try { x.close(); } catch (e) {} }); page.remove(); setHash(''); if (PH()) PH().pageClosed(); } });
       cur.obs.observe(page, { childList: true });
       P.cur = cur;
       page.querySelector('.cd-page-back').onclick = () => P.close();
@@ -215,7 +222,7 @@
       P.close(true);
       const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
       const page = document.createElement('div'); page.className = 'cd-page cd-set-page'; page.dataset.page = hash;
-      page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + SET_BACK + 'Back to app</button>' +
+      page.innerHTML = '<nav class="cd-set-nav" aria-label="Settings"><button type="button" class="cd-set-back">' + SET_BACK + (PH() ? 'Back' : 'Back to app') + '</button>' +
         SET_MENU.map(([g, items]) => '<div class="cd-set-group">' + esc(g) + '</div>' + items.filter(([k]) => k !== 'plan' || k === hash || (window.gfPlan && window.gfPlan.on())).map(([k, name]) => '<button type="button" class="cd-set-item' + (k === hash ? ' on' : '') + '" data-set="' + k + '"' + (k === hash ? ' aria-current="page"' : '') + '>' + esc(name) + '</button>').join('')).join('') +
         '</nav><div class="cd-set-main"><h1 class="cd-set-title">' + esc(SET_KEYS[hash]) + '</h1><div class="cd-set-body"></div></div>';
       wrap.classList.add('cd-in-page'); wrap.removeAttribute('aria-modal');
@@ -251,6 +258,11 @@
   function makeView(KIND) {
   const GLOOPY = KIND === 'gloopy';
   const API = '/api/coder';
+  // A PHONE (2026-12-25, phone-view.js): the list first, a chat with its own bar, or null for every wider page.
+  const PHU = () => (typeof window !== 'undefined' && window.gfPhoneUI && window.gfPhoneUI.on() ? window.gfPhoneUI : null);
+  /** The left side gives way to the chat that opens. (On a phone only for one the person opened: `own` is the page's own, under the list.) */
+  const sideShut = (own) => { if (PHU() && (own === true || S.phStay)) return; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); };
+  const menuBtn = (label) => (PHU() ? '<button type="button" class="cd-menu" id="cdMenu" aria-label="Back">' + PHU().ic('back', 25, 2.2) + '</button>' : '<button type="button" class="cd-menu" id="cdMenu" aria-label="' + label + '">☰</button>');
   const POLL_MS = 1500;
   // While a message is still being sent, how often the chat is looked at for an ending already saved and for the start-up's
   // step (watchSend). FAST (live, 2026-11-16: polled every 4 s, the first look came after "Setting up a cloud container" was
@@ -823,14 +835,15 @@
       const raw = init && init.raw ? init.raw : null;
       // (`limit`: a look that gets no answer in time ends as an error, so the page asks again: 2026-11-17.)
       const lim = init && init.limit && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(init.limit) } : {};
-      r = await fetch(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
+      r = await fetch(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), ...(window.gfPhone ? { 'x-gf-app': '1' } : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
     } catch (e) { return { status: 0, data: { error: (GLOOPY ? 'Mate' : 'Coder') + ' could not be reached. Check your connection.' } }; }
+    if (window.gfPhone && r.ok && init && init.method === 'POST' && /\/message$/.test(path)) window.gfPhone.messageSent();
     // THE LIVE STREAM (2026-11-17): the open response itself, read by streamOnce.
-    if (init && init.stream && r.ok) return { status: r.status, data: {}, res: r };
+    // (Mate's live view asks by `look`: its server may answer with one look instead, read as any answer below.)
+    const flows = !!(init && init.stream && r.ok) && /^text\/event-stream/.test(r.headers.get('content-type') || '');
+    if (flows || (init && init.stream && !init.look && r.ok)) return { status: r.status, data: {}, res: r, ...(flows ? { stream: r } : {}) };
     // A FILE TO SAVE (a read-only chat's patch, owner item 5): handed back whole when it came.
     if (r.ok && typeof (init || {}).file === 'string') return { status: r.status, data: {}, blob: await r.blob(), name: (/filename="([^"]+)"/.exec(r.headers.get('content-disposition') || '') || [])[1] || init.file };
-    // A STREAM (Gloopy's live view, 2026-11-10): handed back as it is, to be read as it comes.
-    if (r.ok && (init || {}).stream === true && /^text\/event-stream/.test(r.headers.get('content-type') || '')) return { status: r.status, data: {}, stream: r };
     const data = await r.json().catch(() => ({}));
     // TWO-FACTOR (2026-12-19): this session needs the authenticator app's code. A trusted computer gets its pass and the call is
     // tried once more; otherwise the page goes to the code step (the desktop app: its card asks for it).
@@ -861,9 +874,11 @@
   // CONNECT GITHUB AGAIN (live test, 2026-12-10: the local repository picker pointed to Settings, which had no way to connect):
   // the server's GitHub App sign-in (GET /github/start), opened in this window. In the desktop app GitHub's sign-in pages stay in
   // the window (desktop/links.js GITHUB_INSIDE) and its return comes back here with ?github=connected.
+  /** To a sign-in page: in this window, or, in the phone app, on top of it (phone-app.js). */
+  const outSignIn = (url) => { if (window.gfPhone) window.gfPhone.signIn(url); else window.location.href = url; };
   async function connectGithub() {
     const r = await call('/github/start');
-    if (r.status === 200 && r.data && r.data.url) { location.href = r.data.url; return true; }
+    if (r.status === 200 && r.data && r.data.url) { outSignIn(r.data.url); return true; }
     S.error = (r.data && r.data.error) || 'GitHub could not be opened. Try again.'; draw();
     return false;
   }
@@ -875,6 +890,21 @@
     S.repos = null; S.github = null; S.ghAt = 0; S.error = '';
     return load();
   }
+
+  // BACK AFTER A WHILE AWAY (2026-12-25; a phone puts the app to sleep, or the connection comes back): the open chat's job is looked at
+  // at once, not after the waits that failed looks had grown to, and the list of chats is asked for again.
+  let awayAt = 0;
+  function backNow() {
+    if (!S.root || !S.root.isConnected || (S.project && S.project.where === 'local')) return;
+    if (S.running && S.project) { S.fails = 0; S.streamFails = 0; clearTimeout(S.poll); S.poll = 0; const a = S.streamAbort; S.streamAbort = null; if (a) a.abort(); S.poll = setTimeout(tick, 0); }
+    if (S.projects && !GLOOPY) refreshProjects();
+  }
+  if (!window.gofartherDesktop) {
+    window.addEventListener('online', backNow);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { awayAt = Date.now(); return; } if (awayAt && Date.now() - awayAt > 10000) backNow(); awayAt = 0; });
+  }
+  // (The browser sheet was closed before a sign-in finished: GitHub's or a connector's page here goes back to how it was.)
+  if (window.gfPhone) window.addEventListener('gf:signin-closed', () => { if (!S.root || !S.root.getClientRects().length) return; S.ghAt = 0; if (PAGE.cur && /connectors/.test(PAGE.cur.hash)) showConnectors(''); else if (S.phase === 'pick') { S.github = null; S.repos = null; draw(); } });
 
   // THE SIDEBAR'S CHATS, ASKED FOR AGAIN (the frontend audit of 2026-11-24: a chat's new title, and the end of a job in a chat
   // that was not open, showed only after a reload): their titles and states are taken in, without reordering or redrawing
@@ -1141,7 +1171,7 @@
   }
 
   // SEVERAL GLOOPYS (2026-12-24, gloopys.js): its place's own look, only when the account's Gloopy has a computer with a screen.
-  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), waits: gloopyWaits, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
+  const GL = GLOOPY && typeof window !== 'undefined' && window.makeGloopys ? window.makeGloopys({ S, call, esc, draw: () => draw(), drawSide: () => drawSide(), open: (id) => (S.glOff ? GL.off() : openProject(id)), getFile: (b) => getFile(b), openPage: (id) => openPage(id), waits: gloopyWaits, load: () => load(), shown: () => (onNow() ? S.project.id : ''), pc: () => { if (S.web && S.web.mini) return phBig(true); if (S.web) webClose(); webOpen(false); }, asks: () => !!(S.running && S.project && S.project.here && schedWaiting(S.events || [])), scrOn: () => scrOn(),
     voice: () => MV,
     plugins: (tab) => window.CoderPluginsUI && window.CoderPluginsUI.hub(skillsPage(), tab || 'skills') }) : null;
   // TALKING WITH A MATE (2026-12-25, mate-voice.js): the voice button in its chat, and what the talk needs of this page.
@@ -1184,17 +1214,19 @@
     const off = !!(g.data && g.data.paused), mine = window.gfRunsOn && window.gfRunsOn.desktop && window.CoderView && window.CoderView.gloopyHere ? await window.CoderView.gloopyHere().catch(() => false) : false;
     if (window.gfRunsOn && (off || g.status === 200)) window.gfRunsOn.can('gloopy', { cloud: !off, local: mine });
     S.glCloud = !off;
+    // (Among several Gloopys, its Files and what it remembers are in Settings, not in the sidebar. 2026-12-24.)
+    if (GL && (mine === true || (g.data && g.data.screen === true)) && !GSET_PAGES.some(([k]) => k === 'files')) GSET_PAGES.push(['files', 'Files', GSET_ICON('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')], ['memory', 'Memory', GSET_ICON('<path d="M6 3h12v18l-6-4-6 4z"/>')]);
     // (Not on in the cloud for this account, but on this computer: its page, with the ones here. 2026-12-24.)
-    if (off && mine && GL) { S.many = true; S.cards = []; S.logins = []; const id = await GL.load({}); return id ? openProject(id) : GL.none(); }
+    // (The server not reached, or in trouble: the ones on this computer still open, with their words. The cloud's join the list once it answers.)
+    const away = !off && mine && (!g.status || g.status >= 500);
+    if ((off || away) && mine && GL) { S.many = true; S.cards = []; S.logins = []; const id = await GL.load({}); return id ? openProject(id, true) : GL.none(); }
     if (off) { S.phase = 'error'; S.error = g.data.error || 'Mate is not on yet.'; return draw(); }
     if (g.status === 403) { S.phase = 'error'; S.error = 'Mate is not open to this account yet.'; return draw(); }
     if (g.status !== 200 || !g.data || !g.data.gloopy) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Mate could not be reached.'; return draw(); }
     S.webOK = g.data.browser === true; S.screenOK = g.data.screen === true; S.many = !!GL && (S.screenOK || mine === true);
-    // (Among several Gloopys, its Files and what it remembers are in Settings, not in the sidebar. 2026-12-24.)
-    if (S.many && !GSET_PAGES.some(([k]) => k === 'files')) GSET_PAGES.push(['files', 'Files', GSET_ICON('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')], ['memory', 'Memory', GSET_ICON('<path d="M6 3h12v18l-6-4-6 4z"/>')]);
     S.cards = Array.isArray(g.data.cards) ? g.data.cards : [];
     S.logins = Array.isArray(g.data.logins) ? g.data.logins : [];
-    const opened = openProject(S.many ? await GL.load(g.data) : g.data.gloopy.id);
+    const opened = openProject(S.many ? await GL.load(g.data) : g.data.gloopy.id, true);
     opened.then(() => desktopRouteSync()).catch(() => {});
     return opened;
   }
@@ -1271,7 +1303,7 @@
     sureCloseAll(); S.lpr = null;
     if (PAGE.cur && !S.keepPageOnce) PAGE.close();
     S.keepPageOnce = false;
-    stopPoll(); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
+    stopPoll(); S.pickMode = 'new'; S.phase = 'pick'; S.repos = null; sideShut(own); draw();
     // (GitHub's status unknown or old here: asked first, so the picker never shows Connect GitHub by mistake. 2026-12-10.)
     if (ghStale()) { await ghEnsure(); draw(); }
     // (GITHUB IS ONLY ASKED WHEN IT IS CONNECTED, 2026-12-04: disconnected, the request could only answer 409, a red line
@@ -2237,7 +2269,7 @@
   // goes if the run could not start. It opens nothing until then.
   let lscQueue = Promise.resolve();
   // (A Gloopy's jobs are on Gloopy's Schedule page, not Coder's. 2026-12-24.)
-  function lscMine(t) { return !!t && !t.gloopy && !(GH.folder && t.folder === GH.folder); }
+  function lscMine(t) { return !!t && !t.gloopy && !mateFolder(t.folder); }
   function runScheduled(run) {
     if (run.gloopy) return ghScheduled(run);
     const startingOff = () => { S.schedStarting = (S.schedStarting || []).filter((x) => x.id !== run.id); };
@@ -2304,7 +2336,7 @@
       else if (Date.now() - since >= waitMs) {
         const what = w.type === 'question' ? 'a question' : ((PERM_TITLE[w.tool] || 'a permission') + (w.what || w.command ? ': ' + String(w.what || w.command).replace(/\s+/g, ' ').slice(0, 120) : ''));
         const mins = Math.max(1, Math.round(waitMs / 60000));
-        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. ' + (isGloopyChat(chat) ? 'To let it work without you, choose “Always allow” when it asks for a folder, or Auto in Mate’s Settings.' : 'To let the task run without you, set the tools it needs to Always allow on the Permissions page (Permissions, in the sidebar under More).') };
+        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. ' + (isGloopyChat(chat) ? 'To let it work without you, choose “Always allow” when it asks, or set it on the Permissions page.' : 'To let the task run without you, set the tools it needs to Always allow on the Permissions page (Permissions, in the sidebar under More).') };
         if (on) S.events = S.events.concat([said]); else lt.evs.push(said);
         await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
         lscChanged();
@@ -3190,6 +3222,8 @@
         del.busy = false; del.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'The account could not be deleted. Try again.'; deleteDraw();
       };
     };
+    // (The phone app has no page with these at its foot, and the stores want them inside it.)
+    const lawRow = () => { if (window.gfPhone) box.insertAdjacentHTML('beforeend', '<div class="cd-set-card cd-set-rows" id="cdSetLaw"><div class="cd-set-kv"><span>Privacy Policy</span><a class="cd-set-mini" href="/privacy" target="_blank" rel="noopener">Open</a></div><div class="cd-set-kv"><span>Terms of Service</span><a class="cd-set-mini" href="/terms" target="_blank" rel="noopener">Open</a></div></div>'); };
     // TWO-FACTOR ON THE WEBSITE AND THE PHONE (2026-12-24: only the desktop app had it): the desktop app's row, words and steps
     // (one-view.js tfBody); auth.js asks the server, which does every check.
     const tf = { open: false, busy: false, err: '', now: null, setup: null, el: document.createElement('div') };
@@ -3241,7 +3275,7 @@
     const acct = document.createElement('div'); acct.className = 'cd-set-card cd-set-rows cd-set-acct';
     const deleteRow = () => {
       if (!del.el.firstChild) { deleteDraw(); if (TFA) { tfDraw(); acct.append(tf.el); tfLook().then(() => { tfDraw(); tfStart(); }); } acct.append(del.el); }
-      box.append(acct);
+      lawRow(); box.append(acct);
     };
     const avHTML = () => (P ? P.avatarHTML('cd-set-av') : '<span class="cd-set-av" aria-hidden="true">' + esc(who().letter) + '</span>');
     const paintWho = () => {
@@ -4181,7 +4215,7 @@
     const done = (x) => {
       st.busy = '';
       if (x.status !== 200) { st.note = (x.data && x.data.error) || 'It could not be connected.'; return paint(); }
-      if (x.data.signIn) { st.note = 'Opening its sign-in…'; paint(); window.location.href = x.data.signIn; return; }
+      if (x.data.signIn) { st.note = 'Opening its sign-in…'; paint(); outSignIn(x.data.signIn); return; }
       const c = x.data.connector;
       list = [...list.filter((y) => y.id !== c.id), c];
       st.tab = 'yours';
@@ -4325,27 +4359,31 @@
   async function notifyLoad() {
     const r = await call('/push').catch(() => null);
     if (!r || r.status !== 200 || !r.data) return { who: GLOOPY ? 'Mate' : 'Coder', info: null, sub: null, note: '' };
+    // (THE PHONE APP, 2026-12-25: its own switch, only when notifications are set up for it.)
+    if (window.gfPhone) { const set = await window.gfPhone.push.ready(r.data); return { who: GLOOPY ? 'Mate' : 'Coder', info: r.data, sub: null, note: '', phone: set ? await window.gfPhone.push.state() : null }; }
     return { who: GLOOPY ? 'Mate' : 'Coder', info: r.data, sub: await deviceSub().catch(() => null), note: '' };
   }
   const NOTIFY_SW = (id, on, off, name) => '<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"' + (name ? ' aria-label="' + esc(name) + '"' : '') + (on ? ' checked' : '') + (off ? ' disabled' : '') + '>';
   function notifyRowsHTML(st) {
     const who = st.who, info = st.info;
     if (!info) return '<div class="cd-set-head" id="cdSetNotifyHead">Notifications</div><p class="cd-set-fact" id="cdNotifyErr">Notifications could not be read. Open this page again to try.</p>';
+    const phone = window.gfPhone ? st.phone : undefined; // (undefined: not the phone app; null: not set up for it yet, so no switch for this phone)
+    const HERE = phone !== undefined || IN_PHONE_APP || PHONE_WEB ? 'On for this phone' : 'On for this computer';
     const blocked = canPush() && Notification.permission === 'denied';
     const local = DESKTOP_APP && 'Notification' in window;
     const localOn = local && Notification.permission === 'granted' && localNotifyOn();
-    const on = local ? localOn : !!st.sub;
-    const cant = !local && (!canPush() || blocked);
-    const dev = IN_PHONE_APP || /iPhone|iPad|Android/.test(navigator.userAgent || '') || TOUCH_ONLY ? 'phone' : 'computer';
-    const desc = local ? 'The desktop app shows them while it’s open (minimized is fine).'
-      : !canPush() && IN_PHONE_APP ? 'The phone app can’t show notifications yet. To get them on this phone, open gofarther.dev in its browser' + (/iPhone|iPad/.test(navigator.userAgent || '') ? ', add it to your Home Screen (Share, then Add to Home Screen), open it from there' : '') + ' and turn them on in Settings.'
+    const on = phone ? phone.on : local ? localOn : !!st.sub;
+    const cant = phone ? false : !local && (!canPush() || blocked);
+    const desc = phone ? (phone.blocked ? 'Notifications are off for Go Farther in this phone’s settings.' : who + ' tells you when a long job finishes or when it needs your answer. Never about a chat you’re looking at.')
+      : local ? 'The desktop app shows them while it’s open (minimized is fine).'
+      : !canPush() && IN_PHONE_APP ? 'The phone app can’t show notifications yet. To get them on this phone, open gofarther.dev in its browser' + (/iPhone|iPad/.test(navigator.userAgent || '') ? ', add it to your Home Screen (Share, then Add to Home Screen), open it from there' : '') + ' and turn them on in Settings.' // (an app from before 1.1)
       : !canPush() ? 'This browser can’t get notifications. On iPhone, add gofarther.dev to your Home Screen (Share, then Add to Home Screen) and open it from there.'
       : blocked ? 'Notifications are blocked for gofarther.dev in this browser’s settings.'
       : who + ' tells you when a ' + (GLOOPY ? 'long job' : 'chat') + ' finishes or when it needs your answer. Never about a chat you’re looking at.';
     return '<div class="cd-set-head" id="cdSetNotifyHead">Notifications</div>' +
-      '<div class="cd-set-row cd-notify-row" id="cdNotifyDevRow"><span><b>On for this ' + dev + '</b><br>' + esc(desc) + '</span>' +
+      (phone === null ? '' : '<div class="cd-set-row cd-notify-row" id="cdNotifyDevRow"><span><b>' + HERE + '</b><br>' + esc(desc) + '</span>' +
         '<span class="cd-set-ctl">' + (info.devices || localOn ? '<button type="button" class="cd-set-mini" id="cdPushTest">Send a test</button>' : '') +
-        NOTIFY_SW('cdNotifyDev', on, cant, 'On for this ' + dev) + '</span></div>' +
+        NOTIFY_SW('cdNotifyDev', on, cant, HERE) + '</span></div>') +
       '<label class="cd-set-row cd-notify-row"><span><b>When a job finishes</b><br>' + (local || !GLOOPY ? 'A chat finished while you weren’t looking at it' : 'A long job finished') + ', or you asked to be told (“notify me when the tests finish”).</span>' + NOTIFY_SW('cdPushDecides', info.decides) + '</label>' +
       '<label class="cd-set-row cd-notify-row"><span><b>When ' + who + ' needs you</b><br>' + who + ' asks you something, or needs a key or your approval.</span>' + NOTIFY_SW('cdPushActions', info.actions) + '</label>' +
       (st.note ? '<div class="cd-notify-note" id="cdNotifyNote" role="status">' + esc(st.note) + '</div>' : '');
@@ -4368,8 +4406,14 @@
       st.note = localOn || (x && x.status === 200 && x.data.sent) ? 'Sent. It should arrive in a few seconds.' : 'Nothing was sent: no device took it.';
       paint();
     };
-    $('cdNotifyDev').onchange = async (e) => {
+    if ($('cdNotifyDev')) $('cdNotifyDev').onchange = async (e) => {
       const want = e.currentTarget.checked;
+      if (st.phone) {
+        const x = want ? await window.gfPhone.push.on() : await window.gfPhone.push.off();
+        if (typeof x.devices === 'number') info.devices = x.devices;
+        st.phone = await window.gfPhone.push.state(); st.note = x.error || (want ? 'On. ' + who + ' will notify this phone.' : 'Off for this phone.');
+        return paint();
+      }
       if (local) {
         if (want) {
           if ((await Promise.resolve().then(() => Notification.requestPermission()).catch(() => 'denied')) !== 'granted') { st.note = 'Notifications were not allowed.'; return paint(); }
@@ -4448,10 +4492,10 @@
     if (!S.project && !H) return;
     const base = '/projects/' + encodeURIComponent(S.project ? S.project.id : 'gloopy-main');
     const [pr, rr, sr, or, gr, cr, kr, yr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins'), call(base + '/cards'), call(base + '/contacts'), here ? { status: 0 } : call(base + '/secret')]);
-    // (THIS COMPUTER, 2026-12-24: Manual or Auto and the folders of the Gloopys here. With one of them open, the pages about the cloud's
+    // (THIS COMPUTER, 2026-12-24: the folders of the Gloopys here, and going on with the window closed. With one of them open, the pages about the cloud's
     // computer, its files and its memory are not shown; with the account's settings away, that page is there by itself.)
     const acct = pr.status === 200 && rr.status === 200 && sr.status === 200 && or.status === 200;
-    const PAGES = [...(acct ? GSET_PAGES.filter(([k]) => !here || !['computer', 'files', 'memory'].includes(k)) : []), ...(H && H.settings ? [['here', 'This computer', GSET_ICON('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>')]] : [])];
+    const PAGES = [...(acct ? GSET_PAGES.filter(([k]) => !here || k !== 'computer') : here ? GSET_PAGES.filter(([k]) => ['files', 'memory'].includes(k)) : []), ...(acct && !here && window.gfPhoneTools ? [['phone', window.gfPhoneTools.title, GSET_ICON('<rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/>')]] : []), ...(H && H.settings ? [['here', 'This computer', GSET_ICON('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>')]] : [])];
     if (!PAGES.length) { note(((pr.data || rr.data || sr.data || or.data || {}).error) || 'Mate’s settings could not be opened.'); return; }
     const st = {
       perms: (acct && pr.data.permissions) || {}, permList: (acct && pr.data.list) || [], permModes: (acct && pr.data.modes) || ['ask', 'allow', 'deny'],
@@ -4591,7 +4635,7 @@
         '<p class="cd-vault-foot">Mate never sees a saved password. It sees each login’s website, username and hints, so it can pick the right one, and its computer types the password in for it.</p></section>';
     };
     const paint = () => {
-      const top = box.querySelector('.cd-gset-body') ? box.querySelector('.cd-gset-body').scrollTop : 0;
+      const same = st.drawn === st.page, was = (q, k) => (box.querySelector(q) || {})[k] || 0, top = same ? was('.cd-gset-body', 'scrollTop') : 0, along = was('.cd-gset-nav', 'scrollLeft');
       // What is being typed in a password or card box is put back after the redraw (it is never kept in this page's state).
       const typed = ['gsVaultPass', 'gsCardNumber', 'gsCardExp', 'gsCardCvc'].map((k) => { const n = box.querySelector('#' + k); return [k, n ? n.value : '']; }), focused = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : '';
       // GLOOPY'S SETTINGS AS GROK BOT'S (owner, 2026-11-12: "yes make the menu like grok bot , very similar"): a menu down
@@ -4639,15 +4683,18 @@
         : st.page === 'vault' ? vaultHTML()
         : st.page === 'computer' ? '<h2 class="cd-gset-pt">Computer</h2><div class="gls-pcs"></div>' + sec.browser() + voiceSetHTML()
         : st.page === 'here' ? '<h2 class="cd-gset-pt">This computer</h2><div class="gls-set"></div>'
+        : st.page === 'phone' ? '<h2 class="cd-gset-pt">' + window.gfPhoneTools.title + '</h2><div class="gls-set"></div>'
         : st.page === 'files' || st.page === 'memory' ? '<h2 class="cd-gset-pt">' + (st.page === 'files' ? 'Files' : 'Memory') + '</h2><div class="gls-set"></div>'
         : '<h2 class="cd-gset-pt">Permissions</h2>' + sec.watch() + sec.perms() + sec.rules();
       box.innerHTML = '<nav class="cd-gset-nav" aria-label="Mate’s settings">' + PAGES.map(([k, label, icon]) => '<button type="button" class="cd-gset-navb' + (st.page === k ? ' is-on' : '') + '" data-gs-page="' + k + '"' + (st.page === k ? ' aria-current="page"' : '') + '>' + icon + '<span>' + label + '</span></button>').join('') + (window.gfPlan && window.gfPlan.on() ? '<button type="button" class="cd-gset-navb" data-pl="usage">' + GSET_ICON('<path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/>') + '<span>Plan and usage</span></button>' : '') + '</nav>' +
         '<div class="cd-gset-main"><div class="cd-gset-body">' + pageHTML + '</div>' + (st.note ? '<div class="cd-gset-note" role="status">' + esc(st.note) + '</div>' : '') + '</div>' +
         '<button type="button" class="cd-gset-x" data-gs="close" aria-label="Close"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
-      { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own) GL[st.page](own, st); const pcs = box.querySelector('.gls-pcs'); if (pcs && GL && GL.computer && S.many && !S.glOff) GL.computer(pcs, !!st.pcs); st.pcs = !!pcs; }
+      { const own = box.querySelector('.gls-set'); if (own && st.page === 'here') H.settings(own); else if (own && st.page === 'phone') window.gfPhoneTools.settings(own, call); else if (own) GL[st.page](own, st); const pcs = box.querySelector('.gls-pcs'); if (pcs && GL && GL.computer && S.many && !S.glOff) GL.computer(pcs, !!st.pcs); st.pcs = !!pcs; }
       // (Purchases, and the payment accounts under Cards: gloopy-shop.js. Asked again when its tab opens, not at each redraw.)
       { const at = st.page === 'vault' ? st.vault.tab : '', X = { call, base, q: st.vault.q, fresh: st.shopAt !== at }, a = box.querySelector('.ms-purchases'), c = box.querySelector('.ms-accounts'); st.shopAt = at; if (window.MateShop && a) window.MateShop.purchases(a, X); if (window.MateShop && c) window.MateShop.wallets(c, X); const tab = box.querySelector('.cd-vault-tab.is-on'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft + tab.offsetWidth - tab.parentNode.offsetLeft - tab.parentNode.clientWidth; }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
+      // (On a phone the pages are tabs in a row that scrolls: it stays where it was, and a tab just chosen comes to its middle.)
+      { const n = box.querySelector('.cd-gset-nav'), on = n && n.querySelector('.is-on'); if (n) n.scrollLeft = same || !on ? along : on.offsetLeft + on.offsetWidth / 2 - n.clientWidth / 2; st.drawn = st.page; }
       for (const [k, val] of typed) { const n = box.querySelector('#' + k); if (n && val) n.value = val; }
       if (focused === 'gsVaultQ') { const q = box.querySelector('#gsVaultQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
     };
@@ -5289,7 +5336,7 @@
     // (THE LAST CHAT'S BACKGROUND WORK GOES WITH IT, 2026-12-22: a chat on this computer whose own program was not running kept
     // showing the last chat's commands and helpers, their count and their Stop, whose ids ("job1") are the same in every chat.)
     if (!(S.project && S.project.id === id)) { S.background = undefined; S.bgFinished = undefined; S.bgErr = ''; if (S.bgPanel) { stopBgTr(); S.bgPanel = null; S.bgTr = null; S.bgMenu = false; } }
-    S.phase = 'chat'; S.project = null; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; S.changesRepo = ''; S.repoAdd = null; S.repoErr = ''; window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); draw();
+    S.phase = 'chat'; S.project = null; S.rewinding = false; S.events = []; S.next = 0; S.showEarlier = false; S.error = (S.sendFailed && S.sendFailed[id]) || ''; if (S.sendFailed) delete S.sendFailed[id]; S.sending = !!S.sendingFor && S.sendingFor === id; S.showChanges = false; S.changes = null; S.compareAgainst = ''; S.compareBranches = null; S.changesRepo = ''; S.repoAdd = null; S.repoErr = ''; sideShut(own); draw();
     const seq = S.openSeq = (S.openSeq || 0) + 1;
     // (Split view: the other pane lets go of this chat's running turn first, so one page follows it: splitTake.)
     // (Only when split view is on: a single chat opens exactly as before.)
@@ -6120,7 +6167,7 @@
     write: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM12 18v-6M9 15h6', grep: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
     glob: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', lsp: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
     web_fetch: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20', web_search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
-    connector: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4',
+    connector: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4', phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
     // (EVERY BROWSER STEP HAS THE GLOBE, owner 2026-12-12: the title bar's Browser button's own globe, not the old window.)
     browser: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18', sign_in: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', vault: 'M7.5 20a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.7 12.3L21 2M16 7l3 3M14 9l2 2', pay: 'M2.5 7.5a2.5 2.5 0 0 1 2.5-2.5h14a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5zM2.5 10h19M6.5 15h4', webhook: 'M13 2L4 14h8l-1 8 9-12h-8l1-8z', files: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15l3 3 3-3', handoff: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9h18M9 14l2 2 4-4', schedule: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2', helpers: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.7', page: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
     setup: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
@@ -6333,7 +6380,7 @@
       (end || !lines.length ? '<div class="cd-monev-head">' + stepIcon({ monitor: true }) + '<span><b>Monitor</b> · ' + esc(desc) + (end ? ' · ' + end : '') + '</span></div>' : '') + '</div>';
   }
   function stepIcon(e) {
-    const k = e.tool === 'monitor' || e.monitor === true ? 'monitor_job' : e.tool && STEP_ICON[e.tool] ? e.tool : 'bash';
+    const k = e.tool === 'monitor' || e.monitor === true ? 'monitor_job' : /^phone_/.test(e.tool || '') ? 'phone' : e.tool && STEP_ICON[e.tool] ? e.tool : 'bash';
     return '<span class="cd-sic" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + STEP_ICON[k] + '"/></svg></span>';
   }
   /** How long a running command has run, and its timeout ("12s · timeout 2m"). */
@@ -6761,12 +6808,12 @@
   // WHAT GLOOPY IS DOING NOW, under the chat while it works (owner, 2026-11-12: "yes build all four"; Grok Bot's status
   // line, "Running dynamic loading test"): its latest line to the owner this turn, else the step running now, else
   // "Thinking". Seen even when its steps are folded away.
-  function statusLine(turn, results) {
+  function statusLine(turn, results, asks = false) {
     const run = turn.filter((e) => e.type === 'bash' && !results[e.id]).pop();
     const said = turn.filter((e) => e.type === 'text' && typeof e.text === 'string' && e.text.trim()).pop();
     const first = (t) => { const one = String(t).replace(/\s+/g, ' ').trim(); const m = /^(.{8,140}?[.!?…])(\s|$)/.exec(one); return m ? m[1] : one.slice(0, 140); };
     const step = run ? String(run.verb || 'Working') + (run.command ? ' ' + String(run.command).split('\n')[0].slice(0, 100) : '') : '';
-    const text = said ? first(said.text) : step || 'Thinking';
+    const text = asks ? 'Waiting for you' : said ? first(said.text) : step || 'Thinking'; // (a Mate here asks in the turn)
     return '<div class="cd-status" role="status"><span class="cd-spin" aria-hidden="true"></span><span class="cd-status-t">' + esc(text) + '</span></div>';
   }
   // HOW MANY OF THE NEWEST EVENTS A CHAT DRAWS (DRAW_STEPS), cut at one of your messages so a turn is never split; "Show
@@ -6950,7 +6997,7 @@
   const wfNameOf = (e) => { const v = wfViewOf(e); return String((v && v.name) || String(e.command || '').split('\n')[0] || 'workflow').trim(); };
   // (THE LIVE LINE OPENS TOO, owner 2026-12-12: a click shows the line's steps so far and the running one at the bottom,
   // marked running, kept open and up to date; it has the finished line's key, so it stays open when the line folds.)
-  function stepLiveHTML(e, from, waiting, grp, results) {
+  function stepLiveHTML(e, from, waiting, grp, results, only) {
     const cmd = String(e.command || '').replace(/^“[^”]*” · /, ''), first0 = cmd.split('\n')[0];
     // (A FILE'S NAME, NOT ITS WHOLE PATH, live test 2026-12-12: "Reading /root/.coder/projects/…/attached/fruit.csv" over two lines.)
     const first = (/^(read|write|edit|notebook_edit)$/.test(e.tool || '') && /^(?:[A-Za-z]:)?[\\/]/.test(first0) ? first0.replace(/^.*[\\/]/, '') : first0).slice(0, 120);
@@ -6958,6 +7005,7 @@
     const v = wfViewOf(e), ag = v && Array.isArray(v.agents) ? v.agents : [], cur = ag.filter((a) => a && a.status === 'running').pop();
     const wfM = Math.max(ag.length, v && Array.isArray(v.phases) ? v.phases.length : 0);
     const label = e.tool === 'browser' ? brLive(e) : e.tool === 'workflow' ? 'Running workflow ' + wfNameOf(e) + (cur ? ' · step ' + (Number(cur.n) || ag.indexOf(cur) + 1) + ' of ' + wfM + ' · ' + String(cur.label || '').trim() : '') : !e.tool ? (typeof e.desc === 'string' && e.desc.trim() ? ingDesc(e.desc) : 'Running ' + first) : e.tool === 'write' ? 'Writing ' + first : e.tool === 'edit' ? 'Editing ' + first : e.tool === 'skill' ? 'Loading the ' + first + ' skill' : (ing[e.verb] || String(e.verb || 'Working')) + (first ? ' ' + first : '');
+    if (only) return label;
     const k = 'sf' + String((grp && grp.length ? grp[0][0].id || grp[0][1] : e.id) || ''), open = k !== 'sf' && vOpen(k);
     const done = open && grp && results ? grp.filter(([x]) => x !== e && results[x.id]) : [];
     const runCmd = String(e.command || '').replace(/^“[^”]*” · /, '');
@@ -7217,7 +7265,7 @@
       else if (e.type === 'line') { if (GLS()) out.push(LB.html(e)); }
       else if (GLS() && window.gfLineOver && window.gfLineOver(e)) out.push('<p class="gls-time">' + esc(e.text) + '</p>');
       else if (e.type === 'user' && e.sched && GLS()) out.push('<p class="gls-time">' + esc('Scheduled: ' + e.sched) + '</p>');
-      else if (e.type === 'user' && (ups = userPastes(GLOOPY && window.MateShop ? window.MateShop.words(e.text) : spokenText(e.text), e.pastes), true)) out.push('<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
+      else if (e.type === 'user' && (ups = userPastes(spokenText(GLOOPY && window.MateShop ? window.MateShop.words(e.text) : e.text), e.pastes), true)) out.push('<div class="cd-user' + ((e.pending || e.local) && !e.stay ? ' cd-user-in' : '') + '">' + (mark && !GLOOPY && S.rewindPick ? '<button type="button" class="cd-rewind" data-rewind="' + Number(mark.turn) + '"' + (mark.qid ? ' data-rewind-q="' + esc(mark.qid) + '"' : '') + ' data-tip="Rewind to before this message">Rewind</button>' : '') + ((e.thumbs && e.thumbs.length) || (Array.isArray(e.files) && e.files.length) || ups.pastes.length ? '<div class="cd-user-att">' + (e.thumbs && e.thumbs.length ? '<div class="cd-thumbs">' + e.thumbs.map((u) => '<img src="' + esc(u) + '" alt="" data-upeek-pic="' + esc(u) + '" data-tip="Show the picture">').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (Array.isArray(e.files) && e.files.length ? '<div class="cd-user-files">' + e.files.map((f) => { const k = PEEKS.get(peekKey(f)); const pg = (k && k.pages) || 0; const at = ' data-upeek-file="' + esc(f.name) + '" data-upeek-size="' + (Number(f.size) || 0) + '"' + (pg ? ' data-upeek-pages="' + pg + '"' : ''); return (f.id ? '<button type="button" class="cd-file-chip" data-file-get="' + esc(f.id) + '" data-file-name="' + esc(f.name) + '"' + at + ' data-tip="' + (k ? 'Show' : 'Download') + '">' : '<span class="cd-file-chip"' + at + ' data-tip="Show ' + esc(f.name) + '">') + chipIcon(f) + '<span class="cd-file-n">' + esc(f.name) + '</span><small>' + esc(isPdf(f) && pg ? pg + ' page' + (pg > 1 ? 's' : '') : sizeWords(Number(f.size) || 0)) + '</small>' + (f.id ? '</button>' : '</span>'); }).join('') + '</div>' : '') + ups.pastes.map((t) => '<span class="cd-file-chip cd-paste-chip" data-upeek-paste="' + esc(String(PASTE_SENT.has(t) ? PASTE_SENT.get(t) : '')) + '" data-tip="Show the pasted text">' + PASTE_ICON + '<span class="cd-file-n">Pasted text</span><small>' + t.replace(/\n$/, '').split('\n').length + ' lines</small></span>').join('') + '</div>' : e.images ? '<div class="cd-imgnote">' + esc(e.images) + ' picture' + (e.images > 1 ? 's' : '') + '</div>' : '') + (noticeSplit(e.text) ? noticeCardHTML(noticeSplit(e.text).notes) + (noticeSplit(e.text).rest ? '<div class="cd-bubble">' + esc(noticeSplit(e.text).rest) + '</div>' : '') : (ups.text || !ups.pastes.length ? '<div class="cd-bubble' + (e.shell ? ' cd-bubble-shell' : '') + '">' + esc(ups.text) + '</div>' : '')) + (GLOOPY ? '' : userMetaHTML(e, i, mark)) + '</div>');
       else if (e.type === 'text' || e.type === 'done') out.push('<div class="cd-ai">' + prose(e.text) + '</div>' + (e.type === 'done' ? resultPics(e) + (GLOOPY ? '' : aiMetaHTML(e, i)) : ''));
       // (A LOCAL GLOOPY'S QUESTION, its bubble: gloopy-here.js.)
       else if (e.type === 'permission' && GLS() && S.project && S.project.here) { const got = S.events.find((y) => y && y.type === 'permanswer' && y.pid === e.pid) || (S.permSent && S.permSent[e.pid] ? { choice: S.permSent[e.pid] } : null); out.push(window.gloopyHereAsk(e, { esc, line: permLine(e), see: seeAll, live: S.running && !got, ans: got, short: (d) => (window.gfLocalGloopys ? window.gfLocalGloopys.short(d) : d), err: S.permErr && S.permErr.pid === e.pid ? S.permErr.text : '' })); }
@@ -7596,8 +7644,11 @@
       else if (e.type === 'note' && e.cronView && typeof e.cronView === 'object') out.push(cronViewHTML(e.cronView, i));
       // (A workflow run: one block, drawn where its first note is, from its newest one: wfHTML.)
       else if (e.type === 'note' && e.wfView && typeof e.wfView === 'object') { const w = wfLatest(); const id = String(e.wfView.runId || ''); if (w.first.get(id) === i) out.push(wfLineHTML(w.view.get(id))); }
+      else if (e.type === 'note' && typeof e.cloudChat === 'string' && !GLOOPY && window.gfCloudContinue) out.push(window.gfCloudContinue.lineHTML(e));
       else if (e.type === 'sandbox' && !GLOOPY) out.push(sbxEventHTML(e));
       else if (e.type === 'note' && !GLOOPY && (e.sbxTest === true || sbxTestText(e.text))) out.push(sbxTestHTML(noColor(e.text)));
+      // (What a message waits for: the pill under it says it, with its number; this only when the pill has nothing to say, and never once it has gone. wait-line.js)
+      else if (e.type === 'note' && e.wait === true) { if (waitLineHTML() && i > lastUser) out.push('<div class="cd-localnote wl-note">' + esc(e.text) + '</div>'); }
       else if (e.type === 'note') out.push(e.monitor && typeof e.monitor === 'object' ? monitorHTML(e.monitor) : '<div class="cd-localnote' + (e.saved && typeof e.saved === 'object' ? ' cd-savecard' + (e.saved.ok === false ? ' cd-note-warn' : '') : e.warn === true || e.denied === true ? ' cd-note-warn' : e.hookStatus === true ? ' cd-note-status' : '') + '">' + esc(noColor(e.text)) + '</div>');
       else if (e.type === 'expired') return;
       // CODER'S START-UP: not shown (owner, 2026-12-11: "delete the initiated session thing"). The record stays in the chat.
@@ -7628,7 +7679,7 @@
     // answer is (markdown as it comes), until the answer's own step takes its place.
     if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
     // (Mate's too while its message is on its way, 2026-12-25: a slow start showed the message and nothing after it.)
-    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));
+    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results, !!(S.project && S.project.here && schedWaiting(S.events || []))));
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
     // "Needs your input" line says it waits for you, as the reference app's question does.
     else if (waitsOnYou()) { /* nothing more */ }
@@ -7691,6 +7742,7 @@
     rewind: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
     up: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v11H4V10zM7 10l4-8a3 3 0 0 1 3 3v4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H7"/></svg>',
     down: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V3h3v11zM17 14l-4 8a3 3 0 0 1-3-3v-4H4a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 5.4 3H17"/></svg>',
+    flag: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h13l-2.5 4.5L18 13H5"/></svg>',
     panel: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>',
   };
   function userMetaHTML(e, i, mark) {
@@ -7778,6 +7830,8 @@
       '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button>' +
       '<button type="button" class="cd-meta-b" data-rate="up" data-rate-k="' + esc(k) + '" aria-label="Good answer" aria-pressed="' + (t === 'up') + '" data-tip="Good answer">' + META_ICON.up + '</button>' +
       '<button type="button" class="cd-meta-b" data-rate="down" data-rate-k="' + esc(k) + '" aria-label="Bad answer" aria-pressed="' + (t === 'down') + '" data-tip="Bad answer">' + META_ICON.down + '</button>' +
+      // (IN THE PHONE APPS, 2026-12-25: a way to report an answer to Go Farther without leaving the app, as Google Play asks.)
+      (window.gfPhone ? '<button type="button" class="cd-meta-b" data-report="' + i + '" aria-label="Report this answer">' + META_ICON.flag + '</button>' : '') +
       '<span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>';
   }
   // (Cloud chats' start-up steps, removed 2026-12-03; only an old chat's "Initialized session" list is still drawn.)
@@ -7980,9 +8034,9 @@
   const PC_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>';
   const scrOn = () => !!(S.screenOK && S.web && !S.web.card);
   function gloopyHeadHTML() {
-    if (GLS()) return GL.head() + (S.view ? viewHTML() : '');
+    if (GLS()) return GL.head() + miniHTML() + (S.view ? viewHTML() : '');
     return '<div class="cd-head">' +
-      '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
+      menuBtn('Chats') +
       '<span class="cd-gl-av" aria-hidden="true">' + gloopyFig(26) + '</span><b class="cd-title-bar">' + esc((S.project && S.project.title) || 'Mate') + '</b>' +
       (S.project && window.gfTeam ? window.gfTeam.label(S.project) : '') +
       // (Its browser is the round globe button and a floating window since 2026-11-30, as Coder's: gloopyBubbleHTML.)
@@ -8232,19 +8286,57 @@
   // right instead of the round button and its window. Its title, Live, full screen and close at the top; the screen in the
   // middle; Take control under it. The same view as the browser's below (webTick, webTake, webGive), asked for the screen.
   const FULL_IC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
+  // ON A PHONE (2026-12-25, the approved picture): while it uses its computer in the open chat, a small live picture sits at the top
+  // of the chat, and it fills the screen when tapped. The small one takes a single look every few seconds, never the stream, and
+  // is there only while it is worth one: the chat on screen, the job running, this turn using the browser or the screen.
+  const PH_MINI_MS = 2500;
+  const turnNow = () => { const ev = S.events || []; return ev.slice(ev.findLastIndex((e) => e && e.type === 'user') + 1); };
+  const phLive = () => !!(PHU() && GLOOPY && S.screenOK && S.running && onNow() && S.project.where !== 'local' && !S.project.here && document.visibilityState === 'visible' && turnNow().some((e) => e && e.type === 'bash' && /^(browser|screen)/.test(e.tool || '')));
+  const onNow = () => !!(S.phase === 'chat' && S.project && S.root && !S.root.hidden && !PAGE.cur && !(PHU() && PHU().listOpen()));
+  function phMini() {
+    const w = S.web, want = phLive();
+    if (w && w.mini && (!want || w.of !== S.project.id)) return webClose();
+    if (want && !w) webOpen(false, false, true);
+  }
+  /** What it is doing now, in the chat's own words for it. */
+  function phDoing() {
+    const w = S.web; if (w.control || w.asleep || w.off || w.none) return '';
+    const e = turnNow().findLast((x) => x && x.type === 'bash'); return !S.running ? '' : e ? stepLiveHTML(e, 0, false, null, null, true).replace(/…?$/, '…') : 'Working…';
+  }
+  /** The small one opens to the whole screen; its ✕ leads back to it while the job goes on. */
+  function phBig(big) {
+    const w = S.web; if (!w) return;
+    if (!big && (w.control || !phLive())) return webClose();
+    w.mini = !big; w.paused = false; w.touched = Date.now(); if (S.webAbort) S.webAbort.abort();
+    draw(); webTick(); const b = S.root.querySelector(big ? '#cdPhX' : '#cdMini'); if (b) b.focus({ preventScroll: true });
+  }
+  const miniHTML = () => (S.web && S.web.mini && S.web.shot && PHU() ? '<button type="button" class="ph-mini" id="cdMini" aria-label="' + esc(GL.name()) + '’s computer, live: open it full screen"><img id="cdWebImg" src="' + esc(S.web.shot) + '" alt="" draggable="false"><span class="ph-live"><i class="ph-dot"></i>Live</span><span class="ph-full">' + PHU().ic('full', 15, 2.2) + '</span></button>' : '');
+  if (GLOOPY && typeof window !== 'undefined') { for (const ev of ['gf:list', 'gf:ph']) window.addEventListener(ev, () => { if (S.root && !S.root.hidden) { phMini(); if (ev === 'gf:ph') draw(); } }); document.addEventListener('visibilitychange', () => { if (S.root) phMini(); }); }
+  if (!GLOOPY && typeof window !== 'undefined') { window.addEventListener('gf:list', () => lookChanged()); window.addEventListener('gf:ph', () => { if (S.root && !S.root.hidden) draw(); }); }
   function scrHTML() {
     const w = S.web, busy = w.working || S.running, ho = webHandoff();
     const tag = w.paused ? ['', 'Paused'] : w.control ? ['is-you', 'You have control'] : w.asleep ? ['', 'Asleep'] : w.off || w.none || !w.shot ? ['', w.off || w.none || w.error ? 'Off' : 'Opening…'] : ['is-work', 'Live'];
     const empty = w.none ? 'Mate’s computer has no screen to show.' : w.asleep ? (S.running ? 'Mate’s computer is waking up.' : 'Mate’s computer is asleep. It wakes when Mate works, or when you take control.')
       : w.off ? 'The screen is off. It comes on when Mate uses it, or when you take control.' : !w.shot ? (w.error ? 'The screen could not be shown: ' + w.error : 'Opening…') : '';
+    const pic = '<div class="cd-scr-pic' + (w.control ? ' is-you' : '') + '" id="cdWebScreen"' + (w.control ? ' tabindex="0" aria-label="Mate’s screen: click to use it, type to type into it"' : '') + '>' +
+        (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<img id="cdWebImg" src="' + esc(w.shot) + '" alt="Mate’s screen" draggable="false">') + '</div>';
+    const asks = (w.control && w.chooser ? '<div class="cd-scr-ask"><span>The page asks for a file.</span><label class="cd-web-pick">Choose a file<input type="file" id="cdWebFile" hidden></label></div>' : '') +
+        (w.control && w.key ? '<div class="cd-scr-ask"><span>The page asks for your security key, to sign in to ' + esc(w.key.site) + '.</span>' + (DESKTOP_KEY ? '<button type="button" class="cd-web-pick" id="cdWebKeyUse">Use my security key</button>' : '<span class="cd-web-keyhow">Your key works from the Go Farther app on your Mac or Windows computer.</span>') + '<button type="button" class="cd-web-pick" id="cdWebKeyNo">Not now</button></div>' : '') +
+        // (A phone or tablet, 2026-12-25: the picture brings no keyboard up and has no wheel, so typing and scrolling have their own row.)
+        (w.control && !w.none && TOUCH ? '<div class="cd-web-tools cd-scr-touch"><input id="cdWebType" class="cd-web-in" type="text" placeholder="Type into the page" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(S.webBox || '') + '"><button type="button" id="cdWebSend">Type</button><button type="button" data-web-key="Enter">Enter</button><button type="button" data-web-key="Tab">Tab</button><button type="button" data-web-key="Backspace" aria-label="Backspace">⌫</button><button type="button" data-web-scroll="-600" aria-label="Scroll up">↑</button><button type="button" data-web-scroll="600" aria-label="Scroll down">↓</button></div>' : '');
+    if (PHU()) {
+      const say = w.msg || (w.control && ho ? ho.task : phDoing()), name = GLS() ? GL.name() : 'Mate';
+      return '<aside class="cd-scr ph-scr" id="cdScr" role="dialog" aria-label="' + esc(name) + '’s computer"><div class="ph-scr-top"><button type="button" id="cdPhX" aria-label="Close">' + PHU().ic('x', 25, 2.2) + '</button><span class="ph-who"><b>' + esc(name) + '’s computer</b><small role="status">' + (tag[0] === 'is-work' ? '<i class="ph-dot"></i>' : '') + tag[1] + '</small></span>' +
+          (w.paused ? '<button type="button" class="cd-web-mini" id="cdWebResume">Refresh</button>' : '') + '</div>' +
+        '<div class="ph-scr-mid">' + pic + '<p class="ph-cap" role="status">' + esc(say) + '</p>' + asks + '</div>' +
+        '<div class="ph-scr-btns">' + (w.control ? '<button type="button" class="ph-b1" id="cdWebGive">' + (ho ? 'Done, hand it back' : 'Hand it back') + '</button>'
+          : '<button type="button" class="ph-b1" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>Take control</button>' + (S.running ? '<button type="button" class="ph-b2" id="cdPhStop"' + (S.stopping ? ' disabled' : '') + '>' + (S.stopping ? 'Stopping…' : 'Stop') + '</button>' : '')) + '</div></aside>';
+    }
     return '<aside class="cd-scr' + (S.scrFull ? ' is-full' : '') + '" id="cdScr" aria-label="' + (GLS() ? esc(GL.name()) + '’s screen' : 'Mate’s computer') + '"><div class="cd-scr-top"><b>' + (GLS() ? esc(GL.name()) + '’s screen' : 'Mate’s computer') + '</b><span class="cd-web-st ' + tag[0] + '"><i></i>' + tag[1] + '</span><span class="cd-scr-sp"></span>' +
         (w.paused ? '<button type="button" class="cd-web-mini" id="cdWebResume">Refresh</button>' : '') +
         '<button type="button" class="cd-scr-b" id="cdScrFull" aria-label="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" data-tip="' + (S.scrFull ? 'Leave full screen' : 'Full screen') + '" aria-pressed="' + !!S.scrFull + '">' + FULL_IC + '</button>' +
         '<button type="button" class="cd-scr-b" id="cdWebClose" aria-label="Close" data-tip="Close">✕</button></div>' +
-      '<div class="cd-scr-mid"><div class="cd-scr-pic' + (w.control ? ' is-you' : '') + '" id="cdWebScreen"' + (w.control ? ' tabindex="0" aria-label="Mate’s screen: click to use it, type to type into it"' : '') + '>' +
-        (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<img id="cdWebImg" src="' + esc(w.shot) + '" alt="Mate’s screen" draggable="false">') + '</div>' +
-        (w.control && w.chooser ? '<div class="cd-scr-ask"><span>The page asks for a file.</span><label class="cd-web-pick">Choose a file<input type="file" id="cdWebFile" hidden></label></div>' : '') +
-        (w.control && w.key ? '<div class="cd-scr-ask"><span>The page asks for your security key, to sign in to ' + esc(w.key.site) + '.</span>' + (DESKTOP_KEY ? '<button type="button" class="cd-web-pick" id="cdWebKeyUse">Use my security key</button>' : '<span class="cd-web-keyhow">Your key works from the Go Farther app on your Mac or Windows computer.</span>') + '<button type="button" class="cd-web-pick" id="cdWebKeyNo">Not now</button></div>' : '') +
+      '<div class="cd-scr-mid">' + pic + asks +
         (w.control && ho ? '<p class="cd-scr-msg">' + esc(ho.task) + '</p>' : '') +
         (w.control ? '<button type="button" class="cd-scr-take" id="cdWebGive">' + (ho ? 'Done, hand it back' : 'Hand it back') + '</button>'
           : '<button type="button" class="cd-scr-take" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>' + (busy ? 'Stop and take control' : 'Take control') + '</button>') +
@@ -8375,10 +8467,10 @@
     const W = w.w || 1280, H = w.h || 800, pc = (v, of) => Math.max(0, Math.min(100, (v / of) * 100)).toFixed(2) + '%';
     return ' style="left:' + pc(b.x, W) + ';top:' + pc(b.y, H) + ';width:' + pc(b.w, W) + ';height:' + pc(b.h, H) + '"';
   }
-  function webOpen(take, card) {
+  function webOpen(take, card, mini) {
     if (S.glOff) return GL.offSay();
     if (!S.project) return;
-    S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take };
+    S.web = { url: '', title: '', shot: '', hash: '', control: false, working: false, touched: Date.now(), msg: '', card: !!card && !take, mini: !!mini, of: S.project.id };
     GW.pos = null; GW.big = bwPhone();
     draw();
     if (take) webTake(); else webTick();
@@ -8445,7 +8537,7 @@
     }
     draw();
   }
-  const webShape = () => { const w = S.web; return w ? [w.control, w.working, w.asleep, w.off, w.none, !!w.shot, w.paused, w.msg, w.error, S.running, !!w.chooser, !!w.marking, !!w.sel, !!w.teaching, w.teaching ? w.teaching.steps : '', !!w.taught, w.lane || 0, !!w.card, (w.tabs && w.tabs.length ? w.tabs.map((x) => x.id + (x.on ? '*' : '') + x.title).join('\n') : w.title || ''), !!S.webTerm, (w.lanes || []).map((x) => x.id).join(','), w.route || '', w.key ? w.key.site : ''].join('|') : ''; };
+  const webShape = () => { const w = S.web; return w ? [w.control, w.working, w.asleep, w.off, w.none, !!w.shot, w.paused, w.msg, w.error, S.running, !!w.chooser, !!w.marking, !!w.sel, !!w.teaching, w.teaching ? w.teaching.steps : '', !!w.taught, w.lane || 0, !!w.card, (w.tabs && w.tabs.length ? w.tabs.map((x) => x.id + (x.on ? '*' : '') + x.title).join('\n') : w.title || ''), !!S.webTerm, (w.lanes || []).map((x) => x.id).join(','), w.route || '', w.key ? w.key.site : '', !!w.mini].join('|') : ''; };
   // NEAR-VIDEO (the owner, 2026-11-10: "all of it"; both apps stream the screen): once there is a picture, the view is a
   // stream (live test, 2026-11-10: each look paid the sign-in check, about half a second, so it showed about two pictures
   // a second): one request carries the page's pictures as they come, for up to 25 seconds, and the next starts at once.
@@ -8469,7 +8561,7 @@
       S.webLooking = true; S.webAbort = ctrl;
       let r = null, streamed = false;
       try {
-        if (live && ctrl && !S.webNoStream) streamed = await webStream(w, ctrl);
+        if (live && ctrl && !S.webNoStream && !w.mini) streamed = await webStream(w, ctrl);
         if (!streamed && S.web === w && !(ctrl && ctrl.signal.aborted)) r = await call(webPath() + (q ? '?' + q : ''), ctrl ? { signal: ctrl.signal } : undefined);
       } finally { S.webLooking = false; S.webAbort = null; }
       if (S.web !== w) return;
@@ -8480,17 +8572,18 @@
         webPaint(b);
       }
     }
+    if (w.mini) next = Math.max(next, w.shot ? PH_MINI_MS : 2 * PH_MINI_MS);
     if (S.webAgain) { S.webAgain = false; next = 0; }
     S.webTimer = setTimeout(webTick, next);
   }
   // Whether the view still wants pictures: shown, not paused, and worth it (as webTick decides).
-  const webKeep = (w) => S.web === w && !!S.root && S.root.isConnected && !S.root.hidden && document.visibilityState === 'visible' && !S.webQuiet && !w.asleep && !w.off && !w.none && !w.error && (S.running || w.working || Date.now() - w.touched <= (w.control || w.card ? WEB_HOLD_MS : WEB_WATCH_MS));
+  const webKeep = (w) => S.web === w && !w.mini && !!S.root && S.root.isConnected && !S.root.hidden && document.visibilityState === 'visible' && !S.webQuiet && !w.asleep && !w.off && !w.none && !w.error && (S.running || w.working || Date.now() - w.touched <= (w.control || w.card ? WEB_HOLD_MS : WEB_WATCH_MS));
   // THE STREAM: the machine's events (each a look's answer), taken as they come. True once it was read (it ends after up
   // to 25 seconds, or when the view no longer wants it); false when it can't be had, so a look is asked instead. A stream
   // that brought nothing is not asked for again on this page.
   async function webStream(w, ctrl) {
     if (typeof TextDecoder !== 'function') return false;
-    const r = await call(webPath() + '?stream=1&since=' + encodeURIComponent(w.hash) + (scrOn() ? '&view=screen' : '') + (w.lane ? '&lane=' + w.lane : ''), { signal: ctrl.signal, stream: true });
+    const r = await call(webPath() + '?stream=1&since=' + encodeURIComponent(w.hash) + (scrOn() ? '&view=screen' : '') + (w.lane ? '&lane=' + w.lane : ''), { signal: ctrl.signal, stream: true, look: true });
     if (ctrl.signal.aborted) return true;
     if (!r.stream) {
       // A refusal (call() has dealt with it): a look is asked instead. One look's answer (Gloopy's computer asleep, or one
@@ -8628,7 +8721,7 @@
     }
   }
   function gloopySide(sd) {
-    if (GLS()) return GL.side(sd);
+    if (GLS() || (GL && PHU())) return GL.side(sd);
     if (!sd || !sd.tools || !sd.tools.isConnected) return;
     sd.tools.innerHTML = ''; sd.tools._gfHtml = null; sd.recents._gfHtml = null;
     sd.recents.innerHTML = '<div class="gf-item on" data-tip="Your chat with Mate"><span class="gf-item-t">Your chat with Mate</span>' + (S.running ? '<i class="gf-dot" data-tip="Mate is working"></i>' : '') + '</div>';
@@ -8701,10 +8794,19 @@
     if (GLOOPY) return gloopyHeadHTML();
     const p = S.project;
     const title = p ? (cleanTitle(p.title) || (keptAway(p) && p.name) || 'New chat') : '';
+    // (Under the bar, on every width.)
+    const under = () => (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
+      // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
+      (S.view ? viewHTML() : '') +
+      // (A picture sent in a local chat, full size over the page: 2026-12-17.)
+      (S.sentView ? sentLightboxHTML() : '');
+    if (PHU()) return '<div class="cd-head">' + (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + menuBtn() + '<span class="cd-cl-av" aria-hidden="true">' + coderFig(30) + '</span>' +
+      (!p ? '' : S.renaming ? '<span class="cd-title-edit"><input class="cd-title-in" id="cdTitleIn" maxlength="80" aria-label="Chat name" value="' + esc(p.title || '') + '"></span>'
+        : '<span class="ph-who"><b>' + esc(title) + '</b><small role="status">' + (permWaiting() ? 'Waiting for you' : S.running || S.sending ? 'Working' : 'Ready') + '</small></span>' + PH_DOTS) + '</div>' + under();
     // (IN SPLIT VIEW, owner-approved 2026-12-15: when the bar has no room, headFit folds the four pane icons into "⋯".)
     return '<div class="cd-head' + headFoldCls(S.headFold) + '">' +
       (p ? '<h1 class="gf-sr">' + esc(title) + '</h1>' : '') + // (the chat's name as the page's heading, for a screen reader)
-      '<button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button>' +
+      menuBtn('Chats') +
       '<span class="cd-cl-av" aria-hidden="true">' + coderFig(26) + '</span>' +
       (p ? (S.renaming
         // INLINE RENAME (owner, 2026-12-11): a click on the title turns it into a text box in its place; Enter or a click away saves,
@@ -8736,14 +8838,31 @@
       // REMOTE CONTROL, THE WORDS AND A SWITCH in the bar (owner, 2026-12-11), for a chat on this computer in the desktop app.
       (p && REMOTE_SHOWN && DESKTOP_REMOTE && p.where === 'local' && localHere(p) && !isPrivate(p) ? '<label class="cd-rc-sw-wrap" data-tip="Remote Control"><span>Remote Control</span><button type="button" role="switch" class="cd-rc-sw" id="cdRcToggle" aria-label="Remote Control" aria-checked="' + rcIsOn(p.id) + '"><i aria-hidden="true"></i></button></label>' : '') +
       deskHeadHTML(p) + rcPillHTML(p) +
-      (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') + (S.cloudOn && isCloudChat(p) && window.gfCloudFiles ? window.gfCloudFiles.button(p) : '') + chatMoreHTML(p) +
-    '</div>' +
-    (S.showChanges && !(p && p.where === 'local') ? changesHTML() : '') +
-    // (A file Coder sent you, shown over the chat as Gloopy's are: Preview on its card. Batch 8, SendUserFile.)
-    (S.view ? viewHTML() : '') +
-    // (A picture sent in a local chat, full size over the page: 2026-12-17.)
-    (S.sentView ? sentLightboxHTML() : '');
+      (p && p.where !== 'local' ? '<button type="button" class="cd-hbtn" id="cdChanges"' + (S.showChanges ? ' aria-pressed="true"' : '') + '>See changes</button>' : '') + (!PHU() && S.cloudOn && isCloudChat(p) && window.gfCloudFiles ? window.gfCloudFiles.button(p) : '') + cloudPaneBits(p, 'button') + chatMoreHTML(p) +
+    '</div>' + under();
   }
+  // THE THREE DOTS IN A CHAT'S BAR ON A PHONE (2026-12-25): what the bar and the row's ⋯ have, in the panel from the bottom.
+  const PH_DOTS = '<button type="button" class="ph-dots" id="cdPhMore" aria-label="More for this chat" aria-haspopup="dialog">' + (window.gfPhoneUI ? window.gfPhoneUI.ic('dots', 23, 2.6) : '') + '</button>';
+  function phChatMenu(id) {
+    const U = PHU(), here = !U.listOpen() && !!S.project && S.project.id === id, x = (S.projects || []).find((q) => q.id === id) || (here ? S.project : null);
+    if (!x) return;
+    const stay = async (f) => { const listed = !here; S.phStay = true; try { await f(); } finally { S.phStay = false; } if (!listed && !(S.project && S.project.id === id && !S.project.archived && S.phase === 'chat')) U.toList(); };
+    const env = !x.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(x) : '';
+    // (Each pane listens for its own button, wherever it stands.)
+    const pressed = (k) => { const b = document.createElement('button'); b.dataset[k] = 'toggle'; b.hidden = true; document.body.append(b); b.click(); b.remove(); };
+    U.sheet([
+      here && x.where !== 'local' && { icon: 'diff', name: S.showChanges ? 'Hide changes' : 'See changes', go: () => changesToggle() },
+      here && S.cloudOn && window.gfCloudFiles && window.gfCloudFiles.menuItem(x) && { icon: 'files', name: 'Files', go: () => pressed('cf') }, // (cloud-files.js opens its pane)
+      here && cloudPaneBits(x, 'menuItem') && { icon: 'term', name: 'Terminal', go: () => pressed('ct') }, here && cloudPaneBits(x, 'menuItem') && { icon: 'globe', name: 'Preview', go: () => pressed('cv') },
+      here && !isPrivate(x) && !(keptAway(x) && x.visibility !== 'public') && { icon: 'share', name: 'Share', go: () => shareDialog() },
+      !x.archived && { icon: 'pen', name: 'Rename', go: () => { if (!here) return renameChat(id); S.renaming = true; draw(); const i = S.root.querySelector('#cdTitleIn'); if (i) { i.focus(); i.select(); } } },
+      !x.archived && { icon: 'pin', name: isPinned(id) ? 'Unpin' : 'Pin', go: () => { setPinned(id, !isPinned(id)); drawSide(); } },
+      env && { icon: 'gear', name: 'Edit environment', go: () => { const b = document.createElement('button'); b.dataset.ceChat = id; b.hidden = true; document.body.append(b); b.click(); b.remove(); } }, // (cloud-env.js opens the form)
+      isCloudChat(x) && { icon: 'box', name: x.archived ? 'Unarchive' : 'Archive', go: () => stay(() => archiveChat(id, !x.archived)) },
+      { icon: 'bin', name: 'Delete', bad: true, go: () => stay(() => removeChat(id)) },
+    ].filter(Boolean), x.title || 'This chat');
+  }
+  const changesToggle = () => { S.showChanges = !S.showChanges; if (S.showChanges) loadChanges(); draw(); };
 
   // THE SIDEBAR: New chat, Repositories, and Recents (the chats).
   const SIDE_ICON = {
@@ -8768,7 +8887,7 @@
     const sd = S.side;
     // Only the tab that is showing draws the side (the other may still be following a job).
     if (!S.root || S.root.hidden) return;
-    document.body.classList.toggle('gls-side', GLS());
+    document.body.classList.toggle('gls-side', GLS() || (GLOOPY && !!PHU()));
     if (GLOOPY) return gloopySide(sd);
     if (!sd || !sd.tools || !sd.tools.isConnected) return;
     // (Signed in is enough: Coder is local, GitHub is optional. Owner 2026-12-04: the sidebar greyed out after Disconnect GitHub.)
@@ -8846,7 +8965,7 @@
         // and no × on the row: Delete lives only here. Chats archived before stay readable under "Archived (N)".)
         // (A CLOUD CHAT HAS ARCHIVE, 2026-12-24, as the reference app's cloud sessions do; an archived one's ⋯ has Unarchive and Delete.)
         (S.rowMenu === x.id && x.archived && isCloudChat(x) ? '<div class="gf-rowmenu" role="menu">' + archItemHTML(x) + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
-        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button>' + (isPrivateId(x.id) ? '' : '<button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button>') + (!GLOOPY && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(x) : '') + (isCloudChat(x) ? archItemHTML(x) : '') + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
+        (S.rowMenu === x.id && !x.archived ? '<div class="gf-rowmenu" role="menu"><button type="button" role="menuitem" data-rename="' + esc(x.id) + '">Rename</button>' + (isPrivateId(x.id) ? '' : '<button type="button" role="menuitem" data-pin="' + esc(x.id) + '">' + (isPinned(x.id) ? 'Unpin' : 'Pin') + '</button>') + (!GLOOPY && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(x) : '') + (!GLOOPY && window.gfCloudContinue && S.cloudOn ? window.gfCloudContinue.menuItem(x) : '') + (isCloudChat(x) ? archItemHTML(x) : '') + '<div class="gf-rowmenu-sep" role="separator"></div><button type="button" role="menuitem" class="gf-rowmenu-del" data-delete="' + esc(x.id) + '">Delete</button></div>' : '') +
       '</div>';
     // EMPTY CHATS STAY OUT OF RECENTS (owner, 2026-11-29, the reference app's way): a chat joins the list once its first message
     // is sent; this tab still holds it while it is open. (The server marks them `empty`; a sent one is no longer.)
@@ -8858,11 +8977,28 @@
     const live = coderChats().filter((x) => !x.archived && !x.empty && hit(x) && !pins.includes(x.id)), kept = coderChats().filter((x) => x.archived && hit(x));
     // (A scheduled run that is starting: its row is there before its chat is made, runScheduled. 2026-12-05.)
     const starting = (S.schedStarting || []).map((x) => '<div class="gf-item is-starting" data-starting="' + esc(x.id) + '" aria-disabled="true" data-tip="' + esc(x.title + ' · starting') + '"><span class="gf-item-t">' + esc(x.title) + '</span><i class="gf-dot" data-tip="Coder is working"></i></div>').join('');
-    const recNew = sideSet(sd.recents, rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : S.projectsFailed ? (S.projectsRetrying ? '<span class="gf-loading">Loading your chats…</span>' : '<span id="cdSideListFail">Your chats could not be loaded.</span> <button type="button" id="cdSideListRetry">Try again</button>') : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
+    // ON A PHONE (2026-12-25): the whole screen is this list, by day, each chat with its time, whether it works, and its repository and branch.
+    const U = PHU(), phRow = (x) => {
+      const k = rowKind(x), br = k && k.kind === 'github' ? (x.id === cur ? chatBranchNow(S.project) : x.branch || '') : '', busy = x.id === cur ? S.running || S.sending : x.status === 'running';
+      const st = x.removing ? 'Removing…' : chatWaits(x.id, cur) ? '<i class="ph-new"></i>Waiting for you' : busy ? '<i class="ph-dot"></i>Working' : x.status === 'failed' ? 'Stopped' : '';
+      const name = x.title || 'New chat', on = k ? U.ic(k.kind === 'github' ? 'git' : 'box', 15) + '<span>' + esc(k.tip.split('/').pop() + (br ? ' · ' + br : '')) + '</span>' : '';
+      return '<div class="gf-item ph-row' + (x.archived ? ' is-archived' : '') + (x.removing ? ' is-removing' : '') + '" data-chat="' + esc(x.id) + '" role="button" tabindex="0"' + (x.removing ? ' aria-disabled="true"' : '') + '><span class="ph-l">' +
+        (S.sideRename === x.id ? '<input class="gf-item-in" id="cdSideRenameIn" maxlength="80" aria-label="Chat name" value="' + esc(S.sideRenameVal != null ? S.sideRenameVal : x.title || '') + '">' : '<b>' + esc(name) + '</b>') + '<small>' + esc(U.when(x.at, true)) + '</small></span>' +
+        (st || on ? '<span class="ph-m">' + st + (st && on ? ' · ' : '') + on + '</span>' : '') + '<button type="button" class="gf-more" data-rowmenu="' + esc(x.id) + '" tabindex="-1" aria-label="More for ' + esc(name) + '"></button></div>';
+    };
+    const phList = () => {
+      let day = ''; const by = [...live].sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+      const head = (t) => '<h2 class="ph-h">' + t + '</h2>', busy = S.phase === 'loading' || (!S.projectsFailed && S.github === null && S.phase !== 'error' && S.phase !== 'off');
+      return rcSideHTML() + (pinned.length ? head('Pinned') + pinned.map(phRow).join('') : '') + starting + by.map((x) => { const d = U.span(x.at), h = d === day ? '' : head(d); day = d; return h + phRow(x); }).join('') +
+        (live.length || pinned.length || starting ? '' : '<p class="gf-none" role="status">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : S.phase === 'error' || S.phase === 'off' ? esc(S.error || 'Coder is not switched on yet.') + (S.phase === 'error' ? ' <button type="button" id="cdSideListRetry">Try again</button>' : '')
+          : S.projectsFailed ? (S.projectsRetrying ? '<span class="gf-loading">Loading your chats…</span>' : '<span id="cdSideListFail">Your chats could not be loaded.</span> <button type="button" id="cdSideListRetry">Try again</button>') : busy ? '<span class="gf-loading">Loading your chats…</span>' : 'No chats yet. Press + to start one.') + '</p>') +
+        (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(phRow).join('') : '') : '');
+    };
+    const recNew = sideSet(sd.recents, U ? phList() : rcSideHTML() + starting + (live.length ? live.map(row).join('') : starting ? '' : '<p class="gf-none">' + (q ? 'No chats match “' + esc(S.recentQ.trim()) + '”.' : sharedView ? 'You are viewing a shared chat. <a href="/">Your chats</a>' : S.projectsFailed ? (S.projectsRetrying ? '<span class="gf-loading">Loading your chats…</span>' : '<span id="cdSideListFail">Your chats could not be loaded.</span> <button type="button" id="cdSideListRetry">Try again</button>') : !ready ? (S.github === null && S.phase !== 'error' && S.phase !== 'off' ? '<span class="gf-loading">Loading…</span>' : 'No chats yet. Start one with New chat.') : kept.length ? 'No chats outside the archive.' : 'No chats yet. Start one with New chat.') + '</p>') +
       (kept.length ? '<button type="button" class="gf-archived" id="cdSideArchived" aria-expanded="' + !!S.showArchived + '">' + (S.showArchived ? 'Hide archived' : 'Archived (' + kept.length + ')') + '</button>' + (S.showArchived ? kept.map(row).join('') : '') : ''));
     // PINNED (owner, 2026-12-11): its own group above Recents, made once before the Recents heading.
     const pinBox = sidePinned(sd);
-    const pinNew = pinBox ? (pinBox.hidden = !pinned.length, sideSet(pinBox, pinned.length ? '<div class="gf-rec gf-pin-h">Pinned</div><div class="gf-pin-list">' + pinned.map(row).join('') + '</div>' : '')) : false;
+    const pinNew = pinBox ? (pinBox.hidden = !pinned.length || !!U, sideSet(pinBox, pinned.length && !U ? '<div class="gf-rec gf-pin-h">Pinned</div><div class="gf-pin-list">' + pinned.map(row).join('') + '</div>' : '')) : false;
     const on = (el, sel, ev, fn) => { if (el === sd.tools ? toolsNew : el === pinBox ? pinNew : recNew) el.querySelectorAll(sel).forEach((n) => n.addEventListener(ev, fn)); };
     on(sd.tools, '#cdSideNew', 'click', () => { if (S.phase === 'shared') location.href = '/'; else showPicker('new'); });
     on(sd.tools, '#cdSidePages', 'click', () => showPagesList());
@@ -8877,11 +9013,11 @@
     // (The repository's skills, and the owner's saved and plugins' skills: coder-plugins.js. Without it, the list as before.)
     on(sd.tools, '#cdSidePlugins', 'click', () => window.CoderPluginsUI ? window.CoderPluginsUI.hub(skillsPage(), 'skills') : sideList('Skills', S.project ? skillsSlash().map(([c, d]) => [c, d]) : null,
       'Skills are saved instructions in the project’s .coder/skills folder. Type / in the message box to use one.', 'Open a chat to see its project’s skills.', 'This chat’s project has no skills yet.'));
-    on(sd.recents, '#cdSideListRetry', 'click', () => { projectsRetry(); });
+    on(sd.recents, '#cdSideListRetry', 'click', () => { if (S.phase === 'error') load(); else projectsRetry(); });
     for (const box of [sd.recents, pinBox].filter(Boolean)) {
       on(box, '.gf-item[data-chat]', 'click', (e) => { if (e.target.closest('.gf-item-in') || e.currentTarget.classList.contains('is-removing')) return; if (GLOOPY) openProject(e.currentTarget.dataset.chat); else sideRowOpen(e, e.currentTarget.dataset.chat); });
       on(box, '.gf-item[data-chat]', 'keydown', (e) => { if (e.key === 'Enter' && !e.target.closest('.gf-item-in')) { if (GLOOPY) openProject(e.currentTarget.dataset.chat); else sideRowOpen(e, e.currentTarget.dataset.chat); } });
-      on(box, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
+      on(box, '[data-rowmenu]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.rowmenu; if (PHU()) return phChatMenu(id); S.rowMenu = S.rowMenu === id ? '' : id; drawSide(); });
       on(box, '[data-rename]', 'click', (e) => { e.stopPropagation(); renameChat(e.currentTarget.dataset.rename); });
       on(box, '[data-pin]', 'click', (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.pin; S.rowMenu = ''; setPinned(id, !isPinned(id)); drawSide(); });
       on(box, '[data-ce-chat]', 'click', (e) => { e.stopPropagation(); S.rowMenu = ''; drawSide(); }); // (cloud-env.js opens the form)
@@ -8906,6 +9042,7 @@
       inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); inp.value = ''; S.recentQ = ''; drawSide(); inp.blur(); } else if (e.key === 'Enter') { const first = sd.recents.querySelector('.gf-item[data-chat]'); if (first) openProject(first.dataset.chat); } });
     }
     const inp = box.querySelector('input'); if (inp && inp.value !== (S.recentQ || '')) inp.value = S.recentQ || '';
+    if (inp) inp.placeholder = PHU() ? 'Search' : 'Search chats';
   }
   if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => {
     if (GLOOPY || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || KEY(e) !== 'k') return;
@@ -8976,11 +9113,14 @@
   /** A Coder chat that runs in the cloud: it can be archived from its menus (a chat on a computer can't: owner, 2026-12-11). */
   const isCloudChat = (x) => !GLOOPY && !!x && x.where !== 'local' && !isPrivateId(x.id);
   const archItemHTML = (x) => '<button type="button" role="menuitem" data-' + (x.archived ? 'unarchive' : 'archive') + '="' + esc(x.id) + '">' + (x.archived ? 'Unarchive' : 'Archive') + '</button>';
+  /** ITS TERMINAL AND ITS APP'S PREVIEW (2026-12-25: cloud-term.js, cloud-preview.js): their buttons, or on a phone their lines in ⋯. */
+  const CLOUD_PANES = () => (GLOOPY || typeof window === 'undefined' ? [] : [window.gfCloudTerm, window.gfCloudPreview].filter(Boolean));
+  const cloudPaneBits = (p, what) => (S.cloudOn && isCloudChat(p) ? CLOUD_PANES().map((x) => x[what](p)).join('') : '');
   /** THE OPEN CLOUD CHAT'S ⋯, at the bar's right end (2026-12-24): what its row's ⋯ has, for the chat on screen. */
   function chatMoreHTML(p) {
     if (!isCloudChat(p)) return '';
     return '<span class="cd-title-wrap cd-chatmore"><button type="button" class="cd-hbtn cd-more-btn" id="cdChatMore" aria-label="More for this chat" aria-haspopup="menu" aria-expanded="' + !!S.titleMenu + '" data-tip="More">' + SIDE_ICON.more + '</button>' +
-      (S.titleMenu ? '<span class="cd-title-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">Rename</button>' + (S.cloudOn && window.gfCloudFiles ? window.gfCloudFiles.menuItem(p) : '') + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">Delete</button></span>' : '') + '</span>';
+      (S.titleMenu ? '<span class="cd-title-menu" role="menu" aria-label="This chat"><button type="button" role="menuitem" id="cdMoreRename">Rename</button>' + (S.cloudOn && window.gfCloudFiles ? window.gfCloudFiles.menuItem(p) : '') + cloudPaneBits(p, 'menuItem') + (!p.archived && window.gfCloudEnv && S.cloudOn ? window.gfCloudEnv.menuItem(p) : '') + archItemHTML(p) + '<span class="cd-title-sep" role="separator"></span><button type="button" role="menuitem" class="cd-title-del" id="cdMoreDelete">Delete</button></span>' : '') + '</span>';
   }
   /** In place of the message box of an archived cloud chat: it can be read, and takes no message until it is unarchived. */
   const archivedBoxHTML = (p) => '<div class="cd-composewrap"><p class="cd-local-away cd-arch" id="cdArchived" role="status">This chat is archived. Unarchive it to send a message.<button type="button" class="cd-btn-2" data-unarchive="' + esc(p.id) + '">Unarchive</button></p></div>';
@@ -12553,7 +12693,7 @@
       say2('Connecting ' + id.name + '…');
       const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: id.name, url: id.url }) });
       if (x.status !== 200) return say2((x.data && x.data.error) || id.name + ' could not be connected.');
-      if (x.data && x.data.signIn) { say2('Opening its sign-in…'); window.location.href = x.data.signIn; return; }
+      if (x.data && x.data.signIn) { say2('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
       if (S.sgConn) S.sgConn.q = {};
       S.sgConn.note = id.name + ' is connected.';
       (S.sgConn.shown = S.sgConn.shown || {})['+' + sgKey(id.name)] = true;
@@ -12576,7 +12716,7 @@
     say((act === 'connect' ? 'Connecting ' : 'Reconnecting ') + c.name + '…');
     const x = await call('/connectors/' + encodeURIComponent(id), { method: 'POST', body: '{}' });
     if (x.status !== 200) return say((x.data && x.data.error) || c.name + ' could not be connected.');
-    if (x.data && x.data.signIn) { say('Opening its sign-in…'); window.location.href = x.data.signIn; return; }
+    if (x.data && x.data.signIn) { say('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
     const k = x.data && x.data.connector;
     S.sgConn.note = k && k.status === 'ok' ? c.name + ' is connected.' : c.name + ': ' + ((k && k.error) || 'still can’t be reached.');
     sgLoad(true);
@@ -14006,7 +14146,7 @@
           localSwitchHTML('cdNlPlan', nlm, 'Manual', LOCAL_PLAN_TIP) +
         '</div>' +
       '</div>' +
-      '<p class="cd-local-conn">' + (cloud ? 'Runs in the cloud, even with this page closed' : L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
+      '<p class="cd-local-conn">' + (cloud ? 'Runs in the cloud, even with this ' + (window.gfPhone ? 'app' : 'page') + ' closed' : L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
     '</div>' + envDialogHTML();
   }
   // ── A NEW CLOUD CHAT (2026-12-24; runs-on.js holds the Local / Cloud button) ─────────────────────────────────────────────
@@ -14026,6 +14166,12 @@
   // (THE CHAT'S CLOUD ENVIRONMENT, beside "Cloud": its button, menu and form are cloud-env.js. 2026-12-24.)
   const cloudEnvControlHTML = () => (window.gfCloudEnv ? window.gfCloudEnv.html(CL().repo) : '');
   if (!GLOOPY && window.gfCloudEnv) window.gfCloudEnv.use(call);
+  if (!GLOOPY && typeof window !== 'undefined' && window.gfCloudContinue) window.gfCloudContinue.use({ call, desk: DESKTOP_DESK, open: (id) => openAny(id), known: (p) => { S.projects = [{ ...entryOf(p), empty: false }, ...(S.projects || []).filter((x) => x.id !== p.id)]; drawSide(); }, shutMenu: () => { S.rowMenu = ''; S.titleMenu = false; drawSide(); },
+    can: (p) => !isPrivateId(p.id) && p.status !== 'running' && !(S.running && S.project && S.project.id === p.id) });
+  if (CLOUD_PANES().length === 2) {
+    window.gfCloudTerm.use({ call, icon: ICON.term }); window.gfCloudPreview.use({ call, icon: SIDE_ICON.globe.replace(/width="18" height="18"/, 'width="16" height="16"') });
+    for (const n of ['gf:cloud-term', 'gf:cloud-preview']) window.addEventListener(n, () => { S.titleMenu = false; if (S.root && S.phase === 'chat') draw(); });
+  }
   if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); window.gfPlan.onFree((name) => { if (DESKTOP_SCHED) Promise.resolve(DESKTOP_SCHED.runNow(name)).catch(() => {}); }); }
   if (!GLOOPY && window.gfTeam) window.gfTeam.use(call, PAGE.mount); // (Personal and teams: team.js, 2026-12-25)
   if (!GLOOPY && !PANE && window.gfMessages) window.gfMessages.use(call, { open: (id) => { if (/^gloopy-/.test(id)) ghOpen(id); else openProject(id); }, events: async (id) => ((await call('/projects/' + encodeURIComponent(id))).data || {}).events }); // (a team's people: messages.js)
@@ -14444,19 +14590,20 @@
   // (A chat kept on its computer in an app from before, which has no store to read it: as one of another computer's. 2026-12-24.)
   const onThisOne = (p) => !!(p && p.where === 'local' && DESKTOP_LOCAL && S.local && S.local.info && S.local.info.computerId && S.local.info.computerId === p.computerId);
   const localHere = (p) => onThisOne(p) && !(p.kept && !storeOn());
-  // GLOOPY ON THIS COMPUTER (2026-12-24; desktop/gloopy-home.js holds the switch, off until it is released): a local chat in Gloopy's own
+  // GLOOPY ON THIS COMPUTER (2026-12-24; desktop/gloopy-home.js holds the switch, on since 2026-12-25): a local chat in Gloopy's own
   // folder is Gloopy's, and the desktop app, not this page, makes it so. Here: its name in place of Coder's, what its turn is given of
   // the account's (its permissions, sites and the Vault's names), its cards, and its folders in Settings.
-  const GH = { on: false, folder: '', label: '', allowed: [] };
+  const GH = { on: false, old: false, folder: '', label: '', allowed: [], was: [] };
   const ghCan = () => !GLOOPY && !!DESKTOP_LOCAL && typeof DESKTOP_LOCAL.gloopy === 'function';
-  async function ghLoad() {
+  async function ghLoad(make = false) {
     if (!ghCan()) return GH;
-    const v = await Promise.resolve().then(() => DESKTOP_LOCAL.gloopy()).catch(() => null);
-    if (v && typeof v === 'object') { const was = GH.folder; Object.assign(GH, { on: v.on === true, folder: v.folder || '', label: v.label || '', allowed: Array.isArray(v.allowed) ? v.allowed : [] }); if (GH.folder !== was && S.root) draw(); const H = GH.on && GH.folder ? ghHere() : null; if (H) { window.gfLocalGloopys = H; const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); if (t) t.hidden = false; const C = ghCoder(); if (C) { window.gfHanded = C; C.wake(); } const L = ghCalls(); if (L) { window.gfMateLines = L; L.wake(); } if (!ghWatch && window.gfWatch) ghWatch = window.gfWatch.here({ call, ids: () => (GH.on && S.projects ? S.projects.filter((x) => x.gloopy && !x.archived && isGloopyHere(x)).map((x) => x.id) : []), run: ghEvent }); } else { delete window.gfLocalGloopys; delete window.gfHanded; delete window.gfMateLines; } }
+    const v = await Promise.resolve().then(() => DESKTOP_LOCAL.gloopy({ make })).catch(() => null);
+    if (v && typeof v === 'object') { const was = GH.folder; Object.assign(GH, { on: v.on === true, old: v.on !== true && v.turnedOff !== true, was: Array.isArray(v.was) ? v.was : [], folder: v.folder || '', label: v.label || '', allowed: Array.isArray(v.allowed) ? v.allowed : [] }); if (GH.folder !== was && S.root) draw(); window.gfMateOldApp = GH.old; const H = GH.on ? ghHere() : null; if (H) { window.gfLocalGloopys = H; const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); if (t) t.hidden = false; const C = ghCoder(); if (C) { window.gfHanded = C; C.wake(); } const L = ghCalls(); if (L) { window.gfMateLines = L; L.wake(); } if (!ghWatch && window.gfWatch) ghWatch = window.gfWatch.here({ call, ids: () => (GH.on && S.projects ? S.projects.filter((x) => x.gloopy && !x.archived && isGloopyHere(x)).map((x) => x.id) : []), run: ghEvent }); } else { delete window.gfLocalGloopys; delete window.gfHanded; delete window.gfMateLines; } }
     return GH;
   }
   /** Whether this local chat is one with Gloopy. */
-  const isGloopyHere = (p) => !!(p && p.where === 'local' && GH.folder && p.folder === GH.folder);
+  const mateFolder = (f) => !!f && !!GH.folder && (f === GH.folder || GH.was.includes(f));
+  const isGloopyHere = (p) => !!(p && p.where === 'local' && mateFolder(p.folder));
   /** Who the open chat is with: its name in the box and on its cards. */
   const whoName = () => (GLOOPY || isGloopyHere(S.project) ? 'Mate' : 'Coder');
   const forWho = (t) => (whoName() === 'Coder' ? t : String(t).replace(/\bCoder\b/g, 'Mate'));
@@ -14502,8 +14649,7 @@
     gone: (id) => { S.projects = (S.projects || []).filter((x) => x.id !== id); if (S.drafts) delete S.drafts[id]; },
     // (Coder's part of the page may not have shown yet: the model to use is read first.)
     person: (id) => { if (window.gfHanded) window.gfHanded.person(id); if (window.gfMateLines) window.gfMateLines.person(id); }, turn: ghGo,
-    asking: (evs) => !!schedWaiting(evs || []), goingOut: (id) => LQ_OUT.has(id), goOn: (id) => localQueueGo(id), stop: ghStop, cutOff: ghCutOff, open: ghOpen, autoOff: () => !!S.autoOff,
-    mode: () => closedLocalMode({ folder: GH.folder }), setMode: (m) => devSet(folderModeKey({ folder: GH.folder }), m),
+    asking: (evs) => !!schedWaiting(evs || []), goingOut: (id) => LQ_OUT.has(id), goOn: (id) => localQueueGo(id), stop: ghStop, cutOff: ghCutOff, open: ghOpen, isHere: mateFolder,
   }));
   /** One of them stopped, though its chat is not this view's: its last steps kept, its hooks done, "Stopped." once. (localStop0.) */
   async function ghStop(id) {
@@ -14732,13 +14878,13 @@
     wrap.onclick = (ev) => { if (ev.target === wrap) close(); };
     return { box, close };
   }
-  function feedbackForm(text) {
+  function feedbackForm(text, filled) {
     const { box, close } = fbDialog('feedback-write', 'Write a feedback report');
     const t = String(text || '').trim();
-    const v = { title: t.split('\n')[0].slice(0, 120), area: '', details: t }, st = { transcript: false, scope: 'chat' };
+    const v = filled || { title: t.split('\n')[0].slice(0, 120), area: '', details: t }, st = { transcript: false, scope: 'chat' };
     let err = '';
     const paint = () => {
-      box.innerHTML = '<div class="cd-fbq-h"><b>Write a feedback report</b><span>It goes to Coder’s makers</span></div><div class="cd-fbcard-form">' + fbFieldsHTML('w', v) + (S.project ? fbHistoryHTML('w', st) : '') + '</div>' +
+      box.innerHTML = '<div class="cd-fbq-h"><b>Write a feedback report</b><span>It goes to ' + (GLOOPY ? 'Go Farther' : 'Coder') + '’s makers</span></div><div class="cd-fbcard-form">' + fbFieldsHTML('w', v) + (S.project ? fbHistoryHTML('w', st) : '') + '</div>' +
         (err ? '<div class="cd-fbcard-err" role="alert">' + esc(err) + '</div>' : '') +
         '<div class="cd-fbq-foot"><button type="button" class="cd-btn-2" data-fbw-cancel>Cancel</button><button type="button" class="cd-btn" data-fbw-send>Send</button></div>';
       box.querySelectorAll('[data-fb-f]').forEach((el) => { el.oninput = () => { v[el.dataset.fbF.split(':')[1]] = el.value; }; });
@@ -16255,7 +16401,7 @@
   // (The chat last opened stays S.project under New chat, Pages, Schedule or Settings: a chat covered by one of those is not
   // being looked at. Its notifications, a card waiting for the person too, were not shown there, and Coder was told the person
   // was looking at the chat. 2026-12-22.)
-  const chatOnScreen = () => (S.phase === 'chat' && !PAGE.cur && S.project ? S.project.id : '');
+  const chatOnScreen = () => (S.phase === 'chat' && !PAGE.cur && S.project && !(PHU() && PHU().listOpen()) ? S.project.id : '');
   const ltViewing = (id) => (isGloopyChat(id) ? !!(window.GloopyView && window.GloopyView.onScreen && window.GloopyView.onScreen() === id) && document.visibilityState === 'visible' && document.hasFocus() : ltOn(id) && chatOnScreen() === id && document.visibilityState === 'visible' && document.hasFocus());
   const ltCanNotify = () => !!DESKTOP_APP && localNotifyOn() && 'Notification' in window && Notification.permission === 'granted';
   const ltName = (run) => { const e = (S.projects || []).find((x) => x.id === run.id); return (ltOn(run.id) ? S.project.title || S.project.name : (e && (e.title || e.name)) || run.p.title || run.p.name) || 'Local chat'; };
@@ -16968,6 +17114,8 @@
   // the mode (Manual, Plan or Auto only), rename and archive.
   // ON THE PHONE APP ONLY (not the plain website): Recents lists the connected chats, grouped by computer, and opens one.
   const DESKTOP_REMOTE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.remote ? window.gofartherDesktop.remote : null;
+  const TOUCH = (() => { try { return matchMedia('(hover: none) and (pointer: coarse)').matches; } catch (e) { return false; } })();
+  const PHONE_WEB = (() => { try { return !DESKTOP_APP && (/iPhone|Android.*Mobile/.test(navigator.userAgent)); } catch (e) { return false; } })();
   const IN_PHONE_APP = (() => {
     try { const C = typeof window !== 'undefined' ? window.Capacitor : null; if (C && (typeof C.isNativePlatform === 'function' ? C.isNativePlatform() : true)) return true; } catch (e) { /* no shell */ }
     return typeof navigator !== 'undefined' && /GoFartherApp\//.test(navigator.userAgent || '');
@@ -19562,7 +19710,7 @@
       if (S.rowMenu) { const id = S.rowMenu; S.rowMenu = ''; e.preventDefault(); drawSide(); const b = document.querySelector('[data-rowmenu="' + CSS.escape(id) + '"]'); if (b) b.focus(); return; }
       if (S.sideMore) { S.sideMore = false; e.preventDefault(); drawSide(); const b = document.getElementById('cdSideMore'); if (b) b.focus(); return; }
       // (Gloopy's Browser panel: not while a key is being typed into its page, where Esc is the page's own.)
-      if (GLOOPY && S.web && !['cdWebScreen', 'cdWebType', 'cdWebCmd'].includes((document.activeElement || {}).id || '')) { e.preventDefault(); webClose(); }
+      if (GLOOPY && S.web && !S.web.mini && !['cdWebScreen', 'cdWebType', 'cdWebCmd'].includes((document.activeElement || {}).id || '')) { e.preventDefault(); if (PHU() && scrOn()) phBig(false); else webClose(); }
     });
     // (After the click has done its own work, so a redraw never takes the button from under it.)
     document.addEventListener('click', (e) => {
@@ -19713,11 +19861,12 @@
     const lbKeep = document.getElementById('cdBrowser') || (S.deskBrEl || null);
     const cfKeep = root.querySelector(':scope > #cfPane');
     const kept = [spKeep, cfKeep, lbKeep, PAGE.cur ? PAGE.cur.page : null, keyKept, ...elKept, GLOOPY ? null : keyHintKept(root)].filter(Boolean);
-    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() ? ' scr-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min"><button type="button" class="cd-menu" id="cdMenu" aria-label="Chats">☰</button></div>') + bodyHTML() + rp + '</div>' +
-      (scrOn() && S.project ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
+    morphInto(root, '<div class="cd' + (rp ? ' rp-open' : '') + (GLOOPY && S.project && scrOn() && !S.web.mini ? ' scr-open' : '') + '">' + (S.phase === 'chat' ? '' : '<div class="cd-head cd-head-min">' + menuBtn('Chats') + (PHU() && S.phase === 'pick' ? '<b class="cd-title-bar">New chat</b>' : '') + '</div>') + bodyHTML() + rp + '</div>' +
+      (scrOn() && S.project && !S.web.mini ? scrHTML() : '') + (GLOOPY && S.webOK && S.project ? gloopyBubbleHTML() + (S.web && !S.web.card ? gloopyWinHTML() : '') : ''), kept);
     if (spKeep && spKeep.parentNode !== root) { root.append(spKeep); if (spA) { try { spA.focus({ preventScroll: true }); if (spSel) { spA.setSelectionRange(spSel[0], spSel[1]); spA.scrollTop = spSel[2]; spA.scrollLeft = spSel[3]; } } catch (er) { /* gone */ } } }
+    for (const x of CLOUD_PANES()) x.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
     if (!GLOOPY && window.gfCloudFiles) window.gfCloudFiles.after(S.phase === 'chat' && S.cloudOn ? S.project : null, !!(S.running || S.sending || S.ending));
-    if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); if (MV) MV.drawn(); }
+    if (GLOOPY) { gbPlace(); gwPlace(); if (GL) GL.drawn(root); if (MV) MV.drawn(); if (PHU() || (S.web && S.web.mini)) setTimeout(phMini, 0); }
     // (An open page stays over the chat when the chat is drawn again under it.)
     { const lb = document.getElementById('cdBrowser') || (S.deskBrEl || null); if (lb) { S.deskBrEl = lb; if (!lb.hidden && lb.parentNode !== root) { root.append(lb); lb.place && lb.place(); } } }
     drawBubble(root);
@@ -20290,6 +20439,7 @@
     });
     // GLOOPY'S BROWSER, LIVE: open or close the view; take over and hand back; your clicks, typing, keys and scrolling.
     on('#cdPc', 'click', () => { if (scrOn()) return webClose(); if (S.web) webClose(); webOpen(false); });
+    on('#cdMini', 'click', () => phBig(true)); on('#cdPhX', 'click', () => phBig(false)); on('#cdPhStop', 'click', () => stop());
     on('#cdScrFull', 'click', () => { S.scrFull = !S.scrFull; draw(); });
     // (The whole screen, while you have control: a click, a double or right click, a drag. A single click waits a moment, so
     // the first half of a double click is not sent as a click of its own.)
@@ -20658,7 +20808,8 @@
     on('[data-peer-chat]', 'click', (e) => { const id = e.currentTarget.dataset.peerChat; if (id && (S.projects || []).some((q) => q.id === id)) openProject(id); });
     on('.cd-mention-i', 'mousedown', (e) => { e.preventDefault(); if (e.currentTarget.dataset.slash) return; if (e.currentTarget.dataset.resource) return pickMention({ resource: e.currentTarget.dataset.resource }); if (e.currentTarget.dataset.agent) return pickMention({ agent: e.currentTarget.dataset.agent }); if (e.currentTarget.dataset.mchat) { const c = chatMentions(S.mention ? S.mention.q : '').find((x) => x.chat === e.currentTarget.dataset.mchat); return c ? pickMention(c) : undefined; } const f = e.currentTarget.dataset.file; return S.mention && S.mention.shell ? pickShellPath(f) : pickMention(f); });
     on('[data-bw-watch]', 'click', (e) => { e.stopPropagation(); const u = e.currentTarget && e.currentTarget.dataset ? e.currentTarget.dataset.bwUrl : ''; if (u && S.desk) S.desk.br = Object.assign(S.desk.br || { open: false, title: '', menu: '' }, { url: (S.desk.br && S.desk.br.url) || u }); deskBrowser(true); deskBrowserPaint(); draw(); });
-    on('#cdChanges', 'click', () => { S.showChanges = !S.showChanges; if (S.showChanges) loadChanges(); draw(); });
+    on('#cdChanges', 'click', changesToggle);
+    on('#cdPhMore', 'click', () => { if (PHU() && S.project) { if (GLOOPY) GL.menu(); else phChatMenu(S.project.id); } });
     on('#cdCompare', 'change', (e) => { const v = e.currentTarget.value; const p = S.project || {}, at = (p.repos || []).find((x) => x.repo === S.changesRepo); S.compareAgainst = v === ((at ? at.base : p.base) || 'main') ? '' : v; loadChanges(); });
     on('#cdChRepo', 'change', (e) => { S.changesRepo = e.currentTarget.value; S.compareAgainst = ''; S.compareBranches = null; loadChanges(); draw(); });
     reposWire(on);
@@ -20669,6 +20820,7 @@
     on('[data-me-effort]', 'click', (e) => { e.stopPropagation(); S.pick = { ...S.pick, effort: e.currentTarget.dataset.meEffort }; S.pickTouched = true; S.mddOpen = ''; savePick(); draw(); });
     on('#cdRpToggle', 'click', () => { rpSet(!rpOpen()); draw(); });
     on('[data-copy-ev]', 'click', (e) => { const ev = S.events[Number(e.currentTarget.dataset.copyEv)]; const b = e.currentTarget; if (!ev) return; try { navigator.clipboard.writeText(String(ev.text || '')).then(() => { b.classList.add('is-done'); setTimeout(() => b.classList.remove('is-done'), 1200); }, () => {}); } catch (er) { /* not allowed */ } });
+    on('[data-report]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.report)]; feedbackForm('', { title: 'A reported answer', area: 'Answers', details: 'What is wrong with it:\n\n\nThe answer:\n' + String((x && x.text) || '').slice(0, 1500) }); });
     on('[data-rate]', 'click', (e) => { const k = e.currentTarget.dataset.rateK, v = e.currentTarget.dataset.rate; S.rated = S.rated || {}; S.rated[k] = S.rated[k] === v ? '' : v; draw(); });
     on('[data-files-undo]', 'click', (e) => { rewind(Number(e.currentTarget.dataset.filesUndo), 'code', { undo: true }); });
     on('[data-sf-diff]', 'click', (e) => { const k = e.currentTarget.dataset.sfDiff; S.open = S.open || {}; S.open[k] = !S.open[k]; draw(); });
@@ -21261,9 +21413,13 @@
         if (!GLOOPY) document.addEventListener('click', (e) => { const a = e.target && e.target.closest && e.target.closest('[data-pm-go]'); if (!a || !S.root || !S.root.isConnected || !S.root.getClientRects().length || (PAGE.cur && PAGE.cur.page.contains(a))) return; e.preventDefault(); showSetTools(a.dataset.pmGo); });
         // Back from a connector's sign-in: the list opens with how it went.
         const back = new URLSearchParams(location.search).get('connector');
-        if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.'); }
+        // (Started in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
+        if (back === 'finish' && !GLOOPY) { const q0 = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname); call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q0.get('code') || '', state: q0.get('state') || '', iss: q0.get('iss') || '' }) }).then((r) => showConnectors(r.status === 200 ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.')); }
+        else if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.'); }
       }
       const q = new URLSearchParams(location.search);
+      // (A payment account connected in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
+      if (q.get('pay') === 'finish' && !GLOOPY) { history.replaceState(history.state, '', location.pathname); call('/projects/gloopy-main/wallets', { method: 'POST', body: JSON.stringify({ finish: { code: q.get('code') || '', state: q.get('state') || '' } }) }).then((r) => { if (window.MateShop) window.MateShop.told((r.status === 200 && r.data && r.data.done) || ''); }); }
       if (q.has('github') && !GLOOPY) {
         const g = q.get('github');
         try { history.replaceState(history.state, '', location.pathname); } catch (e) {}
@@ -21277,6 +21433,7 @@
       // (Kept when a session ended, for the same person only: someone else signing in here never finds it in their box. 2026-12-22.)
       if (first) { const me = (window.Auth && typeof window.Auth.userId === 'function' && window.Auth.userId()) || ''; S.who = me; try { const w = sessionStorage.getItem('gf_ask_who') || ''; sessionStorage.removeItem('gf_ask_who'); if (w && me && w !== me) S.draft = ''; } catch (e) {} if (!GLOOPY && !PANE) { modesFromFile().then(draw); lqFromFile().then(lqTakeUp); setTimeout(lqTakeUp, 7000); } }
       if (first) placeWatch();
+      if (first && window.gfPhone) window.gfPhone.start(call);
       if (!S.routeHook) { S.routeHook = true; window.addEventListener('gf:route', (e) => { routeTo(e.detail); }); }
       // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)
       if (first) {
@@ -21332,8 +21489,20 @@
     // For the Gloopys on this computer (gloopy-here.js): the list changed; which chat shows; one of them opened from elsewhere.
     // (`id`: a turn of that one's began or ended without this page, a job at its time: its open chat is read again.)
     heard: (id) => { if (!GLS()) return; if (id && S.project && S.project.id === id && S.phase === 'chat' && !S.running && !S.sending) reloadChat(id).catch(() => {}); if (S.root && !S.root.hidden) GL.refresh(); },
-    onScreen: () => (S.phase === 'chat' && S.project && S.root && !S.root.hidden && !PAGE.cur ? S.project.id : ''),
+    onScreen: () => (S.phase === 'chat' && S.project && S.root && !S.root.hidden && !PAGE.cur && !(PHU() && PHU().listOpen()) ? S.project.id : ''),
     show: (id) => { if (GLS()) return GL.openOne(id); try { sessionStorage.setItem('gf_gloopy_last', id); } catch (e) { /* none */ } },
+    // What came from another app, Siri or a shortcut (phone-tools.js): in that Mate's box; `send`: sent as well, unless something was being written there.
+    give: async (id, { text = '', files = [], send = false } = {}) => {
+      if (!GLOOPY || S.glOff) return false;
+      const on = () => S.phase === 'chat' && S.project && S.project.id === id && !S.opening && S.root && S.root.querySelector('#cdIn');
+      for (let i = 0; i < 100 && !on(); i++) { if (i === 0 || i === 40) Promise.resolve(view.show(id)).catch(() => {}); await new Promise((ok) => setTimeout(ok, 100)); }
+      if (!on()) return false;
+      const had = !!(S.draft || (S.pics || []).length || (S.attach || []).length); if (text) S.draft = S.draft ? S.draft + '\n' + text : text;
+      draw(); if (files.length) await addPics(files);
+      const box = S.root.querySelector('#cdIn'); if (!box) return false; if (text) box.value = S.draft; box.focus();
+      if (send && !had && !files.length) sendTyped(box);
+      return true;
+    },
     /** A card of Coder's as Gloopy's chat shows it (gloopy-coder.js): what is asked, the whole step, its choices. */
     cardFor: (e) => {
       const c = rcCards([e], true)[0]; if (!c || c.kind === 'question') return c || null;
@@ -21341,7 +21510,7 @@
       const L = permLine(e), txt = (x) => (typeof x === 'string' ? x : ''), lines = Array.isArray(e.lines) ? e.lines.filter((x) => typeof x === 'string') : [], ch = e.change && Array.isArray(e.change.lines) ? e.change.lines.filter((x) => typeof x === 'string') : [];
       return { ...c, title: (txt(L.verb) + ' ' + txt(L.obj)).trim(), ask: txt(L.ask), why: [...(Array.isArray(L.detail) ? L.detail : []), L.count].filter((x) => typeof x === 'string' && x && x !== L.ask && !/^\d+ lines$/.test(x)).join(' · '), body: lines.length ? lines.join('\n') : ch.length ? (e.path || '') + '\n' + ch.join('\n') : c.what && c.what !== L.obj ? c.what : txt(e.path), cut: Number(e.more) > 0 || !!(e.change && (Number(e.change.more) > 0 || e.change.cut === true)) };
     },
-    newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!GH.folder; },
+    newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!ghHere(); }, permissions: () => { if (GLS()) GL.permissions(); },
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)

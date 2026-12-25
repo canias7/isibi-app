@@ -2,11 +2,13 @@
 // by Coder's own Worker. Any path that is not a file gets the page.
 // The page's safety headers: scripts only from here, calls only to here and to
 // sign-in (Supabase), fonts from Google, never inside another site's frame.
+import { homePage, landingFile, LANDING_FILE } from "./coder-landing.mjs";
+import { previewHost } from "./coder-apppreview.mjs";
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src https://fonts.gstatic.com",
+  "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
   // (A video Mate made on this computer is read by the desktop app as a data: address. 2026-12-25.)
   "media-src 'self' data:",
@@ -48,7 +50,7 @@ export const PAGE_CONTENT_PATH = /^\/page\/([A-Za-z0-9]{22})\/content$/;
 export const PAGE_FRAME_SANDBOX = "allow-scripts allow-forms allow-popups allow-modals allow-downloads";
 export function pageWrapperHtml() {
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="referrer" content="no-referrer">' +
-    '<title>Page · Go Farther</title><link rel="icon" href="/icons/icon-192.png"><script src="/page-frame.js"></script>' +
+    '<title>Page · Go Farther</title><link rel="icon" href="/icons/icon-192.png"><script src="/page-frame.js"></script><link rel="stylesheet" href="/phone-app.css"><script src="/phone-app.js"></script>' +
     '<style>:root{--bg:#fff;--bar:#f7f7f5;--line:#e6e6e3;--ink:#1f1f1e;--soft:#6b6b68;--btn:#fff;--sw:#d9d5ce}' +
     '@media (prefers-color-scheme:dark){:root{--bg:#1f1f1e;--bar:#262624;--line:#3a3a37;--ink:#f1f0ec;--soft:#a5a49f;--btn:#30302e;--sw:#6f6c66}}' +
     'html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}' +
@@ -144,12 +146,19 @@ export function servePageWrapper() {
 export const SPLIT_PANE_PATH = "/pane";
 /** The page or one of its files, with the safety headers. */
 export async function servePage(request, env) {
+  // (THE APP PREVIEW, 2026-12-25, src/coder-apppreview.mjs: with its own domain set, the page may show those addresses in a frame.)
+  const res = await servedPage(request, env), host = previewHost(env), csp = res.headers.get("content-security-policy");
+  if (host && csp) res.headers.set("content-security-policy", csp + "; frame-src 'self' https://*." + host);
+  return res;
+}
+async function servedPage(request, env) {
   const path = new URL(request.url).pathname;
-  if (path !== "/" && isAppPath(path)) return withPageHeaders(await env.ASSETS.fetch(new Request(new URL("/", request.url), request)));
+  if (isAppPath(path)) return withPageHeaders(await homePage(request, env));
+  if (LANDING_FILE.test(path)) return withPageHeaders(await landingFile(request, env));
   // SPLIT VIEW'S SECOND PANE (2026-12-15): the app's page at /pane, which only gofarther.dev's own page may show in a frame.
-  if (path === SPLIT_PANE_PATH) return withPageHeaders(await env.ASSETS.fetch(new Request(new URL("/", request.url), request)), { frameSelf: true });
+  if (path === SPLIT_PANE_PATH) return withPageHeaders(await homePage(request, env), { frameSelf: true });
   let res = await env.ASSETS.fetch(request);
-  if (res.status === 404) res = await env.ASSETS.fetch(new Request(new URL("/", request.url), request));
+  if (res.status === 404) res = await homePage(request, env);
   // A module script (pdf.js for the PDF preview, public/vendor/pdfjs) must say it is JavaScript, or the browser (nosniff) refuses it.
   else if (path.endsWith(".mjs") && res.status === 200) { const out = withPageHeaders(res); out.headers.set("content-type", "text/javascript; charset=utf-8"); return out; }
   return withPageHeaders(res);

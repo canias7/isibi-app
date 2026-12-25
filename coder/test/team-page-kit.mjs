@@ -18,7 +18,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 let B = null;
 export const browser = async () => (B = B || await chromium.launch({ executablePath: existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined, args: ["--no-sandbox"] }));
 export const done = async () => { if (B) await B.close(); };
-export const shot = async (p, name) => { if (SHOTS) { await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, name + ".png") }); } };
+export const shot = async (p, name) => { if (SHOTS) { await p.evaluate(() => { const a = document.activeElement; if (a && !a.closest('.tm-over')) a.blur(); }); await p.waitForTimeout(350); await p.screenshot({ path: path.join(SHOTS, name + ".png") }); } };
 
 /** Sunny Shop: Ana owns it, Leo has a Premium seat, Mia and Sam Standard ones; Mia has agreed and written two chats. */
 export async function shop(o = {}) {
