@@ -46,7 +46,7 @@ test("a failed check: fixed once in a new cloud chat on the pull request's own b
   assert.deepEqual([c.branch, c.base, c.autofix, c.pr.number, c.auto], ["feature", "main", true, 5, "fix"]);
   r.answer = () => say("Fixed the test.");
   await settle(r);
-  assert.equal(r.seen.length, 1); assert.match(asked(r), /AUTO-FIX for pull request #5 on feature/); assert.match(asked(r), /boom/);
+  assert.equal(r.seen.length, 1); assert.match(asked(r), /AUTO-FIX for pull request #5 in ana\/shop, on feature/); assert.match(asked(r), /boom/);
   assert.equal(g.jobs().length, 0); assert.equal(r.meta(c.id).turn, 1); assert.equal(r.meta(c.id).autofixTries, 1);
   assert.equal(g.posts.length, 0, "nothing is posted on the pull request");
 }));

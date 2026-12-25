@@ -20,7 +20,10 @@ export const BODY_MAX = 48 * 1024 * 1024;
 // together, and how many requests an account has open. Over it, a request is told to come back; nothing is lost by that.
 export const ACCOUNT_HELD = 160 * 1024 * 1024, ALL_HELD = 384 * 1024 * 1024, ACCOUNT_OPEN = 64;
 /** What the Worker is told when a computer can't be had now. (It has its own words for people.) */
-const WAITING = { full: "every computer is in use", starting: "the computer is starting", disk: "the host's disk is nearly full", accounts: "the host keeps no more computers", "not-allowed": "the host does not serve this account", error: "the computer did not start" };
+const WAITING = { full: "every computer is in use", starting: "the computer is starting", back: "the computer is on its way back", disk: "the host's disk is nearly full", accounts: "the host keeps no more computers", "not-allowed": "the host does not serve this account", error: "the computer did not start" };
+
+/** What follows a computer that was just asked for (/health), as one step: its turn doesn't end between the two. */
+const BEGUN = /\/(turn|warm)$/;
 
 /** The bytes held and requests open now, by account. */
 function doorRoom() {
@@ -67,9 +70,9 @@ export function makeServer({ pool, secret, now = Date.now, started = Date.now(),
       if (at[2] !== "box") return await say(404, { error: "not found" });
 
       const path = at[3], quiet = quietOf(req.method, path);
-      let box = quiet ? pool.peek(id) : await pool.get(id);
+      let box = quiet ? pool.peek(id) : await pool.get(id, { begun: BEGUN.test(path) });
       if (quiet && !box) return await say(200, quiet(u), "asleep");
-      if (!quiet && !box.ok) { if (box.say) log("a computer could not be given: " + box.say); return await say(503, { waiting: true, why: box.why, ...(box.place ? { place: box.place } : {}), error: WAITING[box.why] || "no computer" }, "waiting"); }
+      if (!quiet && !box.ok) { if (box.say) log("a computer could not be given: " + box.say); return await say(503, { waiting: true, why: box.why, ...(box.place ? { place: box.place, of: box.of || box.place } : {}), ...(box.turn ? { turn: true } : {}), error: WAITING[box.why] || "no computer" }, "waiting"); }
       try {
         const headers = { "x-coder-key": box.key };
         for (const k of ["content-type", "accept"]) if (req.headers[k]) headers[k] = req.headers[k];

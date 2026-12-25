@@ -50,7 +50,7 @@ test("GA4 while it works: a message waits and is read, Stop says so once, a file
   const s = o.second; assert.equal(s.error, undefined, s.error); assert.equal(s.cut.mine.at(-1), "Fifth"); assert.doesNotMatch(s.cut.head, /Working/); assert.match(s.cut.text, /cut off|closed|stopped/i); assert.equal(s.cut.coder, false); assert.equal(s.after.its.at(-1), "Going on.");
 });
 
-test("GA6 coding handed to Coder: a Local Coder chat of its own, the bubble's states, its question answered only in Coder, an untrusted folder asked about there and never trusted for the person, the outcome told, also after the app was closed", { skip, timeout: 500000 }, () => {
+test("GA6 coding handed to Coder: a Local Coder chat of its own, the bubble's states, its question answered in Mate's chat, an untrusted folder asked about there and never trusted for the person, the outcome told, also after the app was closed", { skip, timeout: 500000 }, () => {
   const hand = (title, task, more = {}) => ({ call: ["coder", { op: "start", title, task, ...more }] }), given = { text: "I gave it to Coder." };
   const o = start({ label: "GA6", env: { GLOOPY_FLOW: "handed", GLOOPY_HANDED: JSON.stringify({
     "opening hours of the bakery": [{ call: ["bash", { command: "sleep 6; pwd; echo hi > index.html", description: "Makes the page" }] }, { text: "I made index.html with the hours." }],
@@ -64,10 +64,10 @@ test("GA6 coding handed to Coder: a Local Coder chat of its own, the bubble's st
     hand("Snake game", "Make a snake game."), given],
     then: { GLOOPY_FLOW: "handed-again", GLOOPY_SCRIPT: JSON.stringify([{ text: "The game was cut off: open it in Coder to go on." }]) } });
   assert.equal(o.error, undefined, o.error);
-  assert.match(o.working, /^Coder\s+Bakery website\s+Working\s+Open in Coder$/); assert.match(o.done, /Done/); assert.deepEqual(o.talk.lines, ["Coder finished “Bakery website”"]);
+  assert.match(o.working, /^Coder is building: Bakery website\s+Working[^\n]*\s+Open in Coder$/); assert.match(o.done, /Done/); assert.deepEqual(o.talk.lines, ["Coder finished “Bakery website”"]);
   assert.deepEqual(o.talk.its.slice(-2), ["I gave it to Coder.", "Your bakery site is ready: open it in Coder."]); assert.equal(o.talk.mine.length, 1, "Coder's outcome is not shown as the person's words");
   assert.equal(o.chats1.length, 1); assert.equal(o.chats1[0].title, "Bakery website"); assert.match(o.chats1[0].folder, /\.coder[\\/]chats[\\/]/, "a folder of its own");
-  assert.match(o.needs, /Coder waits for your answer/); assert.match(o.question, /How should they be sorted/); assert.match(o.coderChat, /Money/); assert.doesNotMatch(o.coderChat, /grants nothing/);
+  assert.match(o.needs, /How should they be sorted\?[\s\S]*By date[\s\S]*Answer/); assert.match(o.sorted, /Coder built: Photo sorter/); assert.match(o.coderChat, /Money/); assert.doesNotMatch(o.coderChat, /grants nothing/);
   assert.match(o.untrusted, /Coder asks if you trust the folder first/); assert.ok(!o.trusted0.includes("corner-shop")); assert.equal(o.chats2, 2, "no chat before the answer"); assert.match(o.trustAsk, /Trust this folder\?[\s\S]*corner-shop/);
   assert.match(o.chats3.find((c) => c.title === "Shop prices").folder, /corner-shop$/); assert.match(o.gone, /Deleted/); assert.doesNotMatch(o.gone, /Open in Coder/);
   assert.match(o.asked2.join("\n"), /A message from Money, the owner's personal assistant \(an AI, not the owner\)/); assert.match(o.game, /Working/);

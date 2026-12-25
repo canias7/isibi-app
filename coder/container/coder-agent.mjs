@@ -107,14 +107,17 @@ import { EXIT_PLAN_TOOL, EXIT_PLAN_TOOL_NO_FILE, planModeNote, planModeSparse, p
 import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote, exitedWorktreeSince } from "./coder-context.mjs";
 import { fileNameOf } from "./gloopy-browser.mjs";
 import { screenNeedsCheck } from "./gloopy-screen.mjs";
-import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
+import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, OWN_STEPS, OWN_WORDS, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
+import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
+import { sameShop } from "./gloopy-shop.mjs";
 import { commandNever, neverPlaceOf, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
 import { peerNote, VOICE_NAME } from "./coder-chatmsg.mjs";
-import { coderSaid } from "./gloopy-coder.mjs";
+import { coderSaid, filesFor } from "./gloopy-coder.mjs";
+import { LINE_TOOL_NAMES, lineAsk, lineSaid, lineWords } from "./gloopy-lines.mjs";
 import { writeWholeShell, helperCheckin, checkinMsOf, duplicateAgentNames, duplicateAgentWords, midRunNote } from "./coder-agents.mjs";
 import { agentRowOf, seedEarlier, subagentConnectors, forkLabel, subagentCutAgain, SUBAGENT_CUT_AGAIN_MAX, OUTPUT_DIR as AGENT_OUTPUT_DIR, FORK_DIRECTIVE, agentMentionsOf, agentMentionNote, builtinTypesOf as builtinAgentTypesOf, coderDocsFor, agentDescWarning } from "./coder-agents.mjs";
 /** Coder's own folders a read may reach without asking: the machine's (a background command's log, a long output's file) and a background agent's output file's (Claude Code reads its task output files without asking; live retest, 2026-11-28). */
@@ -2051,8 +2054,8 @@ export const CODER_TOOLS = Object.freeze([
   // to auto-fix it", "tell Claude to stop watching the PR").
   { type: "function", function: {
     name: "auto_fix",
-    description: "Turn auto-fix on (or off) for a pull request, ONLY when the owner asks (\"watch this PR and fix any CI failures or review comments\", \"auto-fix PR 12\", \"stop watching it\"). Give its address or number; it must be in this chat's repository (a fork's cannot be watched). With it on, when one of its checks fails, or the owner or a teammate who can push reviews it, a new job in this chat fixes it on that pull request's branch (this chat then works on that branch). It takes effect when your turn ends.",
-    parameters: { type: "object", properties: { pr: { type: "string" }, on: { type: "boolean" } }, required: ["pr"] },
+    description: "Turn auto-fix on (or off) for a pull request, ONLY when the owner asks (\"watch this PR and fix any CI failures or review comments\", \"auto-fix PR 12\", \"stop watching it\"). Give its address, or its number with `repo` when the chat has several repositories. Each pull request has its own auto-fix: call this once for each one the owner names. One in a repository this chat doesn't have is given by its address, and that repository joins the chat (a fork's cannot be watched). With it on, when one of its checks fails, or the owner or a teammate who can push reviews it, a new job in this chat fixes it on that pull request's branch (this chat then works on that branch there). It takes effect when your turn ends.",
+    parameters: { type: "object", properties: { pr: { type: "string" }, repo: { type: "string", description: "owner/name, one of this chat's repositories" }, on: { type: "boolean" } }, required: ["pr"] },
   } },
   { type: "function", function: {
     name: "reply_review",
@@ -2401,8 +2404,10 @@ export const prStepDetail = (r, repo, pushed) => "pull request #" + r.number + (
 /** Auto-fix's step in the chat, "GitHub · Auto-fix" (2026-11-25): drawn before its card, whatever the answer. */
 export const autofixStep = (args) => {
   const on = !(args && args.on === false), pr = String((args && args.pr) || "").trim().slice(0, 200) || "a pull request";
-  return { tool: "auto_fix", verb: on ? "Turn on" : "Turn off", command: "Auto-fix " + (on ? "on" : "off") + " for pull request " + scrub(pr) };
+  return { tool: "auto_fix", verb: on ? "Turn on" : "Turn off", command: "Auto-fix " + (on ? "on" : "off") + " for pull request " + scrub(pr + (args && typeof args.repo === "string" && args.repo.trim() && !/github\.com/.test(pr) ? " in " + args.repo.trim().slice(0, 140) : "")) };
 };
+/** Is the pull request auto-fix is asked for in the chat's own repository, one the owner can only read? (An added one may be another matter.) */
+const fixReadOnly = (readOnly, a) => { if (!(readOnly && readOnly.main === true)) return false; const at = pullRefOf(a && a.pr).repo || String((a && a.repo) || "").trim(); return !at || !readOnly.repo || at.toLowerCase() === String(readOnly.repo).toLowerCase(); };
 /** What Coder reads after the owner denies auto-fix: it answers in words, never silently (live, 2026-11-25). */
 export const AUTOFIX_DENIED = "The owner said no: auto-fix was NOT turned on, and nothing else changed. Do not call auto_fix again in this turn. Answer the owner now in words: say auto-fix stays off and that they can turn it on later with the Auto-fix button.";
 export const GH_AUTOFIX_ASK_WHY = "Your GitHub connector asks before Coder turns on auto-fix (Connectors, GitHub, Auto-fix a pull request: Ask).";
@@ -3276,8 +3281,8 @@ export function bgDoneLine(kind, name, how) {
   if (/^(?:workflow|helper|agent)$/i.test(nm)) nm = "";
   return (nm ? "Background " + what + " “" + nm + "”" : "A background " + what) + (how === "killed" ? " was stopped." : how === "ok" ? " finished." : " failed.");
 }
-const GLOOPY_OWN_WORDS = new Set(["browser", "sign_in", "pay", "handoff", "helpers", "vault"]);
-export async function runCoder(deps, { ownEffort = null, memoryFiles = null, cloudModes = false, coderChats = null, fromGloopy = "", gloopys = null, ownSkills = null, parts = null, ownWords = "", notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, scratch = false, local = null, gloopyHere = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
+const GLOOPY_OWN_WORDS = new Set(["browser", "sign_in", "pay", "options", "find_offers", "handoff", "helpers", "vault"]);
+export async function runCoder(deps, { ownEffort = null, mateKits = null, memoryFiles = null, cloudModes = false, coderChats = null, lines = null, fromGloopy = "", gloopys = null, ownSkills = null, parts = null, ownWords = "", notices = [], helperNotes = [], secNote = "", autoBg = false, lost = [], stalls = [], promptNotify = true, timeouts = null, outLimits = null, noBg = false, respondToBash = true, shell = "", cmdShell = "", compactVars = null, messages = [], text = "", shown, images = [], model = "", effort = "", context = "", github = false, readOnly = null, base = "", setupScript = "", setupFailed = null, lastJob = null, replyTo = null, fromVoice = false, mode = "auto", rules = null, editDiff = false, readBlock = false, writeBlock = false, checker = false, checkerInPlan = true, checkWhere = null, emailMark = "", diskWarnGib = 0, memWarnGib = 0, hooks = null, autoMode = null, denyInstead = false, netReadsOk = false, outsideReadsAsk = true, hookScriptCheck = true, autoOff = false, planExit = "auto", hostLists = null, powershell = null, psInfo = null, connectors = [], connectorNotes = [], connectorsWaiting = [], connectorsLeftOut = [], bundledOff = false, connectorsWithResources = null, connectorsFailed = [], connectorsGone = null, maxRounds = CODER_MAX_ROUNDS, maxMs = CODER_MAX_MS , rmChecksOff = null, fileEdits = true, startMode = "", modePicked = false, resumed = false, lastAt = 0, sessionRules = null, language = "", cleanupDays = 0, customTitle = "", compact = null, system = CODER_SYSTEM, tools = null, nudges = true, who = "Coder", browserRules: rulesIn = [], granted: grantedIn = [], schedules = [], opening = "user", permissions: permsIn = null, sites: sitesIn = [], monitor = false, ownerSaid: ownerSaidList = null, asHelper = false, helper = null, pages = [], savedLogins = [], savedCards = [], contacts = [], webhooks = [], hookBase = "/api/coder/gloopy-hook/", attached = [], attachedLeft = 0, workNote = "", marked = null, taught = null, files: keptFiles = [], background = false, checkWrites = false, denied: deniedIn = [], zone = "", searchLimits = null, takeUp = null, tasksOff = false, mentionsOff = false, holdBack = null, suggest = false, stopCap = STOP_BLOCK_CAP, box = false, skills = [], pluginAgents = null, checkpoints = true, searchTools = false, cleared = false, hookFacts = null, schedule = null, subagent = null, refreshTools = false, mcpHeadersHelper = "", goal = null, repoTrusted = false, skillShellOff = false, ruleSeed = [], workflowsOff = false, workflowSize = "", savedWorkflows = [], personalWorkflows = null, wfRuns = [], pluginWorkflows = [], pluginFs = null, mainAgent = "", skillSet = null, worktreeSet = null, browserDefault = false, noRepo = false, scratch = false, local = null, gloopyHere = null, earlier = null, planClear = null, codeMode = false, reviewLevel = "", reviewMd = "", outputStyle = null, skipAsks = false, skipList = null, secScan = false, planCheckIn = false } = {}) {
   // A SCHEDULED TASK SET TO "SKIP THAT STEP AND KEEP GOING" (owner, 2026-12-19; Claude Code's dontAsk and
   // permissions.denyInsteadOfPrompting, `--permission-prompts none` for an unattended run): its runs refuse instead of asking,
   // in Claude Code's words (DENY_INSTEAD_TEXT), and go on. Each step skipped is kept (`skippedAsks`, shared with its helpers
@@ -3522,6 +3527,8 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
   // helper's run is given them (2026-11-10).
   // (A helper's `ownerSaid` option, the owner's own words for its checks, is `ownerSaidList` here: `ownerSaid` is the module's
   // own check of the owner's words, which Coder's turns use, and `ownerWords` is gloopy-check's. Merged 2026-11-13.)
+  // (Buying and booking, gloopy-buying.mjs: only where Coder's server can write the order down.)
+  const buying = deps && typeof deps.shop === "function" ? makeBuying({ ask: deps.shop, look: async () => (deps.browser && typeof deps.browser.words === "function" ? deps.browser.words() : ""), now: () => now(), zone: typeof zone === "string" ? zone : "", byOwner: !background && !asHelper, chat: deps.shopChat || "", convo: () => convo }) : null;
   const checkConvo = Array.isArray(ownerSaidList) ? ownerSaidList.filter((t) => typeof t === "string" && t.trim()).map((t) => ({ role: "user", content: t })) : null;
   // The owner's own contact info, for the check and the monitor (live test, 2026-11-13: without it the check guessed whose
   // address a checkout held, wrongly): one line each, as Gloopy is given it.
@@ -6978,9 +6985,9 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
     if (!v) {
       if (writeChecks >= WRITE_CHECKS_MAX) return { go: false, text: "Not sent: Mate's check has looked at " + WRITE_CHECKS_MAX + " requests in this job, the most it looks at in one job. Tell the owner what is left to send." };
       writeChecks++;
-      v = await gloopyCheck({ send: deps.send, model, step, request: { method: m, url: String(url), preview }, convo, rules: browserRules, background, contacts: contactLines });
+      v = await gloopyCheck({ send: deps.send, model, step, request: { method: m, url: String(url), preview }, convo, rules: browserRules, background, contacts: contactLines, perms });
       if (v.usage) usage.push(v.usage);
-      writeVerdicts.set(sig, v);
+      if (!v.failed) writeVerdicts.set(sig, v); // (One the AI did not answer is asked about again.)
     }
     const d0 = judged(v);
     const d = d0 === "allow" && unread && !stepsAllowed(perms) ? "ask" : d0;
@@ -8475,7 +8482,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
       if (own && own.auto && c.name === EFFORT_TOOL_NAME) { const said = own.set(c.args.level); effort = own.level(); reply(said); continue; }
       await typedKept.settle(c);
       // A TOOL THIS AGENT WAS NOT OFFERED (Gloopy, 2026-11-09) is not run, even when its name is one of Coder's.
-      if (!offered && (c.name === "browser" || c.name === "screen" || c.name === "sign_in" || c.name === "pay" || c.name === "handoff" || c.name === "schedule" || c.name === "webhook" || c.name === "helpers" || c.name === "page" || c.name === "files" || c.name === "coder" || c.name === "todo")) { reply("error: no such tool: " + c.name + (c.name === "browser" ? " (use Chrome or Playwright through bash)" : "")); continue; }
+      if (!offered && (c.name === "browser" || c.name === "screen" || c.name === "sign_in" || c.name === "pay" || c.name === "options" || c.name === "find_offers" || c.name === "handoff" || c.name === "schedule" || c.name === "webhook" || c.name === "helpers" || c.name === "page" || c.name === "files" || c.name === "coder" || c.name === "create_image" || c.name === "create_video" || c.name === "watch" || c.name === "todo" || LINE_TOOL_NAMES.includes(c.name))) { reply("error: no such tool: " + c.name + (c.name === "browser" ? " (use Chrome or Playwright through bash)" : "")); continue; }
       // (A FORK'S EXIT_PLAN_MODE, 2026-12-22, PM6: its own refusal before the list of its tools, which said only "no such tool".)
       if (forkRun && c.name === "exit_plan_mode") { reply(FORK_NO_PLAN_EXIT); continue; }
       if (offered && !offered.has(c.name) && !mcpByName.has(c.name) && !(mcpDeferred && c.name === "connector_search") && !((gTs || sTs) && c.name === TOOL_SEARCH)) { const here = localGloopy ? { webhook: NO_WEBHOOK, files: NO_CLOUD_FILES, page: "error: in a chat on this computer, write it as an .html file in your folder and tell the owner where it is", request_secret: "error: keys can't be added to requests in a chat on this computer: the owner needs a cloud chat with you for that", schedule: "error: here you set a schedule with create_scheduled_task" }[c.name] : ""; if (here) { reply(here); continue; } reply("error: no such tool: " + c.name.slice(0, 40) + " (your tools are " + [...offered].join(", ") + "; to finish, answer in words)"); continue; }
@@ -8486,7 +8493,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
       // (A changed schedule on Ask has its own card, which shows the change and keeps it when they say yes: below.)
       if (its && byRow.mode !== "allow" && !(byRow.mode === "ask" && c.name === "schedule" && c.args && c.args.action === "edit")) {
         const t = byRow.by, want = toolGrant(t, c), at = granted.indexOf(want);
-        const what = scrub(["bash", "powershell", "monitor"].includes(c.name) ? String(c.args.command || "") : ["write", "edit"].includes(c.name) ? String(c.args.path || c.args.file_path || "") : c.name === "skill" ? String(c.args.skill || "") : c.name === "schedule" ? scheduleWords(c.args) : SCHED_TASK_TOOL_NAMES.includes(c.name) ? String(c.args.prompt || "") : "");
+        const what = scrub(["bash", "powershell", "monitor"].includes(c.name) ? String(c.args.command || "") : ["write", "edit"].includes(c.name) ? String(c.args.path || c.args.file_path || "") : c.name === "skill" ? String(c.args.skill || "") : c.name === "coder" ? String(c.args.title || c.args.message || "") : c.name === "schedule" ? scheduleWords(c.args) : SCHED_TASK_TOOL_NAMES.includes(c.name) ? String(c.args.prompt || "") : LINE_TOOL_NAMES.includes(c.name) ? lineWords(c.name, c.args) : "");
         const step = SCHED_TASK_TOOL_NAMES.includes(c.name) ? scrub(taskAskWords(c.name, c.args)).slice(0, 300) : (t.does.charAt(0).toUpperCase() + t.does.slice(1) + (what ? ": " + what.replace(/\s+/g, " ") : "")).slice(0, 300);
         const no = (m) => { emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: step }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         if (byRow.mode === "deny") { no("not done: the owner's Permissions page never allows this tool (" + t.label + "). Don't do it another way; tell the owner it is set to Never there."); continue; }
@@ -8756,7 +8763,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           // (Auto, and the other chat in Bypass: a card all the same, as the reference app shows one. O4, 2026-12-21.)
           c.splitBypass = splitBypassAsks({ mode: modeNow(), other: f.chat && f.chat.mode });
         }
-        const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !(readOnly && readOnly.main === true) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
+        const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !fixReadOnly(readOnly, c.args) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
         // (A LOCAL CHAT'S push_branch WITH THE GIT PUSH ROW ON ALWAYS ALLOW OR NEVER, the owner 2026-12-21, "B": that row decides,
         // in pushGate, and push_branch's own row's Ask shows no card of its own. A rule the person wrote still asks.)
         // (And with it on Ask, and for pull_request: the one card is pushGate's, which says where the push goes and shows a pull
@@ -9827,6 +9834,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
         const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
         const hub = deps.browser;
         if (!hub || typeof hub.act !== "function") { no("error: there is no browser on this computer: use web_search and web_fetch instead"); continue; }
+        let placing = null, orderKind = ""; // (The order whose last button this step presses: gloopy-buying.mjs.)
         if (await stopped()) { reply("stopped by the owner"); emit({ type: "stopped" }); return end("stopped"); }
         if (now() - started > maxMs) { reply("not run: " + who + " ran out of time"); emit({ type: "error", text: who + " ran out of time." }); return end("time"); }
         // AN UPLOAD (owner, 2026-11-10: "yes go ahead", fix 3): the file read from the work folder as `dev` (readOwnFile),
@@ -9878,28 +9886,37 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           about = { ...about, sends: stepSends(act, about) };
           if (denied.has(step.slice(0, 300))) { no(noAgain(step)); continue; }
           const g = granted.indexOf(step);
-          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines });
+          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms });
           if (v.usage) usage.push(v.usage);
+          // (A button that says "Place order" pays, whatever the check made of it.)
+          if (g < 0 && v.kind === "none" && ["click", "press"].includes(act.action) && about.element) { const k = lastButton(about.element.name); if (k) v = { ...v, kind: k }; }
           // The owner's choice for this site, over the check's answer: never over a Never rule, the check's block, a step
           // only the owner may do, or a step they already allowed. Ask first asks before opening the site and before each
           // step there that would change something; Hand off to me leaves those steps to them; Always allow is as one of
           // their Always allow rules (it counts in runs they didn't start too).
           let bySite = "";
           if (siteOn && g < 0 && v.rule !== "deny" && v.decision !== "block" && v.decision !== "handoff" && v.rule !== "handoff") {
-            const changes = act.action !== "open" && v.kind !== "none";
+            const changes = act.action !== "open" && (v.kind !== "none" || v.failed === true); // (No answer from the check: it may.)
             if (siteOn.mode === "ask" && (act.action === "open" || changes) && v.rule !== "ask") { v = { ...v, rule: "ask" }; bySite = siteOn.host; }
             else if (siteOn.mode === "handoff" && changes) v = { ...v, rule: "handoff", why: "Your setting for " + siteOn.host + " is to hand steps that change something there to you." };
             else if (siteOn.mode === "allow" && !v.rule) v = { ...v, rule: "allow" };
           }
           const d = judged(v);
           if (d === "deny") { no(notDone(v, step)); continue; }
+          // BUYING AND BOOKING (2026-12-25; gloopy-buying.mjs): the last button is pressed only for an order written down on Coder's
+          // server, whose total the page still shows; marked as being placed right before it, so it is never pressed twice.
+          if (buying && !asHelper && d !== "handoff" && act.action !== "open" && act.action !== "back" && (["buy", "book"].includes(v.kind) || (g >= 0 && (await buying.wasAsked(where.site, step))))) {
+            const o = await buying.check(where.site, v.kind);
+            if (o.no) { no(o.no); continue; }
+            placing = o.order; orderKind = v.kind === "none" ? "" : v.kind;
+          }
           // A HELPER (2026-11-10) only looks things up: a step that would change something, wait for the owner's OK, or be
           // theirs to do, is Gloopy's to do; the helper says so in its answer.
-          if (asHelper && (d === "ask" || d === "handoff" || (act.action !== "open" && v.kind !== "none"))) { no("not done: a helper only looks things up, and this step " + (d === "handoff" ? "is the owner's own to do" : d === "ask" ? "needs the owner's OK" : "would change something") + " (" + v.why + "). Don't do it another way: stop, and say in your answer exactly which step on which page is needed, so Mate can do it."); continue; }
+          if (asHelper && (d === "ask" || d === "handoff" || (act.action !== "open" && (v.kind !== "none" || v.failed === true)))) { no("not done: a helper only looks things up, and this step " + (d === "handoff" ? "is the owner's own to do" : d === "ask" ? "needs the owner's OK" : "would change something") + " (" + v.why + "). Don't do it another way: stop, and say in your answer exactly which step on which page is needed, so Mate can do it."); continue; }
           if (localGloopy && d !== "handoff") {
             // (Manual asks before each step that changes something, as it does before an edit; Auto only where the check says to ask.)
             if (d === "ask") {
-              const ord = v.kind === "buy" && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null, holds = about.sends ? formWords(about.fields) : "";
+              const ord0 = v.kind === "buy" && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null, ord = placing && placing.money ? { ...(ord0 || {}), ...orderBits(placing) } : ord0, holds = about.sends ? formWords(about.fields) : "";
               const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: where.site, url: where.url, why: v.why, ...(!v.rule && !bySite && perms[v.kind] === "ask" ? { perm: v.kind } : {}), ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(ord ? { order: { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } } : {}) });
               if (ans.end !== undefined) return ans.end;
               if (ans.no) { no(ans.no); continue; }
@@ -9907,6 +9924,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
               let still = null;
               try { still = await hub.describe(act.action === "press" ? "" : String(act.ref || "")); } catch { still = null; }
               if (act.action !== "open" && act.action !== "back" && (!still || stepWords(act, still) !== step || still.host !== about.host)) { no("not done: the page changed while the owner was asked. Look at it again, and do the step again if it is still right."); continue; }
+              if (placing) { const o = await buying.check(where.site, v.kind); if (o.no) { no(o.no); continue; } }
             }
           } else
           if (d === "handoff") { no("not done: this step is the owner's own to do (" + v.why + "). Use handoff to ask the owner to do it in your browser on " + (about.host || "the site") + " (say exactly what to do), or tell them what to do, and stop."); continue; }
@@ -9921,14 +9939,18 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
             // store, the items, Ship to, Pay with, and the Total ... the pay button, which shows the total, or Cancel"): a
             // purchase on the site Gloopy filled a card in for carries that order.
             const ord = v.kind === "buy" && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null;
-            const order = ord ? { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } : null;
+            const order = placing && placing.money ? { ...orderBits(placing), ...(ord && ord.shipTo ? { shipTo: ord.shipTo } : {}) } : ord ? { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } : null;
+            if (placing) await buying.asked(placing.id, step);
             emit({ type: "approval", id, step, site: where.site, url: where.url, why: v.why, ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(order ? { order } : {}) });
-            approvalRequest = { id, args: { ...act }, step, site: where.site, url: where.url, ...(order ? { order: order.total } : {}) };
+            approvalRequest = { id, args: { ...act }, step, site: where.site, url: where.url, ...(order ? { order: order.total } : {}), ...(placing ? { purchase: placing.id } : {}) };
             return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
           }
         }
+        if (placing) { const p = await buying.place(placing.id, orderKind); if (p.no) { no(p.no); continue; } }
         let r;
-        try { r = await hub.act(act); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 700)); continue; }
+        try { r = await hub.act(act); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 700) + (placing ? buying.UNSURE : "")); continue; }
+        if (buying && !asHelper) buying.looked(((/^Address: (\S{1,2000})$/m.exec(String(r.text || "")) || [])[1]) || "");
+        if (placing) r = { ...r, text: String(r.text || "") + buying.PLACED };
         const did = scrub((/^Did: (.{1,300})$/m.exec(r.text) || [])[1] || "");
         // WHAT A SITE GAVE IT TO DOWNLOAD, by its own row (2026-12-25): Never lets it go; Ask lets it go too, and asks: with the
         // owner's OK the next one in this job is kept.
@@ -9993,10 +10015,12 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           expect = about.expect;
           if (denied.has(step.slice(0, 300))) { no(noAgain(step)); continue; }
           // (An OK is for that place at that moment, so it is never kept for a later step in the same words.)
-          const v = await gloopyCheck({ send: deps.send, model, step, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, screen: { window: scrub(about.window), picture: pic } });
+          const v = await gloopyCheck({ send: deps.send, model, step, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, screen: { window: scrub(about.window), picture: pic } });
           if (v.usage) usage.push(v.usage);
           const d = judged(v);
           if (d === "deny") { no(notDone(v, step)); continue; }
+          // (An order's last button is pressed in the browser, where its total can be read and it is written down first.)
+          if (buying && ["buy", "book"].includes(v.kind)) { no("not done: buying, paying and booking are done in your browser, not on the screen: open the shop's site there."); continue; }
           if (d === "handoff") { no("not done: this step is the owner's own to do (" + v.why + "). Tell them what to do; they can take the mouse and keyboard in Mate's computer. Then stop."); continue; }
           if (d === "ask") {
             const id = "ap" + Math.random().toString(36).slice(2, 10);
@@ -10069,21 +10093,31 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
         // and kept in the owner's Vault by Coder's service, typed into the new-password field (and its confirm field);
         // nothing is sent. Never while the owner's settings say never to sign up; the form's button is checked as ever.
         if (newRef) {
-          if (perms.signup === "deny") { no("not done: the owner's settings say never to sign up for things (Sign up or subscribe: Never). Tell them; don't do it another way."); continue; }
+          // (With current_password_ref: the password of an account they have is changed, by the row for that. 2026-12-25.)
+          const currentRef = String(args.current_password_ref || "").trim();
+          if (currentRef && perms.security === "deny") { no("not done: the owner's settings say never to change passwords or security settings (Change passwords and security: Never). Tell them; don't do it another way."); continue; }
+          if (currentRef && perms.login !== "allow") { no("not done: the owner's settings don't let you use a saved login on your own (Sign in with saved logins), so their password can't be filled in here. Use handoff for them to type it."); continue; }
+          if (!currentRef && perms.signup === "deny") { no("not done: the owner's settings say never to sign up for things (Sign up or subscribe: Never). Tell them; don't do it another way."); continue; }
           if (!hub || typeof hub.makeLogin !== "function") { no("error: a password can't be made on this computer: ask the owner to type one on the sign-in card instead"); continue; }
           const confirmRef = String(args.confirm_ref || "").trim();
-          let field, conf = null;
-          try { field = await hub.describe(newRef); if (confirmRef) conf = await hub.describe(confirmRef); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
+          let field, conf = null, cur = null;
+          try { field = await hub.describe(newRef); if (confirmRef) conf = await hub.describe(confirmRef); if (currentRef) cur = await hub.describe(currentRef); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
           if (!field.element || !field.element.password) { no("error: new_password_ref is not a password field: look again and give the number of the form's new password field"); continue; }
           if (conf && (!conf.element || !conf.element.password)) { no("error: confirm_ref is not a password field: give the field that asks for the password again, or leave it out"); continue; }
           const site = String(field.frameHost || "");
           if (!site) { no("error: that password field has no web address of its own (it is in a frame that belongs to no site): open the site's own sign-up page"); continue; }
           if (conf && conf.frameHost !== site) { no("error: confirm_ref is on another site than the new password field (" + site + "): give the confirm field of the same form"); continue; }
+          if (cur && (!cur.element || !cur.element.password || cur.frameHost !== site || currentRef === newRef)) { no("error: current_password_ref is not a password field of the same form: give the field that asks for the password they have now, or leave it out"); continue; }
           const username = plain(scrub(String(args.username || ""))).slice(0, 500);
           if (!username) { no("error: give username: the email or username the new account uses (what you typed in the form), so the owner's Vault keeps the login under it"); continue; }
           let r = null;
-          try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, length: Number(args.length) || 20, symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
+          try { r = await hub.makeLogin({ site, username, passRef: newRef, confirmRef, ...(currentRef ? { currentRef } : {}), length: Number(args.length) || 20, symbols: args.symbols !== false }); } catch (e) { r = { ok: false, why: String((e && e.message) || e).slice(0, 300) }; }
           if (!r || !r.ok) { no((r && r.kept ? "error: the password was made and kept in the owner's Vault, but it could not be typed in (" : "not done: no password was made (") + String((r && r.why) || "Mate's computer could not do it") + "). Look at the page again."); continue; }
+          if (currentRef) {
+            emit({ type: "result", id: c.id, code: 0, output: "Made a new password for " + site + " (" + username + ") and saved it to your Vault", label: "Made a new password for " + site + " and saved it to your Vault" });
+            reply("typed the password they have now from the owner's Vault, made a strong new one, kept it there, and typed it into the new password field" + (confirmRef ? " and its confirm field" : "") + ". You never see either. Nothing is changed yet: press the form's button yourself (that click follows Change passwords and security). If it is not changed after all, the old one is still kept and is used at the next sign-in. Tell the owner what you did.");
+            continue;
+          }
           emit({ type: "result", id: c.id, code: 0, output: "Made a password for " + site + " (" + username + ") and saved it to your Vault", label: "Made a password for " + site + " and saved it to your Vault" });
           reply("made a strong password for the new account on " + site + " (" + username + "), kept it in the owner's Vault, and typed it into the new password field" + (confirmRef ? " and its confirm field" : "") + ". You never see it. Nothing is sent yet: finish the form and press its button yourself (that click is checked like any sign-up). Tell the owner you made the account's password and saved it to their Vault.");
           continue;
@@ -10216,6 +10250,17 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
         const now = (l.nickname ? "nickname “" + l.nickname + "”" : "no nickname") + ", " + (l.hint ? "hints “" + l.hint + "”" : "no hints");
         emit({ type: "result", id: c.id, code: 0, output: "Changed your " + l.site + " login (" + (l.username || "no username") + "): " + now, label: "Changed the " + what + " of your " + l.site + " login" });
         reply("changed the owner's saved login for " + l.site + " (" + (l.username || "no username") + "): it now has " + now + ". Tell them in a few words.");
+      } else if (c.name === "options" || c.name === "find_offers") {
+        // RESULTS TO CHOOSE FROM, and the search services that find them (2026-12-25; gloopy-buying.mjs).
+        emit({ type: "bash", id: c.id, tool: c.name, verb: c.name === "options" ? "Results" : "Searched shops and travel", command: plain(scrub(String((c.args || {}).title || (c.args || {}).query || (c.args || {}).place || ""))).slice(0, 120) });
+        const no = (m) => { emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); };
+        if (!buying) { no("error: that isn't available here"); continue; }
+        if (await stopped()) { reply("stopped by the owner"); emit({ type: "stopped" }); return end("stopped"); }
+        const r = await (c.name === "options" ? buying.show(JSON.parse(scrub(JSON.stringify(c.args || {})))) : buying.find(c.args || {}));
+        if (r.no) { no(r.no); continue; }
+        emit({ type: "result", id: c.id, code: 0, output: r.text, label: c.name === "options" ? "Showed " + r.event.items.length + (r.event.items.length === 1 ? " result" : " results") : "Searched shops and travel" });
+        if (r.event) emit(r.event);
+        reply(r.text);
       } else if (c.name === "pay") {
         if (own) { own.kind("buy"); effort = own.level(); }
         // PAYING AT A CHECKOUT (owner, 2026-11-09: "can we try both"; Grok Bot's card form and Vault, dots' asking before
@@ -10231,6 +10276,19 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           const paid = String(args.result) === "paid";
           const note = plain(scrub(String(args.note || ""))).slice(0, 300);
           emit({ type: "bash", id: c.id, tool: "pay", verb: paid ? "Paid" : "Not paid", command: "" });
+          if (buying) {
+            const was = deps.order && typeof deps.order.get === "function" ? deps.order.get("") : null;
+            let at = ""; try { at = String((await deps.browser.describe("")).host || ""); } catch { at = ""; }
+            const r = await buying.done({ site: String(args.site || "") || at, paid, note, payWith: was && was.payWith ? was.payWith : "" });
+            if (r.no) { no(r.no); continue; }
+            const o = r.order, book = o.kind === "book", with_ = o.payWith || (was && sameShop(was.site, o.site) ? was.payWith : "") || "";
+            const words = paid ? (book ? "Booked: " : "Bought: ") + o.what + (o.total ? ", " + o.total : "") + " on " + o.site + (with_ ? " with " + with_ : "") : (book ? "Not booked on " : "Not paid on ") + o.site + (note ? ": " + note : "");
+            emit({ type: "result", id: c.id, code: 0, output: words + (paid && note ? " (" + note + ")" : ""), label: words, receipt: true });
+            emit({ type: "paid", id: "pd" + Math.random().toString(36).slice(2, 10), ok: paid, site: o.site, total: o.total || "", what: o.what, kind: o.kind, purchase: o.id, ...(with_ ? { payWith: with_ } : {}), ...(o.delivery ? { delivery: o.delivery } : {}), ...(o.cancel ? { cancel: o.cancel } : {}), ...(note ? { note } : {}) });
+            if (deps.order && typeof deps.order.done === "function") deps.order.done();
+            reply("noted: the owner's chat now shows " + (paid ? "the receipt, and it is on their list of purchases" : "it was not " + (book ? "booked" : "paid")) + ". Tell them in a few words" + (paid && o.cancel && o.cancel !== "not shown" ? ", with the cancellation rule" : "") + ".");
+            continue;
+          }
           const o = deps.order && typeof deps.order.get === "function" ? deps.order.get("") : null;
           if (!o) { no("error: there is no order to say this about: use pay with result right after placing an order whose card you filled in with pay"); continue; }
           const words = paid ? "Paid " + o.total + " on " + o.site + (o.payWith ? " with " + o.payWith : "") : "Not paid on " + o.site + (note ? ": " + note : "");
@@ -10249,6 +10307,57 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
         const refs = {};
         for (const [k, a] of Object.entries(PARTS)) if (typeof args[a] === "string" && args[a].trim()) refs[k] = args[a].trim();
         const total = plain(scrub(String(args.total || ""))).slice(0, 40), reason = plain(scrub(String(args.reason || ""))).slice(0, 300);
+        // THE ORDER, WRITTEN DOWN FIRST (gloopy-buying.mjs): refused when it is over a limit, was already bought, or may already have
+        // gone through; asked about when it is dearer than when the owner chose it. Then its card, or its button.
+        let written = null;
+        const items0 = (Array.isArray(args.items) ? args.items : []).filter((x) => x && typeof x === "object" && typeof x.name === "string" && x.name.trim()).slice(0, 20).map((x) => ({ name: plain(scrub(x.name)).slice(0, 120), ...(Number.isInteger(x.quantity) && x.quantity > 0 ? { quantity: Math.min(x.quantity, 9999) } : {}), ...(typeof x.price === "string" && x.price.trim() ? { price: plain(scrub(x.price)).slice(0, 30) } : {}) }));
+        if (buying) {
+          if (asHelper) { no("not done: a helper only looks things up: say in your answer what should be bought, so Mate can do it."); continue; }
+          if (!reason) { no("error: give reason: what is being bought, in a few words"); continue; }
+          let at = null; try { at = await hub.describe(refs.number || ""); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 400)); continue; }
+          const site = String((at && at.host) || ""); if (!site) { no("error: open the shop's checkout page first"); continue; }
+          const book = args.kind === "book";
+          if (perms[book ? "book" : "buy"] === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel(book ? "book" : "buy") + "). Don't do it another way; tell the owner it is turned off in Mate's settings."); continue; }
+          if (!args.delivery || !args.cancellation) { no("error: give " + [!args.delivery ? "delivery (when and how it arrives, or a booking's date and time)" : "", !args.cancellation ? "cancellation (the cancellation or return rule, or \"not shown\")" : ""].filter(Boolean).join(" and ") + ", as the page shows it"); continue; }
+          const r = await buying.start({ site, total, currency: String(args.currency || "").toUpperCase(), kind: args.kind, what: reason, items: items0, delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancellation: plain(scrub(String(args.cancellation))).slice(0, 200), again: args.again === true, priceOk: (step) => { const k = granted.indexOf(step); if (k < 0) return false; granted.splice(k, 1); return true; } });
+          if (r.no) { no(r.no); continue; }
+          if (r.price) {
+            const step = r.price.step, order = { total, reason, ...(items0.length ? { items: items0 } : {}), delivery: plain(scrub(String(args.delivery))).slice(0, 200), cancel: plain(scrub(String(args.cancellation))).slice(0, 200), was: r.price.was, now: r.price.now };
+            if (denied.has(step)) { no(noAgain(step)); continue; }
+            const why = "It is " + r.price.now + " now. It was " + r.price.was + " when you chose it.";
+            if (localGloopy) {
+              const ans = await hereCard(c, i, reply, { kind: "step", what: step, site, url: String((at && at.url) || ""), why, order });
+              if (ans.end !== undefined) return ans.end;
+              if (ans.no) { no(ans.no); continue; }
+              granted.push(step); no("the owner said yes to the new price. Use pay again now, exactly as you did."); continue;
+            }
+            const id = "ap" + Math.random().toString(36).slice(2, 10);
+            emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step });
+            reply("waiting for the owner's OK: the price went up since they chose it. Your turn ends here; their answer comes as the next message.");
+            for (const rest of calls.slice(i + 1)) convo.push({ role: "tool", tool_call_id: rest.id, content: "not run: you asked the owner first" });
+            emit({ type: "approval", id, kind: "price", step, site, url: String((at && at.url) || ""), why, order });
+            approvalRequest = { id, kind: "price", step, site, url: String((at && at.url) || ""), order: total };
+            return end("done", { summary: lastSaid || "asked the owner about a new price" });
+          }
+          written = r.order;
+          // A PAYMENT ACCOUNT OF THEIRS (Link, Shop Pay): they approve this order on its own page; its one-time card then goes in like a saved one.
+          if (args.account && refs.number) {
+            const w = await buying.account(String(args.account), written);
+            if (w.no) { no(w.no); continue; }
+            if (w.wait) {
+              emit({ type: "result", id: c.id, code: 0, output: "Asked you to approve " + total + " in " + w.wait.name, label: "Asked you to approve " + total + " in " + w.wait.name });
+              emit({ type: "wallet", id: "wl" + Math.random().toString(36).slice(2, 10), name: w.wait.name, account: String(args.account), url: w.wait.url, site, total, reason, purchase: written.id, ...(w.wait.until ? { until: w.wait.until } : {}) });
+              reply("the owner is asked on a card to approve this order in " + w.wait.name + ". Nothing is paid yet. End your turn now, in a few words; when they say they approved it, use pay again exactly as you did.");
+              continue;
+            }
+          }
+          if (!refs.number) {
+            emit({ type: "result", id: c.id, code: 0, output: "Ready to " + (book ? "book" : "order") + ": " + reason + (total ? ", " + total : ""), label: "Ready to " + (book ? "book" : "order") + ": " + reason + (total ? ", " + total : "") });
+            if (deps.order && typeof deps.order.set === "function" && total) deps.order.set({ site, total, reason, ...(items0.length ? { items: items0 } : {}), payWith: "" });
+            reply("written down" + (total ? " with the total " + total : "") + ". Now press the page's last button (it is checked like any " + (book ? "booking" : "purchase") + "), look at what the page says, then use pay with result.");
+            continue;
+          }
+        }
         if (!refs.number) { no("error: give number_ref: the number of the page's card number field, from the latest outline"); continue; }
         if (!total) { no("error: give total: the total to pay, exactly as the page shows it"); continue; }
         if (!reason) { no("error: give reason: what is being bought, in a few words"); continue; }
@@ -10277,10 +10386,19 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
         if (deps.order && typeof deps.order.set === "function") deps.order.set(order);
         // A SAVED CARD THAT FITS FILLS IN FROM THE VAULT (the one named, else the default card, else the only one): when its
         // security code is kept, or the page asks for none.
+        const viaAccount = written && args.account ? { id: "", label: "", code: true, account: String(args.account) } : null;
+        if (viaAccount) {
+          const r = typeof hub.payWithSaved === "function" ? await hub.payWithSaved({ site, refs, id: "", order: written.id, account: viaAccount.account }) : { ok: false, why: "it can't be filled in here" };
+          if (!r || !r.ok) { no("not done: " + ((r && r.why) || "the payment account's card could not be filled in") + ". Nothing was paid."); continue; }
+          if (deps.order && typeof deps.order.set === "function") deps.order.set({ ...order, payWith: String(r.label || "") });
+          emit({ type: "result", id: c.id, code: 0, output: "Filled the card from " + r.label + " into the payment form on " + site, label: "Filled the card from " + r.label + " into the payment form on " + site });
+          reply("the one-time card the owner approved (" + r.label + ") was filled in; you never see it. Look at the page; if it shows the total (" + total + ") with no error, place the order, then use pay with result.");
+          continue;
+        }
         const pick = fresh ? null : want || cards.find((x) => x.default) || (cards.length === 1 ? cards[0] : null);
         let tried = "";
         if (pick && (pick.code === true || !refs.cvc) && typeof hub.payWithSaved === "function") {
-          const r = await hub.payWithSaved({ site, refs, id: pick.id });
+          const r = await hub.payWithSaved({ site, refs, id: pick.id, ...(written ? { order: written.id } : {}) });
           if (r && r.ok) {
             const label = String(r.label || pick.label);
             if (deps.order && typeof deps.order.set === "function") deps.order.set({ ...order, payWith: label });
@@ -10467,13 +10585,43 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
         emit({ type: "result", id: c.id, code: got.error ? 1 : 0, output: got.error || "Loaded " + got.name, ...(got.error ? {} : { label: "Read the skill “" + got.name + "”" }) });
         reply(got.error || got.text);
         continue;
+      } else if (Array.isArray(mateKits) && mateKits.some((k) => k.names.includes(c.name))) {
+        // MATE'S TOOLS THAT CODER'S WORKER DOES FOR IT (2026-12-25): pictures and videos (gloopy-media.mjs), watches (gloopy-watch.mjs).
+        const kit = mateKits.find((k) => k.names.includes(c.name)), p = kit.plan(c.name, c.args || {});
+        emit({ type: "bash", id: c.id, tool: c.name, verb: p.verb, command: scrub(plain(String(p.command || ""))).slice(0, 300) });
+        const r = p.error ? { code: 1, output: p.error, reply: p.error } : await kit.run(p, {
+          read: (path, max) => readOwnFile(deps, path, { max }), sent: () => (convo.findLast((m) => m && m.role === "user" && !m.readPics && Array.isArray(m.images) && m.images.length) || { images: [] }).images,
+          get: async (fid) => { const f = deps.files && (await deps.files.get(fid)); return f ? f.data : null; },
+          save: async (name, data) => { const s = await appTool(deps, "save_file", { name, data }); const at = s.code === 0 ? s.output.trim() : ""; return at.includes("\n") ? "" : at; },
+          full: async (path) => { try { return JSON.parse((await deps.exec({ ...toolsCall({ tool: "file_facts", args: { path } }), timeoutS: 60, tool: true, here: true })).output).path || path; } catch { return path; } },
+          stopped, wait: (ms) => new Promise((ok) => setTimeout(ok, ms)),
+        });
+        for (const u of r.usage || []) usage.push({ in: 0, cached: 0, out: 0, reasoning: 0, ...u });
+        if (r.stopped) { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Stopped." }); return stopNow(reply); }
+        emit({ type: "result", id: c.id, code: r.code, output: scrub(String(r.output || "")).slice(0, 2000), ...(r.label ? { label: r.label } : {}) });
+        for (const e of r.events || []) {
+          emit({ ...e, id: e.type === "file" ? e.id : c.id });
+          if (e.type === "sent_files" && typeof deps.sentFiles === "function") { try { await deps.sentFiles(e.files.map((f) => f.path)); } catch { /* the page still names them */ } }
+        }
+        reply(r.reply);
+        continue;
       } else if (c.name === "coder" && typeof coderChats === "function") {
         // CODING HANDED TO CODER (2026-12-24, gloopy-coder.mjs): its bubble (`coder`) shows how that chat is going.
         const op = String((c.args && c.args.op) || ""), title = plain(String((c.args && c.args.title) || "")).slice(0, 60);
-        const got = (await Promise.resolve().then(() => coderChats(c.args || {})).catch(() => null)) || { error: "" }, said = coderSaid(op, got), bad = said.startsWith("error: ");
+        // (The files that go along are read here, by Mate's own checks; what the model writes for them is only names.)
+        const pictures = () => convo.flatMap((m) => (m && (m.role === "user" || !m.role) && !m.appNote && Array.isArray(m.images) ? m.images : [])).map((u) => (typeof u === "string" ? u : u && u.data ? "data:" + (u.type || "image/png") + ";base64," + u.data : "")).filter((u, k, l) => u && l.indexOf(u) === k);
+        const along = c.args && c.args.files && (op === "start" || op === "send") ? await filesFor(c.args.files, { kept: (Array.isArray(keptFiles) ? keptFiles : []).filter((x) => x && x.id && x.name), pictures: pictures(), read: (p) => pageFile(deps, p, { max: 20 * 1024 * 1024 }) }) : { attach: [] };
+        const got = along.error ? along : (await Promise.resolve().then(() => coderChats({ ...(c.args || {}), attach: along.attach })).catch(() => null)) || { error: "" }, said = coderSaid(op, got), bad = said.startsWith("error: ");
         // (Its bubble says what was handed over; a step only for a look, or for what did not go.)
-        if (!bad && op !== "state") emit({ type: "coder", chat: String(got.chat), title: plain(String(got.title || title)).slice(0, 200) });
-        else { emit({ type: "bash", id: c.id, tool: "coder", verb: op === "state" ? "Looked at Coder's work" : "Asked Coder", command: title }); emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: scrub(bad ? said : "Looked.").slice(0, 600) }); }
+        if (!bad && (op === "start" || op === "send")) emit({ type: "coder", chat: String(got.chat), title: plain(String(got.title || title)).slice(0, 200) });
+        else { emit({ type: "bash", id: c.id, tool: "coder", verb: op === "state" ? "Looked at Coder's work" : op === "stop" && !bad ? "Stopped Coder" : "Asked Coder", command: title || (bad ? "" : plain(String(got.title || "")).slice(0, 60)) }); emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: scrub(bad ? said : op === "stop" ? "Stopped." : "Looked.").slice(0, 600) }); }
+        reply(said);
+        continue;
+      } else if (LINE_TOOL_NAMES.includes(c.name) && typeof lines === "function") {
+        // A PHONE CALL OR A MEETING (2026-12-25, gloopy-lines.mjs): its bubble (`line`) shows it live.
+        const a = lineAsk(c.name, c.args), got = a.error ? a : (await Promise.resolve().then(() => lines(a)).catch(() => null)) || { error: "" }, said = lineSaid(a, got), bad = said.startsWith("error: ");
+        if (!bad && a.op === "start") emit({ type: "line", line: String(got.id), kind: a.kind, title: plain(String(got.title || "")).slice(0, 80) });
+        else { emit({ type: "bash", id: c.id, tool: "line", verb: a.op === "state" ? "Looked at the " + (a.kind === "call" ? "call" : "meeting") : a.op === "end" ? (a.kind === "call" ? "Hung up" : "Left the meeting") : c.name === "meeting" ? "Tried to join a meeting" : "Tried to call", command: plain(String((c.args && (c.args.who || c.args.title)) || "")).slice(0, 80) }); emit({ type: "result", id: c.id, code: bad ? 1 : 0, output: scrub(bad ? said.replace(/^error: /, "") : "Done.").slice(0, 600) }); }
         reply(said);
         continue;
       } else if (c.name === "new_gloopy" && Array.isArray(gloopys)) {
@@ -11952,15 +12100,18 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
       } else if (c.name === "auto_fix") {
         // From GitHub (strangers can write there) the owner's settings are never changed.
         if (github) { reply("error: auto-fix is turned on or off from the chat on gofarther.dev, not from GitHub; tell the owner in your answer"); continue; }
-        if (readOnly && readOnly.main === true && c.args.on !== false) { reply("error: the owner can read this repository but not push to it, so Coder could not push a fix; tell the owner"); continue; }
+        if (c.args.on !== false && fixReadOnly(readOnly, c.args)) { reply("error: the owner can read this repository but not push to it, so Coder could not push a fix; tell the owner"); continue; }
         const pr = String(c.args.pr || "").trim().slice(0, 300);
         if (!pr) { reply("error: give the pull request's address or number"); continue; }
-        autofixRequest = { pr, on: c.args.on !== false };
+        const fixRepo = typeof c.args.repo === "string" && !/github\.com/.test(pr) ? c.args.repo.trim().slice(0, 140) : "", one = { pr, ...(fixRepo ? { repo: fixRepo } : {}), on: c.args.on !== false };
+        // (Several in one turn, 2026-12-24: each pull request has its own.)
+        if (autofixRequest && [autofixRequest].flat().length >= 5) { reply("error: at most 5 of these in one turn; the rest with the owner's next message"); continue; }
+        autofixRequest = autofixRequest ? [autofixRequest, one].flat() : one;
         // (Its step, "GitHub · Auto-fix", as Claude Code shows its subscribe_pr_activity call; drawn already when a card asked.)
         if (!askedByRule) emit({ type: "bash", id: c.id, ...autofixStep(c.args) });
-        emit({ type: "result", id: c.id, code: 0, output: "Auto-fix is turned " + (autofixRequest.on ? "on" : "off") + " for " + scrub(pr).slice(0, 200) + " when this turn ends." });
-        emit({ type: "pr", text: "Auto-fix " + (autofixRequest.on ? "on" : "off") + " for " + pr });
-        reply("ok: auto-fix is turned " + (autofixRequest.on ? "on" : "off") + " for that pull request when your turn ends (the chat says whether it worked). Finish by telling the owner.");
+        emit({ type: "result", id: c.id, code: 0, output: "Auto-fix is turned " + (one.on ? "on" : "off") + " for " + scrub(pr).slice(0, 200) + " when this turn ends." });
+        emit({ type: "pr", text: "Auto-fix " + (one.on ? "on" : "off") + " for " + pr + (fixRepo ? " in " + fixRepo : "") });
+        reply("ok: auto-fix is turned " + (one.on ? "on" : "off") + " for that pull request when your turn ends (the chat says whether it worked). Finish by telling the owner.");
       } else if (c.name === "reply_review") {
         const cid = Number(c.args.comment_id), body = scrub(String(c.args.body || "").trim()).slice(0, 2000);
         if (!replyIds.includes(cid)) { reply("error: only the review comment this auto-fix job was started for can be answered" + (replyIds.length ? " (" + replyIds.join(", ") + ")" : " (none in this job)")); continue; }
@@ -12176,8 +12327,8 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           // A TOOL ON ALWAYS ALLOW (2026-12-25) that would send, buy, delete…: the row for that kind says the same as anywhere
           // else. Looked at only while one of those rows is not on Always allow.
           let byPage = "", pageWhy = "";
-          if (t.readOnly !== true && t.perm !== "ask" && !t.always && !stepsAllowed(perms)) {
-            const v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines });
+          if (t.readOnly !== true && t.perm !== "ask" && !t.always && (!stepsAllowed(perms) || (OWN_STEPS.some((k) => perms[k] !== "allow") && OWN_WORDS.test([t.label, t.description, JSON.stringify(c.args || {})].map((x) => String(x || "").slice(0, 2500)).join(" "))))) {
+            const v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, tool: { label: t.label, args: c.args } });
             if (v.usage) usage.push(v.usage);
             const g = granted.indexOf(step);
             byPage = g >= 0 ? "allow" : judged(v); pageWhy = v.why;

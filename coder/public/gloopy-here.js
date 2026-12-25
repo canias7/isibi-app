@@ -124,6 +124,7 @@
       const r = await call('/projects/' + uri(id), { method: 'DELETE' });
       if (r.status !== 200) return { error: (r.data && r.data.error) || 'It could not be removed.' };
       for (const t of await tasks()) if (t.gloopy === id) await Promise.resolve().then(() => X.SCHED.remove(t.name)).catch(() => null);
+      if (window.gfMateLines) window.gfMateLines.drop(id);
       X.gone(id); S.localQ = (S.localQ || []).filter((q) => q.id !== id); shut(id);
       return { ok: true };
     }
@@ -222,7 +223,7 @@
       }
       if (act === 'answer') { const r = await X.ltCall(id, 'POST', '/' + act, b).catch(() => null); return r ? { status: r.status, data: r.body || {} } : bad(503, 'The desktop app did not answer.'); }
       if (act === 'permissions' && post) return perms(srv('/projects/' + MAIN + '/permissions', init));
-      if (/^(permissions|rules|sites|options|signins|logins|cards|contacts|vault)(\/|$)/.test(act)) return srv('/projects/' + MAIN + '/' + act + (m[3] ? '?' + m[3] : ''), init);
+      if (/^(permissions|rules|sites|options|signins|logins|cards|contacts|purchases|wallets|vault)(\/|$)/.test(act)) return srv('/projects/' + MAIN + '/' + act + (m[3] ? '?' + m[3] : ''), init);
       return post ? bad(409, 'That is not for a Mate on this computer.') : ok({});
     }
 

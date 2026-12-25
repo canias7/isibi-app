@@ -8,6 +8,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src https://fonts.gstatic.com",
   "img-src 'self' data:",
+  // (A video Mate made on this computer is read by the desktop app as a data: address. 2026-12-25.)
+  "media-src 'self' data:",
   // The page talks only to its own address (sign-in goes through the Worker).
   "connect-src 'self'",
   "frame-ancestors 'none'",

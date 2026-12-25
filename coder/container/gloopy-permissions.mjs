@@ -22,6 +22,8 @@ export const PERMISSIONS = Object.freeze([
   { key: "signup", label: "Sign up or subscribe", hint: "New accounts, newsletters, accepting terms" },
   { key: "delete", label: "Delete or cancel", hint: "Deleting things, cancelling orders or plans, unsubscribing" },
   { key: "account", label: "Change account settings", hint: "Profile, privacy and other settings of your accounts" },
+  { key: "security", label: "Change passwords and security", hint: "A password, two-step sign-in, a recovery email or phone", start: "ask" },
+  { key: "close", label: "Close an account", hint: "Closing or deleting a whole account of yours", start: "ask" },
   { key: "share", label: "Share your personal details", hint: "Your address, phone number or other details in a form" },
   { key: "login", label: "Sign in with saved logins", hint: "Using a login you saved, without asking" },
   { key: "schedule", label: "Repeating schedules", hint: "Tasks that run every day or week (each run uses Grok)" },
@@ -34,6 +36,7 @@ export const PERMISSION_KEYS = Object.freeze(PERMISSIONS.map((p) => p.key));
  * since 2026-12-25). To remove a row, take its line out: what it covered then needs another row, or the test that every tool has
  * one fails (test/mate-perms-1224.test.mjs MP1).
  *   tools:  the tools it covers. `when`: only these calls of them (the others fall under the tool's next row).
+ *   free:   these calls need no choice (looking, pausing).
  *   job:    one OK covers it until the job ends (a card for every click in the browser would be no use); without it, each call asks.
  *   under:  a row this one is part of: Never there stops it too, and Ask there asks when this row doesn't.
  *   from:   the row it was split from: a choice the owner made there counts here until they make another.
@@ -41,11 +44,16 @@ export const PERMISSION_KEYS = Object.freeze(PERMISSIONS.map((p) => p.key));
  */
 export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_resched", label: "Change or remove schedules", hint: "Changes, restarts or removes one it set (pausing is always fine)", tools: ["schedule", "update_scheduled_task"], when: (a, name) => (name === "schedule" ? ["edit", "resume", "remove"].includes(a.action) : !(a.enabled === false && Object.keys(a).every((k) => k === "taskId" || k === "enabled" || a[k] == null))), does: "change your schedules", from: "schedule", first: "schedule" },
+  { key: "t_call", label: "Make phone calls", hint: "Calls a number for you and says it is your assistant", tools: ["phone_call"], when: (a) => a.op !== "state" && a.op !== "hang_up", does: "make a phone call", first: "send" },
+  { key: "t_meet", label: "Join meetings", hint: "Joins an online meeting as a guest and takes notes", tools: ["meeting"], when: (a) => a.op !== "state" && a.op !== "leave", does: "join a meeting", first: "send" },
   { key: "t_browser", label: "Browser", hint: "Opens sites, clicks, types and fills in forms", tools: ["browser"], does: "use its browser for this job", job: true },
   { key: "t_upload", label: "Upload files to sites", hint: "Gives a file to a site in its browser", tools: ["browser"], when: (a) => a.action === "upload", does: "upload a file to a site", under: "t_browser", from: "t_browser" },
   { key: "t_download", label: "Download files", hint: "Keeps a file a site gives its browser", tools: [], does: "keep the files its browser downloads in this job", job: true, from: "t_browser" },
+  { key: "t_options", label: "Show results to choose from", hint: "Products, hotels, flights and tables as rows with Choose", tools: ["options"], does: "show you results in this job", job: true },
+  { key: "t_finder", label: "Search shops and travel services", hint: "Asks a shop or travel service directly for prices", tools: ["find_offers"], does: "search shops and travel services for this job", job: true, from: "t_search" },
   { key: "t_search", label: "Web search", hint: "Looks things up on the web", tools: ["web_search"], does: "search the web for this job", job: true },
   { key: "t_fetch", label: "Read web pages", hint: "Reads a page from its address", tools: ["web_fetch"], does: "read web pages for this job", job: true },
+  { key: "t_watch", label: "Watch for changes", hint: "Looks at pages and connected apps, and starts a task when something is new", tools: ["watch"], free: (a) => a.action === "list" || a.action === "pause", does: "set up or change what it watches" },
   { key: "t_bash", label: "Commands", hint: "Runs programs on its computer", tools: ["bash", "powershell"], does: "run a command" },
   { key: "t_bg", label: "Commands in the background", hint: "Leaves a program running while it goes on", tools: ["monitor", "bash", "powershell"], when: (a, name) => name === "monitor" || String(a.run_in_background) === "true", does: "run a command in the background", under: "t_bash", from: "t_bash" },
   { key: "t_stop", label: "Stop a running command", hint: "Ends a command it left running", tools: ["stop_job"], does: "stop a command that is running" },
@@ -55,6 +63,8 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_write", label: "Create files", hint: "Writes a new file, or a whole file again", tools: ["write"], does: "create a file" },
   { key: "t_edit", label: "Change files", hint: "Changes part of a file", tools: ["edit"], does: "change a file", from: "t_write" },
   { key: "t_files", label: "Send you files", hint: "Puts a file it made in the chat", tools: ["files"], does: "send you a file" },
+  { key: "t_image", label: "Create pictures", hint: "Makes and changes pictures (each one uses Grok)", tools: ["create_image"], does: "create a picture" },
+  { key: "t_video", label: "Create videos", hint: "Makes short videos (each one uses Grok)", tools: ["create_video"], does: "create a video" },
   { key: "t_getfiles", label: "Get files you sent it", hint: "Opens again a file you sent, or one it made before", tools: ["files"], when: (a) => a.action === "get" || a.action === "list", does: "get the files you sent it for this job", job: true, from: "t_files" },
   { key: "t_page", label: "Publish pages", hint: "Makes a page to read and keep, like a report", tools: ["page"], does: "publish a page" },
   { key: "t_ask", label: "Ask you questions", hint: "Asks when it can’t choose for you", tools: ["ask_user"], does: "ask you a question", gone: true },
@@ -91,7 +101,8 @@ export const ALL_KEYS = Object.freeze(ALL_PERMISSIONS.map((p) => p.key));
  */
 export function toolPermission(name, args = null, { memory = false } = {}) {
   const mine = TOOL_PERMISSIONS.filter((p) => p.tools.includes(name));
-  return (memory ? mine.find((p) => p.key === "t_memory") : null) || (args && typeof args === "object" ? mine.find((p) => p.when && p.key !== "t_memory" && p.when(args, name)) : null) || mine.find((p) => !p.when) || (mine.length === 1 && !KIND_OF_TOOL[name] ? mine[0] : null);
+  if (args && typeof args === "object" && mine.some((p) => p.free && p.free(args, name))) return null;
+  return (memory ? mine.find((p) => p.key === "t_memory") : null) || (args && typeof args === "object" ? mine.find((p) => p.when && p.key !== "t_memory" && p.when(args, name)) : null) || mine.find((p) => !p.when) || (mine.length === 1 && !KIND_OF_TOOL[name] && !(args && mine[0].when) ? mine[0] : null);
 }
 /** A row's choice with the row it is part of: Never in either stops it; else its own Ask, or the other's. { mode, by } */
 export function modeOf(row, perms) {
@@ -106,9 +117,9 @@ export const MODES = Object.freeze(["ask", "allow", "deny"]);
 /** While the owner tests Gloopy (owner, 2026-11-09): everything is allowed. Set to false when testing is over. */
 export const TESTING = true;
 /** Each kind's setting once testing is over, until the owner picks their own: what could cost money, reach other people, delete or change things, or share their details asks first. */
-export const AFTER_TESTING = Object.freeze({ buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
-/** The setting of a kind the owner has not picked. */
-export const defaultFor = (k) => (ASK_FIRST.includes(k) ? "ask" : TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
+export const AFTER_TESTING = Object.freeze({ buy: "ask", book: "ask", send: "ask", post: "ask", signup: "ask", delete: "ask", account: "ask", security: "ask", close: "ask", share: "ask", login: "ask", schedule: "ask", wake: "allow", events: "ask" });
+/** The setting of a kind the owner has not picked. (`start`: its own, while testing too.) */
+export const defaultFor = (k) => (PERMISSIONS.find((p) => p.key === k) || {}).start || (ASK_FIRST.includes(k) ? "ask" : TESTING || TOOL_PERMISSIONS.some((p) => p.key === k) ? "allow" : AFTER_TESTING[k] || "ask");
 /** The default as one word, for the settings screen ("allow" while testing; "mixed" after it: see `defaults`). */
 export const DEFAULT_MODE = TESTING ? "allow" : "mixed";
 /** Every kind's default, for the settings screen. */

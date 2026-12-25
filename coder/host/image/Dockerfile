@@ -28,7 +28,7 @@ RUN set -eu; had=1; command -v gcc >/dev/null || { had=0; apt-get update; apt-ge
 # ("full" here means: this machine has a browser. The machine's code asks nothing else of it.)
 ENV CODER_IMAGE=full GLOOPY_SCREEN=on NODE_ENV=production
 COPY --chmod=0755 guest/init /sbin/gloopy-init
-COPY guest/agent.mjs guest/code-updates.mjs /opt/gloopy/
+COPY guest/agent.mjs guest/code-updates.mjs guest/mate-code.mjs /opt/gloopy/
 # WHAT CHECKS NEWER CODE (code-updates.mjs) with the desktop app's own checks and the public key it carries: root's, and only ever from here.
 COPY --from=desktop agent-ota.js agent-signing-key.js /opt/gloopy/
 # (Firecracker's kernels know the older iptables only.)

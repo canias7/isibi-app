@@ -17,6 +17,9 @@ import { signedIn, desktopOk, DESKTOP_HEADER, privateView } from "./coder-local.
 import { isPrivateChat, privateMeta, PRIVATE_NOT_KEPT } from "../container/coder-private.mjs";
 import { pullRefOf, GH_REVIEW_MAX, GH_TITLE_MAX } from "../container/coder-prref.mjs";
 import { canPush } from "./coder-ghcloud.mjs";
+import { branchIn } from "./coder-prfix.mjs";
+import { makeMedia } from "./gloopy-media.mjs";
+import { watchAsk } from "./gloopy-watches.mjs";
 
 /**
  * A runner's body as text (2026-12-07): a big one comes gzipped, marked x-coder-body: gzip (container/coder-servercall.mjs
@@ -171,6 +174,9 @@ export async function handleLocalEnv(request, env, deps, { now = Date.now() } = 
   if (action === "artifact") return answer(await artifactNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "artifact_comments") return answer(await commentsNow(env, bucket, uid, meta, body, { now, chat: id, cloudPaused }));
   if (action === "mcp_resources") return answer(await resourceCall(env, bucket, uid, meta, body));
+  // (MATE ON THIS COMPUTER, 2026-12-25: a picture or a video made for it; the file goes back and nothing of it is kept here.)
+  if (action === "mate_media" && !priv) return answer(await makeMedia(env, bucket, { uid, local: true }, body.ask, { now, fetchFn: (deps && deps.fetchFn) || fetch }));
+  if (action === "mate_watch" && !priv) return answer(await watchAsk(env, bucket, { uid, email: who.user.email, chat: id }, body.ask, { now, fetchFn: (deps && deps.fetchFn) || fetch }));
   if (action === "plugin_zip") {
     const key = String(body.key || "");
     if (!key.startsWith("coder/" + uid + "/plugin-zips/") || key.includes("..")) return answer({ error: "error: not one of your plugins" }, 403);
@@ -312,13 +318,13 @@ export async function prOpenNow(env, bucket, uid, id, meta, body, { fetchFn = fe
   if (body.branch != null && body.branch !== "" && !branchNameOk(body.branch)) return { error: "error: " + String(body.branch).slice(0, 100) + " is not a branch name" };
   const askedBase = branchNameOk(body.base);
   const base = askedBase || (await defaultBranchOf(t.token, repo, baseWas, fetchFn));
-  const head = branchNameOk(body.branch) || meta.branch;
+  const own = branchIn(meta, repo), head = branchNameOk(body.branch) || own;
   if (head === base) return { error: "error: the pull request's branch and base are both " + head + "; name another branch or base" };
-  if (head !== meta.branch) {
-    const b = await branchAt(t.token, repo, meta.branch, head, fetchFn);
+  if (head !== own) {
+    const b = await branchAt(t.token, repo, own, head, fetchFn);
     if (!b.ok) return { error: "error: " + b.why };
   }
-  const had = head === meta.branch ? (x ? meta.prs && meta.prs[repo] : meta.pr) : null;
+  const had = head === own ? (x ? meta.prs && meta.prs[repo] : meta.pr) : null;
   const open = had ? await prStillOpen(t.token, repo, had, fetchFn) : null;
   let pr = open, existed = !!open;
   const link = await chatLinkFor(env, bucket, uid, meta, id).catch(() => "");
@@ -341,7 +347,7 @@ export async function prOpenNow(env, bucket, uid, id, meta, body, { fetchFn = fe
   }
   const cur = (await getJson(bucket, metaKey(uid, id), null)) || meta;
   // (Only the chat's own branch's pull request is the chat's: the one Auto-fix watches.)
-  if (head === meta.branch) {
+  if (head === own) {
     const next = x ? { ...cur, prs: { ...(cur.prs || {}), [repo]: pr } } : { ...cur, pr, pushed: true };
     await bucket.put(metaKey(uid, id), JSON.stringify(next), { httpMetadata: { contentType: "application/json" } });
   }
