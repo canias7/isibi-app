@@ -316,7 +316,7 @@
       const d = dialog(g ? 'Change ' + nameOf(g) : 'New Mate', '<div class="gls-big">' + fig(96, shape) + '</div>' +
         '<fieldset class="gls-cols"><legend class="gls-sr-only">Icon</legend>' + SHAPES.map((c) => '<label data-tip="' + c[1] + '"><input type="radio" name="glsShape" value="' + c[0] + '" aria-label="' + c[1] + '"' + (c[0] === shape ? ' checked' : '') + '><span>' + fig(28, c[0]) + '</span></label>').join('') + '</fieldset>' +
         '<label class="gls-l" for="glsName">Name</label><input id="glsName" class="gls-in" type="text" maxlength="40" autocomplete="off" placeholder="Inbox" value="' + esc(g ? nameOf(g) : '') + '">' +
-        '<label class="gls-l" for="glsJob">Its job</label><textarea id="glsJob" class="gls-in" rows="2" maxlength="2000" placeholder="Read my email every morning and tell me what matters.">' + esc((g && g.job) || '') + '</textarea>' +
+        '<label class="gls-l" for="glsJob">Its job</label><textarea id="glsJob" class="gls-in" rows="2" placeholder="Read my email every morning and tell me what matters.">' + esc((g && g.job) || '') + '</textarea>' +
         (g && X.voice && X.voice() ? '<details class="mv-ed"><summary>Its voice</summary>' + X.voice().fields(g) + '</details>' : '') +
         // (The choice is the one kept by runs-on.js. A website has the cloud only: it says so.)
         (L ? '<fieldset class="gls-seg"><legend class="gls-l">Runs on</legend><div>' + seg('cloud', 'Cloud', 'cloud', !here) + seg('local', 'Local', 'local', here) + '</div></fieldset>' : web ? '<div class="gls-ro"><span class="gls-l">Runs on</span>' + R.html('gloopy') + '</div>' : oldApp ? '<p class="gls-sub">Runs in the cloud. To have one on this computer, update the desktop app: in its menu, Check for Updates.</p>' : '') +
@@ -333,6 +333,7 @@
         e.preventDefault(); if (busy) return;
         const o = { name: name.value.trim(), job: $('#glsJob').value.trim(), look: { shape: $('[name="glsShape"]:checked').value }, ...(vs && JSON.stringify(V.read(vs)) !== vs0 ? { sound: V.read(vs) } : {}) };
         if (!o.name) { d.err('Give it a name.'); return name.focus(); }
+        if (o.job.length > LONG) { d.err(tooLong(o.job)); return $('#glsJob').focus(); }
         const local = g ? isLocal(g) : !!$('[name="glsWhere"][value="local"]:checked');
         busy = true; go.disabled = true; d.err('');
         const P = window.gfProfile, who = P && P.get ? String(P.get().name || '').split(' ')[0] : '', person = who ? who[0].toUpperCase() + who.slice(1) : '';
@@ -420,6 +421,8 @@
       call(W.AT).then(wset);
       const [r] = await Promise.all([call(base()), refresh()]); set(r);
     }
+    // (A long text pasted in is kept whole and said to be too long: a box that stops at its most would lose the end of it.)
+    const LONG = 2000, tooLong = (t) => 'That is too long: it can be 2,000 characters, and it has ' + t.length.toLocaleString('en-US') + '.';
     function planForm(x, post, more) {
       const W = window.gfWatch, seen = x && x.kind && x.words ? x : null; let kind = seen ? x.kind : 'time';
       const every = x ? (x.once ? 'once' : x.every || 'day') : 'day', days = x && Array.isArray(x.days) ? x.days : ['mon'];
@@ -427,7 +430,7 @@
       const pad = (n) => String(n).padStart(2, '0'), at = new Date(x && x.once && x.next ? x.next : Date.now() + 36e5), atStr = at.getFullYear() + '-' + pad(at.getMonth() + 1) + '-' + pad(at.getDate()) + 'T' + pad(at.getHours()) + ':' + pad(at.getMinutes());
       const who = x ? x.chat || MAIN : S.project ? S.project.id : MAIN;
       const d = dialog(seen ? 'Change what it watches' : x ? 'Change schedule' : 'New schedule', '<label class="gls-l" for="glsWho">Which Mate</label><select id="glsWho" class="gls-in">' + list().map((g) => opt(g.id, nameOf(g), g.id === who)).join('') + '</select>' +
-        '<label class="gls-l" for="glsTask">What to do</label><textarea id="glsTask" class="gls-in" rows="3" maxlength="2000" placeholder="Read my email and tell me what matters.">' + esc(x ? x.task || '' : '') + '</textarea>' +
+        '<label class="gls-l" for="glsTask">What to do</label><textarea id="glsTask" class="gls-in" rows="3" placeholder="Read my email and tell me what matters.">' + esc(x ? x.task || '' : '') + '</textarea>' +
         (x ? '' : W.pick(esc)) + '<div class="glw-ev" hidden></div><div class="glw-times"' + (seen ? ' hidden' : '') + '>' +
         '<label class="gls-l" for="glsEvery">' + (x ? 'When' : 'How often') + '</label><div class="gls-when"><select id="glsEvery" class="gls-in">' + [['day', 'Every day'], ['weekday', 'Every weekday'], ['week', 'Every week'], ['month', 'Every month'], ['hours', 'Every few hours'], ['once', 'Once']].map((o) => opt(o[0], o[1], o[0] === every)).join('') + '</select>' +
           '<input id="glsTime" class="gls-in" type="time" aria-label="Time" value="' + esc((x && x.time) || '08:00') + '" data-for="day weekday week month">' +
@@ -446,6 +449,7 @@
         e.preventDefault(); if (busy) return;
         const ev = $('#glsEvery').value, task = $('#glsTask').value.trim();
         if (!task) { d.err('Say what it should do.'); return $('#glsTask').focus(); }
+        if (task.length > LONG) { d.err(tooLong(task)); return $('#glsTask').focus(); }
         if (kind !== 'time') {
           const b = W.read($('.glw-ev'), kind, seen); if (b.error) { d.err(b.error); const at = $(b.at); return at && at.focus(); }
           const go = $('[type="submit"]'), was = go.textContent; busy = true; d.err(''); go.disabled = true; go.textContent = 'Checking…';

@@ -188,7 +188,7 @@ export async function groupRoutes({ request, parts, bucket, user, coder, mates, 
   if (files.length !== want.length) return json({ error: "One of those files is gone: attach it again." }, 400);
   const text = (typeof b.text === "string" ? b.text.trim() : "") || (files.length ? "(see the attached file" + (files.length > 1 ? "s" : "") + ")" : "");
   if (!text) return json({ error: "Write something first." }, 400);
-  if (text.length > M.SAY_MAX) return json({ error: "That message is over " + M.SAY_MAX + " characters." }, 413);
+  if (text.length > M.SAY_MAX) return json({ error: "That message is over " + M.SAY_MAX.toLocaleString("en-US") + " characters." }, 413);
   const here = mates.filter((m) => g.members.includes(m.id));
   if (!here.length) return json({ error: "Everyone left this group. Add a Mate first." }, 409);
   await watch(bucket, user);

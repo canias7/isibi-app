@@ -6,10 +6,14 @@
 // Shared by Gloopy's machine (the `schedule` tool checks what Gloopy asked and says it in words) and Coder's Worker
 // (which keeps the schedules and starts each run, every minute). Only what Cloudflare's Workers have: no Node APIs.
 
+import { visible } from "./mate-core.mjs";
+
 /** At most this many schedules for one Mate (Grok Bot's 50, 2026-12-25), and this many runs an hour and a day (UTC) for all of a person's, so nothing that starts by itself can run up a bill. */
 export const SCHEDULES_MAX = 50, RUNS_PER_HOUR = 20, RUNS_PER_DAY = 100;
 /** The most past runs kept: of one schedule or watch (Grok Bot's 20, 2026-12-25), and in all. */
 export const LOG_MAX = 20, LOG_ALL_MAX = 400;
+/** How many a Mate is told of with a message: all of its own, then its owner's other Mates' (each marked `other`). */
+export const SCHEDULES_SHOWN = 200;
 /**
  * WAKE-UPS (owner, 2026-11-09: "just automatically wake up"): a one-time run Gloopy sets for itself, to come back to a
  * job later, is kept at once with no card. At most this many wait at a time, each at least this many minutes ahead.
@@ -34,17 +38,23 @@ export function localParts(ms, tz) {
   return { y: Number(p.year), m: Number(p.month), d: Number(p.day), h: Number(p.hour) % 24, mi: Number(p.minute), wd: DAYS.indexOf(String(p.weekday).slice(0, 3).toLowerCase()) };
 }
 
-/** The instant of a wall-clock time in `tz` (a time that a clock change skips is moved on by the change). */
+/** The instant of a wall-clock time in `tz`. One a clock change skips is moved on by the change, in every zone; one that comes twice is the first. */
 export function zoned(y, m, d, h, mi, tz) {
   const wall = Date.UTC(y, m - 1, d, h, mi);
   const offset = (ms) => { const p = localParts(ms, tz); return Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi) - Math.floor(ms / MIN) * MIN; };
-  let t = wall - offset(wall);
-  const o = offset(t);
-  if (wall - t !== o) t = wall - o;
-  return t;
+  // (The zone's clock as it was the day before, and as it is the day after: the time is by one of the two.)
+  const before = wall - offset(wall - DAY), after = wall - offset(wall + DAY);
+  return before + offset(before) === wall || after + offset(after) !== wall ? before : after;
 }
 
-const plainText = (s, max) => String(s == null ? "" : s).replace(/\s+/g, " ").replace(/[\p{Cf}\p{Cc}]/gu, "").trim().slice(0, max);
+const plainText = (s, max) => [...visible(String(s == null ? "" : s).replace(/\s+/g, " ")).trim()].slice(0, max).join("");
+/** A task's words: its lines stay. */
+export const taskText = (s) => String(s == null ? "" : s).split(/([\n\t])/).map((l, i) => (i % 2 ? l : visible(l))).join("").trim();
+/** The longest task. One that is longer is refused, never cut: the end of it would be lost without a word. */
+export const TASK_MAX = 2000;
+export const tooLong = (task) => (String(task == null ? "" : task).trim().length > TASK_MAX ? "The task is too long: it can be 2,000 characters, and it has " + String(task).trim().length.toLocaleString("en-US") + "." : "");
+/** Whether there is such a day (no 31 February). */
+const realDay = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d; };
 const minute = (ms) => Math.ceil(ms / MIN) * MIN;
 
 /**
@@ -56,7 +66,8 @@ export function checkSchedule(raw, now = Date.now()) {
   const x = raw && typeof raw === "object" ? raw : {};
   const name = plainText(x.name, 60);
   if (!name) throw new Error("give name: a few words the owner will recognize, like “Morning news”");
-  const task = String(x.task == null ? "" : x.task).replace(/[\p{Cf}]/gu, "").trim().slice(0, 2000);
+  const task = taskText(x.task);
+  if (tooLong(task)) throw new Error(tooLong(task));
   if (!task) throw new Error("give task: what you will do each time, as instructions to yourself that stand on their own");
   const tz = String(x.time_zone || "").trim();
   if (!okZone(tz)) throw new Error("give time_zone: the owner's, as a name like Europe/Lisbon or America/New_York (from your notes; ask the owner if you don't know it)");
@@ -69,6 +80,7 @@ export function checkSchedule(raw, now = Date.now()) {
   if (x.at) {
     const a = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})$/.exec(String(x.at).trim());
     if (!a) throw new Error("at: the owner's local date and time, like 2026-11-10 09:00");
+    if (!realDay(Number(a[1]), Number(a[2]), Number(a[3])) || Number(a[4]) > 23 || Number(a[5]) > 59) throw new Error("at: there is no such day or time: " + a[0]);
     const t = zoned(Number(a[1]), Number(a[2]), Number(a[3]), Number(a[4]), Number(a[5]), tz);
     if (!(t > now + MIN)) throw new Error("at: that time has passed (it is " + whenLocal(now, tz) + " now in " + tz + ")");
     if (t > now + 366 * DAY) throw new Error("at: at most a year from now");
@@ -100,6 +112,7 @@ export function checkSchedule(raw, now = Date.now()) {
   if (x.until) {
     const u = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(x.until).trim());
     if (!u) throw new Error("until: the last day, like 2026-12-31");
+    if (!realDay(Number(u[1]), Number(u[2]), Number(u[3]))) throw new Error("until: there is no such day: " + u[0]);
     out.until = zoned(Number(u[1]), Number(u[2]), Number(u[3]), 23, 59, tz) + MIN - 1;
     if (!(out.until > now)) throw new Error("until: that day has passed");
   }
@@ -176,7 +189,7 @@ export function whenWords(s) {
 /** One of Gloopy's schedules in a line: "- s1a2b3 · Morning news · every weekday at 08:00 (Europe/Lisbon) · next Tue 10 Nov, 08:00 · task: …". */
 export function scheduleLine(x) {
   const s = x && typeof x === "object" ? x : {};
-  return "- " + [String(s.id || ""), String(s.name || ""), String(s.when || ""), s.paused ? "paused by the owner" : s.nextLocal ? "next " + s.nextLocal : "", s.task ? "task: " + String(s.task).replace(/\s+/g, " ").slice(0, 200) : ""].filter(Boolean).join(" · ");
+  return "- " + [String(s.id || ""), String(s.name || ""), String(s.when || ""), s.other ? "another Mate's" : "", s.paused ? "paused by the owner" : s.nextLocal ? "next " + s.nextLocal : "", s.task ? "task: " + String(s.task).replace(/\s+/g, " ").slice(0, 200) : ""].filter(Boolean).join(" · ");
 }
 
 // ── WEBHOOKS: STARTING WORK FROM EVENTS (owner, 2026-11-09: "2"; Grok Bot's routines started by a call to their web

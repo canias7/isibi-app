@@ -149,7 +149,7 @@ import { aiPushWhy, plainGitPush, pushHostOf, gitAliasAt } from "./local-git.mjs
 import { scanCommand, secretCard, removeTold, noOneTold, heldShown, actionWord } from "./coder-commitscan.mjs";
 RESOURCE_CC_TOOL[ARTIFACT_DATA] = ARTIFACT_DATA_CC;
 import { gloopyFields } from "./gloopy-chats.mjs";
-import { checkSchedule, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
+import { checkSchedule, tooLong, nextRun, whenWords, whenLocal, scheduleLine, SCHEDULES_MAX, WAKEUPS_MAX, WAKE_MIN_MINUTES, cleanWebhook, webhookLine, WEBHOOKS_MAX, HOOK_ID } from "./gloopy-schedule.mjs";
 
 // THE TOOLS (owner, 2026-11-05: "you can add all of this"): besides bash, the
 // file and web tools of Claude Code. They run through the same exec as bash
@@ -10565,6 +10565,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         }
         if (perms.events === "deny") { no("not done: the owner's settings never allow this (" + permissionLabel("events") + "). Tell the owner it is turned off in Mate's settings."); continue; }
         const w = cleanWebhook(args);
+        if (tooLong(args.task)) { no("error: " + tooLong(args.task)); continue; }
         if (!w) { no("error: give name (a few words) and task (what you will do each time it is called)"); continue; }
         if (mine.length - webhookRemovals.length + webhookAdds.length >= WEBHOOKS_MAX) { no("error: you have " + WEBHOOKS_MAX + " webhooks already: stop one first (webhook list shows them)"); continue; }
         const hook = "h" + crypto.randomUUID().replace(/-/g, "").slice(0, 20);
@@ -10737,7 +10738,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         }
         let spec;
         try { spec = checkSchedule(args, now()); } catch (e) { no("error: " + String((e && e.message) || e).slice(0, 300)); continue; }
-        if (mine.length - scheduleRemovals.length + scheduleAdds.length >= SCHEDULES_MAX) { no("error: you have " + SCHEDULES_MAX + " schedules already: stop one first (schedule list shows them)"); continue; }
+        if (mine.filter((x) => !x.other && !scheduleRemovals.includes(x.id)).length + scheduleAdds.length >= SCHEDULES_MAX) { no("error: you have " + SCHEDULES_MAX + " schedules already: stop one first (schedule list shows them)"); continue; }
         const first = nextRun(spec, now());
         if (first === null) { no("error: that schedule would never run (its last day has passed)"); continue; }
         // The owner's settings (2026-11-09): wake-ups and repeating schedules are each Always allow, Ask or Deny.
@@ -10747,7 +10748,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           // A WAKE-UP (owner, 2026-11-09: "just automatically wake up"; dots "can decide when to pause and wake up to
           // continue"): kept with no card, at least WAKE_MIN_MINUTES ahead, at most WAKEUPS_MAX waiting.
           if (first - now() < WAKE_MIN_MINUTES * 60_000 - 1000) { no("error: come back at least " + WAKE_MIN_MINUTES + " minutes from now"); continue; }
-          const waiting = mine.filter((x) => x.once === true && !scheduleRemovals.includes(x.id)).length + scheduleAdds.length;
+          // (Its own ones: a one-time job the owner OKed, or another Mate's wake-up, is not one of them.)
+          const waiting = mine.filter((x) => x.once === true && x.self === true && !x.other && !scheduleRemovals.includes(x.id)).length + scheduleAdds.filter((x) => Number.isFinite(x.once)).length;
           if (waiting >= WAKEUPS_MAX) { no("error: you have " + WAKEUPS_MAX + " wake-ups waiting already: let one run first, or stop one (schedule list shows them)"); continue; }
           scheduleAdds.push(spec);
           const at = whenLocal(first, spec.tz);

@@ -7,14 +7,14 @@
 // look is in coder/gloopy-watch/<uid>.json, who watches a repository in coder/gloopy-watch-gh/<owner__repo>.json, and the marks that
 // let nothing start twice in coder/gloopy-once/. A watch of a Mate on the person's own computer (chat "local-…") is looked at only while
 // the app is open: the page asks (`look`), and what is new waits in the item (`ready`) until that computer takes it.
-import { getJson, putJson, updateJson } from "./coder-store.mjs";
+import { getJson, putJson, updateJson, readJson } from "./coder-store.mjs";
 import { readConnectors, callTool, permOf, unsetPerm, asksAlways } from "./coder-mcp.mjs";
 import { okHost } from "../container/coder-secrets.mjs";
 import { permsHere } from "./team-shared.mjs";
 import { placeShut } from "./team-place.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { KINDS, WATCHES_PER_MATE, PAGES_MAX, WATCH_ID, byApp, checkWatch, watchWords, everyWords, pageAddress, pageLines, hasWords, pageDiff, itemsOf, newItems, findTool, argsFor } from "../container/gloopy-watch.mjs";
-import { readSchedules, writeSchedules, logRun, runsLeft, queueEvent, cardHolds, noteInChat } from "./gloopy-schedules.mjs";
+import { readSchedules, changeSchedules, logRun, runsLeft, countRun, queueEvent, cardHolds, noteInChat } from "./gloopy-schedules.mjs";
 import { callData, eventText, howOf } from "./gloopy-webhooks.mjs";
 import { keysUnder, some } from "./host-cloud.mjs";
 import { seesRepo } from "./coder-ghcloud.mjs";
@@ -45,10 +45,13 @@ const live = (w) => !w.ended, going = (w) => !w.ended && !w.paused;
 /** Changed in one conditional write, and the person's record of when the next look is. `f(items)` changes them; false: nothing is written. */
 async function change(bucket, uid, email, f, now = Date.now()) {
   let out = null;
-  const r = await updateJson(bucket, watchesKey(uid), async (d) => { const items = clean(d, now); out = await f(items); return out === false ? undefined : { items }; });
-  const items = r.value && Array.isArray(r.value.items) ? r.value.items : [];
-  const next = items.filter((w) => going(w) && !isLocalChat(w.chat)).reduce((m, w) => Math.min(m, w.kind === "github" ? w.until : Math.min(w.next, w.until)), Infinity);
-  if (Number.isFinite(next)) await putJson(bucket, dueKey(uid), { uid, email: String(email || ""), next }); else await bucket.delete(dueKey(uid)).catch(() => {});
+  await updateJson(bucket, watchesKey(uid), async (d) => { const items = clean(d, now); out = await f(items); return out === false ? undefined : { items }; }, { tries: 12 });
+  // (From the watches as they are kept now, and once more when somebody changed them meanwhile: an older list never has the last word.)
+  for (let i = 0, was = await readJson(bucket, watchesKey(uid), null); i < 5; i++) {
+    const next = clean(was.value, now).filter((w) => going(w) && !isLocalChat(w.chat)).reduce((m, w) => Math.min(m, w.kind === "github" ? w.until : Math.min(w.next, w.until)), Infinity);
+    if (Number.isFinite(next)) await putJson(bucket, dueKey(uid), { uid, email: String(email || ""), next }); else await bucket.delete(dueKey(uid)).catch(() => {});
+    const is = await readJson(bucket, watchesKey(uid), null); if (is.etag === was.etag) break; was = is;
+  }
   return out;
 }
 
@@ -108,21 +111,22 @@ const near = (lines, text) => { const t = text.toLowerCase(), i = Math.max(0, li
 // ── STARTING ITS JOB ──
 /** What it brought, fenced as data (gloopy-webhooks.mjs callData). */
 const fenced = (text) => callData(new Headers(), new TextEncoder().encode(text));
-/** Mate gets the task and what is new; busy, it waits its turn. Answers "started", "queued", "paused", "limit" or "full". */
+/** Mate gets the task and what is new; busy, or past the runs of this hour, it waits its turn (runDue says so in the chat when it can't run today). Answers "started", "queued", "paused" or "full". */
 export async function startOnEvent(env, { uid, email, coder, w, data, now }) {
   const bucket = env.CODER_BUCKET, sd = await readSchedules(bucket, uid), it = { id: w.id, name: w.name, event: { hook: w.id } };
-  const kept = async (result, why) => { logRun(sd, it, result, why, now); await writeSchedules(bucket, uid, email, sd); };
-  if (sd.paused) { await kept("skipped", "Mate was paused"); return "paused"; }
-  if (!runsLeft(sd, now)) { await kept("skipped", "Mate already ran the most jobs it may on its own for now"); return "limit"; }
+  const kept = (why) => changeSchedules(bucket, uid, email, (d) => logRun(d, it, "skipped", why, now));
+  if (sd.paused) { await kept("Mate was paused"); return "paused"; }
   let chat = chatOf(w), meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null);
   if (!meta && chat !== GLOOPY_ID) { chat = GLOOPY_ID; meta = await getJson(bucket, "coder/" + uid + "/" + chat + "/meta.json", null); }
-  if (!(meta && meta.status === "running") && !cardHolds(meta, now)) {
+  if (runsLeft(sd, now) && !(meta && meta.status === "running") && !cardHolds(meta, now)) {
     const r = await coder(new Request("https://gofarther.dev/api/coder/projects/" + chat + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: eventText(w.name, w.task, data, now, false, howOf(w.id)), scheduled: { id: w.id, name: w.name, when: watchWords(w), event: true } }) }), { id: uid, email }).catch(() => null);
-    if (r && r.status === 200) { const s2 = await readSchedules(bucket, uid); runsLeft(s2, now); s2.runs++; logRun(s2, it, "ran", "", now); await writeSchedules(bucket, uid, email, s2); return "started"; }
+    if (r && r.status === 200) { await changeSchedules(bucket, uid, email, (d) => countRun(d, it, now)); return "started"; }
   }
-  if (!queueEvent(sd, { hook: w.id, name: w.name, task: w.task, data, at: now, chat })) { await kept("skipped", "too much was waiting for Mate already"); return "full"; }
-  await writeSchedules(bucket, uid, email, sd);
-  return "queued";
+  const { out } = await changeSchedules(bucket, uid, email, (d) => queueEvent(d, { hook: w.id, name: w.name, task: w.task, data, at: now, chat }));
+  if (out) return "queued";
+  await kept("too much was waiting for Mate already");
+  await noteInChat(bucket, uid, "Skipped “" + w.name + "”: it happened, but too much was waiting for Mate already.", now, chat);
+  return "full";
 }
 /** News for one watch: its job started, or kept for the person's computer; and the watch over, when once is enough. */
 async function told(env, { uid, email, coder, w, data, now }) {
@@ -221,10 +225,12 @@ export async function githubForMate(env, { coder, fetchFn = fetch, allowed, deli
     const l = (await readWatches(bucket, rec.uid, now)).filter((w) => w.kind === "github" && live(w) && same(w.repo, repo));
     if (l.length) keep.push(rec); else continue;
     if ((await permsHere(bucket, rec.uid, await getJson(bucket, "coder/" + rec.uid + "/gloopy/permissions.json", null)))[PERM] === "deny") continue;
+    const paused = (await readSchedules(bucket, rec.uid)).paused === true;
     let sees = null;
     for (const w of l) {
       const n = news.find((x) => w.on.includes(x.on) && (!w.number || w.number === x.number) && (!w.by || same(w.by, x.by)) && (!w.branch || same(w.branch, x.branch)) && (!w.text || githubData(event, p).toLowerCase().includes(w.text.toLowerCase())));
-      if (!n || w.paused || w.until <= now || !(isLocalChat(w.chat) || allowed(rec.email))) continue;
+      // (All background work paused: one that starts once keeps waiting, and is not used up on news nobody gets.)
+      if (!n || w.paused || (paused && !w.again) || w.until <= now || !(isLocalChat(w.chat) || allowed(rec.email))) continue;
       // (Whoever may no longer see the repository hears nothing of it.)
       if (sees === null) sees = await seesRepo(env, bucket, rec.uid, repo, fetchFn);
       if (!sees || !(await firstTime(bucket, w.id + " " + n.key, now)) || (delivery && !(await firstTime(bucket, w.id + " " + delivery, now)))) continue;
@@ -266,12 +272,16 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
   try { w = b.action === "resume" ? { ...was, until: was.until > now ? was.until : now + 30 * DAY } : checkWatch(b, { now, okHost, was }); } catch (e) { return no(String((e && e.message) || e)); }
   if (was) w = { ...w, id: was.id, chat: page && b.chat ? b.chat : was.chat, at: was.at, times: was.times, found: was.found };
   else w = { ...w, id: "w" + crypto.randomUUID().replace(/-/g, "").slice(0, 10), chat, at: now };
+  const off = b.action === "edit" && was.paused === true && !was.ended; // (Changed while it is off: it stays off.)
   for (const k of ["paused", "ended", "endedAt", "trouble", "fails", "ready"]) delete w[k];
   // (Going on after a pause: what is there now counts as seen, as when it was made.)
-  w.at = now; w.rev = now; w.next = now + (w.minutes || 0) * MIN;
-  const others = all.filter((x) => live(x) && x.id !== w.id);
-  if (others.filter((x) => chatOf(x) === chatOf(w)).length >= WATCHES_PER_MATE) return no("One Mate watches at most " + WATCHES_PER_MATE + " things. Stop one first.");
-  if (w.kind === "page" && others.filter((x) => x.kind === "page").length >= PAGES_MAX) return no("At most " + PAGES_MAX + " pages are watched. Stop one first.");
+  w.at = now; w.rev = now; w.next = now + (w.minutes || 0) * MIN; if (off) w.paused = true;
+  const full = (l) => {
+    const others = l.filter((x) => live(x) && x.id !== w.id);
+    if (others.filter((x) => chatOf(x) === chatOf(w)).length >= WATCHES_PER_MATE) return "One Mate watches at most " + WATCHES_PER_MATE + " things. Stop one first.";
+    return w.kind === "page" && others.filter((x) => x.kind === "page").length >= PAGES_MAX ? "At most " + PAGES_MAX + " pages are watched. Stop one first." : "";
+  };
+  if (full(all)) return no(full(all));
   if (w.kind === "github") {
     if (!(await seesRepo(env, bucket, uid, w.repo, fetchFn))) return no("Coder can't see " + w.repo + " with your GitHub. Connect GitHub in Plugins, and give Coder's app that repository.");
     await updateJson(bucket, ghKey(w.repo), (d) => [...(Array.isArray(d) ? d : []).filter((x) => x.uid !== uid), { uid, email: String(email || "") }].slice(-200));
@@ -283,8 +293,18 @@ export async function watchAsk(env, bucket, { uid, email, chat, page = false }, 
     if (w.kind === "page" && w.on[0] === "gone" && !r.has) return no("The page doesn't say “" + w.text + "” now.");
     Object.assign(w, r.set || {}, { checked: now }); if (r.page) await putJson(bucket, pageKey(uid, w.id), { lines: r.page });
   }
-  await change(bucket, uid, email, (l) => { const i = l.findIndex((x) => x.id === w.id); if (i >= 0) l[i] = w; else if (was) return false; else l.push(w); }, now);
+  // (The limits once more in the write itself: two set at the same moment can't both be the last one.)
+  let bad = "";
+  await change(bucket, uid, email, (l) => { const i = l.findIndex((x) => x.id === w.id); bad = full(l) || (was && i < 0 ? "Nothing here has that id." : ""); if (bad) return false; if (i >= 0) l[i] = w; else l.push(w); }, now);
+  if (bad) { if (!was) await bucket.delete(pageKey(uid, w.id)).catch(() => {}); return no(bad); }
   return { ok: true, watch: shownWatch(w) };
+}
+/** A Mate deleted: what it watched goes with it. */
+export async function dropWatches(bucket, uid, email, chat) {
+  let gone = [];
+  if (!(await readWatches(bucket, uid)).some((w) => chatOf(w) === chat)) return;
+  await change(bucket, uid, email, (l) => { gone = l.filter((w) => chatOf(w) === chat); for (const w of gone) l.splice(l.indexOf(w), 1); return gone.length ? true : false; });
+  for (const w of gone) await bucket.delete(pageKey(uid, w.id)).catch(() => {});
 }
 /**
  * FOR THE MATES ON ONE COMPUTER, while its app is open (the page asks each minute): `chats`: the ones it has. Their due looks are done,

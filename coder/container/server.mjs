@@ -61,6 +61,7 @@ import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
 import { socialTools, SOCIAL_LINE } from "./mate-social.mjs";
 import { cleanReply } from "./mate-core.mjs";
+import { SCHEDULES_SHOWN } from "./gloopy-schedule.mjs";
 import { mediaTools, MEDIA_LINE } from "./gloopy-media.mjs";
 import { watchTools, WATCH_LINE } from "./gloopy-watch.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
@@ -8378,7 +8379,7 @@ export function createApp({ previewOnly = null, kept = null, gitVia = false, mod
     // Gloopy's pages, as the Worker keeps them (2026-11-09): in its context, and for its page tool.
     const pages = gloopy && Array.isArray(body.pages) ? body.pages.filter((x) => x && typeof x === "object").slice(0, 100) : [];
     // Gloopy's schedules, as the Worker keeps them (2026-11-09): in its context, and for its schedule tool.
-    const schedules = gloopy && Array.isArray(body.schedules) ? body.schedules.filter((x) => x && typeof x === "object").slice(0, 20) : [];
+    const schedules = gloopy && Array.isArray(body.schedules) ? body.schedules.filter((x) => x && typeof x === "object").slice(0, SCHEDULES_SHOWN) : [];
     const permissions = gloopy && body.permissions && typeof body.permissions === "object" ? body.permissions : null;
     // Gloopy's webhooks, as the Worker keeps them (2026-11-09): in its context, and for its webhook tool, with the public
     // address they are called at (the Worker's own, as its egress says).

@@ -70,15 +70,16 @@ const today = (now) => new Date(now).toISOString().slice(0, 10);
 const dayOf = (d, now) => { const x = d && typeof d === "object" ? d : {}; return x.day === today(now) ? x : { ...x, day: today(now), calls: 0, meets: 0, to: {} }; };
 const forgetOpen = (bucket, uid, id) => updateJson(bucket, listKey(uid), (d) => (d && Array.isArray(d.open) && d.open.some((x) => x.id === id) ? { ...d, open: d.open.filter((x) => x.id !== id) } : undefined));
 
+// (A meeting every week has one link for all its days: only the same day's is the same meeting. One planned weeks ahead stays on the list till it is over.)
 /** A place in the day's count, for this account and for everybody: "" or why not. Taken before anything is dialled. */
 async function takePlace(bucket, who, item, p, now) {
   const f = item.kind === "call" ? "calls" : "meets"; let no = "";
   await updateJson(bucket, listKey(who.id), (d) => {
-    const x = dayOf(d, now), open = (Array.isArray(x.open) ? x.open : []).filter((o) => now - o.at < KEEP_OPEN_MS); no = "";
+    const x = dayOf(d, now), open = (Array.isArray(x.open) ? x.open : []).filter((o) => now - Math.max(o.at, o.joinAt || 0) < KEEP_OPEN_MS); no = "";
     if ((x[f] || 0) >= p.day) no = "that is all the " + (f === "calls" ? "calls" : "meetings") + " for today (" + p.day + "). They start again tomorrow";
     else if (item.kind === "call" && open.some((o) => o.kind === "call" && !o.over && now - o.at < (p.seconds + 600) * 1000)) no = "another call is still going. One at a time";
     else if (item.kind === "call" && ((x.to || {})[item.to] || 0) >= 3) no = "that number was called 3 times today already";
-    else if (item.kind === "meeting" && open.some((o) => o.kind === "meeting" && !o.over && o.to === item.to)) no = "it is joining that meeting already";
+    else if (item.kind === "meeting" && open.some((o) => o.kind === "meeting" && !o.over && o.to === item.to && Math.abs((o.joinAt || o.at) - (item.joinAt || now)) < p.seconds * 1000)) no = "it is joining that meeting already";
     else if (item.kind === "meeting" && open.filter((o) => o.kind === "meeting" && !o.over).length >= 10) no = "it has 10 meetings to join already";
     return no ? undefined : { ...x, uid: who.id, email: who.email, open: [...open, { ...item, at: now }], [f]: (x[f] || 0) + 1, ...(item.kind === "call" ? { to: { ...(x.to || {}), [item.to]: ((x.to || {})[item.to] || 0) + 1 } } : {}) };
   });
@@ -128,7 +129,7 @@ export async function askedOfLines(L, { who, mate, here = false, turn = 0, from 
     const later = a.at > now + 10 * MIN;
     Object.assign(rec, { state: later ? "planned" : "joining", title: a.title, service: a.service, link: a.link, joinAt: later ? a.at : 0 });
   }
-  const full = await takePlace(bucket, who, { id, mate, kind, here, to: kind === "call" ? rec.number : rec.link }, p, now); if (full) return { error: full };
+  const full = await takePlace(bucket, who, { id, mate, kind, here, to: kind === "call" ? rec.number : rec.link, ...(rec.joinAt ? { joinAt: rec.joinAt } : {}) }, p, now); if (full) return { error: full };
   // (Its cost counts on the account's plan, once plans are on: plan-lines.mjs.)
   const stop = await lineStart(env, rec, p.seconds, now); if (stop) { await forgetOpen(bucket, uid, id); return { error: stop }; }
   await putJson(bucket, recKey(uid, mate, id), rec);

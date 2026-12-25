@@ -8,6 +8,7 @@
 // owner sees it on request; Gloopy never does. A call proves it has the key by sending it (Authorization: Bearer <key>)
 // or by signing its body with it (GitHub's X-Hub-Signature-256: sha256=<HMAC-SHA256 in hex>).
 
+import { updateJson } from "./coder-store.mjs";
 import { cleanWebhook, WEBHOOKS_MAX, HOOK_ID } from "../container/gloopy-schedule.mjs";
 import { GLOOPY_ID, GLOOPY_CHAT_ID } from "../container/gloopy-chats.mjs";
 import { WATCH_ID } from "../container/gloopy-watch.mjs";
@@ -33,30 +34,32 @@ async function getJson(bucket, key, fallback) {
 const putJson = (bucket, key, v) => bucket.put(key, JSON.stringify(v), { httpMetadata: { contentType: "application/json" } });
 
 /** A person's webhooks: [{ id, name, task, at, calls, last }]. */
-export async function readWebhooks(bucket, uid) {
-  const l = await getJson(bucket, listKey(uid), []);
+export const readWebhooks = async (bucket, uid) => hooksOf(await getJson(bucket, listKey(uid), []));
+function hooksOf(l) {
   return (Array.isArray(l) ? l : []).map((x) => { const w = cleanWebhook(x); return w && HOOK_ID.test(String(x.id || "")) ? { id: x.id, ...w, at: Number(x.at) || 0, calls: Number(x.calls) || 0, last: Number(x.last) || 0, ...(GLOOPY_CHAT_ID.test(String(x.chat || "")) && x.chat !== GLOOPY_ID ? { chat: x.chat } : {}) } : null; }).filter(Boolean).slice(0, WEBHOOKS_MAX);
 }
-export const writeWebhooks = (bucket, uid, list) => putJson(bucket, listKey(uid), list.slice(0, WEBHOOKS_MAX));
+/** Changed as they are at that moment, in one conditional write: `fn(list)` answers the new list, or undefined to leave them. */
+const changeHooks = (bucket, uid, fn) => updateJson(bucket, listKey(uid), (l) => { const n = fn(hooksOf(l)); return n && n.slice(0, WEBHOOKS_MAX); }, { tries: 12 });
+/** One more call of it, counted. */
+export const countCall = (bucket, uid, id, now = Date.now()) => changeHooks(bucket, uid, (l) => { const w = l.find((x) => x.id === id); if (!w) return undefined; w.calls++; w.last = now; return l; });
 
 /** A webhook kept (checked again here), with the record of whose it is; null past WEBHOOKS_MAX or when its id is taken. */
 export async function addWebhook(bucket, uid, email, spec, now = Date.now(), chat = "") {
   const w = cleanWebhook(spec);
   const id = String((spec && spec.id) || "");
   if (!w || !HOOK_ID.test(id)) return null;
-  const list = await readWebhooks(bucket, uid);
-  if (list.length >= WEBHOOKS_MAX || list.some((x) => x.id === id) || (await bucket.get(HOOK_PREFIX + id + ".json"))) return null;
+  if (await bucket.get(HOOK_PREFIX + id + ".json")) return null;
   const item = { id, ...w, at: now, calls: 0, last: 0, ...(chat && chat !== GLOOPY_ID ? { chat } : {}) };
+  let kept = false;
+  await changeHooks(bucket, uid, (l) => { kept = l.length < WEBHOOKS_MAX && !l.some((x) => x.id === id); return kept ? [...l, item] : undefined; });
+  if (!kept) return null;
   await putJson(bucket, HOOK_PREFIX + id + ".json", { uid, email: String(email || ""), at: now });
-  await writeWebhooks(bucket, uid, [...list, item]);
   return item;
 }
 
 /** A webhook taken away: its address stops working at once. */
 export async function removeWebhook(bucket, uid, id) {
-  const list = await readWebhooks(bucket, uid);
-  if (!list.some((x) => x.id === id)) return false;
-  await writeWebhooks(bucket, uid, list.filter((x) => x.id !== id));
+  if (!(await changeHooks(bucket, uid, (l) => (l.some((x) => x.id === id) ? l.filter((x) => x.id !== id) : undefined))).wrote) return false;
   if (typeof bucket.delete === "function") await bucket.delete(HOOK_PREFIX + id + ".json");
   return true;
 }
