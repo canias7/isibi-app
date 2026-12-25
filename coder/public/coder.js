@@ -8750,12 +8750,14 @@
       webPaint(b); webTick();
     });
   }
+  // (What is typed there goes 1,000 characters at a time, in order; no emoji cut in two.)
+  const typeParts = (t) => { const out = ['']; for (const c of t) { if (out[out.length - 1].length + c.length > 1000) out.push(''); out[out.length - 1] += c; } return out; };
   // Keys typed on the page itself: letters go together (a short pause sends them); Enter, Tab, arrows and the like one by one.
   const WEB_KEYS = new Set(['Enter', 'Tab', 'Backspace', 'Delete', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
   function webKey(e) {
     const w = S.web;
     if (!w || !w.control) return;
-    const flush = () => { if (S.webTyped) { const t = S.webTyped; S.webTyped = ''; webInput({ kind: 'type', text: t }); } };
+    const flush = () => { if (S.webTyped) { const t = S.webTyped; S.webTyped = ''; for (const part of typeParts(t)) webInput({ kind: 'type', text: part }); } };
     if ((e.ctrlKey || e.metaKey) && /^[a-z]$/i.test(e.key)) { e.preventDefault(); flush(); return webInput({ kind: 'key', key: (e.ctrlKey || scrOn() ? 'Control+' : 'Meta+') + e.key.toUpperCase() }); }
     if (WEB_KEYS.has(e.key)) { e.preventDefault(); flush(); return webInput({ kind: 'key', key: e.key }); }
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -9321,6 +9323,8 @@
     for (const f of files) {
       if ((S.attach || []).length >= 20) { note('At most 20 files with one message.'); break; }
       if (f.size > 25 * 1048576) { note(f.name + ' is over 25 MB.'); continue; }
+      // (Mate keeps 300 MB in all: more than that at once would push out the first ones before the message is sent.)
+      if (GLOOPY && S.project && S.project.where !== 'local' && (S.attach || []).reduce((n, x) => n + (Number(x.size) || 0), f.size) > 300 * 1048576) { note('Files with one message can be 300 MB together.'); break; }
       const chip = { name: f.name, size: f.size, up: true };
       // (THE CHAT THE FILE WAS ATTACHED IN, R3: a file still being read when another chat is opened lands in its own chat's
       // box, not in the one on screen. `box()`: that chat's files, in the box now or kept with its draft.)
@@ -9338,9 +9342,9 @@
       const peekData = f.size <= 10 * 1048576 ? await readB64(f) : null;
       const pages = peekData ? peekRemember(f, peekData, f.type) : 0;
       const r = await call('/projects/' + encodeURIComponent(S.project.id) + '/files', { method: 'PUT', raw: f });
-      S.attach = (S.attach || []).filter((x) => x !== chip);
+      box((a) => a.filter((x) => x !== chip));
       if (r.status !== 200 || !r.data || !r.data.file) note((r.data && r.data.error) || f.name + ' could not be attached.');
-      else { if (peekData) peekRemember(r.data.file, peekData, f.type); S.attach = [...S.attach, { id: r.data.file.id, name: r.data.file.name, size: r.data.file.size, type: f.type, ...(pages ? { pages } : {}) }]; }
+      else { if (peekData) peekRemember(r.data.file, peekData, f.type); box((a) => [...a, { id: r.data.file.id, name: r.data.file.name, size: r.data.file.size, type: f.type, ...(pages ? { pages } : {}) }]); }
       draw();
     }
   }
@@ -20596,7 +20600,7 @@
       if (S.webWheelTimer) return;
       S.webWheelTimer = setTimeout(() => { const dy = Math.round(S.webWheel); S.webWheel = 0; S.webWheelTimer = 0; if (dy) webInput({ kind: 'scroll', dy, ...(S.webAt || {}) }); S.webAt = null; }, 200);
     });
-    const webTypeBox = () => { const box = root.querySelector('#cdWebType'); const t = box ? box.value : ''; if (!t) return; box.value = ''; S.webBox = ''; webInput({ kind: 'type', text: t.slice(0, 1000) }); };
+    const webTypeBox = () => { const box = root.querySelector('#cdWebType'); const t = box ? box.value : ''; if (!t) return; box.value = ''; S.webBox = ''; for (const part of typeParts(t)) webInput({ kind: 'type', text: part }); };
     on('#cdWebType', 'input', (e) => { S.webBox = e.currentTarget.value; });
     on('#cdWebSend', 'click', webTypeBox);
     on('#cdWebType', 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); webTypeBox(); } });

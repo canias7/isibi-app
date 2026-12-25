@@ -8,6 +8,8 @@
 // per person (coder/<uid>/gloopy/files/<id>, listed in files.json), the oldest going first past FILES_MAX or
 // FILES_TOTAL_MAX, and are only ever given out to the owner (signed in) or to that person's running Gloopy job.
 import { placeShut } from "./team-place.mjs";
+import { updateJson } from "./coder-store.mjs";
+import { fitName } from "../container/coder-text.mjs";
 
 /** At most: one file the owner attaches; one Gloopy sends (as its machine reads them); files kept; all of them together. */
 export const FILE_IN_MAX = 25 * 1024 * 1024, FILE_OUT_MAX = 5 * 1024 * 1024, FILES_MAX = 100, FILES_TOTAL_MAX = 300 * 1024 * 1024;
@@ -40,7 +42,7 @@ export const extOf = (name) => { const m = /\.([A-Za-z0-9]{1,6})$/.exec(String(n
 export function cleanName(name) {
   let n = String(name == null ? "" : name).split(/[/\\]/).pop().replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/[<>:"|?*]/g, "_").replace(/\s+/g, " ").trim();
   n = n.replace(/^\.+/, "");
-  if (n.length > 120) { const e = extOf(n); n = n.slice(0, 119 - e.length).trim() + "." + e; }
+  n = fitName(n);
   return n && FILE_TYPES[extOf(n)] ? n : "";
 }
 
@@ -52,10 +54,11 @@ async function getJson(bucket, key, fallback) {
 
 /** A person's files: [{ id, name, size, type, dir: "in" | "out", at }], newest first. */
 export async function readFiles(bucket, uid) {
-  const l = await getJson(bucket, listKey(uid), []);
-  return (Array.isArray(l) ? l : []).filter((x) => x && FILE_ID.test(x.id) && cleanName(x.name) && (x.dir === "in" || x.dir === "out")).map((x) => ({ id: x.id, name: cleanName(x.name), size: Number(x.size) || 0, type: FILE_TYPES[extOf(x.name)], dir: x.dir, at: Number(x.at) || 0 })).slice(0, FILES_MAX);
+  return cleanList(await getJson(bucket, listKey(uid), []));
 }
-const writeFiles = (bucket, uid, list) => bucket.put(listKey(uid), JSON.stringify(list), { httpMetadata: { contentType: "application/json" } });
+const cleanList = (l) => (Array.isArray(l) ? l : []).filter((x) => x && FILE_ID.test(x.id) && cleanName(x.name) && (x.dir === "in" || x.dir === "out")).map((x) => ({ id: x.id, name: cleanName(x.name), size: Number(x.size) || 0, type: FILE_TYPES[extOf(x.name)], dir: x.dir, at: Number(x.at) || 0 })).slice(0, FILES_MAX);
+/** The list changed as it is at that moment (two files at once, from two windows or from Mate and the person, both stay on it. 2026-12-25). */
+const changeFiles = (bucket, uid, fn) => updateJson(bucket, listKey(uid), (l) => fn(cleanList(l)), { fallback: [], tries: 12 });
 
 /**
  * A FILE KEPT (the owner's attachment, "in", or one Gloopy sent, "out"): its name checked, its size within its limit;
@@ -70,19 +73,20 @@ export async function keepFile(bucket, uid, { name, bytes, dir, max: most = 0 },
   if (size > max) return { error: "That file is over " + max / 1048576 + " MB." };
   const item = { id: "f" + crypto.randomUUID().replace(/-/g, "").slice(0, 12), name: n, size, type: FILE_TYPES[extOf(n)], dir: dir === "out" ? "out" : "in", at: now };
   await bucket.put(fileKey(uid, item.id), bytes, { httpMetadata: { contentType: item.type }, customMetadata: { name: n } });
-  let list = [item, ...(await readFiles(bucket, uid))];
-  const drop = [];
-  while (list.length > FILES_MAX || list.reduce((a, x) => a + x.size, 0) > FILES_TOTAL_MAX) drop.push(list.pop());
+  let list = [], drop = [];
+  await changeFiles(bucket, uid, (was) => {
+    list = [item, ...was]; drop = [];
+    while (list.length > FILES_MAX || list.reduce((a, x) => a + x.size, 0) > FILES_TOTAL_MAX) drop.push(list.pop());
+    return list;
+  });
   for (const x of drop) if (x.id !== item.id && typeof bucket.delete === "function") await bucket.delete(fileKey(uid, x.id));
-  await writeFiles(bucket, uid, list);
   return list.some((x) => x.id === item.id) ? item : { error: "That file is too big to keep." };
 }
 
 /** A file taken away. */
 export async function removeFile(bucket, uid, id) {
-  const list = await readFiles(bucket, uid);
-  if (!list.some((x) => x.id === id)) return false;
-  await writeFiles(bucket, uid, list.filter((x) => x.id !== id));
+  const { wrote } = await changeFiles(bucket, uid, (list) => (list.some((x) => x.id === id) ? list.filter((x) => x.id !== id) : undefined));
+  if (!wrote) return false;
   if (typeof bucket.delete === "function") await bucket.delete(fileKey(uid, id));
   return true;
 }
@@ -96,8 +100,8 @@ export async function fileOf(bucket, uid, id) {
   return o ? { item, body: o.body !== undefined ? o.body : await o.arrayBuffer() } : null;
 }
 
-/** The list as Gloopy is told of it with each message (the most recent 30). */
-export const filesForTurn = (list) => list.slice(0, 30).map((x) => ({ id: x.id, name: x.name, size: x.size, dir: x.dir, at: x.at }));
+/** The list as Mate (whose `files list` gives them all, its instructions the first 30) and the page's Files are given it. (Only 30 until 2026-12-25: the others could not be opened or deleted.) */
+export const filesForTurn = (list) => list.map((x) => ({ id: x.id, name: x.name, size: x.size, dir: x.dir, at: x.at }));
 
 /**
  * A FILE, DOWNLOADED (by the owner, signed in): always saved, never opened in the page, as its own name. Answers a

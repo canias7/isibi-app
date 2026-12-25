@@ -6,7 +6,7 @@ import { purchaseAnswer, cardAllowed, notePayWith, readOffers } from "./gloopy-p
 import { walletAsk, walletCard, walletList } from "./gloopy-wallets.mjs";
 import { findOffers, findersOn } from "./gloopy-search.mjs";
 import { signedIn, desktopOk, DESKTOP_HEADER } from "./coder-local.mjs";
-import { readLogins, saveLogin, restoreLogin, editLogin, loginList, loginFor, loginSite, readCards, editCard, cardLabel, cardFor, cardsForTurn, readContacts, saveContact, editContact, CONTACTS_MAX, contactList } from "./gloopy-vault.mjs";
+import { readLogins, saveLogin, restoreLogin, editLogin, loginList, loginFor, loginSite, readCards, editCard, cardLabel, cardFor, cardsForTurn, readContacts, saveContact, editContact, CONTACTS_MAX, LOGINS_MAX, contactList } from "./gloopy-vault.mjs";
 
 export const DESKTOP_VAULT_PATH = "/api/coder/desktop/gloopy-vault";
 const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -28,8 +28,8 @@ export async function vaultAnswer(env, bucket, uid, body, { perms, asked = false
       return item ? json({ ok: true, id: item.id, current: had.password }) : json({ error: "that login could not be kept" }, 400);
     }
     if (perms.signup === "deny") return no();
-    const item = await saveLogin(env, bucket, uid, { site: body.site, username: body.username, password: body.password, made: true });
-    return item ? json({ ok: true, id: item.id }) : json({ error: "that login could not be kept" }, 400);
+    const item = await saveLogin(env, bucket, uid, { site: body.site, username: body.username, password: body.password, made: true, room: true });
+    return item ? json({ ok: true, id: item.id }) : (await readLogins(env, bucket, uid)).length >= LOGINS_MAX ? json({ error: "the owner's Vault is full (" + LOGINS_MAX + " logins): they remove one in Settings first" }, 409) : json({ error: "that login could not be kept" }, 400);
   }
   // (The password from before a change that never went through is the login's again. It must be named: only who has it can.)
   if (typeof body.restore === "string") return perms.login !== "deny" && (await restoreLogin(env, bucket, uid, body.restore, body.password)) ? json({ ok: true }) : no();

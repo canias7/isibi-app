@@ -247,7 +247,7 @@ function testSite() {
     "/": '<title>Shop</title><h1>Shop</h1><form action="/search"><label>Search <input name=q></label><button>Go</button></form><label>Password <input type=password name=pw></label>',
     "/search": "<title>Results</title><h1>Results</h1><p>You searched for QUERY.</p>",
     "/login": '<title>Sign in</title><h1>Sign in</h1><form method=post action=/session><label>Email <input name=u></label><label>Password <input type=password name=p></label><button>Sign in</button></form>',
-    "/account": '<title>Your account</title><h1>Hello, Ana</h1><form method=post action=/order><button>Place order</button></form>',
+    "/account": '<title>Your account</title><h1>Hello, Ana</h1><p>Total €72.00</p><form method=post action=/order><button>Place order</button></form>',
     "/ordered": "<title>Ordered</title><h1>Thank you</h1>",
     "/stays": '<title>Sign in</title><label>Email <input name=u></label><label>Password <input type=password name=p></label><button type=button>Sign in</button>',
   };
@@ -666,11 +666,14 @@ test("GL19 (2026-11-09) all of it, for real (where Chromium is installed): Mate 
   // Grok, as a script: each of Gloopy's calls in order (reading what its browser showed), and the checks.
   const seen = [], checks = [];
   const lastTool = (req) => String(req.messages.filter((m) => m.role === "tool").at(-1).content);
+  let placeRef = "";
   const steps = [
     () => say("", [call("browser", { action: "open", url: siteBase + "/login" }, "o1")]),
     (req) => { const o = lastTool(req); return say("I need you to sign in first.", [call("sign_in", { password_ref: refOf(o, /textbox "Password" \[ref=([a-z0-9]+)\]/), username_ref: refOf(o, /- generic \[ref=([a-z0-9]+)\]:\n\s+- text: Email/), submit_ref: refOf(o, /button "Sign in" \[ref=([a-z0-9]+)\]/), reason: "To order the red shoes on your account" }, "s1")]); },
     (req) => { assert.match(JSON.stringify(req.messages), /the owner signed in to 127\.0\.0\.1:\d+ through the private sign-in form\. You never see what they typed\. Your browser's page is now “Your account”/); return say("", [call("browser", { action: "look" }, "l1")]); },
-    (req) => say("", [call("browser", { action: "click", ref: refOf(lastTool(req), /button "Place order" \[ref=([a-z0-9]+)\]/) }, "c1")]),
+    // (The order is written down before its last button: gloopy-buying.mjs.)
+    (req) => { placeRef = refOf(lastTool(req), /button "Place order" \[ref=([a-z0-9]+)\]/); return say("", [call("pay", { total: "€72.00", reason: "Red shoes", items: [{ name: "Red shoes" }], delivery: "2 to 3 days", cancellation: "not shown" }, "w1")]); },
+    () => say("", [call("browser", { action: "click", ref: placeRef }, "c1")]),
     (req) => { assert.match(JSON.stringify(req.messages), /It was done: Clicked “Place order”\. Your browser's page is now “Ordered” at http:\/\/127\.0\.0\.1:\d+\/ordered/); return say("Your order is placed."); },
   ];
   let n = 0;
@@ -681,7 +684,7 @@ test("GL19 (2026-11-09) all of it, for real (where Chromium is installed): Mate 
     if (isSigninCheck(req)) return SIGNIN_REAL;
     return steps[Math.min(n++, steps.length - 1)](req);
   };
-  const srv = http.createServer(createApp({ ...roots, env: { ...process.env, CODER_IMAGE: "full" }, browserRoot, send }));
+  const srv = http.createServer(createApp({ ...roots, env: { ...process.env, CODER_IMAGE: "full" }, browserRoot, vaultFetch: (u, o) => handleCoder(new Request(u, o), env, {}, deps), send })); // (What it asks of the Worker, an order to place too, goes to this one: never out to the internet.)
   await new Promise((r) => srv.listen(0, r));
   const base = "http://127.0.0.1:" + srv.address().port;
   const bucket = fakeBucket();
@@ -719,12 +722,12 @@ test("GL19 (2026-11-09) all of it, for real (where Chromium is installed): Mate 
     const ap = events().find((e) => e.type === "approval");
     assert.deepEqual([ap.step, ap.site, ap.why], [STEP_ORDER, host, "This would place the order."]);
     assert.match(ap.url, /\/account$/);
-    assert.deepEqual({ ...st.project.pending, at: 0 }, { kind: "approval", id: ap.id, step: STEP_ORDER, site: host, at: 0 });
+    assert.deepEqual({ ...st.project.pending, at: 0 }, { kind: "approval", id: ap.id, step: STEP_ORDER, site: host, order: "€72.00", purchase: st.project.pending.purchase, at: 0 });
     assert.equal(checks.length, 1, "only the click was checked (not the open or the look)");
     assert.match(checks[0].messages[1].content, /- Signed in to 127\.0\.0\.1:\d+\n\nTHE OWNER'S RULES:\n\(none\)\n\nTHE PAGE: Your account — http:\/\/127\.0\.0\.1:\d+\/account\n\nTHE STEP: Click the button “Place order” \(in a form that sends to http:\/\/127\.0\.0\.1:\d+\/order\)$/);
     // 4. You allow it: done by Gloopy's machine, and Gloopy is told.
     r = await (await go("projects/" + GLOOPY_ID + "/approve", { method: "POST", body: JSON.stringify({ id: ap.id, decision: "once" }) })).json();
-    assert.equal(r.said, "Allowed: " + STEP_ORDER);
+    assert.equal(r.said, "Pay €72.00 on " + host);
     st = await message(r.said);
     assert.ok(events().some((e) => e.type === "done" && e.text === "Your order is placed."));
     assert.equal(st.project.pending, null);
@@ -2343,7 +2346,7 @@ test("GL54 (2026-11-09) paying, for real (where Chromium is installed): Mate ask
   const roots = { root: await mkdtemp(join(tmpdir(), "gl-pw-")), gitRoot: await mkdtemp(join(tmpdir(), "gl-pg-")), memRoot: await mkdtemp(join(tmpdir(), "gl-pm-")), bgRoot: await mkdtemp(join(tmpdir(), "gl-pbg-")) };
   const seen = [];
   const lastTool = (req) => String(req.messages.filter((m) => m.role === "tool").at(-1).content);
-  const pay = (req) => { const o = lastTool(req); const r = (re) => refOf(o, re); return say("", [call("pay", { number_ref: r(/textbox "Card number" \[ref=([a-z0-9]+)\]/), expiry_ref: r(/textbox "Expiration date" \[ref=([a-z0-9]+)\]/), cvc_ref: r(/textbox "CVC" \[ref=([a-z0-9]+)\]/), postal_ref: r(/textbox "ZIP" \[ref=([a-z0-9]+)\]/), name_ref: r(/textbox "Name on card" \[ref=([a-z0-9]+)\]/), total: "€72.00", reason: "Strider Red, size 39" }, "p" + seen.length)]); };
+  const pay = (req) => { const o = lastTool(req); const r = (re) => refOf(o, re); return say("", [call("pay", { number_ref: r(/textbox "Card number" \[ref=([a-z0-9]+)\]/), expiry_ref: r(/textbox "Expiration date" \[ref=([a-z0-9]+)\]/), cvc_ref: r(/textbox "CVC" \[ref=([a-z0-9]+)\]/), postal_ref: r(/textbox "ZIP" \[ref=([a-z0-9]+)\]/), name_ref: r(/textbox "Name on card" \[ref=([a-z0-9]+)\]/), total: "€72.00", reason: "Strider Red, size 39", items: [{ name: "Strider Red" }], delivery: "2 to 3 days", cancellation: "not shown", ...(orders.length ? { again: true, card: "new" } : {}) }, "p" + seen.length)]); };
   const place = (req) => { const o = lastTool(req); return say("", [call("browser", { action: "look" }, "l" + seen.length)]); };
   const click = (req) => say("", [call("browser", { action: "click", ref: refOf(lastTool(req), /button "Place order" \[ref=([a-z0-9]+)\]/) }, "c" + seen.length)]);
   const steps = [
@@ -2352,6 +2355,8 @@ test("GL54 (2026-11-09) paying, for real (where Chromium is installed): Mate ask
     // After the card form: Gloopy looks (the card is blanked), then places the order.
     place,
     (req) => { const o = lastTool(req); assert.ok(o.includes('textbox "CVC"') && o.includes(BLANKED) && !o.includes("4242"), o); return click(req); },
+    // (It says how the order went, or no other can be started there; the next one asks for a card, where the saved one can be picked.)
+    () => say("", [call("pay", { result: "paid", total: "€72.00", note: "Thank you: your order is placed" }, "r1")]),
     () => say("Ordered: Strider Red, size 39, €72.00."),
     // Next time: the saved card.
     () => say("", [call("browser", { action: "open", url: S + "/checkout" }, "o2")]),
@@ -2366,7 +2371,7 @@ test("GL54 (2026-11-09) paying, for real (where Chromium is installed): Mate ask
   // The check before each click (it runs always: the audit, 2026-11-10) answers on its own: placing the order is buying,
   // which the owner's settings allow. What it is sent counts as sent to Grok too.
   const checked = [];
-  const srv = http.createServer(createApp({ ...roots, env: { ...process.env, CODER_IMAGE: "full" }, browserRoot, send: async (req) => { seen.push(req); if (String(req.messages[0].content).startsWith(CHECK_SYSTEM)) { checked.push(req); return { message: { role: "assistant", content: JSON.stringify({ kind: "buy", decision: "ask", rule: "", why: "This places the order." }) } }; } return steps[Math.min(n++, steps.length - 1)](req); } }));
+  const srv = http.createServer(createApp({ ...roots, env: { ...process.env, CODER_IMAGE: "full" }, browserRoot, vaultFetch: (u, o) => handleCoder(new Request(u, o), env, {}, deps), send: async (req) => { seen.push(req); if (String(req.messages[0].content).startsWith(CHECK_SYSTEM)) { checked.push(req); return { message: { role: "assistant", content: JSON.stringify({ kind: "buy", decision: "ask", rule: "", why: "This places the order." }) } }; } return steps[Math.min(n++, steps.length - 1)](req); } }));
   await new Promise((r) => srv.listen(0, r));
   const base = "http://127.0.0.1:" + srv.address().port;
   const deps = { fetchFn: async () => new Response("{}", { status: 404 }), authUser: async () => ({ id: "u1", email: "me@x.y" }),

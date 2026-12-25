@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: A Mate's own tools, tried at their limits
+
+- **A cloud Mate can buy again.** It checks the total on the page before it orders, but in its real browser it could not read the page's words, so every order was refused. Two older tests that buy in a real browser had shown it, but they are left out of the tests on GitHub.
+- **All 20 files of a message reach a cloud Mate.** Files 11 to 20 were left out without a word. Two files going up at the same moment both stay, and Settings, Files lists every file, not only 30.
+- A file still going up when you open another Mate stays with the Mate you gave it to. More than 300 MB in one message is said right away.
+- Long file names keep their ending (".pdf") and work in every language. A hundred pictures all called "image.jpg" work too.
+- **A full Vault never throws out a login or a card you saved.** Mate tells you the new one could not be saved. With 100 pages kept, Mate says so instead of "published".
+- Mate can type up to 50,000 characters into a page, and what you type into its browser arrives whole. Before, the end was cut off.
+- A page of a site you set to Never is not shown to Mate, also when a link or Back leads there.
+
 ## 2026-12-25: The site is live; the desktop apps go out as 0.1.99
 
 - **gofarther.dev has everything built this week.** Memberships and teams stay off. Opened as a visitor on a computer's and a phone's screen: no errors. Not tried yet: signing in there and a chat with the real AI.
