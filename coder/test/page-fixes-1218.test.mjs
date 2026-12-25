@@ -126,8 +126,8 @@ test("PF5 in the browser at 390px: \"Check your email\" with a long address stay
   const browser = await chromium.launch();
   try {
     const { page, ctx, errors } = await open(browser, { auth: AUTH_OUT, width: 390, height: 844 });
-    await page.waitForSelector("#gfSignin");
-    await page.click("#gfSignin");
+    await page.waitForSelector("#lpSignin");
+    await page.click("#lpSignin");
     await page.waitForSelector("#gfMail:visible");
     await page.fill("#gfMail", "someone.with.a.really.long.address.for.work.and.more@a-very-long-company-domain-name.example.com");
     await page.click("#gfGo");

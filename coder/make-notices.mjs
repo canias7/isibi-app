@@ -77,6 +77,7 @@ export const BUNDLED = Object.freeze({
     { name: "xterm.js and its fit, web-links and search addons", version: "not recorded in the files", license: "MIT", where: "/vendor/xterm*.js, /vendor/xterm.css", text: MIT("2017-2019, The xterm.js authors; Copyright (c) 2014-2016, SourceLair Private Company; Copyright (c) 2012-2013, Christopher Jeffrey") },
     { name: "pdf.js (pdfjs-dist, legacy build)", version: "4.10.38", license: "Apache-2.0", where: "/vendor/pdfjs/", text: "Copyright Mozilla Foundation. " + APACHE_NOTE },
     { name: "Simple Icons (company logos)", version: "-", license: "CC0-1.0", where: "/logos/", text: "Public domain (CC0 1.0). The brands' trademarks belong to their owners." },
+    { name: "DM Sans font (Fontsource build)", version: "5.3.1", license: "OFL-1.1", where: "/landing/dm-sans.woff2", text: { file: "public/landing/dm-sans-LICENSE.txt" } },
     { name: "Inter and Geist Mono fonts", version: "-", license: "OFL-1.1", where: "loaded from Google Fonts, not hosted here", text: "SIL Open Font License 1.1; served by Google Fonts." },
   ],
 });
