@@ -29,7 +29,14 @@ const ABOUT = `const c = el.tagName === 'LABEL' && el.control ? el.control : el,
     : ac.includes('cc-exp') || /exp-?date|expiry|expiration|encryptedexpiry/.test(attrs) || /expir|mm\\s*\\/\\s*yy/.test(words) ? 'exp'
     : ac.includes('cc-name') || /cardholder|card.?holder|name.?on.?card|nameoncard/.test(all) ? 'name'
     : ac.includes('cc-number') || /cardnumber|card.?number|ccnumber|cc-number|creditcard|encryptedcardnumber/.test(attrs) || /card number|credit or debit card|\\b\\d{4} \\d{4} \\d{4} \\d{4}\\b/.test(words) ? 'number' : '';
-  const about = { name: String(name || '').replace(/\\s+/g, ' ').trim().slice(0, 120), tag: t.toLowerCase(), type: at('type').toLowerCase(), role: at('role'), password: t === 'INPUT' && c.type === 'password', card, form: !!(c.form || c.closest('form')), formAction: String((c.form && c.form.action) || ''), href: String(el.href || ''), secure: window.isSecureContext === true };`;
+  const about = { name: String(name || '').replace(/\\s+/g, ' ').trim().slice(0, 120), tag: t.toLowerCase(), type: at('type').toLowerCase(), role: at('role'), password: t === 'INPUT' && c.type === 'password', card, form: !!(c.form || c.closest('form')), formAction: String((c.form && c.form.action) || ''), href: String(el.href || ''), secure: window.isSecureContext === true };
+  {
+    // (For the plain look when the check does not answer, as gloopy-browser.mjs has it.)
+    const f = c.form || c.closest('form, [role=dialog], [aria-modal=true], dialog'), box = c.closest('[role=dialog], [aria-modal=true], dialog') || f, one = (x) => String(x || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
+    const passwords = f ? [...f.querySelectorAll('input[type=password]')].slice(0, 5).map((p) => one(p.getAttribute('aria-label') || (p.labels && p.labels[0] && p.labels[0].textContent) || p.getAttribute('placeholder') || p.getAttribute('name') || p.id)) : [];
+    const h = box ? one(box.getAttribute('aria-label') || (box.querySelector('h1, h2, h3, legend, [role=heading]') || {}).textContent) : '';
+    if (passwords.length) about.passwords = passwords; if (h) about.heading = h;
+  }`;
 const ABOUT_JS = ABOUT + " return about;";
 /** What the element's form holds: [{ label, value }], never a password, a card field or one marked secret. */
 const formJs = (secret) => `const all = (b) => [...b.querySelectorAll('input, textarea, select, [contenteditable]')];

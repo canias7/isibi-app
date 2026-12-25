@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: when Mate's safety check gets no answer from the AI
+
+- Before most steps that matter, a second, short AI call looks at what the step does. When that call fails, Mate now **tries it once more**.
+- If it still fails, Mate **looks at the words itself, without AI**: the button, the form, the page's title and address, in 15 languages. If it
+  looks like changing a password or security, or closing an account, your choice for it holds: Ask shows a card, Never leaves it undone. The
+  same goes for any other row you set to Ask or Never.
+- Every other step goes ahead with no question, as before. (If you set one of the ordinary kinds, such as buying or sending, to Ask or Never,
+  a step Mate can't place still asks, because it may be that one.)
+- New tests for changing a password in Mate's browser in the desktop app: what is typed where, what happens when it goes wrong, and going back to
+  the old password.
+- **The New Mate window was slow on a busy computer:** all thirty icons moved at once. Now only the one you chose moves, and the one under the
+  pointer. This is also why two tests of Mate's page failed on a busy machine; those tests now wait longer too.
+- Checked with a pretend AI, not live. Tests: `mate-perms-1224`, `gloopy`, `mate-page-1224`, `gloopys-page-1224`,
+  `desktop/test/gloopy-pane-1225`.
+
 ## 2026-12-25: Mate can change a password or close an account, if you allow it, and a "⋯" on each Mate
 
 - **Two new permissions**, both starting on Ask: "Change passwords and security" and "Close an account". Before, Mate always handed these to

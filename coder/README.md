@@ -1117,7 +1117,8 @@ page: what Mate does for the person (the kinds of step), its tools, then each co
 page alone decides (2026-12-25): Always allow never asks, in a run nobody started just now too. A row is one line of `TOOL_PERMISSIONS`; every
 tool needs one (`mate-perms-1224` MP1), except `effort`. A plugin's choices are its connector's `perms`; unset is Always allow for Mate, and shown so on
 Mate's Plugins page. Two kinds start on Ask (`start`): `security` and `close`; the check names them, so a step it can't place still asks
-nothing. To change a password, `sign_in` types the present one from the Vault (`current_password_ref`) and a new one the Vault keeps first;
+nothing. When the check gives no answer twice, `plainLook` (`gloopy-check.mjs`) finds the kind by the words on the button, form and page: a row
+on Ask or Never still holds (`mate-perms-1224` MP12, MP13). To change a password, `sign_in` types the present one from the Vault (`current_password_ref`) and a new one the Vault keeps first;
 the old one stays beside it (`before`) and is tried once if the new one fails to sign in. Only what a person alone can do (a CAPTCHA, a
 bank's check, a passkey, card details) is handed over whatever the page says. The agent reads the choice at every step: a change is
 pushed to a turn at work (`POST /permissions` of the machine service and of the local runner), so it counts from its next step. An OK for a
