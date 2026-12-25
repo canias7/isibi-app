@@ -15,6 +15,8 @@ const SHOTS = process.env.ASKCARD_SHOTS || "";
 
 const at = Date.now();
 const BASH = { type: "permission", pid: "pbash", tool: "bash", lines: ["npm install express"], desc: "Install express", why: "Coder wants to run a command that changes the project.", rules: ["Bash(npm install *)"], at };
+// (A connector's card still offers Always. A command's and a file's in a cloud chat are Yes and No-and-tell, as a local chat's, 2026-12-24.)
+const CONN = { type: "permission", pid: "pconn", tool: "connector", what: "Use Notes: add_note", why: "", rules: ["mcp__notes__add_note"], at };
 const PR = { type: "permission", pid: "ppr", tool: "pull_request", what: "Open a pull request: Fix login redirect loop", why: "Coder wants to use pull_request.", at };
 const EDIT = { type: "permission", pid: "pedit", tool: "edit", path: "src/auth/login.js", change: { kind: "update", lines: ["@@ -12,3 +12,4 @@", " const next = params.get('next');", "-if (next) redirect(next);", "+if (next && next.startsWith('/')) redirect(next);", "+else redirect('/home');"] }, why: "Do you want to make this edit to src/auth/login.js?", rules: ["Edit(src/**)"], at };
 
@@ -58,16 +60,15 @@ const line = (page, pid) => page.locator('.cd-pl[data-perm="' + pid + '"]');
 // Answered: the quiet line, or no card at all after Allow once (as in Claude Code, 2026-12-04).
 const answered = (page, pid) => page.waitForFunction((pid) => { const c = document.querySelector('.cd-pl[data-perm="' + pid + '"]'); return !c || !!c.querySelector('.is-done .cd-pl-ans, .cd-pl-ans') && c.classList.contains('is-done'); }, pid, { timeout: 15000 });
 
-test("AC1 design 16: the line, its pills and the always scope; a click on Allow answers yes and the card goes", { skip: !chromium && "playwright not installed" }, async () => {
+test("AC1 design 16: the line, its pills and the always scope; a click on Yes answers yes and the card goes", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
     for (const dark of SHOTS ? [false, true] : [false]) {
       const { page, st, errors, ctx } = await openPage(browser, [BASH], { dark });
       const l = line(page, "pbash");
       assert.match(await l.locator(".cd-pl-t").innerText(), /^Run npm install express$/);
-      assert.match(await l.locator(".cd-pl-d").innerText(), /Install express/);
-      assert.deepEqual(await l.locator(".cd-pl-btn").evaluateAll((bs) => bs.map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.querySelector("kbd") ? b.querySelector("kbd").textContent : ""])), [["yes", "Allow", "↵"], ["always", "Always for npm install *", ""], ["no", "Deny", "esc"]]);
-      assert.equal(await l.locator('[data-perm-choice="always"]').innerText(), "Always for npm install *");
+      assert.match(await l.locator(".cd-pl-q").innerText(), /Install express/);
+      assert.deepEqual(await l.locator(".cd-pl-btn").evaluateAll((bs) => bs.map((b) => [b.dataset.permChoice, b.querySelector("span").textContent, b.querySelector("kbd") ? b.querySelector("kbd").textContent : ""])), [["yes", "Yes", "↵"], ["no", "No, and tell Coder what to do differently", "esc"]]);
       // (While Coder works, the box queues a message and the card stays: queue-card-1202.test.mjs. No "reply to deny" hint.)
       assert.equal(await page.locator(".cd-permhint").count(), 0);
       assert.equal(await page.locator(".cd-pl .cd-perm-q, .cd-pl .cd-perm-note").count(), 0, "no old question line or note box");
@@ -87,10 +88,12 @@ test("AC1 design 16: the line, its pills and the always scope; a click on Allow 
 test("AC2 keys: Enter allows, Cmd/Ctrl+Enter always (its scope in the answered line), Esc denies; several cards wait, one at a time", { skip: !chromium && "playwright not installed" }, async () => {
   const browser = await chromium.launch();
   try {
-    const { page, st, errors } = await openPage(browser, [BASH, PR, EDIT]);
+    const { page, st, errors } = await openPage(browser, [CONN, BASH, PR, EDIT]);
     // (2026-12-12, permmodal-1212: the asks come one at a time, in a window; once answered nothing of them stays.)
     assert.equal(await page.locator(".cd-pl.is-live").count(), 1);
-    await line(page, "pbash").waitFor(); await line(page, "pbash").focus(); await page.keyboard.press("Control+Enter");
+    await line(page, "pconn").waitFor(); await line(page, "pconn").focus(); await page.keyboard.press("Control+Enter");
+    await answered(page, "pconn");
+    await line(page, "pbash").waitFor(); await line(page, "pbash").focus(); await page.keyboard.press("Enter");
     await answered(page, "pbash");
     await line(page, "ppr").waitFor(); await line(page, "ppr").focus(); await page.keyboard.press("Escape");
     await page.waitForTimeout(300); if (await page.locator('.cd-permin [data-perm-tell="ppr"]').count()) await page.keyboard.press("Escape");
@@ -98,7 +101,7 @@ test("AC2 keys: Enter allows, Cmd/Ctrl+Enter always (its scope in the answered l
     await line(page, "pedit").waitFor(); await line(page, "pedit").focus(); await page.keyboard.press("Enter");
     await answered(page, "pedit");
     assert.equal(await page.locator(".cd-pl, .cd-permin").count(), 0);
-    assert.deepEqual(st.answers.map((a) => [a.pid, a.choice]), [["pbash", "always"], ["ppr", "no"], ["pedit", "yes"]]);
+    assert.deepEqual(st.answers.map((a) => [a.pid, a.choice]), [["pconn", "always"], ["pbash", "yes"], ["ppr", "no"], ["pedit", "yes"]]);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });
@@ -142,9 +145,9 @@ test("AC4 a file edit: Show changes opens the diff under the line and Hide chang
       await shot(page, "edit-diff-" + (dark ? "dark" : "light"));
       await l.locator("[data-perm-open]").click();
       await page.waitForFunction(() => !document.querySelector('.cd-pl[data-perm="pedit"] .cd-perm-pre'));
-      await l.locator('[data-perm-choice="always"]').click();
+      await l.locator('[data-perm-choice="yes"]').click();
       await answered(page, "pedit");
-      assert.deepEqual(st.answers.map((a) => a.choice), ["always"]);
+      assert.deepEqual(st.answers.map((a) => a.choice), ["yes"]);
       assert.deepEqual(errors, []);
       await ctx.close();
     }

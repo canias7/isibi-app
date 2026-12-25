@@ -324,7 +324,10 @@ export function makeGloopyBrowser(ask) {
   const main = make(), helpers = new Map();
   const secret = async (what, x) => { try { return (await main.say("vault", { ...(x || {}), what }, await main.lane())) || { ok: false, why: "the app did not answer" }; } catch (e) { return { ok: false, why: err(e) }; } };
   return {
-    act: main.act, describe: main.describe, running: () => main.say("running").catch(() => false),
+    act: main.act, describe: main.describe,
+    // The page's own words, for a checkout's total; and the questions about an order, asked by the app (gloopy-buying.mjs).
+    words: async () => { const r = await main.say("cc", { op: "text" }, await main.lane()); return String((r && r.text) || ""); },
+    shop: (x) => secret("purchase", { purchase: x }), running: () => main.say("running").catch(() => false),
     stage: async (x) => main.say("stage", x), collect: async () => null,
     /** Signed in there: kept by the app for its list of sites. (An app from before it says nothing.) */
     signed: async (site, how) => { try { await main.say("signed", { site, how }); } catch { /* not kept */ } },

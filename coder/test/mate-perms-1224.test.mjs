@@ -12,6 +12,7 @@ import { socialTools } from "../container/mate-social.mjs";
 import { LINE_TOOLS } from "../container/gloopy-lines.mjs";
 import { MEDIA_TOOLS } from "../container/gloopy-media.mjs";
 import { WATCH_TOOL } from "../container/gloopy-watch.mjs";
+import { FIND_TOOL } from "../container/gloopy-buying.mjs";
 import { coderTool } from "../container/gloopy-coder.mjs";
 import { plainLook } from "../container/gloopy-check.mjs";
 import { handleCoder } from "../src/coder-routes.mjs";
@@ -28,7 +29,7 @@ async function turn(steps, extra = {}) {
   return { out, events, cmds, reply: (id) => (out.messages.find((m) => m.role === "tool" && m.tool_call_id === id) || {}).content };
 }
 const SOCIAL = () => socialTools({ self: { mates: [{ id: "a", name: "Rosa", job: "" }], left: 5, routine: { open: false, no: [] } }, zone: "UTC", said: "x" });
-const ALL_TOOLS = [...GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, coderTool(), ...SOCIAL().tools, ...LINE_TOOLS, ...MEDIA_TOOLS, WATCH_TOOL];
+const ALL_TOOLS = [...GLOOPY_TOOLS, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, FIND_TOOL, coderTool(), ...SOCIAL().tools, ...LINE_TOOLS, ...MEDIA_TOOLS, WATCH_TOOL];
 const LS = say("", [call("bash", { command: "ls -la" }, "b1"), call("bash", { command: "date" }, "b2")]);
 
 test("MP1 every tool that does something is on the list, once: by its own choice or by one of the kinds of step", () => {
@@ -46,7 +47,7 @@ test("MP1 every tool that does something is on the list, once: by its own choice
   assert.deepEqual(["t_find", "t_edit", "t_bg", "t_upload", "t_download", "t_getfiles", "t_resched", "t_ask"].map((k) => was[k]), ["deny", "ask", "ask", "deny", "deny", "ask", "ask", "allow"]); assert.equal(cleanPermissions({ t_read: "deny", t_find: "allow" }).t_find, "allow");
   assert.deepEqual(ALL_KEYS.filter((k) => cleanPermissions({})[k] !== "allow"), ["security", "close", "t_outside"], "every other row starts on Always allow, but the rest of the person's own computer");
   // The order the page shows them in: what is used most first.
-  assert.deepEqual(TOOL_PERMISSIONS.filter((t) => !t.first).slice(0, 8).map((t) => t.label), ["Browser", "Upload files to sites", "Download files", "Web search", "Read web pages", "Watch for changes", "Commands", "Commands in the background"]);
+  assert.deepEqual(TOOL_PERMISSIONS.filter((t) => !t.first).slice(0, 8).map((t) => t.label), ["Browser", "Upload files to sites", "Download files", "Show results to choose from", "Search shops and travel services", "Web search", "Read web pages", "Watch for changes"]);
   assert.deepEqual(ALL_KEYS, [...PERMISSIONS, ...TOOL_PERMISSIONS].map((x) => x.key)); assert.equal(PERMISSION_KEYS.some((k) => k.startsWith("t_")), false, "the check's own kinds stay as they were");
   assert.equal(cleanPermissions({ t_bash: "deny", t_read: "x" }).t_bash, "deny"); assert.equal(cleanPermissions({ t_read: "x" }).t_read, "allow");
   assert.match(permissionLines({ t_bash: "deny" }), /The tool bash, powershell \(Commands\): never/); assert.doesNotMatch(permissionLines({}), /The tool/);
@@ -73,7 +74,7 @@ test("MP4 a tool asked for by the job (files): its OK holds until the job ends; 
 });
 test("MP7 every tool on the page, each of its three choices: Never refuses it and nothing runs; Ask shows a card, ends the turn and runs nothing; its OK, or Always allow, lets it through", async () => {
   const ARGS = { browser: { action: "open", url: "https://a.example" }, web_search: { query: "x" }, web_fetch: { url: "https://a.example" }, bash: { command: "ls" }, monitor: { command: "ls", description: "x" }, powershell: { command: "ls" }, screen: { action: "look" }, read: { path: "a" }, grep: { pattern: "a" }, glob: { pattern: "*" }, write: { path: "a", content: "x" }, edit: { path: "a", old_string: "a", new_string: "b" }, files: { action: "list" }, page: { action: "list" }, notify: { title: "x", message: "x" }, vault: { action: "list" }, request_secret: { name: "K" }, skill: { skill: "report" }, helpers: { tasks: [] }, coder: { task: "x" }, new_gloopy: { name: "Rosa", job: "x" } };
-  Object.assign(ARGS, { stop_job: { job: "x" }, handoff: { task: "x", reason: "x" }, ask_user: { questions: [{ question: "Which?", header: "Which", options: [{ label: "A" }, { label: "B" }] }] }, todo: { items: [{ text: "x", status: "pending" }] }, schedule: { action: "remove", id: "x" }, hand_over: { to: "Rosa", message: "x" }, suggest_routine: { name: "x", task: "x", every: "day", time: "09:00" }, react: { emoji: "👍" }, watch: { action: "remove", id: "x" }, create_image: { prompt: "x" }, create_video: { prompt: "x" }, phone_call: { op: "call", number: "+1 415 555 0132", who: "Luigi's", goal: "Move the table to 8" }, meeting: { op: "join", link: "https://meet.google.com/abc-defg-hij" } });
+  Object.assign(ARGS, { stop_job: { job: "x" }, handoff: { task: "x", reason: "x" }, ask_user: { questions: [{ question: "Which?", header: "Which", options: [{ label: "A" }, { label: "B" }] }] }, todo: { items: [{ text: "x", status: "pending" }] }, schedule: { action: "remove", id: "x" }, hand_over: { to: "Rosa", message: "x" }, suggest_routine: { name: "x", task: "x", every: "day", time: "09:00" }, react: { emoji: "👍" }, watch: { action: "remove", id: "x" }, create_image: { prompt: "x" }, create_video: { prompt: "x" }, phone_call: { op: "call", number: "+1 415 555 0132", who: "Luigi's", goal: "Move the table to 8" }, meeting: { op: "join", link: "https://meet.google.com/abc-defg-hij" }, options: { items: [{ name: "Lamp", url: "https://a.example/lamp" }] }, find_offers: { kind: "products", query: "lamp" } });
   const OF = { t_live: { page: { ...ARGS.page, live: { buttons: [{ id: "go", label: "Run it", schedule: "Report" }] } } }, t_upload: { browser: { action: "upload", ref: "e1", path: "a" } }, t_bg: { bash: { command: "ls", run_in_background: true }, powershell: { command: "ls", run_in_background: true } }, t_files: { files: { action: "send", path: "a" } }, t_memory: { write: { path: "/m/MEMORY.md", content: "x" }, edit: { path: "/m/MEMORY.md", old_string: "a", new_string: "b" } } };
   const CARDS = ["ask_user", "handoff"]; // (their own work is a card, so an allowed one ends on it)
   for (const t of TOOL_PERMISSIONS) for (const name of t.tools.filter((n) => n !== "update_scheduled_task")) {
@@ -165,16 +166,16 @@ test("MP6 the page: Permissions under Plugins in the sidebar; every tool with th
     await p.click('.gls-perm label:has([name="buy"][value="deny"])'); await p.waitForFunction(() => document.querySelector('[name="buy"][value="allow"]').checked && !document.querySelector(".gls-page .gls-err").hidden); assert.equal(await p.innerText(".gls-page .gls-err"), "Not now.");
     // What it does for the person first, then its tools, then each plugin; none connected: one line that opens Plugins.
     const heads = () => p.$$eval(".gls-page .gls-h2", (l) => l.map((h) => [h.textContent, h.nextElementSibling.querySelectorAll(".gls-perm").length]));
-    assert.deepEqual(await heads(), [["What Mate does for you", FIRST_ROWS.length], ["Its tools", ALL_KEYS.length - FIRST_ROWS.length], ["Plugins", 0]]);
+    assert.deepEqual(await heads(), [["What Mate does for you", FIRST_ROWS.length], ["Spending limits", 0], ["Its tools", ALL_KEYS.length - FIRST_ROWS.length], ["Plugins", 0]]);
     assert.deepEqual(await p.$$eval(".gls-page .gls-list:first-of-type b", (l) => l.map((b) => b.textContent)), ["Buy or pay", "Book or reserve", "Send messages or emails", "Make phone calls", "Join meetings", "Post or publish", "Sign up or subscribe", "Delete or cancel", "Change account settings", "Change passwords and security", "Close an account", "Share your personal details", "Sign in with saved logins", "Repeating schedules", "Change or remove schedules", "Wake-ups", "Start on eventsCloud"], "only in the cloud: said on its row");
     assert.match(await p.innerText(".gls-page"), /No plugins connected yet\. Open Plugins/);
     const plugins = [{ id: "c1", name: "Gmail", tools: [{ name: "send", label: "Send an email", hint: "Sends it", mode: "allow" }, { name: "pay", label: "Pay", hint: "", mode: "ask", always: true }] }, { id: "c2", name: "Calendar", tools: [{ name: "add", label: "Add an event", hint: "", mode: "deny" }] }];
     g.plugins = plugins; g.answer = (m, path, b) => { if (m === "POST" && path.endsWith("/permissions") && b && b.plugin) plugins.find((x) => x.id === b.plugin).tools.find((x) => x.name === b.tool).mode = b.mode; return null; };
-    await p.click(".gls-nv button:text-is('Schedule')"); await p.click("#glsPerm"); await p.waitForSelector('.gls-perm[data-plugin="c1"]'); assert.deepEqual((await heads()).slice(2), [["Gmail", 2], ["Calendar", 1]]);
+    await p.click(".gls-nv button:text-is('Schedule')"); await p.click("#glsPerm"); await p.waitForSelector('.gls-perm[data-plugin="c1"]'); assert.deepEqual((await heads()).slice(3), [["Gmail", 2], ["Calendar", 1]]);
     assert.equal(await p.isDisabled('[name="plugin:c1:pay"][value="allow"]'), true); assert.match(await p.innerText(".gls-page"), /It asks every time\./);
     await p.click('.gls-perm label:has([name="plugin:c1:send"][value="deny"])'); await p.waitForFunction(() => { const i = document.querySelector('[name="plugin:c1:send"][value="deny"]'); return i.checked && !i.closest("fieldset").disabled; });
     assert.deepEqual(g.posts.at(-1)[2], { plugin: "c1", tool: "send", mode: "deny" }); assert.equal(plugins[0].tools[0].mode, "deny");
-    await p.setViewportSize({ width: 390, height: 800 }); assert.deepEqual((await heads()).map((h) => h[0]), ["What Mate does for you", "Its tools", "Gmail", "Calendar"]); assert.equal(await p.evaluate(() => { const w = document.querySelector(".gls-page"); return w.scrollWidth <= w.clientWidth; }), true);
+    await p.setViewportSize({ width: 390, height: 800 }); assert.deepEqual((await heads()).map((h) => h[0]), ["What Mate does for you", "Spending limits", "Its tools", "Gmail", "Calendar"]); assert.equal(await p.evaluate(() => { const w = document.querySelector(".gls-page"); return w.scrollWidth <= w.clientWidth; }), true);
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 });

@@ -198,7 +198,7 @@ web("PU11 every open copy follows the page: a new version shows by itself, not o
   const p = await s.publish("ana", "Live", html("<h1>one</h1>")), ana = await s.person("ana"), bo = await s.person("bo");
   await ana.api("/page-share/" + p.linkId, { who: "bo@example.com", role: "commenter" });
   await bo.open(p.linkId); await bo.frame();
-  const h1 = async () => { const f = await bo.page.$("#pvFrame"); return f ? (await f.contentFrame()).textContent("h1").catch(() => "") : ""; };
+  const h1 = async () => { const f = await bo.page.$("#pvFrame").catch(() => null), c = f && await f.contentFrame().catch(() => null); return c ? c.textContent("h1", { timeout: 2000 }).catch(() => "") : ""; }; // (the frame is replaced by a new version: for a moment there is none)
   await s.publish("ana", "Live", html("<h1>two</h1><input id=i>"), { id: p.id });
   await until("the new version", async () => (await h1()) === "two", 25_000);
   await (await bo.frame()).type("#i", "typing");

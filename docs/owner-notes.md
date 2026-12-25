@@ -133,6 +133,25 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - Checked with a pretend AI and a real browser, not live. Tests: `mate-perms-1224`, `gloopys-page-1224`, `mate-page-1224`,
   `gloopy-connectors`, `gloopy`, `model-gate`.
 
+## 2026-12-25: Mate shops, books and pays, with a list, limits and never twice
+
+- **Results you can choose from.** Products, hotels, flights and tables show as rows in the chat: picture, name, price, rating, where from, the
+  link and Choose. Compare puts them side by side. The app refuses a price Mate didn't read, and says when prices were read.
+- **Every order is written down before it is paid:** the shop, the items, the total, the delivery and the cancellation rule. The app checks the
+  total against the page itself, right before the last button.
+- **If the price went up** since you chose it, by more than tax or delivery would explain, Mate asks you first, on Always allow too.
+- **Never twice.** If the connection drops at the last button, Mate buys nothing more from that shop until it has looked whether the order went
+  through, or you say so. The same thing isn't bought again within 12 hours unless you ask for another one.
+- **A receipt in the chat** ("Bought: … $…"), and a list of everything bought and booked in Settings, Vault, Purchases, with the month's total.
+- **Spending limits** on the Permissions page: for one purchase and for one month, each with its own switch, off to start with. They are checked on
+  the server, so Mate can't get around them. A saved card now leaves the Vault only for an order written down at that shop.
+- **Built, and off until you set them up:** Shop's product search, Duffel's flight and hotel search, and paying with Link or Shop Pay (you approve
+  each order on their page, and Mate gets a card for that order only). Until then the Vault says "Not available yet".
+- **Not possible:** 1Password fills in logins only, never cards, and is open only to partners. Shop Pay can't pay shops on Shopify this way unless
+  Shopify approves us. No restaurant service lets anyone book through it without a deal, so Mate books tables on their websites.
+- Two new rows on the Permissions page: Show results to choose from, and Search shops and travel services.
+- Not tried live yet: no real shop, wallet or search service was used. Tests: `mate-shop-1225`, `mate-shop-page-1225`.
+
 ## 2026-12-25: Mate chooses how hard to think, by itself
 
 - Every message to Mate starts on low effort. Mate raises it when the job needs it (medium for several sites, forms or long jobs; high for money,
@@ -179,6 +198,23 @@ Coder's cloud chats had the same mistake and have the same fix. It is tested, an
   stays.
 - The guide now says how Coder answers (clear, unclear, nothing to do), and warns about projects where a comment can start a deployment.
 - Not changed: merging stays yours. Not tried live: it needs the cloud computer on. Tests: `autofix-each-1224`, `cloud-rest-page-1224` (CR6).
+
+## 2026-12-24: What cloud chats still missed
+
+- **Files.** A cloud chat has a Files button at the top (in the ⋯ menu on a phone): browse the folder, open a file, copy it or download it. It is
+  for looking only. A sleeping cloud computer is woken and the pane says so. Files with keys are left out, and it says how many.
+- **Started from scratch.** See changes said "connect GitHub again" there. Now it shows everything Coder made, and Download everything saves it as
+  one zip, up to 30 MB, without the files with keys.
+- **Memory.** Cloud memory, instructions and rules have an Edit button, and so do a repository's `CODER.md` and rules (saved to its newest cloud
+  chat's branch). If the file changed while you typed, it says so and asks before saving over it. Chats without a repository are under "No
+  repository".
+- **Activity** has Local and Cloud in the desktop app. The website and the phone show the cloud chats' activity.
+- **Two-factor** can be turned on and off in Profile on the website and the phone, with the same steps as in the desktop app. The sign-in checks
+  are as they were.
+- **Permission cards** in a cloud chat have the same answers as a local chat's: "Yes" and "No, and tell Coder what to do differently".
+- **Phone:** the notifications row says "On for this phone" on every phone and tablet.
+- **Push with several repositories:** when one of them couldn't be pushed, the page says which. It said nothing before.
+- How it is built: `coder/README.md` ("Cloud chats: files, memory and activity"). Tests: `cloud-finish-1224`.
 
 ## 2026-12-24: Coder's cloud computer keeps its running programs when it sleeps
 

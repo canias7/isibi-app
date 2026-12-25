@@ -299,7 +299,9 @@ Bash runs a command on your chat's own computer, in your project's folder: insta
 
 - Pick All, Blocked or Asked, or search. Click a line to open its chat. All shows the newest 2,000 lines; Blocked and Asked go further back. The page shows what was there when you opened it: open it again for newer lines.
 
-- It is kept only on your computer, in ~/.coder/activity.jsonl, never on our server; the website says to open the desktop app to see it. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than 30 days (or cleanupPeriodDays in your settings file, if you set it) are removed, and the file stays under about 10 MB.
+- For local chats it is kept only on your computer, in ~/.coder/activity.jsonl, never on our server. Anything that looks like a key or password is hidden, and no command output or file contents are kept. Lines older than 30 days (or cleanupPeriodDays in your settings file, if you set it) are removed, and the file stays under about 10 MB.
+
+- In the desktop app, Local and Cloud at the top choose which chats' activity you see. The website and the phone show your cloud chats'. A cloud chat's lines are read from the chat itself, so they appear when Coder has finished a message and go when you delete the chat. They cover your newest 60 cloud chats, as far back as Keep chats for.
 
 ### Where commands run
 
@@ -859,6 +861,26 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - Each cloud chat has its own folder, so two chats never change each other's files.
 
+### Looking at a cloud chat's files
+
+- The folder button at the top of a cloud chat opens Files; on a phone it is in the chat's ⋯ menu. Open a folder, or search, and click a file to see it. Copy copies its text and Download saves it (up to 25 MB). With several repositories, choose one at the top.
+
+- It is for looking only. To change a file, ask Coder.
+
+- Files that hold keys, such as .env, aren't shown and can't be downloaded. The pane says how many there are.
+
+- If your cloud computer is asleep, opening Files wakes it. The pane says so and shows the files when it is up.
+
+- In a chat started from scratch, See changes shows everything Coder made, and Download everything saves it as one zip file, up to 30 MB, without the files that hold keys.
+
+### What cloud chats remember
+
+- Memory, on the website, the phone and in the desktop app under Cloud chats' memory, has your personal instructions and rules for cloud chats, and what Coder remembers about each repository. A chat started from scratch has its own memory, listed under No repository.
+
+- Edit changes any of them. If Coder or another device changed it while you were typing, nothing is lost: choose Discard my changes to see the newer text, or Save over it.
+
+- A repository's own CODER.md and rules are there too, as your newest cloud chat in that repository has them. What you save goes on that chat's branch.
+
 ### Archiving a cloud chat
 
 - Open the chat's ⋯ menu, at the top right of the chat or on its row in the list, then Archive. The chat leaves the list and shows under Archived, at the end of it.
@@ -1119,7 +1141,7 @@ What you can do with one Mate or several, in the cloud or on your computer.
 
 ## The app's three places, and the voice
 
-Three square icons at the top left of the desktop app switch between its places: the Assistant (Mate), Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
+Three square icons at the top left of the desktop app switch between its places: Mate, Screen control and Coder. Coder and Screen control each have a voice of their own: you talk, it does the work and answers out loud. The voice is Grok Voice.
 
 ### What Mate can make and watch
 
@@ -1135,13 +1157,21 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Create pictures, Create videos and Watch for changes each have a row on the Permissions page: Always allow, Ask or Never.
 
+### Shopping and booking with Mate
+
+- Ask “find me a desk lamp under $60” or “a hotel in Lisbon in May”. The picks come as rows with picture, price and rating: Choose one, or Compare them side by side.
+
+- Spending limits on the Permissions page, for one purchase and for one month, are off until you switch them on. An order over a limit isn’t placed.
+
+- What it bought is in Settings, Vault, Purchases. If the connection drops while an order is being placed, Mate buys nothing more from that shop until it is known how it ended.
+
 ### The three places
 
 - The app opens on Coder: a normal window with your chats. Going to another place only hides it: its chats keep working and still notify you.
 
 - Screen control is a voice over your whole screen that works in your other apps. Clicking its icon turns it on. Leaving it, with another icon or the ✕ at the top right, turns it off and stops what it was doing. The icons stay in the same spot on the screen when you switch.
 
-- Assistant is Mate, your own assistant: see Mate on your computer. Mate in the cloud isn’t switched on yet, and its page says so.
+- Mate is your own assistant: it does tasks for you on the web, in your connected apps and on its own computer, or on yours: see Mate on your computer.
 
 - Mate's phone calls and meetings, once they are set up for your account: ask “Call the restaurant and move my table to 8”, or paste a Google Meet, Zoom or Teams link (“join my 10 o'clock” works with your calendar connected). A call shows live in the chat, with Hang up and Take over; a meeting's notes come when it ends. Somebody in the meeting has to let Mate in, and some meetings refuse guests like it. Both have their own row in Permissions.
 
@@ -1159,7 +1189,7 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Two-factor authentication (optional, with an authenticator app such as Google Authenticator, 1Password or Authy): turn it on in Settings, Profile, Two-factor. It shows a QR code: scan it with your authenticator app (or type the key shown under Can't scan? into the app), type the 6-digit code the app shows, and press Turn on. Turning it on signs you out on your other computers and browsers. From then on, after Google, GitHub or the email code, the card asks for the 6-digit code from your authenticator app (it goes as soon as the sixth digit is typed; pasting works). The voice and Coder don't start until it's right. Trust this computer for 30 days (on unless you switch it off) skips the code on this computer for 30 days: the trust is tied to a key that only this computer holds, sealed with its own keychain, so it does nothing on any other computer. Cancel and sign out goes back to the start. To turn two-factor off, press Turn off there, and type a current code. There are no text-message codes and no recovery codes: if you lose your phone, use Contact us on the card. The website asks for the same code after you sign in there.
 
-- Settings, Profile has your name and photo, how you signed in, GitHub, your plan, Sign out, Two-factor, Delete data on this computer and Delete account. On the website and the phone, Profile has your name and photo, Sign out and Delete account. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages, the chats' records and cloud chats), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use Delete data on this computer for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.
+- Settings, Profile has your name and photo, how you signed in, GitHub, your plan, Sign out, Two-factor, Delete data on this computer and Delete account. On the website and the phone, Profile has your name and photo, Sign out, Two-factor and Delete account. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages, the chats' records and cloud chats), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use Delete data on this computer for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.
 
 - Signing out signs you out everywhere, and the sign-in card comes back. Go Farther keeps you signed in between starts, sealed with your computer's own keychain.
 
