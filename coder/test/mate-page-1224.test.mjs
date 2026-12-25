@@ -126,3 +126,14 @@ for (const [where, o] of [["desktop", DESK], ["phone", PHONE]]) walk("WM8 " + wh
   assert.ok((await p.innerText("#gfGloopyApp")).includes(WHY), "the whole reason"); assert.equal(await p.$eval('#gfGloopyApp .cd-cmd-desc:text("List files")'.replace(':text("List files")', ""), (q) => q.scrollWidth <= q.clientWidth + 1), true, "the title is whole");
   assert.deepEqual(r.pageAsks.filter((a) => /background/.test(a)), []);
 });
+
+walk("WM9: a plugin's tool nobody chose for shows Always allow on Mate's Plugins page and Needs approval on Coder's; a choice made there is the same on both", DESK, async (x) => {
+  const { p, r } = x; await r.bucket.put("connectors/u1.json", JSON.stringify([{ id: "cgmail0001", name: "Gmail", url: "https://gmail.example/mcp", status: "ok", at: Date.now(), perms: { drop: "ask" }, tools: [{ name: "find", title: "Find emails", readOnly: true }, { name: "send", title: "Send an email" }, { name: "drop", title: "Delete an email" }, { name: "pay", title: "Pay", always: true }] }]));
+  const on = (at) => p.$$eval(at + " .cx-tool", (l) => l.map((e) => [e.querySelector(".cx-tname").firstChild.textContent, e.querySelector('[aria-pressed="true"]').dataset.perm]));
+  const see = async (at) => { await p.click(at + ' [data-act="open"][data-id="cgmail0001"]'); await p.waitForSelector(at + " .cx-tool"); return on(at); };
+  const M = "#gfGloopyApp"; await p.click("#glsPlug"); await p.click(M + ' .pgx-tabs :text("Connectors")'); assert.deepEqual(await see(M), [["Find emails", "allow"], ["Send an email", "allow"], ["Delete an email", "ask"], ["Pay", "ask"]]);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + "/desk-63-plugin-tools.png" });
+  await p.click(M + ' .cx-perms [data-perm="block"][data-tool="send"]'); await p.waitForSelector(M + ' [data-perm="block"][data-tool="send"][aria-pressed="true"]');
+  await r.bucket.put("connectors/u1.json", JSON.stringify(r.bucket.read("connectors/u1.json").map((c) => ({ ...c, perms: { drop: "ask" } }))));
+  await p.click('.gf-place[data-place="coder"]'); await p.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && /^Plugins$/.test(b.textContent.trim())).click()); const C = "#gfApp"; await p.click(C + ' .pgx-tabs :text("Connectors")'); assert.deepEqual(await see(C), [["Find emails", "allow"], ["Send an email", "ask"], ["Delete an email", "ask"], ["Pay", "ask"]]);
+});

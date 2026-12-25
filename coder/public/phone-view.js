@@ -117,18 +117,19 @@
 
   // ── TOUCHES ── a row held for half a second opens its own menu (Android says so itself, `contextmenu`); on an iPhone's app a pull
   // from the left edge goes back, as Safari's own does on the website.
-  let hold = 0, held = 0, edge = null;
+  let hold = 0, held = 0, at0 = null, edge = null;
   const rowMenu = (r) => { held = Date.now(); const b = r.querySelector('[data-rowmenu]'); if (b) b.click(); else if (r.dataset.gl) r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); };
   D.addEventListener('touchstart', (e) => {
     clearTimeout(hold); if (!on() || e.touches.length !== 1) { edge = null; return; }
-    const t = e.touches[0], r = listOpen() && e.target.closest ? e.target.closest('.gf-item[data-chat], .gls-bot[data-gl]') : null;
+    const t = e.touches[0]; at0 = [t.clientX, t.clientY]; held = 0;
+    const r = listOpen() && e.target.closest ? e.target.closest('.gf-item[data-chat], .gls-bot[data-gl]') : null;
     edge = window.gfPhone && window.gfPhone.platform === 'ios' && t.clientX < 24 && !listOpen() && !shut ? [t.clientX, t.clientY] : null;
     if (r && !(e.target.closest && e.target.closest('input, .gf-rowmenu'))) hold = setTimeout(() => rowMenu(r), 500);
   }, { passive: true });
-  for (const n of ['touchmove', 'touchcancel']) D.addEventListener(n, () => clearTimeout(hold), { passive: true });
-  D.addEventListener('touchend', (e) => { clearTimeout(hold); if (!edge) return; const t = e.changedTouches[0], a = edge; edge = null; if (t.clientX - a[0] > 70 && Math.abs(t.clientY - a[1]) < 60) window.gfPhone.back(); }, { passive: true });
-  D.addEventListener('contextmenu', (e) => { const r = listOpen() && e.isTrusted && e.target.closest && e.target.closest('.gf-item[data-chat]'); if (r) { e.preventDefault(); clearTimeout(hold); if (Date.now() - held > 700) rowMenu(r); } }, true);
-  D.addEventListener('click', (e) => { if (Date.now() - held < 700 && e.isTrusted && e.target.closest && e.target.closest('.gf-item[data-chat], .gls-bot[data-gl]')) { e.preventDefault(); e.stopPropagation(); } }, true); // (the finger lifting after it)
+  D.addEventListener('touchmove', (e) => { const t = e.touches[0]; if (!at0 || Math.hypot(t.clientX - at0[0], t.clientY - at0[1]) > 10) clearTimeout(hold); }, { passive: true });
+  D.addEventListener('touchcancel', () => clearTimeout(hold), { passive: true });
+  D.addEventListener('touchend', (e) => { clearTimeout(hold); if (held) { if (e.cancelable) e.preventDefault(); return; } if (!edge) return; const t = e.changedTouches[0], a = edge; edge = null; if (t.clientX - a[0] > 70 && Math.abs(t.clientY - a[1]) < 60) window.gfPhone.back(); }, { passive: false }); // (the lift after a held row presses nothing)
+  D.addEventListener('contextmenu', (e) => { const r = listOpen() && e.isTrusted && e.target.closest && e.target.closest('.gf-item[data-chat], .gls-bot[data-gl]'); if (r) { e.preventDefault(); e.stopPropagation(); clearTimeout(hold); if (!held) rowMenu(r); } }, true);
 
   // ── TIMES ── now, 2m, 9:12 AM (`hours`: 3h), Yesterday, Mon, Dec 3.
   const dayOf = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }, days = (d) => Math.round((dayOf(Date.now()) - dayOf(d)) / 864e5);

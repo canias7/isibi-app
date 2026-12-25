@@ -68,7 +68,7 @@ test("PV4 a chat: the arrow, its figure, name and state, three dots, no buttons 
   await open(); await p.goBack(); await x.at(true);
   await open(); await p.evaluate(() => window.__native.fire("App", "backButton", { canGoBack: true })); await x.at(true); await p.waitForTimeout(300);
   assert.equal((await p.evaluate(() => window.__native.of("App.minimizeApp"))).length, 0); await p.evaluate(() => window.__native.fire("App", "backButton", { canGoBack: true })); await p.waitForFunction(() => window.__native.of("App.minimizeApp").length === 1);
-  await open(); await p.tap("#cdPhMore"); assert.deepEqual(await x.text(".ph-sheet b"), ["Name, icon and job", "Inbox’s computer"]);
+  await open(); await p.tap("#cdPhMore"); assert.deepEqual(await x.text(".ph-sheet b"), ["Edit", "Inbox’s computer", "Delete"]);
   await p.evaluate(() => window.__native.fire("App", "backButton", { canGoBack: true })); assert.equal(await p.locator(".ph-sheet").count(), 0); assert.equal(await x.listed(), false);
   await x.end();
 });
