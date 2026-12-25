@@ -46,6 +46,7 @@ import { GLOOPY_ID, GLOOPY_CHAT_ID, newGloopyChatId, gloopyFields, cleanLook, la
 import { reviewMdScope } from "../container/coder-reviewmd.mjs";
 import { profileRoute } from "./coder-profile.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
+import { metered, gate, startsWork } from "./plan-meter.mjs";
 import { voiceSessionRoute, voiceTtsRoute, voiceSampleRoute } from "./coder-voice-live.mjs";
 import { resumeAllOnMessage, readPause } from "./coder-page-pause.mjs";
 import { hookFactsFor } from "./coder-hookfacts.mjs";
@@ -1952,7 +1953,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (!coderOn(env)) return json({ error: "Coder is not switched on yet." }, 404);
   const bucket = env.CODER_BUCKET;
   if (!bucket) return json({ error: "storage is not available" }, 503);
-  const fetchFn = deps.fetchFn || fetch;
+  let fetchFn = deps.fetchFn || fetch;
   const url = new URL(request.url);
   const parts = url.pathname.replace(/^\/api\/coder\/?/, "").split("/").filter(Boolean);
   // GLOOPY'S OWN COMPUTERS (2026-12-24, gloopy-cloud.mjs): null unless its switch is on and everything it needs is set; then
@@ -2115,6 +2116,12 @@ export async function handleCoder(request, env, ctx, deps) {
   // (Remembered so the owner can share a page with this account by email or username: group B, 2026-11-30.)
   await rememberPerson(bucket, user).catch(() => {});
 
+  // THE PLAN (2026-12-25; src/plan-meter.mjs): from here every AI call made for this account is counted, and what would start new
+  // work is stopped at its limit. Switched off, both do nothing.
+  fetchFn = metered(env, uid, { fetchFn, turn: parts[0] === "projects" ? String(parts[1] || "") + "/routes" : "", email: user.email, ctx });
+  const atLimit = startsWork(request.method, parts) ? await gate(env, uid, user.email, { mate: url.searchParams.get("agent") === "gloopy" ? parts[1] : "" }) : null;
+  if (atLimit) return atLimit;
+
   // DELETE YOUR OWN ACCOUNT (owner, 2026-12-19; src/coder-account-delete.mjs): the desktop app's Profile → Delete account,
   // with "DELETE" typed. Only this signed-in account's own data; it can't sign in again afterwards.
   if (parts[0] === "account" && parts[1] === "delete" && parts.length === 2) {
@@ -2140,12 +2147,12 @@ export async function handleCoder(request, env, ctx, deps) {
     deps.awake = async (name) => (own(name) ? ccloud.awake(uid) : typeof machines.awake === "function" ? machines.awake(name) : false);
   }
   // VOICE DICTATION (2026-12-01; src/coder-voice.mjs): a recording in, its text out (Workers AI Whisper); never kept.
-  if (parts[0] === "transcribe" && parts.length === 1) return transcribeRoute(request, env, bucket, uid, url);
+  if (parts[0] === "transcribe" && parts.length === 1) return transcribeRoute(request, env, bucket, uid, url, Date.now(), ctx);
   // VOICE MODE IN THE DESKTOP APP (2026-12-17; src/coder-voice-live.mjs): a client secret for one connection to xAI's voice
   // model (the xAI key stays here), a short spoken report line, and the voice list's samples (made once, kept).
-  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "session") return voiceSessionRoute(request, env, bucket, uid);
-  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "tts") return voiceTtsRoute(request, env, bucket, uid);
-  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "sample") return voiceSampleRoute(request, env, bucket, uid);
+  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "session") return voiceSessionRoute(request, env, bucket, uid, Date.now(), fetchFn);
+  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "tts") return voiceTtsRoute(request, env, bucket, uid, Date.now(), fetchFn);
+  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "sample") return voiceSampleRoute(request, env, bucket, uid, Date.now(), fetchFn);
 
   // CODER'S SCHEDULES ON THE PAGE (2026-11-23; src/coder-schedules.mjs): a chat's crons and wake-up and the owner's cloud
   // scheduled tasks, to see and cancel; a task's web address token is made here and shown once.

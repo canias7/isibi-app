@@ -20,6 +20,7 @@ import { eventTrusted, seesRepo } from "./coder-ghcloud.mjs";
 import { queueStart } from "./coder-mentions.mjs";
 import { isOwnText } from "./coder-github.mjs";
 import { updateJson } from "./coder-store.mjs";
+import { gate } from "./plan-meter.mjs";
 import { listEnvs, envListOut } from "./coder-environments.mjs";
 import { checkTrigger, listFilter, newTriggerId, RUNS_PAGE, cronState, cronTool, cronResult } from "../container/coder-schedule.mjs";
 import { cleanCron, cleanWake, cleanTrigger, nextCron, cronLimits, cronRunText, zoneOf, triggerView, triggerNext, triggerWhen, cronJob, cronWords, iso, CRON_ID, TRIGGER_ID, HOOK_RX, HOOKS_PER_TRIGGER, RECURRING_DAYS, LOOP_KEEPALIVE_MS } from "../container/coder-schedule.mjs";
@@ -64,19 +65,19 @@ export const GH_EVENT_GONE = "GitHub-event tasks are no longer offered: a schedu
 
 export async function readCrons(bucket, uid, chat) {
   const d = await getJson(bucket, cronsKey(uid, chat), null);
-  return { items: (d && Array.isArray(d.items) ? d.items : []).map(cleanCron).filter(Boolean).slice(0, 50), wake: cleanWake(d && d.wake), hour: d && typeof d.hour === "string" ? d.hour : "", runs: d && Number.isInteger(d.runs) && typeof d.hour === "string" ? d.runs : 0, ...(d && cleanLoopRun(d.loopRun) ? { loopRun: cleanLoopRun(d.loopRun) } : {}) };
+  return { items: (d && Array.isArray(d.items) ? d.items : []).map(cleanCron).filter(Boolean).slice(0, 50), wake: cleanWake(d && d.wake), hour: d && typeof d.hour === "string" ? d.hour : "", runs: d && Number.isInteger(d.runs) && typeof d.hour === "string" ? d.runs : 0, ...(d && cleanLoopRun(d.loopRun) ? { loopRun: cleanLoopRun(d.loopRun) } : {}), ...(d && Number(d.held) > 0 ? { held: Number(d.held) } : {}) };
 }
 /** The wake-up whose run is going on (for the loop's keep-alive check-in): its prompt, reason and start, and whether it was the check-in. */
 const cleanLoopRun = (x) => { const w = cleanWake(x); return w ? { ...w, ...(x.keepalive === true ? { keepalive: true } : {}) } : null; };
 export async function writeCrons(bucket, uid, email, chat, data) {
   const next = [...data.items.map((c) => c.fire ?? c.next), ...(data.wake ? [data.wake.at] : [])].filter(Number.isFinite).reduce((m, t) => (m === null || t < m ? t : m), null);
   if (!data.items.length && !data.wake && !data.loopRun) { await drop(bucket, cronsKey(uid, chat)); await drop(bucket, cronDueKey(uid, chat)); return; }
-  await putJson(bucket, cronsKey(uid, chat), { items: data.items, wake: data.wake, hour: data.hour || "", runs: data.runs || 0, ...(data.loopRun ? { loopRun: data.loopRun } : {}) });
+  await putJson(bucket, cronsKey(uid, chat), { items: data.items, wake: data.wake, hour: data.hour || "", runs: data.runs || 0, ...(data.loopRun ? { loopRun: data.loopRun } : {}), ...(data.held ? { held: data.held } : {}) });
   if (next === null) await drop(bucket, cronDueKey(uid, chat)); else await putJson(bucket, cronDueKey(uid, chat), { uid, email: String(email || ""), chat, next });
 }
 export async function readTriggers(bucket, uid) {
   const d = await getJson(bucket, triggersKey(uid), null);
-  return { items: (d && Array.isArray(d.items) ? d.items : []).map(cleanTrigger).filter(Boolean).slice(0, 50), back: d ? d.back === true : true, day: d && typeof d.day === "string" ? d.day : "", runs: d && Number.isInteger(d.runs) ? d.runs : 0 };
+  return { items: (d && Array.isArray(d.items) ? d.items : []).map((x) => { const t = cleanTrigger(x); return t && Number(x.held) > 0 ? { ...t, held: Number(x.held) } : t; }).filter(Boolean).slice(0, 50), back: d ? d.back === true : true, day: d && typeof d.day === "string" ? d.day : "", runs: d && Number.isInteger(d.runs) ? d.runs : 0 };
 }
 export async function writeTriggers(bucket, uid, email, data) {
   const next = data.items.filter((t) => t.enabled && Number.isFinite(t.next)).reduce((m, t) => (m === null || t.next < m ? t.next : m), null);
@@ -338,8 +339,13 @@ async function runCronDue(env, bucket, deps, rec, L, now) {
   const busy = meta.status === "running" || meta.status === "starting" || !!meta.parked;
   if (busy) return "waiting";
   const res = await deps.coder(new Request("https://gofarther.dev/api/coder/projects/" + rec.chat + "/message", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: cronRunText(due.kind, due.it), effort: L.effort }) }), { id: rec.uid, email: rec.email }).catch(() => null);
-  if (res && res.status === 200) { d.runs++; if (due.kind === "wake") d.loopRun = { ...due.it }; else delete d.loopRun; onward(); await writeCrons(bucket, rec.uid, rec.email, rec.chat, d); return "started"; }
-  return now - due.at > CRON_LATE_MS ? skip("its run could not start.") : "waiting";
+  if (res && res.status === 200) { d.runs++; if (due.kind === "wake") d.loopRun = { ...due.it }; else delete d.loopRun; delete d.held; onward(); await writeCrons(bucket, rec.uid, rec.email, rec.chat, d); return "started"; }
+  // THE PLAN'S LIMIT (2026-12-25, plan-meter.mjs): it waits, said once, and runs once when there is room again.
+  if (res && res.status === 402) {
+    if (!d.held) { d.held = now; const x = await res.json().catch(() => ({})); await note(bucket, rec.uid, rec.chat, "Paused " + what + ": " + String(x.error || "") + " It runs as soon as it can.", now).catch(() => {}); await writeCrons(bucket, rec.uid, rec.email, rec.chat, d); }
+    return "waiting";
+  }
+  return !d.held && now - due.at > CRON_LATE_MS ? skip("its run could not start.") : "waiting";
 }
 
 /** A cloud scheduled task's run: a new chat on its repository, its prompt sent there (one late run, then the next from now). */
@@ -351,6 +357,17 @@ export async function startTrigger(env, bucket, deps, rec, t, due, L = cronLimit
   // Run now or an API fire past its limit fails.
   if (!manual && runsLastHour(t.items, now, ["schedule"]) >= L.runsPerHour) { await writeTriggers(bucket, rec.uid, rec.email, t); return null; }
   if (manual && (via === "run" || via === "webhook")) { const why = runNowBlocked(t, due, via, L, now); if (why) { log("skipped", { why }); await writeTriggers(bucket, rec.uid, rec.email, t); return null; } }
+  // THE PLAN'S LIMIT (2026-12-25, plan-meter.mjs): a scheduled run waits (it stays due, said once in its history) and runs when
+  // there is room again; one started by hand, a web address or GitHub is not run, and its history says why.
+  const full = await gate(env, rec.uid, rec.email);
+  if (full) {
+    const why = String((await full.json().catch(() => ({}))).error || "").slice(0, 200);
+    if (manual || !due.held) log("skipped", { why: manual ? why : "Waiting. " + why });
+    if (!manual) due.held = now;
+    await writeTriggers(bucket, rec.uid, rec.email, t);
+    return null;
+  }
+  delete due.held;
   // A ONE-SHOT (run_once_at) runs once, then is off for good: ended_reason "run_once_fired", as the remote tools' own.
   if (!manual && Number.isFinite(due.once)) { due.enabled = false; due.ended = "run_once_fired"; due.next = null; }
   else if (!manual) due.next = triggerNext(due, now);
