@@ -19857,9 +19857,7 @@
     const cardAnswer = async (id, a, body, failed) => {
       const r = await call(cardPath(a), { method: 'POST', body: JSON.stringify({ id, ...body }) });
       // A card whose time was up (the audit, 2026-11-10): the chat is shown again, with the card marked expired.
-      if (r.status === 409 && r.data && r.data.expired) { if (r.data.project) S.project = r.data.project; return reloadChat(S.project.id); }
-      // (Answered in another window, 2026-12-25: this one shows the chat as it is now, never a card that waits for nothing.)
-      if (r.status === 409 && r.data && r.data.answered && S.project) { S.cardMsg = null; const pid = S.project.id; setTimeout(() => { if (S.project && S.project.id === pid) reloadChat(pid); }, 1200); return; }
+      if (r.status === 409 && r.data && r.data.expired) { if (r.data.project) S.project = r.data.project; return reloadChat(S.project.id); } /* (Answered in another window, 2026-12-25: the chat as it is now, never a card that waits for nothing.) */ if (r.status === 409 && r.data && r.data.answered && S.project) { S.cardMsg = null; const pid = S.project.id; setTimeout(() => { if (S.project && S.project.id === pid) reloadChat(pid); }, 1200); return; }
       if (r.status !== 200) { S.cardMsg = { id, text: (r.data && r.data.error) || failed }; draw(); return; }
       S.cardMsg = null; if (r.data && r.data.project) S.project = r.data.project;
       if (r.data && Array.isArray(r.data.cards)) S.cards = r.data.cards;

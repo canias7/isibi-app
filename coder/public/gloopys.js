@@ -401,7 +401,7 @@
       reset: ['Reset', 'A new computer. Its work files and browser sign-ins are kept.', 'Reset its computer?', 'Programs it installed and anything outside its work files go away for good.'],
     };
     const PCIS = { awake: 'On', waking: 'Starting', asleep: 'Asleep. It wakes up when there is something to do.', sleeping: 'Asleep. It wakes up when there is something to do.', held: 'Busy for a moment', none: 'Not made yet. It starts with your first message.', offline: 'Off right now. Your messages wait for it.' };
-    let pc = null, pcSaid = '', pcBusy = false;
+    let pc = null, pcSaid = '', pcAt = 0, pcBusy = false;
     async function computer(into, again) {
       const at = '/projects/' + MAIN + '/computer', here = () => { const n = document.querySelector('.gls-pcs'); return n || into; };
       const row = (b, small, end) => '<div class="cd-gset-row"><span class="cd-gset-what"><b>' + esc(b) + '</b><small>' + esc(small) + '</small></span>' + end + '</div>';
@@ -413,10 +413,11 @@
           const k = b.dataset.pc; if (pcBusy || !(await ask(PC[k][2], PC[k][3], PC[k][0]))) return;
           pcBusy = true; pcSaid = 'Working on it. This can take a minute.'; paint();
           const r = await call(at, { method: 'POST', body: JSON.stringify({ do: k }) });
-          pcBusy = false; pcSaid = r.status === 200 ? 'Done.' : say(r, 'That did not work. Try again in a minute.'); computer(here(), true);
+          pcBusy = false; pcSaid = r.status === 200 ? 'Done.' : say(r, 'That did not work. Try again in a minute.'); pcAt = Date.now(); computer(here(), true);
         }; });
       };
-      if (!again && !pcBusy) { pcSaid = ''; pc = null; }
+      // (What became of the last press stays through a redraw of the window for a while: 2026-12-25.)
+      if (!again && !pcBusy) { if (Date.now() - pcAt > 15000) pcSaid = ''; pc = null; }
       paint();
       const r = await call(at); if (r.status === 200 && r.data && r.data.computer) pc = r.data.computer; else if (!pcSaid) pcSaid = say(r, 'It could not be read. Try again.');
       if (here().isConnected) paint();

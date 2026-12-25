@@ -41,7 +41,7 @@ for (const [where, o] of [["desktop", DESK], ["phone", PHONE]]) walk("WM1 " + wh
   await x.send("Make it"); await p.waitForSelector('#gfGloopyApp [data-approve="once"]'); await x.reload();
   await p.click('#gfGloopyApp [data-approve="once"]'); await x.see("It is made.");
   // The model fails, then the computer is off, then this page has no connection.
-  r.answer = () => { throw new Error("HTTP 503 upstream"); }; await x.send("hello"); await x.see("The AI could not be reached");
+  r.answer = () => { throw new Error("HTTP 503 upstream"); }; await x.send("hello"); await x.see("The AI could not be reached"); await r.settle();
   r.up = false; await x.send("are you there?"); await x.see("Your message is kept, and goes out by itself"); r.up = true; x.steps([say("Yes, I am here.")]); await r.settle(); await x.see("Yes, I am here.", 25000);
   r.cut = true; await x.send("one more"); await x.see("Connection lost"); assert.equal(await p.inputValue("#gfGloopyApp #cdIn"), "one more", "what was typed is back in the box"); r.cut = false;
 });
