@@ -1,6 +1,7 @@
 // GLOOPY (owner, 2026-11-09: "kinda clone it", OpenAI's dots and xAI's Grok Bot, "a little bit of both"; one Gloopy per
 // person first). Gloopy runs on Coder's engine with its own instructions, tools and notes: these tests check that Gloopy
 // gets them, and that Coder's own chats do not change.
+import { EFFORT_RULE } from "../container/gloopy-effort.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -110,7 +111,7 @@ test("GL6 (2026-11-09) on Coder's machine, a Mate turn gets Mate's instructions,
     assert.equal(st.result.status, "done");
     // (Since 2026-11-15 its system message is its instructions alone, the same at every message, and its context is told in
     // the conversation, as Coder's: test/gloopy-cache.test.mjs.)
-    assert.equal(seen[0].messages[0].content, GLOOPY_SYSTEM, "Mate's instructions");
+    assert.equal(seen[0].messages[0].content, GLOOPY_SYSTEM + "\n\n" + EFFORT_RULE, "Mate's instructions, and when to use more effort");
     const sys = seen[0].messages.filter((m) => m.role === "user").map((m) => String(m.content)).join("\n\n");
     assert.match(sys, /^\(Note from Coder's app, not the owner:\nAs you answer the owner's questions, you can use the following context:\n/, "its context, before the owner's message");
     assert.match(sys, /YOUR NOTES ABOUT THE OWNER, kept between conversations, in .*MEMORY\.md:\nName: Ana/);
@@ -121,7 +122,7 @@ test("GL6 (2026-11-09) on Coder's machine, a Mate turn gets Mate's instructions,
     assert.deepEqual(BROWSER_TOOL_NAMES, ["browser", "sign_in", "pay", "handoff"]);
     // (Since 2026-11-15, the owner: "yes fix it too": the tools held back until tool_search loads them are not sent: test/gloopy-holdback.test.mjs.)
     const { GLOOPY_HELD_BACK } = await import("../container/gloopy-agent.mjs");
-    assert.deepEqual(seen[0].tools.map((t) => t.function.name).sort(), [...GLOOPY_TOOL_NAMES.filter((n) => !BROWSER_TOOL_NAMES.includes(n) && !GLOOPY_HELD_BACK.includes(n)), "tool_search"].sort());
+    assert.deepEqual(seen[0].tools.map((t) => t.function.name).sort(), [...GLOOPY_TOOL_NAMES.filter((n) => !BROWSER_TOOL_NAMES.includes(n) && !GLOOPY_HELD_BACK.includes(n)), "tool_search", "effort"].sort());
     assert.match(sys, /YOUR BROWSER is not on this computer right now/);
     assert.ok(!st.events.some((e) => e.tool === "setup"), "no setup script ran");
     assert.equal(st.result.memory, "Name: Ana", "the notes come back for the Worker to keep");
@@ -372,7 +373,7 @@ test("GL14 Mate is offered its browser only on a machine that has one (the full 
     await fetch(base + "/turn", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ project: "gloopy-main", agent: "gloopy", text: "hi", messages: [] }) });
     for (let i = 0; i < 200 && !seen.length; i++) await new Promise((ok) => setTimeout(ok, 50));
     const { GLOOPY_HELD_BACK } = await import("../container/gloopy-agent.mjs");
-    assert.deepEqual(seen[0].tools.map((t) => t.function.name).sort(), [...GLOOPY_TOOL_NAMES.filter((n) => !GLOOPY_HELD_BACK.includes(n)), "tool_search"].sort(), "its browser tools too (pay held back until tool_search loads it, 2026-11-15)");
+    assert.deepEqual(seen[0].tools.map((t) => t.function.name).sort(), [...GLOOPY_TOOL_NAMES.filter((n) => !GLOOPY_HELD_BACK.includes(n)), "tool_search", "effort"].sort(), "its browser tools too (pay held back until tool_search loads it, 2026-11-15)");
     const told = seen[0].messages.filter((m) => m.role === "user").map((m) => String(m.content)).join("\n\n");
     assert.doesNotMatch(told, /YOUR BROWSER is not on this computer/);
     assert.match(told, /THIS MACHINE: Ubuntu 24\.04/, "and what else the full image has");
@@ -439,7 +440,7 @@ test("GL15 (2026-11-09) the check's own parts: which steps are checked, the step
   // The call: low effort, no tools, no web search; any failure asks the owner.
   const asked = [];
   const v = await gloopyCheck({ send: async (req) => { asked.push(req); return { message: { content: '{"decision":"ask","why":"This would place the order."}' }, usage: { in: 5, out: 2 } }; }, model: "grok-4", step: STEP_ORDER, about: { element: ELS.e5 }, convo, rules });
-  assert.deepEqual(v, { decision: "ask", why: "This would place the order.", kind: "none", rule: "", asked: false, usage: { in: 5, out: 2 } });
+  assert.deepEqual(v, { decision: "ask", why: "This would place the order.", kind: "none", rule: "", asked: false, usage: { in: 5, out: 2, kind: "check" } });
   assert.deepEqual([asked[0].model, asked[0].effort, asked[0].webSearch, asked[0].tools], ["grok-4", "low", false, []]);
   assert.equal((await gloopyCheck({ send: async () => { throw new Error("rate limited"); }, step: "x", about: {}, convo: [] })).decision, "ask");
   assert.equal((await gloopyCheck({ send: async () => ({ message: { content: "I think it's fine" } }), step: "x", about: {}, convo: [] })).decision, "ask");
