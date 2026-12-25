@@ -126,6 +126,10 @@
       for (const t of await tasks()) if (t.gloopy === id) await Promise.resolve().then(() => X.SCHED.remove(t.name)).catch(() => null);
       if (T()) T().gone(id, (rows().find((x) => x.id === id) || { gloopy: {} }).gloopy.name);
       if (window.gfMateLines) window.gfMateLines.drop(id);
+      // (What it watched and the link that shared it are the account's: they go too. Not there while cloud Mates are off.)
+      const W = window.gfWatch, l = W ? await call(W.AT).catch(() => null) : null;
+      for (const w of (l && l.status === 200 && l.data && l.data.watches) || []) if (w.chat === id) await call(W.AT, { method: 'POST', body: JSON.stringify({ action: 'remove', id: w.id }) }).catch(() => null);
+      await Promise.resolve(call('/gloopy/share?chat=' + uri(id), { method: 'DELETE' })).catch(() => null);
       X.gone(id); S.localQ = (S.localQ || []).filter((q) => q.id !== id); shut(id);
       return { ok: true };
     }
@@ -256,7 +260,8 @@
 
     // ── ITS JOBS: messages it gets at their time, in the same conversation ──
     const tasks = async () => { const l = X.SCHED ? await Promise.resolve().then(() => X.SCHED.list()).catch(() => []) : []; return (Array.isArray(l) ? l : []).filter((t) => t && (t.gloopy || X.isHere(t.folder))); };
-    const named = (t) => { const s = String(t.name).replace(/-/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+    // (A task in letters the app's names can't hold, Arabic say, is called by its first words.)
+    const named = (t) => { if (/^job(-\d+)?$/.test(t.name) && t.prompt) return [...String(t.prompt).split('\n')[0]].slice(0, 60).join(''); const s = String(t.name).replace(/-/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
     const jobs = async () => { const f = first(); return (await tasks()).filter((t) => !t.completed).map((t) => ({ id: HERE + t.name, here: true, name: named(t), chat: t.gloopy || (f && f.id) || '', task: t.prompt, next: t.nextRunAt || 0, paused: !t.enabled, ...wordsOf(t.schedule) })); };
     async function change(b) {
       const S2 = X.SCHED, name = (x) => String(x).slice(HERE.length), run = (f) => Promise.resolve().then(f).then((r) => (r && r.error ? { error: r.error } : { ok: true }), () => ({ error: 'The desktop app did not answer.' }));
@@ -266,7 +271,7 @@
       if (b.remove) return run(() => S2.remove(name(b.remove)));
       const o = b.add || b.edit, task = String(o.task || '').trim();
       if (b.add) {
-        const words = task.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').slice(0, 6).join('-').slice(0, 40) || 'job', have = new Set(((await Promise.resolve().then(() => S2.list()).catch(() => [])) || []).map((t) => t.name));
+        const words = String(o.name || task).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').slice(0, 6).join('-').slice(0, 40) || 'job', have = new Set(((await Promise.resolve().then(() => S2.list()).catch(() => [])) || []).map((t) => t.name));
         let n = words; for (let i = 2; have.has(n); i++) n = words + '-' + i;
         return run(() => S2.create({ name: n, description: task.slice(0, 300), prompt: task, folder: GH.folder, schedule: schedOf(o), mode: 'auto', gloopy: o.chat }));
       }

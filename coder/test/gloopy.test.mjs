@@ -1136,7 +1136,7 @@ test("GL30 (2026-11-09) the schedule tool: a wake-up (once) is kept with no card
   assert.equal(events.find((e) => e.type === "result" && e.id === "a1").label, "Will come back Mon 9 Nov at 22:00: Price check");
   assert.equal(out.messages.find((m) => m.tool_call_id === "a1").content, "kept (no card needed): at Mon 9 Nov, 22:00 (Europe/Lisbon) a message with this task comes to you, and you work on it on your own. Say in your answer when you will be back.");
   // At most 5 wake-ups waiting.
-  const five = Array.from({ length: 5 }, (_, i) => ({ id: "s" + i + "wake", name: "w" + i, when: "once", once: true }));
+  const five = Array.from({ length: 5 }, (_, i) => ({ id: "s" + i + "wake", name: "w" + i, when: "once", once: true, self: true }));
   const w = scripted([say("", [call("schedule", { action: "add", name: "Sixth", task: "t", time_zone: "UTC", in_minutes: 60 }, "w1")]), say("Too many.")]);
   assert.match((await runCoder({ send: w.send, exec: async () => ({ code: 0, output: "" }) }, { text: "x", ...GLOOPY, schedules: five })).messages.find((m) => m.tool_call_id === "w1").content, /^error: you have 5 wake-ups waiting already/);
   // A repeating schedule: the owner's OK on a card first, and the turn ends there.

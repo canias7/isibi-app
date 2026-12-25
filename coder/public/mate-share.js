@@ -32,7 +32,7 @@
       function paint(said) {
         const L = o.link, has = (l, n) => !!(l || []).some((x) => x.name === n);
         body.innerHTML = face(m) + '<p class="gls-sub">Whoever has the link gets a copy of this. What they do with it doesn’t change yours.</p>' +
-          (o.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="gls-list msh-l">' + o.schedules.map((x) => part('schedules', x.id, x.name, cap(x.when) + '. Arrives switched off.', x.task, L ? has(L.mate.schedules, x.name) : true)).join('') + '</ul>' : '') +
+          (o.schedules.length ? '<h3 class="gls-l">Schedules</h3><ul class="gls-list msh-l">' + o.schedules.map((x, i) => part('schedules', x.id, x.name, cap(x.when) + '. Arrives switched off.', x.task, L ? has(L.mate.schedules, x.name) : i < 10)).join('') + '</ul>' : '') +
           (o.skills.length ? '<h3 class="gls-l">Skills</h3><ul class="gls-list msh-l">' + o.skills.map((x) => part('skills', x.name, x.name, x.description, x.body, L ? has(L.mate.skills, x.name) : x.used)).join('') + '</ul>' : '') + NEVER +
           (L ? '<div class="msh-link"><input class="gls-in" readonly aria-label="The link" value="' + esc(L.url) + '"><button type="button" class="gls-pill is-main" data-copy>Copy</button></div>' : '') +
           '<p class="gls-err" role="alert" hidden></p>' + (L ? '<div class="gls-row"><span role="status">' + esc(said || '') + '</span><button type="button" class="gls-del" data-del>Delete link</button><button type="submit" class="gls-pill">Update link</button></div>' : '<button type="submit" class="gls-pill is-main is-wide">Create link</button>');

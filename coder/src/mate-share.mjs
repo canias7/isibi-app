@@ -12,7 +12,7 @@
 // GET    /gloopy/share/<link>        what it holds, for whoever opens it (signed in)
 // POST   /gloopy/share/<link>/add    { tz, person, extras? } a copy of it in their account; `extras: true`: only its skills (the page made the Mate here)
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
-import { readSchedules, writeSchedules, addSchedule, setPaused } from "./gloopy-schedules.mjs";
+import { readSchedules, changeSchedules, addSchedule, setPaused } from "./gloopy-schedules.mjs";
 import { cleanSchedule, okZone, whenWords } from "../container/gloopy-schedule.mjs";
 import { GLOOPY_ID, cleanLook, gloopyFields } from "../container/gloopy-chats.mjs";
 import { readSavedSkills, saveSkill, cleanSkill } from "./coder-plugins.mjs";
@@ -70,6 +70,8 @@ export async function shareRoutes({ request, parts, bucket, user, chats, coder, 
     const wants = (l) => (Array.isArray(l) ? l.map(String) : []), from = here ? (b.mate && typeof b.mate === "object" ? b.mate : {}) : g;
     const c = cleanMate({ name: from.name === "Gloopy" && chat === GLOOPY_ID ? "Mate" : from.name, look: from.look, job: from.job, skills: saved.filter((s) => wants(b.skills).includes(s.name)), schedules: here ? from.schedules : plans.filter((x) => wants(b.schedules).includes(x.id)) });
     if (c.error) return json({ error: c.error }, 400);
+    // (Said, never cut off the end.)
+    if (new Set(wants(b.skills)).size > SKILLS_MAX || new Set(wants(b.schedules)).size > PLANS_MAX) return json({ error: "A link holds at most " + PLANS_MAX + " schedules and " + SKILLS_MAX + " skills. Switch some off." }, 400);
     if (!was && Object.keys(mine).length >= LINKS_MAX) return json({ error: "You share " + LINKS_MAX + " Mates already: delete a link first." }, 409);
     const now = Date.now(), rec = { uid, id: was ? was.id : newLink(), chat, mate: c.mate, at: was ? was.at : now, updated: now };
     await putJson(bucket, linkKey(rec.id), rec);
@@ -90,9 +92,8 @@ export async function shareRoutes({ request, parts, bucket, user, chats, coder, 
   const kept = []; for (const s of c.mate.skills) { const r = await saveSkill(bucket, uid, s); if (!r || !r.ok) kept.push(s.name); }
   let late = 0;
   if (project && c.mate.schedules.length) {
-    const data = await readSchedules(bucket, uid), tz = okZone(b.tz) ? b.tz : "UTC";
-    for (const s of c.mate.schedules) try { const it = addSchedule(data, { ...s, tz, ...(s.every === "hours" ? { anchor: Date.now() } : {}) }); it.chat = project.id; setPaused(data, it.id, true); } catch { late++; }
-    await writeSchedules(bucket, uid, user.email, data);
+    const tz = okZone(b.tz) ? b.tz : "UTC";
+    await changeSchedules(bucket, uid, user.email, (data) => { late = 0; for (const s of c.mate.schedules) try { setPaused(data, addSchedule(data, { ...s, tz, ...(s.every === "hours" ? { anchor: Date.now() } : {}) }, Date.now(), project.id).id, true); } catch { late++; } });
   }
   return json({ ok: true, project, kept, late });
 }

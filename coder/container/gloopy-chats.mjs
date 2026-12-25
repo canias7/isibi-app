@@ -6,6 +6,8 @@
 // another waits its turn and goes out by itself, in the order asked. (The reference gives each of its agents a screen, and
 // one task at a time on each screen.)
 
+import { visible } from "./mate-core.mjs";
+
 /** The first Gloopy, there from the start; also the name of what the chats share (the work folder, the memory). */
 export const GLOOPY_ID = "gloopy-main";
 /** (Coder's own chats end in 8 letters and digits, so none ever looks like one.) */
@@ -15,7 +17,7 @@ export const newGloopyChatId = () => "gloopy-chat-" + crypto.randomUUID().replac
 export const placeOf = (project) => (GLOOPY_CHAT_ID.test(String(project)) ? GLOOPY_ID : project);
 /** The file, beside the shared notes, that holds the working Gloopy's own memory during its job (each job writes its own). */
 export const OWN_MEMORY_FILE = "MINE.md";
-const line = (v) => (typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim() : "");
+const line = (v) => (typeof v === "string" ? visible(v, " ").replace(/\s+/g, " ").trim() : "");
 export const NAME_MAX = 40, JOB_MAX = 2000;
 /** Its face: two short words the page draws by (which shapes and colours there are is the page's to say). */
 export const DEFAULT_LOOK = Object.freeze({ shape: "drip", color: "blue" });

@@ -5,6 +5,9 @@
 // This file has what both sides share: the kinds, the limits, a watch checked and said in words, how two looks are compared, and
 // Mate's `watch` tool. No Node APIs (the Worker loads it too).
 
+import { oneLine } from "./mate-core.mjs";
+import { taskText, tooLong } from "./gloopy-schedule.mjs";
+
 /** THE LIMITS (Grok Bot's): watches and webhooks of one Mate, pages across all of them, and how often each is looked at. */
 export const WATCHES_PER_MATE = 8, PAGES_MAX = 5, PAGE_MINUTES = 15, APP_MINUTES = 10, EVERY_MAX = 24 * 60;
 /** How long one goes on: 30 days unless said, 90 at most. How many things already seen are remembered. */
@@ -25,7 +28,7 @@ export const KINDS = Object.freeze({
 });
 export const byApp = (kind) => !!KINDS[kind] && KINDS[kind].app !== undefined;
 
-const one = (v, n) => String(v == null ? "" : v).replace(/[\p{Cf}\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
+const one = (v, n) => oneLine(v == null ? "" : v, n);
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 /** A watched page's address, or "": https, a public name, no sign-in in it. (`okHost`: container/coder-secrets.mjs.) */
 export function pageAddress(raw, okHost) {
@@ -39,7 +42,8 @@ export function checkWatch(raw, { now = Date.now(), okHost, was = null } = {}) {
   const x = raw && typeof raw === "object" ? raw : {}, pick = (k) => (x[k] === undefined || x[k] === null ? was && was[k] : x[k]);
   const kind = was ? was.kind : String(x.kind || "");
   if (!KINDS[kind]) throw new Error("kind is one of " + Object.keys(KINDS).join(", "));
-  const task = String(pick("task") == null ? "" : pick("task")).replace(/[\p{Cf}]/gu, "").trim().slice(0, 2000);
+  const task = taskText(pick("task"));
+  if (tooLong(task)) throw new Error(tooLong(task));
   if (!task) throw new Error("Say what it should do.");
   const o = { kind, task }, all = KINDS[kind].on.map((e) => e[0]);
   const on = (Array.isArray(pick("on")) ? pick("on") : pick("on") ? [pick("on")] : []).map(String), bad = on.find((e) => !all.includes(e));

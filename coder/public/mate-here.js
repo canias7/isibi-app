@@ -125,8 +125,12 @@
     if (g.now && f.set.members && !f.set.members.includes(g.now.to)) await halt();
     const x = setGroup(id, (y) => M.changeGroup(y, f.set, nameOf)); move(id); return show(x);
   }
+  let adding = '';
   async function routine(b) {
-    const o = read().open; if (!o || o.id !== b.id) return bad(404, 'That suggestion is not open any more.');
+    const o = read().open; if (!o || o.id !== b.id || adding === o.id) return bad(404, 'That suggestion is not open any more.');
+    adding = o.id; try { return await routineDone(o, b); } finally { adding = ''; }
+  }
+  async function routineDone(o, b) {
     if (b.do === 'add') { const r = await H.schedules('/projects/gloopy-main/schedules', { method: 'POST', body: JSON.stringify({ add: { chat: o.chat, name: o.name, task: o.task, every: o.every, time: o.time, days: o.days, day: o.day, time_zone: o.tz } }) }, async () => ok({ schedules: [] })); if (r.status !== 200) return r; } else if (b.do !== 'dismiss') return bad(400, 'Give do: add or dismiss.');
     change((d) => { d.open = null; d.did[o.id] = b.do; if (b.do === 'dismiss') d.no = [...d.no, o.name + ' ' + o.task].slice(-50); });
     return ok({ event: { at: Date.now(), type: 'routine_done', id: o.id, did: b.do } });
