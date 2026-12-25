@@ -9,6 +9,39 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Ask Mate for an app and Coder builds it
+
+- Mate never builds an app itself. Ask it for an app, a site, a game or any coding and it hands the job to Coder with everything you said, and
+  the files and pictures you gave. Mate still makes simple reports.
+- **In Mate's chat** you see "Coder is building: Workout tracker" with what Coder is doing now, and Open in Coder.
+- **Coder's questions come to you there too.** A step to allow, a plan or a question shows in Mate's chat with its buttons; you can answer there
+  or in Coder. Mate can't answer for you, and Coder's own permissions decide what is asked. A secret key and "Trust this folder?" open in Coder.
+- **When it's ready:** a preview, its address, Open and Copy link, or a picture. "Make it blue" goes to the same Coder chat, and the
+  address and the saved data stay. "Stop it" stops Coder.
+- **The address** is one of Coder's Pages: private until you share it. It works on a phone and can keep a small amount of data.
+- It works from a schedule, and on the computer too (Local Mate gives it to Local Coder). It is off for as long as Mate and Coder's cloud are.
+- Tests: `mate-coder-apps-1225`, `gloopy-coder-1224`, `gloopy-coder-here-1224`, `gloopy-coder-page-1224`.
+
+
+## 2026-12-25: Memberships, the Individual plan (built, switched off)
+
+- **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
+- **Individual: $20 a month plus tax**, Coder and Mate together. Team says "Coming soon". Custom has a "Contact sales" form that arrives like a
+  feedback report. No free trial.
+- **Without a plan** (once it is on) a person can look around and read their chats and files; sending a message opens the Plans page, and the message
+  stays in the box. Accounts from before are treated the same. Yours and those on the free list are never limited.
+- **How much is included:** about $10 of AI a month, shown only as a percentage. At most 40% of it in one week, so a month isn't gone in a day.
+  A small notice at 80%. When it is used up, the answer being written finishes, then new work waits. Nobody is ever charged for going over.
+- **Buy more:** off by default. A $10 pack adds half a month, only when the person buys it, and never past the monthly limit they set.
+- **Schedules wait** when the plan is used up, say so once, and run once when it starts again.
+- **Every AI call is counted on our server:** chats, helpers, titles, schedules, code review, pages, voice, dictation. Voice mode's talk goes through our
+  server once plans are on, so older desktop apps need an update for voice then.
+- **Settings > Plan and usage:** use this week and month, what used it, renewal date, card and receipts, cancel in two presses.
+- **Paying is on Stripe's own pages**; card numbers never reach us. Deleting an account cancels its plan first.
+- **The phone apps** show the plan and its use only, with no price or buy button, as Apple and Google ask.
+- **For you to do** is in `coder/README.md`, "Memberships": the Stripe account, two prices, the webhook, four secrets, and a lawyer's look at the new
+  Privacy and Terms lines.
+- Checked with a pretend Stripe and a real browser, not live. Tests: `plan-meter`, `plan-ledger`, `plan-pay`, `plan-paths`, `plan-work`, `plan-page`.
 ## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
 
 - **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the

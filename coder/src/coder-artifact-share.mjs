@@ -21,6 +21,7 @@ export const SHARE_MAX = 50, WATCHERS_MAX = 20, NOTICES_MAX = 20;
 
 // (EVERY CHANGE CHECKED AGAINST THE FILE AS IT IS NOW, 2026-12-22, coder-store.mjs updateJson: two invites, or an invite and an
 // invite link, saved at the same moment each wrote the whole file from what they had read, so the later one undid the other.)
+import { isPlace } from "./team-place.mjs";
 import { emailsOf, openToEmail } from "./coder-open.mjs";
 import { isKept, keepPageLine } from "./coder-kept.mjs";
 import { updateJson } from "./coder-store.mjs";
@@ -47,7 +48,8 @@ export async function rememberPerson(bucket, user) {
   const email = user && typeof user.email === "string" ? user.email.trim().toLowerCase() : "";
   if (!seenPeople.has(bucket)) seenPeople.set(bucket, new Set());
   const seen = seenPeople.get(bucket);
-  if (!email || !user || !UID.test(String(user.id || "")) || seen.has(user.id + email)) return;
+  // (An email is found as the person themselves, never as their place in a team.)
+  if (!email || !user || isPlace(user.id) || !UID.test(String(user.id || "")) || seen.has(user.id + email)) return;
   const key = await personKey(email);
   const had = await getJson(bucket, key, null);
   if (!had || had.uid !== user.id) await putJson(bucket, key, { uid: user.id, email, name: nameOf(email) });

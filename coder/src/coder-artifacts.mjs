@@ -11,6 +11,8 @@
  * here for Coder's chats), from its own short-lived signed address, sandboxed as Gloopy's pages are; a public link opens it
  * for anyone while it is marked public.
  */
+import { isPlace } from "./team-place.mjs";
+import { shutKey } from "./team-shared.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { readPause, setPagePause, setAllPause, resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { publishRateProblem, countPublish, idemAnswer, keepIdem, contentHash, UNCHANGED_RESEND } from "./coder-artifact-guards.mjs";
@@ -126,6 +128,8 @@ export async function findLink(bucket, link, { gloopy = false } = {}) {
   if (!o) return null;
   let at = null; try { at = JSON.parse(await o.text()); } catch { return null; }
   if (!at || typeof at.uid !== "string" || !/^[\w-]{1,80}$/.test(at.uid) || !PAGE_ID.test(String(at.id || ""))) return null;
+  // (From a team's place whose person left, or whose team is gone: not shown, src/team-shared.mjs.)
+  if (isPlace(at.uid) && (await bucket.get(shutKey(at.uid)))) return null;
   if (at.ns === "gloopy") {
     if (!gloopy) return null;
     const g = (await readPages(bucket, at.uid, "gloopy")).find((p) => p.id === at.id && p.link === link);

@@ -4883,6 +4883,50 @@ finished recording goes to `POST /api/coder/transcribe` (`src/coder-voice.mjs`),
 - **Apps:** the desktop app allows the microphone only for gofarther.dev's own page (`desktop/links.js` `mayAllow`), and the
   Mac build says why it uses it; the phone app asks for it (Android `RECORD_AUDIO`, iPhone `NSMicrophoneUsageDescription`).
 
+## Memberships (2026-12-25, off)
+
+Three plans: **Individual** ($20 a month for one person, Coder and Mate together), **Team** (shown as coming soon, not built) and
+**Custom** (a form that arrives as a feedback report with the area "Sales"). There is no free trial. **All of it is off** until the
+Worker variable `CODER_PLANS` says otherwise, and while it is off the product is as it was: free, no limit, nothing counted.
+
+`CODER_PLANS` (in `wrangler.jsonc`): `off`; `count` (each AI call's cost is counted for its account, nobody is limited, no screen shows
+it); `on` (using the AI needs a plan). `on` without the four payment secrets does what `count` does.
+
+**The numbers** (price, included use, week's share, packs, the notice, grace days) are in one place, `src/plan-config.mjs`. The price at
+Stripe must be the same; when it is not, nothing is sold.
+
+| File | What it does |
+|---|---|
+| `src/plan-config.mjs` | the switch, the numbers, the AI's prices, who is on the free list |
+| `src/plan-ledger.mjs` | one record an account, in its own Durable Object (`PLAN_ACCOUNT`): use, limits, plan, packs |
+| `src/plan-meter.mjs` | `metered(env, uid, …)` wraps a `fetch`: each AI call is held at a guess before it goes and settled at its real cost after |
+| `src/plan-voice.mjs` | voice mode's talk through this server, counted by the minute (only while plans are on) |
+| `src/plan-stripe.mjs`, `src/plan-routes.mjs` | Stripe, and `/api/coder/plan…` |
+| `public/plans.js`, `public/plans.css` | the Plans page, Settings > Plan and usage, the notice above the box |
+
+- **A new way to the AI must be counted.** Give it `metered(env, uid, { fetchFn, ctx })` in place of `fetch`, then name its file in
+  `test/plan-paths.test.mjs`, which fails until you do.
+- **Counting:** the cost the AI's answer states, else its tokens at the published price (over 200,000 the higher one). An answer that is
+  cut off is counted at what had come, or at the guess. Counted once, whatever comes back twice.
+- **Limits:** the month's included use, and at most 40% of it in any week. A notice at 80%. At the end, what is already working finishes
+  (30 minutes at most), then new work is refused with when it starts again. Nothing is charged for going over. Packs are off until the
+  person turns on Buy more, never bought by themselves, and never past the monthly limit the person set. Schedules wait, say so once and run once.
+- **No plan:** looking around, reading chats and files, settings and deleting the account work; sending or starting anything opens the Plans page.
+  This is the same for accounts from before the switch. **Never limited:** the emails written out in `CODER_USERS` (not the word
+  `everyone`) and those in `CODER_FREE_USERS`.
+- **Payment:** on Stripe's own pages; no card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
+  is checked, then the customer is read whole from Stripe, so news twice or out of order ends the same. A failed payment has 7 days'
+  grace; a refund ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
+- **The phone apps** show the plan and its use, with no price, no buying and nothing that points to it (Apple's guidelines 3.1.1 and
+  3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
+
+**Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
+seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); a product with
+a $20 monthly price and one with a $10 single price, both "tax not included"; the customer page (invoices, card; its own cancelling off); a webhook
+to `https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `checkout.session.completed`, `invoice.paid`,
+`invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the four secrets in GitHub; the Privacy and Terms lines read by a lawyer (they
+show only once plans are on); then `CODER_PLANS` to `count` for a while, and `on`.
+
 ## Deploy
 
 The **deploy coder** button (`.github/workflows/deploy-coder.yml`), pressed by
@@ -4902,6 +4946,7 @@ the owner, or by Claude when the owner says deploy. It reads these GitHub secret
 | `AGENT_SIGNING_KEY` | optional (2026-12-19): signs the agent's code for installed apps; without it the code goes out unsigned, with a warning (see "Signed agent updates") |
 | `FEEDBACK_EMAIL_TO` | optional (2026-12-22), live only: where the email about each feedback report goes (see "An email for each feedback report") |
 | `FEEDBACK_EMAIL_FROM` | optional (2026-12-22), live only: the address that email is sent from, on a domain set up in Cloudflare's Email Sending |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_INDIVIDUAL`, `STRIPE_PRICE_PACK` | optional (2026-12-25), live only: selling plans (see "Memberships"); the test copies take the same names with `CODER_TEST_` in front, and never the live ones |
 
 The first six stop the deploy when missing. "live" goes only from `refs/heads/main`
 (a tag named main does not pass), and the Worker and its keys are sent with the

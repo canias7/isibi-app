@@ -1,0 +1,93 @@
+// PERSONAL AND THE TEAM, KEPT APART (2026-12-25). Everything Go Farther keeps is kept under an account's id: chats, Mates, files,
+// memory, connectors, the Vault, schedules, settings, cloud computers, desktop sign-ins, the use meter. So a person's place in a
+// team is AN ACCOUNT ID OF ITS OWN, and nothing of one place can turn up in the other: there is no list, key or machine they share.
+//
+//   a sign-in's id     Supabase's, a UUID version 4
+//   a place's id       a UUID version 8: 48 bits of the team's id, then 74 random ones. Never a sign-in's, and says which team
+//
+// WHICH PLACE A CALL IS FOR is in the sign-in proof the page, the desktop app and the runner send with every call: `<proof>` is
+// Personal, `<proof>~<team id>` is that team. It proves nothing by itself: after the sign-in is checked, the team is asked
+// whether this person is in it now. If not, the call is refused (never answered from Personal instead).
+//
+// WHAT COMES BACK WITHOUT A SIGN-IN (a schedule, a webhook, a machine's pass, a link) carries the place's id, and asks the team too:
+// placeStop in handleCoder, placeShut wherever a pass or a signed address is made or checked.
+import { team } from "./team-ledger.mjs";
+import { teamsOn, freeEmail } from "./plan-config.mjs";
+
+export const PLACE = /^([0-9a-f]{8})-([0-9a-f]{4})-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const TEAM_ID = /^[0-9a-f]{12}$/;
+export const isPlace = (uid) => typeof uid === "string" && PLACE.test(uid);
+export const teamOf = (uid) => { const m = PLACE.exec(String(uid || "")); return m ? m[1] + m[2] : ""; };
+const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, "0")).join("");
+/** Is this account never limited? (Not said of a place: its team decides that, whatever its person's email.) */
+export const freeHere = (env, uid, email) => (isPlace(uid) ? undefined : freeEmail(env, email));
+export const newTeamId = () => hex(6);
+export function newPlace(teamId) {
+  const r = hex(10);
+  return teamId.slice(0, 8) + "-" + teamId.slice(8) + "-8" + r.slice(0, 3) + "-" + "89ab"[parseInt(r[3], 16) & 3] + r.slice(4, 7) + "-" + r.slice(7, 19);
+}
+/** `<proof>~<team id>` taken apart: { proof, team }. */
+export function splitPlace(v) {
+  const s = typeof v === "string" ? v : "", i = s.indexOf("~");
+  return i < 0 ? { proof: s, team: "" } : { proof: s.slice(0, i), team: s.slice(i + 1) };
+}
+
+export const PLACE_WORDS = Object.freeze({
+  gone: "You are not in this team any more. Your Personal place is as you left it.",
+  off: "Teams are switched off just now. Your Personal place is as you left it.",
+  agree: "Your team’s owner can read chats in this team now. Say that you agree before you write here.",
+  unpaid: "This team is read only until its owner pays. Everything is still here, and you can save a copy of your work.",
+  owner: "Your team’s owner looks after that.",
+});
+/** Why a call for a team's place is refused. Thrown where the caller expects a person, and answered in one place (worker.js wentWrong). */
+export class PlaceStop extends Error {
+  constructor(why, person = null) { super("place " + why); this.name = "PlaceStop"; this.why = Object.hasOwn(PLACE_WORDS, why) ? why : "gone"; this.person = person; }
+}
+/** (Not 401: this is no sign-out.) */
+export const stopAnswer = (e) => new Response(JSON.stringify({ error: PLACE_WORDS[e.why], place: e.why, ...(e.person ? { team: e.person.team, teamName: e.person.teamName, owner: e.person.owner, ...(e.why === "agree" ? { ver: e.person.askVer } : {}) } : {}) }), { status: 403, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+
+/**
+ * IS THIS PERSON IN THIS TEAM NOW? THE ONE CHECK every team call goes through: a page's or the app's call in the team's place
+ * (enterPlace), the team's own pages (team-routes.mjs), and work that comes back by itself (placeStop). `who`: { uid } or { place }.
+ * `how`: { user, request } where a person is asking just now, null for a schedule or a webhook. What a team asks of its people
+ * besides being in it (how they signed in) is checked here too: throw a PlaceStop with a word of PLACE_WORDS.
+ */
+export async function memberNow(env, teamId, who, how = null) {
+  if (!teamsOn(env)) throw new PlaceStop("off");
+  if (!TEAM_ID.test(String(teamId || ""))) throw new PlaceStop("gone");
+  const { person } = await team(env, teamId, "member", who);
+  if (!person || person.team !== teamId || teamOf(person.place) !== teamId) throw new PlaceStop("gone");
+  return person;
+}
+
+/** The signed-in person in one of their teams' places: the user everything below works with. Throws PlaceStop when they are not in it. */
+export async function enterPlace(env, user, teamId, request = null) {
+  const person = await memberNow(env, teamId, { uid: user.id }, { user, request });
+  return { id: person.place, email: user.email, person: user.id, place: person };
+}
+
+/** What may still be done in a place where nothing new may be written: stopping what runs, and taking a copy. */
+const STILL = (parts) => parts[0] === "projects" && parts.length === 3 && (parts[2] === "stop" || parts[2] === "seen");
+/**
+ * ASKED FOR EVERY CALL IN A PLACE, whoever makes it: a person, a schedule, a webhook, GitHub, the host. Null: go on. Otherwise the
+ * PlaceStop to answer with. Also puts the team's word on `user` when only the id was known.
+ */
+export async function placeStop(env, user, method, parts) {
+  if (!user || !isPlace(user.id)) return null;
+  // (Asked again though authUser may just have: a schedule's call is made long after its person was looked at.)
+  let person;
+  try { person = await memberNow(env, teamOf(user.id), { place: user.id }); } catch (e) { if (e instanceof PlaceStop) return e; throw e; }
+  user.place = person; user.person = person.uid;
+  if (method === "GET" || method === "HEAD") return parts[2] === "local-setup" ? mayWrite(person) : null;
+  return STILL(parts) ? null : mayWrite(person);
+}
+/** May new work be written here? Null, or why not. */
+export const mayWrite = (person) => (!person.works ? new PlaceStop("unpaid", person) : !person.agreed ? new PlaceStop("agree", person) : null);
+/** Whether what was signed for this place earlier is worth nothing now. An account that is not a place: never, and nobody is asked. */
+export async function placeShut(env, uid, { shared = false } = {}) {
+  if (!isPlace(uid)) return false;
+  if (!teamsOn(env)) return true;
+  return !(await team(env, teamOf(uid), "open", { place: uid, shared })).open;
+}
+/** The same for a "<uid>/<chat>" name. */
+export const chatShut = (env, chat) => placeShut(env, String(chat || "").split("/")[0]);

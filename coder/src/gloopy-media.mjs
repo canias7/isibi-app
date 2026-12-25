@@ -40,7 +40,8 @@ async function call(env, fetchFn, path, body, ms) {
   try { r = await fetchFn(MEDIA_API + path, { method: body ? "POST" : "GET", headers: { authorization: "Bearer " + env.XAI_API_KEY, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(ms) }); }
   catch (e) { return { why: e && e.name === "TimeoutError" ? "slow" : "busy" }; }
   const j = await r.json().catch(() => null);
-  return r.ok && j ? { j } : { why: refusal(r.status, j), status: r.status };
+  // (402: what is left of the account's plan isn't enough for it, plan-meter.mjs. Nothing was made.)
+  return r.ok && j ? { j } : r.status === 402 ? { why: "plan" } : { why: refusal(r.status, j), status: r.status };
 }
 const no = (why) => ({ ok: false, why });
 const costOf = (j, dollars) => { const t = Number(j && j.usage && j.usage.cost_in_usd_ticks); return Number.isFinite(t) && t > 0 ? Math.round(t) : Math.round(dollars * TICKS); };

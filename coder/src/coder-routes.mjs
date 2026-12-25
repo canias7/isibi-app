@@ -48,6 +48,7 @@ import { GLOOPY_ID, GLOOPY_CHAT_ID, newGloopyChatId, gloopyFields, cleanLook, la
 import { reviewMdScope } from "../container/coder-reviewmd.mjs";
 import { profileRoute } from "./coder-profile.mjs";
 import { transcribeRoute } from "./coder-voice.mjs";
+import { metered, gate, startsWork } from "./plan-meter.mjs";
 import { voiceSessionRoute, voiceTtsRoute, voiceSampleRoute } from "./coder-voice-live.mjs";
 import { resumeAllOnMessage, readPause } from "./coder-page-pause.mjs";
 import { hookFactsFor } from "./coder-hookfacts.mjs";
@@ -353,6 +354,10 @@ import { inviteRoute } from "./coder-artifact-invite.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
+import { leaveAll } from "./team-routes.mjs";
+import { placeShut, placeStop, stopAnswer } from "./team-place.mjs";
+import { permsHere, sharedFor } from "./team-shared.mjs";
+import { markChat } from "./team-chats.mjs";
 import { rememberPerson, peekNotices, dropNotices } from "./coder-artifact-share.mjs";
 import { idleHoursOf, WATCH_IDLE_HOURS, deliverToChat, takeInbox, sweepIdle, watchesOf, chatRepliesStopped } from "./coder-page-watch.mjs";
 import { servePublicArtifact, serveArtifactDb } from "./gloopy-pages.mjs";
@@ -983,7 +988,9 @@ const gloopyNotesKey = (uid) => ["coder", uid, "gloopy", GLOOPY_ID + ".md"].join
 const gloopyPermsKey = (uid) => ["coder", uid, "gloopy", "permissions.json"].join("/");
 /** What the owner changed in Gloopy's settings since its last message (changedNote), kept apart from the chat's own record so a run ending at the same moment is never written over. */
 const gloopyChangedKey = (uid) => ["coder", uid, "gloopy", "changed.json"].join("/");
-export const readPermissions = async (bucket, uid) => cleanPermissions(await getJson(bucket, gloopyPermsKey(uid), {}));
+const ownPermissions = async (bucket, uid) => cleanPermissions(await getJson(bucket, gloopyPermsKey(uid), {}));
+/** (In a team's place: as strict as the team asks, src/team-shared.mjs.) */
+export const readPermissions = async (bucket, uid) => permsHere(bucket, uid, await getJson(bucket, gloopyPermsKey(uid), {}));
 /** THE OWNER'S CUSTOM RULES FOR GLOOPY (2026-11-09: Always allow, Ask first or Never, in their own words), kept here. */
 const gloopyRulesKey = (uid) => ["coder", uid, "gloopy", "rules.json"].join("/");
 const newRuleId = () => "r" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
@@ -1963,7 +1970,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (!coderOn(env)) return json({ error: "Coder is not switched on yet." }, 404);
   const bucket = env.CODER_BUCKET;
   if (!bucket) return json({ error: "storage is not available" }, 503);
-  const fetchFn = deps.fetchFn || fetch;
+  let fetchFn = deps.fetchFn || fetch;
   const url = new URL(request.url);
   const parts = url.pathname.replace(/^\/api\/coder\/?/, "").split("/").filter(Boolean);
   // GLOOPY'S OWN COMPUTERS (2026-12-24, gloopy-cloud.mjs): null unless its switch is on and everything it needs is set; then
@@ -2071,7 +2078,7 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "gloopy-media" && parts.length === 1 && request.method === "POST") {
     const uid = await gloopyJob(request, env, bucket);
     if (!uid) return json({ error: "not allowed" }, 403);
-    return json(await makeMedia(env, bucket, { uid }, await request.json().catch(() => null), { fetchFn: deps.fetchFn || fetch }));
+    return json(await makeMedia(env, bucket, { uid }, await request.json().catch(() => null), { fetchFn: metered(env, uid, { fetchFn: deps.fetchFn || fetch, who: "media", ctx }) }));
   }
   // ── WHAT MATE WATCHES (2026-12-25; src/gloopy-watches.mjs): set by its machine with the running job's own pass, for its own chat. ──
   if (parts[0] === "gloopy-watch" && parts.length === 1 && request.method === "POST") {
@@ -2142,12 +2149,27 @@ export async function handleCoder(request, env, ctx, deps) {
   // only the emails in CODER_USERS may use it; `everyone` on it: any account. Empty list = nobody.
   if (!coderAllowed(env, user)) return json({ error: "Coder is not open to this account yet." }, 403);
   const uid = user.id;
+  // IN A TEAM'S PLACE (2026-12-25; src/team-place.mjs): asked for every call, also a schedule's, a webhook's or GitHub's: still in
+  // the team, may write now, has agreed to be read. And a new chat is marked with the yes it was made under.
+  const stop = await placeStop(env, user, request.method, parts);
+  if (stop) return stopAnswer(stop);
+  if (user.place) await markChat(env, bucket, user, request.method, parts, url);
   // (Remembered so the owner can share a page with this account by email or username: group B, 2026-11-30.)
   await rememberPerson(bucket, user).catch(() => {});
+
+  // THE PLAN (2026-12-25; src/plan-meter.mjs): from here every AI call made for this account is counted, and what would start new
+  // work is stopped at its limit. Switched off, both do nothing.
+  fetchFn = metered(env, uid, { fetchFn, turn: parts[0] === "projects" ? String(parts[1] || "") + "/routes" : "", email: user.email, ctx });
+  const atLimit = startsWork(request.method, parts) ? await gate(env, uid, user.email, { mate: url.searchParams.get("agent") === "gloopy" ? parts[1] : "" }) : null;
+  if (atLimit) return atLimit;
 
   // DELETE YOUR OWN ACCOUNT (owner, 2026-12-19; src/coder-account-delete.mjs): the desktop app's Profile → Delete account,
   // with "DELETE" typed. Only this signed-in account's own data; it can't sign in again afterwards.
   if (parts[0] === "account" && parts[1] === "delete" && parts.length === 2) {
+    // (Asked from a team's place, or by a team's owner: nothing is deleted. A member's teams keep what was made in them.)
+    if (user.place) return json({ error: "Go to your Personal place to delete your account." }, 409);
+    const no = request.method === "POST" ? await leaveAll(env, bucket, user) : null;
+    if (no) return json({ error: no }, 409);
     const gone = await accountDeleteRoute(request, env, bucket, user, { fetchFn });
     // (Its Gloopy's computer goes too, at the host's next tick; asked for even while the switch is off, for when it is on.)
     if (gone.status === 200 && env.GLOOPY_HOST_URL) await putJson(bucket, ERASE_PREFIX + uid + ".json", { at: Date.now() }).catch(() => {});
@@ -2170,12 +2192,12 @@ export async function handleCoder(request, env, ctx, deps) {
     deps.awake = async (name) => (own(name) ? ccloud.awake(uid) : typeof machines.awake === "function" ? machines.awake(name) : false);
   }
   // VOICE DICTATION (2026-12-01; src/coder-voice.mjs): a recording in, its text out (Workers AI Whisper); never kept.
-  if (parts[0] === "transcribe" && parts.length === 1) return transcribeRoute(request, env, bucket, uid, url);
+  if (parts[0] === "transcribe" && parts.length === 1) return transcribeRoute(request, env, bucket, uid, url, Date.now(), ctx);
   // VOICE MODE IN THE DESKTOP APP (2026-12-17; src/coder-voice-live.mjs): a client secret for one connection to xAI's voice
   // model (the xAI key stays here), a short spoken report line, and the voice list's samples (made once, kept).
-  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "session") return voiceSessionRoute(request, env, bucket, uid);
-  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "tts") return voiceTtsRoute(request, env, bucket, uid);
-  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "sample") return voiceSampleRoute(request, env, bucket, uid);
+  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "session") return voiceSessionRoute(request, env, bucket, uid, Date.now(), fetchFn);
+  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "tts") return voiceTtsRoute(request, env, bucket, uid, Date.now(), fetchFn);
+  if (parts[0] === "voice" && parts.length === 2 && parts[1] === "sample") return voiceSampleRoute(request, env, bucket, uid, Date.now(), fetchFn);
 
   // CODER'S SCHEDULES ON THE PAGE (2026-11-23; src/coder-schedules.mjs): a chat's crons and wake-up and the owner's cloud
   // scheduled tasks, to see and cancel; a task's web address token is made here and shown once.
@@ -5636,7 +5658,7 @@ async function gloopyCard(g, action) {
     const t = TOOL_PERMISSIONS.find((x) => x.key === p.tool.key), decision = ["once", "always"].includes(body.decision) ? body.decision : "deny";
     if (decision === "deny") { note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + ". It was not done. Don't do it another way: say what you would have done, and stop or go on without it.)"; said = "Denied: " + p.step; }
     else {
-      if (decision === "always") await putJson(bucket, gloopyPermsKey(uid), cleanPermissions({ ...(await readPermissions(bucket, uid)), [t.key]: "allow" }));
+      if (decision === "always") await putJson(bucket, gloopyPermsKey(uid), cleanPermissions({ ...(await ownPermissions(bucket, uid)), [t.key]: "allow" }));
       grant = p.tool.grant;
       note = "(Note from Mate's app, not the owner: the owner allowed" + (decision === "always" ? " this tool from now on" : t.job ? " this tool for this job" : ", this once") + ": " + p.step + ". It has not run yet: make " + (t.job || decision === "always" ? "the call you were about to make" : "that same call again, exactly as it was") + " now, and go on with the job.)";
       said = (decision === "always" ? "Always allow: " : "Allowed: ") + p.step;
@@ -5918,13 +5940,15 @@ async function tellPermissions(g, permissions) {
  */
 async function gloopyPermissions(g) {
   const { request, bucket, uid } = g;
+  // (`team`: what a team asks at least, for each row it set; a choice looser than that can't be picked.)
+  const team = await sharedFor(bucket, uid);
   const now = await readPermissions(bucket, uid);
   // (Each plugin connected, with its tools: the choices are the connector's own, the same Coder has; one nobody set is on Always
   // allow for Mate. `always`: its service asks for the owner's OK every time, so it can't be on Always allow. 2026-12-25.)
   const plugins = async () => (await readConnectors(bucket, uid)).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = unsetPerm(c, t) ? "allow" : permOf(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : asks ? "ask" : p, ...(asks ? { always: true } : {}) }; }) }));
   // (`off`: what isn't set up for this person yet, said in its row.)
   const off = linesOff(g.env, g.user), row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
-  const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING });
+  const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING, ...(team ? { team: team.perms } : {}) });
   if (request.method === "GET") return out(now);
   if (request.method !== "POST") return json({ error: "Mate has no permissions " + request.method }, 400);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
@@ -5938,8 +5962,8 @@ async function gloopyPermissions(g) {
   const set = body.set && typeof body.set === "object" ? body.set : {};
   const bad = Object.entries(set).find(([k, v]) => !ALL_KEYS.includes(k) || !GLOOPY_MODES.includes(v));
   if (bad || !Object.keys(set).length) return json({ error: "Give set: one or more of " + ALL_KEYS.join(", ") + ", each ask, allow or deny." }, 400);
-  const next = cleanPermissions({ ...now, ...set });
-  await putJson(bucket, gloopyPermsKey(uid), next);
+  await putJson(bucket, gloopyPermsKey(uid), cleanPermissions({ ...(await ownPermissions(bucket, uid)), ...set }));
+  const next = await readPermissions(bucket, uid);
   const diff = Object.fromEntries(ALL_KEYS.filter((k) => next[k] !== now[k]).map((k) => [k, next[k]]));
   const before = Object.keys(diff).length ? await getJson(bucket, keyOf(uid, g.id, "meta.json"), g.meta) : null;
   const meta = before ? await closeForSettings(bucket, uid, g.id, before) : null;
@@ -6317,7 +6341,7 @@ async function gloopyHookCall(request, env, ctx, deps, bucket, hook) {
   const no = (status, error) => json({ error }, status);
   if (!HOOK_ID.test(String(hook || ""))) return no(404, "There is no webhook at this address.");
   const rec = await getJson(bucket, HOOK_PREFIX + hook + ".json", null);
-  if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid)) return no(404, "There is no webhook at this address.");
+  if (!rec || typeof rec.uid !== "string" || !/^[\w-]{1,100}$/.test(rec.uid) || (await placeShut(env, rec.uid))) return no(404, "There is no webhook at this address.");
   // (Read only as far as its limit: nobody has shown the webhook's key yet.)
   const raw = await bodyUpTo(request, HOOK_BODY_MAX);
   if (!raw) return no(413, "The call's body is over 64 KB.");

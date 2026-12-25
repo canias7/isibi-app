@@ -11,6 +11,7 @@
 //    and only xAI's answer goes back.
 // 3. A LOCAL CHAT'S RECORD: made marked where: "local", with the computer's id and name and the folder; its steps saved by the
 //    page after each turn (local-save), the same events and messages files as a cloud chat's.
+import { localWork } from "./team-chats.mjs";
 import { CODER_ENDPOINT, CODER_MODELS, coderModel } from "../container/coder-model.mjs";
 import { cacheKeyFor, MODEL_BODY_MAX, modelCallBody } from "./coder-model-gate.mjs";
 import { goalAfter } from "../container/coder-goal.mjs";
@@ -20,6 +21,7 @@ import { jobConnectors, mcpCallFor, readConnectors, refreshChanged, readConnecto
 import { isPrivateChat, privateMeta } from "../container/coder-private.mjs";
 import { ownerSkills, ownerPluginParts, readPlugins, pluginId } from "./coder-plugins.mjs";
 import { getJson, putJson, updateJson, StoreError, STORE_TROUBLE } from "./coder-store.mjs";
+import { metered } from "./plan-meter.mjs";
 
 /**
  * The chat's record with the connectors of the account plugins this computer turned off (`off`: their short names) added to
@@ -164,7 +166,7 @@ async function takeCall(env, bucket, uid, now) {
  */
 export const VOICE_SCREEN_CHAT = "voice-screen";
 /** `POST /api/coder/model` from a local chat's runner (X-Coder-Desktop): one AI call, with the server's key added here. */
-export async function handleLocalModel(request, env, deps, { fetchFn = fetch, now = Date.now() } = {}) {
+export async function handleLocalModel(request, env, deps, { fetchFn = fetch, now = Date.now(), ctx } = {}) {
   if (request.method !== "POST") return err("method", 405);
   const bucket = env && env.CODER_BUCKET;
   if (!bucket) return err("storage is not available", 503);
@@ -195,12 +197,16 @@ export async function handleLocalModel(request, env, deps, { fetchFn = fetch, no
   const models = new Set([...CODER_MODELS.map((m) => m.id), coderModel(env)]);
   const made = modelCallBody(body, { models, cacheKey: await cacheKeyFor(uid + "/" + chat) });
   if (made.error) return err(made.error, made.status);
+  // (In a team's place: whether work may go on there, and that this chat is being worked on; never its words. src/team-chats.mjs.)
+  const no = await localWork(env, who.user, chat, now);
+  if (no) return err(no.error, 403);
   let left;
   try { left = await takeCall(env, bucket, uid, now); } catch (e) { return storageDown(e); }
   // (Trying again can't help before tomorrow: marked so, else the runner took it for a busy moment and the turn seemed to hang. 2026-12-24.)
   if (!left) { const no = err(DAY_USED, 429); no.headers.set("x-should-retry", "false"); return no; }
   let r;
-  try { r = await fetchFn(CODER_ENDPOINT, { method: "POST", body: made.bytes, headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
+  const send = metered(env, uid, { fetchFn, turn: chat, who: chat === VOICE_SCREEN_CHAT ? "voice" : /^gloopy/.test(chat) ? "mate" : "coder", email: who.user.email, ctx });
+  try { r = await send(CODER_ENDPOINT, { method: "POST", body: made.bytes, headers: { authorization: "Bearer " + key, "content-type": "application/json" } }); }
   catch { return err("xAI could not be reached", 502); }
   const pass = {};
   for (const k of ["retry-after", "x-should-retry"]) { const v = r.headers.get(k); if (v) pass[k] = v; }
