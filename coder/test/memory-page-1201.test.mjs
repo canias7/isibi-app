@@ -21,18 +21,20 @@ const fn = page.slice(page.indexOf("  // /memory, THE MEMORY PAGE"), page.indexO
 // picker, a counter, "New memory", the Worker's copies.)
 test("MP1 the page's source: a local folder's memory too; no counters, picker, hint or repository CODER.md line", () => {
   for (const w of ["Instructions / Rules", "Auto memory", "Folder", "No memories yet", "cd-mem-read", "homeAt('CODER.md')", "homeAt('rules/' + n)", "On this computer"]) assert.ok(fn.includes(w), w);
-  for (const bad of [/<input(?! class="cd-mem-search"| type="checkbox" class="cd-switch" role="switch"| class="cd-mem-name")/, /<select/, /cdMemPick/, /Not saved(?!: )/, /New memory/, /Choose files/, /\/ 40,000|characters'\)/, /memory\/tree|memory\/repofile/, /View on GitHub|cdMemRepoFile|This repository/, /method: 'POST'/, /in a chat|ask Coder|Ask Coder/]) assert.doesNotMatch(fn, bad, String(bad));
+  for (const bad of [/<input(?! class="cd-mem-search"| type="checkbox" class="cd-switch" role="switch"| class="cd-mem-name")/, /<select/, /cdMemPick/, /Not saved(?!: )/, /New memory/, /Choose files/, /\/ 40,000|characters'\)/, /memory\/tree|memory\/repofile/, /View on GitHub|cdMemRepoFile|This repository/, /in a chat|ask Coder|Ask Coder/]) assert.doesNotMatch(fn, bad, String(bad));
+  // (Posts: a repository's list, Automatic memory's switch, and Edit on a cloud file, 2026-12-24. Nothing else.)
+  assert.deepEqual((fn.match(/.*method: 'POST'.*/g) || []).map((l) => /op: 'list'/.test(l) ? "list" : /autoMemoryEnabled/.test(l) ? "switch" : /op: 'write'.*was: e\.was/.test(l) ? "edit repository" : /item: o.*was: e\.was/.test(l) ? "edit" : l), ["list", "switch", "edit repository", "edit"]);
   assert.doesNotMatch(fn, /Claude|Anthropic/);
   assert.match(css, /\.cd-mem-read \{ white-space: pre-wrap;/, "line breaks kept");
 });
 
-test("MP2 the Worker: GET only, memory counts per repository; the tree and repofile routes are gone", async () => {
+test("MP2 the Worker: a save must name its file (Edit, 2026-12-24), memory counts per repository; the tree and repofile routes are gone", async () => {
   const b = { m: new Map(), get: async (k) => (b.m.has(k) ? { text: async () => b.m.get(k) } : null), put: async (k, v) => { b.m.set(k, String(v)); }, delete: async (k) => { b.m.delete(k); } };
   b.m.set("coder/u1/memory/ana__shop.files.json", JSON.stringify({ "user_one.md": "t" }));
   const r = await mem.memoryRoute(new Request("https://x.test/api/coder/memory?counts=ana/shop,ana/blog"), b, "u1", new URL("https://x.test/api/coder/memory?counts=ana/shop,ana/blog"));
   assert.deepEqual((await r.json()).counts, { "ana/shop": 1, "ana/blog": 0 });
   const p = await mem.memoryRoute(new Request("https://x.test/api/coder/memory", { method: "POST", body: "{}" }), b, "u1", new URL("https://x.test/api/coder/memory"));
-  assert.equal(p.status, 405);
+  assert.equal(p.status, 400); assert.equal(b.m.size, 1, "nothing written");
   assert.equal(mem.memoryTreeRoute, undefined); assert.equal(mem.repoFileRoute, undefined);
   assert.doesNotMatch(routes, /parts\[1\] === "tree"|parts\[1\] === "repofile"|memoryTreeRoute|repoFileRoute/);
 });

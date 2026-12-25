@@ -49,6 +49,8 @@ for (const phone of [false, true]) test("CF2 Files in a cloud chat" + (phone ? "
     const o = await openPage(await browser(), R, { phone }), { p } = o;
     await p.click('[data-cl-repo="ana/shop"]'); await o.send("make it"); await o.see("All done."); await o.idle(); await p.waitForTimeout(800);
     const open = async () => { if (phone) { await p.click("#cdChatMore"); await p.click(".cf-item"); } else await p.click("#cfBtn"); };
+    // (On a phone Files is in the chat's menu: a folder button in the header too pushed the menu onto a second row.)
+    if (phone) { assert.equal(await p.locator("#cfBtn:visible").count(), 0); const [m, c] = [await p.locator("#cdChatMore").boundingBox(), await p.locator("#cdChanges").boundingBox()]; assert.ok(Math.abs(m.y + m.height / 2 - c.y - c.height / 2) < 12, "the menu is on the header's first row"); }
     await open(); await p.click('#cfPane [data-cf="dir"][data-f="src"]'); await p.click('#cfPane [data-f="src/cart.js"]');
     await p.waitForFunction(() => /export const a = 1;/.test(document.querySelector("#cfPane .cd-fv-code")?.innerText || ""));
     const t = await p.innerText("#cfPane"); assert.match(t, /View only/); assert.match(t, /1 line/); if (!phone) assert.match(t, /1 file that holds keys isn’t shown/); assert.doesNotMatch(t, /\.env/);
