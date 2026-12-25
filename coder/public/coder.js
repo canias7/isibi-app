@@ -42,9 +42,11 @@
       if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
     }
     // The label: one for the page, placed under the control (above it when there's no room), inside the window.
-    let box = null, on = null, timer = 0, touched = 0;
+    let box = null, on = null, timer = 0, touched = false;
     // (A finger's tap makes the page think a mouse stays over the button: its label then covered what was under it. 2026-12-25.)
-    document.addEventListener('touchstart', () => { touched = Date.now(); hide(); }, { capture: true, passive: true });
+    document.addEventListener('touchstart', () => { touched = true; hide(); }, { capture: true, passive: true });
+    // (Until a mouse really moves: the page also makes such a mouse up when what is under the finger changes later.)
+    document.addEventListener('mousemove', (e) => { if (e.movementX || e.movementY) touched = false; }, { capture: true, passive: true });
     const hide = () => { clearTimeout(timer); timer = 0; on = null; if (box) box.classList.remove('show'); };
     const show = (el) => {
       if (!el.isConnected || !el.matches(':hover, :focus-visible')) return;
@@ -63,7 +65,7 @@
       box.style.left = Math.round(x) + 'px'; box.style.top = Math.round(y) + 'px';
     };
     document.addEventListener('mouseover', (e) => {
-      if (Date.now() - touched < 1500) return;
+      if (touched) return;
       const el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
       if (el === on) return;
       hide();

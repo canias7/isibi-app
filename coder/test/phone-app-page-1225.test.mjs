@@ -111,7 +111,7 @@ test("PA7 the status bar's letters follow the look, also when it is changed; a t
   const a = await app({ dark: true, ios: true }), { p } = a;
   assert.equal((await a.calls("SystemBars.setStyle")).at(-1).style, "DARK");
   await p.evaluate(() => window.gfTheme.set("light")); await p.waitForFunction(() => window.__native.of("SystemBars.setStyle").at(-1).style === "LIGHT");
-  await p.tap("#cdMenu"); await p.tap('.gf-tab[data-agent="coder"]'); await p.waitForTimeout(1200); assert.equal(await p.locator(".cd-tipbox.show").count(), 0); await a.ctx.close();
+  await p.tap("#cdMenu"); assert.deepEqual([await p.isVisible("#cdSidePlugins"), await p.isVisible("#cdSideMemory")], [true, false], "Memory is files on a computer: not here"); await p.tap('.gf-tab[data-agent="coder"]'); await p.waitForTimeout(1200); assert.equal(await p.locator(".cd-tipbox.show").count(), 0); await a.ctx.close();
 });
 
 test("PA8 notifications: no word of them until they can work; on, off and a refused phone in Settings; asked for once, after the first message; a tap opens the chat; signing out stops them", skip, async () => {

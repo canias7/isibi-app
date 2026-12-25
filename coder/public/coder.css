@@ -1714,6 +1714,7 @@ button.cd-vault-tab:hover:not(.is-on){background:#f6f6f6}
 .cd-scr-touch { width: 100%; padding: 0; border: 0; justify-content: center; }
 .cd-scr-touch .cd-web-in { flex: 1 0 100%; box-sizing: border-box; font-size: 16px; }
 .cd-scr-touch button { min-height: 38px; }
+@media (max-width: 360px) { .cd-scr-touch { gap: 4px; } .cd-scr-touch button { padding: 6px 8px; } }
 .cd-scr-pic.is-you img { touch-action: none; }
 .cd-scr-take { border: 1px solid #1f1e1d; background: #1f1e1d; color: #fff; border-radius: 999px; padding: 9px 20px; font: 600 14px Inter, system-ui, sans-serif; cursor: pointer; }
 .cd-scr-take:disabled { opacity: .5; cursor: default; }
