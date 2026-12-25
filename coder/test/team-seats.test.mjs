@@ -110,15 +110,12 @@ run("Standard to Premium: only the difference, at once, after the owner said yes
   assert.equal(part(w, a.place), 30);
   assert.equal((await ana.get(url)).d.people.find((p) => p.uid === leo.id).kind, "standard");
 });
-run("the owner's seat is always Premium; a new owner changes seats with the old one", async (w) => {
-  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana); await w.join(t, ana, leo);
+run("the owner's seat is always Premium, and handing over changes nothing on the bill", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana); await w.join(t, ana, leo, { kind: "premium" });
   assert.equal((await ana.post("/team/" + t.id + "/seat", { uid: ana.id, kind: "standard" })).d.why, "fixed");
-  assert.equal((await ana.post("/team/" + t.id + "/hand", { uid: leo.id })).d.why, "admin");
-  await ana.post("/team/" + t.id + "/role", { uid: leo.id, role: "admin" });
   const h = await ana.post("/team/" + t.id + "/hand", { uid: leo.id });
-  assert.deepEqual(h.d.people.map((p) => [p.role, p.kind]), [["admin", "standard"], ["owner", "premium"]]);
-  assert.equal(w.stripe.bill(), 13000);
-  assert.equal((await ana.get("/team/" + t.id + "/bills")).status, 403);
+  assert.deepEqual(h.d.people.map((p) => [p.role, p.kind]), [["member", "premium"], ["owner", "premium"]]);
+  assert.equal(w.stripe.bill(), 20000);
 });
 run("by the year: ten months' price, the days left of the year for a new person, a month's use each month", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), mia = w.as("mia"), t = await w.team(ana, "Shop", { every: "year" });

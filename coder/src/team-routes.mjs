@@ -6,8 +6,8 @@
 //   POST /team                        { name, emails, every } a new team: { url } to pay on. IT IS MADE BY BEING PAID FOR: until then it is
 //                                     a draft nobody sees, and a payment stopped half-way leaves nothing (src/team-ledger.mjs, `draft`)
 //   GET  /team/<id>                   everything the team's pages show this person
-//   GET  /team/<id>/usage             each person's use (Owner, Admins)
-//   GET  /team/<id>/person?uid=       one person's chats: titles and times (Owner, Admins)
+//   GET  /team/<id>/usage             each person's use (the Owner; a Premium seat what it may read)
+//   GET  /team/<id>/person?uid=       one person's chats: titles and times (the Owner; a Premium seat what it may read)
 //   GET  /team/<id>/read?uid=&chat=   one chat's words, for the Owner, by the rules in src/team-chats.mjs
 //   GET  /team/<id>/bills             the card and the bills so far (Owner)
 //   GET  /team/<id>/export?at=        a member's own work in the team, chat by chat (also while the team is read only)
@@ -18,12 +18,12 @@ import { teamPaid } from "./plan-stripe.mjs";
 import { freeEmail, plansOn, PLAN, TEAM as PRICE, money, yearSave, seatBy, priceFor } from "./plan-config.mjs";
 import { TEAM, teamsOn, teamsSold, teamCents, seatCents } from "./team-config.mjs";
 import { account } from "./plan-ledger.mjs";
-import { team, cleanEmail, cleanTeamName } from "./team-ledger.mjs";
+import { can, team, cleanEmail, cleanTeamName } from "./team-ledger.mjs";
 import { memberNow, newPlace, newTeamId, TEAM_ID, PlaceStop, stopAnswer } from "./team-place.mjs";
 import { readShared, setSharedPerm, changeShared, shutKey } from "./team-shared.mjs";
 import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
 import { chatLine, readChat } from "./team-chats.mjs";
-import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
+import { inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
 import { creditTo, closeTeam, costNow, paySeats, payYearly, pushSeats, reconcileTeam, settleSeats, teamBills, teamCheckout, teamPortal, teamRenew } from "./team-stripe.mjs";
 import { isPhoneApp } from "./plan-routes.mjs";
 import { planFor } from "./coder-account-delete.mjs";
@@ -43,7 +43,7 @@ const listKey = (uid) => "coder/" + uid + "/teams.json";
 const WHY = {
   role: ["You can’t do that in this team.", 403], gone: ["That is not there any more.", 404], name: ["Give the team a name.", 400], email: ["Check the email addresses.", 400], kind: ["Pick a kind of seat.", 400],
   unpaid: ["This team is read only until its owner pays.", 409], full: ["This team is full.", 409], day: ["Too many invites today. Try again tomorrow.", 429], seat: ["There is no free seat of that kind. The team’s owner can add one.", 409],
-  admin: ["Make them an admin first, then hand the team over.", 409], owner: ["Hand the team over to somebody else first.", 409], fixed: ["The owner’s seat is always Premium.", 409], cap: ["That is over a limit set for packs.", 400], have: ["This team is paid for already, or a payment is being sorted out.", 409], plan: ["Packs are for a team with a running plan.", 409],
+  premium: ["Give them a Premium seat first, then hand the team over.", 409], owner: ["Hand the team over to somebody else first.", 409], fixed: ["The owner’s seat is always Premium.", 409], cap: ["That is over a limit set for packs.", 400], have: ["This team is paid for already, or a payment is being sorted out.", 409], plan: ["Packs are for a team with a running plan.", 409],
   off: ["That is switched off.", 409], price: ["Teams can’t be bought just now. Nothing was charged.", 409], none: ["There is nothing to change here.", 409], card: ["The card was refused, so nothing was changed. Check the card under Billing.", 402], busy: ["Another change is being made just now. Try again in a moment.", 409],
   old: ["That was asked anew. Read it again, then say that you agree.", 409], reader: ["You can’t read this person’s chats.", 403], before: ["This chat is from before they agreed, so it stays closed.", 403], local: ["This chat is on their own computer. Its words are never sent here.", 403],
 };
@@ -116,7 +116,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       await pushSeats(env, id);
       return json({ ok: true, team: shortOf(await memberNow(env, id, { uid: user.id }, { user, request })) });
     }
-    const me = await memberNow(env, id, { uid: user.id }, { user, request }), by = user.id, boss = me.role !== "member", reader = me.kind === "premium", sees = boss || reader, owner = me.role === "owner";
+    const me = await memberNow(env, id, { uid: user.id }, { user, request }), by = user.id, boss = can(me, "run"), sees = can(me, "see"), owner = can(me, "bill");
     const seen = async (extra = {}) => json({ ...(await shown(id, by, owner, boss)), ...extra });
     if (m === "GET") {
       if (what === "") {
@@ -131,13 +131,13 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         const v = await team(env, id, "view", { by }, now), who = sees && [...v.people, ...(v.left || [])].find((p) => p.uid === url.searchParams.get("uid"));
         if (!who) return refuse(sees ? "gone" : "role");
         const open = (c) => who.open.includes(c.read) && !c.local;
-        // (A reader who is no admin is shown what they can read, no more; a chat on a computer is nobody's to see but as work.)
+        // (Somebody on a Premium seat is shown what they can read, no more; a chat on a computer is nobody's to see but as work.)
         const chats = (await Promise.all(who.chats.map((c) => chatLine(bucket, who.place, c)))).filter((c) => !c.gone && (boss || open(c)));
         return json({ ok: true, person: { uid: who.uid, name: who.name, email: who.email, does: who.does || "", pic: who.pic || 0, kind: who.kind, role: who.role || "", removed: who.removed || 0 }, reads: who.may, agreed: who.agreed !== false, chats: chats.map(({ read, ...c }) => ({ ...c, open: open({ ...c, read }) })) });
       }
       if (what === "read") {
-        const v = await team(env, id, "view", { by }, now), who = reader && [...v.people, ...(v.left || [])].find((p) => p.uid === url.searchParams.get("uid"));
-        if (!who) return refuse(reader ? "gone" : "reader");
+        const v = await team(env, id, "view", { by }, now), who = sees && [...v.people, ...(v.left || [])].find((p) => p.uid === url.searchParams.get("uid"));
+        if (!who) return refuse(sees ? "gone" : "reader");
         const r = await readChat(env, bucket, id, { by, uid: who.uid, place: who.place, id: String(url.searchParams.get("chat") || "") }, now);
         return r.why ? refuse(r.why) : json({ ok: true, person: { uid: who.uid, name: who.name, pic: who.pic || 0 }, ...r });
       }
@@ -153,10 +153,6 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         const secret = newSecret(), r = await team(env, id, "again", { by, id: String(b.id || ""), hash: await hashOf(secret) }, now);
         return r.ok ? await seen({ sent: [await mailed(id, r, r.email, secret)] }) : refuse(r.why, r.max ? { max: r.max } : {});
       }
-      case "answer": {
-        const secret = newSecret(), r = await team(env, id, "answer", { by, id: String(b.id || ""), yes: b.yes === true, hash: await hashOf(secret) }, now);
-        return !r.ok ? refuse(r.why, r.max ? { max: r.max } : {}) : await seen(b.yes === true ? { sent: [await mailed(id, r, r.email, secret)] } : {});
-      }
       case "uninvite": return (await ask("cancel", { id: String(b.id || "") })) || (await seen());
       case "remove": case "leave": {
         const them = what === "leave" ? by : uid, r = await team(env, id, "remove", { by, uid: them, pages: b.pages === true }, now);
@@ -166,7 +162,6 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         return what === "leave" ? json({ ok: true, left: true }) : await seen();
       }
       case "seat": return await seat();
-      case "role": return (await ask("role", { uid, role: b.role })) || (await seen());
       case "hand": { const no = await ask("hand", { uid }); if (!no) await pushSeats(env, id); return no || (await seen()); }
       case "set": return (await ask("set", { ...(b.name !== undefined ? { name: b.name } : {}), ...(b.more ? { more: b.more } : {}) })) || (await seen());
       case "agree": return (await ask("agree", { uid: by, ver: b.ver })) || (await seen());
@@ -199,9 +194,8 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       const emails = [...new Set((Array.isArray(b.emails) ? b.emails : [b.email]).map(cleanEmail))];
       if (!emails.length || emails.length > 20 || emails.some((e) => !e)) return refuse("email");
       const secrets = emails.map(newSecret);
-      const r = await team(env, id, "invite", { by, emails, role: b.role === "admin" ? "admin" : "member", kind: String(b.kind || "standard"), hashes: await Promise.all(secrets.map(hashOf)), ids: emails.map(() => crypto.randomUUID().slice(0, 13)) }, now);
+      const r = await team(env, id, "invite", { by, emails, kind: String(b.kind || "standard"), hashes: await Promise.all(secrets.map(hashOf)), ids: emails.map(() => crypto.randomUUID().slice(0, 13)) }, now);
       if (!r.ok) return refuse(r.why, { ...(r.max ? { max: r.max } : {}), ...(r.email ? { error: r.email + " is in this team already." } : {}) });
-      if (r.asked) { const cost = money(seatCents(String(b.kind || "standard"), r.every)); return await seen({ asked: r.asked, told: await sendInvite(env, r.owner, askMail({ team: r.team, from: r.from, emails: r.asked, seat: seatBy(String(b.kind || "standard")).name, cost, every: r.every, url: originOf(env) + "/team/people" })) }); }
       const sent = [];
       for (let i = 0; i < emails.length; i++) sent.push(await mailed(id, r, emails[i], secrets[i]));
       return await seen({ sent });
@@ -271,7 +265,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     await noted(bucket, user.id, id);
     const first = (await team(env, id, "began")).invite, sent = [];
     if (first && first.emails.length) {
-      const secrets = first.emails.map(newSecret), r = await team(env, id, "invite", { by: user.id, emails: first.emails, role: "member", kind: first.kind, hashes: await Promise.all(secrets.map(hashOf)), ids: first.emails.map(() => crypto.randomUUID().slice(0, 13)) }, now);
+      const secrets = first.emails.map(newSecret), r = await team(env, id, "invite", { by: user.id, emails: first.emails, kind: first.kind, hashes: await Promise.all(secrets.map(hashOf)), ids: first.emails.map(() => crypto.randomUUID().slice(0, 13)) }, now);
       if (r.ok) for (let i = 0; i < secrets.length; i++) sent.push(await mailed(id, r, first.emails[i], secrets[i]));
     }
     await pushSeats(env, id);
@@ -321,7 +315,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     const row = async ({ place, chats, open, ...p }) => {
       if (!chats) return p;
       const last = chats[0] ? await chatLine(bucket, place, chats[0]) : null, here = last && !last.gone;
-      // (A chat's name is for the Owner, the Admins and whoever may read it.)
+      // (A chat's name is for the Owner and whoever may read it.)
       if (last && !boss && p.uid !== by && !open.includes(last.read)) { last.title = ""; delete last.repo; }
       if (last) delete last.read;
       return { ...p, last: here ? last : null, now: !!here && (last.running || now - last.at < NOW_MS), done: chats.filter((c) => now - c.at < WEEK_MS && now - c.at >= NOW_MS).length };

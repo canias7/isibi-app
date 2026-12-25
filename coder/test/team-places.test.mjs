@@ -86,38 +86,20 @@ run("invites: one address, once, 21 days; sent again, the link before stops; can
   [s, id] = await send(); await ana.post(url + "/uninvite", { id }); assert.equal((await join(leo, s)).status, 404);
   [s] = await send(); assert.equal((await join(leo, s)).status, 200); assert.equal((await join(eve, s)).status, 409); assert.equal((await join(leo, s)).status, 200, "pressed twice");
 });
-run("what each role may do, asked of the server", async (w) => {
-  const { ana, leo, mia, url } = await three(w), eve = "eve@shop.test";
-  await ana.post(url + "/role", { uid: leo.id, role: "admin" });
-  const say = async (p, what, b) => (await p.post(url + "/" + what, b)).status;
-  // A Member.
-  for (const [what, b] of [["invite", { emails: [eve] }], ["remove", { uid: leo.id }], ["seat", { uid: mia.id, kind: "premium" }], ["role", { uid: mia.id, role: "admin" }], ["set", { name: "Mine" }], ["perm", { key: "terminal", mode: "allow" }], ["connector", { name: "x", url: "https://x.test" }], ["cancel"], ["yearly"], ["portal"], ["delete", { confirm: "Sunny Shop" }], ["clear", { uid: leo.id, what: "name" }]]) assert.ok((await say(mia, what, b)) >= 400, "member " + what);
-  assert.equal((await mia.get(url + "/usage")).status, 403);
-  const seen = (await mia.get(url)).d; assert.ok(!seen.bill && !seen.invites && !seen.log && !JSON.stringify(seen.people).includes("chats"));
-  assert.ok(!JSON.stringify(seen).includes("place\":\"" ), "no place's id");
-  // An Admin.
-  for (const [what, b] of [["remove", { uid: ana.id }], ["seat", { uid: mia.id, kind: "premium" }], ["role", { uid: mia.id, role: "admin" }], ["hand", { uid: leo.id }], ["set", { more: { on: true } }], ["cancel"], ["checkout", { kind: "team" }], ["portal"], ["delete", { confirm: "Sunny Shop" }], ["invite", { emails: [eve], role: "admin" }]]) assert.ok((await say(leo, what, b)) >= 400, "admin " + what);
-  assert.equal((await leo.get(url + "/bills")).status, 403); assert.equal((await leo.get(url)).d.bill, undefined);
-  // An admin adds nothing to the bill: the owner is asked, and nobody is invited until the yes.
-  const asked = await leo.post(url + "/invite", { emails: [eve], kind: "standard" }); assert.deepEqual(asked.d.asked, [eve]); assert.equal(asked.d.invites.length, 0); assert.equal(asked.d.sent, undefined);
-  const want = (await ana.get(url)).d.wants[0]; assert.equal(want.by, "leo"); assert.equal(want.cents, 3000);
-  assert.equal(await say(leo, "answer", { id: want.id, yes: true }), 403); assert.equal(await say(mia, "answer", { id: want.id, yes: true }), 403);
-  const total = w.stripe.total(), yes = await ana.post(url + "/answer", { id: want.id, yes: true }); assert.equal(yes.d.wants.length, 0); assert.equal(yes.d.invites.length, 1); assert.equal(yes.d.sent[0].email, eve); assert.equal(w.stripe.total(), total);
-  await ana.post(url + "/uninvite", { id: yes.d.invites[0].id });
-  await leo.post(url + "/invite", { emails: [eve], kind: "premium" }); const w2 = (await ana.get(url)).d.wants[0]; await ana.post(url + "/answer", { id: w2.id, yes: false }); assert.equal((await ana.get(url)).d.wants.length, 0);
-  assert.equal(await say(leo, "remove", { uid: mia.id }), 200);
-  assert.equal(await say(leo, "invite", { emails: [eve], kind: "standard" }), 200, "into the seat that is free now");
-  // Changed back while their page is open.
-  await ana.post(url + "/role", { uid: leo.id, role: "member" });
-  assert.equal((await leo.get(url + "/usage")).status, 403);
-  assert.equal(await say(ana, "leave"), 409, "the owner can't leave");
-  const log = (await ana.get(url)).d.log.map((x) => x.what); for (const x of ["invited", "joined", "role", "removed"]) assert.ok(log.includes(x), x);
-});
-run("a Premium seat gives nothing of the membership", async (w) => {
-  const { ana, mia, t, url } = await three(w), max = w.as("max"); await w.join(t, ana, max, { kind: "premium" }); const n = w.stripe.asked.filter((x) => x.m !== "GET").length;
-  for (const [what, b] of [["invite", { emails: ["x@y.test"] }], ["remove", { uid: mia.id }], ["seat", { uid: mia.id, kind: "premium", pay: true }], ["seat", { uid: max.id, kind: "standard" }], ["role", { uid: max.id, role: "admin" }], ["hand", { uid: max.id }], ["set", { name: "Mine" }], ["cancel"], ["resume"], ["yearly"], ["portal"], ["checkout", { kind: "pack", uid: max.id }], ["checkout", { kind: "team", every: "year" }], ["delete", { confirm: "Sunny Shop" }], ["undo"], ["perm", { key: "terminal", mode: "allow" }]]) assert.equal((await max.post(url + "/" + what, b)).status, 403, what);
-  for (const what of ["/bills", "/usage"]) assert.equal((await max.get(url + what)).status, 403);
-  assert.equal(w.stripe.asked.filter((x) => x.m !== "GET").length, n, "nothing reached the payment service");
+run("Owner, Premium, Standard: what each may do, asked of the server itself", async (w) => {
+  const { ana, leo, mia, t, url } = await three(w), max = w.as("max"), eve = "eve@shop.test"; await w.join(t, ana, max, { kind: "premium" });
+  const n = w.stripe.asked.filter((x) => x.m !== "GET").length, was = JSON.stringify((await ana.get(url)).d.people.map((p) => [p.uid, p.kind, p.role]));
+  for (const p of [max, mia]) {
+    for (const [what, b] of [["invite", { emails: [eve] }], ["resend", { id: "x" }], ["uninvite", { id: "x" }], ["remove", { uid: leo.id }], ["remove", { uid: ana.id }], ["seat", { uid: p.id, kind: "premium", pay: true }], ["seat", { uid: leo.id, kind: "standard" }], ["hand", { uid: p.id }], ["set", { name: "Mine" }], ["set", { more: { on: true } }], ["perm", { key: "terminal", mode: "allow" }], ["connector", { name: "x", url: "https://x.test" }], ["skill", { name: "x" }], ["cancel"], ["resume"], ["yearly"], ["portal"], ["checkout", { kind: "pack", uid: p.id }], ["checkout", { kind: "team", every: "year" }], ["delete", { confirm: "Sunny Shop" }], ["undo"], ["clear", { uid: leo.id, what: "name" }]]) assert.equal((await p.post(url + "/" + what, b)).status, 403, p.name + " " + what);
+    for (const what of ["/bills", "/usage"]) assert.equal((await p.get(url + what)).status, 403);
+    const v = (await p.get(url)).d; assert.ok(!v.bill && !v.invites && !v.log && !v.left && !v.more); assert.ok(!JSON.stringify(v).includes('"place"'), "no place's id");
+  }
+  assert.equal(w.stripe.asked.filter((x) => x.m !== "GET").length, n, "nothing reached the payment service"); assert.equal(JSON.stringify((await ana.get(url)).d.people.map((p) => [p.uid, p.kind, p.role])), was);
+  assert.ok(!JSON.stringify((await mia.get(url)).d.people).includes('"last"'), "Standard sees nothing of others' work"); assert.equal((await mia.get(url + "/person?uid=" + leo.id)).status, 403);
+  // Handed over: to a Premium seat only; the old owner is Premium, and can't do an owner's things any more.
+  assert.equal((await ana.post(url + "/leave")).status, 409); assert.equal((await ana.post(url + "/hand", { uid: leo.id })).d.why, "premium");
+  assert.equal((await ana.post(url + "/hand", { uid: max.id })).status, 200); assert.equal((await ana.post(url + "/set", { name: "Mine" })).status, 403); assert.equal((await ana.get(url)).d.me.kind, "premium"); assert.equal((await max.post(url + "/remove", { uid: leo.id })).status, 200);
+  const log = (await max.get(url)).d.log.map((x) => x.what); for (const x of ["invited", "joined", "handed over", "removed"]) assert.ok(log.includes(x), x);
 });
 run("a hundred at most, waiting invites among them, and two at once can't pass it", async (w) => {
   const ana = w.as("ana"), t = await w.team(ana), url = "/team/" + t.id;
@@ -126,7 +108,7 @@ run("a hundred at most, waiting invites among them, and two at once can't pass i
   assert.equal((await ana.get(url)).d.count, 100);
 });
 
-run("their name and picture in the team: a copy at first, theirs to change, and only taken away by an admin", async (w) => {
+run("their name and picture in the team: a copy at first, theirs to change, and only taken away by the owner", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), mia = w.as("mia"), png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
   const put = async (p, bytes, type, o) => { const real = w.fetch; let out; w.fetch = async (r) => real(new Request(r.url, { method: "POST", headers: { ...Object.fromEntries(r.headers), "content-type": type }, body: bytes })); try { out = await p.post("/profile/photo", {}, o); } finally { w.fetch = real; } return out; };
   await leo.post("/profile", { name: "Leo" }); assert.equal((await put(leo, png, "image/png")).status, 200);
@@ -142,7 +124,7 @@ run("their name and picture in the team: a copy at first, theirs to change, and 
   await ana.post(url + "/clear", { uid: leo.id, what: "photo" }); assert.equal((await mia.get(url + "/photo?uid=" + leo.id)).status, 404); assert.equal((await leo.get("/profile", at)).d.photo, false);
   await ana.post(url + "/clear", { uid: leo.id, what: "name" }); assert.equal((await him()).name, "leo");
   // The one function for the parts built on top.
-  assert.deepEqual(await teammate(w.env, t.id, mia.id, ana.id), { uid: ana.id, name: "ana", role: "owner", does: "", pic: 0, here: true });
+  assert.deepEqual(await teammate(w.env, t.id, mia.id, ana.id), { uid: ana.id, name: "ana", role: "owner", kind: "premium", does: "", pic: 0, here: true });
   assert.equal((await teammates(w.env, t.id, mia.id)).length, 3); await assert.rejects(teammate(w.env, t.id, w.as("eve").id, ana.id), /place gone/);
 });
 
@@ -177,8 +159,7 @@ run("reading: a Premium seat reads Standard ones, after their yes, view only, an
   const v = (await max.get(url)).d; assert.ok(v.people.find((p) => p.uid === leo.id).last); assert.ok(!v.bill && !v.invites && !v.log); assert.equal((await max.get(url + "/usage")).status, 403);
   // The person sees each opening, by name.
   const seen = (await leo.get(url)).d; assert.deepEqual(seen.opens.map((x) => x.by).sort(), ["ana", "max"]); assert.equal(seen.opens[0].title, "Orders page"); assert.deepEqual(seen.readers.slice(0, 2), ["ana", "max"]);
-  // An admin on a Standard seat reads nothing.
-  await ana.post(url + "/role", { uid: mia.id, role: "admin" }); assert.equal((await read(mia, "after001")).d.why, "reader");
+}); assert.equal((await read(mia, "after001")).d.why, "reader");
 });
 run("the seat decides: who comes down is asked again, who goes up is read by the owner alone, and a new owner starts from new", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), max = w.as("max"), t = await w.team(ana), url = "/team/" + t.id, o = { team: t.id }, leoAt = await w.join(t, ana, leo), maxAt = await w.join(t, ana, max, { kind: "premium" });
@@ -195,7 +176,7 @@ run("the seat decides: who comes down is asked again, who goes up is read by the
   // Max down: no more reading.
   await seat(max, "standard"); assert.equal(await read(max, "leo3", leo), "reader"); assert.deepEqual((await leo.get(url)).d.readers, ["ana"]); await seat(max, "premium");
   // Handed over: everybody is asked again, and the new owner reads only what comes after.
-  await ana.post(url + "/role", { uid: max.id, role: "admin" }); assert.equal((await ana.post(url + "/hand", { uid: max.id })).status, 200);
+  assert.equal((await ana.post(url + "/hand", { uid: max.id })).status, 200);
   assert.equal(await read(max, "leo3", leo), "before"); const h = await leo.post("/projects", {}, o); assert.equal(h.d.place, "agree"); assert.deepEqual(h.d.readers, ["max", "ana"]); assert.equal((await ana.post("/projects", {}, o)).d.place, "agree");
   assert.equal(await read(ana, "leo3", leo), "yes", "a Premium seat still"); await leo.post(url + "/agree", { ver: h.d.ver }); await chatIn(w, t, leoAt, "leo4", { teamRead: h.d.ver }); assert.equal(await read(max, "leo4", leo), "yes"); assert.equal(await read(ana, "max1", max), "reader");
 }, { plans: false, free: "ana@shop.test" });

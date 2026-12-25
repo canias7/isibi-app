@@ -21,14 +21,6 @@ export function inviteMail({ team, from, url, days }) {
       "If you didn’t expect this, you can ignore it.\n",
   };
 }
-/** An Admin wants to add somebody and there is no free seat: for the Owner. (The answer is given in the app, signed in; a link in an email says yes to nothing.) */
-export function askMail({ team, from, emails, seat, cost, every, url }) {
-  const f = line(from) || "An admin", who = emails.length === 1 ? emails[0] : emails.length + " people", each = emails.length === 1 ? "" : " for each";
-  return {
-    subject: f + " wants to add " + who + " to " + (line(team) || "your team"),
-    text: f + " wants to add " + who + ": " + seat + " seat, +" + cost + " a " + every + each + ".\n\nSay yes or no here:\n" + url + "\n\nNobody is invited and nothing is charged until you say yes. A seat is charged when the person joins.\n",
-  };
-}
 /** True when it went out. Never throws, and says nothing of whom it was for in the log. */
 export async function sendInvite(env, to, mail) {
   if (!mailReady(env) || !mailAddress(to)) return false;

@@ -5,7 +5,7 @@
 //
 //   GET, POST /api/coder/profile, …/photo   in the team's place: their own ({ name, does })
 //   GET  /api/coder/team/<id>/photo?uid=    a teammate's picture, for anybody in the team
-//   POST /api/coder/team/<id>/clear         { uid, what: "name" | "photo" } the Owner or an Admin takes away one that isn't fine (they can't put another)
+//   POST /api/coder/team/<id>/clear         { uid, what: "name" | "photo" } the Owner takes away one that isn't fine (they can't put another)
 import { profileRoute, meKey, photoKey, sniffImage } from "./coder-profile.mjs";
 import { team } from "./team-ledger.mjs";
 import { memberNow } from "./team-place.mjs";
@@ -33,7 +33,7 @@ export async function profileInPlace(env, request, bucket, person, parts) {
 const cardOf = async (env, id, uid) => (await team(env, id, "card", { uid })).card || null;
 
 /**
- * A TEAMMATE, FOR SOMEBODY IN THE TEAM: { uid, name, role, does, pic, here }, or null when nobody of that id was ever in it. `by` must be
+ * A TEAMMATE, FOR SOMEBODY IN THE TEAM: { uid, name, role, kind, does, pic, here }, or null when nobody of that id was ever in it. `by` must be
  * in the team now (memberNow throws a PlaceStop if not); `here` is false for somebody who left. Their picture: /api/coder/team/<id>/photo?uid=.
  */
 export async function teammate(env, teamId, by, uid, how = null) { await memberNow(env, teamId, { uid: by }, how); return cardOf(env, teamId, uid); }
