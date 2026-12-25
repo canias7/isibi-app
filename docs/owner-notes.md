@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Mate can make phone calls and join meetings (built, switched off)
+
+- **Phone calls.** "Call the restaurant and move my table to 8": Mate calls, says first that it is an AI assistant calling for you and that it takes
+  notes, does only what you asked, and hangs up. The chat shows the number, the time and the words as they are said, with Hang up and Take
+  over (your own phone rings and you talk to them). Afterwards: the result, the whole text and the cost. The sound is never recorded.
+- **Its limits:** the United States and Canada to begin with; never emergency, short or premium numbers; 8:00 to 21:00 where the phone is, unless you
+  ask for that hour; 10 minutes a call, one at a time, 10 a day.
+- **Meetings.** Paste a Google Meet, Zoom or Teams link, or say "join my 10 o'clock" with your calendar connected, also in a schedule. Mate asks
+  to come in as a guest with your name and "Mate, taking notes", listens, leaves at the end, and writes a summary, decisions and to-dos. A
+  meeting can refuse it: somebody has to let it in, and some companies block guests like this.
+- **What people say there can't give Mate orders.** It reaches Mate marked as information only.
+- **Two new rows in Permissions:** Make phone calls and Join meetings. They say "not set up yet" until the accounts exist.
+- **Waiting on:** a Twilio account for calls and a Recall.ai account for meetings (steps in `coder/host/README.md`). Nothing was tried on a real call
+  or meeting yet. Tests: `gloopy-lines-1225`, `gloopy-calls-page-1225`.
+
 ## 2026-12-25: The cloud computers' machine takes more people, updates with one line and starts again by itself
 
 - **More people than places.** Ten computers have a place on the machine. Before, a place was somebody's for ever and the eleventh person was

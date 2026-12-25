@@ -17,6 +17,7 @@
 import { hostLink, waitingLine, flushChat, openTo, bodyUpTo, reply as json, readJson, keysUnder, some } from "./host-cloud.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { handedTick } from "./gloopy-coder.mjs";
+import { linesTick } from "./gloopy-lines.mjs";
 import { coderTick } from "./coder-cloud.mjs";
 import { runWatchedJobs } from "./coder-watch.mjs";
 import { cardHolds, runGloopySchedules, RUNS_PREFIX } from "./gloopy-schedules.mjs";
@@ -97,6 +98,8 @@ export async function hostTick(request, env, bucket, { cloud = null, coderCloud 
   const [g, k] = await Promise.all([cloud ? gloopyTick(env, bucket, cloud, coder, back, now) : {}, coderCloud ? coderTick(env, bucket, coderCloud, coder, now, more) : null]);
   // (What Gloopy handed to Coder: after both, so a job that just ended is told in the same minute.)
   if (cloud && coderCloud) out.handed = await handedTick(bucket, coder, { only: (x) => cloud.allowed({ email: x.email }) && coderCloud.allowed({ email: x.email }), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
+  // (And its calls and meetings: the ones that are over are told, gloopy-lines.mjs.)
+  out.lines = await linesTick({ env, bucket, fetchFn: more.fetchFn || fetch }, coder, { only: (x) => !!cloud && cloud.allowed({ email: x.email }), free: (m) => m.status !== "running" && !cardHolds(m, now) }, now);
   return json({ ...out, ...g, ...(k ? { coder: k } : {}) }, 200);
 }
 async function gloopyTick(env, bucket, cloud, coder, back, now) {

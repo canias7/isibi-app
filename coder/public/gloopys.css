@@ -236,3 +236,24 @@ textarea.gls-in { min-height: 68px; resize: vertical; }
 .gls-coder-st.is-working i { animation: gls-pulse 1.4s ease-in-out infinite; }
 @keyframes gls-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .gls-coder-st.is-working i { animation: none; } }
+
+/* ── Its phone calls and meetings (gloopy-calls.js): the same bubble, with the words as they are said ── */
+#gfGloopyApp.gls .gls-line { width: 420px; max-width: min(88%, 420px); min-width: 0; }
+#gfGloopyApp.gls .gls-line :is(.gls-line-no, .gls-line-sub) { margin: 2px 0 0; font-size: 13.5px; color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-line .gls-coder-st + p { margin-top: 6px; }
+#gfGloopyApp.gls .gls-line .gls-coder-st span { font-variant-numeric: tabular-nums; }
+#gfGloopyApp.gls .gls-line .gls-line-words { max-height: 210px; overflow-y: auto; overscroll-behavior: contain; margin: 10px 0 0; border-top: 1px solid var(--gl-ln); border-bottom: 1px solid var(--gl-ln); padding: 8px 0; font-size: 14px; }
+#gfGloopyApp.gls .gls-line .gls-line-words p { margin: 0 0 6px; font: inherit; overflow-wrap: anywhere; }
+#gfGloopyApp.gls .gls-line .gls-line-words p:last-child { margin: 0; }
+#gfGloopyApp.gls .gls-line .gls-line-words .is-keys { color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-line details { margin: 8px 0 0; }
+#gfGloopyApp.gls .gls-line summary { cursor: pointer; font-size: 14px; color: var(--gl-dm); padding: 3px 0; }
+#gfGloopyApp.gls .gls-line details .gls-line-words { max-height: 340px; }
+#gfGloopyApp.gls .gls-line .gls-line-err { margin: 8px 0 0; font-size: 14px; color: var(--gl-bad); }
+#gfGloopyApp.gls .gls-line :is(summary, .gls-line-words):focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 2px; border-radius: 4px; }
+#gfGloopyApp.gls .gls-line-take { margin: 10px 0 0; }
+#gfGloopyApp.gls .gls-line-take label { display: block; font-size: 13.5px; color: var(--gl-dm); }
+#gfGloopyApp.gls .gls-line-take input { box-sizing: border-box; display: block; width: 100%; margin: 4px 0 0; padding: 8px 12px; border: 1px solid var(--gl-ln); border-radius: 10px; background: var(--gl-bx); color: var(--gl-tx); font: 16px/1.4 Inter, system-ui, sans-serif; }
+#gfGloopyApp.gls .gls-line-take input:focus-visible { outline: 2px solid var(--gl-tx); outline-offset: 1px; }
+.gls-list small.gls-notyet { font-weight: 600; color: var(--gl-tx); }
+#gfGloopyApp.gls .gls-line :is(details, .gls-line-take label) + .gls-line-sub { margin-top: 8px; }
