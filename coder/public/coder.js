@@ -1497,7 +1497,7 @@
     back.className = 'cd-pwin-back'; back.id = 'cdPageWinBack';
     const w = document.createElement('div');
     w.className = 'cd-pwin'; w.id = 'cdPageWin'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', title || 'Page');
-    w.innerHTML = '<div class="cd-pwin-bar"><b class="cd-pwin-t">' + esc(title || 'Page') + '</b><button type="button" class="cd-pwin-btn cd-pwin-copy" data-pwin-copy>Copy link</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-size aria-label="Make the page bigger">⤢</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-x aria-label="Close the page">✕</button></div><iframe class="cd-pwin-frame" src="' + esc(link) + '" title="' + esc(title || 'Page') + '" referrerpolicy="no-referrer"></iframe>';
+    w.innerHTML = '<div class="cd-pwin-bar"><b class="cd-pwin-t">' + esc(title || 'Page') + '</b><button type="button" class="cd-pwin-btn cd-pwin-copy" data-pwin-copy>Copy link</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-size aria-label="Make the page bigger">⤢</button><button type="button" class="cd-pwin-btn cd-pwin-ic" data-pwin-x aria-label="Close the page">✕</button></div><iframe name="gfPageWin" class="cd-pwin-frame" src="' + esc(link) + '" title="' + esc(title || 'Page') + '" referrerpolicy="no-referrer"></iframe>';
     app.appendChild(back); app.appendChild(w);
     const size = w.querySelector('[data-pwin-size]');
     w.querySelector('[data-pwin-x]').addEventListener('click', pageWinClose);
@@ -7754,7 +7754,7 @@
   // artifact that declares downloads hands a file here (window.claude.download); the bar shows a Save button for it, and the
   // viewer's click saves it. Only from that artifact's own frame, and only when it declares downloads.
   let pageOffer = null;
-  function closePage() { const v = document.getElementById('cdPageView'); if (v) v.remove(); document.removeEventListener('keydown', pageEsc); if (pageOffer) window.removeEventListener('message', pageOffer); pageOffer = null; }
+  function closePage() { if (pageLive) { pageLive(); pageLive = null; } const v = document.getElementById('cdPageView'); if (v) v.remove(); document.removeEventListener('keydown', pageEsc); if (pageOffer) window.removeEventListener('message', pageOffer); pageOffer = null; }
   function offerSave(v, f) {
     return (e) => {
       if (e.source !== f.contentWindow || !e.data || typeof e.data !== 'object' || !e.data.claudeDownload) return;
@@ -7841,6 +7841,7 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => said('Copied'), fallback);
     else fallback();
   }
+  let pageLive = null;
   async function openPage(id, own) {
     // (From the Pages page, `own`: the owner's own /pages route, which answers the same with no chat open.)
     // (And from a LOCAL chat, 2026-12-04: its pages are the owner's own on Coder's server; the chat's own route is a cloud
@@ -7856,6 +7857,9 @@
     v.querySelector('.cd-pageview-v').textContent = 'Version ' + r.data.page.version;
     const f = v.querySelector('iframe');
     f.title = r.data.page.title;
+    // (One of Mate's live pages: its values are read again, and its buttons ask first: mate-live.js.)
+    const at = own || !S.project || S.project.where === 'local' ? '/pages' : '/projects/' + encodeURIComponent(S.project.id) + '/pages';
+    pageLive = r.data.live && window.mateLive ? window.mateLive({ frame: f, bar: v.querySelector('.cd-pageview-v').parentNode, id, live: r.data.live, call: (b) => call(at, { method: 'POST', body: JSON.stringify(b) }) }) : null;
     f.src = r.data.url;
     v.querySelector('.cd-pageview-x').addEventListener('click', closePage);
     if (r.data.page.downloads) { pageOffer = offerSave(v, f); window.addEventListener('message', pageOffer); }

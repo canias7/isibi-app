@@ -22,7 +22,7 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
   /** The one whose turn it is in a group says this (and hands on). */
   g.says = (i, text, o = {}) => { const x = g.groups[i], who = x.now.to, n = ++g.n, d = M.memberDone(M.begun(x, x.now.mid, n, 0), { who, name: find(who).name, turn: n, state: "done", text, hands: [], ...o }); g.groups[i] = M.takeNext(d, "t" + n) || d; };
   /** Answers the page's requests about Gloopy (put on a page of one-site.mjs). */
-  g.route = (p) => p.route(/\/api\/coder\/(?:projects\/gloopy-|(?:gloopy(?:\/(?:notes|routines))?|gloopy\/groups[^?]*|owner-skills|plugins)(?:[/?]|$))/, async (r) => {
+  g.route = (p) => p.route(/\/api\/coder\/(?:projects\/gloopy-|(?:gloopy(?:\/(?:notes|routines))?|gloopy\/(?:groups|share)[^?]*|owner-skills|plugins)(?:[/?]|$))/, async (r) => {
     const q = r.request(), u = new URL(q.url()), path = u.pathname.slice("/api/coder".length), m = q.method(); let b = {}; try { b = q.postDataJSON() || {}; } catch { /* none */ }
     if (m !== "GET") g.posts.push([m, path, b]);
     const say = (x, s) => r.fulfill(json(x, s)).catch(() => {});
@@ -38,6 +38,14 @@ export function gloopys({ now = Date.now(), pic = "", empty = false, schedules =
       if (act === "message") { const r = M.personSays(x, { text: b.text, mid: b.mid, reply: M.cleanReply(b.reply), files: [] }, mates.filter((y) => x.members.includes(y.id))); return done(M.takeNext(r.group, "t" + ++g.n)); }
       if (act === "stop") return done(M.stopGroup(x)); if (act === "react") return done(M.reactIn(x, { at: b.at, emoji: b.emoji }));
       return done(M.changeGroup(x, M.groupFields(b, mates, x).set, (y) => find(y).name));
+    }
+    // A Mate's link (g.link: what it holds; g.skills: the person's own).
+    if (path.startsWith("/gloopy/share")) {
+      const [, , , lid, add] = path.split("/"), c = find(b.chat || u.searchParams.get("chat")), jobs = g.schedules.filter((x) => c && (x.chat || MAIN) === c.id);
+      if (lid) { if (!g.link) return say({ error: "This link doesn’t work any more: whoever made it deleted it." }, 404); if (!add) return say({ ok: true, mate: g.link.mate, mine: false }); const nid = "gloopy-chat-made0000000" + ++g.n; g.chats.push(one(nid, g.link.mate.name, g.link.mate.look.shape, "", Date.now(), { job: g.link.mate.job, turn: 0 })); g.events[nid] = []; return say({ ok: true, project: find(nid), kept: g.kept || [], late: 0 }); }
+      if (m === "DELETE") { g.link = null; return say({ ok: true, link: null }); }
+      if (m === "POST") g.link = { id: "mate-" + "a".repeat(22), url: "https://gofarther.dev/?mate=mate-" + "a".repeat(22), at: 1, updated: 2, mate: { name: c.name, look: c.look, job: c.job, skills: (g.skills || []).filter((x) => b.skills.includes(x.name)), schedules: jobs.filter((x) => b.schedules.includes(x.id)) } };
+      return say({ ok: true, link: g.link || null, skills: g.skills || [], schedules: jobs });
     }
     if (path === "/gloopy/routines") return say({ ok: true, event: { at: Date.now(), type: "routine_done", id: b.id, did: b.do } });
     if (path === "/gloopy/chats" && m === "GET") return say({ ok: true, chats: g.chats });

@@ -57,6 +57,7 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_files", label: "Send you files", hint: "Puts a file it made in the chat", tools: ["files"], does: "send you a file" },
   { key: "t_getfiles", label: "Get files you sent it", hint: "Opens again a file you sent, or one it made before", tools: ["files"], when: (a) => a.action === "get" || a.action === "list", does: "get the files you sent it for this job", job: true, from: "t_files" },
   { key: "t_page", label: "Publish pages", hint: "Makes a page to read and keep, like a report", tools: ["page"], does: "publish a page" },
+  { key: "t_live", label: "Live pages", hint: "Puts numbers that refresh and buttons in a page. A button asks you each time you press it", tools: ["page"], when: (a) => !!(a.live && typeof a.live === "object" && Object.values(a.live).some((l) => Array.isArray(l) && l.length)), under: "t_page", does: "publish a page with live numbers or buttons" },
   { key: "t_ask", label: "Ask you questions", hint: "Asks when it can’t choose for you", tools: ["ask_user"], does: "ask you a question", gone: true },
   { key: "t_todo", label: "Checklist", hint: "Shows its steps for a bigger job", tools: ["todo"], does: "show you a checklist for this job", job: true, gone: true },
   { key: "t_hand", label: "Hand you the browser", hint: "Lets you do a step only you can do, like a CAPTCHA", tools: ["handoff"], does: "hand you its browser" },

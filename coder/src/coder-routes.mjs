@@ -38,6 +38,7 @@ import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
 import { groupRoutes, groupTold, movePerson, keepHands, handsLeft, mateGone } from "./mate-groups.mjs";
 import { shareRoutes, dropLink } from "./mate-share.mjs";
+import { keepLive, dropLive as dropPageLive, liveFor, livePress } from "./mate-live.mjs";
 import { routinesForTurn, keepRoutine, answerRoutine, routineGone } from "./mate-routines.mjs";
 import { cleanReply, replyNote, reactNote, oneEmoji, oneLine, plainText, TURNS_MAX, GROUP_ID } from "../container/mate-core.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
@@ -335,7 +336,7 @@ import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile,
 import { ATTACH_FILE_MAX, keepAttach, attachOf, attachedFor } from "./coder-attach.mjs";
 import { HOOK_PREFIX, HOOK_BODY_MAX, readWebhooks, addWebhook, removeWebhook, writeWebhooks, hookAddress, hookKey, callHasKey, webhooksForTurn, callData, eventText } from "./gloopy-webhooks.mjs";
 // (Gloopy's own modes for what it may do, Ask, Always allow or Deny, named apart from Coder's permission modes: merged 2026-11-13.)
-import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions } from "../container/gloopy-permissions.mjs";
+import { FIRST_ROWS, TOOL_PERMISSIONS, ALL_PERMISSIONS, ALL_KEYS, MODES as GLOOPY_MODES, DEFAULT_MODE, DEFAULTS, TESTING, cleanPermissions, toolPermission, modeOf } from "../container/gloopy-permissions.mjs";
 import { cleanRules, RULES_MAX as GLOOPY_RULES_MAX, RULE_MAX, CARD_TTL_MS, RULE_MODES, RULE_WORDS, cleanMarked, cleanTaught, cleanSites, siteHost, SITE_MODES, SITE_WORDS, SITES_MAX } from "../container/gloopy-check.mjs";
 import { readPages, pagesForTurn, keepPages, removePage, pageAddress, servePageFile } from "./gloopy-pages.mjs";
 import { artifactPages, pageLinkInfo, artifactsOf, ensureGloopyLink, pageLinkUrl } from "./coder-artifacts.mjs";
@@ -5129,7 +5130,7 @@ async function gloopyState(g) {
     // Where Gloopy signed in with a saved login in this turn (the audit, 2026-11-10), for signing out.
     for (const site of (Array.isArray(s.result.signedIn) ? s.result.signedIn : []).slice(0, 10)) await noteSignin(bucket, uid, site, "saved");
     // The pages Gloopy published in this turn are kept (2026-11-09).
-    if (Array.isArray(s.result.pageRequests) && s.result.pageRequests.length) await keepPages(bucket, uid, s.result.pageRequests);
+    if (Array.isArray(s.result.pageRequests) && s.result.pageRequests.length) { await keepPages(bucket, uid, s.result.pageRequests); await keepLive(bucket, uid, s.result.pageRequests).catch(() => {}); }
     // Schedules Gloopy stopped in this turn come off now, and the ones it set are kept when the owner's settings allow
     // them with no card (2026-11-09).
     const change = (await readPermissions(bucket, uid)).t_resched, may = change === "allow" || (change === "ask" && String(meta.given || "").startsWith("tool:t_resched"));
@@ -5878,7 +5879,14 @@ async function gloopyPages(g) {
     const p = list.find((x) => x.id === body.open);
     if (!p) return json({ error: "That page is not there any more." }, 404);
     const address = await pageAddress(env, uid, p.id);
-    return address ? json({ ok: true, page: p, url: address }) : json({ error: "Pages cannot be opened yet: Coder's key is not set." }, 503);
+    const live = await liveFor(bucket, uid, p.id, () => readSchedules(bucket, uid)).catch(() => null);
+    return address ? json({ ok: true, page: p, url: address, ...(live ? { live } : {}) }) : json({ error: "Pages cannot be opened yet: Coder's key is not set." }, 503);
+  }
+  // (A live page, 2026-12-25: { refresh: id } or { run: id, button }; src/mate-live.mjs.)
+  if (typeof body.refresh === "string" || typeof body.run === "string") {
+    const perms = cleanPermissions(await getJson(bucket, gloopyPermsKey(uid), null)), row = toolPermission("page", { live: { values: [1] } });
+    const r = await livePress({ env, bucket, uid, body, on: modeOf(row, perms).mode !== "deny", fetchFn: g.fetchFn || fetch, schedules: () => readSchedules(bucket, uid), runJob: (id) => g.other(GLOOPY_ID + "/schedules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ run: id }) }) });
+    return json(r.body, r.status);
   }
   // (Each Gloopy page its own link, 2026-11-30: { link: id } answers gofarther.dev/page/<link>, making it the first time.)
   if (typeof body.link === "string") {
@@ -5887,6 +5895,7 @@ async function gloopyPages(g) {
   }
   if (typeof body.remove === "string") {
     if (!(await removePage(bucket, uid, body.remove))) return json({ error: "That page is not there any more." }, 404);
+    await dropPageLive(bucket, uid, body.remove);
     return json({ ok: true, pages: await readPages(bucket, uid) });
   }
   return json({ error: "Give open or remove." }, 400);

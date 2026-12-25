@@ -108,6 +108,7 @@ import { piece, piecesOf, piecesText, contextNotes, eventNotes, isContextNote, e
 import { fileNameOf } from "./gloopy-browser.mjs";
 import { screenNeedsCheck } from "./gloopy-screen.mjs";
 import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_EVERY, MONITOR_MAX, ownerWords, cleanRules, cleanSites, siteFor, plain, decide, stepsAllowed, formWords, markedNote, taughtNote, requestWords, bodyPreview, CARD_TTL_MS, signinCheck, signinWarning, WARNINGS, readsInFull } from "./gloopy-check.mjs";
+import { cleanLive } from "./mate-live.mjs";
 import { cleanPermissions, permissionLabel, toolPermission, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { commandNever, neverPlaceOf, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
@@ -10289,10 +10290,13 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
         let file = null;
         try { file = r && r.code === 0 ? JSON.parse(String(r.output || "")) : null; } catch { file = null; }
         if (!file || typeof file.html !== "string") { no(String((r && r.output) || "error: the page could not be read").replace(/^(?!error: )/, "error: ").slice(0, 400)); continue; }
+        // (What stays alive in it: container/mate-live.mjs. The Worker checks it all again, and each time it is used.)
+        const lv = args.live === undefined ? null : cleanLive(args.live, (n) => { const t = mcpByName.get(n); return t && t.server ? { plugin: t.server, tool: t.tool, reads: t.readOnly === true } : null; });
+        if (lv && lv.error) { no("error: " + lv.error); continue; }
         const id = before ? before.id : "p" + Math.random().toString(36).slice(2, 12).padEnd(10, "0");
         const version = before ? (Number(before.version) || 1) + 1 : 1;
         const note = plain(String(args.note || "")).slice(0, 200);
-        pageRequests.push({ id, title, html: file.html, version, ...(note ? { note } : {}) });
+        pageRequests.push({ id, title, html: file.html, version, ...(note ? { note } : {}), ...(lv ? { live: lv.live } : {}) });
         emit({ type: "result", id: c.id, code: 0, output: (before ? "Updated" : "Published") + " “" + title + "” (" + Math.ceil(file.size / 1024) + " KB)", label: (before ? "Updated the page “" : "Published the page “") + title + "”" });
         emit({ type: "page", id, title, version, ...(note ? { note } : {}) });
         reply((before ? "updated" : "published") + ": “" + title + "” (id " + id + ", version " + version + "). The owner sees a card in the chat that opens it. To change it, edit " + file.path + " and publish again with this id.");

@@ -3,6 +3,7 @@
 // engine (runCoder in coder-agent.mjs: Grok in a loop with tools, on its own machine), with its own instructions, its
 // own tools and its own notes about the owner. This first piece: Gloopy chats, remembers, searches the web, and works on
 // its own computer. Its browser you can watch, schedules and approvals come next.
+import { LIVE_PARAM } from "./mate-live.mjs";
 import { SHAPES } from "./gloopy-chats.mjs";
 import { CODER_TOOLS } from "./coder-agent.mjs";
 import { SCHED_TASK_TOOLS, SCHED_TASK_TOOL_NAMES } from "./coder-schedtasks.mjs";
@@ -212,6 +213,7 @@ export const PAGE_TOOL = Object.freeze({ type: "function", function: {
     title: { type: "string", description: "publish: the page's title, a few words" },
     id: { type: "string", description: "publish: the id of a page you published before, to update it (from list)" },
     note: { type: "string", description: "publish, an update: what changed, in a few words" },
+    live: LIVE_PARAM,
   }, required: ["action"] },
 } });
 
