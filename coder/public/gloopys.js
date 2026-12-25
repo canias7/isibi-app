@@ -11,7 +11,7 @@
     pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', plus: '<path d="M12 5v14M5 12h14"/>', find: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
     plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>', shield: '<path d="M12 3l7 3v5c0 4.4-2.9 8.3-7 10-4.1-1.7-7-5.6-7-10V6z"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z"/>', local: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>',
-    pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.500l4 4"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>',
+    pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.500l4 4"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>',
   };
   const ic = (n, s) => svg(I[n], s || 18);
   // Every Gloopy is black: which critter it is tells it from the others (gloopy.js).
@@ -67,16 +67,48 @@
       const all = list(), main = all.find((g) => g.id === MAIN), rest = all.filter((g) => g.id !== MAIN && fits(g)).sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
       const on = (g) => (g.id === cur ? ' aria-current="true"' : '');
       // (The main Gloopy is not among them: its icon at the top left opens it.)
-      const html = rest.map((g) => '<button type="button" class="gls-bot" data-gl="' + esc(g.id) + '"' + on(g) + '>' + fig(38, shapeOf(g)) + '<span class="gls-who"><span><b>' + esc(nameOf(g)) + '</b><small>' + esc(short(g.at)) + '</small></span><em>' + esc(lineOf(g)) + '</em></span></button>').join('') +
+      const html = rest.map((g) => '<div class="gls-one"><button type="button" class="gls-bot" data-gl="' + esc(g.id) + '"' + on(g) + '>' + fig(38, shapeOf(g)) + '<span class="gls-who"><span><b>' + esc(nameOf(g)) + '</b><small>' + esc(short(g.at)) + '</small></span><em>' + esc(lineOf(g)) + '</em></span></button><button type="button" class="gls-ib gls-more" data-more="' + esc(g.id) + '" aria-label="Options for ' + esc(nameOf(g)) + '" aria-haspopup="menu">' + svg(I.more, 18, 2.8) + '</button></div>').join('') +
         (q && !rest.length ? '<p class="gls-none">Nothing found.</p>' : !q && main && all.length === 1 ? '<p class="gls-none">Press + to make another Mate with its own job.</p>' : '');
       if (sd.recents._gls === html && sd.recents._gfHtml === null) return;
-      const had = sd.recents.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.gl : '';
+      const at = sd.recents.contains(document.activeElement) ? document.activeElement.dataset || {} : {}, had = at.gl || at.more || '', key = at.more ? 'more' : 'gl';
       sd.recents.innerHTML = html; sd.recents._gls = html; sd.recents._gfHtml = null;
       sd.recents.querySelectorAll('[data-gl]').forEach((b) => {
-        b.onclick = () => openOne(b.dataset.gl);
-        b.oncontextmenu = (e) => { e.preventDefault(); const g = list().find((x) => x.id === b.dataset.gl); if (g) form(g); };
+        const own = () => list().find((x) => x.id === b.dataset.gl), more = b.parentNode.querySelector('.gls-more');
+        // (A finger held on it opens its menu, as the button does; the lift after it opens nothing.)
+        let hold = 0, held = false, from = null;
+        const drop = () => { clearTimeout(hold); hold = 0; };
+        const menu = () => { drop(); if (held) return; held = true; const g = own(); if (g) options(g, more); };
+        b.onpointerdown = (e) => { drop(); held = false; from = e.pointerType === 'touch' ? [e.clientX, e.clientY] : null; if (from) hold = setTimeout(menu, 500); };
+        b.onpointermove = (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10) drop(); };
+        b.onpointerup = b.onpointercancel = drop;
+        b.onclick = () => { if (held) { held = false; return; } openOne(b.dataset.gl); };
+        b.oncontextmenu = (e) => { e.preventDefault(); if (from) return menu(); const g = own(); if (g) form(g); };
+        more.onclick = () => { const g = own(); if (g) options(g, more); };
       });
-      if (had) { const b = [...sd.recents.querySelectorAll('[data-gl]')].find((x) => x.dataset.gl === had); if (b) b.focus({ preventScroll: true }); }
+      if (had) { const b = [...sd.recents.querySelectorAll('[data-' + key + ']')].find((x) => x.dataset[key] === had); if (b) b.focus({ preventScroll: true }); }
+    }
+    /** One Mate's menu: Edit and Delete, at its "⋯". */
+    let shutMenu = null;
+    function options(g, at) {
+      const again = shutMenu && shutMenu.id === g.id; if (shutMenu) shutMenu(); if (again) return;
+      const m = document.createElement('div'); m.className = 'gls-menu'; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', nameOf(g));
+      m.innerHTML = '<button type="button" role="menuitem" data-do="edit">' + ic('pen', 16) + 'Edit</button><button type="button" role="menuitem" data-do="delete" class="is-bad">' + ic('bin', 16) + 'Delete</button>';
+      document.body.append(m); at.setAttribute('aria-expanded', 'true');
+      const r = at.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+      m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px'; m.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+      const items = [...m.children], btn = () => [...document.querySelectorAll('.gls-more')].find((x) => x.dataset.more === g.id);
+      const out = (e) => { if (!m.contains(e.target) && !(e.target.closest && e.target.closest('.gls-more') === btn())) close(); }, away = () => close();
+      const key = (e) => {
+        if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); return close(true); }
+        const i = items.indexOf(document.activeElement), to = { ArrowDown: (i + 1) % items.length, ArrowUp: (i - 1 + items.length) % items.length, Home: 0, End: items.length - 1 }[e.key];
+        if (to !== undefined) { e.preventDefault(); items[to].focus(); }
+      };
+      const close = (back) => { shutMenu = null; m.remove(); document.removeEventListener('pointerdown', out, true); document.removeEventListener('keydown', key, true); window.removeEventListener('resize', away); const b = btn(); if (b) { b.removeAttribute('aria-expanded'); if (back) b.focus(); } };
+      close.id = g.id; shutMenu = close;
+      document.addEventListener('pointerdown', out, true); document.addEventListener('keydown', key, true); window.addEventListener('resize', away);
+      items[0].onclick = () => { close(true); form(g); };
+      items[1].onclick = async () => { close(true); const bad = await removeOne(g); if (bad) (await form(g)).err(bad); };
+      items[0].focus({ preventScroll: true });
     }
     const shutSide = () => { try { window.dispatchEvent(new CustomEvent('gf:side', { detail: false })); } catch (e) { /* none */ } };
     function openOne(id) {
@@ -247,13 +279,18 @@
         if (g) { if (S.project && S.project.id === g.id) Object.assign(S.project, { name: o.name, title: o.name, job: o.job, look: { ...(S.project.look || {}), ...o.look } }); X.draw(); return refresh(); }
         await refresh(); return openOne(id);
       };
-      if (g) $('.gls-del').onclick = async () => {
-        if (!(await ask(main ? 'Clear this chat?' : 'Delete ' + nameOf(g) + '?', main ? 'Your messages with Mate and what it remembers from them go away for good.' : 'Its messages, what it remembers and its schedules go away for good. Files on the computer stay.', main ? 'Clear' : 'Delete'))) return;
-        const r = isLocal(g) && LOCAL() ? await Promise.resolve().then(() => LOCAL().remove(g.id)).catch(() => null) : await call('/projects/' + encodeURIComponent(g.id), { method: 'DELETE' });
-        if (!r || r.error || (r.status && r.status !== 200)) return d.err(say(r, 'It could not be deleted. Try again.'));
-        d.close(); await refresh();
-        if (!S.project || S.project.id === g.id) { const n = list().find((x) => x.id === MAIN) || list()[0]; if (n) openOne(n.id); else none(); }
-      };
+      if (g) $('.gls-del').onclick = async () => { const bad = await removeOne(g, d.close); if (bad) d.err(bad); };
+      return d;
+    }
+    /** Asks, then deletes it (the main one: clears its chat). Answers what went wrong, or ''. */
+    async function removeOne(g, gone) {
+      const main = g.id === MAIN;
+      if (!(await ask(main ? 'Clear this chat?' : 'Delete ' + nameOf(g) + '?', main ? 'Your messages with Mate and what it remembers from them go away for good.' : 'Its messages, what it remembers and its schedules go away for good. Files on the computer stay.', main ? 'Clear' : 'Delete'))) return '';
+      const r = isLocal(g) && LOCAL() ? await Promise.resolve().then(() => LOCAL().remove(g.id)).catch(() => null) : await call('/projects/' + encodeURIComponent(g.id), { method: 'DELETE' });
+      if (!r || r.error || (r.status && r.status !== 200)) return say(r, 'It could not be deleted. Try again.');
+      if (gone) gone(); await refresh();
+      if (!S.project || S.project.id === g.id) { const n = list().find((x) => x.id === MAIN) || list()[0]; if (n) openOne(n.id); else none(); }
+      return '';
     }
 
     // ── SCHEDULE: every Gloopy's, whose each is, when it runs next ──

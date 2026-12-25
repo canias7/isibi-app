@@ -3800,11 +3800,13 @@
           group(c, 'read', 'Read-only tools', c.tools.filter((t) => t.readOnly)) + group(c, 'write', 'Write/delete tools', c.tools.filter((t) => !t.readOnly))
           : '<p class="cx-desc">No tools yet: ' + (x.status === 'connected' ? (x.toolsFailed ? 'its list of tools could not be read. Use Reconnect to try again.' : 'this server offers none.') : 'connect it to see them.') + '</p>');
     };
+    // (Mate uses a tool nobody chose for without asking, so on its Plugins page that one shows Always allow. 2026-12-25.)
+    const permNow = (t) => ((GLOOPY || (hub && hub.gloopy)) && t.unset ? 'allow' : t.perm);
     const permRow = (c, t) => '<div class="cx-tool"><span class="cx-tname">' + esc(cxTitle(t)) + (t.description ? '<span class="cx-info" data-tip="' + esc(t.description) + '">i</span>' : '') + '</span>' +
-      '<span class="cx-perms" role="group" aria-label="' + esc(cxTitle(t)) + '">' + ['allow', 'ask', 'block'].map((p) => '<button type="button" class="' + (t.perm === p ? 'on' : '') + '" data-perm="' + p + '" data-tool="' + esc(t.name) + '" data-tip="' + PERM_WORDS[p] + '" aria-pressed="' + (t.perm === p) + '">' + CX_ICON[p] + '</button>').join('') + '</span></div>';
+      '<span class="cx-perms" role="group" aria-label="' + esc(cxTitle(t)) + '">' + ['allow', 'ask', 'block'].map((p) => '<button type="button" class="' + (permNow(t) === p ? 'on' : '') + '" data-perm="' + p + '" data-tool="' + esc(t.name) + '" data-tip="' + PERM_WORDS[p] + '" aria-pressed="' + (permNow(t) === p) + '">' + CX_ICON[p] + '</button>').join('') + '</span></div>';
     const group = (c, g, label, tools) => {
       if (!tools.length) return '';
-      const all = ['allow', 'ask', 'block'].find((p) => tools.every((t) => t.perm === p));
+      const all = ['allow', 'ask', 'block'].find((p) => tools.every((t) => permNow(t) === p));
       const shut = !!st.shut[g];
       return '<div class="cx-group"><div class="cx-ghead"><button type="button" class="cx-gtoggle" data-shut="' + g + '"><span class="cx-chev' + (shut ? ' shut' : '') + '">' + CX_ICON.down + '</span>' + label + '<span class="cx-count">' + tools.length + '</span></button>' +
         '<select class="cx-gsel" data-group="' + g + '" aria-label="' + label + ': all at once">' + (all ? '' : '<option value="" selected>Custom</option>') + ['allow', 'ask', 'block'].map((p) => '<option value="' + p + '"' + (all === p ? ' selected' : '') + '>' + PERM_WORDS[p] + '</option>').join('') + '</select></div>' +
@@ -3818,7 +3820,7 @@
       (c.disabled ? '<div class="cx-note">Turned off: Coder doesn’t use it in any chat. Your sign-in and tool settings are kept.</div>' : '') +
       (!c.disabled && cxHiddenBy(c) ? '<div class="cx-note"><b>Hidden: using the one on this computer.</b> ' + esc(cxHiddenBy(c).name) + ' on this computer points at the same address, so chats here use that one. To use this web connector instead, turn the one on this computer off. <button type="button" class="cx-btn" data-act="lunhide" data-name="' + esc(cxHiddenBy(c).name) + '">Turn off the one on this computer</button></div>' : '') +
       // NOT VERIFIED (the reference app's warning for custom connectors).
-      (c.custom ? '<div class="cx-warnbox"><b>Custom connector.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make Coder do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
+      (c.custom ? '<div class="cx-warnbox"><b>Custom connector.</b> It isn’t one of the connectors Go Farther checked. Only connect servers you trust: a bad server can hide instructions in its answers to make ' + (hub && hub.gloopy ? 'Mate' : 'Coder') + ' do things you didn’t ask for, and its tools can change at any time.</div>' : '') +
       // ITS TOOLS CHANGED (the reference app: "Monitor changes in tool behavior").
       (c.changes ? '<div class="cx-warnbox"><b>Its tools changed since you last looked.</b>' +
         (c.changes.added.length ? '<br>New: ' + c.changes.added.map((n) => '<code>' + esc(n) + '</code>').join(', ') : '') +
@@ -3828,7 +3830,7 @@
       (c.about ? '<p class="cx-desc">' + esc(c.about) + '</p>' : '') +
       '<p class="cx-url">' + esc(c.url) + (c.auth === 'oauth' ? ' · signed in' : c.auth === 'key' ? ' · with a key' : '') + (c.ownClient ? ' · your own OAuth client' : '') + (c.scopes ? ' · scopes: ' + esc(c.scopes) : '') + (c.status !== 'ok' ? ' · <span class="cx-bad">' + esc(c.status === 'auth' ? 'needs sign-in' : (c.error || 'not working')) + '</span>' : '') + '</p>' +
       (st.note ? '<div class="cx-note">' + esc(st.note) + '</div>' : '') +
-      (c.tools.length ? '<div class="cx-ph cx-ph-row"><span>Tool permissions</span><select class="cx-gsel" data-group="all" aria-label="Every tool of this connector at once"><option value="" selected>All tools…</option><option value="allow">All: Always allow</option><option value="ask">All: Needs approval</option><option value="block">All: Blocked</option></select></div><p class="cx-desc">Choose when Coder may use these tools. Always allow: it uses them freely. Needs approval: it asks you first. In Plan mode nothing changes until you approve the plan. Blocked: never offered.</p>' +
+      (c.tools.length ? '<div class="cx-ph cx-ph-row"><span>Tool permissions</span><select class="cx-gsel" data-group="all" aria-label="Every tool of this connector at once"><option value="" selected>All tools…</option><option value="allow">All: Always allow</option><option value="ask">All: Needs approval</option><option value="block">All: Blocked</option></select></div><p class="cx-desc">' + (hub && hub.gloopy ? 'Choose when Mate may use these tools. Always allow: it uses them freely. Needs approval: it asks you first. Blocked: never offered.' : 'Choose when Coder may use these tools. Always allow: it uses them freely. Needs approval: it asks you first. In Plan mode nothing changes until you approve the plan. Blocked: never offered.') + '</p>' +
         group(c, 'read', 'Read-only tools', c.tools.filter((t) => t.readOnly)) + group(c, 'write', 'Write/delete tools', c.tools.filter((t) => !t.readOnly))
         : '<p class="cx-desc">No tools yet: ' + (c.status === 'ok' ? 'this server offers none.' : 'reconnect it to see them.') + '</p>') +
       // ITS PROMPTS AND RESOURCES (the reference app: prompts typed as /connector:prompt, resources with @): what to type in a message.

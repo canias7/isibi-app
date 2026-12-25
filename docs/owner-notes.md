@@ -9,6 +9,21 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Mate can change a password or close an account, if you allow it, and a "⋯" on each Mate
+
+- **Two new permissions**, both starting on Ask: "Change passwords and security" and "Close an account". Before, Mate always handed these to
+  you. CAPTCHAs, a bank's check, passkeys and card numbers are still yours, because only a person can do them.
+- **Changing a password works from start to end:** the password you have now is typed in from your Vault, a strong new one is made and kept
+  there, and Mate never sees either. The old one is kept too: if the change didn't go through, the next sign-in uses it again by itself.
+  This also protects a saved password when a site refuses a new one. It needs "Sign in with saved logins" on Always allow.
+- **A plugin's tool you never chose for** now shows Always allow on Mate's Plugins page, because that is what Mate does. Coder's page is as it was.
+- **"⋯" on each Mate in the list:** Edit and Delete. Right-click still opens Edit. On a phone it always shows, and holding a finger on a Mate
+  opens it too.
+- The tools on the Permissions page are in the order of what is used most: Browser, Upload, Download, Web search, Read web pages, Commands.
+- An old test about the AI key (CD138) failed because a line had been put in front of the one it reads; the line is moved and it passes.
+- Checked with a pretend AI and a real browser, not live. Tests: `mate-perms-1224`, `gloopys-page-1224`, `mate-page-1224`,
+  `gloopy-connectors`, `gloopy`, `model-gate`.
+
 ## 2026-12-25: Mate chooses how hard to think, by itself
 
 - Every message to Mate starts on low effort. Mate raises it when the job needs it (medium for several sites, forms or long jobs; high for money,
@@ -25,7 +40,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **The page is the only rule.** Always allow does it with no question, also in a scheduled run, a wake-up or a web address's call. Ask always
   shows a card first. Never doesn't do it. Before, a purchase or a message in a run you didn't start always waited for you, and a step the
   checker wasn't sure of asked by itself. What a web page, an email or a call to its address says is still information, never an order. Your own
-  written rules and sites still count, and passwords, card numbers and closing an account are still handed to you.
+  written rules and sites still count, and what only a person can do (a CAPTCHA, a bank's check, a passkey) is still handed to you.
 - **What Mate does for you comes first** (buy, book, send, post...), then its tools, then each connected plugin with a row for each of its tools.
 - **New rows:** Change or remove schedules, Upload files, Download files, Search files, Change files, Commands in the background, Stop a running
   command, Get files you sent it, Ask you questions, Checklist, Hand you the browser, Remember things about you. Choices you saved on a row that
