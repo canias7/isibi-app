@@ -213,7 +213,7 @@
       if (act === 'files' && init && init.method === 'PUT') return put(init.raw);
       if (act === 'answer' || act === 'mode') { const r = await X.ltCall(id, 'POST', '/' + act, b).catch(() => null); return r ? { status: r.status, data: r.body || {} } : bad(503, 'The desktop app did not answer.'); }
       if (act === 'permissions' && post) return perms(srv('/projects/' + MAIN + '/permissions', init));
-      if (/^(permissions|rules|sites|options|signins|logins|cards|contacts|vault)(\/|$)/.test(act)) return srv('/projects/' + MAIN + '/' + act + (m[3] ? '?' + m[3] : ''), init);
+      if (/^(permissions|rules|sites|options|signins|logins|cards|contacts|purchases|wallets|vault)(\/|$)/.test(act)) return srv('/projects/' + MAIN + '/' + act + (m[3] ? '?' + m[3] : ''), init);
       return post ? bad(409, 'That is not for a Mate on this computer.') : ok({});
     }
 

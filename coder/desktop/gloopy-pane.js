@@ -145,7 +145,7 @@ function makeGloopyPane(P, { vault, secretFields }) {
       const own = ["number", "exp", "month", "year", "cvc"].includes(k), bad = await boxOn(v, ref, own ? via : await hostAt(v, ref), (el) => { els[k] = el; return own ? el.card === k : !el.password && !["number", "cvc", "exp"].includes(el.card); });
       if (bad) return no(bad);
     }
-    const c = await ask({ card: { ...(a.id ? { id: String(a.id) } : {}) } });
+    const c = await ask({ card: { ...(a.id ? { id: String(a.id) } : {}), site, order: String(a.order || ""), ...(a.account ? { account: String(a.account) } : {}) } });
     if (c.error) return no(c.error);
     const digits = String(c.number || "").replace(/\D/g, ""), month = Math.max(1, Math.min(12, Number(c.month) || 0)), year = String(c.year || ""), mm = String(month).padStart(2, "0"), yy = year.slice(-2);
     if (digits.length < 12) return no("the saved card could not be read");
@@ -169,6 +169,8 @@ function makeGloopyPane(P, { vault, secretFields }) {
     vault: async (v, a) => {
       const what = String((a && a.what) || "");
       if (what === "edit") { const { edit, contact, cardEdit } = a; const r = await vault(edit ? { edit } : contact ? { contact } : { cardEdit }).catch(() => null); return r && r.ok ? { ok: true, ...(r.login ? { login: r.login } : {}), ...(r.contact ? { contact: r.contact } : {}), ...(r.card ? { card: r.card } : {}) } : no((r && r.error) || "Coder's server did not answer"); }
+      // (An order written down, or how it went: Coder's server's answer, which never holds a card or a password.)
+      if (what === "purchase") { const r = await vault({ purchase: a.purchase }).catch(() => null); return r && typeof r === "object" ? r : { error: "Coder's server did not answer" }; }
       const f = { signin, make, pay }[what];
       return f ? one(f, v, a) : no("not something the app does");
     },

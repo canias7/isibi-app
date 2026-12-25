@@ -58,6 +58,7 @@ import { envNet, notFencedNote } from "./coder-envnet.mjs";
 import { readOnlyChat } from "./coder-readonly.mjs";
 import { coderTool, coderAsk, coderReport, fromGloopyNote, personWords, namedByPerson, NOT_NAMED, CODER_LINE } from "./gloopy-coder.mjs";
 import { cleanPermissions } from "./gloopy-permissions.mjs";
+import { FIND_TOOL } from "./gloopy-buying.mjs";
 import { GLOOPY_SYSTEM, SCREEN_RULES, SCREEN_TOOL, NEW_GLOOPY_TOOL, GLOOPY_SKILL_TOOL, gloopySkills, gloopySkillText, GLOOPY_TOOLS, GLOOPY_HELD_BACK, BROWSER_TOOL_NAMES, HELPER_SYSTEM, HELPER_TOOLS, HELPER_BROWSER_TOOL, gloopyContextPieces, hereTools, HERE_HELD_BACK } from "./gloopy-agent.mjs";
 import { makeBrowserHub, RESTORE_FILE, thumbOf } from "./gloopy-browser.mjs";
 import { makeScreenHub, hasScreen, HAND_KINDS } from "./gloopy-screen.mjs";
@@ -8291,9 +8292,9 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     let hookBase = "/api/coder/gloopy-hook/";
     try { if (body.egress && typeof body.egress.url === "string" && /^https?:\/\//.test(body.egress.url)) hookBase = new URL(body.egress.url).origin + "/api/coder/gloopy-hook/"; } catch { /* the relative address */ }
     // (Gloopy's context as pieces, for its conversation, not its system message: 2026-11-15, the owner: "yes pls".)
-    const gloopyNow = (memoryNow, ownNow = typeof body.ownMemory === "string" ? body.ownMemory : "") => gloopyContextPieces({ skills: skillsOf, ...(self ? { self: { name: self.name, job: self.job, news: self.news === true, memFile: ownFile, memory: ownNow } } : {}), memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
+    const gloopyNow = (memoryNow, ownNow = typeof body.ownMemory === "string" ? body.ownMemory : "") => gloopyContextPieces({ skills: skillsOf, ...(self ? { self: { name: self.name, job: self.job, news: self.news === true, memFile: ownFile, memory: ownNow } } : {}), memFile, memory: memoryNow, workDir: home0, machine: hasBrowser ? (t.box ? MACHINE_ADMIN : MACHINE_TOOLS) : "", awayH, browser: hasBrowser, schedules, schedulesPaused: body.schedulesPaused === true, ownerZone: typeof body.ownerZone === "string" ? body.ownerZone.slice(0, 60) : "", permissions, rules: Array.isArray(body.rules) ? body.rules : [], sites: Array.isArray(body.sites) ? body.sites : [], pages, savedLogins: savedLoginsOf(body), savedCards: savedCardsOf(body), accounts: Array.isArray(body.accounts) ? body.accounts : [], contacts: contactsOf(body), webhooks, files: fileList, background: body.background === true });
     const hereBrowser = !!(gHere && previewHub);
-    const hereNow = (memoryNow, ownNow = "") => gloopyContextPieces({ skills: skillsOf, ...(ownHere ? { self: { name: gHere.self.name, job: gHere.self.job, memFile: ownHere, memory: ownNow } } : {}), memFile, memory: memOn ? memoryNow : "", workDir: gHere.folder, machine: "", awayH, browser: hereBrowser, schedules: [], ownerZone: gHere.zone, permissions: gHere.permissions, rules: gHere.browserRules, sites: gHere.sites, pages: [], savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), contacts: contactsOf(gHere), webhooks: [], files: [], background: body.background === true });
+    const hereNow = (memoryNow, ownNow = "") => gloopyContextPieces({ skills: skillsOf, ...(ownHere ? { self: { name: gHere.self.name, job: gHere.self.job, memFile: ownHere, memory: ownNow } } : {}), memFile, memory: memOn ? memoryNow : "", workDir: gHere.folder, machine: "", awayH, browser: hereBrowser, schedules: [], ownerZone: gHere.zone, permissions: gHere.permissions, rules: gHere.browserRules, sites: gHere.sites, pages: [], savedLogins: savedLoginsOf(gHere), savedCards: savedCardsOf(gHere), accounts: Array.isArray(gHere.accounts) ? gHere.accounts : [], contacts: contactsOf(gHere), webhooks: [], files: [], background: body.background === true });
     // A SAVED LOGIN (2026-11-09; src/gloopy-vault.mjs): this service asks Coder's Worker for the one login of the site the
     // browser is on, with this job's own pass, and types it into the page itself; nothing of it reaches the AI.
     const eg = body.egress && typeof body.egress === "object" ? body.egress : null;
@@ -8341,18 +8342,20 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
     // saved in Vault fills in at checkout without asking you each time"): fetched from the owner's Vault by this service,
     // with this job's pass (never by the AI), and typed into the page's card fields. One kept without its security code,
     // on a page that asks for one, is not typed (`needCode`): the card form asks for the code.
-    const payWithSaved = async ({ site, refs = {}, id = "" }) => {
+    const payWithSaved = async ({ site, refs = {}, id = "", order = "", account = "" }) => {
       if (!eg || typeof eg.url !== "string" || !/^https?:\/\//.test(eg.url)) return { ok: false, why: "the owner's Vault can't be reached from this computer" };
       let r;
-      try { r = await vaultAsk({ card: { ...(id ? { id } : {}), site } }); } catch { return { ok: false, why: "the owner's Vault can't be reached from this computer" }; }
-      const card = r && r.ok ? await r.json().catch(() => null) : null;
-      if (!card || typeof card.number !== "string" || !card.number) return { ok: false, why: r && r.status === 403 ? "the owner's settings never allow buying or paying" : "no saved card fits" };
+      try { r = await vaultAsk({ card: { ...(id ? { id } : {}), site, order, ...(account ? { account } : {}) } }); } catch { return { ok: false, why: "the owner's Vault can't be reached from this computer" }; }
+      const card = r ? await r.json().catch(() => null) : null;
+      if (!r.ok || !card || typeof card.number !== "string" || !card.number) return { ok: false, why: card && card.error && r.status !== 404 ? String(card.error).slice(0, 300) : r && r.status === 403 ? "the owner's settings never allow buying or paying" : "no saved card fits" };
       if (refs.cvc && !card.cvc) return { ok: false, needCode: true, id: String(card.id || ""), label: String(card.label || "") };
       try {
         const done = await browserHub().fillCard({ site, card: { number: card.number, month: card.month, year: card.year, cvc: card.cvc || "", name: card.name || "", postal: card.postal || "" }, numberRef: refs.number, expRef: refs.exp || "", monthRef: refs.month || "", yearRef: refs.year || "", cvcRef: refs.cvc || "", nameRef: refs.name || "", postalRef: refs.postal || "" });
         return { ok: true, id: String(card.id || ""), label: String(card.label || ""), title: String(done.title || "").slice(0, 300), url: String(done.url || "").slice(0, 500) };
       } catch (e) { return { ok: false, id: String(card.id || ""), label: String(card.label || ""), why: String((e && e.message) || e).slice(0, 300) }; }
     };
+    // AN ORDER OR A BOOKING, WRITTEN DOWN AND LOOKED AFTER BY CODER'S WORKER (gloopy-buying.mjs, src/gloopy-purchases.mjs).
+    const shopAsk = async (purchase) => { const r = await vaultAsk({ purchase }), d = await r.json().catch(() => null); return d && typeof d === "object" ? d : { error: "the owner's list of purchases can't be reached" }; };
     // THE OWNER'S CONTACT INFO KEPT OR CHANGED, AND A CARD'S NICKNAME OR HINTS (owner, 2026-11-13; Grok Bot's "A Bot can change
     // contact info, and an entry's nickname and hints, when you ask"): in the owner's Vault, by Coder's Worker.
     const vaultSay = async (body2) => {
@@ -9282,11 +9285,12 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
         ...(gloopy ? { writes: t.writes } : {}),
         // THE OWNER'S VAULT (owner, 2026-11-12: "yes do 1 and 2"): a login's nickname or hints changed when they ask.
         ...(gloopy && eg && typeof eg.url === "string" && /^https?:\/\//.test(eg.url) ? { vault: { edit: vaultEdit, contact: (x) => vaultSay({ contact: x }), card: (x) => vaultSay({ cardEdit: x }) } } : {}),
+        ...(gloopy && eg && typeof eg.url === "string" && /^https?:\/\//.test(eg.url) ? { shop: shopAsk, shopChat: String(eg.chat || "").split("/").pop() } : gHere && previewHub ? { shop: previewHub.shop } : {}),
         // The order Gloopy is paying for (the order card, the receipt line).
         ...(gloopy || gHere ? { order: { get: (site) => { const o = orders.get(project); return o && (!site || o.site === site) && Date.now() - o.at < ORDER_MS ? o : null; }, set: (o) => { orders.set(project, { ...o, at: Date.now() }); }, done: () => { orders.delete(project); } } } : {}),
         // A file to upload made ready (fix 3, 2026-11-10), and downloads finished since the last step (fix 2): only from a
         // browser already running (none is started to be asked).
-        ...(gloopy && hasBrowser ? { browser: { act: async (a) => { notWhileOwner(); browserBy = project; await handing; return browserHub().act(a); }, describe: async (ref) => { notWhileOwner(); await handing; return browserHub().describe(ref); }, signInSaved: (x) => { notWhileOwner(); return signInSaved(x); }, payWithSaved: (x) => { notWhileOwner(); return payWithSaved(x); }, makeLogin: (x) => { notWhileOwner(); return makeLogin(x); }, stage: (x) => { notWhileOwner(); return browserHub().stage(x); }, collect: async () => ((await browserHub().running().catch(() => false)) ? browserHub().collect() : null),
+        ...(gloopy && hasBrowser ? { browser: { words: async () => { await handing; return String(((await browserHub().cc("words")) || {}).words || ""); }, act: async (a) => { notWhileOwner(); browserBy = project; await handing; return browserHub().act(a); }, describe: async (ref) => { notWhileOwner(); await handing; return browserHub().describe(ref); }, signInSaved: (x) => { notWhileOwner(); return signInSaved(x); }, payWithSaved: (x) => { notWhileOwner(); return payWithSaved(x); }, makeLogin: (x) => { notWhileOwner(); return makeLogin(x); }, stage: (x) => { notWhileOwner(); return browserHub().stage(x); }, collect: async () => ((await browserHub().running().catch(() => false)) ? browserHub().collect() : null),
           // GLOOPY'S HELPERS' OWN TABS (2026-11-10): each helper's steps in a tab of its own; closed when they are done.
           lane: (k) => ({ act: (a) => { browserBy = project; return browserHub().act(a, k); }, describe: (ref) => browserHub().describe(ref, k) }),
           closeLanes: async () => ((await browserHub().running().catch(() => false)) ? browserHub().closeLanes() : null) } } : {}),
@@ -9324,6 +9328,8 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
       } : {};
       // (On a machine with a screen of its own: the screen tool, held back until needed, and when to use it.)
       if (gloopy && onScreen) Object.assign(gloopyOpts, { system: GLOOPY_SYSTEM + SCREEN_RULES, tools: [...GLOOPY_TOOLS, SCREEN_TOOL], holdBack: [...GLOOPY_HELD_BACK, SCREEN_TOOL.function.name] });
+      // (The official search services, only while Coder's server has one on: src/gloopy-search.mjs.)
+      { const on = gloopy ? body.finders : gHere ? gHere.finders : null, o = gloopy ? gloopyOpts : hereOpts; if (Array.isArray(on) && on.length && o.tools) Object.assign(o, { tools: [...o.tools, FIND_TOOL], holdBack: [...o.holdBack, FIND_TOOL.function.name] }); }
       // (The first Gloopy can make another when the owner asks: the Worker sends the names of those there are.)
       if (gloopy && body.self && Array.isArray(body.self.others)) Object.assign(gloopyOpts, { tools: [...gloopyOpts.tools, NEW_GLOOPY_TOOL], holdBack: [...gloopyOpts.holdBack, NEW_GLOOPY_TOOL.function.name], gloopys: body.self.others.filter((x) => typeof x === "string").slice(0, 100) });
       // (CODING HANDED TO CODER, gloopy-coder.mjs: in the cloud asked of the Worker, only when it says this account has Coder's cloud; on
@@ -9881,13 +9887,14 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           try { return send(200, { done: true, did: (await screenHub().act(p.args, { cwd: projectDir(project), expect: p.expect || { id: -1 } })).did, title: "", url: "" }); }
           catch (e) { return send(200, { done: false, why: String((e && e.message) || e).slice(0, 300) }); }
         }
-        if (cardMoved(project)) return send(200, { done: false, why: BROWSER_MOVED });
+        // (`pressed: false`: surely not. A failure that may have come after the press doesn't say so: an order is then looked for first.)
+        if (cardMoved(project)) return send(200, { done: false, pressed: false, why: BROWSER_MOVED });
         try {
           // `keep`: what the step downloads waits in the browser, for Gloopy's next turn (fix 2).
           const r = await browserHub().act({ ...p.args, keep: true });
           const line = (k) => ((new RegExp("^" + k + ": (.*)$", "m").exec(r.text) || [])[1] || "").slice(0, 500);
           return send(200, { done: true, did: line("Did"), title: line("Page"), url: line("Address") });
-        } catch (e) { return send(200, { done: false, why: String((e && e.message) || e).slice(0, 300) }); }
+        } catch (e) { const why = String((e && e.message) || e).slice(0, 300); return send(200, { done: false, ...(/^the page changed since your last look/.test(why) ? { pressed: false } : {}), why }); }
       }
       // THE BROWSER PAGE (owner, 2026-11-30): the owner's live view of CODER'S OWN browser in this chat, and taking it over.
       // A look never starts the browser; the owner's input only while they have it.

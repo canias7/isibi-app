@@ -5046,3 +5046,25 @@ the Manual list. `applyToolChoices` returns the Manual list's rules with `forAut
   row aside.
 
 Tests: `test/permissions-1215.test.mjs`.
+
+## Mate's shopping, booking and paying (2026-12-25)
+
+- **Results** (`container/gloopy-buying.mjs`, tool `options`): rows in the chat with a picture, price and Choose. A price is refused unless it is
+  in something Mate read in that chat. Pictures come through `/api/coder/gloopy-pic/<signature>/<address>`, for signed addresses only.
+- **Orders** (`src/gloopy-purchases.mjs`): `pay` writes the order down in `coder/<uid>/gloopy/purchases.json` before anything is paid, with its
+  total read from the page. An order goes `ready`, `placing`, then `paid` or `failed`. The last button is pressed only for a `ready` order, once.
+  While one is `placing`, nothing else is bought at that shop until its page (or the person, in Vault, Purchases) says how it went. The Permissions
+  choices and the spending limits are checked on the server at each step, and a saved card leaves the Vault only for a `ready` order at that shop.
+- **Other currencies** are compared with a limit by the European Central Bank's daily rates (public, no key), kept for a day.
+- **Switches, all off until set on the Worker:**
+
+| Name | What it turns on |
+|---|---|
+| `SHOP_SEARCH` = `on` | Product search in Shop's catalogue for agents (no key, no cost) |
+| `DUFFEL_KEY` (secret) | Flight search with Duffel |
+| `DUFFEL_STAYS` = `on` | Hotel search with Duffel Stays (after Duffel opens it for the account) |
+| `LINK_CLIENT_ID`, `LINK_PUBLISHABLE_KEY`, `LINK_CLIENT_SECRET` (secret) | Paying with Link |
+| `SHOP_PAY_CLIENT_ID`, `SHOP_PAY_CLIENT_SECRET` (secret) | Paying with Shop Pay, at shops that aren't on Shopify |
+
+  Link and Shop Pay return to `https://coder.gofarther.dev/api/coder/gloopy-pay/callback` (`src/gloopy-wallets.mjs`).
+- Tests: `test/mate-shop-1225.test.mjs`, `test/mate-shop-page-1225.test.mjs` (`SHOTS=<folder>` keeps its pictures).

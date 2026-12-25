@@ -9,6 +9,25 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Mate shops, books and pays, with a list, limits and never twice
+
+- **Results you can choose from.** Products, hotels, flights and tables show as rows in the chat: picture, name, price, rating, where from, the
+  link and Choose. Compare puts them side by side. The app refuses a price Mate didn't read, and says when prices were read.
+- **Every order is written down before it is paid:** the shop, the items, the total, the delivery and the cancellation rule. The app checks the
+  total against the page itself, right before the last button.
+- **If the price went up** since you chose it, by more than tax or delivery would explain, Mate asks you first, on Always allow too.
+- **Never twice.** If the connection drops at the last button, Mate buys nothing more from that shop until it has looked whether the order went
+  through, or you say so. The same thing isn't bought again within 12 hours unless you ask for another one.
+- **A receipt in the chat** ("Bought: … $…"), and a list of everything bought and booked in Settings, Vault, Purchases, with the month's total.
+- **Spending limits** on the Permissions page: for one purchase and for one month, each with its own switch, off to start with. They are checked on
+  the server, so Mate can't get around them. A saved card now leaves the Vault only for an order written down at that shop.
+- **Built, and off until you set them up:** Shop's product search, Duffel's flight and hotel search, and paying with Link or Shop Pay (you approve
+  each order on their page, and Mate gets a card for that order only). Until then the Vault says "Not available yet".
+- **Not possible:** 1Password fills in logins only, never cards, and is open only to partners. Shop Pay can't pay shops on Shopify this way unless
+  Shopify approves us. No restaurant service lets anyone book through it without a deal, so Mate books tables on their websites.
+- Two new rows on the Permissions page: Show results to choose from, and Search shops and travel services.
+- Not tried live yet: no real shop, wallet or search service was used. Tests: `mate-shop-1225`, `mate-shop-page-1225`.
+
 ## 2026-12-25: Mate chooses how hard to think, by itself
 
 - Every message to Mate starts on low effort. Mate raises it when the job needs it (medium for several sites, forms or long jobs; high for money,
