@@ -16,6 +16,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Two choices changed quickly on the Permissions page both hold**, and so do two logins, cards or contacts saved in the Vault at the same moment.
 - **Stop works while Mate is thinking.** Before, its whole answer still came, however long it took.
 - **On a phone, a Mate with a long name** no longer pushes the top bar's buttons out of place, and a table keeps its words whole.
+- **A file Mate sends** shows its kind (CSV) on one line on its picture; the letters stood one below the other.
 - **In the chat:** a long command is on its card once, not twice; something set to Never says "not done", not "error"; an answer with no words says
   "No answer came back. Send it again."; an answered question is one quiet line.
 - **A schedule you stop stays stopped** when a call to Mate's web address comes in at that moment.

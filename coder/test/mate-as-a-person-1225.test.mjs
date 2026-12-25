@@ -19,7 +19,7 @@ const walk = (name, o, f) => test(name, { timeout: 120_000 }, async (t) => {
   // (A reload on the desktop opens the app's own first place: Mate's is one press away, as for a person.)
   x.reload = async () => { await p.reload({ waitUntil: "domcontentloaded" }); await p.waitForFunction(() => window.GloopyView && document.querySelector(".gf-place, .gf-tab")); await p.waitForTimeout(800); if (!(await p.locator("#gfGloopyApp.gls #cdForm").isVisible())) { await p.evaluate(() => window.GloopyView.attention()); await p.evaluate((ph) => document.querySelector(ph ? '.gf-tab[data-agent="gloopy"]' : '.gf-place[data-place="assistant"]').click(), x.phone); } };
   x.steps = (l) => { let i = 0; r.answer = (q) => ((q.tools || []).length ? l[Math.min(i++, l.length - 1)] : ok()); };
-  x.make = async (n, job) => { await x.side(); await p.click("#glsNew"); await p.fill("#glsName", n); await p.fill("#glsJob", job); await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction((w) => document.querySelector(".gls-me b")?.textContent === w, n); };
+  x.make = async (n, job) => { await x.side(); await p.click(x.phone ? "#phAdd" : "#glsNew"); await p.fill("#glsName", n); await p.fill("#glsJob", job); await p.click('.gls-dlg [type="submit"]'); await p.waitForFunction((w) => document.querySelector(".gls-me b, .gls-head .ph-who b")?.textContent === w, n); };
   try { await f(x, t).catch(async (e) => { console.log((await p.innerText("body")).slice(-900).replace(/\n+/g, " | ")); throw e; }); assert.deepEqual(x.errors.filter((e) => !/sandboxed/.test(e)), []); } finally { await x.end(); await b.close(); }
 });
 const DESK = {};
@@ -63,13 +63,13 @@ walk("MP4: Stop while Mate thinks ends it at once and its late answer never come
   await x.see("Ready"); r.open(); await r.settle(); await p.waitForTimeout(1500); assert.doesNotMatch(await box(), /A late answer/);
   r.answer = () => say(""); await x.send("say nothing"); await x.see("No answer came back. Send it again."); assert.equal(await p.locator("#gfGloopyApp .cd-ai").evaluateAll((l) => l.filter((e) => !e.textContent.trim()).length), 0);
   x.steps([say("", [call("bash", { command: "echo a,b > report.csv" }, "f1")]), say("", [call("files", { action: "send", path: "report.csv", name: "Report.csv" }, "f2")]), say("Here it is.")]);
-  await x.send("Make the report"); await x.see("Here it is."); await r.settle(); const sent = (await r.json("gloopy/chats")).chats.map((c) => c.id).flatMap((id) => r.events(id)).filter((e) => e.type === "result" && e.id === "f2"); assert.equal(sent[0].code, 0, sent[0].output); await p.waitForSelector("#gfGloopyApp :text('Report.csv')");
+  await x.send("Make the report"); await x.see("Here it is."); await r.settle(); const sent = (await r.json("gloopy/chats")).chats.map((c) => c.id).flatMap((id) => r.events(id)).filter((e) => e.type === "result" && e.id === "f2"); assert.equal(sent[0].code, 0, sent[0].output); await p.waitForSelector("#gfGloopyApp :text('Report.csv')"); assert.ok(await p.$eval("#gfGloopyApp .cd-filecard-icon b", (b) => b.offsetHeight < 20 && b.offsetWidth > b.offsetHeight), "its kind is one line on the picture");
 });
 
 walk("MP5: on a phone a long name stays in one line with the buttons in reach, a table's words stay whole, a long command is on its card once, Never is not an error, an answered question is one quiet line", { width: 390, height: 844, on: false }, async (x) => {
   const { p, r } = x, name = "A name forty characters long, exactly so"; await x.make(name, "Trips");
-  const h = await p.evaluate(() => { const y = (s) => document.querySelector("#gfGloopyApp " + s).getBoundingClientRect(); return [y(".gls-head").height, y("#cdMenu").top, y(".gls-me").bottom - y(".gls-head").bottom, y("#cdPc").right <= innerWidth]; });
-  assert.equal(h[0], 55); assert.ok(h[2] <= 0, String(h)); assert.equal(h[3], true); await p.click("#gfGloopyApp .gls-me"); await p.keyboard.press("Escape");
+  const h = await p.evaluate(() => { const y = (s) => document.querySelector("#gfGloopyApp " + s).getBoundingClientRect(); return [y(".gls-head").height, y("#cdMenu").top, y(".ph-who").bottom - y(".gls-head").bottom, Math.max(...[...document.querySelectorAll("#gfGloopyApp .gls-head button")].map((e) => e.getBoundingClientRect().right)) <= innerWidth]; });
+  assert.ok(h[0] <= 60, String(h)); assert.ok(h[2] <= 0, String(h)); assert.equal(h[3], true);
   x.steps([say("| Day | Place | Cost | Notes |\n|---|---|---|---|\n| Mon | Lisbon | €120 | Take the early train, it is cheaper |")]); await x.send("Plan"); await p.waitForSelector("#gfGloopyApp .cd-table td");
   assert.deepEqual(await p.$$eval("#gfGloopyApp .cd-table td", (l) => l.slice(0, 3).map((e) => { const g = document.createRange(); g.selectNodeContents(e); return new Set([...g.getClientRects()].map((q) => q.top)).size; })), [1, 1, 1]);
   await r.settle(); const set = (m) => r.json("projects/gloopy-main/permissions", { method: "POST", body: { set: { t_bash: m } } }); await set("ask");

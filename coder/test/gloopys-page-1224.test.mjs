@@ -131,7 +131,7 @@ test("GS7 no other Mates: the first one's hello and a word on +; a narrow window
 });
 test("GS8 Files and Memory are in Settings: a file saved here or deleted after a yes; what this one remembers and what all know, changed and kept, a refusal said", { skip }, async () => {
   const { p, g, pick, end } = await open({ g: { files: [{ id: "f1", name: "receipts.xlsx", size: 20480, dir: "out" }, { id: "f2", name: "photo.png", size: 3145728, dir: "in" }] } }); await pick(TR);
-  await p.click("#gfGear"); await p.waitForSelector(".cd-gset-nav"); assert.deepEqual(await p.$$eval(".cd-gset-navb", (l) => l.map((e) => e.textContent)), ["Permissions", "Sites", "Vault", "Computer", "Files", "Memory"]);
+  await p.click("#gfGear"); await p.waitForSelector(".cd-gset-nav"); assert.deepEqual(await p.$$eval(".cd-gset-navb", (l) => l.map((e) => e.textContent)), ["Permissions", "Sites", "Vault", "Computer", "Files", "Memory", "Your phone"]);
   await p.click('[data-gs-page="files"]'); await p.waitForSelector(".gls-set li"); assert.match(await p.innerText(".gls-set"), /receipts\.xlsx\s+20 KB[\s\S]*photo\.png\s+3\.0 MB/);
   const [d] = await Promise.all([p.waitForEvent("download"), p.click('[data-file-get="f1"]')]); assert.equal(d.suggestedFilename(), "receipts.xlsx");
   await p.click('[data-rm="f2"]'); assert.ok(!g.posts.length); await p.click(".is-bad"); await p.waitForFunction(() => document.querySelectorAll(".gls-set li").length === 1); assert.deepEqual(g.posts[0][2], { remove: "f2" });
