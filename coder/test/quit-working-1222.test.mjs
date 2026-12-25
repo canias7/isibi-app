@@ -56,6 +56,6 @@ test("QW2 a real runner says so, and one that doesn't answer is taken as its las
     hold = null; go(); await until(async () => (await state()).result, "the answer"); assert.deepEqual(await local.working(), [], "answered");
     await turn("Run it in the background", "bypassPermissions"); await until(async () => { const s = await state(); return s.result && s.background.length; }, "the background command"); assert.deepEqual(await local.working(), [chat], "its command goes on");
     const id = (await state()).background[0].id; await call("POST", "/bgstop", { project: chat, id }); await until(async () => !(await state()).background.length, "it stopped"); assert.deepEqual(await local.working(), []);
-    await turn("Make a file", "default"); await until(async () => (await state()).asking, "the approval"); assert.deepEqual(await local.working(), [], "only waiting for the person");
+    await turn("Make a file", "default"); await until(async () => (await state()).asking, "the approval"); assert.deepEqual(await local.working(), [], "only waiting for the person"); assert.deepEqual(await local.working(1000, { waiting: true }), [chat], "but a switch of place would end it");
   } finally { await local.stopAll(); srv.closeAllConnections(); srv.close(); }
 });

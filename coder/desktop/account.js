@@ -298,8 +298,9 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
    * PERSONAL OR A TEAM (2026-12-25), for the whole app: `id` is one of this person's teams, "" is Personal. The Worker says which
    * place is theirs there; from then on everything on this computer that is kept for the account signed in is kept for that place
    * (pageSession below gives the place's id), so local chats, tasks and logins of one never show in the other. → { ok } or { error }.
+   * `jobs`: how many are working on this computer, counted once the place is known to be theirs; any, and nothing changes: { ask: n }.
    */
-  async function setPlace(id) {
+  async function setPlace(id, jobs) {
     if (!session || session.mfa) return { error: "Sign in first.", signin: true };
     const uid = uidOf(session);
     let to = null;
@@ -310,7 +311,9 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
       if (!t || !/^[0-9a-f]{12}$/.test(t.id) || !/^[0-9a-f-]{36}$/.test(String(t.place || "")) || t.place === uid) return { error: "You are not in this team any more." };
       to = { id: t.id, uid: t.place };
     }
-    if (!session || uidOf(session) !== uid) return { error: "Sign in first.", signin: true };
+    const from = session && session.place ? session.place.id : "";
+    if (jobs && from !== (to ? to.id : "")) { const n = Number(await jobs()) || 0; if (n) return { ask: n }; }
+    if (!session || session.mfa || uidOf(session) !== uid) return { error: "Sign in first.", signin: true };
     const { name, ...rest } = session;
     set({ ...rest, place: to }, "place");
     return { ok: true };

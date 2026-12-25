@@ -256,6 +256,7 @@ function sorry(w, why) { if (!w.isDestroyed()) w.webContents.loadFile(path.join(
 function pageTrouble(w) {
   const wc = w.webContents;
   let crashes = [], asked = null, byUs = false;
+  wc.on("did-navigate", () => { placeLeft = false; });
   wc.on("did-navigate", (_e, url, code) => { if (code >= 500 && isAppRoute(url)) sorry(w, "server"); });
   wc.on("render-process-gone", (_e, d) => {
     if (quitting || w.isDestroyed() || (d && d.reason === "clean-exit")) return;
@@ -550,7 +551,9 @@ app.userAgentFallback = app.userAgentFallback + " GoFartherDesktop/" + app.getVe
 // or VPN address). Only gofarther.dev's own pages may start, stop or read it.
 const route = makeRoute();
 // (Only the window's own top frame, on gofarther.dev: never a frame inside it, nor any other window. 2026-11-30.)
-const fromApp = (e) => fromAppFrame(e, win);
+// (Between a switch of place and the page loading again, the old page is refused: what it still holds is the other place's. 2026-12-25.)
+let placeLeft = false;
+const fromApp = (e) => !placeLeft && fromAppFrame(e, win);
 // (Every argument the page sent reaches the handler: links.js guardIpc, 2026-12-18.)
 const allowed = (f) => guardIpc(fromApp, f);
 ipcMain.handle("route:start", allowed((o) => route.start(o)));
@@ -1339,8 +1342,9 @@ const account = () => accountCtl || (accountCtl = makeAccount({ server: HOME, fi
 function accountChanged(kind) {
   if (kind === "in" || kind === "mfa") { ownDataFor(); signinNote = ""; }
   // (PERSONAL AND A TEAM, KEPT APART, 2026-12-25: another place is another account to everything kept on this computer. The page loads
-  //  itself again; chats that are working go on, each with the sign-in it was started with.)
-  if (kind === "place") { voiceEnd(); ownDataFor(); if (localRun) localRun.signedOut(); if (!ONE) toVoice("voice:account", account().view()); return; }
+  //  itself again. The chats' runners on this computer end: one going on would reach the other place's open chats, tasks and Mate's
+  //  logins, and nobody would keep its history or see its questions. The person was asked: account:pagePlace.)
+  if (kind === "place") { placeLeft = true; voiceEnd(); if (localRun) { localRun.stopAll(); localRun.signedOut(); } ownDataFor(); if (!ONE) toVoice("voice:account", account().view()); return; }
   try { if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send("account:changed", account().pageSession()); } catch { /* gone */ }
   if (kind === "out") { coderSignedOut(); toVoice("voice:account", account().view()); }
   // (THE ACCOUNT WAS DELETED, 2026-12-19: signed out everywhere, Coder's window goes, and the card says so. Files and chat
@@ -1419,7 +1423,9 @@ ipcMain.on("account:legal", (e, which) => { if (fromVoice(e) && (which === "term
 ipcMain.on("account:focus", (e) => { if (fromVoice(e)) { try { voiceWin.focus(); } catch { /* gone */ } } });
 // (Coder's page: the session, a renewal, signing out. Only gofarther.dev's own pages in Coder's window: links.js fromAppFrame.)
 ipcMain.handle("account:page", allowed(() => account().pageSession()));
-ipcMain.handle("account:pagePlace", allowed((id) => account().setPlace(String(id || "").slice(0, 40))));
+// (Jobs still working here, Coder's or a local Mate's, end with a switch, so the page asks first; `stop`: the person said Switch.)
+const placeJobs = async () => (localRun ? (await localRun.working(1000, { waiting: true })).length : 0) + schedStarting();
+ipcMain.handle("account:pagePlace", allowed((id, stop) => account().setPlace(String(id || "").slice(0, 40), stop === true ? null : placeJobs)));
 ipcMain.handle("account:pageRefresh", allowed(async (refused) => { await account().refresh(String(refused || "")); return account().pageSession(); }));
 ipcMain.handle("account:pageSignOut", allowed(async () => { const ok = await account().signOut(); if (ONE && ok === false && !account().signedIn()) signinTell({ signedIn: false, note: "unconfirmed" }); return ok; }));
 // (Coder's page was refused for two-factor: this process checks, and asks for the code on the card when it is needed.)

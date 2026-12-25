@@ -56,6 +56,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   everybody (each connector, computer use, voice, plugins); people then see "Turned off by your team's owner".
 - **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
 - **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
+- **Switching while something works on your computer asks first** (desktop app): "2 jobs are still working on this computer. Switching stops them." with
+  Switch and Stay. Nothing working: it switches at once. Cloud chats always go on.
+- Not in it yet: messages between people.
 
 ## 2026-12-25: The new first page of gofarther.dev
 
