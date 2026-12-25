@@ -12,7 +12,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 ## 2026-12-25: The sign-in card no longer says "Coder"
 
 - The green "Coder" tag and the row with Coder's own logo are gone, and the card starts at "Sign in": people sign in for their Mates too.
-- Docs, like the download buttons, is on the website only: the phone app's first screen no longer has a link to it. On the working branch, for the next update.
+- The download buttons and Docs are on the website's first page only: not on the sign-in page, and no Docs link in the phone app. On the working branch, for the next update.
 
 ## 2026-12-25: The new look and the week's fixes go live, and 0.1.100
 

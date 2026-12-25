@@ -102,7 +102,7 @@ test("LP3 signed out in a browser: the page; Sign in and both Get started open t
   for (const q of ["#lpSignin", "#lpStart", ".lp-end [data-signin]"]) for (const back of ["#lpBack", "browser", ".lp-top .lp-logo"]) {
     await p.locator(q).scrollIntoViewIfNeeded(); const y = await p.evaluate(() => scrollY);
     await p.click(q); await p.waitForSelector("#gfMail:visible"); assert.deepEqual(await shows(p), CARD, q); assert.equal(await p.evaluate(() => scrollY), 0);
-    await p.waitForFunction(() => document.activeElement.id === "gfMail"); assert.deepEqual(await p.evaluate(() => { const f = document.querySelector("#gfForm"); return [f.firstElementChild.textContent, f.querySelectorAll(".gf-logo, .gf-tag").length]; }), ["Sign in", 0], "the card starts at Sign in: no logo or tag of Coder's, people sign in for their Mates too"); assert.equal(await p.locator("#gfProviders button").count() >= 2, true);
+    await p.waitForFunction(() => document.activeElement.id === "gfMail"); assert.deepEqual(await p.evaluate(() => { const f = document.querySelector("#gfForm"); return [f.firstElementChild.textContent, f.querySelectorAll(".gf-logo, .gf-tag").length]; }), ["Sign in", 0], "the card starts at Sign in: no logo or tag of Coder's, people sign in for their Mates too"); assert.equal(await p.locator("#gfProviders button").count() >= 2, true); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll("a, button")].filter((e) => e.checkVisibility() && !e.closest("#gfForm")).map((e) => e.getAttribute("aria-label") || e.textContent.trim())), ["Go Farther", "Back"], "the downloads and Docs are on the first page only");
     if (back === "browser") await p.goBack(); else await p.click(back);
     await p.waitForSelector(".lp-hero:visible"); assert.deepEqual(await shows(p), FRONT, back); assert.equal(await p.evaluate(() => scrollY), y, "the same place");
     assert.equal(await p.evaluate(() => document.activeElement.hasAttribute("data-signin")), true, "the keyboard is back on the button");
@@ -158,7 +158,7 @@ test("LP6 the Teams and Plans parts: nothing of them while off; each alone, and 
     assert.deepEqual(s, { menu: ["Coder and Mates", ...(parts.includes("teams") ? ["Teams"] : []), ...(parts.includes("plans") ? ["Plans"] : []), "Docs"], teams: parts.includes("teams"), plans: parts.includes("plans"), price: parts.includes("plans"),
       order: ["Meet your Mates and Coder.", ...(parts.includes("teams") ? ["Bring your people."] : []), ...(parts.includes("plans") ? ["Same features. Pick how much you use."] : []), "What will you make first?"], empty: 0, gaps: 0 }, parts.join("+") || "off");
     for (const t of parts) { await p.click(".lp-nav a[href='#lp-" + t + "']"); await p.waitForFunction((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.top < innerHeight * 0.6 && r.bottom > 0; }, "#lp-" + t); }
-    if (parts.length) { await p.click("#lpSignin"); await p.waitForSelector("#gfMail:visible"); assert.deepEqual(await p.$$eval(".lp-nav a", (l) => l.filter((a) => a.checkVisibility()).map((a) => a.textContent)), ["Docs"], "on the card: no links to parts that aren't there"); }
+    if (parts.length) { await p.click("#lpSignin"); await p.waitForSelector("#gfMail:visible"); assert.deepEqual(await p.$$eval(".lp-nav a", (l) => l.filter((a) => a.checkVisibility()).map((a) => a.textContent)), [], "on the card: no menu"); }
     await done();
   }
   assert.ok(html.indexOf("<h3>Mates</h3>") > 0 && html.indexOf("<h3>Mates</h3>") < html.indexOf("<h3>Coder</h3>"), "the Mates' card first");

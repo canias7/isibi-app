@@ -14,7 +14,7 @@ html.gf-front { scroll-behavior: smooth; }
 /* Signing in: the same top bar, then today's card. Its own old bar and ask box are for the phone app. */
 html.gf-web #gfGate > .gf-top, html.gf-web #gfGate > .gf-ask { display: none; }
 html.gf-signin-view #gfLanding { flex: none; }
-html.gf-signin-view #gfLanding > :not(.lp-first), html.gf-signin-view .lp-hero, html.gf-signin-view .lp-see, html.gf-signin-view .lp-nav a[href^="#"], html.gf-signin-view .lp-top [data-signin], html:not(.gf-signin-view) #lpBack { display: none !important; }
+html.gf-signin-view #gfLanding > :not(.lp-first), html.gf-signin-view .lp-hero, html.gf-signin-view .lp-see, html.gf-signin-view .lp-nav, html.gf-signin-view .lp-dl, html.gf-signin-view .lp-top [data-signin], html:not(.gf-signin-view) #lpBack { display: none !important; }
 html.gf-signin-view #gfGate { padding-top: 12px; }
 /* (Waiting for the two-factor code, "Cancel and sign out" on the card is the way back.) */
 html.gf-signin-view:has(#gfStep3:not([hidden])) #lpBack { visibility: hidden; }
@@ -125,12 +125,6 @@ html[data-theme="dark"] .lp-dark { border: solid var(--l); border-width: 1px 0; 
   .lp-plans > div + div { border-left: 0; border-top: 1px solid var(--l); }
   .lp-end { padding-top: 96px; padding-bottom: 96px; }
   .lp-foot .lp-wrap { flex-direction: column; gap: 20px; align-items: flex-start; }
-}
-/* (A phone on its side: the card is in the middle, so the downloads are icons, clear of it.) */
-@media (min-width: 821px) and (max-height: 560px) {
-  html.gf-signin-view .lp-dl .dl-apps { flex-direction: row; }
-  html.gf-signin-view #gfLanding .dl-app { min-width: 44px; padding: 11px; min-height: 37px; }
-  html.gf-signin-view #gfLanding .dl-app span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 370px) { #gfLanding .lp-hero h1 { font-size: 44px; } .lp-tabs button { padding: 9px 20px; } .lp-foot nav { gap: 18px; } }
 @media (max-width: 300px) { #gfLanding .lp-hero h1 { font-size: 40px; } #gfLanding .lp-card h3 { font-size: 38px; } .lp-tabs button { padding: 9px 16px; } }
