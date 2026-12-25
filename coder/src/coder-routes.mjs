@@ -3439,7 +3439,7 @@ export async function handleCoder(request, env, ctx, deps) {
           was = now;
           since = d.next || since;
           if (d.ending && !turn) turn = Number(d.project && d.project.turn) || 0;
-          if (over) break;
+          if (!d.running || d.reload) break;
           // (ANSWERED AT ONCE WITH NOTHING NEW, 2026-12-24: a message still starting, a machine still waking, a card waiting on a machine with
           // older code. A short rest, never a tight loop.)
           if (!fresh && Date.now() - asked < STREAM_REST_MS) await new Promise((ok) => setTimeout(ok, STREAM_REST_MS));
