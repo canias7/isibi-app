@@ -358,7 +358,7 @@ const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
 import { leaveAll } from "./team-routes.mjs";
 import { placeShut, placeStop, stopAnswer } from "./team-place.mjs";
-import { permsHere, sharedFor } from "./team-shared.mjs";
+import { permsHere, sharedFor, partStop, connectorOff, TEAM_OFF } from "./team-shared.mjs";
 import { markChat } from "./team-chats.mjs";
 import { rememberPerson, peekNotices, dropNotices } from "./coder-artifact-share.mjs";
 import { idleHoursOf, WATCH_IDLE_HOURS, deliverToChat, takeInbox, sweepIdle, watchesOf, chatRepliesStopped } from "./coder-page-watch.mjs";
@@ -1987,6 +1987,8 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "gloopy-page" && parts.length === 3 && request.method === "GET") return servePageFile(env, bucket, decodeURIComponent(parts[1]), parts[2], url);
   // ── ONE OF CODER'S ARTIFACTS (2026-11-23; src/coder-artifacts.mjs): from its signed 10-minute address (the owner's Open),
   // or from its public link while it is marked public. ──
+  // (From a team's place that is shut: none of them, 2026-12-25; src/team-place.mjs.)
+  if (/^artifact(?:-page|-db|-files|-asset)?$/.test(parts[0]) && parts.length >= 3 && (await placeShut(env, decodeURIComponent(parts[1]), { shared: true }))) return json({ error: "not found" }, 404);
   if (parts[0] === "artifact-page" && parts.length === 3 && request.method === "GET") return servePageFile(env, bucket, decodeURIComponent(parts[1]), parts[2], url, Date.now(), "artifacts");
   if (parts[0] === "artifact-db" && parts.length === 3) return serveArtifactDb(request, env, bucket, decodeURIComponent(parts[1]), parts[2], url);
   // (A page's files beside it, its assets, and a public link to a page with files: src/coder-artifact-files.mjs, 2026-11-30.)
@@ -2156,6 +2158,7 @@ export async function handleCoder(request, env, ctx, deps) {
   const stop = await placeStop(env, user, request.method, parts);
   if (stop) return stopAnswer(stop);
   if (user.place) await markChat(env, bucket, user, request.method, parts, url);
+  { const no = await partStop(bucket, uid, request.method, parts); if (no) return no; } // (what the team's Owner switched off for everybody)
   // (Remembered so the owner can share a page with this account by email or username: group B, 2026-11-30.)
   await rememberPerson(bucket, user).catch(() => {});
 
@@ -2288,15 +2291,21 @@ export async function handleCoder(request, env, ctx, deps) {
   // CONNECTORS (MCP), ONE LIST PER PERSON FOR THE PLATFORM (owner, 2026-11-10): list, add (with a key, none, or its own
   // sign-in), check again, remove. Never shows a sign-in or key.
   if (parts[0] === "connectors") {
-    const cid = parts[1] || "";
+    const cid = parts[1] || "", shared = await sharedFor(bucket, uid);
+    // (In a team: what it shares comes first in the list, and what its Owner has off can't be added or switched on.)
+    const catalogHere = (s) => { const own = s.connectors.filter((c) => c.on !== false), at = (u) => String(u).replace(/\/+$/, ""), has = new Set(own.map((c) => at(c.url))), off = (k) => (connectorOff(s, k.url, !!catalogEntryOf(k.url)) ? { ...k, teamOff: true } : k); return [...own.map((c) => { const k = catalogEntryOf(c.url); return off({ ...(k && k.logo ? { logo: k.logo } : {}), group: "From your team", company: c.name, name: c.name, url: c.url, about: "Shared by your team. Sign in with your own account." }); }), ...CATALOG.filter((k) => !has.has(at(k.url))).map(off)]; };
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
     if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } await writeConnectorSettings(bucket, uid, { allOff: b2.allOff === true }); return json({ ok: true, allOff: b2.allOff === true }); }
-    if (!cid && request.method === "GET") return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: (await readConnectors(bucket, uid)).map(connectorOut), catalog: CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+    if (!cid && request.method === "GET") return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: (await readConnectors(bucket, uid)).map(connectorOut), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
     if (cid && !/^c[a-z0-9]{6,20}$/.test(cid)) return json({ error: "no such connector" }, 404);
     if (cid && request.method === "DELETE") return (await removeConnector(bucket, uid, cid)) ? json({ ok: true }) : json({ error: "no such connector" }, 404);
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     // A WHOLE CONNECTOR SWITCHED OFF OR ON (Claude's "disabled"), or its tool changes marked seen.
+    if (shared && (body.disabled === false || !parts[2])) {
+      const at = cid ? ((await readConnectors(bucket, uid)).find((x) => x.id === cid) || {}).url : String(body.url || "");
+      if (at && connectorOff(shared, at, !!catalogEntryOf(at))) return json({ error: TEAM_OFF, teamOff: "connector" }, 403);
+    }
     if (cid && parts[2] === "state") {
       const c = await setConnectorState(bucket, uid, cid, { disabled: typeof body.disabled === "boolean" ? body.disabled : undefined, seen: body.seen === true });
       return c ? json({ ok: true, connector: connectorOut(c) }) : json({ error: "no such connector" }, 404);
@@ -5961,7 +5970,7 @@ async function gloopyPermissions(g) {
   // allow for Mate. `always`: its service asks for the owner's OK every time, so it can't be on Always allow. 2026-12-25.)
   const plugins = async () => (await readConnectors(bucket, uid)).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = unsetPerm(c, t) ? "allow" : permOf(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : asks ? "ask" : p, ...(asks ? { always: true } : {}) }; }) }));
   // (`off`: what isn't set up for this person yet, said in its row.)
-  const off = linesOff(g.env, g.user), row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
+  const off = { ...linesOff(g.env, g.user), ...(team && team.off.computer === true ? { t_screen: TEAM_OFF } : {}) }, row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
   const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING, ...(team ? { team: team.perms } : {}) });
   if (request.method === "GET") return out(now);
   if (request.method !== "POST") return json({ error: "Mate has no permissions " + request.method }, 400);

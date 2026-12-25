@@ -256,10 +256,12 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
    * renewed once and the call tried again. → the Worker's answer, or { error, status? }.
    */
   async function call(path, body, { method = "POST", own = false } = {}) {
+    const placeOf = (s) => (s && s.place ? s.place.id : ""), was = placeOf(session);
     let tok = await accessToken();
-    if (!tok) return { error: "Sign in first.", signin: true };
+    if (!tok || placeOf(session) !== was) return { error: "Sign in first.", signin: true };
+    // (The same between Personal and a team: 2026-12-25.)
     // (Asked for one account, never done or ended for another that signed in while it was on its way. 2026-12-22.)
-    const uid = uidOf(session), same = () => !!session && uidOf(session) === uid;
+    const uid = uidOf(session), same = () => !!session && uidOf(session) === uid && placeOf(session) === was;
     for (let i = 0; i < 2; i++) {
       let r;
       try {

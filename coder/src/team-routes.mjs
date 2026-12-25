@@ -14,13 +14,14 @@
 //   POST /team/<id>/<what>            see the switch below
 //   POST /team/invite                 { team, secret } what an invite is for      POST /team/join  { team, secret, agree }
 // THE PHONE APPS are shown no price and no way to pay, as with an account's own plan.
+import { CATALOG } from "./coder-catalog.mjs";
 import { teamPaid } from "./plan-stripe.mjs";
 import { freeEmail, plansOn, PLAN, TEAM as PRICE, money, yearSave, seatBy, priceFor } from "./plan-config.mjs";
 import { TEAM, KINDS, ONE, isPremium, teamsOn, teamsSold, teamCents, seatCents } from "./team-config.mjs";
 import { account } from "./plan-ledger.mjs";
 import { can, team, cleanEmail, cleanTeamName } from "./team-ledger.mjs";
 import { memberNow, newPlace, newTeamId, TEAM_ID, PlaceStop, stopAnswer } from "./team-place.mjs";
-import { readShared, setSharedPerm, changeShared, shutKey } from "./team-shared.mjs";
+import { readShared, setSharedPerm, setPart, changeShared, shutKey, PARTS } from "./team-shared.mjs";
 import { cleanConnector, cleanTeamSkill, SHARED_MAX } from "./team-parts.mjs";
 import { chatLine, readChat } from "./team-chats.mjs";
 import { askMail, inviteMail, inviteUrl, sendInvite } from "./team-mail.mjs";
@@ -180,6 +181,13 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
         return json(await sharedOut(id, boss));
       }
       case "connector": case "skill": return await sharePart(what);
+      case "part": {
+        if (!boss) return refuse("role");
+        const one = b.url ? CATALOG.find((k) => k.url === b.url) || { name: String(b.url).slice(0, 100) } : PARTS.find((k) => k.key === b.key) || {};
+        if (!(await setPart(bucket, id, { key: String(b.key || ""), url: b.url, on: b.on }))) return json({ error: "That can’t be changed." }, 400);
+        await team(env, id, "note", { by, what: b.on ? "part on" : "part off", detail: one.label || one.name }, now);
+        return json(await sharedOut(id, boss));
+      }
       case "delete": {
         if (!owner) return refuse("role");
         if (cleanTeamName(b.confirm) !== me.teamName) return json({ error: "Type the team’s name to delete it." }, 400);
@@ -361,8 +369,11 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
     return { free: !counted, people };
   }
   async function sharedOut(id, boss) {
-    const s = await readShared(bucket, id), row = ({ key, label, hint }) => ({ key, label, hint, mode: s.perms[key] || "allow" });
-    return { ok: true, can: boss, perms: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), connectors: s.connectors.map(({ name, url, on, by }) => ({ name, url, on: on !== false, by: by || "" })), skills: s.skills.map((x) => ({ name: x.name, description: x.description, on: x.on !== false, by: x.by || "", ...(boss ? { body: x.body } : {}) })) };
+    const s = await readShared(bucket, id), row = ({ key, label, hint }) => ({ key, label, hint, mode: s.perms[key] || "allow" }), off = new Set(s.off.connectors);
+    // (`parts` and `apps`: what the team can use. Messages is listed once there are any: CODER_MESSAGES.)
+    const parts = PARTS.filter((p) => p.key !== "messages" || env.CODER_MESSAGES === "on").map((p) => ({ ...p, on: s.off[p.key] !== true })), known = new Set(CATALOG.map((k) => k.url));
+    const apps = [...s.connectors.filter((c) => !known.has(c.url)).map((c) => ({ name: c.name, url: c.url, on: !off.has(c.url) })), ...CATALOG.map((k) => ({ name: k.name, url: k.url, on: !off.has(k.url) }))];
+    return { ok: true, can: boss, parts, apps, perms: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), connectors: s.connectors.map(({ name, url, on, by }) => ({ name, url, on: on !== false, by: by || "" })), skills: s.skills.map((x) => ({ name: x.name, description: x.description, on: x.on !== false, by: x.by || "", ...(boss ? { body: x.body } : {}) })) };
   }
   /** One chat of the person's own work in the team, and the name of the next: the page puts them in one file. */
   async function exported(place, at) {

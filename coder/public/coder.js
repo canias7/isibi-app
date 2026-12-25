@@ -3872,7 +3872,8 @@
     document.addEventListener('keydown', key);
     const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
     const match = (x) => !st.q || (x.name + ' ' + x.url).toLowerCase().includes(st.q.toLowerCase());
-    const statusCell = (c) => c.status !== 'disabled' && cxHiddenBy(c) ? '<span class="cx-pill" data-tip="A connector on this computer points at the same address">Hidden: using the one on this computer</span>'
+    const TEAM_OFF = '<span class="pgx-st pgx-off">Turned off by your team’s owner</span>'; // (2026-12-25)
+    const statusCell = (c) => c.teamOff ? TEAM_OFF : c.status !== 'disabled' && cxHiddenBy(c) ? '<span class="cx-pill" data-tip="A connector on this computer points at the same address">Hidden: using the one on this computer</span>'
       : c.status === 'disabled' ? '<span class="cx-pill">Off</span>'
       : c.status === 'ok' ? '<span class="cx-ok" data-tip="Connected">' + CX_ICON.ok + '</span>' + (c.changes ? '<span class="cx-pill cx-pill-warn" data-tip="Its tools changed since you last looked">Tools changed</span>' : '')
       : '<span class="cx-warn" data-tip="' + esc(c.status === 'auth' ? 'Needs sign-in' : (c.error || 'Not working')) + '">' + CX_ICON.warn + '</span><button type="button" class="cx-btn" data-act="check" data-id="' + esc(c.id) + '">Reconnect</button>';
@@ -3885,6 +3886,7 @@
     const hubStatus = (c) => {
       const open = '<button type="button" class="cx-btn" data-act="open" data-id="' + esc(c.id) + '">Manage</button>';
       if (c.status !== 'disabled' && cxHiddenBy(c)) return statusCell(c);
+      if (c.teamOff) return TEAM_OFF;
       if (c.status === 'disabled') return '<span class="pgx-st pgx-off">Off</span>' + open;
       if (c.status === 'ok') return (c.changes ? '<span class="cx-pill cx-pill-warn" data-tip="Its tools changed since you last looked">Tools changed</span>' : '<span class="pgx-st pgx-ok">Connected</span>') + open;
       if (c.status === 'auth') return '<span class="pgx-st pgx-warn">Needs sign-in</span><button type="button" class="cx-btn cx-btn-dark" data-act="check" data-id="' + esc(c.id) + '">Sign in</button>';
@@ -3931,7 +3933,7 @@
       return shown.map((c, i) => {
         const multi = c.parts.length > 1, open = multi && st.card === c.co;
         const head = i === 0 || shown[i - 1].group !== c.group ? '<div class="cx-group-h">' + esc(c.group) + ' <span class="cx-gn">' + n[c.group] + '</span></div>' : '';
-        const btn = multi
+        const btn = c.parts.every((k) => k.teamOff) ? TEAM_OFF : multi
           ? '<button type="button" class="cx-btn cx-btn-dark" data-act="card" data-co="' + esc(c.co) + '" aria-expanded="' + open + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === c.co ? 'Connecting…' : 'Connect') + '</button>'
           : '<button type="button" class="cx-btn cx-btn-dark" data-act="connect" data-url="' + esc(c.main.url) + '" data-name="' + esc(c.main.name) + '"' + (st.busy ? ' disabled' : '') + '>' + (st.busy === c.main.url ? 'Connecting…' : 'Connect') + '</button>';
         const row = '<div class="cx-row' + (multi ? ' cx-click cx-card' + (open ? ' cx-card-open' : '') : '') + '"' + (multi ? ' data-card="' + esc(c.co) + '" tabindex="0"' : '') + '><div class="cx-name">' + cxBadge(c.co, c.logo) + '<span><span>' + esc(c.co) + (multi ? '<span class="cx-nparts">' + c.parts.length + ' parts</span>' : '') + '</span><span class="cx-about">' + esc(c.main.about) + '</span></span></div><div class="cx-tcol"><span class="cx-type">Web</span></div><div class="cx-scol">' + btn + '</div></div>';

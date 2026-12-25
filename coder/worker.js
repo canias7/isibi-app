@@ -28,7 +28,7 @@ import { handleWake, WAKE_PATH } from "./src/coder-watch.mjs";
 import { controlKeySync } from "./src/coder-control.mjs";
 import { StoreError, STORE_TROUBLE } from "./src/coder-store.mjs";
 import { voiceLine, VOICE_LINE_PATH } from "./src/plan-voice.mjs";
-import { plansOn } from "./src/plan-config.mjs";
+import { plansOn, teamsOn } from "./src/plan-config.mjs";
 import { handlePlan, PLAN_PATH, PLAN_DONE_PATH, donePage } from "./src/plan-routes.mjs";
 import { PlaceStop, stopAnswer } from "./src/team-place.mjs";
 import { handleTeam, TEAM_PATH } from "./src/team-routes.mjs";
@@ -192,7 +192,7 @@ async function answer(request, env, ctx) {
       res = donePage();
     } else if (isLegalPath(url.pathname)) {
       // THE PRIVACY POLICY AND TERMS (2026-12-13, src/coder-legal.mjs): public, for Google's sign-in consent screen.
-      res = handleLegal(request, url.pathname, { plans: plansOn(env) });
+      res = handleLegal(request, url.pathname, { plans: plansOn(env), teams: teamsOn(env) });
     } else if (isGitSource(url.pathname)) {
       // THE SOURCE OF THE GIT THE WINDOWS APP CARRIES (owner, 2026-12-14, src/coder-git-source.mjs): the list and the written
       // offer at /download/git-source, each file a redirect to our own release; GPLv2 needs it from us once Coder is sold.
