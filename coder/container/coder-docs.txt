@@ -1145,7 +1145,7 @@ Three square icons at the top left of the desktop app switch between its places:
 
 - Two-factor authentication (optional, with an authenticator app such as Google Authenticator, 1Password or Authy): turn it on in Settings, Profile, Two-factor. It shows a QR code: scan it with your authenticator app (or type the key shown under Can't scan? into the app), type the 6-digit code the app shows, and press Turn on. Turning it on signs you out on your other computers and browsers. From then on, after Google, GitHub or the email code, the card asks for the 6-digit code from your authenticator app (it goes as soon as the sixth digit is typed; pasting works). The voice and Coder don't start until it's right. Trust this computer for 30 days (on unless you switch it off) skips the code on this computer for 30 days: the trust is tied to a key that only this computer holds, sealed with its own keychain, so it does nothing on any other computer. Cancel and sign out goes back to the start. To turn two-factor off, press Turn off there, and type a current code. There are no text-message codes and no recovery codes: if you lose your phone, use Contact us on the card. The website asks for the same code after you sign in there.
 
-- Settings, Profile has your name and photo, how you signed in, GitHub, your plan, Sign out, Two-factor, Delete data on this computer and Delete account. On the website and the phone, Profile has your name and photo, Sign out, Two-factor and Delete account. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages, the chats' records and cloud chats), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use Delete data on this computer for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.
+- Settings, Profile has your name and photo, how you signed in, GitHub, your plan, Sign out, Two-factor, Delete data on this computer and Delete account. On the website and the phone, Profile has your name and photo, Sign out, Two-factor and Delete account. Delete account asks first: type DELETE and press Delete. It removes what your account has on Go Farther (settings, connectors, plugins, pages, the chats' records and cloud chats, with your cloud computers and every copy of them), signs you out everywhere, and the account can't be signed in to again. Your chats on your computer aren't touched (use Delete data on this computer for those), nor are your files and folders, and nor is what Coder remembers about your projects, which is kept on your computer.
 
 - Signing out signs you out everywhere, and the sign-in card comes back. Go Farther keeps you signed in between starts, sealed with your computer's own keychain.
 
@@ -1166,6 +1166,20 @@ Three square icons at the top left of the desktop app switch between its places:
 - The voice talks like a person, not a screen reader: when the chat finishes, it tells you what happened in a sentence or two, the result first, without reading out code, file paths or lists. It leads with the result, the way a coworker would ("Done." or "Got it,"), and says file names as plain words, with no code marks in what it says. It offers the details when they matter, and "read it exactly" gets you the answer word for word. It answers in the language you speak.
 
 - One voice at a time: starting one ends the other, and a dictation stops first. It also stops when the computer sleeps or is locked, and when you close the window.
+
+### Talking with a Mate
+
+- Once Mate is switched on for your account: press the voice button in a Mate's message box, on the website, the phone app or the desktop app. It stays quiet until you talk, and stops the moment you talk over it or press its figure.
+
+- It answers simple things itself. Real work goes to the Mate as a message in the same chat, with its memory, tools and your Permissions. It goes on while you talk, and the voice tells you shortly when it is done.
+
+- When a step needs your OK, the card is on the screen, and for ordinary steps a clear "yes" or "no" is enough. Paying, booking, passwords, signing in and deleting are only answered on the screen.
+
+- Mute, Back to typing (the talk goes on under a small bar) and End are at the bottom, with Voice, speed and language. Each Mate has its own voice, also in its Edit window, where Listen plays it.
+
+- What was said is in the Mate's chat afterwards as ordinary messages. The sound isn't kept.
+
+- One talk at a time. It ends by itself after ten quiet minutes with no work going on, after an hour, when a phone call takes the microphone, when the computer is locked, or after two minutes with the phone app in the background.
 
 ### Screen control's voice
 

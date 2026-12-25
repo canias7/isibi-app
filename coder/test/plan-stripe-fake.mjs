@@ -1,0 +1,86 @@
+// A pretend Stripe for the tests: customers, checkout pages, subscriptions, charges and disputes in memory, answering the same
+// addresses in the same shapes (docs.stripe.com/api). `pay(id)` is a person paying on a checkout page. No network, no key.
+import { KEYS } from "./plan-fakes.mjs";
+const CENTS = { pro: 2000, max: 10000, ultra: 20000 };
+export function fakeStripe({ now = () => Date.now() } = {}) {
+  const S = { customers: {}, sessions: [], subs: [], charges: [], disputes: [], keys: {}, asked: [], down: false, n: 0, schedules: [], configs: [], confirms: [], prices: { price_pack: { id: "price_pack", product: "prod_pack", currency: "usd", unit_amount: 1000, recurring: null } } };
+  for (const [p, c] of Object.entries(CENTS)) for (const e of ["month", "year"]) { const x = "price_" + p + "_" + e; S.prices[x] = { id: x, product: "prod_" + p, currency: "usd", unit_amount: e === "year" ? c * 10 : c, recurring: { interval: e, interval_count: 1 } }; }
+  const sec = () => Math.floor(now() / 1000), id = (p) => p + "_" + (++S.n), MONTH = 30 * 86400, long = (price) => (price.recurring.interval === "year" ? 365 * 86400 : MONTH);
+  const nest = (q) => { const o = {}; for (const [k, v] of q) { const ks = k.replace(/\]/g, "").split("["); let x = o; ks.slice(0, -1).forEach((y) => { x = x[y] = x[y] || {}; }); x[ks.at(-1)] = v; } return o; };
+  const no = (status, code) => Response.json({ error: { code, message: "secret detail " + code } }, { status });
+  const page = (rows) => ({ object: "list", data: rows, has_more: false });
+  S.fetch = async (url, init = {}) => {
+    const u = new URL(url), path = u.pathname.replace("/v1", ""), m = init.method || "GET", b = nest(new URLSearchParams(m === "POST" ? init.body : u.search));
+    S.asked.push({ m, path, b, key: init.headers["idempotency-key"] });
+    if (S.down) throw new Error("down");
+    if (init.headers.authorization !== "Bearer " + KEYS.STRIPE_SECRET_KEY) return no(401, "bad_key");
+    const idem = init.headers["idempotency-key"];
+    if (idem && S.keys[idem]) return S.keys[idem].body === init.body ? Response.json(S.keys[idem].out) : no(400, "idempotency_error");
+    const done = (out) => { if (idem) S.keys[idem] = { body: init.body, out: structuredClone(out) }; return Response.json(out); };
+    let x;
+    if ((x = /^\/prices\/(.+)$/.exec(path))) return S.prices[x[1]] ? Response.json(S.prices[x[1]]) : no(404, "resource_missing");
+    if (path === "/customers" && m === "POST") { const c = { id: id("cus"), object: "customer", email: b.email, metadata: b.metadata || {} }; S.customers[c.id] = c; return done(c); }
+    if ((x = /^\/customers\/(\w+)\/balance_transactions$/.exec(path)) && m === "POST") { const c = S.customers[x[1]]; if (!c) return no(404, "resource_missing"); c.left = (c.left || 0) + Number(b.amount); return done({ id: id("cbtxn") }); }
+    if ((x = /^\/customers\/(\w+)$/.exec(path)) && b.expand && S.customers[x[1]]) return Response.json({ ...S.customers[x[1]], invoice_credit_balance: S.customers[x[1]].left ? { usd: S.customers[x[1]].left } : {} });
+    if ((x = /^\/customers\/(.+)$/.exec(path))) return S.customers[x[1]] ? Response.json(S.customers[x[1]]) : no(404, "resource_missing");
+    if (path === "/checkout/sessions" && m === "POST") { const s = { id: id("cs"), object: "checkout.session", mode: b.mode, customer: b.customer, metadata: b.metadata, status: "open", payment_status: "unpaid", payment_intent: null, created: sec(), expires_at: Number(b.expires_at), price: b.line_items[0].price, sub_meta: b.subscription_data && b.subscription_data.metadata, asked: b }; s.url = "https://checkout.stripe.com/c/" + s.id; S.sessions.push(s); return done(s); }
+    if (path === "/checkout/sessions") return Response.json(page(S.sessions.filter((s) => s.customer === b.customer && (!b.status || s.status === b.status)).map((s) => ({ ...s, payment_intent: s.payment_intent ? { id: s.payment_intent } : null }))));
+    if ((x = /^\/checkout\/sessions\/(\w+)\/expire$/.exec(path))) { const s = S.sessions.find((y) => y.id === x[1]); if (s.status !== "open") return no(400, "resource_not_open"); s.status = "expired"; return Response.json(s); }
+    if (path === "/subscriptions") return Response.json(page(S.subs.filter((s) => s.customer === b.customer).map((s) => ({ ...s, schedule: (b.expand && S.schedules.find((c) => c.id === s.schedule)) || s.schedule }))));
+    if ((x = /^\/subscriptions\/(\w+)$/.exec(path))) { const s = S.subs.find((y) => y.id === x[1]); if (!s) return no(404, "resource_missing"); if (m !== "GET" && s.schedule) return no(400, "managed_by_schedule"); if (m === "DELETE") { if (s.status === "canceled") return no(404, "resource_missing"); s.status = "canceled"; if (new URL(url).searchParams.get("prorate") === "true") { const i = s.items.data[0]; const k = S.customers[s.customer], n = Math.round(i.price.unit_amount * (i.current_period_end - sec()) / (i.current_period_end - i.current_period_start)); S.credit = (S.credit || 0) + n; k.left = (k.left || 0) - n; } } else if (m === "POST") s.cancel_at_period_end = b.cancel_at_period_end === "true"; return Response.json(s); }
+    if (path === "/charges") return Response.json(page(S.charges.filter((c) => c.customer === b.customer)));
+    if ((x = /^\/charges\/(\w+)$/.exec(path))) return Response.json(S.charges.find((c) => c.id === x[1]));
+    if (path === "/disputes") return Response.json(page(S.disputes.filter((d) => d.charge === b.charge)));
+    if (path === "/subscription_schedules" && m === "POST") {
+      const s = S.subs.find((y) => y.id === b.from_subscription); if (s.schedule || s.cancel_at_period_end) return no(400, "already"); const i = s.items.data[0];
+      const c = { id: id("sub_sched"), status: "active", sub: s.id, end_behavior: "release", phases: [{ items: [{ price: i.price.id }], start_date: i.current_period_start, end_date: i.current_period_end }] }; s.schedule = c.id; S.schedules.push(c); return done(c);
+    }
+    if ((x = /^\/subscription_schedules\/(\w+?)(\/release)?$/.exec(path)) && m === "POST") {
+      const c = S.schedules.find((y) => y.id === x[1]), s = c && S.subs.find((y) => y.id === c.sub); if (!c) return no(404, "resource_missing"); if (c.status !== "active") return no(400, "not_active");
+      if (x[2]) { c.status = "released"; s.schedule = null; return Response.json(c); }
+      const now = c.phases[0], [a, z] = [b.phases[0], b.phases[1]]; if (Number(a.start_date) !== now.start_date || Number(a.end_date) !== now.end_date || a.items[0].price !== now.items[0].price || !S.prices[z.items[0].price]) return no(400, "phase");
+      Object.assign(c, { end_behavior: b.end_behavior, phases: [now, { items: [{ price: z.items[0].price }], start_date: now.end_date, end_date: now.end_date + long(S.prices[z.items[0].price]) }] }); return Response.json(c);
+    }
+    if (path === "/billing_portal/configurations") { if (m === "GET") return Response.json(page(S.configs)); const c = { id: id("bpc"), active: true, metadata: b.metadata, features: b.features }; S.configs.push(c); return done(c); }
+    if (path === "/billing_portal/sessions") {
+      const c = S.configs.find((y) => y.id === b.configuration), f = b.flow_data && b.flow_data.subscription_update_confirm; if (!c) return no(400, "configuration");
+      if (!f) return Response.json({ url: "https://billing.stripe.com/p/x" });
+      const s = S.subs.find((y) => y.id === f.subscription); if (c.features.subscription_update.enabled !== "true" || s.schedule || s.cancel_at_period_end || s.items.data[0].id !== f.items[0].id) return no(400, "flow");
+      const p = { url: "https://billing.stripe.com/p/" + id("bps"), sub: s, price: f.items[0].price, asked: b }; S.confirms.push(p); return Response.json({ url: p.url });
+    }
+    return no(404, "no_such_address");
+  };
+  const charge = (customer, amount, pi, metadata = {}) => { const c = { id: id("ch"), object: "charge", customer, amount, paid: true, refunded: false, disputed: false, payment_intent: pi, metadata, created: sec() }; S.charges.push(c); return c; };
+  /** The person pays on a page; false when it can no longer be paid on. */
+  S.pay = (sid) => {
+    const s = S.sessions.find((x) => x.id === sid || x.url === sid);
+    if (!s || s.status !== "open" || s.expires_at < sec()) return false;
+    Object.assign(s, { status: "complete", payment_status: "paid" });
+    if (s.mode === "payment") { s.payment_intent = id("pi"); return charge(s.customer, 1000, s.payment_intent, s.metadata); }
+    const price = S.prices[s.price];
+    S.subs.push({ id: id("sub"), object: "subscription", customer: s.customer, status: "active", cancel_at_period_end: false, schedule: null, metadata: s.sub_meta, created: sec(), items: { data: [{ id: id("si"), price, current_period_start: sec(), current_period_end: sec() + long(price) }] } });
+    return charge(s.customer, price.unit_amount, id("pi"));
+  };
+  /** The person confirms a change on Stripe's page: the difference is charged, or their card is refused and nothing changes. → cents charged */
+  S.confirm = (url, ok = true) => {
+    const c = S.confirms.find((x) => x.url === url), i = c.sub.items.data[0], price = S.prices[c.price]; if (!ok) return 0;
+    const left = (i.current_period_end - sec()) / (i.current_period_end - i.current_period_start), same = price.recurring.interval === i.price.recurring.interval, due = Math.round((same ? price.unit_amount * left : price.unit_amount) - i.price.unit_amount * left);
+    i.price = price; if (!same) { i.current_period_start = sec(); i.current_period_end = sec() + long(price); }
+    charge(c.sub.customer, due, id("pi")); return due;
+  };
+  /** The next month or year: paid, or the card refused; a change that waited for it is made. */
+  S.renew = (ok = true) => {
+    const s = S.subs.at(-1), i = s.items.data[0], c = S.schedules.find((x) => x.id === s.schedule);
+    if (c && c.phases[1]) { i.price = S.prices[c.phases[1].items[0].price]; c.status = "released"; s.schedule = null; }
+    i.current_period_start = i.current_period_end; i.current_period_end += long(i.price); s.status = ok ? "active" : "past_due"; if (ok) charge(s.customer, i.price.unit_amount, id("pi"));
+  };
+  S.fight = (c, status) => { c.disputed = true; const d = S.disputes.find((x) => x.charge === c.id); if (d) d.status = status; else S.disputes.push({ id: id("dp"), charge: c.id, status }); };
+  /** The news Stripe would send, signed. */
+  S.news = async (object, { type = "x", eid = id("evt"), secret = KEYS.STRIPE_WEBHOOK_SECRET, at = now() } = {}) => {
+    const body = JSON.stringify({ id: eid, type, data: { object } }), t = Math.floor(at / 1000);
+    const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const v = [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(t + "." + body)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    return new Request("https://coder.gofarther.dev/api/coder/plan/webhook", { method: "POST", body, headers: { "stripe-signature": "t=" + t + ",v1=" + v } });
+  };
+  return S;
+}

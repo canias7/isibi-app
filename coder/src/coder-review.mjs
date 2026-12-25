@@ -13,6 +13,7 @@
 // Here it runs on Coder's Worker (the every-minute check), with Coder's own model; on GitHub it is Coder's app.
 
 import { coderSend, coderModel } from "../container/coder-model.mjs";
+import { metered } from "./plan-meter.mjs";
 
 export const CHECK_NAME = "Coder Review";
 /** When reviews run, per repository (Claude Code's "Review runs"); no record: off. */
@@ -379,7 +380,7 @@ export async function runReview(env, d, api, job, now = Date.now()) {
     if (c.ok && c.data && Array.isArray(c.data.files)) scope = rightLines(c.data.files, { addedOnly: true });
   }
   const level = REVIEW_LEVELS.includes(job.level) ? job.level : "standard";
-  const out = await reviewWithModel(env, d, { pr, files, context, guide, earlier, level });
+  const out = await reviewWithModel(env, { ...d, fetchFn: metered(env, job.uid, { fetchFn: d.fetchFn || fetch, turn: "review/" + repo + "/" + number }) }, { pr, files, context, guide, earlier, level });
 
   // RANK, AND WHAT A LATER REVIEW LEAVES OUT.
   let found = rankFindings(out.findings);

@@ -1,0 +1,206 @@
+// THE METER (2026-12-25): every AI call Coder's server makes for someone, counted once for their account at its real cost.
+//
+// One line hooks a path in: give it `metered(env, uid, …)` where it had `fetch`. Calls to the AI's address are counted, and
+// refused with a plain message once a limit is reached; every other address goes straight through. The cost is the one the AI
+// itself reports with the answer (usage.cost_in_usd_ticks: tokens, the higher price of long calls, searches, all of it); a call
+// cut off before that is counted from what was sent and what came. While plans are off, `metered` IS the fetch it was given.
+//
+// test/plan-paths.test.mjs reads src/ and fails when a file reaches the AI without this.
+import { plansMode, freeEmail, tokensCost, SPOKEN_CHAR, PICTURE, VIDEO_SECOND, VIDEO_LITE_SECOND } from "./plan-config.mjs";
+import { usage } from "./plan-ledger.mjs";
+
+const AI = /^https:\/\/api\.x\.ai\/v1\//;
+const enc = new TextEncoder();
+const sizeOf = (b) => (b instanceof Uint8Array || b instanceof ArrayBuffer ? b.byteLength : typeof b === "string" ? enc.encode(b).length : 0);
+/** How many bytes from the start and the end of a call are looked at for its model. */
+const LOOK = 4096;
+/** A picture in a call, as its text, counts as this many tokens instead of its letters. */
+const PIC_TOKENS = 1800;
+const PIC = enc.encode(";base64,");
+
+/** The tokens a call's body holds, near enough: its letters by four, each picture as one. */
+export function bodyTokens(body) {
+  const b = body instanceof Uint8Array ? body : body instanceof ArrayBuffer ? new Uint8Array(body) : enc.encode(typeof body === "string" ? body : "");
+  let letters = b.length, pics = 0;
+  for (let i = b.indexOf(59); i >= 0; i = b.indexOf(59, i + 1)) {
+    let k = 0;
+    while (k < PIC.length && b[i + k] === PIC[k]) k++;
+    if (k < PIC.length) continue;
+    const end = b.indexOf(34, i);
+    if (end < 0) break;
+    pics++; letters -= end - i; i = end;
+  }
+  return Math.ceil(letters / 4) + pics * PIC_TOKENS;
+}
+function modelIn(body) {
+  const dec = new TextDecoder();
+  if (typeof body === "string") return (/"model":\s*"([\w.-]{1,60})"/.exec(body.slice(0, LOOK)) || /"model":\s*"([\w.-]{1,60})"/.exec(body.slice(-LOOK)) || [])[1] || "";
+  if (!(body instanceof Uint8Array)) return "";
+  return (/"model":\s*"([\w.-]{1,60})"/.exec(dec.decode(body.subarray(0, LOOK))) || /"model":\s*"([\w.-]{1,60})"/.exec(dec.decode(body.subarray(-LOOK))) || [])[1] || "";
+}
+const jsonOf = (b) => { try { return JSON.parse(typeof b === "string" ? b : new TextDecoder().decode(b)); } catch { return {}; } };
+
+/**
+ * What a call to the AI is, and a guess of its cost before it goes. `kind`: "words" (an answer), "speech", "picture", "video",
+ * "look" (asking whether a video is ready: its cost comes with the look that finds it done), or "" (free: a key, a list).
+ */
+export function callKind(url, init = {}) {
+  const path = new URL(url).pathname, post = String(init.method || "GET").toUpperCase() === "POST";
+  if (path === "/v1/responses" && post) {
+    const model = modelIn(init.body), input = bodyTokens(init.body);
+    return { kind: "words", model, input, est: tokensCost(model, { input, cached: input >> 1, output: 1500 }) };
+  }
+  if (path === "/v1/tts" && post) return { kind: "speech", est: Math.round(String(jsonOf(init.body).text || "").length * SPOKEN_CHAR) };
+  if (/^\/v1\/images\/(generations|edits)$/.test(path) && post) return { kind: "picture", est: PICTURE * Math.min(10, Math.max(1, Number(jsonOf(init.body).n) || 1)) };
+  if (/^\/v1\/videos\/(generations|edits|extensions)$/.test(path) && post) return { kind: "video", est: (/-lite$/.test(modelIn(init.body)) ? VIDEO_LITE_SECOND : VIDEO_SECOND) * Math.min(30, Math.max(1, Number(jsonOf(init.body).duration) || 8)) };
+  const look = /^\/v1\/videos\/([\w-]{1,100})$/.exec(path);
+  if (look && !post) return { kind: "look", video: look[1], est: 0 };
+  return { kind: "", est: 0 };
+}
+
+const costIn = (u) => (u && Number.isFinite(Number(u.cost_in_usd_ticks)) && u.cost_in_usd_ticks !== null && Number(u.cost_in_usd_ticks) >= 0 ? Number(u.cost_in_usd_ticks) : null);
+/** The cost of an answer from its own usage: the cost it states, else its tokens at the list price; null when it says neither. */
+export function usageCost(u, model) {
+  const c = costIn(u);
+  if (c !== null) return c;
+  if (!u || !Number(u.input_tokens)) return null;
+  const t = u.server_side_tool_usage_details || {};
+  return tokensCost(model, { input: Number(u.input_tokens) || 0, cached: Number(u.input_tokens_details && u.input_tokens_details.cached_tokens) || 0, output: Number(u.output_tokens) || 0, searches: (Number(t.web_search_calls) || 0) + (Number(t.x_search_calls) || 0) });
+}
+
+/** Reads a streamed answer's lines as they pass: its last word on the cost, and how much came before a cut. */
+export function streamReader(model, input) {
+  const dec = new TextDecoder();
+  let rest = "", cost = null, letters = 0, over = false;
+  const line = (l) => {
+    if (!l.startsWith("data:")) return;
+    const d = l.indexOf('"delta":"');
+    if (d > 0) { letters += Math.max(1, l.length - d - 12); return; }
+    if (!/"response\.(completed|incomplete|failed)"/.test(l.slice(0, 400)) && !(l.includes('"usage":{'))) return;
+    let j; try { j = JSON.parse(l.slice(5)); } catch { return; }
+    const r = j.response || j, c = usageCost(r.usage, r.model || model);
+    if (c !== null) cost = c;
+    if (/^response\.(completed|incomplete|failed)$/.test(String(j.type || ""))) over = true;
+  };
+  return {
+    take(chunk) {
+      rest += dec.decode(chunk, { stream: true });
+      let i, at = 0;
+      while ((i = rest.indexOf("\n", at)) >= 0) { line(rest.slice(at, i).replace(/\r$/, "")); at = i + 1; }
+      rest = rest.slice(at);
+    },
+    /** The call's cost: what it said, else what was sent and what came. */
+    cost() { if (rest) { line(rest); rest = ""; } return cost !== null ? cost : over && !letters ? 0 : tokensCost(model, { input, cached: input >> 1, output: Math.ceil(letters / 4) }); },
+  };
+}
+
+const plain = (obj, status) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-should-retry": "false" } });
+const day = (t) => new Date(t).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+/** The words for a limit, the same everywhere: in the chat, from the server, in a schedule's note. (No price and no "buy": the phone apps show it too, and their rules allow neither. The page adds its own button where it may.) */
+export function stopWords(stop) {
+  const s = stop || {}, again = s.resetsAt ? " It starts again on " + day(s.resetsAt) + "." : "";
+  if (s.short) return "This needs more than what is left of " + (s.which === "week" ? "this week's part of your plan." : s.which === "month" ? "this month's plan." : "your plan.") + again;
+  if (s.which === "week") return "You've used this week's part of your plan." + again;
+  if (s.which === "month") return "You've used all of this month's plan." + again;
+  if (s.which === "past_due") return "Your last payment didn't go through, so your plan is paused. Your chats and files are all still here.";
+  if (s.which === "stopped") return "Your plan is paused while a payment is being looked into with your bank.";
+  if (s.which === "ended") return "Your plan has ended. Your chats and files are all still here to read.";
+  return "This account has no plan yet, so nothing can be started. Everything already here can still be read.";
+}
+export const stopBody = (stop) => ({ error: stopWords(stop), plan: { ...(stop || {}) } });
+/** (As the AI's own errors read, so the agent's loop shows the words; "don't try again" goes with it.) */
+export const stopAnswer = (stop) => plain({ error: { message: stopWords(stop), code: "plan_limit" }, plan: { ...(stop || {}) } }, 402);
+const DOWN = "Your plan could not be checked just now. Try again in a moment.";
+const downAnswer = () => new Response(JSON.stringify({ error: { message: DOWN } }), { status: 503, headers: { "content-type": "application/json", "cache-control": "no-store", "retry-after": "2" } });
+
+const later = (ctx, p) => { const q = Promise.resolve(p).catch((e) => console.log("plan meter: " + String((e && e.message) || e).slice(0, 200))); try { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(q); } catch { /* the request is over */ } return q; };
+
+/** Keeps what one call will cost, before a path that doesn't go through `metered`: → { stop } or { close(ticks) }. */
+export async function hold(env, uid, { est, turn = "", who = "coder", email, ctx, now, whole = false } = {}) {
+  const mode = plansMode(env);
+  if (mode === "off" || !uid) return { close: async () => {} };
+  const id = crypto.randomUUID();
+  let r;
+  try { r = await usage(env, uid, "open", { id, est, turn, who, ...(whole ? { whole } : {}), quiet: mode !== "on", ...(email !== undefined ? { free: freeEmail(env, email) } : {}) }, now); }
+  catch (e) { if (mode === "on") return { down: true, stop: null, close: async () => {} }; return { close: async () => {} }; }
+  if (!r.ok) return { stop: r.stop, close: async () => {} };
+  let done = false;
+  const once = (op, args) => { if (done) return Promise.resolve(); done = true; return later(ctx, usage(env, uid, op, { id, ...args })); };
+  return { close: (ticks) => once("close", { ticks }), keepAs: (to) => once("rename", { to }) };
+}
+
+/**
+ * `fetch`, counted for `uid`. `turn`: the piece of work the calls belong to (so it may finish when a limit is reached); `who`:
+ * "coder", "mate", "voice" or "media"; `email` when it is known (the free list); `ctx`: the request's, so a count is kept when
+ * the caller has gone.
+ */
+export function metered(env, uid, { fetchFn = fetch, turn = "", who = "coder", email, ctx } = {}) {
+  if (plansMode(env) === "off" || !uid) return fetchFn;
+  return async (url, init = {}) => {
+    const to = String((url && url.url) || url);
+    if (!AI.test(to)) return fetchFn(url, init);
+    const c = callKind(to, init);
+    if (!c.kind) return fetchFn(url, init);
+    if (c.kind === "look") return lookAt(env, uid, c.video, await fetchFn(url, init), ctx);
+    // (A picture or a video starts only when what it will cost is left.)
+    const dear = c.kind === "picture" || c.kind === "video";
+    const h = await hold(env, uid, { est: c.est, turn, who: c.kind === "speech" ? "voice" : dear ? "media" : who, email, ctx, whole: dear });
+    if (h.down) return downAnswer();
+    if (h.stop) return stopAnswer(h.stop);
+    let r;
+    // (An answer that never came: the AI may or may not have worked on it, so it is counted as what was sent, not as nothing.)
+    try { r = await fetchFn(url, init); } catch (e) { await h.close(e && e.name === "AbortError" && c.kind === "words" ? tokensCost(c.model, { input: c.input, cached: c.input >> 1 }) : 0); throw e; }
+    if (!r.ok) { await h.close(0); return r; }
+    if (c.kind === "speech") { await h.close(c.est); return r; }
+    if (c.kind === "words" && /event-stream/.test(r.headers.get("content-type") || "") && r.body) return passOn(r, streamReader(c.model, c.input), h, ctx);
+    // (An answer in one piece: read here, sent on as it was.)
+    let text;
+    try { text = await r.text(); } catch (e) { await h.close(null); throw e; }
+    const j = jsonOf(text), cost = usageCost(j.usage, j.model || c.model);
+    // (A video is asked for now and its cost comes later, with the look that finds it done: its guess holds its place until then.)
+    if (c.kind === "video" && cost === null && j.request_id) await h.keepAs("v-" + String(j.request_id).slice(0, 100));
+    else await h.close(cost);
+    return again(text, r);
+  };
+}
+
+/** The stream handed on piece by piece, unchanged; the call is closed at its end, at an error, or when the reader goes away. */
+function passOn(r, meter, h, ctx) {
+  const from = r.body.getReader();
+  let finish; later(ctx, new Promise((ok) => { finish = ok; }));
+  const end = () => h.close(meter.cost()).then(finish, finish);
+  const body = new ReadableStream({
+    async pull(c) {
+      let x;
+      try { x = await from.read(); } catch (e) { await end(); c.error(e); return; }
+      if (x.done) { await end(); c.close(); return; }
+      try { meter.take(x.value); } catch { /* counting never breaks the answer */ }
+      c.enqueue(x.value);
+    },
+    async cancel(why) { await end(); await from.cancel(why).catch(() => {}); },
+  }, { highWaterMark: 0 });
+  return again(body, r);
+}
+/** An answer read here, as a new one (without the marks of how its bytes were packed on the way in). */
+function again(body, r) { const headers = new Headers(r.headers); for (const k of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(k); return new Response(body, { status: r.status, headers }); }
+/** A look at a video: the one that finds it done carries its cost, one that finds it failed ends it at nothing. Looks after that count nothing. */
+async function lookAt(env, uid, video, r, ctx) {
+  if (!r.ok) return r;
+  const text = await r.text(), j = jsonOf(text), cost = costIn(j.usage), st = String(j.status || "");
+  if (st === "done" || st === "failed" || st === "expired" || cost !== null) await later(ctx, usage(env, uid, "close", { id: "v-" + video, ticks: cost !== null ? cost : st === "done" ? null : 0 }));
+  return again(text, r);
+}
+
+/** The requests that start new work with the AI: a message, a local chat's turn (its set-up is asked for before each one), a talk. */
+export function startsWork(method, parts) {
+  if (parts[0] === "projects" && parts.length === 3) return (parts[2] === "message" && method === "POST") || (parts[2] === "local-setup" && method === "GET") || (parts[2] === "btw" && method === "POST");
+  return parts[0] === "voice" && parts.length === 2 && (parts[1] === "session" || parts[1] === "tts") && method === "POST" ? true : parts[0] === "transcribe" && parts.length === 1;
+}
+/** May new work start for this person now? null: yes; else the answer to give (402 at a limit, 503 when it can't be told). */
+export async function gate(env, uid, email, { mate = "" } = {}) {
+  if (plansMode(env) !== "on") return null;
+  let r;
+  try { r = await usage(env, uid, "may", { ...(email === undefined ? {} : { free: freeEmail(env, email) }), ...(mate ? { mate } : {}) }); }
+  catch { return plain({ error: DOWN, retry: true }, 503); }
+  return r.ok ? null : plain(stopBody(r.stop), 402);
+}

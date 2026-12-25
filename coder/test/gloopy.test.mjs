@@ -472,7 +472,7 @@ test("GL16 (2026-11-09) the job loop checks a step that could change something: 
   assert.equal(g.seen.length, 1, "the turn ended on the card");
   const card = events.find((e) => e.type === "approval");
   assert.match(card.id, /^ap[a-z0-9]+$/);
-  assert.deepEqual({ ...card, id: "", at: 0 }, { type: "approval", id: "", at: 0, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart", why: "This would place the order and charge your card.", warn: "This spends money." }, "(2026-12-25: a last button counts as buying even when the check names no kind)");
+  assert.deepEqual({ ...card, id: "", at: 0 }, { type: "approval", cat: "buy", id: "", at: 0, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart", why: "This would place the order and charge your card.", warn: "This spends money." }, "(2026-12-25: a last button counts as buying even when the check names no kind)");
   assert.deepEqual(out.approvalRequest, { id: card.id, args: { action: "click", ref: "e5" }, step: STEP_ORDER, site: "shop.example", url: "https://shop.example/cart" });
   assert.equal(events.find((e) => e.type === "result" && e.id === "c2").label, "Asked you first: " + STEP_ORDER);
   assert.match(out.messages.find((m) => m.tool_call_id === "c2").content, /^waiting for the owner's OK to: Click the button “Place order” \(This would place the order and charge your card\.\)\. Your turn ends here/);
