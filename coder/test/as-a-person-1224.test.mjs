@@ -169,11 +169,24 @@ test("AP10 the cloud computer's disk is full: the chat says that and what to do,
   const R = await world(); try {
     R.answer = async () => say("Hello back.");
     const o = await openPage(await browser(), R), { p } = o;
-    await p.click('[data-cl-repo="ana/shop"]'); await o.send("first"); await o.see("Hello back."); await o.idle();
+    await p.click('[data-cl-repo="ana/shop"]'); await o.send("first"); await o.see("Hello back."); await p.waitForFunction(() => { const S = window.CoderView._state; return !S.running && !S.ending && !S.sending; });
     R.turnSays = [507, { error: "disk", free: 1, total: 2 }]; await o.send("second"); await o.see("disk is full");
     const t = await p.innerText("#gfApp"); assert.doesNotMatch(t, /Server error/); assert.match(t, /disk is full\. Delete a cloud chat you no longer need, then send this again\. Your message is back in the box\./);
     assert.equal(await p.inputValue("#cdIn"), "second");
     R.turnSays = null; await p.press("#cdIn", "Enter"); await p.waitForFunction(() => document.body.innerText.split("Hello back.").length > 2, null, { timeout: 20000 });
     assert.doesNotMatch(await p.innerText("#gfApp"), /disk is full/); assert.deepEqual(o.errors, []);
+  } finally { R.stop(); }
+});
+
+test("AP11 a turn saved in the background leaves the box ready: it went on saying that it was saving to the branch", skip, async () => {
+  const R = await world(); try {
+    R.answer = async () => say("Hello back.");
+    const o = await openPage(await browser(), R), { p } = o; let step = 0;
+    await p.click('[data-cl-repo="ana/shop"]'); await o.send("first"); await o.see("Hello back."); await p.waitForFunction(() => { const S = window.CoderView._state; return !S.running && !S.sending; });
+    const project = await p.evaluate(() => window.CoderView._state.project);
+    o.over = async (m, u) => (/\/stream\?/.test(u) ? { status: 404, body: {} } : /\/state\?/.test(u) ? (step++ ? { body: { reload: true, project: { ...project, turn: 2, saved: 2 } } } : { body: { ending: true, running: true, events: [], next: 9, project: { ...project, turn: 2 } } }) : null);
+    await o.send("second"); await p.waitForFunction(() => window.CoderView._state.ending === true, null, { timeout: 15000 }).catch(() => {});
+    await p.waitForFunction(() => { const S = window.CoderView._state; return !S.running && !S.sending; }, null, { timeout: 20000 }); assert.ok(step >= 2);
+    assert.equal(await p.evaluate(() => !!window.CoderView._state.ending), false); assert.doesNotMatch(await p.getAttribute("#cdIn", "placeholder"), /Saving/); assert.deepEqual(o.errors, []);
   } finally { R.stop(); }
 });

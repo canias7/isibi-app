@@ -5275,7 +5275,7 @@
         return draw(true);
       }
       // (The save had just ended, so it went out at once as the next message: the chat is loaded to follow it.)
-      if (q.status === 200 && q.data && q.data.reload && q.data.project) { boxEmpty(); stopPoll(); S.project = q.data.project; S.running = false; syncEntry(); return reloadChat(id); }
+      if (q.status === 200 && q.data && q.data.reload && q.data.project) { boxEmpty(); stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return reloadChat(id); }
       // (The job had just ended, so the server started this message as a new job: it was sent, and the chat is followed.)
       if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { boxEmpty(); S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return reloadChat(id); }
       S.error = sendFailText(q, false);
@@ -5480,7 +5480,7 @@
     }
     S.fails = 0;
     if (r.status === 200 && r.data) {
-      if (r.data.reload) { if (r.data.project) S.project = r.data.project; S.running = false; syncEntry(); draw(); reloadChat(id); return false; }
+      if (r.data.reload) { if (r.data.project) S.project = r.data.project; S.running = false; S.ending = false; syncEntry(); draw(); reloadChat(id); return false; }
       // The message shown when it was sent is not drawn twice, nor a step the page already has (mergeEvents).
       const fresh = mergeEvents(S.events, r.data.events || []);
       if (fresh.length) S.events = S.events.concat(fresh);
@@ -5555,6 +5555,8 @@
     S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     if (GLOOPY) S.sched = null;
     S.running = S.project.status === 'running';
+    // (Saved, so nothing is being saved any more, 2026-12-24: the box went on saying "Saving to the branch…" until the next message.)
+    S.ending = false;
     // (The finished list is kept across the reload, and asked for again once the turn is over: live retest 1130c, where a
     // turn's end wiped it and the panel said "No background tasks".)
     S.background = undefined;

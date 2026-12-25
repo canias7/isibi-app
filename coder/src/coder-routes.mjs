@@ -2620,7 +2620,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // (Not started: back in line, as it was, and the owner told why, never shown as sent with no reply.)
         await putJson(bucket, keyOf(uid, id, "queue.json"), [...left, entry]);
         const why = r2 ? await r2.clone().json().then((x) => String((x && x.error) || ""), () => "") : "";
-        return json({ ok: true, queued: true, qid: entry.qid, queue: [...left, entry], project: after, notStarted: true, error: "Your message is waiting: " + who + " could not start it yet" + (why ? " (" + why.slice(0, 200) + ")" : "") + ". It goes out when " + who + " can take it, or send it again." });
+        return json({ ok: true, queued: true, qid: entry.qid, queue: [...left, entry], project: after, notStarted: true, error: "Your message is waiting: " + who + " could not start it yet" + (why ? " (" + why.slice(0, 200).replace(/\.$/, "") + ")" : "") + ". It goes out when " + who + " can take it, or send it again." });
       }
     } else if (!entry.shell && !entry.cmd && !entry.later && !(handed && handed.ok === true)) {
       // (The save just made sent it as the next message: the page follows the chat.)
