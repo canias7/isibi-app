@@ -152,7 +152,7 @@ test("CR5 what the server refuses is said where it was asked, and nothing change
   assert.deepEqual(o.errors, []); await o.ctx.close();
 }));
 
-test("CR6 Auto-fix: a sliding switch on each pull request's own line, none on a read-only one; each fixed, tired and stopped by itself; one asked for in the chat brings its repository", skip, each(EVERY, async (r, where, dark) => {
+for (const place of EVERY) test("CR6 (" + place[0] + (place[1] ? ", dark" : "") + ") Auto-fix: a sliding switch on each pull request's own line, none on a read-only one; each fixed, tired and stopped by itself; one asked for in the chat brings its repository", skip, each([place], async (r, where, dark) => {
   const g = r.g, id = (await r.json("projects", { method: "POST", body: { repo: "ana/shop", repos: [{ repo: "ana/web" }, { repo: "bob/tools" }] } })).project.id, sw = '[data-cpr-fix="ana/web"]';
   await put(r, "coder/u1/rules/ana__shop.json", { allow: ["Bash", "Edit", "mcp__github__auto_fix"] });
   does(r, ["echo '// tax' >> a.txt", "echo tax > ../" + id + "-x1/tax.txt"], "Added the tax line to the shop and the website."); await r.send(id, "Show prices with tax"); await r.until(id);
