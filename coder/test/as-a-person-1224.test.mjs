@@ -2,6 +2,8 @@
 // (fixtures/cloud-page.mjs), each kept here. No AI, no network.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { chromium, world, openPage } from "./fixtures/cloud-page.mjs";
 import { say, run } from "./fixtures/cloud-rig.mjs";
 import { handleCoder, slashTurn } from "../src/coder-routes.mjs";
@@ -201,5 +203,35 @@ test("AP12 what is said of a message that had to wait goes when the message goes
     await o.send("second"); await o.see("could not read your message"); 
     await p.waitForFunction(() => { const S = window.CoderView._state; return !S.running && !S.sending && !(S.queue || []).length; }, null, { timeout: 40000 });
     await p.waitForTimeout(300); assert.doesNotMatch(await p.innerText("#gfApp"), /could not read your message/); assert.deepEqual(o.errors, []);
+  } finally { R.stop(); }
+});
+
+const writes = async (q) => (/make it/.test(JSON.stringify(q.messages)) && !q.messages.some((m) => m.role === "tool") ? run("echo hi > new.txt") : say("Hello back."));
+const rested = (p) => p.waitForFunction(() => { const S = window.CoderView._state; return S.project && S.project.turn > 0 && !S.running && !S.ending && !S.sending; }, null, { timeout: 40000 });
+
+test("AP13 a repository you can only read: See changes says where the work is and gives it as a patch file", skip, async () => {
+  const R = await world(); try {
+    R.answer = writes; const f0 = R.deps.fetchFn;
+    R.deps.fetchFn = async (u, o) => { const r = await f0(u, o); if (String(u) !== "https://api.github.com/repos/ana/shop") return r; const d = await r.json(); return new Response(JSON.stringify({ ...d, private: false, permissions: { pull: true, push: false } }), { status: r.status, headers: r.headers }); };
+    const o = await openPage(await browser(), R), { p } = o;
+    await p.click('[data-cl-repo="ana/shop"]'); await o.send("make it"); await o.see("Hello back."); await rested(p);
+    assert.equal(await p.evaluate(() => window.CoderView._state.project.readOnly), true); assert.equal(await p.locator("#cdCpr, #cdCprLeft").count(), 0);
+    await p.setViewportSize({ width: 390, height: 844 }); assert.ok((await p.locator(".cd-gh > svg").last().boundingBox()).width >= 14, "the GitHub sign keeps its size beside long words");
+    await p.locator("button:visible", { hasText: "See changes" }).first().click(); await o.see("this work stays on your cloud computer");
+    const [d] = await Promise.all([p.waitForEvent("download"), p.click("#cdPatch")]);
+    assert.match(d.suggestedFilename(), /^shop-.*\.patch$/); assert.match(readFileSync(await d.path(), "utf8"), /new\.txt[\s\S]*\+hi/);
+    o.over = async (m, u) => (/\/patch$/.test(u) ? { status: 502, body: { error: "Coder's machine could not make the patch" } } : null);
+    await p.click("#cdPatch"); await o.see("could not make the patch"); assert.deepEqual(o.errors, []);
+  } finally { R.stop(); }
+});
+
+test("AP14 work a failed push left on the cloud computer is counted, with a Push button that sends it", skip, async () => {
+  const R = await world(); try {
+    R.answer = writes; const hook = join(R.g.bare, "hooks", "pre-receive"); writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    const o = await openPage(await browser(), R), { p } = o;
+    await p.click('[data-cl-repo="ana/shop"]'); await o.send("make it"); await o.see("Hello back."); await rested(p);
+    await o.see("1 commit isn\u2019t on GitHub yet"); await p.click("#cdCprPush"); await o.see("Not pushed");
+    rmSync(hook); await p.click("#cdCprPush"); await p.waitForFunction(() => !document.querySelector("#cdCprLeft"), null, { timeout: 15000 });
+    assert.match(R.g.git("--git-dir", R.g.bare, "branch", "--list").toString(), /coder\/shop/); await p.waitForSelector("#cdCprMake"); assert.deepEqual(o.errors, []);
   } finally { R.stop(); }
 });

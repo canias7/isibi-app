@@ -17,6 +17,10 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   them, and says so if you type one.
 - **The box no longer keeps saying "Saving to the branch…"** after a cloud turn was saved in the background.
 - **"It waits and goes out next, by itself" goes away** once that message has gone out.
+- **Download patch is back** (under See changes) for a repository you can only read: the chat already promised it, and there
+  was no button.
+- **Push is back** when a push failed: "1 commit isn't on GitHub yet", with a Push button, above the pull request line.
+- The GitHub sign beside a long note no longer shrinks on a phone.
 - **A full cloud disk is said plainly:** "Your cloud computer's disk is full. Delete a cloud chat you no longer need…", not "Server error: wait a moment".
 - **Settings:** on a phone a long menu goes under its words instead of squeezing them; Keep chats for says it is about Local chats; the desktop app shows how long a
   background command may run in cloud chats.

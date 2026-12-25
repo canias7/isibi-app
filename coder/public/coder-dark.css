@@ -1838,6 +1838,7 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-cpr-go { color: #212121; background: #e1e0df }
 #gfApp .cd-cpr-note, #gfApp .cd-cpr-err { color: #a1a09e }
 #gfApp .cd-cpr-err { color: #d86e64 }
+#gfApp .cd-patch { color: #a1a09e }
 #gfApp .cd-uav { background: #3b3a37; color: #ecebeb }
 #gfApp .cd-set-link { color: #ecebeb }
 #gfApp .cd-set-link:disabled { color: #8d887f }

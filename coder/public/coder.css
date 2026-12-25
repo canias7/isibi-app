@@ -41,6 +41,7 @@
 .cd-done { display: flex; gap: 10px; align-items: flex-start; border-left: 3px solid #11845b; padding: 4px 0 4px 12px; }
 .cd-done p { margin: 0 0 6px; }
 .cd-gh { display: flex; gap: 8px; align-items: center; color: #374151; font-size: 13px; padding: 4px 0; overflow-wrap: anywhere; }
+.cd-gh > svg { flex: none; }
 .cd-err, .cd-errbar { color: #b42318; padding: 4px 0; font-size: 13px; }
 .cd-errbar { max-width: 760px; margin: 0 auto 6px; width: calc(100% - 40px); box-sizing: border-box; }
 /* The last answer is not saved yet (2026-12-13): the error bar's look, with "Save now" at its right. */
@@ -3818,6 +3819,8 @@ body:has(#gfApp) .cd-tp.is-inpanel .cd-tp-grip { display: none; }
 #gfApp .cd-cpr-go:disabled { opacity: .45; cursor: default; }
 #gfApp .cd-cpr-note, #gfApp .cd-cpr-err { margin: 2px 0 0; font: 13px/1.5 Inter, system-ui, sans-serif; color: #6b6a68; }
 #gfApp .cd-cpr-err { color: #b3382c; }
+#gfApp .cd-patch { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 10px 16px; font: 13px/1.5 Inter, system-ui, sans-serif; color: #6b6a68; }
+#gfApp .cd-patch-err { padding: 0 16px 8px; }
 /* CHAT AVATARS (owner-approved look, 2026-12-12): your round picture right of your message; Coder's round </_ logo once per
    turn on the left, the rest of the turn lined up after it. */
 #gfApp .cd-av-on { padding-left: 42px; }

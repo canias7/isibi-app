@@ -8735,10 +8735,27 @@
     const unp = c.note ? '<p class="cd-changes-note">' + esc(c.note) + '</p>' : '';
     return '<div class="cd-changes">' + bar + unp +
       '<div class="cd-changes-sum">' + c.files.length + ' file' + (c.files.length === 1 ? '' : 's') + ' changed <span class="cd-add">+' + c.add + '</span> <span class="cd-del">−' + c.del + '</span>' + (pick !== base ? ' <span class="cd-compare-vs">compared with ' + esc(pick) + '</span>' : '') +
-        '</div>' +
+        '</div>' + patchHTML(p) +
       c.files.map((f) => '<details class="cd-file" data-path="' + esc(f.path) + '"' + (S.openFiles[f.path] ? ' open' : '') + '><summary><code>' + esc(f.path) + '</code><span class="cd-add">+' + f.add + '</span><span class="cd-del">−' + f.del + '</span></summary>' +
         '<pre class="cd-diff">' + diffLines(f) + '</pre></details>').join('') +
     '</div>';
+  }
+
+  /** A repository you can only read: its work stays on the cloud computer, and this gives it to you as one file (back with cloud chats, 2026-12-24). */
+  function patchHTML(p) {
+    if (GLOOPY || !p.readOnly || p.where === 'local') return '';
+    return '<div class="cd-patch"><span>You can only read this repository, so this work stays on your cloud computer.</span><button type="button" class="cd-cpr-go" id="cdPatch"' + (S.patchBusy ? ' disabled' : '') + '>' + (S.patchBusy ? 'Preparing…' : 'Download patch') + '</button></div>' +
+      (S.patchErr && S.patchErr.id === p.id ? '<p class="cd-cpr-err cd-patch-err" role="alert">' + esc(S.patchErr.text) + '</p>' : '');
+  }
+  async function patchGet() {
+    const p = S.project; if (!p || S.patchBusy) return;
+    S.patchBusy = true; S.patchErr = null; draw();
+    const r = await call('/projects/' + encodeURIComponent(p.id) + '/patch', { file: 'changes.patch' }).catch(() => ({}));
+    const href = r.blob ? await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '')); fr.onerror = () => ok(''); fr.readAsDataURL(r.blob); }) : '';
+    S.patchBusy = false;
+    if (href) { const a = document.createElement('a'); a.href = href; a.download = r.name || 'changes.patch'; document.body.appendChild(a); a.click(); a.remove(); }
+    else S.patchErr = { id: p.id, text: (r.data && r.data.error) || 'The patch could not be downloaded. Try again.' };
+    draw();
   }
 
   // A DIFF'S LINES, each one tappable to comment on it (owner, 2026-11-05).
@@ -17706,15 +17723,18 @@
     const p = cprChat(); if (!p || p.readOnly) return '';
     const c = cprOf(p); setTimeout(cprLook, 0);
     const pr = c.pr || (p.pr ? { number: p.pr.number, url: p.pr.url, state: 'open' } : null), err = c.err ? '<p class="cd-cpr-err" role="alert">' + esc(c.err) + '</p>' : '';
+    // (WORK THAT NEVER REACHED GITHUB, a failed push: sent again from here, as well as with the next message. 2026-12-24.)
+    const left = Number(p.unpushed) || 0;
+    const push = left > 0 && !S.running && !S.sending ? '<div class="cd-cpr" id="cdCprLeft"><span class="cd-cpr-t">' + left + (left === 1 ? ' commit isn’t' : ' commits aren’t') + ' on GitHub yet</span><span class="cd-cpr-r"><button type="button" class="cd-cpr-go" id="cdCprPush"' + (c.busy ? ' disabled' : '') + '>' + (c.busy === 'push' ? 'Pushing…' : 'Push') + '</button></span></div>' : '';
     if (!pr || !pr.number) {
-      if (!(Array.isArray(p.commits) && p.commits.length) && !p.pushed) return err;
+      if (!(Array.isArray(p.commits) && p.commits.length) && !p.pushed) return push + err;
       const off = S.running || S.sending || c.busy ? ' disabled' : '';
-      return '<div class="cd-cpr" id="cdCpr">' + PR_IC.none + '<span class="cd-cpr-t">No pull request yet</span><span class="cd-cpr-r"><label class="cd-cpr-sw">Draft <input type="checkbox" class="cd-switch" role="switch" id="cdCprDraft"' + (c.draft ? ' checked' : '') + off + '></label>' +
+      return push + '<div class="cd-cpr" id="cdCpr">' + PR_IC.none + '<span class="cd-cpr-t">No pull request yet</span><span class="cd-cpr-r"><label class="cd-cpr-sw">Draft <input type="checkbox" class="cd-switch" role="switch" id="cdCprDraft"' + (c.draft ? ' checked' : '') + off + '></label>' +
         '<button type="button" class="cd-cpr-go" id="cdCprMake"' + off + '>' + (c.busy === 'make' ? 'Creating…' : 'Create PR') + '</button></span></div>' + err;
     }
     const open = pr.state === 'open' || pr.state === 'draft', word = { open: 'Open', draft: 'Draft', merged: 'Merged', closed: 'Closed' }[pr.state] || 'Open';
     const tired = open && p.autofix === true && Number(p.autofixTries) >= 3;
-    return '<div class="cd-cpr" id="cdCpr">' + (PR_IC[pr.state] || PR_IC.open) + '<span class="cd-cpr-t"><a href="' + esc(pr.url || '') + '" target="_blank" rel="noopener">Pull request #' + esc(pr.number) + '</a><span>' + word + '</span>' + (open ? cprChecks(pr.checks) : '') + (open && pr.conflict ? '<span class="cd-cpr-bad">Conflicts with ' + esc(p.base || 'its base') + '</span>' : '') + '</span>' +
+    return push + '<div class="cd-cpr" id="cdCpr">' + (PR_IC[pr.state] || PR_IC.open) + '<span class="cd-cpr-t"><a href="' + esc(pr.url || '') + '" target="_blank" rel="noopener">Pull request #' + esc(pr.number) + '</a><span>' + word + '</span>' + (open ? cprChecks(pr.checks) : '') + (open && pr.conflict ? '<span class="cd-cpr-bad">Conflicts with ' + esc(p.base || 'its base') + '</span>' : '') + '</span>' +
       (open ? '<span class="cd-cpr-r"><label class="cd-cpr-sw" data-tip="When a check fails, someone who can push comments, or it can’t be merged, Coder fixes it in this chat.">Auto-fix <input type="checkbox" class="cd-switch" role="switch" id="cdCprFix"' + (p.autofix === true ? ' checked' : '') + (c.busy ? ' disabled' : '') + '></label></span>' : '') + '</div>' +
       (tired ? '<p class="cd-cpr-note">Auto-fix stopped after 3 tries. Send a message here and it can try again.</p>' : '') + err;
   }
@@ -17722,10 +17742,10 @@
     const p = cprChat(); if (!p) return;
     const c = cprOf(p); if (c.busy) return;
     c.busy = what; c.err = ''; draw();
-    const r = await call('/projects/' + encodeURIComponent(p.id) + (what === 'make' ? '/pr' : '/autofix'), { method: 'POST', body: JSON.stringify(what === 'make' ? { draft: c.draft === true } : { on }) }).catch(() => null);
+    const r = await call('/projects/' + encodeURIComponent(p.id) + (what === 'make' ? '/pr' : what === 'push' ? '/push' : '/autofix'), { method: 'POST', body: JSON.stringify(what === 'make' ? { draft: c.draft === true } : what === 'push' ? {} : { on }) }).catch(() => null);
     c.busy = '';
-    if (r && r.status === 200 && r.data && r.data.project) { if (S.project && S.project.id === p.id) S.project = { ...S.project, ...r.data.project }; if (what === 'make') { c.pr = { number: r.data.number, url: r.data.url, state: c.draft ? 'draft' : 'open' }; c.at = 0; cprLook(true); } }
-    else c.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || (what === 'make' ? 'The pull request could not be created.' : 'Auto-fix could not be changed.');
+    if (r && r.status === 200 && r.data && r.data.project) { if (S.project && S.project.id === p.id) S.project = { ...S.project, ...r.data.project }; if (what === 'push') c.at = 0; if (what === 'make') { c.pr = { number: r.data.number, url: r.data.url, state: c.draft ? 'draft' : 'open' }; c.at = 0; cprLook(true); } }
+    else c.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || (what === 'make' ? 'The pull request could not be created.' : what === 'push' ? 'The push failed. Try again.' : 'Auto-fix could not be changed.');
     draw();
   }
   if (typeof window !== 'undefined' && !GLOOPY) setInterval(() => { if (document.visibilityState === 'visible') cprLook(); }, 15000);
@@ -19020,7 +19040,7 @@
         // (A chat that was deleted, from an old line in Activity or an old link: said so, not "Check your connection". 2026-12-22.)
         (openFail && S.openGone && S.openBefore ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is from an earlier version.</b><p>It is from before chats were kept on this computer, and isn’t shown in this version. Nothing in it was changed.</p></div>' :
         openFail && S.openGone ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is no longer there.</b><p>It was deleted, or it belongs to another account.</p></div>' : openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>' + (S.openFailed && S.openKept ? '' : 'Check your connection, then try again. ') + 'Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
-        (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
+        (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and ' + (S.project && S.project.readOnly ? 'keeps its work there: you can only read this repository. Download it from See changes.</p>' : 'saves its work to its own branch. Ask it for a pull request when you’re ready.</p>')) +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
         '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML() + cprHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +
       '</div>' +
@@ -19347,7 +19367,7 @@
       if (wireKept.length && wireKept.some((k) => k === el || k.contains(el))) { const w = WIRED.get(el) || new Set(); if (w.has(sel + '|' + ev)) return; w.add(sel + '|' + ev); WIRED.set(el, w); }
       el.addEventListener(ev, fn);
     });
-    on('#cdCprMake', 'click', () => cprDo('make')); on('#cdCprFix', 'change', (e) => cprDo('fix', e.currentTarget.checked)); on('#cdCprDraft', 'change', (e) => { const p = cprChat(); if (p) cprOf(p).draft = e.currentTarget.checked; });
+    on('#cdCprMake', 'click', () => cprDo('make')); on('#cdCprPush', 'click', () => cprDo('push')); on('#cdPatch', 'click', patchGet); on('#cdCprFix', 'change', (e) => cprDo('fix', e.currentTarget.checked)); on('#cdCprDraft', 'change', (e) => { const p = cprChat(); if (p) cprOf(p).draft = e.currentTarget.checked; });
     on('#cdRetry', 'click', load);
     // (The line "The last answer in this chat is not saved yet": Save now. 2026-12-13.)
     on('#cdSaveRetry', 'click', () => { if (!S.project) return; const kick = S.lsKicks && S.lsKicks.get(S.project.id); if (kick) kick(); else lsRetry(S.project.id); });
