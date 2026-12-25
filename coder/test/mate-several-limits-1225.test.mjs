@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rig, bucketOf, say, sleep } from "./fixtures/mate-rig.mjs";
+import { rig as cloud } from "./fixtures/cloud-rig.mjs";
 import { fakeLines, MEET_ENV, PHONE_ENV } from "./fixtures/fake-lines.mjs";
 import * as M from "../container/mate-core.mjs";
 import { gloopyFields } from "../container/gloopy-chats.mjs";
@@ -80,6 +81,7 @@ test("SM5 what a member is told of the group: the newest whole messages up to th
 
 test("SM6 a memory brought over: 200 facts of 400 characters, more is counted, secrets left out, letters kept, nothing added twice", () => {
   const l = Array.from({ length: 205 }, (_, i) => "- Fact number " + i).join("\n"), f = M.factsOf(l); assert.deepEqual([f.facts.length, f.more, f.secrets], [200, 5, 0]);
+  assert.ok(M.factsOf("- Lives in Rome\n" + "- " + "y".repeat(100_000) + "\n- Has a cat").more > 0, "a text past what is read is said, not dropped");
   assert.equal([...M.factsOf("- " + "é".repeat(500)).facts[0]].length, 400); assert.deepEqual(M.factsOf("- Likes " + ASTRO + "\n- " + FA + "\n- تحب القهوة").facts, ["Likes " + ASTRO, FA, "تحب القهوة"]);
   const s = M.factsOf("- My password is hunter2\n- Card 4242 4242 4242 4242\n- Lives in Rome\n- lives in rome"); assert.deepEqual([s.facts, s.secrets], [["Lives in Rome"], 2]); for (const x of ["", null, undefined, 5, "```\ncode\n```", "Here is what I know:\n"]) assert.ok(M.factsOf(x).facts.length <= 1);
   const one = M.notesWith("", ["Lives in Rome"]), two = M.notesWith(one.text, ["Lives in Rome", "Has a cat"]); assert.deepEqual([one.added, two.added], [1, 1]); assert.equal(two.text.split("Lives in Rome").length, 2);
@@ -123,6 +125,16 @@ test("SM10 calls and meetings switched off are truly shut: nothing is asked of a
   }
   // What is asked, at its edges.
   const ask = (o) => lineAsk("phone_call", { op: "call", number: "+18005550199", who: "L", goal: "x", ...o }); for (const [k, n] of [["goal", 1500], ["may_agree", 800], ["facts", 1500]]) { assert.ok(!ask({ [k]: "a".repeat(n) }).error, k); assert.match(ask({ [k]: "a".repeat(n + 1) }).error, new RegExp(n + " characters")); } for (const o of [{ goal: "" }, { who: null }, { number: "" }, { op: "dance" }]) assert.ok(ask(o).error);
+});
+
+test("SM12 Coder's work from a Mate: a task of 20,000 characters goes whole, one more is refused; what waits while Coder works is never made longer than Coder takes", async () => {
+  const r = await cloud(), use = (args) => say("", [{ id: "g" + Math.random().toString(36).slice(2), type: "function", function: { name: "coder", arguments: JSON.stringify(args) } }]), next = []; Object.assign(r.env, { GLOOPY_ON: "on", GLOOPY_USERS: "me@x.y" });
+  try {
+    const seen = []; r.answer = async (q, id) => { if (id !== "gloopy") return say("Made."); seen.push(q); const a = next.shift(); return a || say("All right."); }; await r.json("gloopy"); const told = () => String(seen.at(-1).messages.filter((m) => m.role === "tool").at(-1).content), hand = async (args) => { next.push(use(args), say("Told.")); assert.equal((await r.send(G, "Please")).status, 200); await r.until(G); return told(); };
+    const task = "T" + "w".repeat(19_999); assert.match(await hand({ op: "start", title: "Shop", task: task + "x" }), /over 20000 characters/); await hand({ op: "start", title: "Shop", task }); const items = () => r.bucket.read("coder/u1/gloopy/coder.json").items, id = items()[0].chat; await r.until(id); assert.ok(r.seen.some((q) => q.chat === id && q.messages.some((m) => m.role === "user" && String(m.content).includes(task))), "every word reached Coder");
+    await r.settle(); r.hold = (c) => c === id; await hand({ op: "send", chat: id, message: "Blue." }); await r.gate(); await hand({ op: "send", chat: id, message: "A" + "a".repeat(11_999) }); assert.match(await hand({ op: "send", chat: id, message: "B".repeat(12_000) }), /over 20000 characters together/); assert.match(await hand({ op: "send", chat: id, message: "And a map." }), /waiting to begin/);
+    r.open(); await r.until(id); await r.settle(); await r.until(id); await r.settle(); assert.ok(r.seen.some((q) => q.chat === id && q.messages.some((m) => m.role === "user" && String(m.content).includes("A" + "a".repeat(11_999) + "\n\nAnd a map."))), "all that was taken is there"); assert.equal(items()[0].hold, null);
+  } finally { r.stop(); }
 });
 
 test("SM11 spending limits to the cent: at it goes, a cent over does not; two paid at the same moment can't both pass the month's; the month is the person's own", async () => {

@@ -9,6 +9,16 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Several Mates, tried at their limits
+
+- **Schedules:** nothing is lost when two devices change them at once. When the clocks change, a time that is skipped moves forward, never back. A date that doesn't exist (31 February) is refused.
+- **A Mate with many schedules sees all its own** and each can have its full 50. A copied Mate's schedules and a suggested routine count for the right Mate.
+- **Too long is said, never cut:** a job or a task over 2,000 characters stays in the box with its length. Names keep every letter and emoji.
+- **News isn't lost:** what a Mate watches waits when it has worked its most for that hour. A deleted Mate's watches and link go with it.
+- **Group chats** with very long messages are read by every Mate.
+- **Voice:** words said just before the connection went, or just before End, still reach the chat.
+- **Meetings (still off):** one planned weeks ahead is never forgotten, and a weekly meeting with the same link can be joined each week.
+
 ## 2026-12-25: The site is live; the desktop apps go out as 0.1.99
 
 - **gofarther.dev has everything built this week.** Memberships and teams stay off. Opened as a visitor on a computer's and a phone's screen: no errors. Not tried yet: signing in there and a chat with the real AI.

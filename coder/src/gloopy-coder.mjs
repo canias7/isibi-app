@@ -12,7 +12,7 @@
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { readJson, keysUnder, some } from "./host-cloud.mjs";
 import { parkedOf } from "../container/coder-park.mjs";
-import { HANDED_MAX, CHAIN_MAX, coderAsk, coderReport, isOpen, REPORT_MAX, openCard, nowOf, resultOf } from "../container/gloopy-coder.mjs";
+import { HANDED_MAX, CHAIN_MAX, TASK_MAX, FILES_MAX, coderAsk, coderReport, isOpen, REPORT_MAX, openCard, nowOf, resultOf } from "../container/gloopy-coder.mjs";
 import { fileOf } from "./gloopy-files.mjs";
 import { keepAttach } from "./coder-attach.mjs";
 
@@ -137,6 +137,9 @@ export async function askedOfCoder({ bucket, coder, who, gloopy, args, now = Dat
     if (s.state === "deleted") return { error: "the owner deleted that chat: start a new one if it is still wanted" };
     if (s.state === "needs") return { error: "Coder waits for the owner's own answer in that chat, and only they can give it: its card is in this chat, ask them to answer it there" };
     if (!isOpen(s.state) && (await Promise.all(all.filter((x) => x.open && x.chat !== had.chat).map(look))).filter((x) => isOpen(x.state)).length >= HANDED_MAX) return { error: "Coder has " + HANDED_MAX + " of these open already: wait until one is done" };
+    // (What waits goes as one message: past what one may hold, Coder would refuse it all.)
+    if (had.hold && had.hold.text.length + 2 + a.message.length > TASK_MAX) return { error: "what already waits for Coder there and this are over " + TASK_MAX + " characters together: say it shorter, or send it once Coder has begun on the rest" };
+    if (had.hold && (had.hold.files || []).length + a.attach.length > FILES_MAX) return { error: "what already waits for Coder there and this have over " + FILES_MAX + " files together: send these once Coder has begun on the rest" };
     const files = await passFiles(bucket, uid, had.chat, a.attach);
     if (files.error) return files;
     item = { ...had, title: s.title || had.title, at: now, on: [...(had.on || []), turn].slice(-20), open: true, turn: s.turn + 1, hold: had.hold ? { ...had.hold, text: had.hold.text + "\n\n" + a.message, ...(had.hold.files || files.ids.length ? { files: [...(had.hold.files || []), ...files.ids] } : {}) } : hold(a.message, files.ids) };
