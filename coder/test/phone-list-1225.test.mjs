@@ -55,7 +55,7 @@ test("PV2 the three lines: each place's own menu and the person; a page closes b
 
 test("PV3 +: in Mate a panel with New Mate and New group, the same before there is a group; a group opens over the list and its arrow leads back, with nothing new for what was read; in Coder a new chat", skip, async () => {
   const x = await phone({ api: { groups: GROUPS } }), { p } = x;
-  await p.tap("#phAdd"); assert.deepEqual(await x.text(".ph-sheet b"), ["New Mate", "New group"]);
+  await p.tap("#phAdd"); assert.deepEqual(await x.text(".ph-sheet b"), ["New Mate", "New group"]); assert.equal(new Set(await p.$$eval(".ph-sheet b", (l) => l.map((e) => Math.round(e.getBoundingClientRect().left)))).size, 1, "the words line up");
   await p.touchscreen.tap(200, 100); assert.equal(await p.locator(".ph-sheet").count(), 0);
   await p.tap("#phAdd"); await p.tap('.ph-sheet button >> text="New group"'); await p.waitForSelector(".mg-form .mg-pick"); await p.tap(".gls-x");
   await p.tap('[data-gl="group-0123456789ab"]'); await x.at(false); await p.waitForFunction(() => /I found a hotel/.test((document.querySelector(".mg") || {}).innerText || "")); await fits(p, "a group");

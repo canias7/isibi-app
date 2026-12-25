@@ -33,7 +33,7 @@ export async function liveFor(bucket, uid, id, schedules) {
   const l = await readLive(bucket, uid, id); if (!l) return null;
   const list = l.buttons.some((b) => !b.routine) || l.values.length ? await readConnectors(bucket, uid) : [], jobs = l.buttons.some((b) => b.routine) ? (await schedules()).items : [];
   return { values: saved(l), buttons: l.buttons.map((b) => {
-    if (b.routine) { const s = jobs.find((x) => x.id === b.routine); return { id: b.id, name: b.name, ...(s ? { what: "Runs the routine “" + s.name + "” now.", detail: s.task } : { gone: "That routine was deleted." }) }; }
+    if (b.routine) { const s = jobs.find((x) => x.id === b.routine); return { id: b.id, name: b.name, ...(s ? { what: "Runs “" + s.name + "” from your Schedule now.", detail: s.task } : { gone: "That was deleted from your Schedule." }) }; }
     const c = list.find((x) => x.id === b.plugin), t = c && (c.tools || []).find((x) => x.name === b.tool);
     return { id: b.id, name: b.name, ...(t ? { what: "Uses " + c.name + ": " + (t.title || t.name) + ".", detail: Object.entries(b.input).map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join("\n") } : { gone: "That app isn’t connected any more." }) };
   }) };
@@ -69,7 +69,7 @@ export async function livePress({ env, bucket, uid, body, on, fetchFn, now = Dat
   const ran = l.ran.filter((t) => t > now - 3600_000); if (ran.length >= RUNS_PER_HOUR) return no("Its buttons were pressed " + RUNS_PER_HOUR + " times in the last hour. Try again later.", 429);
   await putJson(bucket, key(uid, id), { values: l.values, buttons: l.buttons, now: l.now, ran: [...ran, now] });
   if (b.routine) {
-    if (!(await schedules()).items.some((x) => x.id === b.routine)) return no("That routine was deleted.", 404);
+    if (!(await schedules()).items.some((x) => x.id === b.routine)) return no("That was deleted from your Schedule.", 404);
     const r = await runJob(b.routine), d = await r.json().catch(() => ({}));
     return r.status === 200 ? { status: 200, body: { ok: true, said: "Started. It answers in its chat." } } : no(d.error || "It could not be started.", r.status);
   }
@@ -79,7 +79,7 @@ export async function livePress({ env, bucket, uid, body, on, fetchFn, now = Dat
 
 // ── THE PAGE'S SIDE: a small script put in when the page uses any of it. No sign-in, nothing fetched. ──
 const SCRIPT = "(function(){var V=__V__,D=document,$=function(s,r){return [].slice.call((r||D).querySelectorAll(s))};" +
-  "function put(l){l.forEach(function(v){$('[data-live]').forEach(function(e){if(e.getAttribute('data-live')!==v.id)return;if(v.text)e.textContent=v.text;e.title=v.error?v.error:v.at?'Read '+new Date(v.at).toLocaleString():''})})}" +
+  "function put(l){l.forEach(function(v){$('[data-live]').forEach(function(e){if(e.getAttribute('data-live')!==v.id)return;if(v.text)e.textContent=v.text;e.title=v.error?v.error:v.at?'Updated '+new Date(v.at).toLocaleString():''})})}" +
   "function tab(b,go){var all=$('[data-tab]').filter(function(x){return x.parentNode===b.parentNode}),n=b.getAttribute('data-tab');all.forEach(function(x){var on=x===b,p=$('[data-panel]').filter(function(y){return y.getAttribute('data-panel')===x.getAttribute('data-tab')});x.setAttribute('role','tab');x.setAttribute('aria-selected',on);x.tabIndex=on?0:-1;p.forEach(function(y){y.hidden=!on;y.setAttribute('role','tabpanel')})});if(go)b.focus()}" +
   "function start(){put(V);var seen=[];$('[data-tab]').forEach(function(b){if(seen.indexOf(b.parentNode)<0){seen.push(b.parentNode);b.parentNode.setAttribute('role','tablist');tab(b)}});" +
   "$('[data-filter]').forEach(function(i){i.addEventListener('input',function(){var t=null;try{t=D.querySelector(i.getAttribute('data-filter'))}catch(e){}if(!t)return;var q=i.value.trim().toLowerCase(),r=$('tbody tr',t);if(!r.length)r=$('tr',t).filter(function(x){return !x.querySelector('th')});if(!r.length)r=[].slice.call(t.children);r.forEach(function(x){x.hidden=!!q&&x.textContent.toLowerCase().indexOf(q)<0})})})}" +

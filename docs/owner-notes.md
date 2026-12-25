@@ -66,6 +66,9 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Live pages:** numbers that refresh, and buttons that ask Run or Cancel. Other people see the saved numbers and no buttons. Cloud Mates only.
 - Groups, hand-overs, replies, routines, sharing and memory work for Mates on this computer too; a local group moves on only while the app runs.
 - New rows on Permissions for what Mate does by itself, all on Always allow to begin with.
+- Looked over in pictures, small fixes: the text to copy when bringing memory shows whole with room around it, the small icon for "Everyone"
+  is two clear figures, the memory button is no longer against the edge, no blue ring on "Add this Mate?" on a phone, and a live page's
+  question is in plain words ("Runs “Brief” from your Schedule now", "Updated 9:00 AM").
 - Tried with a pretend AI only. Not tried live with the real AI.
 - Tests: `mate-groups-1225`, `mate-groups-page-1225`, `mate-share-1225`, `mate-live-1225`, `mate-here-1225`.
 

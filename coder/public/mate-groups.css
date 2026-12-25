@@ -74,7 +74,7 @@
 .mg-at { position: absolute; left: 0; bottom: calc(100% + 2px); z-index: 3; min-width: 210px; max-height: 260px; overflow-y: auto; padding: 6px; border: 1px solid var(--gl-ln); border-radius: 14px; background: var(--gl-bx); box-shadow: 0 8px 28px rgb(0 0 0 / .14); }
 .mg-at[hidden] { display: none; }
 .mg-at button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 9px; background: none; color: var(--gl-tx); font: 14.5px/1.4 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; }
-.mg-at .gls-g { width: 28px; } .mg-at .mg-stack { width: 28px; height: 24px; } .mg-at .mg-stack .gg svg, .mg-at .mg-stack svg { height: 17px; width: auto; }
+.mg-at .gls-g { width: 28px; } .mg-at .mg-stack { width: 28px; height: 24px; } .mg-at .mg-stack .gls-g { width: 17px; } .mg-at .mg-stack svg { width: 17px; height: 17px; }
 .mg-at button[aria-selected="true"], .mg-at button:hover { background: var(--gl-on); }
 /* ── Reply and react ── */
 #gfGloopyApp.gls [data-mm] { outline-offset: 2px; } #gfGloopyApp.gls [data-mm]:focus-visible { outline: 2px solid var(--gl-tx); }
@@ -101,15 +101,15 @@ html[data-theme="dark"] #gfGloopyApp.gls [data-mm].is-held { filter: brightness(
   .gls-veil:has(> .mg-sheet) { padding: 0; } .gls-dlg.mg-sheet { width: 100%; margin: auto 0 0; border-radius: 22px 22px 0 0; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
 }
 /* ── Share a Mate, add one from a link, bring a memory over (mate-share.js) ── */
-.gls-dlg.ms-dlg { width: 500px; }
+.gls-dlg.ms-dlg { width: 500px; } .ms-dlg:focus { outline: 0; }
 .ms-face { display: flex; flex-direction: column; align-items: center; gap: 6px; } .ms-face b { font-size: 18px; font-weight: 700; overflow-wrap: anywhere; text-align: center; }
 .ms-job { margin: 6px 0 14px; padding: 11px 15px; border-radius: 16px; background: var(--gl-it); max-height: 180px; overflow-y: auto; overflow-wrap: anywhere; }
-.ms-body h3.gls-l { margin: 16px 0 0; } .ms-body .gls-list { margin-top: 0; } .ms-body .gls-l + .gls-list li { padding: 9px 0; } .ms-body .gls-list + .gls-sub { margin-top: 10px; } .ms-body .gls-p + .ms-ask, .ms-body .gls-p + .gls-in { margin-top: 8px; } .ms-ask + .gls-p { margin-top: 18px; } .ms-facts { margin-top: 10px !important; } .ms-l li, .ms-facts li { padding-left: 0; padding-right: 0; }
+.ms-body h3.gls-l { margin: 16px 0 0; } .ms-body .gls-list { margin-top: 0; } .ms-body .gls-l + .gls-list li { padding: 9px 0; } .ms-body .gls-list + .gls-sub { margin-top: 10px; } .ms-body .gls-p + .ms-copy, .ms-body .gls-p + .gls-in { margin-top: 8px; } .ms-copy + .gls-p { margin-top: 18px; } .ms-facts { margin-top: 10px !important; } .ms-l li, .ms-facts li { padding-left: 0; padding-right: 0; }
 .ms-l li { align-items: flex-start; } .ms-l details { margin-top: 3px; font-size: 13.5px; } .ms-l summary { cursor: pointer; color: var(--gl-dm); text-decoration: underline; text-underline-offset: 2px; }
 .ms-l pre { margin: 6px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--gl-it); font: 12.5px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow-y: auto; }
 .ms-link { display: flex; gap: 8px; align-items: center; margin-top: 10px; } .ms-link .gls-in { flex: 1; min-width: 0; margin: 0; }
 .ms-body .gls-row .gls-del { width: auto; margin: 0; }
-.ms-ask { padding: 12px 15px; border-radius: 16px; background: var(--gl-it); } .ms-ask p { margin: 0 0 10px; font-size: 13.5px; max-height: 130px; overflow-y: auto; }
+.ms-copy { padding: 12px 15px; border-radius: 16px; background: var(--gl-it); } .ms-copy p { margin: 0 0 10px; font-size: 13.5px; overflow-wrap: anywhere; }
 .ms-facts { max-height: min(46vh, 380px); overflow-y: auto; } .ms-facts li > div { overflow-wrap: anywhere; }
 .gls-sharel { display: block; margin: 14px auto 0; }
 .ms-body .gls-list.ms-l li b, .ms-body .gls-list.ms-l li small { white-space: normal; overflow-wrap: anywhere; }
