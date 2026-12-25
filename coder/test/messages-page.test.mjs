@@ -74,10 +74,10 @@ for (const [where, dark] of [["web", false], ["web", true], ["phone", false], ["
     assert.deepEqual(await rows(p), ["Everyone", "Mia", "Orders", "Leo", "Tom", "Kim"], "newest first, groups and people together");
     assert.ok(!(await p.innerText("#gfMsgSide")).includes("#")); assert.deepEqual(await wide(p), []); await p.waitForTimeout(300); if (phone) await shot(p, "list-" + tag);
     await p.click('.ms-row:has-text("Orders")'); await x.see("arrives Friday", ".ms-log"); const t = await log(p);
-    assert.match(t, /Only the people in this group can read this/); assert.match(t, /Rosa · Your Mate A?.*It’s in Dallas/); assert.match(t, /Leo Perfect, tell them Friday/); assert.match(t, /Today|Yesterday/); assert.match(await p.innerText(".ms-who"), /Orders\s+You, Kim, Leo, Mia, Tom/);
+    assert.match(t, /Private to this group/); assert.match(t, /Rosa · Your Mate A?.*It’s in Dallas/); assert.match(t, /Leo Perfect, tell them Friday/); assert.match(t, /Today|Yesterday/); assert.match(await p.innerText(".ms-who"), /Orders\s+You, Kim, Leo, Mia, Tom/);
     assert.equal(await p.getAttribute("#msIn", "placeholder"), "Message, or @ one of your Mates"); await shot(p, "group-" + tag); assert.deepEqual(await wide(p), []);
     if (phone) { await p.click(".ms-tolist"); await p.waitForSelector(".ms-list .ms-row"); }
-    await p.click('.ms-row:has-text("Mia")'); await x.see("Done, sending it now.", ".ms-log"); assert.match(await log(p), /Only you two can read this/); await until(async () => (await s.m.mia.start()).chats.find((c) => c.id === s.dm).seen[s.ana.id] > 0, "read");
+    await p.click('.ms-row:has-text("Mia")'); await x.see("Done, sending it now.", ".ms-log"); assert.match(await log(p), /Private to you two/); await until(async () => (await s.m.mia.start()).chats.find((c) => c.id === s.dm).seen[s.ana.id] > 0, "read");
     await s.m.leo.line({ vis: true }); await say(p, "Got it, thank you!"); if (phone) await p.click(".ms-send"); await until(async () => (await s.m.mia.msgs(s.dm)).at(-1).text === "Got it, thank you!", "sent"); await s.m.mia.post("/read", { chat: s.dm, n: 999 }); await x.see("Read", ".ms-log .ms-seen"); await shot(p, "person-" + tag);
     const l = await s.m.mia.line({ chat: s.dm }); await l.tell({ t: "typing", chat: s.dm }); await x.see("Mia is typing", ".ms-typing"); await until(() => p.$(".ms-top .ms-here"), "the green dot"); await shot(p, "typing-" + tag);
     // Its windows.

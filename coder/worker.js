@@ -38,7 +38,7 @@ import { handleSso, isSsoPath, companyUser } from "./src/team-sso.mjs";
 import { handleSecure, isSecurePath } from "./src/team-secure-routes.mjs";
 import { handleMessages, MESSAGES_PATH } from "./src/messages-routes.mjs";
 import { MessagesRoom } from "./src/messages-room.mjs";
-import { tellRoom, renewLines } from "./src/messages-config.mjs";
+import { tellRoom, renewLines, messagesOn } from "./src/messages-config.mjs";
 import { handleRemote, REMOTE_PREFIX } from "./src/coder-remote.mjs";
 
 /** Each account's plan and use, one object an account (2026-12-25, src/plan-ledger.mjs; the binding PLAN_ACCOUNT). */
@@ -224,7 +224,7 @@ async function answer(request, env, ctx) {
       res = donePage();
     } else if (isLegalPath(url.pathname)) {
       // THE PRIVACY POLICY AND TERMS (2026-12-13, src/coder-legal.mjs): public, for Google's sign-in consent screen.
-      res = handleLegal(request, url.pathname, { plans: plansOn(env), teams: teamsOn(env) });
+      res = handleLegal(request, url.pathname, { plans: plansOn(env), teams: teamsOn(env), messages: messagesOn(env) });
     } else if (isGitSource(url.pathname)) {
       // THE SOURCE OF THE GIT THE WINDOWS APP CARRIES (owner, 2026-12-14, src/coder-git-source.mjs): the list and the written
       // offer at /download/git-source, each file a redirect to our own release; GPLv2 needs it from us once Coder is sold.

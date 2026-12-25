@@ -14,6 +14,14 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - The window shows a Mate being made, the way the app does it: press +, pick a picture, give it a name and a job, Create, choose a time, and its first morning's email. It goes round by itself; the button beside the tabs pauses it.
 - It is drawn by the page itself (`coder/public/landing-mate.js`, `landing-mate.css`), so it stays sharp at any size, follows light and dark, and has its own layout on a phone. The emails in it are made up.
 - Coder's window still plays its recording. It goes live today.
+## 2026-12-25: Team messages are stored encrypted
+
+- **Everything people write or put in a team's Messages is now encrypted before it is stored:** messages, edits, reactions, files and their names, group names and pictures, shared chats, a Mate's answers. Someone looking into the storage sees scrambled data. Still off, like Messages itself.
+- **It is not end-to-end encryption.** Our server holds the key, so we could technically open them. The page now says "Private to you two" and "Private to this group", and no longer that only those people can read it.
+- **The Privacy page** has a part about it, shown only while Messages are on: who can read them, that we hold the key, that we don't look unless the law makes us or someone reports abuse, and what goes to a Mate and the AI when somebody writes @.
+- **Not in it:** what somebody asks a Mate with @ is also in their own chat with that Mate, which is stored as before.
+- **Nothing to set up:** it uses the secret `CODER_TOKEN_KEY` that is already there. That secret must never be lost or replaced, or old messages can't be opened again.
+- Searching a very long chat takes a little longer, as each message is opened to look in it.
 
 ## 2026-12-25: The first page's new headline
 

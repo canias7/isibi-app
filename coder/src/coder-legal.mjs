@@ -6,7 +6,7 @@ import { PLAN, PLANS, TEAM, YEAR_PAYS, money, priceOf, seatBy } from "./plan-con
 export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "terms" });
 export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
 
-/** When each page last changed (2026-12-25: the copies of cloud computers, and that they go with the account, and what Mate uses on a phone). */
+/** When each page last changed (2026-12-25: the copies of cloud computers, and that they go with the account, what Mate uses on a phone, and a team's Messages). */
 const UPDATED = { privacy: "Last updated: 2026-12-25", terms: "Last updated: 2026-12-24" };
 const CONTACT = "Contact: see the support email on gofarther.dev";
 
@@ -115,7 +115,7 @@ const TEAMS = {
   privacy: `<h2 id="teams">Teams</h2>
 <p>If you join a team, you have a place in it that is apart from your Personal one. The team's work is kept for the team, and the person who owns the team decides about it.</p>
 <p><b>Who can read your AI chats in a team.</b> The team's owner can read what people with a Premium or a Standard seat ask Coder and Mate in the team's cloud chats, and the answers. People with a Premium seat can read the same of people with a Standard seat. Nobody can read the owner's. Before the first message you are told who can read, by name, and nothing can be written or read until you press "I agree". If you don't, you can use your Personal place. You are asked again when that changes. You can see each time somebody opened a chat of yours, and who.</p>
-<p><b>What nobody in the team can read:</b> your Personal place, chats that run on your own computer, messages between people, passwords, saved logins and your Vault. The team can see that a chat on your computer exists and when, not its words. We hide keys and passwords we recognise in a chat, but don't write one in a chat that others can read.</p>
+<p><b>What nobody in the team can read:</b> your Personal place, chats that run on your own computer, messages between people, passwords, saved logins and your Vault. (Messages are read by the people in that chat.) The team can see that a chat on your computer exists and when, not its words. We hide keys and passwords we recognise in a chat, but don't write one in a chat that others can read.</p>
 <p><b>What the team sees about you:</b> the name, picture and "what you do" you choose for the team, your email address, your seat, when you last worked, the names of your chats, and to the owner how much of your use is gone.</p>
 <p><b>If you leave or are removed,</b> you lose the team's place at once and the chats made there stay with the team. You can save a copy of your chats before that. If the owner deletes the team, its chats and files are deleted for good after 14 days.</p>
 <p><b>If your company runs the team,</b> it decides why and how people's work in it is looked at, and we handle that data for it. It must have a lawful reason, tell the people who work for it before they start, and ask them where the law says so. In parts of the United States an employer must give written notice before it monitors electronic work, for example in New York, Connecticut and Delaware. Our question in the app doesn't take the place of that.</p>
@@ -129,11 +129,25 @@ const TEAMS = {
 <p><b>If you own a team,</b> you promise that you may read what its people write to the AI, that you tell them so before they use it, in writing where the law asks for that, and that you ask for their agreement where it is needed. You don't use it to look into things you have no right to know, such as health, a union or private life.</p>
 `,
 };
-const paid = (key, plans, teams) => { const at = PAGES[key].indexOf("<h2>Changes"); return PAGES[key].slice(0, at) + (plans ? PAID[key] : "") + (teams ? TEAMS[key] : "") + PAGES[key].slice(at); };
+/**
+ * THE LINES ABOUT A TEAM'S MESSAGES (2026-12-25), only while they are switched on (CODER_MESSAGES, with teams). They say what is so in
+ * src/messages-seal.mjs and src/messages-ai.mjs: change them together.
+ */
+const MESSAGES = {
+  privacy: `<h2 id="messages">Messages in a team</h2>
+<p>What people in a team write to each other, and the files, pictures and chats they put there, is encrypted before we store it. Who is in a chat, when something was written and how big a file is are stored as they are.</p>
+<p><b>Who can read them.</b> In the app, only the people in that chat. The team's owner and people with a Premium seat can't read a chat they are not in.</p>
+<p><b>They are not end-to-end encrypted.</b> We hold the key, so we are technically able to open them. We don't look at them unless the law makes us, or somebody reports abuse.</p>
+<p><b>If somebody calls their Mate with @,</b> that message with its files, and the messages it replies to with the names of who wrote them, go to their Mate and to the AI model provider. They are also kept in that person's own chat with the Mate, like anything else asked there. Mates get nothing else from Messages.</p>
+<p>What you wrote stays for the others in the chat when you leave the team or delete your account, without your name once the account is deleted. You can delete a message of yours before that.</p>
+`,
+  terms: "",
+};
+const paid = (key, plans, teams, messages) => { const at = PAGES[key].indexOf("<h2>Changes"); return PAGES[key].slice(0, at) + (plans ? PAID[key] : "") + (teams ? TEAMS[key] : "") + (messages ? MESSAGES[key] : "") + PAGES[key].slice(at); };
 
-export function handleLegal(request, pathname, { plans = false, teams = false } = {}) {
+export function handleLegal(request, pathname, { plans = false, teams = false, messages = false } = {}) {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
-  const html = plans || teams ? paid(LEGAL_PATHS[pathname], plans, teams) : PAGES[LEGAL_PATHS[pathname]];
+  const html = plans || teams || messages ? paid(LEGAL_PATHS[pathname], plans, teams, messages) : PAGES[LEGAL_PATHS[pathname]];
   return new Response(request.method === "HEAD" ? null : html, { status: 200, headers: {
     "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300",
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
