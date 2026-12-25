@@ -46,7 +46,7 @@ for (const [where, o] of [["desktop", DESK], ["phone", PHONE]]) walk("WM1 " + wh
   await x.send("Make it"); await p.waitForSelector('#gfGloopyApp [data-approve="once"]'); await x.reload();
   await p.click('#gfGloopyApp [data-approve="once"]'); await x.see("It is made.");
   // The model fails, then the computer is off, then this page has no connection.
-  r.answer = () => { throw new Error("HTTP 503 upstream"); }; await x.send("hello"); await x.see("The AI could not be reached");
+  r.answer = () => { throw new Error("HTTP 503 upstream"); }; await x.send("hello"); await x.see("The AI could not be reached"); await r.settle(); // (That turn over first: a message sent before its end joins it.)
   r.up = false; await x.send("are you there?"); await x.see("Your message goes out by itself when it is back"); r.up = true; x.steps([say("Yes, I am here.")]); await r.settle(); await x.see("Yes, I am here.", 25000);
   r.cut = true; await x.send("one more"); await x.see("Connection lost"); assert.equal(await p.inputValue("#gfGloopyApp #cdIn"), "one more", "what was typed is back in the box"); r.cut = false;
 });
@@ -62,12 +62,12 @@ walk("WM2: another Mate at work shows it is done soon after, while this one is o
 const settings = async (x, page) => { await x.side("="); await x.p.click('[data-gs-page="' + page + '"]'); };
 walk("WM3: Settings, Computer: how it is, and Update, Restart and Reset, each asked first; off, it says so with no buttons", PHONE, async (x) => {
   const { p, r } = x; await settings(x, "computer"); await p.waitForFunction(() => /Not made yet/.test(document.querySelector(".gls-pcs").innerText)); assert.equal(await p.locator("[data-pc]").count(), 0);
-  await p.click('[data-gs="close"]'); await x.chat(); x.steps([say("Hello.")]); await x.send("Hi"); await x.see("Hello."); await x.see("Ready"); await r.settle();
+  await p.click("#gfGloopyApp .cd-page-back"); await x.chat(); x.steps([say("Hello.")]); await x.send("Hi"); await x.see("Hello."); await x.see("Ready"); await r.settle();
   const did = []; const renew = r.pool.renew; r.pool.renew = async (id, how) => { did.push(how); return how === "reset" ? { ok: false, why: "busy" } : renew(id, how); };
   await settings(x, "computer"); await p.click('[data-pc="recover"]'); await p.click(".gls-dlg [data-no]"); assert.deepEqual(did, [], "nothing without a yes");
   for (const [k, said] of [["update", "Done."], ["recover", "Done."], ["reset", "busy"]]) { await p.click('[data-pc="' + k + '"]:not([disabled])'); await p.click(".gls-dlg .is-bad"); await p.waitForFunction((s) => (document.querySelector('.gls-pcs [role="status"]') || {}).textContent?.includes(s), said, { timeout: 40000 }); }
   assert.deepEqual(did, ["update", "recover", "reset"]);
-  await p.click('[data-gs="close"]'); r.up = false; await settings(x, "computer"); await p.waitForFunction(() => /Off right now/.test(document.querySelector(".gls-pcs").innerText)); assert.equal(await p.locator("[data-pc]").count(), 0);
+  await p.click("#gfGloopyApp .cd-page-back"); r.up = false; await settings(x, "computer"); await p.waitForFunction(() => /Off right now/.test(document.querySelector(".gls-pcs").innerText)); assert.equal(await p.locator("[data-pc]").count(), 0);
   assert.equal(await p.$eval("#gsRoute, .cd-gset", (e) => !!e), true);
 });
 
