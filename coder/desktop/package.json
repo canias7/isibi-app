@@ -89,6 +89,7 @@
       "gloopy-home.js",
       "background.js",
       "gloopy-pane.js",
+      "gloopy-signins.js",
       "context-menu.js",
       "quit-ask.js",
       "voice-places.js",

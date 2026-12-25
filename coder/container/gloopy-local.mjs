@@ -326,6 +326,8 @@ export function makeGloopyBrowser(ask) {
   return {
     act: main.act, describe: main.describe, running: () => main.say("running").catch(() => false),
     stage: async (x) => main.say("stage", x), collect: async () => null,
+    /** Signed in there: kept by the app for its list of sites. (An app from before it says nothing.) */
+    signed: async (site, how) => { try { await main.say("signed", { site, how }); } catch { /* not kept */ } },
     signInSaved: (x) => secret("signin", x), payWithSaved: (x) => secret("pay", x), makeLogin: (x) => secret("make", x),
     /** The Vault's names, hints and contact info, changed when the owner asks: no page, and no password. */
     vault: (x) => secret("edit", x),

@@ -34,4 +34,11 @@ test("ML4 with the window closed it goes on: the job ends, a scheduled one runs,
   const o = run("shut", { "slow-job": [bash("sleep 4"), text("Slow done.")], "tick-task": [text("Ticked.")], "down-now": [text("no")], "up-now": [text("Up again.")] }, "ML4", { env: { CODER_MAX_RETRIES: "3" } });
   assert.deepEqual([o.before, o.hidden, o.stillHidden], [true, [false, false], true]); assert.ok(o.back.its.includes("Slow done.") && o.back.its.includes("Ticked.")); assert.doesNotMatch(o.down.text, /Coder|Gloopy|\b503\b|attempt/); assert.match(o.down.text, /The AI isn't answering\. Trying again…[\s\S]*The AI could not be reached\. Try again in a few minutes\./); assert.ok(o.down.mine.includes("down-now")); assert.equal(o.up.its.at(-1), "Up again.");
 });
-
+test("ML5 Settings: where its browser here is signed in, with Sign out; what it remembers, to read and change", { skip, timeout: 400000 * SLOW }, () => {
+  const o = run("kept", { "remember-tea": [bash("mkdir -p \"$HOME/x\""), text("Noted.")] }, "ML5");
+  assert.match(o.card.text, /Run this command\?\s+This uses files outside its own folder\.\s+mkdir/); assert.deepEqual(o.card.buttons, ["Allow", "Not now"], "the home folder is never allowed for good");
+  assert.ok(["Memory", "Files", "Permissions", "This computer"].every((x) => o.tabs.includes(x)), o.tabs.join()); assert.ok(!o.tabs.includes("Computer"), "the cloud's computer is not this one's");
+  assert.match(o.browser, /Where it is signed in[\s\S]*on this computer[\s\S]*mail\.example[\s\S]*You signed in[\s\S]*shop\.example[\s\S]*With your saved login/); assert.doesNotMatch(o.browser, /only-in-the-cloud|Gloopy|Coder/);
+  assert.deepEqual(o.jar, ["mail.example"]); assert.deepEqual(o.after, ["mail.example"]);
+  assert.deepEqual(o.memory.map((x) => x[0]), ["What Money remembers", "What all your Mates on this computer know about you"]);
+});

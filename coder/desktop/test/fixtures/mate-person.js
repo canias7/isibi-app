@@ -75,3 +75,21 @@ exports.shut = async (c) => {
   // Nothing to reach: said in plain words, the message kept, and the next one works.
   aiDown(true); await send("down-now"); await until(() => js("!window.GloopyView._state.running && !window.GloopyView._state.sending && !!document.querySelector('#gfGloopyApp .cd-err')"), "the error", 120000 * c.SLOW); out.down = await look(); await shot("error-ai"); aiDown(false); await send("up-now"); await idle("Up again."); out.up = await look();
 };
+
+/** Settings: where its browser here is signed in, signing it out of one, and what it remembers. */
+exports.kept = async (c) => {
+  const { out, js, until, press, send, idle, shot, wait } = c, { session, app } = require("electron"), S = require("../../gloopy-signins.js");
+  await send("remember-tea"); out.card = await c.card(); await press('.gls-ok:not(.is-done) [data-perm-choice="yes"]'); await idle("Noted.");
+  // (Its browser's profile, as the app names it: the one the list on this computer is kept for.)
+  const part = "persist:gloopy-" + require("../../account-data.js").nameOf(c.USER.id);
+  const ses = session.fromPartition(part), list = S.makeSignins({ file: path.join(app.getPath("userData"), "gloopy-signins.json"), session: () => ses });
+  for (const h of ["shop.example", "mail.example"]) { await ses.cookies.set({ url: "https://" + h + "/", name: "sid", value: "x", expirationDate: Date.now() / 1000 + 9999 }); list.note(part, h, h === "shop.example" ? "saved" : "form"); }
+  const page = async (name) => { await js("[...document.querySelectorAll('.cd-gset-nav button')].find((b) => b.innerText.trim() === '" + name + "').click(), true"); await wait(600); return js("document.querySelector('.cd-gset-body').innerText"); };
+  await js("window.dispatchEvent(new CustomEvent('gf:settings')), true"); await until(() => js("!!document.querySelector('.cd-gset-nav')"), "Settings");
+  out.tabs = await js("[...document.querySelectorAll('.cd-gset-nav button')].map((b) => b.innerText.trim())");
+  out.browser = await page("This computer"); await js("(() => { document.querySelector('[data-here-out]').scrollIntoView({ block: 'center' }); return true; })()"); await wait(300); await shot("browser-signed-in");
+  await press('[data-here-out="shop.example"]'); await until(() => js("!document.querySelector('[data-here-out=\"shop.example\"]') && /Signed Mate out/.test(document.body.innerText)"), "signed out");
+  out.jar = (await ses.cookies.get({})).map((x) => x.domain); out.after = await js("[...document.querySelectorAll('[data-here-out]')].map((b) => b.dataset.hereOut)");
+  await page("Memory"); await until(() => js("document.querySelectorAll('.gls-set textarea').length === 2"), "its memory"); out.memory = await js("[...document.querySelectorAll('.gls-set textarea')].map((t) => [t.closest('form').querySelector('label').innerText, t.value])"); await shot("memory-page");
+  await js("(() => { const t = document.querySelectorAll('.gls-set textarea')[1]; t.value = '- likes green tea'; t.closest('form').requestSubmit(); return true; })()"); await until(() => js("[...document.querySelectorAll('.gls-set form [role=status]')].some((x) => x.innerText === 'Saved')"), "saved");
+};

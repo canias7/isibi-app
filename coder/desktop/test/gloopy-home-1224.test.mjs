@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { localChatMeta } from "../../src/coder-local.mjs";
 
 const require = createRequire(import.meta.url);
-const { isOn, makeGloopyHome, MARK } = require("../gloopy-home.js"), { makeBackground } = require("../background.js"), { makeScheduled } = require("../scheduled.js"), { makeChatStore } = require("../chat-store.js"), { newPassword } = require("../gloopy-pane.js");
+const { isOn, makeGloopyHome, MARK } = require("../gloopy-home.js"), { makeBackground } = require("../background.js"), { makeScheduled } = require("../scheduled.js"), { makeChatStore } = require("../chat-store.js"), { newPassword } = require("../gloopy-pane.js"), { makeSignins } = require("../gloopy-signins.js");
 const room = () => { const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "gl-home-"))), docs = path.join(home, "Documents"); fs.mkdirSync(docs); return { home, docs, file: path.join(home, "gloopy-folders.json"), done: () => fs.rmSync(home, { recursive: true, force: true }) }; };
 const make = (r, more = {}) => makeGloopyHome({ file: r.file, home: r.home, documents: () => r.docs, ...more });
 
@@ -145,5 +145,20 @@ test("GF12 with the window closed: Windows keeps running for a Mate here or a sc
     assert.deepEqual(makeBackground({ file, platform: "win32" }).settings(), { keep: false, login: true, canKeep: true }); assert.deepEqual(b.set({ keep: "yes" }).keep, false);
     fs.writeFileSync(file, "{"); assert.equal(makeBackground({ file, platform: "linux" }).settings().keep, true);
     const mac = makeBackground({ file, platform: "darwin" }); assert.equal(mac.settings().canKeep, false); assert.equal(mac.stays({ mates: 1 }), false, "the app stays there by itself");
+  } finally { r.done(); }
+});
+test("GF13 where its browser is signed in: each account's own list; signing out of a site takes that site's cookies and no other's", async () => {
+  const r = room(), file = path.join(r.home, "gloopy-signins.json"), gone = [], cleared = [];
+  let jar = [["shop.example", "a"], [".shop.example", "b"], ["mail.shop.example", "c"], ["myshop.example", "d"], [".example.org", "e"], ["accounts.example.org", "f"]].map(([domain, name]) => ({ domain, name, path: "/x", secure: name !== "d" }));
+  const session = () => ({ cookies: { get: async () => jar, remove: async (url, name) => { gone.push([url, name]); jar = jar.filter((c) => c.name !== name); } }, clearStorageData: async (o) => { cleared.push(o.origin); assert.ok(!o.storages.includes("cookies")); } });
+  let at = 1; const S = makeSignins({ file, session, now: () => at++ });
+  try {
+    assert.equal(S.note("p1", "https://Shop.Example/login?x=1", "saved"), true); S.note("p1", "accounts.example.org", "form"); S.note("p1", "shop.example", "form"); S.note("p2", "other.example", "odd");
+    for (const bad of ["", "no site", "a\nb.c", "../x", null]) assert.equal(S.note("p1", bad), false);
+    assert.deepEqual(S.list("p1"), [{ site: "shop.example", at: 3, how: "form" }, { site: "accounts.example.org", at: 2, how: "form" }]); assert.deepEqual(S.list("p2").map((x) => x.how), ["form"]);
+    assert.deepEqual(await S.signOut("p1", "www.shop.example"), { ok: true, cookies: 3 }); assert.deepEqual(jar.map((c) => c.name), ["d", "e", "f"], "a site with a longer name is another site");
+    assert.deepEqual(gone[1], ["https://shop.example/x", "b"]); assert.ok(cleared.includes("https://mail.shop.example") && cleared.every((o) => /^https?:\/\/(www\.|mail\.)*shop\.example$/.test(o)), cleared.join(" "));
+    assert.deepEqual(S.list("p1").map((x) => x.site), ["accounts.example.org"]); await S.signOut("p1", "accounts.example.org"); assert.deepEqual(jar.map((c) => c.name), ["d"], "with what its parent shares with it");
+    assert.equal((await S.signOut("p1", "*")).ok, false); assert.equal(S.list("p2").length, 1); S.clear("p2"); assert.deepEqual(S.list("p2"), []); fs.writeFileSync(file, "{"); assert.deepEqual(S.list("p1"), []);
   } finally { r.done(); }
 });

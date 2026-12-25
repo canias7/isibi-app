@@ -157,6 +157,9 @@ if (process.isMainFrame !== false && appAddress(typeof location === "undefined" 
     gloopyRemove: (p) => ipcRenderer.invoke("local:gloopyRemove", String(p || "")),
     gloopyFiles: () => ipcRenderer.invoke("local:gloopyFiles"),
     gloopyFile: (o) => ipcRenderer.invoke("local:gloopyFile", { file: String((o && o.file) || ""), show: !!(o && o.show) }),
+    // Where its browser here is signed in: { ok, sites: [{ site, at, how }] }, and signing it out of one.
+    gloopySignins: () => ipcRenderer.invoke("local:gloopySignins"),
+    gloopySignOut: (site) => ipcRenderer.invoke("local:gloopySignOut", String(site || "")),
     gloopyOpen: () => ipcRenderer.invoke("local:gloopyOpen"),
     onGloopyFolders: (fn) => { if (typeof fn !== "function") return () => {}; const h = () => fn(); ipcRenderer.on("local:gloopyFolders", h); return () => ipcRenderer.removeListener("local:gloopyFolders", h); },
     cronsLoad: () => ipcRenderer.invoke("local:cronsLoad"),

@@ -10114,6 +10114,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           try { s = await hub.signInSaved({ site, userRef, passRef, submitRef, ...(chosen.id ? { id: chosen.id } : {}) }); } catch { s = null; }
           if (s && s.ok && !s.still) {
             if (!signedIn.includes(site)) signedIn.push(site);
+          if (localGloopy && hub.signed) await hub.signed(site, "saved");
             emit({ type: "result", id: c.id, code: 0, output: "Signed in to " + site + " with your saved login", label: "Signed in to " + site + " with your saved login", saved: true });
             reply("signed in to " + site + " with the owner's saved login (you never see it). Your browser's page is now “" + plain(s.title) + "” at " + String(s.url || "") + ". Look at it before you go on.");
             continue;
@@ -10132,6 +10133,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
             const s = await hub.signInSaved({ site, userRef, passRef, submitRef, asked: true, ...(chosen.id ? { id: chosen.id } : {}) }).catch(() => null);
             if (s && s.ok && !s.still) {
               if (!signedIn.includes(site)) signedIn.push(site);
+          if (localGloopy && hub.signed) await hub.signed(site, "saved");
               emit({ type: "result", id: c.id, code: 0, output: "Signed in to " + site + " with your saved login", label: "Signed in to " + site + " with your saved login", saved: true });
               reply("signed in to " + site + " with the owner's saved login (you never see it). Your browser's page is now “" + plain(s.title) + "” at " + String(s.url || "") + ". Look at it before you go on.");
               continue;
@@ -10143,6 +10145,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           if (ans.end !== undefined) return ans.end;
           if (ans.no) { no(ans.no); continue; }
           if (!signedIn.includes(site)) signedIn.push(site);
+          if (localGloopy && hub.signed) await hub.signed(site, "form");
           emit({ type: "result", id: c.id, code: 0, output: "You signed in to " + site, label: "You signed in to " + site });
           reply("the owner says they signed in to " + site + " themselves in the Browser pane. You never see what they typed. Look at the page before you go on.");
           continue;

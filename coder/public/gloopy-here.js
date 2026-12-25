@@ -55,7 +55,7 @@
     const head = dir ? 'Open ' + short(dir) + '?' : line.file && line.ask ? line.ask.replace(/`/g, '') : /[?.!]$/.test(what) ? what : what + (hand ? '' : '?');
     // (A folder's question says in a few words what it is for; a command is shown whole, and a file's change line by line.)
     const forWhat = !dir ? '' : cmd ? 'To run this:' : (/write|edit/.test(String(e.tool)) ? 'To save ' : 'To read ') + (file || obj || 'what is in it') + '.';
-    const more = [...(dir ? [forWhat] : (line.detail || []).map(forIt))].filter((x, i, l) => x && x !== head && l.indexOf(x) === i);
+    const more = [...(dir ? [forWhat] : (line.detail || []).map((t) => (cmd && /outside the working director|Allowing runs the command/.test(String(t)) ? 'This uses files outside its own folder.' : forIt(t))))].filter((x, i, l) => x && x !== head && l.indexOf(x) === i);
     const rows = cmd ? (e.lines || []) : e.change && Array.isArray(e.change.lines) ? e.change.lines : [], text = rows.filter((l) => typeof l === 'string'), rest = Number(e.more) || 0;
     const pre = text.length ? '<pre tabindex="0">' + text.map((l) => see(l)).join('\n') + (rest > 0 ? '\n<i>and ' + rest + ' more line' + (rest === 1 ? '' : 's') + '</i>' : '') + '</pre>' : '';
     if (!live) {
@@ -291,15 +291,26 @@
     function settings(box) {
       const esc = X.esc, row = (b, small, end) => '<div class="cd-gset-row"><span class="cd-gset-what"><b>' + esc(b) + '</b><small>' + esc(small) + '</small></span>' + end + '</div>';
       const sw = (k, on, label) => '<input type="checkbox" class="cd-gset-tog" role="switch" data-bg="' + k + '" aria-label="' + esc(label) + '"' + (on ? ' checked' : '') + '>';
-      let B = null, bad = '';
+      let B = null, bad = '', L = null, said = '', site = '', out = false;
+      const HOW = { form: 'You signed in', saved: 'With your saved login', code: 'With a code' }, when = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const signOut = async (at) => {
+        if (!at || out) return; if (rows().some((p) => running(p.id))) { said = 'Mate is working. Stop it first, or try again when it is done.'; return paint(); }
+        out = true; paint(); const r = await Promise.resolve(X.LOCAL.gloopySignOut(at)).catch(() => null); out = false;
+        if (r && r.ok) { L = r.sites || []; site = ''; } said = r && r.ok ? 'Signed Mate out of ' + at + '.' : (r && r.error) || 'It could not be signed out. Try again.'; if (box.isConnected) paint();
+      };
       const paint = () => {
         const at = box.contains(document.activeElement) ? document.activeElement.dataset.bg || '' : '';
         box.innerHTML = '<section><h3 class="cd-gset-sl">Its folders</h3><div class="cd-gset-card">' + (GH.folder ? row(GH.label || GH.folder, 'Its own folder. It works and saves here freely.', '<button type="button" class="cd-gset-pill" id="glsOwn">Open</button>') : '<p class="cd-gset-none">It gets a folder of its own, called Mate, when you make your first Mate on this computer.</p>') +
           GH.allowed.map((f) => row(f.label || f.path, f.missing ? 'This folder is not there now.' : 'Always allowed. It reads and changes files here without asking.', '<button type="button" class="cd-gset-pill" data-off="' + esc(f.path) + '" aria-label="Remove ' + esc(f.label || f.path) + '">Remove</button>')).join('') +
-          (GH.allowed.length ? '' : '<p class="cd-gset-none">No other folder yet. Choose “Always allow” when it asks for one.</p>') + '</div><p class="cd-gset-foot">What it does with files anywhere else is on the <button type="button" class="gls-link" id="glsToPerm">Permissions page</button>, under “Files outside its folder”. Saved passwords and keys, and erasing a disk or your home folder, are always off limits.</p></section>' +
+          (GH.allowed.length ? '' : '<p class="cd-gset-none">No other folder yet. Choose “Always allow” when it asks for one.</p>') + '</div><p class="cd-gset-foot">What it does with files anywhere else is on the <button type="button" class="gls-link" id="glsToPerm">Permissions page</button>, under “Files outside its folder”: on Never it keeps to its own folder, whatever is on this list. Saved passwords and keys, and erasing a disk or your home folder, are always off limits.</p></section>' +
+          (L ? '<section><h3 class="cd-gset-sl">Its browser</h3><div class="cd-gset-card"><div class="cd-gset-row"><span class="cd-gset-what"><b>Where it is signed in</b><small>Mate’s own browser on this computer, apart from yours. Signing out of a site removes its cookies there.</small></span></div>' +
+            (L.length ? '<ul class="cd-gset-list">' + L.map((x) => '<li class="cd-gset-item"><span class="cd-gset-text"><b class="cd-gset-host">' + esc(x.site) + '</b><small>' + esc(HOW[x.how] || 'Signed in') + (x.at ? ' · ' + esc(when(x.at)) : '') + '</small></span><span class="cd-gset-btns"><button type="button" data-here-out="' + esc(x.site) + '" aria-label="Sign out of ' + esc(x.site) + '"' + (out ? ' disabled' : '') + '>Sign out</button></span></li>').join('') + '</ul>' : '<p class="cd-gset-none">It hasn’t signed in anywhere on this computer yet.</p>') +
+            '<form class="cd-gset-add cd-gset-siteadd" id="glsOutForm"><input class="cd-gset-in" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Another site, like shop.example" value="' + esc(site) + '" aria-label="Sign out of another site"><button type="submit" class="cd-gset-pill"' + (out ? ' disabled' : '') + '>Sign out</button></form></div><p class="cd-gset-foot" role="status">' + esc(said) + '</p></section>' : '') +
           (B ? '<section><h3 class="cd-gset-sl">In the background</h3><div class="cd-gset-card">' + (B.canKeep ? row('Keep running when I close the window', 'Your Mates finish their jobs and run their schedules. To quit, use the Go Farther icon by the clock.', sw('keep', B.keep, 'Keep running when I close the window')) : '') +
             row('Start when I log in', B.canKeep ? 'It starts quietly by the clock, with no window, so schedules run without you opening it.' : 'It starts quietly in the menu bar, with no window, so schedules run without you opening it.', sw('login', B.login, 'Start when I log in')) + '</div>' + (B.canKeep ? '' : '<p class="cd-gset-foot">With the window closed your Mates go on working. To quit, use the Go Farther icon in the menu bar.</p>') + '</section>' : '') +
           '<p class="gls-err" role="alert"' + (bad ? '' : ' hidden') + '>' + esc(bad) + '</p>';
+        const f = box.querySelector('#glsOutForm'); if (f) { f.oninput = () => { site = f.querySelector('input').value; }; f.onsubmit = (e) => { e.preventDefault(); e.stopPropagation(); void signOut(site.trim()); }; }
+        box.querySelectorAll('[data-here-out]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); void signOut(b.dataset.hereOut); }; });
         const own = box.querySelector('#glsOwn'); if (own) own.onclick = async () => { const r = await Promise.resolve(X.LOCAL.gloopyOpen()).catch(() => null); bad = r && r.ok ? '' : 'Its folder could not be opened.'; if (box.isConnected) { paint(); const b = box.querySelector('#glsOwn'); if (b) b.focus(); } };
         const to = box.querySelector('#glsToPerm'); if (to) to.onclick = () => { const V = window.GloopyView; if (V && V.permissions) V.permissions(); };
         box.querySelectorAll('[data-off]').forEach((b) => { b.onclick = async () => { b.disabled = true; await Promise.resolve(X.LOCAL.gloopyRemove(b.dataset.off)).catch(() => null); await X.load(); if (box.isConnected) paint(); }; });
@@ -307,6 +318,7 @@
         if (at) { const n = box.querySelector('[data-bg="' + at + '"]'); if (n) n.focus(); }
       };
       paint(); X.load().then(() => { if (box.isConnected) paint(); });
+      if (typeof X.LOCAL.gloopySignins === 'function') Promise.resolve(X.LOCAL.gloopySignins()).then((v) => { L = v && v.ok ? v.sites || [] : null; if (box.isConnected) paint(); }, () => null);
       if (typeof X.LOCAL.background === 'function') Promise.resolve(X.LOCAL.background()).then((v) => { B = v && typeof v === 'object' ? v : null; if (box.isConnected) paint(); }, () => null);
     }
 

@@ -703,6 +703,11 @@ const gloopyHome = () => gloopyCtl || (gloopyCtl = GH.makeGloopyHome({ on: GLOOP
 const gloopyForLocal = { on: () => GLOOPY_LOCAL, is: (f) => gloopyHome().is(f), ready: () => { const f = gloopyHome().ensure(); if (f) fold().gloopy(f); return f; }, allowed: () => gloopyHome().allowed(), allow: async (d) => { const ok = await gloopyHome().allow(d); if (ok && win && !win.isDestroyed()) win.webContents.send("local:gloopyFolders"); return ok; }, guard: gloopyGuard };
 /** Its browser's profile: this account's own, so another account signed in on this computer never finds its sign-ins. */
 const gloopyProfile = () => { const s = account().pageSession(), uid = s && s.user && s.user.id; return "persist:gloopy" + (uid ? "-" + require("./account-data.js").nameOf(uid) : ""); };
+/** Where that browser is signed in, for Settings, and signing it out of one: gloopy-signins.js. */
+let gloopySignCtl = null;
+const gloopySigns = () => gloopySignCtl || (gloopySignCtl = require("./gloopy-signins.js").makeSignins({ file: path.join(app.getPath("userData"), "gloopy-signins.json"), session: (p) => session.fromPartition(p) }));
+ipcMain.handle("local:gloopySignins", allowed(() => ({ ok: true, sites: GLOOPY_LOCAL ? gloopySigns().list(gloopyProfile()) : [] })));
+ipcMain.handle("local:gloopySignOut", allowed(async (site) => { if (!GLOOPY_LOCAL) return { ok: false, error: "Mate is turned off on this computer." }; const p = gloopyProfile(); try { return { ...(await gloopySigns().signOut(p, site)), sites: gloopySigns().list(p) }; } catch { return { ok: false, error: "It could not be signed out. Try again." }; } }));
 const gloopyView = (make = true) => { const h = gloopyHome(), v = h.view(make); if (v.folder) fold().gloopy(v.folder); return v; };
 ipcMain.handle("local:gloopy", allowed((o) => (GLOOPY_LOCAL ? gloopyView(!(o && o.make === false)) : { on: false, turnedOff: true })));
 ipcMain.handle("local:gloopyRemove", allowed((d) => { if (!GLOOPY_LOCAL) return { on: false, turnedOff: true }; gloopyHome().remove(String(d || "")); return gloopyView(false); }));
@@ -850,7 +855,7 @@ const sendPage = (ch, m) => {
   if (ch === "desk:term" && m && termWins.has(m.id)) { const w = termWins.get(m.id); if (!w.isDestroyed()) w.webContents.send("termwin:data", m); if (typeof m.exit !== "number") return; } // (its end is told to the page too: the tab docks back as ended)
   if (win && !win.isDestroyed() && isAppRoute(win.webContents.getURL())) win.webContents.send(ch, m);
 };
-const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win.paneHost : null), desk: desk(), send: sendPage, downloadsDir: () => app.getPath("downloads"), gloopy: { is: (f) => gloopyHome().is(f), partition: gloopyProfile, vault: (b) => loc().gloopyVault(b) }, askSite: (h) => askOpen(h) }));
+const pane = () => paneTools || (paneTools = makePane({ View: WebContentsView, win: () => (win && !win.isDestroyed() ? win.paneHost : null), desk: desk(), send: sendPage, downloadsDir: () => app.getPath("downloads"), gloopy: { is: (f) => gloopyHome().is(f), partition: gloopyProfile, vault: (b) => loc().gloopyVault(b), signed: (site, how) => gloopySigns().note(gloopyProfile(), site, how), cleared: () => gloopySigns().clear(gloopyProfile()) }, askSite: (h) => askOpen(h) }));
 const desk = () => deskTools || (deskTools = makeDesk({ folders: fold(), openPath: (f) => shell.openPath(f), send: sendPage,
   openWindow: async (url, folder) => { await pane().load(folder, url); },
   confirmSite: async (host) => (await msgBox({ type: "question", message: "Open " + host + " in the Browser?", buttons: ["Allow", "Cancel"], defaultId: 1, cancelId: 1 })).response === 0 }));
