@@ -150,7 +150,7 @@ export async function handleSso(request, env, { fetchFn = fetch, now = Date.now(
   const back = (w, ok) => {
     const word = ok ? "ok" : wordOf(w);
     // (Finished in a browser beside the app: the page there sends them back. The phone's opens the app; the computer's is told in words.)
-    if (f && f.from === "phone") return notePage(ok ? "All done" : f.test ? "The test didn’t pass" : "Sign-in didn’t finish", ok ? "Go back to the Go Farther app." : SSO_WORDS[word], DESKTOP_SCHEME + "://back");
+    if (f && f.from === "phone") return notePage(ok ? "All done" : f.test ? "The test didn’t pass" : "Sign-in didn’t finish", ok ? "Go back to the Go Farther app." : SSO_WORDS[word], DESKTOP_SCHEME + "://back?n=" + randomId()); // (the app uses each link once)
     if (f && f.from === "desktop") return notePage(ok ? "All done" : f.test ? "The test didn’t pass" : "Sign-in didn’t finish", ok ? "Go back to the Go Farther app." : SSO_WORDS[word]);
     return go(f && f.test ? "/team/settings#gf_sso_test=" + word : "/#gf_sso=" + word);
   };

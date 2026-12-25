@@ -169,6 +169,7 @@
   }
   /** To the company's sign-in: this page goes there and comes back; the apps open it beside them. */
   async function leave(team, test) {
+    if (PHONE && !window.gfPhone) { st.err = 'Update the Go Farther app to sign in through your company, or open gofarther.dev in your browser.'; return false; }
     st.busy = 'test'; st.err = ''; if (st.at) paint();
     const r = await call('go', { from: FROM, test: !!test }, team);
     st.busy = '';
@@ -176,7 +177,7 @@
     if (r.status !== 200 || !/^https:\/\//.test(to || '')) { st.err = why(r); return false; }
     try { sessionStorage.setItem('gf_ts_back', location.pathname); } catch (e) { /* back at the start */ }
     if (FROM === 'web') { location.assign(to); return true; }
-    const B = PHONE && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Browser;
+if (PHONE) window.gfPhone.signIn(to); else window.open(to, '_blank', 'noopener');
     if (B && B.open) B.open({ url: to }); else window.open(to, '_blank', 'noopener');
     st.wait = true; return true;
   }
@@ -237,7 +238,7 @@
     s_code: async () => { const code = String(st.form.code || '').replace(/\D/g, ''); if (code.length !== 6) { st.err = 'Enter the 6-digit code from your authenticator app.'; return drawStop(); } st.busy = 's_code'; st.err = ''; drawStop(); const r = await Promise.resolve(TF().enable(tf.factorId, code)).catch(() => null); st.busy = ''; if (r && r.ok) { location.reload(); return; } st.err = (r && r.error) || 'That didn’t work. Try again.'; st.form.code = ''; drawStop(); },
   };
   // (Back from the browser the app opened: asked again.)
-  window.addEventListener('focus', () => { if (st.wait && !stop && v) { load().then(() => { if (v && v.sso.tested) { st.wait = false; if (st.at === 'sso' && st.step === 3) { st.step = 4; paint(); } } }); } });
+  for (const ev of ['focus', 'gf:signin-closed']) window.addEventListener(ev, () => { if (stop && st.wait && ev !== 'focus') return STOP.s_again(); if (st.wait && !stop && v) { load().then(() => { if (v && v.sso.tested) { st.wait = false; if (st.at === 'sso' && st.step === 3) { st.step = 4; paint(); } } }); } });
 
   // ── A second step about to come off ──
   function notice(r) {

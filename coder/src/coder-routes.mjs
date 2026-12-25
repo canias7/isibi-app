@@ -39,6 +39,8 @@ import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
 import { watchAsk, watchHere, isLocalChat, firstTime, againLater } from "./gloopy-watches.mjs";
 import { makeMedia } from "./gloopy-media.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
+import { phoneJob, phonePage, phoneForTurn, PAGE_BODY_MAX as PHONE_BODY_MAX } from "./gloopy-phonetools.mjs";
+import { phoneWords } from "../container/gloopy-phonetools.mjs";
 import { lineView } from "./cloud-line.mjs";
 import { askedOfLines, linesRoute, linesOff, lineForTurn, tellMate, dropLines, phoneLineRoute, phoneStateRoute, meetingWordsRoute } from "./gloopy-lines.mjs";
 import { lineReport, lineShown } from "../container/gloopy-lines.mjs";
@@ -330,7 +332,11 @@ import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAu
 import { pullRefOf } from "../container/coder-prref.mjs";
 import { branchIn, extraIn, fixOf, fixSet, reposIn, sameRepo, triesNext } from "./coder-prfix.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
-import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, markSeen, markLeft, keepNews, closeNews, readNews, brokeOff, brokePush } from "./coder-push.mjs";
+import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, markSeen, markLeft, keepNews, closeNews, readNews, brokeOff, brokePush, takePhone, dropPhone } from "./coder-push.mjs";
+import { nativeReady, cleanNative } from "./coder-push-native.mjs";
+import { cloudTerm } from "./coder-cloudterm.mjs";
+import { cloudHandoff } from "./coder-handoff.mjs";
+import { chatPreview } from "./coder-apppreview.mjs";
 import { listEnvs, readEnvData, writeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
 import { environmentRoutes, reachRunning as reachEnv, secretFrom, secretsWithout, secretList } from "./coder-envroutes.mjs";
 import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
@@ -341,7 +347,7 @@ import { cronTurnOn, applyCronTurn, runTriggersNow, triggerHookCall, schedulesRo
 import { hello } from "./gloopy-hello.mjs";
 import { cardHolds, readSchedules, writeSchedules, schedulesForTurn, addSchedule, addFromTurn, runsLeft, queueEvent, setPaused, pauseAll, editSchedule, logRun, endRun, testText, chatOf, LATE_MS } from "./gloopy-schedules.mjs";
 import { placePurchase, unplacePurchase, readPurchases, purchasesRoute, servePic } from "./gloopy-purchases.mjs";
-import { walletList, walletStart, walletBack, walletForget, WALLET_COOKIE } from "./gloopy-wallets.mjs";
+import { walletList, walletStart, walletBack, walletForget, walletFromApp, walletFinish, WALLET_COOKIE } from "./gloopy-wallets.mjs";
 import { findersOn } from "./gloopy-search.mjs";
 import { moneyText } from "../container/gloopy-shop.mjs";
 import { FILE_IN_MAX, FILE_OUT_MAX, ATTACH_MAX, readFiles, keepFile, removeFile, fileOf, filesForTurn, fileDownload, fileViewAddress, serveFileView, PREVIEW_TYPES, extOf, canPreview } from "./gloopy-files.mjs";
@@ -374,7 +380,10 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { authNotesOf, readConnectors, connectorOut, setPerms, permOf, unsetPerm, asksAlways, suggestConnectors, CATALOG, catalogEntryOf, logoOf, addConnector, removeConnector, finishSignIn, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { authNotesOf, readConnectors, connectorOut, setPerms, permOf, unsetPerm, asksAlways, suggestConnectors, CATALOG, catalogEntryOf, logoOf, addConnector, removeConnector, finishSignIn, signInNonce, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
+/** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
+const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
 import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
 
 /** The paused cloud chats only: a person's local chats have no cap (2026-12-16). */
@@ -2042,6 +2051,7 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── A RESULT'S PICTURE, and a payment account's return (2026-12-25; gloopy-purchases.mjs, gloopy-wallets.mjs): plain visits. ──
   if (parts[0] === "gloopy-pic" && parts.length === 3 && request.method === "GET") return servePic(env, parts[1], parts[2], { fetchFn });
   if (parts[0] === "gloopy-pay" && parts[1] === "callback" && request.method === "GET") {
+    if (await walletFromApp(env, url.searchParams.get("state"))) return backToApp({ pay: url.searchParams.get("code") ? "finish" : "failed", code: url.searchParams.get("code"), state: url.searchParams.get("state") });
     const c = String(request.headers.get("cookie") || "").split(/;\s*/).find((x) => x.startsWith(WALLET_COOKIE + "=")), done = await walletBack(env, bucket, url, c ? decodeURIComponent(c.slice(WALLET_COOKIE.length + 1)) : "", { fetchFn });
     return Response.redirect(String(env.APP_ORIGIN || "https://gofarther.dev") + "/?pay=" + (done || "failed"), 302);
   }
@@ -2069,6 +2079,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── GLOOPY HANDS CODING TO CODER (2026-12-24; src/gloopy-coder.mjs): asked by its machine with the running job's own pass;
   // what follows are that person's own requests to Coder. ──
   if (parts[0] === "gloopy-coder" && parts.length === 1 && request.method === "POST") return gloopyCoderAsk(request, env, ctx, deps, bucket, coderHost);
+  // ── MATE ASKS THE PERSON'S PHONE (2026-12-25; src/gloopy-phonetools.mjs), the same way. ──
+  if (parts[0] === "gloopy-phone" && parts.length === 1 && request.method === "POST") return gloopyPhoneAsk(request, env, bucket, fetchFn);
   // ── MATE'S CALLS AND MEETINGS (2026-12-25; src/gloopy-lines.mjs): asked by its machine with the running job's own pass; and what the
   // phone and meeting services send, each checked by its own key and the service's signature. ──
   if (parts[0] === "gloopy-line" && parts.length === 1 && request.method === "POST") return gloopyLineAsk(request, env, bucket, fetchFn, gloopyHost);
@@ -2108,6 +2120,9 @@ export async function handleCoder(request, env, ctx, deps) {
     const cookie = String(request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(STATE_COOKIE + "="));
     const uid = await readState(env, url.searchParams.get("state"), Date.now(), cookie ? decodeURIComponent(cookie.slice(STATE_COOKIE.length + 1)) : "");
     const code = url.searchParams.get("code");
+    // STARTED IN THE PHONE APP (2026-12-25): GitHub was shown in the app's browser sheet, which has none of the app's cookies. The
+    // answer goes back to the app, whose page finishes it signed in (POST github/finish), only for the account the state is for.
+    if (isAppNonce(stateNonce(url.searchParams.get("state")))) return backToApp({ github: code && (await readState(env, url.searchParams.get("state"), Date.now())) ? "finish" : "failed", code, state: url.searchParams.get("state") });
     // THE FIRST TRY FAILED (owner, 2026-11-29: "GitHub did not connect. Try again.", then the second try worked): the browser
     // did not send the start's cookie back on GitHub's first return (its sign-in or authorize step in between). A genuine,
     // fresh state then goes back to the page, which finishes it signed in (POST github/finish): only for the account the
@@ -2126,6 +2141,8 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "connectors" && parts[1] === "callback") {
     const back = String(env.APP_ORIGIN || "https://gofarther.dev") + "/";
     const cookie = String(request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(MCP_COOKIE + "="));
+    // (Started in the phone app: finished there, as GitHub's above.)
+    if (isAppNonce(await signInNonce(env, bucket, url.searchParams.get("state")))) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
     if (url.searchParams.get("error")) return Response.redirect(back + "?connector=failed", 302);
     try { await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : "", iss: url.searchParams.get("iss") || "", fetchFn }); }
     catch { return Response.redirect(back + "?connector=failed", 302); }
@@ -2237,7 +2254,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (what === "start" && request.method === "GET") {
       // The random value goes in a cookie for the whole gofarther.dev (the callback is on coder.gofarther.dev).
-      const nonce = newNonce();
+      const nonce = fromApp(request) + newNonce();
       const res = json({ ok: true, url: signInUrl(env, await makeState(env, uid, Date.now(), nonce)) });
       const host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
       res.headers.append("set-cookie", STATE_COOKIE + "=" + nonce + "; Path=/api/coder/github; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
@@ -2297,6 +2314,13 @@ export async function handleCoder(request, env, ctx, deps) {
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
     if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } await writeConnectorSettings(bucket, uid, { allOff: b2.allOff === true }); return json({ ok: true, allOff: b2.allOff === true }); }
     if (!cid && request.method === "GET") return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: (await readConnectors(bucket, uid)).map(connectorOut), catalog: shared ? catalogHere(shared) : CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+    // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
+    if (cid === "finish" && parts.length === 2 && request.method === "POST") {
+      let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
+      try { await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }); }
+      catch { return json({ error: "The sign-in did not finish. Try again." }, 400); }
+      return json({ ok: true });
+    }
     if (cid && !/^c[a-z0-9]{6,20}$/.test(cid)) return json({ error: "no such connector" }, 404);
     if (cid && request.method === "DELETE") return (await removeConnector(bucket, uid, cid)) ? json({ ok: true }) : json({ error: "no such connector" }, 404);
     if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -2314,7 +2338,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const c = await setPerms(bucket, uid, cid, { tool: String(body.tool || ""), group: String(body.group || ""), perm: body.perm });
       return c ? json({ ok: true, connector: connectorOut(c) }) : json({ error: "not changed" }, 400);
     }
-    const nonce = newNonce();
+    const nonce = fromApp(request) + newNonce();
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
     try { r = await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, later: body.later === true, clientId: typeof body.clientId === "string" ? body.clientId : "", clientSecret: typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
@@ -2365,17 +2389,21 @@ export async function handleCoder(request, env, ctx, deps) {
     // What the cloud chats had to tell lately, for the desktop app and the sidebar (coder-push.mjs keepNews).
     if (parts[1] === "news" && request.method === "GET") return json({ ok: true, ...(await readNews(bucket, uid)) });
     const cfg = await readPush(env, bucket, uid);
-    if (parts.length === 1 && request.method === "GET") return json({ ok: true, key: (await vapidKeys(env, bucket)).publicKey, decides: cfg.decides, actions: cfg.actions, devices: cfg.subs.length });
+    if (parts.length === 1 && request.method === "GET") return json({ ok: true, key: (await vapidKeys(env, bucket)).publicKey, decides: cfg.decides, actions: cfg.actions, devices: cfg.subs.length, native: nativeReady(env) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     if (parts[1] === "subscribe") {
-      const s = cleanSub(body);
-      if (!s) return json({ error: "that is not a browser's push address" }, 400);
-      const { subs } = await changePush(env, bucket, uid, (c) => ({ ...c, subs: [...c.subs.filter((x) => x.endpoint !== s.endpoint), { ...s, at: Date.now() }].slice(-MAX_DEVICES) }));
+      // (THE PHONE APP, 2026-12-25: { native: "ios" | "android", token }; `was`: the token it had before, which Apple or Google replaced.)
+      const s = body.native ? cleanNative(body) : cleanSub(body), was = body.native && body.was ? cleanNative({ native: body.native, token: body.was }) : null;
+      if (!s) return json({ error: body.native ? "that is not a phone's push token" : "that is not a browser's push address" }, 400);
+      if (s.native) { if (!nativeReady(env)[s.native]) return json({ error: "Notifications are not set up for this app yet." }, 503); await takePhone(env, bucket, uid, s); }
+      if (was && was.endpoint !== s.endpoint) await dropPhone(bucket, uid, was.endpoint);
+      const { subs } = await changePush(env, bucket, uid, (c) => ({ ...c, subs: [...c.subs.filter((x) => x.endpoint !== s.endpoint && !(was && x.endpoint === was.endpoint)), { ...s, at: Date.now() }].slice(-MAX_DEVICES) }));
       return json({ ok: true, devices: subs.length });
     }
     if (parts[1] === "unsubscribe") {
       const { subs } = await changePush(env, bucket, uid, (c) => ({ ...c, subs: c.subs.filter((x) => x.endpoint !== String(body.endpoint || "")) }));
+      await dropPhone(bucket, uid, body.endpoint);
       return json({ ok: true, devices: subs.length });
     }
     if (parts[1] === "settings") {
@@ -2543,6 +2571,8 @@ export async function handleCoder(request, env, ctx, deps) {
   // THE CODER CHATS IT STARTED (src/gloopy-coder.mjs), for their bubbles: GET ?chats=<id>,<id> → each { title, state }.
   if (parts[0] === "gloopy" && parts[1] === "coder" && parts.length === 2 && request.method === "GET" && !gloopyPaused) return json({ ok: true, chats: await handedStates(bucket, (req, who) => handleCoder(req, env, ctx, { ...deps, authUser: async () => who }), { id: uid, email: user.email }, String(url.searchParams.get("chats") || "").split(",").slice(0, 20)) });
 
+  // THE PERSON'S PHONE (2026-12-25; src/gloopy-phonetools.mjs): the phone app asks here for what Mate wants of it, and answers.
+  if (parts[0] === "gloopy" && parts[1] === "phone" && !gloopyPaused) return phoneRoute(request, bucket, uid, parts.slice(2), (path, body) => handleCoder(new Request(url.origin + "/api/coder/" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), env, ctx, { ...deps, authUser: async () => user }));
   // MATE'S CALLS AND MEETINGS, FOR THEIR BUBBLES (src/gloopy-lines.mjs), and what a Mate on this person's own computer asks for.
   if (parts[0] === "gloopy" && parts[1] === "lines") return linesRoute({ env, bucket, fetchFn }, request, url, user, parts, { phone: async () => (((await readContacts(env, bucket, uid)).find((c) => c.phone)) || {}).phone || "" });
 
@@ -2957,7 +2987,7 @@ export async function handleCoder(request, env, ctx, deps) {
     if (!fromQueue) { kept = await keepForCloud({ said, shell, mid }); if (kept.error) return json({ error: kept.error }, 429); }
     if (await joinCloudLine(bucket, user, id, w.why)) {
       const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-      await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: cloudWaitWords({ why: w.why }) }].slice(-MAX_EVENTS));
+      await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: cloudWaitWords({ why: w.why }), wait: true }].slice(-MAX_EVENTS));
     }
     // (From the queue: not started, so it stays there.)
     if (!kept) return json({ waiting: true, why: w.why, ...(w.place ? { place: w.place } : {}), error: cloudShortWords(w) }, 503);
@@ -3048,6 +3078,11 @@ export async function handleCoder(request, env, ctx, deps) {
 
   if (!action && request.method === "GET" && isGloopy(meta) && meta.status !== "running" && !startingOf(meta) && (await landLines(bucket, uid, id, MAX_EVENTS).catch(() => 0))) meta = await getJson(bucket, metaKey, meta);
   if (!action && request.method === "GET") return json({ ok: true, project: (await compactOffFor(env, bucket, uid, meta)) ? { ...meta, compactOff: true } : meta, events: await getJson(bucket, keyOf(uid, id, "events.json"), []), queue: await getJson(bucket, keyOf(uid, id, "queue.json"), []), shellHistory: await shellHistoryOf(bucket, uid, meta.repo), suggestCards: await readSuggestCards(bucket, uid, id) });
+
+  // THE CHAT'S TERMINAL AND ITS APP'S PREVIEW (2026-12-25): coder-cloudterm.mjs, coder-apppreview.mjs.
+  if (action === "term") return cloudTerm({ request, url, env, bucket, uid, id, meta, what: parts[3] || "", call });
+  if (action === "continue") return cloudHandoff({ request, bucket, uid, id, meta, post, save: (m) => saveMeta(bucket, uid, m) });
+  if (action === "preview") return chatPreview({ request, env, uid, id, meta, call });
 
   // THE BROWSER PAGE (owner, 2026-11-30): this chat's own browser, watched and taken over, on its own machine.
   if (action === "browser" && !isGloopy(meta)) {
@@ -3544,7 +3579,7 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.asked = Date.now();
       next.timing.w = wt;
       try {
-      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), ...(meta.scratch === true ? { scratch: true } : {}), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, fromGloopy: byGloopy || undefined, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(meta.modePicked === true && !isGloopy(meta) && body.fromGithub !== true ? { modePicked: true } : {}), mode: isGloopy(meta) || body.fromGithub === true ? (normMode(meta.mode) === "plan" ? "plan" : "default") : cloudMode(normMode(meta.mode), saved), prePlanMode: isGloopy(meta) || body.fromGithub === true ? "default" : cloudMode(meta.modeBefore === "auto" ? "auto" : "default", saved), rules: await rulesOf(bucket, uid, chatScope(meta)), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), secScan: review && review.secScan === true ? true : undefined, shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix" + ((/^AUTO-FIX for pull request( #\d+ in [\w.-]+\/[\w.-]+), on /.exec(text) || [])[1] || "") + ": " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
+      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), ...(meta.scratch === true ? { scratch: true } : {}), ...(meta.handoff ? { handoff: { id: meta.handoff, first: Number(meta.turn) <= 1 } } : {}), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, fromGloopy: byGloopy || undefined, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(meta.modePicked === true && !isGloopy(meta) && body.fromGithub !== true ? { modePicked: true } : {}), mode: isGloopy(meta) || body.fromGithub === true ? (normMode(meta.mode) === "plan" ? "plan" : "default") : cloudMode(normMode(meta.mode), saved), prePlanMode: isGloopy(meta) || body.fromGithub === true ? "default" : cloudMode(meta.modeBefore === "auto" ? "auto" : "default", saved), rules: await rulesOf(bucket, uid, chatScope(meta)), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), secScan: review && review.secScan === true ? true : undefined, shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix" + ((/^AUTO-FIX for pull request( #\d+ in [\w.-]+\/[\w.-]+), on /.exec(text) || [])[1] || "") + ": " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
       // (A JOB THE CHAT NO LONGER FOLLOWS, still running on the machine (live test 2026-12-02: after a Stop raced a message's
       // start, every new message bounced "Coder is still working on the last message"): the chat had no job running when this
       // message came (else it would have been queued), so the machine's is one nobody will save. It is stopped as Stop stops
@@ -4900,7 +4935,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     // (And a paused turn's record: coder-park.mjs.)
     // (And what else is the chat's own: its side questions, cards, waiting lines and shared copy. 2026-12-24.)
-    for (const k of ["meta.json", "messages.json", "events.json", "parked.json", "queue.json", "btw.json", "suggest-cards.json", "page-lines.json", "shared.json"]) if (typeof bucket.delete === "function") await bucket.delete(keyOf(uid, id, k));
+    for (const k of ["meta.json", "messages.json", "events.json", "parked.json", "queue.json", "btw.json", "suggest-cards.json", "page-lines.json", "shared.json", "term.json"]) if (typeof bucket.delete === "function") await bucket.delete(keyOf(uid, id, k));
     await dropLive(bucket, uid, id).catch(() => {});
     // (And its pictures, kept apart from the saved chat: coder-live.mjs.)
     await dropPics(bucket, uid, id).catch(() => {});
@@ -5047,6 +5082,8 @@ async function startGloopy(g) {
   const sched = body.scheduled && typeof body.scheduled === "object" && typeof body.scheduled.name === "string" ? { id: typeof body.scheduled.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.scheduled.id) ? body.scheduled.id : "", name: body.scheduled.name.replace(/\s+/g, " ").slice(0, 60), when: String(body.scheduled.when || "").replace(/\s+/g, " ").slice(0, 120), wake: body.scheduled.wake === true, event: body.scheduled.event === true, test: body.scheduled.test === true }
     // (CODER'S OUTCOME for what it was handed, 2026-12-24, src/gloopy-coder.mjs: a run of its own too, as the person did not write it.)
     : body.fromCoder && typeof body.fromCoder === "object" ? { id: "", name: "Coder", when: "", coder: { title: String(body.fromCoder.title || ""), state: String(body.fromCoder.state || "") } }
+    // (WHAT THE PHONE SAID LATE, 2026-12-25, src/gloopy-phonetools.mjs: the same.)
+    : body.fromPhone && typeof body.fromPhone === "object" ? { id: "", name: "Your phone", when: "", phone: String(body.fromPhone.words || "").replace(/\s+/g, " ").slice(0, 200) }
     : lineRec ? { id: "", name: lineRec.title, when: "", line: lineRec } : null;
   // THE OWNER'S COMMANDS FOR GLOOPY'S BACKGROUND WORK (the audit, 2026-11-10), as /compact is: no job runs. /pause and
   // /resume (schedules, wake-ups and webhook calls), /schedules (each one, with Run now and Pause, and the last runs).
@@ -5180,7 +5217,7 @@ async function startGloopy(g) {
   if ((connOn.connectors || []).length && g.ctx && typeof g.ctx.waitUntil === "function") g.ctx.waitUntil(refreshTools(env, bucket, uid, { fetchFn: g.fetchFn || fetch }).catch(() => {}));
   let r;
   try {
-    r = await post("/turn", { agent: "gloopy", ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), self, ownMemory, ownerSkills: await ownerSkills(bucket, uid, { commands: false }).catch(() => []), start: claim.id, ...connOn, background: !!sched, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", text: text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), shown: sched ? (sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid)), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
+    r = await post("/turn", { agent: "gloopy", ...(effortLevel ? { effortLevel } : {}), ...(g.ccloud ? { coder: true } : {}), phone: await phoneForTurn(bucket, uid), self, ownMemory, ownerSkills: await ownerSkills(bucket, uid, { commands: false }).catch(() => []), start: claim.id, ...connOn, background: !!sched, denied, ownerZone: tz, secrets: machineKeyRules(keys.secrets), egress, rules: Array.isArray(rules) ? rules : [], sites: await readSites(bucket, uid), monitor: (await readOptions(bucket, uid)).monitor, route: (await readOptions(bucket, uid)).route, grant: typeof meta.grant === "string" ? meta.grant : "", grants, project: id, live, model: await modelAccess(env, uid, id, meta.turn + 1), cwd: typeof meta.cwd === "string" ? meta.cwd : "", text: text || (attached.length ? "(see the attached file" + (attached.length > 1 ? "s" : "") + ")" : "(see the picture)"), shown: sched ? (sched.line ? lineShown(sched.line) : sched.coder ? reportShown(sched.coder) : sched.phone ? "Your phone answered: " + sched.phone : sched.event ? "Event: “" + sched.name + "” · its web address was called" : sched.test ? "Test run: “" + sched.name + "” · " + sched.when : sched.wake ? "Back as planned: “" + sched.name + "”" : "Scheduled: “" + sched.name + "” · " + sched.when) : shownText, opening: sched ? "note" : "user", attached: attached.map((x) => ({ id: x.id, name: x.name, size: x.size })), files: filesForTurn(await readFiles(bucket, uid)), schedules: schedulesForTurn(await readSchedules(bucket, uid)), schedulesPaused: !!(await readSchedules(bucket, uid)).paused, permissions: await readPermissions(bucket, uid), pages: pagesForTurn(await readPages(bucket, uid)), savedLogins: loginList(await readLogins(env, bucket, uid)).map(({ at, ...x }) => x), savedCards: cardsForTurn(await readCards(env, bucket, uid)), accounts: (await walletList(env, bucket, uid)).filter((x) => x.connected), finders: findersOn(env), contacts: (await readPermissions(bucket, uid)).share === "deny" ? [] : contactList(await readContacts(env, bucket, uid)).map(({ at, ...x }) => x), webhooks: webhooksForTurn(env, await readWebhooks(bucket, uid)), images: pics.images, ...(marked ? { marked } : {}), ...(taught ? { taught } : {}), messages, memory, effort: pick.effort, away: messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0 });
   } catch (e) {
     await notStarted();
     return json({ error: "Mate's computer could not be started (" + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 200) + "). Try again in a minute." }, 502);
@@ -5251,7 +5288,7 @@ async function waitForComputer(g, meta, w, { body, text, mid, sched, plain }) {
   // (Without its number: the page shows that one as it goes down, public/wait-line.js.)
   if (await joinLine(bucket, user, id, w.why)) {
     const evs = await getJson(bucket, keyOf(uid, id, "events.json"), []);
-    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: waitWords({ why: w.why }) }].slice(-MAX_EVENTS));
+    await putJson(bucket, keyOf(uid, id, "events.json"), [...(Array.isArray(evs) ? evs : []), { at: Date.now(), type: "note", text: waitWords({ why: w.why }), wait: true }].slice(-MAX_EVENTS));
   }
   // (From the queue: not started, so it stays there.)
   if (!queue) return json({ waiting: true, why: w.why, ...(w.place ? { place: w.place } : {}), error: shortWords(w) }, 503);
@@ -6294,6 +6331,27 @@ async function gloopyCoderAsk(request, env, ctx, deps, bucket, host) {
   const coder = (req, w) => handleCoder(req, env, ctx, { ...deps, authUser: async () => w });
   return json(await askedOfCoder({ bucket, coder, who, gloopy, args: body }));
 }
+async function gloopyPhoneAsk(request, env, bucket, fetchFn) {
+  const uid = await gloopyJob(request, env, bucket);
+  if (!uid) return json({ error: "not allowed" }, 403);
+  const chat = String(request.headers.get("x-coder-chat") || "").split("/")[1], meta = await getJson(bucket, keyOf(uid, chat, "meta.json"), null);
+  const push = async (words) => (await notifyOwner(env, uid, { kind: "actions", title: String((meta && meta.name) || "Mate") + " needs your phone", body: "Open Go Farther to let it " + words + ".", chat }, { fetchFn })).sent;
+  return json(await phoneJob({ bucket, job: { uid, chat, turn: String(request.headers.get("x-coder-turn")) }, body: await request.json().catch(() => null), perms: await readPermissions(bucket, uid), push }));
+}
+/** The phone app's own requests. `ask(path, body)`: Coder's API as this person, for an answer that came after Mate had stopped waiting. */
+async function phoneRoute(request, bucket, uid, path, ask) {
+  let body = {};
+  if (request.method === "POST") { const raw = await bodyUpTo(request, PHONE_BODY_MAX); if (!raw) return json({ error: "that is too large" }, 413); try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { body = {}; } }
+  const works = (m) => m.status === "running" || !!startingOf(m);
+  const r = await phonePage({ bucket, uid, method: request.method, path, body, busy: async () => (await gloopyChats(bucket, uid)).some(works), tell: async (a, { text, photo }) => {
+    const m = await getJson(bucket, keyOf(uid, a.chat, "meta.json"), null);
+    // (Its Mate was deleted: nobody to tell. Busy, or waiting for the person's answer: later.)
+    if (!isGloopy(m)) return true;
+    if (works(m) || cardHolds(m, Date.now())) return false;
+    return (await ask("projects/" + a.chat + "/message", { text, mid: "phone-" + a.id, fromPhone: { words: phoneWords(a.act, a.args) }, ...(photo ? { images: [photo] } : {}) })).status === 200;
+  } });
+  return json(r.body, r.status);
+}
 /** Mate's `phone_call` and `meeting`, from its machine: for the person whose running job it is, while Mate's cloud is on for them. */
 async function gloopyLineAsk(request, env, bucket, fetchFn, host) {
   const uid = await gloopyJob(request, env, bucket);
@@ -6462,7 +6520,8 @@ async function gloopyWallets(g) {
   if (request.method !== "POST") return json({ error: "method" }, 405);
   let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
   if (typeof b.disconnect === "string") return (await walletForget(env, bucket, uid, b.disconnect, { fetchFn: g.fetchFn || fetch })) ? list() : json({ error: "It isn’t connected." }, 404);
-  const r = await walletStart(env, uid, String(b.connect || ""));
+  if (b.finish && typeof b.finish === "object") { const done = await walletFinish(env, bucket, uid, b.finish, { fetchFn: g.fetchFn || fetch }); return done ? json({ ok: true, done }) : json({ error: "It wasn’t connected. Try again." }, 400); }
+  const r = await walletStart(env, uid, String(b.connect || ""), Date.now(), { app: !!fromApp(request) });
   if (r.error) return json({ error: r.error }, 409);
   const res = json({ ok: true, url: r.url }), host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
   res.headers.append("set-cookie", WALLET_COOKIE + "=" + r.nonce + "; Path=/api/coder/gloopy-pay; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");

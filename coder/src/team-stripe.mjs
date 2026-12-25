@@ -149,7 +149,7 @@ async function customerOf(env, id, email, o) {
   return (await team(env, id, "customer", { id: c.id })).customer;
 }
 /** A page to pay on: { url } or { why }. `kind`: "team" (`every`: "month" or "year") or "pack" (`uid`: for whom). */
-export async function teamCheckout(env, id, { by, kind, every = "month", uid = "", cents = 0, email, app, origin }, { fetchFn = fetch, now = Date.now() } = {}) {
+export async function teamCheckout(env, id, { by, kind, every = "month", uid = "", cents = 0, email, app, origin, again = false }, { fetchFn = fetch, now = Date.now() } = {}) {
   const o = { fetchFn }, P = pricesOf(env), pack = kind === "pack";
   if (!(pack ? await priceRight(env, P.pack, PLAN.packCents, "", o) : await pricesRight(env, every, o))) return { why: "price" };
   const customer = await customerOf(env, id, email, o), ask = (until) => team(env, id, "buy", { by, kind, every: pack ? "" : every, uid, cents: pack ? cents : 0, until }, now);
@@ -166,7 +166,7 @@ export async function teamCheckout(env, id, { by, kind, every = "month", uid = "
       mode: pack ? "payment" : "subscription", customer, client_reference_id: id, metadata: meta,
       line_items: pack ? [{ price: P.pack, quantity: cents / PLAN.packCents }] : KINDS.filter((k) => t.seats[k] > 0).map((k) => ({ price: P["team_" + k + "_" + every], quantity: t.seats[k] })),
       expires_at: Math.floor(t.until / 1000),
-      success_url: app ? origin + "/plan-done" : origin + (pack ? "/team/usage?paid=1" : "/team/new?paid=1"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/team/usage" : "/plans?for=business"),
+      success_url: app ? origin + "/plan-done" : origin + (pack ? "/team/usage?paid=1" : again ? "/team/billing" : "/team/new?paid=1"), cancel_url: app ? origin + "/plan-done?back=1" : origin + (pack ? "/team/usage" : again ? "/team/billing" : "/plans?for=business"),
       ...(pack ? { payment_intent_data: { metadata: meta } } : { subscription_data: { metadata: { team: id, plan: "team" } } }),
       ...payWay(env),
     }, { ...o, once: "team-checkout-" + id + "-" + t.n });

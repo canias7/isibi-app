@@ -211,7 +211,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
 
     async function invite() {
       const emails = [...new Set((Array.isArray(b.emails) ? b.emails : [b.email]).map(cleanEmail))];
-      if (!emails.length || emails.length > 20 || emails.some((e) => !e)) return refuse("email");
+      if (!emails.length || emails.length > TEAM.max || emails.some((e) => !e)) return refuse("email");
       const secrets = emails.map(newSecret);
       const r = await team(env, id, "invite", { by, emails, kind: String(b.kind || "standard"), hashes: await Promise.all(secrets.map(hashOf)), ids: emails.map(() => crypto.randomUUID().slice(0, 13)) }, now);
       if (!r.ok) return refuse(r.why, { ...(r.max ? { max: r.max } : {}), ...(r.email ? { error: r.email + " is in this team already." } : {}) });
@@ -274,7 +274,7 @@ export async function handleTeam(request, env, ctx, deps, { fetchFn = fetch, now
       if (!sold) return refuse("price");
       if (kind === "yearly") { const r = await payYearly(env, id, o); return r.why ? refuse(r.why) : await seen(); }
       const origin = originOf(env);
-      const r = kind === "portal" ? await teamPortal(env, id, { origin }, o) : await teamCheckout(env, id, { by, kind: b.kind === "pack" ? "pack" : "team", every: b.every === "year" ? "year" : "month", uid, cents: Number(b.cents) || 0, email: user.email, app: b.app === true, origin }, { fetchFn, now });
+      const r = kind === "portal" ? await teamPortal(env, id, { origin }, o) : await teamCheckout(env, id, { by, again: true, kind: b.kind === "pack" ? "pack" : "team", every: b.every === "year" ? "year" : "month", uid, cents: Number(b.cents) || 0, email: user.email, app: b.app === true, origin }, { fetchFn, now });
       return r.url ? json({ ok: true, url: r.url }) : r.why === "cap" ? json({ error: "That would go over the team’s limit for packs. Nothing was bought.", why: "cap" }, 409) : refuse(r.why);
     }
   } catch (e) {

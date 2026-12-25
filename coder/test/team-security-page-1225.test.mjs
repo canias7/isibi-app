@@ -20,13 +20,13 @@ let B = null;
 test.after(async () => { if (B) await B.close(); });
 
 /** The page in one place, signed in as `who` (or not). `as`: who signs in at the company, or null: it says no. */
-async function open(w, { who = null, where = "web", dark = false, at = "/team/settings", as = null, app = "0.2.0", init = null } = {}) {
+async function open(w, { who = null, where = "web", dark = false, at = "/team/settings", as = null, app = "1.2.0", init = null } = {}) {
   B = B || await chromium.launch({ executablePath: existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined, args: ["--no-sandbox"] });
   const phone = where === "phone", errors = [], ctl = { as, down: false, hold: null, asked: [] };
   const ctx = await B.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 860 }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: phone, isMobile: phone, userAgent: "Mozilla/5.0 " + (phone ? "(iPhone) GoFartherApp/" + app : "(Macintosh)"), locale: "en-US" });
   const [proof, team] = who ? who.proof.split("~") : [], place = team ? JSON.stringify({ id: team, uid: Object.values(w.kept(team).people).find((x) => x.uid === who.uid).place, person: who.uid }) : "";
   await ctx.addInitScript(([s, d, pl]) => { if (location.host !== "gofarther.test") return; if (d) localStorage.setItem("gf_theme", "dark"); if (s && !sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("gf_session_v1", s); if (pl) localStorage.setItem("gf_in_team", pl); } }, [who ? JSON.stringify({ ...who.session, proof }) : "", dark, place]);
-  if (phone) await ctx.addInitScript(() => { window.sheet = []; window.Capacitor = { Plugins: { Browser: { open: (o) => { window.sheet.push(o.url); }, close: async () => { window.sheet.push("closed"); } }, App: { addListener: (n, f) => { window.appLink = (url) => f({ url }); }, getLaunchUrl: async () => null } } }; });
+  if (phone) await ctx.addInitScript(() => { window.sheet = []; window.Capacitor = { Plugins: { Browser: { open: (o) => { window.sheet.push(o.url); }, close: async () => { window.sheet.push("closed"); } }, App: { addListener: (n, f) => { if (n === "appUrlOpen") window.appLink = (url) => f({ url }); }, getLaunchUrl: async () => null } } }; });
   if (init) await ctx.addInitScript(init);
   await ctx.route(APP + "/**", async (route) => {
     const q = route.request(), u = new URL(q.url());
@@ -79,7 +79,7 @@ for (const [where, dark] of LOOKS) run("set up from nothing to on, " + where + (
   await p.setInputFiles('[name="file"]', { name: "metadata.xml", mimeType: "text/xml", buffer: Buffer.from(metadata("https://idp.sunny-shop.com/saml")) }); await see("metadata.xml"); await shot("06-connect"); await press("Connect");
   await see("Connected to idp.sunny-shop.com"); await shot("07-test"); await press("Test sign-in");
   // (The phone app and the desktop app open the company's page beside them; the website goes there and comes back to this page.)
-  if (where === "phone") { const url = await p.waitForFunction(() => window.sheet[0]).then((h) => h.jsonValue()); const r = await w.call(w.company(url, { email: "ana@sunny-shop.com" })); assert.match(r.raw, /All done.*gofarther:\/\/back/s); await p.evaluate(() => window.appLink("gofarther://back")); }
+  if (where === "phone") { const url = await p.waitForFunction(() => window.sheet[0]).then((h) => h.jsonValue()); const r = await w.call(w.company(url, { email: "ana@sunny-shop.com" })); assert.match(r.raw, /All done/); const back = /gofarther:\/\/back\?n=[\w-]+/.exec(r.raw)[0]; await p.evaluate((u) => window.appLink(u), back); }
   await see("It works"); await see("ana@sunny-shop.com", ".ts-dlg"); await shot("08-works"); await fits(); assert.equal(new URL(p.url()).pathname + new URL(p.url()).hash, "/team/settings");
   await press("Turn on"); await see("Everyone uses it"); await shot("09-manage"); await fits();
   await x.flip("Everyone uses company sign-in"); await see("the team closes for them"); await see("sam@freelance.dev", ".ts-dlg"); await shot("10-need"); await press("Turn on"); await p.waitForSelector('[data-ts="need"][aria-checked="true"]');

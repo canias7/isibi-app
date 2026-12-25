@@ -10,6 +10,7 @@ import { eraseDue } from "../src/team-routes.mjs";
 import { ownerSkills, ownerPluginParts } from "../src/coder-plugins.mjs";
 import { readPermissions } from "../src/coder-routes.mjs";
 import { triggerHookCall } from "../src/coder-schedules.mjs";
+import { chatPreview, handlePreview } from "../src/coder-apppreview.mjs";
 
 const DAY = 86400000;
 const run = (name, fn, o) => test(name, async () => { const w = world(o); try { await fn(w); } finally { w.end(); } });
@@ -230,4 +231,16 @@ run("what the team shares reaches everybody in it, and only there", async (w) =>
   const first = async (x) => (await mia.get("/connectors", x)).d.catalog[0]; assert.equal((await first(o)).group, "From your team"); assert.equal((await first(o)).name, "Stock"); assert.notEqual((await first({})).name, "Stock");
   await ana.post(url + "/skill", { name: "house-style", on: false }); await ana.post(url + "/connector", { name: "stock", on: false });
   assert.deepEqual(await ownerSkills(w.bucket, miaAt.place), []); assert.notEqual((await first(o)).name, "Stock");
+});
+run("a cloud chat's app preview: somebody removed is out of an address and a cookie they still hold", async (w) => {
+  const { ana, mia, t, url, miaAt } = await three(w), env = { ...w.env, CODER_ON: "on", CODER_PREVIEW_HOST: "previews.example" }, id = "shop-abc12", at = { "content-type": "application/json" };
+  await w.bucket.put("coder/" + miaAt.place + "/" + id + "/meta.json", JSON.stringify({ id, repo: "a/b", status: "idle" }));
+  const got = async () => (await (await chatPreview({ request: new Request("https://x.test/", { method: "POST", headers: at, body: '{"port":3000}' }), env, uid: miaAt.place, id, meta: { id } })).json()).url;
+  const chatOf = () => ({ fetch: async () => new Response(':{"status":200,"headers":[["content-type","text/plain"]]}\nthe app', { headers: { "content-type": "text/plain" } }) });
+  const go = (u, headers = {}) => handlePreview(new Request(u, { headers, redirect: "manual" }), env, { chatOf });
+  const link = await got(), cookie = (await go(link)).headers.get("set-cookie").split(";")[0], home = new URL("/", link).href, r = await go(home, { cookie });
+  assert.equal(r.status, 200); assert.equal(await r.text(), "the app");
+  const later = await got(); await ana.post(url + "/remove", { uid: mia.id });
+  assert.equal((await go(home, { cookie })).status, 403, "the cookie"); const c2 = ((await go(later)).headers.get("set-cookie") || "").split(";")[0]; assert.equal((await go(home, { cookie: c2 })).status, 403, "a fresh address");
+  assert.equal((await mia.get("/projects/" + id + "/term", { team: t.id })).status, 403, "and its terminal");
 });

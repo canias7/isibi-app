@@ -16,6 +16,7 @@
 //     x-coder-headers  its headers, as base64url JSON
 //     body             its body
 import { chatShut } from "./team-place.mjs";
+import { termAlive } from "./coder-termkeys.mjs";
 import { okHost, hostMatches, keyAllowed, headerValue, REPO_NOT_ENABLED, API_PATH_NOT_AVAILABLE } from "../container/coder-secrets.mjs";
 import { readEnvData, envIdOf } from "./coder-environments.mjs";
 import { pkcs1ToPkcs8 } from "./coder-mentions.mjs";
@@ -204,9 +205,9 @@ export async function handleEgress(request, env, { fetchFn = fetch } = {}) {
   try { const o = await bucket.get("coder/" + uid + "/" + id + "/meta.json"); meta = o ? JSON.parse(await o.text()) : null; } catch { meta = null; }
   // Only a job that is running now, or the chat's last job while its background commands still run (Bash docs pass 8;
   // Claude Code's cloud environments: a saved key "applies in every session that runs in the environment … until you delete
-  // it", so a dev server or a monitor left running keeps its keys and `gh` after the answer).
+  // it", so a dev server or a monitor left running keeps its keys and `gh` after the answer), or its owner has a terminal open.
   const bgAlive = !!meta && Array.isArray(meta.background) && meta.background.length > 0;
-  if (!meta || String(meta.turn) !== turn || (meta.status !== "running" && !bgAlive)) return text("that job is not running", 403);
+  if (!meta || String(meta.turn) !== turn || (meta.status !== "running" && !bgAlive && !(await termAlive(bucket, uid, id, turn)))) return text("that job is not running", 403);
   let target;
   try { target = new URL(String(h.get("x-coder-url") || "")); } catch { return text("bad address"); }
   const host = target.hostname.toLowerCase();

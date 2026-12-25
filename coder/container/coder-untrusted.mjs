@@ -97,6 +97,7 @@ const SOURCES = Object.freeze({
   web_fetch: "web page", web_search: "web search result",
   agent: "helper report", send_message: "helper report", read_chat: "chat", workflow: "helper report",
   pr_read: "GitHub content", pr_comments: "GitHub content", page_comments: "page comment", page_data: "page data",
+  phone_calendar: "phone calendar", phone_contacts: "phone contacts", phone_reminders: "phone reminders", phone_alarm: "phone alarm",
 });
 export function sourceOf(name, isConnector = () => false) {
   const n = String(name || "");
