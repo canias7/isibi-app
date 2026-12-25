@@ -833,6 +833,22 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - A local chat shows only on its own computer. A cloud chat shows everywhere you sign in; in the desktop app's list it has a small cloud beside its name.
 
+### The phone app
+
+- Go Farther for iPhone and Android has the same cloud chats as the website, for Coder and for Mate. What you start on one goes on on the other.
+
+- Signing in with Google, GitHub or Apple, Connect GitHub and a connector's sign-in open in a sheet on top of the app, and it closes by itself when you're done.
+
+- + attaches a photo you take now, one you have, or a file. A file a chat made: on an iPhone, Download opens the share menu, with Save to Files; on Android it goes into your Downloads, with a Share button.
+
+- When notifications are on for the app, Settings, General, Notifications has On for this phone. Pressing a notification opens its chat.
+
+- On Mate's screen, after Take control, a row under the picture lets you type into the page, press Enter or Tab, and scroll.
+
+- The small flag under an answer reports it to Go Farther. Take out anything private first.
+
+- To delete your account on your phone or on the website: Settings, Profile, Delete account, then type DELETE.
+
 ### What a cloud chat works on
 
 - A GitHub repository: choose it in the middle of the screen (search yours, or open any public one), and the branch to start from under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.

@@ -1844,6 +1844,9 @@ body:has(#gfApp) .cd-tp[data-side="bottom"] { border-top: 1px solid #4e4b47 }
 #gfApp .cd-set-namebox input { border: 1px solid #56534e; background: #252525; color: #ecebeb }
 #gfApp .cd-set-mini { border: 1px solid #56534e; background: #252525; color: #ecebeb }
 #gfApp .cd-set-mini-dark { background: #e1e0df; border-color: #e2e1e0; color: #212121 }
+#gfApp .cd-set-delbox p { color: #aba69f }
+#gfApp .cd-set-delbox input { border: 1px solid #56534e; background: #252525; color: #ecebeb }
+#gfApp .cd-set-mini.cd-set-red { color: #212121 }
 #gfApp .cd-set-err { color: #d96e68 }
 #gfApp .cd-set-genpart > .cd-set-head { color: #a4a09a }
 #gfApp .cd-set-gcard { background: #252525; border: 1px solid #4b4944 }

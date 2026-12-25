@@ -315,7 +315,8 @@ import { ghAutoRoute, seesRepo } from "./coder-ghcloud.mjs";
 import { bodyUpTo } from "./host-cloud.mjs";
 import { handleWebhook, loginKey, profileKey, branchKey, failedCheckNow, startAutofix, watchAutofix } from "./coder-mentions.mjs";
 import { repoReviewKey, reviewSettingsOf, REVIEW_RUNS, REVIEW_LEVELS, REVIEW_STOPPED } from "./coder-review.mjs";
-import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES } from "./coder-push.mjs";
+import { readPush, changePush, cleanSub, vapidKeys, notifyOwner, seenKey, MAX_DEVICES, takePhone, dropPhone } from "./coder-push.mjs";
+import { nativeReady, cleanNative } from "./coder-push-native.mjs";
 import { listEnvs, readEnvData, writeEnvData, envForRepo, envIdOf, markUsed, GLOOPY_ENV } from "./coder-environments.mjs";
 import { environmentRoutes, reachRunning as reachEnv, secretFrom, secretsWithout, secretList } from "./coder-envroutes.mjs";
 import { parkRecord, parkedMeta, parkedOf, parkAnswer, closeParked, stopParked, stoppedEvents, closedEvents, CARD_CLOSED, CLOSED_BY_MESSAGE } from "../container/coder-park.mjs";
@@ -351,7 +352,10 @@ import { keepBackup, readBackup, forgetSite, WORK_MAX, BROWSER_MAX } from "./glo
 import { watchJob, watchKey, watchBackground, WATCH_PREFIX } from "./coder-watch.mjs";
 import { livePass, LIVE_PATH, readLive, dropLive, wholeSteps, interruptedSteps, prunePics, dropPics } from "./coder-live.mjs";
 import { gitAccess } from "./coder-git.mjs";
-import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, catalogEntryOf, logoOf, addConnector, removeConnector, finishSignIn, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { authNotesOf, readConnectors, connectorOut, setPerms, suggestConnectors, CATALOG, catalogEntryOf, logoOf, addConnector, removeConnector, finishSignIn, signInNonce, toolsFor as connectorTools, keepJobTools, refreshTools, clientDoc, localClientDoc, jobConnectors, expandConnectorRefs, readConnectorSettings, writeConnectorSettings, setConnectorState, STATE_COOKIE as MCP_COOKIE, CALLBACK_PATH as MCP_CALLBACK, jobTool, callTool } from "./coder-mcp.mjs";
+import { APP_NONCE, isAppNonce, backToApp, stateNonce } from "./coder-appback.mjs";
+/** Asked for by the phone app's page (coder.js call): the mark its sign-ins carry. */
+const fromApp = (request) => (request.headers.get("x-gf-app") === "1" ? APP_NONCE : "");
 import { githubReady, makeState, readState, newNonce, STATE_COOKIE, signInUrl, installUrl, exchangeCode, saveConnection, forgetConnection, userToken, gh, ghRead, repoAccess, listRepos, prStatuses, prLine, openPullRequest, editPullRequest, prFailNote, postReview, branchNameOk, defaultBranchOf, branchAt, OWN_MARK, REPO, BRANCH, seal, unseal } from "./coder-github.mjs";
 
 /** The paused cloud chats only: a person's local chats have no cap (2026-12-16). */
@@ -1958,6 +1962,9 @@ export async function handleCoder(request, env, ctx, deps) {
     const cookie = String(request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(STATE_COOKIE + "="));
     const uid = await readState(env, url.searchParams.get("state"), Date.now(), cookie ? decodeURIComponent(cookie.slice(STATE_COOKIE.length + 1)) : "");
     const code = url.searchParams.get("code");
+    // STARTED IN THE PHONE APP (2026-12-25): GitHub was shown in the app's browser sheet, which has none of the app's cookies. The
+    // answer goes back to the app, whose page finishes it signed in (POST github/finish), only for the account the state is for.
+    if (isAppNonce(stateNonce(url.searchParams.get("state")))) return backToApp({ github: code && (await readState(env, url.searchParams.get("state"), Date.now())) ? "finish" : "failed", code, state: url.searchParams.get("state") });
     // THE FIRST TRY FAILED (owner, 2026-11-29: "GitHub did not connect. Try again.", then the second try worked): the browser
     // did not send the start's cookie back on GitHub's first return (its sign-in or authorize step in between). A genuine,
     // fresh state then goes back to the page, which finishes it signed in (POST github/finish): only for the account the
@@ -1976,6 +1983,8 @@ export async function handleCoder(request, env, ctx, deps) {
   if (parts[0] === "connectors" && parts[1] === "callback") {
     const back = String(env.APP_ORIGIN || "https://gofarther.dev") + "/";
     const cookie = String(request.headers.get("cookie") || "").split(/;\s*/).find((c) => c.startsWith(MCP_COOKIE + "="));
+    // (Started in the phone app: finished there, as GitHub's above.)
+    if (isAppNonce(await signInNonce(env, bucket, url.searchParams.get("state")))) return backToApp({ connector: url.searchParams.get("code") && !url.searchParams.get("error") ? "finish" : "failed", code: url.searchParams.get("code"), state: url.searchParams.get("state"), iss: url.searchParams.get("iss") });
     if (url.searchParams.get("error")) return Response.redirect(back + "?connector=failed", 302);
     try { await finishSignIn(env, bucket, { state: url.searchParams.get("state"), code: url.searchParams.get("code"), nonce: cookie ? decodeURIComponent(cookie.slice(MCP_COOKIE.length + 1)) : "", iss: url.searchParams.get("iss") || "", fetchFn }); }
     catch { return Response.redirect(back + "?connector=failed", 302); }
@@ -2070,7 +2079,7 @@ export async function handleCoder(request, env, ctx, deps) {
     }
     if (what === "start" && request.method === "GET") {
       // The random value goes in a cookie for the whole gofarther.dev (the callback is on coder.gofarther.dev).
-      const nonce = newNonce();
+      const nonce = fromApp(request) + newNonce();
       const res = json({ ok: true, url: signInUrl(env, await makeState(env, uid, Date.now(), nonce)) });
       const host = new URL(String(env.CODER_PUBLIC_URL || "https://coder.gofarther.dev")).hostname.split(".").slice(-2).join(".");
       res.headers.append("set-cookie", STATE_COOKIE + "=" + nonce + "; Path=/api/coder/github; Domain=" + host + "; Max-Age=900; HttpOnly; Secure; SameSite=Lax");
@@ -2128,6 +2137,13 @@ export async function handleCoder(request, env, ctx, deps) {
     // EVERY CONNECTOR OFF OR ON AT ONCE, for every chat (Claude Code: a deny rule "mcp__*").
     if (cid === "settings" && request.method === "POST") { let b2 = {}; try { b2 = (await request.json()) || {}; } catch { b2 = {}; } await writeConnectorSettings(bucket, uid, { allOff: b2.allOff === true }); return json({ ok: true, allOff: b2.allOff === true }); }
     if (!cid && request.method === "GET") return json({ ok: true, allOff: (await readConnectorSettings(bucket, uid)).allOff, connectors: (await readConnectors(bucket, uid)).map(connectorOut), catalog: CATALOG, callback: String(env.CODER_PUBLIC_URL || "").replace(/\/+$/, "") + MCP_CALLBACK });
+    // THE PHONE APP FINISHES A CONNECTOR'S SIGN-IN here, signed in: only one it started itself, for this account.
+    if (cid === "finish" && parts.length === 2 && request.method === "POST") {
+      let b = {}; try { b = (await request.json()) || {}; } catch { b = {}; }
+      try { await finishSignIn(env, bucket, { state: String(b.state || ""), code: String(b.code || ""), iss: String(b.iss || ""), appFor: uid, fetchFn }); }
+      catch { return json({ error: "The sign-in did not finish. Try again." }, 400); }
+      return json({ ok: true });
+    }
     if (cid && !/^c[a-z0-9]{6,20}$/.test(cid)) return json({ error: "no such connector" }, 404);
     if (cid && request.method === "DELETE") return (await removeConnector(bucket, uid, cid)) ? json({ ok: true }) : json({ error: "no such connector" }, 404);
     if (request.method !== "POST") return json({ error: "method" }, 405);
@@ -2141,7 +2157,7 @@ export async function handleCoder(request, env, ctx, deps) {
       const c = await setPerms(bucket, uid, cid, { tool: String(body.tool || ""), group: String(body.group || ""), perm: body.perm });
       return c ? json({ ok: true, connector: connectorOut(c) }) : json({ error: "not changed" }, 400);
     }
-    const nonce = newNonce();
+    const nonce = fromApp(request) + newNonce();
     // (Sign-in only, no API keys: owner, 2026-11-11, "only do the ones with mcp, tho not api key". A key sent is ignored.)
     let r;
     try { r = await addConnector(env, bucket, uid, { name: body.name, url: body.url, key: "", id: cid, nonce, later: body.later === true, clientId: typeof body.clientId === "string" ? body.clientId : "", clientSecret: typeof body.clientSecret === "string" ? body.clientSecret : "", scopes: typeof body.scopes === "string" ? body.scopes : "", fetchFn }); }
@@ -2190,17 +2206,21 @@ export async function handleCoder(request, env, ctx, deps) {
   // required"): this account's devices (each a browser's push subscription, kept sealed) and its two switches.
   if (parts[0] === "push") {
     const cfg = await readPush(env, bucket, uid);
-    if (parts.length === 1 && request.method === "GET") return json({ ok: true, key: (await vapidKeys(env, bucket)).publicKey, decides: cfg.decides, actions: cfg.actions, devices: cfg.subs.length });
+    if (parts.length === 1 && request.method === "GET") return json({ ok: true, key: (await vapidKeys(env, bucket)).publicKey, decides: cfg.decides, actions: cfg.actions, devices: cfg.subs.length, native: nativeReady(env) });
     if (request.method !== "POST") return json({ error: "method" }, 405);
     let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
     if (parts[1] === "subscribe") {
-      const s = cleanSub(body);
-      if (!s) return json({ error: "that is not a browser's push address" }, 400);
-      const { subs } = await changePush(env, bucket, uid, (c) => ({ ...c, subs: [...c.subs.filter((x) => x.endpoint !== s.endpoint), { ...s, at: Date.now() }].slice(-MAX_DEVICES) }));
+      // (THE PHONE APP, 2026-12-25: { native: "ios" | "android", token }; `was`: the token it had before, which Apple or Google replaced.)
+      const s = body.native ? cleanNative(body) : cleanSub(body), was = body.native && body.was ? cleanNative({ native: body.native, token: body.was }) : null;
+      if (!s) return json({ error: body.native ? "that is not a phone's push token" : "that is not a browser's push address" }, 400);
+      if (s.native) { if (!nativeReady(env)[s.native]) return json({ error: "Notifications are not set up for this app yet." }, 503); await takePhone(env, bucket, uid, s); }
+      if (was && was.endpoint !== s.endpoint) await dropPhone(bucket, uid, was.endpoint);
+      const { subs } = await changePush(env, bucket, uid, (c) => ({ ...c, subs: [...c.subs.filter((x) => x.endpoint !== s.endpoint && !(was && x.endpoint === was.endpoint)), { ...s, at: Date.now() }].slice(-MAX_DEVICES) }));
       return json({ ok: true, devices: subs.length });
     }
     if (parts[1] === "unsubscribe") {
       const { subs } = await changePush(env, bucket, uid, (c) => ({ ...c, subs: c.subs.filter((x) => x.endpoint !== String(body.endpoint || "")) }));
+      await dropPhone(bucket, uid, body.endpoint);
       return json({ ok: true, devices: subs.length });
     }
     if (parts[1] === "settings") {

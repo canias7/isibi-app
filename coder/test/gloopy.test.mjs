@@ -195,7 +195,7 @@ test("GL8 (2026-11-09) Mate's notifications say Mate and open its tab; Coder's a
   const ev = [{ type: "question", text: "Which day?" }, { type: "notify", text: "The flights are cheaper on Friday." }];
   assert.deepEqual(pushesFor(ev, { kind: "gloopy", title: "Mate", at: Date.now() }).map((p) => p.title), ["Mate needs your answer", "Mate"]);
   assert.deepEqual(pushesFor(ev, { title: "Fix the tests", repo: "ana/shop", at: Date.now() }).map((p) => p.title), ["Coder needs your answer · Fix the tests", "Coder · Fix the tests"]);
-  assert.match(readFileSync(new URL("../src/coder-push.mjs", import.meta.url), "utf8"), /url: GLOOPY_CHAT_ID\.test\(chat\) \? "\/gloopy" : chat \? "\/\?chat=" \+ encodeURIComponent\(chat\) : "\/"/);
+  assert.match(readFileSync(new URL("../src/coder-push.mjs", import.meta.url), "utf8"), /url: GLOOPY_CHAT_ID\.test\(chat\) \? "\/gloopy\?chat=" \+ encodeURIComponent\(chat\) : chat \? "\/\?chat=" \+ encodeURIComponent\(chat\) : "\/"/);
 });
 
 // ── GLOOPY'S TAB ON THE PAGE ────────────────────────────────────────────────

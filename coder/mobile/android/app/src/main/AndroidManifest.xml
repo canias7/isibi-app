@@ -22,7 +22,23 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Coming back from a sign-in in the browser sheet (gofarther://signin, gofarther://back). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gofarther" />
+            </intent-filter>
+
         </activity>
+
+        <!-- Notifications: the small white icon and the channel they arrive on. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_gofarther" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="jobs" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -34,6 +50,13 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
     </application>
+
+    <!-- "Take photo" opens the phone's own camera app, and Share its share sheet: Android asks which apps this one looks for. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
 
     <!-- Permissions -->
 

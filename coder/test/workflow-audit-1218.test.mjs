@@ -62,7 +62,7 @@ test("WA4 the deploy: live only from refs/heads/main (a tag named main does not 
   assert.match(d, /- name: "Live: its keys"\n\s+if: env\.TARGET == 'live'\n[\s\S]*?npx --yes wrangler@4\.107\.0 secret bulk "\$f"\n\s+rm -f "\$f"/);
   assert.match(d, /- name: Deploy Coder\n\s+if: env\.TARGET == 'live'\n\s+env:\n\s+CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_API_TOKEN \}\}\n\s+CLOUDFLARE_ACCOUNT_ID: \$\{\{ secrets\.CLOUDFLARE_ACCOUNT_ID \}\}\n[\s\S]*?\n\s+npx --yes wrangler@4\.107\.0 deploy\n/);
   // The live keys' file holds the same five keys the action sent, and the two optional addresses of the feedback email (2026-12-22).
-  assert.match(d, /const n = \["XAI_API_KEY", "GITHUB_APP_CLIENT_SECRET", "CODER_TOKEN_KEY", "CODER_GITHUB_WEBHOOK_SECRET", "CODER_GITHUB_APP_PRIVATE_KEY", "FEEDBACK_EMAIL_TO", "FEEDBACK_EMAIL_FROM"\];[^\n]*"\$f"\n\s+npx --yes wrangler@4\.107\.0 secret bulk "\$f"\n/);
+  assert.match(d, /const n = \["XAI_API_KEY", "GITHUB_APP_CLIENT_SECRET", "CODER_TOKEN_KEY", "CODER_GITHUB_WEBHOOK_SECRET", "CODER_GITHUB_APP_PRIVATE_KEY", "FEEDBACK_EMAIL_TO", "FEEDBACK_EMAIL_FROM", "APNS_KEY_ID", "APNS_KEY_P8", "APNS_TEAM_ID", "FCM_SERVICE_ACCOUNT"\];[^\n]*"\$f"\n\s+npx --yes wrangler@4\.107\.0 secret bulk "\$f"\n/);
   const check = d.slice(d.indexOf("- name: Check it answers"));
   assert.match(check, /if \[ "\$TARGET" = live \]; then echo "::error::\$SITE did not answer after 6 tries\."; exit 1; fi\n/);
 });

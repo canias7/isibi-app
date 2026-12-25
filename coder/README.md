@@ -3295,8 +3295,17 @@ The desktop app's window has no Web Push: while the app is open (minimized too;
 its background throttling is off) the page watches the chats itself and shows
 the same notifications with the same switches (the chat list's `waiting`, what
 a job left for the owner, and `ran`, how long it took), turned on per app. The
-phone app (Capacitor) has none yet: native push needs the owner's Firebase and
-Apple accounts.
+phone apps (from 1.1) get theirs through Apple's and Google's services
+(`src/coder-push-native.mjs`, 2026-12-25), off until their keys exist: the steps
+are in `mobile/README.md`. A phone belongs to one account at a time
+(`coder/push/<hash>.json`), and gives up its place when it signs out.
+
+**The phone apps' side of the page** (2026-12-25): `public/phone-app.js`, only in
+an app of version 1.1 or later (`window.gfPhone`): links, sign-ins in the browser
+sheet and back through `gofarther://` (`src/coder-appback.mjs`; the page's calls
+carry `x-gf-app: 1`, and `POST /api/coder/connectors/finish` ends a connector's),
+saving and sharing files, the camera, Android's back button, the status bar and
+notifications. `mobile/README.md` lists them.
 
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each

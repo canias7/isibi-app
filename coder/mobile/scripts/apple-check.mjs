@@ -8,7 +8,7 @@
 //   KID, ISS          the key's ID and issuer ID
 //   KEY_PATH          the key file (AuthKey_….p8), put there for this run only
 //   BUNDLE_ID         dev.gofarther.app      APP_NAME   Go Farther
-import { readFileSync } from "node:fs";
+import { readFileSync, appendFileSync } from "node:fs";
 import { createPrivateKey, sign } from "node:crypto";
 
 const API = "https://api.appstoreconnect.apple.com/v1";
@@ -25,9 +25,10 @@ export function appleToken({ kid, iss, key, now = Date.now() }) {
 /**
  * Register the ID if needed; say whether the app exists; with `create`, try to
  * make the app in App Store Connect too (owner, 2026-11-06: "can't you do
- * that"). Returns { registered, appExists, created, createError }.
+ * that"). Returns { registered, appExists, created, createError }; with `push`,
+ * also { push }: whether the ID may use notifications (2026-12-25).
  */
-export async function appleCheck({ kid, iss, key, bundleId, appName, sku = "gofarther", locale = "en-US", create = false, fetchFn = fetch, log = console.log }) {
+export async function appleCheck({ kid, iss, key, bundleId, appName, sku = "gofarther", locale = "en-US", create = false, push = false, fetchFn = fetch, log = console.log }) {
   const token = appleToken({ kid, iss, key });
   const call = async (method, path, body) => {
     const r = await fetchFn(API + path, { method, headers: { authorization: "Bearer " + token, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
@@ -58,7 +59,18 @@ export async function appleCheck({ kid, iss, key, bundleId, appName, sku = "gofa
       log("Made the app " + appName + " in App Store Connect.");
     } catch (e) { createError = String(e.message || e); log("Apple did not let the key make the app: " + createError); }
   }
-  return { registered, appExists, created, createError };
+  if (!push) return { registered, appExists, created, createError };
+  // NOTIFICATIONS (2026-12-25): switched on for the app ID. If Apple refuses, the app is still built, without them.
+  let pushOn = false;
+  try {
+    const has = await call("GET", "/bundleIds/" + bundle.id + "/bundleIdCapabilities");
+    pushOn = (has.data || []).some((c) => c.attributes && c.attributes.capabilityType === "PUSH_NOTIFICATIONS");
+    if (!pushOn) {
+      await call("POST", "/bundleIdCapabilities", { data: { type: "bundleIdCapabilities", attributes: { capabilityType: "PUSH_NOTIFICATIONS" }, relationships: { bundleId: { data: { type: "bundleIds", id: bundle.id } } } } });
+      pushOn = true; log("Switched on notifications for the app ID.");
+    } else log("Notifications are on for the app ID.");
+  } catch (e) { log("::warning::Notifications could not be switched on for the app ID, so this build has none: " + String(e.message || e)); }
+  return { registered, appExists, created, createError, push: pushOn };
 }
 
 /** The app's latest builds as Apple sees them: version, build number, processing state, upload time. */
@@ -84,8 +96,10 @@ if (import.meta.url === "file://" + process.argv[1]) {
   const { KID, ISS, KEY_PATH, BUNDLE_ID = "dev.gofarther.app", APP_NAME = "Go Farther" } = process.env;
   if (process.env.STATUS === "1") {
     buildStatus({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID }).catch((e) => { console.log("::error::" + String(e.message || e)); process.exit(1); });
-  } else appleCheck({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID, appName: APP_NAME, create: process.env.CREATE_APP === "1" })
-    .then(({ appExists, createError }) => {
+  } else appleCheck({ kid: KID, iss: ISS, key: readFileSync(KEY_PATH, "utf8"), bundleId: BUNDLE_ID, appName: APP_NAME, create: process.env.CREATE_APP === "1", push: process.env.PUSH === "1" })
+    .then(({ appExists, createError, push }) => {
+      // (Read by the build step: only a build whose app ID may use notifications asks for them, so signing never fails over it.)
+      if (push && process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, "GF_ENTITLEMENTS=App/App.entitlements\n");
       if (!appExists) {
         console.log("::error::" + (createError ? "Apple did not let the key make the app (" + createError + "). " : "") + "Create the app in App Store Connect first: https://appstoreconnect.apple.com/apps → + → New App → iOS, name " + APP_NAME + ", Bundle ID " + BUNDLE_ID + ", any SKU (e.g. gofarther). Then press the button again.");
         process.exit(1);

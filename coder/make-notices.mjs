@@ -70,6 +70,8 @@ export const BUNDLED = Object.freeze({
     { name: "Capacitor for iOS (capacitor-swift-pm, includes Capacitor's Cordova layer)", version: "8.5.3", license: "MIT (Cordova parts Apache-2.0)", where: "the iPhone app", text: MIT("2017-present Drifty Co.") + "\n\n" + APACHE_NOTE },
     { name: "Apache Cordova for Android", version: "14.0.1", license: "Apache-2.0", where: "the Android app", text: APACHE_NOTE },
     { name: "AndroidX (appcompat 1.7.1, coordinatorlayout 1.3.0, core 1.17.0, core-splashscreen 1.2.0, activity 1.11.0, fragment 1.8.9, webkit 1.14.0) and the Kotlin standard library they use", version: "see names", license: "Apache-2.0", where: "the Android app", text: "Copyright The Android Open Source Project. " + APACHE_NOTE },
+    { name: "Firebase Cloud Messaging for Android (firebase-messaging) and the Google Play services libraries it uses", version: "25.0.1", license: "Apache-2.0", where: "the Android app (notifications)", text: APACHE_NOTE },
+    { name: "Ionic's filesystem libraries for Android and iOS (ion-android-filesystem, ion-ios-filesystem)", version: "with @capacitor/filesystem 8.1.7", license: "MIT", where: "the phone apps", text: MIT("2025 Ionic") },
   ],
   page: [
     { name: "xterm.js and its fit, web-links and search addons", version: "not recorded in the files", license: "MIT", where: "/vendor/xterm*.js, /vendor/xterm.css", text: MIT("2017-2019, The xterm.js authors; Copyright (c) 2014-2016, SourceLair Private Company; Copyright (c) 2012-2013, Christopher Jeffrey") },

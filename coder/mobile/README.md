@@ -1,25 +1,105 @@
 # Go Farther for iPhone and Android
 
-The phone app (owner, 2026-11-06). Like the desktop app, it is gofarther.dev in
-its own app (Capacitor), so every feature built on the site is in the app at
-once. The page knows it is in the app (its browser name ends in
-`GoFartherApp/…`): it hides the "Download for Mac / Windows" buttons, opens
-links to other sites in the app's own browser sheet (Safari / Chrome on top),
-and keeps GitHub's sign-in pages inside so Connect GitHub comes back to the app.
-It keeps clear of the status bar and the home bar.
+The phone app. Like the desktop app, it is gofarther.dev in its own app
+(Capacitor), so everything built on the site is in the app at once. It offers
+cloud chats only, for Coder and for Mate. The page knows it is in the app (its
+browser name ends in `GoFartherApp/…`), and what it then does with the phone is
+in one file, `coder/public/phone-app.js` (look: `phone-app.css`; tests:
+`coder/test/phone-app-page-1225.test.mjs`, `phone-app-server-1225.test.mjs`).
 
 | Path | What it is |
 |---|---|
-| `capacitor.config.json` | The app: its name and ID (`dev.gofarther.app`), the site it opens, GitHub's sign-in allowed inside, the offline page |
-| `www/` | The offline page ("Can't reach Go Farther") |
-| `android/`, `ios/` | The Android and iPhone projects (GF icons, splash screens) |
+| `capacitor.config.json` | The app: its name and ID (`dev.gofarther.app`), the site it opens, the offline page. No other site loads inside the app |
+| `www/` | The offline page ("Can't reach Go Farther") and the third-party notices |
+| `android/`, `ios/` | The Android and iPhone projects. `GoFartherPlugin.java` saves a file into Downloads and says whether this build has its Firebase settings |
+| `scripts/apple-check.mjs` | Before the iPhone build: the app ID at Apple, its notifications, and whether the app is in App Store Connect |
 | `test/` | `npm test` |
 
 After changing `capacitor.config.json` or the plugins: `npm install`, then
-`npx cap sync`.
+`npx cap sync`, then `node make-notices.mjs` from `coder/`.
 
-Build it: the **build phone apps** button in GitHub Actions (free: the
-repository is public). Android: `GoFarther-android.apk`, which installs on an
-Android phone directly. iPhone: built for the simulator to check it compiles;
-a real iPhone (TestFlight) needs the owner's Apple certificates as GitHub
-secrets.
+**A new version:** the number is in `package.json`, `capacitor.config.json`
+(`GoFartherApp/…`), `android/app/build.gradle` and the iPhone project
+(`MARKETING_VERSION`); `npm test` checks they agree. The build number is the
+build button's run number. Deploy the site before giving people a new app.
+
+## What the app does with the phone (from 1.1)
+
+- **Links.** This site's pages stay in the app. Other sites, and Terms and
+  Privacy, open in the browser sheet on top of it (Safari / Chrome).
+- **Signing in** with Google, GitHub or Apple, **Connect GitHub** and a
+  connector's sign-in open in that sheet and come back through
+  `gofarther://`. Only the account that started one can finish it
+  (`coder/src/coder-appback.mjs`).
+- **Files a chat made.** iPhone: the share sheet (Save to Files, Save Image).
+  Android: into Downloads, with Share; before Android 10, the share sheet.
+- **Attaching.** Android asks "Take photo" or "Photos and files"; the iPhone's
+  own menu already has both.
+- **Android's back button** closes what is open, one thing at a time, then puts
+  the app in the background. It never stops a job.
+- **The status bar** follows the light or dark look.
+- **Back after a while** in the background or without a connection: the open
+  chat is looked at again at once.
+- **Report** (the flag under an answer) sends that answer to Go Farther.
+
+## Build it
+
+The **build phone apps** button in GitHub Actions (free: the repository is
+public). Android: `GoFarther-android.apk`, which installs on an Android phone
+directly. iPhone: built for the simulator to check it compiles; tick
+**testflight** to sign it and send it to TestFlight, with the four Apple
+secrets the button's file names.
+
+## Notifications
+
+Built, and off until the keys below exist. Until then the app never asks for
+permission and Settings has no switch for the phone. Once they exist: after the
+first message the phone asks once, Settings, General, Notifications has **On for
+this phone**, and a tap opens the chat. The same rules as in a browser decide
+what is sent (`coder/src/coder-push.mjs`; the sending: `coder-push-native.mjs`).
+
+**iPhone**
+
+1. developer.apple.com, Certificates, Identifiers & Profiles, **Keys**, **+**.
+   Name it "Go Farther notifications", tick **Apple Push Notifications service
+   (APNs)**, choose both Sandbox and Production, and download the `.p8` file (it can be
+   downloaded once).
+2. In this repository on GitHub: Settings, Secrets and variables, Actions, add
+   `APNS_KEY_P8` (the whole file) and `APNS_KEY_ID` (the key's 10 characters).
+   The team ID is the `APPLE_TEAM_ID` that is there already.
+3. Deploy the site (live), then press **build phone apps** with **testflight**.
+   That run also switches notifications on for the app ID.
+
+**Android**
+
+1. console.firebase.google.com: make a project, **Add app**, Android, package
+   name `dev.gofarther.app`. Download `google-services.json`.
+2. Same project: the gear, Project settings, **Service accounts**, **Generate
+   new private key**. That downloads another JSON file.
+3. On GitHub, add the secrets `GOOGLE_SERVICES_JSON` (the first file, whole)
+   and `FCM_SERVICE_ACCOUNT` (the second file, whole).
+4. Deploy the site (live), then press **build phone apps**.
+
+Check it: on the phone, Settings, General, turn on **On for this phone**, start a
+job that asks something, and close the app.
+
+## What the stores ask for
+
+Built: deleting the account inside the app (Settings, Profile), reporting an
+answer, the reasons shown before the camera and microphone, the iPhone privacy
+file, a build number that goes up.
+
+Still needed, for both stores: screenshots of a phone and a tablet, a
+description, an age rating, the privacy answers (email and name, what is typed
+and attached, app activity; nothing for ads or tracking), Privacy Policy and
+support addresses, and an account the reviewers can sign in with (sign-in is by
+emailed code, so it needs a mailbox they can open or a code that stays the
+same).
+
+- **App Store:** Sign in with Apple switched on, because Google's sign-in is
+  offered (Supabase, Authentication, Providers, Apple; the app then shows it by
+  itself), and a clear word to people, with their yes, that what they write goes
+  to an outside AI service.
+- **Google Play:** a developer account, an upload signing key, a signed `.aab`
+  build in place of the test `.apk`, the Data safety form, and a web page where an
+  account can be deleted (Settings, Profile on the site does it).

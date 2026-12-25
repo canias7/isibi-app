@@ -42,7 +42,9 @@
       if (document.documentElement) start(); else document.addEventListener('DOMContentLoaded', start);
     }
     // The label: one for the page, placed under the control (above it when there's no room), inside the window.
-    let box = null, on = null, timer = 0;
+    let box = null, on = null, timer = 0, touched = 0;
+    // (A finger's tap makes the page think a mouse stays over the button: its label then covered what was under it. 2026-12-25.)
+    document.addEventListener('touchstart', () => { touched = Date.now(); hide(); }, { capture: true, passive: true });
     const hide = () => { clearTimeout(timer); timer = 0; on = null; if (box) box.classList.remove('show'); };
     const show = (el) => {
       if (!el.isConnected || !el.matches(':hover, :focus-visible')) return;
@@ -61,6 +63,7 @@
       box.style.left = Math.round(x) + 'px'; box.style.top = Math.round(y) + 'px';
     };
     document.addEventListener('mouseover', (e) => {
+      if (Date.now() - touched < 1500) return;
       const el = e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
       if (el === on) return;
       hide();
@@ -820,8 +823,9 @@
       const raw = init && init.raw ? init.raw : null;
       // (`limit`: a look that gets no answer in time ends as an error, so the page asks again: 2026-11-17.)
       const lim = init && init.limit && typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(init.limit) } : {};
-      r = await fetch(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
+      r = await fetch(API + path, { ...(init || {}), ...lim, ...(raw ? { body: raw } : {}), headers: { ...(init && init.headers ? init.headers : {}), ...(window.gfPhone ? { 'x-gf-app': '1' } : {}), Authorization: 'Bearer ' + token, 'x-coder-proof': window.Auth.proof(), ...(raw ? { 'content-type': raw.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(raw.name || 'file') } : init && init.body ? { 'content-type': 'application/json' } : {}) } });
     } catch (e) { return { status: 0, data: { error: (GLOOPY ? 'Mate' : 'Coder') + ' could not be reached. Check your connection.' } }; }
+    if (window.gfPhone && r.ok && init && init.method === 'POST' && /\/message$/.test(path)) window.gfPhone.messageSent();
     // THE LIVE STREAM (2026-11-17): the open response itself, read by streamOnce.
     if (init && init.stream && r.ok) return { status: r.status, data: {}, res: r };
     // A FILE TO SAVE (a read-only chat's patch, owner item 5): handed back whole when it came.
@@ -856,9 +860,11 @@
   // CONNECT GITHUB AGAIN (live test, 2026-12-10: the local repository picker pointed to Settings, which had no way to connect):
   // the server's GitHub App sign-in (GET /github/start), opened in this window. In the desktop app GitHub's sign-in pages stay in
   // the window (desktop/links.js GITHUB_INSIDE) and its return comes back here with ?github=connected.
+  /** To a sign-in page: in this window, or, in the phone app, on top of it (phone-app.js). */
+  const outSignIn = (url) => { if (window.gfPhone) window.gfPhone.signIn(url); else window.location.href = url; };
   async function connectGithub() {
     const r = await call('/github/start');
-    if (r.status === 200 && r.data && r.data.url) { location.href = r.data.url; return true; }
+    if (r.status === 200 && r.data && r.data.url) { outSignIn(r.data.url); return true; }
     S.error = (r.data && r.data.error) || 'GitHub could not be opened. Try again.'; draw();
     return false;
   }
@@ -870,6 +876,21 @@
     S.repos = null; S.github = null; S.ghAt = 0; S.error = '';
     return load();
   }
+
+  // BACK AFTER A WHILE AWAY (2026-12-25; a phone puts the app to sleep, or the connection comes back): the open chat's job is looked at
+  // at once, not after the waits that failed looks had grown to, and the list of chats is asked for again.
+  let awayAt = 0;
+  function backNow() {
+    if (!S.root || !S.root.isConnected || (S.project && S.project.where === 'local')) return;
+    if (S.running && S.project) { S.fails = 0; S.streamFails = 0; clearTimeout(S.poll); S.poll = 0; const a = S.streamAbort; S.streamAbort = null; if (a) a.abort(); S.poll = setTimeout(tick, 0); }
+    if (S.projects && !GLOOPY) refreshProjects();
+  }
+  if (!window.gofartherDesktop) {
+    window.addEventListener('online', backNow);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') { awayAt = Date.now(); return; } if (awayAt && Date.now() - awayAt > 10000) backNow(); awayAt = 0; });
+  }
+  // (The browser sheet was closed before a sign-in finished: GitHub's or a connector's page here goes back to how it was.)
+  if (window.gfPhone) window.addEventListener('gf:signin-closed', () => { if (!S.root || !S.root.getClientRects().length) return; S.ghAt = 0; if (PAGE.cur && /connectors/.test(PAGE.cur.hash)) showConnectors(''); else if (S.phase === 'pick') { S.github = null; S.repos = null; draw(); } });
 
   // THE SIDEBAR'S CHATS, ASKED FOR AGAIN (the frontend audit of 2026-11-24: a chat's new title, and the end of a job in a chat
   // that was not open, showed only after a reload): their titles and states are taken in, without reordering or redrawing
@@ -3137,6 +3158,26 @@
     const prov = (A.provider && A.provider()) || '';
     const gh = S.github && S.github.connected ? S.github.login || '' : null;
     let out = false, editing = false, err = '', busy = '';
+    // DELETE ACCOUNT ON THE WEBSITE AND IN THE PHONE APPS (2026-12-25; both app stores ask for it inside the app): the desktop app's
+    // own row, words and address (one-view.js, src/coder-account-delete.mjs). The desktop app keeps its own.
+    const canDel = !DESKTOP_APP && !window.gfOne, del = { open: false, busy: false, err: '' };
+    const delHTML = () => (!canDel ? '' : '<div class="cd-set-card cd-set-rows cd-set-del"><div class="cd-set-kv"><span>Delete account</span><button type="button" class="cd-set-mini" id="cdSetDel" aria-expanded="' + del.open + '">' + (del.open ? 'Cancel' : 'Delete') + '</button></div>' +
+      (!del.open ? '' : '<div class="cd-set-delbox"><p>This removes what your account has on Go Farther: settings, connectors, plugins, pages and chat records. Chats, memory and files on your computer aren’t touched. This can’t be undone.</p>' +
+        '<input type="text" id="cdSetDelIn" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm">' +
+        (del.err ? '<p class="cd-set-err" role="alert">' + esc(del.err) + '</p>' : '') + '<button type="button" class="cd-set-mini cd-set-red" id="cdSetDelGo" disabled>' + (del.busy ? 'Deleting…' : 'Delete account') + '</button></div>') + '</div>');
+    const delWire = () => {
+      const b = box.querySelector('#cdSetDel'), i = box.querySelector('#cdSetDelIn'), go = box.querySelector('#cdSetDelGo'); if (!b) return;
+      b.onclick = () => { if (del.busy) return; del.open = !del.open; del.err = ''; paint(); const n = box.querySelector(del.open ? '#cdSetDelIn' : '#cdSetDel'); if (n) n.focus(); };
+      if (!i) return;
+      i.oninput = () => { go.disabled = i.value.trim() !== 'DELETE'; };
+      go.onclick = async () => {
+        if (del.busy || i.value.trim() !== 'DELETE') return;
+        del.busy = true; del.err = ''; paint();
+        const r = await call('/account/delete', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) });
+        if (r.status === 200 && r.data && r.data.ok) { if (window.gfPhone) await window.gfPhone.signedOut(); if (window.Auth.end) window.Auth.end(); location.href = '/'; return; }
+        del.busy = false; del.err = (r.data && r.data.error) || 'The account could not be deleted. Try again.'; paint();
+      };
+    };
     const avHTML = () => (P ? P.avatarHTML('cd-set-av') : '<span class="cd-set-av" aria-hidden="true">' + esc(who().letter) + '</span>');
     const paintWho = () => {
       const av = box.querySelector('.cd-set-av'); if (av && P) P.paint(av);
@@ -3161,7 +3202,8 @@
           '<div class="cd-set-kv"><span>GitHub</span>' + (gh !== null ? '<b class="cd-set-ok" id="cdSetGhLogin">Connected as ' + esc(gh) + '</b>' : '<b class="cd-set-no" id="cdSetGhLogin">Not connected</b>') + '</div>' +
           '<div class="cd-set-kv"><span>Plan</span><b>Free while testing</b></div>' +
         '</div>' +
-        '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>';
+        '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>' + delHTML();
+      delWire();
       if (window.gfOne) window.gfOne.profile(box); // (the new layout: two-factor and the deletions, one-view.js)
       box.querySelector('#cdSetOut').onclick = async () => { out = true; paint(); if (window.gfSignOut) await window.gfSignOut(); };
       if (!P) return;
@@ -3929,7 +3971,7 @@
     const done = (x) => {
       st.busy = '';
       if (x.status !== 200) { st.note = (x.data && x.data.error) || 'It could not be connected.'; return paint(); }
-      if (x.data.signIn) { st.note = 'Opening its sign-in…'; paint(); window.location.href = x.data.signIn; return; }
+      if (x.data.signIn) { st.note = 'Opening its sign-in…'; paint(); outSignIn(x.data.signIn); return; }
       const c = x.data.connector;
       list = [...list.filter((y) => y.id !== c.id), c];
       st.tab = 'yours';
@@ -4073,25 +4115,30 @@
   async function notifyLoad() {
     const r = await call('/push').catch(() => null);
     if (!r || r.status !== 200 || !r.data) return { who: GLOOPY ? 'Mate' : 'Coder', info: null, sub: null, note: '' };
+    // (THE PHONE APP, 2026-12-25: its own switch, only when notifications are set up for it.)
+    if (window.gfPhone) { const set = await window.gfPhone.push.ready(r.data); return { who: GLOOPY ? 'Mate' : 'Coder', info: r.data, sub: null, note: '', phone: set ? await window.gfPhone.push.state() : null }; }
     return { who: GLOOPY ? 'Mate' : 'Coder', info: r.data, sub: await deviceSub().catch(() => null), note: '' };
   }
   const NOTIFY_SW = (id, on, off, name) => '<input type="checkbox" class="cd-switch" role="switch" id="' + id + '"' + (name ? ' aria-label="' + esc(name) + '"' : '') + (on ? ' checked' : '') + (off ? ' disabled' : '') + '>';
   function notifyRowsHTML(st) {
     const who = st.who, info = st.info;
     if (!info) return '<div class="cd-set-head" id="cdSetNotifyHead">Notifications</div><p class="cd-set-fact" id="cdNotifyErr">Notifications could not be read. Open this page again to try.</p>';
+    const phone = window.gfPhone ? st.phone : undefined; // (undefined: not the phone app; null: not set up for it yet, so no switch for this phone)
+    const HERE = phone !== undefined || IN_PHONE_APP || PHONE_WEB ? 'On for this phone' : 'On for this computer';
     const blocked = canPush() && Notification.permission === 'denied';
     const local = DESKTOP_APP && 'Notification' in window;
     const localOn = local && Notification.permission === 'granted' && localNotifyOn();
-    const on = local ? localOn : !!st.sub;
-    const cant = !local && (!canPush() || blocked);
-    const desc = local ? 'The desktop app shows them while it’s open (minimized is fine).'
+    const on = phone ? phone.on : local ? localOn : !!st.sub;
+    const cant = phone ? false : !local && (!canPush() || blocked);
+    const desc = phone ? (phone.blocked ? 'Notifications are off for Go Farther in this phone’s settings.' : who + ' tells you when a long job finishes or when it needs your answer. Never about a chat you’re looking at.')
+      : local ? 'The desktop app shows them while it’s open (minimized is fine).'
       : !canPush() ? 'This browser can’t get notifications. On iPhone, add gofarther.dev to your Home Screen (Share, then Add to Home Screen) and open it from there.'
       : blocked ? 'Notifications are blocked for gofarther.dev in this browser’s settings.'
       : who + ' tells you when a long job finishes or when it needs your answer. Never about a chat you’re looking at.';
     return '<div class="cd-set-head" id="cdSetNotifyHead">Notifications</div>' +
-      '<div class="cd-set-row cd-notify-row" id="cdNotifyDevRow"><span><b>On for this computer</b><br>' + esc(desc) + '</span>' +
+      (phone === null ? '' : '<div class="cd-set-row cd-notify-row" id="cdNotifyDevRow"><span><b>' + HERE + '</b><br>' + esc(desc) + '</span>' +
         '<span class="cd-set-ctl">' + (info.devices || localOn ? '<button type="button" class="cd-set-mini" id="cdPushTest">Send a test</button>' : '') +
-        NOTIFY_SW('cdNotifyDev', on, cant, 'On for this computer') + '</span></div>' +
+        NOTIFY_SW('cdNotifyDev', on, cant, HERE) + '</span></div>') +
       '<label class="cd-set-row cd-notify-row"><span><b>When a job finishes</b><br>' + (local ? 'A chat finished while you weren’t looking at it' : 'A long job finished') + ', or you asked to be told (“notify me when the tests finish”).</span>' + NOTIFY_SW('cdPushDecides', info.decides) + '</label>' +
       '<label class="cd-set-row cd-notify-row"><span><b>When ' + who + ' needs you</b><br>' + who + ' asks you something, or needs a key or your approval.</span>' + NOTIFY_SW('cdPushActions', info.actions) + '</label>' +
       (st.note ? '<div class="cd-notify-note" id="cdNotifyNote" role="status">' + esc(st.note) + '</div>' : '');
@@ -4114,8 +4161,14 @@
       st.note = localOn || (x && x.status === 200 && x.data.sent) ? 'Sent. It should arrive in a few seconds.' : 'Nothing was sent: no device took it.';
       paint();
     };
-    $('cdNotifyDev').onchange = async (e) => {
+    if ($('cdNotifyDev')) $('cdNotifyDev').onchange = async (e) => {
       const want = e.currentTarget.checked;
+      if (st.phone) {
+        const x = want ? await window.gfPhone.push.on() : await window.gfPhone.push.off();
+        if (typeof x.devices === 'number') info.devices = x.devices;
+        st.phone = await window.gfPhone.push.state(); st.note = x.error || (want ? 'On. ' + who + ' will notify this phone.' : 'Off for this phone.');
+        return paint();
+      }
       if (local) {
         if (want) {
           if ((await Promise.resolve().then(() => Notification.requestPermission()).catch(() => 'denied')) !== 'granted') { st.note = 'Notifications were not allowed.'; return paint(); }
@@ -7349,6 +7402,7 @@
     rewind: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
     up: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v11H4V10zM7 10l4-8a3 3 0 0 1 3 3v4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H7"/></svg>',
     down: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V3h3v11zM17 14l-4 8a3 3 0 0 1-3-3v-4H4a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 5.4 3H17"/></svg>',
+    flag: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h13l-2.5 4.5L18 13H5"/></svg>',
     panel: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>',
   };
   function userMetaHTML(e, i, mark) {
@@ -7436,6 +7490,8 @@
       '<button type="button" class="cd-meta-b" data-copy-ev="' + i + '" aria-label="Copy" data-tip="Copy">' + META_ICON.copy + '</button>' +
       '<button type="button" class="cd-meta-b" data-rate="up" data-rate-k="' + esc(k) + '" aria-label="Good answer" aria-pressed="' + (t === 'up') + '" data-tip="Good answer">' + META_ICON.up + '</button>' +
       '<button type="button" class="cd-meta-b" data-rate="down" data-rate-k="' + esc(k) + '" aria-label="Bad answer" aria-pressed="' + (t === 'down') + '" data-tip="Bad answer">' + META_ICON.down + '</button>' +
+      // (IN THE PHONE APPS, 2026-12-25: a way to report an answer to Go Farther without leaving the app, as Google Play asks.)
+      (window.gfPhone ? '<button type="button" class="cd-meta-b" data-report="' + i + '" aria-label="Report this answer">' + META_ICON.flag + '</button>' : '') +
       '<span class="cd-meta-t" data-rel-at="' + Number(e.at || 0) + '">' + esc(relTime(e.at)) + '</span></div>';
   }
   // (Cloud chats' start-up steps, removed 2026-12-03; only an old chat's "Initialized session" list is still drawn.)
@@ -7901,6 +7957,8 @@
         (empty ? '<p class="cd-web-empty">' + esc(empty) + '</p>' : '<img id="cdWebImg" src="' + esc(w.shot) + '" alt="Mate’s screen" draggable="false">') + '</div>' +
         (w.control && w.chooser ? '<div class="cd-scr-ask"><span>The page asks for a file.</span><label class="cd-web-pick">Choose a file<input type="file" id="cdWebFile" hidden></label></div>' : '') +
         (w.control && w.key ? '<div class="cd-scr-ask"><span>The page asks for your security key, to sign in to ' + esc(w.key.site) + '.</span>' + (DESKTOP_KEY ? '<button type="button" class="cd-web-pick" id="cdWebKeyUse">Use my security key</button>' : '<span class="cd-web-keyhow">Your key works from the Go Farther app on your Mac or Windows computer.</span>') + '<button type="button" class="cd-web-pick" id="cdWebKeyNo">Not now</button></div>' : '') +
+        // (A phone or tablet, 2026-12-25: the picture brings no keyboard up and has no wheel, so typing and scrolling have their own row.)
+        (w.control && !w.none && TOUCH ? '<div class="cd-web-tools cd-scr-touch"><input id="cdWebType" class="cd-web-in" type="text" placeholder="Type into the page" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(S.webBox || '') + '"><button type="button" id="cdWebSend">Type</button><button type="button" data-web-key="Enter">Enter</button><button type="button" data-web-key="Tab">Tab</button><button type="button" data-web-key="Backspace" aria-label="Backspace">⌫</button><button type="button" data-web-scroll="-600" aria-label="Scroll up">↑</button><button type="button" data-web-scroll="600" aria-label="Scroll down">↓</button></div>' : '') +
         (w.control && ho ? '<p class="cd-scr-msg">' + esc(ho.task) + '</p>' : '') +
         (w.control ? '<button type="button" class="cd-scr-take" id="cdWebGive">' + (ho ? 'Done, hand it back' : 'Hand it back') + '</button>'
           : '<button type="button" class="cd-scr-take" id="cdWebTake"' + (w.none ? ' disabled' : '') + '>' + (busy ? 'Stop and take control' : 'Take control') + '</button>') +
@@ -12151,7 +12209,7 @@
       say2('Connecting ' + id.name + '…');
       const x = await call('/connectors', { method: 'POST', body: JSON.stringify({ name: id.name, url: id.url }) });
       if (x.status !== 200) return say2((x.data && x.data.error) || id.name + ' could not be connected.');
-      if (x.data && x.data.signIn) { say2('Opening its sign-in…'); window.location.href = x.data.signIn; return; }
+      if (x.data && x.data.signIn) { say2('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
       if (S.sgConn) S.sgConn.q = {};
       S.sgConn.note = id.name + ' is connected.';
       (S.sgConn.shown = S.sgConn.shown || {})['+' + sgKey(id.name)] = true;
@@ -12174,7 +12232,7 @@
     say((act === 'connect' ? 'Connecting ' : 'Reconnecting ') + c.name + '…');
     const x = await call('/connectors/' + encodeURIComponent(id), { method: 'POST', body: '{}' });
     if (x.status !== 200) return say((x.data && x.data.error) || c.name + ' could not be connected.');
-    if (x.data && x.data.signIn) { say('Opening its sign-in…'); window.location.href = x.data.signIn; return; }
+    if (x.data && x.data.signIn) { say('Opening its sign-in…'); outSignIn(x.data.signIn); return; }
     const k = x.data && x.data.connector;
     S.sgConn.note = k && k.status === 'ok' ? c.name + ' is connected.' : c.name + ': ' + ((k && k.error) || 'still can’t be reached.');
     sgLoad(true);
@@ -13603,7 +13661,7 @@
           localSwitchHTML('cdNlPlan', nlm, 'Manual', LOCAL_PLAN_TIP) +
         '</div>' +
       '</div>' +
-      '<p class="cd-local-conn">' + (cloud ? 'Runs in the cloud, even with this page closed' : L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
+      '<p class="cd-local-conn">' + (cloud ? 'Runs in the cloud, even with this ' + (window.gfPhone ? 'app' : 'page') + ' closed' : L.info ? 'Connected: ' + esc(L.info.computer || 'this computer') + ' · desktop app open' : 'Connecting to this computer…') + '</p>' +
     '</div>' + envDialogHTML();
   }
   // ── A NEW CLOUD CHAT (2026-12-24; runs-on.js holds the Local / Cloud button) ─────────────────────────────────────────────
@@ -14261,13 +14319,13 @@
     wrap.onclick = (ev) => { if (ev.target === wrap) close(); };
     return { box, close };
   }
-  function feedbackForm(text) {
+  function feedbackForm(text, filled) {
     const { box, close } = fbDialog('feedback-write', 'Write a feedback report');
     const t = String(text || '').trim();
-    const v = { title: t.split('\n')[0].slice(0, 120), area: '', details: t }, st = { transcript: false, scope: 'chat' };
+    const v = filled || { title: t.split('\n')[0].slice(0, 120), area: '', details: t }, st = { transcript: false, scope: 'chat' };
     let err = '';
     const paint = () => {
-      box.innerHTML = '<div class="cd-fbq-h"><b>Write a feedback report</b><span>It goes to Coder’s makers</span></div><div class="cd-fbcard-form">' + fbFieldsHTML('w', v) + (S.project ? fbHistoryHTML('w', st) : '') + '</div>' +
+      box.innerHTML = '<div class="cd-fbq-h"><b>Write a feedback report</b><span>It goes to ' + (GLOOPY ? 'Go Farther' : 'Coder') + '’s makers</span></div><div class="cd-fbcard-form">' + fbFieldsHTML('w', v) + (S.project ? fbHistoryHTML('w', st) : '') + '</div>' +
         (err ? '<div class="cd-fbcard-err" role="alert">' + esc(err) + '</div>' : '') +
         '<div class="cd-fbq-foot"><button type="button" class="cd-btn-2" data-fbw-cancel>Cancel</button><button type="button" class="cd-btn" data-fbw-send>Send</button></div>';
       box.querySelectorAll('[data-fb-f]').forEach((el) => { el.oninput = () => { v[el.dataset.fbF.split(':')[1]] = el.value; }; });
@@ -16414,6 +16472,8 @@
   // the mode (Manual, Plan or Auto only), rename and archive.
   // ON THE PHONE APP ONLY (not the plain website): Recents lists the connected chats, grouped by computer, and opens one.
   const DESKTOP_REMOTE = typeof window !== 'undefined' && window.gofartherDesktop && window.gofartherDesktop.remote ? window.gofartherDesktop.remote : null;
+  const TOUCH = (() => { try { return matchMedia('(hover: none) and (pointer: coarse)').matches; } catch (e) { return false; } })();
+  const PHONE_WEB = (() => { try { return !DESKTOP_APP && (/iPhone|Android.*Mobile/.test(navigator.userAgent)); } catch (e) { return false; } })();
   const IN_PHONE_APP = (() => {
     try { const C = typeof window !== 'undefined' ? window.Capacitor : null; if (C && (typeof C.isNativePlatform === 'function' ? C.isNativePlatform() : true)) return true; } catch (e) { /* no shell */ }
     return typeof navigator !== 'undefined' && /GoFartherApp\//.test(navigator.userAgent || '');
@@ -20084,6 +20144,7 @@
     on('[data-me-effort]', 'click', (e) => { e.stopPropagation(); S.pick = { ...S.pick, effort: e.currentTarget.dataset.meEffort }; S.pickTouched = true; S.mddOpen = ''; savePick(); draw(); });
     on('#cdRpToggle', 'click', () => { rpSet(!rpOpen()); draw(); });
     on('[data-copy-ev]', 'click', (e) => { const ev = S.events[Number(e.currentTarget.dataset.copyEv)]; const b = e.currentTarget; if (!ev) return; try { navigator.clipboard.writeText(String(ev.text || '')).then(() => { b.classList.add('is-done'); setTimeout(() => b.classList.remove('is-done'), 1200); }, () => {}); } catch (er) { /* not allowed */ } });
+    on('[data-report]', 'click', (e) => { const x = S.events[Number(e.currentTarget.dataset.report)]; feedbackForm('', { title: 'A reported answer', area: 'Answers', details: 'What is wrong with it:\n\n\nThe answer:\n' + String((x && x.text) || '').slice(0, 1500) }); });
     on('[data-rate]', 'click', (e) => { const k = e.currentTarget.dataset.rateK, v = e.currentTarget.dataset.rate; S.rated = S.rated || {}; S.rated[k] = S.rated[k] === v ? '' : v; draw(); });
     on('[data-files-undo]', 'click', (e) => { rewind(Number(e.currentTarget.dataset.filesUndo), 'code', { undo: true }); });
     on('[data-sf-diff]', 'click', (e) => { const k = e.currentTarget.dataset.sfDiff; S.open = S.open || {}; S.open[k] = !S.open[k]; draw(); });
@@ -20671,7 +20732,9 @@
         if (!GLOOPY) document.addEventListener('click', (e) => { const a = e.target && e.target.closest && e.target.closest('[data-pm-go]'); if (!a || !S.root || !S.root.isConnected || !S.root.getClientRects().length || (PAGE.cur && PAGE.cur.page.contains(a))) return; e.preventDefault(); showSetTools(a.dataset.pmGo); });
         // Back from a connector's sign-in: the list opens with how it went.
         const back = new URLSearchParams(location.search).get('connector');
-        if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.'); }
+        // (Started in the phone app: finished here, signed in, as GitHub's below. 2026-12-25.)
+        if (back === 'finish' && !GLOOPY) { const q0 = new URLSearchParams(location.search); history.replaceState(null, '', location.pathname); call('/connectors/finish', { method: 'POST', body: JSON.stringify({ code: q0.get('code') || '', state: q0.get('state') || '', iss: q0.get('iss') || '' }) }).then((r) => showConnectors(r.status === 200 ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.')); }
+        else if (back && !GLOOPY) { history.replaceState(null, '', location.pathname); showConnectors(back === 'connected' ? 'Signed in: the connector is ready.' : 'The sign-in did not finish. Try again.'); }
       }
       const q = new URLSearchParams(location.search);
       if (q.has('github') && !GLOOPY) {
@@ -20687,6 +20750,7 @@
       // (Kept when a session ended, for the same person only: someone else signing in here never finds it in their box. 2026-12-22.)
       if (first) { const me = (window.Auth && typeof window.Auth.userId === 'function' && window.Auth.userId()) || ''; S.who = me; try { const w = sessionStorage.getItem('gf_ask_who') || ''; sessionStorage.removeItem('gf_ask_who'); if (w && me && w !== me) S.draft = ''; } catch (e) {} if (!GLOOPY && !PANE) { modesFromFile().then(draw); lqFromFile().then(lqTakeUp); setTimeout(lqTakeUp, 7000); } }
       if (first) placeWatch();
+      if (first && window.gfPhone) window.gfPhone.start(call);
       if (!S.routeHook) { S.routeHook = true; window.addEventListener('gf:route', (e) => { routeTo(e.detail); }); }
       // (Opened at a page's own address, /tools: that page, once the chat or the picker under it has started showing.)
       if (first) {

@@ -47,8 +47,8 @@ export function answers(over = {}) {
 }
 
 /** Opens the page. `api(key, body)`: an answer of the test's own ([status, body] or a body), before the stand-ins above. */
-export async function site(browser, { width = 390, height = 844, dark = false, ua = "", touch = true, start = "/", signedOut = false, init = "", api = null, ready = true, reduced = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, serviceWorkers: "block", deviceScaleFactor: 1, ...(ua ? { userAgent: ua } : {}), ...(reduced ? { reducedMotion: "reduce" } : {}) });
+export async function site(browser, { width = 390, height = 844, dark = false, ua = "", touch = true, start = "/", signedOut = false, init = "", api = null, ready = true, reduced = false, scale = 1 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, serviceWorkers: "block", deviceScaleFactor: scale, ...(ua ? { userAgent: ua } : {}), ...(reduced ? { reducedMotion: "reduce" } : {}) });
   if (dark) await ctx.addInitScript(() => { try { localStorage.setItem("gf_theme", "dark"); } catch (e) { /* none */ } });
   if (init) await ctx.addInitScript(init);
   const errors = [], posts = [], std = answers();

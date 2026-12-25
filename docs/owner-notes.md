@@ -9,6 +9,30 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: The phone apps and the website, ready for cloud chats
+
+The phone apps were last built on 6 November, before cloud chats and Mate. They are now version 1.1.0, not sent out yet: the
+site goes live first, then the build button. In them and on the website every main screen was walked at phone, small phone,
+sideways, tablet and computer sizes, light and dark. Both offer cloud chats only.
+
+New in the phone apps:
+
+- Signing in with Google, GitHub or Apple, Connect GitHub and connectors open on top of the app and come back to it.
+- **Download** works: Android puts the file in Downloads, the iPhone opens its share menu. Before, the apps had no way to save one.
+- Attaching on Android can take a photo. The back button closes one thing at a time and never stops a job. The clock and
+  battery at the top can be read in the dark look. After a while away, the open chat catches up at once.
+- **Notifications** when a job finishes or needs you, with a switch in Settings. They are quietly off until Apple's and
+  Google's keys are added; the short steps are in `coder/mobile/README.md`.
+- A small flag under an answer reports it, as Google Play asks.
+
+New on phones and the website:
+
+- **Delete account** in Settings, Profile, with the desktop app's words. Both stores ask for it inside the app.
+- Mate's screen: after Take control there is a row to type and scroll. On a phone there was no way to type.
+- A tapped button's label no longer stays on top of the next button.
+
+What the App Store and Google Play still need is listed in `coder/mobile/README.md`.
+
 ## 2026-12-25: Each message gets its own answer in cloud chats
 
 Found by using Mate on the live site: a message disappeared, and after that each message showed the answer to the one before.

@@ -18,6 +18,10 @@ name: build phone apps
 #            Apple if needed, and Apple signs the app itself (cloud signing): no
 #            certificate files are copied anywhere. The app must exist in App
 #            Store Connect (Apple's API cannot create it); the run says so plainly.
+#            It also switches on notifications for the app ID (2026-12-25).
+#   Notifications on Android are optional: with the secret GOOGLE_SERVICES_JSON
+#   (the google-services.json file of the Firebase project) the app can get
+#   them; without it the app is built as before. See coder/mobile/README.md.
 
 on:
   workflow_dispatch:
@@ -59,9 +63,17 @@ jobs:
         run: npm test
       - name: Copy the app's settings into the Android project
         run: npx cap sync android
+      - name: Put the Firebase settings in place, if there are any (notifications)
+        env:
+          G: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$G" ]; then echo "No GOOGLE_SERVICES_JSON secret: this build has no notifications."; exit 0; fi
+          printf '%s' "$G" > android/app/google-services.json
+          node -e 'let j; try { j = JSON.parse(require("fs").readFileSync("android/app/google-services.json", "utf8")); } catch { j = null; } const ok = j && (j.client || []).some((c) => c.client_info && c.client_info.android_client_info && c.client_info.android_client_info.package_name === "dev.gofarther.app"); if (!ok) { console.log("::error::GOOGLE_SERVICES_JSON is not the google-services.json file of an Android app named dev.gofarther.app."); process.exit(1); }'
+          echo "Notifications: on."
       - name: Build the Android app
         working-directory: coder/mobile/android
-        run: ./gradlew --no-daemon assembleDebug
+        run: ./gradlew --no-daemon -PgfBuild=${{ github.run_number }} assembleDebug
       - name: Name it
         run: cp android/app/build/outputs/apk/debug/app-debug.apk GoFarther-android.apk
       - uses: actions/upload-artifact@v4
@@ -149,13 +161,14 @@ jobs:
           chmod 600 "$RUNNER_TEMP/keys/AuthKey_$KID.p8"
       - name: Register the app ID with Apple and check the app is in App Store Connect
         # It also tries to make the app in App Store Connect if it isn't there (owner: "can't you do that").
-        run: CREATE_APP=1 KEY_PATH="$RUNNER_TEMP/keys/AuthKey_$KID.p8" node scripts/apple-check.mjs
+        run: PUSH=1 CREATE_APP=1 KEY_PATH="$RUNNER_TEMP/keys/AuthKey_$KID.p8" node scripts/apple-check.mjs
       - name: Build and sign the iPhone app (Apple's cloud signing)
         run: |
           set -o pipefail
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/App.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            GF_ENTITLEMENTS="${GF_ENTITLEMENTS:-}" \
             -allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_$KID.p8" \
             -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS" \
             archive | tail -n 40
