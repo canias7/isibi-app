@@ -22,7 +22,8 @@
 //                                          (what local chats kept there before is left as it is)
 //   coder/gh-auto-repos/<owner__repo>.json { uids } which accounts want news of a repository (one read per webhook)
 //   coder/github-once/<key>.json           news already taken, kept ONCE_DAYS
-import { profileKey, installationToken, appJwt, branchKey, startAutofix, startMention, readAutofix, readMention, queueStart, seenKeyOf, watchAutofix, reviewFix, commentFix, checkFix, WATCH_PREFIX, AUTOFIX_MAX, UNTRUSTED, accountForLogin } from "./coder-mentions.mjs";
+import { fixOf, fixSet } from "./coder-prfix.mjs";
+import { profileKey, installationToken, appJwt, branchKey, startAutofix, startMention, readAutofix, readMention, queueStart, seenKeyOf, watchAutofix, fixEnded, reviewFix, commentFix, checkFix, WATCH_PREFIX, AUTOFIX_MAX, UNTRUSTED, accountForLogin } from "./coder-mentions.mjs";
 import { readReviewEvent, CHECK_NAME } from "./coder-review.mjs";
 import { readPullRequestDiff } from "./coder-envapi.mjs";
 import { githubTriggerEvent } from "./coder-schedules.mjs";
@@ -145,6 +146,7 @@ export async function cloudGithubEvent(env, deps, event, p, now = Date.now()) {
   const rv = readReviewEvent(event, p);
   if (rv) await part("review", () => reviewWanted(env, deps, rv, p, now));
   if (event === "pull_request" && ["opened", "reopened", "ready_for_review", "synchronize"].includes(p.action)) await part("watch", () => watchByRepo(env, deps, p, now));
+  if (event === "pull_request" && p.action === "closed" && p.pull_request && p.pull_request.head) await part("ended", async () => { const owner = await getJson(env.CODER_BUCKET, branchKey(p.repository.full_name, p.pull_request.head.ref), null); return !!owner && fixEnded(env.CODER_BUCKET, owner, p.repository.full_name, p.pull_request.number); });
   if (event === "push") await part("look", () => lookSoon(env.CODER_BUCKET, p.repository.full_name, String(p.ref || "").replace(/^refs\/heads\//, "")));
   if (rv) return out;
   const fx = readAutofix(event, p);
@@ -204,9 +206,14 @@ async function watchByRepo(env, deps, p, now) {
 export async function watchedByRepo(bucket, owner, repo, pr, now = Date.now()) {
   const s = stateOf(await getJson(bucket, ghAutoKey(owner.uid), null));
   if (!on(s.autofix, repo) || !pr || !(Number(pr.number) > 0)) return null;
-  const { value, wrote } = await updateJson(bucket, metaKey(owner.uid, owner.id), (m) => (m && m.where !== "local" && m.autofix === undefined && !m.readOnly ? { ...m, autofix: true, autofixTries: 0, pr: m.pr && Number(m.pr.number) === Number(pr.number) ? m.pr : { number: Number(pr.number), url: pr.url || "https://github.com/" + repo + "/pull/" + Number(pr.number) } } : undefined));
+  const { value, wrote } = await updateJson(bucket, metaKey(owner.uid, owner.id), (m) => {
+    const f = m && m.where !== "local" ? fixOf(m, repo) : null;
+    if (!f || f.chosen || f.readOnly) return undefined;
+    const own = f.pr && Number(f.pr.number) === Number(pr.number) ? f.pr : { number: Number(pr.number), url: pr.url || "https://github.com/" + repo + "/pull/" + Number(pr.number) };
+    return { ...m, ...fixSet(m, repo, true), ...(f.first ? { pr: own } : { prs: { ...(m.prs || {}), [f.repo]: own } }) };
+  });
   if (!wrote) return null;
-  await watchAutofix(bucket, owner.uid, value, now);
+  await watchAutofix(bucket, owner.uid, value, now, repo);
   return value;
 }
 
@@ -233,11 +240,12 @@ export async function autofixLooks(env, deps, now = Date.now()) {
       const prof = await getJson(bucket, profileKey(w.uid), null);
       if (!prof || !deps.allowed(prof.email)) continue;
       const meta = await getJson(bucket, metaKey(w.uid, w.id), null);
-      if (!meta || meta.autofix !== true || !meta.pr || Number(meta.pr.number) !== Number(w.pr)) { await bucket.delete(key); continue; }
+      const fix = fixOf(meta, w.repo);
+      if (!fix || !fix.on || !fix.pr || Number(fix.pr.number) !== Number(w.pr)) { await bucket.delete(key); continue; }
       // (Archived: nothing is looked at; what is still open is found once it is unarchived. 2026-12-24.)
       if (meta.archived) continue;
       // (Three in a row with nobody writing in the chat: nothing is asked of GitHub until they do.)
-      if ((Number(meta.autofixTries) || 0) >= AUTOFIX_MAX) continue;
+      if (fix.tries >= AUTOFIX_MAX) continue;
       await updateJson(bucket, key, (x) => (x ? { ...x, lookedAt: now, soon: false } : undefined));
       let installation = w.installation;
       if (!installation) {
@@ -252,7 +260,7 @@ export async function autofixLooks(env, deps, now = Date.now()) {
       const base = "/repos/" + w.repo + "/pulls/" + Number(w.pr);
       const pr = await gh(token, base, { fetchFn });
       if (!pr.ok || !pr.data) continue;
-      if (pr.data.state !== "open") { await bucket.delete(key); continue; }
+      if (pr.data.state !== "open") { await fixEnded(bucket, w, w.repo, w.pr); await bucket.delete(key); continue; }
       const head = pr.data.head || {}, into = pr.data.base || {}, branch = String(head.ref || ""), sha = String(head.sha || "");
       if (!branch || !sha || !head.repo || !into.repo || head.repo.id !== into.repo.id) continue;
       const seen = new Set(Array.isArray(w.seen) ? w.seen : []), since = Number(w.since) || 0, news = [];

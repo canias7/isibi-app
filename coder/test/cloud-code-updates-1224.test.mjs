@@ -187,14 +187,14 @@ test("CU10 the real server starts from the real bundle, away from the image", ()
 }));
 
 // ── THE IMAGE AND THE HOST ──
-test("CU11 the checks come from the image only, are root's, and know the image's own code; Mate's machines ask for nothing", () => {
+test("CU11 the checks come from the image only, are root's, and know the image's own code", () => {
   const df = file("../host/image/Dockerfile"), sh = file("../host/image/build.sh"), hub = file("../container/coder-hub.mjs"), agent = file("../host/image/guest/agent.mjs");
-  assert.match(df, /COPY guest\/agent\.mjs guest\/code-updates\.mjs \/opt\/gloopy\//); assert.match(df, /COPY --from=desktop agent-ota\.js agent-signing-key\.js \/opt\/gloopy\//);
+  assert.match(df, /COPY guest\/agent\.mjs guest\/code-updates\.mjs guest\/mate-code\.mjs \/opt\/gloopy\//); assert.match(df, /COPY --from=desktop agent-ota\.js agent-signing-key\.js \/opt\/gloopy\//);
   assert.match(df, /chown -R root:root \/opt\/gloopy && chmod -R u=rwX,go=rX \/opt\/gloopy/); assert.match(sh, /--build-context desktop="\$here\/\.\.\/\.\.\/desktop"/);
   assert.match(hub, /const updates = "\/opt\/gloopy\/code-updates\.mjs"/); assert.match(agent, /"\/app\/coder-hub\.mjs" : "\/app\/server\.mjs"/);
   assert.match(WALLS, /mount -o remount,bind,ro "\$CODER_CODE_AT"/); assert.match(file("../container/server.mjs"), /src: process\.env\.CODER_CODE_AT, mode: "ro"/);
   const m = { name: "gl-1", slot: 1, key: "K".repeat(64), cpus: 4, memoryMb: 16384, diskGb: 50 }, site = "https://coder.gofarther.dev";
-  const page = (kind) => JSON.parse(settingsPage({ ...m, kind }, { system: "s", dns: [], site }).toString().replace(/\0+$/, "")); assert.equal(page("coder").site, site); assert.equal(page("gloopy").site, undefined);
+  const page = (kind) => JSON.parse(settingsPage({ ...m, kind }, { system: "s", dns: [], site }).toString().replace(/\0+$/, "")); assert.equal(page("coder").site, site); assert.equal(page("gloopy").site, site, "Mate's too (mate-code.mjs)");
   const args = (kind) => createArgs({ ...m, kind }, { image: "i", dns: ["1.1.1.1"], workerUrl: site }); assert.ok(args("coder").includes("CODER_CODE_FROM=" + site)); assert.ok(!args("gloopy").some((x) => /CODER_CODE/.test(x)));
   // As the image has them: side by side in one folder, with the image's own version.
   const d = temp("opt"); for (const [f, at] of [["../host/image/guest/code-updates.mjs", "code-updates.mjs"], ["../desktop/agent-ota.js", "agent-ota.js"], ["../desktop/agent-signing-key.js", "agent-signing-key.js"]]) cpSync(new URL(f, import.meta.url), join(d, at));

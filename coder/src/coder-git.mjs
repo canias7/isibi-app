@@ -15,6 +15,7 @@
 // repository's main branch, which Coder makes when it opens one. No tags.
 
 import { userToken } from "./coder-github.mjs";
+import { branchIn } from "./coder-prfix.mjs";
 
 export const GIT_PATH = "/api/coder/git/";
 /** A pass lasts 3 hours: a job works 45 minutes at most, after a setup of up to 5, then its save. */
@@ -112,11 +113,13 @@ export async function handleGit(request, env, { fetchFn = fetch, now = Date.now(
     if (service === "git-receive-pack") {
       const cmds = await pushCommands(body, request.headers.get("content-encoding"));
       if (!cmds || !cmds.length) return text("that push could not be read");
+      // (An added repository may be on an existing pull request's branch: coder-prfix.mjs.)
+      const branch = branchIn(meta, mine.repo);
       for (const x of cmds) {
-        const own = x.ref === "refs/heads/" + meta.branch;
+        const own = x.ref === "refs/heads/" + branch;
         const firstMain = x.ref === "refs/heads/" + String(mine.base || "main") && ZERO.test(x.old);
         if (ZERO.test(x.new)) return text("Coder never deletes a branch", 403);
-        if (!own && !firstMain) return text("Coder pushes only to its own branch " + meta.branch, 403);
+        if (!own && !firstMain) return text("Coder pushes only to its own branch " + branch, 403);
       }
     }
   }

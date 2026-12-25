@@ -26,9 +26,9 @@ test("nothing failing (or still running) starts nothing", async () => {
 
 test("the Worker starts the fix once the chat is saved, and says so in the chat", () => {
   const w = readFileSync(new URL("../src/coder-routes.mjs", import.meta.url), "utf8");
-  assert.match(w, /const pending = await failedCheckNow\(env, token, meta\.repo, number, \{ fetchFn \}\)/);
+  assert.match(w, /const pending = await failedCheckNow\(env, token, fix\.repo, number, \{ fetchFn \}\)/);
   assert.match(w, /A check is failing on it now, so Coder starts fixing it\./);
-  assert.match(w, /await saveMeta\(bucket, uid, ended\);[\s\S]{0,900}if \(afPending && ended\.autofix === true\) \{[\s\S]{0,200}startAutofix\(env,/);
+  assert.match(w, /await saveMeta\(bucket, uid, ended\);[\s\S]{0,900}for \(const pending of afPending\) if \(\(fixOf\(ended, pending\.repo\) \|\| \{\}\)\.on\) \{[\s\S]{0,200}startAutofix\(env,/);
 });
 
 test("commit title: Claude Code's kind (short, imperative), cleaned; the Worker uses it before the answer's first sentence", async () => {

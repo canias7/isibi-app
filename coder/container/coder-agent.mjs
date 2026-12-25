@@ -2052,8 +2052,8 @@ export const CODER_TOOLS = Object.freeze([
   // to auto-fix it", "tell Claude to stop watching the PR").
   { type: "function", function: {
     name: "auto_fix",
-    description: "Turn auto-fix on (or off) for a pull request, ONLY when the owner asks (\"watch this PR and fix any CI failures or review comments\", \"auto-fix PR 12\", \"stop watching it\"). Give its address or number; it must be in this chat's repository (a fork's cannot be watched). With it on, when one of its checks fails, or the owner or a teammate who can push reviews it, a new job in this chat fixes it on that pull request's branch (this chat then works on that branch). It takes effect when your turn ends.",
-    parameters: { type: "object", properties: { pr: { type: "string" }, on: { type: "boolean" } }, required: ["pr"] },
+    description: "Turn auto-fix on (or off) for a pull request, ONLY when the owner asks (\"watch this PR and fix any CI failures or review comments\", \"auto-fix PR 12\", \"stop watching it\"). Give its address, or its number with `repo` when the chat has several repositories. Each pull request has its own auto-fix: call this once for each one the owner names. One in a repository this chat doesn't have is given by its address, and that repository joins the chat (a fork's cannot be watched). With it on, when one of its checks fails, or the owner or a teammate who can push reviews it, a new job in this chat fixes it on that pull request's branch (this chat then works on that branch there). It takes effect when your turn ends.",
+    parameters: { type: "object", properties: { pr: { type: "string" }, repo: { type: "string", description: "owner/name, one of this chat's repositories" }, on: { type: "boolean" } }, required: ["pr"] },
   } },
   { type: "function", function: {
     name: "reply_review",
@@ -2402,8 +2402,10 @@ export const prStepDetail = (r, repo, pushed) => "pull request #" + r.number + (
 /** Auto-fix's step in the chat, "GitHub · Auto-fix" (2026-11-25): drawn before its card, whatever the answer. */
 export const autofixStep = (args) => {
   const on = !(args && args.on === false), pr = String((args && args.pr) || "").trim().slice(0, 200) || "a pull request";
-  return { tool: "auto_fix", verb: on ? "Turn on" : "Turn off", command: "Auto-fix " + (on ? "on" : "off") + " for pull request " + scrub(pr) };
+  return { tool: "auto_fix", verb: on ? "Turn on" : "Turn off", command: "Auto-fix " + (on ? "on" : "off") + " for pull request " + scrub(pr + (args && typeof args.repo === "string" && args.repo.trim() && !/github\.com/.test(pr) ? " in " + args.repo.trim().slice(0, 140) : "")) };
 };
+/** Is the pull request auto-fix is asked for in the chat's own repository, one the owner can only read? (An added one may be another matter.) */
+const fixReadOnly = (readOnly, a) => { if (!(readOnly && readOnly.main === true)) return false; const at = pullRefOf(a && a.pr).repo || String((a && a.repo) || "").trim(); return !at || !readOnly.repo || at.toLowerCase() === String(readOnly.repo).toLowerCase(); };
 /** What Coder reads after the owner denies auto-fix: it answers in words, never silently (live, 2026-11-25). */
 export const AUTOFIX_DENIED = "The owner said no: auto-fix was NOT turned on, and nothing else changed. Do not call auto_fix again in this turn. Answer the owner now in words: say auto-fix stays off and that they can turn it on later with the Auto-fix button.";
 export const GH_AUTOFIX_ASK_WHY = "Your GitHub connector asks before Coder turns on auto-fix (Connectors, GitHub, Auto-fix a pull request: Ask).";
@@ -6956,9 +6958,9 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
     if (!v) {
       if (writeChecks >= WRITE_CHECKS_MAX) return { go: false, text: "Not sent: Mate's check has looked at " + WRITE_CHECKS_MAX + " requests in this job, the most it looks at in one job. Tell the owner what is left to send." };
       writeChecks++;
-      v = await gloopyCheck({ send: deps.send, model, step, request: { method: m, url: String(url), preview }, convo, rules: browserRules, background, contacts: contactLines });
+      v = await gloopyCheck({ send: deps.send, model, step, request: { method: m, url: String(url), preview }, convo, rules: browserRules, background, contacts: contactLines, perms });
       if (v.usage) usage.push(v.usage);
-      writeVerdicts.set(sig, v);
+      if (!v.failed) writeVerdicts.set(sig, v); // (One the AI did not answer is asked about again.)
     }
     const d0 = judged(v);
     const d = d0 === "allow" && unread && !stepsAllowed(perms) ? "ask" : d0;
@@ -8733,7 +8735,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           // (Auto, and the other chat in Bypass: a card all the same, as the reference app shows one. O4, 2026-12-21.)
           c.splitBypass = splitBypassAsks({ mode: modeNow(), other: f.chat && f.chat.mode });
         }
-        const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !(readOnly && readOnly.main === true) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
+        const ghDefaultAsk = c.name === "auto_fix" && !(c.args && c.args.on === false) && !fixReadOnly(readOnly, c.args) && !pickedFor(picked.allow, c.name) && !wholeRule(ownRules, "allow", cc) && !wholeRule(ownRules, "allow", "auto_fix");
         // (A LOCAL CHAT'S push_branch WITH THE GIT PUSH ROW ON ALWAYS ALLOW OR NEVER, the owner 2026-12-21, "B": that row decides,
         // in pushGate, and push_branch's own row's Ask shows no card of its own. A rule the person wrote still asks.)
         // (And with it on Ask, and for pull_request: the one card is pushGate's, which says where the push goes and shows a pull
@@ -9848,7 +9850,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           about = { ...about, sends: stepSends(act, about) };
           if (denied.has(step.slice(0, 300))) { no(noAgain(step)); continue; }
           const g = granted.indexOf(step);
-          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines });
+          let v = g >= 0 ? (granted.splice(g, 1), { decision: "allow", why: "The owner already allowed this step.", kind: "none", rule: "allow" }) : await gloopyCheck({ send: deps.send, model, step, about, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms });
           if (v.usage) usage.push(v.usage);
           // The owner's choice for this site, over the check's answer: never over a Never rule, the check's block, a step
           // only the owner may do, or a step they already allowed. Ask first asks before opening the site and before each
@@ -9856,7 +9858,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           // their Always allow rules (it counts in runs they didn't start too).
           let bySite = "";
           if (siteOn && g < 0 && v.rule !== "deny" && v.decision !== "block" && v.decision !== "handoff" && v.rule !== "handoff") {
-            const changes = act.action !== "open" && v.kind !== "none";
+            const changes = act.action !== "open" && (v.kind !== "none" || v.failed === true); // (No answer from the check: it may.)
             if (siteOn.mode === "ask" && (act.action === "open" || changes) && v.rule !== "ask") { v = { ...v, rule: "ask" }; bySite = siteOn.host; }
             else if (siteOn.mode === "handoff" && changes) v = { ...v, rule: "handoff", why: "Your setting for " + siteOn.host + " is to hand steps that change something there to you." };
             else if (siteOn.mode === "allow" && !v.rule) v = { ...v, rule: "allow" };
@@ -9865,10 +9867,10 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           if (d === "deny") { no(notDone(v, step)); continue; }
           // A HELPER (2026-11-10) only looks things up: a step that would change something, wait for the owner's OK, or be
           // theirs to do, is Gloopy's to do; the helper says so in its answer.
-          if (asHelper && (d === "ask" || d === "handoff" || (act.action !== "open" && v.kind !== "none"))) { no("not done: a helper only looks things up, and this step " + (d === "handoff" ? "is the owner's own to do" : d === "ask" ? "needs the owner's OK" : "would change something") + " (" + v.why + "). Don't do it another way: stop, and say in your answer exactly which step on which page is needed, so Mate can do it."); continue; }
+          if (asHelper && (d === "ask" || d === "handoff" || (act.action !== "open" && (v.kind !== "none" || v.failed === true)))) { no("not done: a helper only looks things up, and this step " + (d === "handoff" ? "is the owner's own to do" : d === "ask" ? "needs the owner's OK" : "would change something") + " (" + v.why + "). Don't do it another way: stop, and say in your answer exactly which step on which page is needed, so Mate can do it."); continue; }
           if (localGloopy && d !== "handoff") {
             // (Manual asks before each step that changes something, as it does before an edit; Auto only where the check says to ask.)
-            const changes = act.action !== "open" && act.action !== "back" && v.kind !== "none" && g < 0 && v.rule !== "allow";
+            const changes = act.action !== "open" && act.action !== "back" && (v.kind !== "none" || v.failed === true) && g < 0 && v.rule !== "allow";
             if (d === "ask" || (modeNow() === "default" && changes)) {
               const ord = v.kind === "buy" && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null, holds = about.sends ? formWords(about.fields) : "";
               const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: where.site, url: where.url, why: d === "ask" ? v.why : "You are in Manual, which asks before each step that changes something.", ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(ord ? { order: { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } } : {}) });
@@ -9955,7 +9957,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           expect = about.expect;
           if (denied.has(step.slice(0, 300))) { no(noAgain(step)); continue; }
           // (An OK is for that place at that moment, so it is never kept for a later step in the same words.)
-          const v = await gloopyCheck({ send: deps.send, model, step, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, screen: { window: scrub(about.window), picture: pic } });
+          const v = await gloopyCheck({ send: deps.send, model, step, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, screen: { window: scrub(about.window), picture: pic } });
           if (v.usage) usage.push(v.usage);
           const d = judged(v);
           if (d === "deny") { no(notDone(v, step)); continue; }
@@ -11930,15 +11932,18 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
       } else if (c.name === "auto_fix") {
         // From GitHub (strangers can write there) the owner's settings are never changed.
         if (github) { reply("error: auto-fix is turned on or off from the chat on gofarther.dev, not from GitHub; tell the owner in your answer"); continue; }
-        if (readOnly && readOnly.main === true && c.args.on !== false) { reply("error: the owner can read this repository but not push to it, so Coder could not push a fix; tell the owner"); continue; }
+        if (c.args.on !== false && fixReadOnly(readOnly, c.args)) { reply("error: the owner can read this repository but not push to it, so Coder could not push a fix; tell the owner"); continue; }
         const pr = String(c.args.pr || "").trim().slice(0, 300);
         if (!pr) { reply("error: give the pull request's address or number"); continue; }
-        autofixRequest = { pr, on: c.args.on !== false };
+        const fixRepo = typeof c.args.repo === "string" && !/github\.com/.test(pr) ? c.args.repo.trim().slice(0, 140) : "", one = { pr, ...(fixRepo ? { repo: fixRepo } : {}), on: c.args.on !== false };
+        // (Several in one turn, 2026-12-24: each pull request has its own.)
+        if (autofixRequest && [autofixRequest].flat().length >= 5) { reply("error: at most 5 of these in one turn; the rest with the owner's next message"); continue; }
+        autofixRequest = autofixRequest ? [autofixRequest, one].flat() : one;
         // (Its step, "GitHub · Auto-fix", as Claude Code shows its subscribe_pr_activity call; drawn already when a card asked.)
         if (!askedByRule) emit({ type: "bash", id: c.id, ...autofixStep(c.args) });
-        emit({ type: "result", id: c.id, code: 0, output: "Auto-fix is turned " + (autofixRequest.on ? "on" : "off") + " for " + scrub(pr).slice(0, 200) + " when this turn ends." });
-        emit({ type: "pr", text: "Auto-fix " + (autofixRequest.on ? "on" : "off") + " for " + pr });
-        reply("ok: auto-fix is turned " + (autofixRequest.on ? "on" : "off") + " for that pull request when your turn ends (the chat says whether it worked). Finish by telling the owner.");
+        emit({ type: "result", id: c.id, code: 0, output: "Auto-fix is turned " + (one.on ? "on" : "off") + " for " + scrub(pr).slice(0, 200) + " when this turn ends." });
+        emit({ type: "pr", text: "Auto-fix " + (one.on ? "on" : "off") + " for " + pr + (fixRepo ? " in " + fixRepo : "") });
+        reply("ok: auto-fix is turned " + (one.on ? "on" : "off") + " for that pull request when your turn ends (the chat says whether it worked). Finish by telling the owner.");
       } else if (c.name === "reply_review") {
         const cid = Number(c.args.comment_id), body = scrub(String(c.args.body || "").trim()).slice(0, 2000);
         if (!replyIds.includes(cid)) { reply("error: only the review comment this auto-fix job was started for can be answered" + (replyIds.length ? " (" + replyIds.join(", ") + ")" : " (none in this job)")); continue; }
@@ -12155,7 +12160,7 @@ export async function runCoder(deps, { ownEffort = null, memoryFiles = null, clo
           // else. Looked at only while one of those rows is not on Always allow.
           let byPage = "", pageWhy = "";
           if (t.readOnly !== true && t.perm !== "ask" && !t.always && (!stepsAllowed(perms) || (OWN_STEPS.some((k) => perms[k] !== "allow") && OWN_WORDS.test([t.label, t.description, JSON.stringify(c.args || {})].map((x) => String(x || "").slice(0, 2500)).join(" "))))) {
-            const v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines });
+            const v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines, perms, tool: { label: t.label, args: c.args } });
             if (v.usage) usage.push(v.usage);
             const g = granted.indexOf(step);
             byPage = g >= 0 ? "allow" : judged(v); pageWhy = v.why;

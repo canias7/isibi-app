@@ -173,7 +173,7 @@
   }, true);
 
   // ── NOTIFICATIONS ── off, and not spoken of, until the server has Apple's or Google's key (GET /push says which) and, on Android,
-  // this build has its Firebase settings: asking the phone without them would close the app.
+  // this build has its Firebase settings and the phone has Google's services: without either they are never offered.
   const ON = 'gf_phone_push', ASKED = 'gf_phone_asked';
   let api = null, sent = '', built = null, last = null; // (`last`: what is waiting for the phone's token)
   const canBuild = () => (built = built || (ANDROID ? quiet(run('GoFarther', 'info')).then((r) => !!(r && r.push)) : Promise.resolve(!!P.PushNotifications)));
@@ -183,7 +183,7 @@
   const token = () => new Promise((ok, no) => {
     const t = setTimeout(() => { last = null; no(new Error('The phone did not answer. Try again.')); }, 20000);
     last = (x, err) => { clearTimeout(t); last = null; if (x) ok(x); else no(new Error(err || 'This phone could not be added.')); };
-    run('PushNotifications', 'register').catch((e) => last && last('', String((e && e.message) || e)));
+    run('PushNotifications', 'register').catch(() => last && last('', 'Notifications can’t be switched on for this phone right now. Everything else works.'));
   });
   async function keep(t) {
     const was = store.get(ON); if (!api || (was === t && sent === t)) return { ok: true };
@@ -192,7 +192,8 @@
     store.set(ON, t); sent = t; return { ok: true, devices: r.data.devices };
   }
   listen('PushNotifications', 'registration', (e) => { const t = e && e.value; if (!t) return; if (last) last(t); else if (store.get(ON)) keep(t); });
-  listen('PushNotifications', 'registrationError', (e) => { if (last) last('', String((e && e.error) || '')); });
+  // (The phone's own words for it are for programmers; a phone without Google's services never gets this far, GoFartherPlugin.java.)
+  listen('PushNotifications', 'registrationError', () => { if (last) last('', 'Notifications can’t be switched on for this phone right now. Everything else works.'); });
   // (Tapped: the chat it is about. Only an address of this site, never one that leaves it.)
   listen('PushNotifications', 'pushNotificationActionPerformed', (e) => {
     const u = e && e.notification && e.notification.data && e.notification.data.url;

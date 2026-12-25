@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The microVMs' system, made from the Docker image build.sh built: one read-only disk every computer shares, and the kernel
 # (build-kernel.sh: built here the first time, about 10 minutes on 8 cores).
+#   GLOOPY_NEXT=1: only made and named in `next`; `gloopy-host update` tries it before anybody gets it.
 #   sudo ./build-rootfs.sh        (needs Docker, about 20 GB free for the full image while it works)
 # Computers take the new system the next time they start; their files and browser sign-ins are on their own disks.
 set -euo pipefail
@@ -25,5 +26,10 @@ if [ ! -s "$to/$id.ext4" ]; then
     mkfs.ext4 -q -m 0 -d /unpacked /out/system.ext4'
   chmod 644 "$work/system.ext4"; mv "$work/system.ext4" "$to/$id.ext4"
 fi
-printf '%s' "$id" > "$to/current.new"; chmod 644 "$to/current.new"; mv "$to/current.new" "$to/current"
-echo "The computers' system is $id. Old ones in $to can be deleted once every computer has started again."
+# (On the disk itself before its name is: a power cut must not leave a name for half a system.)
+sync "$to/$id.ext4"
+name() { printf '%s' "$2" > "$to/$1.new"; chmod 644 "$to/$1.new"; mv "$to/$1.new" "$to/$1"; }
+if [ "${GLOOPY_NEXT:-}" = 1 ]; then name next "$id"; echo "The next system is $id."; exit 0; fi
+was=$(cat "$to/current" 2>/dev/null || true); { [ -z "$was" ] || [ "$was" = "$id" ]; } || name before "$was"
+name current "$id"
+echo "The computers' system is $id. Old ones are deleted by themselves (gloopy-host tidy)."

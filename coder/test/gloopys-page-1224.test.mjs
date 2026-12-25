@@ -79,6 +79,8 @@ test("GS2c the eyes look at the pointer, each from where it is, go back by thems
 test("GS3 New Mate: an icon, a name, a job; made, opened, and it greets first from its job, asks for the email and the time; a time pressed is the answer. Empty name, a refusal, Escape", { skip }, async () => {
   const { p, g, names, end } = await open();
   await p.click("#glsNew"); const d = ".gls-dlg"; assert.equal(await p.locator(d + ' [name="glsShape"]').count(), 30); assert.equal(await p.locator(d + ' [name="glsWhere"]').count(), 0, "only the cloud here: nothing to choose"); assert.equal(await p.evaluate(() => document.activeElement.id), "glsName");
+  // (Of the thirty icons only the chosen one moves by itself, beside the eyes turning to the pointer: all of them made the window slow. 2026-12-25.)
+  assert.deepEqual(await p.evaluate(() => [...new Set(document.getAnimations().filter((a) => a instanceof CSSAnimation).map((a) => a.effect.target.closest(".gls-cols label")).filter(Boolean))].map((l) => l.querySelector("input").checked)), [true]);
   await p.click(d + ' [type="submit"]'); assert.equal(await p.innerText(".gls-err"), "Give it a name."); assert.equal(g.posts.length, 0);
   await p.keyboard.press("Escape"); assert.equal(await p.locator(d).count(), 0); assert.equal(await p.evaluate(() => document.activeElement.id), "glsNew");
   await p.keyboard.press("Enter"); for (let i = 0; i < 12; i++) { await p.keyboard.press("Tab"); assert.equal(await p.evaluate(() => !!document.activeElement.closest(".gls-dlg")), true, "Tab stays inside"); }

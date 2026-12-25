@@ -112,7 +112,7 @@ test("PA7 the status bar's letters follow the look, also when it is changed; a t
   const a = await app({ dark: true, ios: true }), { p } = a;
   assert.equal((await a.calls("SystemBars.setStyle")).at(-1).style, "DARK");
   await p.evaluate(() => window.gfTheme.set("light")); await p.waitForFunction(() => window.__native.of("SystemBars.setStyle").at(-1).style === "LIGHT");
-  await p.tap("#cdMenu"); await p.waitForFunction(() => window.gfPhoneUI.listOpen()); await p.tap('.gf-tab[data-agent="coder"]'); await p.waitForTimeout(1200); assert.equal(await p.locator(".cd-tipbox.show").count(), 0); await a.ctx.close();
+  await p.tap("#cdMenu"); await p.waitForFunction(() => window.gfPhoneUI.listOpen()); await p.tap("#phMenu"); await p.keyboard.press("Escape"); await p.waitForTimeout(1200); assert.equal(await p.locator(".cd-tipbox.show").count(), 0); await a.ctx.close();
 });
 
 test("PA8 notifications: no word of them until they can work; on, off and a refused phone in Settings; asked for once, after the first message; a tap opens the chat; signing out stops them", skip, async () => {
@@ -124,6 +124,9 @@ test("PA8 notifications: no word of them until they can work; on, off and a refu
   ready = true;
   a = await app({ api, phone: { push: false } }); await settings(a.p); assert.equal(await a.p.locator("#cdNotifyDev").count(), 0, "a build without its Firebase settings never registers"); assert.equal((await a.calls("PushNotifications.register")).length, 0); await a.ctx.close();
   a = await app({ api, phone: { allow: "denied" } }); await settings(a.p); await a.p.click("#cdNotifyDev"); await a.p.waitForSelector("#cdNotifyNote"); assert.match(await a.p.innerText("#cdNotifyNote"), /off for Go Farther in this phone’s settings/); assert.equal(await a.p.isChecked("#cdNotifyDev"), false); await a.ctx.close();
+  // (A phone that can't get an address, as without Google's services: a plain line, the switch back off, nothing sent.)
+  a = await app({ api, phone: { refuse: "java.io.IOException: SERVICE_NOT_AVAILABLE" } }); await settings(a.p); await a.p.click("#cdNotifyDev"); await a.p.waitForSelector("#cdNotifyNote");
+  assert.equal((await a.p.innerText("#cdNotifyNote")).trim(), "Notifications can’t be switched on for this phone right now. Everything else works."); assert.equal(await a.p.isChecked("#cdNotifyDev"), false); assert.deepEqual(a.posts("/push/subscribe"), []); assert.deepEqual(a.errors, []); await a.ctx.close();
   for (const ios of [true, false]) {
     a = await app({ api, ios }); const { p } = a; await settings(p);
     assert.match(await p.innerText("#cdNotifyDevRow"), /On for this phone/); await p.click("#cdNotifyDev"); await p.waitForFunction(() => /will notify this phone/.test(document.body.innerText));
@@ -158,14 +161,14 @@ test("PA10 an answer can be reported without leaving the app, with the answer in
   const w = await site(await browser(), {}); await w.page.waitForSelector("[data-rate]"); assert.equal(await w.page.locator("[data-report]").count(), 0); await w.ctx.close();
 });
 
-test("PA11 Delete account in Profile, on the website and in the app: nothing goes until DELETE is typed; the server's word when it can't; then signed out", skip, async () => {
+test("PA11 Privacy and Terms (the app), and Delete account in Profile, on the website and in the app: nothing goes until DELETE is typed; the server's word when it can't; then signed out", skip, async () => {
   let fail = true; const api = (k) => (k === "POST /api/coder/account/delete" ? (fail ? [429, { error: "Too many tries. Try again in an hour." }] : { ok: true, removed: 3, signin: "blocked" }) : undefined);
   for (const o of [{ ua: IOS_UA, init: shell() }, {}]) {
     fail = true; const a = await site(await browser(), { api, start: "/settings/profile", ready: false, ...o }), q = a.page, posts = () => a.posts.filter((x) => /account\/delete/.test(x[0])).map((x) => x[1]);
-    await q.waitForSelector("#cdSetDelOpen"); await q.click("#cdSetDelOpen"); assert.equal(await q.isDisabled("#cdSetDelGo"), true);
+    await q.waitForSelector("#cdSetDelOpen"); assert.deepEqual(await q.$$eval("#cdSetLaw a", (l) => l.map((x) => x.getAttribute("href"))), o.ua ? ["/privacy", "/terms"] : [], "the stores want both inside the app"); await q.click("#cdSetDelOpen"); assert.equal(await q.isDisabled("#cdSetDelGo"), true);
     await q.fill("#cdSetDelIn", "delete"); assert.equal(await q.isDisabled("#cdSetDelGo"), true); assert.deepEqual((await misfits(q)).out, []);
     await q.fill("#cdSetDelIn", "DELETE"); await q.click("#cdSetDelGo"); await q.waitForSelector("text=Too many tries"); assert.deepEqual(posts(), [{ confirm: "DELETE" }]);
-    fail = false; await q.evaluate(() => { window.Auth.end = () => sessionStorage.setItem("ended", "1"); }); await q.fill("#cdSetDelIn", "DELETE");
+    fail = false; await q.evaluate(() => { window.Auth.signOut = async () => { sessionStorage.setItem("ended", "1"); return true; }; }); await q.fill("#cdSetDelIn", "DELETE");
     await Promise.all([q.waitForURL(ORIGIN + "/"), q.click("#cdSetDelGo")]); assert.equal(await q.evaluate(() => sessionStorage.getItem("ended")), "1"); assert.deepEqual(a.errors, []); await a.ctx.close();
   }
 });
@@ -179,7 +182,7 @@ test("PA12 Mate's screen on a phone: once you have control, a row to type into t
       if (/stream=1/.test(q.request().url())) return q.fulfill({ status: 404, contentType: "application/json", body: "{}" });
       return q.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, view: "screen", shot: "/9j/" + "A".repeat(200), hash: "h1", w: 1280, h: 800, control: mine, url: "https://shop.example/", title: "Shop" }) });
     });
-    if (touch) { await p.tap("#cdPhMore"); await p.tap('.ph-sheet button:has-text("computer")'); } else await p.click("#cdPc"); await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive");
+    if (touch) { await p.tap("#gfGloopyApp #cdPhMore"); await p.tap('.ph-sheet button:has-text("computer")'); } else await p.click("#cdPc"); await p.click("#cdWebTake"); await p.waitForSelector("#cdWebGive");
     if (!touch) assert.equal(await p.locator("#cdWebType").count(), 0);
     else {
       await p.tap("#cdWebType"); await p.fill("#cdWebType", "blue lamp"); await p.tap("#cdWebSend"); await p.tap('[data-web-key="Enter"]'); await p.tap('[data-web-scroll="600"]');

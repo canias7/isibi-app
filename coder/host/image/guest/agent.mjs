@@ -15,19 +15,29 @@ const env = { PATH: process.env.PATH, HOME: "/root", LANG: "C.UTF-8", NODE_ENV: 
 // (Coder's computer has every cloud chat of the account in it, each with a service of its own: container/coder-hub.mjs.)
 const CODE = conf.kind === "coder" ? "/app/coder-hub.mjs" : "/app/server.mjs";
 if (conf.kind === "coder") { delete env.GLOOPY_SCREEN; if (conf.site) env.CODER_CODE_FROM = conf.site; } // (where its hub asks for newer code: code-updates.mjs)
+// (Mate's: this program asks, and moves its one service to newer code when nothing runs: mate-code.mjs, 2026-12-25.)
+let mate = null;
+if (conf.kind !== "coder" && conf.site) try {
+  const log = (s) => console.log("gloopy: " + s);
+  const [{ codeUpdates }, { mateCode }, { MACHINE_LEVEL }] = await Promise.all([import("./code-updates.mjs"), import("./mate-code.mjs"), import("/app/coder-hub.mjs")]);
+  env.CODER_CODE_SAYS = "/run/coder-code.json";
+  mate = mateCode({ code: codeUpdates({ site: conf.site, level: MACHINE_LEVEL, log }), key: conf.key, env: { ...env, MATE_OWN: CODE }, says: env.CODER_CODE_SAYS, log });
+} catch (e) { console.log("gloopy: this machine keeps its image's code: " + e.message); }
 let child = null, ending = false, quick = 0;
 function up() {
-  const at = Date.now();
-  child = spawn("node", [CODE], { cwd: "/app", env, stdio: "inherit" });
+  const at = Date.now(), use = mate ? mate.next() : null;
+  child = spawn("node", [use ? use.server : CODE], { cwd: "/app", env: use ? { ...env, CODER_CODE_AT: use.dir } : env, stdio: "inherit" });
   child.on("exit", (code, sig) => {
     child = null;
     if (ending) return;
+    if (mate) mate.ended(Date.now() - at);
     quick = Date.now() - at < 10_000 ? quick + 1 : 0;
     console.log("gloopy: the machine's code ended (" + (sig || code) + "), starting it again");
     setTimeout(up, Math.min(30_000, 500 * 2 ** quick));
   });
 }
 up();
+if (mate) { const look = () => mate.look().then((move) => { if (move && child && !ending) { console.log("gloopy: moving to the newest code"); child.kill("SIGTERM"); } }, (e) => console.log("gloopy: " + e.message)); look(); setInterval(look, 30_000); }
 const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 async function off() {
   ending = true;

@@ -83,6 +83,8 @@
         <intent>
             <action android:name="android.intent.action.SET_ALARM" />
         </intent>
+        <!-- (Whether the phone has Google's services, which carry notifications: GoFartherPlugin.java. Nothing else needs them.) -->
+        <package android:name="com.google.android.gms" />
     </queries>
 
     <!-- Permissions -->

@@ -635,7 +635,7 @@ In a cloud chat started on a GitHub project, Coder can push its branch, open pul
 
 ### Pull requests
 
-- The line at the end of a cloud chat has Create PR, with a Draft switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the Auto-fix switch.
+- The line at the end of a cloud chat has Create PR, with a Draft switch. Once there is a pull request, the line shows its number, whether it is open, draft, merged or closed, how its checks went, and the Auto-fix switch. In a chat with several repositories, each has a line of its own.
 
 - Ask for one in the chat: "Open a pull request." Coder shows you its title and description, pushes the chat's branch when you say yes, and opens it. It never merges one; you do that on GitHub.
 
@@ -647,15 +647,29 @@ In a cloud chat started on a GitHub project, Coder can push its branch, open pul
 
 ### Auto-fix
 
-- Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. Turn it on for a project in Plugins, Connectors, GitHub, with the switch in the chat, or ask: "Watch this pull request and fix what fails." It also fixes a merge conflict.
+- Auto-fix fixes a pull request by itself when one of its checks fails or someone reviews it. It also fixes a merge conflict. It needs Coder's GitHub app on the repository.
+
+- Each pull request has its own switch, on its line in the chat. You can also ask: "Watch this pull request and fix what fails." To have every pull request of a project looked after, turn it on in Plugins, Connectors, GitHub.
+
+- For a pull request that is there already, paste its address in a cloud chat and say "auto-fix it". Coder then works on that pull request's branch. If its repository isn't in the chat, it is added. A pull request from a fork, or in a repository you can't push to, can't be auto-fixed.
+
+- To stop, turn the switch off, or tell Coder to stop watching it. The chat's other pull requests go on. It also stops when the pull request is merged or closed, and when you take its repository out of the chat, or archive or delete the chat.
+
+- When the fix is clear, Coder makes it, pushes it and says in the chat what it did. When a comment can be read in more than one way, or the change would be large, it asks you first. When there is nothing to change, it says so and goes on.
+
+- When several things happen at once, they wait in line in the same chat and are done one at a time.
+
+- Coder may answer in a review comment's thread. The answer is posted from your GitHub account, marked as written by Coder.
 
 - It answers review comments by you, and by teammates who can push to the project. Coder asks GitHub about that when it first sees each comment. Comments by anyone else, and by bots, are ignored and Coder never reads them. So is a comment whose writer GitHub can't tell it about.
 
-- Teammates' comments use your Grok, just like yours. There is a limit: at most 6 fixes an hour on one pull request and 20 an hour in all. After 3 in a row Coder waits until you write in the chat. What comes in meanwhile is picked up afterwards.
+- Teammates' comments use your Grok, just like yours. There is a limit: at most 6 fixes an hour on one pull request and 20 an hour in all. After 3 in a row on the same pull request, Coder waits until you write in the chat. What comes in meanwhile is picked up afterwards.
 
 - A teammate's comment counts only as a request about that pull request's code. It can't change your settings, rules, secrets or other branches, and the chat's mode still decides what Coder asks you about. Coder's answer says whose comment it was.
 
 - Only review comments count: those on a line, and a review's own text. An approval, or a comment in the pull request's conversation, starts nothing.
+
+- Check your project's own automation first. If something there runs when a pull request gets a comment (Atlantis, Terraform Cloud, or a GitHub Action started by comments), an answer Coder posts can start it. Leave Auto-fix off where a comment can deploy something or run with special rights.
 
 - It works in the cloud, with your computer off too. It starts within a minute or so of GitHub's news. When the cloud computer is busy, the work waits and starts by itself.
 
@@ -855,7 +869,7 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - The small flag under an answer reports it to Go Farther. Take out anything private first.
 
-- To delete your account on your phone or on the website: Settings, Profile, Delete account, then type DELETE.
+- To delete your account on your phone or on the website: Settings, Profile, Delete account, then type DELETE. In the phone app the Privacy Policy and Terms are there too.
 
 ### What Mate can do on your phone
 
@@ -883,9 +897,9 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - A GitHub repository: choose it in the middle of the screen (search yours, or open any public one), and the branch to start from under the box. The chat works on its own copy, on a branch of its own, and its work is saved to that branch on GitHub. Your GitHub sign-in never goes on the computer the chat runs on.
 
-- Several repositories: once one is chosen, Add repository puts up to three more in the same chat, each with the branch it starts from. Coder can change all of them in one go. Each has the chat's branch in its own repository, its own changes (See changes has a repository list) and its own pull request line.
+- Several repositories: once one is chosen, Add repository puts up to three more in the same chat, each with the branch it starts from. Coder can change all of them in one go. Each has the chat's branch in its own repository, its own changes (See changes has a repository list), and its own pull request line with its own Auto-fix switch.
 
-- In a chat that is going, the repositories are listed under the message box. The + adds one: click a name to start from its default branch, or the branch icon beside it to pick another. The ✕ takes one out; its branch and pull request stay on GitHub. Both wait until Coder has finished its message, and the first repository can't be taken out. Auto-fix looks after the first repository's pull request only.
+- In a chat that is going, the repositories are listed under the message box. The + adds one: click a name to start from its default branch, or the branch icon beside it to pick another. The ✕ takes one out; its branch and pull request stay on GitHub. Both wait until Coder has finished its message, and the first repository can't be taken out. Taking one out stops its Auto-fix.
 
 - Start from scratch: an empty folder. GitHub isn't needed, and it is what you get when you just start typing. The files stay in the chat's folder, and nothing is saved anywhere else until you ask for it.
 
@@ -931,7 +945,9 @@ A local chat runs on your computer, in the desktop app, in a folder you trust. A
 
 - It sleeps when nothing is running and wakes with your next message. Files stay; a server a chat was running has to be started again.
 
-- When all the computers are busy, your message waits in line and goes out by itself. The chat says so.
+- When all the computers are busy, your message waits in line and goes out by itself. The chat shows your number in the line. While others wait, everyone takes turns: after half an hour your computer makes way once its job is done. A running job is never cut short.
+
+- A computer you haven't used for a while may be put away, with everything on it. It comes back when you write; that takes a few minutes, and the chat says so.
 
 - Deleting a cloud chat deletes its folder there. A branch on GitHub stays.
 
