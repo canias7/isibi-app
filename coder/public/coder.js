@@ -1053,8 +1053,13 @@
   /** Whether this account's cloud chats are on, as the chats' list says (`cloud`); not known until one has come. */
   function cloudTake(d) {
     if (GLOOPY || !d || !Array.isArray(d.projects) || d.offline) return;
+    const first = S.cloudOn === undefined;
     S.cloudPaused = d.cloud !== true; S.cloudOn = d.cloud === true;
     if (window.gfRunsOn) window.gfRunsOn.can('coder', { cloud: S.cloudOn });
+    // (A PAGE OPENED BEFORE THIS WAS KNOWN, 2026-12-24: Schedule reloaded on the website said tasks run on your own computer, with
+    // no New task, until it was opened again. It is drawn again, unless something was opened or typed on it.)
+    const at = first && S.cloudOn && PAGE.cur && PAGE.cur.hash;
+    if (['schedule', 'settings', 'memory'].includes(at) && !PAGE.cur.wrap.querySelector('[role=dialog] [role=dialog]')) routeTo(at);
   }
 
   // REMOTE CONTROL IS PARKED (2026-12-24): cloud chats are what the website and the phone show. This one flag hides every way to
@@ -2398,7 +2403,7 @@
     // with and Details on the right (the layout the owner approved on 2026-12-01, without the controls that started runs).
     const repeats = (x) => {
       const out = [];
-      if (x.has_schedule) out.push('Runs ' + x.schedule + ' (' + x.timezone + ')');
+      if (x.has_schedule) out.push('Runs ' + x.schedule + (String(x.schedule).includes(x.timezone) ? '' : ' (' + x.timezone + ')'));
       for (const h of x.hooks || []) out.push(h.source === 'github' ? scGhText(h) : 'Runs when its web address is called');
       return out.length ? out : [live ? 'Only when you press Run now' : 'It had no schedule'];
     };
@@ -2967,13 +2972,13 @@
         // KEEP CHATS FOR (owner-approved, 2026-12-19): chats with no activity for this long are deleted, on the server and on
         // this computer; 30 days by default. src/coder-retention.mjs.
         '<div class="cd-set-head">Chats</div>' +
-        '<label class="cd-set-row" id="cdSetKeepRow"><span><b>Keep chats for</b><br>A chat with no activity for this long is deleted, with its files on your computer. Pinned chats, and chats that are working or waiting for you, are kept. Your settings, memory and plugins are never deleted.</span>' +
+        '<label class="cd-set-row" id="cdSetKeepRow"><span><b>Keep chats for</b><br>' + (S.cloudOn ? 'A Local chat' : 'A chat') + ' with no activity for this long is deleted, with its files on your computer. ' + (S.cloudOn ? 'Cloud chats stay until you delete them. ' : '') + 'Pinned chats, and chats that are working or waiting for you, are kept. Your settings, memory and plugins are never deleted.</span>' +
           '<select id="cdSetKeep" aria-label="Keep chats for">' + KEEP_CHATS_OPTS.map(([v, l]) => opt(v, l, String(prefs.keepChats || 30) === String(v))).join('') + '</select></label>' +
         '<div class="cd-set-head">Commands</div>' +
         // (ON THIS COMPUTER A BACKGROUND COMMAND HAS NO TIME LIMIT, 2026-12-04: it runs until it ends, you stop it or the
         // app quits. The "2 hours (default)" limit was a Coder machine's, so the desktop app does not show it.)
-        (DESKTOP_LOCAL ? '<p class="cd-set-fact" id="cdSetBgNone">A command Coder leaves running in the background has no time limit on this computer: it runs until it ends, you stop it, or you quit the app.</p>'
-          : '<label class="cd-set-row"><span><b>Longest one may run</b><br>For commands Coder leaves running in the background.</span>' +
+        (DESKTOP_LOCAL && !S.cloudOn ? '<p class="cd-set-fact" id="cdSetBgNone">A command Coder leaves running in the background has no time limit on this computer: it runs until it ends, you stop it, or you quit the app.</p>'
+          : '<label class="cd-set-row"><span><b>Longest one may run</b><br>For commands Coder leaves running in the background' + (DESKTOP_LOCAL ? ' in cloud chats. On this computer there is no limit' : '') + '.</span>' +
           '<select id="cdSetBg" aria-label="Longest a background command may run">' + BG_HOURS.map((h) => opt(h, h + ' hours' + (h === 2 ? ' (default)' : ''), prefs.bgHours === h)).join('') + '</select></label>') +
         '<label class="cd-notify-sw"><input type="checkbox" class="cd-switch" role="switch" id="cdSetStop"' + (prefs.endDetached ? ' checked' : '') + '><span><b>Stopping one also stops what it started in the background</b><br>When off, anything it started keeps going.</span></label>' +
         styleRows() +
@@ -3138,6 +3143,28 @@
     const prov = (A.provider && A.provider()) || '';
     const gh = S.github && S.github.connected ? S.github.login || '' : null;
     let out = false, editing = false, err = '', busy = '';
+    // DELETE ACCOUNT ON THE WEBSITE AND THE PHONE (2026-12-24: only the desktop app had it): the same steps, DELETE typed in first.
+    const del = { open: false, busy: false, err: '', el: document.createElement('div') };
+    del.el.className = 'cd-set-card cd-set-rows cd-set-del'; del.el.id = 'cdSetDel';
+    const deleteDraw = () => {
+      del.el.innerHTML = '<div class="cd-set-kv"><span>Delete account</span><button type="button" class="cd-set-mini" id="cdSetDelOpen" aria-expanded="' + del.open + '"' + (del.busy ? ' disabled' : '') + '>' + (del.open ? 'Cancel' : 'Delete') + '</button></div>' +
+        (!del.open ? '' : '<div class="cd-set-delbox"><p>This removes everything your account has on Go Farther: cloud chats and their files, settings, connectors, plugins and pages. What is on GitHub or on your own computers stays. This can’t be undone.</p>' +
+          '<input type="text" id="cdSetDelIn" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm"' + (del.busy ? ' disabled' : '') + '>' +
+          (del.err ? '<span class="cd-set-err" role="alert">' + esc(del.err) + '</span>' : '') + '<button type="button" class="cd-set-mini cd-set-red" id="cdSetDelGo" disabled>' + (del.busy ? 'Deleting…' : 'Delete account') + '</button></div>');
+      const g = (id) => del.el.querySelector('#' + id), i = g('cdSetDelIn');
+      g('cdSetDelOpen').onclick = () => { del.open = !del.open; del.err = ''; deleteDraw(); if (del.open) g('cdSetDelIn').focus(); };
+      if (!i) return;
+      i.oninput = () => { g('cdSetDelGo').disabled = i.value.trim() !== 'DELETE'; };
+      i.onkeydown = (e) => { if (e.key === 'Enter' && !g('cdSetDelGo').disabled) g('cdSetDelGo').click(); };
+      g('cdSetDelGo').onclick = async () => {
+        if (del.busy || i.value.trim() !== 'DELETE') return;
+        del.busy = true; del.err = ''; deleteDraw();
+        const r = await call('/account/delete', { method: 'POST', body: JSON.stringify({ confirm: 'DELETE' }) }).catch(() => null);
+        if (r && r.status === 200 && r.data && r.data.ok === true) { if (window.gfSignOut) await window.gfSignOut({ deleted: true }); return; }
+        del.busy = false; del.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || 'The account could not be deleted. Try again.'; deleteDraw();
+      };
+    };
+    const deleteRow = () => { if (!del.el.firstChild) deleteDraw(); box.append(del.el); };
     const avHTML = () => (P ? P.avatarHTML('cd-set-av') : '<span class="cd-set-av" aria-hidden="true">' + esc(who().letter) + '</span>');
     const paintWho = () => {
       const av = box.querySelector('.cd-set-av'); if (av && P) P.paint(av);
@@ -3164,6 +3191,7 @@
         '</div>' +
         '<button type="button" class="cd-set-out" id="cdSetOut"' + (out ? ' disabled' : '') + '>' + (out ? 'Signing out…' : 'Sign out') + '</button>';
       if (window.gfOne) window.gfOne.profile(box); // (the new layout: two-factor and the deletions, one-view.js)
+      else if (!window.gofartherDesktop) deleteRow();
       box.querySelector('#cdSetOut').onclick = async () => { out = true; paint(); if (window.gfSignOut) await window.gfSignOut(); };
       if (!P) return;
       const $q = (id) => box.querySelector('#' + id);
@@ -3274,7 +3302,86 @@
   // (WHAT YOU WERE TYPING IS KEPT, 2026-12-22: leaving Memory for a chat or another page dropped unsaved changes without a word;
   // they are here again when Memory is opened next, until saved, cancelled or the app is closed. { folder, tab, edit }.)
   let memDraft = null;
+  // WHAT CLOUD CHATS REMEMBER (2026-12-24): a cloud chat saves memories ("Saved memory" in the chat), and personal instructions
+  // and rules, with the account; the website's and the phone's Memory page said only that memory is on your computer. The same
+  // look as the page for this computer, to read: Coder adds, changes and deletes them in a chat. The desktop app's own page has
+  // a link here, as Schedule has to its cloud tasks.
+  async function showCloudMemory() {
+    if (PAGE.cur && PAGE.cur.hash === 'memory') PAGE.close(true);
+    const wrap = document.createElement('div'); wrap.className = 'cd-mempage';
+    const box = document.createElement('div'); box.className = 'cd-memory'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Memory');
+    const st = { tab: 'ins', q: '', open: 'personal', menu: false, repo: (S.project && S.project.where !== 'local' && S.project.repo) || '', repos: [], counts: {}, d: null, err: '', auto: null, autoErr: '' };
+    const key = (e) => { if (e.key !== 'Escape') return; if (st.menu) { st.menu = false; paint(); } else close(); };
+    const close = () => { document.removeEventListener('keydown', key); wrap.remove(); };
+    wrap.append(box); PAGE.mount(wrap, 'memory', () => close()); document.addEventListener('keydown', key);
+    const $ = (id) => box.querySelector('#' + id);
+    const first = (t) => String(t || '').split('\n').map((l) => l.replace(/^#+\s*/, '').trim()).find(Boolean) || '';
+    const hit = (...xs) => !st.q || xs.join(' ').toLowerCase().includes(st.q.toLowerCase());
+    const files = () => { const d = st.d || {}; return { ...(d.memory && d.memory.trim() ? { 'MEMORY.md': d.memory } : {}), ...(d.memoryFiles || {}) }; };
+    const item = (id, title, sub, tag) => '<button type="button" class="cd-mem-item' + (st.open === id ? ' on' : '') + '" data-mem="' + esc(id) + '"><span class="cd-mem-it"><b>' + esc(title) + '</b><i>' + esc(tag) + '</i></span><span class="cd-mem-is">' + esc(sub) + '</span></button>';
+    const none = (t) => '<p class="cd-mem-none">' + esc(t) + '</p>';
+    const count = (n) => (n ? n + (n === 1 ? ' memory' : ' memories') : 'No memories yet');
+    const list = () => {
+      if (st.err) return none(st.err) + '<p class="cd-mem-none"><button type="button" class="cd-mem-btn" id="cdMemAgain">Try again</button></p>';
+      if (!st.d) return none('Loading…');
+      if (st.tab === 'ins') {
+        const R = st.d.personalRules || {};
+        return '<div class="cd-mem-group"><span>Personal</span></div>' + (hit('Personal instructions', st.d.personal) ? item('personal', 'Personal instructions', first(st.d.personal) || 'Not written yet', 'Always') : '') +
+          (Object.keys(R).sort().filter((n) => hit(n, R[n])).map((n) => { const f = memRuleFields(R[n]); return item('rule:' + n, memTitle(n), first(f.text), f.paths.length ? f.paths.join(', ') : 'Always'); }).join('') || (st.q ? '' : none('No personal rules yet.'))) +
+          '<div class="cd-mem-group"><span>Repositories</span></div>' + none('A repository’s own instructions are its CODER.md file.');
+      }
+      if (!st.repo) return none(st.repos.length ? 'Pick a repository above to see what Coder remembers about it.' : 'No cloud chats in a repository yet.');
+      const F = files();
+      return Object.keys(F).sort().map((n) => [n, memFields(F[n], n)]).filter(([n, f]) => hit(n, f.name, f.description, f.text)).map(([n, f]) => item('mem:' + n, n === 'MEMORY.md' ? 'Memory index' : f.name, f.description || first(f.text), memAgo(f.modified))).join('') || none(st.q ? 'No memory matches.' : 'No memories yet in ' + st.repo + '.');
+    };
+    const pane = () => {
+      const o = st.open || '', d = st.d; if (!d) return '';
+      const show = (title, info, text, desc) => '<div class="cd-mem-head"><h2>' + esc(title) + '</h2></div><div class="cd-mem-info">' + info + '</div>' + (desc ? '<p class="cd-mem-desc">' + esc(desc) + '</p>' : '') + '<div class="cd-mem-read" id="cdMemText">' + (String(text || '').trim() ? esc(text) : '<span class="cd-mem-none">Not written yet.</span>') + '</div>';
+      const how = ' · To change it, ask Coder in a cloud chat';
+      if (o === 'personal') return show('Personal instructions', 'Instructions · Used in every cloud chat' + how, d.personal);
+      if (o.startsWith('rule:') && (d.personalRules || {})[o.slice(5)] !== undefined) { const f = memRuleFields(d.personalRules[o.slice(5)]); return show(memTitle(o.slice(5)), 'Rule · Applies to ' + esc(f.paths.length ? f.paths.join(', ') : 'every file') + ' · Used in every cloud chat' + how, f.text); }
+      const F = files(), n = o.slice(4);
+      if (o.startsWith('mem:') && n in F) { const f = memFields(F[n], n), a = memAgo(f.modified); return show(n === 'MEMORY.md' ? 'Memory index' : f.name, esc((MEM_TYPES.find(([v]) => v === f.type) || [0, 'Memory'])[1]) + (a ? ' · Edited ' + a + ' ago' : '') + ' · Used in cloud chats in ' + esc(st.repo) + how, f.text, f.description); }
+      return '<div class="cd-mem-empty">' + (st.tab === 'ins' ? 'Open your instructions or a rule.' : 'Open a memory.') + '</div>';
+    };
+    const menu = () => '<div class="cd-mem-repo"><button type="button" class="cd-mem-sel" id="cdMemRepo" aria-haspopup="listbox" aria-expanded="' + st.menu + '"><span>Repository</span> <b>' + esc(st.repo || 'Pick one') + '</b><em aria-hidden="true">▾</em></button>' +
+      (st.menu ? '<div class="cd-mem-menu" role="listbox">' + (st.repos.map((x) => '<button type="button" role="option" data-repo="' + esc(x) + '"' + (x === st.repo ? ' aria-selected="true"' : '') + '><b>' + esc(x) + '</b><span>' + (x in st.counts ? esc(count(st.counts[x])) : '') + '</span></button>').join('') || none('No repositories yet.')) + '</div>' : '') + '</div>';
+    const bar = () => '<div class="cd-mem-bar"><b>Auto memory in cloud chats</b><input type="checkbox" class="cd-switch" role="switch" id="cdMemAuto" aria-label="Auto memory in cloud chats"' + (st.auto ? ' checked' : '') + (st.auto === null ? ' disabled' : '') + '>' + (st.autoErr ? '<span class="cd-mem-bar-why">' + esc(st.autoErr) + '</span>' : '') + '</div>';
+    const paint = () => {
+      const auto = st.tab === 'auto';
+      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + (DESKTOP_LOCAL ? '<button type="button" class="cd-mem-place" id="cdMemHere">← Memory on this computer</button>' : '') + (auto ? menu() : '') +
+        '<div class="cd-mem-tabs" role="tablist"><button type="button" role="tab" data-tab="ins" aria-selected="' + !auto + '">Instructions / Rules</button><button type="button" role="tab" data-tab="auto" aria-selected="' + auto + '">Auto memory</button></div>' +
+        '<input class="cd-mem-search" id="cdMemQ" type="search" placeholder="Search" aria-label="Search" value="' + esc(st.q) + '"><div class="cd-mem-list">' + list() + '</div></div>' +
+        '<div class="cd-mem-right"><div class="cd-mem-pane">' + pane() + '</div>' + (auto ? bar() : '') + '</div>';
+      if ($('cdMemHere')) $('cdMemHere').onclick = () => showMemory();
+      for (const t of box.querySelectorAll('[data-tab]')) t.onclick = () => { const k = t.getAttribute('data-tab'); if (k === st.tab) return; st.tab = k; st.q = ''; st.menu = false; st.open = k === 'ins' ? 'personal' : ''; paint(); };
+      $('cdMemQ').oninput = (e) => { st.q = e.target.value; box.querySelector('.cd-mem-list').innerHTML = list(); wireList(); };
+      if ($('cdMemRepo')) $('cdMemRepo').onclick = () => { st.menu = !st.menu; paint(); };
+      for (const b of box.querySelectorAll('[data-repo]')) b.onclick = () => { st.repo = b.getAttribute('data-repo'); st.menu = false; st.open = ''; load(); };
+      if ($('cdMemAuto')) $('cdMemAuto').onchange = async (e) => {
+        const on = e.target.checked, r = await call('/settings', { method: 'POST', body: JSON.stringify({ prefs: { autoMemoryEnabled: on } }) });
+        if (r.status === 200) { st.auto = on; st.autoErr = ''; } else st.autoErr = (r.data && r.data.error) || 'It could not be saved. Try again.';
+        if (wrap.isConnected) paint();
+      };
+      wireList();
+    };
+    const wireList = () => { for (const b of box.querySelectorAll('[data-mem]')) b.onclick = () => { st.open = b.getAttribute('data-mem'); paint(); }; if ($('cdMemAgain')) $('cdMemAgain').onclick = () => load(); };
+    async function load() {
+      const repo = st.repo; st.d = null; st.err = ''; paint();
+      const r = await call('/memory?repo=' + encodeURIComponent(repo) + '&counts=' + encodeURIComponent(st.repos.slice(0, 100).join(',')));
+      if (!wrap.isConnected || st.repo !== repo) return;
+      if (r.status === 200 && r.data && r.data.ok) { st.d = r.data; st.counts = r.data.counts || {}; } else st.err = (r.data && r.data.error) || 'Coder could not be reached. Check your connection.';
+      paint();
+    }
+    // (The repositories of the account's cloud chats, then the ones GitHub lists.)
+    const named = () => { st.repos = [...new Set([st.repo, ...(S.projects || []).filter((x) => x.where !== 'local').map((x) => x.repo), ...(S.repos || []).map((r) => r.repo)].filter(Boolean))]; if (!st.repo) st.repo = st.repos[0] || ''; };
+    named();
+    if (S.repos == null) call('/github/repos').then((r) => { if (S.repos == null) reposTake(r); const had = st.repos.length; named(); if (wrap.isConnected && st.repos.length !== had) load(); });
+    call('/settings').then((r) => { if (r.status === 200 && r.data && r.data.prefs) { st.auto = r.data.prefs.autoMemoryEnabled !== false; if (wrap.isConnected) paint(); } });
+    await load();
+  }
   async function showMemory() {
+    if (!DESKTOP_LOCAL && S.cloudOn && !GLOOPY) return showCloudMemory();
     const p = S.project;
     if (PAGE.cur && PAGE.cur.hash === 'memory') PAGE.close(true);
     // (A FOLDER ON THIS COMPUTER: the open local chat's, to begin with.)
@@ -3520,7 +3627,7 @@
     // ── draw and wire ──
     const paint = () => {
       const auto = st.tab === 'auto';
-      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + folderMenu() +
+      box.innerHTML = '<div class="cd-mem-side"><h1 class="cd-mem-h1">Memory</h1>' + (DESKTOP_LOCAL && S.cloudOn ? '<button type="button" class="cd-mem-place" id="cdMemCloud">Cloud chats’ memory →</button>' : '') + folderMenu() +
         '<div class="cd-mem-tabs" role="tablist"><button type="button" role="tab" data-tab="ins" aria-selected="' + !auto + '">Instructions / Rules</button><button type="button" role="tab" data-tab="auto" aria-selected="' + auto + '">Auto memory</button></div>' +
         '<input class="cd-mem-search" id="cdMemQ" type="search" placeholder="Search" aria-label="Search" value="' + esc(st.q) + '">' +
         '<div class="cd-mem-list">' + listHtml() + '</div></div>' +
@@ -3530,6 +3637,7 @@
     const $ = (id) => box.querySelector('#' + id);
     const wire = () => {
       for (const t of box.querySelectorAll('[data-tab]')) t.onclick = async () => { const k = t.getAttribute('data-tab'); if (k === st.tab || !(await leave())) return; st.err = ''; st.saved = ''; st.tab = k; st.q = ''; st.menu = false; st.open = k === 'ins' ? 'personal' : null; paint(); };
+      if ($('cdMemCloud')) $('cdMemCloud').onclick = async () => { if (await leave()) showCloudMemory(); };
       $('cdMemQ').oninput = (e) => { st.q = e.target.value; const l = box.querySelector('.cd-mem-list'); l.innerHTML = listHtml(); wireList(); };
       if ($('cdMemRepo')) $('cdMemRepo').onclick = async () => { st.menu = !st.menu; paint(); if (st.menu && folders.length <= 1) { await loadFolders(); if (st.menu) paint(); } };
       for (const b of box.querySelectorAll('[data-folder]')) b.onclick = () => chooseFolder(b.getAttribute('data-folder'));
@@ -4960,6 +5068,8 @@
     const own = (r && r.data && r.data.error) || '';
     const tail = back ? ' Your message is back in the box.' : ' Your message is still in the box.';
     if (!r || !r.status) return 'Connection lost: check your internet connection and any VPN or proxy you use, then send your message again.' + tail;
+    // (The cloud computer's disk is full: said plainly, 2026-12-24. Waiting a moment does not help, so it is not "Server error".)
+    if (r.status === 507 && own) return own + tail;
     if (r.status >= 500) return 'Server error: wait a moment, then send your message again.' + tail + (own ? ' (' + own + ')' : '');
     return (own || 'The message was not sent.') + tail;
   }
@@ -5132,6 +5242,12 @@
     voiceOnSend();
     // A LOCAL CHAT's message goes to the runner on this computer, through the desktop app (2026-11-30).
     if (!GLOOPY && S.project && S.project.where === 'local') return localSlash(text, opts);
+    // THE SAME COMMANDS IN A CLOUD CHAT AS IN A LOCAL ONE (2026-12-24): /diff, /copy and /fork went to the AI as plain words here, and so did the
+    // ones only a computer's own folder has (CLOUD_NOT_HERE), which now say so.
+    if (!GLOOPY && /^\/fork(?:\s|$)/i.test(text)) text = text.replace(/^\/fork/i, '/subtask');
+    if (!GLOOPY && /^\/copy(?:\s|$)/i.test(text)) { boxEmpty(); copyCmd(text.replace(/^\/copy\s*/i, '')); return; }
+    if (!GLOOPY && /^\/diff$/i.test(text)) { boxEmpty(); cloudDiffCmd(); return; }
+    if (!GLOOPY && CLOUD_NOT_HERE.test(text)) { boxEmpty(); note(text.split(/\s/)[0] + ' works in a Local chat, in the desktop app.'); return; }
     // /permissions OPENS THE MODE MENU, as in the reference app (the owner, 2026-11-15, with its screenshot): nothing is sent.
     // /rewind, AS IN THE REFERENCE APP (the owner, 2026-11-15: "put rewind as a model call or a / please", then its screenshot):
     // no Rewind link above every message; /rewind opens a small Rewind window listing your messages to pick from.
@@ -5247,13 +5363,13 @@
       if (q.status !== 200) keepMid(qkey, qmid, q); else S.unsentMid = null;
       // (Waiting but not taken by the job, or not started: said under the box, never a silent "sent". 2026-11-24.)
       if (q.status === 200 && q.data && q.data.queued) {
-        S.queue = q.data.queue || []; boxEmpty(); S.error = q.data.error ? String(q.data.error) : '';
+        S.queue = q.data.queue || []; boxEmpty(); S.error = S.queueSaid = q.data.error ? String(q.data.error) : '';
         // (Ctrl+Enter: queued, then everything queued goes to Coder right away, as the reference app's Ctrl+Enter.)
         if (opts && opts.now && S.running && queuedNow().length) { draw(true); return sendQueuedNow(queuedNow()[0].qid); }
         return draw(true);
       }
       // (The save had just ended, so it went out at once as the next message: the chat is loaded to follow it.)
-      if (q.status === 200 && q.data && q.data.reload && q.data.project) { boxEmpty(); stopPoll(); S.project = q.data.project; S.running = false; syncEntry(); return reloadChat(id); }
+      if (q.status === 200 && q.data && q.data.reload && q.data.project) { boxEmpty(); stopPoll(); S.project = q.data.project; S.running = false; S.ending = false; syncEntry(); return reloadChat(id); }
       // (The job had just ended, so the server started this message as a new job: it was sent, and the chat is followed.)
       if (q.status === 200 && q.data && q.data.ok && q.data.project && !q.data.error) { boxEmpty(); S.error = ''; stopPoll(); S.project = q.data.project; syncEntry(); return reloadChat(id); }
       S.error = sendFailText(q, false);
@@ -5460,6 +5576,8 @@
   }
 
   // ONE STATE OF THE CHAT, from a look or from the live stream, drawn. false: nothing more to do now (an error, a reload).
+  /** What was said of a message waiting in line goes once nothing waits (2026-12-24: it stayed under the box after the message had gone out). */
+  function queueSaidOff() { if (!S.queueSaid || (S.queue || []).length) return; if (S.error === S.queueSaid) S.error = ''; S.queueSaid = ''; }
   function applyState(r, id) {
     // AFTER ERRORS THE PAGE ASKS LESS OFTEN (the audit), and says so after a few.
     if (r.status !== 200) {
@@ -5470,7 +5588,7 @@
     }
     S.fails = 0;
     if (r.status === 200 && r.data) {
-      if (r.data.reload) { if (r.data.project) S.project = r.data.project; S.running = false; syncEntry(); draw(); reloadChat(id); return false; }
+      if (r.data.reload) { if (r.data.project) S.project = r.data.project; S.running = false; S.ending = false; syncEntry(); draw(); reloadChat(id); return false; }
       // The message shown when it was sent is not drawn twice, nor a step the page already has (mergeEvents).
       const fresh = mergeEvents(S.events, r.data.events || []);
       if (fresh.length) S.events = S.events.concat(fresh);
@@ -5490,7 +5608,7 @@
       S.next = r.data.next || S.next;
       if (r.data.project) S.project = keepWanted(r.data.project);
       if (Array.isArray(r.data.background)) S.background = r.data.background;
-      if (Array.isArray(r.data.queue)) S.queue = r.data.queue;
+      if (Array.isArray(r.data.queue)) { S.queue = r.data.queue; queueSaidOff(); }
       const progWas = JSON.stringify(S.progress || null), draftWas = S.drafting ? S.drafting.text : '';
       S.progress = r.data.progress || null;
       S.drafting = r.data.drafting && typeof r.data.drafting.text === 'string' && r.data.drafting.text ? { at: Number(r.data.drafting.at) || 0, text: r.data.drafting.text } : null;
@@ -5545,6 +5663,9 @@
     S.drafting = null; S.draftLen = 0; S.project = keepWanted(r.data.project); S.events = withPending(S.project, uniqEvents(r.data.events || [])); S.queue = r.data.queue || []; if (Array.isArray(r.data.shellHistory)) S.shellHist = r.data.shellHistory; if (!GLOOPY && window.CoderPluginsUI && window.CoderPluginsUI.take) window.CoderPluginsUI.take(r.data.suggestCards);
     if (GLOOPY) S.sched = null;
     S.running = S.project.status === 'running';
+    queueSaidOff();
+    // (Saved, so nothing is being saved any more, 2026-12-24: the box went on saying "Saving to the branch…" until the next message.)
+    S.ending = false;
     // (The finished list is kept across the reload, and asked for again once the turn is over: live retest 1130c, where a
     // turn's end wiped it and the panel said "No background tasks".)
     S.background = undefined;
@@ -5566,6 +5687,17 @@
     if (!S.project || S.project.id !== id || S.changesAsk !== ask || (S.compareAgainst || '') !== want) return;
     S.changes = r.status === 200 && r.data && Array.isArray(r.data.files) ? r.data : { files: [], add: 0, del: 0, error: (r.data && r.data.error) || '' };
     draw();
+  }
+  /** /diff in a cloud chat: the same view See changes opens, or "No changes". */
+  async function cloudDiffCmd() {
+    const id = S.project && S.project.id;
+    if (!id) return;
+    await loadChanges();
+    if (!S.project || S.project.id !== id) return;
+    const c = S.changes;
+    if (!c || (!c.error && !c.files.length)) { if (!S.showChanges) return note('No changes'); return; }
+    if (c.error) return note(c.error);
+    S.showChanges = true; draw(true);
   }
   async function loadCompareBranches() {
     if (!S.project) return;
@@ -8736,10 +8868,27 @@
     const unp = c.note ? '<p class="cd-changes-note">' + esc(c.note) + '</p>' : '';
     return '<div class="cd-changes">' + bar + unp +
       '<div class="cd-changes-sum">' + c.files.length + ' file' + (c.files.length === 1 ? '' : 's') + ' changed <span class="cd-add">+' + c.add + '</span> <span class="cd-del">−' + c.del + '</span>' + (pick !== base ? ' <span class="cd-compare-vs">compared with ' + esc(pick) + '</span>' : '') +
-        '</div>' +
+        '</div>' + patchHTML(p) +
       c.files.map((f) => '<details class="cd-file" data-path="' + esc(f.path) + '"' + (S.openFiles[f.path] ? ' open' : '') + '><summary><code>' + esc(f.path) + '</code><span class="cd-add">+' + f.add + '</span><span class="cd-del">−' + f.del + '</span></summary>' +
         '<pre class="cd-diff">' + diffLines(f) + '</pre></details>').join('') +
     '</div>';
+  }
+
+  /** A repository you can only read: its work stays on the cloud computer, and this gives it to you as one file (back with cloud chats, 2026-12-24). */
+  function patchHTML(p) {
+    if (GLOOPY || !p.readOnly || p.where === 'local') return '';
+    return '<div class="cd-cpr-patch"><span>You can only read this repository, so this work stays on your cloud computer.</span><button type="button" class="cd-cpr-go" id="cdCprPatch"' + (S.patchBusy ? ' disabled' : '') + '>' + (S.patchBusy ? 'Preparing…' : 'Download patch') + '</button></div>' +
+      (S.patchErr && S.patchErr.id === p.id ? '<p class="cd-cpr-err cd-cpr-patcherr" role="alert">' + esc(S.patchErr.text) + '</p>' : '');
+  }
+  async function patchGet() {
+    const p = S.project; if (!p || S.patchBusy) return;
+    S.patchBusy = true; S.patchErr = null; draw();
+    const r = await call('/projects/' + encodeURIComponent(p.id) + '/patch', { file: 'changes.patch' }).catch(() => ({}));
+    const href = r.blob ? await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result || '')); fr.onerror = () => ok(''); fr.readAsDataURL(r.blob); }) : '';
+    S.patchBusy = false;
+    if (href) { const a = document.createElement('a'); a.href = href; a.download = r.name || 'changes.patch'; document.body.appendChild(a); a.click(); a.remove(); }
+    else S.patchErr = { id: p.id, text: (r.data && r.data.error) || 'The patch could not be downloaded. Try again.' };
+    draw();
   }
 
   // A DIFF'S LINES, each one tappable to comment on it (owner, 2026-11-05).
@@ -9197,7 +9346,7 @@
   // THE / LIST'S LINES IN A LOCAL CHAT (2026-12-04): what is true on your own computer, where a line above still describes a
   // cloud chat (its repository, its branch, its modes, a shared link).
   const SLASH_LOCAL = { '/status': 'Show the model, account, folder and instruction files loaded', '/doctor': 'Check this project\'s instruction files and propose fixes (prompt-audit to audit them instead)', '/design-sync': 'Publish this project\'s React components as a Design System page (add its name)', '/review': 'Review your changes in this folder', '/security-review': 'Complete a security review of your changes in this folder', '/security-scan': 'Scan this whole folder for security risks, read-only, and report them by severity (add an area to focus on)', '/team-onboarding': 'Write ONBOARDING.md for teammates' };
-  const slashLocal = (row) => (((S.project && S.project.where === 'local') || (S.phase === 'pick' && DESKTOP_LOCAL)) && SLASH_LOCAL[row[0]] ? [row[0], SLASH_LOCAL[row[0]], row[2]] : row);
+  const slashLocal = (row) => (((S.project && S.project.where === 'local') || (S.phase === 'pick' && DESKTOP_LOCAL && !cloudSlash())) && SLASH_LOCAL[row[0]] ? [row[0], SLASH_LOCAL[row[0]], row[2]] : row);
   // As the reference app's / list: from the start of a name, of a word inside it, or of one of its other names; '-', '_' and ':' ignored.
   // THE REPOSITORY'S SKILLS (the reference app's "/skill-name"; the machine names them at each message): after Coder's own commands.
   // (THE BUILT-IN SKILLS BEFORE THE MACHINE HAS NAMED ANY (live test 2026-12-02: in a brand-new chat "/ba" said "No commands
@@ -9305,7 +9454,12 @@
     const fr = S.skillsFresh && S.project && S.skillsFresh.chat === S.project.id ? S.skillsFresh.list : null;
     return new Set([...(ev ? ev.list : []), ...(fr || [])].filter((x) => x && (x.source === 'folder' || x.source === 'personal')).map((x) => String(x.name).toLowerCase()));
   }
-  function slashPool() { if (S.phase === 'pick') return SLASH; const sh = ownShadows(); return [...SLASH.filter(([c]) => !sh.has(c.slice(1).toLowerCase())), ...skillsSlash(), ...workflowsSlash()]; }
+  // (What only a folder on your own computer has is not offered in a cloud chat, 2026-12-24: output styles, the other chats on it, and the sandbox, whose
+  // panel still says why when it is typed.)
+  const CLOUD_NOT_HERE = /^\/(output-style|list-agents|peers)(?:\s|$)/i;
+  const cloudSlash = () => (S.project ? S.project.where !== 'local' : S.phase === 'pick' && runsCloud());
+  const slashHere = () => (cloudSlash() ? SLASH.filter(([c]) => c !== '/sandbox' && !CLOUD_NOT_HERE.test(c)) : SLASH);
+  function slashPool() { if (S.phase === 'pick') return slashHere(); const sh = ownShadows(); return [...slashHere().filter(([c]) => !sh.has(c.slice(1).toLowerCase())), ...skillsSlash(), ...workflowsSlash()]; }
   function slashMatches() {
     if (GLOOPY || S.slashOff || !/^\/[\w:./-]*$/.test(S.draft || '')) return [];
     const flat = (t) => t.toLowerCase().replace(/[-_:]/g, '');
@@ -11507,6 +11661,8 @@
   // gets the same three lines, ">_ Run <command>", its description (or a short question), then Yes and No-and-tell.
   function isCmdAsk(e) { return !!(e && (e.tool === 'bash' || e.tool === 'powershell') && !e.outside && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
   function isEditCard(e) { return isHelperAsk(e) || isCmdAsk(e) || !!(e && (e.tool === 'write' || e.tool === 'edit' || e.tool === 'notebook_edit' || (e.tool === 'workflow' && typeof e.script === 'string' && e.script) || e.tool === 'browser_site') && typeof GLOOPY !== 'undefined' && !GLOOPY && typeof isLocalChat === 'function' && isLocalChat()); }
+  /** A phone or a tablet with no keyboard: the keys written on buttons are left out there (coder.css, "NO KEYBOARD"). 2026-12-24. */
+  const TOUCH_ONLY = typeof matchMedia === 'function' && matchMedia('(hover: none) and (pointer: coarse)').matches;
   // THE PLAN CARD'S CHOICES (the owner, 2026-12-11, mockup 41-two): "Yes, and use Auto" and "No, keep planning"; with showClearContextOnPlanAccept on, a first choice that also
   // clears the planning conversation and names how much of the context the planning used. A helper's plan: the reference
   // app's two choices, "Yes, and switch to default (ask each time) for this session" and "No" (Manual is Coder's default).
@@ -11516,8 +11672,10 @@
   function planOptions(e) {
     // (A CLOUD CHAT, 2026-12-24: Auto or Manual, as a local one's; the machine takes 'acceptEdits' there as Manual. No "clear context"
     // choices: that is done by the page and the desktop app together.)
-    if (!(typeof isLocalChat === 'function' && isLocalChat())) return e.agent ? [S.autoOff ? ['acceptEdits', 'Yes, and switch to Manual for this session'] : ['auto', 'Yes, and switch to Auto for this session'], ['no', 'No']] : [...(S.autoOff ? [] : [['auto', 'Yes, and use Auto']]), ['acceptEdits', 'Yes, and use Manual'], ['no', 'No, keep planning']];
-    if (e.agent) return [['acceptEdits', 'Yes, and switch to Auto for this session'], ['no', 'No']];
+    // (A HELPER'S PLAN, in both kinds of chat: the choice does what it says. A local chat's said "switch to Auto" and sent the other choice, which
+    // put the chat in Manual. 2026-12-24.)
+    if (e.agent) return [S.autoOff ? ['acceptEdits', 'Yes, and switch to Manual for this session'] : ['auto', 'Yes, and switch to Auto for this session'], ['no', 'No']];
+    if (!(typeof isLocalChat === 'function' && isLocalChat())) return [...(S.autoOff ? [] : [['auto', 'Yes, and use Auto']]), ['acceptEdits', 'Yes, and use Manual'], ['no', 'No, keep planning']];
     // (MANUAL IS BACK, the owner 2026-12-15: a local chat's plan continues in Auto or in Manual, as the reference app's.)
     if (isLocalChat()) { const pct = planClearOn(e) ? planCtxPct(e) : 0; return [...(planClearOn(e) && !S.autoOff ? [['clearAuto', 'Yes, clear context (planning used ' + pct + '%) and use Auto']] : []), ...(S.autoOff ? [] : [['auto', 'Yes, and use Auto']]), ...(planClearOn(e) ? [['clearManual', 'Yes, clear context (planning used ' + pct + '%) and use Manual']] : []), ['acceptEdits', 'Yes, and use Manual'], ['no', 'No, keep planning']]; }
     // (Two buttons, owner 2026-12-11, mockup 41-two: the old "manually approve edits" choice is gone with Manual.)
@@ -11869,6 +12027,8 @@
     const head = '<span class="cd-pl-ic' + (L.gh ? ' is-gh' : '') + '">' + L.icon + '</span><div class="cd-pl-main"><div class="cd-pl-t">' + esc(L.verb) + (L.obj ? ' <b' + (L.mono ? ' class="cd-pl-mono"' : '') + (L.objTitle ? ' data-tip="' + esc(L.objTitle) + '"' : '') + '>' + (L.mono ? seeAll(L.obj) : esc(L.obj)) + '</b>' : '') +
       (L.file ? (L.count ? ' <span class="cd-pl-n"><i>·</i> ' + esc(L.count) + '</span>' : '') + (toggle ? ' ' + toggle : '') : '') + '</div>' +
       (L.file && !(L.helper && open) ? '<div class="cd-pl-q">' + esc(L.ask) + '</div>' : '');
+    // (A long line takes a row of its own, 2026-12-24: the dot between two was left alone at the end of the first.)
+    if (L.detail.length > 1 && L.detail.some((d) => String(d).length > 60)) L.stack = true;
     const detail = L.detail.length || (toggle && !L.file) ? '<div class="cd-pl-d' + (L.stack ? ' cd-pl-stack' : '') + '">' + L.detail.map((d) => '<span>' + esc(typeof chatRel === 'function' ? chatRel(d) : d) + '</span>').join(L.stack ? '' : '<i>·</i>') + (L.file ? '' : toggle) + '</div>' : '';
     const fileCls = L.file ? ' cd-pl-file' + (L.wf ? ' cd-pl-wf' : '') + (L.br ? ' cd-pl-br' : '') : '';
     // (An ask you said No to, shown only when its tool has no step of its own, permNoTrace: one grey line, "Not run ·
@@ -13326,7 +13486,7 @@
     const locked = !!askLockPid();
     return '<div class="cd-composewrap">' + deskCardsHTML() + goalBarHTML() + btwHTML() + agentsViewHTML() + styleViewHTML() + loopLineHTML() + watchRoomHTML() + bgHTML() + slashHTML() + bangHTML() + mentionHTML() + commentsHTML() +
       turnLineHTML() + permInlineHTML() + (cvOn() ? window.gfOne.voice.line() : '') + '<form class="cd-compose' + (cvOn() ? ' is-cvoice' : '') + (locked ? ' is-locked' : '') + (/^!/.test(S.draft || '') ? ' is-shell' : '') + (String(S.draft || '').trim() && !locked ? ' has-text' : '') + (VOICE && S.voice.phase === 'rec' ? ' is-voicerec' : '') + '" id="cdForm">' + boxAttHTML() + '<div class="cd-in-hl" aria-hidden="true"></div><div class="cd-in-hl cd-in-ut" aria-hidden="true" hidden></div>' +
-        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above, or press Esc to skip' : permWaiting() && !S.running ? 'Tell ' + whoName() + ' what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLS() ? 'Message ' + esc(GL.name()) : GLOOPY ? 'Mate is working… you can close this tab' : 'Queue another message…') : GLS() ? 'Message ' + esc(GL.name()) : whoName() === 'Mate' ? 'Ask Mate anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
+        '<textarea id="cdIn" rows="1"' + (locked ? ' disabled' : '') + (suggestNow() && !locked ? ' class="has-suggest" data-suggest="' + esc(suggestNow()) + '"' : '') + ' placeholder="' + (locked ? 'Answer the question above' + (TOUCH_ONLY ? '' : ', or press Esc to skip') : permWaiting() && !S.running ? 'Tell ' + whoName() + ' what to do instead' : cvOn() ? 'Talk, or type here' : suggestNow() ? esc(suggestNow()) : S.ending && !S.sending && !GLOOPY ? 'Saving to the branch… a message now goes out right after' : busy ? (GLS() ? 'Message ' + esc(GL.name()) : GLOOPY ? 'Mate is working… you can close this tab' : 'Queue another message…') : GLS() ? 'Message ' + esc(GL.name()) : whoName() === 'Mate' ? 'Ask Mate anything' : 'Ask Coder to build, fix or explain something · @ for a file') + '">' + esc(S.draft) + '</textarea>' +
         (voiceRowHTML() || (
         '<button type="button" class="cd-attach" id="cdAttach" aria-label="' + (GLOOPY ? 'Attach a file' : 'Attach files') + '" data-tip="' + (GLOOPY ? 'Attach a file or a picture' : 'Attach files or pictures (or paste them)') + '">' + ICON.plus + '</button>' +
         // (The + opens the file picker straight away, in Coder's box as in Gloopy's: Connectors left this menu (owner, 2026-12-13,
@@ -13873,7 +14033,10 @@
     if (!here()) return aside();
     joinRecents(S.project, text);
     S.pics = carry.pics; S.attach = up; S.nlPlan = false; S.nlPicked = false; S.nlMode = ''; S.draft = ''; S.pastes = [];
-    try { return await send(text); } finally { S.nlPending = null; }
+    // (The chat shows the message itself from here on. Kept until the send's answer, it stayed under a message that waits or came
+    // back to the box, a second time, until something else drew the page. 2026-12-24.)
+    const going = send(text); if (S.nlPending === pend) S.nlPending = null;
+    return going;
   }
   // The first message: no folder says so (the draft stays); a folder starts the chat as Start did, then the message goes.
   async function nlSend(typed) {
@@ -13961,7 +14124,7 @@
     // (A pick on this screen, Manual included, outranks the repository's defaultMode: modePickedFor. 2026-12-08.)
     if (picked && S.project && S.project.where === 'local') S.project = { ...S.project, localModeSet: true };
     S.draft = ''; S.pastes = [];
-    try { return await send(text); } finally { S.nlPending = null; }
+    try { return await send(text); } finally { S.nlPending = null; if (!S.events.some((e) => e && e.type === 'user')) draw(); }
   }
   /** Stop pressed while the first message's chat is still being made: nothing more is done, and the message goes back in the box. */
   function nlStop() {
@@ -17813,7 +17976,11 @@
   function cprHTML() {
     const p = cprChat(); if (!p) return '';
     setTimeout(cprLook, 0);
-    const xs = cprRepos(p); return xs.map((repo) => cprLineHTML(p, repo, xs.length > 1)).join('');
+    const xs = cprRepos(p); const c = cprOf(p);
+    // (WORK THAT NEVER REACHED GITHUB, a failed push: sent again from here, as well as with the next message. 2026-12-24.)
+    const left = p.readOnly ? 0 : (Number(p.unpushed) || 0) + (p.repos || []).reduce((n, x) => n + (x.readOnly ? 0 : Number(((p.repoWork || {})[x.repo] || {}).unpushed) || 0), 0);
+    const push = left > 0 && !S.running && !S.sending ? '<div class="cd-cpr" id="cdCprLeft"><span class="cd-cpr-t">' + left + (left === 1 ? ' commit isn’t' : ' commits aren’t') + ' on GitHub yet</span><span class="cd-cpr-r"><button type="button" class="cd-cpr-go" id="cdCprPush"' + (c.busy ? ' disabled' : '') + '>' + (c.busy === 'push' ? 'Pushing…' : 'Push') + '</button></span></div>' : '';
+    return push + xs.map((repo) => cprLineHTML(p, repo, xs.length > 1)).join('');
   }
   function cprLineHTML(p, repo, named) {
     const at = cprAt(p, repo); if (at.readOnly) return '';
@@ -17835,10 +18002,10 @@
     const p = cprChat(); if (!p) return;
     const c = cprOf(p, repo); if (c.busy) return;
     c.busy = what; c.err = ''; draw();
-    const r = await call('/projects/' + encodeURIComponent(p.id) + (what === 'make' ? '/pr' : '/autofix'), { method: 'POST', body: JSON.stringify(what === 'make' ? { draft: c.draft === true, ...(repo ? { repo } : {}) } : { on }) }).catch(() => null);
+    const r = await call('/projects/' + encodeURIComponent(p.id) + (what === 'make' ? '/pr' : what === 'push' ? '/push' : '/autofix'), { method: 'POST', body: JSON.stringify(what === 'make' ? { draft: c.draft === true, ...(repo ? { repo } : {}) } : what === 'push' ? {} : { on }) }).catch(() => null);
     c.busy = '';
-    if (r && r.status === 200 && r.data && r.data.project) { if (S.project && S.project.id === p.id) S.project = { ...S.project, ...r.data.project }; if (what === 'make') { c.pr = { number: r.data.number, url: r.data.url, state: c.draft ? 'draft' : 'open' }; c.at = 0; cprLook(true); } }
-    else c.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || (what === 'make' ? 'The pull request could not be created.' : 'Auto-fix could not be changed.');
+    if (r && r.status === 200 && r.data && r.data.project) { if (S.project && S.project.id === p.id) S.project = { ...S.project, ...r.data.project }; if (what === 'push') c.at = 0; if (what === 'make') { c.pr = { number: r.data.number, url: r.data.url, state: c.draft ? 'draft' : 'open' }; c.at = 0; cprLook(true); } }
+    else c.err = (r && r.data && typeof r.data.error === 'string' && r.data.error) || (what === 'make' ? 'The pull request could not be created.' : what === 'push' ? 'The push failed. Try again.' : 'Auto-fix could not be changed.');
     draw();
   }
   if (typeof window !== 'undefined' && !GLOOPY) setInterval(() => { if (document.visibilityState === 'visible') cprLook(); }, 15000);
@@ -19133,7 +19300,7 @@
         // (A chat that was deleted, from an old line in Activity or an old link: said so, not "Check your connection". 2026-12-22.)
         (openFail && S.openGone && S.openBefore ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is from an earlier version.</b><p>It is from before chats were kept on this computer, and isn’t shown in this version. Nothing in it was changed.</p></div>' :
         openFail && S.openGone ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat is no longer there.</b><p>It was deleted, or it belongs to another account.</p></div>' : openFail ? '<div class="cd-empty cd-openfail" id="cdOpenFail"><b>This chat could not be opened.</b><p>' + (S.openFailed && S.openKept ? '' : 'Check your connection, then try again. ') + 'Nothing in the chat was changed.</p>' + (S.openFailed ? '<div class="cd-starts"><button type="button" class="cd-start" id="cdOpenRetry">Try again</button></div>' : '') + '</div>' : '') +
-        (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and saves its work to its own branch. Ask it for a pull request when you’re ready.</p>') +
+        (empty && !GLOOPY && !loadingChat ? '<div class="cd-empty"><div class="cd-cl-fig" aria-hidden="true">' + coderFig(120) + '</div><b>What should we work on' + (S.project && S.project.repo ? ' in ' + esc(S.project.repo) : '') + '?</b>' + (S.project && S.project.where === 'local' ? '<p>Coder runs on this computer with direct access to the files in ' + esc(S.project.folder || 'this folder') + '. In Auto it works on its own, following your Permissions page.</p>' : '<p>Coder reads the code, runs commands in its own Linux machine, and ' + (S.project && S.project.readOnly ? 'keeps its work there: you can only read this repository. Download it from See changes.</p>' : 'saves its work to its own branch. Ask it for a pull request when you’re ready.</p>')) +
           '<div class="cd-starts">' + ['Explain how this project is laid out', 'Run the tests and fix what fails', 'Add a README with setup steps'].map((s) => '<button type="button" class="cd-start" data-answer="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div></div>' : '') +
         '<div class="cd-thread cd-av-on">' + stepsHTML() + (GLOOPY ? '' : lprThreadHTML() + cprHTML()) + '</div>' + (pend ? '<div class="cd-thread cd-av-on">' + pend + '</div>' : '') +
       '</div>' +
@@ -19460,7 +19627,7 @@
       if (wireKept.length && wireKept.some((k) => k === el || k.contains(el))) { const w = WIRED.get(el) || new Set(); if (w.has(sel + '|' + ev)) return; w.add(sel + '|' + ev); WIRED.set(el, w); }
       el.addEventListener(ev, fn);
     });
-    on('#cdCprMake', 'click', () => cprDo('make')); on('#cdCprFix', 'change', (e) => cprDo('fix', e.currentTarget.checked)); on('#cdCprDraft', 'change', (e) => { const p = cprChat(); if (p) cprOf(p).draft = e.currentTarget.checked; });
+    on('#cdCprMake', 'click', () => cprDo('make')); on('#cdCprPush', 'click', () => cprDo('push')); on('#cdCprPatch', 'click', patchGet); on('#cdCprFix', 'change', (e) => cprDo('fix', e.currentTarget.checked)); on('#cdCprDraft', 'change', (e) => { const p = cprChat(); if (p) cprOf(p).draft = e.currentTarget.checked; });
     on('[data-cpr-make]', 'click', (e) => cprDo('make', false, e.currentTarget.dataset.cprMake)); on('[data-cpr-draft]', 'change', (e) => { const p = cprChat(); if (p) cprOf(p, e.currentTarget.dataset.cprDraft).draft = e.currentTarget.checked; });
     on('#cdRetry', 'click', load);
     // (The line "The last answer in this chat is not saved yet": Save now. 2026-12-13.)
@@ -19526,7 +19693,7 @@
       if (sl.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); S.slashSel = ((S.slashSel || 0) + (e.key === 'ArrowDown' ? 1 : sl.length - 1)) % sl.length; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) i.focus(); return; }
       const whole = e.key === 'Enter' && sl.some(([c]) => c.toLowerCase() === String(e.target.value || '').trim().toLowerCase());
       if (sl.length && !whole && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.isComposing) { e.preventDefault(); return pickSlash(sl[Math.min(S.slashSel || 0, sl.length - 1)][0]); }
-      if (sl.length && e.key === 'Escape') { S.slashOff = true; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) i.focus(); return; }
+      if ((sl.length || slashHTML()) && e.key === 'Escape') { S.slashOff = true; draw(); const i = S.root.querySelector('#cdNlIn'); if (i) i.focus(); return; }
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); nlSend(); }
     });
     on('#cdNlForm', 'submit', (e) => { e.preventDefault(); nlSend(); });
@@ -20440,7 +20607,7 @@
         // the list's entry and left `/autocompact ` in the box. Tab still picks; Enter on part of a name picks the entry.)
         const whole = e.key === 'Enter' && sl.some(([c]) => c.toLowerCase() === String(input.value || '').trim().toLowerCase());
         if (sl.length && !whole && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.isComposing) { e.preventDefault(); return pickSlash(sl[Math.min(S.slashSel || 0, sl.length - 1)][0]); }
-        if (sl.length && e.key === 'Escape') { S.slashOff = true; return draw(); }
+        if ((sl.length || slashHTML()) && e.key === 'Escape') { S.slashOff = true; return draw(); }
         const list = mentionMatches();
         if (list.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); S.mentionSel = ((S.mentionSel || 0) + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length; return draw(); }
         if (list.length && (e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) { e.preventDefault(); const pick = list[Math.min(S.mentionSel || 0, list.length - 1)]; return S.mention && S.mention.shell ? pickShellPath(pick) : pickMention(pick); }

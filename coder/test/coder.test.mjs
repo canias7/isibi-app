@@ -389,7 +389,6 @@ test("CD11 the model call: Grok's endpoint, the key only in the header, one retr
 
 // ── ITS OWN APP: OWN WORKER, OWN CONTAINER, OWN STORAGE, NOTHING IN THE MAIN APP ──
 import { authUser, proofFor } from "../src/coder-auth.mjs";
-import { readdirSync } from "node:fs";
 import { corsHeaders } from "../src/coder-cors.mjs";
 const HERE = (p) => new URL("../" + p, import.meta.url);
 const MAIN = (p) => new URL("../../" + p, import.meta.url);
@@ -413,7 +412,9 @@ test("CD12 Coder is its own app: its own worker.js, config, container and bucket
   // owner's records, nothing else.
   for (const f of ["worker.js", "wrangler.jsonc", "Dockerfile", "builder", "public", "front", ".github/workflows/deploy.yml"]) assert.ok(!existsSync(MAIN(f)), f + " is back");
   // (CLAUDE.md at the top is the developers' instructions for building this repository, not a file Coder reads: Coder's own is CODER.md in a user's project.)
-  const top = readdirSync(MAIN("")).filter((f) => f !== ".git" && f !== "node_modules" && f !== ".coder").sort();
+  // (What git keeps, not what is on this disk, 2026-12-24: a checkout may hold folders of its own that never reach the repository.)
+  const kept = execFileSync("git", ["ls-files", "-z"], { cwd: MAIN(""), encoding: "utf8", maxBuffer: 1 << 26 });
+  const top = [...new Set(kept.split("\0").filter(Boolean).map((f) => f.split("/")[0]))].sort();
   assert.deepEqual(top, [".gitattributes", ".github", ".gitignore", "CLAUDE.md", "coder", "docs"]);
   // gofarther.dev is Coder's now.
   assert.match(J, /"pattern": "gofarther\.dev", "custom_domain": true/);

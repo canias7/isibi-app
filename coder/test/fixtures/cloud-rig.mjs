@@ -51,8 +51,9 @@ export async function rig({ remote, github = null, live = null, over = {}, users
       const own = kind === "gloopy" ? [req.url, "gloopy", req.url] : m;
       if (!own) return out(200, { ok: true });
       if (own[2] === "/turn" && r.turnSays) return out(...r.turnSays);
-      const a = await fetch((await service(own[1])).url + own[2], { method: req.method, headers: { "content-type": "application/json" }, body: req.method === "GET" ? undefined : body });
-      res.writeHead(a.status, { "content-type": a.headers.get("content-type") || "application/json" }); res.end(Buffer.from(await a.arrayBuffer()));
+      const a = await fetch((await service(own[1])).url + own[2], { method: req.method, headers: { "content-type": "application/json" }, body: req.method === "GET" ? undefined : body }).catch(() => null);
+      if (!a) { res.destroy(); return; } // (the rig is being stopped while a look still waits)
+      res.writeHead(a.status, { "content-type": a.headers.get("content-type") || "application/json" }); res.end(Buffer.from(await a.arrayBuffer().catch(() => new ArrayBuffer(0))));
     });
     machines.set(name, { url: front.url, stop: () => { for (const x of [...all, front]) { x.s.closeAllConnections(); x.s.close(); } } });
     return machines.get(name);

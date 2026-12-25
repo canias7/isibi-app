@@ -156,6 +156,9 @@ export function cronWords(expr, tz = "UTC") {
   if (/^\d+$/.test(mi) && m && rest && 24 % Number(m[1]) === 0) return m[1] === "1" ? "every hour at :" + mi.padStart(2, "0") : "every " + m[1] + " hours at :" + mi.padStart(2, "0");
   if (/^\d+$/.test(mi) && /^\d+$/.test(h) && rest) return "every day at " + h.padStart(2, "0") + ":" + mi.padStart(2, "0") + " " + z;
   if (/^\d+$/.test(mi) && /^\d+$/.test(h) && dom === "*" && mo === "*" && dow === "1-5") return "every weekday at " + h.padStart(2, "0") + ":" + mi.padStart(2, "0") + " " + z;
+  // (The page's own Weekly and Monthly, 2026-12-24: they read as a bare cron in the list of tasks.)
+  if (/^\d+$/.test(mi) && /^\d+$/.test(h) && dom === "*" && mo === "*" && /^[0-7]$/.test(dow)) return "every " + ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][Number(dow) % 7] + " at " + h.padStart(2, "0") + ":" + mi.padStart(2, "0") + " " + z;
+  if (/^\d+$/.test(mi) && /^\d+$/.test(h) && /^\d+$/.test(dom) && mo === "*" && dow === "*") return "every month on day " + Number(dom) + " at " + h.padStart(2, "0") + ":" + mi.padStart(2, "0") + " " + z;
   if (/^\d+$/.test(mi) && /^\d+$/.test(h) && /^\d+$/.test(dom) && /^\d+$/.test(mo) && dow === "*") return MONTHS[Number(mo) - 1].replace(/^./, (c) => c.toUpperCase()) + " " + Number(dom) + " at " + h.padStart(2, "0") + ":" + mi.padStart(2, "0") + " " + z;
   return "cron “" + p.join(" ") + "” (" + z + ")";
 }
