@@ -1,0 +1,216 @@
+// THE FIRST PAGE OF GOFARTHER.DEV (2026-12-25): public/index.html #gfLanding, landing-boot.js, landing.js, landing.css and the Worker's
+// side, src/coder-landing.mjs. In a real browser, served by the real Worker, so its safety headers, its files and its switches are the real ones.
+//   SHOTS=<folder> also saves pictures at each width.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, statSync, mkdirSync } from "node:fs";
+import path from "node:path";
+import WORKER from "../worker.js";
+import { filesVersion } from "../make-landing-clips.mjs";
+import { landingParts } from "../src/coder-landing.mjs";
+import { chromium } from "./fixtures/cloud-page.mjs";
+
+const PUB = new URL("../public/", import.meta.url).pathname, SHOTS = process.env.SHOTS || "", html = readFileSync(PUB + "index.html", "utf8");
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
+/** The page's files as Cloudflare hands them over: an etag, 304 for the same one, no answer to "Range". */
+const ASSETS = { async fetch(q) {
+  const at = new URL(q.url).pathname, f = path.join(PUB, at === "/" ? "index.html" : at === "/docs" ? "docs.html" : at);
+  if (!existsSync(f) || !statSync(f).isFile()) return new Response("", { status: 404 });
+  const b = readFileSync(f), etag = '"' + createHash("md5").update(b).digest("hex") + '"', headers = { "content-type": MIME[path.extname(f)] || "application/octet-stream", etag, "cache-control": "public, max-age=0, must-revalidate" };
+  return q.headers.get("if-none-match") === etag ? new Response(null, { status: 304, headers }) : new Response(q.method === "HEAD" ? null : b, { headers });
+} };
+const env = (o = {}) => ({ CODER_ON: "on", APP_ORIGIN: "https://gofarther.dev", ASSETS, ...o });
+const ask = (at, o = {}, e = {}) => WORKER.fetch(new Request("https://gofarther.dev" + at, o), env(e), { waitUntil() {} });
+
+test("LP1 the two parts to come are off until their own switch is on; then the page names them, and a browser that kept the old page gets the new one", async () => {
+  const kept = await ask("/"), etag = kept.headers.get("etag");
+  assert.equal(await kept.text(), html, "off: the page exactly as it is kept");
+  assert.equal((await ask("/", { headers: { "if-none-match": etag } })).status, 304);
+  assert.deepEqual([landingParts({}), landingParts({ LANDING_TEAMS_ON: "off", LANDING_PLANS_ON: "1" }), landingParts(undefined)], [[], [], []]);
+  for (const [e, want] of [[{ LANDING_TEAMS_ON: "on" }, "teams"], [{ LANDING_PLANS_ON: "on" }, "plans"], [{ LANDING_TEAMS_ON: "on", LANDING_PLANS_ON: "on" }, "teams plans"]]) for (const at of ["/", "/settings", "/no-such-page"]) {
+    const r = await ask(at, { headers: { "if-none-match": etag } }, e), t = await r.text();
+    assert.deepEqual([r.status, r.headers.get("etag")], [200, null], at); assert.match(r.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+    assert.ok(t.includes('<meta name="gf-landing" content="' + want + '" />'), at + " " + want); assert.equal(t.length, html.length + want.length);
+  }
+  // Prices and the Teams words are in templates: not part of the page while off.
+  const shown = html.replace(/<template[\s\S]*?<\/template>/g, ""); assert.doesNotMatch(shown, /\$\d|Bring your people|on one bill/);
+});
+
+test("LP2 the recordings, pictures and font: small, their own types, kept a year with their version, in parts for Safari, allowed by the page's headers", async () => {
+  const js = readFileSync(PUB + "landing.js", "utf8"); assert.ok(js.includes("const V = '" + filesVersion() + "'"), "landing.js asks for today's files (node make-landing-clips.mjs --version)");
+  for (const c of ["coder", "coder-phone", "mate", "mate-phone"]) for (const [e, type, most] of [[".mp4", "video/mp4", 400], [".webm", "video/webm", 400], [".webp", "image/webp", 110], ["-start.webp", "image/webp", 90]]) {
+    const at = "/landing/" + c + e, size = statSync(PUB + at).size; assert.ok(size > 3000 && size < most * 1024, at + " is " + size);
+    const r = await ask(at + "?v=1"); assert.deepEqual([r.status, r.headers.get("content-type"), r.headers.get("cache-control"), r.headers.get("accept-ranges"), r.headers.get("x-content-type-options")], [200, type, "public, max-age=31536000, immutable", "bytes", "nosniff"]);
+    assert.equal((await r.arrayBuffer()).byteLength, size);
+  }
+  const at = "/landing/coder.mp4", all = readFileSync(PUB + at), part = async (range, method = "GET") => { const r = await ask(at, { method, headers: { range } }); return [r.status, r.headers.get("content-range"), Buffer.from(await r.arrayBuffer())]; };
+  assert.deepEqual(await part("bytes=0-1"), [206, "bytes 0-1/" + all.length, all.subarray(0, 2)]);
+  assert.deepEqual(await part("bytes=100-"), [206, "bytes 100-" + (all.length - 1) + "/" + all.length, all.subarray(100)]);
+  assert.deepEqual(await part("bytes=-5"), [206, "bytes " + (all.length - 5) + "-" + (all.length - 1) + "/" + all.length, all.subarray(-5)]);
+  assert.deepEqual((await part("bytes=" + all.length + "-")).slice(0, 2), [416, "bytes */" + all.length]);
+  assert.equal((await part("bytes=0-1", "HEAD"))[2].length, 0);
+  assert.equal((await ask(at)).headers.get("cache-control"), "public, max-age=86400", "without a version: a day");
+  const none = await ask("/landing/nothing.mp4?v=1"); assert.deepEqual([none.status, none.headers.get("cache-control")], [404, "no-store"], "a missing file is not the page");
+  const csp = (await ask("/")).headers.get("content-security-policy"); assert.match(csp, /font-src 'self' /); assert.match(csp, /media-src 'self' /);
+  assert.equal((await ask("/landing/dm-sans.woff2?v=5.3.1")).headers.get("content-type"), "font/woff2");
+  assert.match(readFileSync(PUB + "landing/dm-sans-LICENSE.txt", "utf8"), /SIL Open Font License, Version 1\.1/); assert.match(readFileSync(PUB + "third-party-notices.txt", "utf8"), /DM Sans font/);
+  const pic = readFileSync(PUB + "landing/share.png"); assert.deepEqual([pic.readUInt32BE(16), pic.readUInt32BE(20)], [1200, 630]); assert.match(html, /property="og:image" content="https:\/\/gofarther\.dev\/landing\/share\.png"/);
+});
+
+// ── in the browser ──
+let server, home, browser; const flags = {}; const skip = { skip: !chromium && "playwright not installed", timeout: 120_000 };
+before(async () => {
+  if (!chromium) return;
+  server = http.createServer(async (q, s) => {
+    try {
+      const a = await WORKER.fetch(new Request("http://" + q.headers.host + q.url, { method: q.method, headers: q.headers }), env(flags), { waitUntil() {} });
+      s.writeHead(a.status, Object.fromEntries([...a.headers].filter(([k]) => k !== "strict-transport-security"))); s.end(Buffer.from(await a.arrayBuffer()));
+    } catch (e) { s.writeHead(500); s.end(String(e)); }
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok)); home = "http://127.0.0.1:" + server.address().port; browser = await chromium.launch();
+});
+after(async () => { if (browser) await browser.close(); if (server) { server.closeAllConnections(); server.close(); } });
+
+const DESK_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140 Safari/537.36 GoFartherDesktop/9.9.9", APP_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 GoFartherApp/1.0";
+/** The page as someone sees it. `seen` keeps every class <html> had, from the first moment. */
+async function open({ width = 1440, height = 900, at = "/", dark = false, calm = false, ua, session = null, init = null, parts = [], hold = false } = {}) {
+  for (const k of ["TEAMS", "PLANS"]) flags["LANDING_" + k + "_ON"] = parts.includes(k.toLowerCase()) ? "on" : "off";
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: calm ? "reduce" : "no-preference", serviceWorkers: "block", ...(ua ? { userAgent: ua } : {}), ...(width < 700 ? { isMobile: true, hasTouch: true } : {}) });
+  await ctx.addInitScript(([d, s]) => {
+    if (d) localStorage.setItem("gf_theme", "dark"); if (s && !sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("gf_session_v1", JSON.stringify(s)); }
+    window.__seen = []; new MutationObserver(() => { const c = document.documentElement && document.documentElement.className; if (c) window.__seen.push(c); }).observe(document, { attributes: true, childList: true, subtree: true, attributeFilter: ["class"] });
+    window.__shift = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__shift += e.value; }).observe({ type: "layout-shift", buffered: true });
+  }, [dark, session]);
+  if (init) await ctx.addInitScript(init);
+  const errors = [], blocked = [];
+  await ctx.route((u) => u.origin !== home, (r) => (/^(data|blob):/.test(r.request().url()) ? r.continue() : r.fulfill({ status: 200, contentType: "text/css", body: "" })));
+  await ctx.route("**/api/**", (r) => { const u = new URL(r.request().url()).pathname; return r.fulfill(u.endsWith("/signin") ? { status: 200, json: { ok: true, ticket: "t" } } : u.endsWith("/providers") ? { status: 200, json: { providers: { google: true, github: true, apple: true } } } : { status: 200, json: { ok: true, projects: [], chats: [], repos: [] } }); });
+  if (hold) await ctx.route("**/auth.js*", async (r) => { await new Promise((ok) => setTimeout(ok, 700)); return r.continue(); });
+  const p = await ctx.newPage(); p.setDefaultTimeout(15000); p.on("pageerror", (e) => errors.push(String(e))); p.on("console", (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) blocked.push(m.text()); });
+  await p.goto(home + at, { waitUntil: "load" });
+  return { ctx, p, errors, blocked, done: async () => { assert.deepEqual(errors, []); assert.deepEqual(blocked, []); await ctx.close(); } };
+}
+const shows = (p) => p.evaluate(() => { const on = (q) => { const e = document.querySelector(q); return !!e && e.checkVisibility(); }; return { page: on(".lp-hero"), card: on("#gfForm"), oldBar: on(".gf-top"), oldBox: on("#gfAsk"), app: on("#gfShell"), title: document.title }; });
+const FRONT = { page: true, card: false, oldBar: false, oldBox: false, app: false, title: "Go Farther · Your next idea, a little farther" }, CARD = { ...FRONT, page: false, card: true };
+const SESSION = { access_token: "a.b.c", refresh_token: "r", expires_at: Date.now() + 9e6, user: { id: "u1", email: "maya@example.com" }, proof: "p" };
+
+test("LP3 signed out in a browser: the page; Sign in and both Get started open the card; Back, the browser's own Back and the logo come back to where you were", skip, async () => {
+  const { p, done } = await open(); assert.deepEqual(await shows(p), FRONT);
+  for (const q of ["#lpSignin", "#lpStart", ".lp-end [data-signin]"]) for (const back of ["#lpBack", "browser", ".lp-top .lp-logo"]) {
+    await p.locator(q).scrollIntoViewIfNeeded(); const y = await p.evaluate(() => scrollY);
+    await p.click(q); await p.waitForSelector("#gfMail:visible"); assert.deepEqual(await shows(p), CARD, q); assert.equal(await p.evaluate(() => scrollY), 0);
+    await p.waitForFunction(() => document.activeElement.id === "gfMail"); assert.equal(await p.locator("#gfProviders button").count() >= 2, true);
+    if (back === "browser") await p.goBack(); else await p.click(back);
+    await p.waitForSelector(".lp-hero:visible"); assert.deepEqual(await shows(p), FRONT, back); assert.equal(await p.evaluate(() => scrollY), y, "the same place");
+    assert.equal(await p.evaluate(() => document.activeElement.hasAttribute("data-signin")), true, "the keyboard is back on the button");
+  }
+  await p.goForward(); await p.waitForSelector("#gfMail:visible"); assert.deepEqual(await shows(p), CARD, "Forward: the card again");
+  await p.reload(); await p.waitForSelector("#gfMail:visible"); assert.deepEqual(await shows(p), CARD, "loaded again on the card: the card"); await p.click("#lpBack"); await p.waitForSelector(".lp-hero:visible");
+  // The card works as before: a wrong email is said, a right one goes to the code.
+  await p.click("#lpSignin"); await p.fill("#gfMail", "no"); await p.click("#gfGo"); await p.waitForFunction(() => /valid email/.test(document.querySelector("#gfMsg").textContent));
+  await p.click("#lpBack"); await p.click("#lpStart"); assert.equal(await p.textContent("#gfMsg"), "", "a fresh card"); await p.fill("#gfMail", "maya@example.com"); await p.click("#gfGo"); await p.waitForSelector("#gfCode:visible"); assert.match(await p.textContent("#gfTitle"), /Check your email/);
+  await done();
+});
+
+test("LP3b signed in from the card, then out: the first page again, not the card", skip, async () => {
+  const { p, done } = await open(); await p.click("#lpSignin"); await p.waitForSelector("#gfMail:visible"); assert.equal(await p.evaluate(() => history.state.gfSignin), true);
+  await p.evaluate(() => window.gfLanding.show("")); assert.equal(await p.evaluate(() => (history.state || {}).gfSignin), undefined); await p.reload(); await p.waitForSelector(".lp-hero:visible"); assert.deepEqual(await shows(p), FRONT); await done();
+});
+
+test("LP4 its links: the two downloads as before, with their names on a phone too; Docs, Privacy, Terms; See it work goes to the window; words kept from the old box are not lost", skip, async () => {
+  for (const width of [1440, 390]) {
+    const { p, done } = await open({ width }); await p.evaluate(() => sessionStorage.setItem("gf_ask", "Fix the cart"));
+    assert.deepEqual(await p.$$eval(".dl-app", (l) => l.filter((a) => a.checkVisibility()).map((a) => [a.getAttribute("href"), a.hasAttribute("download"), a.textContent])), [["/api/desktop/darwin/universal/dmg/latest/redirect", true, "Download for Mac"], ["/api/desktop/win32/x64/setup/latest/redirect", true, "Download for Windows"]]);
+    const at = await p.evaluate(() => { const s = document.querySelector("#lpSignin").getBoundingClientRect(), d = document.querySelector(".lp-dl").getBoundingClientRect(); return [d.top >= s.bottom, Math.abs(d.right - s.right) < 1, document.querySelector(".dl-app span").getBoundingClientRect().width > 20]; });
+    assert.deepEqual(at, [true, true, width === 1440], "under Sign in, on the right; only the icon on a phone");
+    for (const h of ["/docs", "/privacy", "/terms", "/download"]) assert.ok(await p.locator(".lp-foot a[href='" + h + "']").isVisible(), h);
+    await p.click(".lp-two a"); await p.waitForFunction(() => { const r = document.querySelector("#lpPanel").getBoundingClientRect(); return r.top >= 0 && r.top < 200; });
+    await p.click("#lpSignin"); await p.waitForSelector("#gfMail:visible"); assert.equal(await p.evaluate(() => sessionStorage.getItem("gf_ask")), "Fix the cart"); await done();
+  }
+});
+
+test("LP5 never in the desktop app, the phone app, an installed page or a pane, and never a flash of it for someone signed in or half way in", skip, async () => {
+  const none = async (o, want, name) => { const { p, errors, ctx } = await open(o); await p.waitForFunction((w) => { const on = (q) => { const e = document.querySelector(q); return !!e && e.checkVisibility(); }; return on(w); }, want); const s = await shows(p); assert.equal(s.page, false, name); assert.equal(s.title, "Go Farther · Coder", name); assert.ok(!(await p.evaluate(() => window.__seen)).some((c) => /gf-front/.test(c)), name + ": it flashed by"); assert.deepEqual(errors, []); await ctx.close(); return s; };
+  assert.equal((await none({ ua: DESK_UA }, "#gfForm", "desktop app")).oldBar, false);
+  assert.deepEqual([await none({ ua: APP_UA, width: 390, height: 844 }, "#gfAsk", "phone app")].map((s) => [s.oldBar, s.oldBox, s.card]), [[true, true, false]], "the phone app's own first page, as before");
+  await none({ init: () => { const m = window.matchMedia.bind(window); window.matchMedia = (q) => (/standalone/.test(q) ? { matches: true, addEventListener() {} } : m(q)); } }, "#gfAsk", "installed");
+  for (const at of ["/", "/settings", "/gloopy"]) await none({ session: SESSION, at }, "#gfShell", "signed in at " + at);
+  // Signed in, the two-factor code still to come; back from another site's sign-in; a session that just ended: the card, with no flash.
+  for (const o of [{ session: { ...SESSION, mfa: true } }, { at: "/#gf_oauth_error=1" }, { init: () => sessionStorage.setItem("gf_signin_again", "1") }]) {
+    const { p, done } = await open(o); await p.waitForSelector("#gfForm:visible"); assert.equal((await shows(p)).page, false); assert.ok(!(await p.evaluate(() => window.__seen)).some((c) => /gf-front/.test(c)), "it flashed by");
+    if (o.session) { await p.waitForSelector("#gfStep3:not([hidden])"); assert.equal(await p.locator("#lpBack").isVisible(), false, "Cancel and sign out is the way back"); }
+    else { await p.click("#lpBack"); await p.waitForSelector(".lp-hero:visible"); }
+    await done();
+  }
+  // A link into the app, signed out: the first page, and the address stays for after signing in.
+  const { p, done } = await open({ at: "/gloopy/schedule" }); assert.deepEqual(await shows(p), FRONT); await p.click("#lpSignin"); await p.waitForSelector("#gfMail:visible"); assert.equal(new URL(p.url()).pathname, "/gloopy/schedule"); await done();
+  const f = await open(); await f.p.evaluate(() => { const i = document.createElement("iframe"); i.src = "/pane"; i.id = "pane"; document.body.append(i); }); const inner = await (await f.p.waitForSelector("#pane")).contentFrame(); await inner.waitForSelector("#gfGate:not([hidden])", { state: "attached" }); assert.equal(await inner.evaluate(() => document.documentElement.classList.contains("gf-front")), false); await f.ctx.close();
+});
+
+test("LP6 the Teams and Plans parts: nothing of them while off; each alone, and both, with their menu links", skip, async () => {
+  for (const parts of [[], ["teams"], ["plans"], ["teams", "plans"]]) {
+    const { p, done } = await open({ parts });
+    const s = await p.evaluate(() => ({ menu: [...document.querySelectorAll(".lp-nav a")].filter((a) => a.checkVisibility()).map((a) => a.textContent), teams: !!document.querySelector("#lp-teams"), plans: !!document.querySelector("#lp-plans"), price: /\$20/.test(document.body.innerText), order: [...document.querySelectorAll("#gfLanding h2")].map((h) => h.innerText.replace(/\s+/g, " ").trim()), empty: [...document.querySelectorAll("#gfLanding > :not(svg):not(template)")].filter((e) => e.getBoundingClientRect().height < 40).length,
+      gaps: [...document.querySelectorAll("#gfLanding > :not(svg):not(template)")].map((e) => e.getBoundingClientRect()).reduce((n, r, i, l) => n + (i && Math.abs(r.top - l[i - 1].bottom) > 1 ? 1 : 0), 0) }));
+    assert.deepEqual(s, { menu: ["Coder and Mates", ...(parts.includes("teams") ? ["Teams"] : []), ...(parts.includes("plans") ? ["Plans"] : []), "Docs"], teams: parts.includes("teams"), plans: parts.includes("plans"), price: parts.includes("plans"),
+      order: ["Meet Coder and your Mates.", ...(parts.includes("teams") ? ["Bring your people."] : []), ...(parts.includes("plans") ? ["Same features. Pick how much you use."] : []), "What will you make first?"], empty: 0, gaps: 0 }, parts.join("+") || "off");
+    for (const t of parts) { await p.click(".lp-nav a[href='#lp-" + t + "']"); await p.waitForFunction((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.top < innerHeight * 0.6 && r.bottom > 0; }, "#lp-" + t); }
+    if (parts.length) { await p.click("#lpSignin"); await p.waitForSelector("#gfMail:visible"); assert.deepEqual(await p.$$eval(".lp-nav a", (l) => l.filter((a) => a.checkVisibility()).map((a) => a.textContent)), ["Docs"], "on the card: no links to parts that aren't there"); }
+    await done();
+  }
+});
+
+const clip = (p) => p.evaluate(() => { const v = document.querySelector("#lpVid"); return { src: v.currentSrc.replace(/.*\/landing\/|\?.*/g, ""), paused: v.paused, tab: document.querySelector("[role=tab][aria-selected=true]").textContent, says: document.querySelector("#lpPlay").getAttribute("aria-label"), muted: v.muted }; });
+const playing = (p, name) => p.waitForFunction((n) => { const v = document.querySelector("#lpVid"); return v.currentSrc.includes("/landing/" + n + ".") && !v.paused && v.currentTime > 0.1; }, name);
+test("LP7 the app window: nothing asked for until near; it plays by itself, muted; one ends and the other starts; tabs by mouse and keys; pause stays; off the screen it rests; the phone's own clips", skip, async () => {
+  const { p, done } = await open({ height: 500 }); const got = []; p.on("request", (r) => { if (/\/landing\/.*(mp4|webm|webp)/.test(r.url())) got.push(r.url()); });
+  await p.click("#lpTab-coder"); await playing(p, "coder"); assert.deepEqual([(await clip(p)).muted, (await clip(p)).says, (await clip(p)).tab], [true, "Pause the recording", "Coder"]);
+  await p.evaluate(() => { const v = document.querySelector("#lpVid"); v.currentTime = v.duration - 0.15; }); await playing(p, "mate"); assert.equal((await clip(p)).tab, "Mates", "the other started by itself"); assert.match(await p.textContent("[data-says]:not([hidden])"), /inbox/);
+  await p.click("#lpPlay"); assert.deepEqual([(await clip(p)).paused, (await clip(p)).says], [true, "Play the recording"]);
+  await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); await p.waitForTimeout(400); await p.evaluate(() => document.querySelector("#lp-see").scrollIntoView()); await p.waitForTimeout(700); assert.equal((await clip(p)).paused, true, "still paused by the person");
+  await p.click("#lpPlay"); await playing(p, "mate"); await p.evaluate(() => scrollTo(0, document.body.scrollHeight)); await p.waitForFunction(() => document.querySelector("#lpVid").paused); await p.evaluate(() => document.querySelector("#lp-see").scrollIntoView()); await playing(p, "mate");
+  await p.focus("#lpTab-mate"); await p.keyboard.press("ArrowRight"); await playing(p, "coder"); assert.equal(await p.evaluate(() => document.activeElement.id), "lpTab-coder"); await p.keyboard.press("End"); await playing(p, "mate"); assert.equal(await p.getAttribute("#lpTab-coder", "tabindex"), "-1");
+  assert.ok(got.length && got.every((u) => /\?v=[0-9a-f]{10}$/.test(u)), "with their version"); await p.click("#lpSignin"); await p.waitForFunction(() => document.querySelector("#lpVid").paused); await done();
+  // Far below the screen: nothing is asked for yet; then, near it, only this size's clip.
+  const m = await open({ width: 390, height: 300 }), near = await m.p.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => /landing\/.*(mp4|webm|webp)/.test(n))); assert.deepEqual(near.length ? await m.p.evaluate(() => document.querySelector("#lpPanel").getBoundingClientRect().top < innerHeight + 700) : false, near.length > 0);
+  await m.p.tap(".lp-two a"); await playing(m.p, "coder-phone"); assert.ok((await m.p.evaluate(() => performance.getEntriesByType("resource").map((r) => r.name).filter((n) => /landing\/.*(mp4|webm|webp)/.test(n)))).every((n) => /-phone/.test(n))); await m.done();
+});
+
+test("LP8 someone who asked for less motion: a still picture and Play; one clip at a time", skip, async () => {
+  const { p, done } = await open({ calm: true }); await p.click(".lp-two a"); await p.waitForFunction(() => document.querySelector("#lpVid").poster); await p.waitForTimeout(500);
+  let c = await clip(p); assert.deepEqual([c.paused, c.says], [true, "Play the recording"]); assert.match(await p.evaluate(() => document.querySelector("#lpVid").poster), /\/coder\.webp\?v=/, "the finished picture");
+  await p.click("#lpTab-mate"); await p.waitForTimeout(400); assert.equal((await clip(p)).paused, true, "a tab doesn't start it");
+  await p.click("#lpPlay"); await playing(p, "mate"); await p.evaluate(() => { const v = document.querySelector("#lpVid"); v.currentTime = v.duration - 0.1; }); await p.waitForFunction(() => document.querySelector("#lpVid").ended); await p.waitForTimeout(1900); c = await clip(p); assert.deepEqual([c.tab, c.says], ["Mates", "Play the recording"], "the other does not start by itself");
+  assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector(".lp-un path")).animationName), "none"); await done();
+});
+
+/** Every word's colour against what is behind it, by the usual rule; [worst, words]. */
+const contrast = (p) => p.evaluate(() => {
+  const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return m[3] === 0 ? null : m; }, lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  let worst = [99, ""]; const w = document.createTreeWalker(document.querySelector("#gfLanding"), NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) { const e = n.parentElement; if (!n.data.trim() || !e.checkVisibility() || e.closest(".lp-sr,template") || e.getBoundingClientRect().width < 4) continue; let b = e, bg = null; while (b && !(bg = rgb(getComputedStyle(b).backgroundColor))) b = b.parentElement; const a = lum(rgb(getComputedStyle(e).color)), z = lum(bg || [255, 255, 255]), r = (Math.max(a, z) + 0.05) / (Math.min(a, z) + 0.05); if (r < worst[0]) worst = [r, n.data.trim()]; }
+  return worst;
+});
+test("LP9 every width, light and dark, parts off and on: nothing runs off the side, nothing jumps, the words are readable, headings in order, a ring on what the keyboard is on", skip, async () => {
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+  for (const [width, height] of [[320, 640], [390, 844], [820, 1180], [821, 900], [844, 390], [1130, 800], [1440, 900], [2200, 1200]]) for (const dark of [false, true]) for (const parts of [[], ["teams", "plans"]]) {
+    const name = [width, dark ? "dark" : "light", parts.length ? "all" : "off"].join("-"), { p, done } = await open({ width, height, dark, parts, calm: true });
+    await p.evaluate(() => document.fonts.ready); assert.ok(await p.evaluate(() => document.fonts.check('500 16px "DM Sans"')), "its own font");
+    assert.ok((await p.evaluate(() => window.__shift)) < 0.02, name + " jumped: " + (await p.evaluate(() => window.__shift)));
+    const m = await p.evaluate(() => ({ wide: document.documentElement.scrollWidth - innerWidth, over: [...document.querySelectorAll("#gfLanding *")].filter((e) => e.checkVisibility() && !e.closest(".lp-sr,symbol,defs") && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.className || e.tagName).slice(0, 4), heads: [...document.querySelectorAll("#gfLanding :is(h1,h2,h3)")].map((h) => Number(h.tagName[1])),
+      dl: (() => { const a = document.querySelector(".lp-dl").getBoundingClientRect(), h = document.createRange(); h.selectNodeContents(document.querySelector(".lp-hero h1")); return [...h.getClientRects()].some((r) => r.width && r.left < a.right && r.right > a.left && r.top < a.bottom - 2 && r.bottom > a.top && r.height < 140 && r.top + r.height * 0.15 < a.bottom); })() }));
+    assert.deepEqual([m.wide <= 0, m.over, m.dl], [true, [], false], name); assert.equal(m.heads[0], 1); assert.ok(m.heads.every((h, i) => !i || h <= m.heads[i - 1] + 1) && m.heads.filter((h) => h === 1).length === 1, "headings: " + m.heads);
+    const [r, words] = await contrast(p); assert.ok(r >= 4.5, name + ": " + r.toFixed(2) + " " + words);
+    if (SHOTS) { await p.evaluate(() => document.querySelector("#lp-see").scrollIntoView()); await p.waitForTimeout(500); await p.evaluate(() => scrollTo({ top: 0, behavior: "instant" })); await p.waitForTimeout(150); await p.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: true }); }
+    await p.keyboard.press("Tab"); const ring = await p.evaluate(() => { const a = document.activeElement; return [!!a.closest("#gfLanding"), getComputedStyle(a).outlineStyle, parseFloat(getComputedStyle(a).outlineWidth) >= 2]; }); assert.deepEqual(ring, [true, "solid", true], name);
+    await p.click("#lpSignin"); await p.waitForSelector("#gfMail:visible"); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + " card"); assert.equal(await p.evaluate(() => { const c = document.querySelector("#gfForm").getBoundingClientRect(); return [...document.querySelectorAll(".dl-app, .lp-btn")].filter((n) => n.checkVisibility()).map((n) => n.getBoundingClientRect()).some((r) => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top); }), false, name + ": a button over the card");
+    if (SHOTS && !parts.length) await p.screenshot({ path: path.join(SHOTS, name + "-signin.png") });
+    await done();
+  }
+});
+test("LP10 pressed before the app's own script is there: the card opens as soon as it is", skip, async () => {
+  const { p, done } = await open({ hold: true, init: () => { document.addEventListener("readystatechange", () => { if (document.readyState === "interactive") { const t = setInterval(() => { const b = document.querySelector("#lpStart"); if (window.gfLandingMoved && b) { clearInterval(t); window.__early = typeof window.gfSignin !== "function"; b.click(); } }, 0); } }); } });
+  await p.waitForSelector("#gfMail:visible"); assert.deepEqual(await shows(p), CARD); assert.equal(await p.evaluate(() => window.__early), true); await done();
+});

@@ -34,7 +34,7 @@ for (const [w, h, dark] of [[320, 640, false], [390, 844, true], [844, 390, fals
 test("PH2 signed out: the front page and the sign-in card fit; on its side no download button lies over the card; the email's code step", skip, inBrowser(async (b) => {
   for (const [w, h] of [[320, 640], [390, 844], [844, 390], [932, 430]]) {
     const s = await site(b, { width: w, height: h, signedOut: true }), p = s.page;
-    await p.waitForSelector("#gfSignin"); await fits(p, "front " + w); await p.tap("#gfSignin"); await p.waitForSelector("#gfMail"); await fits(p, "card " + w);
+    await p.waitForSelector("#lpSignin:visible"); await fits(p, "front " + w); await p.tap("#lpSignin"); await p.waitForSelector("#gfMail"); await fits(p, "card " + w);
     await shot(p, "signin-" + w);
     const over = await p.evaluate(() => { const c = document.querySelector("#gfForm").getBoundingClientRect(); return [...document.querySelectorAll(".dl-app")].filter((n) => n.checkVisibility()).map((n) => n.getBoundingClientRect()).filter((r) => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top).length; });
     assert.equal(over, 0, "a download button over the sign-in card at " + w);

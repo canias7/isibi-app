@@ -41,6 +41,17 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
 - **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
 - Not in it yet: messages between people.
+## 2026-12-25: The new first page of gofarther.dev
+
+- Someone who isn't signed in now sees the approved page: "Your next idea, a little farther.", a window that plays the real app at work, what Coder and
+  Mates do, and "What will you make first?". **Sign in** and **Get started** open the same sign-in card as before; **Back** returns to the page. The two
+  downloads are under Sign in, icons only on a phone. Docs, Privacy and Terms are there too.
+- **The recordings** are the real page and the real Coder; only the AI's answers were written for it, so they cost nothing. Coder makes a small coffee shop
+  website, checks its menu and opens it. A Mate reads the inbox, says what matters, drafts a reply and does it again every morning. No shopping, as that isn't
+  switched on. To make them again: `node make-landing-clips.mjs` in `coder/`.
+- **Teams and Plans are hidden** until they are ready, each with its own switch on the server: `LANDING_TEAMS_ON` and `LANDING_PLANS_ON`.
+- The desktop app, the phone app and anyone signed in see what they saw before. The old "Ask Coder" box stays only in the phone app's first page.
+- Tests: `landing-1225`. The page also has a dark version, for someone who chose Dark.
 
 ## 2026-12-25: Mate can use your phone
 
@@ -75,6 +86,7 @@ sideways, tablet and computer sizes, light and dark. Both offer cloud chats only
 - A chat has a back arrow, who it is, Ready or Working, and three dots with everything else. The phone's own Back leads to the list too.
 - While Mate uses its computer, a small live picture sits at the top of its chat; a tap fills the screen, with Take control and Stop. It takes one
   picture every few seconds, less than the full screen's live view, and stops when it isn't looked at.
+- Mate's Settings fill the screen under Back: its pages are tabs in a row, and only the page below them scrolls. A Mate's phone steps have a small phone icon.
 - A notification or a link still opens its chat directly. Tests: `phone-list-1225`. The code is `coder/public/phone-view.js` and `.css`.
 
 New in the phone apps:
@@ -114,6 +126,26 @@ What each store still needs is listed in `coder/mobile/README.md`.
 - Tests: `cloud-term-1225`, `cloud-term-worker-1225`, `cloud-term-page-1225`, `cloud-walls-1225`, `cloud-handoff-1225`,
   `cloud-continue-page-1225`.
 
+## 2026-12-25: Mate on your own computer is finished and on (in the next app release)
+
+- **New Mate now offers Local and Cloud** in the desktop app, and remembers the last choice. Local works on the person's own computer; its chats,
+  files and memory stay there. The website and the phone offer the cloud only and point to the desktop app. An app that is not updated yet
+  says to update.
+- **The Permissions page decides, the same page and choices as in the cloud.** Manual and Auto are gone for local Mate, and no safety checker asks on
+  top. New row, only for local: **Files outside its folder**, on Ask to begin with. Its card can also always allow one folder.
+- **Never, whatever the page says:** saved passwords and keys, erasing a disk or the home folder.
+- **It goes on with the window closed**, so its jobs and schedules run: by the clock on Windows, in the menu bar on a Mac, with Quit there. A switch
+  turns that off on Windows. "Start when I log in" is there too, off until pressed.
+- **Settings, This computer:** its folder, the allowed folders with Remove, where its browser is signed in with Sign out, and the background
+  switches. Files (open, show in folder) and Memory (read and change) have their own pages there.
+- **Fixed on the way:** a download the page said to ask about was kept without asking; a plugin's step (send, buy, delete...) and a file sent to a
+  plugin did not go by the page here; notes written with a command went past their row; its helpers did not follow the new row; AI trouble
+  showed codes instead of plain words; Coder's words showed in some of Mate's cards; a moved Documents folder lost its Mate folder.
+- Tried in the real app on Linux with a pretend AI: several Mates at once, eight messages in a row and six waiting (each got its own answer), stop,
+  the window closed in the middle, its folder deleted and moved, big files and odd names. The Mac and Windows buttons (suite `own-dry`) run the
+  same; not pressed yet. Not tried live with the real AI.
+- Tests: `gloopy-local-1224`, `gloopy-here-1224`, `gloopys-page-1224`, and in the desktop app `gloopy-home-1224`, `gloopy-app-1224`, `mate-local-1225`.
+
 ## 2026-12-25: Memberships (built, switched off)
 
 - **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
@@ -137,6 +169,7 @@ What each store still needs is listed in `coder/mobile/README.md`.
 - **For you to do** is in `coder/README.md`, "Memberships": the Stripe account, its prices, the webhook, three secrets, and a lawyer's look at the new
   Privacy and Terms lines.
 - Checked with a pretend Stripe and a real browser, not live. Tests: `plan-meter`, `plan-ledger`, `plan-pay`, `plan-paths`, `plan-lines`, `plan-work`, `plan-page`.
+
 ## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
 
 - **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the

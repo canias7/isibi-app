@@ -1214,14 +1214,16 @@
     const off = !!(g.data && g.data.paused), mine = window.gfRunsOn && window.gfRunsOn.desktop && window.CoderView && window.CoderView.gloopyHere ? await window.CoderView.gloopyHere().catch(() => false) : false;
     if (window.gfRunsOn && (off || g.status === 200)) window.gfRunsOn.can('gloopy', { cloud: !off, local: mine });
     S.glCloud = !off;
+    // (Among several Gloopys, its Files and what it remembers are in Settings, not in the sidebar. 2026-12-24.)
+    if (GL && (mine === true || (g.data && g.data.screen === true)) && !GSET_PAGES.some(([k]) => k === 'files')) GSET_PAGES.push(['files', 'Files', GSET_ICON('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')], ['memory', 'Memory', GSET_ICON('<path d="M6 3h12v18l-6-4-6 4z"/>')]);
     // (Not on in the cloud for this account, but on this computer: its page, with the ones here. 2026-12-24.)
-    if (off && mine && GL) { S.many = true; S.cards = []; S.logins = []; const id = await GL.load({}); return id ? openProject(id, true) : GL.none(); }
+    // (The server not reached, or in trouble: the ones on this computer still open, with their words. The cloud's join the list once it answers.)
+    const away = !off && mine && (!g.status || g.status >= 500);
+    if ((off || away) && mine && GL) { S.many = true; S.cards = []; S.logins = []; const id = await GL.load({}); return id ? openProject(id, true) : GL.none(); }
     if (off) { S.phase = 'error'; S.error = g.data.error || 'Mate is not on yet.'; return draw(); }
     if (g.status === 403) { S.phase = 'error'; S.error = (g.data && g.data.place && g.data.error) || 'Mate is not open to this account yet.'; return draw(); }
     if (g.status !== 200 || !g.data || !g.data.gloopy) { S.phase = 'error'; S.error = (g.data && g.data.error) || 'Mate could not be reached.'; return draw(); }
     S.webOK = g.data.browser === true; S.screenOK = g.data.screen === true; S.many = !!GL && (S.screenOK || mine === true);
-    // (Among several Gloopys, its Files and what it remembers are in Settings, not in the sidebar. 2026-12-24.)
-    if (S.many && !GSET_PAGES.some(([k]) => k === 'files')) GSET_PAGES.push(['files', 'Files', GSET_ICON('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>')], ['memory', 'Memory', GSET_ICON('<path d="M6 3h12v18l-6-4-6 4z"/>')]);
     S.cards = Array.isArray(g.data.cards) ? g.data.cards : [];
     S.logins = Array.isArray(g.data.logins) ? g.data.logins : [];
     const opened = openProject(S.many ? await GL.load(g.data) : g.data.gloopy.id, true);
@@ -2267,7 +2269,7 @@
   // goes if the run could not start. It opens nothing until then.
   let lscQueue = Promise.resolve();
   // (A Gloopy's jobs are on Gloopy's Schedule page, not Coder's. 2026-12-24.)
-  function lscMine(t) { return !!t && !t.gloopy && !(GH.folder && t.folder === GH.folder); }
+  function lscMine(t) { return !!t && !t.gloopy && !mateFolder(t.folder); }
   function runScheduled(run) {
     if (run.gloopy) return ghScheduled(run);
     const startingOff = () => { S.schedStarting = (S.schedStarting || []).filter((x) => x.id !== run.id); };
@@ -2334,7 +2336,7 @@
       else if (Date.now() - since >= waitMs) {
         const what = w.type === 'question' ? 'a question' : ((PERM_TITLE[w.tool] || 'a permission') + (w.what || w.command ? ': ' + String(w.what || w.command).replace(/\s+/g, ' ').slice(0, 120) : ''));
         const mins = Math.max(1, Math.round(waitMs / 60000));
-        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. ' + (isGloopyChat(chat) ? 'To let it work without you, choose “Always allow” when it asks for a folder, or Auto in Mate’s Settings.' : 'To let the task run without you, set the tools it needs to Always allow on the Permissions page (Permissions, in the sidebar under More).') };
+        const said = { at: Date.now(), type: 'note', text: 'This scheduled run stopped: it needed your answer (' + what + ') and waited ' + mins + (mins === 1 ? ' minute' : ' minutes') + '. Send a message here to go on. ' + (isGloopyChat(chat) ? 'To let it work without you, choose “Always allow” when it asks, or set it on the Permissions page.' : 'To let the task run without you, set the tools it needs to Always allow on the Permissions page (Permissions, in the sidebar under More).') };
         if (on) S.events = S.events.concat([said]); else lt.evs.push(said);
         await Promise.resolve(typeof DESKTOP_SCHED.needs === 'function' ? DESKTOP_SCHED.needs({ id: run.id, why: what }) : DESKTOP_SCHED.failed({ id: run.id, why: 'Needs your answer: ' + what })).catch(() => {});
         lscChanged();
@@ -4490,10 +4492,10 @@
     if (!S.project && !H) return;
     const base = '/projects/' + encodeURIComponent(S.project ? S.project.id : 'gloopy-main');
     const [pr, rr, sr, or, gr, cr, kr, yr] = await Promise.all([call(base + '/permissions'), call(base + '/rules'), call(base + '/sites'), call(base + '/options'), call(base + '/signins'), call(base + '/cards'), call(base + '/contacts'), here ? { status: 0 } : call(base + '/secret')]);
-    // (THIS COMPUTER, 2026-12-24: Manual or Auto and the folders of the Gloopys here. With one of them open, the pages about the cloud's
+    // (THIS COMPUTER, 2026-12-24: the folders of the Gloopys here, and going on with the window closed. With one of them open, the pages about the cloud's
     // computer, its files and its memory are not shown; with the account's settings away, that page is there by itself.)
     const acct = pr.status === 200 && rr.status === 200 && sr.status === 200 && or.status === 200;
-    const PAGES = [...(acct ? GSET_PAGES.filter(([k]) => !here || !['computer', 'files', 'memory'].includes(k)) : []), ...(acct && !here && window.gfPhoneTools ? [['phone', window.gfPhoneTools.title, GSET_ICON('<rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/>')]] : []), ...(H && H.settings ? [['here', 'This computer', GSET_ICON('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>')]] : [])];
+    const PAGES = [...(acct ? GSET_PAGES.filter(([k]) => !here || k !== 'computer') : here ? GSET_PAGES.filter(([k]) => ['files', 'memory'].includes(k)) : []), ...(acct && !here && window.gfPhoneTools ? [['phone', window.gfPhoneTools.title, GSET_ICON('<rect x="7" y="3" width="10" height="18" rx="2.2"/><path d="M11 18h2"/>')]] : []), ...(H && H.settings ? [['here', 'This computer', GSET_ICON('<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19"/>')]] : [])];
     if (!PAGES.length) { note(((pr.data || rr.data || sr.data || or.data || {}).error) || 'Mate’s settings could not be opened.'); return; }
     const st = {
       perms: (acct && pr.data.permissions) || {}, permList: (acct && pr.data.list) || [], permModes: (acct && pr.data.modes) || ['ask', 'allow', 'deny'],
@@ -4633,7 +4635,7 @@
         '<p class="cd-vault-foot">Mate never sees a saved password. It sees each login’s website, username and hints, so it can pick the right one, and its computer types the password in for it.</p></section>';
     };
     const paint = () => {
-      const top = box.querySelector('.cd-gset-body') ? box.querySelector('.cd-gset-body').scrollTop : 0;
+      const same = st.drawn === st.page, was = (q, k) => (box.querySelector(q) || {})[k] || 0, top = same ? was('.cd-gset-body', 'scrollTop') : 0, along = was('.cd-gset-nav', 'scrollLeft');
       // What is being typed in a password or card box is put back after the redraw (it is never kept in this page's state).
       const typed = ['gsVaultPass', 'gsCardNumber', 'gsCardExp', 'gsCardCvc'].map((k) => { const n = box.querySelector('#' + k); return [k, n ? n.value : '']; }), focused = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : '';
       // GLOOPY'S SETTINGS AS GROK BOT'S (owner, 2026-11-12: "yes make the menu like grok bot , very similar"): a menu down
@@ -4691,6 +4693,8 @@
       // (Purchases, and the payment accounts under Cards: gloopy-shop.js. Asked again when its tab opens, not at each redraw.)
       { const at = st.page === 'vault' ? st.vault.tab : '', X = { call, base, q: st.vault.q, fresh: st.shopAt !== at }, a = box.querySelector('.ms-purchases'), c = box.querySelector('.ms-accounts'); st.shopAt = at; if (window.MateShop && a) window.MateShop.purchases(a, X); if (window.MateShop && c) window.MateShop.wallets(c, X); const tab = box.querySelector('.cd-vault-tab.is-on'); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft + tab.offsetWidth - tab.parentNode.offsetLeft - tab.parentNode.clientWidth; }
       const b = box.querySelector('.cd-gset-body'); if (b) b.scrollTop = top;
+      // (On a phone the pages are tabs in a row that scrolls: it stays where it was, and a tab just chosen comes to its middle.)
+      { const n = box.querySelector('.cd-gset-nav'), on = n && n.querySelector('.is-on'); if (n) n.scrollLeft = same || !on ? along : on.offsetLeft + on.offsetWidth / 2 - n.clientWidth / 2; st.drawn = st.page; }
       for (const [k, val] of typed) { const n = box.querySelector('#' + k); if (n && val) n.value = val; }
       if (focused === 'gsVaultQ') { const q = box.querySelector('#gsVaultQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
     };
@@ -6163,7 +6167,7 @@
     write: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM12 18v-6M9 15h6', grep: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
     glob: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', lsp: 'M16 18l6-6-6-6M8 6l-6 6 6 6',
     web_fetch: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20', web_search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3',
-    connector: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4',
+    connector: 'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4', phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2',
     // (EVERY BROWSER STEP HAS THE GLOBE, owner 2026-12-12: the title bar's Browser button's own globe, not the old window.)
     browser: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18', sign_in: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', vault: 'M7.5 20a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.7 12.3L21 2M16 7l3 3M14 9l2 2', pay: 'M2.5 7.5a2.5 2.5 0 0 1 2.5-2.5h14a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5zM2.5 10h19M6.5 15h4', webhook: 'M13 2L4 14h8l-1 8 9-12h-8l1-8z', files: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M12 18v-6M9 15l3 3 3-3', handoff: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 9h18M9 14l2 2 4-4', schedule: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 6v6l4 2', helpers: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.1a4 4 0 0 1 0 7.8M22 21v-1a6 6 0 0 0-4-5.7', page: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5',
     setup: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
@@ -6376,7 +6380,7 @@
       (end || !lines.length ? '<div class="cd-monev-head">' + stepIcon({ monitor: true }) + '<span><b>Monitor</b> · ' + esc(desc) + (end ? ' · ' + end : '') + '</span></div>' : '') + '</div>';
   }
   function stepIcon(e) {
-    const k = e.tool === 'monitor' || e.monitor === true ? 'monitor_job' : e.tool && STEP_ICON[e.tool] ? e.tool : 'bash';
+    const k = e.tool === 'monitor' || e.monitor === true ? 'monitor_job' : /^phone_/.test(e.tool || '') ? 'phone' : e.tool && STEP_ICON[e.tool] ? e.tool : 'bash';
     return '<span class="cd-sic" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + STEP_ICON[k] + '"/></svg></span>';
   }
   /** How long a running command has run, and its timeout ("12s · timeout 2m"). */
@@ -6804,12 +6808,12 @@
   // WHAT GLOOPY IS DOING NOW, under the chat while it works (owner, 2026-11-12: "yes build all four"; Grok Bot's status
   // line, "Running dynamic loading test"): its latest line to the owner this turn, else the step running now, else
   // "Thinking". Seen even when its steps are folded away.
-  function statusLine(turn, results) {
+  function statusLine(turn, results, asks = false) {
     const run = turn.filter((e) => e.type === 'bash' && !results[e.id]).pop();
     const said = turn.filter((e) => e.type === 'text' && typeof e.text === 'string' && e.text.trim()).pop();
     const first = (t) => { const one = String(t).replace(/\s+/g, ' ').trim(); const m = /^(.{8,140}?[.!?…])(\s|$)/.exec(one); return m ? m[1] : one.slice(0, 140); };
     const step = run ? String(run.verb || 'Working') + (run.command ? ' ' + String(run.command).split('\n')[0].slice(0, 100) : '') : '';
-    const text = said ? first(said.text) : step || 'Thinking';
+    const text = asks ? 'Waiting for you' : said ? first(said.text) : step || 'Thinking'; // (a Mate here asks in the turn)
     return '<div class="cd-status" role="status"><span class="cd-spin" aria-hidden="true"></span><span class="cd-status-t">' + esc(text) + '</span></div>';
   }
   // HOW MANY OF THE NEWEST EVENTS A CHAT DRAWS (DRAW_STEPS), cut at one of your messages so a turn is never split; "Show
@@ -7675,7 +7679,7 @@
     // answer is (markdown as it comes), until the answer's own step takes its place.
     if (S.running && S.drafting && S.drafting.text) out.push(draftHTML());
     // (Mate's too while its message is on its way, 2026-12-25: a slow start showed the message and nothing after it.)
-    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results));
+    if ((S.running || (S.sending && S.project && S.sendingFor === S.project.id)) && GLOOPY) out.push(statusLine(S.events.slice(lastUser + 1), results, !!(S.project && S.project.here && schedWaiting(S.events || []))));
     // A QUESTION CODER WAITS ON (the frontend audit of 2026-11-24: its card showed the "working" dots and Stop): only its own
     // "Needs your input" line says it waits for you, as the reference app's question does.
     else if (waitsOnYou()) { /* nothing more */ }
@@ -14586,19 +14590,20 @@
   // (A chat kept on its computer in an app from before, which has no store to read it: as one of another computer's. 2026-12-24.)
   const onThisOne = (p) => !!(p && p.where === 'local' && DESKTOP_LOCAL && S.local && S.local.info && S.local.info.computerId && S.local.info.computerId === p.computerId);
   const localHere = (p) => onThisOne(p) && !(p.kept && !storeOn());
-  // GLOOPY ON THIS COMPUTER (2026-12-24; desktop/gloopy-home.js holds the switch, off until it is released): a local chat in Gloopy's own
+  // GLOOPY ON THIS COMPUTER (2026-12-24; desktop/gloopy-home.js holds the switch, on since 2026-12-25): a local chat in Gloopy's own
   // folder is Gloopy's, and the desktop app, not this page, makes it so. Here: its name in place of Coder's, what its turn is given of
   // the account's (its permissions, sites and the Vault's names), its cards, and its folders in Settings.
-  const GH = { on: false, folder: '', label: '', allowed: [] };
+  const GH = { on: false, old: false, folder: '', label: '', allowed: [], was: [] };
   const ghCan = () => !GLOOPY && !!DESKTOP_LOCAL && typeof DESKTOP_LOCAL.gloopy === 'function';
-  async function ghLoad() {
+  async function ghLoad(make = false) {
     if (!ghCan()) return GH;
-    const v = await Promise.resolve().then(() => DESKTOP_LOCAL.gloopy()).catch(() => null);
-    if (v && typeof v === 'object') { const was = GH.folder; Object.assign(GH, { on: v.on === true, folder: v.folder || '', label: v.label || '', allowed: Array.isArray(v.allowed) ? v.allowed : [] }); if (GH.folder !== was && S.root) draw(); const H = GH.on && GH.folder ? ghHere() : null; if (H) { window.gfLocalGloopys = H; const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); if (t) t.hidden = false; const C = ghCoder(); if (C) { window.gfHanded = C; C.wake(); } const L = ghCalls(); if (L) { window.gfMateLines = L; L.wake(); } if (!ghWatch && window.gfWatch) ghWatch = window.gfWatch.here({ call, ids: () => (GH.on && S.projects ? S.projects.filter((x) => x.gloopy && !x.archived && isGloopyHere(x)).map((x) => x.id) : []), run: ghEvent }); } else { delete window.gfLocalGloopys; delete window.gfHanded; delete window.gfMateLines; } }
+    const v = await Promise.resolve().then(() => DESKTOP_LOCAL.gloopy({ make })).catch(() => null);
+    if (v && typeof v === 'object') { const was = GH.folder; Object.assign(GH, { on: v.on === true, old: v.on !== true && v.turnedOff !== true, was: Array.isArray(v.was) ? v.was : [], folder: v.folder || '', label: v.label || '', allowed: Array.isArray(v.allowed) ? v.allowed : [] }); if (GH.folder !== was && S.root) draw(); window.gfMateOldApp = GH.old; const H = GH.on ? ghHere() : null; if (H) { window.gfLocalGloopys = H; const t = document.querySelector('.gf-tab[data-agent="gloopy"]'); if (t) t.hidden = false; const C = ghCoder(); if (C) { window.gfHanded = C; C.wake(); } const L = ghCalls(); if (L) { window.gfMateLines = L; L.wake(); } if (!ghWatch && window.gfWatch) ghWatch = window.gfWatch.here({ call, ids: () => (GH.on && S.projects ? S.projects.filter((x) => x.gloopy && !x.archived && isGloopyHere(x)).map((x) => x.id) : []), run: ghEvent }); } else { delete window.gfLocalGloopys; delete window.gfHanded; delete window.gfMateLines; } }
     return GH;
   }
   /** Whether this local chat is one with Gloopy. */
-  const isGloopyHere = (p) => !!(p && p.where === 'local' && GH.folder && p.folder === GH.folder);
+  const mateFolder = (f) => !!f && !!GH.folder && (f === GH.folder || GH.was.includes(f));
+  const isGloopyHere = (p) => !!(p && p.where === 'local' && mateFolder(p.folder));
   /** Who the open chat is with: its name in the box and on its cards. */
   const whoName = () => (GLOOPY || isGloopyHere(S.project) ? 'Mate' : 'Coder');
   const forWho = (t) => (whoName() === 'Coder' ? t : String(t).replace(/\bCoder\b/g, 'Mate'));
@@ -14644,8 +14649,7 @@
     gone: (id) => { S.projects = (S.projects || []).filter((x) => x.id !== id); if (S.drafts) delete S.drafts[id]; },
     // (Coder's part of the page may not have shown yet: the model to use is read first.)
     person: (id) => { if (window.gfHanded) window.gfHanded.person(id); if (window.gfMateLines) window.gfMateLines.person(id); }, turn: ghGo,
-    asking: (evs) => !!schedWaiting(evs || []), goingOut: (id) => LQ_OUT.has(id), goOn: (id) => localQueueGo(id), stop: ghStop, cutOff: ghCutOff, open: ghOpen, autoOff: () => !!S.autoOff,
-    mode: () => closedLocalMode({ folder: GH.folder }), setMode: (m) => devSet(folderModeKey({ folder: GH.folder }), m),
+    asking: (evs) => !!schedWaiting(evs || []), goingOut: (id) => LQ_OUT.has(id), goOn: (id) => localQueueGo(id), stop: ghStop, cutOff: ghCutOff, open: ghOpen, isHere: mateFolder,
   }));
   /** One of them stopped, though its chat is not this view's: its last steps kept, its hooks done, "Stopped." once. (localStop0.) */
   async function ghStop(id) {
@@ -21506,7 +21510,7 @@
       const L = permLine(e), txt = (x) => (typeof x === 'string' ? x : ''), lines = Array.isArray(e.lines) ? e.lines.filter((x) => typeof x === 'string') : [], ch = e.change && Array.isArray(e.change.lines) ? e.change.lines.filter((x) => typeof x === 'string') : [];
       return { ...c, title: (txt(L.verb) + ' ' + txt(L.obj)).trim(), ask: txt(L.ask), why: [...(Array.isArray(L.detail) ? L.detail : []), L.count].filter((x) => typeof x === 'string' && x && x !== L.ask && !/^\d+ lines$/.test(x)).join(' · '), body: lines.length ? lines.join('\n') : ch.length ? (e.path || '') + '\n' + ch.join('\n') : c.what && c.what !== L.obj ? c.what : txt(e.path), cut: Number(e.more) > 0 || !!(e.change && (Number(e.change.more) > 0 || e.change.cut === true)) };
     },
-    newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!GH.folder; },
+    newGloopyChat, gloopyHere: async () => { await ghLoad(); return GH.on && !!ghHere(); }, permissions: () => { if (GLS()) GL.permissions(); },
     _state: S,
   };
   // (Plugins and skills on the page: coder-plugins.js, 2026-11-23.)

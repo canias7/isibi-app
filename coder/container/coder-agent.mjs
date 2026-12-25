@@ -26,7 +26,7 @@ import { isMemoryPath, isMemoryDir, memoryDirOf, ownMemoryWrite, memoryOffWrite,
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
 export { viewedFile };
-import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAuthorLine, CO_AUTHOR_DEFAULT_RE, uniqToolsByName } from "./coder-model.mjs";
+import { retryLine, mateRetryLine, mateErrorText, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAuthorLine, CO_AUTHOR_DEFAULT_RE, uniqToolsByName } from "./coder-model.mjs";
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar, hideValues, realValues, marksIn } from "./coder-checks.mjs";
@@ -112,7 +112,7 @@ import { needsCheck, stepWords, stepSends, gloopyCheck, gloopyMonitor, MONITOR_E
 import { cleanPermissions, permissionLabel, toolPermission, modeOf, goneTools, TOOL_PERMISSIONS, ALL_KEYS as PERMISSION_ALL } from "./gloopy-permissions.mjs";
 import { makeBuying, orderBits, lastButton } from "./gloopy-buying.mjs";
 import { sameShop } from "./gloopy-shop.mjs";
-import { commandNever, neverPlaceOf, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
+import { commandNever, neverPlaceOf, placesInText, holdsNever, neverInCommand, neverSaid, folderToAllow, SIGN_IN_HERE, CODE_HERE, CARD_HERE, NO_WEBHOOK, NO_CLOUD_FILES } from "./gloopy-local.mjs";
 import { asText, asNumber } from "./coder-text.mjs";
 import { ownScript, TIMER_MAX_S } from "./coder-own.mjs";
 import { agentHooksOf, registerSkillHooks, onceSucceeded, withoutHook, hookSourceLabel, permissionSuggestions, authNotifications, ELICIT_NOTIFY_MS } from "./coder-fmhooks.mjs";
@@ -3243,6 +3243,11 @@ export function ruleHoldsSecret(rule) {
 }
 /** How often the page is told the answer's words so far, at most (ms). */
 export const DRAFT_EVERY_MS = 40;
+/** Why a card of Mate's on the person's own computer asks, where its Permissions page says so, and what it is told on a No: the job goes on. */
+const PAGE_ASKS = "Your Permissions page says to ask first.";
+const NO_HERE = "not done: the owner said no to this. Don't do it another way; say what you would have done, and go on without it.";
+const NO_TIME_HERE = "not done: no answer came in time. Say what is needed, and go on without it.";
+const mateWords = (t) => t.replace(/\bCoder's sandbox\b/g, "its safety wall").replace(/\bCoder\b(?!’s chats|'s chats)/g, "Mate").replace(/\bthis chat('s|’s) folders?\b/g, "its folder");
 /** A publish auto mode's checker could not judge: said in the chat, then the card (live test 10, 2026-12-01). */
 export const PUBLISH_NO_VERDICT = "Auto mode's checker gave no verdict on this publish, so Coder asks you instead";
 // (A WORKFLOW AGENT'S REQUESTS, under the stream idle watchdog, coder-model.mjs: streamed with `idleMs`, and a response whose
@@ -3407,6 +3412,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // (GLOOPY ON THE PERSON'S OWN COMPUTER, 2026-12-24, gloopy-local.mjs: checked as Coder's local chats are, with its own Nevers on top. Its
   // cards wait in the turn, as every card of a local chat does.)
   const localGloopy = isLocal && !!offered && !!gloopyHere && !(subagent && typeof subagent === "object");
+  // (ITS PERMISSIONS PAGE ALONE DECIDES, 2026-12-25, as for one in the cloud: Always allow does it with no question, Ask asks, Never
+  // doesn't. So no safety checker looks at its steps here and it has no Manual or Auto. Above the page is only what it never does.)
+  if (localGloopy) checker = null;
   const gloopyRun = !!offered && !localGloopy && !(subagent && typeof subagent === "object");
   // (A PermissionRequest hook's interrupt: true ends the turn as a Stop does: its Interrupt hooks hear the system stopped it, a
   // denial: interruptNow below. 2026-12-19.)
@@ -3492,7 +3500,13 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   };
   /** A change to a schedule in words, for its card: "remove “Morning news”". */
   const scheduleWords = (a) => { const it = (Array.isArray(schedules) ? schedules : []).find((x) => x && x.id === a.id), { action, id, ...rest } = a; return String(action || "") + " “" + plain(String((it && it.name) || id || "")) + "”" + (action === "edit" ? " " + Object.entries(rest).map(([k, v]) => k.replace(/_/g, " ") + ": " + plain(typeof v === "string" ? v : JSON.stringify(v))).join(", ") : ""); };
-  const rowOf = (c) => toolPermission(c.name, c.args || {}, { memory: inNotes(c) });
+  // (On the person's own computer its notes are plain files, so a command that names one and changes something goes by that row too.)
+  const notesByCommand = (c) => {
+    if (!hereOn || perms.t_memory === "allow" || !["bash", "powershell", "monitor"].includes(c.name) || modeOf(toolPermission(c.name, c.args || {}), perms).mode === "deny") return false;
+    const cmd = String((c.args && c.args.command) || ""), low = cmd.toLowerCase();
+    return (Array.isArray(memoryFiles) ? memoryFiles : []).filter(Boolean).some((n) => { const at = String(n).toLowerCase().split(/[\\/]/); return low.includes(at.pop()) || (at.length > 2 && low.replace(/\\/g, "/").includes(at.slice(-2).join("/"))); }) && !(c.name === "bash" ? wholeReadOnly(cmd) : /^\s*(?:get-content|gc|cat|type)\s[^|;&>]*$/i.test(cmd));
+  };
+  const rowOf = (c) => (notesByCommand(c) ? TOOL_PERMISSIONS.find((p) => p.key === "t_memory") : toolPermission(c.name, c.args || {}, { memory: inNotes(c) }));
   /** What a checked step comes to; one Mate takes, of a kind that matters, gets at least medium effort from here on. */
   const judged = (v) => { const d = decide(v, perms); if (own && d !== "deny") { own.kind(v.kind); effort = own.level(); } return d; };
   const toolMode = (c) => { const t = offered ? rowOf(c) : null; return t ? modeOf(t, perms).mode : "allow"; };
@@ -3621,7 +3635,10 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     if (wait <= 0) draftFlush(); else draftTimer = setTimeout(draftFlush, wait);
   };
   const DRAFT_ENDS = new Set(["text", "done", "bash", "error", "stopped", "permission", "question", "elicit", "user"]);
-  const emit = (e) => { if (drafting && e && DRAFT_ENDS.has(e.type)) draftClear(); if (taking && !taking.used && e && e.type === "bash" && e.id === taking.callId) return; if (e && e.type === "result" && typeof e.id === "string") { resultsSeen.set(e.id, e); doneAt.set(e.id, earlyDone.has(e.id) ? earlyDone.get(e.id) : now()); } try { if (typeof deps.emit === "function") deps.emit({ at: now(), ...e, ...(background && CARDS.has(e.type) ? { expires: now() + CARD_TTL_MS } : {}) }); } catch { /* the record never costs the run */ } };
+  // (Mate's words on this computer: what the app itself says in its chat, a note, an error or why a step did not run, says Mate. What a
+  // command or a file really holds is never touched.)
+  const mateSays = (e) => (localGloopy && e && ((e.type === "note" || e.type === "error") && typeof e.text === "string" ? { ...e, text: mateWords(e.text) } : e.type === "result" && e.ran === false && typeof e.output === "string" ? { ...e, output: mateWords(e.output) } : null)) || e;
+  const emit = (e0) => { const e = mateSays(e0); if (drafting && e && DRAFT_ENDS.has(e.type)) draftClear(); if (taking && !taking.used && e && e.type === "bash" && e.id === taking.callId) return; if (e && e.type === "result" && typeof e.id === "string") { resultsSeen.set(e.id, e); doneAt.set(e.id, earlyDone.has(e.id) ? earlyDone.get(e.id) : now()); } try { if (typeof deps.emit === "function") deps.emit({ at: now(), ...e, ...(background && CARDS.has(e.type) ? { expires: now() + CARD_TTL_MS } : {}) }); } catch { /* the record never costs the run */ } };
   // (A ROUND ENDING EARLY, in Coder's own runs: the owner's No, their Stop, or a card left open that pauses the job. Its later
   // calls that ran beside the one that ended it and had their results take their turns then, with nothing else stopping them
   // (`stopped` answers no meanwhile); the others get their answers at once: coder-parallel.mjs's closedAs. Round 5.)
@@ -3667,7 +3684,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // cloud, or a helper of one; never a job from GitHub, nor Gloopy. Accept edits and Bypass stay out: there they are Manual.)
   const inCloud = cloudModes === true && !isLocal && !github;
   const ownModes = isLocal || inCloud || (Array.isArray(tools) && !subagent) || !(rules && typeof rules === "object" && rules.toolChoices);
-  const offAuto = (m) => (inCloud ? (normMode(m) === "plan" ? "plan" : normMode(m) === "auto" && autoOff !== true ? "auto" : "default") : isLocal && m === "bypassPermissions" ? m : ownModes ? (autoOff === true && !github && normMode(m) === "auto" ? "acceptEdits" : normMode(m)) : normMode(m) === "plan" ? "plan" : "default");
+  const offAuto = (m) => (localGloopy ? "auto" : inCloud ? (normMode(m) === "plan" ? "plan" : normMode(m) === "auto" && autoOff !== true ? "auto" : "default") : isLocal && m === "bypassPermissions" ? m : ownModes ? (autoOff === true && !github && normMode(m) === "auto" ? "acceptEdits" : normMode(m)) : normMode(m) === "plan" ? "plan" : "default");
   let modeHere = github ? "auto" : offAuto(mode);
   const modeNow = () => { if (github) return "auto"; if (modePin) return modePin; try { if (typeof deps.mode === "function") { const m = deps.mode(); if (MODES.includes(m) || (isLocal && m === "bypassPermissions")) modeHere = offAuto(m); } } catch { /* the last one known */ } return modeHere; };
   const setMode = (m, by) => { modePin = ""; modeHere = offAuto(m); try { if (typeof deps.setMode === "function") deps.setMode(modeHere); } catch { /* told in the record */ } emit({ type: "mode", mode: modeHere, by }); };
@@ -3687,7 +3704,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   if (startName[startMode] && !modePicked && !github && !(Array.isArray(messages) && messages.length) && normMode(mode) !== startMode) { startedPlan = true; setMode(startMode, "settings"); emit({ type: "note", text: "This repository's settings (.coder/settings.json, defaultMode) start chats in " + startName[startMode] + " mode." }); }
   if (mainDef) emit({ type: "note", text: "This chat runs as the agent " + mainDef.name + " (the repository's settings choose it, with \"agent\")." });
   else if (mainMissing) emit({ type: "note", text: "The repository's settings choose the agent " + mainMissing + ", but no agent has that name, so this chat runs as Coder." });
-  if (ownModes && autoOff === true && !github && !startedPlan && normMode(mode) === "auto") { setMode("acceptEdits", "autoOff"); emit({ type: "note", text: "Auto mode is turned off, so this chat works in " + (inCloud ? "Manual" : "Accept edits") + "." }); }
+  if (ownModes && !localGloopy && autoOff === true && !github && !startedPlan && normMode(mode) === "auto") { setMode("acceptEdits", "autoOff"); emit({ type: "note", text: "Auto mode is turned off, so this chat works in " + (inCloud ? "Manual" : "Accept edits") + "." }); }
   // THE PERMISSIONS PAGE'S TWO LISTS (the owner, 2026-12-15): the rules come with the Manual list's choices, and the Auto
   // list's as `forAuto` (coder-toolchoices.mjs applyToolChoices). A chat in Auto uses the Auto list; Manual, Accept edits and
   // Plan the Manual one. Taken again at each tool call when the mode changed (freshRules).
@@ -3814,6 +3831,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const connFilesToAsk = (c, t) => {
     if (!connFilesOn() || !t || !c || !c.args || typeof c.args !== "object") return [];
     if (ownFileTools(connFileName(t), t.server, t.connector)) return [];
+    // (Mate: by its own page. A file of its folder, or of a folder always allowed, goes; the rest is "Files outside its folder".)
+    if (localGloopy) return perms.t_outside === "allow" ? [] : localFilesIn(c.args, { full: (p) => toolFullPath(deps, p) }).filter((f) => { let to = ""; try { to = realPath(f.full) || ""; } catch { to = ""; } return !workdirs.some((d) => [f.full, to || f.full].every((p) => { const a = winShown(p, workdirs), b = winShown(d, workdirs); return a === b || a.startsWith(b.replace(/[\\/]+$/, "") + "/") || a.startsWith(b.replace(/[\\/]+$/, "") + "\\"); })); });
     const key = connFileKey(t, c.name);
     if (connFilesOk.has(key) || approvedConnectors(local && local.home).has(key)) return [];
     return localFilesIn(c.args, { full: (p) => toolFullPath(deps, p) });
@@ -3824,6 +3843,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const autoPsRules = (rs) => ({ ...rs, allow: (rs.allow || []).filter((r) => !droppedInAuto(r, { classifyAllShell: !!(autoMode && autoMode.classifyAllShell === true) || guardAllOn() })) });
   // WHERE COMMANDS MAY CHANGE FILES WITHOUT ASKING in Accept edits: the project and the chat's other repositories.
   const workdirs = [deps.root, ...(Array.isArray(deps.otherRoots) ? deps.otherRoots : [])].filter((x) => typeof x === "string" && x);
+  // (Mate here: the folder of its own notes is its own; its row Memory decides about them.)
+  if (gloopyHere && Array.isArray(memoryFiles)) for (const n of memoryFiles) { const d = String(n || "").replace(/[\\/][^\\/]*$/, ""); if (d && posixFull(d) && !workdirs.includes(d)) workdirs.push(d); }
   // (A folder the owner added while Coder works: its DirectoryAdded hooks too, 2026-11-27.)
   syncDirsNow = () => { for (const d of Array.isArray(deps.otherRoots) ? deps.otherRoots : []) if (typeof d === "string" && posixFull(d) && !workdirs.includes(d)) { workdirs.push(d); try { directoryAddedHook(d); } catch { /* before the hooks are set up */ } } };
   // (The folder Coder's commands are in, where a relative file rule's path counts from first, as Claude Code's current folder:
@@ -3858,6 +3879,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const canAsk = () => !github && typeof deps.ask === "function";
   // GLOOPY ON THE PERSON'S OWN COMPUTER (2026-12-24, gloopy-local.mjs).
   const hereOn = !!gloopyHere && typeof gloopyHere === "object" && Array.isArray(gloopyHere.places);
+  /** One of its helpers there: the same rows, and it can ask nobody. */
+  const hereHelper = hereOn && asHelper === true;
   /** "Always allow this folder" for a path outside its folders, with where the path really leads: the folder, or "" when it can't be offered. */
   const folderOffer = (paths) => {
     if (!localGloopy || !hereOn) return "";
@@ -5243,7 +5266,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   const guardEvery = (m) => !github && !!checker && !!ownRules.toolChoices && autoOff !== true && (m === "default" || m === "acceptEdits" || m === "plan");
   // A SPECIAL PERMISSION's value in the chat's list now: "ask" or "deny"; "" where the page sends none (Coder's own tests, a
   // job from GitHub): Coder's checks then work as before. coder-toolchoices.mjs SPECIAL_ROWS.
-  const specialOf = (k) => { if (localGloopy) return { keys: "deny", rm: "deny", outsideWrite: "ask", checker: "ask" }[k] || ""; if (github) return ""; const sp = ownRules.toolChoices && ownRules.toolChoices.special; const v = sp && sp[k]; return v === "ask" || v === "deny" ? v : ""; };
+  const specialOf = (k) => { if (localGloopy || hereHelper) return { keys: "deny", rm: "deny", outsideWrite: perms.t_outside === "allow" ? "" : perms.t_outside }[k] || ""; if (github) return ""; const sp = ownRules.toolChoices && ownRules.toolChoices.special; const v = sp && sp[k]; return v === "ask" || v === "deny" ? v : ""; };
   // (The safety checker's Ask: a block shows the person its reason on the card, where someone can answer.)
   const checkerAsks = () => specialOf("checker") === "ask" && canAsk();
   // THE GIT PUSH ROW (Permissions page, the owner 2026-12-21, "B"): its value in the chat's list now, per shell, "ask" (the
@@ -5257,7 +5280,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
   // list, Manual Always allow / Ask / Never (Ask to start), Auto Always allow / Never (Always allow to start). It took the
   // place of General's switch, `outsideReadsAsk`, which still decides where the page sends no lists (Coder's own tests, a
   // job from GitHub). "" then.
-  const outsideReadOf = () => { if (localGloopy) return "ask"; if (github) return ""; const v = ownRules.toolChoices && ownRules.toolChoices.outsideRead; return v === "allow" || v === "ask" || v === "deny" ? v : ""; };
+  const outsideReadOf = () => { if (localGloopy || hereHelper) return perms.t_outside; if (github) return ""; const v = ownRules.toolChoices && ownRules.toolChoices.outsideRead; return v === "allow" || v === "ask" || v === "deny" ? v : ""; };
   // NO VERDICT FROM THE CHECKER (Bash docs pass 8; Claude Code 2.1.322: an action a check declined to judge is "denied once,
   // noting that retrying won't help"; when a check "gave no answer", "retries now back off, and the turn stops with a message
   // after ten in a row"): `noVerdictRow` counts Coder's responses in a row that got none; an action declined once is not
@@ -7619,7 +7642,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
     // (The system message: Coder's instructions, and a job from GitHub's own note; the same at every request of the chat. Its
     // context is in the conversation: ctxOn, above. Gloopy's stays after its instructions. systemText.)
     lastTools = sending.tools;
-    try { answer = await sendOrStop({ model, ...(effort ? { effort } : {}), ...(drafting && !displayHooked() ? { onDelta } : {}), onRetry: (x) => emit({ type: "note", text: retryLine(x), retry: true }), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(convo))], tools: sending.tools, tool_choice: "auto" }); }
+    try { answer = await sendOrStop({ model, ...(effort ? { effort } : {}), ...(drafting && !displayHooked() ? { onDelta } : {}), onRetry: (x) => { const t = offered ? mateRetryLine(x) : retryLine(x); if (t) emit({ type: "note", text: t, retry: true }); }, messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(convo))], tools: sending.tools, tool_choice: "auto" }); }
     catch (e) {
       // CLAUDE CODE'S REACTIVE COMPACTION: a request Grok refused as too long is summarized and sent again, once.
       let failWhy = "";
@@ -7635,7 +7658,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         emit({ type: "note", text: IMAGE_REMOVED_NOTE });
         rounds--; continue;
       }
-      emit({ type: "error", text: failWhy ? "Prompt is too long \u00b7 automatic compaction failed: " + failWhy : apiErrorText(e, scrub) });
+      emit({ type: "error", text: failWhy ? "Prompt is too long \u00b7 automatic compaction failed: " + failWhy : offered ? mateErrorText(e, scrub) : apiErrorText(e, scrub) });
       // STOPFAILURE HOOKS (Claude Code: "Runs when the turn ends due to an API error"; "Output and exit code are ignored"),
       // matched on the error's kind (rate_limit, server_error, …).
       if (hookList.length) { const why = scrub(String((e && e.message) || e)).slice(0, 2000); try { await runHooks("StopFailure", stopFailureKind(e), { error: stopFailureKind(e), error_details: why, last_assistant_message: why }); } catch { /* ignored */ } }
@@ -8478,12 +8501,13 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         if (at >= 0) { if (!t.job) granted.splice(at, 1); }
         else if (denied.has(step)) { no(noAgain(step)); continue; }
         else if (subagent || asHelper) { no("not done: this tool (" + t.label + ") needs the owner's OK, and a helper can't ask. Say in your answer what is needed, so Mate can do it."); continue; }
+        // (A command's and a file's own card says more, and offers the folder it is in: that one asks, so there is one card, not two.)
+        else if (localGloopy && (c.name === "write" || c.name === "edit" || (["bash", "powershell", "monitor"].includes(c.name) && typeof c.args.command === "string" && c.args.command.trim()))) { c.mateAsk = t.key; if (t.job) c.mateGrant = want; }
         else if (localGloopy) {
-          const ans = await hereCard(c, i, reply, { kind: "step", cat: "tool", what: step, site: "", url: "", why: "Your Permissions page says to ask first.", ...(what ? { detail: what.slice(0, 1500) } : {}) });
+          const ans = await hereCard(c, i, reply, { kind: "step", cat: "tool", what: step, site: "", url: "", why: PAGE_ASKS, perm: t.key, ...(what ? { detail: what.slice(0, 1500) } : {}) });
           if (ans.end !== undefined) return ans.end;
           if (ans.no) { no(ans.no); continue; }
           if (t.job) granted.push(want);
-          c.mateYes = true; // (Manual's own card for the same command isn't shown again right after.)
         } else {
           const id = "ap" + Math.random().toString(36).slice(2, 10);
           emit({ type: "bash", id: c.id, tool: "gloopy", verb: "Asked to", command: step });
@@ -8913,6 +8937,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // CODER_DISABLE_DANGEROUS_RM_TIMEOUT the checker decides (Claude Code: "auto: the classifier decides").)
         // (DELETING IMPORTANT FOLDERS, Special permissions, the owner 2026-12-15: Never refuses it in every mode; Ask waits for a
         // person in Auto too, instead of refusing.)
+        if (localGloopy && rmWhy === RM_UNCHECKED_NO_RM) rmWhy = ""; // (nothing in it deletes)
         const rmSp = rmWhy ? specialOf("rm") : "";
         if (rmWhy && rmSp === "deny") { refuse(rmDenied(rmWhy)); continue; }
         const rmAskRule = !!rmWhy && rmAuto && canAsk() && !github && (rmSp === "ask" || !c.ps && !!bashDecision(command, { mode: "auto", rules: { allow: [], deny: [], ask: (ownRules && ownRules.ask) || [] }, cwd: where0 || deps.root || "/", workdirs, isProtected: isProt, real: (p) => realPath(p), expand: (p) => expandGlob(p), home: deps.home || "" }).byRule);
@@ -8987,7 +9012,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // removals, a hook's ask). Always allow and Never are as before. coder-perms.mjs sandboxAutoAllow.
         const sbxAuto = !!sbx && !tooLongToRead && sandboxAutoAllow({ sandboxed: sbx.sandboxed === true, autoAllow: sbx.autoAllow === true, mode: modeB, monitor: !!c.monitor, ps: !!c.ps, command, dec }).skip;
         if (sbxAuto && dec.verdict === "ask") dec = { verdict: "allow", why: "", suggest: null };
-        if (c.mateYes && localGloopy && modeB === "default" && dec.verdict === "ask" && !dec.byRule && !dec.rule) dec = { verdict: "allow", why: "", suggest: null };
+        if (localGloopy) dec = c.mateAsk && !c.rerun ? { verdict: "ask", why: PAGE_ASKS, suggest: null, byRule: true } : dec.verdict === "ask" ? { verdict: "allow", why: "", suggest: null } : dec;
         { const sh = c.ps ? "PowerShell" : "Bash"; if (!sbxAuto && !github && !(dec.verdict === "ask" && dec.byRule) && picked.ask.has(sh)) dec = { verdict: "ask", why: toolChoiceAskWhy(sh), told: askedWhy(sh), suggest: null, byRule: true }; }
         // A RETRY OUTSIDE THE SANDBOX GOES THROUGH THE USUAL PERMISSION PATH (the owner's decision 3; sandboxing.md, "The
         // unsandboxed retry escape hatch": "Manual mode and acceptEdits mode: you get a prompt titled "Bash command
@@ -9048,6 +9073,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // THE READ BLOCK (Bash docs pass 4: the environment's CODER_BLOCK_READS_OUTSIDE_WORKING_DIRECTORIES, Claude Code's
         // permissions.blockReadsOutsideWorkingDirectories): a command that reads outside the project, or can't be traced, is
         // asked about in every mode (Claude Code: they "prompt even in auto mode"; no rule approves one).
+        if (localGloopy) ask = null; // (its Permissions page decides: only what is outside its folder is asked about below)
         if (!ask && readBlock && !c.ps) {
           const rb = readBlockWhy(command, { cwd: where0 || deps.root || "/", workdirs: readBlockDirs(), home: deps.home || "", real: (p) => realPath(p), ownDirs: [...ownDirsOf(deps), SCRATCH, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [memoryDirOf(deps.memFile) + "/MEMORY.md", memoryDirOf(deps.memFile)] : [])], exists: (p) => pathExists(p) });
           if (rb) { const w = rb.charAt(0).toLowerCase() + rb.slice(1).replace(/\.$/, ""); ask = { kind: "readblock", paths: [], allow: [allowRunText(command)], why: rb, note: w, github: w }; }
@@ -9063,12 +9089,14 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // glob tools: on Never, `cat ../notes.txt` still ran in Auto and showed a card in Manual, and Auto's Ask never asked. Now a
         // command that reads, searches or lists a file there by name follows it: Never refuses in every mode, Ask asks (Manual's
         // own check already did). The files Coder keeps for the chat, its scratch folder and its memory are its own.
-        if (!ask && !github && !c.rerun && cmdReads.length && ["ask", "deny"].includes(outsideReadOf())) {
+        if (!ask && !github && !c.rerun && (cmdReads.length || (localGloopy && hereOn && placesInText(command, gloopyHere).length)) && ["ask", "deny"].includes(outsideReadOf())) {
           const never = outsideReadOf() === "deny";
           if (never || (modeB !== "bypassPermissions" && (dec.verdict === "allow" || (modeB === "plan" && planChecks && dec.verdict === "ask" && !dec.byRule)) && !sbxAuto)) {
             const own = [...ownDirsOf(deps), SCRATCH, ...sbxWritable, ...(planPath() ? [planPath()] : []), ...(typeof deps.memFile === "string" && deps.memFile ? [memoryDirOf(deps.memFile)] : [])].filter(Boolean);
             const inOwn = (p) => own.some((d) => p === d || p.startsWith(String(d).replace(/\/+$/, "") + "/"));
             const openTo = withoutPageRules(ownRules), octx = { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) };
+            // (Mate's: a path of the person's inside a script's own text or an option counts too, gloopy-local.mjs placesInText.)
+            if (localGloopy && hereOn) for (const p of placesInText(command, gloopyHere)) { const at = c.ps ? psNamed(p) || p : px0(p); if (!cmdReads.some((f) => f.path === at)) cmdReads.push({ path: at }); }
             const out = cmdReads.map((f) => ({ ...f, to: f.glob ? f.path : leadsTo(f.path, workdirs, realPath) || f.path })).find((f) => !psP.inside(f.to) && !inOwn(f.path) && !inOwn(f.to) && (never || !outsideReadAllowed(openTo, "read", f.to, octx)));
             const at = out ? winShown(out.to, workdirs) : "";
             if (out && never) { refuse(outsideNeverWhy(true, at)); continue; }
@@ -9123,12 +9151,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // (Since 2026-12-21, the owner's "B": only while the git push row is on Ask; on Always allow a plain push goes on to the
         // row's rule and the checker as any Always allow command does. A force push and a pull request still ask. The card names
         // the remote's host, not always GitHub.)
-        if (!ask && onLocal && !c.rerun && !(plainGitPush(command) && pushRowOf(c.ps ? "PowerShell" : "Bash") === "allow")) { const pw = aiPushWhy(command, pushHostOf(command, where0 || deps.root || "")); if (pw) ask = { kind: "push", paths: [], allow: [allowRunText(command)], why: pw, note: pw.replace(/\.$/, "").toLowerCase(), github: pw }; }
+        if (!ask && onLocal && !localGloopy && !c.rerun && !(plainGitPush(command) && pushRowOf(c.ps ? "PowerShell" : "Bash") === "allow")) { const pw = aiPushWhy(command, pushHostOf(command, where0 || deps.root || "")); if (pw) ask = { kind: "push", paths: [], allow: [allowRunText(command)], why: pw, note: pw.replace(/\.$/, "").toLowerCase(), github: pw }; }
         // SECRETS IN A COMMIT OR A PUSH (secretGate above, owner-approved 2026-12-19): a git commit's staged lines and a git push's
         // commits are scanned before anything else may let the command run; a hit asks on the secret card in every mode, and
         // "It's fine, continue" is this command's one-time Yes (the push card it would also have had included).
         // (Local chats: the cloud's paused chats are left as they were.)
-        if (onLocal && !c.rerun && !c.monitor && !gloopyRun) {
+        if (onLocal && !c.rerun && !c.monitor && !gloopyRun && !localGloopy) {
           const sc = await secretScan(command);
           if (sc && sc.hits.length) {
             const g = await secretGate(c.id, sc, command);
@@ -9286,13 +9314,14 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           // again" for a command: its rules are not kept.)
           const outs = localGloopy && !ask && !rmWhy && !limitCard ? [...cmdReads.map((f) => f.path), ...(c.ps ? psChangePaths(await psParse(command), command, psAbs) : commandChanges(command, where0))].filter((p) => p && !psP.inside(p) && p !== SCRATCH && !p.startsWith(SCRATCH + "/")) : [];
           const allowFolder = localGloopy ? (ask ? ask.folder || "" : outs.length ? folderOffer(outs) : "") : "";
-          const card = { tool: c.ps ? "powershell" : "bash", id: c.id, ...(allowFolder ? { allowFolder } : {}), ...cardLines(command), ...(hostsFor ? { hosts: hostsFor.slice() } : {}), ...(desc ? { desc: scrub(desc) } : {}), why: scrub(String((rmWhy && rmCardReason(rmWhy)) || rmWhy || (ask ? ask.why : limitCard ? limitCard.why : dec.why))).slice(0, 800), ...(!once && suggested && !localGloopy ? { rules: suggested } : {}), ...(ownModes && !once && !limitCard && !c.ps && modeB === "acceptEdits" && autoOff !== true ? { toAuto: true } : {}),  ...(told ? { told: scrub(String(told)).slice(0, 800) } : {}), ...(secretCmd ? { secret: true } : {}), ...(sbx && sbx.outside ? { outside: sbx.outside } : {}) };
+          const card = { tool: c.ps ? "powershell" : "bash", id: c.id, ...(allowFolder ? { allowFolder } : {}), ...(c.mateAsk ? { perm: c.mateAsk } : {}), ...cardLines(command), ...(hostsFor ? { hosts: hostsFor.slice() } : {}), ...(desc ? { desc: scrub(desc) } : {}), why: scrub(String((rmWhy && rmCardReason(rmWhy)) || rmWhy || (ask ? ask.why : limitCard ? limitCard.why : dec.why))).slice(0, 800), ...(!once && suggested && !localGloopy ? { rules: suggested } : {}), ...(ownModes && !once && !limitCard && !c.ps && modeB === "acceptEdits" && autoOff !== true ? { toAuto: true } : {}),  ...(told ? { told: scrub(String(told)).slice(0, 800) } : {}), ...(secretCmd ? { secret: true } : {}), ...(sbx && sbx.outside ? { outside: sbx.outside } : {}) };
           approval = hookAnswer || await askOwner(card, { hooks: !c.rerun });
           const o = answerOutcome(approval);
           if (o === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
+          if (o === "time" && localGloopy) { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: no answer in time." }); reply(NO_TIME_HERE); continue; }
           if (o === "time") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: no answer before Coder's time limit." }); reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
           if (o === "said") { emit({ type: "result", id: c.id, code: -1, ran: false, output: saidShown(approval), ...saidMarks(approval) }); reply(saidReply(approval)); continue; }
-          if (o === "no") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
+          if (o === "no") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); if (localGloopy) { reply(NO_HERE); continue; } reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
           if (approval.choice === "always") for (const r of card.rules || []) addRule(r);
           if (approval.choice === "allowFolder") await allowFolderNow(card.allowFolder);
           if (approval.choice === "auto" && card.toAuto && autoOff !== true) setMode("auto", "card");
@@ -9307,6 +9336,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
             if (ni && typeof ni.command === "string") { c.args = ni; c.rerun = true; c.name = name0; delete c.ps; delete c.monitor; postFor = null; i--; continue; }
           }
         }
+        if (c.mateGrant && !granted.includes(c.mateGrant)) granted.push(c.mateGrant); // (one OK covers the job)
         { const sb = await stopBefore(c, reply); if (sb) return sb; }
         // THE TIME LIMIT IS CHECKED BEFORE EACH COMMAND, not only between rounds (the audit). (One already started with the
         // read-only commands beside it was checked when they started: its result is taken.)
@@ -9557,9 +9587,10 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (!approval) { refuse(noOneWhy || card.told || SEARCH_UNGRANTED); continue; }
           const o = answerOutcome(approval);
           if (o === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
+          if (o === "time" && localGloopy) { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: no answer in time." }); reply(NO_TIME_HERE); continue; }
           if (o === "time") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: no answer before Coder's time limit." }); reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
           if (o === "said") { emit({ type: "result", id: c.id, code: -1, ran: false, output: saidShown(approval), ...saidMarks(approval) }); reply(saidReply(approval)); continue; }
-          if (o === "no") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
+          if (o === "no") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); if (localGloopy) { reply(NO_HERE); continue; } reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
           if (approval.choice === "always") for (const r of card.rules || []) addRule(r);
           if (sLimit) resume(sLimit);
           // (A PermissionRequest hook's changed input: the call goes through again with it, as for the other tools.)
@@ -9885,10 +9916,9 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (asHelper && (d === "ask" || d === "handoff" || (act.action !== "open" && (v.kind !== "none" || v.failed === true)))) { no("not done: a helper only looks things up, and this step " + (d === "handoff" ? "is the owner's own to do" : d === "ask" ? "needs the owner's OK" : "would change something") + " (" + v.why + "). Don't do it another way: stop, and say in your answer exactly which step on which page is needed, so Mate can do it."); continue; }
           if (localGloopy && d !== "handoff") {
             // (Manual asks before each step that changes something, as it does before an edit; Auto only where the check says to ask.)
-            const changes = act.action !== "open" && act.action !== "back" && (v.kind !== "none" || v.failed === true) && g < 0 && v.rule !== "allow";
-            if (d === "ask" || (modeNow() === "default" && changes)) {
+            if (d === "ask") {
               const ord0 = v.kind === "buy" && deps.order && typeof deps.order.get === "function" ? deps.order.get(where.site) : null, ord = placing && placing.money ? { ...(ord0 || {}), ...orderBits(placing) } : ord0, holds = about.sends ? formWords(about.fields) : "";
-              const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: where.site, url: where.url, why: d === "ask" ? v.why : "You are in Manual, which asks before each step that changes something.", ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(ord ? { order: { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } } : {}) });
+              const ans = await hereCard(c, i, reply, { kind: "step", what: step, site: where.site, url: where.url, why: v.why, ...(!v.rule && !bySite && perms[v.kind] === "ask" ? { perm: v.kind } : {}), ...cardBits(v), ...(bySite ? { bySite } : {}), ...(holds ? { detail: holds, form: true } : {}), ...(ord ? { order: { total: ord.total, reason: ord.reason, ...(ord.items ? { items: ord.items } : {}), ...(ord.shipTo ? { shipTo: ord.shipTo } : {}), ...(ord.payWith ? { payWith: ord.payWith } : {}) } } : {}) });
               if (ans.end !== undefined) return ans.end;
               if (ans.no) { no(ans.no); continue; }
               // (The page is still the one the person said yes to: it may have changed while the card waited.)
@@ -9925,10 +9955,18 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const did = scrub((/^Did: (.{1,300})$/m.exec(r.text) || [])[1] || "");
         // WHAT A SITE GAVE IT TO DOWNLOAD, by its own row (2026-12-25): Never lets it go; Ask lets it go too, and asks: with the
         // owner's OK the next one in this job is kept.
-        const gave = Array.isArray(r.downloads) ? r.downloads : [], dl = TOOL_PERMISSIONS.find((p) => p.key === "t_download"), dlMode = !gave.length || !dl || granted.includes("tool:t_download") ? "allow" : perms.t_download;
-        if (dlMode !== "allow") {
+        const gave = Array.isArray(r.downloads) ? r.downloads : Array.isArray(r.given) ? r.given : [], dl = TOOL_PERMISSIONS.find((p) => p.key === "t_download"), dlMode = !gave.length || !dl || granted.includes("tool:t_download") ? "allow" : perms.t_download;
+        let dlYes = false;
+        if (dlMode === "ask" && localGloopy && !subagent) {
+          const names = gave.slice(0, 5).map((f) => "“" + plain(String((f && f.name) || "file")).slice(0, 100) + "”").join(", ");
+          const from = scrub((/^Address: (https?:\/\/\S{1,500})$/m.exec(String(r.text || "")) || [])[1] || "");
+          const ans = await hereCard(c, i, reply, { kind: "step", what: "Keep the file it downloaded: " + names, site: from.replace(/^https?:\/\//, "").split("/")[0], url: from, why: PAGE_ASKS, perm: "t_download" });
+          if (ans.end !== undefined) return ans.end;
+          if (ans.yes) { dlYes = true; granted.push("tool:t_download"); }
+        }
+        if (dlMode !== "allow" && !dlYes) {
           const files = gave.slice(0, 5).map((f) => "“" + plain(String((f && f.name) || "file")).slice(0, 100) + "”").join(", "), step = ("Download " + files).slice(0, 300);
-          r = { ...r, downloads: [], text: String(r.text || "") + "\n\nNot kept: " + files + ". " + (dlMode === "deny" ? "The owner's Permissions page never allows downloads (Download files). Don't get the file another way; tell them it is set to Never there." : asHelper || subagent ? "Downloads need the owner's OK, and a helper can't ask: say in your answer which file is needed." : denied.has(step) ? noAgain(step) : "The owner is asked first.") };
+          r = { ...r, downloads: [], text: String(r.text || "") + "\n\nNot kept: " + files + ". " + (dlMode === "deny" ? "The owner's Permissions page never allows downloads (Download files). Don't get the file another way; tell them it is set to Never there." : asHelper || subagent ? "Downloads need the owner's OK, and a helper can't ask: say in your answer which file is needed." : localGloopy ? "The owner did not allow it. Go on without that file." : denied.has(step) ? noAgain(step) : "The owner is asked first.") };
           if (dlMode === "ask" && !asHelper && !subagent && !localGloopy && !denied.has(step)) {
             const id = "ap" + Math.random().toString(36).slice(2, 10);
             emit({ type: "result", id: c.id, code: 0, output: "Waiting for your OK: " + step, label: "Asked you first: " + step, ...(r.thumb ? { thumbs: [r.thumb] } : {}) });
@@ -9939,6 +9977,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
             return end("done", { summary: lastSaid || "asked the owner's OK to: " + step });
           }
         }
+        else if (Array.isArray(r.given)) for (const g of r.given) r.text = String(r.text || "") + "\n\n" + await g.save(); // (on the person's own computer: the app keeps it)
         // A screenshot asked for, and downloads, put in the work folder (fixes 1 and 2).
         const kept = await keepFromBrowser(deps, r, now(), zone);
         const out = capOutput(String(r.text || ""));
@@ -10110,6 +10149,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           try { s = await hub.signInSaved({ site, userRef, passRef, submitRef, ...(chosen.id ? { id: chosen.id } : {}) }); } catch { s = null; }
           if (s && s.ok && !s.still) {
             if (!signedIn.includes(site)) signedIn.push(site);
+          if (localGloopy && hub.signed) await hub.signed(site, "saved");
             emit({ type: "result", id: c.id, code: 0, output: "Signed in to " + site + " with your saved login", label: "Signed in to " + site + " with your saved login", saved: true });
             reply("signed in to " + site + " with the owner's saved login (you never see it). Your browser's page is now “" + plain(s.title) + "” at " + String(s.url || "") + ". Look at it before you go on.");
             continue;
@@ -10122,12 +10162,13 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           // A SAVED LOGIN, WHERE THE SETTING IS TO ASK: Yes or No for the one it would use, and the app types it in.
           if (perms.login === "ask" && !savedFailed && !insecure && !chosen && mine.length > 1) { no("the owner saved " + mine.length + " logins for " + site + ": " + mine.map((x) => "“" + (x.username || "no username") + "”").join(", ") + ". Ask them which one with ask_user, then use sign_in with login."); continue; }
           if (perms.login === "ask" && !savedFailed && !insecure && chosen && typeof hub.signInSaved === "function") {
-            const ans = await hereCard(c, i, reply, { kind: "saved", what: "Sign in to " + site + " with your saved login" + (chosen.username ? " (" + plain(chosen.username).slice(0, 120) + ")" : "") + "?", site, url: pass.url || "", why: reason0, ...(warn ? { warn } : {}) });
+            const ans = await hereCard(c, i, reply, { kind: "saved", perm: "login", what: "Sign in to " + site + " with your saved login" + (chosen.username ? " (" + plain(chosen.username).slice(0, 120) + ")" : "") + "?", site, url: pass.url || "", why: reason0, ...(warn ? { warn } : {}) });
             if (ans.end !== undefined) return ans.end;
             if (ans.no) { no(ans.no + " Don't sign in another way unless they say so."); continue; }
             const s = await hub.signInSaved({ site, userRef, passRef, submitRef, asked: true, ...(chosen.id ? { id: chosen.id } : {}) }).catch(() => null);
             if (s && s.ok && !s.still) {
               if (!signedIn.includes(site)) signedIn.push(site);
+          if (localGloopy && hub.signed) await hub.signed(site, "saved");
               emit({ type: "result", id: c.id, code: 0, output: "Signed in to " + site + " with your saved login", label: "Signed in to " + site + " with your saved login", saved: true });
               reply("signed in to " + site + " with the owner's saved login (you never see it). Your browser's page is now “" + plain(s.title) + "” at " + String(s.url || "") + ". Look at it before you go on.");
               continue;
@@ -10139,6 +10180,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (ans.end !== undefined) return ans.end;
           if (ans.no) { no(ans.no); continue; }
           if (!signedIn.includes(site)) signedIn.push(site);
+          if (localGloopy && hub.signed) await hub.signed(site, "form");
           emit({ type: "result", id: c.id, code: 0, output: "You signed in to " + site, label: "You signed in to " + site });
           reply("the owner says they signed in to " + site + " themselves in the Browser pane. You never see what they typed. Look at the page before you go on.");
           continue;
@@ -10950,11 +10992,13 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (hs && specialOf("hookScripts") === "deny") { const m = hookScriptDeniedWhy(hs); emit({ type: "result", id: c.id, code: 1, ran: false, output: m }); reply(m); continue; }
           if (hs) fileDec = { ...(fileDec || {}), verdict: "ask", why: hookScriptAskWhy(hs), hookScript: hs };
         }
+        if (localGloopy && editsFile && !c.rerun) fileDec = c.mateAsk ? { ...(fileDec || {}), verdict: "ask", why: PAGE_ASKS } : fileDec && fileDec.verdict === "ask" ? null : fileDec;
         const ruleAsk = !!(fileDec && fileDec.verdict === "ask") || !!(c.hook && c.hook.decision === "ask" && !github && !c.rerun);
         const modeT = modeNow();
         const fetchDec = c.name === "web_fetch" ? (github ? githubFetch(String(args.url || "")) : fetchDecision(String(args.url || ""), { mode: modeT, rules: ownRules, input: c.literal || args })) : null;
         // (WebFetch's row on the Tools page in the page's words, as Bash's: the owner, 2026-11-28.)
         if (!github && fetchDec && fetchDec.rule === "WebFetch" && pageMadeRule(ownRules, "WebFetch") && (fetchDec.verdict === "ask" || fetchDec.verdict === "deny")) fetchDec.why = fetchDec.verdict === "ask" ? toolChoiceAskWhy("WebFetch") : toolChoiceDenied("WebFetch");
+        if (localGloopy && fetchDec && fetchDec.verdict === "ask" && !fetchDec.byRule) fetchDec.verdict = "allow";
         if (fetchDec && fetchDec.verdict === "deny") { emit({ type: "result", id: c.id, code: -1, ran: false, output: fetchDec.why }); reply(fetchDec.why); continue; }
         // A SAVED ENVIRONMENT'S NETWORK ACCESS (2026-12-14, coder-envnet.mjs; the owner: "the two layers stack; the stricter
         // wins, and outside the list means ask"). After the WebFetch row's Never above. None: refused, no question. Limited: a
@@ -11005,10 +11049,10 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const toPlanFile = editsFile && !!planPath() && targetOf() === planPath();
         // (In Manual, Claude Code's "default", every file edit asks, unless an Edit allow rule covers the file, a hook allowed it,
         // or it is Coder's own scratch, memory or plan file. 2026-11-24.)
-        const manualFree = (p) => !!p && ((localGloopy && workdirs.some((d) => { let to = p; try { to = leadsTo(p, workdirs, (x) => realPath(x)) || p; } catch { to = ""; } return !!to && relInside(d, to) !== null; })) || p === SCRATCH || p.startsWith(SCRATCH + "/") || (typeof deps.memFile === "string" && !!deps.memFile && isMemoryPath(p, deps.memFile)) || !!fileRuleHit((ownRules && ownRules.allow) || [], "Edit", p, "allow", { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) }));
+        const manualFree = (p) => !!p && (p === SCRATCH || p.startsWith(SCRATCH + "/") || (typeof deps.memFile === "string" && !!deps.memFile && isMemoryPath(p, deps.memFile)) || !!fileRuleHit((ownRules && ownRules.allow) || [], "Edit", p, "allow", { root: deps.root || "/", cwd: ruleCwd(), home: deps.home || "", roots: workdirs.slice(1) }));
         // (And Always allow for Write or NotebookEdit, an allow rule on the whole tool: no card, as Edit's. 2026-11-28.)
         const manualAsk = editsFile && modeT === "default" && !toPlanFile && !(c.hook && c.hook.decision === "allow") && !manualFree(targetFor(c.name, args)) && !wholeRule(ownRules, "allow", ccTool(c.name));
-        const fileAsk = !c.rerun && editsFile && !github && ((why && !ownerAllowed(convo, guarded)) || (modeT === "plan" && !toPlanFile && !ownMemory) || manualAsk);
+        const fileAsk = !c.rerun && editsFile && !github && !localGloopy && ((why && !ownerAllowed(convo, guarded)) || (modeT === "plan" && !toPlanFile && !ownMemory) || manualAsk);
         let approval = null;
         // AN EDIT OF A SCRIPT A PERMISSION HOOK RUNS, IN AUTO (safety item 3 of 2026-12-15; Claude Code 2.1.346: "Changed auto mode
         // to check Claude's edits to scripts that your PreToolUse and PermissionRequest hooks run"): a write, an edit or a
@@ -11065,12 +11109,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           // card as before.)
           const orv = isRead ? outsideReadOf() : "";
           const never = isRead ? orv === "deny" : specialOf("outsideWrite") === "deny";
-          const ok = !never && (m1 === "bypassPermissions" || netOk0 || ruleOk || (isRead && (orv === "allow" || (!orv && (outsideReadsAsk === false || m1 === "auto")) || readOpen())));
+          const ok = !never && (m1 === "bypassPermissions" || ((localGloopy || hereHelper) && perms.t_outside === "allow") || netOk0 || ruleOk || (isRead && (orv === "allow" || (!orv && (outsideReadsAsk === false || m1 === "auto")) || readOpen())));
           const outAt = isRead ? "" : landsAt || (how === "is" ? where : "");
           // (A write's or an edit's card shows what it would change, as the normal file card does: one card, 2026-12-14.)
           const card = { tool: c.name, id: c.id, path: isRead ? landsAt || where : where, ...(isRead ? {} : { change: changeShown() }), why: landsAt && !isRead ? linkOutWhy(where, landsAt) : outsideWhy(c.name, landsAt || where), told: outsideTold(c.name, landsAt || where), ...(isRead ? {} : { out: true, ...(outAt ? { lands: outAt } : {}) }) };
           { const allowFolder = localGloopy ? folderOffer(lands || fullAt) : ""; if (allowFolder) card.allowFolder = allowFolder; }
-          if (never) return { ok: false, card: { ...card, told: outsideNeverWhy(isRead, landsAt || where) }, refuse: true };
+          if (never) return { ok: false, card: { ...card, told: localGloopy || hereHelper ? "\"Files outside its folder\" is set to Never on the Permissions page: " + (landsAt || where) + " was not " + (isRead ? "read." : "changed.") : outsideNeverWhy(isRead, landsAt || where) }, refuse: true };
           return { ok, card, refuse: !ok && isRead && m1 === "dontAsk" };
         };
         // (Its answer: `yes` (the call goes on, outside), `next` (told, the next call), or `end` (the turn ends with it).)
@@ -11080,6 +11124,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           const o = answerOutcome(a);
           if (o === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return { end: stopNow(reply) }; }
           if (o === "said") { emit({ type: "result", id: c.id, code: -1, ran: false, output: saidShown(a), ...saidMarks(a) }); reply(saidReply(a)); return { next: true }; }
+          if (localGloopy && (o === "no" || o === "time")) { emit({ type: "result", id: c.id, code: -1, ran: false, output: o === "no" ? "Not run: you said no." : "Not run: no answer in time." }); reply(o === "no" ? NO_HERE : NO_TIME_HERE); return { next: true }; }
           if (o === "no" || o === "time") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); reply(REJECTED); return { end: noEnd(i, "stopped: the owner said no") }; }
           if (a.choice === "allowFolder") await allowFolderNow(card.allowFolder);
           return { yes: a };
@@ -11135,7 +11180,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
             : fileAsk
             ? { tool: c.name, id: c.id, path: shownPath, change: changeShown(), why: why && !(manualAsk && ownerAllowed(convo, guarded)) ? (linkTo ? sensitiveWhy(linkTo, targetFor(c.name, args)) : sensitiveWhy(fullFile)) : modeT === "default" ? manualWriteWhy(targetFor(c.name, args)) : planWriteWhy(targetFor(c.name, args)), ...(why && !linkTo && inClaudeDir(guarded) ? { claudeDir: true } : {}), ...(ownModes && !inCloud && manualAsk ? { toEdits: true } : {}), ...(hookLine || {}) }
             : ruleAsk
-            ? { tool: c.name, id: c.id, ...(c.name === "web_fetch" ? { url: scrub(String(args.url || "")).slice(0, 500) } : { path: shownPath + readLeads }), ...(editsFile ? { change: changeShown() } : {}), why: fileDec && fileDec.verdict === "ask" ? fileDec.why : "", ...(hookLine || {}), byRule: true }
+            ? { tool: c.name, id: c.id, ...(c.mateAsk ? { perm: c.mateAsk } : {}), ...(c.name === "web_fetch" ? { url: scrub(String(args.url || "")).slice(0, 500) } : { path: shownPath + readLeads }), ...(editsFile ? { change: changeShown() } : {}), why: fileDec && fileDec.verdict === "ask" ? fileDec.why : "", ...(hookLine || {}), byRule: true }
             : { tool: "web_fetch", id: c.id, url: scrub(String(args.url || "")).slice(0, 500), why: fetchLimit ? fetchLimit.why : fetchSwitched ? ccFetch.why : fetchDec.why, ...((ccFetch ? ccFetch.suggest : fetchDec && fetchDec.suggest) ? { rules: ccFetch ? ccFetch.suggest : fetchDec.suggest } : {}), ...(fetchLimit ? { told: "Coder requested permissions to use WebFetch, but you haven't granted it yet." } : {}) };
           // (Claude Code's words for a page fetch no one can approve, with nothing in front of them; its PermissionRequest hooks
           // decide first: noOneHooks, fix round 4, D5.)
@@ -11145,9 +11190,10 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (!approval) { const m = fileAsk || ruleAsk ? card.told || card.why : "Coder requested permissions to use WebFetch, but you haven't granted it yet."; emit({ type: "result", id: c.id, code: -1, ran: false, output: m }); reply(m); continue; }
           const o = answerOutcome(approval);
           if (o === "stop") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: stopped." }); return stopNow(reply); }
+          if (o === "time" && localGloopy) { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: no answer in time." }); reply(NO_TIME_HERE); continue; }
           if (o === "time") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: no answer before Coder's time limit." }); reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
           if (o === "said") { emit({ type: "result", id: c.id, code: -1, ran: false, output: saidShown(approval), ...saidMarks(approval) }); reply(saidReply(approval)); continue; }
-          if (o === "no") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
+          if (o === "no") { emit({ type: "result", id: c.id, code: -1, ran: false, output: "Not run: you said no." }); if (localGloopy) { reply(NO_HERE); continue; } reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
           if (approval.choice === "always") for (const r of card.rules || []) addRule(r);
           if (approval.choice === "claudeDir" && card.claudeDir) claudeDirOk = true;
           // (Claude Code's "Yes, allow all edits during this session": Manual becomes Accept edits.)
@@ -11158,6 +11204,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           if (approval.updatedInput && !c.rerun) { const ni = toolInputFromHook(c.name, approval.updatedInput); if (ni) { c.args = ni; c.rerun = true; postFor = null; i--; continue; } }
         }
         if (c.name === "write" && typeof args.content === "string" && args.content.length > WRITE_MAX) { const m = "error: that is over " + WRITE_MAX + " characters; write the start, then add the rest with edit"; emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
+        if (c.mateGrant && !granted.includes(c.mateGrant)) granted.push(c.mateGrant); // (one OK covers the job)
         { const sb = await stopBefore(c, reply); if (sb) return sb; }
         if (now() - started > maxMs) { reply("not run: " + who + " ran out of time"); emit({ type: "error", text: who + " ran out of time." }); return end("time"); }
         // A SITE THE OWNER SET TO NEVER (2026-11-10) isn't read another way either.
@@ -11210,7 +11257,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
             const where = scrub(visibleChars(np)).slice(0, 300);
             const told = outsideTold(c.name, where);
             const m0 = modeNow();
-            if (m0 !== "bypassPermissions" && !netReadsOk) {
+            if (m0 !== "bypassPermissions" && !netReadsOk && !(localGloopy && perms.t_outside === "allow")) {
               if (github || gloopyRun || m0 === "dontAsk") { emit({ type: "result", id: c.id, code: -1, ran: false, output: told }); reply(told); continue; }
               const card = { tool: c.name, id: c.id, path: where, why: networkWhy(c.name, where), told };
               const a = canAsk() ? await askOwner(card) : await noOneHooks(card);
@@ -11246,11 +11293,12 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // the path the write resolves to"; "Allow rules: apply only when both the requested path and the file it resolves to
         // match", so only an Edit rule on a path that covers both skips the card, never Always allow or a rule on the whole
         // tool. A read through such a link goes ahead as the outside read it is: it asks as one when that is on (below).
-        const outErr = r && r.code !== 0 && !gloopyRun && !github && OUTSIDE_TOOLS.has(c.name) ? /^(?:error: )?that path (is|leads) outside the project\b/.exec(String(r.output || "").trim()) : null;
+        const outErr = r && r.code !== 0 && (!gloopyRun || hereHelper) && !github && OUTSIDE_TOOLS.has(c.name) ? /^(?:error: )?that path (is|leads) outside the project\b/.exec(String(r.output || "").trim()) : null;
         if (outErr) {
           const op = outsidePlan(outErr[1], netOk);
           let ok = op.ok;
           if (op.refuse) { emit({ type: "result", id: c.id, code: -1, ran: false, output: op.card.told }); reply(op.card.told); continue; }
+          if (!ok && hereHelper) { const t = "not done: that path is outside your folder, which needs the owner's OK, and a helper can't ask. Say in your answer which file is needed, so Mate can open it."; emit({ type: "result", id: c.id, code: -1, ran: false, output: t }); reply(t); continue; }
           if (!ok) {
             const ans = await outsideAnswer(op.card);
             if (ans.next) continue;
@@ -12316,6 +12364,15 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
             return end("done", { summary: lastSaid || "asked the owner to allow: " + step });
           }
         }
+        // (THE SAME ON THE PERSON'S OWN COMPUTER, where the card waits in the turn: Never for that kind of step refuses it, Ask is its card.)
+        let hereWhy = "", herePerm = "";
+        if (localGloopy && !subagent && t.readOnly !== true && t.perm !== "ask" && !t.always && !stepsAllowed(perms)) {
+          const step = ("Use " + t.label).slice(0, 300), v = await gloopyCheck({ send: deps.send, model, step: step + " with " + plain(scrub(JSON.stringify(c.args || {}))).slice(0, 2500), about: { title: "A connected service: " + plain(t.label).slice(0, 100) + (t.description ? " (" + plain(t.description).slice(0, 300) + ")" : ""), url: "" }, convo: checkConvo || convo, rules: browserRules, background, contacts: contactLines });
+          if (v.usage) usage.push(v.usage);
+          const d = judged(v);
+          if (d === "deny") { const m = notDone(v, step); emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
+          if (d === "ask" || d === "handoff") { hereWhy = v.why || PAGE_ASKS; if (!v.rule && perms[v.kind] === "ask") herePerm = v.kind; }
+        }
         // A tool its server marks "anthropic/requiresUserInteraction" asks every time, in every mode (Claude Code: allow
         // rules and modes do not skip it, nor, since round 6's follow-up 2, its PermissionRequest hooks: hookYesIgnored); where
         // nobody can be asked, it does not run.
@@ -12332,6 +12389,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         const askWhy = askedByRule ? "" : hookDec === "ask" ? (c.hook.reason || hookAskWhy(c.name))
           : t.always ? askedWhy(c.name)
           : planNow && !t.readOnly ? planCallWhy(c.name)
+          : hereWhy ? hereWhy
           : t.perm === "ask" ? askedWhy(c.name)
           // (A LOCAL CHAT'S OWN MCP SERVER'S TOOL, 2026-12-02: asks as Claude Code's MCP tools do, unless an allow rule names it
           // or its server (mcp__<server>__*), the Tools page allows it, or the chat is in Bypass permissions.)
@@ -12339,7 +12397,7 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // (Its display name, Claude Code's display_name for an MCP tool's permission request: round 6, toolDisplayName.)
         // (A tool its server marks requiresUserInteraction: no PermissionRequest hook's allow answers its card; one on Needs
         // approval: an allow with a changed input does not, hookYesIgnored.)
-        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), why: askWhy, ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name), byRule: true } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
+        const connCard = { tool: "connector", hookTool: c.name, id: c.id, what: scrub("Use " + t.label).slice(0, 300), why: localGloopy && !hereWhy ? (t.always ? "This plugin asks for your OK every time." : PAGE_ASKS) : askWhy, ...(localGloopy && !t.always ? (herePerm || (!hereWhy && t.perm === "ask" && t.server) ? { perm: herePerm || "plugin:" + t.server + ":" + t.tool } : {}) : {}), ...(askWhy && hookDec === "ask" ? { told: c.hook.reason || hookAskTold(c.name), byRule: true } : {}), ...(t.always ? { hooksMayAllow: false } : t.perm === "ask" ? { askStays: true } : {}), displayName: scrub(t.tool ? toolDisplayName(t.connector || (mcpParts(c.name) || {}).server, t.tool) : toolDisplayName("", c.name)).slice(0, 120) };
         // (Where no one can answer, its PermissionRequest hooks decide first, and it is refused only when none does: noOneHooks,
         // fix round 4, D5. Whatever asks, Needs approval too since follow-up 2.)
         const noOneAsks = !canAsk() && !!askWhy;
@@ -12350,6 +12408,8 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
           const a = hookSaid || await askOwner(connCard);
           const o = answerOutcome(a);
           if (o === "stop") { return stopNow(reply); }
+          if (localGloopy && (o === "time" || o === "no")) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: -1, ran: false, output: o === "no" ? "Not run: you said no." : "Not run: no answer in time." }); reply(o === "no" ? NO_HERE : NO_TIME_HERE); continue; }
+          if (localGloopy && a.choice === "always" && !herePerm && !t.always) t.perm = "allow";
           if (o === "time") { reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
           if (o === "said") { reply(saidReply(a)); continue; }
           if (o === "no") { reply(REJECTED); return noEnd(i, "stopped: the owner said no"); }
@@ -12360,20 +12420,24 @@ export async function runCoder(deps, { ownEffort = null, mateKits = null, memory
         // Don't send, in every mode (not answered by Bypass, nor by a hook's allow). Where no one can answer (a scheduled run,
         // a machine with no card, dontAsk) it is refused, as Claude Code's dontAsk fails it. Send: remembered on this computer.
         {
+          // (Saved passwords and keys never go, whatever its page says.)
+          const shut = localGloopy ? localFilesIn(c.args || {}, { full: (p) => toolFullPath(deps, p) }).map((f) => neverFile(f.full)).find(Boolean) : "";
+          if (shut) { emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: shut }); reply(shut); continue; }
           const files = connFilesToAsk(c, t);
+          if (files.length && localGloopy && perms.t_outside === "deny") { const m = "\"Files outside its folder\" is set to Never on the Permissions page, so " + files.map((f) => f.name).join(", ") + " was not sent."; emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200) }); emit({ type: "result", id: c.id, code: 1, output: m }); reply(m); continue; }
           if (files.length) {
             const app = connFileName(t);
             if (!canAsk() || turnScheduled || modeNow() === "dontAsk") { emit({ type: "note", text: "Not sent: " + files.map((f) => f.name).join(", ") + " to " + app + " needs your OK the first time, and no one was here to give it.", denied: true }); reply(fileNoOne(files, app)); continue; }
-            const a = await askOwner({ tool: "connector_file", hookTool: c.name, id: c.id, what: scrub(fileAskLine(files, app)).slice(0, 300), app: scrub(app).slice(0, 80), files: files.slice(0, 10).map((f) => scrub(f.name).slice(0, 200)), paths: files.slice(0, 10).map((f) => scrub(f.full).slice(0, 500)), why: "The first file from your computer to " + scrub(app).slice(0, 80) + " asks you first, in every mode.", told: fileNoOne(files, app), hooksMayAllow: false, strict: true });
+            const a = await askOwner({ tool: "connector_file", hookTool: c.name, id: c.id, what: scrub(fileAskLine(files, app)).slice(0, 300), app: scrub(app).slice(0, 80), files: files.slice(0, 10).map((f) => scrub(f.name).slice(0, 200)), paths: files.slice(0, 10).map((f) => scrub(f.full).slice(0, 500)), why: "The first file from your computer to " + scrub(app).slice(0, 80) + " asks you first, in every mode.", ...(localGloopy ? { why: "It is outside its folder.", perm: "t_outside" } : {}), told: fileNoOne(files, app), hooksMayAllow: false, strict: true });
             const o = answerOutcome(a);
             if (o === "stop") return stopNow(reply);
+            if (localGloopy && o === "time") { reply(NO_TIME_HERE); continue; }
             if (o === "time") { reply("not run: Coder ran out of time waiting for the owner's answer"); emit({ type: "error", text: "Coder ran out of time waiting for your answer." }); return end("time"); }
             if (o === "said") { reply(fileRefused(files, app) + "\n\n" + saidReply(a)); continue; }
             // (Don't send refuses this call alone, with its reason, and Coder goes on to answer: the owner's brief, 2026-12-19.)
             if (o === "no") { reply(a && a.unseen ? fileNoOne(files, app) : fileRefused(files, app)); continue; }
             const key = connFileKey(t, c.name);
-            connFilesOk.add(key);
-            rememberConnector(local && local.home, key);
+            if (!localGloopy) { connFilesOk.add(key); rememberConnector(local && local.home, key); }
           }
         }
         emit({ type: "bash", id: c.id, tool: "connector", verb: "Used", command: scrub(t.label).slice(0, 200), ...(t.readOnly === true ? { readOnly: true } : {}), ...stepInput(c.args) });

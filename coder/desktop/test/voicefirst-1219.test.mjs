@@ -158,7 +158,7 @@ test("VF1-6 the voice while Coder is off: what needs Coder says so; open_coder o
   assert.match(main, /coderOff: \(\) => coderState === "off",/);
   // (Stage 2, 2026-12-19: the voice's token no longer comes through Coder's page, so it talks while Coder is off too.)
   assert.doesNotMatch(main, /VOICE_CODER_OFF/);
-  assert.match(main, /const t = await account\(\)\.call\("\/api\/coder\/voice\/session", \{ model: voiceSet\(\)\.get\(\)\.voiceModel \}\);/);
+  assert.match(main, /const t = await account\(\)\.call\("\/api\/coder\/voice\/session", \{ model: voiceSet\(\)\.get\(\)\.voiceModel, line: true \}\);/);
 });
 
 test("VF1-7 updates are Go Farther's: the page gets no update bridge (its item stays hidden); the voice view gets the status", () => {
