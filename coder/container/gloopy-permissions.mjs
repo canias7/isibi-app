@@ -34,12 +34,14 @@ export const PERMISSION_KEYS = Object.freeze(PERMISSIONS.map((p) => p.key));
  * since 2026-12-25). To remove a row, take its line out: what it covered then needs another row, or the test that every tool has
  * one fails (test/mate-perms-1224.test.mjs MP1).
  *   tools:  the tools it covers. `when`: only these calls of them (the others fall under the tool's next row).
+ *   free:   these calls need no choice (looking, pausing).
  *   job:    one OK covers it until the job ends (a card for every click in the browser would be no use); without it, each call asks.
  *   under:  a row this one is part of: Never there stops it too, and Ask there asks when this row doesn't.
  *   from:   the row it was split from: a choice the owner made there counts here until they make another.
  *   first:  shown in the first group, after that kind. gone: on Never the tool is taken away.
  */
 export const TOOL_PERMISSIONS = Object.freeze([
+  { key: "t_watch", label: "Watch for changes", hint: "Looks at pages and connected apps, and starts a task when something is new", tools: ["watch"], free: (a) => a.action === "list" || a.action === "pause", does: "set up or change what it watches" },
   { key: "t_resched", label: "Change or remove schedules", hint: "Changes, restarts or removes one it set (pausing is always fine)", tools: ["schedule", "update_scheduled_task"], when: (a, name) => (name === "schedule" ? ["edit", "resume", "remove"].includes(a.action) : !(a.enabled === false && Object.keys(a).every((k) => k === "taskId" || k === "enabled" || a[k] == null))), does: "change your schedules", from: "schedule", first: "schedule" },
   { key: "t_browser", label: "Browser", hint: "Opens sites, clicks, types and fills in forms", tools: ["browser"], does: "use its browser for this job", job: true },
   { key: "t_upload", label: "Upload files to sites", hint: "Gives a file to a site in its browser", tools: ["browser"], when: (a) => a.action === "upload", does: "upload a file to a site", under: "t_browser", from: "t_browser" },
@@ -84,6 +86,7 @@ export const ALL_KEYS = Object.freeze(ALL_PERMISSIONS.map((p) => p.key));
  */
 export function toolPermission(name, args = null, { memory = false } = {}) {
   const mine = TOOL_PERMISSIONS.filter((p) => p.tools.includes(name));
+  if (args && typeof args === "object" && mine.some((p) => p.free && p.free(args, name))) return null;
   return (memory ? mine.find((p) => p.key === "t_memory") : null) || (args && typeof args === "object" ? mine.find((p) => p.when && p.key !== "t_memory" && p.when(args, name)) : null) || mine.find((p) => !p.when) || (mine.length === 1 && !KIND_OF_TOOL[name] ? mine[0] : null);
 }
 /** A row's choice with the row it is part of: Never in either stops it; else its own Ask, or the other's. { mode, by } */

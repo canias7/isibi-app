@@ -12,6 +12,7 @@
 //      next @coder in the same thread continues it.
 //   4. Every minute (the Worker's cron) unfinished jobs are checked; when one
 //      ends, the "On it" comment is replaced by what Coder did, with links.
+import { githubForMate } from "./gloopy-watches.mjs";
 import { openToEmail } from "./coder-open.mjs";
 import { githubTriggerEvent } from "./coder-schedules.mjs";
 import { readReviewEvent, handleReviewEvent } from "./coder-review.mjs";
@@ -177,6 +178,11 @@ export async function handleWebhook(request, env, ctx, deps) {
   const event = request.headers.get("x-github-event") || "";
   if (event === "ping") return new Response("pong");
   let p; try { p = JSON.parse(body); } catch { return new Response("bad body", { status: 400 }); }
+  // WHAT MATE WATCHES ON GITHUB (2026-12-25; gloopy-watches.mjs): its own part, whatever is on or off for Coder's chats below.
+  if (deps && typeof deps.coder === "function") {
+    const told = githubForMate(env, { coder: deps.coder, fetchFn: deps.fetchFn, delivery: String(request.headers.get("x-github-delivery") || "").slice(0, 80), allowed: (email) => !!deps.mate && deps.mate.allowed({ email }) }, event, p).catch((e) => console.log("mate github failed: " + String((e && e.message) || e).slice(0, 200)));
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(told); else await told;
+  }
   // EVERYTHING GITHUB'S NEWS STARTED IS STOPPED (owner, 2026-12-05: stop, not delete): with no cloud machines, `cloudPaused`,
   // a signed event is answered and dropped here, before any stored record is read or written, any call to GitHub, or any
   // model call. That is the server's code review (it called Grok and posted as Coder's app), auto-fix (it called into the
