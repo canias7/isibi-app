@@ -1,7 +1,8 @@
 // PAYING (2026-12-25), against a pretend Stripe: every state, news in any order, two taps, two devices, and never a second charge.
 import test from "node:test";
+import { TEAM } from "../src/plan-config.mjs";
 import assert from "node:assert/strict";
-import { handlePlan, donePage } from "../src/plan-routes.mjs";
+import { handlePlan, donePage, teamNote } from "../src/plan-routes.mjs";
 import { reconcile, closePlan, signedByStripe, endWithCredit, teamPaid } from "../src/plan-stripe.mjs";
 import { gate } from "../src/plan-meter.mjs";
 import { account } from "../src/plan-ledger.mjs";
@@ -46,10 +47,10 @@ test("cancel: runs to its end, can be taken back; a renewal starts the month aga
   const later = Date.now() + 30 * 86400000 + 5000; t.S.renew(); await reconcile(t.env, "u1", { fetchFn: t.S.fetch });
   assert.equal((await account(t.env, "u1", "view", {}, later)).view.month.used, 0);
 });
-test("a payment refused: a week of grace, then paused; cancelling then ends it at once and stops the card being tried", async () => {
+test("a payment refused: two weeks of grace, then paused; cancelling then ends it at once and stops the card being tried", async () => {
   const t = setup(); await buy(t); const day = 86400000, end = t.S.subs[0].items.data[0].current_period_end * 1000;
   t.S.renew(false); assert.equal(await t.news(t.S.subs[0]), 200);
-  const at = async (d) => (await account(t.env, "u1", "view", {}, end + d * day)).view; assert.equal((await at(6)).state, "past_due"); assert.equal((await at(8)).state, "unpaid"); assert.equal((await at(8)).stopped.which, "past_due");
+  const at = async (d) => (await account(t.env, "u1", "view", {}, end + d * day)).view; assert.equal((await at(13)).state, "past_due"); assert.equal((await at(15)).state, "unpaid"); assert.equal((await at(15)).stopped.which, "past_due");
   await t.me("/cancel", {}); assert.equal(t.S.subs[0].status, "canceled");
 });
 test("refunded: over now and never renewed; buying again the same day works", async () => {
@@ -153,16 +154,27 @@ test("cancelling or deleting with a change waiting: the change goes too; a cance
   const u = setup(); assert.equal((await u.me("/change", PRO)).data.why, "none"); assert.equal((await u.me("/stay", {})).status, 409); await buy(u); u.S.renew(false); await u.news(u.S.subs[0]); assert.equal((await u.me("/change", plan("max"))).data.why, "have"); assert.equal((await u.me("/change", plan("max"), { ua: "x GoFartherApp/1" })).status, 403);
 });
 test("the page is told the same list for every plan, and Screen control only once it is on", async () => {
-  const v = (await setup().me("")).data; assert.deepEqual(v.gives.map((g) => g[0]), ["Coder", "Mate"]); assert.deepEqual(v.plans.map((p) => p.use), ["Usage for everyday work", "5x the usage of Pro", "10x the usage of Pro"]); assert.equal(v.save, 17); assert.deepEqual(v.team, { open: false, price: { month: "$100", year: "$1,000" }, seats: [{ id: "standard", name: "Standard", price: { month: "$30", year: "$300" } }, { id: "premium", name: "Premium", use: "more than 3x the usage", price: { month: "$100", year: "$1,000" } }], most: 100 });
+  const v = (await setup().me("")).data; assert.deepEqual(v.gives.map((g) => g[0]), ["Coder", "Mate"]); assert.deepEqual(v.plans.map((p) => p.use), ["Usage for everyday work", "5x the usage of Pro", "10x the usage of Pro"]); assert.equal(v.save, 17); assert.deepEqual(v.team, { open: false, price: { month: "$100", year: "$1,000" }, seats: [{ id: "standard", name: "Standard", price: { month: "$30", year: "$300" } }, { id: "premium", name: "Premium", use: "more than 3x the usage", sees: "sees what Standard seats asked the AI", price: { month: "$100", year: "$1,000" } }], most: 100 });
 });
 
 test("ended now for a team: the days left are credited once; an unpaid renewal is not; a change waiting goes", async () => {
-  const t = setup(); await buy(t, plan("max")); await t.me("/change", PRO); assert.deepEqual(await endWithCredit(t.env, "u1", { fetchFn: t.S.fetch }), { ok: true, credited: true }); assert.ok(Math.abs(t.S.credit - 10000) < 5, String(t.S.credit));
-  assert.equal(t.S.subs[0].status, "canceled"); assert.deepEqual(await endWithCredit(t.env, "u1", { fetchFn: t.S.fetch }), { ok: true, credited: false }); assert.ok(t.S.credit <= 10000); assert.equal((await t.me("")).data.state, "ended");
+  const t = setup(); await buy(t, plan("max")); await t.me("/change", PRO); assert.deepEqual(await endWithCredit(t.env, "u1", { fetchFn: t.S.fetch }), { ok: true, credited: true, moved: false }); assert.ok(Math.abs(t.S.credit - 10000) < 5, String(t.S.credit));
+  assert.equal(t.S.subs[0].status, "canceled"); assert.deepEqual(await endWithCredit(t.env, "u1", { fetchFn: t.S.fetch }), { ok: true, credited: false, moved: false }); assert.ok(t.S.credit <= 10000); assert.equal((await t.me("")).data.state, "ended");
   const u = setup(); await buy(u); u.S.renew(false); await u.news(u.S.subs[0]); assert.equal((await endWithCredit(u.env, "u1", { fetchFn: u.S.fetch })).credited, false); assert.equal(u.S.credit, undefined); assert.equal(u.S.subs[0].status, "canceled");
 });
 
 test("a team paid for: the personal plan goes as the one switch says, and it is said in words first", async () => {
-  const t = setup(); await buy(t); assert.equal(TEAM.endsPersonal, true); assert.deepEqual(await teamPaid(t.env, "u1", { fetchFn: t.S.fetch }), { ok: true, credited: true }); assert.equal(t.S.subs[0].status, "canceled");
+  const t = setup(); await buy(t); assert.equal(TEAM.endsPersonal, true); assert.deepEqual(await teamPaid(t.env, "u1", { fetchFn: t.S.fetch }), { ok: true, credited: true, moved: false }); assert.equal(t.S.subs[0].status, "canceled");
   assert.match(teamNote("Max"), /^You have the Max plan\. It ends when you pay for a team, and what is left of it comes off your team's next bill\..*stay readable/); assert.equal((await setup().me("")).data.team.note, undefined, "not said to someone without a plan");
+});
+
+test("what is left goes to the team's own customer, once, also when it is cut off half way", async () => {
+  const t = setup(); await buy(t, plan("max")); const mine = t.S.subs[0].customer; t.S.customers.cus_team = { id: "cus_team", object: "customer", metadata: {} };
+  const o = { to: "cus_team", fetchFn: async (u, i) => { if (String(u).includes(mine + "/balance_transactions") && !o.ok) throw new Error("cut"); return t.S.fetch(u, i); } };
+  await assert.rejects(teamPaid(t.env, "u1", o)); o.ok = true; assert.equal((await teamPaid(t.env, "u1", o)).moved, true); assert.equal((await teamPaid(t.env, "u1", o)).moved, false);
+  assert.equal(t.S.customers.cus_team.left, -t.S.credit); assert.equal(t.S.customers[mine].left, 0); assert.ok(Math.abs(t.S.credit - 10000) < 5);
+});
+test("without Managed Payments the address and a tax number are asked for; with it, Stripe does that", async () => {
+  const t = setup(); await t.me("/checkout", PRO); assert.equal(t.S.sessions[0].asked.tax_id_collection, undefined);
+  const u = setup(); u.env.STRIPE_MANAGED = "off"; await u.me("/checkout", PRO); const a = u.S.sessions[0].asked; assert.equal(a.billing_address_collection, "required"); assert.equal(a.tax_id_collection.enabled, "true"); assert.equal(a.customer_update.name, "auto");
 });

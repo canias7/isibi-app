@@ -263,7 +263,7 @@
   const boss = () => teams.filter((t) => t.role === 'owner');
   async function list() { if (!ask) return; const r = await Promise.resolve(ask('/team')).catch(() => null); if (r && r.status === 200 && r.data && Array.isArray(r.data.teams)) { teams = r.data.teams; notice(r.data.reset); } listed = !!r && r.status > 0; }
   window.addEventListener('gf:plan', () => { if (!listed && window.gfPlan && window.gfPlan.on()) { listed = true; list(); } });
-  async function show() {
+  async function showPage() {
     const wrap = document.createElement('div'), el = document.createElement('div'), key = (e) => { if (e.key === 'Escape' && !dlg) shut(); }, shut = () => { document.removeEventListener('keydown', key); close(); box = null; wrap.remove(); };
     wrap.className = 'cd-sure ts-wrap'; el.className = 'cd-sure-box ts-page'; wrap.append(el);
     document.addEventListener('keydown', key); mount(wrap, 'security', shut);
@@ -276,7 +276,7 @@
   }
 
   window.gfSecurity = {
-    use: (f, m) => { ask = f; mount = m; }, on: () => boss().length > 0, show,
+    use: (f, m) => { ask = f; mount = m; }, on: () => boss().length > 0, show: showPage,
     draw(el, team) {
       if (id !== team) { v = null; id = team; } box = el; el.classList.add('ts'); if (!el.dataset.ts1) { el.dataset.ts1 = '1'; el.addEventListener('click', click); }
       rows(); load().then(() => { if (!came || !v) return; const w = came; came = ''; st.err = st.ok = ''; st.step = v.sso.on ? 0 : w === 'ok' ? 4 : 3; open('sso'); if (w === 'ok') { if (v.sso.on) st.ok = 'It works.'; } else st.err = words(w); paint(); });

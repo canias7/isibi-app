@@ -14,7 +14,7 @@
 //   POST …/security/unlink      { uid }                let somebody's new company account in
 import { memberNow, PlaceStop, sidHash } from "./team-place.mjs";
 import { teamsOn } from "./team-config.mjs";
-import { team } from "./team-ledger.mjs";
+import { can, team } from "./team-ledger.mjs";
 import { sendInvite, mailReady } from "./team-mail.mjs";
 import { admin, keepProvider, forgetProvider, ourSide, ssoReady, startFlow } from "./team-sso.mjs";
 import { TXT_PREFIX, METADATA_MAX, cleanDomain, isPublicMail, domainProved, takeDomain, dropDomain, readMetadata, looksLikeMetadata } from "./team-domains.mjs";
@@ -118,7 +118,7 @@ export async function handleSecure(request, env, { authUser, coderAllowed, fetch
   if (what === "mine") { const { provider, ...r } = await mine(); return json({ ...r, two: !!(user.how && user.how.two) }); }
   if (what === "go") {
     const test = b.test === true;
-    if (!test) await mine(); else if ((await memberNow(env, id, { uid: by }, { user, request })).role !== "owner") return refused({ why: "role" });
+    if (!test) await mine(); else if (!can(await memberNow(env, id, { uid: by }, { user, request }), "secure")) return refused({ why: "role" });
     if (!ssoReady(env)) return json({ error: NOT_READY, notReady: true }, 503);
     const d = await team(env, id, "sso.door", { uid: by, test }, now);
     if (!d.ok) return refused(d);
@@ -132,7 +132,7 @@ export async function handleSecure(request, env, { authUser, coderAllowed, fetch
   // EVERYTHING ELSE: in the team now, signed in as the team asks (the one check every team call goes through).
   const me = await memberNow(env, id, { uid: by }, { user, request });
   // ONLY THE TEAM'S OWNER, whatever seat anybody has. (Each step on the team's record asks that again itself.)
-  if (me.role !== "owner") return refused({ why: "role" });
+  if (!can(me, "secure")) return refused({ why: "role" });
   // (What one more person adds to the bill, for the question before "join by themselves". The phone apps are shown no price.)
   const joinPrice = async () => { const { sub } = await team(env, id, "who", {}, now), k = seatBy(JOIN_KIND), y = !!sub && sub.every === "year"; return !sub || !k || isPhoneApp(request) ? "" : money(priceFor(k.cents, y ? "year" : "month")) + (y ? " a year" : " a month"); };
   const show = async (more = {}) => { const v = await team(env, id, "sec.view", { by }, now); return v.ok ? json({ ...v, joinPrice: await joinPrice(), ready: ssoReady(env), side: ssoReady(env) ? ourSide(env) : null, start: url.origin + "/?company=" + ((v.domains.find((d) => d.ok) || {}).name || ""), txt: TXT_PREFIX, resetHours: RESET_MS / 3600000, mail: mailReady(env), ...more }) : refused(v); };

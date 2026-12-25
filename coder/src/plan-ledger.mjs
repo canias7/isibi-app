@@ -9,7 +9,7 @@
 //
 // A call is `open`ed before it goes out, with a guess of its cost that holds its place, and `close`d with its real cost. A call
 // never closed (the Worker stopped, the network went) is counted at its guess after a while (sweep), so nothing is free.
-import { TEAM, PLAN, PLANS, EVERY, MARGIN, monthOf, packOf, planBy, WEEK_MS, DAY_MS } from "./plan-config.mjs";
+import { PLAN, PLANS, EVERY, MARGIN, monthOf, packOf, planBy, WEEK_MS, DAY_MS } from "./plan-config.mjs";
 
 /** A call not closed after this long is counted at its guess (an AI call is ended by its caller long before). */
 export const LOST_MS = 75 * 60 * 1000;
@@ -26,11 +26,10 @@ export function running(s, now) {
   const p = s.sub;
   if (!p || !p.start) return "";
   if (PAID.has(p.status)) return now < p.end + (p.status === "ending" ? 0 : LATE_NEWS_MS) ? p.status : "";
-  if (p.status === "past_due") return now < (p.since || p.start) + graceOf(p) ? "past_due" : "";
+  if (p.status === "past_due") return now < (p.since || p.start) + PLAN.graceDays * DAY_MS ? "past_due" : "";
   return "";
 }
 
-const graceOf = (p) => (p.plan === "team" ? TEAM.graceDays : PLAN.graceDays) * DAY_MS;
 /** The same day `k` months later (the 31st: the last day of a shorter month). */
 export function addMonths(t, k) {
   const d = new Date(t), y = d.getUTCFullYear(), m = d.getUTCMonth() + k, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
@@ -181,7 +180,7 @@ export function view(s, now) {
   return {
     state,
     ...(on ? { month: { used: pct(s.month.used, most.month), resetsAt: s.month.end }, week: { used: pct(s.week.used, most.week), resetsAt: s.week.end } } : {}),
-    ...(p ? { plan: p.plan, every: p.every, start: p.start, end: p.end, ...(p.next && on ? { next: p.next } : {}), ...(p.status === "past_due" ? { graceUntil: (p.since || p.start) + graceOf(p) } : {}) } : {}),
+    ...(p ? { plan: p.plan, every: p.every, start: p.start, end: p.end, ...(p.next && on ? { next: p.next } : {}), ...(p.status === "past_due" ? { graceUntil: (p.since || p.start) + PLAN.graceDays * DAY_MS } : {}) } : {}),
     packs: { left: packed.length ? pct(packsLeft(s), packed.reduce((a, x) => a + x.ticks, 0)) : 0, count: packed.filter((x) => x.left > 0).length },
     more: { on: s.more.on, cap: s.more.cap, spent: spentOnPacks(s, now) },
     parts: all ? Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, Math.round((v / all) * 100)])) : {},
@@ -257,7 +256,7 @@ function takePacks(s, packs) {
     const old = had.get(p.id);
     // (A pack given back or fought over holds nothing; one won back holds what it had left.)
     if (old) old.gone = !!p.gone;
-    else s.packs.push({ id: String(p.id), session: String(p.session || ""), ticks: packOf(), left: packOf(), cents: n(p.cents), at: p.at, ...(p.gone ? { gone: true } : {}) });
+    else s.packs.push({ id: String(p.id), session: String(p.session || ""), ticks: Math.round((packOf() * n(p.cents)) / PLAN.packCents), left: Math.round((packOf() * n(p.cents)) / PLAN.packCents), cents: n(p.cents), at: p.at, ...(p.gone ? { gone: true } : {}) });
   }
   s.packs.sort((a, b) => a.at - b.at);
 }

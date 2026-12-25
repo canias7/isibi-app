@@ -124,3 +124,9 @@ test("M6 build status: Apple's view of the latest builds (version, processing st
   assert.match(lines.join("\n"), /App GOFARTHER: 1 recent build\(s\)\n  build 12: PROCESSING, uploaded 2026-11-06T05:07:59Z/);
 });
 
+test("M4 back from a sign-in in the browser sheet (2026-12-25): both projects take gofarther:// links, and the version says so to the page", () => {
+  assert.match(read("android/app/src/main/AndroidManifest.xml"), /<intent-filter>(?:(?!<\/intent-filter>)[\s\S])*action\.VIEW(?:(?!<\/intent-filter>)[\s\S])*category\.BROWSABLE(?:(?!<\/intent-filter>)[\s\S])*<data android:scheme="gofarther" \/>/);
+  assert.match(read("ios/App/App/Info.plist"), /<key>CFBundleURLSchemes<\/key>\s*<array>\s*<string>gofarther<\/string>/);
+  const v = JSON.parse(read("package.json")).version, [a, b] = v.split(".").map(Number);
+  assert.ok(a > 0 || b >= 2, "an app from before can't come back, and the page tells it to update"); assert.equal(JSON.parse(read("capacitor.config.json")).appendUserAgent, "GoFartherApp/" + v);
+});

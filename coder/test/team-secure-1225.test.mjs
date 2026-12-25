@@ -262,8 +262,10 @@ run("a second step asked for by a team that let the person go stays on", async (
   assert.equal(w.sb.users.get(leo.uid).factors.length, 1);
 });
 run("a deleted team lets go of its company and its domain", async (w) => {
-  const t = await w.withSso(), c = await w.byCompany("ana@sunny-shop.com"); assert.equal((await w.call("/api/coder/team/" + t.id + "/delete", { who: t.owner, body: { confirm: "Sunny Shop" } })).d.deleted, true);
-  assert.equal(w.sb.providers.size, 0); assert.equal((await inTeam(w, c, t.id)).status, 401); const n = await w.makeTeam("ana@sunny-shop.com", "Again"); assert.equal(await why(w.prove(n.owner, n.id, "sunny-shop.com")), "ok");
+  const t = await w.withSso(), c = await w.byCompany("ana@sunny-shop.com"), n = await w.makeTeam("mia@sunny-shop.com", "Again"); assert.equal(w.sb.providers.size, 1);
+  assert.match((await w.prove(n.owner, n.id, "sunny-shop.com")).d.error, /Another team/);
+  assert.equal((await w.call("/api/coder/team/" + t.id + "/delete", { who: t.owner, body: { confirm: "Sunny Shop" } })).d.deleted, true);
+  assert.equal(w.sb.providers.size, 0); assert.notEqual((await inTeam(w, c, t.id)).status, 200); assert.equal(await why(w.prove(n.owner, n.id, "sunny-shop.com")), "ok"); assert.ok(w.kept(n.id).sec.domains[0].ok);
 });
 
 test("work that comes back by itself goes by what its person did last", () => {
@@ -280,7 +282,7 @@ test("joining by themselves takes a free seat, or one to pay for first", () => {
   s.bill.customer = "c"; applyBill(s, { seq: 1, customer: "c", sub: { id: "sub", status: "active", start: now - day, end: now + 20 * day, every: "month", seats: { standard: 0, premium: 1 }, paid: { standard: 0, premium: 1 } } }, now);
   s.sec = { mfa: {}, sso: { on: true, join: true, provider: "P" }, domains: [{ name: "x.com", ok: 1 }], events: [], resets: {} };
   const go = () => SECURE_OPS["sso.in"](s, { provider: "P", uid: "b", sub: "b", email: "b@x.com", sid: "h", place: "p1" }, now);
-  const r = go(); assert.equal(r.why, "seat"); assert.deepEqual(r.need, { standard: 1, premium: 1 }); assert.equal(Object.keys(s.people).length, 1, "nobody sits before it is paid");
+  const r = go(); assert.equal(r.why, "seat"); assert.deepEqual([r.need.standard, r.need.premium], [1, 1]); assert.equal(Object.keys(s.people).length, 1, "nobody sits before it is paid");
   applyBill(s, { seq: 2, customer: "c", sub: { id: "sub", status: "active", start: now - day, end: now + 20 * day, every: "month", seats: r.need, paid: r.need } }, now);
   assert.equal(go().ok, true); assert.equal(s.people.b.kind, "standard"); assert.ok(s.people.b.part.list.length); assert.equal(s.people.b.ver, 1, "and is asked to agree to who reads"); assert.ok(!s.people.b.yes);
 });
@@ -308,4 +310,12 @@ run("the manager's key and Supabase's words never leave the server", async (w) =
   const out = w.sb.answers.join("\n") + w.sb.logs.join("\n") + [...w.env.CODER_BUCKET.m.values()].map((o) => o.v).join("\n") + JSON.stringify(w.kept(t.id));
   assert.equal(out.includes(SERVICE), false); assert.equal(/secret internals|SAML 2\.0 is disabled/.test(out), false);
   assert.ok(w.sb.calls.some((c) => c.service)); assert.equal(w.sb.calls.filter((c) => c.service).every((c) => c.host === "sb.test" && c.path.startsWith("/auth/v1/admin/")), true);
+});
+
+run("a team with rules is only handed to somebody those rules let in", async (w) => {
+  const t = await w.makeTeam("ana@sunny-shop.com", "Sunny Shop"), pro = await w.join(t.owner, t.id, "pro@sunny-shop.com", "premium"), give = (uid) => w.call("/api/coder/team/" + t.id + "/hand", { who: t.owner, body: { uid } });
+  await w.sec(t.owner, t.id, "mfa", { on: true });
+  const r = await give(pro.uid); assert.equal(r.status, 409); assert.match(r.d.error, /turn on two-step sign-in first/); assert.equal(w.kept(t.id).people[t.owner.uid].role, "owner");
+  await w.twoStep(pro); await inTeam(w, pro, t.id); assert.equal((await give(pro.uid)).status, 200); assert.equal(w.kept(t.id).people[pro.uid].role, "owner");
+  assert.equal((await w.sec(t.owner, t.id, "mfa", { on: false })).status, 403, "the Owner before has no say now"); assert.equal((await w.sec(pro, t.id, "mfa", { on: false })).status, 200);
 });

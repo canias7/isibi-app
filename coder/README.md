@@ -4905,22 +4905,23 @@ are in one place, `src/plan-config.mjs`. The prices at Stripe must be the same; 
   Less, or from the year to the month, from the end of what is paid (a Stripe subscription schedule), and can be taken back until then.
 - **Who pays and who uses are apart:** a record belongs to the account that pays, and says how much each person used. `payerOf()` in
   `plan-ledger.mjs` is the one place that says who pays for a person. For the Team plan: `TEAM` (seats, their prices and use), `teamPriceNames()`,
-  `teamPaid()` (call it when a team is paid for: the payer's personal plan ends and what is left is credited on the next team bill, unless
+  `teamPaid()` (call it when a team is paid for: the payer's personal plan ends, and what is left is
+  moved as credit to the team's own Stripe customer (`to`), for its next bill, unless
   `TEAM.endsPersonal` is false), and the page calls `window.gfTeam.create({ every, note })` (`note`: that, in words, to show before paying); `/plans?for=business` or
   `gfPlan.show('plans', 'business')` opens the Business side.
 - **No plan:** looking around, reading chats and files, settings and deleting the account work; sending or starting anything opens the Plans page.
   This is the same for accounts from before the switch. **Never limited:** the emails written out in `CODER_USERS` (not the word
   `everyone`) and those in `CODER_FREE_USERS`.
 - **Payment:** on Stripe's own pages; no card number reaches this server. Stripe's news (`/api/coder/plan/webhook`) is only a nudge: its signature
-  is checked, then the customer is read whole from Stripe, so news twice or out of order ends the same. A failed payment has 7 days'
+  is checked, then the customer is read whole from Stripe, so news twice or out of order ends the same. A failed payment has 14 days'
   grace, with at most $5 of use; a full refund ends the plan; a dispute pauses it. Deleting the account cancels the plan first, and stops if that fails.
 - **The phone apps** show the plan and its use, with no price, no buying and nothing that points to it (Apple's guidelines 3.1.1 and
   3.1.3, Google Play's payments policy). Selling inside them would need both stores' own purchases built, their server news, and their fee.
 
 **Setting it up:** a Stripe account; [Managed Payments](https://docs.stripe.com/payments/managed-payments) turned on (Stripe is then the
 seller, and does sales tax and disputes; `STRIPE_MANAGED=off` does without it, and tax is then ours: `STRIPE_TAX=on` for Stripe Tax); three products,
-Pro, Max and Ultra, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; the email
-before a yearly renewal set to 30 days (Settings > Billing > Subscriptions, "Upcoming renewal events"); a webhook to
+Pro, Max and Ultra, each with a monthly and a yearly price, and a pack with a $10 single price, all in US dollars and "tax not included"; failed payments
+tried again for two weeks (Billing > Revenue recovery > Retries); the email before a yearly renewal set to 30 days (Settings > Billing > Subscriptions, "Upcoming renewal events"); a webhook to
 `https://gofarther.dev/api/coder/plan/webhook` for `customer.subscription.*`, `subscription_schedule.*`, `checkout.session.completed`, `invoice.paid`,
 `invoice.payment_failed`, `charge.refunded` and `charge.dispute.*`; the three secrets in GitHub (`STRIPE_PRICES` is one line:
 `pro_month=price_…, pro_year=price_…, max_month=…, max_year=…, ultra_month=…, ultra_year=…, pack=price_…`; a team adds `team_standard_month`,

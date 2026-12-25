@@ -87,7 +87,7 @@ function makeAccount({ server, file, deviceFile, fs, safeStorage, fetchFn, now =
     let sig;
     try { sig = b64url(crypto.sign("sha256", Buffer.from(trustText(sid, s.user.id, at)), { key: d.priv, dsaEncoding: "ieee-p1363" })); } catch { return null; }
     try {
-      const r = await post("/api/auth/mfa/trust", { trust: t, key: d.pub, at, sig }, { token: s.access_token, proof: String(s.proof).split(".")[0] });
+      const r = await post("/api/auth/mfa/trust", { trust: t, key: d.pub, at, sig }, { token: s.access_token, proof: String(s.proof).replace(/\.[^~]*/, "") });
       return typeof r.proof === "string" && r.proof ? { ...s, proof: r.proof, mfa: false } : null;
     } catch (e) {
       // (No longer trusted: run out, or two-factor turned off and on again. Forgotten; the code is asked.)

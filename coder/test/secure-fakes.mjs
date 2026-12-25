@@ -32,7 +32,7 @@ export function teamSpace() {
 
 /** The whole world: { env, sb, company, dns, call, as, log }. `close()` puts fetch back. */
 export function world(more = {}) {
-  const env = { CODER_ON: "on", CODER_TEAMS: "on", CODER_USERS: "ana@sunny-shop.com,mallory@evil-corp.com,everyone", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), SUPABASE_URL: SB, SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_KEY: SERVICE, APP_ORIGIN: APP, CODER_BUCKET: bucket(), TEAM: teamSpace(), PLAN_ACCOUNT: planSpace(), ...more };
+  const env = { CODER_ON: "on", CODER_TEAMS: "on", CODER_USERS: "ana@sunny-shop.com,mia@sunny-shop.com,mallory@evil-corp.com,everyone", CODER_TOKEN_KEY: Buffer.alloc(32, 7).toString("base64"), SUPABASE_URL: SB, SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_KEY: SERVICE, APP_ORIGIN: APP, CODER_BUCKET: bucket(), TEAM: teamSpace(), PLAN_ACCOUNT: planSpace(), ...more };
   const users = new Map(), tokens = new Map(), refresh = new Map(), providers = new Map(), flows = new Map(), codes = new Map(), txt = new Map(), hosts = new Map(), files = new Map(), calls = [], answers = [], logs = [];
   let n = 0, clock = 0;
   const jwt = (c) => "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify(c)).toString("base64url") + ".c2ln";

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { world } from "./team-fakes.mjs";
-import { teamCents } from "../src/team-config.mjs";
+import { ONE, teamCents } from "../src/team-config.mjs";
 import { dollars } from "../src/plan-config.mjs";
 import { account } from "../src/plan-ledger.mjs";
 
@@ -12,9 +12,10 @@ const used = async (w, place, usd) => { await account(w.env, place, "open", { id
 const part = (w, place) => { const m = w.env.PLAN_ACCOUNT.of(place).month; return Math.round((m.max / dollars(1)) * 100) / 100; };
 
 test("what a team costs: the owner's own Premium seat, then each seat by its kind", () => {
-  assert.equal(teamCents({ standard: 0, premium: 1 }), 10000);
+  assert.equal(teamCents(ONE), 10000);
   assert.equal(teamCents({ standard: 3, premium: 2 }), 29000);
   assert.equal(teamCents({ standard: 99, premium: 1 }), 307000);
+  assert.equal(teamCents({ standard: 1, premium: 1, premium_plus: 1 }, "year"), 330000);
   assert.equal(teamCents({ standard: 1, premium: 1 }, "year"), 130000);
 });
 
@@ -110,15 +111,12 @@ run("Standard to Premium: only the difference, at once, after the owner said yes
   assert.equal(part(w, a.place), 30);
   assert.equal((await ana.get(url)).d.people.find((p) => p.uid === leo.id).kind, "standard");
 });
-run("the owner's seat is always Premium; a new owner changes seats with the old one", async (w) => {
-  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana); await w.join(t, ana, leo);
+run("the owner's seat is always Premium, and handing over changes nothing on the bill", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana); await w.join(t, ana, leo, { kind: "premium" });
   assert.equal((await ana.post("/team/" + t.id + "/seat", { uid: ana.id, kind: "standard" })).d.why, "fixed");
-  assert.equal((await ana.post("/team/" + t.id + "/hand", { uid: leo.id })).d.why, "admin");
-  await ana.post("/team/" + t.id + "/role", { uid: leo.id, role: "admin" });
   const h = await ana.post("/team/" + t.id + "/hand", { uid: leo.id });
-  assert.deepEqual(h.d.people.map((p) => [p.role, p.kind]), [["admin", "standard"], ["owner", "premium"]]);
-  assert.equal(w.stripe.bill(), 13000);
-  assert.equal((await ana.get("/team/" + t.id + "/bills")).status, 403);
+  assert.deepEqual(h.d.people.map((p) => [p.role, p.kind]), [["member", "premium"], ["owner", "premium"]]);
+  assert.equal(w.stripe.bill(), 20000);
 });
 run("by the year: ten months' price, the days left of the year for a new person, a month's use each month", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), mia = w.as("mia"), t = await w.team(ana, "Shop", { every: "year" });
@@ -165,14 +163,36 @@ run("cancelled: it runs to its paid end, then it is read only, and nobody is cha
   const c = await ana.post("/team/" + t.id + "/checkout", { kind: "team", every: "month" }); w.stripe.pay(c.d.url);
   assert.equal((await ana.get("/team/" + t.id + "?fresh=1")).d.state, "active");
 });
-run("more use for one person: off until the owner turns it on, inside both limits, for that person only", async (w) => {
-  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), a = await w.join(t, ana, leo), url = "/team/" + t.id, buy = () => ana.post(url + "/checkout", { kind: "pack", uid: leo.id });
-  assert.equal((await buy()).d.why, "off");
-  await ana.post(url + "/set", { more: { on: true, cap: 2000, each: 1000 } });
-  assert.equal((await leo.post(url + "/checkout", { kind: "pack", uid: leo.id })).status, 403);
-  const c = await buy(); w.stripe.pay(c.d.url); await ana.get(url + "?fresh=1");
-  assert.equal(w.env.PLAN_ACCOUNT.of(a.place).packs.length, 1); assert.equal(w.env.PLAN_ACCOUNT.of(t.place).packs.length, 0);
-  assert.equal((await buy()).d.why, "cap");
+run("ran out: ask for more, once a day; a bigger seat, more once, or wait; the person sees the answer", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), mia = w.as("mia"), t = await w.team(ana), a = await w.join(t, ana, leo), url = "/team/" + t.id, o = { team: t.id }, buy = (cents, p = leo) => ana.post(url + "/checkout", { kind: "pack", uid: p.id, cents }); await w.join(t, ana, mia);
+  await used(w, a.place, 30);
+  const out = (await leo.get("/plan", o)).d; assert.ok(out.stopped); assert.ok((await ana.get("/plan", o)).d.stopped === null, "only for them");
+  const q = await leo.post(url + "/ask"); assert.equal(q.d.sent, true); assert.equal(w.sent.length, 3, "two invites and this"); assert.match(w.sent.at(-1).subject, /leo ran out/);
+  assert.equal((await leo.post(url + "/ask")).d.sent, false); assert.equal(w.sent.length, 3);
+  assert.ok((await ana.get(url)).d.people.find((p) => p.uid === leo.id).ask > 0);
+  await ana.post(url + "/wait", { uid: leo.id, until: out.stopped.resetsAt }); assert.equal((await leo.get(url)).d.me.ask.answer, "wait"); assert.equal((await ana.get(url)).d.people.find((p) => p.uid === leo.id).ask, 0);
+  // More, once: only when the owner turned it on, inside both limits, for that person, this month.
+  assert.equal((await buy(2000)).d.why, "off"); await ana.post(url + "/set", { more: { on: true, cap: 3000, each: 2000 } });
+  for (const [p, b] of [[leo, { kind: "pack", uid: leo.id, cents: 1000 }], [mia, { kind: "pack", uid: leo.id, cents: 1000 }]]) assert.equal((await p.post(url + "/checkout", b)).status, 403);
+  assert.equal((await buy(1234)).d.why, "amount"); assert.equal((await buy(5000)).d.why, "cap");
+  w.forward(DAY + 1000); await leo.post(url + "/ask"); assert.equal(w.sent.length, 4, "a day later it is told again");
+  const c = await buy(2000), c2 = await buy(2000); w.stripe.pay(c.d.url); w.stripe.pay(c2.d.url); await ana.get(url + "?fresh=1");
+  assert.equal(w.stripe.charges.filter((x) => x.amount === 2000).length, 1, "pressed twice, paid once"); assert.equal((await leo.get(url)).d.me.ask.answer, "more"); assert.equal((await leo.get("/plan", o)).d.stopped, null);
+  await used(w, a.place, 5); assert.equal((await buy(1000)).d.why, "cap");
+  assert.equal(w.env.PLAN_ACCOUNT.of(t.place).packs.length, 0);
+  // What is not used goes away as the month starts again, and the seat is full again.
+  w.forward(30 * DAY); w.stripe.renew(); await ana.get(url + "?fresh=1"); assert.ok(w.env.PLAN_ACCOUNT.of(a.place).packs.every((p) => p.gone)); assert.equal(part(w, a.place), 30); assert.equal((await account(w.env, a.place, "view")).view.month.used, 0);
+}, { mail: true });
+run("a payment that fails gives nothing; a bigger seat said yes to twice is paid once; the $200 Premium", async (w) => {
+  const ana = w.as("ana"), leo = w.as("leo"), t = await w.team(ana), a = await w.join(t, ana, leo), url = "/team/" + t.id, up = (p, kind) => ana.post(url + "/seat", { uid: p.id, kind, pay: true }), n = w.stripe.total();
+  await used(w, a.place, 30); await leo.post(url + "/ask"); w.stripe.refuse = true;
+  assert.equal((await up(leo, "premium_plus")).d.why, "card"); assert.equal(part(w, a.place), 30); assert.equal((await ana.get(url)).d.people[1].kind, "standard"); w.stripe.refuse = false;
+  const two = await Promise.all([up(leo, "premium_plus"), up(leo, "premium_plus")]); assert.ok(two.some((x) => x.status === 200));
+  assert.equal(w.stripe.total(), n + 17000); assert.equal(w.stripe.bill(), 30000); assert.ok(Math.abs(part(w, a.place) - 200) < 0.1);
+  assert.ok((await account(w.env, a.place, "view")).view.month.used >= 14, "what was used is still counted"); assert.equal((await leo.get(url)).d.me.ask.answer, "seat");
+  // The owner's own seat: either size of Premium, by themselves.
+  assert.equal((await up(ana, "standard")).d.why, "fixed"); assert.equal((await up(ana, "premium_plus")).status, 200); assert.equal(w.stripe.bill(), 40000);
+  assert.equal((await ana.post(url + "/seat", { uid: ana.id, kind: "premium" })).status, 200); assert.equal(w.stripe.bill(), 30000); assert.ok(part(w, t.place) > 199, "smaller from the next month");
 });
 run("a person's own plan and the team's are two things", async (w) => {
   const ana = w.as("ana"), c = await ana.post("/plan/checkout", { kind: "plan", plan: "pro", every: "month" });

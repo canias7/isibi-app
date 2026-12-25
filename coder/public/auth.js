@@ -143,7 +143,7 @@ const Auth = (() => {
     const at = Date.now();
     try {
       const sig = b64(await subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, d.priv, new TextEncoder().encode('go-farther-trust-v1\n' + sid + '\n' + uid + '\n' + at)));
-      const r = await post('mfa/trust', { trust: t, key: d.pub, at, sig }, s.access_token, String(s.proof).split('.')[0]);
+      const r = await post('mfa/trust', { trust: t, key: d.pub, at, sig }, s.access_token, String(s.proof).replace(/\.[^~]*/, ''));
       return typeof r.proof === 'string' ? r.proof : '';
     } catch (e) { if (e && e.status === 403) keepTrust(uid, ''); return ''; }
   }

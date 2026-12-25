@@ -24,7 +24,7 @@ async function open(w, { who = null, where = "web", dark = false, at = "/setting
   B = B || await chromium.launch({ executablePath: existsSync("/usr/bin/google-chrome") ? "/usr/bin/google-chrome" : undefined, args: ["--no-sandbox"] });
   const phone = where === "phone", errors = [], ctl = { as, down: false, hold: null, asked: [] };
   const ctx = await B.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 860 }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: phone, isMobile: phone, userAgent: "Mozilla/5.0 " + (phone ? "(iPhone) GoFartherApp/" + app : "(Macintosh)"), locale: "en-US" });
-  await ctx.addInitScript(([s, d]) => { if (d) localStorage.setItem("gf_theme", "dark"); if (s && !sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("gf_session_v1", s); } }, [who ? JSON.stringify({ ...who.session, proof: who.proof }) : "", dark]);
+  await ctx.addInitScript(([s, d]) => { if (location.host !== "gofarther.test") return; if (d) localStorage.setItem("gf_theme", "dark"); if (s && !sessionStorage.getItem("seeded")) { sessionStorage.setItem("seeded", "1"); localStorage.setItem("gf_session_v1", s); } }, [who ? JSON.stringify({ ...who.session, proof: who.proof }) : "", dark]);
   if (phone) await ctx.addInitScript(() => { window.sheet = []; window.Capacitor = { Plugins: { Browser: { open: (o) => { window.sheet.push(o.url); }, close: async () => { window.sheet.push("closed"); } }, App: { addListener: (n, f) => { window.appLink = (url) => f({ url }); }, getLaunchUrl: async () => null } } }; });
   if (init) await ctx.addInitScript(init);
   await ctx.route(APP + "/**", async (route) => {
@@ -35,6 +35,8 @@ async function open(w, { who = null, where = "web", dark = false, at = "/setting
       if (ctl.down && /security/.test(u.pathname)) return route.abort();
       const h = { ...q.headers() }; delete h.host;
       const r = await w.raw(u.pathname + u.search, { method: q.method(), headers: h, ...(q.postDataBuffer() ? { body: q.postDataBuffer() } : {}) });
+      // (No GitHub here. Asked of the server all the same, which may refuse the team's place first.)
+      if (r.status === 503 && u.pathname.startsWith("/api/coder/github")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(u.pathname.endsWith("repos") ? { ok: true, repos: [{ repo: "ana/shop" }] } : { ok: true, connected: true, login: "ana" }) });
       return route.fulfill(r);
     }
     const file = path.join(PUB, isAppPath(u.pathname) ? "index.html" : u.pathname);
@@ -68,7 +70,7 @@ for (const [where, dark] of LOOKS) run("set up from nothing to on, " + where + (
   await p.fill('[name="domain"]', "sunny-shop.com"); await p.press('[name="domain"]', "Enter"); await see("gofarther-domain-verification="); await shot("03-domain-line"); await fits();
   await press("Check now"); await p.waitForSelector(".ts-err"); await shot("03-domain-notyet");
   w.txt.set("sunny-shop.com", [await p.innerText(".ts-cp code")]); await press("Check now"); await see("sunny-shop.com is proved."); await shot("04-domain-proved");
-  await press("Next"); await see("https://sb.test/auth/v1/sso/saml/acs"); await see("In Okta"); await shot("05-side-okta"); await fits();
+  await see("https://sb.test/auth/v1/sso/saml/acs"); await see("In Okta"); await shot("05-side-okta"); await fits();
   for (const [n, words] of [["Microsoft", "Enterprise applications"], ["Google", "Add custom SAML app"], ["Another", "Make a new SAML 2.0 app"]]) { await press(n); await see(words); await shot("05-side-" + n.toLowerCase()); await fits(); }
   await press("Next"); await see("Connect your company"); await p.fill('[name="link"]', "https://10.0.0.1/metadata"); await press("Connect"); await p.waitForSelector(".ts-err"); await shot("06-connect-refused"); await fits();
   await p.setInputFiles('[name="file"]', { name: "metadata.xml", mimeType: "text/xml", buffer: Buffer.from(metadata("https://idp.sunny-shop.com/saml")) }); await see("metadata.xml"); await shot("06-connect"); await press("Connect");
@@ -107,7 +109,7 @@ for (const [where, dark] of LOOKS) run("signing in through the company, " + wher
   if (where === "phone") { const url = await p.waitForFunction(() => window.sheet[0]).then((h) => h.jsonValue()); await see("Finish signing in in your browser."); await shot("31-card-browser"); const r = await w.call(w.company(url, x.ctl.as)); assert.equal(r.status, 200); const link = /gofarther:\/\/signin\?id=[\w-]{43}/.exec(r.raw)[0];
     await p.evaluate(() => window.appLink("gofarther://signin?id=../../x")); await p.evaluate((u) => window.appLink(u), link); }
   await p.waitForSelector("#gfShell:not([hidden])"); const s = await p.evaluate(() => JSON.parse(localStorage.getItem("gf_session_v1"))); assert.ok(s.proof.endsWith("~" + t.id)); assert.equal(s.user.email, "leo@sunny-shop.com");
-  assert.ok(x.ctl.asked.includes("GET /api/coder/projects")); assert.equal(await p.locator(".ts-dlg").count(), 0, "and their team is open");
+  for (let i = 0; i < 50 && !x.ctl.asked.includes("GET /api/coder/projects"); i++) await p.waitForTimeout(100); assert.ok(x.ctl.asked.includes("GET /api/coder/projects")); await p.waitForTimeout(500); assert.equal(await p.locator(".ts-dlg").count(), 0, "and their team is open");
 });
 run("signing in: the company's own link, a refusal, and an app from before", async (w, go) => {
   const t = await w.withSso();

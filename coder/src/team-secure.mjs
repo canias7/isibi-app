@@ -14,7 +14,7 @@
 // them the first time they came in through the company: its account id and the company's own id for them (`sub`), so another person given
 // the same address later is not them. `mail` is the email account of somebody who joined through the company. The accounts themselves
 // are never joined: a Personal place belongs to the email account alone.
-import { active, who, roll, sit, asked, taken, kept, waiting, no, nameOf, WORKS, teamState, cleanEmail } from "./team-ledger.mjs";
+import { active, who, roll, sit, asked, taken, waiting, can, no, nameOf, WORKS, teamState, cleanEmail } from "./team-ledger.mjs";
 import { TEAM } from "./team-config.mjs";
 
 export const HOUR_MS = 60 * 60 * 1000;
@@ -93,7 +93,7 @@ export const handBar = (s, p) => { const c = read(s); return (c.mfa.on || (c.sso
 // ── What the page shows ──
 function view(s, { by }, now) {
   const me = who(s, by), c = read(s);
-  if (!isOwner(me)) return no("role");
+  if (!can(me, "secure")) return no("role");
   const name = (uid) => (uid && s.people[uid] ? nameOf(s.people[uid]) : ""), oks = okDomains(c), { url: _u, provider, ...S } = c.sso;
   return {
     ok: true, id: s.id, name: s.name, me: { uid: me.uid, role: me.role, two: hasTwo(me) }, works: WORKS.has(teamState(s, now)),
@@ -112,7 +112,7 @@ function mine(s, { uid }) {
 // ── Two-step sign-in for everyone ── The Owner has it first.
 function setMfa(s, { by, on, also }, now) {
   const me = who(s, by);
-  if (!isOwner(me)) return no("role");
+  if (!can(me, "secure")) return no("role");
   if (on === true && !read(s).mfa.on && !hasTwo(me)) return no("two");
   const w = write(s);
   if (typeof on === "boolean" && on !== w.mfa.on) { w.mfa.on = on; note(s, on ? "mfa_on" : "mfa_off", now, { by: me.uid }); }
@@ -125,7 +125,7 @@ function setMfa(s, { by, on, also }, now) {
  */
 function reset(s, { by, uid }, now) {
   const me = who(s, by), p = who(s, uid);
-  if (!isOwner(me) || !p || p === me) return no("role");
+  if (!can(me, "secure") || !p || p === me) return no("role");
   if (!hasTwo(me)) return no("two");
   if (companyOnly(p)) return no("mailless");
   if (!hasTwo(p)) return no("none");
@@ -135,7 +135,7 @@ function reset(s, { by, uid }, now) {
 }
 function resetStop(s, { by, uid }, now) {
   const me = who(s, by), p = who(s, uid);
-  if (!me || !p || (me !== p && !isOwner(me))) return no("role");
+  if (!me || !p || (me !== p && !can(me, "secure"))) return no("role");
   if (read(s).resets[p.uid]) { delete s.sec.resets[p.uid]; note(s, "reset_stop", now, { by: me.uid, to: p.uid }); }
   return { ok: true, account: accountOf(p) };
 }
@@ -149,7 +149,7 @@ function resetDone(s, { uid }, now) {
 // ── The company's web domains ── The claim that no other team has one is kept apart, by the domain's own name (below).
 function domainAdd(s, { by, name, token }) {
   const me = who(s, by);
-  if (!isOwner(me)) return no("role");
+  if (!can(me, "secure")) return no("role");
   const c = write(s), had = c.domains.find((d) => d.name === name);
   if (had) return { ok: true, domain: had };
   if (c.domains.length >= DOMAINS_MAX) return no("many");
@@ -158,13 +158,13 @@ function domainAdd(s, { by, name, token }) {
 }
 function domainOk(s, { by, name }, now) {
   const me = who(s, by), d = read(s).domains.find((x) => x.name === name);
-  if (!isOwner(me) || !d) return no("role");
+  if (!can(me, "secure") || !d) return no("role");
   if (!d.ok) { d.ok = now; note(s, "domain_ok", now, { by: me.uid, d: name }); }
   return { ok: true };
 }
 function domainDrop(s, { by, name }, now) {
   const me = who(s, by), c = read(s), d = c.domains.find((x) => x.name === name);
-  if (!isOwner(me)) return no("role");
+  if (!can(me, "secure")) return no("role");
   if (!d) return { ok: true, had: false };
   if (c.sso.on && d.ok && okDomains(c).length < 2) return no("lastdomain");
   c.domains = c.domains.filter((x) => x !== d);
@@ -183,7 +183,7 @@ const holds = (s, { name }) => ({ ok: true, holds: !!s.id && !s.deleted && okDom
 /** May `by` change the connection now, and what is there: { provider }. Asked before anything is made at the sign-in service. */
 function ssoMay(s, { by }) {
   const me = who(s, by), c = read(s);
-  if (!isOwner(me)) return no("role");
+  if (!can(me, "secure")) return no("role");
   if (!okDomains(c).length) return no("domain");
   return { ok: true, provider: c.sso.provider, on: c.sso.on };
 }
@@ -204,13 +204,13 @@ const unpin = (s) => { for (const p of Object.values(s.people)) if (p.sso) { del
 function ssoDoor(s, { domain, uid, test }) {
   const c = read(s), S = c.sso, p = uid ? who(s, uid) : null;
   if (!s.id || s.deleted || !S.provider || (uid && !p)) return no("gone");
-  if (test) return isOwner(p) && okDomains(c).length ? { ok: true, provider: S.provider, ver: S.ver } : no("role");
+  if (test) return can(p, "secure") && okDomains(c).length ? { ok: true, provider: S.provider, ver: S.ver } : no("role");
   if (!S.on || (domain && !okDomains(c).includes(domain))) return no("ssooff");
   return { ok: true, provider: S.provider, ver: S.ver, need: S.need };
 }
 function ssoTested(s, { uid, provider, ver, email }, now) {
   const p = who(s, uid), c = read(s), S = c.sso;
-  if (!isOwner(p) || !S.provider || S.provider !== provider || S.ver !== ver) return no("old");
+  if (!can(p, "secure") || !S.provider || S.provider !== provider || S.ver !== ver) return no("old");
   if (!okDomains(c).includes(domainOf(email))) { note(s, "no_domain", now, { by: p.uid, d: domainOf(email) }); return no("domain"); }
   S.tested = { ver, at: now, by: p.uid, email };
   note(s, "sso_test", now, { by: p.uid });
@@ -218,7 +218,7 @@ function ssoTested(s, { uid, provider, ver, email }, now) {
 }
 function ssoSwitch(s, { by, on, need, join }, now) {
   const me = who(s, by);
-  if (!isOwner(me)) return no("role");
+  if (!can(me, "secure")) return no("role");
   const c = read(s), S = c.sso, was = { ...S }, tested = !!S.tested && S.tested.ver === S.ver;
   const next = { on: typeof on === "boolean" ? on : S.on, need: typeof need === "boolean" ? need : S.need, join: typeof join === "boolean" ? join : S.join };
   if (!next.on) next.need = next.join = false;
@@ -232,7 +232,7 @@ function ssoSwitch(s, { by, on, need, join }, now) {
 /** Taken out: whoever only ever came in through the company signs in with an email code from now on (ssoMail). */
 function ssoDrop(s, { by }, now) {
   const me = who(s, by), S = read(s).sso;
-  if (!isOwner(me)) return no("role");
+  if (!can(me, "secure")) return no("role");
   if (!S.provider) return { ok: true, provider: "" };
   const provider = S.provider, offAt = S.on ? now : S.offAt;
   unpin(s);
@@ -274,8 +274,8 @@ function ssoIn(s, { provider, uid, sub, email, sid, link, place, name }, now) {
     if (active(s).length + waiting(s, now).length + (inv ? 0 : 1) > TEAM.max) return refuse("full");
     // (Their seat, as when an invite is accepted: a free one, or one paid for first, which the Owner said yes to with the invite or
     // with "join by themselves". `need`: what to pay for.)
-    const kind = inv ? inv.kind : JOIN_KIND, pay = inv ? inv.pay : true;
-    if (!s.free && taken(s)[kind] + (pay ? kept(s, now, kind, inv) : 0) >= s.paid.n[kind]) return pay ? { ...no("seat"), need: { ...s.paid.n, [kind]: s.paid.n[kind] + 1 } } : refuse("seat");
+    const kind = inv ? inv.kind : JOIN_KIND, seats = s.free ? 0 : s.paid.n[kind] || 0;
+    if (!s.free && taken(s)[kind] >= seats) return { ...no("seat"), need: { ...s.paid.n, [kind]: seats + 1 } };
     // (Asked back by an invite and the same person by the company's own id: their place is as they left it.)
     const old = before.find((x) => x.was === sub);
     // (Another person at the same company account before: their record and place stay apart, under a name of their own.)
@@ -304,7 +304,7 @@ function ssoMail(s, { account, email }, now) {
 /** The company gave somebody a new id or account: the Owner lets the next one in be them. */
 function ssoUnlink(s, { by, uid }, now) {
   const me = who(s, by), p = who(s, uid);
-  if (!isOwner(me) || !p) return no("role");
+  if (!can(me, "secure") || !p) return no("role");
   if (p.sso) { delete p.sso; delete p.passes; note(s, "unlink", now, { by: me.uid, to: p.uid }); }
   return { ok: true };
 }
