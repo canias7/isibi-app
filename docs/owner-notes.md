@@ -24,6 +24,7 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
 - **On a phone** both screens are in the middle of the screen.
 - **The first page:** a phone or tablet no longer shows the Mac and Windows download buttons, and on a computer the headline
   sits a little lower, away from them.
+- The way back's label shows as the page's other labels do, not as the browser's own.
 
 ## 2026-12-25: The new look and the week's fixes go live, and 0.1.100
 
