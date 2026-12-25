@@ -93,9 +93,10 @@ async function site({ W = 1400, H = 820, extra = "", api = null } = {}) {
   return { browser, p, errors };
 }
 const row = (id) => '#gfRecents .gf-item[data-chat="' + id + '"]';
+// (The times count from the page's first ask for them, 2026-12-24: from the window's start, a slow machine had them past, and dropped, by then.)
 // The app's kept timers: `jobs(now)` per chat; what the page saves is kept in window.__kept, each load counted.
 const KEEP = (jobs) => `(() => { if (window.top !== window) return; const L = window.gofartherDesktop.local; window.__loads = 0; window.__kept = (${jobs})(Date.now());
-  L.cronsLoad = async () => { window.__loads++; return JSON.parse(JSON.stringify(window.__kept)); };
+  L.cronsLoad = async () => { if (!window.__loads++) window.__kept = (${jobs})(Date.now()); return JSON.parse(JSON.stringify(window.__kept)); };
   L.cronsSave = async (o) => { window.__saves = (window.__saves || []).concat([o.chat]); if (o.jobs.length) window.__kept[o.chat] = JSON.parse(JSON.stringify(o.jobs)); else delete window.__kept[o.chat]; return { ok: true }; };
 })();`;
 const turns = (p, c) => p.evaluate((x) => window.__calls.filter((q) => q[1] === "/turn" && q[2] === x).length, c);

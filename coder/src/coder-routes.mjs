@@ -642,9 +642,9 @@ export function slashTurn(text, { local = false } = {}) {
   if (cmd === "init") return { label, text: INIT_TEXT + (more ? "\n\nThe owner added: " + more : "") };
   if (cmd === "doctor" || cmd === "checkup") return doctorTurn(more, label);
   if (cmd === "team-onboarding") return { label, text: ONBOARDING_TEXT + (more ? "\n\nThe owner added: " + more : "") };
-  // (/security-scan, 2026-12-19: the whole project, read-only: container/coder-secscan.mjs. Only a local chat's runner
-  // enforces read-only (runCoder's secScan), so it is a local chat's command only; cloud chats are paused.)
-  if (cmd === "security-scan") return local ? { label, text: secScanTurn(more), secScan: true } : null;
+  // (/security-scan, 2026-12-19: the whole project, read-only: container/coder-secscan.mjs. The machine enforces read-only
+  // (runCoder's secScan); in cloud chats too since 2026-12-24, where it had gone to the AI as plain words.)
+  if (cmd === "security-scan") return { label, text: secScanTurn(more), secScan: true };
   if (cmd === "security-review") return { label, text: reviews.security.text + REVIEW_DATA_NOTE + (more ? "\n\nThe owner added: " + more : "") };
   const comment = /(?:^|\s)--comment(?=\s|$)/.test(more);
   if (comment) more = more.replace(/(?:^|\s)--comment(?=\s|$)/g, " ").trim();
@@ -1400,6 +1400,9 @@ export async function autofixFor(env, bucket, uid, meta, want, token, fetchFn = 
 /** One live stream's longest life (the page opens the next one), and how long each of its looks waits on the machine for news. */
 export const STREAM_MS = 5 * 60 * 1000;
 export const STREAM_WAIT_MS = 20_000;
+/** The least time between two looks of a live stream that brought nothing new, and how often it says it is still there. */
+export const STREAM_REST_MS = 400;
+export const STREAM_ALIVE_MS = 20_000;
 /** How long a chat may say "working" with no machine answering before it is freed. */
 export const STALE_MS = 15 * 60 * 1000;
 /**
@@ -2761,7 +2764,7 @@ export async function handleCoder(request, env, ctx, deps) {
         // (Not started: back in line, as it was, and the owner told why, never shown as sent with no reply.)
         await putJson(bucket, keyOf(uid, id, "queue.json"), [...left, entry]);
         const why = r2 ? await r2.clone().json().then((x) => String((x && x.error) || ""), () => "") : "";
-        return json({ ok: true, queued: true, qid: entry.qid, queue: [...left, entry], project: after, notStarted: true, error: "Your message is waiting: " + who + " could not start it yet" + (why ? " (" + why.slice(0, 200) + ")" : "") + ". It goes out when " + who + " can take it, or send it again." });
+        return json({ ok: true, queued: true, qid: entry.qid, queue: [...left, entry], project: after, notStarted: true, error: "Your message is waiting: " + who + " could not start it yet" + (why ? " (" + why.slice(0, 200).replace(/\.$/, "") + ")" : "") + ". It goes out when " + who + " can take it, or send it again." });
       }
     } else if (!entry.shell && !entry.cmd && !entry.later && !(handed && handed.ok === true)) {
       // (The save just made sent it as the next message: the page follows the chat.)
@@ -3425,7 +3428,7 @@ export async function handleCoder(request, env, ctx, deps) {
       next.timing.asked = Date.now();
       next.timing.w = wt;
       try {
-      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), ...(meta.scratch === true ? { scratch: true } : {}), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, fromGloopy: byGloopy || undefined, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(meta.modePicked === true && !isGloopy(meta) && body.fromGithub !== true ? { modePicked: true } : {}), mode: isGloopy(meta) || body.fromGithub === true ? (normMode(meta.mode) === "plan" ? "plan" : "default") : cloudMode(normMode(meta.mode), saved), prePlanMode: isGloopy(meta) || body.fromGithub === true ? "default" : cloudMode(meta.modeBefore === "auto" ? "auto" : "default", saved), rules: await rulesOf(bucket, uid, chatScope(meta)), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
+      r = await post("/turn", { start: claim.id, secrets, egress, live, model: modelNow, personalRefused: body.fromGithub !== true && typeof meta.personalRefused === "string" ? meta.personalRefused : undefined, noRepo: isNoRepo(meta), ...(meta.scratch === true ? { scratch: true } : {}), extra: extraFor(meta), autoCompactWindow: Number.isInteger(meta.autoCompactWindow) ? meta.autoCompactWindow : 0, fromGloopy: byGloopy || undefined, toolsPage: await toolsPageFor(bucket, uid, body.fromGithub === true), ...connOn, project: id, chatUrl: chatLinkOf(env, id), coAuthor: await coAuthorFor(env, bucket, uid, fetchFn), emailMark: emailNow, cwd: typeof meta.cwd === "string" ? meta.cwd : "", ...(meta.modePicked === true && !isGloopy(meta) && body.fromGithub !== true ? { modePicked: true } : {}), mode: isGloopy(meta) || body.fromGithub === true ? (normMode(meta.mode) === "plan" ? "plan" : "default") : cloudMode(normMode(meta.mode), saved), prePlanMode: isGloopy(meta) || body.fromGithub === true ? "default" : cloudMode(meta.modeBefore === "auto" ? "auto" : "default", saved), rules: await rulesOf(bucket, uid, chatScope(meta)), ...sessionRulesOn(meta), hookFacts: hookNow.facts, ...customTitleOn(meta), ...wakeOn, ...scheduleOn, ...shellOn, ...compactOn, ...takeUpOn, ...bgOn, ...lastAtOn, ...clearOn, text: takeUp || wake || shell || compactJob ? "" : review ? review.text.split("BASE_BRANCH").join(meta.base) : (text || blankText) + fileMentions(text), secScan: review && review.secScan === true ? true : undefined, shown: takeUp || wake || shell || compactJob ? "" : body.fromGithub === true && body.autofix !== true && typeof body.shown === "string" && body.shown.trim() ? body.shown.slice(0, 300) : body.autofix === true ? "Auto-fix: " + String((text.split("<<<GITHUB\n")[1] || text.split("\n").filter(Boolean)[1] || "").split("\n")[0]).slice(0, 160) : text || blankText, images: pics.images, ...attachedOn, messages, repo: meta.repo, base: meta.base, branch: meta.branch, git: await gitAccess(env, uid, id, meta.turn + 1), fetch: fetchWanted(meta, { fromGithub: body.fromGithub === true, autofix: body.autofix === true, review }), ...(meta.readOnly ? { readOnly: true } : {}), effort: pick.effort, prefs: machinePrefs(saved), hooks: machineHooks(saved), autoMode: machineAutoMode(saved), memory, memoryFiles, setup, github: body.fromGithub === true, away: body.fromGithub !== true && messages.length && Date.now() - (meta.at || Date.now()) >= AWAY_MS ? Date.now() - meta.at : 0, personal: personal || undefined, personalRules: Object.keys(personalRules).length ? personalRules : undefined, lastJob: lastJobFor(meta), ...(next.jobReplyTo ? { replyTo: next.jobReplyTo } : {}) });
       // (A JOB THE CHAT NO LONGER FOLLOWS, still running on the machine (live test 2026-12-02: after a Stop raced a message's
       // start, every new message bounced "Coder is still working on the last message"): the chat had no job running when this
       // message came (else it would have been queued), so the machine's is one nobody will save. It is stopped as Stop stops
@@ -3566,19 +3569,27 @@ export async function handleCoder(request, env, ctx, deps) {
     const w = writable.getWriter();
     const run = async () => {
       const end = Date.now() + STREAM_MS;
-      let quiet = 0;
+      let sent = Date.now(), was = "";
       try {
         await w.write(enc.encode(": open\n\n"));
         while (Date.now() < end) {
+          const asked = Date.now();
           const r = await self("/state?since=" + since + seenQ + (turn ? "&turn=" + turn : "&early=1") + "&wait=" + STREAM_WAIT_MS).catch(() => null);
           const d = r ? await r.json().catch(() => null) : null;
           if (!r || r.status !== 200 || !d) { await w.write(enc.encode("event: fail\ndata: " + JSON.stringify({ status: r ? r.status : 0 }) + "\n\n")); break; }
-          const news = (Array.isArray(d.events) && d.events.length) || d.ending || !d.running || d.reload || d.progress || d.drafting || d.phase;
-          if (news || ++quiet >= 2) { quiet = 0; await w.write(enc.encode("data: " + JSON.stringify(d) + "\n\n")); }
+          // (WHAT IS NEW, 2026-12-24: new steps, the end, or a start-up step, running lines or words other than those just sent. The same again is not
+          // news: it goes out only as a sign of life, STREAM_ALIVE_MS after the last.)
+          const steps = Array.isArray(d.events) && d.events.length > 0, over = !d.running || !!d.reload;
+          const now = JSON.stringify([d.ending === true, d.phase || "", d.phaseAt || 0, (d.progress || {}).at || 0, (d.drafting || {}).at || 0, d.asking === true]);
+          if (steps || over || now !== was || Date.now() - sent >= STREAM_ALIVE_MS) { sent = Date.now(); await w.write(enc.encode("data: " + JSON.stringify(d) + "\n\n")); }
+          const fresh = steps || now !== was;
+          was = now;
           since = d.next || since;
           if (d.ending && !turn) turn = Number(d.project && d.project.turn) || 0;
           if (!d.running || d.reload) break;
-          if (!(Array.isArray(d.events) && d.events.length) && !d.ending) continue;
+          // (ANSWERED AT ONCE WITH NOTHING NEW, 2026-12-24: a message still starting, a machine still waking, a card waiting on a machine with
+          // older code. A short rest, never a tight loop.)
+          if (!fresh && Date.now() - asked < STREAM_REST_MS) await new Promise((ok) => setTimeout(ok, STREAM_REST_MS));
         }
       } catch { /* the page went away */ }
       try { await w.close(); } catch { /* closed */ }

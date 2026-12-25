@@ -112,6 +112,39 @@ After the first try of Mate on the live website (2026-12-25):
 - The page no longer asks Mate for something only Coder has (it got a refusal at each load).
 - Mate's computer no longer ends its jobs when a small part of its screen fails to start.
 
+## 2026-12-24: Coder used from end to end, and what that turned up
+
+- **A new cloud chat's first message showed twice** while the cloud could not be reached. It shows once, "Not sent yet", and goes out by itself.
+- **/copy, /diff, /fork and /security-scan now work in cloud chats** as they do on your computer; they went to the AI as plain words. The security
+  scan can only read there too. /output-style, /list-agents and /sandbox are about a folder on your own computer: a cloud chat no longer offers
+  them, and says so if you type one.
+- **The box no longer keeps saying "Saving to the branch…"** after a cloud turn was saved in the background.
+- **"It waits and goes out next, by itself" goes away** once that message has gone out.
+- **Delete account is on the website and the phone too** (Settings, Profile), with DELETE typed in first. Only the desktop app had
+  it. Afterwards the sign-in card says "Your account was deleted."
+- A phone's search box no longer shows "Ctrl K".
+- **Download patch is back** (under See changes) for a repository you can only read: the chat already promised it, and there
+  was no button.
+- **Push is back** when a push failed: "1 commit isn't on GitHub yet", with a Push button, above the pull request line.
+- The GitHub sign beside a long note no longer shrinks on a phone.
+- **A full cloud disk is said plainly:** "Your cloud computer's disk is full. Delete a cloud chat you no longer need…", not "Server error: wait a moment".
+- **Settings:** on a phone a long menu goes under its words instead of squeezing them; Keep chats for says it is about Local chats; the desktop app shows how long a
+  background command may run in cloud chats.
+- **Beside an open pane,** "Local" and the folder's name share one line under the message box.
+- **Memory on the website and the phone shows what cloud chats remember:** your personal instructions and rules, and each repository's memories, to read, with a switch
+  for auto memory. It said only to open the desktop app. The desktop app's Memory page has a link to it, "Cloud chats' memory".
+- **Schedule, opened by its address or right as the page loads,** no longer says tasks need the desktop app when cloud chats are on.
+- **Schedule:** on a phone the GitHub event's name is no longer cut off, and a weekly or monthly task reads "every Monday at 09:00", not a code.
+- **On a phone, a permission card no longer shows keyboard keys**, and its lines no longer end in a loose dot.
+- **Esc closes "No commands match"** and keeps what you typed.
+- **A helper's plan on your computer:** "Yes, and switch to Auto" put the chat in Manual. It now switches to Auto, as it says; with Auto off in
+  Settings the choice offers Manual.
+- **While a card waited for your answer in a cloud chat**, the page's live connection asked the cloud computer the same thing about 70 times
+  a second, and it did the same while a message was starting. It now waits until something changes.
+- The developers' notes (CLAUDE.md, `coder/README.md`) now say that cloud chats and Mate are on. Two tests that failed for reasons of their own (a
+  folder only on one computer's disk; a slow machine) are right again.
+- Tests: `as-a-person-1224`, `exitplan-1208`, `coder`, `gap-pages-sched-1222`.
+
 ## 2026-12-24: GitHub is for cloud chats; chats on your computer work on folders
 
 - **Coder's GitHub connection belongs to cloud chats now.** Fixing failed checks, answering @coder comments, reviewing pull requests and

@@ -9649,9 +9649,11 @@ export function createApp({ kept = null, gitVia = false, modelVia = false, liveF
           const until = Date.now() + waitMs;
           while (Date.now() < until && (t.suggesting || secBusy(project)) && t.events.length <= since) await new Promise((ok) => setTimeout(ok, 100));
         }
+        // (A card that already waits is no news, 2026-12-24: while one did, every look was answered at once, and the live stream asked again
+        // and again, some 70 times a second, until it was answered.)
         if (waitMs && t.running && !t.result && !t.answerDone && t.events.length <= since) {
-          const until = Date.now() + waitMs, prog = t.progress && t.progress.at, draft = t.drafting && t.drafting.at;
-          while (Date.now() < until && t.running && !t.result && !t.answerDone && t.events.length <= since && (t.progress && t.progress.at) === prog && (t.drafting && t.drafting.at) === draft && !(t.asking)) await new Promise((ok) => setTimeout(ok, 100));
+          const until = Date.now() + waitMs, prog = t.progress && t.progress.at, draft = t.drafting && t.drafting.at, card = t.asking;
+          while (Date.now() < until && t.running && !t.result && !t.answerDone && t.events.length <= since && (t.progress && t.progress.at) === prog && (t.drafting && t.drafting.at) === draft && t.asking === card) await new Promise((ok) => setTimeout(ok, 100));
         }
         // (`asking`: the card a step waits on now, for Coder's Worker before it makes an environment card's change: A5.)
         // (`answered`: the answer's last steps are all sent; the turn is only being tidied up. 2026-11-16.)
