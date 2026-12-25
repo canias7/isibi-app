@@ -8,6 +8,7 @@
 // NO LOOPS: Coder has no way to give work to Gloopy; at most HANDED_MAX of these chats are open at once; and after CHAIN_MAX
 // requests with no word from the person (or a run of a schedule they approved) Gloopy has to wait for one.
 
+import { PHONE_HEAD } from "./gloopy-phonetools.mjs";
 import { isLineReport } from "./gloopy-lines.mjs";
 
 export const HANDED_MAX = 3;
@@ -115,7 +116,7 @@ export const reportShown = ({ title, state }) => (state === "done" ? "Coder fini
 /** The person's own words in a conversation: never an app's note, Coder's report or what a call from outside carried. */
 export function personWords(messages, now = "") {
   const own = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "user" && !m.appNote && !m.agentNote && !m.summary).map((m) => (typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("\n") : ""));
-  return [...own, String(now || "")].filter((t) => !t.startsWith(REPORT_HEAD) && !isLineReport(t)).map((t) => (t.startsWith("(Event: ") ? t.split("\n\nWHAT CAME WITH THE CALL")[0] : t)).join("\n");
+  return [...own, String(now || "")].filter((t) => !t.startsWith(REPORT_HEAD) && !isLineReport(t) && !t.startsWith(PHONE_HEAD)).map((t) => (t.startsWith("(Event: ") ? t.split("\n\nWHAT CAME WITH THE CALL")[0] : t)).join("\n");
 }
 const plain = (s) => String(s || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 /** Whether the person named this project or folder themselves: the last part of its name is in their words. */

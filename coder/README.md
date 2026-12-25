@@ -3354,8 +3354,10 @@ The desktop app's window has no Web Push: while the app is open (minimized too;
 its background throttling is off) the page watches the chats itself and shows
 the same notifications with the same switches (the chat list's `waiting`, what
 a job left for the owner, and `ran`, how long it took), turned on per app. The
-phone app (Capacitor) has none yet: native push needs the owner's Firebase and
-Apple accounts.
+phone apps (from 1.1) get theirs through Apple's and Google's services
+(`src/coder-push-native.mjs`, 2026-12-25), off until their keys exist: the steps
+are in `mobile/README.md`. A phone belongs to one account at a time
+(`coder/push/<hash>.json`), and gives up its place when it signs out.
 For cloud chats the desktop app and every open page read `GET /push/news` (2026-12-24; `keepNews`): which chats wait on a card
 (the dot in the list) and the last 20 things to tell, kept as the steps arrive, so a chat not on screen is told in the desktop app
 too. A page that stops looking at a chat says so at once (`POST /push/away`).
@@ -3375,6 +3377,22 @@ pull request's (else the chat's). One watch record for each (`coder/autofix-watc
 number counts. News for one pull request joins its job that still waits; another's is a job of its own, started one turn at a time.
 `POST /projects/<id>/autofix` takes `{ repo?, on }`; `autofixFor` turns it on or off from the chat, adding a repository the chat
 doesn't have. A closed or merged pull request (`fixEnded`), a repository taken out and a deleted chat stop their own.
+
+
+**The phone apps' side of the page** (2026-12-25): `public/phone-app.js`, only in
+an app of version 1.1 or later (`window.gfPhone`): links, sign-ins in the browser
+sheet and back through `gofarther://` (`src/coder-appback.mjs`; the page's calls
+carry `x-gf-app: 1`, and `POST /api/coder/connectors/finish` ends a connector's),
+saving and sharing files, the camera, Android's back button, the status bar and
+notifications. `mobile/README.md` lists them.
+
+**The layout at a phone's width** (2026-12-25; the phone apps and the website, 760px or less; not the desktop app):
+`public/phone-view.js` and `phone-view.css` (`window.gfPhoneUI`, the class `ph` on `<html>`). The page's left side is the
+whole first screen; `coder.js` (`drawSide`) and `gloopys.js` (`phPeople`) draw its rows for a phone, and the bars and
+three-dots panels of an open chat. The list shows while `<body>` has `gf-side-open`; `gf:list` says when that changes. Mate's
+small live picture is the screen view with `S.web.mini`: single looks at least 2.5 seconds apart, never the stream, only while
+`phLive()`. Groups of Mates join the list and the + panel once the page has `window.gfMateGroups = { list(), open(id),
+create() }`; its owner sends `gf:mate-groups` to draw the list again. Tests: `test/phone-list-1225.test.mjs`.
 
 **Connectors (MCP)** (built on the jessica copy, 2026-11-10 to 11-11; merged into
 main on 2026-11-13, the owner: "merge carefully so we can have that code"): each
@@ -3788,6 +3806,28 @@ load". A tool whose full name `mcp__server__tool` is over 64 characters (`TOOL_N
 `localMcp.connectInlineServer` (any type, `${VAR}`, localhost, the stored sign-in for the same address) and close when
 the helper ends. Connector pictures: PNG, JPEG, GIF (shown as its first frame) and WebP, the original saved with
 `save_upload` (`connectorPictures`). Tests: `test/cxfix-1215.test.mjs`.
+
+## Mate's phone tools (2026-12-25)
+
+Used when the person has the phone app; the whole picture, by phone, is in
+`mobile/README.md`. How a request travels:
+
+1. The tool (`container/gloopy-phonetools.mjs`) passes the Permissions gate, then the
+   machine posts it to the Worker (`gloopy-phone`, with the job's own pass).
+2. The Worker (`src/gloopy-phonetools.mjs`) keeps it with the account and sends a
+   notification if no phone is open. It waits 60 seconds, or 5 minutes once the
+   phone has a question on its screen.
+3. The app asks for its requests while it is on the screen (every 4 seconds while
+   a Mate works, else 20), and takes one: a request is given to one phone, once.
+   A phone has an id and a secret of its own, made on it, and belongs to the
+   account that is signed in.
+4. The answer is checked and kept once. Calendar and contact text reaches Mate
+   marked as information, never as an order.
+5. Not reached: a card waits an hour on the phone, and how it went comes to that
+   Mate as a message.
+
+Tests: `test/mate-phone-1225.test.mjs`, `test/mate-phone-page-1225.test.mjs`,
+`mobile/test/app.test.mjs`.
 
 ## Private chats (2026-12-19)
 

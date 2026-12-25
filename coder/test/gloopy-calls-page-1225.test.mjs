@@ -44,6 +44,7 @@ async function open(events, { width = 1280, height = 900, dark = false, ...o } =
   const go = async () => {
     await p.evaluate(() => window.GloopyView.attention());
     if (o.on === false) { await p.waitForFunction(() => !document.querySelector('.gf-tab[data-agent="gloopy"]').hidden); await p.evaluate(() => document.querySelector('.gf-tab[data-agent="gloopy"]').click()); } else await p.click('.gf-place[data-place="assistant"]');
+    if (events.length) await p.evaluate(() => window.gfPhoneUI && window.gfPhoneUI.listOpen() && window.dispatchEvent(new CustomEvent("gf:side", { detail: false }))); // (a phone opens on the list)
     if (events.length) await p.waitForSelector("#gfGloopyApp .gls-line, #gfGloopyApp .cd-ai");
   };
   const shot = async (n) => { if (SHOTS) { await p.evaluate(() => document.fonts && document.fonts.ready); await p.waitForTimeout(400); await p.screenshot({ path: join(SHOTS, n + "-" + (width < 600 ? "phone" : "desktop") + "-" + (dark ? "dark" : "light") + ".png") }); } };
@@ -93,7 +94,7 @@ for (const dark of [false, true]) for (const phone of [false, true]) test("CP4 t
   const x = await open([], { dark, ...(phone ? { width: 390, height: 844, on: false } : {}) }), { p, g } = x, off = { t_call: "Phone calls aren't set up yet.", t_meet: "Joining meetings isn't set up yet." };
   try {
     g.answer = (m, path) => (path.endsWith("/permissions") ? { status: 200, body: { ok: true, permissions: cleanPermissions({}), list: FIRST_ROWS.map((r) => ({ ...r, ...(off[r.key] ? { off: off[r.key] } : {}) })), tools: TOOL_PERMISSIONS.filter((t) => !t.first), plugins: [], modes: ["ask", "allow", "deny"] } } : null);
-    await x.go(); if (phone) await p.click("#gfGloopyApp #cdMenu"); await p.click("#glsPerm"); await p.waitForSelector(".gls-page .gls-notyet"); assert.deepEqual(await p.$$eval(".gls-page li:has(.gls-notyet)", (l) => l.map((e) => [e.querySelector("b").textContent, e.querySelector(".gls-notyet").textContent, e.querySelector("input:checked").value])), [["Make phone calls", off.t_call, "allow"], ["Join meetings", off.t_meet, "allow"]]);
+    await x.go(); if (phone) { await p.click("#phMenu"); await p.click('.ph-draw [data-go="permissions"]'); } else await p.click("#glsPerm"); await p.waitForSelector(".gls-page .gls-notyet"); assert.deepEqual(await p.$$eval(".gls-page li:has(.gls-notyet)", (l) => l.map((e) => [e.querySelector("b").textContent, e.querySelector(".gls-notyet").textContent, e.querySelector("input:checked").value])), [["Make phone calls", off.t_call, "allow"], ["Join meetings", off.t_meet, "allow"]]);
     await p.$eval(".gls-page li:has(.gls-notyet)", (e) => e.scrollIntoView({ block: "center" })); await x.shot("permissions-not-set-up");
   } finally { await x.ctx.close(); }
 });

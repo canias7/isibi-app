@@ -7,6 +7,7 @@
 // Each is off until its keys are set, and says so. (1Password fills logins only, never cards, and is a closed preview: not here.)
 import { getJson, updateJson } from "./coder-store.mjs";
 import { seal, unseal, newNonce } from "./coder-github.mjs";
+import { APP_NONCE, isAppNonce } from "./coder-appback.mjs";
 import { shopCall } from "./gloopy-search.mjs";
 import { cardAllowed } from "./gloopy-purchases.mjs";
 import { moneyText, sameShop } from "../container/gloopy-shop.mjs";
@@ -30,12 +31,23 @@ export async function walletList(env, bucket, uid) {
   return Object.entries(WALLETS).map(([id, w]) => ({ id, name: w.name, by: w.by, where: w.where, ready: walletReady(env, id), connected: walletReady(env, id) && !!(d[id] && d[id].box), ...(d[id] && d[id].at ? { at: d[id].at } : {}) }));
 }
 /** Where the person connects it, and the value this browser keeps until it is back. */
-export async function walletStart(env, uid, id, now = Date.now()) {
+export async function walletStart(env, uid, id, now = Date.now(), { app = false } = {}) {
   if (!walletReady(env, id)) return { error: (WALLETS[id] ? WALLETS[id].name : "That") + " isn’t set up yet." };
-  const w = WALLETS[id], nonce = newNonce(), verifier = b64u(crypto.getRandomValues(new Uint8Array(48)));
+  const w = WALLETS[id], nonce = (app ? APP_NONCE : "") + newNonce(), verifier = b64u(crypto.getRandomValues(new Uint8Array(48)));
   const state = b64u(new TextEncoder().encode(JSON.stringify(await seal(env, { for: "wallet", uid, id, nonce, verifier, until: now + STATE_MS }))));
   const q = new URLSearchParams({ client_id: creds(env, id).client_id, redirect_uri: redirectOf(env), response_type: "code", scope: w.scope, state, code_challenge: b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))), code_challenge_method: "S256", ...(id === "link" ? { key: env.LINK_PUBLISHABLE_KEY } : {}), ...(w.resource ? { resource: w.resource } : {}) });
   return { url: w.authorize + "?" + q.toString().replace(/\+/g, "%20"), nonce };
+}
+/** What a return's sealed value says ({ uid, id, nonce, … }), or null. */
+async function stateSaid(env, raw) {
+  try { return await unseal(env, JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(raw || "").replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))))); } catch { return null; }
+}
+/** Started in the phone app (its browser sheet has none of the app's cookies): the return goes to the app, whose page finishes it signed in. */
+export async function walletFromApp(env, raw) { const s = await stateSaid(env, raw); return !!(s && s.for === "wallet" && isAppNonce(s.nonce)); }
+/** … finished there, only for the account that started it. → the wallet's id, or "" */
+export async function walletFinish(env, bucket, uid, { code, state } = {}, o = {}) {
+  const s = await stateSaid(env, state); if (!s || !isAppNonce(s.nonce) || !uid || s.uid !== uid) return "";
+  return walletBack(env, bucket, new URL("https://app.invalid/?" + new URLSearchParams({ code: String(code || ""), state: String(state || "") })), s.nonce, o);
 }
 /** Its return (a plain visit): only in the browser that started it, once the wallet gives its keys. → the wallet's id, or "" */
 export async function walletBack(env, bucket, url, cookie, { fetchFn = fetch, now = Date.now() } = {}) {

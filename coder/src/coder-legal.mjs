@@ -6,7 +6,7 @@ import { PLAN, PLANS, YEAR_PAYS, money, priceOf } from "./plan-config.mjs";
 export const LEGAL_PATHS = Object.freeze({ "/privacy": "privacy", "/terms": "terms" });
 export const isLegalPath = (p) => Object.hasOwn(LEGAL_PATHS, p);
 
-/** When each page last changed (2026-12-25: the copies of cloud computers, and that they go with the account). */
+/** When each page last changed (2026-12-25: the copies of cloud computers, and that they go with the account, and what Mate uses on a phone). */
 const UPDATED = { privacy: "Last updated: 2026-12-25", terms: "Last updated: 2026-12-24" };
 const CONTACT = "Contact: see the support email on gofarther.dev";
 
@@ -39,6 +39,8 @@ const PRIVACY = page("Privacy Policy", `
 <p>A chat that runs on your computer works in the desktop app, and your project folder stays there: we don't copy the whole folder. That chat's history (its title, messages and steps) is kept only on your own computer, in plain files in your user folder. It is copied to us only when you share the chat, add the conversation to a feedback report, or while Remote Control is on for it. Chats from desktop app 0.1.96 and older are stored with your account.</p>
 <h2>Cloud chats</h2>
 <p>Cloud chats are turned on account by account; if yours doesn't have them yet, nothing here applies to you. A cloud chat runs on a computer we run for your account, separate from other accounts' computers. The files it works on, a copy of the GitHub project you chose or files made in the chat, are kept on that computer until you delete the chat. So that nothing is lost, we may keep encrypted backup copies of that computer, and one that isn't used for a while may be put away as an encrypted copy; a file you delete can stay in older copies until newer ones take their place. Its history is stored with your account, so you can open it on the website, in the phone app and in the desktop app. What Mate remembers, its files and its schedules are kept the same way when it runs in the cloud.</p>
+<h2>Your phone</h2>
+<p>If you use Go Farther's phone app, Mate can use your phone's calendar, reminders, contacts, alarms, location and photos, and open a map, a call or a message ready for you to send. It does so only when a job you gave it needs it, only after your phone has asked you, and never to follow you: your location is read once each time. What it reads (such as the events or the person it looked up, or a photo you pick) goes into that chat, is stored with it, and is sent to the AI model that answers there. We also keep the phone's name and which of these are on, until you sign out on it or remove it. A request that could not reach your phone is kept for an hour. You can switch each one off in Mate's Settings, This phone, or in your phone's own settings.</p>
 <h2>Connectors</h2>
 <p>Your connectors' sign-ins are kept with your account, encrypted. The questions Coder and Mate send to a connector, and its answers, pass through our server, for chats on your computer and in the cloud. A connector you set up to run on your own computer talks to its service from there.</p>
 <h2>How long we keep chats</h2>
@@ -51,6 +53,8 @@ const PRIVACY = page("Privacy Policy", `
 <p>These are turned on account by account; if yours doesn't have them, nothing here applies to you. When Mate makes a phone call for you, the number and the sound of the call pass through a phone company (Twilio) and our AI model provider, and the call says at its start that it is an AI assistant and that it takes notes. When Mate joins a meeting, a meeting service (Recall.ai) joins as a guest whose name says it is taking notes, and turns what is said into text. We don't record the sound. What was said is kept as text with that chat, and is deleted with it.</p>
 <h2>GitHub</h2>
 <p>Coder reaches your GitHub account only if you choose to connect it, and only to do what you ask, such as reading a repository or opening a pull request. In a cloud chat your GitHub sign-in stays on our server and is never put on the computer the chat runs on. You can disconnect it at any time.</p>
+<h2>The phone app</h2>
+<p>The phone app asks for the microphone the first time you use voice typing or talk with Mate, and takes a photo or a file only when you attach one. What Mate may use on it is under Your phone, above; apart from that, it doesn't read your contacts or your location, and it never reads your other apps. If you turn on notifications, we keep the address your phone gives us for them, and each notice passes through Apple's or Google's notification service with a short title and line about the chat. It stops when you turn notifications off or sign out, and the address is deleted then or with your account.</p>
 <h2>What we don't do</h2>
 <p>We do not sell your data. We do not show ads, and we do not use your data for advertising.</p>
 <h2>Deleting your account</h2>

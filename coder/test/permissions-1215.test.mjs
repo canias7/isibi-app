@@ -323,7 +323,7 @@ async function open(browser, store, { width = 1400, height = 1000, scale = 1, lo
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
   await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 });
+  await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000, state: "attached" });
   return { page, errors };
 }
 const newStore = () => ({ choices: {}, posts: [], connPosts: [], prefs: {}, conns: [{ id: "k1", name: "Broker", status: "ok", tools: [{ name: "get_quote", title: "Get a quote", description: "Look up a price", readOnly: true, perm: "allow" }, { name: "place_trade", title: "Place a trade", description: "Buy or sell", perm: "ask", always: true }] }] });

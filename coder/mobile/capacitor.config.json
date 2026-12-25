@@ -2,15 +2,10 @@
   "appId": "dev.gofarther.app",
   "appName": "Go Farther",
   "webDir": "www",
-  "appendUserAgent": "GoFartherApp/0.1.0",
+  "appendUserAgent": "GoFartherApp/1.2.0",
   "backgroundColor": "#faf9f7",
   "server": {
     "url": "https://gofarther.dev",
-    "allowNavigation": [
-      "github.com",
-      "login.link.com",
-      "accounts.shop.app"
-    ],
     "errorPath": "offline.html"
   },
   "ios": {
@@ -24,6 +19,12 @@
       "insetsHandling": "css",
       "initialViewportFitValueHint": "cover",
       "style": "LIGHT"
+    },
+    "Keyboard": {
+      "resize": "native"
+    },
+    "PushNotifications": {
+      "presentationOptions": ["alert", "sound"]
     }
   }
 }

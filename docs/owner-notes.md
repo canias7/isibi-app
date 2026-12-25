@@ -9,6 +9,66 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Mate can use your phone
+
+With the phone app (now 1.2.0, not sent out yet) open on your phone, a Mate can use some of it when you ask, from any device:
+
+- **Calendar** (see, add, change, delete), **contacts** (find a person), **reminders** (iPhone), **alarms and timers** (Android in the Clock
+  app; iPhone from iOS 26), **location** (once), **a photo** (a card asks, you pick it), and **a map, a call or a message** opened ready. You press
+  the last button: it never calls or texts by itself.
+- Events that repeat or have other people in them are left to you, so nobody gets a surprise change. Nobody is ever invited.
+- The phone asks you the first time each thing is needed. **This phone**, in Mate's Settings, has a switch for each; on the website it is **Your
+  phone** and lists your phones. Permissions has a row for each, marked **Phone only**; all start on Always allow.
+- If the phone isn't reachable Mate says so. The request waits an hour, and a card on the phone asks **Do it now** or **Not now**.
+- **Share to Mate** from any app, **Ask Mate** when you hold the app's icon, and on an iPhone "Ask Go Farther" to Siri or in Shortcuts.
+- What stays impossible: an iPhone can't set alarms before iOS 26, Android's Clock app doesn't tell us whether an alarm was set, and nothing works
+  while the app is closed. Apple Home isn't in it.
+- New reasons shown by the phone, and what to answer in the stores' forms, are in `coder/mobile/README.md`. The Privacy page has a new part, Your phone.
+- Tests: `mate-phone-1225`, `mate-phone-page-1225`, and M11 to M14 in the phone app. Not tried on a real phone yet. No cost.
+
+## 2026-12-25: The phone apps and the website, ready for cloud chats
+
+The phone apps were last built on 6 November, before cloud chats and Mate. They are now version 1.1.0, not sent out yet: the
+site goes live first, then the build button. In them and on the website every main screen was walked at phone, small phone,
+sideways, tablet and computer sizes, light and dark. Both offer cloud chats only.
+
+**The phone layout** (the approved picture; the phone apps and the website at a phone's width, nothing else changes):
+
+- The app opens on a list, as a messages app does: **Mates** at the top, Search, then each Mate with its figure, the time and its last words, or
+  "Working on it…" with a green dot. A black dot means something new. Two buttons at the bottom, **Mate** and **Coder**; the last one used opens next time.
+- Schedule, Plugins, Permissions and Settings are under the three lines at the top (Coder also has Pages and Memory), with your name at the bottom.
+- **+** makes a new Mate, or a group once groups are on the site. In Coder it starts a new chat. Coder's list is by day, each chat with its
+  repository and branch.
+- A chat has a back arrow, who it is, Ready or Working, and three dots with everything else. The phone's own Back leads to the list too.
+- While Mate uses its computer, a small live picture sits at the top of its chat; a tap fills the screen, with Take control and Stop. It takes one
+  picture every few seconds, less than the full screen's live view, and stops when it isn't looked at.
+- A notification or a link still opens its chat directly. Tests: `phone-list-1225`. The code is `coder/public/phone-view.js` and `.css`.
+
+New in the phone apps:
+
+- Signing in with Google, GitHub or Apple, Connect GitHub and connectors (and payment accounts, once they are on) open on top of the app and come back to it.
+- **Download** works: Android puts the file in Downloads, the iPhone opens its share menu. Before, the apps had no way to save one.
+- Attaching on Android can take a photo. The back button closes one thing at a time and never stops a job. The clock and
+  battery at the top can be read in the dark look. After a while away, the open chat catches up at once.
+- **Notifications** when a job finishes or needs you, with a switch in Settings. They are quietly off until Apple's and
+  Google's keys are added; the short steps are in `coder/mobile/README.md`.
+- A small flag under an answer reports it, as Google Play asks.
+
+New on phones and the website:
+
+- Mate's screen: after Take control there is a row to type and scroll. On a phone there was no way to type.
+- A tapped button's label no longer stays on top of the next button.
+
+**Ready for Samsung's Galaxy Store** (first; Google Play later with the same build and the same key):
+
+- The build button has a new box, **store**: it makes the signed file for the Galaxy Store and the one for Google Play, and refuses one the
+  stores would refuse. It needs a key made once on your own computer and kept for ever; the short steps are in `coder/mobile/README.md`.
+- The texts to paste, the answers for its forms, the icon and six pictures are in `coder/mobile/store/`.
+- The app doesn't need Google's services. On a phone without them everything works, and notifications are simply not offered.
+- The Privacy Policy and Terms are inside the app now (Settings, Profile), and the policy says what the phone app uses.
+
+What each store still needs is listed in `coder/mobile/README.md`.
+
 ## 2026-12-25: Memberships (built, switched off)
 
 - **Nothing changes yet.** Go Farther stays free for everyone until the payment account's keys are in and the switch is turned on.
@@ -120,8 +180,8 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   there, and Mate never sees either. The old one is kept too: if the change didn't go through, the next sign-in uses it again by itself.
   This also protects a saved password when a site refuses a new one. It needs "Sign in with saved logins" on Always allow.
 - **A plugin's tool you never chose for** now shows Always allow on Mate's Plugins page, because that is what Mate does. Coder's page is as it was.
-- **"⋯" on each Mate in the list:** Edit and Delete. Right-click still opens Edit. On a phone it always shows, and holding a finger on a Mate
-  opens it too.
+- **"⋯" on each Mate in the list:** Edit and Delete. Right-click still opens Edit. On a phone, hold a finger on a Mate
+  for the same.
 - The tools on the Permissions page are in the order of what is used most: Browser, Upload, Download, Web search, Read web pages, Commands.
 - An old test about the AI key (CD138) failed because a line had been put in front of the one it reads; the line is moved and it passes.
 - Checked with a pretend AI and a real browser, not live. Tests: `mate-perms-1224`, `gloopys-page-1224`, `mate-page-1224`,

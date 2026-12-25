@@ -49,7 +49,7 @@ async function open(browser, store, { width = 1200, height = 900, dark = false, 
     return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: readFileSync(file) });
   });
   await page.route(/^(?!https:\/\/gofarther\.test).*/, (route) => route.abort());
-  const go = async () => { await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000 }); };
+  const go = async () => { await page.goto("https://gofarther.test/", { waitUntil: "domcontentloaded" }); await page.waitForSelector("#cdSidePlugins:not([disabled])", { timeout: 15000, state: "attached" }); };
   await go();
   return { page, errors, go, ctx };
 }
