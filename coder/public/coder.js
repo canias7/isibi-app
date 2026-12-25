@@ -6431,7 +6431,7 @@
     const said = turn.filter((e) => e.type === 'text' && typeof e.text === 'string' && e.text.trim()).pop();
     const first = (t) => { const one = String(t).replace(/\s+/g, ' ').trim(); const m = /^(.{8,140}?[.!?…])(\s|$)/.exec(one); return m ? m[1] : one.slice(0, 140); };
     const step = run ? String(run.verb || 'Working') + (run.command ? ' ' + String(run.command).split('\n')[0].slice(0, 100) : '') : '';
-    const text = said ? first(said.text) : step || 'Thinking';
+    const text = S.project && S.project.here && schedWaiting(S.events || []) ? 'Waiting for you' : said ? first(said.text) : step || 'Thinking'; // (a Mate here asks in the turn)
     return '<div class="cd-status" role="status"><span class="cd-spin" aria-hidden="true"></span><span class="cd-status-t">' + esc(text) + '</span></div>';
   }
   // HOW MANY OF THE NEWEST EVENTS A CHAT DRAWS (DRAW_STEPS), cut at one of your messages so a turn is never split; "Show
