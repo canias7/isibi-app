@@ -4,7 +4,7 @@
 //
 // A PERSON'S PLACE IN A TEAM IS AN ACCOUNT OF ITS OWN (src/team-place.mjs): `place`, an id no sign-in ever has. It is made once for
 // a person and kept, so somebody who comes back finds their work there.
-import { TEAM, KINDS, teamCents } from "./team-config.mjs";
+import { TEAM, KINDS, counts, isPremium, seatCents, teamCents } from "./team-config.mjs";
 import { PLAN, seatBy, seatMonthOf } from "./plan-config.mjs";
 import { LATE_NEWS_MS, addMonths } from "./plan-ledger.mjs";
 
@@ -14,14 +14,14 @@ import { LATE_NEWS_MS, addMonths } from "./plan-ledger.mjs";
  * `see`: who works on what. (Who reads whose chats: `mayRead` below.) A helper with some of the Owner's powers would be a line here.
  */
 const CAN = { owner: ["run", "bill", "see"], premium: ["see"], standard: [] };
-export const kindOf = (p) => (p.role === "owner" ? "owner" : p.kind);
+export const kindOf = (p) => (p.role === "owner" ? "owner" : isPremium(p.kind) ? "premium" : "standard");
 export const can = (p, what) => !!p && CAN[kindOf(p)].includes(what);
 const LOG_KEPT = 500, LOG_SHOWN = 100, CHATS_KEPT = 30, OPENS_KEPT = 1000, OPENS_SHOWN = 200, INVITES_KEPT = 300;
 const text = (v, max) => String(v || "").replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, max);
 export const cleanEmail = (v) => { const e = String(v || "").trim().toLowerCase(); return e.length <= 200 && /^[^\s@<>()[\]\\,;:"]+@[a-z0-9][a-z0-9.-]*\.[a-z]{2,63}$/.test(e) ? e : ""; };
 export const cleanTeamName = (v) => text(v, 60);
 
-export const freshTeam = () => ({ v: 1, id: "", name: "", at: 0, deleted: 0, free: false, people: {}, invites: [], sent: { day: "", n: 0 }, opens: [], log: [], more: { on: false, cap: 10 * PLAN.packCents, each: 2 * PLAN.packCents }, asks: {}, bill: { customer: "", sub: null, packs: [], seq: 0, applied: 0, seen: [], buyN: 0, tries: [], up: null, lock: 0 }, paid: null, month: null, grantN: 0 });
+export const freshTeam = () => ({ v: 1, id: "", name: "", at: 0, deleted: 0, free: false, people: {}, invites: [], sent: { day: "", n: 0 }, opens: [], log: [], more: { on: false, cap: 20 * PLAN.packCents, each: 10 * PLAN.packCents }, asks: {}, bill: { customer: "", sub: null, packs: [], seq: 0, applied: 0, seen: [], buyN: 0, tries: [], up: null, lock: 0 }, paid: null, month: null, grantN: 0 });
 
 const on = (p) => !!p && !p.removed;
 export const active = (s) => Object.values(s.people).filter(on).sort((a, b) => a.joined - b.joined);
@@ -47,7 +47,7 @@ function useMonth(p, now) {
   return { start: addMonths(p.start, k), end: k === 11 ? p.end : Math.min(p.end, addMonths(p.start, k + 1)) };
 }
 /** The seats people sit in, by kind. `next`: as they will be when what is paid for now is over. */
-function taken(s, next = false) { const c = { standard: 0, premium: 0 }; for (const x of active(s)) c[(next && x.next) || x.kind] += 1; return c; }
+function taken(s, next = false) { const c = counts(); for (const x of active(s)) c[(next && x.next) || x.kind] += 1; return c; }
 /**
  * THE SEATS. `s.paid.n`: the seats paid for until the paid month or year ends, by kind (a seat somebody left is there for the next
  * person until then). `s.month`: this month's use: each person's part (`part`), and in `spare` what is left in the seats nobody
@@ -65,12 +65,12 @@ function roll(s, now) {
   let moved = null;
   if (had && up && n[up.to] === had[up.to] + 1 && n[up.from] === had[up.from] - 1) {
     const x = who(s, up.uid);
-    if (x && x.kind === up.from) { x.kind = up.to; delete x.next; moved = x; note(s, now, up.by, "seat", x.uid, up.to); }
+    if (x && x.kind === up.from) { x.kind = up.to; delete x.next; moved = x; told(s, x, "seat", now); note(s, now, up.by, "seat", x.uid, up.to); }
     s.bill.up = null;
   }
   if (!s.month || s.month.start !== m.start) {
-    s.month = { ...m, spare: { standard: [], premium: [] } };
-    const free = { ...n };
+    s.month = { ...m, spare: counts(() => []) };
+    const free = counts((k) => n[k] || 0);
     for (const x of active(s)) { delete x.part; give(s, x, "whole", free[x.kind]-- > 0 ? seatMonthOf(x.kind) : 0); }
     for (const k of KINDS) for (let i = 0; i < free[k]; i++) s.month.spare[k].push(seatMonthOf(k));
     return;
@@ -80,7 +80,7 @@ function roll(s, now) {
   const share = Math.min(1, Math.max(0, (m.end - now) / (m.end - m.start)));
   if (moved) { give(s, moved, "add", Math.floor((seatMonthOf(up.to) - seatMonthOf(up.from)) * share)); return; }
   for (const k of KINDS) {
-    for (let i = had[k]; i < n[k]; i++) s.month.spare[k].push(Math.floor(seatMonthOf(k) * share));
+    for (let i = had[k] || 0; i < (n[k] || 0); i++) s.month.spare[k].push(Math.floor(seatMonthOf(k) * share));
     if (n[k] < had[k]) s.month.spare[k] = s.month.spare[k].sort((a, b) => b - a).slice(0, n[k] - had[k]);
   }
 }
@@ -103,6 +103,9 @@ const no = (why) => ({ ok: false, why });
 const ownerOf = (s) => Object.values(s.people).find((p) => p.role === "owner") || null;
 const when = (v) => Math.max(0, Math.floor(Number(v) || 0));
 /** What a teammate is shown of somebody. */
+const asking = (s, p, now) => { const a = s.asks[p.uid]; return !!a && !a.answer && now - a.at < 40 * 24 * 60 * 60 * 1000; };
+/** What came of somebody's "Ask for more": "seat", "more" or "wait". */
+const told = (s, p, answer, now) => { const a = s.asks[p.uid]; if (a && !a.answer) Object.assign(a, { answer, answered: now }); };
 const card = (p) => ({ uid: p.uid, name: nameOf(p), role: p.role, kind: p.kind, does: p.does || "", pic: p.pic || 0, here: on(p) });
 export const nameOf = (p) => (p ? p.name || p.email.split("@")[0] || "Someone who left" : "");
 // WHO READS WHAT PEOPLE ASKED CODER AND MATE HERE. The Owner: everybody's. A Premium seat: that of people on Standard seats. Nobody
@@ -110,7 +113,7 @@ export const nameOf = (p) => (p ? p.name || p.email.split("@")[0] || "Someone wh
 // (`agreed`): each yes is kept with what it was a yes to (`yes[ver]`: which Owner, and whether Premium seats too), and a chat has the mark
 // of the yes it was begun under. `ver` goes up, and they are asked again, when more people could read than they said yes to: down from a
 // Premium seat, and another Owner. `std`: the first such number of their time on this Standard seat; what is older is not for Premium seats.
-const reads = (p) => p.kind === "premium", isRead = (p) => p.kind === "standard";
+const reads = (p) => isPremium(p.kind), isRead = (p) => p.kind === "standard";
 const askAgain = (p) => { p.ver = (p.ver || 0) + 1; };
 const down = (p) => { askAgain(p); p.std = p.ver; };
 const yesOf = (p, ver) => (p.yes && Object.hasOwn(p.yes, String(ver)) ? p.yes[ver] : null);
@@ -244,22 +247,22 @@ export function freed(s, { uid, left }) {
   delete p.part;
   return { ok: true };
 }
-const leftOf = (left) => Math.min(seatMonthOf("premium"), Math.max(0, Math.floor(Number(left) || 0)));
+const leftOf = (left) => Math.min(seatMonthOf(KINDS.at(-1)), Math.max(0, Math.floor(Number(left) || 0)));
 /**
  * ANOTHER KIND OF SEAT for somebody. More: at once, in a free Premium seat (`left`: what they had left goes back to the one they
  * leave), or "seat": it must be paid for first (what it takes is in `need`, and the move is made when it is paid: `roll`). Less:
- * from the end of what is paid. The Owner's seat is Premium, always.
+ * from the end of what is paid. The Owner's seat is a Premium one, always, of either size.
  */
 export function setKind(s, { by, uid, kind, left }, now) {
   const me = who(s, by), p = who(s, uid);
   if (!can(me, "bill")) return no("role");
   if (!p) return no("gone");
-  if (p.role === "owner") return no("fixed");
-  if (!KINDS.includes(kind) || !seatBy(kind)) return no("kind");
+  if (!KINDS.includes(kind)) return no("kind");
+  if (p.role === "owner" && !isPremium(kind)) return no("fixed");
   if (!WORKS.has(teamState(s, now))) return no("unpaid");
   roll(s, now);
   if (p.kind === kind) { delete p.next; return { ok: true }; }
-  if (s.free) { p.kind = kind; if (isRead(p)) down(p); note(s, now, by, "seat", uid, kind); return { ok: true }; }
+  if (s.free) { p.kind = kind; if (isRead(p)) down(p); told(s, p, "seat", now); note(s, now, by, "seat", uid, kind); return { ok: true }; }
   if (seatBy(kind).times < seatBy(p.kind).times) { p.next = kind; note(s, now, by, "seat later", uid, kind); return { ok: true, at: s.paid.end }; }
   const from = p.kind;
   if (taken(s)[kind] < s.paid.n[kind]) {
@@ -267,18 +270,18 @@ export function setKind(s, { by, uid, kind, left }, now) {
     s.month.spare[from].push(leftOf(left));
     p.kind = kind; delete p.next;
     sit(s, p);
-    note(s, now, by, "seat", uid, kind);
+    told(s, p, "seat", now); note(s, now, by, "seat", uid, kind);
     return { ok: true };
   }
   s.bill.up = { uid, by, from, to: kind };
   const next = taken(s, true); next[p.next || from] -= 1; next[kind] += 1;
   return { ...no("seat"), need: { ...s.paid.n, [from]: s.paid.n[from] - 1, [kind]: s.paid.n[kind] + 1 }, next };
 }
-/** Handed over, to somebody on a Premium seat (the Owner's is one, so the bill stays as it is): the old Owner is Premium then. */
+/** Handed over, to somebody on a Premium seat (each keeps their seat, so the bill stays as it is): the old Owner is Premium then. */
 export function hand(s, { by, uid }, now) {
   const me = who(s, by), p = who(s, uid);
   if (!can(me, "bill") || !p || p === me) return no("role");
-  if (p.kind !== TEAM.ownerSeat) return no("premium");
+  if (!isPremium(p.kind)) return no("premium");
   note(s, now, by, "handed over", uid);
   me.role = "member"; p.role = "owner";
   // (Everybody is told who reads now, and asked again; what they wrote before is not for the new Owner.)
@@ -344,7 +347,7 @@ export const teamPacks = (s, now) => {
   const from = s.month ? s.month.start : 0, packs = s.bill.packs.filter((p) => p.at >= from && !p.gone), open = s.bill.tries.filter((t) => t.kind === "pack" && t.until > now && !packs.some((p) => p.session && p.session === t.session));
   const each = {};
   for (const p of packs) each[p.uid] = (each[p.uid] || 0) + p.cents;
-  for (const t of open) each[t.uid] = (each[t.uid] || 0) + PLAN.packCents;
+  for (const t of open) each[t.uid] = (each[t.uid] || 0) + t.cents;
   return { all: Object.values(each).reduce((a, b) => a + b, 0), each };
 };
 
@@ -359,8 +362,8 @@ export function view(s, { by }, now) {
   const state = teamState(s, now), boss = can(me, "run"), sees = can(me, "see"), owner = can(me, "bill"), spent = teamPacks(s, now), name = (uid) => nameOf(s.people[uid]) || "Someone who left", p = s.bill.sub, next = want(s);
   const inv = (i) => ({ id: i.id, email: i.email, kind: i.kind, at: i.at, until: i.until });
   return {
-    ok: true, id: s.id, name: s.name, state, works: WORKS.has(state), me: { uid: me.uid, role: me.role, kind: me.kind, sees, agreed: agreedNow(me), ver: me.ver || 0 }, max: TEAM.max, readers: readers(s, me),
-    people: active(s).map((x) => ({ uid: x.uid, name: nameOf(x), pic: x.pic || 0, does: x.does || "", email: x.email, role: x.role, kind: x.kind, joined: x.joined, ...(x.next && p ? { next: { kind: x.next, at: p.end } } : {}), ...(x.role === "owner" ? {} : { agreed: agreedNow(x) }), ...(sees ? { place: x.place, chats: x.chats, may: mayRead(me, x), open: openVers(me, x) } : {}), ...(boss ? { ask: s.asks[x.uid] || 0, packs: spent.each[x.uid] || 0 } : {}) })),
+    ok: true, id: s.id, name: s.name, state, works: WORKS.has(state), me: { uid: me.uid, role: me.role, kind: me.kind, sees, agreed: agreedNow(me), ver: me.ver || 0, ...(s.asks[me.uid] ? { ask: s.asks[me.uid] } : {}) }, max: TEAM.max, readers: readers(s, me),
+    people: active(s).map((x) => ({ uid: x.uid, name: nameOf(x), pic: x.pic || 0, does: x.does || "", email: x.email, role: x.role, kind: x.kind, joined: x.joined, ...(x.next && p ? { next: { kind: x.next, at: p.end } } : {}), ...(x.role === "owner" ? {} : { agreed: agreedNow(x) }), ...(sees ? { place: x.place, chats: x.chats, may: mayRead(me, x), open: openVers(me, x) } : {}), ...(boss ? { ask: asking(s, x, now) ? s.asks[x.uid].at : 0, packs: spent.each[x.uid] || 0 } : {}) })),
     // (Everybody sees when a chat of theirs was opened, and a reader what they opened; the Owner the whole list, without the other chats' names.)
     opens: s.opens.filter((o) => boss || o.uid === me.uid || o.by === me.uid).slice(-OPENS_SHOWN).reverse().map((o) => ({ at: o.at, by: name(o.by), who: name(o.uid), mine: o.uid === me.uid, ...(o.by === me.uid || o.uid === me.uid ? { title: o.title } : {}) })),
     ...(boss ? {
@@ -376,25 +379,27 @@ export function view(s, { by }, now) {
 export function seats(s, a, now) {
   roll(s, now);
   const p = s.bill.sub, gone = !!s.deleted;
-  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", start: p.start, end: p.end, every: p.every } : null, full: seatMonthOf(x.kind), part: on(x) && !gone ? x.part || null : null, packs: s.bill.packs.filter((k) => k.uid === x.uid) })) };
+  return { ok: true, free: s.free, seats: Object.values(s.people).filter((x) => !a.uid || x.uid === a.uid).map((x) => ({ uid: x.uid, place: x.place, on: on(x) && !gone, sub: p && on(x) && !gone ? { id: p.id, status: p.status, plan: "team", start: p.start, end: p.end, every: p.every } : null, full: seatMonthOf(x.kind), part: on(x) && !gone ? x.part || null : null, packs: s.bill.packs.filter((k) => k.uid === x.uid).map((k) => (s.month && k.at < s.month.start ? { ...k, gone: true } : k)) })) };
 }
 
-const clean = (c) => ({ standard: Math.max(0, Math.min(TEAM.max, Math.floor(Number(c && c.standard) || 0))), premium: Math.max(1, Math.min(TEAM.max, Math.floor(Number(c && c.premium) || 0))) });
+const clean = (c) => counts((k) => Math.max(0, Math.min(TEAM.max, Math.floor(Number(c && c[k]) || 0))));
 /** Stripe's truth for the team, as plan-ledger.mjs `apply` takes an account's: an earlier reading never replaces a later one. */
 export function applyBill(s, { seq, customer, sub, packs = [] }, now) {
   const b = s.bill;
   if (!b.customer || customer !== b.customer) return no("customer");
   if (!(seq > b.applied)) return { ok: true, old: true };
   b.applied = seq;
-  if (sub && sub.start > 0 && sub.end > sub.start) b.sub = { id: String(sub.id), status: String(sub.status), start: sub.start, end: sub.end, every: sub.every === "year" ? "year" : "month", seats: clean(sub.seats), paid: clean(sub.paid), items: { standard: String((sub.items && sub.items.standard) || ""), premium: String((sub.items && sub.items.premium) || "") } };
+  if (sub && sub.start > 0 && sub.end > sub.start) b.sub = { id: String(sub.id), status: String(sub.status), start: sub.start, end: sub.end, every: sub.every === "year" ? "year" : "month", seats: clean(sub.seats), paid: clean(sub.paid), items: Object.fromEntries(KINDS.map((k) => [k, String((sub.items && sub.items[k]) || "")])) };
   else if (!sub && b.sub) b.sub = { ...b.sub, status: "ended" };
+  const had = new Set(b.packs.map((p) => p.id));
   b.packs = packs.filter((p) => Object.hasOwn(s.people, String(p.uid)));
+  for (const p of b.packs) if (!had.has(p.id) && !p.gone && who(s, p.uid)) { told(s, s.people[p.uid], "more", now); note(s, now, (ownerOf(s) || {}).uid, "gave more", p.uid, "$" + p.cents / 100); }
   roll(s, now);
   return { ok: true };
 }
 /** A page to pay on about to be made: for the team, or a pack for a person. The same rules as an account's own (tryBuy). */
-export function buy(s, { by, kind, every = "", uid = "", until }, now) {
-  const me = who(s, by), b = s.bill, key = every || uid;
+export function buy(s, { by, kind, every = "", uid = "", cents = 0, until }, now) {
+  const me = who(s, by), b = s.bill, key = every || uid + ":" + cents;
   if (!can(me, "bill")) return no("role");
   b.tries = b.tries.filter((t) => t.until > now);
   const state = teamState(s, now);
@@ -403,21 +408,23 @@ export function buy(s, { by, kind, every = "", uid = "", until }, now) {
     if (state !== "active" && state !== "ending") return no("plan");
     if (!who(s, uid)) return no("gone");
     if (!s.more.on) return no("off");
+    if (!TEAM.give.includes(cents)) return no("amount");
   }
   const seatsNow = want(s), size = JSON.stringify(seatsNow), same = b.tries.find((t) => t.kind === kind && t.key === key && t.seats === size && now - t.at < 15_000);
   if (same) return { ok: true, n: same.n, until: same.until, seats: seatsNow };
   b.tries = b.tries.filter((t) => !(t.kind === kind && (kind === "team" || t.uid === uid)));
-  if (kind === "pack") { const x = teamPacks(s, now); if (x.all + PLAN.packCents > s.more.cap || (x.each[uid] || 0) + PLAN.packCents > s.more.each) return no("cap"); }
+  if (kind === "pack") { const x = teamPacks(s, now); if (x.all + cents > s.more.cap || (x.each[uid] || 0) + cents > s.more.each) return no("cap"); }
   b.buyN += 1;
-  b.tries.push({ n: b.buyN, kind, key, uid, seats: size, at: now, until, session: "" });
-  if (kind === "pack") delete s.asks[uid];
+  b.tries.push({ n: b.buyN, kind, key, uid, cents, seats: size, at: now, until, session: "" });
   return { ok: true, n: b.buyN, until, seats: seatsNow };
 }
 export function bought(s, { n: k, session }) { const b = s.bill, t = b.tries.find((x) => x.n === k); if (t) { if (session) t.session = session; else b.tries = b.tries.filter((x) => x !== t); } return { ok: true }; }
 
 const OPS = {
   make, member, open: placeOpen, invite, again, cancel, look, accept, remove, freed, kind: setKind, hand, set: setTeam, agree, chat: openChat, did, view, seats, apply: applyBill, buy, bought,
-  ask: (s, { uid }, now) => { if (!who(s, uid)) return no("gone"); s.asks[uid] = now; return { ok: true }; },
+  // "ASK FOR MORE": the Owner is told once a day at most (`tell`), and the person sees what came of it.
+  ask: (s, { uid }, now) => { const p = who(s, uid), o = ownerOf(s); if (!p || p === o) return no("gone"); const a = s.asks[uid], tell = !a || now - a.at >= TEAM.askMs || (a.answer && a.answer !== "wait"); if (tell) s.asks[uid] = { at: now }; return { ok: true, tell, ask: s.asks[uid], owner: o.email, name: nameOf(p), team: s.name }; },
+  wait: (s, { by, uid, until }, now) => { const p = who(s, uid); if (!can(who(s, by), "run")) return no("role"); if (!p || !asking(s, p, now)) return no("gone"); told(s, p, "wait", now); s.asks[uid].until = when(until); return { ok: true }; },
   // THEIR OWN NAME, PICTURE AND WHAT THEY DO, as the team sees them (team-profile.mjs); the Owner can only take one away.
   profile: (s, a) => { const p = who(s, a.uid); if (!p) return no("gone"); p.name = text(a.name, 60); p.pic = when(a.pic); if (a.does !== undefined) p.does = text(a.does, 60); return { ok: true, does: p.does || "" }; },
   clear: (s, { by, uid, what }, now) => { const me = who(s, by), p = who(s, uid); if (!can(me, "run") || !p || p === me) return no("role"); if (what === "photo") p.pic = 0; else if (what === "name") { p.name = ""; p.does = ""; } else return no("gone"); note(s, now, by, what + " cleared", uid); return { ok: true, place: p.place }; },

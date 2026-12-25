@@ -56,7 +56,7 @@ async function viewOf(env, user, phone) {
   return { late, out: { ...out,
     plans: PLANS.map((p) => ({ id: p.id, name: p.name, head: p.head, about: p.about, ...(p.best ? { best: true } : {}), use: p.use || p.times + "x the usage of " + PLANS[0].name, price: both((e) => money(priceOf(p.id, e))), ...(now ? { move: both((e) => moveOf(now, { plan: p.id, every: e })) } : {}) })),
     gives: givesNow(), save: yearSave(),
-    team: { open: canSellTeams(env), price: both((e) => money(priceFor(seatBy(TEAM.owner).cents, e))), seats: TEAM.seats.map((x) => ({ id: x.id, name: x.name, ...(x !== TEAM.seats[0] ? { use: timesOf(x.times / TEAM.seats[0].times) } : {}), price: both((e) => money(priceFor(x.cents, e))) })), most: TEAM.maxPeople, ...(now && canSellTeams(env) ? { note: teamNote(planBy(now.plan).name) } : {}), ...(canSellTeams(env) ? { gives: TEAM.gives, strong: TEAM.strong } : {}) },
+    team: { open: canSellTeams(env), price: both((e) => money(priceFor(seatBy(TEAM.owner).cents, e))), seats: TEAM.seats.map((x) => ({ id: x.id, name: x.name, ...(x !== TEAM.seats[0] ? { use: timesOf(x.times / TEAM.seats[0].times) } : {}), ...(x.sees ? { sees: x.sees } : {}), price: both((e) => money(priceFor(x.cents, e))) })), most: TEAM.maxPeople, ...(now && canSellTeams(env) ? { note: teamNote(planBy(now.plan).name) } : {}), ...(canSellTeams(env) ? { gives: TEAM.gives, strong: TEAM.strong } : {}) },
     pack: { price: money(PLAN.packCents), share: Math.round((packOf() / monthOf(mine ? mine.id : PLANS[0].id)) * 100), cents: PLAN.packCents, max: PLAN.packCapMax }, bills: view.customer } };
 }
 

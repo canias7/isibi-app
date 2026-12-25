@@ -41,16 +41,17 @@ export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["M
 export const SCREEN_CONTROL_SHOWN = false;
 export const givesNow = () => GIVES.filter(([name]) => SCREEN_CONTROL_SHOWN || name !== "Screen control");
 /**
- * THE TEAM PLAN. Its two kinds of seat have the same features; only the use differs. `cents`: a month for one person; `times`: the use, as so
+ * THE TEAM PLAN. Its seats, the smallest first: Standard, and Premium in two sizes, which differ in use alone. `sees` is the one thing more a
+ * Premium seat has, as its card says it. `cents`: a month for one person; `times`: the use, as so
  * many times the first personal plan's. `owner`: the seat of whoever makes the team, so a team starts at that seat's price. `maxPeople`: the
- * owner included; more than that is Custom. `graceDays`: a team goes on this long after a renewal that was not paid. Whether a team can be
+ * owner included; more than that is Custom. Whether a team can be
  * made: teamsOn below (until then its card says "Coming soon" and shows only its prices).
  * `endsPersonal`: whoever pays for a team and has a personal plan has that ended then, and what is left of it credited (false: both go on).
  * `gives`: what its card lists then; `strong`: the one in bold.
  */
 export const TEAM = Object.freeze({
-  owner: "premium", maxPeople: 100, graceDays: 14, endsPersonal: true,
-  seats: Object.freeze([{ id: "standard", name: "Standard", cents: 3000, times: 1.5 }, { id: "premium", name: "Premium", cents: 10000, times: 5 }].map(Object.freeze)),
+  owner: "premium", maxPeople: 100, endsPersonal: true,
+  seats: Object.freeze([{ id: "standard", name: "Standard", cents: 3000, times: 1.5 }, { id: "premium", name: "Premium", cents: 10000, times: 5, sees: "sees what Standard seats asked the AI" }, { id: "premium_plus", name: "Premium", cents: 20000, times: 10, sees: "sees what Standard seats asked the AI" }].map(Object.freeze)),
   strong: "Secure workspace with SAML SSO and MFA",
   gives: Object.freeze(["Everything in Personal for each person", "Secure workspace with SAML SSO and MFA", "See who is working and on what", "Invite and remove people", "Shared plugins, skills and permissions"]),
 });
@@ -83,7 +84,7 @@ export const PLAN = Object.freeze({
   /** The small notice shows from here. */
   noticeAt: 0.8,
   /** Days a plan goes on after a renewal that wasn't paid, and the most use it gives in them (whatever the plan: nobody has paid for it yet). */
-  graceDays: 7,
+  graceDays: 14,
   graceMost: dollars(5),
   /** What was already working when a limit is reached may finish: for this long, and for at most this much more. */
   finishMs: 30 * 60 * 1000,
@@ -96,7 +97,7 @@ export const PLAN = Object.freeze({
  */
 export const NEEDS = Object.freeze(["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICES"]);
 export const PRICE_NAMES = Object.freeze([...PLANS.flatMap((p) => EVERY.map((e) => p.id + "_" + e)), "pack"]);
-/** The Team plan's, in the same line: team_standard_month, team_standard_year, team_premium_month, team_premium_year. Not needed until a team can be made. */
+/** The Team plan's, in the same line: team_standard_month, team_standard_year, team_premium_month, team_premium_year, team_premium_plus_month, team_premium_plus_year. Not needed until a team can be made. */
 export const teamPriceNames = () => TEAM.seats.flatMap((x) => EVERY.map((e) => "team_" + x.id + "_" + e));
 /** Teams are switched on (the Worker variable CODER_TEAMS: "on"; anything else is off: no address answers and no screen shows them). */
 export const teamsOn = (env) => !!(env && env.TEAM && env.CODER_BUCKET && word(env, "CODER_TEAMS").toLowerCase() === "on");

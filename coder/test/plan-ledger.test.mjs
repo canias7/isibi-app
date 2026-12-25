@@ -53,8 +53,8 @@ test("packs come after what is included, oldest first, and don't end with the mo
   assert.ok(L.may(s, {}, END + 90 * DAY_MS).ok);
 });
 test("a failed payment: seven days as before, then paused; a dispute pauses at once; cancelled runs to its end", () => {
-  const p = member("past_due"); assert.equal(L.view(p, T + 6 * DAY_MS).state, "past_due"); assert.ok(L.may(p, {}, T + 6 * DAY_MS).ok);
-  const x = L.may(p, {}, T + 7 * DAY_MS); assert.equal(x.stop.which, "past_due"); assert.equal(L.view(p, T + 7 * DAY_MS).state, "unpaid");
+  const p = member("past_due"); assert.equal(L.view(p, T + 13 * DAY_MS).state, "past_due"); assert.ok(L.may(p, {}, T + 13 * DAY_MS).ok);
+  const x = L.may(p, {}, T + 14 * DAY_MS); assert.equal(x.stop.which, "past_due"); assert.equal(L.view(p, T + 14 * DAY_MS).state, "unpaid");
   const d = member("disputed"); assert.equal(L.may(d, {}, T).stop.which, "stopped");
   const c = member("ending"); assert.ok(L.may(c, {}, END - 1).ok); assert.ok(!L.may(c, {}, END).ok);
 });
@@ -102,7 +102,7 @@ test("a bigger plan in the middle of a month holds the difference for the days l
 });
 test("a margin changed later counts from the next month, not in the middle", () => {
   const s = member(); L.roll(s, T); Object.assign(s.month, { margin: 0.5, full: dollars(10), max: dollars(10) }); L.roll(s, T + DAY_MS); assert.equal(s.month.max, dollars(10));
-  L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, plan: "max" } }, T); assert.equal(s.month.max, dollars(50), "a change of plan keeps the month's own margin"); L.roll(s, END + 1); assert.equal(s.month.max, M);
+  L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, plan: "max" } }, T); assert.equal(s.month.max, dollars(50), "a change of plan keeps the month's own margin"); L.roll(s, END + 1); assert.equal(s.month.max, dollars(100));
 });
 test("paid by the year: the use comes month by month from the day it started, never a year's at once; it runs to the end of the year", () => {
   const S0 = Date.UTC(2027, 0, 31, 15), YE = Date.UTC(2028, 0, 31, 15), s = L.fresh(); s.customer = "cus"; const sub = { id: "s", status: "active", plan: "pro", every: "year", start: S0, end: YE }; L.apply(s, { seq: 1, customer: "cus", sub }, S0);
@@ -118,8 +118,8 @@ test("from the month to the year in the middle: a new month starts; what was use
 });
 test("not paid yet: a renewal holds little whatever the plan, a bigger plan isn't given, a payment that fails in the middle has its own days", () => {
   const s = member("past_due", { plan: "ultra" }); assert.equal(L.room(s, T).left, PLAN.graceMost); L.apply(s, { seq: 2, customer: "cus", sub: { ...s.sub, status: "active" } }, T); assert.equal(L.room(s, T).left, dollars(80));
-  const t = member(), at = T + 20 * DAY_MS; L.apply(t, { seq: 2, customer: "cus", sub: { ...t.sub, status: "past_due", plan: "ultra" } }, at); assert.equal(t.sub.plan, "pro"); assert.equal(L.view(t, at).state, "past_due"); assert.equal(L.view(t, at).graceUntil, at + 7 * DAY_MS);
-  L.apply(t, { seq: 3, customer: "cus", sub: { ...t.sub, status: "past_due" } }, at + DAY_MS); assert.equal(L.view(t, at).graceUntil, at + 7 * DAY_MS, "asked again, it doesn't start again");
+  const t = member(), at = T + 20 * DAY_MS; L.apply(t, { seq: 2, customer: "cus", sub: { ...t.sub, status: "past_due", plan: "ultra" } }, at); assert.equal(t.sub.plan, "pro"); assert.equal(L.view(t, at).state, "past_due"); assert.equal(L.view(t, at).graceUntil, at + 14 * DAY_MS);
+  L.apply(t, { seq: 3, customer: "cus", sub: { ...t.sub, status: "past_due" } }, at + DAY_MS); assert.equal(L.view(t, at).graceUntil, at + 14 * DAY_MS, "asked again, it doesn't start again");
 });
 test("a dear call starts only when all of what it will cost is left, also side by side, and is told so", () => {
   const s = member(); use(s, W - dollars(1), T, { turn: "a" }); const dear = (id, c) => L.open(s, { id, est: dollars(c), whole: true, turn: "a" }, T);

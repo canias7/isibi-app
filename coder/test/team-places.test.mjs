@@ -159,7 +159,6 @@ run("reading: a Premium seat reads Standard ones, after their yes, view only, an
   const v = (await max.get(url)).d; assert.ok(v.people.find((p) => p.uid === leo.id).last); assert.ok(!v.bill && !v.invites && !v.log); assert.equal((await max.get(url + "/usage")).status, 403);
   // The person sees each opening, by name.
   const seen = (await leo.get(url)).d; assert.deepEqual(seen.opens.map((x) => x.by).sort(), ["ana", "max"]); assert.equal(seen.opens[0].title, "Orders page"); assert.deepEqual(seen.readers.slice(0, 2), ["ana", "max"]);
-}); assert.equal((await read(mia, "after001")).d.why, "reader");
 });
 run("the seat decides: who comes down is asked again, who goes up is read by the owner alone, and a new owner starts from new", async (w) => {
   const ana = w.as("ana"), leo = w.as("leo"), max = w.as("max"), t = await w.team(ana), url = "/team/" + t.id, o = { team: t.id }, leoAt = await w.join(t, ana, leo), maxAt = await w.join(t, ana, max, { kind: "premium" });

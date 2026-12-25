@@ -57,7 +57,7 @@ export function stripe({ now = () => Date.now() } = {}) {
     const done = (out) => { if (idem) S.keys[idem] = { body: init.body, out: structuredClone(out) }; return Response.json(out); };
     let x;
     if ((x = /^\/prices\/price_(.+)$/.exec(path))) return PRICES[x[1]] ? Response.json({ id: "price_" + x[1], product: "prod_" + x[1], currency: "usd", unit_amount: PRICES[x[1]], recurring: x[1] === "pack" ? null : { interval: everyOf(x[1]), interval_count: 1 } }) : no(404, "resource_missing");
-    if (path === "/customers" && m === "POST") { const c = { id: id("cus"), object: "customer", email: b.email, metadata: b.metadata || {} }; S.customers[c.id] = c; return done(c); }
+    if (path === "/customers" && m === "POST") { const c = { id: id("cus"), object: "customer", currency: "usd", balance: 0, email: b.email, metadata: b.metadata || {} }; S.customers[c.id] = c; return done(c); }
     if ((x = /^\/customers\/(\w+)\/balance_transactions$/.exec(path))) { const c = S.customers[x[1]]; c.balance = (c.balance || 0) + Number(b.amount); return done({ id: id("cbtxn") }); }
     if ((x = /^\/customers\/(.+)$/.exec(path))) return S.customers[x[1]] ? Response.json(S.customers[x[1]]) : no(404, "resource_missing");
     if (path === "/checkout/sessions" && m === "POST") { const s = { id: id("cs"), mode: b.mode, customer: b.customer, metadata: b.metadata, status: "open", payment_status: "unpaid", payment_intent: null, created: sec(), expires_at: Number(b.expires_at), asked: b }; s.url = "https://checkout.stripe.com/c/" + s.id; S.sessions.push(s); return done(s); }
@@ -96,7 +96,7 @@ export function stripe({ now = () => Date.now() } = {}) {
     const s = S.sessions.find((y) => y.url === url || y.id === url || String(url).startsWith(y.url));
     if (!s || s.status !== "open") return false;
     Object.assign(s, { status: "complete", payment_status: "paid" });
-    if (s.mode === "payment") { const c = charge(s.customer, PLAN.packCents); s.payment_intent = c.payment_intent; return c; }
+    if (s.mode === "payment") { const c = charge(s.customer, PLAN.packCents * Number(s.asked.line_items[0].quantity)); s.payment_intent = c.payment_intent; return c; }
     const items = Object.values(s.asked.line_items).map((i) => item(i.price, i.quantity)), sub = { id: id("sub"), object: "subscription", customer: s.customer, status: "active", cancel_at_period_end: false, metadata: { ...(s.asked.subscription_data.metadata) }, created: sec(), items: { data: items } };
     period(sub, sec(), sec() + length(everyOf(items[0].price.id))); S.subs.push(sub);
     return charge(s.customer, worth(sub));
