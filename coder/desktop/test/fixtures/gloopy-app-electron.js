@@ -28,6 +28,9 @@ let step = Number(process.env.GLOOPY_STEP || 0);
 const coderScript = JSON.parse(process.env.GLOOPY_HANDED || "null"), coderAt = {}; out.coderAsked = [];
 /** "$HOME/…" in a call as this computer writes it (Windows: C:\\…\\Documents\\…). */
 const here = (a) => Object.fromEntries(Object.entries(a).map(([k, v]) => [k, typeof v === "string" && v.startsWith("$HOME/") ? path.join(HOME, v.slice(6)) : v]));
+// (`GLOOPY_BYWORDS`: { "word in the message": [steps] }: each message has steps of its own, whichever Mate it goes to and in whatever order they come.)
+const byWords = JSON.parse(process.env.GLOOPY_BYWORDS || "null"), wordsAt = {}; let perms = null, down = false;
+const lastSaid = (body) => (body.input || []).filter((x) => x.role === "user" && x.type !== "function_call_output").map((x) => JSON.stringify(x.content));
 const reply = (body) => {
   const all = JSON.stringify(body);
   for (const x of body.input || []) if (x.type === "function_call_output") out.outs[x.call_id] = String(typeof x.output === "string" ? x.output : JSON.stringify(x.output)).slice(0, 700);
@@ -36,6 +39,7 @@ const reply = (body) => {
   out.tools = (body.tools || []).map((t) => t.name).filter((x) => /gloopy|^skill$/.test(x || "")); out.lastInput = JSON.stringify(body.input || []).includes("arrives Friday"); out.lastWords = JSON.stringify(body.input || []).slice(-6000);
   if (coderScript && !(body.tools || []).some((t) => t.name === "coder")) { const k = Object.keys(coderScript).filter((x) => all.includes(x)).at(-1); if (!k) return { text: "Done." }; out.coderAsked.push(all.length > 0 ? (body.input || []).filter((x) => x.role === "user").map((x) => JSON.stringify(x.content)).join("|").slice(-3000) : ""); coderAt[k] = (coderAt[k] || 0) + 1; return coderScript[k][coderAt[k] - 1] || { text: "Done." }; }
   if (all.includes("list.txt")) out.gotFile = true;
+  if (byWords) { const l = lastSaid(body); let k = ""; for (let i = l.length - 1; i >= 0 && !k; i--) k = Object.keys(byWords).filter((w) => l[i].includes(w)).sort((a, b) => l[i].lastIndexOf(b) - l[i].lastIndexOf(a))[0] || ""; if (!k) return { text: "Done." }; step++; const n = (wordsAt[k] = (wordsAt[k] || 0) + 1); return byWords[k][Math.min(n, byWords[k].length) - 1]; }
   // (`if`: a step for a computer whose tools have that one, as PowerShell on Windows.)
   while (script[step] && script[step].if && !(body.tools || []).some((t) => t.name === script[step].if)) { (out.passed = out.passed || []).push(script[step].if); step++; }
   return script[Math.min(step++, script.length - 1)] || { text: "Done." };
@@ -48,6 +52,7 @@ const srv = http.createServer((q, r) => {
     if (q.url === "/api/coder/desktop/gloopy-vault") { out.vault.push(Object.keys(b)); return json({ ok: true, username: "sam@example.com", password: PASSWORD }); }
     if (b.skills === true) { out.noCommands = b.commands === false; } if (b.skills === true) return json({ ok: true, skills: [{ name: "weekly-report", description: "How I like my weekly report", body: "Three lines, the money first.", source: "saved" }] });
     if (q.url !== "/api/coder/model") return json({});
+    if (down) { r.statusCode = 503; return json({ error: "The AI can't be reached." }); }
     const s = reply(b), items = [...(s.text ? [{ type: "message", id: "m" + step, role: "assistant", status: "completed", content: [{ type: "output_text", text: s.text, annotations: [] }] }] : []), ...(s.call ? [{ type: "function_call", id: "f" + step, call_id: "c" + step, name: s.call[0], arguments: JSON.stringify(here(s.call[1])), status: "completed" }] : [])];
     const full = { id: "r" + step, object: "response", status: "completed", model: "scripted", output: items, usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 } };
     if (!b.stream) return json(full);
@@ -79,9 +84,10 @@ const answer = async (req) => {
     if (u.pathname === "/api/coder/projects" && req.method === "POST") { const b = await req.json(); out.posted = b; return json({ ok: true, project: { id: "local-gloopy" + (process.env.GLOOPY_AGAIN ? "b" : "a") + String(++n).padStart(3, "0"), where: "local", kept: "computer", name: "Mate", title: "", turn: 0, status: "idle", at: Date.now(), noRepo: true, mode: "default", computer: b.computer, computerId: b.computerId, folder: b.folder, kind: "folder" }, ...(b.gloopy ? { hello: (await import("../../../src/gloopy-hello.mjs")).hello({ name: b.gloopy.name, job: b.gloopy.job, person: b.person, here: true }) } : {}) }); }
     if (u.pathname === "/api/coder/projects") return json({ projects: [] });
     if (u.pathname === "/api/coder/gloopy") return CLOUD ? json({ ok: true, gloopy: OTHERS[0], chats: OTHERS, events: [], browser: true, screen: true }) : json({ paused: true, error: "Mate is paused." }, 503);
+    if (u.pathname === "/api/coder/projects/gloopy-main/permissions") { const P = await import("../../../container/gloopy-permissions.mjs"); if (req.method === "POST") perms = P.cleanPermissions({ ...perms, ...(await req.json()).set }); return json({ ok: true, permissions: P.cleanPermissions(perms), list: P.PERMISSIONS, tools: P.TOOL_PERMISSIONS.map(({ key, label, hint }) => ({ key, label, hint })), on: Object.fromEntries(P.ALL_KEYS.map((k) => [k, P.permissionOn(k)]).filter(([, v]) => v)), modes: P.MODES, default: "allow", defaults: P.DEFAULTS }); }
     if (u.pathname === "/api/coder/gloopy/chats") return CLOUD ? json({ ok: true, chats: OTHERS }) : json({ error: "paused" }, 503);
     if (CLOUD && u.pathname.startsWith("/api/coder/projects/gloopy-main")) return json(u.pathname.endsWith("/schedules") ? { ok: true, schedules: [], log: [] } : { ok: true, project: OTHERS[0], events: [], messages: [], queue: [], running: false });
-    if (u.pathname.endsWith("/local-setup")) return json({ ok: true, rules: { allow: [] }, gloopy: { permissions: null, browserRules: [], sites: [], savedLogins: [{ id: "L1", site: "shop.example.com", username: "sam@example.com" }], savedCards: [], contacts: [] } });
+    if (u.pathname.endsWith("/local-setup")) return json({ ok: true, rules: { allow: [] }, gloopy: { permissions: perms, browserRules: [], sites: [], savedLogins: [{ id: "L1", site: "shop.example.com", username: "sam@example.com" }], savedCards: [], contacts: [] } });
     if (u.pathname.endsWith("/local-record")) { const b = await req.json(); return json({ ok: true, project: { id: u.pathname.split("/")[4], where: "local", kept: "computer", computer: b.computer, computerId: b.computerId, folder: b.folder, kind: "folder", at: Date.now() }, lines: [] }); }
     // (A chat from before chats were kept on the computer: the server has it, as it was; it is this computer's.)
     if (u.pathname === "/api/coder/projects/" + OLD) return json({ project: { id: OLD, where: "local", kind: "folder", title: "Before", computer: "Studio", computerId: out.computerId, folder: path.join(HOME, "work", "shop"), at: Date.now() - 9e8, turn: 1, status: "idle" }, events: [{ type: "user", text: "Old words" }], messages: [], queue: [], running: false });
@@ -220,6 +226,7 @@ async function shells() {
       // The app closed while Coder works.
       await send("And a game"); out.game = await says("Snake game", "Working"); await wait(1500); return done(out);
     }
+    if (/^p-/.test(process.env.GLOOPY_FLOW || "")) { await require("./mate-person.js")[process.env.GLOOPY_FLOW.slice(2)]({ out, js, until, press, send, card, idle, look, names, make, shot, wait, read, money, HOME, WIN, SLOW, BaseWindow, setPerms: (o) => js("window.gfLocalGloopys && fetch('/api/coder/projects/gloopy-main/permissions', { method: 'POST', body: " + JSON.stringify(JSON.stringify({ set: o })) + " }).then((r) => r.ok)"), aiDown: (v) => { down = v; }, page }); return done(out); }
     if (process.env.GLOOPY_FLOW === "shells") { await shells(); return done(out); }
     if (process.env.GLOOPY_FLOW === "busy") {
       const works = () => until(() => js("window.GloopyView._state.running && window.GloopyView._state.events.some((e) => e.type === 'bash' && !window.GloopyView._state.events.some((r) => r.type === 'result' && r.id === e.id))"), "it works");

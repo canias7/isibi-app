@@ -26,7 +26,7 @@ import { isMemoryPath, isMemoryDir, memoryDirOf, ownMemoryWrite, memoryOffWrite,
 import { COMPACT_LEAD, recordedSystem, summaryRequest, summaryMessage, cutPoint, isSummary, viewedFile, filesTouched, compactSettings, compactLimits, compactLevel, contextWarning, conversationTokens, contextUsage, COMPACT_FAILURES_MAX, REFILL_TURNS, REFILL_TIMES, PRECOMPACT_OUTPUT_MAX, CHARS_PER_TOKEN, COMPACTED_SHOWN, THRASHING, contextLimitShown, compactPrompt, summaryText, hasSummary, dropOldestRounds, tokenGap, COMPACT_PTL_RETRIES, COMPACT_TOO_LONG, tooShortToCompact, TOO_SHORT_TO_COMPACT, subagentCompactRoom, compactBoundary, skillsReattached } from "./coder-compact.mjs";
 // A command that views one file counts as reading it (moved to coder-compact.mjs, which the Worker uses too).
 export { viewedFile };
-import { retryLine, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAuthorLine, CO_AUTHOR_DEFAULT_RE, uniqToolsByName } from "./coder-model.mjs";
+import { retryLine, mateRetryLine, mateErrorText, apiErrorText, modelWindow, CUT_OFF_ERROR, CODER_MODELS, coAuthorLine, CO_AUTHOR_DEFAULT_RE, uniqToolsByName } from "./coder-model.mjs";
 const EFFORT_ORDER_SK = ["low", "medium", "high", "xhigh", "max"];
 import { gitOperationOf, noOutputExpected } from "./coder-bashfacts.mjs";
 import { commandProblem, capOutput, capText, readTimeout, scrub, MAX_OUTPUT_CHARS, MAX_COMMAND_CHARS, MAX_TIMEOUT_S, DEFAULT_TIMEOUT_S, bashResultText, BASH_INLINE_MAX, BASH_READ_BACK, ccDuration, secretVar, hideValues, realValues, marksIn } from "./coder-checks.mjs";
@@ -7603,7 +7603,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
     // (The system message: Coder's instructions, and a job from GitHub's own note; the same at every request of the chat. Its
     // context is in the conversation: ctxOn, above. Gloopy's stays after its instructions. systemText.)
     lastTools = sending.tools;
-    try { answer = await sendOrStop({ model, ...(effort ? { effort } : {}), ...(drafting && !displayHooked() ? { onDelta } : {}), onRetry: (x) => emit({ type: "note", text: retryLine(x), retry: true }), messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(convo))], tools: sending.tools, tool_choice: "auto" }); }
+    try { answer = await sendOrStop({ model, ...(effort ? { effort } : {}), ...(drafting && !displayHooked() ? { onDelta } : {}), onRetry: (x) => { const t = offered ? mateRetryLine(x) : retryLine(x); if (t) emit({ type: "note", text: t, retry: true }); }, messages: [{ role: "system", content: systemText() }, ...wordsAfterResults(forGrok(convo))], tools: sending.tools, tool_choice: "auto" }); }
     catch (e) {
       // CLAUDE CODE'S REACTIVE COMPACTION: a request Grok refused as too long is summarized and sent again, once.
       let failWhy = "";
@@ -7619,7 +7619,7 @@ export async function runCoder(deps, { cloudModes = false, coderChats = null, fr
         emit({ type: "note", text: IMAGE_REMOVED_NOTE });
         rounds--; continue;
       }
-      emit({ type: "error", text: failWhy ? "Prompt is too long \u00b7 automatic compaction failed: " + failWhy : apiErrorText(e, scrub) });
+      emit({ type: "error", text: failWhy ? "Prompt is too long \u00b7 automatic compaction failed: " + failWhy : offered ? mateErrorText(e, scrub) : apiErrorText(e, scrub) });
       // STOPFAILURE HOOKS (Claude Code: "Runs when the turn ends due to an API error"; "Output and exit code are ignored"),
       // matched on the error's kind (rate_limit, server_error, …).
       if (hookList.length) { const why = scrub(String((e && e.message) || e)).slice(0, 2000); try { await runHooks("StopFailure", stopFailureKind(e), { error: stopFailureKind(e), error_details: why, last_assistant_message: why }); } catch { /* ignored */ } }

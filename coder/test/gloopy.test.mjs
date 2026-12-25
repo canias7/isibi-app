@@ -1480,7 +1480,7 @@ test("GL37 (2026-11-09) the Worker keeps the owner's permissions: listed with Ma
   assert.deepEqual(g.permissionList[0], { key: "buy", label: "Buy or pay", hint: "Orders, checkouts, payments, donations" });
   const perm = (body) => go("projects/" + GLOOPY_ID + "/permissions", body ? { method: "POST", body: JSON.stringify(body) } : {});
   let r = await (await perm()).json();
-  assert.deepEqual([r.default, r.modes, Object.values(r.permissions).every((x) => x === "allow")], ["allow", ["ask", "allow", "deny"], true]);
+  assert.deepEqual([r.default, r.modes, Object.entries(r.permissions).every(([k, x]) => x === (k === "t_outside" ? "ask" : "allow"))], ["allow", ["ask", "allow", "deny"], true]);
   for (const bad of [{}, { set: {} }, { set: { buy: "sometimes" } }, { set: { fly: "ask" } }]) assert.equal((await perm(bad)).status, 400, JSON.stringify(bad));
   r = await (await perm({ set: { buy: "ask", delete: "deny" } })).json();
   assert.deepEqual([r.permissions.buy, r.permissions.delete, r.permissions.send], ["ask", "deny", "allow"]);
