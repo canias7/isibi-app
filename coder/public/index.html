@@ -3,8 +3,20 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Go Farther · Coder</title>
-  <meta name="description" content="Coder works on your code on your own computer, like a developer at a terminal." />
+  <title>Go Farther · Your next idea, a little farther</title>
+  <meta name="description" content="Coder builds your apps and websites. Your Mates take care of everything else. On Mac, Windows and the web." />
+  <!-- (THE FIRST PAGE'S LINK PREVIEW, and its parts behind a switch: the Worker writes the ones that are on here, src/coder-landing.mjs.) -->
+  <meta name="gf-landing" content="" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Go Farther" />
+  <meta property="og:url" content="https://gofarther.dev/" />
+  <meta property="og:title" content="Your next idea, a little farther." />
+  <meta property="og:description" content="Coder builds your apps and websites. Your Mates take care of everything else." />
+  <meta property="og:image" content="https://gofarther.dev/landing/share.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Go Farther: your next idea, a little farther." />
+  <meta name="twitter:card" content="summary_large_image" />
   <!-- THE APP ON PHONES AND COMPUTERS (owner, 2026-11-06: "start making the desktop
        apps and mobile apps"): installable from the browser ("Add to Home Screen"),
        opening full-screen with the GF icon, like the desktop and phone apps. -->
@@ -25,6 +37,7 @@
   <link rel="stylesheet" href="/coder-plugins.css" />
   <link rel="stylesheet" href="/coder-dark.css" media="not all" id="gfDarkCss" />
   <script src="/theme-boot.js"></script>
+  <script src="/landing-boot.js"></script>
   <link rel="stylesheet" href="/one-view.css" />
   <link rel="stylesheet" href="/gloopys.css" />
   <link rel="stylesheet" href="/gloopy-here.css" />
@@ -35,25 +48,56 @@
   <link rel="stylesheet" href="/cloud-env.css" />
   <link rel="stylesheet" href="/wait-line.css" />
   <link rel="stylesheet" href="/cloud-files.css" />
+  <link rel="stylesheet" href="/landing.css" />
 </head>
 <body>
   <!-- THE WHOLE APP (2026-11-05, the owner: "delete everything except the new
        coder we are building"): sign in, then Coder. -->
   <main class="gf-main">
+    <!-- THE FIRST PAGE (2026-12-25), for someone signed out in a browser: landing-boot.js decides, landing.css, landing.js. -->
+    <div id="gfLanding">
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="lpAr" viewBox="0 0 24 24"><path d="M2 22 22 2M9 2h13v13" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol></defs></svg>
+      <div class="lp-wrap lp-first">
+        <header class="lp-top">
+          <a class="lp-logo" href="/" aria-label="Go Farther">gofarther<svg aria-hidden="true"><use href="#lpAr"/></svg></a>
+          <nav class="lp-nav" aria-label="Go Farther"><a href="#lp-two">Coder and Mates</a><a href="#lp-teams">Teams</a><a href="#lp-plans">Plans</a><a href="/docs">Docs</a></nav>
+          <div class="lp-side"><button type="button" class="lp-btn s" data-signin id="lpSignin">Sign in <svg class="lp-ar" aria-hidden="true"><use href="#lpAr"/></svg></button><button type="button" class="lp-btn s o" id="lpBack">Back</button><div class="lp-dl"><span class="dl-apps" aria-label="Desktop apps"><a class="dl-app" href="/api/desktop/darwin/universal/dmg/latest/redirect" download><svg viewBox="0 0 384 512" aria-hidden="true"><path fill="currentColor" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg><span>Download for Mac</span></a><a class="dl-app" href="/api/desktop/win32/x64/setup/latest/redirect" download><svg viewBox="0 0 448 512" aria-hidden="true"><path fill="currentColor" d="M0 93.7l183.6-25.3v177.4H0V93.7zm0 324.6l183.6 25.3V268.4H0v149.9zm203.8 28L448 480V268.4H203.8v177.9zm0-380.6v180.1H448V32L203.8 65.7z"/></svg><span>Download for Windows</span></a></span></div></div>
+        </header>
+        <div class="lp-hero"><h1>Your next idea,<br>a little <span class="lp-un">farther<svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d="M2 15C90 6 260 3 398 9" fill="none" stroke="currentColor" stroke-width="4"/></svg></span>.</h1><p>Coder builds your apps and websites. Your Mates take care of everything else.</p><div class="lp-two"><button type="button" class="lp-btn" data-signin id="lpStart">Get started <svg class="lp-ar" aria-hidden="true"><use href="#lpAr"/></svg></button><a class="lp-btn o" href="#lp-see">See it work</a></div><p class="lp-small">On Mac, Windows and the web</p></div>
+        <div class="lp-see" id="lp-see">
+          <div class="lp-tabrow">
+            <div class="lp-tabs" role="tablist" aria-label="See it work"><button type="button" role="tab" id="lpTab-coder" aria-controls="lpPanel" aria-selected="true" data-clip="coder">Coder</button><button type="button" role="tab" id="lpTab-mate" aria-controls="lpPanel" aria-selected="false" tabindex="-1" data-clip="mate">Mates</button></div>
+            <button type="button" id="lpPlay" aria-label="Play the recording"><svg class="lp-p1" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><svg class="lp-p2" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></svg></button>
+          </div>
+          <div class="lp-win" id="lpPanel" role="tabpanel" aria-labelledby="lpTab-coder">
+            <video id="lpVid" muted playsinline disablepictureinpicture preload="none" width="1600" height="1000" aria-hidden="true" tabindex="-1"></video>
+            <p class="lp-sr" data-says="coder">A recording of Coder in the app. Someone writes “Build a website for my coffee shop”. Coder writes the website, checks that everything on the menu has a price, and says it is ready. The website opens beside the chat: a welcome, a cup of coffee and the menu.</p>
+            <p class="lp-sr" data-says="mate" hidden>A recording of a Mate called Inbox in the app. Someone asks “What needs me in my inbox today?”. The Mate reads the new emails, says which three matter and why, writes a draft reply when asked, and says it will look again every morning at 8.</p>
+          </div>
+        </div>
+      </div>
+      <div class="lp-wrap"><section class="lp-sec lp-say"><div>Build it with Coder.<br>Hand off the rest.</div><p>Some ideas need someone who can build. Some days just need a second pair of hands. <b>Go Farther gives you both.</b></p></section>
+      <section class="lp-sec" id="lp-two"><h2>Meet Coder and your Mates.</h2><div class="lp-cards"><div class="lp-card d"><div class="lp-k" aria-hidden="true">&lt;/_</div><h3>Coder</h3><p>Say what you want. Coder builds it, tests it and fixes it.</p><ul><li>Builds websites and apps from a sentence</li><li>Works in your own folders or on GitHub</li><li>Shows you everything it changed</li></ul></div>
+      <div class="lp-card"><div class="lp-few" aria-hidden="true"><span data-critter="robot"></span><span data-critter="cat"></span><span data-critter="bunny"></span></div><h3>Mates</h3><p>Give each one a name and a job. They work on their own computer in the cloud, also when yours is off.</p><ul><li>Research, email, files and bookings</li><li>Works on a schedule you choose</li><li>You decide what they may do without asking</li></ul></div></div></section></div>
+      <template data-part="teams"><section class="lp-sec lp-dark" id="lp-teams"><div class="lp-wrap"><h2>Bring your people.</h2><p class="lp-lead">Everyone gets their own Coder and Mates, on one bill. Write to each other in the same place, and type @ to call one of your Mates into the chat.</p></div></section></template>
+      <template data-part="plans"><div class="lp-wrap"><section class="lp-sec" id="lp-plans"><h2>Same features. Pick how much you use.</h2><div class="lp-plans"><div><h3>Pro</h3><div class="lp-price">$20 <small>a month</small></div><p>For trying it on real work</p></div><div><h3>Max</h3><div class="lp-price">$100 <small>a month</small></div><p>5x the usage of Pro</p></div><div><h3>Ultra</h3><div class="lp-price">$200 <small>a month</small></div><p>10x the usage of Pro</p></div><div><h3>Team</h3><div class="lp-price"><small>from</small> $100 <small>a month</small></div><p>Add people for $30 each, up to 100</p></div></div></section></div></template>
+      <div class="lp-wrap lp-end"><h2>What will you<br>make first? <svg class="lp-big" aria-hidden="true"><use href="#lpAr"/></svg></h2><button type="button" class="lp-btn" data-signin>Get started <svg class="lp-ar" aria-hidden="true"><use href="#lpAr"/></svg></button></div>
+      <footer class="lp-foot"><div class="lp-wrap"><span class="lp-logo">gofarther<svg aria-hidden="true"><use href="#lpAr"/></svg></span><nav aria-label="More"><a href="/docs">Docs</a><a href="/download">Download</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></div></footer>
+    </div>
     <section class="gf-gate" id="gfGate" hidden>
       <!-- IN THE DESKTOP APP, SIGNED OUT (stage 2, 2026-12-19): the sign-in is in Go Farther's voice view; this only waits. -->
       <div class="gf-appwait-msg" id="gfAppWait" role="status" hidden><b>Sign in to Go Farther</b><p>Sign in on Go Farther's screen. Coder opens here once you're in.</p></div>
       <!-- THE LANDING PAGE (owner, 2026-11-05: "leave in the landing page what we
            used to have about the download for mac and windows thing"). Like the
-           old one: top bar, the two download buttons (look only), and the ask
-           box. Sign in, or sending, opens the sign-in card. -->
+           old one: top bar and the ask box. Sign in, or sending, opens the sign-in card.
+           (SINCE 2026-12-25 this top bar and ask box are the phone app's and an installed page's only: in a browser the first
+           page is #gfLanding above, which has the download buttons.) -->
       <header class="gf-top">
         <div class="gf-cardbrand"><span class="gf-logo" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%" focusable="false"><rect class="cl-tile" width="100" height="100" rx="22" fill="#1f1e1c"/><g class="clw-lt"><path d="M35.5 36L22 50L35.5 64" fill="none" stroke="#faf9f7" stroke-width="8" stroke-linejoin="miter" stroke-miterlimit="4"/></g><g class="clw-sl"><path d="M53 31H61.5L47.5 69H39Z" fill="#faf9f7"/></g><g class="clw-u"><path d="M63 61.5H81V69H63Z" fill="#faf9f7"/></g></svg></span><b>Go Farther</b></div>
         <!-- CODER'S DOCS (the owner, 2026-11-08: "put it on the landing page … don't put it inside the coding"):
              their own page, /docs, linked from here. -->
         <nav class="gf-topnav" aria-label="Go Farther"><a class="gf-doclink" id="gfDocs" href="/docs">Docs</a><button type="button" class="gf-signin" id="gfSignin">Sign in</button></nav>
       </header>
-      <div class="gf-dlrow"><span class="dl-apps" aria-label="Desktop apps"><a class="dl-app" href="/api/desktop/darwin/universal/dmg/latest/redirect" download><svg viewBox="0 0 384 512" aria-hidden="true"><path fill="currentColor" d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/></svg><span>Download for Mac</span></a><a class="dl-app" href="/api/desktop/win32/x64/setup/latest/redirect" download><svg viewBox="0 0 448 512" aria-hidden="true"><path fill="currentColor" d="M0 93.7l183.6-25.3v177.4H0V93.7zm0 324.6l183.6 25.3V268.4H0v149.9zm203.8 28L448 480V268.4H203.8v177.9zm0-380.6v180.1H448V32L203.8 65.7z"/></svg><span>Download for Windows</span></a></span></div>
       <form class="gf-ask" id="gfAsk">
         <textarea id="gfAskIn" rows="2" aria-label="What should Coder do?" placeholder="Ask Coder to build, fix or explain something in your GitHub repo…"></textarea>
         <div class="gf-ask-foot"><span class="gf-ask-chip">Model: <b>Grok 4.7</b></span><span class="gf-ask-chip">Effort: <b>High</b></span><button type="submit" class="gf-ask-go" aria-label="Start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div>
@@ -116,6 +160,7 @@
     </div>
   </main>
 
+  <script src="/landing.js" defer></script>
   <script src="/auth.js" defer></script>
   <script src="/profile.js" defer></script>
   <script src="/gloopy.js" defer></script>

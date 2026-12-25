@@ -2,11 +2,12 @@
 // by Coder's own Worker. Any path that is not a file gets the page.
 // The page's safety headers: scripts only from here, calls only to here and to
 // sign-in (Supabase), fonts from Google, never inside another site's frame.
+import { homePage, landingFile, LANDING_FILE } from "./coder-landing.mjs";
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src https://fonts.gstatic.com",
+  "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
   // (A video Mate made on this computer is read by the desktop app as a data: address. 2026-12-25.)
   "media-src 'self' data:",
@@ -144,11 +145,12 @@ export const SPLIT_PANE_PATH = "/pane";
 /** The page or one of its files, with the safety headers. */
 export async function servePage(request, env) {
   const path = new URL(request.url).pathname;
-  if (path !== "/" && isAppPath(path)) return withPageHeaders(await env.ASSETS.fetch(new Request(new URL("/", request.url), request)));
+  if (isAppPath(path)) return withPageHeaders(await homePage(request, env));
+  if (LANDING_FILE.test(path)) return withPageHeaders(await landingFile(request, env));
   // SPLIT VIEW'S SECOND PANE (2026-12-15): the app's page at /pane, which only gofarther.dev's own page may show in a frame.
-  if (path === SPLIT_PANE_PATH) return withPageHeaders(await env.ASSETS.fetch(new Request(new URL("/", request.url), request)), { frameSelf: true });
+  if (path === SPLIT_PANE_PATH) return withPageHeaders(await homePage(request, env), { frameSelf: true });
   let res = await env.ASSETS.fetch(request);
-  if (res.status === 404) res = await env.ASSETS.fetch(new Request(new URL("/", request.url), request));
+  if (res.status === 404) res = await homePage(request, env);
   // A module script (pdf.js for the PDF preview, public/vendor/pdfjs) must say it is JavaScript, or the browser (nosniff) refuses it.
   else if (path.endsWith(".mjs") && res.status === 200) { const out = withPageHeaders(res); out.headers.set("content-type", "text/javascript; charset=utf-8"); return out; }
   return withPageHeaders(res);

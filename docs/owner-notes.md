@@ -9,6 +9,18 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: The new first page of gofarther.dev
+
+- Someone who isn't signed in now sees the approved page: "Your next idea, a little farther.", a window that plays the real app at work, what Coder and
+  Mates do, and "What will you make first?". **Sign in** and **Get started** open the same sign-in card as before; **Back** returns to the page. The two
+  downloads are under Sign in, icons only on a phone. Docs, Privacy and Terms are there too.
+- **The recordings** are the real page and the real Coder; only the AI's answers were written for it, so they cost nothing. Coder makes a small coffee shop
+  website, checks its menu and opens it. A Mate reads the inbox, says what matters, drafts a reply and does it again every morning. No shopping, as that isn't
+  switched on. To make them again: `node make-landing-clips.mjs` in `coder/`.
+- **Teams and Plans are hidden** until they are ready, each with its own switch on the server: `LANDING_TEAMS_ON` and `LANDING_PLANS_ON`.
+- The desktop app, the phone app and anyone signed in see what they saw before. The old "Ask Coder" box stays only in the phone app's first page.
+- Tests: `landing-1225`. The page also has a dark version, for someone who chose Dark.
+
 ## 2026-12-25: Mate makes pictures and videos, and starts on things that happen
 
 - **Pictures and videos.** Ask Mate for a picture (five shapes), or send one and say what to change. Ask for a video of 1 to 15 seconds. They show in the
