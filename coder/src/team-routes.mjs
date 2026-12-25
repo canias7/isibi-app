@@ -34,6 +34,7 @@ import { MFA_NEEDED } from "./coder-routes.mjs";
 import { startProfile, photoOut, clearProfile } from "./team-profile.mjs";
 import { FIRST_ROWS, TOOL_PERMISSIONS } from "../container/gloopy-permissions.mjs";
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
+import { tellRoom } from "./messages-config.mjs";
 
 export const TEAM_PATH = "/api/coder/team";
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
@@ -446,6 +447,6 @@ export async function leaveAll(env, bucket, user, now = Date.now()) {
   const own = mine.find((p) => p.role === "owner");
   if (own) return "You own the team “" + own.teamName + "”. Hand it over or delete it first.";
   for (const p of mine) { const r = await team(env, p.team, "remove", { by: user.id, uid: user.id }, now); if (r.ok) await shutPlace(env, bucket, p.team, user.id, r.place, false, now); }
-  for (const id of ids) await team(env, id, "forget", { uid: user.id }, now);
+  for (const id of ids) { await team(env, id, "forget", { uid: user.id }, now); await tellRoom(env, id); }
   return null;
 }

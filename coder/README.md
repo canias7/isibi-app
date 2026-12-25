@@ -5093,6 +5093,54 @@ a row in `PARTS` and asks `offHere`. A connector or plugin that runs on a person
 Tests: `test/team-seats.test.mjs`, `test/team-places.test.mjs`, `test/team-page.test.mjs`, `desktop/test/team-place-1225.test.mjs`. The lines about teams in
 Privacy and Terms show only while teams are on, and are a draft for a lawyer.
 
+## Messages (2026-12-25, off)
+
+The people of a team write to each other, in a place of its own at the top beside Mate and Coder (the **#** button). **Off** until `CODER_MESSAGES`
+in `wrangler.jsonc` is `on` as well as `CODER_TEAMS`. While it is off every address of it answers "not found" and the page shows nothing. To take it out:
+its own files below, the lines that name `messages` in `worker.js`, `coder.js`, `index.html`, `coder-page.mjs` and the desktop's two address lists, and
+the calls to `tellRoom`, `renewLines` and `closePrivate` in the teams' files. The Durable Object class `TeamRoom` then needs a deletion migration.
+
+**One room a team.** `TeamRoom` (a SQLite Durable Object) keeps the team's chats and messages, puts them in one order, and holds the open lines
+(hibernating WebSockets). Files, groups' pictures and shared copies are in the bucket under `coder/teamroom-<team>/`. Every request goes through the
+teams' one check (`memberNow`) and then the room's own: is this person in this chat. Anything else is "not found", the same for a chat that isn't there.
+
+**Never twice, never out of order.** A message carries a number its writer made (`nonce`), so sending it again changes nothing. Every change gets the
+next `rev`; a page that was away asks for what came after the last one it has. Without a line the page asks every 8 seconds.
+
+**Signing in still counts.** An open line carries nothing after ten minutes: the page takes a new one, and so passes the teams' check again. When
+the Owner changes how people sign in (`src/team-secure-routes.mjs`), every line is closed at once (`renewLines`).
+
+**Nobody reads what they are not in**, the Owner included; there is no address for it. Someone added to a group sees what is written from then on.
+
+**@ calls the writer's own Mates only**, by the names they gave them; `@Coder` is only text. The Mate gets the message and those before it in its chain
+of replies (at most 20), marked as things others wrote, in its own ordinary chat: its person's usage, permissions and questions. The room follows it and puts the answer in the
+chat. In that Mate chat, a Premium reader sees "Part of a private conversation" in place of the others' lines (`withoutLines`).
+
+| File | What it does |
+|---|---|
+| `src/messages-config.mjs` | the switch, the limits, where files are kept |
+| `src/messages-room.mjs` | the room: chats, messages, lines, leaving, deleting, a person's copy |
+| `src/messages-routes.mjs` | `/api/coder/messages…`: the checks, files, sharing |
+| `src/messages-ai.mjs` | handing a message to a Mate and following it; copies of shared chats |
+| `src/messages-notify.mjs` | who is told of what; do not disturb |
+| `public/messages.js`, `public/messages.css` | the place, its list, the chat |
+
+Tests: `test/messages.test.mjs`, `test/messages-ai.test.mjs`, `test/messages-page.test.mjs` (scripted answers, no AI call). The guide's part is in
+`docs.html` in a comment, to be shown when it is turned on.
+
+**What it costs in a month**, by Cloudflare's price pages read on 2026-12-25
+([Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/), [R2](https://developers.cloudflare.com/r2/pricing/),
+[Workers](https://developers.cloudflare.com/workers/platform/pricing/)). An estimate, not measured. Each person: 40 messages a workday, 120 times
+reading, 20 loads, two 1 MB pictures; the room awake for 5 to 10 hours of a workday. The Mates' own work is not in it: it counts in each person's usage.
+
+| People | While the $5 plan's included amounts are free | With those used up by the rest |
+|---|---|---|
+| 10 | $0 | about $1.50 |
+| 100 (one team) | about $0 to $1 | about $6 |
+| 1,000 (ten teams) | about $22, about $33 after a year of files | about $45, about $55 after a year |
+
+Most of it is the time the rooms are awake, not the messages.
+
 ## Deploy
 
 The **deploy coder** button (`.github/workflows/deploy-coder.yml`), pressed by

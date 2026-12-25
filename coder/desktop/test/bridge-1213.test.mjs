@@ -116,6 +116,7 @@ test("BR4 one list of the app's addresses: the Worker's, links.js's and preload.
   // (A team's pages, 2026-12-25.)
   const tm = /\n    \[((?:'[^']*'(?:, )?)+)\]\.forEach\(\(k\) => \{ PATHS\['team' \+ k\.replace\('\/', '-'\)\] = '\/team' \+ k; \}\);/.exec(page); assert.ok(tm);
   for (const m of tm[1].matchAll(/'([^']*)'/g)) paths.add("/team" + m[1]);
+  assert.match(page, /\n    PATHS\.messages = '\/messages';/); paths.add("/messages"); // (Messages, 2026-12-25.)
   const menu = /const SET_MENU = \[([\s\S]*?)\n    \];/.exec(page)[1];
   // (A Settings section mounts under its own key and lives at /settings/<slug>: Activity, 2026-12-19.)
   const setKeys = new Set();

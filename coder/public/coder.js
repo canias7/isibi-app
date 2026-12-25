@@ -125,6 +125,7 @@
     // settings"; it was a Settings section at /settings/permissions, which now opens it here.)
     const PATHS = { plans: '/plans', pages: '/pages', schedule: '/schedule', plugins: '/plugins', memory: '/memory', permissions: '/permissions', 'mate-permissions': '/permissions' };
     ['', '/people', '/person', '/usage', '/shared', '/billing', '/settings', '/new', '/you', '-invite'].forEach((k) => { PATHS['team' + k.replace('/', '-')] = '/team' + k; }); // (a team's pages: team-pages.js, 2026-12-25)
+    PATHS.messages = '/messages'; // (the team's Messages: messages.js, 2026-12-25)
     // (Plugins' own parts under it: /plugins/skills… The Plugins page's Connectors tab is /plugins/connectors, key "pconnectors";
     // Settings keeps its own Connectors section at /settings/connectors. 2026-12-12.)
     ['skills', 'commands', 'helpers', 'hooks'].forEach((k) => { PATHS[k] = '/plugins/' + k; });
@@ -14192,6 +14193,7 @@
   if (!GLOOPY && window.gfPlan) { window.gfPlan.use(call, PAGE.mount); window.gfPlan.onFree((name) => { if (DESKTOP_SCHED) Promise.resolve(DESKTOP_SCHED.runNow(name)).catch(() => {}); }); }
   if (!GLOOPY && window.gfTeam) window.gfTeam.use(call, PAGE.mount); // (Personal and teams: team.js, 2026-12-25)
   if (!GLOOPY && window.gfSecurity) window.gfSecurity.use(call); // (A team’s security: team-security.js, 2026-12-25)
+  if (!GLOOPY && !PANE && window.gfMessages) window.gfMessages.use(call, { open: (id) => { if (/^gloopy-/.test(id)) ghOpen(id); else openProject(id); }, events: async (id) => ((await call('/projects/' + encodeURIComponent(id))).data || {}).events }); // (a team's people: messages.js)
   if (window.gfPlan) window.addEventListener('gf:plan', () => { if (S.root && S.root.isConnected && S.phase === 'chat') draw(); });
   // (ITS FILES PANE, to look at: cloud-files.js. 2026-12-24.)
   if (!GLOOPY && typeof window !== 'undefined' && window.gfCloudFiles) {
@@ -21038,7 +21040,7 @@
     const R = GLOOPY ? { ...(GLS() ? { schedule: () => GL.schedule(), permissions: () => GL.permissions(), 'mate-permissions': () => GL.permissions(), skills: () => window.CoderPluginsUI.hub(skillsPage(), 'skills'), plugins: () => window.CoderPluginsUI.hub(skillsPage(), 'installed'), pconnectors: () => window.CoderPluginsUI.hub(skillsPage(), 'connectors') } : {}), settings: showGloopySettings, plans: () => window.gfPlan.show('plans'), plan: () => window.gfPlan.show('plan'), connectors: () => showConnectors(), notifications: showNotifications } : {
       tools: showSetTools, permissions: showSetTools, 'mate-permissions': showSetTools, settings: () => showSettings(), github: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); else showConnectors(); }, connectors: () => showConnectors(), notifications: () => showSettings(),
       profile: () => (DESKTOP_VOICE && !window.gfOne ? showSettings() : showProfile()), appearance: () => showSettings(), memory: showMemory,
-      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), plan: () => window.gfPlan.show('plan'),
+      pages: showPagesList, schedule: showSchedule, activity: () => showActivity(), plans: () => window.gfPlan.show('plans'), messages: () => { if (window.gfMessages) window.gfMessages.show(); }, plan: () => window.gfPlan.show('plan'),
       skills: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'skills'); },
       plugins: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'installed'); },
       pconnectors: () => { if (window.CoderPluginsUI) window.CoderPluginsUI.hub(skillsPage(), 'connectors'); },

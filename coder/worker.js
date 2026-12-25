@@ -36,12 +36,20 @@ import { PlaceStop, stopAnswer } from "./src/team-place.mjs";
 import { handleTeam, noted, TEAM_PATH } from "./src/team-routes.mjs";
 import { handleSso, isSsoPath, companyUser } from "./src/team-sso.mjs";
 import { handleSecure, isSecurePath } from "./src/team-secure-routes.mjs";
+import { handleMessages, MESSAGES_PATH } from "./src/messages-routes.mjs";
+import { MessagesRoom } from "./src/messages-room.mjs";
+import { tellRoom, renewLines } from "./src/messages-config.mjs";
 import { handleRemote, REMOTE_PREFIX } from "./src/coder-remote.mjs";
 
 /** Each account's plan and use, one object an account (2026-12-25, src/plan-ledger.mjs; the binding PLAN_ACCOUNT). */
 export { PlanAccount } from "./src/plan-ledger.mjs";
 /** Each team, one object a team (2026-12-25, src/team-ledger.mjs; the binding TEAM). */
 export { Team } from "./src/team-ledger.mjs";
+/** Each team's Messages, one object a team (2026-12-25, src/messages-room.mjs; the binding TEAM_ROOM): it asks Coder's own API as whoever typed @Coder or @Mate. */
+export class TeamRoom extends MessagesRoom {
+  constructor(state, env) { super(state, env, { coder: (req, who) => coderAs(req, env, state, who) }); }
+}
+const coderAs = (req, env, ctx, who) => { const m = machinesFor(env, ctx); return handleCoder(req, env, ctx, { authUser: async () => who, container: m.container, dropMachine: m.drop, cloudPaused: true }); };
 
 /** The key that locked Coder's cloud machine's control panel (src/coder-control.mjs); kept for the code that still imports it. */
 export { controlKeySync };
@@ -190,9 +198,19 @@ async function answer(request, env, ctx) {
     } else if (isSecurePath(url.pathname)) {
       // A TEAM'S SECURITY (2026-12-25, src/team-secure-routes.mjs): two-step sign-in for everyone and the company's own sign-in.
       res = await handleSecure(request, env, { authUser: (r) => authUser(r, env, { own: true }), coderAllowed });
+      // (How people must sign in may have changed: the team's Messages let everybody in anew.)
+      const at = request.method === "POST" && res.ok && /^\/([0-9a-f]{12})\/security\/(mfa|sso|unlink|connect|disconnect)$/.exec(url.pathname.slice(TEAM_PATH.length));
+      if (at) await renewLines(env, at[1]);
     } else if (url.pathname === TEAM_PATH || url.pathname.startsWith(TEAM_PATH + "/")) {
       // TEAMS (2026-12-25, src/team-routes.mjs): as the person themselves, whichever place the page is in.
       res = await handleTeam(request, env, ctx, { authUser: async (r) => { const u = await authUser(r, env, { own: true }); return u && u.how && u.how.sso ? companyUser(env, u, url.pathname) : u; }, coderAllowed });
+      // (Its Messages hear at once of whoever joined, left or changed.)
+      const changed = request.method === "POST" && res.ok && (/^\/([0-9a-f]{12})\//.exec(url.pathname.slice(TEAM_PATH.length)) || (url.pathname === TEAM_PATH + "/join" && [0, (await res.clone().json().catch(() => ({}))).team?.id]));
+      if (changed && changed[1]) await tellRoom(env, changed[1]);
+    } else if (url.pathname === MESSAGES_PATH || url.pathname.startsWith(MESSAGES_PATH + "/")) {
+      // A TEAM'S MESSAGES (2026-12-25, src/messages-routes.mjs): behind their own switch, CODER_MESSAGES.
+      res = await handleMessages(request, env, ctx, { authUser: async (r) => { const u = await authUser(r, env, { own: true }); return u && u.how && u.how.sso ? companyUser(env, u, url.pathname) : u; }, coderAllowed, coder: (req, who) => coderAs(req, env, ctx, who) });
+      if (res.status === 101) return res;
     } else if (url.pathname.startsWith("/api/coder/")) {
       const m = machinesFor(env, ctx);
       res = await handleCoder(request, env, ctx, { authUser: (r) => authUser(r, env), container: m.container, dropMachine: m.drop, cloudPaused: true });

@@ -17,6 +17,7 @@ export function docsText(html) {
   let s = String(html);
   const body = /<body[^>]*>([\s\S]*)<\/body>/i.exec(s);
   if (body) s = body[1];
+  s = s.replace(/<!--[\s\S]*?-->/g, ""); // (a part kept ready for later, like the teams' Messages, is not in it)
   s = s.replace(/<(script|style|noscript|svg|nav)\b[\s\S]*?<\/\1>/gi, "");
   s = s.replace(/<h([1-6])[^>]*>/gi, (_, n) => "\n\n" + "#".repeat(Number(n)) + " ").replace(/<\/h[1-6]>/gi, "\n");
   s = s.replace(/<li[^>]*>/gi, "\n- ").replace(/<(br|hr)\b[^>]*>/gi, "\n").replace(/<\/(p|div|section|ul|ol|table|tr|pre|blockquote|dl|dd|dt|header|footer|article|main)>/gi, "\n").replace(/<\/t[dh]>/gi, " | ");

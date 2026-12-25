@@ -38,7 +38,7 @@ export async function shop(o = {}) {
 }
 
 /** A person's browser: `in`: the team's id it opens in. `ctl.map(path)` may answer a call in the server's place. */
-export async function open(w, person, { where = "web", dark = false, at = "/", team: into = null, height = 860, ctx: old = null } = {}) {
+export async function open(w, person, { where = "web", dark = false, at = "/", team: into = null, height = 860, ctx: old = null, before = null } = {}) {
   const phone = where === "phone", errors = [], calls = [], ctl = { map: null, down: false };
   const ua = "Mozilla/5.0 " + (phone ? "(iPhone) GoFartherApp/1.0" : "(Macintosh)");
   const ctx = old || await (await browser()).newContext({ viewport: phone || where === "small" ? { width: 390, height: 844 } : { width: 1280, height }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: phone, isMobile: phone, userAgent: ua, locale: "en-US" });
@@ -65,6 +65,7 @@ export async function open(w, person, { where = "web", dark = false, at = "/", t
   });
   await ctx.route(/^https:\/\/(checkout|billing)\.stripe\.com\//, (route) => route.fulfill({ contentType: "text/html", body: "PAY HERE" }));
   await ctx.route(/^(?!https:\/\/(gofarther\.test|checkout\.stripe\.com|billing\.stripe\.com)|data:|blob:).*/, (route) => route.abort());
+  if (before) await before(ctx);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String((e && e.stack) || e)));
   await p.goto(HOME + at, { waitUntil: "domcontentloaded" });
   const see = (t, sel = "body") => p.waitForFunction(([x, s]) => { const e = document.querySelector(s); return e && e.innerText.replace(/\s+/g, " ").includes(x); }, [t, sel], { timeout: 15000 }).catch(async () => { throw new Error("never saw: " + t + "\n" + p.url() + "\n" + (await p.innerText("body")).slice(-1500) + "\n" + errors.join("\n")); });

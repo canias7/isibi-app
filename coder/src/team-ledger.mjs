@@ -454,6 +454,8 @@ const OPS = {
   seq: (s) => ({ ok: true, seq: (s.bill.seq += 1), customer: s.bill.customer }),
   // (One change of the paid seats at a time.)
   lock: (s, a, now) => { if (s.bill.lock && now - s.bill.lock < 60_000 && !a.off) return no("busy"); s.bill.lock = a.off ? 0 : now; return { ok: true }; },
+  // (For the team's Messages, src/messages-room.mjs: who is and was in it. `gone`: their account is deleted.)
+  roster: (s) => ({ ok: true, id: s.id, name: s.name, deleted: s.deleted, until: s.deleted ? s.deleted + TEAM.undoMs : 0, people: Object.values(s.people).map((p) => ({ uid: p.uid, name: nameOf(p), role: p.role, place: p.place, pic: Number(p.pic) || 0, does: String(p.does || ""), on: on(p) && !s.deleted && !draft(s), gone: !p.email })) }),
   seen: (s, a) => { const b = s.bill, had = b.seen.includes(a.id); if (!had && a.keep) b.seen = [...b.seen, a.id].slice(-100); return { ok: true, had }; },
 };
 

@@ -8,6 +8,7 @@ import { getJson, putJson } from "./coder-store.mjs";
 import { hideKeys } from "../container/coder-hidekeys.mjs";
 import { team } from "./team-ledger.mjs";
 import { isPlace, mayWrite, PLACE_WORDS } from "./team-place.mjs";
+import { closePrivate, withoutLines } from "./messages-ai.mjs";
 
 const CHAT = /^[a-z0-9][a-z0-9-]{2,40}$/;
 const metaKey = (uid, id) => "coder/" + uid + "/" + id + "/meta.json";
@@ -79,6 +80,7 @@ export async function readChat(env, bucket, teamId, { by, uid, place, id }, now 
   const r = await team(env, teamId, "chat", { by, uid, chat: id, chatVer: Number(meta.teamRead) || 0, title }, now);
   if (!r.ok) return { why: r.why };
   if (r.place !== place) return { why: "gone" };
-  const events = await getJson(bucket, "coder/" + place + "/" + id + "/events.json", []);
-  return { chat: { id, title, kind: mateChat(id) ? "mate" : "coder", at: Number(meta.at) || 0, running: meta.status === "running" }, events: readable(events) };
+  // (What an ask from the team's Messages brought along from a private chat is nobody's to read here: src/messages-ai.mjs.)
+  const { events, lines } = await closePrivate(bucket, place, id, await getJson(bucket, "coder/" + place + "/" + id + "/events.json", []));
+  return { chat: { id, title, kind: mateChat(id) ? "mate" : "coder", at: Number(meta.at) || 0, running: meta.status === "running" }, events: withoutLines(readable(events), lines) };
 }

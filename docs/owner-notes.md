@@ -9,6 +9,22 @@ This file holds the current month only. Earlier months are in
 [`owner-notes/2026-11.md`](owner-notes/2026-11.md)). When a new month starts, move the
 finished month's entries there. The "Waiting on you" list stays at the bottom of this file.
 
+## 2026-12-25: Messages for teams (built, switched off)
+
+- **Nothing changes yet.** It has its own switch besides the Team one, so it can be changed or taken out without touching anything else.
+- **Where:** its own place at the top, a # button beside Mate and Coder with the number of unread messages. Only people in a team see it.
+- **A normal chat.** On the left one list, newest first: Everyone, groups and people. Your messages right in dark bubbles, the others left with their picture.
+  Reply, react, edit, delete, pictures and files, search, "Read", "Mia is typing", a green dot for who is here.
+- **@ calls only your own Mates**, by the name you gave them (@Rosa). The answer comes back in the chat for everybody, with "Open" only for you. It uses your usage. @Coder does nothing there.
+- **Sharing:** a Coder or Mate chat can be put in a message as a copy to read. Whoever shared it can take it back.
+- **Private is private.** Nobody reads a chat they aren't in, the owner included. In a Mate chat that Premium people may read, what others wrote in private is left out.
+- **Notifications:** for messages to you, your @name and replies to you. Each chat: All, Only @me or Off, and hours for Do not disturb.
+- **Lost connection:** what you write waits and goes once, in order. Drafts are kept.
+- **Leaving:** out of the team, out of Messages at once. What was written stays with the name. A deleted team's messages go after 14 days.
+- **Cost:** about nothing for 10 people, $0 to $6 a month for 100, and $22 to $55 for 1,000 (an estimate).
+- On a phone it is a third button at the bottom, after Mate and Coder.
+- Before it is turned on: a new version of the desktop app.
+
 ## 2026-12-25: Teams, a secure workspace: company sign-in and two steps for everyone (built, switched off)
 
 - **Off with the teams.** Nothing changes for anybody until teams are switched on.
@@ -40,7 +56,6 @@ finished month's entries there. The "Waiting on you" list stays at the bottom of
   everybody (each connector, computer use, voice, plugins); people then see "Turned off by your team's owner".
 - **Each person picks a picture, a name and what they do** for the team; their Personal profile stays the same.
 - **Out is out:** somebody removed loses the team at once everywhere. The chats stay with the team and come back if they do.
-- Not in it yet: messages between people.
 
 ## 2026-12-25: The new first page of gofarther.dev
 
