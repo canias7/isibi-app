@@ -58,9 +58,11 @@ exports.files = async (c) => {
   fs.mkdirSync(path.join(mate, "many")); for (let i = 0; i < 3000; i++) fs.writeFileSync(path.join(mate, "many", "f" + i + ".txt"), "x"); await send("list-many"); await idle("Many listed.");
   await js("window.dispatchEvent(new CustomEvent('gf:settings')), true"); await until(() => js("!!document.querySelector('.cd-gset-nav')"), "Settings"); await js("[...document.querySelectorAll('.cd-gset-nav button')].find((b) => b.innerText.trim() === 'Files').click(), true"); await until(() => js("/Show in folder/.test((document.querySelector('.gls-set') || {}).innerText || '')"), "Files"); out.page = (await js("document.querySelector('.gls-set').innerText")).slice(0, 400); await shot("files-many"); await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true"); await wait(400);
   // Deleted by the person.
-  fs.rmSync(mate, { recursive: true, force: true }); await send("after-delete"); await idle("Still here."); out.again = [fs.existsSync(path.join(mate, "back.txt")), await dir() === mate];
+  // (Windows keeps a folder a running program works in, whatever deletes it, and what holds it: all in it goes, the folder itself stays. 2026-12-25.)
+  const held = (f) => { try { f(); return false; } catch (e) { if (process.platform !== "win32" || !["EPERM", "EBUSY", "EACCES"].includes(e.code)) throw e; return true; } };
+  held(() => fs.rmSync(mate, { recursive: true, force: true })); out.left = fs.existsSync(mate) ? fs.readdirSync(mate).filter((x) => !x.startsWith(".")) : []; await send("after-delete"); await idle("Still here."); out.again = [fs.existsSync(path.join(mate, "back.txt")), await dir() === mate];
   // Moved away with Documents: a new one is made and the chat goes on.
-  fs.renameSync(path.join(HOME, "Documents"), path.join(HOME, "Old papers")); await send("after-move"); await idle("Moved on."); const now = await dir(); out.moved = [now !== "" && fs.existsSync(path.join(now, "moved.txt")), path.relative(HOME, now)];
+  out.held = held(() => fs.renameSync(path.join(HOME, "Documents"), path.join(HOME, "Old papers"))); await send("after-move"); await idle("Moved on."); const now = await dir(); out.moved = [now !== "" && fs.existsSync(path.join(now, "moved.txt")), path.relative(HOME, now)];
 };
 
 /** The window closed: the app goes on, a job finishes, a schedule runs, and all of it is there when the window opens. Then the AI out of reach. */

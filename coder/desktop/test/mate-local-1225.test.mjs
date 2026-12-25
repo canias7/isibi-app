@@ -28,7 +28,7 @@ test("ML2 its Permissions page decides: Not now, Allow, Always allow (a folder, 
 });
 test("ML3 its folder: odd names, a very big file, thousands of files; deleted or moved by the person, the chat goes on", { skip, timeout: 400000 * SLOW }, () => {
   const o = run("files", { "make-odd": [write("Año nuevo é.txt", "x"), write("a 'quoted' name (1).md", "y"), text("Odd made.")], "read-huge": [read("huge.log"), text("Huge read.")], "list-many": [{ call: ["glob", { pattern: "many/*.txt" }] }, text("Many listed.")], "after-delete": [write("back.txt", "x"), text("Still here.")], "after-move": [bash("echo x > moved.txt"), text("Moved on.")] }, "ML3");
-  assert.deepEqual(o.odd, ["Año nuevo é.txt", "a 'quoted' name (1).md"].sort()); assert.match(o.page, /in ~.Documents.Mate[\s\S]*Open folder[\s\S]*f\d+\.txt/); assert.deepEqual(o.again, [true, true]); assert.equal(o.moved[0], true); assert.ok(o.sent.length >= 9);
+  assert.deepEqual(o.odd, ["Año nuevo é.txt", "a 'quoted' name (1).md"].sort()); assert.match(o.page, /in ~.Documents.Mate[\s\S]*Open folder[\s\S]*f\d+\.txt/); assert.deepEqual(o.left, [], "all in it went"); assert.deepEqual(o.again, [true, true]); if (process.platform !== "win32") assert.equal(o.held, false); assert.equal(o.moved[0], true); assert.ok(o.sent.length >= 9);
 });
 test("ML4 with the window closed it goes on: the job ends, a scheduled one runs, all there when it opens; the AI out of reach is said in plain words and the next message works", { skip, timeout: 500000 * SLOW }, () => {
   const o = run("shut", { "slow-job": [bash("sleep 4"), text("Slow done.")], "tick-task": [text("Ticked.")], "down-now": [text("no")], "up-now": [text("Up again.")] }, "ML4", { env: { CODER_MAX_RETRIES: "3" } });
