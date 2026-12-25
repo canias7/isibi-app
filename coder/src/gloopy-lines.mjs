@@ -23,6 +23,7 @@
 //
 // Each call and meeting has a key of its own in the addresses given to the services; what comes to them is also checked by the service's
 // own signature. A local Mate's are asked for, followed and told by its page; once told, they are kept on that computer and gone here.
+import { permsHere } from "./team-shared.mjs";
 import { getJson, putJson, updateJson } from "./coder-store.mjs";
 import { readJson, keysUnder, some, openTo, bodyUpTo, reply as json } from "./host-cloud.mjs";
 import { meKey } from "./coder-profile.mjs";
@@ -109,7 +110,7 @@ export async function askedOfLines(L, { who, mate, here = false, turn = 0, from 
   }
   if (a.op === "end") return endLine(L, { uid, mate, id: a.id }, now);
   if (!p || !p.allowed(who)) return { error: NOT_SET[kind].replace(/\.$/, "") + " here. Tell the owner, and offer another way" };
-  if (cleanPermissions(await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", {}))[kind === "call" ? "t_call" : "t_meet"] === "deny") return { error: "the owner's Permissions page never allows this" };
+  if ((await permsHere(bucket, uid, await getJson(bucket, "coder/" + uid + "/gloopy/permissions.json", {})))[kind === "call" ? "t_call" : "t_meet"] === "deny") return { error: "the owner's Permissions page never allows this" };
   const name = line((await getJson(bucket, meKey(uid), {}) || {}).name, 40), id = newId(kind), x = { uid, mate, id, key: newKey() };
   if (!here && from) { const done = ((await getJson(bucket, listKey(uid), null)) || {}).chain || {}; if (done[mate] && done[mate].from === from && done[mate].n >= LINE_CHAIN_MAX) return { error: "you have made " + LINE_CHAIN_MAX + " calls or meetings since the owner last wrote: say where things stand and wait for them" }; }
   const rec = { ...x, email: who.email, kind, here, at: now, turn, lang: a.lang, name };

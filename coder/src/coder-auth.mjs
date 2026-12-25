@@ -26,6 +26,8 @@
 
 import { accountDeleted } from "./coder-account-scope.mjs";
 
+import { splitPlace, isPlace, enterPlace, placeShut } from "./team-place.mjs";
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 /** How long the ticket of a sent code lasts. */
@@ -88,7 +90,8 @@ export async function proofFor(env, sessionId) {
  * gets for this session (makePass below), or "". A proof without a pass is just the proof, as before.
  */
 export function proofParts(proof) {
-  const s = typeof proof === "string" ? proof : "";
+  // (After a "~": the team whose place the call is for, team-place.mjs. It is no part of the proof.)
+  const s = splitPlace(proof).proof;
   const i = s.indexOf(".");
   return i < 0 ? { base: s, pass: "" } : { base: s.slice(0, i), pass: s.slice(i + 1) };
 }
@@ -221,6 +224,7 @@ export async function readRouteTicket(env, ticket, now = Date.now()) {
   let p;
   try { p = JSON.parse(dec.decode(unb64url(m[1]))); } catch { return null; }
   if (!p || typeof p.u !== "string" || !p.u || !Number.isInteger(p.v) || !Number.isFinite(p.x) || !(now < p.x)) return null;
+  if (await placeShut(env, p.u)) return null;
   return { uid: p.u, ver: p.v, expires: p.x };
 }
 
@@ -243,7 +247,7 @@ export async function readTicket(env, ticket, now = Date.now()) {
  * `{ down: true }` (Supabase could not be asked, so nobody is signed out for it).
  * Only `id` means signed in.
  */
-export async function authUser(request, env, { fetchFn = fetch } = {}) {
+export async function authUser(request, env, { fetchFn = fetch, own = false } = {}) {
   const header = request.headers.get("Authorization") || "";
   const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   if (!token || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return null;
@@ -269,7 +273,13 @@ export async function authUser(request, env, { fetchFn = fetch } = {}) {
   // through its code (Supabase's aal2), or this computer's trust for 30 days (a pass for this very session). Otherwise
   // `{ mfa: true }`: the app asks for the code.
   if (!(await twoFactorOk(env, u, token, proof, nowMs()))) return { mfa: true };
-  return { id: u.id, email: typeof u.email === "string" ? u.email : "" };
+  // (A place's id is never a sign-in's, 2026-12-25: one that looks like it is no account of ours.)
+  if (isPlace(u.id)) return null;
+  const user = { id: u.id, email: typeof u.email === "string" ? u.email : "" };
+  // IN A TEAM'S PLACE (2026-12-25, team-place.mjs): the team is asked whether this person is in it now. Not in it: PlaceStop is
+  // thrown, so no route can go on as if it were their Personal place. (`own`: a route about the person themselves.)
+  const at = splitPlace(proof).team;
+  return at && !own ? enterPlace(env, user, at, request) : user;
 }
 
 // ── TWO-FACTOR AUTHENTICATION WITH AN AUTHENTICATOR APP (owner, 2026-12-19: optional, TOTP only; coder-twofactor.mjs) ──

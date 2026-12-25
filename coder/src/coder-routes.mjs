@@ -345,6 +345,9 @@ import { inviteRoute } from "./coder-artifact-invite.mjs";
 import { serveArtifactFile, serveArtifactAsset, servedWithFiles, filesAddress } from "./coder-artifact-files.mjs";
 const PAGE_ID_RE = /^p[a-z0-9]{10}$/;
 import { pageLiveRoute } from "./coder-artifact-live.mjs";
+import { placeStop, stopAnswer } from "./team-place.mjs";
+import { permsHere, sharedFor } from "./team-shared.mjs";
+import { markChat } from "./team-chats.mjs";
 import { rememberPerson, peekNotices, dropNotices } from "./coder-artifact-share.mjs";
 import { idleHoursOf, WATCH_IDLE_HOURS, deliverToChat, takeInbox, sweepIdle, watchesOf, chatRepliesStopped } from "./coder-page-watch.mjs";
 import { servePublicArtifact, serveArtifactDb } from "./gloopy-pages.mjs";
@@ -975,7 +978,9 @@ const gloopyNotesKey = (uid) => ["coder", uid, "gloopy", GLOOPY_ID + ".md"].join
 const gloopyPermsKey = (uid) => ["coder", uid, "gloopy", "permissions.json"].join("/");
 /** What the owner changed in Gloopy's settings since its last message (changedNote), kept apart from the chat's own record so a run ending at the same moment is never written over. */
 const gloopyChangedKey = (uid) => ["coder", uid, "gloopy", "changed.json"].join("/");
-export const readPermissions = async (bucket, uid) => cleanPermissions(await getJson(bucket, gloopyPermsKey(uid), {}));
+const ownPermissions = async (bucket, uid) => cleanPermissions(await getJson(bucket, gloopyPermsKey(uid), {}));
+/** (In a team's place: as strict as the team asks, src/team-shared.mjs.) */
+export const readPermissions = async (bucket, uid) => permsHere(bucket, uid, await getJson(bucket, gloopyPermsKey(uid), {}));
 /** THE OWNER'S CUSTOM RULES FOR GLOOPY (2026-11-09: Always allow, Ask first or Never, in their own words), kept here. */
 const gloopyRulesKey = (uid) => ["coder", uid, "gloopy", "rules.json"].join("/");
 const newRuleId = () => "r" + crypto.randomUUID().replace(/-/g, "").slice(0, 10);
@@ -2113,6 +2118,11 @@ export async function handleCoder(request, env, ctx, deps) {
   // only the emails in CODER_USERS may use it; `everyone` on it: any account. Empty list = nobody.
   if (!coderAllowed(env, user)) return json({ error: "Coder is not open to this account yet." }, 403);
   const uid = user.id;
+  // IN A TEAM'S PLACE (2026-12-25; src/team-place.mjs): asked for every call, also a schedule's, a webhook's or GitHub's: still in
+  // the team, may write now, has agreed to be read. And a new chat is marked with the yes it was made under.
+  const stop = await placeStop(env, user, request.method, parts);
+  if (stop) return stopAnswer(stop);
+  if (user.place) await markChat(env, bucket, user, request.method, parts, url);
   // (Remembered so the owner can share a page with this account by email or username: group B, 2026-11-30.)
   await rememberPerson(bucket, user).catch(() => {});
 
@@ -5567,7 +5577,7 @@ async function gloopyCard(g, action) {
     const t = TOOL_PERMISSIONS.find((x) => x.key === p.tool.key), decision = ["once", "always"].includes(body.decision) ? body.decision : "deny";
     if (decision === "deny") { note = "(Note from Mate's app, not the owner: the owner said no to: " + p.step + ". It was not done. Don't do it another way: say what you would have done, and stop or go on without it.)"; said = "Denied: " + p.step; }
     else {
-      if (decision === "always") await putJson(bucket, gloopyPermsKey(uid), cleanPermissions({ ...(await readPermissions(bucket, uid)), [t.key]: "allow" }));
+      if (decision === "always") await putJson(bucket, gloopyPermsKey(uid), cleanPermissions({ ...(await ownPermissions(bucket, uid)), [t.key]: "allow" }));
       grant = p.tool.grant;
       note = "(Note from Mate's app, not the owner: the owner allowed" + (decision === "always" ? " this tool from now on" : t.job ? " this tool for this job" : ", this once") + ": " + p.step + ". It has not run yet: make " + (t.job || decision === "always" ? "the call you were about to make" : "that same call again, exactly as it was") + " now, and go on with the job.)";
       said = (decision === "always" ? "Always allow: " : "Allowed: ") + p.step;
@@ -5834,13 +5844,15 @@ async function tellPermissions(g, permissions) {
  */
 async function gloopyPermissions(g) {
   const { request, bucket, uid } = g;
+  // (`team`: what a team asks at least, for each row it set; a choice looser than that can't be picked.)
+  const team = await sharedFor(bucket, uid);
   const now = await readPermissions(bucket, uid);
   // (Each plugin connected, with its tools: the choices are the connector's own, the same Coder has; one nobody set is on Always
   // allow for Mate. `always`: its service asks for the owner's OK every time, so it can't be on Always allow. 2026-12-25.)
   const plugins = async () => (await readConnectors(bucket, uid)).filter((c) => !c.disabled && (c.tools || []).length).map((c) => ({ id: c.id, name: c.name, tools: c.tools.map((t) => { const asks = asksAlways(c, t), p = unsetPerm(c, t) ? "allow" : permOf(c, t); return { name: t.name, label: t.title || t.name, hint: String(t.description || "").replace(/\s+/g, " ").trim().slice(0, 160), mode: p === "block" ? "deny" : asks ? "ask" : p, ...(asks ? { always: true } : {}) }; }) }));
   // (`off`: what isn't set up for this person yet, said in its row.)
   const off = linesOff(g.env, g.user), row = ({ key, label, hint }) => ({ key, label, hint, ...(off[key] ? { off: off[key] } : {}) });
-  const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING });
+  const out = async (p) => json({ ok: true, permissions: p, list: FIRST_ROWS.map(row), tools: TOOL_PERMISSIONS.filter((t) => !t.first).map(row), plugins: await plugins(), modes: GLOOPY_MODES, default: DEFAULT_MODE, defaults: DEFAULTS, testing: TESTING, ...(team ? { team: team.perms } : {}) });
   if (request.method === "GET") return out(now);
   if (request.method !== "POST") return json({ error: "Mate has no permissions " + request.method }, 400);
   let body = {}; try { body = (await request.json()) || {}; } catch { body = {}; }
@@ -5854,8 +5866,8 @@ async function gloopyPermissions(g) {
   const set = body.set && typeof body.set === "object" ? body.set : {};
   const bad = Object.entries(set).find(([k, v]) => !ALL_KEYS.includes(k) || !GLOOPY_MODES.includes(v));
   if (bad || !Object.keys(set).length) return json({ error: "Give set: one or more of " + ALL_KEYS.join(", ") + ", each ask, allow or deny." }, 400);
-  const next = cleanPermissions({ ...now, ...set });
-  await putJson(bucket, gloopyPermsKey(uid), next);
+  await putJson(bucket, gloopyPermsKey(uid), cleanPermissions({ ...(await ownPermissions(bucket, uid)), ...set }));
+  const next = await readPermissions(bucket, uid);
   const diff = Object.fromEntries(ALL_KEYS.filter((k) => next[k] !== now[k]).map((k) => [k, next[k]]));
   const before = Object.keys(diff).length ? await getJson(bucket, keyOf(uid, g.id, "meta.json"), g.meta) : null;
   const meta = before ? await closeForSettings(bucket, uid, g.id, before) : null;

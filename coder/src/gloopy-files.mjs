@@ -7,6 +7,7 @@
 // `files` tool); its machine sends it here with the job's pass; the owner gets a card with Download. Both kinds are kept
 // per person (coder/<uid>/gloopy/files/<id>, listed in files.json), the oldest going first past FILES_MAX or
 // FILES_TOTAL_MAX, and are only ever given out to the owner (signed in) or to that person's running Gloopy job.
+import { placeShut } from "./team-place.mjs";
 
 /** At most: one file the owner attaches; one Gloopy sends (as its machine reads them); files kept; all of them together. */
 export const FILE_IN_MAX = 25 * 1024 * 1024, FILE_OUT_MAX = 5 * 1024 * 1024, FILES_MAX = 100, FILES_TOTAL_MAX = 300 * 1024 * 1024;
@@ -120,7 +121,7 @@ const enc = new TextEncoder();
 const b64url = (buf) => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 async function viewPass(env, uid, id, until) {
   const raw = String((env && env.CODER_TOKEN_KEY) || "");
-  if (raw.length < 32) return "";
+  if (raw.length < 32 || (await placeShut(env, uid))) return "";
   const k = await crypto.subtle.importKey("raw", enc.encode("coder-file-view-v1|" + raw), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return b64url(await crypto.subtle.sign("HMAC", k, enc.encode("view:" + uid + ":" + id + ":" + until)));
 }
