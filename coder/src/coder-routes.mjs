@@ -36,6 +36,7 @@
 import { openToEmail } from "./coder-open.mjs";
 import { accountDeleteRoute } from "./coder-account-delete.mjs";
 import { askedOfCoder, handedStates } from "./gloopy-coder.mjs";
+import { makeMedia } from "./gloopy-media.mjs";
 import { reportShown } from "../container/gloopy-coder.mjs";
 import { coderCloudOf, dropCloudChat, readCloudLine, joinCloudLine, leaveCloudLine, cloudWaitWords, cloudShortWords, DISK_FULL } from "./coder-cloud.mjs";
 import { gloopyCloudOf, hostTick, joinLine, leaveLine, readLine, moveLine, waitWords, shortWords, ERASE_PREFIX } from "./gloopy-cloud.mjs";
@@ -270,9 +271,11 @@ export function usageSummary(list, turn, { each = false } = {}) {
   const kinds = (arr, f) => [...new Set(arr.map(f).filter(Boolean))].slice(0, 5);
   const part = (arr) => ({ calls: arr.length, in: add(arr, "in"), cached: add(arr, "cached"), out: add(arr, "out"), reasoning: add(arr, "reasoning"), costTicks: add(arr, "cost_ticks"), efforts: kinds(arr, (u) => String(u.effort || "default").slice(0, 20)), said: kinds(arr, (u) => (typeof u.effortSaid === "string" ? u.effortSaid.slice(0, 20) : "")) });
   const check = all.filter((u) => u.kind === "check");
- const n = (v) => Math.max(0, Math.round(Number(v)) || 0), work = all.filter((u) => u.kind !== "check");
+  // (`made`: the pictures and videos it created, gloopy-media.mjs: how many, and what they cost.)
+  const made = all.filter((u) => u.kind === "picture" || u.kind === "video");
+  const n = (v) => Math.max(0, Math.round(Number(v)) || 0), work = all.filter((u) => !["check", "picture", "video"].includes(u.kind));
   // (`each`, Mate's: every call in order, with the effort it ran on and what of its input the cache served, to compare them. 2026-12-25.)
-  return { turn: Number(turn) || 0, ...part(work), ...(check.length ? { checker: part(check) } : {}), ...(each ? { each: work.slice(0, 200).map((u) => [String(u.effort || "default").slice(0, 20), n(u.in), n(u.cached), n(u.out), n(u.reasoning), n(u.cost_ticks)]) } : {}) };
+  return { turn: Number(turn) || 0, ...part(work), ...(check.length ? { checker: part(check) } : {}), ...(made.length ? { made: { pictures: made.filter((u) => u.kind === "picture").length, videos: made.filter((u) => u.kind === "video").length, costTicks: add(made, "cost_ticks") } } : {}), ...(each ? { each: work.slice(0, 200).map((u) => [String(u.effort || "default").slice(0, 20), n(u.in), n(u.cached), n(u.out), n(u.reasoning), n(u.cost_ticks)]) } : {}) };
 }
 /**
  * WHAT FILLS THE CONVERSATION, KEPT ON THE CHAT FOR /context (batch 7 of "Go Claude Code way", MISS-62): the machine's
@@ -1918,7 +1921,7 @@ export async function handleCoder(request, env, ctx, deps) {
     },
   });
   // ── ONE OF GLOOPY'S FILES, SHOWN (the audit, 2026-11-10; src/gloopy-files.mjs): a PDF or a picture, the same way. ──
-  if (parts[0] === "gloopy-view" && parts.length === 3 && request.method === "GET") return serveFileView(env, bucket, decodeURIComponent(parts[1]), parts[2], url);
+  if (parts[0] === "gloopy-view" && parts.length === 3 && request.method === "GET") return serveFileView(env, bucket, decodeURIComponent(parts[1]), parts[2], url, Date.now(), { range: request.headers.get("range") || "" });
   // ── A SAVED LOGIN, FOR GLOOPY'S MACHINE (2026-11-09; src/gloopy-vault.mjs): asked by its service with the running
   // job's own pass (as the Worker's egress is), for the one site its browser is on; never by the page or the AI. ──
   if (parts[0] === "gloopy-vault" && parts.length === 1 && request.method === "POST") return gloopyVaultAsk(request, env, bucket);
@@ -1943,6 +1946,12 @@ export async function handleCoder(request, env, ctx, deps) {
   // ── GLOOPY HANDS CODING TO CODER (2026-12-24; src/gloopy-coder.mjs): asked by its machine with the running job's own pass;
   // what follows are that person's own requests to Coder. ──
   if (parts[0] === "gloopy-coder" && parts.length === 1 && request.method === "POST") return gloopyCoderAsk(request, env, ctx, deps, bucket, coderHost);
+  // ── MATE'S PICTURES AND VIDEOS (2026-12-25; src/gloopy-media.mjs): asked by its machine with the running job's own pass. ──
+  if (parts[0] === "gloopy-media" && parts.length === 1 && request.method === "POST") {
+    const uid = await gloopyJob(request, env, bucket);
+    if (!uid) return json({ error: "not allowed" }, 403);
+    return json(await makeMedia(env, bucket, { uid }, await request.json().catch(() => null), { fetchFn: deps.fetchFn || fetch }));
+  }
   // ── A CODER CHAT'S ATTACHED FILE, FOR ITS MACHINE (audit M-d-14; src/coder-attach.mjs): with that chat's running job's own
   // pass, as Gloopy's; nothing else is given out. ──
   if (parts[0] === "coder-file-get" && parts.length === 1 && request.method === "POST") return coderJobFile(request, env, bucket);

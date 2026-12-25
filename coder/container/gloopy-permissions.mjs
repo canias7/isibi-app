@@ -55,6 +55,8 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_write", label: "Create files", hint: "Writes a new file, or a whole file again", tools: ["write"], does: "create a file" },
   { key: "t_edit", label: "Change files", hint: "Changes part of a file", tools: ["edit"], does: "change a file", from: "t_write" },
   { key: "t_files", label: "Send you files", hint: "Puts a file it made in the chat", tools: ["files"], does: "send you a file" },
+  { key: "t_image", label: "Create pictures", hint: "Makes and changes pictures (each one uses Grok)", tools: ["create_image"], does: "create a picture" },
+  { key: "t_video", label: "Create videos", hint: "Makes short videos (each one uses Grok)", tools: ["create_video"], does: "create a video" },
   { key: "t_getfiles", label: "Get files you sent it", hint: "Opens again a file you sent, or one it made before", tools: ["files"], when: (a) => a.action === "get" || a.action === "list", does: "get the files you sent it for this job", job: true, from: "t_files" },
   { key: "t_page", label: "Publish pages", hint: "Makes a page to read and keep, like a report", tools: ["page"], does: "publish a page" },
   { key: "t_ask", label: "Ask you questions", hint: "Asks when it can’t choose for you", tools: ["ask_user"], does: "ask you a question", gone: true },

@@ -1,0 +1,21 @@
+/* A PICTURE OR A VIDEO MATE MADE (2026-12-25; gloopy-made.js): floating, no card, lined up with its words. Light and dark here. */
+#gfApp .cd-made { margin: 6px 0 14px; max-width: 460px; }
+#gfApp .cd-made-p { display: block; padding: 0; border: 0; background: none; cursor: zoom-in; max-width: 100%; }
+#gfApp .cd-made-p img { display: block; max-width: 100%; max-height: 420px; width: auto; height: auto; border-radius: 12px; }
+#gfApp .cd-made-p:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 12px; }
+#gfApp .cd-made-v { display: block; width: auto; max-width: 100%; max-height: 420px; border-radius: 12px; background: #000; }
+#gfApp .cd-made-ph { display: block; width: 280px; max-width: 100%; aspect-ratio: 1; border-radius: 12px; background: #ece8e0; animation: cd-made-w 1.6s ease-in-out infinite; }
+#gfApp .cd-made-ph.is-video { width: 420px; aspect-ratio: 16 / 9; }
+#gfApp .cd-made-gone { color: #6b665e; font-size: 14px; }
+#gfApp .cd-made-l { display: flex; align-items: center; gap: 12px; margin-top: 7px; font-size: 13px; color: #6b665e; }
+#gfApp .cd-made-l span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gfApp .cd-made-b { flex: none; padding: 4px 0; border: 0; background: none; font: inherit; font-weight: 500; color: #1f1e1c; cursor: pointer; }
+#gfApp .cd-made-b:hover { text-decoration: underline; }
+#gfApp .cd-made-b:disabled { opacity: .5; }
+#gfApp .cd-view-body video, .cd-view-body video { max-width: 100%; max-height: 100%; }
+html[data-theme="dark"] #gfApp .cd-made-ph { background: #3a3833; }
+html[data-theme="dark"] #gfApp :is(.cd-made-gone, .cd-made-l) { color: #aeaaa1; }
+html[data-theme="dark"] #gfApp .cd-made-b { color: #ececea; }
+@keyframes cd-made-w { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { #gfApp .cd-made-ph { animation: none; } }
+@media (max-width: 640px) { #gfApp .cd-made { max-width: 100%; } #gfApp .cd-made-b { min-height: 40px; } }
