@@ -1,7 +1,8 @@
 // WHAT GLOOPY MAY DO ON ITS OWN (owner, 2026-11-09: "on the settings for Gloopy ... a list of things, and then have ask,
 // deny, and always allow"; like Grok Bot's Custom Rules, "Ask first" or "Allow automatically", and dots' custom rules).
 // One setting for each kind of action that matters: Ask (a card each time: Allow once, Always allow or Deny), Always
-// allow, or Deny (Gloopy doesn't do it, not even another way).
+// allow, or Deny (Gloopy doesn't do it, not even another way). Nothing else decides (2026-12-25): what a row allows is never
+// asked about (gloopy-check.mjs decide).
 //
 // FOR TESTING, EVERYTHING IS "ALWAYS ALLOW" (owner, 2026-11-09: "the default for testing and all what we're doing is
 // going to be like always allow, so we can test it"): no cards. The check before a browser step still runs (owner,
@@ -29,22 +30,38 @@ export const PERMISSIONS = Object.freeze([
 ].map((p) => Object.freeze(p)));
 export const PERMISSION_KEYS = Object.freeze(PERMISSIONS.map((p) => p.key));
 /**
- * ITS TOOLS, EACH WITH THE SAME THREE CHOICES (2026-12-24, the Permissions page in the sidebar). `tools`: the names it covers.
- * `job`: one OK covers that tool until the job ends (a card for every click in the browser would be no use); without it, each
- * call asks. Tools whose choice is one of the kinds above (pay, sign_in, schedule, webhook) are not here twice. Asking the owner,
- * its checklist and handing over the browser need no choice: they do nothing on their own.
+ * EVERYTHING ELSE IT CAN DO, A ROW EACH, WITH THE SAME THREE CHOICES (2026-12-24, the Permissions page; one row for each thing
+ * since 2026-12-25). To remove a row, take its line out: what it covered then needs another row, or the test that every tool has
+ * one fails (test/mate-perms-1224.test.mjs MP1).
+ *   tools:  the tools it covers. `when`: only these calls of them (the others fall under the tool's next row).
+ *   job:    one OK covers it until the job ends (a card for every click in the browser would be no use); without it, each call asks.
+ *   under:  a row this one is part of: Never there stops it too, and Ask there asks when this row doesn't.
+ *   from:   the row it was split from: a choice the owner made there counts here until they make another.
+ *   first:  shown in the first group, after that kind. gone: on Never the tool is taken away.
  */
 export const TOOL_PERMISSIONS = Object.freeze([
+  { key: "t_resched", label: "Change or remove schedules", hint: "Changes, restarts or removes one it set (pausing is always fine)", tools: ["schedule", "update_scheduled_task"], when: (a, name) => (name === "schedule" ? ["edit", "resume", "remove"].includes(a.action) : !(a.enabled === false && Object.keys(a).every((k) => k === "taskId" || k === "enabled" || a[k] == null))), does: "change your schedules", from: "schedule", first: "schedule" },
   { key: "t_browser", label: "Browser", hint: "Opens sites, clicks, types and fills in forms", tools: ["browser"], does: "use its browser for this job", job: true },
+  { key: "t_upload", label: "Upload files to sites", hint: "Gives a file to a site in its browser", tools: ["browser"], when: (a) => a.action === "upload", does: "upload a file to a site", under: "t_browser", from: "t_browser" },
+  { key: "t_download", label: "Download files", hint: "Keeps a file a site gives its browser", tools: [], does: "keep the files its browser downloads in this job", job: true, from: "t_browser" },
   { key: "t_search", label: "Web search", hint: "Looks things up on the web", tools: ["web_search"], does: "search the web for this job", job: true },
   { key: "t_fetch", label: "Read web pages", hint: "Reads a page from its address", tools: ["web_fetch"], does: "read web pages for this job", job: true },
-  { key: "t_bash", label: "Commands", hint: "Runs programs on its computer", tools: ["bash", "powershell", "monitor"], does: "run a command" },
+  { key: "t_bash", label: "Commands", hint: "Runs programs on its computer", tools: ["bash", "powershell"], does: "run a command" },
+  { key: "t_bg", label: "Commands in the background", hint: "Leaves a program running while it goes on", tools: ["monitor", "bash", "powershell"], when: (a, name) => name === "monitor" || String(a.run_in_background) === "true", does: "run a command in the background", under: "t_bash", from: "t_bash" },
+  { key: "t_stop", label: "Stop a running command", hint: "Ends a command it left running", tools: ["stop_job"], does: "stop a command that is running" },
   { key: "t_screen", label: "Mouse and keyboard", hint: "Controls the whole screen of its computer", tools: ["screen"], does: "use its computer’s mouse and keyboard for this job", job: true },
-  { key: "t_read", label: "Read files", hint: "Opens and searches the files on its computer", tools: ["read", "grep", "glob"], does: "read files on its computer for this job", job: true },
-  { key: "t_write", label: "Create and change files", hint: "Writes files on its computer", tools: ["write", "edit"], does: "change a file" },
+  { key: "t_read", label: "Read files", hint: "Opens the files on its computer", tools: ["read"], does: "read files on its computer for this job", job: true },
+  { key: "t_find", label: "Search files", hint: "Looks for files, and for words inside them", tools: ["grep", "glob"], does: "search the files on its computer for this job", job: true, from: "t_read" },
+  { key: "t_write", label: "Create files", hint: "Writes a new file, or a whole file again", tools: ["write"], does: "create a file" },
+  { key: "t_edit", label: "Change files", hint: "Changes part of a file", tools: ["edit"], does: "change a file", from: "t_write" },
   { key: "t_files", label: "Send you files", hint: "Puts a file it made in the chat", tools: ["files"], does: "send you a file" },
-  { key: "t_page", label: "Pages", hint: "Makes a page to read and keep, like a report", tools: ["page"], does: "make a page" },
+  { key: "t_getfiles", label: "Get files you sent it", hint: "Opens again a file you sent, or one it made before", tools: ["files"], when: (a) => a.action === "get" || a.action === "list", does: "get the files you sent it for this job", job: true, from: "t_files" },
+  { key: "t_page", label: "Publish pages", hint: "Makes a page to read and keep, like a report", tools: ["page"], does: "publish a page" },
+  { key: "t_ask", label: "Ask you questions", hint: "Asks when it can’t choose for you", tools: ["ask_user"], does: "ask you a question", gone: true },
+  { key: "t_todo", label: "Checklist", hint: "Shows its steps for a bigger job", tools: ["todo"], does: "show you a checklist for this job", job: true, gone: true },
+  { key: "t_hand", label: "Hand you the browser", hint: "Lets you do a step only you can do, like a CAPTCHA", tools: ["handoff"], does: "hand you its browser" },
   { key: "t_notify", label: "Notifications", hint: "Tells you when something is done", tools: ["notify"], does: "send you a notification" },
+  { key: "t_memory", label: "Remember things about you", hint: "Writes what it learns in its notes", tools: ["write", "edit"], when: () => false, does: "write in its notes in this job", job: true },
   { key: "t_vault", label: "Vault", hint: "Adds and changes the logins and details you saved", tools: ["vault"], does: "change your Vault" },
   { key: "t_keys", label: "API keys", hint: "Asks you for a key a job needs", tools: ["request_secret"], does: "ask you for an API key" },
   { key: "t_skill", label: "Skills", hint: "Follows a recipe you saved in Plugins, or a plugin’s", tools: ["skill"], does: "use one of your skills" },
@@ -52,11 +69,29 @@ export const TOOL_PERMISSIONS = Object.freeze([
   { key: "t_coder", label: "Coder", hint: "Hands coding work to Coder", tools: ["coder"], does: "give a job to Coder" },
   { key: "t_new", label: "Make another Mate", hint: "A new one in your list, when you ask for it", tools: ["new_gloopy"], does: "make another Mate" },
 ].map((p) => Object.freeze({ ...p, tools: Object.freeze(p.tools) })));
+/** The tools whose row is one of the kinds in the first group (looked at where the tool runs, for what each call would do). */
+export const KIND_OF_TOOL = Object.freeze({ pay: "buy", sign_in: "login", schedule: "schedule", webhook: "events", create_scheduled_task: "schedule", update_scheduled_task: "schedule", list_scheduled_tasks: "schedule" });
+/** The first group as the page shows it: the kinds, and the rows that go with them. */
+export const FIRST_ROWS = Object.freeze(PERMISSIONS.flatMap((p) => [p, ...TOOL_PERMISSIONS.filter((t) => t.first === p.key)]));
 /** Every choice the owner has: the kinds of step, then the tools. */
 export const ALL_PERMISSIONS = Object.freeze([...PERMISSIONS, ...TOOL_PERMISSIONS]);
 export const ALL_KEYS = Object.freeze(ALL_PERMISSIONS.map((p) => p.key));
-/** The entry a tool's name falls under, or null (it has no choice of its own). */
-export const toolPermission = (name) => TOOL_PERMISSIONS.find((p) => p.tools.includes(name)) || null;
+/**
+ * The row a call falls under, or null (it has none of its own). `args`: its input; without it, the tool's plain row. `memory`: it
+ * writes one of Mate's own notes files.
+ */
+export function toolPermission(name, args = null, { memory = false } = {}) {
+  const mine = TOOL_PERMISSIONS.filter((p) => p.tools.includes(name));
+  return (memory ? mine.find((p) => p.key === "t_memory") : null) || (args && typeof args === "object" ? mine.find((p) => p.when && p.key !== "t_memory" && p.when(args, name)) : null) || mine.find((p) => !p.when) || (mine.length === 1 && !KIND_OF_TOOL[name] ? mine[0] : null);
+}
+/** A row's choice with the row it is part of: Never in either stops it; else its own Ask, or the other's. { mode, by } */
+export function modeOf(row, perms) {
+  const up = row && row.under ? TOOL_PERMISSIONS.find((p) => p.key === row.under) : null, m = (r) => (r && perms[r.key]) || "allow";
+  for (const mode of ["deny", "ask"]) for (const r of [row, up]) if (r && m(r) === mode) return { mode, by: r };
+  return { mode: "allow", by: row };
+}
+/** The tools taken away (`gone` rows on Never). */
+export const goneTools = (perms) => { const p = cleanPermissions(perms); return TOOL_PERMISSIONS.filter((t) => t.gone && p[t.key] === "deny").flatMap((t) => t.tools); };
 /** Ask: a card each time. Allow: always, without asking. Deny: never. */
 export const MODES = Object.freeze(["ask", "allow", "deny"]);
 /** While the owner tests Gloopy (owner, 2026-11-09): everything is allowed. Set to false when testing is over. */
@@ -74,7 +109,8 @@ export const DEFAULTS = Object.freeze(Object.fromEntries(ALL_KEYS.map((k) => [k,
 export function cleanPermissions(raw) {
   const x = raw && typeof raw === "object" ? raw : {};
   const out = {};
-  for (const k of ALL_KEYS) out[k] = MODES.includes(x[k]) ? x[k] : defaultFor(k);
+  // (A row split from another keeps the choice made there: `from`.)
+  for (const k of ALL_KEYS) { const t = TOOL_PERMISSIONS.find((p) => p.key === k); out[k] = MODES.includes(x[k]) ? x[k] : t && t.from && MODES.includes(x[t.from]) ? x[t.from] : defaultFor(k); }
   return out;
 }
 
@@ -90,6 +126,6 @@ export function permissionLines(perms) {
   // NEVER, SAID BEFORE STARTING (live test, 2026-11-13: with Buy or pay on Never, Gloopy opened the shop and typed the
   // owner's address in, and only learned it couldn't pay at the card): the owner hears it first, and decides.
   const word = { allow: "always allowed: go ahead, then say what you did", ask: "ask first", deny: "never: don't do it, not even another way. If a task needs it, say so before you start, and do the rest only if the owner still wants it" };
-  const tools = TOOL_PERMISSIONS.filter((x) => p[x.key] !== "allow").map((x) => "- The tool " + x.tools.join(", ") + " (" + x.label + "): " + (p[x.key] === "deny" ? word.deny : "just use it: the owner is asked on a card by the app"));
+  const tools = TOOL_PERMISSIONS.filter((x) => p[x.key] !== "allow").map((x) => "- " + (x.tools.length ? "The tool " + x.tools.join(", ") : "Its browser") + " (" + x.label + (x.when ? ": " + x.hint.toLowerCase() : "") + "): " + (p[x.key] === "deny" ? word.deny : "just use it: the owner is asked on a card by the app"));
   return [...PERMISSIONS.map((x) => "- " + x.label + " (" + x.hint.toLowerCase() + "): " + word[p[x.key]]), ...tools].join("\n");
 }
