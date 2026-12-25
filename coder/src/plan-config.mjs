@@ -41,7 +41,7 @@ export const GIVES = Object.freeze([["Coder", "builds and fixes your apps"], ["M
 export const SCREEN_CONTROL_SHOWN = false;
 export const givesNow = () => GIVES.filter(([name]) => SCREEN_CONTROL_SHOWN || name !== "Screen control");
 /**
- * THE TEAM PLAN. Its two kinds of seat have the same features; only the use differs. `cents`: a month for one person; `times`: the use, as so
+ * THE TEAM PLAN. Its two kinds of seat have the same features and differ in use; `sees` is the one thing more a seat has, as its card says it. `cents`: a month for one person; `times`: the use, as so
  * many times the first personal plan's. `owner`: the seat of whoever makes the team, so a team starts at that seat's price. `maxPeople`: the
  * owner included; more than that is Custom. `open`: a team can be made (until then its card says "Coming soon" and shows only its prices).
  * `endsPersonal`: whoever pays for a team and has a personal plan has that ended then, and what is left of it credited (false: both go on).
@@ -49,7 +49,7 @@ export const givesNow = () => GIVES.filter(([name]) => SCREEN_CONTROL_SHOWN || n
  */
 export const TEAM = Object.freeze({
   open: false, owner: "premium", maxPeople: 100, endsPersonal: true,
-  seats: Object.freeze([{ id: "standard", name: "Standard", cents: 3000, times: 1.5 }, { id: "premium", name: "Premium", cents: 10000, times: 5 }].map(Object.freeze)),
+  seats: Object.freeze([{ id: "standard", name: "Standard", cents: 3000, times: 1.5 }, { id: "premium", name: "Premium", cents: 10000, times: 5, sees: "sees what Standard seats asked the AI" }].map(Object.freeze)),
   strong: "Secure workspace with SAML SSO and MFA",
   gives: Object.freeze(["Everything in Personal for each person", "Secure workspace with SAML SSO and MFA", "See who is working and on what", "Invite and remove people", "Shared plugins, skills and permissions"]),
 });

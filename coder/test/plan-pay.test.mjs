@@ -47,10 +47,10 @@ test("cancel: runs to its end, can be taken back; a renewal starts the month aga
   const later = Date.now() + 30 * 86400000 + 5000; t.S.renew(); await reconcile(t.env, "u1", { fetchFn: t.S.fetch });
   assert.equal((await account(t.env, "u1", "view", {}, later)).view.month.used, 0);
 });
-test("a payment refused: a week of grace, then paused; cancelling then ends it at once and stops the card being tried", async () => {
+test("a payment refused: two weeks of grace, then paused; cancelling then ends it at once and stops the card being tried", async () => {
   const t = setup(); await buy(t); const day = 86400000, end = t.S.subs[0].items.data[0].current_period_end * 1000;
   t.S.renew(false); assert.equal(await t.news(t.S.subs[0]), 200);
-  const at = async (d) => (await account(t.env, "u1", "view", {}, end + d * day)).view; assert.equal((await at(6)).state, "past_due"); assert.equal((await at(8)).state, "unpaid"); assert.equal((await at(8)).stopped.which, "past_due");
+  const at = async (d) => (await account(t.env, "u1", "view", {}, end + d * day)).view; assert.equal((await at(13)).state, "past_due"); assert.equal((await at(15)).state, "unpaid"); assert.equal((await at(15)).stopped.which, "past_due");
   await t.me("/cancel", {}); assert.equal(t.S.subs[0].status, "canceled");
 });
 test("refunded: over now and never renewed; buying again the same day works", async () => {
@@ -154,7 +154,7 @@ test("cancelling or deleting with a change waiting: the change goes too; a cance
   const u = setup(); assert.equal((await u.me("/change", PRO)).data.why, "none"); assert.equal((await u.me("/stay", {})).status, 409); await buy(u); u.S.renew(false); await u.news(u.S.subs[0]); assert.equal((await u.me("/change", plan("max"))).data.why, "have"); assert.equal((await u.me("/change", plan("max"), { ua: "x GoFartherApp/1" })).status, 403);
 });
 test("the page is told the same list for every plan, and Screen control only once it is on", async () => {
-  const v = (await setup().me("")).data; assert.deepEqual(v.gives.map((g) => g[0]), ["Coder", "Mate"]); assert.deepEqual(v.plans.map((p) => p.use), ["Usage for everyday work", "5x the usage of Pro", "10x the usage of Pro"]); assert.equal(v.save, 17); assert.deepEqual(v.team, { open: false, price: { month: "$100", year: "$1,000" }, seats: [{ id: "standard", name: "Standard", price: { month: "$30", year: "$300" } }, { id: "premium", name: "Premium", use: "more than 3x the usage", price: { month: "$100", year: "$1,000" } }], most: 100 });
+  const v = (await setup().me("")).data; assert.deepEqual(v.gives.map((g) => g[0]), ["Coder", "Mate"]); assert.deepEqual(v.plans.map((p) => p.use), ["Usage for everyday work", "5x the usage of Pro", "10x the usage of Pro"]); assert.equal(v.save, 17); assert.deepEqual(v.team, { open: false, price: { month: "$100", year: "$1,000" }, seats: [{ id: "standard", name: "Standard", price: { month: "$30", year: "$300" } }, { id: "premium", name: "Premium", use: "more than 3x the usage", sees: "sees what Standard seats asked the AI", price: { month: "$100", year: "$1,000" } }], most: 100 });
 });
 
 test("ended now for a team: the days left are credited once; an unpaid renewal is not; a change waiting goes", async () => {
