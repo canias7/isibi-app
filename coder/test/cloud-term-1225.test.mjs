@@ -114,7 +114,7 @@ test("a sleeping computer is woken only by opening a terminal", () => {
 test("much printed at once: the newest is kept, and the page is told to draw it afresh", async (t) => {
   const m = await machine(t); await open(m, "term-gggg");
   await m.post("/term/input", { id: "term-gggg", data: "seq 1 200000; echo the-end\r" });
-  const r = await until(async () => { const x = await m.read("", 600); return /the-end\r\n/.test(x.text["term-gggg"] || "") && x; }, 20000);
+  const r = await until(async () => { const x = await m.read("", 600); /* (not the typed line itself, which says the-end too) */ return /200000\r\nthe-end\r\n/.test(x.text["term-gggg"] || "") && x; }, 20000);
   assert.match(r.text["term-gggg"], /199999\r\n200000\r\nthe-end/);
   const kept = await m.read("term-gggg.5"); assert.ok(kept.text["term-gggg"].length <= 400_000); assert.equal(kept.all.find((e) => e.id).fresh, true);
 });
