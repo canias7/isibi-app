@@ -1,33 +1,55 @@
 /* PLANS (2026-12-25; plans.js). The dark colours are here too, from html[data-theme], as cloud-env.css does. */
-html { --pl-bg: #ffffff; --pl-ln: #e8e5df; --pl-tx: #1f1e1d; --pl-dm: #6b665e; --pl-tr: #ebe7e0; --pl-dk: #1f1e1d; --pl-dkt: #ffffff; --pl-near: #b7791f; --pl-bad: #b3261e; --pl-warn: #8a5a12; --pl-hv: #f3f1ec; }
-html[data-theme="dark"] { --pl-bg: #2e2d2b; --pl-ln: #43413c; --pl-tx: #eeece6; --pl-dm: #a8a49c; --pl-tr: #45433e; --pl-dk: #eeece6; --pl-dkt: #1f1e1d; --pl-near: #e3b566; --pl-bad: #ff9d92; --pl-warn: #e3b566; --pl-hv: #3a3936; }
+html { --pl-bg: #ffffff; --pl-ln: #e8e5df; --pl-tx: #1f1e1d; --pl-dm: #6b665e; --pl-tr: #ebe7e0; --pl-dk: #1f1e1d; --pl-dkt: #ffffff; --pl-near: #b7791f; --pl-bad: #b3261e; --pl-warn: #8a5a12; --pl-hv: #f3f1ec; --pl-seg: #e5dfd7; --pl-on: #ffffff; --pl-ok: #23764a; }
+html[data-theme="dark"] { --pl-bg: #2e2d2b; --pl-ln: #43413c; --pl-tx: #eeece6; --pl-dm: #a8a49c; --pl-tr: #45433e; --pl-dk: #eeece6; --pl-dkt: #1f1e1d; --pl-near: #e3b566; --pl-bad: #ff9d92; --pl-warn: #e3b566; --pl-hv: #3a3936; --pl-seg: #3a3835; --pl-on: #57544e; --pl-ok: #7fcf9f; }
 #gfApp .pl-page, .pl-page { box-sizing: border-box; width: 100%; font: 14px/1.5 Inter, system-ui, sans-serif; color: var(--pl-tx); text-align: left; }
-.cd-page:not(.cd-set-page) .pl-page { max-width: 980px !important; margin: 0 auto; }
+.cd-page:not(.cd-set-page) .pl-page { max-width: 1110px !important; margin: 0 auto; }
 .cd-page:not(.cd-set-page) .pl-page.pl-plan { max-width: 620px !important; }
 .pl-page p { margin: 0; }
 .pl-page h2 { margin: 0; font: 600 16px/1.4 Inter, system-ui, sans-serif; color: var(--pl-tx); }
 .pl-h1 { margin: 0 0 14px; font: 700 28px/1.2 Inter, system-ui, sans-serif; color: var(--pl-tx); }
-.pl-page .pl-lead { margin: 0 0 18px; color: var(--pl-dm); max-width: 620px; }
-.pl-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.pl-top { display: flex; flex-direction: column; align-items: center; margin: 4px 0 26px; }
+.pl-top h1 { margin: 0 0 24px; font: 700 30px/1.2 Inter, system-ui, sans-serif; color: var(--pl-tx); text-align: center; }
+.pl-side { display: flex; padding: 4px; border-radius: 26px; background: var(--pl-seg); }
+.pl-pickone { border: 0; background: none; padding: 0; font: 400 15px/1.4 Inter, system-ui, sans-serif; color: var(--pl-tx); cursor: pointer; }
+.pl-side .pl-pickone { min-height: 40px; padding: 8px 25px; border-radius: 22px; }
+.pl-side .is-on { background: var(--pl-on); font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+.pl-every { display: flex; gap: 26px; margin-top: 16px; }
+.pl-every .pl-pickone { min-height: 38px; color: var(--pl-dm); border-bottom: 2px solid transparent; }
+.pl-every .is-on { color: var(--pl-tx); font-weight: 600; border-bottom-color: var(--pl-tx); }
+.pl-save { margin-left: 5px; font-size: 13px; font-weight: 500; color: var(--pl-ok); }
+.pl-page .pl-lead { margin: 0 auto 14px; color: var(--pl-dm); max-width: 620px; text-align: center; }
+.pl-fix { display: flex; justify-content: center; margin: 0 0 20px; }
+.pl-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.pl-cards.is-two { grid-template-columns: repeat(2, minmax(0, 354px)); justify-content: center; }
 .pl-card, .pl-box { box-sizing: border-box; background: var(--pl-bg); border: 1px solid var(--pl-ln); border-radius: 14px; padding: 20px; }
-.pl-card { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-.pl-page .pl-price { color: var(--pl-dm); min-height: 40px; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 5px; }
-.pl-price b { font: 600 28px/1.4 Inter, system-ui, sans-serif; color: var(--pl-tx); }
+.pl-page .pl-card { display: flex; flex-direction: column; align-items: stretch; border-radius: 20px; padding: 26px; }
+.pl-page .pl-card.is-best { border-color: var(--pl-dk); box-shadow: inset 0 0 0 1px var(--pl-dk); }
+.pl-name { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
+.pl-tag { padding: 4px 12px; border-radius: 14px; background: var(--pl-dk); color: var(--pl-dkt); font-size: 12.5px; line-height: 1.45; }
+.pl-card h3 { margin: 18px 0 4px; font: 700 21px/1.3 Inter, system-ui, sans-serif; color: var(--pl-tx); }
+.pl-act { min-height: 48px; margin: 18px 0 22px; display: grid; align-items: center; }
+.pl-page .pl-act .pl-btn { width: 100%; min-height: 48px; border-radius: 24px; font-weight: 600; }
+.pl-page .pl-price { color: var(--pl-dm); display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 5px; min-height: 48px; }
+.pl-price b { font: 500 36px/1.3 Inter, system-ui, sans-serif; letter-spacing: -.5px; color: var(--pl-tx); }
+.pl-ask { max-width: 520px; margin: 40px auto; padding: 24px; border: 1px solid var(--pl-ln); border-radius: 20px; background: var(--pl-bg); }
+.pl-ask h2 { font-size: 19px; margin: 0 0 8px; }
+.pl-page .pl-under { margin: 22px 0 0; text-align: center; color: var(--pl-dm); font-size: 13px; line-height: 1.6; }
+.pl-under a { color: inherit; }
 .pl-for, .pl-fine, .pl-use small, .pl-sw small { color: var(--pl-dm); }
 .pl-page .pl-fine { font-size: 12.5px; line-height: 1.45; }
 .pl-fine a { color: inherit; }
-.pl-card .pl-btn { margin: 6px 0 0; width: 100%; }
-.pl-mine { font-weight: 600; }
-.pl-card ul { list-style: none; margin: 8px 0 0; padding: 12px 0 0; border-top: 1px solid var(--pl-ln); display: grid; gap: 8px; font-size: 13.5px; }
-.pl-card li { position: relative; padding-left: 20px; }
-.pl-card li::before { content: ""; position: absolute; left: 3px; top: 5px; width: 9px; height: 5px; border: solid var(--pl-dm); border-width: 0 0 1.6px 1.6px; transform: rotate(-45deg); }
+.pl-page .pl-mine { font-weight: 600; text-align: center; }
+.pl-card ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 13px; font-size: 14.5px; line-height: 1.45; }
+.pl-card li { position: relative; padding-left: 28px; }
+.pl-card li::before { content: ""; position: absolute; left: 4px; top: 5px; width: 11px; height: 5px; border: solid var(--pl-tx); border-width: 0 0 1.6px 1.6px; transform: rotate(-45deg); }
+.pl-card li b { font-weight: 600; }
 .pl-btn { box-sizing: border-box; border: 1px solid var(--pl-ln); background: transparent; color: var(--pl-tx); border-radius: 10px; min-height: 36px; padding: 7px 14px; font: 500 14px/1.4 Inter, system-ui, sans-serif; cursor: pointer; }
 .pl-btn:hover:not(:disabled) { background: var(--pl-hv); }
 .pl-btn.is-main { background: var(--pl-dk); color: var(--pl-dkt); border-color: var(--pl-dk); }
 .pl-btn.is-main:hover:not(:disabled) { background: var(--pl-dk); opacity: .88; }
 .pl-btn.is-bad { color: var(--pl-bad); }
 .pl-btn:disabled { opacity: .5; cursor: default; }
-.pl-btn:focus-visible, .pl-link:focus-visible, .pl-x:focus-visible, .pl-in:focus-visible, .pl-pick:focus-visible { outline: 2px solid #1680f3; outline-offset: 2px; }
+.pl-btn:focus-visible, .pl-link:focus-visible, .pl-pickone:focus-visible, .pl-x:focus-visible, .pl-in:focus-visible, .pl-pick:focus-visible { outline: 2px solid #1680f3; outline-offset: 2px; }
 .pl-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .pl-say { padding: 28px 0; display: flex; flex-wrap: wrap; gap: 10px 8px; align-items: center; }
 .pl-say h2, .pl-say p { flex: 1 0 100%; max-width: 560px; }
@@ -62,4 +84,4 @@ html[data-theme="dark"] { --pl-bg: #2e2d2b; --pl-ln: #43413c; --pl-tx: #eeece6; 
 .pl-strip span { flex: 0 1 auto; min-width: 0; }
 .pl-link { border: 0; background: none; padding: 2px 0; font: inherit; font-weight: 500; color: var(--pl-tx); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .pl-x { border: 0; background: none; color: var(--pl-dm); font-size: 17px; line-height: 1; padding: 4px 6px; margin-left: auto; cursor: pointer; }
-@media (max-width: 760px) { .pl-cards { grid-template-columns: minmax(0, 1fr); } .pl-btn { min-height: 42px; } .pl-page .pl-price { min-height: 0; } .pl-box, .pl-card { padding: 16px; } }
+@media (max-width: 860px) { .pl-page .pl-cards { grid-template-columns: minmax(0, 1fr); } .pl-btn { min-height: 42px; } .pl-box { padding: 16px; } .pl-page .pl-card { padding: 22px; } .pl-top h1 { font-size: 26px; } }
