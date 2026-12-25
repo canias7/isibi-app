@@ -9,6 +9,8 @@ import { readFileSync, existsSync, statSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { isAppPath } from "../src/coder-page.mjs";
+// (The + offers a new Mate or a new group: mate-groups.js.)
+const newMate = (p) => p.evaluate(() => { const b = document.querySelector('[data-new="mate"]'); if (b) b.click(); });
 
 let chromium = null;
 try { chromium = createRequire(import.meta.url)("playwright").chromium; } catch { try { chromium = createRequire("/home/user/isibi-app/coder/desktop/package.json")("playwright").chromium; } catch { chromium = null; } }
@@ -247,7 +249,7 @@ test("RO6 the desktop app's one list tells a cloud chat by a small cloud, and an
 test("RO7 Mate: chosen in New Mate, Cloud first, remembered apart from Coder's; only on this computer, its page offers the first one, Local, and Cloud can't be picked", { ...skip, timeout: 90000 }, async () => {
   for (const dark of [false, true]) {
     const o = await open(await browser(), { where: "desktop", dark, gloopyOn: true, gloopyHere: true }), { p } = o;
-    await p.click('[data-place="assistant"]'); await p.waitForSelector("#glsNew"); await p.click("#glsNew"); await p.waitForSelector("#glsName");
+    await p.click('[data-place="assistant"]'); await p.waitForSelector("#glsNew"); await p.click("#glsNew"); await newMate(p); await p.waitForSelector("#glsName");
     const at = () => p.$$eval('[name="glsWhere"]', (l) => l.map((r) => [r.value, r.checked, r.disabled]));
     assert.deepEqual(await at(), [["cloud", true, false], ["local", false, false]]); assert.deepEqual(await inside(p), []);
     await p.click('.gls-seg label:has([value="local"])'); assert.equal((await at())[1][1], true);
@@ -281,16 +283,16 @@ test("RO9 several Mates: New Mate asks where it runs. The app remembers it and l
     const o = await open(await browser(), { where: "desktop", gloopyOn: true, many: true, gloopyHere: here, dark }), { p } = o;
     await to(p); await p.waitForSelector('[data-gl="local-gl1"]');
     assert.equal(await p.locator('[data-gl="local-gl1"]').count(), 1);
-    await p.click("#glsNew"); await p.waitForSelector(".gls-seg");
+    await p.click("#glsNew"); await newMate(p); await p.waitForSelector(".gls-seg");
     assert.equal(await p.$eval('[name="glsWhere"]:checked', (e) => e.value), "cloud", "Mate starts on Cloud");
     await p.click('.gls-seg label:has([value="local"])'); await shot(p, "desktop-gloopy-new-" + (dark ? "dark" : "light"));
-    await p.click(".gls-x"); await p.click("#glsNew"); assert.equal(await p.$eval('[name="glsWhere"]:checked', (e) => e.value), "local", "the last choice is kept");
+    await p.click(".gls-x"); await p.click("#glsNew"); await newMate(p); assert.equal(await p.$eval('[name="glsWhere"]:checked', (e) => e.value), "local", "the last choice is kept");
     assert.deepEqual(o.errors, []); await o.ctx.close();
   }
   for (const where of ["web", "phone"]) for (const dark of [false, true]) {
     const o = await open(await browser(), { where, gloopyOn: true, many: true, dark, chats: [here] }), { p } = o;
     await to(p); assert.equal(await p.locator('[data-gl="local-gl1"]').count(), 0, "a chat of a computer is not listed");
-    await p.evaluate(() => document.querySelector("#glsNew").click()); await p.waitForSelector(".gls-dlg");
+    await p.evaluate(() => document.querySelector("#glsNew").click()); await newMate(p); await p.waitForSelector(".gls-dlg");
     assert.equal(await p.locator(".gls-seg").count(), 0);
     if (where === "phone") { assert.equal(await p.locator('.gls-dlg [data-ro="gloopy"]').count(), 0); await shot(p, "phone-gloopy-new-" + (dark ? "dark" : "light")); } else {
       await p.click('.gls-dlg [data-ro-btn="gloopy"]'); const rows = await p.$$eval(".gls-dlg .gf-ro-row", (l) => l.map((e) => e.innerText.replace(/\s+/g, " ").trim()));

@@ -134,6 +134,8 @@ export const SEARCH_HINTS = Object.freeze({
   vault: "update the owner's Vault (saved logins, cards, contacts)",
   schedule: "do something later or on repeat: a reminder, a wake-up, a recurring job",
   new_gloopy: "make another Mate (assistant, bot, agent) with its own name and job",
+  hand_over: "hand work to another Mate (assistant, bot, agent) of the owner's",
+  suggest_routine: "offer to do something regularly: a card for a repeating routine",
   webhook: "start work when another service calls a web address (webhook)",
   ...PHONE_HINTS,
 });

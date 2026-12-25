@@ -15,9 +15,9 @@ export const CHATS = (now = Date.now()) => [
   { id: "c4", title: "Speed up the home page", repo: "ana/my-shop", branch: "speed", base: "main", status: "idle", turn: 1, at: now - 4 * D },
   { id: "c5", title: "Write tests for checkout", repo: "ana/my-shop", branch: "main", base: "main", status: "idle", turn: 1, at: now - 20 * D },
 ];
-/** Groups, as the page of groups will give them (window.gfMateGroups): `opened` keeps what was pressed. */
-export const GROUPS = "window.gfMateGroups = { opened: [], list: () => [{ id: 'group-0123456789ab', group: true, name: 'Miami trip', at: Date.now() - 120000, members: [{ id: 'gloopy-rosa', name: 'Rosa', look: { shape: 'cat' } }, { id: 'gloopy-travel', name: 'Travel', look: { shape: 'bunny' } }], working: '', needs: '', last: 'Rosa: I found a hotel near the beach' }], open(id) { this.opened.push(id); }, create() { this.opened.push('new'); } };";
-/** The stand-in's answers. `o.mates`, `o.chats` (functions or lists); `state` keeps the Travel Mate's job and what was asked of its screen. */
+/** A group of Mates: `api: { groups: GROUPS }`. */
+export const GROUPS = (now = Date.now()) => [{ id: "group-0123456789ab", name: "Miami trip", at: now - 2 * M, status: "idle", members: [{ id: "gloopy-rosa", name: "Rosa", look: { shape: "cat" } }, { id: "gloopy-travel", name: "Travel", look: { shape: "bunny" } }], working: "", needs: "", last: "Rosa: I found a hotel near the beach" }];
+/** The stand-in's answers. `o.mates`, `o.chats`, `o.groups` (functions or lists); `state` keeps the Travel Mate's job and what was asked of its screen. */
 export function phoneApi(o = {}) {
   const st = { running: true, control: false, looks: [], picture: o.picture || SCREEN_JPEG, seq: 0, ...(o.state || {}) }, get = (x, f) => (typeof x === "function" ? x() : x || f());
   const ev = [
@@ -30,6 +30,9 @@ export function phoneApi(o = {}) {
     if (o.answer) { const a = o.answer(k, body, u, st); if (a !== undefined) return a; }
     if (k === "GET /gloopy") return { ok: true, gloopy: { ...mates[mates.length - 1], kind: "gloopy", turn: 1 }, chats: mates.map((g) => (g.id === "gloopy-travel" ? { ...g, status: st.running ? "running" : "idle", last: st.running ? "" : "I found three flights" } : g)), browser: true, screen: true, cards: [], logins: [] };
     if (k === "GET /gloopy/chats") return { ok: true, chats: mates.map((g) => (g.id === "gloopy-travel" ? { ...g, status: st.running ? "running" : "idle", last: st.running ? "" : "I found three flights" } : g)) };
+    const groups = o.groups ? get(o.groups, GROUPS) : [];
+    if (k === "GET /gloopy/groups") return { ok: true, groups };
+    if (k.startsWith("GET /gloopy/groups/")) { const w = groups.find((x) => k.endsWith("/" + x.id)); return w && { ok: true, group: { ...w, queue: [], now: null, events: [{ type: "said", by: "gloopy-rosa", at: w.at, text: "I found a hotel near the beach" }] } }; }
     if (k === "GET /projects") return { projects: chats, cloud: true };
     const g = mates.find((x) => x.id === id), c = chats.find((x) => x.id === id), run = id === "gloopy-travel" ? st.running : false;
     if (g && /\/screen$/.test(k)) {

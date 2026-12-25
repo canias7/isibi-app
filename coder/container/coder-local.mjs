@@ -875,6 +875,8 @@ export function localWorktree(folder, name, { run = spawnSync, env = process.env
   return { path: realpathSync(dir), branch, root, made: true };
 }
 
+/** What a Mate here is told of the other Mates, its group and routines (mate-social.mjs checks each part again). */
+const selfMore = (s) => ({ ...(Array.isArray(s.mates) ? { mates: s.mates.slice(0, 60) } : {}), ...(s.group && typeof s.group === "object" ? { group: { name: String(s.group.name || "").slice(0, 60) } } : {}), ...(Number.isFinite(s.left) ? { left: s.left } : {}), ...(s.routine && typeof s.routine === "object" ? { routine: s.routine } : {}) });
 /**
  * A TURN OF GLOOPY'S ON THIS COMPUTER (2026-12-24): what is changed in what the page sent. Its plugins, hooks, instructions,
  * personal settings and allow rules are Coder's, so they stay out; a Never of the person's own stays. Its folder's settings are
@@ -894,7 +896,7 @@ export function gloopyTurn(b, { dirs: dirs0 = [], places = [], home = "", platfo
     gloopyHere: {
       coder: g.coder === true, places, home, platform, folder, dirs: dirs.slice(),
       permissions: g.permissions && typeof g.permissions === "object" ? g.permissions : null, browserRules: list(g.browserRules, 100), sites: list(g.sites, 200),
-      savedLogins: list(g.savedLogins, 200), savedCards: list(g.savedCards, 20), contacts: list(g.contacts, 20), self: g.self && typeof g.self === "object" && typeof g.self.name === "string" && g.self.name ? { name: g.self.name.slice(0, 60), job: typeof g.self.job === "string" ? g.self.job.slice(0, 2000) : "" } : null, zone: typeof b.ownerZone === "string" ? b.ownerZone.slice(0, 64) : "",
+      savedLogins: list(g.savedLogins, 200), savedCards: list(g.savedCards, 20), contacts: list(g.contacts, 20), self: g.self && typeof g.self === "object" && typeof g.self.name === "string" && g.self.name ? { name: g.self.name.slice(0, 60), job: typeof g.self.job === "string" ? g.self.job.slice(0, 2000) : "", ...selfMore(g.self) } : null, zone: typeof b.ownerZone === "string" ? b.ownerZone.slice(0, 64) : "",
       // (The other Gloopys on this computer, for the first one: it makes another when asked, container/gloopy-agent.mjs new_gloopy.)
       others: g.self && typeof g.self === "object" && Array.isArray(g.self.others) ? list(g.self.others, 100).filter((x) => typeof x === "string").map((x) => x.slice(0, 60)) : null,
     },

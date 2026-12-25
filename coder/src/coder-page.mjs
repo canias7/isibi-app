@@ -103,12 +103,12 @@ export function pageWrapperHtml() {
     'input.cd-switch:checked{background:var(--ink)}input.cd-switch:checked::after{left:18px;background:var(--bg)}input.cd-switch:focus-visible{outline:2px solid #1680f3;outline-offset:2px}' +
     '.gfs-invites{display:flex;flex-direction:column;gap:8px;padding:10px 0;border-top:1px solid var(--line)}.gfs-inv-make,.gfs-inv{display:flex;gap:6px;align-items:center}.gfs-inv-url{font-size:12px}.gfs-inv-role{font-size:12px;color:var(--soft);white-space:nowrap}' +
     '@media (max-width:700px){.pv-body{flex-direction:column}.pv-side{width:auto;border-left:0;border-top:1px solid var(--line);max-height:55vh}}' +
-    '</style></head><body>' +
+    '</style><link rel="stylesheet" href="/mate-live.css"></head><body>' +
     '<header class="pv-bar"><a class="pv-home" href="/">Go Farther</a><span class="pv-t" id="pvTitle"></span><span class="pv-tag" id="pvTag" hidden></span><span class="pv-by" id="pvBy" hidden></span>' +
     '<button type="button" class="pv-copy" id="pvComments" hidden>Comments</button><button type="button" class="pv-copy" id="pvShare" hidden>Share</button>' +
     '<button type="button" class="pv-copy" id="pvCopy" hidden>Copy link</button></header>' +
     '<div class="pv-body"><main id="pvMain" style="flex:1;display:flex;flex-direction:column"></main><aside class="pv-side" id="pvSide" hidden aria-label="Comments"></aside></div>' +
-    '<script src="/auth.js"></script><script src="/page-share.js"></script><script src="/page-view.js"></script></body></html>';
+    '<script src="/auth.js"></script><script src="/page-share.js"></script><script src="/mate-live.js"></script><script src="/page-view.js"></script></body></html>';
 }
 /**
  * AN INVITE LINK'S PAGE (2026-12-07): gofarther.dev/invite/<token>. public/invite-view.js asks what it invites to, with this

@@ -23,7 +23,7 @@
   var shareBtn = document.getElementById('pvShare');
   var commentsBtn = document.getElementById('pvComments');
   var side = document.getElementById('pvSide');
-  var info = {}, frame = null, shownContent = "", headers = {}, threads = [], anchor = null, deviceOk = {}, sideError = '';
+  var liveOff = null, info = {}, frame = null, shownContent = "", headers = {}, threads = [], anchor = null, deviceOk = {}, sideError = '';
   // (What the person is writing in the Comments panel, kept however often it is drawn again: draft, and one reply.)
   var picking = false, draft = '', reply = null, shown = {}, saving = 0, saves = 0, goneBusy = null, asking = Promise.resolve();
   function el(t, c, text) { var e = document.createElement(t); if (c) e.className = c; if (text != null) e.textContent = text; return e; }
@@ -305,6 +305,15 @@
     frame.title = d.title || 'Page';
     // (A view's link, 2026-12-01; the docs: "Each link is the artifact's link with an anchor on the end, such as #overview":
     // the anchor goes on to the page, which routes the view on it.)
+    if (liveOff) { liveOff(); liveOff = null; }
+    // (One of Mate's live pages, its owner looking: mate-live.js.)
+    var inWin = framed && window.name === 'gfPageWin'; // (opened in the chat's window; a small picture of a page never asks)
+    if (d.livePage && window.mateLive && (!framed || inWin)) {
+      var top = document.querySelector('.pv-bar'); if (inWin) { top = el('div', 'ml-top'); main.appendChild(top); }
+      var f0 = frame, ask = function (b) { return api('projects/gloopy-main/pages', { method: 'POST', body: JSON.stringify(b) }); };
+      ask({ open: d.livePage }).then(function (r) { if (frame !== f0) return; if (r.data && r.data.live) liveOff = window.mateLive({ frame: f0, bar: top, id: d.livePage, live: r.data.live, call: ask }); f0.src = d.content; }, function () { f0.src = d.content; });
+      shownContent = d.content; main.appendChild(frame); return;
+    }
     shownContent = d.content;
     frame.src = d.content + (/^#[\w.-]{1,80}$/.test(location.hash) ? location.hash : '');
     main.appendChild(frame);

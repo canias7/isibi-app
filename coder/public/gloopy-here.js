@@ -83,7 +83,7 @@
     // (Not `where: "local"` in the open chat: Gloopy's page treats it as it does a cloud one, and only its line under the box differs.)
     const project = (p) => { const { where: _w, ...rest } = entry(p); return { ...rest, here: true, turn: Number(p.turn) || 0, saved: Number(p.turn) || 0 }; };
     const keyOf = (q) => q.qid || q.qidNow || q.lid, readIn = (id, k) => { const run = LT.get(id); return !!run && run.evs.some((e) => e && e.type === 'user' && e.qid === k); };
-    const queueOf = (id) => (S.localQ || []).filter((q) => q.id === id && !readIn(id, keyOf(q))).map((q) => ({ qid: keyOf(q), text: q.text }));
+    const queueOf = (id) => (S.localQ || []).filter((q) => q.id === id && !readIn(id, keyOf(q))).map((q) => ({ qid: keyOf(q), text: (worded([{ type: 'user', text: q.text }], id)[0] || q).text }));
 
     async function list() {
       await X.load(); if (!GH.on) return [];
@@ -124,6 +124,7 @@
       const r = await call('/projects/' + uri(id), { method: 'DELETE' });
       if (r.status !== 200) return { error: (r.data && r.data.error) || 'It could not be removed.' };
       for (const t of await tasks()) if (t.gloopy === id) await Promise.resolve().then(() => X.SCHED.remove(t.name)).catch(() => null);
+      if (T()) T().gone(id, (rows().find((x) => x.id === id) || { gloopy: {} }).gloopy.name);
       if (window.gfMateLines) window.gfMateLines.drop(id);
       X.gone(id); S.localQ = (S.localQ || []).filter((q) => q.id !== id); shut(id);
       return { ok: true };
@@ -133,7 +134,8 @@
 
     /** What went wrong, in Mate's name: the part of the page that runs every chat here is Coder's, and says so. (Not what Coder itself did for it.) */
     const mateWords = (t) => String(t).replace(/\bCoder(’|')s server/g, 'Go Farther$1s server').replace(/\bCoder\b/g, 'Mate');
-    const worded = (l) => l.map((e) => (e && (e.type === 'error' || e.type === 'note') && typeof e.text === 'string' && /\bCoder\b/.test(e.text) && !/^Coder (finished|stopped on|could not start) “/.test(e.text) ? { ...e, text: mateWords(e.text) } : e));
+    const T = () => window.gfLocalGroups || null; // (what they do together, and with the person's messages: mate-here.js)
+    const worded = (l, id) => (T() && id ? T().dress(id, plainer(l)) : plainer(l)), plainer = (l) => l.map((e) => (e && (e.type === 'error' || e.type === 'note') && typeof e.text === 'string' && /\bCoder\b/.test(e.text) && !/^Coder (finished|stopped on|could not start) “/.test(e.text) ? { ...e, text: mateWords(e.text) } : e));
 
     // ── ITS CHAT, as the server gives a cloud one's ──
     async function read(id) {
@@ -148,14 +150,14 @@
       if (p.turnOpen && !busy(id) && !X.saving(id)) events = await X.cutOff(id, events, r.data.messages || []);
       shown.set(id, LT.get(id) || null);
       if (queueOf(id).length && !busy(id) && !X.goingOut(id)) X.goOn(id);
-      return ok({ project: project(p), events: worded(events), queue: queueOf(id) });
+      return ok({ project: project(p), events: worded(events, id), queue: queueOf(id) });
     }
     /** What is new since `since`. A turn that ended, or another one begun meanwhile, has the page read the chat again. */
     async function state(id, since) {
       const run = LT.get(id), p = rows().find((x) => x.id === id);
       if (run && p && (since === 0 || shown.get(id) === run)) {
         shown.set(id, run);
-        return ok({ project: project(p), events: worded(run.evs.slice(since)), next: run.evs.length, running: true, quick: true, ending: !!run.answered, drafting: run.draft || null, queue: queueOf(id) });
+        return ok({ project: project(p), events: worded(run.evs.slice(since), id), next: run.evs.length, running: true, quick: true, ending: !!run.answered, drafting: run.draft || null, queue: queueOf(id) });
       }
       // (A message that waited goes out as the turn ends: its own turn is waited for, so the chat does not look idle between them.)
       if (queueOf(id).length && !busy(id)) await sleep(60);
@@ -165,9 +167,10 @@
     async function message(id, b) {
       const p = rows().find((x) => x.id === id); if (!p) return bad(404, 'That Mate was deleted.');
       const pics = (Array.isArray(b.images) ? b.images : []).slice(0, 4), att = (Array.isArray(b.files) ? b.files : []).map((k) => files.get(k)).filter(Boolean);
-      const text = String(b.text || '').trim() || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture' + (pics.length > 1 ? 's' : '') + ')' : '');
-      if (!text) return bad(400, 'Write a message first.');
-      if (X.person) X.person(id);
+      const text0 = String(b.text || '').trim() || (att.length ? '(see the attached file' + (att.length > 1 ? 's' : '') + ')' : pics.length ? '(see the picture' + (pics.length > 1 ? 's' : '') + ')' : '');
+      if (!text0) return bad(400, 'Write a message first.');
+      if (X.person && !b.passed) X.person(id);
+      if (T()) await T().ready; const text = T() ? T().words(id, b, text0) : text0;
       // (What was said aloud just before is remembered first.)
       { const h = heard.get(id); for (let i = 0; h && !busy(id) && (h.on || h.wait.length) && i < 40; i++) { remembered(id); await sleep(50); } }
       if (busy(id) || queueOf(id).length) {
@@ -215,7 +218,8 @@
       if (!act) return init && init.method === 'DELETE' ? remove(id).then((r) => (r.ok ? ok({}) : bad(500, r.error))) : read(id);
       if (act === 'voice') return spoken(id, b, post);
       if (act === 'state') return state(id, Number(q.get('since')) || 0);
-      if (act === 'message' && post) return message(id, b);
+      if (act === 'message' && post) return message(id, { ...b, passed: false });
+      if (act === 'react' && post && T()) { const run = LT.get(id), S1 = window.GloopyView && window.GloopyView._state, e = ((run && run.evs) || []).concat((S1 && S1.project && S1.project.id === id && S1.events) || []).find((x) => x && x.at === b.at && typeof x.text === 'string'); return T().react(id, b, e && e.text); }
       if (act === 'queue') return queue(id, b);
       if (act === 'stop') return stop(id);
       if (act === 'files' && init && init.method === 'PUT') return put(init.raw);
@@ -375,6 +379,10 @@
       }; });
     }
 
-    return { list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, settings, files: filesOf, memory: memoryOf, browser, shut, told, info: X.info, short: (d) => X.short(d) };
+    const H = { rows, message, stop, api, schedules, busy: (id) => busy(id) || X.goingOut(id) || queueOf(id).length > 0, asking: (id) => running(id) && X.asking(LT.get(id).evs), fileName: (k) => (files.get(k) || {}).name || '' };
+    if (T()) T().on(H);
+    const notes = async () => { const r = await Promise.resolve(X.LOCAL.memory({ folder: GH.folder })).catch(() => null); return r && r.ok ? String((r.files || {})['MEMORY.md'] || '') : null; };
+    const notesSave = async (text) => { const r = await Promise.resolve(X.LOCAL.memorySave({ folder: GH.folder, name: 'MEMORY.md', text })).catch(() => null); return r && r.ok ? { ok: true } : { error: (r && r.why) || 'It could not be saved. Try again.' }; };
+    return { notes, notesSave, list, open: X.open, first, create, adds, edit, remove, api, perms, schedules, jobs, settings, files: filesOf, memory: memoryOf, browser, shut, told, info: X.info, short: (d) => X.short(d) };
   };
 })();

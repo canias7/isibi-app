@@ -13,6 +13,7 @@
  */
 import { isPlace } from "./team-place.mjs";
 import { shutKey } from "./team-shared.mjs";
+import { withLive, readLive } from "./mate-live.mjs";
 import { updateJson } from "./coder-store.mjs";
 import { readPause, setPagePause, setAllPause, resumeAllOnMessage } from "./coder-page-pause.mjs";
 import { publishRateProblem, countPublish, idemAnswer, keepIdem, contentHash, UNCHANGED_RESEND } from "./coder-artifact-guards.mjs";
@@ -182,6 +183,7 @@ export async function pageLinkInfo(env, bucket, link, who, now = Date.now()) {
   const user = await who();
   const role = user ? await roleOf(bucket, f.uid, f.page.id, user.id) : "";
   // (The owner's bar says Shared when the page is shared with someone, as the Pages list does: two-account test 2026-12-02.)
+  if (role === "owner" && f.ns === "gloopy" && (await readLive(bucket, f.uid, f.page.id))) facts.livePage = f.page.id;
   if (role === "owner") facts.shared = (await readShare(bucket, f.uid, f.page.id).catch(() => [])).length > 0;
   const caps = f.page.capabilities && typeof f.page.capabilities === "object" ? f.page.capabilities : {};
   const live = { role, ...(f.ns === "gloopy" ? { gloopy: true } : {}), viewer: user ? { signedIn: true, name: nameOf(user.email), initial: nameOf(user.email).slice(0, 1).toUpperCase(), ...(caps.mcp ? { key: await viewerKey(user.id, f.page.id) } : {}) } : { signedIn: false, name: "Guest", initial: "?" }, caps: servedCaps(caps), device: deviceFeatures(caps), deviceKinds: (caps.device && caps.device.use) || [], version: Number(f.page.version) || 1, ...(caps.mcp ? { mcp: caps.mcp.servers.map((x) => ({ server: x.server, tools: x.tools })) } : {}) };
@@ -242,7 +244,8 @@ export async function servePageContent(env, bucket, link, url, now = Date.now())
   const o = await bucket.get(pageFileKey(f.uid, f.page.id, f.ns === "gloopy" ? "gloopy" : ARTIFACTS_NS));
   if (!o) return nope();
   // (A Gloopy page: its HTML as it is, under Gloopy's own rules, PAGE_CSP, whose sandbox has no allow-same-origin either.)
-  if (f.ns === "gloopy") return new Response(await o.text(), { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": PAGE_CSP, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store" } });
+  if (f.ns === "gloopy") { const p = await withLive(bucket, f.uid, f.page.id, await o.text()); return new Response(p.html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": p.csp, "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "private, no-store" } });
+  }
   let source = await o.text();
   if (sv && !latest) { const got = await readFile(bucket, f.uid, f.page, "index.html", sv); if (got.error) return nope(); source = new TextDecoder().decode(got.bytes); }
   const page = await withCapabilities(env, bucket, f.uid, f.page.id, mermaidText(source));
