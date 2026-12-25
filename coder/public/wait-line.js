@@ -18,7 +18,8 @@
       asking = true;
       const r = await call('/projects/' + encodeURIComponent(id) + '/line').catch(() => null);
       let gone = false;
-      if (r && r.status === 200 && r.data && r.data.waiting === false) { const q = await call('/projects/' + encodeURIComponent(id) + '/state?since=0').catch(() => null), p = q && q.status === 200 && q.data ? q.data.project : null; gone = !!p && (p.status === 'running' || (Number(p.turn) || 0) > turn); }
+      // (Also when the line could not be asked: the chat itself says whether the message has gone.)
+      if (!(r && r.status === 200 && r.data && r.data.waiting === true)) { const q = await call('/projects/' + encodeURIComponent(id) + '/state?since=0').catch(() => null), p = q && q.status === 200 && q.data ? q.data.project : null; gone = !!p && (p.status === 'running' || (Number(p.turn) || 0) > turn); }
       asking = false;
       if (!here() || S.project.id !== id) return plan(200);
       if (gone) { got = null; paint(); return reload(id); }
