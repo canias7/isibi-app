@@ -30,3 +30,7 @@
   #gfApp .cf-pane .cd-fv-act { padding: 8px 12px; font-size: 14px; }
 }
 #gfApp .cf-pane .cd-spin { display: inline-block; vertical-align: -1px; margin-right: 4px; }
+/* The chips under the box wrap beside it, as they do beside the desktop app's panes. */
+#gfApp.has-cf .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) { flex: 1 0 100%; margin-right: 0; }
+#gfApp.has-cf .cd-composewrap .cd-picks > :is(.cd-ghline, .cd-dir-wrap) + * { margin-left: auto; }
+#gfApp.has-cf .cd-composewrap .cd-picks > .cd-pick-place + :is(.cd-ghline, .cd-dir-wrap) { flex: 1 0 calc(100% - 90px); max-width: calc(100% - 80px); }
